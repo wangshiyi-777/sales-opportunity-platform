@@ -1,0 +1,189 @@
+<template>
+  <Dialog :title="dialogTitle" v-model="dialogVisible" width="720">
+    <el-form
+      ref="formRef"
+      :model="formData"
+      :rules="formRules"
+      label-width="120px"
+      v-loading="formLoading"
+    >
+      <el-divider content-position="left">基本信息</el-divider>
+      <el-form-item label="所属商机" prop="opportunityId">
+        <OpportunitySelect
+          v-model="formData.opportunityId"
+          :disabled="formType === 'update'"
+          placeholder="搜索并选择商机"
+        />
+      </el-form-item>
+      <el-form-item label="内部合同编码" prop="code">
+        <el-input v-model="formData.code" placeholder="请输入内部合同编码" />
+      </el-form-item>
+      <el-form-item label="合同名称" prop="name">
+        <el-input v-model="formData.name" placeholder="请输入合同名称" />
+      </el-form-item>
+      <el-form-item label="合同类型" prop="kind">
+        <el-select v-model="formData.kind" :disabled="formType === 'update'" class="!w-full">
+          <el-option
+            v-for="dict in getStrDictOptions(DICT_TYPE.CHANNEL_CONTRACT_KIND)"
+            :key="dict.value"
+            :label="dict.label"
+            :value="dict.value"
+          />
+        </el-select>
+      </el-form-item>
+      <el-form-item label="对方合同编号" prop="externalNo">
+        <el-input v-model="formData.externalNo" placeholder="请输入对方合同编号" />
+      </el-form-item>
+      <el-form-item label="对应报价版本" prop="quoteVersionId">
+        <QuoteVersionSelect
+          v-model="formData.quoteVersionId"
+          :opportunity-id="formData.opportunityId"
+        />
+      </el-form-item>
+      <el-form-item label="金额归属渠道" prop="settlementChannelPartyId">
+        <ChannelPartySelect
+          v-model="formData.settlementChannelPartyId"
+          :opportunity-id="formData.opportunityId"
+          role="channel"
+          placeholder="直客可留空"
+        />
+      </el-form-item>
+      <el-form-item label="合同负责人" prop="ownerUserId">
+        <UserSelect v-model="formData.ownerUserId" />
+      </el-form-item>
+      <el-divider content-position="left">金额与期限</el-divider>
+      <el-form-item label="基础合同总额" prop="amount">
+        <el-input v-model="formData.amount" placeholder="未知可留空，最多两位小数">
+          <template #append>元</template>
+        </el-input>
+      </el-form-item>
+      <el-form-item label="币种" prop="currency">
+        <el-input v-model="formData.currency" placeholder="如 CNY" />
+      </el-form-item>
+      <el-form-item label="预期签署截止" prop="signDueDate">
+        <el-date-picker
+          v-model="formData.signDueDate"
+          value-format="YYYY-MM-DD"
+          type="date"
+          class="!w-full"
+        />
+      </el-form-item>
+      <el-form-item label="生效日期" prop="effectiveDate">
+        <el-date-picker
+          v-model="formData.effectiveDate"
+          value-format="YYYY-MM-DD"
+          type="date"
+          class="!w-full"
+        />
+      </el-form-item>
+      <el-form-item label="约定到期日期" prop="endDate">
+        <el-date-picker
+          v-model="formData.endDate"
+          value-format="YYYY-MM-DD"
+          type="date"
+          class="!w-full"
+        />
+      </el-form-item>
+      <el-divider content-position="left">备注与附件</el-divider>
+      <el-form-item label="合同备注" prop="remark">
+        <el-input v-model="formData.remark" type="textarea" :rows="3" />
+      </el-form-item>
+      <el-form-item label="合同附件" prop="attachmentFileIds">
+        <ChannelUploadFile v-model="formData.attachmentFileIds" :limit="10" />
+      </el-form-item>
+    </el-form>
+    <template #footer>
+      <el-button type="primary" :loading="formLoading" @click="submitForm">确定</el-button>
+      <el-button @click="dialogVisible = false">取消</el-button>
+    </template>
+  </Dialog>
+</template>
+
+<script setup lang="ts">
+import { getStrDictOptions, DICT_TYPE } from '@/utils/dict'
+import { ContractApi, Contract } from '@/api/channel/contract'
+import OpportunitySelect from '../components/OpportunitySelect.vue'
+import ChannelPartySelect from '../components/ChannelPartySelect.vue'
+import UserSelect from '../components/UserSelect.vue'
+import QuoteVersionSelect from '../components/QuoteVersionSelect.vue'
+import ChannelUploadFile from '../components/ChannelUploadFile.vue'
+
+defineOptions({ name: 'ChannelContractForm' })
+const { t } = useI18n()
+const message = useMessage()
+
+const dialogVisible = ref(false)
+const dialogTitle = ref('')
+const formLoading = ref(false)
+const formType = ref<'create' | 'update'>('create')
+const formRef = ref()
+const moneyRule = {
+  pattern: /^-?\d{1,16}(\.\d{1,2})?$/,
+  message: '请输入金额，最多两位小数',
+  trigger: 'blur'
+}
+type FormModel = Omit<Contract, 'quoteVersionId' | 'settlementChannelPartyId'> & {
+  quoteVersionId?: number
+  settlementChannelPartyId?: number
+}
+const formData = ref<FormModel>({ kind: 'own', status: 'draft', currency: 'CNY' })
+const formRules = {
+  opportunityId: [{ required: true, message: '所属商机不能为空', trigger: 'change' }],
+  code: [{ required: true, message: '内部合同编码不能为空', trigger: 'blur' }],
+  name: [{ required: true, message: '合同名称不能为空', trigger: 'blur' }],
+  kind: [{ required: true, message: '合同类型不能为空', trigger: 'change' }],
+  ownerUserId: [{ required: true, message: '合同负责人不能为空', trigger: 'change' }],
+  currency: [{ required: true, message: '币种不能为空', trigger: 'blur' }],
+  amount: [moneyRule]
+}
+
+const resetForm = () => {
+  formData.value = { kind: 'own', status: 'draft', currency: 'CNY' }
+  formRef.value?.resetFields()
+}
+
+const open = async (type: 'create' | 'update', id?: number) => {
+  dialogVisible.value = true
+  dialogTitle.value = t(`action.${type}`)
+  formType.value = type
+  resetForm()
+  if (type === 'update' && id) {
+    formLoading.value = true
+    try {
+      const data = await ContractApi.getContract(id)
+      formData.value = {
+        ...data,
+        quoteVersionId: data.quoteVersionId ?? undefined,
+        settlementChannelPartyId: data.settlementChannelPartyId ?? undefined
+      }
+    } finally {
+      formLoading.value = false
+    }
+  }
+}
+
+const emit = defineEmits<{ success: [] }>()
+const submitForm = async () => {
+  await formRef.value.validate()
+  formLoading.value = true
+  try {
+    const data: Contract = {
+      ...formData.value,
+      status: formData.value.status || 'draft',
+      amount: formData.value.amount === '' ? null : formData.value.amount
+    }
+    if (formType.value === 'create') {
+      await ContractApi.createContract(data)
+      message.success(t('common.createSuccess'))
+    } else {
+      await ContractApi.updateContract(data)
+      message.success(t('common.updateSuccess'))
+    }
+    dialogVisible.value = false
+    emit('success')
+  } finally {
+    formLoading.value = false
+  }
+}
+defineExpose({ open })
+</script>

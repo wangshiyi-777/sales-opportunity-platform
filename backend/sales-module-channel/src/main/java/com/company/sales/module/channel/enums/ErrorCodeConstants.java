@@ -1,0 +1,51 @@
+package com.company.sales.module.channel.enums;
+
+import com.company.sales.framework.common.exception.ErrorCode;
+
+public interface ErrorCodeConstants {
+    ErrorCode ACCEPTANCE_NOT_EXISTS = new ErrorCode(1020001000, "项目验收记录不存在");
+    ErrorCode AI_RUN_NOT_EXISTS = new ErrorCode(1020002000, "AI业务运行与人工采纳不存在");
+    ErrorCode AI_TOOL_CALL_NOT_EXISTS = new ErrorCode(1020003000, "AI受限工具调用及确认留痕不存在");
+    ErrorCode CHANGE_NOT_EXISTS = new ErrorCode(1020004000, "项目需求变更单不存在");
+    ErrorCode CHANGE_ITEM_NOT_EXISTS = new ErrorCode(1020005000, "项目变更明细不存在");
+    ErrorCode CONTRACT_NOT_EXISTS = new ErrorCode(1020006000, "上游与本方合同不存在");
+    ErrorCode CONTRACT_ADJUSTMENT_NOT_EXISTS = new ErrorCode(1020007000, "合同金额调整确认记录不存在");
+    ErrorCode CONTRACT_PARTY_NOT_EXISTS = new ErrorCode(1020008000, "合同参与主体不存在");
+    ErrorCode CONTRACT_RELATION_NOT_EXISTS = new ErrorCode(1020009000, "上游合同与本方合同对应关系不存在");
+    ErrorCode EVENT_NOT_EXISTS = new ErrorCode(1020010000, "业务时间线与关键状态事件不存在");
+    ErrorCode FOLLOW_UP_NOT_EXISTS = new ErrorCode(1020011000, "商机跟进记录不存在");
+    ErrorCode NOTIFICATION_DRAFT_NOT_EXISTS = new ErrorCode(1020012000, "待人工确认的外部消息不存在");
+    ErrorCode OPPORTUNITY_NOT_EXISTS = new ErrorCode(1020013000, "渠道商机不存在");
+    ErrorCode OPPORTUNITY_MEMBER_NOT_EXISTS = new ErrorCode(1020014000, "商机协作成员授权不存在");
+    ErrorCode OPPORTUNITY_PARTY_NOT_EXISTS = new ErrorCode(1020015000, "商机参与方与角色不存在");
+    ErrorCode PARTY_NOT_EXISTS = new ErrorCode(1020016000, "参与主体（个人或组织）不存在");
+    ErrorCode PARTY_CONTACT_NOT_EXISTS = new ErrorCode(1020017000, "主体联系人不存在");
+    ErrorCode PROJECT_NOT_EXISTS = new ErrorCode(1020018000, "交付项目不存在");
+    ErrorCode PROJECT_SCOPE_NOT_EXISTS = new ErrorCode(1020019000, "已确认交付范围快照不存在");
+    ErrorCode QUOTE_ITEM_NOT_EXISTS = new ErrorCode(1020020000, "分层报价明细快照不存在");
+    ErrorCode QUOTE_VERSION_NOT_EXISTS = new ErrorCode(1020021000, "分层报价版本不存在");
+    ErrorCode RECEIPT_NOT_EXISTS = new ErrorCode(1020022000, "实际到账流水不存在");
+    ErrorCode RECEIPT_ALLOCATION_NOT_EXISTS = new ErrorCode(1020023000, "到账与应收计划核销不存在");
+    ErrorCode RECEIVABLE_PLAN_NOT_EXISTS = new ErrorCode(1020024000, "本方合同应收计划不存在");
+    ErrorCode REMINDER_RULE_NOT_EXISTS = new ErrorCode(1020025000, "租户业务提醒规则不存在");
+    ErrorCode REQUIREMENT_NOT_EXISTS = new ErrorCode(1020026000, "需求与待确认问题不存在");
+    ErrorCode SOLUTION_ITEM_NOT_EXISTS = new ErrorCode(1020027000, "版本化功能清单明细不存在");
+    ErrorCode SOLUTION_VERSION_NOT_EXISTS = new ErrorCode(1020028000, "方案及功能清单版本不存在");
+    ErrorCode TASK_NOT_EXISTS = new ErrorCode(1020029000, "内部跟进与催办待办不存在");
+    ErrorCode UPDATE_ID_REQUIRED = new ErrorCode(1020099000, "修改时必须提供编号");
+    ErrorCode RECORD_REFERENCED = new ErrorCode(1020099001, "记录已被业务数据引用，请停用或解除关系后操作");
+    ErrorCode INVALID_CONFIGURATION = new ErrorCode(1020099002, "配置内容或关联用户无效");
+    ErrorCode INVALID_STATE = new ErrorCode(1020099003, "当前状态不允许此操作");
+    ErrorCode VERSION_CONFLICT = new ErrorCode(1020099004, "数据已变更，请刷新后重试");
+    ErrorCode VERSION_REQUIRED = new ErrorCode(1020099005, "修改时必须提供并发版本");
+    ErrorCode INVALID_AMOUNT = new ErrorCode(1020099006, "金额或币种无效，或超过可用金额");
+    ErrorCode IDEMPOTENCY_CONFLICT = new ErrorCode(1020099007, "幂等键已用于不同业务内容");
+    ErrorCode BUSINESS_ACCESS_DENIED = new ErrorCode(1020099008, "无权访问或操作此商机数据");
+    ErrorCode INVALID_REFERENCE = new ErrorCode(1020099009, "关联记录不存在或不属于同一商机");
+    ErrorCode CONFIRMATION_REQUIRED = new ErrorCode(1020099010, "确认依据或签署资料不完整");
+    ErrorCode CHANGE_SCOPE_CONFLICT = new ErrorCode(1020099011, "交付范围已被其他变更占用，请撤销相关变更后重试");
+    ErrorCode DUPLICATE_BUSINESS_KEY = new ErrorCode(1020099012, "唯一编码或幂等键已存在");
+    ErrorCode RECEIPT_HAS_ALLOCATION = new ErrorCode(1020099013, "该到账已有有效核销记录，请先冲销后再作废");
+    ErrorCode RECEIVABLE_PLAN_HAS_ALLOCATION = new ErrorCode(1020099014, "该应收计划已有有效核销记录，请先冲销后再修改或取消");
+    ErrorCode REMINDER_RULE_REFERENCED = new ErrorCode(1020099015, "该提醒规则已生成待办，无法删除；可将其停用");
+}

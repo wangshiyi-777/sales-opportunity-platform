@@ -1,0 +1,713 @@
+package com.company.sales.module.channel.service;
+
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.config.GlobalConfig;
+import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
+import com.baomidou.mybatisplus.extension.plugins.handler.TenantLineHandler;
+import com.baomidou.mybatisplus.extension.plugins.inner.DataPermissionInterceptor;
+import com.baomidou.mybatisplus.extension.plugins.inner.TenantLineInnerInterceptor;
+import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
+import com.company.sales.framework.common.biz.system.permission.dto.DeptDataPermissionRespDTO;
+import com.company.sales.framework.common.exception.ServiceException;
+import com.company.sales.framework.datapermission.core.db.DataPermissionRuleHandler;
+import com.company.sales.framework.datapermission.core.rule.DataPermissionRuleFactoryImpl;
+import com.company.sales.framework.mybatis.core.handler.DefaultDBFieldHandler;
+import com.company.sales.framework.security.core.LoginUser;
+import com.company.sales.framework.tenant.core.context.TenantContextHolder;
+import com.company.sales.module.channel.controller.admin.common.vo.ChannelStatusReqVO;
+import com.company.sales.module.channel.controller.admin.contract.vo.ContractSaveReqVO;
+import com.company.sales.module.channel.controller.admin.followup.vo.FollowUpSaveReqVO;
+import com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunitySaveReqVO;
+import com.company.sales.module.channel.controller.admin.receipt.vo.ReceiptSaveReqVO;
+import com.company.sales.module.channel.controller.admin.receiptallocation.vo.ReceiptAllocationSaveReqVO;
+import com.company.sales.module.channel.controller.admin.receivableplan.vo.ReceivablePlanSaveReqVO;
+import com.company.sales.module.channel.controller.admin.requirement.vo.RequirementSaveReqVO;
+import com.company.sales.module.channel.controller.admin.solutionversion.vo.SolutionDraftReqVO;
+import com.company.sales.module.channel.controller.admin.quoteversion.vo.QuoteDraftReqVO;
+import com.company.sales.module.channel.dal.mysql.receiptallocation.ReceiptAllocationMapper;
+import com.company.sales.module.channel.dal.mysql.opportunity.OpportunityMapper;
+import com.company.sales.module.channel.framework.permission.ChannelDataPermissionRule;
+import com.company.sales.module.channel.service.contract.ContractServiceImpl;
+import com.company.sales.module.channel.service.followup.FollowUpServiceImpl;
+import com.company.sales.module.channel.service.opportunity.OpportunityServiceImpl;
+import com.company.sales.module.channel.service.opportunity.ChannelOpportunityAssociationService;
+import com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunityShareReqVO;
+import com.company.sales.module.channel.controller.admin.opportunityparty.vo.OpportunityPartySaveReqVO;
+import com.company.sales.module.channel.service.receipt.ReceiptServiceImpl;
+import com.company.sales.module.channel.service.receiptallocation.ReceiptAllocationServiceImpl;
+import com.company.sales.module.channel.service.receivableplan.ReceivablePlanServiceImpl;
+import com.company.sales.module.channel.service.requirement.RequirementServiceImpl;
+import com.company.sales.module.channel.service.proposal.ChannelProposalService;
+import com.company.sales.module.channel.service.delivery.ChannelDeliveryService;
+import com.company.sales.module.channel.service.contractadjustment.ChannelContractAdjustmentService;
+import com.company.sales.module.channel.service.reminder.ChannelReminderService;
+import com.company.sales.module.channel.controller.admin.project.vo.ProjectSaveReqVO;
+import com.company.sales.module.channel.controller.admin.change.vo.ChangeDraftReqVO;
+import com.company.sales.module.channel.controller.admin.changeitem.vo.ChangeItemSaveReqVO;
+import com.company.sales.module.channel.controller.admin.acceptance.vo.AcceptanceSaveReqVO;
+import com.company.sales.module.channel.controller.admin.acceptance.vo.AcceptanceResultReqVO;
+import com.company.sales.module.channel.controller.admin.contractadjustment.vo.ContractAdjustmentSaveReqVO;
+import com.company.sales.module.system.api.permission.PermissionApi;
+import com.company.sales.module.system.api.user.AdminUserApi;
+import com.company.sales.module.system.api.user.dto.AdminUserRespDTO;
+import jakarta.annotation.Resource;
+import net.sf.jsqlparser.expression.Expression;
+import net.sf.jsqlparser.expression.LongValue;
+import org.apache.ibatis.session.SqlSessionFactory;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.mybatis.spring.annotation.MapperScan;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
+import org.springframework.transaction.annotation.EnableTransactionManagement;
+
+import javax.sql.DataSource;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import static com.company.sales.module.channel.enums.ErrorCodeConstants.*;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.*;
+
+@SpringJUnitConfig(ChannelBusinessMysqlTest.Config.class)
+@EnabledIfEnvironmentVariable(named = "CHANNEL_TEST_JDBC_URL", matches = ".*/channel_service_test_[a-z0-9_]+.*")
+class ChannelBusinessMysqlTest {
+    @Resource private JdbcTemplate jdbc;
+    @Resource private OpportunityServiceImpl opportunityService;
+    @Resource private FollowUpServiceImpl followUpService;
+    @Resource private RequirementServiceImpl requirementService;
+    @Resource private ContractServiceImpl contractService;
+    @Resource private ReceiptServiceImpl receiptService;
+    @Resource private ReceivablePlanServiceImpl planService;
+    @Resource private ReceiptAllocationServiceImpl allocationService;
+    @Resource private ReceiptAllocationMapper allocationMapper;
+    @Resource private OpportunityMapper opportunityMapper;
+    @Resource private ChannelProposalService proposalService;
+    @Resource private ChannelDeliveryService deliveryService;
+    @Resource private ChannelContractAdjustmentService adjustmentService;
+    @Resource private ChannelReminderService reminderService;
+    @Resource private ChannelBusinessGuard businessGuard;
+    @Resource private ChannelOpportunityAssociationService associationService;
+    @Resource private TestPermissionApi permissionApi;
+
+    @BeforeEach
+    void seed() {
+        String schema = jdbc.queryForObject("SELECT DATABASE()", String.class);
+        assertTrue(schema != null && schema.matches("channel_service_test_[a-z0-9_]+"));
+        for (String table : jdbc.queryForList("SELECT table_name FROM information_schema.tables WHERE table_schema=DATABASE()", String.class)) {
+            assertTrue(table.startsWith("channel_") || table.equals("infra_file"));
+            jdbc.execute("TRUNCATE TABLE " + table);
+        }
+        permissionApi.denied = null;
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_party(id,code,name,kind,owner_user_id,tenant_id) VALUES(1,'P','付款方','organization',1,1)");
+        jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,tenant_id) VALUES(1,'O','商机',1,10,1)");
+        jdbc.update("INSERT INTO channel_contract(id,opportunity_id,code,name,kind,owner_user_id,status,amount,currency,signed_date,tenant_id)"
+                + " VALUES(1,1,'C','本方合同','own',1,'signed',1000,'CNY',CURRENT_DATE,1)");
+        jdbc.update("INSERT INTO channel_receivable_plan(id,contract_id,installment_no,name,amount,currency,trigger_type,due_date,owner_user_id,tenant_id)"
+                + " VALUES(1,1,1,'应收',100,'CNY','date',CURRENT_DATE,1,1)");
+        jdbc.update("INSERT INTO channel_receipt(id,opportunity_id,code,request_key,payer_party_id,amount,currency,received_time,status,confirmed_by,confirmed_time,tenant_id)"
+                + " VALUES(1,1,'R','receipt-seed',1,100,'CNY',NOW(),'confirmed',1,NOW(),1)");
+    }
+
+    @AfterEach
+    void clearContext() {
+        SecurityContextHolder.clearContext();
+        TenantContextHolder.clear();
+    }
+
+    @Test
+    void partialAllocationAndReversalPreserveAudit() {
+        Long id = allocationService.allocate(allocation("part", "35.25"));
+        assertEquals(new BigDecimal("35.25"), sum());
+        assertEquals(id, allocationService.allocate(allocation("part", "35.250")));
+        allocationService.reverse(id, "录入有误");
+        allocationService.reverse(id, "重复请求");
+        assertEquals(BigDecimal.ZERO.setScale(2), sum());
+        assertEquals("reversed", allocationMapper.selectById(id).getStatus());
+        assertEquals(1L, allocationMapper.selectById(id).getReversedBy());
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM channel_event", Integer.class));
+    }
+
+    @Test
+    void sameKeyWithDifferentAmountIsRejected() {
+        allocationService.allocate(allocation("same", "20.00"));
+        assertError(IDEMPOTENCY_CONFLICT.getCode(), () -> allocationService.allocate(allocation("same", "21.00")));
+        assertEquals(new BigDecimal("20.00"), sum());
+    }
+
+    @Test
+    void allocationCannotExceedEitherBalance() {
+        allocationService.allocate(allocation("first", "70.00"));
+        assertError(INVALID_AMOUNT.getCode(), () -> allocationService.allocate(allocation("second", "30.01")));
+        assertEquals(new BigDecimal("70.00"), sum());
+    }
+
+    @Test
+    void concurrentAllocationsCannotOverspend() throws Exception {
+        CountDownLatch start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(() -> concurrentAllocation(start, "parallel-1"));
+            var second = executor.submit(() -> concurrentAllocation(start, "parallel-2"));
+            start.countDown();
+            assertEquals(1, first.get(20, TimeUnit.SECONDS) + second.get(20, TimeUnit.SECONDS));
+        }
+        assertEquals(new BigDecimal("70.00"), sum());
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_event", Integer.class));
+    }
+
+    @Test
+    void repeatedConcurrentSameKeyCreatesOneAllocation() throws Exception {
+        CountDownLatch start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(() -> concurrentAllocation(start, "parallel-same"));
+            var second = executor.submit(() -> concurrentAllocation(start, "parallel-same"));
+            start.countDown();
+            assertEquals(2, first.get(20, TimeUnit.SECONDS) + second.get(20, TimeUnit.SECONDS));
+        }
+        assertEquals(new BigDecimal("70.00"), sum());
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_receipt_allocation", Integer.class));
+    }
+
+    @Test
+    void eventFailureRollsBackAllocation() {
+        jdbc.update("INSERT INTO channel_event(id,opportunity_id,target_type,target_id,action,actor_user_id,occurred_time,summary,request_key,tenant_id)"
+                + " VALUES(1,1,'test',1,'test',1,NOW(),'seed','seed',1)");
+        jdbc.execute("CREATE TRIGGER reject_business_event BEFORE INSERT ON channel_event FOR EACH ROW"
+                + " SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='test event failure'");
+        try {
+            assertThrows(Exception.class, () -> allocationService.allocate(allocation("event-failure", "40.00")));
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM channel_receipt_allocation", Integer.class));
+        } finally {
+            jdbc.execute("DROP TRIGGER reject_business_event");
+        }
+    }
+
+    @Test
+    void crossOpportunityAndUnsignedContractsAreRejected() {
+        jdbc.update("UPDATE channel_contract SET opportunity_id=2 WHERE id=1");
+        assertThrows(ServiceException.class, () -> allocationService.allocate(allocation("cross", "10")));
+        jdbc.update("UPDATE channel_contract SET opportunity_id=1,status='draft' WHERE id=1");
+        assertError(INVALID_STATE.getCode(), () -> allocationService.allocate(allocation("unsigned", "10")));
+    }
+
+    @Test
+    void tenantAndMemberScopesFilterNestedResources() {
+        jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,tenant_id) VALUES(2,'T2','第二租户',1,10,2)");
+        assertNull(opportunityMapper.selectById(2));
+        login(2L, 1L);
+        assertNull(receiptService.getReceipt(1L));
+        jdbc.update("INSERT INTO channel_opportunity_member(opportunity_id,user_id,access_level,granted_by,granted_time,tenant_id)"
+                + " VALUES(1,2,'read',1,NOW(),1)");
+        assertNotNull(receiptService.getReceipt(1L));
+        assertError(BUSINESS_ACCESS_DENIED.getCode(), () -> allocationService.allocate(allocation("read-denied", "10")));
+        jdbc.update("UPDATE channel_opportunity_member SET access_level='write' WHERE user_id=2");
+        Long id = allocationService.allocate(allocation("write-allowed", "10"));
+        assertEquals(2L, allocationMapper.selectById(id).getAllocatedBy());
+    }
+
+    @Test
+    void writeMembershipDoesNotGrantFinancialFunctionPermission() {
+        permissionApi.denied = "channel:receipt-allocation:allocate";
+        assertError(BUSINESS_ACCESS_DENIED.getCode(), () -> allocationService.allocate(allocation("permission-denied", "10")));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM channel_receipt_allocation", Integer.class));
+    }
+
+    @Test
+    void confirmedContractCannotBeEditedOrDeleted() {
+        ContractSaveReqVO request = new ContractSaveReqVO();
+        request.setId(1L);
+        request.setOpportunityId(1L);
+        request.setKind("own");
+        assertError(INVALID_STATE.getCode(), () -> contractService.updateContract(request));
+        assertError(INVALID_STATE.getCode(), () -> contractService.deleteContract(1L));
+        assertEquals(new BigDecimal("1000.00"), contractService.getContract(1L).getAmount());
+    }
+
+    @Test
+    void confirmedReceiptCannotBeEditedOrVoidedWhileAllocated() {
+        ReceiptSaveReqVO request = new ReceiptSaveReqVO();
+        request.setId(1L);
+        assertError(INVALID_STATE.getCode(), () -> receiptService.updateReceipt(request));
+        allocationService.allocate(allocation("void-block", "15"));
+        assertError(RECEIPT_HAS_ALLOCATION.getCode(), () -> receiptService.voidReceipt(1L, 0, "登记错误"));
+    }
+
+    @Test
+    void receivableTotalsCannotExceedOwnContract() {
+        ReceivablePlanSaveReqVO request = plan("901.00");
+        assertError(INVALID_AMOUNT.getCode(), () -> planService.createReceivablePlan(request));
+        jdbc.update("UPDATE channel_contract SET kind='upstream' WHERE id=1");
+        assertError(INVALID_STATE.getCode(), () -> planService.createReceivablePlan(plan("10")));
+    }
+
+    @Test
+    void fullyPaidPlanCompletesTaskAndReversalReopensIt() {
+        jdbc.update("INSERT INTO channel_task(opportunity_id,owner_user_id,dedup_key,kind,target_type,target_id,title,tenant_id)"
+                + " VALUES(1,1,'collection','overdue_receivable','receivable_plan',1,'催收',1)");
+        Long id = allocationService.allocate(allocation("full", "100"));
+        assertEquals("completed", jdbc.queryForObject("SELECT status FROM channel_task", String.class));
+        allocationService.reverse(id, "核销有误");
+        assertEquals("pending", jdbc.queryForObject("SELECT status FROM channel_task", String.class));
+    }
+
+    @Test
+    void staleOpportunityVersionAndDirectStageUpdatesAreRejected() {
+        OpportunitySaveReqVO request = new OpportunitySaveReqVO();
+        request.setId(1L);
+        request.setStage("won");
+        assertError(INVALID_STATE.getCode(), () -> opportunityService.updateOpportunity(request));
+        ChannelStatusReqVO stage = action(1L, 1, "discovery");
+        assertError(VERSION_CONFLICT.getCode(), () -> opportunityService.changeStage(stage));
+        stage.setLockVersion(0);
+        opportunityService.changeStage(stage);
+        assertEquals("discovery", opportunityService.getOpportunity(1L).getStage());
+    }
+
+    @Test
+    void backdatedFollowUpDoesNotReplaceLatestAndLastDeleteClearsSummary() {
+        FollowUpSaveReqVO latest = follow(LocalDateTime.of(2026, 1, 2, 10, 0), "最新跟进");
+        Long latestId = followUpService.createFollowUp(latest);
+        assertEquals(latestId, followUpService.createFollowUp(latest));
+        FollowUpSaveReqVO older = follow(LocalDateTime.of(2026, 1, 1, 10, 0), "历史跟进");
+        Long oldId = followUpService.createFollowUp(older);
+        assertEquals(latest.getOccurredTime(), opportunityService.getOpportunity(1L).getLastFollowUpTime());
+        followUpService.deleteFollowUp(latestId);
+        assertEquals(older.getOccurredTime(), opportunityService.getOpportunity(1L).getLastFollowUpTime());
+        followUpService.deleteFollowUp(oldId);
+        assertNull(opportunityService.getOpportunity(1L).getLastFollowUpTime());
+        assertNull(opportunityService.getOpportunity(1L).getNextAction());
+    }
+
+    @Test
+    void requirementConfirmationRequiresEvidenceAndFreezesContent() {
+        RequirementSaveReqVO request = new RequirementSaveReqVO();
+        request.setOpportunityId(1L);
+        request.setKind("requirement");
+        request.setTitle("功能需求");
+        request.setStatus("pending");
+        request.setOwnerUserId(1L);
+        Long id = requirementService.createRequirement(request);
+        ChannelStatusReqVO confirm = action(id, 0, "confirmed");
+        assertError(CONFIRMATION_REQUIRED.getCode(), () -> requirementService.confirmRequirement(confirm));
+        confirm.setConfirmationEvidence("客户书面确认");
+        requirementService.confirmRequirement(confirm);
+        assertEquals(1L, requirementService.getRequirement(id).getConfirmedBy());
+        request.setId(id);
+        request.setLockVersion(1);
+        assertError(INVALID_STATE.getCode(), () -> requirementService.updateRequirement(request));
+    }
+
+    @Test
+    void proposalFreezesAfterSendingAndQuoteUnknownLayerStaysNull() {
+        SolutionDraftReqVO request = new SolutionDraftReqVO();
+        request.setOpportunityId(1L);
+        request.setTitle("方案一");
+        SolutionDraftReqVO.Item item = new SolutionDraftReqVO.Item();
+        item.setModuleName("订单");
+        item.setName("录入订单");
+        request.setItems(List.of(item));
+        Long solutionId = proposalService.saveSolutionDraft(request);
+        proposalService.changeSolutionStatus(action(solutionId, 0, "sent"));
+        request.setId(solutionId);
+        request.setLockVersion(1);
+        assertError(INVALID_STATE.getCode(), () -> proposalService.saveSolutionDraft(request));
+        ChannelStatusReqVO confirm = action(solutionId, 1, "confirmed");
+        confirm.setConfirmationEvidence("客户邮件确认");
+        proposalService.changeSolutionStatus(confirm);
+        QuoteDraftReqVO quote = new QuoteDraftReqVO();
+        quote.setOpportunityId(1L);
+        quote.setSolutionVersionId(solutionId);
+        QuoteDraftReqVO.Item first = quoteItem("第一项", "10", "20");
+        QuoteDraftReqVO.Item second = quoteItem("第二项", null, "30");
+        quote.setItems(List.of(first, second));
+        Long quoteId = proposalService.saveQuoteDraft(quote);
+        assertNull(jdbc.queryForObject("SELECT our_cost_amount FROM channel_quote_version WHERE id=?", BigDecimal.class, quoteId));
+        assertEquals(new BigDecimal("50.00"), jdbc.queryForObject("SELECT channel_settlement_amount FROM channel_quote_version WHERE id=?", BigDecimal.class, quoteId));
+        assertNull(jdbc.queryForObject("SELECT channel_external_amount FROM channel_quote_version WHERE id=?", BigDecimal.class, quoteId));
+        quote.setId(quoteId);
+        quote.setLockVersion(0);
+        proposalService.saveQuoteDraft(quote);
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM channel_quote_item WHERE deleted=0", Integer.class));
+    }
+
+    @Test
+    void projectCopiesConfirmedBaselineAndFinalAcceptanceUnlocksClosureAndPayment() {
+        Long projectId = createProject();
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_project_scope WHERE project_id=? AND status='active'", Integer.class, projectId));
+        deliveryService.changeProjectStatus(action(projectId, 0, "delivering"));
+        deliveryService.changeProjectStatus(action(projectId, 1, "accepting"));
+        assertError(INVALID_STATE.getCode(), () -> deliveryService.changeProjectStatus(action(projectId, 2, "accepted")));
+        AcceptanceSaveReqVO acceptance = new AcceptanceSaveReqVO();
+        acceptance.setProjectId(projectId);
+        acceptance.setKind("final");
+        acceptance.setName("最终验收");
+        Long acceptanceId = deliveryService.createAcceptance(acceptance);
+        jdbc.update("UPDATE channel_receivable_plan SET trigger_type='acceptance',acceptance_id=?,due_date=NULL WHERE id=1", acceptanceId);
+        AcceptanceResultReqVO result = new AcceptanceResultReqVO();
+        result.setId(acceptanceId);
+        result.setStatus("passed");
+        result.setResult("客户确认全部通过");
+        result.setPaymentDueDate(LocalDate.now().plusDays(7));
+        deliveryService.recordAcceptanceResult(result);
+        assertEquals(result.getPaymentDueDate(), jdbc.queryForObject("SELECT due_date FROM channel_receivable_plan WHERE id=1", LocalDate.class));
+        assertEquals(1L, jdbc.queryForObject("SELECT confirmed_by FROM channel_acceptance WHERE id=?", Long.class, acceptanceId));
+        assertError(INVALID_STATE.getCode(), () -> deliveryService.recordAcceptanceResult(result));
+        deliveryService.changeProjectStatus(action(projectId, 2, "accepted"));
+        deliveryService.changeProjectStatus(action(projectId, 3, "closed"));
+        assertEquals("closed", jdbc.queryForObject("SELECT status FROM channel_project WHERE id=?", String.class, projectId));
+    }
+
+    @Test
+    void changeConfirmationUpdatesScopeOnceWithoutChangingContractAmount() {
+        Long projectId = createProject();
+        Long originalId = jdbc.queryForObject("SELECT id FROM channel_project_scope WHERE project_id=?", Long.class, projectId);
+        ChangeDraftReqVO change = new ChangeDraftReqVO();
+        change.setProjectId(projectId);
+        change.setCode("CHANGE-1");
+        change.setTitle("扩展录入");
+        change.setDescription("补充字段");
+        change.setRequestedTime(LocalDateTime.now());
+        change.setOwnerUserId(1L);
+        change.setImpactSummary("增加两天");
+        change.setOurCostDelta(new BigDecimal("50"));
+        ChangeItemSaveReqVO item = new ChangeItemSaveReqVO();
+        item.setAction("modify");
+        item.setOriginalScopeId(originalId);
+        item.setName("新的功能");
+        change.setItems(List.of(item));
+        Long changeId = deliveryService.saveChangeDraft(change);
+        assertEquals("active", jdbc.queryForObject("SELECT status FROM channel_project_scope WHERE id=?", String.class, originalId));
+        deliveryService.changeChangeStatus(action(changeId, 0, "assessing"));
+        deliveryService.changeChangeStatus(action(changeId, 1, "pending_confirmation"));
+        ChannelStatusReqVO confirm = action(changeId, 2, "confirmed");
+        assertError(CONFIRMATION_REQUIRED.getCode(), () -> deliveryService.changeChangeStatus(confirm));
+        confirm.setConfirmationEvidence("客户书面确认变更");
+        deliveryService.changeChangeStatus(confirm);
+        assertEquals("removed", jdbc.queryForObject("SELECT status FROM channel_project_scope WHERE id=?", String.class, originalId));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_project_scope WHERE project_id=? AND status='active'", Integer.class, projectId));
+        assertEquals(new BigDecimal("1000.00"), jdbc.queryForObject("SELECT amount FROM channel_contract WHERE id=1", BigDecimal.class));
+        assertError(VERSION_CONFLICT.getCode(), () -> deliveryService.changeChangeStatus(confirm));
+        deliveryService.changeChangeStatus(action(changeId, 3, "implemented"));
+    }
+
+    @Test
+    void contractAdjustmentCannotDropBelowReceivablesAndFreezesAfterConfirm() {
+        ContractAdjustmentSaveReqVO adjustment = new ContractAdjustmentSaveReqVO();
+        adjustment.setContractId(1L);
+        adjustment.setCode("ADJUST-1");
+        adjustment.setAmountDelta(new BigDecimal("-950"));
+        adjustment.setReason("缩减范围");
+        Long adjustmentId = adjustmentService.saveDraft(adjustment);
+        ChannelStatusReqVO confirm = action(adjustmentId, 0, "confirmed");
+        confirm.setConfirmationEvidence("补充协议");
+        assertError(INVALID_AMOUNT.getCode(), () -> adjustmentService.changeStatus(confirm));
+        adjustment.setId(adjustmentId);
+        adjustment.setLockVersion(0);
+        adjustment.setAmountDelta(new BigDecimal("-500"));
+        adjustmentService.saveDraft(adjustment);
+        confirm.setLockVersion(1);
+        adjustmentService.changeStatus(confirm);
+        assertEquals(new BigDecimal("500.00"), businessGuard.effectiveAmount(1L, new BigDecimal("1000")));
+        adjustment.setLockVersion(2);
+        assertError(INVALID_STATE.getCode(), () -> adjustmentService.saveDraft(adjustment));
+    }
+
+    @Test
+    void riskScanDeduplicatesAndCancelsResolvedRisksEvenOnWonOpportunity() {
+        jdbc.update("INSERT INTO channel_reminder_rule(code,name,kind,threshold_days,repeat_interval_days,notify_channels,tenant_id) VALUES('overdue','催收','overdue_receivable',0,1,JSON_ARRAY('internal_task'),1)");
+        jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_SUB(CURRENT_DATE,INTERVAL 2 DAY) WHERE id=1");
+        jdbc.update("UPDATE channel_opportunity SET stage='won' WHERE id=1");
+        assertEquals(1, reminderService.getRisks().size());
+        assertEquals(1, reminderService.scan());
+        assertEquals(0, reminderService.scan());
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_task", Integer.class));
+        allocationService.allocate(allocation("risk-paid", "100"));
+        assertEquals(0, reminderService.getRisks().size());
+        assertEquals(0, reminderService.scan());
+        assertEquals("completed", jdbc.queryForObject("SELECT status FROM channel_task", String.class));
+        allocationService.reverse(jdbc.queryForObject("SELECT id FROM channel_receipt_allocation", Long.class), "冲销错误到账");
+        assertEquals("pending", jdbc.queryForObject("SELECT status FROM channel_task", String.class));
+        jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_ADD(CURRENT_DATE,INTERVAL 2 DAY) WHERE id=1");
+        reminderService.scan();
+        assertEquals("cancelled", jdbc.queryForObject("SELECT status FROM channel_task", String.class));
+    }
+
+    @Test
+    void cancelledRiskIsRegeneratedWhenItRecurs() {
+        jdbc.update("INSERT INTO channel_reminder_rule(code,name,kind,threshold_days,repeat_interval_days,notify_channels,tenant_id)"
+                + " VALUES('overdue','催收','overdue_receivable',0,1,JSON_ARRAY('internal_task'),1)");
+        jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_SUB(CURRENT_DATE,INTERVAL 2 DAY) WHERE id=1");
+        assertEquals(1, reminderService.scan());
+        assertEquals("pending", jdbc.queryForObject("SELECT status FROM channel_task", String.class));
+        jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_ADD(CURRENT_DATE,INTERVAL 2 DAY) WHERE id=1");
+        assertEquals(0, reminderService.scan());
+        assertEquals("cancelled", jdbc.queryForObject("SELECT status FROM channel_task", String.class));
+        jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_SUB(CURRENT_DATE,INTERVAL 2 DAY) WHERE id=1");
+        assertEquals(1, reminderService.scan());
+        assertEquals("pending", jdbc.queryForObject("SELECT status FROM channel_task", String.class));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_task", Integer.class));
+    }
+
+    @Test
+    void riskScanCoversAllSixKindsAndMaintainsTenantScope() {
+        Long projectId = createProject();
+        jdbc.update("INSERT INTO channel_reminder_rule(code,name,kind,threshold_days,repeat_interval_days,notify_channels,tenant_id)"
+                + " VALUES('stale','停滞','stale_opportunity',0,1,JSON_ARRAY('internal_task'),1),('solution','方案','solution_feedback',0,1,JSON_ARRAY('internal_task'),1),"
+                + "('quote','报价','quote_feedback',0,1,JSON_ARRAY('internal_task'),1),('sign','催签','own_contract_unsigned',0,1,JSON_ARRAY('internal_task'),1),"
+                + "('due','回款','overdue_receivable',0,1,JSON_ARRAY('internal_task'),1),('change','变更','unconfirmed_change',0,1,JSON_ARRAY('internal_task'),1)");
+        jdbc.update("UPDATE channel_opportunity SET create_time=DATE_SUB(NOW(),INTERVAL 3 DAY) WHERE id=1");
+        jdbc.update("INSERT INTO channel_solution_version(opportunity_id,version_no,title,status,sent_time,tenant_id) VALUES(1,99,'待反馈','sent',DATE_SUB(NOW(),INTERVAL 2 DAY),1)");
+        jdbc.update("INSERT INTO channel_quote_version(opportunity_id,solution_version_id,version_no,status,sent_time,tenant_id) SELECT 1,baseline_solution_version_id,99,'sent',DATE_SUB(NOW(),INTERVAL 2 DAY),1 FROM channel_project WHERE id=?", projectId);
+        jdbc.update("INSERT INTO channel_contract(opportunity_id,code,name,kind,owner_user_id,status,amount,signed_date,tenant_id) VALUES(1,'UP','上游','upstream',1,'signed',100,DATE_SUB(CURRENT_DATE,INTERVAL 2 DAY),1)");
+        Long upstreamId = jdbc.queryForObject("SELECT id FROM channel_contract WHERE code='UP'", Long.class);
+        jdbc.update("INSERT INTO channel_contract_party(contract_id,party_id,role,name_snapshot,tenant_id) VALUES(?,1,'buyer','渠道方',1)", upstreamId);
+        jdbc.update("INSERT INTO channel_contract_party(contract_id,party_id,role,name_snapshot,tenant_id) VALUES(?,1,'seller','客户',1)", upstreamId);
+        jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_SUB(CURRENT_DATE,INTERVAL 2 DAY) WHERE id=1");
+        jdbc.update("INSERT INTO channel_change(project_id,code,title,requested_time,owner_user_id,description,tenant_id) VALUES(?,'RISK-CHANGE','待确认',DATE_SUB(NOW(),INTERVAL 2 DAY),1,'范围',1)", projectId);
+        assertEquals(Set.of("stale_opportunity","solution_feedback","quote_feedback","own_contract_unsigned","overdue_receivable","unconfirmed_change"),
+                reminderService.getRisks().stream().map(risk -> risk.getKind()).collect(java.util.stream.Collectors.toSet()));
+        assertEquals(6, reminderService.scan());
+        assertEquals(0, reminderService.scan());
+        login(1L, 2L);
+        assertTrue(reminderService.getRisks().isEmpty());
+        assertEquals(0, reminderService.scan());
+    }
+
+    @Test
+    void attachmentsRequireAnExistingUndeletedFileOwnedByCurrentUser() {
+        jdbc.update("INSERT INTO infra_file(id,path,url,size,creator) VALUES(1,'proof.pdf','/proof.pdf',1,'1'),(2,'other.pdf','/other.pdf',1,'2')");
+        businessGuard.attachments("[1]");
+        assertError(INVALID_REFERENCE.getCode(), () -> businessGuard.attachments("[999]"));
+        assertError(INVALID_REFERENCE.getCode(), () -> businessGuard.attachments("[2]"));
+        assertError(INVALID_CONFIGURATION.getCode(), () -> businessGuard.attachments("[1.1]"));
+        jdbc.update("UPDATE infra_file SET deleted=1 WHERE id=1");
+        assertError(INVALID_REFERENCE.getCode(), () -> businessGuard.attachments("[1]"));
+    }
+
+    @Test
+    void sharingSupportsRevocationAndCannotBeEscalatedByWriteCollaborator() {
+        OpportunityShareReqVO share = new OpportunityShareReqVO();
+        share.setOpportunityId(1L);
+        share.setLockVersion(0);
+        share.setUserId(2L);
+        share.setAccessLevel("write");
+        associationService.share(share);
+        assertEquals(1L, jdbc.queryForObject("SELECT granted_by FROM channel_opportunity_member WHERE user_id=2", Long.class));
+        login(2L, 1L);
+        share.setUserId(3L);
+        share.setLockVersion(1);
+        assertError(BUSINESS_ACCESS_DENIED.getCode(), () -> associationService.share(share));
+        assertNotNull(opportunityService.getOpportunity(1L));
+        login(1L, 1L);
+        share.setUserId(2L);
+        share.setAccessLevel("none");
+        associationService.share(share);
+        login(2L, 1L);
+        assertNull(opportunityService.getOpportunity(1L));
+        login(1L, 1L);
+        share.setLockVersion(2);
+        share.setAccessLevel("read");
+        associationService.share(share);
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_opportunity_member WHERE deleted=0", Integer.class));
+        assertEquals("read", jdbc.queryForObject("SELECT access_level FROM channel_opportunity_member WHERE deleted=0", String.class));
+    }
+
+    @Test
+    void partyLinkChecksContactAndPreservesNaturalUniqueKey() {
+        OpportunityPartySaveReqVO party = new OpportunityPartySaveReqVO();
+        party.setOpportunityId(1L);
+        party.setLockVersion(0);
+        party.setPartyId(1L);
+        party.setRole("end_customer");
+        party.setContactId(999L);
+        assertError(INVALID_REFERENCE.getCode(), () -> associationService.linkParty(party));
+        party.setContactId(null);
+        associationService.linkParty(party);
+        party.setLockVersion(1);
+        party.setRemark("更新关系");
+        associationService.linkParty(party);
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_opportunity_party", Integer.class));
+        assertEquals("更新关系", jdbc.queryForObject("SELECT remark FROM channel_opportunity_party", String.class));
+    }
+
+    private Long createProject() {
+        SolutionDraftReqVO solution = new SolutionDraftReqVO();
+        solution.setOpportunityId(1L);
+        solution.setTitle("交付基线");
+        SolutionDraftReqVO.Item item = new SolutionDraftReqVO.Item();
+        item.setName("基本功能");
+        item.setModuleName("基础模块");
+        solution.setItems(List.of(item));
+        Long solutionId = proposalService.saveSolutionDraft(solution);
+        proposalService.changeSolutionStatus(action(solutionId, 0, "sent"));
+        ChannelStatusReqVO confirm = action(solutionId, 1, "confirmed");
+        confirm.setConfirmationEvidence("客户确认基线");
+        proposalService.changeSolutionStatus(confirm);
+        ProjectSaveReqVO project = new ProjectSaveReqVO();
+        project.setOpportunityId(1L);
+        project.setBaselineSolutionVersionId(solutionId);
+        project.setOwnContractId(1L);
+        project.setCode("PROJECT-1");
+        project.setName("测试交付");
+        project.setOwnerUserId(1L);
+        return deliveryService.createProject(project);
+    }
+
+    private int concurrentAllocation(CountDownLatch start, String key) throws Exception {
+        login(1L, 1L);
+        try {
+            assertTrue(start.await(5, TimeUnit.SECONDS));
+            allocationService.allocate(allocation(key, "70.00"));
+            return 1;
+        } catch (ServiceException error) {
+            assertEquals(INVALID_AMOUNT.getCode(), error.getCode());
+            return 0;
+        } finally {
+            clearContext();
+        }
+    }
+
+    private BigDecimal sum() {
+        return jdbc.queryForObject("SELECT COALESCE(SUM(amount),0) FROM channel_receipt_allocation WHERE status='active'", BigDecimal.class);
+    }
+
+    private ReceiptAllocationSaveReqVO allocation(String key, String amount) {
+        ReceiptAllocationSaveReqVO request = new ReceiptAllocationSaveReqVO();
+        request.setReceiptId(1L);
+        request.setReceivablePlanId(1L);
+        request.setRequestKey(key);
+        request.setAmount(new BigDecimal(amount));
+        request.setAllocatedBy(999L);
+        return request;
+    }
+
+    private ReceivablePlanSaveReqVO plan(String amount) {
+        ReceivablePlanSaveReqVO request = new ReceivablePlanSaveReqVO();
+        request.setContractId(1L);
+        request.setInstallmentNo(2);
+        request.setName("二期款");
+        request.setAmount(new BigDecimal(amount));
+        request.setCurrency("CNY");
+        request.setTriggerType("date");
+        request.setDueDate(LocalDate.now());
+        request.setOwnerUserId(1L);
+        return request;
+    }
+
+    private FollowUpSaveReqVO follow(LocalDateTime time, String content) {
+        FollowUpSaveReqVO request = new FollowUpSaveReqVO();
+        request.setOpportunityId(1L);
+        request.setOccurredTime(time);
+        request.setMethod("phone");
+        request.setContent(content);
+        return request;
+    }
+
+    private ChannelStatusReqVO action(Long id, int version, String status) {
+        ChannelStatusReqVO request = new ChannelStatusReqVO();
+        request.setId(id);
+        request.setLockVersion(version);
+        request.setStatus(status);
+        return request;
+    }
+
+    private QuoteDraftReqVO.Item quoteItem(String name, String cost, String settlement) {
+        QuoteDraftReqVO.Item item = new QuoteDraftReqVO.Item();
+        item.setName(name);
+        item.setOurCostAmount(cost == null ? null : new BigDecimal(cost));
+        item.setChannelSettlementAmount(new BigDecimal(settlement));
+        return item;
+    }
+
+    private void assertError(Integer code, org.junit.jupiter.api.function.Executable operation) {
+        assertEquals(code, assertThrows(ServiceException.class, operation).getCode());
+    }
+
+    private static void login(Long userId, Long tenantId) {
+        LoginUser user = new LoginUser();
+        user.setId(userId);
+        user.setTenantId(tenantId);
+        user.setUserType(2);
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(user, null, List.of()));
+        TenantContextHolder.setTenantId(tenantId);
+    }
+
+    public static class TestPermissionApi implements PermissionApi {
+        volatile String denied;
+        @Override public boolean hasAnyPermissions(Long userId, String... permissions) {
+            return List.of(permissions).stream().anyMatch(permission -> !permission.equals(denied));
+        }
+        @Override public boolean hasAnyRoles(Long userId, String... roles) { return userId == 1L; }
+        @Override public DeptDataPermissionRespDTO getDeptDataPermission(Long userId) {
+            DeptDataPermissionRespDTO scope = new DeptDataPermissionRespDTO();
+            scope.setAll(userId == 1L);
+            scope.setSelf(true);
+            return scope;
+        }
+        @Override public Set<Long> getUserRoleIdListByRoleIds(java.util.Collection<Long> roleIds) { return Set.of(); }
+    }
+
+    @Configuration
+    @EnableTransactionManagement(proxyTargetClass = true)
+    @MapperScan("com.company.sales.module.channel.dal.mysql")
+    @Import({ChannelBusinessGuard.class, ChannelBasicDataGuard.class, ChannelDataPermissionRule.class,
+            OpportunityServiceImpl.class, FollowUpServiceImpl.class, RequirementServiceImpl.class, ContractServiceImpl.class,
+            ReceiptServiceImpl.class, ReceivablePlanServiceImpl.class, ReceiptAllocationServiceImpl.class, ChannelProposalService.class,
+            ChannelDeliveryService.class, ChannelContractAdjustmentService.class, ChannelReminderService.class,
+            ChannelOpportunityAssociationService.class})
+    static class Config {
+        @Bean DataSource dataSource() {
+            return new DriverManagerDataSource(System.getenv("CHANNEL_TEST_JDBC_URL"), "root", System.getenv("CHANNEL_TEST_DB_PASSWORD"));
+        }
+        @Bean JdbcTemplate jdbcTemplate(DataSource dataSource) { return new JdbcTemplate(dataSource); }
+        @Bean DataSourceTransactionManager transactionManager(DataSource dataSource) { return new DataSourceTransactionManager(dataSource); }
+        @Bean TestPermissionApi permissionApi() { return new TestPermissionApi(); }
+        @Bean AdminUserApi adminUserApi() {
+            AdminUserApi api = mock(AdminUserApi.class);
+            when(api.getUser(anyLong())).thenAnswer(invocation -> {
+                AdminUserRespDTO user = new AdminUserRespDTO();
+                user.setId(invocation.getArgument(0));
+                user.setDeptId(10L);
+                user.setStatus(0);
+                return user;
+            });
+            return api;
+        }
+        @Bean SqlSessionFactory sqlSessionFactory(DataSource dataSource, ChannelDataPermissionRule rule) throws Exception {
+            MybatisPlusInterceptor interceptor = new MybatisPlusInterceptor();
+            interceptor.addInnerInterceptor(new TenantLineInnerInterceptor(new TenantLineHandler() {
+                @Override public Expression getTenantId() { return new LongValue(TenantContextHolder.getRequiredTenantId()); }
+            }));
+            interceptor.addInnerInterceptor(new DataPermissionInterceptor(new DataPermissionRuleHandler(new DataPermissionRuleFactoryImpl(List.of(rule)))));
+            MybatisConfiguration configuration = new MybatisConfiguration();
+            configuration.setMapUnderscoreToCamelCase(true);
+            GlobalConfig global = new GlobalConfig();
+            global.setDbConfig(new GlobalConfig.DbConfig().setIdType(IdType.AUTO));
+            global.setMetaObjectHandler(new DefaultDBFieldHandler());
+            MybatisSqlSessionFactoryBean factory = new MybatisSqlSessionFactoryBean();
+            factory.setDataSource(dataSource);
+            factory.setConfiguration(configuration);
+            factory.setGlobalConfig(global);
+            factory.setPlugins(interceptor);
+            return factory.getObject();
+        }
+    }
+}

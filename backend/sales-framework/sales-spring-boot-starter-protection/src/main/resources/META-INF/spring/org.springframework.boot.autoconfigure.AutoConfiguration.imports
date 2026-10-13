@@ -1,0 +1,4 @@
+com.company.sales.framework.idempotent.config.SalesIdempotentConfiguration
+com.company.sales.framework.lock4j.config.SalesLock4jConfiguration
+com.company.sales.framework.ratelimiter.config.SalesRateLimiterConfiguration
+com.company.sales.framework.signature.config.SalesApiSignatureAutoConfiguration

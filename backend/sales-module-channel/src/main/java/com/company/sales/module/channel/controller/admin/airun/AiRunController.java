@@ -1,0 +1,71 @@
+package com.company.sales.module.channel.controller.admin.airun;
+
+import org.springframework.web.bind.annotation.*;
+import jakarta.annotation.Resource;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.security.access.prepost.PreAuthorize;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.Operation;
+
+import jakarta.validation.constraints.*;
+import jakarta.validation.*;
+import jakarta.servlet.http.*;
+import java.util.*;
+import java.io.IOException;
+
+import com.company.sales.framework.common.pojo.PageParam;
+import com.company.sales.framework.common.pojo.PageResult;
+import com.company.sales.framework.common.pojo.CommonResult;
+import com.company.sales.framework.common.util.object.BeanUtils;
+import static com.company.sales.framework.common.pojo.CommonResult.success;
+
+import com.company.sales.framework.excel.core.util.ExcelUtils;
+
+import com.company.sales.framework.apilog.core.annotation.ApiAccessLog;
+import static com.company.sales.framework.apilog.core.enums.OperateTypeEnum.*;
+
+import com.company.sales.module.channel.controller.admin.airun.vo.*;
+import com.company.sales.module.channel.dal.dataobject.airun.AiRunDO;
+import com.company.sales.module.channel.service.airun.AiRunService;
+
+@Tag(name = "管理后台 - AI业务运行与人工采纳")
+@RestController
+@RequestMapping("/channel/ai-run")
+@Validated
+public class AiRunController {
+
+    @Resource
+    private AiRunService aiRunService;
+
+    @GetMapping("/get")
+    @Operation(summary = "获得AI业务运行与人工采纳")
+    @Parameter(name = "id", description = "编号", required = true, example = "1024")
+    @PreAuthorize("@ss.hasPermission('channel:ai-run:query')")
+    public CommonResult<AiRunRespVO> getAiRun(@RequestParam("id") Long id) {
+        AiRunDO aiRun = aiRunService.getAiRun(id);
+        return success(BeanUtils.toBean(aiRun, AiRunRespVO.class));
+    }
+
+    @GetMapping("/page")
+    @Operation(summary = "获得AI业务运行与人工采纳分页")
+    @PreAuthorize("@ss.hasPermission('channel:ai-run:query')")
+    public CommonResult<PageResult<AiRunRespVO>> getAiRunPage(@Valid AiRunPageReqVO pageReqVO) {
+        PageResult<AiRunDO> pageResult = aiRunService.getAiRunPage(pageReqVO);
+        return success(BeanUtils.toBean(pageResult, AiRunRespVO.class));
+    }
+
+    @GetMapping("/export-excel")
+    @Operation(summary = "导出AI业务运行与人工采纳 Excel")
+    @PreAuthorize("@ss.hasPermission('channel:ai-run:export')")
+    @ApiAccessLog(operateType = EXPORT)
+    public void exportAiRunExcel(@Valid AiRunPageReqVO pageReqVO,
+              HttpServletResponse response) throws IOException {
+        pageReqVO.setPageSize(PageParam.PAGE_SIZE_NONE);
+        List<AiRunDO> list = aiRunService.getAiRunPage(pageReqVO).getList();
+        // 导出 Excel
+        ExcelUtils.write(response, "AI业务运行与人工采纳.xls", "数据", AiRunRespVO.class,
+                        BeanUtils.toBean(list, AiRunRespVO.class));
+    }
+
+}

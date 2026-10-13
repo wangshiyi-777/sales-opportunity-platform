@@ -1,0 +1,7 @@
+com.company.sales.framework.apilog.config.SalesApiLogAutoConfiguration
+com.company.sales.framework.jackson.config.SalesJacksonAutoConfiguration
+com.company.sales.framework.swagger.config.SalesSwaggerAutoConfiguration
+com.company.sales.framework.web.config.SalesWebAutoConfiguration
+com.company.sales.framework.xss.config.SalesXssAutoConfiguration
+com.company.sales.framework.banner.config.SalesBannerAutoConfiguration
+com.company.sales.framework.encrypt.config.SalesApiEncryptAutoConfiguration

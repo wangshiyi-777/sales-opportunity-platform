@@ -1,0 +1,287 @@
+package com.company.sales.module.channel.service.contract;
+
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.company.sales.framework.common.pojo.PageResult;
+import com.company.sales.framework.common.util.object.BeanUtils;
+import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
+import com.company.sales.module.channel.controller.admin.common.vo.ChannelStatusReqVO;
+import com.company.sales.module.channel.controller.admin.contract.vo.ContractPageReqVO;
+import com.company.sales.module.channel.controller.admin.contract.vo.ContractSaveReqVO;
+import com.company.sales.module.channel.controller.admin.contract.vo.ContractPartyLinkReqVO;
+import com.company.sales.module.channel.controller.admin.contract.vo.ContractRelationLinkReqVO;
+import com.company.sales.module.channel.dal.dataobject.contract.ContractDO;
+import com.company.sales.module.channel.dal.mysql.contract.ContractMapper;
+import com.company.sales.module.channel.dal.mysql.quoteversion.QuoteVersionMapper;
+import com.company.sales.module.channel.service.ChannelBasicDataGuard;
+import com.company.sales.module.channel.service.ChannelBusinessGuard;
+import jakarta.annotation.Resource;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.validation.annotation.Validated;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+
+import static com.company.sales.framework.common.exception.util.ServiceExceptionUtil.exception;
+import static com.company.sales.module.channel.enums.ErrorCodeConstants.*;
+
+@Service
+@Validated
+@Slf4j
+public class ContractServiceImpl implements ContractService {
+    @Resource private ContractMapper contractMapper;
+    @Resource private QuoteVersionMapper quoteVersionMapper;
+    @Resource private ChannelBasicDataGuard basicDataGuard;
+    @Resource private ChannelBusinessGuard businessGuard;
+    @Resource private JdbcTemplate jdbcTemplate;
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Long createContract(ContractSaveReqVO request) {
+        businessGuard.requirePermission("channel:contract:create");
+        businessGuard.lockOpportunity(request.getOpportunityId());
+        validate(request);
+        ContractDO contract = BeanUtils.toBean(request, ContractDO.class);
+        contract.setId(null);
+        contract.setStatus("draft");
+        contract.setSignedDate(null);
+        contract.setLockVersion(0);
+        contractMapper.insert(contract);
+        businessGuard.record(request.getOpportunityId(), "contract", contract.getId(), "create", null,
+                Map.of("kind", contract.getKind(), "status", "draft"), "创建合同草稿");
+        return contract.getId();
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void updateContract(ContractSaveReqVO request) {
+        businessGuard.requirePermission("channel:contract:update");
+        if (request.getId() == null) {
+            throw exception(UPDATE_ID_REQUIRED);
+        }
+        ContractDO current = lock(request.getId());
+        if (!"draft".equals(current.getStatus()) || !Objects.equals(current.getOpportunityId(), request.getOpportunityId())
+                || !Objects.equals(current.getKind(), request.getKind())) {
+            throw exception(INVALID_STATE);
+        }
+        validate(request);
+        int version = businessGuard.version(request.getLockVersion(), current.getLockVersion());
+        if ("own".equals(current.getKind()) && request.getAmount() != null
+                && businessGuard.planned(current.getId()).compareTo(request.getAmount()) > 0) {
+            throw exception(INVALID_AMOUNT);
+        }
+        LambdaUpdateWrapper<ContractDO> update = new LambdaUpdateWrapper<ContractDO>()
+                .eq(ContractDO::getId, current.getId()).eq(ContractDO::getLockVersion, version)
+                .set(ContractDO::getCode, request.getCode()).set(ContractDO::getName, request.getName())
+                .set(ContractDO::getExternalNo, request.getExternalNo()).set(ContractDO::getQuoteVersionId, request.getQuoteVersionId())
+                .set(ContractDO::getSettlementChannelPartyId, request.getSettlementChannelPartyId())
+                .set(ContractDO::getOwnerUserId, request.getOwnerUserId()).set(ContractDO::getAmount, request.getAmount())
+                .set(ContractDO::getSignDueDate, request.getSignDueDate()).set(ContractDO::getEffectiveDate, request.getEffectiveDate())
+                .set(ContractDO::getEndDate, request.getEndDate()).set(ContractDO::getAttachmentFileIds, request.getAttachmentFileIds())
+                .set(ContractDO::getRemark, request.getRemark()).set(ContractDO::getLockVersion, version + 1);
+        if (contractMapper.update(null, update) != 1) {
+            throw exception(VERSION_CONFLICT);
+        }
+        businessGuard.record(current.getOpportunityId(), "contract", current.getId(), "update",
+                Map.of("version", version), Map.of("version", version + 1), "修改合同草稿");
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteContract(Long id) {
+        businessGuard.requirePermission("channel:contract:delete");
+        ContractDO current = lock(id);
+        if (!"draft".equals(current.getStatus())) {
+            throw exception(INVALID_STATE);
+        }
+        for (String table : List.of("channel_receivable_plan", "channel_contract_adjustment")) {
+            businessGuard.referenceCount(table, "contract_id", id);
+        }
+        businessGuard.referenceCount("channel_project", "own_contract_id", id);
+        businessGuard.referenceCount("channel_contract_relation", "own_contract_id", id);
+        businessGuard.referenceCount("channel_contract_relation", "upstream_contract_id", id);
+        jdbcTemplate.update("UPDATE channel_contract_party SET deleted=b'1', updater=? WHERE contract_id=?"
+                + " AND tenant_id=? AND deleted=b'0'", businessGuard.actor().toString(), id,
+                ChannelTenantContext.tenantId());
+        contractMapper.deleteById(id);
+        log.info("[deleteContract][合同({}) 商机({}) 已删除草稿并级联软删参与方]", id, current.getOpportunityId());
+        businessGuard.record(current.getOpportunityId(), "contract", id, "delete", null, null, "删除未引用合同草稿");
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void changeStatus(ChannelStatusReqVO request) {
+        businessGuard.requirePermission("channel:contract:change-status");
+        ContractDO current = lock(request.getId());
+        int version = businessGuard.version(request.getLockVersion(), current.getLockVersion());
+        String target = request.getStatus();
+        boolean allowed = switch (current.getStatus()) {
+            case "draft" -> Set.of("pending_sign", "void").contains(target);
+            case "pending_sign" -> Set.of("signed", "void").contains(target);
+            case "signed" -> "terminated".equals(target);
+            default -> false;
+        };
+        if (!allowed) {
+            throw exception(INVALID_STATE);
+        }
+        ContractDO update = new ContractDO();
+        update.setStatus(target);
+        update.setLockVersion(version + 1);
+        if ("signed".equals(target)) {
+            String evidenceFiles = request.getAttachmentFileIds() == null
+                    ? current.getAttachmentFileIds() : request.getAttachmentFileIds();
+            if (current.getAmount() == null || request.getSignedDate() == null || request.getSignedDate().isAfter(LocalDate.now())
+                    || evidenceFiles == null || evidenceFiles.isBlank() || "[]".equals(evidenceFiles.replaceAll("\\s", ""))) {
+                throw exception(CONFIRMATION_REQUIRED);
+            }
+            businessGuard.attachments(evidenceFiles);
+            businessGuard.requireSignedParties(current.getId());
+            if ("own".equals(current.getKind())
+                    && businessGuard.planned(current.getId()).compareTo(current.getAmount()) > 0) {
+                throw exception(INVALID_AMOUNT);
+            }
+            update.setSignedDate(request.getSignedDate());
+            update.setAttachmentFileIds(evidenceFiles);
+        }
+        if (Set.of("void", "terminated").contains(target) && (request.getReason() == null || request.getReason().isBlank())) {
+            throw exception(CONFIRMATION_REQUIRED);
+        }
+        if ("void".equals(target)) {
+            businessGuard.referenceCount("channel_receivable_plan", "contract_id", current.getId());
+            businessGuard.referenceCount("channel_project", "own_contract_id", current.getId());
+        }
+        if (contractMapper.update(update, new LambdaUpdateWrapper<ContractDO>()
+                .eq(ContractDO::getId, current.getId()).eq(ContractDO::getLockVersion, version)) != 1) {
+            throw exception(VERSION_CONFLICT);
+        }
+        businessGuard.record(current.getOpportunityId(), "contract", current.getId(), "signed".equals(target) ? "sign" : "change_status",
+                Map.of("status", current.getStatus()), Map.of("status", target, "reason", Objects.toString(request.getReason(), "")), "合同状态变更");
+        log.info("[changeStatus][合同({}) 商机({}) 状态 {} -> {}]", current.getId(), current.getOpportunityId(),
+                current.getStatus(), target);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void linkParty(ContractPartyLinkReqVO request) {
+        businessGuard.requirePermission("channel:contract:update");
+        ContractDO current = lock(request.getContractId());
+        businessGuard.version(request.getLockVersion(), current.getLockVersion());
+        if (!"draft".equals(current.getStatus())) {
+            throw exception(INVALID_STATE);
+        }
+        basicDataGuard.lockParty(request.getPartyId());
+        businessGuard.contractParty(current.getId(), request.getPartyId(), request.getRole(), request.getContactId());
+        incrementVersion(current);
+        businessGuard.record(current.getOpportunityId(), "contract", current.getId(), "link_party", null,
+                Map.of("partyId", request.getPartyId(), "role", request.getRole()), "保存合同签署与付款主体快照");
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void unlinkParty(ContractPartyLinkReqVO request) {
+        businessGuard.requirePermission("channel:contract:update");
+        ContractDO current = lock(request.getContractId());
+        businessGuard.version(request.getLockVersion(), current.getLockVersion());
+        if (!"draft".equals(current.getStatus())) {
+            throw exception(INVALID_STATE);
+        }
+        int removed = jdbcTemplate.update("UPDATE channel_contract_party SET deleted=b'1', updater=? WHERE contract_id=?"
+                        + " AND party_id=? AND role=? AND tenant_id=? AND deleted=b'0'",
+                businessGuard.actor().toString(), current.getId(), request.getPartyId(), request.getRole(),
+                ChannelTenantContext.tenantId());
+        if (removed == 0) {
+            throw exception(CONTRACT_PARTY_NOT_EXISTS);
+        }
+        incrementVersion(current);
+        log.info("[unlinkParty][合同({}) 解除参与方({}) 角色({})]", current.getId(), request.getPartyId(), request.getRole());
+        businessGuard.record(current.getOpportunityId(), "contract", current.getId(), "unlink_party", null,
+                Map.of("partyId", request.getPartyId(), "role", request.getRole()), "解除合同参与主体");
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void linkRelation(ContractRelationLinkReqVO request) {
+        businessGuard.requirePermission("channel:contract:relate");
+        ContractDO observed = contractMapper.selectById(request.getOwnContractId());
+        if (observed == null) {
+            throw exception(CONTRACT_NOT_EXISTS);
+        }
+        businessGuard.lockOpportunity(observed.getOpportunityId());
+        for (Long id : List.of(request.getUpstreamContractId(), request.getOwnContractId()).stream().sorted().distinct().toList()) {
+            businessGuard.lock("channel_contract", id);
+        }
+        ContractDO upstream = contractMapper.selectForUpdate(request.getUpstreamContractId());
+        ContractDO own = contractMapper.selectForUpdate(request.getOwnContractId());
+        if (upstream == null || own == null || !"upstream".equals(upstream.getKind()) || !"own".equals(own.getKind())
+                || !Objects.equals(upstream.getOpportunityId(), own.getOpportunityId())
+                || "void".equals(upstream.getStatus()) || "void".equals(own.getStatus())) {
+            throw exception(INVALID_REFERENCE);
+        }
+        businessGuard.contractRelation(upstream.getId(), own.getId(), request.getRemark());
+        businessGuard.record(own.getOpportunityId(), "contract", own.getId(), "relate", null,
+                Map.of("upstreamId", upstream.getId(), "ownId", own.getId()), "关联上游和本方合同");
+    }
+
+    @Override
+    public ContractDO getContract(Long id) {
+        return contractMapper.selectById(id);
+    }
+
+    @Override
+    public PageResult<ContractDO> getContractPage(ContractPageReqVO request) {
+        return contractMapper.selectPage(request);
+    }
+
+    private ContractDO lock(Long id) {
+        ContractDO observed = contractMapper.selectById(id);
+        if (observed == null) {
+            throw exception(CONTRACT_NOT_EXISTS);
+        }
+        businessGuard.lockOpportunity(observed.getOpportunityId());
+        ContractDO current = contractMapper.selectForUpdate(id);
+        if (current == null) {
+            throw exception(CONTRACT_NOT_EXISTS);
+        }
+        return current;
+    }
+
+    private void incrementVersion(ContractDO current) {
+        if (contractMapper.update(null, new LambdaUpdateWrapper<ContractDO>()
+                .eq(ContractDO::getId, current.getId()).eq(ContractDO::getLockVersion, current.getLockVersion())
+                .set(ContractDO::getLockVersion, current.getLockVersion() + 1)) != 1) {
+            throw exception(VERSION_CONFLICT);
+        }
+    }
+
+    private void validate(ContractSaveReqVO request) {
+        if (!Set.of("own", "upstream").contains(request.getKind())
+                || (request.getStatus() != null && !"draft".equals(request.getStatus()))) {
+            throw exception(INVALID_STATE);
+        }
+        businessGuard.currency(request.getCurrency());
+        if (request.getAmount() != null) {
+            businessGuard.amount(request.getAmount(), false);
+        }
+        basicDataGuard.validateOwner(request.getOwnerUserId());
+        businessGuard.channel(request.getSettlementChannelPartyId(), request.getOpportunityId());
+        if (request.getSettlementChannelPartyId() != null) {
+            basicDataGuard.lockParty(request.getSettlementChannelPartyId());
+        }
+        businessGuard.attachments(request.getAttachmentFileIds());
+        if (request.getEffectiveDate() != null && request.getEndDate() != null
+                && request.getEndDate().isBefore(request.getEffectiveDate())) {
+            throw exception(INVALID_CONFIGURATION);
+        }
+        if (request.getQuoteVersionId() != null) {
+            var quote = quoteVersionMapper.selectForUpdate(request.getQuoteVersionId());
+            if (quote == null || !"confirmed".equals(quote.getStatus()) || !Objects.equals(quote.getOpportunityId(), request.getOpportunityId())) {
+                throw exception(INVALID_REFERENCE);
+            }
+        }
+    }
+}

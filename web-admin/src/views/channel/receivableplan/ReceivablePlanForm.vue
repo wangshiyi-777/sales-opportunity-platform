@@ -1,0 +1,147 @@
+<template>
+  <Dialog :title="dialogTitle" v-model="dialogVisible" width="720">
+    <el-form
+      ref="formRef"
+      :model="formData"
+      :rules="formRules"
+      label-width="120px"
+      v-loading="formLoading"
+    >
+      <el-divider content-position="left">基本信息</el-divider>
+      <el-form-item label="本方合同" prop="contractId">
+        <ContractSelect
+          v-model="formData.contractId"
+          kind="own"
+          :disabled="formType === 'update'"
+          placeholder="搜索本方合同名称"
+        />
+      </el-form-item>
+      <el-form-item label="合同内期次编号" prop="installmentNo">
+        <el-input-number v-model="formData.installmentNo" :min="1" class="!w-full" />
+      </el-form-item>
+      <el-form-item label="应收款项名称" prop="name">
+        <el-input v-model="formData.name" placeholder="请输入应收款项名称" />
+      </el-form-item>
+      <el-form-item label="预计付款主体" prop="payerPartyId">
+        <PartySelect v-model="formData.payerPartyId" placeholder="搜索付款主体名称" />
+      </el-form-item>
+      <el-divider content-position="left">金额与触发</el-divider>
+      <el-form-item label="本期应收金额" prop="amount">
+        <el-input v-model="formData.amount" placeholder="最多两位小数">
+          <template #append>元</template>
+        </el-input>
+      </el-form-item>
+      <el-form-item label="币种" prop="currency">
+        <el-input v-model="formData.currency" placeholder="如 CNY" />
+      </el-form-item>
+      <el-form-item label="触发依据" prop="triggerType">
+        <el-select v-model="formData.triggerType" placeholder="请选择触发依据" class="!w-full">
+          <el-option
+            v-for="dict in getStrDictOptions(DICT_TYPE.CHANNEL_RECEIVABLE_PLAN_TRIGGER_TYPE)"
+            :key="dict.value"
+            :label="dict.label"
+            :value="dict.value"
+          />
+        </el-select>
+      </el-form-item>
+      <el-form-item label="付款触发条件" prop="triggerDescription">
+        <el-input v-model="formData.triggerDescription" placeholder="可填写付款触发条件描述" />
+      </el-form-item>
+      <el-form-item label="到期日" prop="dueDate">
+        <el-date-picker
+          v-model="formData.dueDate"
+          value-format="YYYY-MM-DD"
+          type="date"
+          class="!w-full"
+        />
+      </el-form-item>
+      <el-divider content-position="left">催收与备注</el-divider>
+      <el-form-item label="催收负责人" prop="ownerUserId">
+        <UserSelect v-model="formData.ownerUserId" placeholder="请选择催收负责人" />
+      </el-form-item>
+      <el-form-item label="应收备注" prop="remark">
+        <el-input v-model="formData.remark" type="textarea" :rows="3" />
+      </el-form-item>
+    </el-form>
+    <template #footer>
+      <el-button type="primary" :loading="formLoading" @click="submitForm">确定</el-button>
+      <el-button @click="dialogVisible = false">取消</el-button>
+    </template>
+  </Dialog>
+</template>
+
+<script setup lang="ts">
+import { getStrDictOptions, DICT_TYPE } from '@/utils/dict'
+import { ReceivablePlanApi, ReceivablePlan } from '@/api/channel/receivableplan'
+import ContractSelect from '../components/ContractSelect.vue'
+import PartySelect from '../components/PartySelect.vue'
+import UserSelect from '../components/UserSelect.vue'
+
+defineOptions({ name: 'ChannelReceivablePlanForm' })
+const { t } = useI18n()
+const message = useMessage()
+const dialogVisible = ref(false)
+const dialogTitle = ref('')
+const formLoading = ref(false)
+const formType = ref<'create' | 'update'>('create')
+const formRef = ref()
+const moneyRule = {
+  pattern: /^-?\d{1,16}(\.\d{1,2})?$/,
+  message: '请输入金额，最多两位小数',
+  trigger: 'blur'
+}
+type FormModel = Omit<ReceivablePlan, 'payerPartyId'> & { payerPartyId?: number }
+const formData = ref<FormModel>({ status: 'active', currency: 'CNY', triggerType: 'date' })
+const formRules = {
+  contractId: [{ required: true, message: '本方合同不能为空', trigger: 'change' }],
+  installmentNo: [{ required: true, message: '期次编号不能为空', trigger: 'blur' }],
+  name: [{ required: true, message: '应收款项名称不能为空', trigger: 'blur' }],
+  amount: [{ required: true, message: '本期应收金额不能为空', trigger: 'blur' }, moneyRule],
+  currency: [{ required: true, message: '币种不能为空', trigger: 'blur' }],
+  triggerType: [{ required: true, message: '触发依据不能为空', trigger: 'change' }],
+  ownerUserId: [{ required: true, message: '催收负责人不能为空', trigger: 'change' }]
+}
+
+const resetForm = () => {
+  formData.value = { status: 'active', currency: 'CNY', triggerType: 'date' }
+  formRef.value?.resetFields()
+}
+const open = async (type: 'create' | 'update', id?: number) => {
+  dialogVisible.value = true
+  dialogTitle.value = t(`action.${type}`)
+  formType.value = type
+  resetForm()
+  if (type === 'update' && id) {
+    formLoading.value = true
+    try {
+      const data = await ReceivablePlanApi.getReceivablePlan(id)
+      formData.value = { ...data, payerPartyId: data.payerPartyId ?? undefined }
+    } finally {
+      formLoading.value = false
+    }
+  }
+}
+const emit = defineEmits<{ success: [] }>()
+const submitForm = async () => {
+  await formRef.value.validate()
+  formLoading.value = true
+  try {
+    const data: ReceivablePlan = {
+      ...formData.value,
+      amount: formData.value.amount === '' ? undefined : formData.value.amount
+    }
+    if (formType.value === 'create') {
+      await ReceivablePlanApi.createReceivablePlan(data)
+      message.success(t('common.createSuccess'))
+    } else {
+      await ReceivablePlanApi.updateReceivablePlan(data)
+      message.success(t('common.updateSuccess'))
+    }
+    dialogVisible.value = false
+    emit('success')
+  } finally {
+    formLoading.value = false
+  }
+}
+defineExpose({ open })
+</script>

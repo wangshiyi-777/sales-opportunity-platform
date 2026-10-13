@@ -1,0 +1,91 @@
+name: sales-platform
+
+# 完整部署编排（仓库根 deploy/ 目录）。
+# 使用：
+#   1) 在 backend/ 执行 `mvn -pl sales-server -am clean package -Dmaven.test.skip=true` 生成 target/sales-server.jar
+#   2) cp deploy/.env.example deploy/.env 并修改密码等配置
+#   3) 在仓库根执行：docker compose -f deploy/docker-compose.yml up -d --build
+#
+# 后端使用 prod profile，敏感配置通过环境变量注入 application-prod.yaml 的 ${ENV:default} 占位。
+
+services:
+  mysql:
+    container_name: sales-mysql
+    image: mysql:8.4
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_DATABASE: ${DB_NAME:-sales_platform}
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-change-me}
+    ports:
+      - "${MYSQL_HOST_PORT:-3306}:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      # 初始化脚本按文件名顺序执行；含中文的 SQL 已内置 SET NAMES utf8mb4
+      - ../backend/sql/mysql/ruoyi-vue-pro.sql:/docker-entrypoint-initdb.d/01-ruoyi-vue-pro.sql:ro
+      - ../backend/sql/mysql/quartz.sql:/docker-entrypoint-initdb.d/02-quartz.sql:ro
+      - ../backend/sql/mysql/channel-business.sql:/docker-entrypoint-initdb.d/03-channel-business.sql:ro
+      - ../backend/sql/mysql/channel-business-status-width.sql:/docker-entrypoint-initdb.d/04-channel-business-status-width.sql:ro
+      - ../backend/sql/mysql/channel-business-init.sql:/docker-entrypoint-initdb.d/05-channel-business-init.sql:ro
+      - ../backend/sql/mysql/channel-business-menu.sql:/docker-entrypoint-initdb.d/06-channel-business-menu.sql:ro
+      - ../backend/sql/mysql/channel-business-actions.sql:/docker-entrypoint-initdb.d/07-channel-business-actions.sql:ro
+      - ../backend/sql/mysql/channel-business-dict.sql:/docker-entrypoint-initdb.d/08-channel-business-dict.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-p${DB_PASSWORD:-change-me}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    container_name: sales-redis
+    image: redis:6-alpine
+    restart: unless-stopped
+    ports:
+      - "${REDIS_HOST_PORT:-6379}:6379"
+    volumes:
+      - redis-data:/data
+
+  server:
+    container_name: sales-server
+    build:
+      context: ../backend/sales-server
+    image: sales-server
+    restart: unless-stopped
+    ports:
+      - "${SERVER_HOST_PORT:-48080}:48080"
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+      JAVA_OPTS: ${JAVA_OPTS:--Xms512m -Xmx1g -Djava.security.egd=file:/dev/./urandom}
+      DB_HOST: ${DB_HOST:-mysql}
+      DB_PORT: ${DB_PORT:-3306}
+      DB_NAME: ${DB_NAME:-sales_platform}
+      DB_USERNAME: ${DB_USERNAME:-root}
+      DB_PASSWORD: ${DB_PASSWORD:-change-me}
+      REDIS_HOST: ${REDIS_HOST:-redis}
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      REDIS_DATABASE: ${REDIS_DATABASE:-0}
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  admin:
+    container_name: sales-admin
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: sales-admin
+    restart: unless-stopped
+    ports:
+      - "${ADMIN_HOST_PORT:-8080}:80"
+    depends_on:
+      - server
+
+volumes:
+  mysql-data:
+    driver: local
+  redis-data:
+    driver: local

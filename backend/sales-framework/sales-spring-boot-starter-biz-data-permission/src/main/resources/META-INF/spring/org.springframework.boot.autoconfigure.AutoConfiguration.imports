@@ -1,0 +1,2 @@
+com.company.sales.framework.datapermission.config.SalesDataPermissionAutoConfiguration
+com.company.sales.framework.datapermission.config.SalesDeptDataPermissionAutoConfiguration

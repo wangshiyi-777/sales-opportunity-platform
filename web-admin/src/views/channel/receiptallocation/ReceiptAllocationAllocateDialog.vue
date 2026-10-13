@@ -1,0 +1,83 @@
+<template>
+  <Dialog title="到账核销" v-model="dialogVisible" width="640">
+    <el-form
+      ref="formRef"
+      :model="formData"
+      :rules="formRules"
+      label-width="120px"
+      v-loading="loading"
+    >
+      <el-form-item label="已确认到账" prop="receiptId">
+        <ReceiptSelect v-model="formData.receiptId" />
+      </el-form-item>
+      <el-form-item label="应收计划" prop="receivablePlanId">
+        <ReceivablePlanSelect v-model="formData.receivablePlanId" />
+      </el-form-item>
+      <el-form-item label="本次核销金额" prop="amount">
+        <el-input v-model="formData.amount" placeholder="最多两位小数">
+          <template #append>元</template>
+        </el-input>
+      </el-form-item>
+    </el-form>
+    <template #footer>
+      <el-button type="primary" :loading="loading" @click="submitForm">确定</el-button>
+      <el-button @click="dialogVisible = false">取消</el-button>
+    </template>
+  </Dialog>
+</template>
+
+<script setup lang="ts">
+import { ReceiptAllocationApi, ReceiptAllocationSaveRequest } from '@/api/channel/receiptallocation'
+import ReceiptSelect from '../components/ReceiptSelect.vue'
+import ReceivablePlanSelect from '../components/ReceivablePlanSelect.vue'
+import type { FormRules } from 'element-plus'
+
+defineOptions({ name: 'ChannelReceiptAllocationAllocateDialog' })
+const message = useMessage()
+const dialogVisible = ref(false)
+const loading = ref(false)
+const formRef = ref()
+const moneyRule = {
+  pattern: /^\d{1,16}(\.\d{1,2})?$/,
+  message: '请输入非负金额，最多两位小数',
+  trigger: 'blur'
+}
+const formData = reactive<{
+  receiptId?: number
+  receivablePlanId?: number
+  amount?: number | string
+}>({ receiptId: undefined, receivablePlanId: undefined, amount: undefined })
+const formRules: FormRules = {
+  receiptId: [{ required: true, message: '请选择已确认到账', trigger: 'change' }],
+  receivablePlanId: [{ required: true, message: '请选择应收计划', trigger: 'change' }],
+  amount: [{ required: true, message: '请输入本次核销金额', trigger: 'blur' }, moneyRule]
+}
+const open = () => {
+  dialogVisible.value = true
+  formData.receiptId = undefined
+  formData.receivablePlanId = undefined
+  formData.amount = undefined
+  formRef.value?.clearValidate()
+}
+const emit = defineEmits<{ success: [] }>()
+const submitForm = async () => {
+  await formRef.value.validate()
+  if (!formData.receiptId || !formData.receivablePlanId || formData.amount === undefined) return
+  loading.value = true
+  try {
+    const data: ReceiptAllocationSaveRequest = {
+      receiptId: formData.receiptId,
+      receivablePlanId: formData.receivablePlanId,
+      amount: formData.amount,
+      requestKey: `allocate-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    }
+    await ReceiptAllocationApi.allocateReceiptAllocation(data)
+    message.success('核销成功')
+    dialogVisible.value = false
+    emit('success')
+  } finally {
+    loading.value = false
+  }
+}
+defineExpose({ open })
+</script>

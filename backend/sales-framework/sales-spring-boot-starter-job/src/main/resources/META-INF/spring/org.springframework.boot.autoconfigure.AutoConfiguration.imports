@@ -1,0 +1,2 @@
+com.company.sales.framework.quartz.config.SalesQuartzAutoConfiguration
+com.company.sales.framework.quartz.config.SalesAsyncAutoConfiguration

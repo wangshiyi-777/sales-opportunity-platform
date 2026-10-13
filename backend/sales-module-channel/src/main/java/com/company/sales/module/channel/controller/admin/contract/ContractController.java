@@ -1,0 +1,111 @@
+package com.company.sales.module.channel.controller.admin.contract;
+
+import org.springframework.web.bind.annotation.*;
+import jakarta.annotation.Resource;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.security.access.prepost.PreAuthorize;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.Operation;
+
+import jakarta.validation.constraints.*;
+import jakarta.validation.*;
+import jakarta.servlet.http.*;
+import java.util.*;
+import java.io.IOException;
+
+import com.company.sales.framework.common.pojo.PageParam;
+import com.company.sales.framework.common.pojo.PageResult;
+import com.company.sales.framework.common.pojo.CommonResult;
+import com.company.sales.framework.common.util.object.BeanUtils;
+import static com.company.sales.framework.common.pojo.CommonResult.success;
+
+import com.company.sales.framework.excel.core.util.ExcelUtils;
+
+import com.company.sales.framework.apilog.core.annotation.ApiAccessLog;
+import static com.company.sales.framework.apilog.core.enums.OperateTypeEnum.*;
+
+import com.company.sales.module.channel.controller.admin.contract.vo.*;
+import com.company.sales.module.channel.dal.dataobject.contract.ContractDO;
+import com.company.sales.module.channel.service.contract.ContractService;
+
+@Tag(name = "管理后台 - 上游与本方合同")
+@RestController
+@RequestMapping("/channel/contract")
+@Validated
+public class ContractController {
+
+    @Resource
+    private ContractService contractService;
+
+    @PostMapping("/create")
+    @PreAuthorize("@ss.hasPermission('channel:contract:create')")
+    public CommonResult<Long> createContract(@Valid @RequestBody ContractSaveReqVO reqVO) { return success(contractService.createContract(reqVO)); }
+
+    @PutMapping("/update")
+    @PreAuthorize("@ss.hasPermission('channel:contract:update')")
+    public CommonResult<Boolean> updateContract(@Valid @RequestBody ContractSaveReqVO reqVO) { contractService.updateContract(reqVO); return success(true); }
+
+    @DeleteMapping("/delete")
+    @PreAuthorize("@ss.hasPermission('channel:contract:delete')")
+    public CommonResult<Boolean> deleteContract(@RequestParam Long id) { contractService.deleteContract(id); return success(true); }
+
+    @PostMapping("/change-status")
+    @PreAuthorize("@ss.hasPermission('channel:contract:change-status')")
+    public CommonResult<Boolean> changeStatus(@Valid @RequestBody com.company.sales.module.channel.controller.admin.common.vo.ChannelStatusReqVO request) {
+        contractService.changeStatus(request);
+        return success(true);
+    }
+
+    @PostMapping("/link-party")
+    @PreAuthorize("@ss.hasPermission('channel:contract:update')")
+    public CommonResult<Boolean> linkParty(@Valid @RequestBody ContractPartyLinkReqVO request) {
+        contractService.linkParty(request);
+        return success(true);
+    }
+
+    @PostMapping("/unlink-party")
+    @PreAuthorize("@ss.hasPermission('channel:contract:update')")
+    public CommonResult<Boolean> unlinkParty(@Valid @RequestBody ContractPartyLinkReqVO request) {
+        contractService.unlinkParty(request);
+        return success(true);
+    }
+
+    @PostMapping("/link-relation")
+    @PreAuthorize("@ss.hasPermission('channel:contract:relate')")
+    public CommonResult<Boolean> linkRelation(@Valid @RequestBody ContractRelationLinkReqVO request) {
+        contractService.linkRelation(request);
+        return success(true);
+    }
+
+    @GetMapping("/get")
+    @Operation(summary = "获得上游与本方合同")
+    @Parameter(name = "id", description = "编号", required = true, example = "1024")
+    @PreAuthorize("@ss.hasPermission('channel:contract:query')")
+    public CommonResult<ContractRespVO> getContract(@RequestParam("id") Long id) {
+        ContractDO contract = contractService.getContract(id);
+        return success(BeanUtils.toBean(contract, ContractRespVO.class));
+    }
+
+    @GetMapping("/page")
+    @Operation(summary = "获得上游与本方合同分页")
+    @PreAuthorize("@ss.hasPermission('channel:contract:query')")
+    public CommonResult<PageResult<ContractRespVO>> getContractPage(@Valid ContractPageReqVO pageReqVO) {
+        PageResult<ContractDO> pageResult = contractService.getContractPage(pageReqVO);
+        return success(BeanUtils.toBean(pageResult, ContractRespVO.class));
+    }
+
+    @GetMapping("/export-excel")
+    @Operation(summary = "导出上游与本方合同 Excel")
+    @PreAuthorize("@ss.hasPermission('channel:contract:export')")
+    @ApiAccessLog(operateType = EXPORT)
+    public void exportContractExcel(@Valid ContractPageReqVO pageReqVO,
+              HttpServletResponse response) throws IOException {
+        pageReqVO.setPageSize(PageParam.PAGE_SIZE_NONE);
+        List<ContractDO> list = contractService.getContractPage(pageReqVO).getList();
+        // 导出 Excel
+        ExcelUtils.write(response, "上游与本方合同.xls", "数据", ContractRespVO.class,
+                        BeanUtils.toBean(list, ContractRespVO.class));
+    }
+
+}

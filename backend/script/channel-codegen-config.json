@@ -1,0 +1,90 @@
+{
+  "channel_party": {
+    "kind": "channel_party_kind",
+    "status": "channel_party_status"
+  },
+  "channel_party_contact": {
+    "is_primary": "channel_boolean"
+  },
+  "channel_opportunity": {
+    "stage": "channel_opportunity_stage"
+  },
+  "channel_opportunity_party": {
+    "role": "channel_opportunity_party_role"
+  },
+  "channel_opportunity_member": {
+    "access_level": "channel_opportunity_member_access_level"
+  },
+  "channel_follow_up": {
+    "method": "channel_follow_up_method"
+  },
+  "channel_requirement": {
+    "kind": "channel_requirement_kind",
+    "status": "channel_requirement_status"
+  },
+  "channel_solution_version": {
+    "status": "channel_solution_version_status"
+  },
+  "channel_solution_item": {},
+  "channel_quote_version": {
+    "status": "channel_quote_version_status"
+  },
+  "channel_quote_item": {},
+  "channel_contract": {
+    "kind": "channel_contract_kind",
+    "status": "channel_contract_status"
+  },
+  "channel_contract_party": {
+    "role": "channel_contract_party_role"
+  },
+  "channel_contract_relation": {},
+  "channel_contract_adjustment": {
+    "status": "channel_contract_adjustment_status"
+  },
+  "channel_project": {
+    "status": "channel_project_status"
+  },
+  "channel_project_scope": {
+    "source_type": "channel_project_scope_source_type",
+    "status": "channel_project_scope_status"
+  },
+  "channel_change": {
+    "status": "channel_change_status"
+  },
+  "channel_change_item": {
+    "action": "channel_change_item_action"
+  },
+  "channel_acceptance": {
+    "kind": "channel_acceptance_kind",
+    "status": "channel_acceptance_status"
+  },
+  "channel_receivable_plan": {
+    "trigger_type": "channel_receivable_plan_trigger_type",
+    "status": "channel_receivable_plan_status"
+  },
+  "channel_receipt": {
+    "status": "channel_receipt_status"
+  },
+  "channel_receipt_allocation": {
+    "status": "channel_receipt_allocation_status"
+  },
+  "channel_reminder_rule": {
+    "kind": "channel_reminder_rule_kind",
+    "enabled": "channel_boolean"
+  },
+  "channel_task": {
+    "status": "channel_task_status"
+  },
+  "channel_notification_draft": {
+    "status": "channel_notification_draft_status"
+  },
+  "channel_event": {},
+  "channel_ai_run": {
+    "status": "channel_ai_run_status",
+    "adoption_status": "channel_ai_run_adoption_status"
+  },
+  "channel_ai_tool_call": {
+    "operation": "channel_ai_tool_call_operation",
+    "status": "channel_ai_tool_call_status"
+  }
+}

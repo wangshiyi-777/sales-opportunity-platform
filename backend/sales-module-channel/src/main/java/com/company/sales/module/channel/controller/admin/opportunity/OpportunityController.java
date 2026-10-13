@@ -1,0 +1,119 @@
+package com.company.sales.module.channel.controller.admin.opportunity;
+
+import org.springframework.web.bind.annotation.*;
+import jakarta.annotation.Resource;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.security.access.prepost.PreAuthorize;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.Operation;
+
+import jakarta.validation.constraints.*;
+import jakarta.validation.*;
+import jakarta.servlet.http.*;
+import java.util.*;
+import java.io.IOException;
+
+import com.company.sales.framework.common.pojo.PageParam;
+import com.company.sales.framework.common.pojo.PageResult;
+import com.company.sales.framework.common.pojo.CommonResult;
+import com.company.sales.framework.common.util.object.BeanUtils;
+import static com.company.sales.framework.common.pojo.CommonResult.success;
+
+import com.company.sales.framework.excel.core.util.ExcelUtils;
+
+import com.company.sales.framework.apilog.core.annotation.ApiAccessLog;
+import static com.company.sales.framework.apilog.core.enums.OperateTypeEnum.*;
+
+import com.company.sales.module.channel.controller.admin.opportunity.vo.*;
+import com.company.sales.module.channel.dal.dataobject.opportunity.OpportunityDO;
+import com.company.sales.module.channel.service.opportunity.OpportunityService;
+
+@Tag(name = "管理后台 - 渠道商机")
+@RestController
+@RequestMapping("/channel/opportunity")
+@Validated
+public class OpportunityController {
+
+    @Resource
+    private OpportunityService opportunityService;
+
+    @Resource
+    private com.company.sales.module.channel.service.opportunity.ChannelOpportunityAssociationService associationService;
+
+    @PutMapping("/share")
+    @PreAuthorize("@ss.hasPermission('channel:opportunity:share')")
+    public CommonResult<Boolean> share(@Valid @RequestBody OpportunityShareReqVO request) {
+        associationService.share(request);
+        return success(true);
+    }
+
+    @PutMapping("/link-party")
+    @PreAuthorize("@ss.hasPermission('channel:opportunity:relate')")
+    public CommonResult<Boolean> linkParty(@Valid @RequestBody com.company.sales.module.channel.controller.admin.opportunityparty.vo.OpportunityPartySaveReqVO request) {
+        associationService.linkParty(request);
+        return success(true);
+    }
+
+    @PostMapping("/create")
+    @Operation(summary = "创建渠道商机")
+    @PreAuthorize("@ss.hasPermission('channel:opportunity:create')")
+    public CommonResult<Long> createOpportunity(@Valid @RequestBody OpportunitySaveReqVO reqVO) {
+        return success(opportunityService.createOpportunity(reqVO));
+    }
+
+    @PutMapping("/update")
+    @Operation(summary = "更新渠道商机")
+    @PreAuthorize("@ss.hasPermission('channel:opportunity:update')")
+    public CommonResult<Boolean> updateOpportunity(@Valid @RequestBody OpportunitySaveReqVO reqVO) {
+        opportunityService.updateOpportunity(reqVO);
+        return success(true);
+    }
+
+    @DeleteMapping("/delete")
+    @Operation(summary = "删除渠道商机")
+    @PreAuthorize("@ss.hasPermission('channel:opportunity:delete')")
+    public CommonResult<Boolean> deleteOpportunity(@RequestParam("id") Long id) {
+        opportunityService.deleteOpportunity(id);
+        return success(true);
+    }
+
+    @PutMapping("/change-stage")
+    @Operation(summary = "推进渠道商机阶段")
+    @PreAuthorize("@ss.hasPermission('channel:opportunity:change-stage')")
+    public CommonResult<Boolean> changeStage(@Valid @RequestBody com.company.sales.module.channel.controller.admin.common.vo.ChannelStatusReqVO request) {
+        opportunityService.changeStage(request);
+        return success(true);
+    }
+
+    @GetMapping("/get")
+    @Operation(summary = "获得渠道商机")
+    @Parameter(name = "id", description = "编号", required = true, example = "1024")
+    @PreAuthorize("@ss.hasPermission('channel:opportunity:query')")
+    public CommonResult<OpportunityRespVO> getOpportunity(@RequestParam("id") Long id) {
+        OpportunityDO opportunity = opportunityService.getOpportunity(id);
+        return success(BeanUtils.toBean(opportunity, OpportunityRespVO.class));
+    }
+
+    @GetMapping("/page")
+    @Operation(summary = "获得渠道商机分页")
+    @PreAuthorize("@ss.hasPermission('channel:opportunity:query')")
+    public CommonResult<PageResult<OpportunityRespVO>> getOpportunityPage(@Valid OpportunityPageReqVO pageReqVO) {
+        PageResult<OpportunityDO> pageResult = opportunityService.getOpportunityPage(pageReqVO);
+        return success(BeanUtils.toBean(pageResult, OpportunityRespVO.class));
+    }
+
+    @GetMapping("/export-excel")
+    @Operation(summary = "导出渠道商机 Excel")
+    @PreAuthorize("@ss.hasPermission('channel:opportunity:export')")
+    @ApiAccessLog(operateType = EXPORT)
+    public void exportOpportunityExcel(@Valid OpportunityPageReqVO pageReqVO,
+              HttpServletResponse response) throws IOException {
+        pageReqVO.setPageSize(PageParam.PAGE_SIZE_NONE);
+        List<OpportunityDO> list = opportunityService.getOpportunityPage(pageReqVO).getList();
+        // 导出 Excel
+        ExcelUtils.write(response, "渠道商机.xls", "数据", OpportunityRespVO.class,
+                        BeanUtils.toBean(list, OpportunityRespVO.class));
+    }
+
+}

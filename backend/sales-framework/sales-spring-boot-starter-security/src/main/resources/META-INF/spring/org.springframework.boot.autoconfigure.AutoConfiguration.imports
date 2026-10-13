@@ -1,0 +1,3 @@
+com.company.sales.framework.security.config.SalesSecurityAutoConfiguration
+com.company.sales.framework.security.config.SalesWebSecurityConfigurerAdapter
+com.company.sales.framework.operatelog.config.SalesOperateLogConfiguration

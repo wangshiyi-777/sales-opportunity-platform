@@ -1,0 +1,2 @@
+com.company.sales.framework.tracer.config.SalesTracerAutoConfiguration
+com.company.sales.framework.tracer.config.SalesMetricsAutoConfiguration

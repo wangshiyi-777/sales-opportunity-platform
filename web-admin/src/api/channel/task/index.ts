@@ -1,0 +1,69 @@
+import request from '@/config/axios'
+import type { ChannelStatusRequest } from '../common'
+
+/** 内部跟进与催办待办信息 */
+export interface Task {
+  id?: number
+  lockVersion?: number
+  opportunityId?: number
+  ownerUserId?: number
+  ruleId?: number | null
+  dedupKey?: string
+  kind?: string
+  targetType?: string
+  targetId?: number
+  title?: string
+  content?: string | null
+  dueTime?: string | null
+  status?: string
+  completedBy?: number | null
+  completedTime?: string | null
+  result?: string | null
+  createTime?: string
+}
+
+/** 风险提醒信息 */
+export interface ChannelRisk {
+  ruleId?: number
+  opportunityId?: number
+  targetId?: number
+  ownerUserId?: number
+  targetType?: string
+  kind?: string
+  title?: string
+  dueTime?: string
+  dedupKey?: string
+}
+
+// 内部跟进与催办待办 API
+export const TaskApi = {
+  // 查询内部跟进与催办待办分页
+  getTaskPage: async (params: any) => {
+    return await request.get({ url: `/channel/task/page`, params })
+  },
+
+  // 查询内部跟进与催办待办详情
+  getTask: async (id: number) => {
+    return await request.get<Task>({ url: `/channel/task/get?id=` + id })
+  },
+
+  // 查询风险提醒列表
+  getTaskRisks: async () => {
+    return await request.get<ChannelRisk[]>({ url: `/channel/task/risks` })
+  },
+
+  // 触发风险扫描，返回新建待办数量
+  scanTask: async () => {
+    return await request.post<number>({ url: `/channel/task/scan` })
+  },
+
+  // 待办状态变更
+  changeTaskStatus: async (data: ChannelStatusRequest) => {
+    return await request.post({ url: `/channel/task/change-status`, data })
+  },
+
+  // 导出内部跟进与催办待办 Excel
+  exportTask: async (params) => {
+    return await request.download({ url: `/channel/task/export-excel`, params })
+  }
+}

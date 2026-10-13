@@ -1,0 +1,3 @@
+com.company.sales.framework.datasource.config.SalesDataSourceAutoConfiguration
+com.company.sales.framework.mybatis.config.SalesMybatisAutoConfiguration
+com.company.sales.framework.translate.config.SalesTranslateAutoConfiguration

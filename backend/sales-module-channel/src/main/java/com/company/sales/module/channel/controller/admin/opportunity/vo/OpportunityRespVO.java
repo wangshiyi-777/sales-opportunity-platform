@@ -1,0 +1,100 @@
+package com.company.sales.module.channel.controller.admin.opportunity.vo;
+
+import java.time.LocalDate;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.*;
+import java.util.*;
+import java.math.BigDecimal;
+import org.springframework.format.annotation.DateTimeFormat;
+import java.time.LocalDateTime;
+import cn.idev.excel.annotation.*;
+import com.company.sales.framework.excel.core.annotations.DictFormat;
+import com.company.sales.framework.excel.core.convert.DictConvert;
+
+@Schema(description = "管理后台 - 渠道商机 Response VO")
+@Data
+@ExcelIgnoreUnannotated
+public class OpportunityRespVO {
+
+    @Schema(description = "编号", requiredMode = Schema.RequiredMode.REQUIRED)
+    @ExcelProperty("编号")
+    private Long id;
+
+    @Schema(description = "并发版本")
+    private Integer lockVersion;
+
+    @Schema(description = "商机编码", requiredMode = Schema.RequiredMode.REQUIRED)
+    @ExcelProperty("商机编码")
+    private String code;
+
+    @Schema(description = "商机名称", requiredMode = Schema.RequiredMode.REQUIRED)
+    @ExcelProperty("商机名称")
+    private String name;
+
+    @Schema(description = "商机负责人", requiredMode = Schema.RequiredMode.REQUIRED)
+    @ExcelProperty("商机负责人")
+    private Long ownerUserId;
+
+    @Schema(description = "负责部门，用于部门数据权限", requiredMode = Schema.RequiredMode.REQUIRED)
+    @ExcelProperty("负责部门，用于部门数据权限")
+    private Long ownerDeptId;
+
+    @Schema(description = "阶段", requiredMode = Schema.RequiredMode.REQUIRED)
+    @ExcelProperty(value = "阶段", converter = DictConvert.class)
+    @DictFormat("channel_opportunity_stage")
+    private String stage;
+
+    @Schema(description = "来源编码，后续配置字典")
+    @ExcelProperty("来源编码，后续配置字典")
+    private String source;
+
+    @Schema(description = "主渠道主体，用于商机数量唯一归属")
+    @ExcelProperty("主渠道主体，用于商机数量唯一归属")
+    private Long primaryChannelPartyId;
+
+    @Schema(description = "客户预算，未知为空")
+    @ExcelProperty("客户预算，未知为空")
+    private BigDecimal customerBudget;
+
+    @Schema(description = "中标金额，未知为空，不代替客户合同额")
+    @ExcelProperty("中标金额，未知为空，不代替客户合同额")
+    private BigDecimal awardedAmount;
+
+    @Schema(description = "币种，首期人民币", requiredMode = Schema.RequiredMode.REQUIRED)
+    @ExcelProperty("币种，首期人民币")
+    private String currency;
+
+    @Schema(description = "最后跟进时间，由跟进记录同步")
+    @ExcelProperty("最后跟进时间，由跟进记录同步")
+    private LocalDateTime lastFollowUpTime;
+
+    @Schema(description = "下次跟进时间")
+    @ExcelProperty("下次跟进时间")
+    private LocalDateTime nextFollowUpTime;
+
+    @Schema(description = "下一步动作")
+    @ExcelProperty("下一步动作")
+    private String nextAction;
+
+    @Schema(description = "预计签约日期")
+    @ExcelProperty("预计签约日期")
+    private LocalDate expectedSignDate;
+
+    @Schema(description = "赢单或丢单时间")
+    @ExcelProperty("赢单或丢单时间")
+    private LocalDateTime closedTime;
+
+    @Schema(description = "赢单或丢单说明")
+    @ExcelProperty("赢单或丢单说明")
+    private String closeReason;
+
+    @Schema(description = "备注")
+    @ExcelProperty("备注")
+    private String remark;
+
+    @Schema(description = "创建时间", requiredMode = Schema.RequiredMode.REQUIRED)
+    @ExcelProperty("创建时间")
+    private LocalDateTime createTime;
+
+}

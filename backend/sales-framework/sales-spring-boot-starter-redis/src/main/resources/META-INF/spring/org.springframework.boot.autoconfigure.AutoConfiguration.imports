@@ -1,0 +1,2 @@
+com.company.sales.framework.redis.config.SalesRedisAutoConfiguration
+com.company.sales.framework.redis.config.SalesCacheAutoConfiguration

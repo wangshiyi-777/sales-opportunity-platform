@@ -1,0 +1,94 @@
+package com.company.sales.module.channel.controller.admin.project;
+
+import org.springframework.web.bind.annotation.*;
+import jakarta.annotation.Resource;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.security.access.prepost.PreAuthorize;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.Operation;
+
+import jakarta.validation.constraints.*;
+import jakarta.validation.*;
+import jakarta.servlet.http.*;
+import java.util.*;
+import java.io.IOException;
+
+import com.company.sales.framework.common.pojo.PageParam;
+import com.company.sales.framework.common.pojo.PageResult;
+import com.company.sales.framework.common.pojo.CommonResult;
+import com.company.sales.framework.common.util.object.BeanUtils;
+import static com.company.sales.framework.common.pojo.CommonResult.success;
+
+import com.company.sales.framework.excel.core.util.ExcelUtils;
+
+import com.company.sales.framework.apilog.core.annotation.ApiAccessLog;
+import static com.company.sales.framework.apilog.core.enums.OperateTypeEnum.*;
+
+import com.company.sales.module.channel.controller.admin.project.vo.*;
+import com.company.sales.module.channel.dal.dataobject.project.ProjectDO;
+import com.company.sales.module.channel.service.project.ProjectService;
+
+@Tag(name = "管理后台 - 交付项目")
+@RestController
+@RequestMapping("/channel/project")
+@Validated
+public class ProjectController {
+
+    @Resource
+    private ProjectService projectService;
+
+    @Resource
+    private com.company.sales.module.channel.service.delivery.ChannelDeliveryService workflowService;
+
+    @PostMapping("/create")
+    @PreAuthorize("@ss.hasPermission('channel:project:create')")
+    public CommonResult<Long> create(@Valid @RequestBody ProjectSaveReqVO request) {
+        return success(workflowService.createProject(request));
+    }
+
+    @PutMapping("/update")
+    @PreAuthorize("@ss.hasPermission('channel:project:update')")
+    public CommonResult<Boolean> update(@Valid @RequestBody ProjectSaveReqVO request) {
+        workflowService.updateProject(request);
+        return success(true);
+    }
+
+    @PostMapping("/change-status")
+    @PreAuthorize("@ss.hasPermission('channel:project:change-status')")
+    public CommonResult<Boolean> changeStatus(@Valid @RequestBody com.company.sales.module.channel.controller.admin.common.vo.ChannelStatusReqVO request) {
+        workflowService.changeProjectStatus(request);
+        return success(true);
+    }
+
+    @GetMapping("/get")
+    @Operation(summary = "获得交付项目")
+    @Parameter(name = "id", description = "编号", required = true, example = "1024")
+    @PreAuthorize("@ss.hasPermission('channel:project:query')")
+    public CommonResult<ProjectRespVO> getProject(@RequestParam("id") Long id) {
+        ProjectDO project = projectService.getProject(id);
+        return success(BeanUtils.toBean(project, ProjectRespVO.class));
+    }
+
+    @GetMapping("/page")
+    @Operation(summary = "获得交付项目分页")
+    @PreAuthorize("@ss.hasPermission('channel:project:query')")
+    public CommonResult<PageResult<ProjectRespVO>> getProjectPage(@Valid ProjectPageReqVO pageReqVO) {
+        PageResult<ProjectDO> pageResult = projectService.getProjectPage(pageReqVO);
+        return success(BeanUtils.toBean(pageResult, ProjectRespVO.class));
+    }
+
+    @GetMapping("/export-excel")
+    @Operation(summary = "导出交付项目 Excel")
+    @PreAuthorize("@ss.hasPermission('channel:project:export')")
+    @ApiAccessLog(operateType = EXPORT)
+    public void exportProjectExcel(@Valid ProjectPageReqVO pageReqVO,
+              HttpServletResponse response) throws IOException {
+        pageReqVO.setPageSize(PageParam.PAGE_SIZE_NONE);
+        List<ProjectDO> list = projectService.getProjectPage(pageReqVO).getList();
+        // 导出 Excel
+        ExcelUtils.write(response, "交付项目.xls", "数据", ProjectRespVO.class,
+                        BeanUtils.toBean(list, ProjectRespVO.class));
+    }
+
+}

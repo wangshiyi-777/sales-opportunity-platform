@@ -1,0 +1,195 @@
+package com.company.sales.module.channel.service.opportunity;
+
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.company.sales.framework.common.pojo.PageResult;
+import com.company.sales.framework.common.util.object.BeanUtils;
+import com.company.sales.framework.mybatis.core.query.LambdaQueryWrapperX;
+import com.company.sales.module.channel.controller.admin.common.vo.ChannelStatusReqVO;
+import com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunityPageReqVO;
+import com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunitySaveReqVO;
+import com.company.sales.module.channel.dal.dataobject.opportunity.OpportunityDO;
+import com.company.sales.module.channel.dal.dataobject.opportunityparty.OpportunityPartyDO;
+import com.company.sales.module.channel.dal.mysql.opportunity.OpportunityMapper;
+import com.company.sales.module.channel.dal.mysql.opportunityparty.OpportunityPartyMapper;
+import com.company.sales.module.channel.dal.mysql.opportunitymember.OpportunityMemberMapper;
+import com.company.sales.module.channel.dal.dataobject.opportunitymember.OpportunityMemberDO;
+import com.company.sales.module.channel.service.ChannelBasicDataGuard;
+import com.company.sales.module.channel.service.ChannelBusinessGuard;
+import jakarta.annotation.Resource;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.validation.annotation.Validated;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.Map;
+
+import static com.company.sales.framework.common.exception.util.ServiceExceptionUtil.exception;
+import static com.company.sales.module.channel.enums.ErrorCodeConstants.*;
+
+@Service
+@Validated
+public class OpportunityServiceImpl implements OpportunityService {
+    private static final List<String> ACTIVE_STAGES = List.of("new", "discovery", "proposal", "quotation", "negotiation");
+    @Resource private OpportunityMapper opportunityMapper;
+    @Resource private OpportunityPartyMapper opportunityPartyMapper;
+    @Resource private OpportunityMemberMapper opportunityMemberMapper;
+    @Resource private ChannelBasicDataGuard basicDataGuard;
+    @Resource private ChannelBusinessGuard businessGuard;
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Long createOpportunity(OpportunitySaveReqVO request) {
+        businessGuard.requirePermission("channel:opportunity:create");
+        if (request.getStage() != null && !"new".equals(request.getStage())) {
+            throw exception(INVALID_STATE);
+        }
+        validateRequest(request);
+        Long departmentId = businessGuard.ownerDept(request.getOwnerUserId());
+        businessGuard.assignment(request.getOwnerUserId(), departmentId);
+        if (request.getPrimaryChannelPartyId() != null) {
+            basicDataGuard.lockParty(request.getPrimaryChannelPartyId());
+        }
+        OpportunityDO opportunity = BeanUtils.toBean(request, OpportunityDO.class);
+        opportunity.setId(null);
+        opportunity.setStage("new");
+        opportunity.setOwnerDeptId(departmentId);
+        opportunity.setLastFollowUpTime(null);
+        opportunity.setClosedTime(null);
+        opportunity.setCloseReason(null);
+        opportunity.setLockVersion(0);
+        opportunityMapper.insert(opportunity);
+        if (request.getPrimaryChannelPartyId() != null) {
+            OpportunityPartyDO party = new OpportunityPartyDO();
+            party.setOpportunityId(opportunity.getId());
+            party.setPartyId(request.getPrimaryChannelPartyId());
+            party.setRole("channel");
+            opportunityPartyMapper.insert(party);
+        }
+        businessGuard.record(opportunity.getId(), "opportunity", opportunity.getId(), "create", null,
+                Map.of("stage", "new"), "创建商机");
+        return opportunity.getId();
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void updateOpportunity(OpportunitySaveReqVO request) {
+        businessGuard.requirePermission("channel:opportunity:update");
+        if (request.getId() == null) {
+            throw exception(UPDATE_ID_REQUIRED);
+        }
+        businessGuard.lockOpportunity(request.getId());
+        OpportunityDO current = require(request.getId(), true);
+        if (Set.of("won", "lost").contains(current.getStage())
+                || (request.getStage() != null && !Objects.equals(current.getStage(), request.getStage()))) {
+            throw exception(INVALID_STATE);
+        }
+        validateRequest(request);
+        int version = businessGuard.version(request.getLockVersion(), current.getLockVersion());
+        Long departmentId = businessGuard.ownerDept(request.getOwnerUserId());
+        if (!Objects.equals(current.getOwnerUserId(), request.getOwnerUserId())) {
+            businessGuard.assignment(request.getOwnerUserId(), departmentId);
+        }
+        businessGuard.channel(request.getPrimaryChannelPartyId(), current.getId());
+        if (request.getPrimaryChannelPartyId() != null) {
+            basicDataGuard.lockParty(request.getPrimaryChannelPartyId());
+        }
+        LambdaUpdateWrapper<OpportunityDO> update = new LambdaUpdateWrapper<OpportunityDO>()
+                .eq(OpportunityDO::getId, current.getId()).eq(OpportunityDO::getLockVersion, version)
+                .set(OpportunityDO::getCode, request.getCode()).set(OpportunityDO::getName, request.getName())
+                .set(OpportunityDO::getOwnerUserId, request.getOwnerUserId()).set(OpportunityDO::getOwnerDeptId, departmentId)
+                .set(OpportunityDO::getSource, request.getSource())
+                .set(OpportunityDO::getPrimaryChannelPartyId, request.getPrimaryChannelPartyId())
+                .set(OpportunityDO::getCustomerBudget, request.getCustomerBudget())
+                .set(OpportunityDO::getAwardedAmount, request.getAwardedAmount())
+                .set(OpportunityDO::getExpectedSignDate, request.getExpectedSignDate())
+                .set(OpportunityDO::getRemark, request.getRemark()).set(OpportunityDO::getLockVersion, version + 1);
+        if (opportunityMapper.update(null, update) != 1) {
+            throw exception(VERSION_CONFLICT);
+        }
+        businessGuard.record(current.getId(), "opportunity", current.getId(), "update",
+                Map.of("version", version), Map.of("version", version + 1), "修改商机资料");
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteOpportunity(Long id) {
+        businessGuard.requirePermission("channel:opportunity:delete");
+        businessGuard.lockOpportunity(id);
+        OpportunityDO current = require(id, true);
+        if (!"new".equals(current.getStage())) {
+            throw exception(INVALID_STATE);
+        }
+        for (String table : List.of("channel_follow_up", "channel_requirement", "channel_solution_version",
+                "channel_quote_version", "channel_contract", "channel_project", "channel_receipt", "channel_task", "channel_ai_run")) {
+            businessGuard.referenceCount(table, "opportunity_id", id);
+        }
+        businessGuard.record(id, "opportunity", id, "delete", Map.of("stage", current.getStage()), null, "删除未开展业务的商机");
+        opportunityPartyMapper.delete(new LambdaQueryWrapperX<OpportunityPartyDO>().eq(OpportunityPartyDO::getOpportunityId, id));
+        opportunityMemberMapper.delete(new LambdaQueryWrapperX<OpportunityMemberDO>().eq(OpportunityMemberDO::getOpportunityId, id));
+        opportunityMapper.deleteById(id);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void changeStage(ChannelStatusReqVO request) {
+        businessGuard.requirePermission("channel:opportunity:change-stage");
+        businessGuard.lockOpportunity(request.getId());
+        OpportunityDO current = require(request.getId(), true);
+        int version = businessGuard.version(request.getLockVersion(), current.getLockVersion());
+        String target = request.getStatus();
+        if (Objects.equals(current.getStage(), target)) {
+            return;
+        }
+        int from = ACTIVE_STAGES.indexOf(current.getStage());
+        int to = ACTIVE_STAGES.indexOf(target);
+        boolean closing = Set.of("won", "lost").contains(target);
+        boolean requiresReason = closing || (to >= 0 && to < from);
+        if (from < 0 || (!closing && (to < 0 || to > from + 1))
+                || ("won".equals(target) && !"negotiation".equals(current.getStage()))
+                || (requiresReason && (request.getReason() == null || request.getReason().isBlank()))) {
+            throw exception(INVALID_STATE);
+        }
+        LambdaUpdateWrapper<OpportunityDO> update = new LambdaUpdateWrapper<OpportunityDO>()
+                .eq(OpportunityDO::getId, current.getId()).eq(OpportunityDO::getLockVersion, version)
+                .set(OpportunityDO::getStage, target).set(OpportunityDO::getLockVersion, version + 1);
+        if (closing) {
+            update.set(OpportunityDO::getClosedTime, LocalDateTime.now()).set(OpportunityDO::getCloseReason, request.getReason());
+        }
+        if (opportunityMapper.update(null, update) != 1) {
+            throw exception(VERSION_CONFLICT);
+        }
+        businessGuard.record(current.getId(), "opportunity", current.getId(), "change_stage",
+                Map.of("stage", current.getStage()), Map.of("stage", target, "reason", Objects.toString(request.getReason(), "")), "商机阶段变更");
+    }
+
+    @Override
+    public OpportunityDO getOpportunity(Long id) {
+        return opportunityMapper.selectById(id);
+    }
+
+    @Override
+    public PageResult<OpportunityDO> getOpportunityPage(OpportunityPageReqVO request) {
+        return opportunityMapper.selectPage(request);
+    }
+
+    private OpportunityDO require(Long id, boolean locked) {
+        OpportunityDO result = locked ? opportunityMapper.selectForUpdate(id) : opportunityMapper.selectById(id);
+        if (result == null) {
+            throw exception(OPPORTUNITY_NOT_EXISTS);
+        }
+        return result;
+    }
+
+    private void validateRequest(OpportunitySaveReqVO request) {
+        businessGuard.currency(request.getCurrency());
+        if (request.getCustomerBudget() != null) {
+            businessGuard.amount(request.getCustomerBudget(), false);
+        }
+        if (request.getAwardedAmount() != null) {
+            businessGuard.amount(request.getAwardedAmount(), false);
+        }
+    }
+}

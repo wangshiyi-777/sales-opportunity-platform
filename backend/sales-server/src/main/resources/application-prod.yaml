@@ -1,0 +1,166 @@
+# ============================================================================
+# 生产环境配置（spring.profiles.active=prod 时生效）
+# 说明：
+#   1. application.yaml 的默认 profile 仍为 local，本文件仅在 prod profile 内覆盖。
+#   2. 所有敏感信息一律使用 ${ENV:default} 占位，禁止在此硬编码真实密钥。
+#   3. 已关闭 Actuator 通配端点、Druid 控制台与 Swagger/Knife4j。
+# ============================================================================
+
+server:
+  port: ${SERVER_PORT:48080}
+
+--- #################### 数据源与缓存 ####################
+
+spring:
+  datasource:
+    druid: # Druid 【监控】相关全局配置：生产关闭
+      web-stat-filter:
+        enabled: false
+      stat-view-servlet:
+        enabled: false # 关闭 Druid 控制台
+        allow:
+        url-pattern: /druid/*
+        login-username: ${DRUID_USERNAME:}
+        login-password: ${DRUID_PASSWORD:}
+      filter:
+        stat:
+          enabled: true
+          log-slow-sql: true
+          slow-sql-millis: 1000
+          merge-sql: true
+        wall:
+          config:
+            multi-statement-allow: false # 生产禁止多语句，降低注入风险
+    dynamic: # 多数据源配置
+      druid: # Druid 【连接池】相关全局配置
+        initial-size: ${DB_POOL_INITIAL_SIZE:5}
+        min-idle: ${DB_POOL_MIN_IDLE:10}
+        max-active: ${DB_POOL_MAX_ACTIVE:50}
+        max-wait: 60000
+        time-between-eviction-runs-millis: 60000
+        min-evictable-idle-time-millis: 600000
+        max-evictable-idle-time-millis: 1800000
+        validation-query: SELECT 1
+        test-while-idle: true
+        test-on-borrow: false
+        test-on-return: false
+        pool-prepared-statements: true
+        max-pool-prepared-statement-per-connection-size: 20
+      primary: master
+      datasource:
+        master:
+          url: jdbc:mysql://${DB_HOST:127.0.0.1}:${DB_PORT:3306}/${DB_NAME:sales_platform}?useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&nullCatalogMeansCurrent=true&rewriteBatchedStatements=true
+          username: ${DB_USERNAME:root}
+          password: ${DB_PASSWORD:change-me}
+        slave: # 未配置独立从库时，默认与主库同地址
+          lazy: true
+          url: jdbc:mysql://${SLAVE_DB_HOST:${DB_HOST:127.0.0.1}}:${SLAVE_DB_PORT:${DB_PORT:3306}}/${DB_NAME:sales_platform}?useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&nullCatalogMeansCurrent=true&rewriteBatchedStatements=true
+          username: ${SLAVE_DB_USERNAME:${DB_USERNAME:root}}
+          password: ${SLAVE_DB_PASSWORD:${DB_PASSWORD:change-me}}
+
+  # Redis 配置。Redisson 默认配置足够使用，一般不需要调优
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      database: ${REDIS_DATABASE:0}
+#      password: ${REDIS_PASSWORD:} # 如启用密码，取消注释并注入环境变量
+
+--- #################### 定时任务 ####################
+
+spring:
+  quartz:
+    auto-startup: true
+    scheduler-name: schedulerName
+    job-store-type: jdbc
+    wait-for-jobs-to-complete-on-shutdown: true
+    properties:
+      org:
+        quartz:
+          scheduler:
+            instanceName: schedulerName
+            instanceId: AUTO
+          jobStore:
+            class: org.springframework.scheduling.quartz.LocalDataSourceJobStore
+            isClustered: true
+            clusterCheckinInterval: 15000
+            misfireThreshold: 60000
+          threadPool:
+            threadCount: ${QUARTZ_THREAD_COUNT:25}
+            threadPriority: 5
+            class: org.quartz.simpl.SimpleThreadPool
+    jdbc:
+      initialize-schema: NEVER
+
+--- #################### 消息队列 ####################
+
+rocketmq:
+  name-server: ${ROCKETMQ_NAME_SERVER:127.0.0.1:9876}
+
+spring:
+  rabbitmq:
+    host: ${RABBITMQ_HOST:127.0.0.1}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:127.0.0.1:9092}
+
+--- #################### 服务保障 ####################
+
+lock4j:
+  acquire-timeout: 3000
+  expire: 30000
+
+--- #################### 监控与安全（生产收紧）####################
+
+# Actuator：仅暴露 health / info，禁止通配
+management:
+  endpoints:
+    web:
+      base-path: /actuator
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+
+# 关闭 Spring Boot Admin Client，避免默认连接本地 admin server
+spring:
+  boot:
+    admin:
+      client:
+        enabled: false
+
+# 关闭接口文档（Swagger / Knife4j）
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+knife4j:
+  enable: false
+
+# 日志
+logging:
+  file:
+    name: ${LOG_FILE:${user.home}/logs/${spring.application.name}.log}
+  level:
+    root: info
+
+--- #################### 芋道相关 ####################
+
+sales:
+  tenant:
+    enable: true
+  captcha:
+    enable: true # 生产开启验证码
+  security:
+    mock-enable: false
+  demo: false
+  access-log:
+    enable: true
+
+justauth:
+  enabled: false
