@@ -1,0 +1,61 @@
+services:
+  server:
+    image: eclipse-temurin:25-jre
+    container_name: channel-sales-server
+    restart: unless-stopped
+    working_dir: /app
+    volumes:
+      - ./app/sales-server.jar:/app/app.jar:ro
+    environment:
+      SPRING_PROFILES_ACTIVE: "local"
+      # 微信 / AI 模型未配置时的占位，避免 starter 启动校验失败
+      WX_MP_APP_ID: "dummy"
+      WX_MP_SECRET: "dummy"
+      WX_MP_TOKEN: "dummy"
+      WX_MP_AES_KEY: "dummy"
+      WX_MINIPAPP_APPID: "dummy"
+      WX_MINIPAPP_SECRET: "dummy"
+      SPRING_AI_MODEL_CHAT: "none"
+      SPRING_AI_MODEL_EMBEDDING: "none"
+      SPRING_AI_MODEL_IMAGE: "none"
+      SPRING_AI_MODEL_AUDIO_SPEECH: "none"
+      SPRING_AI_MODEL_AUDIO_TRANSCRIPTION: "none"
+      SPRING_AI_MODEL_MODERATION: "none"
+    command:
+      - java
+      - -Xms512m
+      - -Xmx1024m
+      - -Djava.security.egd=file:/dev/./urandom
+      - -jar
+      - /app/app.jar
+      - --server.port=48081
+      - "--spring.datasource.dynamic.datasource.master.url=jdbc:mysql://${DB_HOST}:${DB_PORT}/${DB_NAME}?useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&nullCatalogMeansCurrent=true&rewriteBatchedStatements=true"
+      - "--spring.datasource.dynamic.datasource.master.username=${DB_USER}"
+      - "--spring.datasource.dynamic.datasource.master.password=${DB_PASSWORD}"
+      - "--spring.datasource.dynamic.datasource.slave.url=jdbc:mysql://${DB_HOST}:${DB_PORT}/${DB_NAME}?useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&nullCatalogMeansCurrent=true&rewriteBatchedStatements=true"
+      - "--spring.datasource.dynamic.datasource.slave.username=${DB_USER}"
+      - "--spring.datasource.dynamic.datasource.slave.password=${DB_PASSWORD}"
+      - "--spring.data.redis.host=${REDIS_HOST}"
+      - "--spring.data.redis.database=${REDIS_DB}"
+    ports:
+      - "127.0.0.1:48081:48081"
+    networks:
+      - app-net
+
+  web:
+    image: nginx:1.27-alpine
+    container_name: channel-sales-web
+    restart: unless-stopped
+    volumes:
+      - ./dist:/usr/share/nginx/html:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "${WEB_PORT}:80"
+    depends_on:
+      - server
+    networks:
+      - app-net
+
+networks:
+  app-net:
+    external: true
