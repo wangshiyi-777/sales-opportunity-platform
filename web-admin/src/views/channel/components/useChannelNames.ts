@@ -101,7 +101,8 @@ export const invalidateChannelNames = (type?: ChannelNameType) => {
 }
 
 const solutionLabel = (item: SolutionVersion) => `v${item.versionNo} · ${item.title ?? ''}`
-const quoteLabel = (item: QuoteVersion) => `v${item.versionNo} · 结算${item.channelSettlementAmount ?? '未知'}`
+const quoteLabel = (item: QuoteVersion) =>
+  `v${item.versionNo} · 结算${item.channelSettlementAmount ?? '未知'}`
 
 export const useChannelNames = () => {
   const users = ref<UserVO[]>([])

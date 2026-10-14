@@ -1106,7 +1106,9 @@
         }
         $('contextBar').hidden = !state.context
         $('contextText').textContent = state.context ? '已关联商机：' + state.context.name : ''
-        $('chips').innerHTML = QUICK.map((q) => '<button class="chip">' + esc(q) + '</button>').join('')
+        $('chips').innerHTML = QUICK.map(
+          (q) => '<button class="chip">' + esc(q) + '</button>'
+        ).join('')
         $('chips')
           .querySelectorAll('.chip')
           .forEach((chip) => {

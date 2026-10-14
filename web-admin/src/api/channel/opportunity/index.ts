@@ -73,7 +73,9 @@ export const OpportunityApi = {
 
   // 查询商机金额概览（后端统一口径）
   getAmountSummary: async (id: number) => {
-    return await request.get<OpportunityAmountSummary>({ url: `/channel/opportunity/amount-summary?id=` + id })
+    return await request.get<OpportunityAmountSummary>({
+      url: `/channel/opportunity/amount-summary?id=` + id
+    })
   },
 
   createOpportunity: async (data: Opportunity) => {

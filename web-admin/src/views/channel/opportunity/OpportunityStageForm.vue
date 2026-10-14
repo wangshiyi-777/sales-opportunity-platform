@@ -28,7 +28,9 @@
           :rows="3"
           maxlength="1000"
           show-word-limit
-          :placeholder="requiresReason ? '关闭、回退、跳过阶段或重新打开时必须填写说明' : '可填写本次推进说明'"
+          :placeholder="
+            requiresReason ? '关闭、回退、跳过阶段或重新打开时必须填写说明' : '可填写本次推进说明'
+          "
         />
       </el-form-item>
     </el-form>

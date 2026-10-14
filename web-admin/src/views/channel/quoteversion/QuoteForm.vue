@@ -162,7 +162,8 @@ const formRules = {
 const addItem = () => items.value.push({ name: '' })
 
 const MONEY = /^\d{1,16}(\.\d{1,2})?$/
-const isBlank = (value: unknown) => value === undefined || value === null || String(value).trim() === ''
+const isBlank = (value: unknown) =>
+  value === undefined || value === null || String(value).trim() === ''
 /** 按分计算合计，避免浮点误差；任一明细为空则该层未知 */
 const layerTotal = (key: 'ourCostAmount' | 'channelSettlementAmount' | 'channelExternalAmount') => {
   if (!items.value.length || items.value.some((item) => isBlank(item[key]))) return null
@@ -173,7 +174,8 @@ const totals = computed(() => {
   const cost = layerTotal('ourCostAmount')
   const settlement = layerTotal('channelSettlementAmount')
   const external = layerTotal('channelExternalAmount')
-  const ourMargin = cost === null || settlement === null ? null : Math.round((settlement - cost) * 100) / 100
+  const ourMargin =
+    cost === null || settlement === null ? null : Math.round((settlement - cost) * 100) / 100
   return {
     cost,
     settlement,
@@ -182,7 +184,9 @@ const totals = computed(() => {
     ourMarginRate:
       ourMargin === null || !settlement ? null : Math.round((ourMargin / settlement) * 1000) / 10,
     channelMargin:
-      settlement === null || external === null ? null : Math.round((external - settlement) * 100) / 100
+      settlement === null || external === null
+        ? null
+        : Math.round((external - settlement) * 100) / 100
   }
 })
 
@@ -199,7 +203,11 @@ const importFromSolution = async () => {
         solutionVersionId: formData.value.solutionVersionId
       })
     ).list
-    const existing = new Map(items.value.map((item) => [item.solutionItemId ?? item.name, item]))
+    const existing = new Map<number | string, QuoteItemRequest>(
+      items.value.map(
+        (item) => [item.solutionItemId ?? item.name, item] as [number | string, QuoteItemRequest]
+      )
+    )
     items.value = solutionItems.map((item) => {
       const kept = existing.get(item.id) ?? existing.get(item.name ?? '')
       return {
@@ -289,7 +297,9 @@ const submitForm = async () => {
         channelSettlementAmount: isBlank(item.channelSettlementAmount)
           ? undefined
           : item.channelSettlementAmount,
-        channelExternalAmount: isBlank(item.channelExternalAmount) ? undefined : item.channelExternalAmount
+        channelExternalAmount: isBlank(item.channelExternalAmount)
+          ? undefined
+          : item.channelExternalAmount
       }))
     })
     message.success('保存成功')

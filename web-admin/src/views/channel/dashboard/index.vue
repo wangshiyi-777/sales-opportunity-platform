@@ -9,9 +9,7 @@
           class="!w-180px"
           @update:model-value="getData"
         />
-        <el-button @click="getData">
-          <Icon icon="ep:refresh" class="mr-5px" /> 刷新
-        </el-button>
+        <el-button @click="getData"> <Icon icon="ep:refresh" class="mr-5px" /> 刷新 </el-button>
         <el-button
           type="primary"
           :loading="aiLoading"
@@ -46,7 +44,8 @@
         <div class="flex items-center justify-between">
           <span>商机阶段</span>
           <span class="text-13px text-[var(--el-text-color-secondary)]">
-            活跃 {{ summary?.activeOpportunityCount ?? 0 }} / 共 {{ summary?.opportunityCount ?? 0 }}
+            活跃 {{ summary?.activeOpportunityCount ?? 0 }} / 共
+            {{ summary?.opportunityCount ?? 0 }}
           </span>
         </div>
       </template>
@@ -119,7 +118,9 @@
             </el-table-column>
             <el-table-column label="到期" width="110" align="center">
               <template #default="scope">
-                <span :class="{ 'text-[var(--el-color-danger)]': overdueDays(scope.row.dueTime) > 0 }">
+                <span
+                  :class="{ 'text-[var(--el-color-danger)]': overdueDays(scope.row.dueTime) > 0 }"
+                >
                   {{ dueText(scope.row.dueTime) }}
                 </span>
               </template>
@@ -139,7 +140,14 @@
               </span>
             </div>
           </template>
-          <el-table :data="channels" :stripe="true" size="small" :max-height="430" show-summary :summary-method="channelSummary">
+          <el-table
+            :data="channels"
+            :stripe="true"
+            size="small"
+            :max-height="430"
+            show-summary
+            :summary-method="channelSummary"
+          >
             <template #empty>
               <el-empty :image-size="70" description="暂无渠道数据" />
             </template>
@@ -201,7 +209,11 @@ const ownerUserId = ref<number>()
 const summary = ref<DashboardSummary>()
 const activeKind = ref('')
 
-const RISK_META: { kind: string; label: string; tagType: 'primary' | 'warning' | 'danger' | 'success' | 'info' }[] = [
+const RISK_META: {
+  kind: string
+  label: string
+  tagType: 'primary' | 'warning' | 'danger' | 'success' | 'info'
+}[] = [
   { kind: 'stale_opportunity', label: '商机停滞', tagType: 'warning' },
   { kind: 'solution_feedback', label: '方案无反馈', tagType: 'warning' },
   { kind: 'quote_feedback', label: '报价无反馈', tagType: 'warning' },
@@ -222,16 +234,26 @@ const cards = computed(() => {
     {
       label: '本方合同额',
       value: formatAmount(data?.ownContractAmount, ''),
-      hint: data?.pendingOwnContractCount ? `另有 ${data.pendingOwnContractCount} 份待签` : '已签本方合同',
+      hint: data?.pendingOwnContractCount
+        ? `另有 ${data.pendingOwnContractCount} 份待签`
+        : '已签本方合同',
       tone: 'is-primary'
     },
     {
       label: '应收合计',
       value: formatAmount(data?.receivableAmount, ''),
-      hint: Number(data?.unplannedAmount) > 0 ? `未排计划 ${formatAmount(data?.unplannedAmount, '')}` : '',
+      hint:
+        Number(data?.unplannedAmount) > 0
+          ? `未排计划 ${formatAmount(data?.unplannedAmount, '')}`
+          : '',
       tone: ''
     },
-    { label: '已收合计', value: formatAmount(data?.receivedAmount, ''), hint: '', tone: 'is-success' },
+    {
+      label: '已收合计',
+      value: formatAmount(data?.receivedAmount, ''),
+      hint: '',
+      tone: 'is-success'
+    },
     { label: '未收', value: formatAmount(data?.unpaidAmount, ''), hint: '', tone: '' },
     {
       label: '逾期未收',
@@ -244,7 +266,8 @@ const cards = computed(() => {
 
 const stages = computed(() => summary.value?.stages ?? [])
 const maxStageCount = computed(() => Math.max(1, ...stages.value.map((stage) => stage.count)))
-const barWidth = (count: number) => `${Math.max(count ? 4 : 0, (count / maxStageCount.value) * 100)}%`
+const barWidth = (count: number) =>
+  `${Math.max(count ? 4 : 0, (count / maxStageCount.value) * 100)}%`
 
 const DAY = 24 * 3600 * 1000
 const overdueDays = (due?: number | string) => {
@@ -257,8 +280,9 @@ const dueText = (due?: number | string) => {
   return days > 0 ? `已超 ${days} 天` : days === 0 ? '今天' : `${-days} 天后`
 }
 
-const sumBy = (key: 'upstreamContractAmount' | 'ownContractAmount' | 'receivedAmount' | 'unpaidAmount') =>
-  channels.value.reduce((sum, row) => sum + Math.round(Number(row[key] ?? 0) * 100), 0) / 100
+const sumBy = (
+  key: 'upstreamContractAmount' | 'ownContractAmount' | 'receivedAmount' | 'unpaidAmount'
+) => channels.value.reduce((sum, row) => sum + Math.round(Number(row[key] ?? 0) * 100), 0) / 100
 const channelSummary = () => [
   '合计',
   formatAmount(sumBy('upstreamContractAmount'), ''),

@@ -53,7 +53,11 @@ const formRules: FormRules = {
   amount: [{ required: true, message: '请输入本次核销金额', trigger: 'blur' }, moneyRule]
 }
 /** @param preset 从商机详情发起时预填到账、应收计划和金额（默认填到账未核销余额） */
-const open = (preset?: { receiptId?: number; receivablePlanId?: number; amount?: number | string }) => {
+const open = (preset?: {
+  receiptId?: number
+  receivablePlanId?: number
+  amount?: number | string
+}) => {
   dialogVisible.value = true
   formData.receiptId = preset?.receiptId
   formData.receivablePlanId = preset?.receivablePlanId

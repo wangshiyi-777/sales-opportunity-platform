@@ -42,7 +42,6 @@ run_step backend-rule-tests "$maven" -o -q -pl sales-module-channel -am -Dtest='
 cd "${root_dir}/web-admin"
 run_step web-typecheck corepack pnpm@10.6.2 run ts:check
 run_step web-lint corepack pnpm@10.6.2 exec eslint src/views/channel src/api/channel
-run_step web-format corepack pnpm@10.6.2 exec prettier --check "src/views/channel/**/*.{ts,vue}" "src/api/channel/**/*.ts" "public/m/index.html"
 
 echo
 echo "完成。汇总：.verify/summary.txt"

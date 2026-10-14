@@ -340,7 +340,12 @@
           <el-table-column label="我方成本" align="right" prop="ourCostAmount" min-width="110">
             <template #default="scope">{{ formatAmount(scope.row.ourCostAmount, '') }}</template>
           </el-table-column>
-          <el-table-column label="结算报价" align="right" prop="channelSettlementAmount" min-width="110">
+          <el-table-column
+            label="结算报价"
+            align="right"
+            prop="channelSettlementAmount"
+            min-width="110"
+          >
             <template #default="scope">{{
               formatAmount(scope.row.channelSettlementAmount, '')
             }}</template>
@@ -350,7 +355,12 @@
               formatAmount(margin(scope.row.channelSettlementAmount, scope.row.ourCostAmount), '')
             }}</template>
           </el-table-column>
-          <el-table-column label="对外报价" align="right" prop="channelExternalAmount" min-width="110">
+          <el-table-column
+            label="对外报价"
+            align="right"
+            prop="channelExternalAmount"
+            min-width="110"
+          >
             <template #default="scope">{{
               formatAmount(scope.row.channelExternalAmount, '')
             }}</template>
@@ -632,7 +642,9 @@
                 link
                 type="primary"
                 v-hasPermi="['channel:receipt-allocation:allocate']"
-                @click="allocateRef.open({ receiptId: scope.row.id, amount: unallocated(scope.row) })"
+                @click="
+                  allocateRef.open({ receiptId: scope.row.id, amount: unallocated(scope.row) })
+                "
               >
                 核销
               </el-button>
@@ -790,7 +802,9 @@
           <div v-if="solution" class="mt-12px">
             <div class="ai-sub">方案标题：{{ solution.title }}</div>
             <ul class="ai-highlights">
-              <li v-for="(it, i) in solution.items" :key="i">{{ it.moduleName }} · {{ it.name }}</li>
+              <li v-for="(it, i) in solution.items" :key="i"
+                >{{ it.moduleName }} · {{ it.name }}</li
+              >
             </ul>
             <el-button
               type="success"
@@ -804,7 +818,8 @@
           </div>
 
           <div class="text-12px text-[var(--el-text-color-secondary)] mt-14px">
-            说明：AI 只读分析；需求/方案草稿需人工确认后才落库，操作全程留痕（ai_run / ai_tool_call）。
+            说明：AI 只读分析；需求/方案草稿需人工确认后才落库，操作全程留痕（ai_run /
+            ai_tool_call）。
           </div>
         </div>
       </el-tab-pane>
@@ -965,9 +980,24 @@ const ACTION_META: Record<
   relate: { label: '关联合同', color: 'info', tagType: 'info', icon: 'ep:link' },
   unlink_party: { label: '解除主体', color: 'info', tagType: 'info', icon: 'ep:remove' },
   supersede: { label: '版本被替代', color: 'info', tagType: 'info', icon: 'ep:files' },
-  trigger_receivable: { label: '触发应收', color: 'warning', tagType: 'warning', icon: 'ep:alarm-clock' },
-  reset_receivable: { label: '撤回应收', color: 'warning', tagType: 'warning', icon: 'ep:refresh-left' },
-  invalidate_acceptance: { label: '验收失效', color: 'danger', tagType: 'danger', icon: 'ep:warning' },
+  trigger_receivable: {
+    label: '触发应收',
+    color: 'warning',
+    tagType: 'warning',
+    icon: 'ep:alarm-clock'
+  },
+  reset_receivable: {
+    label: '撤回应收',
+    color: 'warning',
+    tagType: 'warning',
+    icon: 'ep:refresh-left'
+  },
+  invalidate_acceptance: {
+    label: '验收失效',
+    color: 'danger',
+    tagType: 'danger',
+    icon: 'ep:warning'
+  },
   approve: { label: '审批', color: 'success', tagType: 'success', icon: 'ep:select' },
   send: { label: '发送', color: 'primary', tagType: 'primary', icon: 'ep:promotion' },
   cancel: { label: '取消', color: 'info', tagType: 'info', icon: 'ep:close' },
@@ -999,7 +1029,8 @@ const TARGET_LABEL: Record<string, string> = {
   party: '参与方',
   notification_draft: '外部消息'
 }
-const targetLabel = (targetType?: string) => (targetType ? TARGET_LABEL[targetType] ?? targetType : '')
+const targetLabel = (targetType?: string) =>
+  targetType ? (TARGET_LABEL[targetType] ?? targetType) : ''
 
 const STATUS_DICT: Record<string, string> = {
   contract: 'channel_contract_status',
@@ -1143,11 +1174,17 @@ const unallocated = (receipt: Receipt) => {
   return Math.max(0, Math.round(Number(receipt.amount ?? 0) * 100) - used) / 100
 }
 
-const contractActionLabel = (status?: string) =>
-  ({ draft: '提交签署', pending_sign: '标记签署', signed: '终止' })[status ?? ''] ?? '状态'
+const CONTRACT_ACTION: Record<string, string> = {
+  draft: '提交签署',
+  pending_sign: '标记签署',
+  signed: '终止'
+}
+const contractActionLabel = (status?: string) => CONTRACT_ACTION[status ?? ''] ?? '状态'
 
 const handleConfirmReceipt = async (receipt: Receipt) => {
-  await message.confirm(`确认已实际收到 ${formatAmount(receipt.amount)}？确认后金额和付款方不可修改。`)
+  await message.confirm(
+    `确认已实际收到 ${formatAmount(receipt.amount)}？确认后金额和付款方不可修改。`
+  )
   await ReceiptApi.confirmReceipt({ id: receipt.id!, lockVersion: receipt.lockVersion! })
   message.success('已确认到账')
   await reload()
@@ -1182,7 +1219,10 @@ const extractMinutes = async () => {
   if (!id || !minutesText.value.trim()) return
   minutesLoading.value = true
   try {
-    minutes.value = await AssistantApi.meetingMinutes({ opportunityId: id, text: minutesText.value })
+    minutes.value = await AssistantApi.meetingMinutes({
+      opportunityId: id,
+      text: minutesText.value
+    })
     adoptKeys.value = [
       ...(minutes.value.needs || []).map((_, i) => 'need-' + i),
       ...(minutes.value.questions || []).map((_, i) => 'q-' + i)
@@ -1578,4 +1618,3 @@ defineExpose({ open })
   border-radius: 10px;
 }
 </style>
-
