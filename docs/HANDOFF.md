@@ -163,7 +163,7 @@
 ## 13. 关键约定与注意事项
 
 - 多租户：业务表含 `tenant_id`；本地/单租户模式 `sales.tenant.enable=false`（数据落 tenant 0，`ChannelTenantContext` 回退 0；此时 `@TenantJob` 切面不注册，Job 以无上下文运行）
-- 租户关闭时，AI 模块表（`ai_model`/`ai_api_key`）由 `ai-business.sql` 补充
+- 租户关闭时，AI 模块表（`ai_model`/`ai_api_key` 等 14 张）由 `ai-business.sql` 补充（`CREATE TABLE IF NOT EXISTS`，可重复执行）
 - 金额未知用 NULL，不推算、不当 0
 - 单据编码/版本号/幂等键唯一且不含 `deleted`（删除后不可复用）
 - AI 只读分析，写操作须人工采纳；不生成正式金额、不直连数据库、不直接改合同/回款状态
