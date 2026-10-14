@@ -266,12 +266,13 @@ public class ChannelMobileService {
             resp.setReply("请说明要处理的是方案版本还是报价版本，例如：把“某某ERP项目”的报价版本发送给客户。");
             return;
         }
-        if (containsAny(message, "确认", "通过", "驳回", "拒绝")) {
+        boolean sending = containsAny(message, "发送", "发出", "发给", "已发送");
+        if (!sending && containsAny(message, "确认", "通过", "驳回", "拒绝")) {
             resp.setReply("方案/报价的确认或驳回需要记录客户联系人和确认依据，请在管理端「商机详情 → "
                     + (solution ? "方案" : "报价") + "」中操作。");
             return;
         }
-        if (!containsAny(message, "发送", "发出", "发给", "已发送")) {
+        if (!sending) {
             resp.setReply("移动端目前只支持把草稿版本标记为“已发送”，例如：把“某某ERP项目”的方案版本发送给客户。");
             return;
         }
