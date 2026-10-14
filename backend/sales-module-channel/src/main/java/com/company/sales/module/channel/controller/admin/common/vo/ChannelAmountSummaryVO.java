@@ -36,4 +36,13 @@ public class ChannelAmountSummaryVO {
     @Schema(description = "本方合同额中尚未排入应收计划的部分")
     private BigDecimal unplannedAmount;
 
+    @Schema(description = "已开票金额（已开具，不含待开与作废）")
+    private BigDecimal invoicedAmount;
+
+    @Schema(description = "已签本方合同中尚未开票的金额")
+    private BigDecimal uninvoicedAmount;
+
+    @Schema(description = "已开票但尚未收款的金额（按应收计划逐期计算后合计）")
+    private BigDecimal invoicedUnreceivedAmount;
+
 }

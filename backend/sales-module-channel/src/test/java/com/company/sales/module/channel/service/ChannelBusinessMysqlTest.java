@@ -106,6 +106,9 @@ class ChannelBusinessMysqlTest {
     @Resource private ChannelBusinessGuard businessGuard;
     @Resource private ChannelOpportunityAssociationService associationService;
     @Resource private TestPermissionApi permissionApi;
+    @Resource private com.company.sales.module.channel.service.invoice.ChannelInvoiceService invoiceService;
+    @Resource private com.company.sales.module.channel.service.pipeline.ChannelPipelineQueryService pipelineService;
+    @Resource private com.company.sales.module.channel.service.amount.ChannelAmountService amountService;
 
     @BeforeEach
     void seed() {
@@ -486,6 +489,51 @@ class ChannelBusinessMysqlTest {
     }
 
     @Test
+    void invoicesArePartialPerPlanAndDrivePipelineQueries() {
+        Long first = invoiceService.saveDraft(invoice("inv-1", "60"));
+        assertEquals(first, invoiceService.saveDraft(invoice("inv-1", "60")));
+        assertError(INVOICE_EXCEEDS_PLAN.getCode(), () -> invoiceService.saveDraft(invoice("inv-2", "50")));
+        var issue = new com.company.sales.module.channel.controller.admin.invoice.vo.InvoiceIssueReqVO();
+        issue.setId(first);
+        issue.setLockVersion(0);
+        issue.setInvoiceNo("No.001");
+        issue.setIssuedDate(LocalDate.now());
+        invoiceService.issue(issue);
+        assertEquals("issued", jdbc.queryForObject("SELECT status FROM channel_invoice WHERE id=?", String.class, first));
+
+        var query = new com.company.sales.module.channel.controller.admin.pipeline.vo.ChannelPipelineReqVO();
+        query.setType("signed_not_invoiced");
+        var signed = pipelineService.query(query);
+        assertEquals(1, signed.getCount());
+        assertEquals(0, new BigDecimal("940").compareTo(signed.getTotalAmount()));
+        query.setType("invoiced_not_received");
+        assertEquals(0, new BigDecimal("60").compareTo(pipelineService.query(query).getTotalAmount()));
+        assertEquals(0, new BigDecimal("60").compareTo(amountService.summarize(1L).getInvoicedUnreceivedAmount()));
+        allocationService.allocate(allocation("pay-60", "60"));
+        assertEquals(0, pipelineService.query(query).getCount());
+
+        ChannelStatusReqVO cancel = action(first, 1, "void");
+        assertError(CONFIRMATION_REQUIRED.getCode(), () -> invoiceService.voidInvoice(cancel));
+        cancel.setReason("开错抬头，红冲重开");
+        invoiceService.voidInvoice(cancel);
+        assertDoesNotThrow(() -> invoiceService.saveDraft(invoice("inv-3", "100")));
+        query.setType("unsigned_contract");
+        assertEquals(0, pipelineService.query(query).getCount());
+    }
+
+    @Test
+    void invoiceIssueRequiresSignedContract() {
+        jdbc.update("UPDATE channel_contract SET status='pending_sign' WHERE id=1");
+        Long id = invoiceService.saveDraft(invoice("inv-unsigned", "10"));
+        var issue = new com.company.sales.module.channel.controller.admin.invoice.vo.InvoiceIssueReqVO();
+        issue.setId(id);
+        issue.setLockVersion(0);
+        issue.setInvoiceNo("No.002");
+        issue.setIssuedDate(LocalDate.now());
+        assertError(INVALID_STATE.getCode(), () -> invoiceService.issue(issue));
+    }
+
+    @Test
     void userHandledRiskStaysClosedWithinTheSameCycle() {
         jdbc.update("INSERT INTO channel_reminder_rule(code,name,kind,threshold_days,repeat_interval_days,notify_channels,tenant_id)"
                 + " VALUES('overdue','催收','overdue_receivable',0,7,JSON_ARRAY('internal_task'),1)");
@@ -655,6 +703,16 @@ class ChannelBusinessMysqlTest {
         return jdbc.queryForObject("SELECT COALESCE(SUM(amount),0) FROM channel_receipt_allocation WHERE status='active'", BigDecimal.class);
     }
 
+    private com.company.sales.module.channel.controller.admin.invoice.vo.InvoiceSaveReqVO invoice(String key, String amount) {
+        var request = new com.company.sales.module.channel.controller.admin.invoice.vo.InvoiceSaveReqVO();
+        request.setReceivablePlanId(1L);
+        request.setRequestKey(key);
+        request.setInvoiceType("normal");
+        request.setAmount(new BigDecimal(amount));
+        request.setOwnerUserId(1L);
+        return request;
+    }
+
     private ReceiptAllocationSaveReqVO allocation(String key, String amount) {
         ReceiptAllocationSaveReqVO request = new ReceiptAllocationSaveReqVO();
         request.setReceiptId(1L);
@@ -738,7 +796,10 @@ class ChannelBusinessMysqlTest {
             OpportunityServiceImpl.class, FollowUpServiceImpl.class, RequirementServiceImpl.class, ContractServiceImpl.class,
             ReceiptServiceImpl.class, ReceivablePlanServiceImpl.class, ReceiptAllocationServiceImpl.class, ChannelProposalService.class,
             ChannelDeliveryService.class, ChannelContractAdjustmentService.class, ChannelReminderService.class,
-            ChannelOpportunityAssociationService.class})
+            ChannelOpportunityAssociationService.class,
+            com.company.sales.module.channel.service.invoice.ChannelInvoiceService.class,
+            com.company.sales.module.channel.service.pipeline.ChannelPipelineQueryService.class,
+            com.company.sales.module.channel.service.amount.ChannelAmountService.class})
     static class Config {
         @Bean DataSource dataSource() {
             return new DriverManagerDataSource(System.getenv("CHANNEL_TEST_JDBC_URL"), "root", System.getenv("CHANNEL_TEST_DB_PASSWORD"));

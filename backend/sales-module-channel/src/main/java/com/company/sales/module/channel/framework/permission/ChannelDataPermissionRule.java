@@ -41,6 +41,7 @@ public class ChannelDataPermissionRule implements DataPermissionRule {
             Map.entry("channel_acceptance", parent("project", "project_id", "opportunity_id")),
             Map.entry("channel_receivable_plan", parent("contract", "contract_id", "opportunity_id")),
             Map.entry("channel_receipt", "{table}.opportunity_id"),
+            Map.entry("channel_invoice", "{table}.opportunity_id"),
             Map.entry("channel_receipt_allocation", parent("receipt", "receipt_id", "opportunity_id")),
             Map.entry("channel_task", "{table}.opportunity_id"),
             Map.entry("channel_notification_draft", "{table}.opportunity_id"),

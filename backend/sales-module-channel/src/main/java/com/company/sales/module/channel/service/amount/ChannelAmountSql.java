@@ -29,6 +29,14 @@ public final class ChannelAmountSql {
     public static final String PLAN_ALLOCATED = "COALESCE((SELECT SUM(a.amount) FROM channel_receipt_allocation a"
             + " WHERE a.receivable_plan_id=p.id AND a.tenant_id=p.tenant_id AND a.deleted=0 AND a.status='active'),0)";
 
+    /** 应收计划已开票（已开具）金额，需配合别名 p */
+    public static final String PLAN_INVOICED = "COALESCE((SELECT SUM(i.amount) FROM channel_invoice i"
+            + " WHERE i.receivable_plan_id=p.id AND i.tenant_id=p.tenant_id AND i.deleted=0 AND i.status='issued'),0)";
+
+    /** 合同已开票（已开具）金额，需配合别名 c */
+    public static final String CONTRACT_INVOICED = "COALESCE((SELECT SUM(i.amount) FROM channel_invoice i"
+            + " WHERE i.contract_id=c.id AND i.tenant_id=c.tenant_id AND i.deleted=0 AND i.status='issued'),0)";
+
     /** 逾期条件，需配合别名 p */
     public static final String PLAN_OVERDUE = "p.due_date IS NOT NULL AND p.due_date < CURRENT_DATE AND p.amount > " + PLAN_ALLOCATED;
 }

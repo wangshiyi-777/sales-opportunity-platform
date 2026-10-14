@@ -81,7 +81,12 @@ public class ChannelAmountService {
         vo.setReceivedAmount(decimal("SELECT COALESCE(SUM(" + PLAN_ALLOCATED + "),0)" + planJoin + scope, opportunityId));
         vo.setOverdueAmount(decimal("SELECT COALESCE(SUM(p.amount - " + PLAN_ALLOCATED + "),0)" + planJoin
                 + " AND " + SIGNED + " AND " + PLAN_OVERDUE + scope, opportunityId));
+        vo.setInvoicedAmount(decimal("SELECT COALESCE(SUM(" + CONTRACT_INVOICED + "),0)" + contractJoin
+                + " AND c.kind='own'" + scope, opportunityId));
+        vo.setInvoicedUnreceivedAmount(decimal("SELECT COALESCE(SUM(GREATEST(" + PLAN_INVOICED + " - " + PLAN_ALLOCATED + ",0)),0)"
+                + planJoin + scope, opportunityId));
         vo.setUnpaidAmount(vo.getReceivableAmount().subtract(vo.getReceivedAmount()).max(BigDecimal.ZERO));
+        vo.setUninvoicedAmount(vo.getOwnContractAmount().subtract(vo.getInvoicedAmount()).max(BigDecimal.ZERO));
         vo.setUnplannedAmount(vo.getOwnContractAmount().subtract(vo.getReceivableAmount()).max(BigDecimal.ZERO));
         return vo;
     }

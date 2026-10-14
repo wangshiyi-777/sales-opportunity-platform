@@ -49,5 +49,7 @@ public interface ErrorCodeConstants {
     ErrorCode RECEIVABLE_PLAN_HAS_ALLOCATION = new ErrorCode(1020099014, "该应收计划已有有效核销记录，请先冲销后再修改或取消");
     ErrorCode REMINDER_RULE_REFERENCED = new ErrorCode(1020099015, "该提醒规则已生成待办，无法删除；可将其停用");
     ErrorCode AI_ACTION_INVALID = new ErrorCode(1020099016, "待确认的操作不存在、已处理或已过期，请重新发起");
+    ErrorCode INVOICE_NOT_EXISTS = new ErrorCode(1020030000, "开票记录不存在");
+    ErrorCode INVOICE_EXCEEDS_PLAN = new ErrorCode(1020030001, "开票金额超过该期应收的可开票余额");
     ErrorCode AI_RUN_MISMATCH = new ErrorCode(1020099017, "AI 结果不属于当前商机、发起人或助手，或已被处理");
 }

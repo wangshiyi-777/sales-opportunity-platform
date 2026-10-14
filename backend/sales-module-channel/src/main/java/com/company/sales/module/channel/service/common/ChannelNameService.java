@@ -3,6 +3,7 @@ package com.company.sales.module.channel.service.common;
 import com.company.sales.module.channel.dal.mysql.acceptance.AcceptanceMapper;
 import com.company.sales.module.channel.dal.mysql.change.ChangeMapper;
 import com.company.sales.module.channel.dal.mysql.contract.ContractMapper;
+import com.company.sales.module.channel.dal.mysql.invoice.InvoiceMapper;
 import com.company.sales.module.channel.dal.mysql.opportunity.OpportunityMapper;
 import com.company.sales.module.channel.dal.mysql.party.PartyMapper;
 import com.company.sales.module.channel.dal.mysql.project.ProjectMapper;
@@ -40,6 +41,7 @@ public class ChannelNameService {
     @Resource private ChangeMapper changeMapper;
     @Resource private ReceiptMapper receiptMapper;
     @Resource private ReceivablePlanMapper receivablePlanMapper;
+    @Resource private InvoiceMapper invoiceMapper;
 
     public Map<Long, String> names(String type, Collection<Long> ids) {
         Map<Long, String> result = new LinkedHashMap<>();
@@ -59,6 +61,8 @@ public class ChannelNameService {
             case "change" -> changeMapper.selectByIds(ids).forEach(row -> result.put(row.getId(), row.getTitle()));
             case "receipt" -> receiptMapper.selectByIds(ids).forEach(row -> result.put(row.getId(), row.getCode()));
             case "receivable-plan" -> receivablePlanMapper.selectByIds(ids).forEach(row -> result.put(row.getId(), row.getName()));
+            case "invoice" -> invoiceMapper.selectByIds(ids).forEach(row ->
+                    result.put(row.getId(), row.getInvoiceNo() != null ? row.getInvoiceNo() : row.getCode()));
             default -> throw exception(INVALID_CONFIGURATION);
         }
         return result;

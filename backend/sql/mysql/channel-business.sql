@@ -548,6 +548,45 @@ CREATE TABLE channel_receivable_plan (
   CONSTRAINT ck_receivable_currency CHECK (currency = 'CNY')
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='本方合同应收计划';
 
+CREATE TABLE channel_invoice (
+  id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  opportunity_id bigint NOT NULL COMMENT '商机编号，由合同带出',
+  contract_id bigint NOT NULL COMMENT '本方合同编号',
+  receivable_plan_id bigint NOT NULL COMMENT '对应应收计划，一期可多张发票',
+  code varchar(64) NOT NULL COMMENT '内部开票编号',
+  request_key varchar(100) NOT NULL COMMENT '录入幂等键',
+  invoice_no varchar(64) NULL COMMENT '发票号码，开具后填写',
+  invoice_type varchar(16) NOT NULL DEFAULT 'normal' COMMENT '发票类型：normal普票、special专票',
+  buyer_party_id bigint NULL COMMENT '购方主体',
+  amount decimal(18,2) NOT NULL COMMENT '价税合计金额',
+  tax_rate decimal(5,2) NULL COMMENT '税率%，未知可空',
+  currency char(3) NOT NULL DEFAULT 'CNY' COMMENT '币种',
+  issued_date date NULL COMMENT '开票日期',
+  status varchar(16) NOT NULL DEFAULT 'draft' COMMENT '状态：draft待开票、issued已开票、void作废/红冲',
+  void_reason text NULL COMMENT '作废或红冲原因',
+  owner_user_id bigint NOT NULL COMMENT '开票负责人',
+  attachment_file_ids json NULL COMMENT '发票附件编号数组',
+  remark text NULL COMMENT '备注',
+  lock_version int NOT NULL DEFAULT 0 COMMENT '并发版本',
+  creator varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  create_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  updater varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  update_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  deleted bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_invoice_code (tenant_id, code),
+  UNIQUE KEY uk_invoice_request (tenant_id, request_key),
+  KEY idx_invoice_plan (tenant_id, deleted, receivable_plan_id, status),
+  KEY idx_invoice_contract (tenant_id, deleted, contract_id, status),
+  KEY idx_invoice_opportunity (tenant_id, deleted, opportunity_id),
+  CONSTRAINT ck_invoice_amount CHECK (amount > 0),
+  CONSTRAINT ck_invoice_status CHECK (status IN ('draft', 'issued', 'void')),
+  CONSTRAINT ck_invoice_type CHECK (invoice_type IN ('normal', 'special')),
+  CONSTRAINT ck_invoice_issued CHECK (status <> 'issued' OR (invoice_no IS NOT NULL AND issued_date IS NOT NULL)),
+  CONSTRAINT ck_invoice_currency CHECK (currency = 'CNY')
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='开票记录（按应收计划，可部分开票）';
+
 CREATE TABLE channel_receipt (
   id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
   opportunity_id bigint NOT NULL COMMENT '商机编号，首期一笔到账只核销同一商机款项',
