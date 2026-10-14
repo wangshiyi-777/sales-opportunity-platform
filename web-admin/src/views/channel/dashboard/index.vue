@@ -113,7 +113,7 @@
                 <div class="risk-sub">{{ scope.row.opportunityName }}</div>
               </template>
             </el-table-column>
-            <el-table-column label="负责人" width="100" align="center">
+            <el-table-column label="负责人" width="100" align="left">
               <template #default="scope">{{ userName(scope.row.ownerUserId) || '-' }}</template>
             </el-table-column>
             <el-table-column label="到期" width="110" align="center">

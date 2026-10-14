@@ -72,20 +72,20 @@
       <template #empty>
         <el-empty :image-size="80" description="暂无外部消息草稿" />
       </template>
-      <el-table-column v-if="!isHidden('opportunity')" label="所属商机" align="center" min-width="150">
+      <el-table-column v-if="!isHidden('opportunity')" label="所属商机" align="left" min-width="150">
         <template #default="scope">{{ opportunityName(scope.row.opportunityId) }}</template>
       </el-table-column>
       <el-table-column v-if="!isHidden('channel')" label="发送渠道" align="center" prop="channel" width="110" />
-      <el-table-column v-if="!isHidden('recipient')" label="收件人" align="center" min-width="160">
+      <el-table-column v-if="!isHidden('recipient')" label="收件人" align="left" min-width="160">
         <template #default="scope">{{ scope.row.recipientSnapshot }}</template>
       </el-table-column>
-      <el-table-column v-if="!isHidden('content')" label="消息正文" align="center" prop="content" min-width="220" />
+      <el-table-column v-if="!isHidden('content')" label="消息正文" align="left" prop="content" min-width="220" />
       <el-table-column v-if="!isHidden('status')" label="状态" align="center" prop="status" width="110">
         <template #default="scope">
           <dict-tag :type="DICT_TYPE.CHANNEL_NOTIFICATION_DRAFT_STATUS" :value="scope.row.status" />
         </template>
       </el-table-column>
-      <el-table-column v-if="!isHidden('approvedBy')" label="确认人" align="center" width="120">
+      <el-table-column v-if="!isHidden('approvedBy')" label="确认人" align="left" width="120">
         <template #default="scope">{{ userName(scope.row.approvedBy) || '-' }}</template>
       </el-table-column>
       <el-table-column

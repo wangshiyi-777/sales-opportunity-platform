@@ -58,14 +58,14 @@
       <el-table-column label="AI业务运行编号" align="center" prop="aiRunId" />
       <el-table-column label="运行内调用序号" align="center" prop="sequenceNo" />
       <el-table-column label="白名单工具编码" align="center" prop="toolCode" />
-      <el-table-column label="类型：read读取、write写入" align="center" prop="operation">
+      <el-table-column label="类型" align="center" prop="operation">
         <template #default="scope">
           <dict-tag :type="DICT_TYPE.CHANNEL_AI_TOOL_CALL_OPERATION" :value="scope.row.operation" />
         </template>
       </el-table-column>
-      <el-table-column label="脱敏输入参数及资源引用" align="center" prop="inputSnapshot" />
+      <el-table-column label="脱敏输入参数及资源引用" align="left" prop="inputSnapshot" />
       <el-table-column label="写操作预览内容及版本" align="center" prop="previewSnapshot" />
-      <el-table-column label="脱敏执行结果或引用" align="center" prop="outputSnapshot" />
+      <el-table-column label="脱敏执行结果或引用" align="left" prop="outputSnapshot" />
       <el-table-column label="状态" align="center" prop="status">
         <template #default="scope">
           <dict-tag :type="DICT_TYPE.CHANNEL_AI_TOOL_CALL_STATUS" :value="scope.row.status" />
@@ -93,8 +93,8 @@
         :formatter="dateFormatter"
         width="180px"
       />
-      <el-table-column label="调用幂等键" align="center" prop="requestKey" />
-      <el-table-column label="错误摘要，不含密钥" align="center" prop="errorSummary" />
+      <el-table-column label="调用幂等键" align="left" prop="requestKey" />
+      <el-table-column label="错误摘要" align="left" prop="errorSummary" />
       <el-table-column
         label="创建时间"
         align="center"

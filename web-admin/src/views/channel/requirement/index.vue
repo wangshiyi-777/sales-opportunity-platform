@@ -105,7 +105,7 @@
     >
       <el-table-column type="selection" width="50" />
       <el-table-column v-if="!isHidden('id')" label="编号" align="center" prop="id" width="80" />
-      <el-table-column v-if="!isHidden('opportunity')" label="所属商机" align="center" min-width="150">
+      <el-table-column v-if="!isHidden('opportunity')" label="所属商机" align="left" min-width="150">
         <template #default="scope">{{ opportunityName(scope.row.opportunityId) }}</template>
       </el-table-column>
       <el-table-column v-if="!isHidden('kind')" label="类型" align="center" prop="kind" width="110">
@@ -113,17 +113,17 @@
           <dict-tag :type="DICT_TYPE.CHANNEL_REQUIREMENT_KIND" :value="scope.row.kind" />
         </template>
       </el-table-column>
-      <el-table-column v-if="!isHidden('title')" label="需求标题" align="center" prop="title" min-width="160" />
-      <el-table-column v-if="!isHidden('content')" label="详细内容" align="center" prop="content" min-width="200" />
+      <el-table-column v-if="!isHidden('title')" label="需求标题" align="left" prop="title" min-width="160" />
+      <el-table-column v-if="!isHidden('content')" label="详细内容" align="left" prop="content" min-width="200" />
       <el-table-column v-if="!isHidden('status')" label="状态" align="center" prop="status" width="110">
         <template #default="scope">
           <dict-tag :type="DICT_TYPE.CHANNEL_REQUIREMENT_STATUS" :value="scope.row.status" />
         </template>
       </el-table-column>
-      <el-table-column v-if="!isHidden('owner')" label="确认负责人" align="center" min-width="150">
+      <el-table-column v-if="!isHidden('owner')" label="确认负责人" align="left" min-width="150">
         <template #default="scope">{{ userName(scope.row.ownerUserId) }}</template>
       </el-table-column>
-      <el-table-column v-if="!isHidden('confirmedBy')" label="确认用户" align="center" min-width="150">
+      <el-table-column v-if="!isHidden('confirmedBy')" label="确认用户" align="left" min-width="150">
         <template #default="scope">{{ userName(scope.row.confirmedBy) }}</template>
       </el-table-column>
       <el-table-column
@@ -137,7 +137,7 @@
       <el-table-column
         v-if="!isHidden('evidence')"
         label="确认依据"
-        align="center"
+        align="left"
         prop="confirmationEvidence"
         min-width="200"
       />

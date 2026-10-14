@@ -92,13 +92,13 @@
       :max-height="tableMaxHeight"
     >
       <el-table-column v-if="!isHidden('id')" label="编号" align="center" prop="id" width="80" />
-      <el-table-column v-if="!isHidden('project')" label="所属项目" align="center" min-width="150">
+      <el-table-column v-if="!isHidden('project')" label="所属项目" align="left" min-width="150">
         <template #default="scope">{{ projectName(scope.row.projectId) }}</template>
       </el-table-column>
       <el-table-column
         v-if="!isHidden('name')"
         label="验收名称"
-        align="center"
+        align="left"
         prop="name"
         min-width="160"
       />
@@ -137,7 +137,7 @@
       <el-table-column
         v-if="!isHidden('confirmedBy')"
         label="录入验收用户"
-        align="center"
+        align="left"
         min-width="150"
       >
         <template #default="scope">{{ userName(scope.row.confirmedBy) }}</template>
@@ -145,7 +145,7 @@
       <el-table-column
         v-if="!isHidden('result')"
         label="验收结论"
-        align="center"
+        align="left"
         prop="result"
         min-width="200"
       />

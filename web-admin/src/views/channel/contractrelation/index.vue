@@ -47,7 +47,7 @@
       <el-table-column label="编号" align="center" prop="id" />
       <el-table-column label="上游合同编号" align="center" prop="upstreamContractId" />
       <el-table-column label="本方合同编号" align="center" prop="ownContractId" />
-      <el-table-column label="对应关系说明" align="center" prop="remark" />
+      <el-table-column label="对应关系说明" align="left" prop="remark" />
       <el-table-column
         label="创建时间"
         align="center"

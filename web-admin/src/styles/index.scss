@@ -35,3 +35,9 @@
     border-left-color: var(--el-color-primary);
   }
 }
+
+/* 表格统一：数字列等宽数字，金额右对齐便于对比 */
+.el-table .is-right .cell,
+.el-descriptions__content .is-amount {
+  font-variant-numeric: tabular-nums;
+}

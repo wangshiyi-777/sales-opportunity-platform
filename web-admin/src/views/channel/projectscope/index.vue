@@ -87,15 +87,15 @@
         </template>
       </el-table-column>
       <el-table-column label="来源功能或变更明细编号" align="center" prop="sourceItemId" />
-      <el-table-column label="确认功能名称快照" align="center" prop="name" />
-      <el-table-column label="确认范围快照" align="center" prop="description" />
-      <el-table-column label="验收标准快照" align="center" prop="acceptanceCriteria" />
-      <el-table-column label="状态：active有效、removed经确认移除" align="center" prop="status">
+      <el-table-column label="确认功能名称快照" align="left" prop="name" />
+      <el-table-column label="确认范围快照" align="left" prop="description" />
+      <el-table-column label="验收标准快照" align="left" prop="acceptanceCriteria" />
+      <el-table-column label="状态" align="center" prop="status">
         <template #default="scope">
           <dict-tag :type="DICT_TYPE.CHANNEL_PROJECT_SCOPE_STATUS" :value="scope.row.status" />
         </template>
       </el-table-column>
-      <el-table-column label="确认录入用户" align="center" prop="confirmedBy" />
+      <el-table-column label="确认录入用户" align="left" prop="confirmedBy" />
       <el-table-column
         label="范围确认时间"
         align="center"

@@ -89,12 +89,12 @@
       :max-height="tableMaxHeight"
     >
       <el-table-column v-if="!isHidden('id')" label="编号" align="center" prop="id" width="80" />
-      <el-table-column v-if="!isHidden('contract')" label="本方合同" align="center" min-width="150">
+      <el-table-column v-if="!isHidden('contract')" label="本方合同" align="left" min-width="150">
         <template #default="scope">{{ contractName(scope.row.contractId) }}</template>
       </el-table-column>
       <el-table-column v-if="!isHidden('installmentNo')" label="期次" align="center" prop="installmentNo" width="100" />
-      <el-table-column v-if="!isHidden('name')" label="应收款项名称" align="center" prop="name" min-width="160" />
-      <el-table-column v-if="!isHidden('payerParty')" label="预计付款主体" align="center" min-width="150">
+      <el-table-column v-if="!isHidden('name')" label="应收款项名称" align="left" prop="name" min-width="160" />
+      <el-table-column v-if="!isHidden('payerParty')" label="预计付款主体" align="left" min-width="150">
         <template #default="scope">{{ partyName(scope.row.payerPartyId) }}</template>
       </el-table-column>
       <el-table-column
@@ -107,7 +107,7 @@
         min-width="120"
       />
       <el-table-column v-if="!isHidden('currency')" label="币种" align="center" prop="currency" width="110" />
-      <el-table-column v-if="!isHidden('triggerType')" label="触发依据" align="center" prop="triggerType" width="110">
+      <el-table-column v-if="!isHidden('triggerType')" label="触发依据" align="left" prop="triggerType" width="110">
         <template #default="scope">
           <dict-tag
             :type="DICT_TYPE.CHANNEL_RECEIVABLE_PLAN_TRIGGER_TYPE"
@@ -115,13 +115,13 @@
           />
         </template>
       </el-table-column>
-      <el-table-column v-if="!isHidden('acceptance')" label="关联验收" align="center" min-width="150">
+      <el-table-column v-if="!isHidden('acceptance')" label="关联验收" align="left" min-width="150">
         <template #default="scope">{{ acceptanceName(scope.row.acceptanceId) }}</template>
       </el-table-column>
       <el-table-column
         v-if="!isHidden('triggerDescription')"
         label="付款触发条件"
-        align="center"
+        align="left"
         prop="triggerDescription"
         min-width="200"
       />
@@ -138,10 +138,10 @@
           <dict-tag :type="DICT_TYPE.CHANNEL_RECEIVABLE_PLAN_STATUS" :value="scope.row.status" />
         </template>
       </el-table-column>
-      <el-table-column v-if="!isHidden('owner')" label="催收负责人" align="center" min-width="150">
+      <el-table-column v-if="!isHidden('owner')" label="催收负责人" align="left" min-width="150">
         <template #default="scope">{{ userName(scope.row.ownerUserId) }}</template>
       </el-table-column>
-      <el-table-column v-if="!isHidden('remark')" label="应收备注" align="center" prop="remark" min-width="200" />
+      <el-table-column v-if="!isHidden('remark')" label="应收备注" align="left" prop="remark" min-width="200" />
       <el-table-column
         v-if="!isHidden('createTime')"
         label="创建时间"

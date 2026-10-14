@@ -56,16 +56,16 @@
       <el-table-column label="编号" align="center" prop="id" />
       <el-table-column label="变更单编号" align="center" prop="changeId" />
       <el-table-column label="单内序号" align="center" prop="itemNo" />
-      <el-table-column label="动作" align="center" prop="action">
+      <el-table-column label="动作" align="left" prop="action">
         <template #default="scope">
           <dict-tag :type="DICT_TYPE.CHANNEL_CHANGE_ITEM_ACTION" :value="scope.row.action" />
         </template>
       </el-table-column>
       <el-table-column label="修改或移除的原交付范围编号" align="center" prop="originalScopeId" />
-      <el-table-column label="变更后功能名称快照" align="center" prop="name" />
-      <el-table-column label="变更范围描述" align="center" prop="description" />
-      <el-table-column label="变更验收标准" align="center" prop="acceptanceCriteria" />
-      <el-table-column label="人天增减评估" align="center" prop="estimatedDaysDelta" />
+      <el-table-column label="变更后功能名称快照" align="left" prop="name" />
+      <el-table-column label="变更范围描述" align="left" prop="description" />
+      <el-table-column label="变更验收标准" align="left" prop="acceptanceCriteria" />
+      <el-table-column label="人天增减评估" align="right" prop="estimatedDaysDelta" />
       <el-table-column
         label="创建时间"
         align="center"

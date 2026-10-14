@@ -94,7 +94,7 @@
       :max-height="tableMaxHeight"
     >
       <el-table-column v-if="!isHidden('id')" label="编号" align="center" prop="id" width="80" />
-      <el-table-column v-if="!isHidden('project')" label="所属项目" align="center" min-width="150">
+      <el-table-column v-if="!isHidden('project')" label="所属项目" align="left" min-width="150">
         <template #default="scope">{{ projectName(scope.row.projectId) }}</template>
       </el-table-column>
       <el-table-column
@@ -107,7 +107,7 @@
       <el-table-column
         v-if="!isHidden('title')"
         label="变更标题"
-        align="center"
+        align="left"
         prop="title"
         min-width="160"
       />
@@ -122,7 +122,7 @@
       <el-table-column
         v-if="!isHidden('owner')"
         label="评估负责人"
-        align="center"
+        align="left"
         min-width="150"
       >
         <template #default="scope">{{ userName(scope.row.ownerUserId) }}</template>
@@ -141,21 +141,21 @@
       <el-table-column
         v-if="!isHidden('description')"
         label="变更需求说明"
-        align="center"
+        align="left"
         prop="description"
         min-width="200"
       />
       <el-table-column
         v-if="!isHidden('impactSummary')"
         label="影响说明"
-        align="center"
+        align="left"
         prop="impactSummary"
         min-width="200"
       />
       <el-table-column
         v-if="!isHidden('scheduleDeltaDays')"
         label="工期增减天数"
-        align="center"
+        align="right"
         prop="scheduleDeltaDays"
         width="120"
       />
@@ -189,7 +189,7 @@
       <el-table-column
         v-if="!isHidden('confirmedBy')"
         label="录入确认用户"
-        align="center"
+        align="left"
         min-width="150"
       >
         <template #default="scope">{{ userName(scope.row.confirmedBy) }}</template>

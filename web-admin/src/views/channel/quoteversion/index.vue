@@ -71,7 +71,7 @@
       <el-table-column
         v-if="!isHidden('opportunity')"
         label="所属商机"
-        align="center"
+        align="left"
         min-width="150"
       >
         <template #default="scope">{{ opportunityName(scope.row.opportunityId) }}</template>
@@ -89,7 +89,7 @@
       <el-table-column
         v-if="!isHidden('channelParty')"
         label="面向渠道主体"
-        align="center"
+        align="left"
         min-width="150"
       >
         <template #default="scope">{{ partyName(scope.row.channelPartyId) }}</template>
@@ -159,7 +159,7 @@
       <el-table-column
         v-if="!isHidden('confirmedBy')"
         label="确认用户"
-        align="center"
+        align="left"
         min-width="150"
       >
         <template #default="scope">{{ userName(scope.row.confirmedBy) }}</template>
@@ -175,7 +175,7 @@
       <el-table-column
         v-if="!isHidden('attachment')"
         label="报价附件"
-        align="center"
+        align="right"
         min-width="160"
       >
         <template #default="scope">

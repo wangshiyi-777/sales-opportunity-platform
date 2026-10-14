@@ -31,6 +31,8 @@ services:
       - ../../sql/mysql/channel-business-menu.sql:/docker-entrypoint-initdb.d/06-channel-business-menu.sql:ro
       - ../../sql/mysql/channel-business-actions.sql:/docker-entrypoint-initdb.d/07-channel-business-actions.sql:ro
       - ../../sql/mysql/channel-business-dict.sql:/docker-entrypoint-initdb.d/08-channel-business-dict.sql:ro
+      - ../../sql/mysql/channel-business-upgrade-20261014.sql:/docker-entrypoint-initdb.d/09-channel-business-upgrade-20261014.sql:ro
+      - ../../sql/mysql/channel-business-upgrade-20261015.sql:/docker-entrypoint-initdb.d/10-channel-business-upgrade-20261015.sql:ro
 
   redis:
     container_name: sales-redis

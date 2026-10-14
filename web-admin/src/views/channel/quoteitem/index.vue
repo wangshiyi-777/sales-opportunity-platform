@@ -54,28 +54,28 @@
       :show-overflow-tooltip="true"
     >
       <el-table-column label="编号" align="center" prop="id" />
-      <el-table-column label="报价版本编号" align="center" prop="quoteVersionId" />
-      <el-table-column label="对应功能明细，费用项可为空" align="center" prop="solutionItemId" />
-      <el-table-column label="报价内明细序号" align="center" prop="itemNo" />
-      <el-table-column label="功能或费用名称快照" align="center" prop="name" />
-      <el-table-column label="报价范围快照" align="center" prop="description" />
+      <el-table-column label="报价版本编号" align="right" prop="quoteVersionId" />
+      <el-table-column label="对应功能明细" align="left" prop="solutionItemId" />
+      <el-table-column label="报价内明细序号" align="right" prop="itemNo" />
+      <el-table-column label="功能或费用名称快照" align="left" prop="name" />
+      <el-table-column label="报价范围快照" align="right" prop="description" />
       <el-table-column
-        label="本项我方成本估算"
-        align="center"
+        label="我方成本"
+        align="right"
         prop="ourCostAmount"
         :formatter="amountFormatter"
         sortable
       />
       <el-table-column
-        label="本项给渠道结算报价"
-        align="center"
+        label="渠道结算价"
+        align="right"
         prop="channelSettlementAmount"
         :formatter="amountFormatter"
         sortable
       />
       <el-table-column
-        label="本项渠道对外报价，未知为空"
-        align="center"
+        label="渠道对外报价"
+        align="right"
         prop="channelExternalAmount"
       />
       <el-table-column

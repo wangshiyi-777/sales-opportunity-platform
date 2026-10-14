@@ -65,10 +65,10 @@
       :max-height="tableMaxHeight"
     >
       <el-table-column v-if="!isHidden('id')" label="编号" align="center" prop="id" width="80" />
-      <el-table-column v-if="!isHidden('receipt')" label="到账记录" align="center" min-width="150">
+      <el-table-column v-if="!isHidden('receipt')" label="到账记录" align="left" min-width="150">
         <template #default="scope">{{ receiptCode(scope.row.receiptId) }}</template>
       </el-table-column>
-      <el-table-column v-if="!isHidden('receivablePlan')" label="应收计划" align="center" min-width="150">
+      <el-table-column v-if="!isHidden('receivablePlan')" label="应收计划" align="left" min-width="150">
         <template #default="scope">{{ receivablePlanName(scope.row.receivablePlanId) }}</template>
       </el-table-column>
       <el-table-column
@@ -85,7 +85,7 @@
           <dict-tag :type="DICT_TYPE.CHANNEL_RECEIPT_ALLOCATION_STATUS" :value="scope.row.status" />
         </template>
       </el-table-column>
-      <el-table-column v-if="!isHidden('allocatedBy')" label="核销人" align="center" min-width="150">
+      <el-table-column v-if="!isHidden('allocatedBy')" label="核销人" align="left" min-width="150">
         <template #default="scope">{{ userName(scope.row.allocatedBy) }}</template>
       </el-table-column>
       <el-table-column
@@ -96,7 +96,7 @@
         :formatter="dateFormatter"
         width="180"
       />
-      <el-table-column v-if="!isHidden('reversedBy')" label="冲销人" align="center" min-width="150">
+      <el-table-column v-if="!isHidden('reversedBy')" label="冲销人" align="left" min-width="150">
         <template #default="scope">{{ userName(scope.row.reversedBy) }}</template>
       </el-table-column>
       <el-table-column
@@ -107,7 +107,7 @@
         :formatter="dateFormatter"
         width="180"
       />
-      <el-table-column v-if="!isHidden('reversalReason')" label="冲销原因" align="center" prop="reversalReason" min-width="200" />
+      <el-table-column v-if="!isHidden('reversalReason')" label="冲销原因" align="left" prop="reversalReason" min-width="200" />
       <el-table-column
         v-if="!isHidden('createTime')"
         label="创建时间"

@@ -35,6 +35,19 @@ export interface OpportunityAmountSummary extends ChannelAmountSummary {
   quoteChannelExternalAmount?: number | null
 }
 
+/** 商机业务链路状态（本方合同口径：合同 → 开票 → 回款） */
+export interface OpportunityChainStatus {
+  opportunityId: number
+  stage: string
+  signedContractCount: number
+  pendingContractCount: number
+  contractAmount: number | string
+  invoicedAmount: number | string
+  receivableAmount: number | string
+  receivedAmount: number | string
+  overdueAmount: number | string
+}
+
 export interface OpportunityStageRequest {
   id: number
   lockVersion: number
@@ -69,6 +82,14 @@ export const OpportunityApi = {
   // 查询渠道商机详情
   getOpportunity: async (id: number) => {
     return await request.get<Opportunity>({ url: `/channel/opportunity/get?id=` + id })
+  },
+
+  // 批量查询商机业务链路状态（列表页合同/开票/回款进度）
+  getChainStatus: async (ids: number[]) => {
+    return await request.get<OpportunityChainStatus[]>({
+      url: `/channel/opportunity/chain-status`,
+      params: { ids: ids.join(',') }
+    })
   },
 
   // 查询商机金额概览（后端统一口径）

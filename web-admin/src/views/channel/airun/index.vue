@@ -69,7 +69,7 @@
     >
       <el-table-column label="编号" align="center" prop="id" />
       <el-table-column label="授权业务上下文商机编号" align="center" prop="opportunityId" />
-      <el-table-column label="发起用户，工具复用其身份" align="center" prop="actorUserId" />
+      <el-table-column label="发起用户" align="left" prop="actorUserId" />
       <el-table-column label="助手编码" align="center" prop="agentCode" />
       <el-table-column label="Yudao AI模型编号" align="center" prop="modelId" />
       <el-table-column label="提示词版本" align="center" prop="promptVersion" />
@@ -78,8 +78,8 @@
         align="center"
         prop="inputReferences"
       />
-      <el-table-column label="AI草稿或风险建议" align="center" prop="outputContent" />
-      <el-table-column label="输出资源引用" align="center" prop="outputReferences" />
+      <el-table-column label="AI草稿或风险建议" align="left" prop="outputContent" />
+      <el-table-column label="输出资源引用" align="left" prop="outputReferences" />
       <el-table-column label="运行状态" align="center" prop="status">
         <template #default="scope">
           <dict-tag :type="DICT_TYPE.CHANNEL_AI_RUN_STATUS" :value="scope.row.status" />
@@ -120,7 +120,7 @@
         :formatter="dateFormatter"
         width="180px"
       />
-      <el-table-column label="错误摘要，不含密钥" align="center" prop="errorSummary" />
+      <el-table-column label="错误摘要" align="left" prop="errorSummary" />
       <el-table-column
         label="创建时间"
         align="center"

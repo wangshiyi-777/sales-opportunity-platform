@@ -81,11 +81,11 @@
       :max-height="tableMaxHeight"
     >
       <el-table-column v-if="!isHidden('id')" label="编号" align="center" prop="id" width="80" />
-      <el-table-column v-if="!isHidden('opportunity')" label="所属商机" align="center" min-width="150">
+      <el-table-column v-if="!isHidden('opportunity')" label="所属商机" align="left" min-width="150">
         <template #default="scope">{{ opportunityName(scope.row.opportunityId) }}</template>
       </el-table-column>
       <el-table-column v-if="!isHidden('code')" label="到账记录编码" align="center" prop="code" width="150" />
-      <el-table-column v-if="!isHidden('payerParty')" label="实际付款主体" align="center" min-width="150">
+      <el-table-column v-if="!isHidden('payerParty')" label="实际付款主体" align="left" min-width="150">
         <template #default="scope">{{ partyName(scope.row.payerPartyId) }}</template>
       </el-table-column>
       <el-table-column
@@ -106,13 +106,13 @@
         :formatter="dateFormatter"
         width="180"
       />
-      <el-table-column v-if="!isHidden('bankReference')" label="银行交易参考号" align="center" prop="bankReference" min-width="160" />
+      <el-table-column v-if="!isHidden('bankReference')" label="银行交易参考号" align="left" prop="bankReference" min-width="160" />
       <el-table-column v-if="!isHidden('status')" label="状态" align="center" prop="status" width="110">
         <template #default="scope">
           <dict-tag :type="DICT_TYPE.CHANNEL_RECEIPT_STATUS" :value="scope.row.status" />
         </template>
       </el-table-column>
-      <el-table-column v-if="!isHidden('confirmedBy')" label="到账核验用户" align="center" min-width="150">
+      <el-table-column v-if="!isHidden('confirmedBy')" label="到账核验用户" align="left" min-width="150">
         <template #default="scope">{{ userName(scope.row.confirmedBy) }}</template>
       </el-table-column>
       <el-table-column
@@ -123,8 +123,8 @@
         :formatter="dateFormatter"
         width="180"
       />
-      <el-table-column v-if="!isHidden('remark')" label="到账备注" align="center" prop="remark" min-width="200" />
-      <el-table-column v-if="!isHidden('attachment')" label="到账凭证" align="center" min-width="160">
+      <el-table-column v-if="!isHidden('remark')" label="到账备注" align="left" prop="remark" min-width="200" />
+      <el-table-column v-if="!isHidden('attachment')" label="到账凭证" align="left" min-width="160">
         <template #default="scope">
           <ChannelAttachment :value="scope.row.attachmentFileIds" />
         </template>

@@ -75,10 +75,10 @@
     >
       <el-table-column type="selection" width="50" />
       <el-table-column v-if="!isHidden('id')" label="编号" align="center" prop="id" width="80" />
-      <el-table-column v-if="!isHidden('opportunity')" label="所属商机" align="center" min-width="150">
+      <el-table-column v-if="!isHidden('opportunity')" label="所属商机" align="left" min-width="150">
         <template #default="scope">{{ opportunityName(scope.row.opportunityId) }}</template>
       </el-table-column>
-      <el-table-column v-if="!isHidden('author')" label="跟进人" align="center" min-width="150">
+      <el-table-column v-if="!isHidden('author')" label="跟进人" align="left" min-width="150">
         <template #default="scope">{{ userName(scope.row.authorUserId) }}</template>
       </el-table-column>
       <el-table-column
@@ -94,9 +94,9 @@
           <dict-tag :type="DICT_TYPE.CHANNEL_FOLLOW_UP_METHOD" :value="scope.row.method" />
         </template>
       </el-table-column>
-      <el-table-column v-if="!isHidden('contact')" label="联系人" align="center" prop="contactId" width="120" />
-      <el-table-column v-if="!isHidden('content')" label="沟通内容" align="center" prop="content" min-width="200" />
-      <el-table-column v-if="!isHidden('nextAction')" label="下一步动作" align="center" prop="nextAction" min-width="160" />
+      <el-table-column v-if="!isHidden('contact')" label="联系人" align="left" prop="contactId" width="120" />
+      <el-table-column v-if="!isHidden('content')" label="沟通内容" align="left" prop="content" min-width="200" />
+      <el-table-column v-if="!isHidden('nextAction')" label="下一步动作" align="left" prop="nextAction" min-width="160" />
       <el-table-column
         v-if="!isHidden('nextFollowUpTime')"
         label="建议下次跟进时间"
@@ -105,7 +105,7 @@
         :formatter="dateFormatter"
         width="180"
       />
-      <el-table-column v-if="!isHidden('task')" label="关联待办" align="center" prop="taskId" width="120" />
+      <el-table-column v-if="!isHidden('task')" label="关联待办" align="left" prop="taskId" width="120" />
       <el-table-column v-if="!isHidden('attachment')" label="附件" align="center" min-width="160">
         <template #default="scope">
           <ChannelAttachment :value="scope.row.attachmentFileIds" />

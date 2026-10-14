@@ -109,12 +109,12 @@
       <el-table-column
         v-if="!isHidden('opportunity')"
         label="所属商机"
-        align="center"
+        align="left"
         min-width="150"
       >
         <template #default="scope">{{ opportunityName(scope.row.opportunityId) }}</template>
       </el-table-column>
-      <el-table-column v-if="!isHidden('contract')" label="本方合同" align="center" min-width="150">
+      <el-table-column v-if="!isHidden('contract')" label="本方合同" align="left" min-width="150">
         <template #default="scope">{{ contractName(scope.row.ownContractId) }}</template>
       </el-table-column>
       <el-table-column
@@ -137,14 +137,14 @@
       <el-table-column
         v-if="!isHidden('name')"
         label="项目名称"
-        align="center"
+        align="left"
         prop="name"
         min-width="160"
       />
       <el-table-column
         v-if="!isHidden('owner')"
         label="交付负责人"
-        align="center"
+        align="left"
         min-width="150"
       >
         <template #default="scope">{{ userName(scope.row.ownerUserId) }}</template>
@@ -195,7 +195,7 @@
       <el-table-column
         v-if="!isHidden('remark')"
         label="项目备注"
-        align="center"
+        align="left"
         prop="remark"
         min-width="200"
       />

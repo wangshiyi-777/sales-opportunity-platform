@@ -510,7 +510,12 @@ class ChannelBusinessMysqlTest {
         query.setType("invoiced_not_received");
         assertEquals(0, new BigDecimal("60").compareTo(pipelineService.query(query).getTotalAmount()));
         assertEquals(0, new BigDecimal("60").compareTo(amountService.summarize(1L).getInvoicedUnreceivedAmount()));
+        var chain = amountService.chainStatus(List.of(1L, 999L));
+        assertEquals(1, chain.size());
+        assertEquals("invoicing", chain.get(0).getStage());
+        assertEquals(0, new BigDecimal("60").compareTo(chain.get(0).getInvoicedAmount()));
         allocationService.allocate(allocation("pay-60", "60"));
+        assertEquals("receiving", amountService.chainStatus(List.of(1L)).get(0).getStage());
         assertEquals(0, pipelineService.query(query).getCount());
 
         ChannelStatusReqVO cancel = action(first, 1, "void");

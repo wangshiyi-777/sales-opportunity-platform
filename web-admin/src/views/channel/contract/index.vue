@@ -118,7 +118,7 @@
       <el-table-column
         v-if="!isHidden('opportunity')"
         label="所属商机"
-        align="center"
+        align="left"
         min-width="150"
       >
         <template #default="scope">{{ opportunityName(scope.row.opportunityId) }}</template>
@@ -140,7 +140,7 @@
       <el-table-column
         v-if="!isHidden('name')"
         label="合同名称"
-        align="center"
+        align="left"
         prop="name"
         min-width="160"
       />
@@ -152,7 +152,7 @@
       <el-table-column
         v-if="!isHidden('quoteVersion')"
         label="对应报价版本"
-        align="center"
+        align="right"
         min-width="150"
       >
         <template #default="scope">{{ quoteVersionLabel(scope.row.quoteVersionId) }}</template>
@@ -168,7 +168,7 @@
       <el-table-column
         v-if="!isHidden('owner')"
         label="合同负责人"
-        align="center"
+        align="left"
         min-width="150"
       >
         <template #default="scope">{{ userName(scope.row.ownerUserId) }}</template>
@@ -235,7 +235,7 @@
       <el-table-column
         v-if="!isHidden('remark')"
         label="合同备注"
-        align="center"
+        align="left"
         prop="remark"
         min-width="200"
       />

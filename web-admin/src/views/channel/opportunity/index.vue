@@ -103,17 +103,45 @@
     >
       <el-table-column type="selection" width="50" />
       <el-table-column v-if="!isHidden('id')" label="编号" align="center" prop="id" width="80" />
-      <el-table-column v-if="!isHidden('code')" label="商机编码" align="center" prop="code" width="150" />
-      <el-table-column v-if="!isHidden('name')" label="商机名称" align="center" prop="name" min-width="160" />
-      <el-table-column v-if="!isHidden('owner')" label="商机负责人" align="center" min-width="150">
+      <el-table-column
+        v-if="!isHidden('code')"
+        label="商机编码"
+        align="center"
+        prop="code"
+        width="150"
+      />
+      <el-table-column
+        v-if="!isHidden('name')"
+        label="商机名称"
+        align="left"
+        prop="name"
+        min-width="160"
+      />
+      <el-table-column v-if="!isHidden('owner')" label="商机负责人" align="left" min-width="150">
         <template #default="scope">{{ userName(scope.row.ownerUserId) }}</template>
       </el-table-column>
-      <el-table-column v-if="!isHidden('stage')" label="阶段" align="center" prop="stage" width="110">
+      <el-table-column
+        v-if="!isHidden('stage')"
+        label="阶段"
+        align="center"
+        prop="stage"
+        width="110"
+      >
         <template #default="scope">
           <dict-tag :type="DICT_TYPE.CHANNEL_OPPORTUNITY_STAGE" :value="scope.row.stage" />
         </template>
       </el-table-column>
-      <el-table-column v-if="!isHidden('primaryChannelParty')" label="主渠道主体" align="center" min-width="150">
+      <el-table-column v-if="!isHidden('chain')" label="业务链路" align="center" width="170">
+        <template #default="scope">
+          <ChainStatusCell :status="chainMap[scope.row.id]" />
+        </template>
+      </el-table-column>
+      <el-table-column
+        v-if="!isHidden('primaryChannelParty')"
+        label="主渠道主体"
+        align="left"
+        min-width="150"
+      >
         <template #default="scope">{{ partyName(scope.row.primaryChannelPartyId) }}</template>
       </el-table-column>
       <el-table-column
@@ -134,7 +162,13 @@
         sortable
         min-width="120"
       />
-      <el-table-column v-if="!isHidden('currency')" label="币种" align="center" prop="currency" width="110" />
+      <el-table-column
+        v-if="!isHidden('currency')"
+        label="币种"
+        align="center"
+        prop="currency"
+        width="110"
+      />
       <el-table-column
         v-if="!isHidden('lastFollowUpTime')"
         label="最后跟进时间"
@@ -151,7 +185,13 @@
         :formatter="dateFormatter"
         width="180"
       />
-      <el-table-column v-if="!isHidden('nextAction')" label="下一步动作" align="center" prop="nextAction" min-width="160" />
+      <el-table-column
+        v-if="!isHidden('nextAction')"
+        label="下一步动作"
+        align="left"
+        prop="nextAction"
+        min-width="160"
+      />
       <el-table-column
         v-if="!isHidden('expectedSignDate')"
         label="预计签约日期"
@@ -258,7 +298,7 @@ import { CHANNEL_DATA_CHANGED } from '../components/agent/useAgentContext'
 import { getStrDictOptions, DICT_TYPE } from '@/utils/dict'
 import { dateFormatter, dateFormatter2, amountFormatter } from '../components/useChannelFormat'
 import download from '@/utils/download'
-import { OpportunityApi, Opportunity } from '@/api/channel/opportunity'
+import { OpportunityApi, Opportunity, OpportunityChainStatus } from '@/api/channel/opportunity'
 import OpportunityForm from './OpportunityForm.vue'
 import OpportunityStageForm from './OpportunityStageForm.vue'
 import OpportunityShareDialog from './OpportunityShareDialog.vue'
@@ -270,6 +310,7 @@ import { useChannelNames } from '../components/useChannelNames'
 import { useChannelTableHeight } from '../components/useChannelTableHeight'
 import { useChannelColumns } from '../components/useChannelColumns'
 import ChannelColumnSetting from '../components/ChannelColumnSetting.vue'
+import ChainStatusCell from '../components/ChainStatusCell.vue'
 
 /** 渠道商机 列表 */
 defineOptions({ name: 'ChannelOpportunity' })
@@ -285,6 +326,7 @@ const columnOptions = [
   { key: 'name', label: '商机名称' },
   { key: 'owner', label: '商机负责人' },
   { key: 'stage', label: '阶段' },
+  { key: 'chain', label: '业务链路' },
   { key: 'primaryChannelParty', label: '主渠道主体' },
   { key: 'customerBudget', label: '客户预算' },
   { key: 'awardedAmount', label: '中标金额' },
@@ -329,6 +371,23 @@ const getList = async () => {
     loading.value = false
   }
 }
+
+/** 业务链路状态：列表加载后批量补齐，失败不影响列表 */
+const chainMap = ref<Record<number, OpportunityChainStatus>>({})
+const loadChainStatus = async (rows: Opportunity[]) => {
+  const ids = rows.map((row) => row.id).filter((id): id is number => !!id)
+  if (!ids.length) {
+    chainMap.value = {}
+    return
+  }
+  try {
+    const data = await OpportunityApi.getChainStatus(ids)
+    chainMap.value = Object.fromEntries((data || []).map((item) => [item.opportunityId, item]))
+  } catch {
+    chainMap.value = {}
+  }
+}
+watch(list, (rows) => loadChainStatus(rows))
 
 /** 搜索按钮操作 */
 const handleQuery = () => {

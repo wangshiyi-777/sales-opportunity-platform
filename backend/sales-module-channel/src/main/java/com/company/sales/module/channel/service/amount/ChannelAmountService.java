@@ -102,4 +102,100 @@ public class ChannelAmountService {
         Long value = jdbcTemplate.queryForObject(sql, Long.class, tenant, tenant);
         return value == null ? 0L : value;
     }
+
+    /**
+     * 批量查询商机的业务链路状态（列表页展示合同/开票/回款进度用），只返回当前用户可见的商机。
+     */
+    public java.util.List<com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunityChainStatusRespVO> chainStatus(
+            java.util.Collection<Long> opportunityIds) {
+        if (opportunityIds == null || opportunityIds.isEmpty()) {
+            return java.util.Collections.emptyList();
+        }
+        String ids = opportunityIds.stream().filter(java.util.Objects::nonNull).distinct().limit(200)
+                .map(id -> String.valueOf(id.longValue())).collect(java.util.stream.Collectors.joining(","));
+        if (ids.isEmpty()) {
+            return java.util.Collections.emptyList();
+        }
+        Long tenant = ChannelTenantContext.tenantId();
+        String scope = " AND op.tenant_id=? AND op.deleted=0 AND op.id IN (" + ids + ") AND " + businessGuard.visibility("op", false);
+        java.util.Map<Long, com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunityChainStatusRespVO> result =
+                new java.util.LinkedHashMap<>();
+        jdbcTemplate.queryForList("SELECT op.id opportunity_id FROM channel_opportunity op WHERE 1=1" + scope, tenant)
+                .forEach(row -> {
+                    var vo = new com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunityChainStatusRespVO();
+                    vo.setOpportunityId(((Number) row.get("opportunity_id")).longValue());
+                    vo.setSignedContractCount(0);
+                    vo.setPendingContractCount(0);
+                    vo.setContractAmount(BigDecimal.ZERO);
+                    vo.setInvoicedAmount(BigDecimal.ZERO);
+                    vo.setReceivableAmount(BigDecimal.ZERO);
+                    vo.setReceivedAmount(BigDecimal.ZERO);
+                    vo.setOverdueAmount(BigDecimal.ZERO);
+                    result.put(vo.getOpportunityId(), vo);
+                });
+        if (result.isEmpty()) {
+            return java.util.Collections.emptyList();
+        }
+        jdbcTemplate.queryForList("SELECT c.opportunity_id,"
+                        + " SUM(CASE WHEN " + SIGNED + " THEN 1 ELSE 0 END) signed_count,"
+                        + " SUM(CASE WHEN c.status IN ('draft','pending_sign') THEN 1 ELSE 0 END) pending_count,"
+                        + " COALESCE(SUM(CASE WHEN " + SIGNED + " THEN " + EFFECTIVE_AMOUNT + " ELSE 0 END),0) contract_amount,"
+                        + " COALESCE(SUM(" + CONTRACT_INVOICED + "),0) invoiced_amount"
+                        + " FROM channel_contract c JOIN channel_opportunity op ON op.id=c.opportunity_id AND op.tenant_id=c.tenant_id"
+                        + " WHERE c.tenant_id=? AND c.deleted=0 AND c.kind='own'" + scope + " GROUP BY c.opportunity_id", tenant, tenant)
+                .forEach(row -> {
+                    var vo = result.get(((Number) row.get("opportunity_id")).longValue());
+                    if (vo == null) {
+                        return;
+                    }
+                    vo.setSignedContractCount(((Number) row.get("signed_count")).intValue());
+                    vo.setPendingContractCount(((Number) row.get("pending_count")).intValue());
+                    vo.setContractAmount(toDecimal(row.get("contract_amount")));
+                    vo.setInvoicedAmount(toDecimal(row.get("invoiced_amount")));
+                });
+        jdbcTemplate.queryForList("SELECT c.opportunity_id, COALESCE(SUM(p.amount),0) receivable_amount,"
+                        + " COALESCE(SUM(" + PLAN_ALLOCATED + "),0) received_amount,"
+                        + " COALESCE(SUM(CASE WHEN " + SIGNED + " AND " + PLAN_OVERDUE + " THEN p.amount - " + PLAN_ALLOCATED
+                        + " ELSE 0 END),0) overdue_amount"
+                        + " FROM channel_receivable_plan p JOIN channel_contract c ON c.id=p.contract_id AND c.tenant_id=p.tenant_id"
+                        + " AND c.deleted=0 AND c.kind='own' JOIN channel_opportunity op ON op.id=c.opportunity_id AND op.tenant_id=c.tenant_id"
+                        + " WHERE p.tenant_id=? AND p.deleted=0 AND p.status='active'" + scope + " GROUP BY c.opportunity_id", tenant, tenant)
+                .forEach(row -> {
+                    var vo = result.get(((Number) row.get("opportunity_id")).longValue());
+                    if (vo == null) {
+                        return;
+                    }
+                    vo.setReceivableAmount(toDecimal(row.get("receivable_amount")));
+                    vo.setReceivedAmount(toDecimal(row.get("received_amount")));
+                    vo.setOverdueAmount(toDecimal(row.get("overdue_amount")));
+                });
+        result.values().forEach(vo -> vo.setStage(chainStage(vo)));
+        return new java.util.ArrayList<>(result.values());
+    }
+
+    static String chainStage(com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunityChainStatusRespVO vo) {
+        if (vo.getSignedContractCount() == null || vo.getSignedContractCount() == 0) {
+            return vo.getPendingContractCount() != null && vo.getPendingContractCount() > 0 ? "pending_sign" : "no_contract";
+        }
+        BigDecimal contract = vo.getContractAmount();
+        BigDecimal invoiced = vo.getInvoicedAmount();
+        BigDecimal received = vo.getReceivedAmount();
+        if (contract.signum() > 0 && received.compareTo(contract) >= 0) {
+            return "received";
+        }
+        if (received.signum() > 0) {
+            return "receiving";
+        }
+        if (invoiced.signum() == 0) {
+            return "signed";
+        }
+        return invoiced.compareTo(contract) >= 0 ? "invoiced" : "invoicing";
+    }
+
+    private static BigDecimal toDecimal(Object value) {
+        if (value == null) {
+            return BigDecimal.ZERO;
+        }
+        return value instanceof BigDecimal decimal ? decimal : new BigDecimal(value.toString());
+    }
 }

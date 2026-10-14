@@ -86,3 +86,40 @@ INSERT INTO system_dict_data (sort, label, value, dict_type, status, color_type,
 INSERT INTO system_dict_type (name, type, status, creator, updater) SELECT '开票记录-发票类型', 'channel_invoice_type', 0, 'system', 'system' WHERE NOT EXISTS (SELECT 1 FROM system_dict_type WHERE type='channel_invoice_type');
 INSERT INTO system_dict_data (sort, label, value, dict_type, status, color_type, creator, updater) SELECT 1, '增值税普通发票', 'normal', 'channel_invoice_type', 0, 'primary', 'system', 'system' WHERE NOT EXISTS (SELECT 1 FROM system_dict_data WHERE dict_type='channel_invoice_type' AND value='normal');
 INSERT INTO system_dict_data (sort, label, value, dict_type, status, color_type, creator, updater) SELECT 2, '增值税专用发票', 'special', 'channel_invoice_type', 0, 'success', 'system', 'system' WHERE NOT EXISTS (SELECT 1 FROM system_dict_data WHERE dict_type='channel_invoice_type' AND value='special');
+
+-- 4. 菜单收敛：页面改用简短名称、按业务链路排序；子资源页（明细/快照/授权等）保持隐藏，从商机详情抽屉进入
+SET @channel_root_id = (SELECT id FROM system_menu WHERE parent_id = 0 AND path = '/channel' AND deleted = b'0' LIMIT 1);
+UPDATE system_menu SET sort = 0 WHERE component = 'channel/dashboard/index' AND deleted = b'0';
+UPDATE system_menu SET sort = 1 WHERE parent_id = @channel_root_id AND path = 'opportunity' AND type = 1 AND deleted = b'0';
+UPDATE system_menu SET sort = 2 WHERE parent_id = @channel_root_id AND path = 'proposal' AND type = 1 AND deleted = b'0';
+UPDATE system_menu SET sort = 3 WHERE parent_id = @channel_root_id AND path = 'contract' AND type = 1 AND deleted = b'0';
+UPDATE system_menu SET sort = 4, name = '交付验收' WHERE parent_id = @channel_root_id AND path = 'delivery' AND type = 1 AND deleted = b'0';
+UPDATE system_menu SET sort = 5, name = '开票回款' WHERE parent_id = @channel_root_id AND path = 'finance' AND type = 1 AND deleted = b'0';
+UPDATE system_menu SET sort = 6 WHERE parent_id = @channel_root_id AND path = 'reminder' AND type = 1 AND deleted = b'0';
+UPDATE system_menu SET sort = 7, name = '基础资料' WHERE parent_id = @channel_root_id AND path = 'party' AND type = 1 AND deleted = b'0';
+UPDATE system_menu SET sort = 8, name = 'AI 留痕' WHERE parent_id = @channel_root_id AND path = 'assistant' AND type = 1 AND deleted = b'0';
+
+UPDATE system_menu m JOIN (
+  SELECT 'channel/opportunity/index' component, '商机列表' name, 1 sort UNION ALL
+  SELECT 'channel/followup/index', '跟进记录', 2 UNION ALL
+  SELECT 'channel/requirement/index', '需求问题', 3 UNION ALL
+  SELECT 'channel/solutionversion/index', '方案版本', 1 UNION ALL
+  SELECT 'channel/quoteversion/index', '报价版本', 2 UNION ALL
+  SELECT 'channel/contract/index', '合同列表', 1 UNION ALL
+  SELECT 'channel/contractadjustment/index', '合同调整', 2 UNION ALL
+  SELECT 'channel/project/index', '交付项目', 1 UNION ALL
+  SELECT 'channel/change/index', '需求变更', 2 UNION ALL
+  SELECT 'channel/acceptance/index', '项目验收', 3 UNION ALL
+  SELECT 'channel/receivableplan/index', '应收计划', 1 UNION ALL
+  SELECT 'channel/invoice/index', '开票管理', 2 UNION ALL
+  SELECT 'channel/receipt/index', '到账流水', 3 UNION ALL
+  SELECT 'channel/receiptallocation/index', '核销记录', 4 UNION ALL
+  SELECT 'channel/task/index', '待办任务', 1 UNION ALL
+  SELECT 'channel/reminderrule/index', '提醒规则', 2 UNION ALL
+  SELECT 'channel/party/index', '参与主体', 1 UNION ALL
+  SELECT 'channel/partycontact/index', '主体联系人', 2 UNION ALL
+  SELECT 'channel/airun/index', 'AI 运行记录', 1 UNION ALL
+  SELECT 'channel/aitoolcall/index', 'AI 工具调用', 2
+) t ON t.component = m.component
+SET m.name = t.name, m.sort = t.sort
+WHERE m.type = 2 AND m.deleted = b'0';

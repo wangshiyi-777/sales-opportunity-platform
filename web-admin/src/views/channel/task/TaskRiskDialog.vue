@@ -12,13 +12,13 @@
           <dict-tag :type="DICT_TYPE.CHANNEL_REMINDER_RULE_KIND" :value="scope.row.kind" />
         </template>
       </el-table-column>
-      <el-table-column label="商机" align="center" min-width="160">
+      <el-table-column label="商机" align="left" min-width="160">
         <template #default="scope">{{ opportunityName(scope.row.opportunityId) }}</template>
       </el-table-column>
-      <el-table-column label="负责人" align="center" min-width="100">
+      <el-table-column label="负责人" align="left" min-width="100">
         <template #default="scope">{{ userName(scope.row.ownerUserId) }}</template>
       </el-table-column>
-      <el-table-column label="风险标题" align="center" prop="title" min-width="200" />
+      <el-table-column label="风险标题" align="left" prop="title" min-width="200" />
       <el-table-column
         label="截止时间"
         align="center"

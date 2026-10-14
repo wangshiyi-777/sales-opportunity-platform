@@ -8,9 +8,33 @@
     <el-tabs v-model="activeTab" v-loading="loading">
       <el-tab-pane label="概览" name="overview">
         <div class="tab-toolbar">
-          <el-button size="small" type="primary" plain v-hasPermi="['channel:assistant:query']" @click="askAgent">
+          <el-button
+            size="small"
+            type="primary"
+            plain
+            v-hasPermi="['channel:assistant:query']"
+            @click="askAgent"
+          >
             <Icon icon="ep:chat-dot-round" class="mr-4px" /> 问助手
           </el-button>
+        </div>
+        <div class="chain-steps">
+          <div
+            v-for="(step, index) in chainSteps"
+            :key="step.key"
+            class="chain-steps__item"
+            :class="'is-' + step.state"
+            @click="activeTab = step.tab"
+          >
+            <div class="chain-steps__dot">
+              <Icon v-if="step.state === 'done'" icon="ep:check" :size="12" />
+              <template v-else>{{ index + 1 }}</template>
+            </div>
+            <div class="chain-steps__body">
+              <div class="chain-steps__title">{{ step.title }}</div>
+              <div class="chain-steps__hint">{{ step.hint }}</div>
+            </div>
+          </div>
         </div>
         <div class="opp-summary">
           <div class="opp-card">
@@ -37,7 +61,10 @@
             <div v-if="Number(amounts?.uninvoicedAmount) > 0" class="opp-card__hint">
               未开票 {{ formatAmount(amounts?.uninvoicedAmount, '') }}
             </div>
-            <div v-if="Number(amounts?.invoicedUnreceivedAmount) > 0" class="opp-card__hint is-danger">
+            <div
+              v-if="Number(amounts?.invoicedUnreceivedAmount) > 0"
+              class="opp-card__hint is-danger"
+            >
               开票未收 {{ formatAmount(amounts?.invoicedUnreceivedAmount, '') }}
             </div>
           </div>
@@ -113,7 +140,7 @@
 
         <el-divider content-position="left">参与方</el-divider>
         <el-table :data="parties" :stripe="true" size="small">
-          <el-table-column label="主体" align="center" min-width="160">
+          <el-table-column label="主体" align="left" min-width="160">
             <template #default="scope">{{ partyName(scope.row.partyId) }}</template>
           </el-table-column>
           <el-table-column label="角色" align="center" prop="role">
@@ -121,12 +148,12 @@
               <dict-tag :type="DICT_TYPE.CHANNEL_OPPORTUNITY_PARTY_ROLE" :value="scope.row.role" />
             </template>
           </el-table-column>
-          <el-table-column label="合作说明" align="center" prop="remark" min-width="180" />
+          <el-table-column label="合作说明" align="left" prop="remark" min-width="180" />
         </el-table>
 
         <el-divider content-position="left">协作成员</el-divider>
         <el-table :data="members" :stripe="true" size="small">
-          <el-table-column label="成员" align="center" min-width="120">
+          <el-table-column label="成员" align="left" min-width="120">
             <template #default="scope">{{ userName(scope.row.userId) }}</template>
           </el-table-column>
           <el-table-column label="访问级别" align="center" prop="accessLevel">
@@ -172,11 +199,11 @@
               <dict-tag :type="DICT_TYPE.CHANNEL_FOLLOW_UP_METHOD" :value="scope.row.method" />
             </template>
           </el-table-column>
-          <el-table-column label="跟进人" align="center" min-width="100">
+          <el-table-column label="跟进人" align="left" min-width="100">
             <template #default="scope">{{ userName(scope.row.authorUserId) }}</template>
           </el-table-column>
-          <el-table-column label="沟通内容" align="center" prop="content" min-width="220" />
-          <el-table-column label="下一步动作" align="center" prop="nextAction" min-width="160" />
+          <el-table-column label="沟通内容" align="left" prop="content" min-width="220" />
+          <el-table-column label="下一步动作" align="left" prop="nextAction" min-width="160" />
           <el-table-column label="操作" align="center" width="80" fixed="right">
             <template #default="scope">
               <el-button
@@ -210,13 +237,13 @@
               <dict-tag :type="DICT_TYPE.CHANNEL_REQUIREMENT_KIND" :value="scope.row.kind" />
             </template>
           </el-table-column>
-          <el-table-column label="标题" align="center" prop="title" min-width="200" />
+          <el-table-column label="标题" align="left" prop="title" min-width="200" />
           <el-table-column label="状态" align="center" prop="status">
             <template #default="scope">
               <dict-tag :type="DICT_TYPE.CHANNEL_REQUIREMENT_STATUS" :value="scope.row.status" />
             </template>
           </el-table-column>
-          <el-table-column label="负责人" align="center" min-width="100">
+          <el-table-column label="负责人" align="left" min-width="100">
             <template #default="scope">{{ userName(scope.row.ownerUserId) }}</template>
           </el-table-column>
           <el-table-column label="操作" align="center" width="140" fixed="right">
@@ -258,7 +285,7 @@
         </div>
         <el-table :data="solutions" :stripe="true" size="small">
           <el-table-column label="版本" align="center" prop="versionNo" width="80" />
-          <el-table-column label="标题" align="center" prop="title" min-width="200" />
+          <el-table-column label="标题" align="left" prop="title" min-width="200" />
           <el-table-column label="状态" align="center" prop="status">
             <template #default="scope">
               <dict-tag
@@ -473,7 +500,7 @@
         </div>
         <el-table :data="contracts" :stripe="true" size="small">
           <el-table-column label="编码" align="center" prop="code" min-width="140" />
-          <el-table-column label="名称" align="center" prop="name" min-width="180" />
+          <el-table-column label="名称" align="left" prop="name" min-width="180" />
           <el-table-column label="类型" align="center" prop="kind">
             <template #default="scope">
               <dict-tag :type="DICT_TYPE.CHANNEL_CONTRACT_KIND" :value="scope.row.kind" />
@@ -538,13 +565,13 @@
       <el-tab-pane :label="`变更(${changes.length})`" name="change">
         <el-table :data="changes" :stripe="true" size="small">
           <el-table-column label="编码" align="center" prop="code" min-width="140" />
-          <el-table-column label="标题" align="center" prop="title" min-width="180" />
+          <el-table-column label="标题" align="left" prop="title" min-width="180" />
           <el-table-column label="状态" align="center" prop="status">
             <template #default="scope">
               <dict-tag :type="DICT_TYPE.CHANNEL_CHANGE_STATUS" :value="scope.row.status" />
             </template>
           </el-table-column>
-          <el-table-column label="工期增减" align="center" prop="scheduleDeltaDays" />
+          <el-table-column label="工期增减" align="right" prop="scheduleDeltaDays" />
           <el-table-column
             label="提出时间"
             align="center"
@@ -557,7 +584,7 @@
 
       <el-tab-pane :label="`验收(${acceptances.length})`" name="acceptance">
         <el-table :data="acceptances" :stripe="true" size="small">
-          <el-table-column label="名称" align="center" prop="name" min-width="180" />
+          <el-table-column label="名称" align="left" prop="name" min-width="180" />
           <el-table-column label="类型" align="center" prop="kind">
             <template #default="scope">
               <dict-tag :type="DICT_TYPE.CHANNEL_ACCEPTANCE_KIND" :value="scope.row.kind" />
@@ -581,11 +608,11 @@
       <el-tab-pane :label="`应收计划(${receivablePlans.length})`" name="receivable">
         <el-table :data="receivablePlans" :stripe="true" size="small">
           <el-table-column label="期次" align="center" prop="installmentNo" width="80" />
-          <el-table-column label="名称" align="center" prop="name" min-width="180" />
-          <el-table-column label="合同" align="center" min-width="160">
+          <el-table-column label="名称" align="left" prop="name" min-width="180" />
+          <el-table-column label="合同" align="left" min-width="160">
             <template #default="scope">{{ contractName(scope.row.contractId) }}</template>
           </el-table-column>
-          <el-table-column label="金额" align="center" prop="amount">
+          <el-table-column label="金额" align="right" prop="amount">
             <template #default="scope">{{ formatAmount(scope.row.amount) }}</template>
           </el-table-column>
           <el-table-column label="状态" align="center" prop="status">
@@ -609,11 +636,16 @@
           <el-table-column label="操作" align="center" width="90" fixed="right">
             <template #default="scope">
               <el-button
-                v-if="scope.row.status === 'active' && planInvoiced(scope.row.id) < Number(scope.row.amount)"
+                v-if="
+                  scope.row.status === 'active' &&
+                  planInvoiced(scope.row.id) < Number(scope.row.amount)
+                "
                 link
                 type="primary"
                 v-hasPermi="['channel:invoice:create']"
-                @click="invoiceFormRef.open('create', undefined, { receivablePlanId: scope.row.id })"
+                @click="
+                  invoiceFormRef.open('create', undefined, { receivablePlanId: scope.row.id })
+                "
               >
                 开票
               </el-button>
@@ -625,7 +657,9 @@
       <el-tab-pane :label="`开票(${invoices.length})`" name="invoice">
         <el-table :data="invoices" :stripe="true" size="small">
           <el-table-column label="应收期次" min-width="150">
-            <template #default="scope">{{ receivablePlanName(scope.row.receivablePlanId) }}</template>
+            <template #default="scope">{{
+              receivablePlanName(scope.row.receivablePlanId)
+            }}</template>
           </el-table-column>
           <el-table-column label="发票号码" min-width="130">
             <template #default="scope">{{ scope.row.invoiceNo || '-' }}</template>
@@ -671,10 +705,10 @@
         </div>
         <el-table :data="receipts" :stripe="true" size="small">
           <el-table-column label="编码" align="center" prop="code" min-width="140" />
-          <el-table-column label="付款主体" align="center" min-width="140">
+          <el-table-column label="付款主体" align="left" min-width="140">
             <template #default="scope">{{ partyName(scope.row.payerPartyId) }}</template>
           </el-table-column>
-          <el-table-column label="金额" align="center" prop="amount">
+          <el-table-column label="金额" align="right" prop="amount">
             <template #default="scope">{{ formatAmount(scope.row.amount) }}</template>
           </el-table-column>
           <el-table-column
@@ -723,12 +757,12 @@
           <el-table-column label="到账编码" align="center" min-width="140">
             <template #default="scope">{{ receiptCode(scope.row.receiptId) }}</template>
           </el-table-column>
-          <el-table-column label="应收计划" align="center" min-width="160">
+          <el-table-column label="应收计划" align="left" min-width="160">
             <template #default="scope">{{
               receivablePlanName(scope.row.receivablePlanId)
             }}</template>
           </el-table-column>
-          <el-table-column label="核销金额" align="center" prop="amount">
+          <el-table-column label="核销金额" align="right" prop="amount">
             <template #default="scope">{{ formatAmount(scope.row.amount) }}</template>
           </el-table-column>
           <el-table-column label="状态" align="center" prop="status">
@@ -1285,6 +1319,64 @@ const handleConfirmReceipt = async (receipt: Receipt) => {
 /** 概览关键金额：由后端统一口径计算（已签合同有效金额含调整；应收/已收/逾期与看板一致） */
 const amounts = ref<OpportunityAmountSummary>()
 
+type ChainState = 'done' | 'doing' | 'todo' | 'lost'
+/** 业务链路总览：商机 → 方案 → 报价 → 合同 → 开票 → 回款，点击跳到对应页签 */
+const chainSteps = computed(() => {
+  const stage = opportunity.value?.stage
+  const versionState = (rows: { status?: string }[]): [ChainState, string] => {
+    if (rows.some((row) => row.status === 'confirmed')) return ['done', '已确认']
+    const active = rows.filter((row) => row.status !== 'superseded' && row.status !== 'rejected')
+    if (active.length)
+      return ['doing', active.some((row) => row.status === 'sent') ? '已发送待确认' : '草稿中']
+    return ['todo', rows.length ? '已退回' : '未开始']
+  }
+  const own = contracts.value.filter((contract) => contract.kind === 'own')
+  const signed = own.filter(
+    (contract) => contract.status === 'signed' || contract.status === 'terminated'
+  )
+  const pending = own.filter(
+    (contract) => contract.status === 'draft' || contract.status === 'pending_sign'
+  )
+  const contractTotal = Number(amounts.value?.ownContractAmount) || 0
+  const progress = (value: unknown, verb: string): [ChainState, string] => {
+    const done = Number(value) || 0
+    if (!signed.length) return ['todo', '待签合同']
+    if (done <= 0) return ['todo', `未${verb}`]
+    const percent = contractTotal > 0 ? Math.min(100, Math.round((done / contractTotal) * 100)) : 0
+    return [contractTotal > 0 && done >= contractTotal ? 'done' : 'doing', `已${verb} ${percent}%`]
+  }
+  const [solutionState, solutionHint] = versionState(solutions.value)
+  const [quoteState, quoteHint] = versionState(quotes.value)
+  const [invoiceState, invoiceHint] = progress(amounts.value?.invoicedAmount, '开票')
+  const [receiptState, receiptHint] = progress(amounts.value?.receivedAmount, '回款')
+  const opportunityState: ChainState =
+    stage === 'lost' ? 'lost' : stage === 'won' ? 'done' : 'doing'
+  return [
+    {
+      key: 'opportunity',
+      title: '商机',
+      tab: 'followup',
+      state: opportunityState,
+      hint: stage === 'lost' ? '已输单' : stage === 'won' ? '已赢单' : '跟进中'
+    },
+    { key: 'solution', title: '方案', tab: 'solution', state: solutionState, hint: solutionHint },
+    { key: 'quote', title: '报价', tab: 'quote', state: quoteState, hint: quoteHint },
+    {
+      key: 'contract',
+      title: '合同',
+      tab: 'contract',
+      state: (signed.length ? 'done' : pending.length ? 'doing' : 'todo') as ChainState,
+      hint: signed.length
+        ? `已签 ${signed.length} 份`
+        : pending.length
+          ? `${pending.length} 份待签`
+          : '未建本方合同'
+    },
+    { key: 'invoice', title: '开票', tab: 'invoice', state: invoiceState, hint: invoiceHint },
+    { key: 'receipt', title: '回款', tab: 'receivable', state: receiptState, hint: receiptHint }
+  ]
+})
+
 /** AI 跟进建议（只读） */
 const aiLoading = ref(false)
 const advice = ref<AssistantResult>()
@@ -1471,9 +1563,12 @@ const handleOpen = async () => {
 }
 
 /** 助手执行写操作后，如果涉及当前商机则刷新详情 */
-const onChannelChanged = (event: Event) => {
+const onChannelChanged = (event: globalThis.Event) => {
   const detail = (event as CustomEvent).detail
-  if (drawerVisible.value && (!detail?.opportunityId || detail.opportunityId === opportunity.value?.id)) {
+  if (
+    drawerVisible.value &&
+    (!detail?.opportunityId || detail.opportunityId === opportunity.value?.id)
+  ) {
     handleOpen()
   }
 }
@@ -1484,6 +1579,75 @@ defineExpose({ open })
 </script>
 
 <style scoped>
+.chain-steps {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+  overflow-x: auto;
+}
+
+.chain-steps__item {
+  display: flex;
+  flex: 1 0 120px;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 10px;
+  cursor: pointer;
+  background: var(--el-fill-color-lighter);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+  transition: border-color 0.15s;
+}
+
+.chain-steps__item:hover {
+  border-color: var(--el-color-primary-light-5);
+}
+
+.chain-steps__dot {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  font-size: 12px;
+  color: var(--el-text-color-placeholder);
+  background: var(--el-fill-color);
+  border-radius: 50%;
+}
+
+.chain-steps__title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.chain-steps__hint {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  white-space: nowrap;
+}
+
+.chain-steps__item.is-done .chain-steps__dot {
+  color: #fff;
+  background: var(--el-color-success);
+}
+
+.chain-steps__item.is-doing {
+  background: var(--el-color-warning-light-9);
+  border-color: var(--el-color-warning-light-7);
+}
+
+.chain-steps__item.is-doing .chain-steps__dot {
+  color: #fff;
+  background: var(--el-color-warning);
+}
+
+.chain-steps__item.is-lost .chain-steps__dot {
+  color: #fff;
+  background: var(--el-color-danger);
+}
+
 .ai-sub {
   margin-bottom: 6px;
   font-size: 13px;

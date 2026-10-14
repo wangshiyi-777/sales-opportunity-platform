@@ -117,6 +117,19 @@
 - 通知草稿：`POST /channel/notification-draft/{create,update,change-status}`
 - 助手：`POST /channel/assistant/{follow-up-advice,business-summary,meeting-minutes,adopt-requirements,solution-draft,adopt-solution}`
 - 移动端：`POST /channel/mobile/chat`、`GET /channel/mobile/projects`
+- 开票：`POST /channel/invoice/{save-draft,issue,void}`、`GET /channel/invoice/{get,page}`（按应收计划开票，可部分开票；待开票+已开票占用计划额度）
+- 链路查询：`GET /channel/pipeline/query?type=unsigned_contract|signed_not_invoiced|invoiced_not_received|overdue_receivable|stale_opportunity|pending_sign|unplanned_receivable`
+- 链路状态：`GET /channel/opportunity/chain-status?ids=`（列表页合同/开票/回款进度）
+- 业务助手 Agent：`POST /channel/agent/chat`、`POST /channel/agent/confirm`
+
+## 9.5 业务助手 Agent（对话驱动）
+
+- 入口：管理端右下角悬浮「业务助手」侧栏（任意页面，打开商机详情时自动带上当前商机）；H5 `/m/` 的「助手」页
+- 模型：使用 AI 模块「模型管理」里配置的默认对话模型（Spring AI 工具调用）；未配置或调用失败时降级为规则解析（链路查询、记跟进、新建商机等常用句式）
+- 工具：读工具直接查询（链路查询、商机搜索/详情、应收计划、主体搜索、经营汇总、我的待办）；写工具只生成**待确认卡片**（新建商机、记跟进、登记需求、推进阶段、登记到账、登记开票、完成待办）
+- 写入策略：所有写入都必须用户在卡片上确认；卡片字段可修改，确认时只合并可编辑字段，60 分钟过期，只能本人确认，执行走正式业务服务（权限、数据范围、状态校验与手工操作一致）
+- 留痕：`channel_ai_run` + `channel_ai_tool_call`（读调用 operation=read，写卡片 operation=write / awaiting_confirmation → succeeded/rejected/expired）
+- 代码：`service/agent/{ChannelAgentService, ChannelAgentTools, ChannelAgentActionService}`、`web-admin/src/views/channel/components/agent/`
 
 ## 10. 部署
 
@@ -126,7 +139,7 @@
   - 前端容器 `channel-sales-web`（nginx，对外 9000，反代 `/admin-api`）
   - 复用 `projecthub-net` 网络与 mysql/redis 别名
 - 更新流程：本地 `bash backend/script/verify-all.sh` 校验通过 → `mvn -pl sales-server -am -DskipTests package` + `pnpm build:prod`（产物 `dist-prod`）→ 备份当前 jar/dist → **执行增量 SQL**（见下）→ scp 覆盖 → `docker compose up -d --force-recreate`
-- 增量 SQL：从 2026-10-14 之前的版本升级，执行 `ai-business.sql`（可重复执行）和 `channel-business-upgrade-20261014.sql`
+- 增量 SQL：从旧版本升级，依次执行 `ai-business.sql`、`channel-business-upgrade-20261014.sql`、`channel-business-upgrade-20261015.sql`（均可重复执行）
 - 安全：后端必须以 `SPRING_PROFILES_ACTIVE=local,server` 启动（`server` 关闭 mock 登录、Druid、接口文档）；首次登录后修改 admin 密码
 
 ## 11. 测试与验证

@@ -55,7 +55,7 @@
       <el-table-column label="编号" align="center" prop="id" />
       <el-table-column label="商机编号" align="center" prop="opportunityId" />
       <el-table-column label="协作用户编号" align="center" prop="userId" />
-      <el-table-column label="访问级别：read只读、write编辑" align="center" prop="accessLevel">
+      <el-table-column label="访问级别" align="center" prop="accessLevel">
         <template #default="scope">
           <dict-tag
             :type="DICT_TYPE.CHANNEL_OPPORTUNITY_MEMBER_ACCESS_LEVEL"
@@ -63,7 +63,7 @@
           />
         </template>
       </el-table-column>
-      <el-table-column label="授权人" align="center" prop="grantedBy" />
+      <el-table-column label="授权人" align="left" prop="grantedBy" />
       <el-table-column
         label="授权时间"
         align="center"

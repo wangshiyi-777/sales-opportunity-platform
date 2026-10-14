@@ -82,7 +82,7 @@
       :max-height="tableMaxHeight"
     >
       <el-table-column v-if="!isHidden('id')" label="编号" align="center" prop="id" width="80" />
-      <el-table-column v-if="!isHidden('contract')" label="本方合同" align="center" min-width="150">
+      <el-table-column v-if="!isHidden('contract')" label="本方合同" align="left" min-width="150">
         <template #default="scope">{{ contractName(scope.row.contractId) }}</template>
       </el-table-column>
       <el-table-column
@@ -104,7 +104,7 @@
       <el-table-column
         v-if="!isHidden('reason')"
         label="调整原因"
-        align="center"
+        align="left"
         prop="reason"
         min-width="200"
       />
@@ -125,7 +125,7 @@
       <el-table-column
         v-if="!isHidden('confirmedBy')"
         label="确认用户"
-        align="center"
+        align="left"
         min-width="150"
       >
         <template #default="scope">{{ userName(scope.row.confirmedBy) }}</template>
@@ -141,7 +141,7 @@
       <el-table-column
         v-if="!isHidden('confirmationEvidence')"
         label="确认依据"
-        align="center"
+        align="left"
         prop="confirmationEvidence"
         min-width="200"
       />

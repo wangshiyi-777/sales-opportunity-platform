@@ -57,12 +57,12 @@
       <el-table-column label="方案版本编号" align="center" prop="solutionVersionId" />
       <el-table-column label="来源需求编号" align="center" prop="requirementId" />
       <el-table-column label="版本内明细序号" align="center" prop="itemNo" />
-      <el-table-column label="功能模块名称" align="center" prop="moduleName" />
-      <el-table-column label="功能名称" align="center" prop="name" />
-      <el-table-column label="范围描述快照" align="center" prop="description" />
-      <el-table-column label="验收标准快照" align="center" prop="acceptanceCriteria" />
-      <el-table-column label="预估人天，未知为空" align="center" prop="estimatedDays" />
-      <el-table-column label="备注" align="center" prop="remark" />
+      <el-table-column label="功能模块名称" align="left" prop="moduleName" />
+      <el-table-column label="功能名称" align="left" prop="name" />
+      <el-table-column label="范围描述快照" align="left" prop="description" />
+      <el-table-column label="验收标准快照" align="left" prop="acceptanceCriteria" />
+      <el-table-column label="预估人天" align="right" prop="estimatedDays" />
+      <el-table-column label="备注" align="left" prop="remark" />
       <el-table-column
         label="创建时间"
         align="center"

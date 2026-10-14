@@ -56,7 +56,7 @@
       <el-table-column label="商机编号，用于统一时间线" align="center" prop="opportunityId" />
       <el-table-column label="事件所属业务资源类型" align="center" prop="targetType" />
       <el-table-column label="事件所属业务资源编号" align="center" prop="targetId" />
-      <el-table-column label="动作" align="center" prop="action" />
+      <el-table-column label="动作" align="left" prop="action" />
       <el-table-column label="操作用户，系统任务填0" align="center" prop="actorUserId" />
       <el-table-column
         label="事件发生时间"
@@ -65,10 +65,10 @@
         :formatter="dateFormatter"
         width="180px"
       />
-      <el-table-column label="关键字段变更前快照" align="center" prop="beforeState" />
-      <el-table-column label="关键字段变更后快照" align="center" prop="afterState" />
-      <el-table-column label="可读事件摘要" align="center" prop="summary" />
-      <el-table-column label="事件幂等键" align="center" prop="requestKey" />
+      <el-table-column label="关键字段变更前快照" align="left" prop="beforeState" />
+      <el-table-column label="关键字段变更后快照" align="left" prop="afterState" />
+      <el-table-column label="可读事件摘要" align="left" prop="summary" />
+      <el-table-column label="事件幂等键" align="left" prop="requestKey" />
       <el-table-column label="关联AI调用编号" align="center" prop="aiRunId" />
       <el-table-column
         label="创建时间"

@@ -46,6 +46,8 @@ Yudao 的 CRM 模块已移除。现已新增 `sales-module-channel` 业务模块
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-menu.sql   # 菜单
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-actions.sql # 按钮权限
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-dict.sql    # 字典
+   mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-upgrade-20261014.sql # 增量：账期、外部消息审批权限（可重复执行）
+   mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-upgrade-20261015.sql # 增量：开票模块、菜单收敛（可重复执行）
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < ai-business.sql               # AI 模块基础表（业务助手接大模型所需）
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < quartz.sql                   # 定时任务表（Quartz JDBC JobStore）
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-job.sql      # 注册风险提醒定时任务

@@ -78,8 +78,8 @@
           <dict-tag :type="DICT_TYPE.CHANNEL_CONTRACT_PARTY_ROLE" :value="scope.row.role" />
         </template>
       </el-table-column>
-      <el-table-column label="签署主体名称快照" align="center" prop="nameSnapshot" />
-      <el-table-column label="经办联系人" align="center" prop="contactId" />
+      <el-table-column label="签署主体名称快照" align="left" prop="nameSnapshot" />
+      <el-table-column label="经办联系人" align="left" prop="contactId" />
       <el-table-column
         label="创建时间"
         align="center"

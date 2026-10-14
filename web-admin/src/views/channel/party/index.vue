@@ -117,8 +117,8 @@
       <el-table-column type="selection" width="50" />
       <el-table-column v-if="!isHidden('id')" label="编号" align="center" prop="id" width="80" />
       <el-table-column v-if="!isHidden('code')" label="主体编码" align="center" prop="code" width="150" />
-      <el-table-column v-if="!isHidden('name')" label="主体名称" align="center" prop="name" min-width="160" />
-      <el-table-column v-if="!isHidden('kind')" label="主体形态" align="center" prop="kind" width="110">
+      <el-table-column v-if="!isHidden('name')" label="主体名称" align="left" prop="name" min-width="160" />
+      <el-table-column v-if="!isHidden('kind')" label="主体形态" align="left" prop="kind" width="110">
         <template #default="scope">
           <dict-tag :type="DICT_TYPE.CHANNEL_PARTY_KIND" :value="scope.row.kind" />
         </template>
@@ -126,11 +126,11 @@
       <el-table-column
         v-if="!isHidden('registrationNo')"
         label="统一社会信用代码/登记号"
-        align="center"
+        align="left"
         prop="registrationNo"
         min-width="160"
       />
-      <el-table-column v-if="!isHidden('owner')" label="维护负责人" align="center" min-width="150">
+      <el-table-column v-if="!isHidden('owner')" label="维护负责人" align="left" min-width="150">
         <template #default="scope">{{ userName(scope.row.ownerUserId) }}</template>
       </el-table-column>
       <el-table-column v-if="!isHidden('status')" label="状态" align="center" prop="status" width="110">
@@ -138,7 +138,7 @@
           <dict-tag :type="DICT_TYPE.CHANNEL_PARTY_STATUS" :value="scope.row.status" />
         </template>
       </el-table-column>
-      <el-table-column v-if="!isHidden('remark')" label="备注" align="center" prop="remark" min-width="200" />
+      <el-table-column v-if="!isHidden('remark')" label="备注" align="left" prop="remark" min-width="200" />
       <el-table-column
         v-if="!isHidden('createTime')"
         label="创建时间"

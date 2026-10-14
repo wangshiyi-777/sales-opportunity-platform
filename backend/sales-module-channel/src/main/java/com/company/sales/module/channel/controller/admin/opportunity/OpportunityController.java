@@ -98,6 +98,14 @@ public class OpportunityController {
         return success(BeanUtils.toBean(opportunity, OpportunityRespVO.class));
     }
 
+    @GetMapping("/chain-status")
+    @Operation(summary = "批量获得商机业务链路状态（合同/开票/回款进度）")
+    @Parameter(name = "ids", description = "商机编号列表，最多 200 个", required = true, example = "1,2")
+    @PreAuthorize("@ss.hasPermission('channel:opportunity:query')")
+    public CommonResult<List<OpportunityChainStatusRespVO>> getChainStatus(@RequestParam("ids") List<Long> ids) {
+        return success(amountService.chainStatus(ids));
+    }
+
     @GetMapping("/amount-summary")
     @Operation(summary = "获得商机金额概览（合同/应收/到账统一口径 + 确认报价三层金额）")
     @Parameter(name = "id", description = "商机编号", required = true, example = "1024")

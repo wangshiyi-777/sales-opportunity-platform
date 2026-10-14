@@ -78,8 +78,8 @@
           <dict-tag :type="DICT_TYPE.CHANNEL_OPPORTUNITY_PARTY_ROLE" :value="scope.row.role" />
         </template>
       </el-table-column>
-      <el-table-column label="关联该主体的联系人" align="center" prop="contactId" />
-      <el-table-column label="合作关系说明" align="center" prop="remark" />
+      <el-table-column label="关联该主体的联系人" align="left" prop="contactId" />
+      <el-table-column label="合作关系说明" align="left" prop="remark" />
       <el-table-column
         label="创建时间"
         align="center"

@@ -73,19 +73,19 @@
       :max-height="tableMaxHeight"
     >
       <el-table-column v-if="!isHidden('id')" label="编号" align="center" prop="id" width="80" />
-      <el-table-column v-if="!isHidden('party')" label="所属主体" align="center" min-width="150">
+      <el-table-column v-if="!isHidden('party')" label="所属主体" align="left" min-width="150">
         <template #default="scope">{{ partyName(scope.row.partyId) }}</template>
       </el-table-column>
-      <el-table-column v-if="!isHidden('name')" label="联系人姓名" align="center" prop="name" min-width="160" />
-      <el-table-column v-if="!isHidden('position')" label="职务" align="center" prop="position" min-width="160" />
-      <el-table-column v-if="!isHidden('phone')" label="电话" align="center" prop="phone" min-width="160" />
-      <el-table-column v-if="!isHidden('email')" label="邮箱" align="center" prop="email" min-width="160" />
+      <el-table-column v-if="!isHidden('name')" label="联系人姓名" align="left" prop="name" min-width="160" />
+      <el-table-column v-if="!isHidden('position')" label="职务" align="left" prop="position" min-width="160" />
+      <el-table-column v-if="!isHidden('phone')" label="电话" align="left" prop="phone" min-width="160" />
+      <el-table-column v-if="!isHidden('email')" label="邮箱" align="left" prop="email" min-width="160" />
       <el-table-column v-if="!isHidden('isPrimary')" label="是否主要联系人" align="center" prop="isPrimary" width="110">
         <template #default="scope">
           <dict-tag :type="DICT_TYPE.CHANNEL_BOOLEAN" :value="scope.row.isPrimary" />
         </template>
       </el-table-column>
-      <el-table-column v-if="!isHidden('remark')" label="备注" align="center" prop="remark" min-width="200" />
+      <el-table-column v-if="!isHidden('remark')" label="备注" align="left" prop="remark" min-width="200" />
       <el-table-column
         v-if="!isHidden('createTime')"
         label="创建时间"
