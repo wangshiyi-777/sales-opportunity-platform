@@ -467,6 +467,53 @@ class ChannelBusinessMysqlTest {
     }
 
     @Test
+    void userHandledRiskStaysClosedWithinTheSameCycle() {
+        jdbc.update("INSERT INTO channel_reminder_rule(code,name,kind,threshold_days,repeat_interval_days,notify_channels,tenant_id)"
+                + " VALUES('overdue','催收','overdue_receivable',0,7,JSON_ARRAY('internal_task'),1)");
+        jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_SUB(CURRENT_DATE,INTERVAL 2 DAY) WHERE id=1");
+        assertEquals(1, reminderService.scan());
+        Long taskId = jdbc.queryForObject("SELECT id FROM channel_task", Long.class);
+        ChannelStatusReqVO done = action(taskId, 0, "completed");
+        done.setReason("已电话催款，客户承诺下周付款");
+        reminderService.changeTaskStatus(done);
+        assertEquals(0, reminderService.scan());
+        assertEquals("completed", jdbc.queryForObject("SELECT status FROM channel_task", String.class));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_task", Integer.class));
+    }
+
+    @Test
+    void collaboratorCanKeepAttachmentsUploadedByOthers() {
+        jdbc.update("INSERT INTO infra_file(id,path,url,size,creator) VALUES(1,'mine.pdf','/mine.pdf',1,'1'),(2,'other.pdf','/other.pdf',1,'2')");
+        assertDoesNotThrow(() -> businessGuard.attachments("[1,2]", "[2]"));
+        assertError(INVALID_REFERENCE.getCode(), () -> businessGuard.attachments("[1,2]", "[1]"));
+        assertError(INVALID_REFERENCE.getCode(), () -> businessGuard.attachments("[2]", null));
+    }
+
+    @Test
+    void acceptanceAppliesPaymentTermAndRollbackWithdrawsDueDate() {
+        Long projectId = createProject();
+        deliveryService.changeProjectStatus(action(projectId, 0, "delivering"));
+        deliveryService.changeProjectStatus(action(projectId, 1, "accepting"));
+        AcceptanceSaveReqVO acceptance = new AcceptanceSaveReqVO();
+        acceptance.setProjectId(projectId);
+        acceptance.setKind("final");
+        acceptance.setName("最终验收");
+        Long acceptanceId = deliveryService.createAcceptance(acceptance);
+        jdbc.update("UPDATE channel_receivable_plan SET trigger_type='acceptance',acceptance_id=?,due_date=NULL,payment_term_days=15 WHERE id=1", acceptanceId);
+        AcceptanceResultReqVO result = new AcceptanceResultReqVO();
+        result.setId(acceptanceId);
+        result.setStatus("passed");
+        result.setResult("通过");
+        deliveryService.recordAcceptanceResult(result);
+        assertEquals(LocalDate.now().plusDays(15), jdbc.queryForObject("SELECT due_date FROM channel_receivable_plan WHERE id=1", LocalDate.class));
+        ChannelStatusReqVO rollback = action(projectId, 2, "delivering");
+        rollback.setReason("客户提出整改");
+        deliveryService.changeProjectStatus(rollback);
+        assertNull(jdbc.queryForObject("SELECT due_date FROM channel_receivable_plan WHERE id=1", LocalDate.class));
+        assertEquals("pending", jdbc.queryForObject("SELECT status FROM channel_acceptance WHERE id=?", String.class, acceptanceId));
+    }
+
+    @Test
     void riskScanCoversAllSixKindsAndMaintainsTenantScope() {
         Long projectId = createProject();
         jdbc.update("INSERT INTO channel_reminder_rule(code,name,kind,threshold_days,repeat_interval_days,notify_channels,tenant_id)"

@@ -3,7 +3,7 @@
 --
 -- 背景：本项目基础库 ruoyi-vue-pro.sql 未包含 AI 模块建表；而「业务助手」接入
 -- Yudao AI 模块需要 ai_model / ai_api_key 来配置并读取默认对话模型。
--- 首次执行一次即可（无 IF NOT EXISTS，重复执行会报表已存在）。
+-- 可重复执行（IF NOT EXISTS）。
 --
 -- 配置方式：启动后进入「系统管理 → AI 大模型 → API 密钥」新增密钥，
 --          再在「模型配置」新增一个“对话”模型并设为默认，助手即走大模型；
@@ -11,7 +11,7 @@
 -- ============================================================================
 SET NAMES utf8mb4;
 
-CREATE TABLE `ai_api_key` (
+CREATE TABLE IF NOT EXISTS `ai_api_key` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
   `name` varchar(255) NOT NULL DEFAULT '' COMMENT '名称',
   `api_key` varchar(1024) NOT NULL DEFAULT '' COMMENT '密钥',
@@ -26,7 +26,7 @@ CREATE TABLE `ai_api_key` (
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = 'AI API 密钥表';
 
-CREATE TABLE `ai_model` (
+CREATE TABLE IF NOT EXISTS `ai_model` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
   `key_id` bigint NULL DEFAULT NULL COMMENT 'API 密钥编号',
   `name` varchar(64) NOT NULL DEFAULT '' COMMENT '名称',

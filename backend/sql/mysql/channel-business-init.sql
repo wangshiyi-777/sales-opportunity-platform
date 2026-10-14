@@ -1,5 +1,7 @@
 SET NAMES utf8mb4;
-SET @channel_tenant_id = 1;
+-- 租户编号：单租户部署（sales.tenant.enable=false，现有 local/server 配置）业务数据落在 tenant 0，这里必须为 0；
+-- 开启多租户后，按目标租户分别执行并修改此值。
+SET @channel_tenant_id = 0;
 
 INSERT INTO channel_reminder_rule
   (code, name, kind, enabled, threshold_days, repeat_interval_days, notify_channels, creator, updater, tenant_id)

@@ -36,14 +36,23 @@ public class ChannelReminderService {
     @Resource private ChannelBusinessGuard businessGuard;
     @Resource private JdbcTemplate jdbcTemplate;
 
+    /** 系统自动关闭待办时写入的结果；只有这类待办在风险复现时会被重新激活 */
+    static final String RESULT_AUTO_RESOLVED = "风险已解除或已生成新的提醒周期";
+    static final String RESULT_FULLY_COLLECTED = "应收已全部核销";
+
     public List<ChannelRiskRespVO> getRisks() {
         businessGuard.requirePermission("channel:task:query");
-        return collect(false);
+        return collect(false, null);
     }
 
     /** 供经营看板使用：不做权限校验，由调用方（看板接口）校验自身权限 */
     public List<ChannelRiskRespVO> risksForDashboard() {
-        return collect(false);
+        return collect(false, null);
+    }
+
+    /** 只计算单个商机的风险（AI 跟进建议使用），避免为一个商机扫描全部数据 */
+    public List<ChannelRiskRespVO> risksForOpportunity(Long opportunityId) {
+        return collect(false, opportunityId);
     }
 
     @Transactional(rollbackFor = Exception.class, isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
@@ -62,7 +71,7 @@ public class ChannelReminderService {
     }
 
     private int doScan(String updaterLabel, Long actorUserId) {
-        List<ChannelRiskRespVO> risks = collect(true);
+        List<ChannelRiskRespVO> risks = collect(true, null);
         risks.sort(Comparator.comparing(ChannelRiskRespVO::getOpportunityId).thenComparing(ChannelRiskRespVO::getDedupKey));
         Set<String> keys = new HashSet<>();
         int created = 0;
@@ -70,12 +79,17 @@ public class ChannelReminderService {
             keys.add(risk.getDedupKey());
             businessGuard.lockOpportunity(risk.getOpportunityId());
             List<Map<String, Object>> existing = jdbcTemplate.queryForList(
-                    "SELECT id,status FROM channel_task WHERE dedup_key=? AND tenant_id=? AND deleted=0 FOR UPDATE",
+                    "SELECT id,status,result FROM channel_task WHERE dedup_key=? AND tenant_id=? AND deleted=0 FOR UPDATE",
                     risk.getDedupKey(), ChannelTenantContext.tenantId());
             if (!existing.isEmpty()) {
                 Map<String, Object> row = existing.get(0);
                 String status = String.valueOf(row.get("status"));
                 if ("pending".equals(status) || "processing".equals(status)) {
+                    continue;
+                }
+                // 用户已手动完成/取消的待办，在同一提醒周期内不再重新打开；进入下一周期会生成新的待办
+                String result = row.get("result") == null ? null : String.valueOf(row.get("result"));
+                if (!RESULT_AUTO_RESOLVED.equals(result) && !RESULT_FULLY_COLLECTED.equals(result)) {
                     continue;
                 }
                 Long taskId = ((Number) row.get("id")).longValue();
@@ -124,7 +138,7 @@ public class ChannelReminderService {
                 businessGuard.lockOpportunity(opportunityId);
                 Long taskId = ((Number) row.get("id")).longValue();
                 jdbcTemplate.update("UPDATE channel_task SET status='cancelled',result=?,lock_version=lock_version+1,updater=?"
-                        + " WHERE id=? AND tenant_id=? AND status IN ('pending','processing')", "风险已解除或已生成新的提醒周期",
+                        + " WHERE id=? AND tenant_id=? AND status IN ('pending','processing')", RESULT_AUTO_RESOLVED,
                         updaterLabel, taskId, ChannelTenantContext.tenantId());
                 businessGuard.record(opportunityId, "task", taskId, "cancel", null, null, "自动关闭已解除或旧周期风险提醒", actorUserId);
             }
@@ -166,7 +180,7 @@ public class ChannelReminderService {
                 Map.of("status", current.getStatus()), Map.of("status", request.getStatus()), "记录内部待办处理结果");
     }
 
-    private List<ChannelRiskRespVO> collect(boolean write) {
+    private List<ChannelRiskRespVO> collect(boolean write, Long opportunityId) {
         LocalDateTime now = LocalDateTime.now();
         List<ChannelRiskRespVO> risks = new ArrayList<>();
         for (ReminderRuleDO rule : ruleMapper.selectList()) {
@@ -233,6 +247,7 @@ public class ChannelReminderService {
             }
             String sql = "SELECT " + select + ",op.id opportunity_id," + due + " risk_due FROM channel_opportunity op" + joins
                     + " WHERE op.tenant_id=? AND op.deleted=0 AND " + condition + " AND " + due + "<=? AND " + businessGuard.visibility("op", write)
+                    + (opportunityId == null ? "" : " AND op.id=" + opportunityId.longValue())
                     + " ORDER BY op.id," + table + ".id";
             risks.addAll(jdbcTemplate.query(sql, (row, rowIndex) -> {
                 ChannelRiskRespVO risk = new ChannelRiskRespVO();

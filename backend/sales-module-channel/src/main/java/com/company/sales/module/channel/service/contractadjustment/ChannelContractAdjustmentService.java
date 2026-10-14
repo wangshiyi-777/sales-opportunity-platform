@@ -46,7 +46,8 @@ public class ChannelContractAdjustmentService {
             throw exception(INVALID_STATE);
         }
         businessGuard.amount(request.getAmountDelta().abs(), false);
-        businessGuard.attachments(request.getAttachmentFileIds());
+        ContractAdjustmentDO saved = request.getId() == null ? null : adjustmentMapper.selectById(request.getId());
+        businessGuard.attachments(request.getAttachmentFileIds(), saved == null ? null : saved.getAttachmentFileIds());
         if (request.getChangeId() != null) {
             var change = changeMapper.selectForUpdate(request.getChangeId());
             var project = change == null ? null : projectMapper.selectById(change.getProjectId());

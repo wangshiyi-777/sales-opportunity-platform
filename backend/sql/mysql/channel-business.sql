@@ -524,6 +524,7 @@ CREATE TABLE channel_receivable_plan (
   acceptance_id bigint NULL COMMENT '关联验收记录，非验收条件可为空',
   trigger_description varchar(1000) NULL COMMENT '付款触发条件描述',
   due_date date NULL COMMENT '到期日，条件未触发时可为空',
+  payment_term_days int NULL COMMENT '账期天数：签约/验收触发时到期日=触发日+账期天数',
   status varchar(16) NOT NULL DEFAULT 'active' COMMENT '计划状态：active有效、cancelled已取消；付款状态计算',
   owner_user_id bigint NOT NULL COMMENT '催收负责人',
   adjustment_id bigint NULL COMMENT '来源合同金额调整单',
@@ -541,6 +542,7 @@ CREATE TABLE channel_receivable_plan (
   KEY idx_receivable_owner (tenant_id, deleted, owner_user_id),
   CONSTRAINT ck_receivable_amount CHECK (amount > 0),
   CONSTRAINT ck_receivable_installment CHECK (installment_no > 0),
+  CONSTRAINT ck_receivable_term CHECK (payment_term_days IS NULL OR payment_term_days BETWEEN 0 AND 3650),
   CONSTRAINT ck_receivable_trigger CHECK (trigger_type IN ('date', 'signing', 'milestone', 'acceptance')),
   CONSTRAINT ck_receivable_status CHECK (status IN ('active', 'cancelled')),
   CONSTRAINT ck_receivable_currency CHECK (currency = 'CNY')

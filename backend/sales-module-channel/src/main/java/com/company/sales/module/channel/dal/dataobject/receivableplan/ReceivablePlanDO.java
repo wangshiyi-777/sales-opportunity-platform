@@ -70,6 +70,10 @@ public class ReceivablePlanDO extends TenantBaseDO {
      */
     private LocalDate dueDate;
     /**
+     * 账期天数：签约或验收触发时，到期日 = 触发日期 + 账期天数；为空按 0 天
+     */
+    private Integer paymentTermDays;
+    /**
      * 计划状态
      *
      */

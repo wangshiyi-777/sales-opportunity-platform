@@ -65,6 +65,10 @@ public class ReceivablePlanRespVO {
     @ExcelProperty("到期日，条件未触发时可为空")
     private LocalDate dueDate;
 
+    @Schema(description = "账期天数")
+    @ExcelProperty("账期天数")
+    private Integer paymentTermDays;
+
     @Schema(description = "计划状态", requiredMode = Schema.RequiredMode.REQUIRED)
     @ExcelProperty(value = "计划状态", converter = DictConvert.class)
     @DictFormat("channel_receivable_plan_status")

@@ -18,6 +18,7 @@ import org.springframework.validation.annotation.Validated;
 
 import java.time.LocalDateTime;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import static com.company.sales.framework.common.exception.util.ServiceExceptionUtil.exception;
@@ -47,12 +48,17 @@ public class NotificationDraftServiceImpl implements NotificationDraftService {
     public Long createNotificationDraft(NotificationDraftCreateReqVO req) {
         businessGuard.requirePermission("channel:notification-draft:create");
         businessGuard.lockOpportunity(req.getOpportunityId());
-        validateContact(req.getRecipientContactId());
+        validateContact(req.getRecipientContactId(), req.getOpportunityId());
         if (req.getTaskId() != null) {
             businessGuard.task(req.getTaskId(), req.getOpportunityId());
         }
         NotificationDraftDO existing = notificationDraftMapper.selectByRequestKey(req.getRequestKey());
         if (existing != null) {
+            if (!Objects.equals(existing.getOpportunityId(), req.getOpportunityId()) || !Objects.equals(existing.getContent(), req.getContent())
+                    || !Objects.equals(existing.getRecipientContactId(), req.getRecipientContactId())
+                    || !Objects.equals(existing.getChannel(), req.getChannel())) {
+                throw exception(IDEMPOTENCY_CONFLICT);
+            }
             return existing.getId();
         }
         NotificationDraftDO draft = new NotificationDraftDO();
@@ -90,7 +96,7 @@ public class NotificationDraftServiceImpl implements NotificationDraftService {
         if (!"draft".equals(current.getStatus())) {
             throw exception(INVALID_STATE);
         }
-        validateContact(req.getRecipientContactId());
+        validateContact(req.getRecipientContactId(), current.getOpportunityId());
         int rows = notificationDraftMapper.update(null, new LambdaUpdateWrapper<NotificationDraftDO>()
                 .eq(NotificationDraftDO::getId, req.getId()).eq(NotificationDraftDO::getLockVersion, version)
                 .set(NotificationDraftDO::getRecipientContactId, req.getRecipientContactId())
@@ -111,7 +117,12 @@ public class NotificationDraftServiceImpl implements NotificationDraftService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void changeStatus(ChannelStatusReqVO req) {
-        businessGuard.requirePermission("channel:notification-draft:update");
+        // 审批、发送、取消分别授权：可把「起草」「审批」「发送」分给不同角色，避免同一人自批自发
+        businessGuard.requirePermission(switch (req.getStatus() == null ? "" : req.getStatus()) {
+            case "approved" -> "channel:notification-draft:approve";
+            case "sent" -> "channel:notification-draft:send";
+            default -> "channel:notification-draft:update";
+        });
         NotificationDraftDO observed = require(req.getId());
         businessGuard.lockOpportunity(observed.getOpportunityId());
         NotificationDraftDO current = require(req.getId());
@@ -135,6 +146,11 @@ public class NotificationDraftServiceImpl implements NotificationDraftService {
             if (!"approved".equals(current.getStatus())) {
                 throw exception(INVALID_STATE);
             }
+            // 发送前重新校验：正文与收件人必须与批准时一致，联系人仍属于该商机
+            if (!Objects.equals(current.getApprovedContentHash(), hash(current))) {
+                throw exception(CONFIRMATION_REQUIRED);
+            }
+            validateContact(current.getRecipientContactId(), current.getOpportunityId());
             update.set(NotificationDraftDO::getStatus, "sent")
                     .set(NotificationDraftDO::getSentTime, LocalDateTime.now());
             action = "send";
@@ -178,10 +194,13 @@ public class NotificationDraftServiceImpl implements NotificationDraftService {
         return draft;
     }
 
-    private void validateContact(Long contactId) {
+    /** 收件联系人必须存在，且其所属主体已作为参与方关联到该商机 */
+    private void validateContact(Long contactId, Long opportunityId) {
         Long count = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM channel_party_contact WHERE id=? AND tenant_id=? AND deleted=b'0'",
-                Long.class, contactId, ChannelTenantContext.tenantId());
+                "SELECT COUNT(*) FROM channel_party_contact contact JOIN channel_opportunity_party party"
+                        + " ON party.party_id=contact.party_id AND party.tenant_id=contact.tenant_id AND party.deleted=b'0'"
+                        + " WHERE contact.id=? AND party.opportunity_id=? AND contact.tenant_id=? AND contact.deleted=b'0'",
+                Long.class, contactId, opportunityId, ChannelTenantContext.tenantId());
         if (count == null || count == 0) {
             throw exception(INVALID_REFERENCE);
         }

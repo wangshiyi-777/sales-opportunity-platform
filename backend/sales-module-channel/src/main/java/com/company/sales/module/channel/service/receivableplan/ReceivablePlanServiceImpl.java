@@ -87,6 +87,7 @@ public class ReceivablePlanServiceImpl implements ReceivablePlanService {
                 .set(ReceivablePlanDO::getAcceptanceId, request.getAcceptanceId())
                 .set(ReceivablePlanDO::getTriggerDescription, request.getTriggerDescription())
                 .set(ReceivablePlanDO::getDueDate, request.getDueDate()).set(ReceivablePlanDO::getOwnerUserId, request.getOwnerUserId())
+                .set(ReceivablePlanDO::getPaymentTermDays, request.getPaymentTermDays())
                 .set(ReceivablePlanDO::getAdjustmentId, request.getAdjustmentId()).set(ReceivablePlanDO::getRemark, request.getRemark())
                 .set(ReceivablePlanDO::getLockVersion, version + 1);
         if (receivablePlanMapper.update(null, update) != 1) {
@@ -164,7 +165,8 @@ public class ReceivablePlanServiceImpl implements ReceivablePlanService {
         basicDataGuard.validateOwner(request.getOwnerUserId());
         if (request.getInstallmentNo() == null || request.getInstallmentNo() <= 0
                 || !Set.of("date", "signing", "milestone", "acceptance").contains(request.getTriggerType())
-                || ("date".equals(request.getTriggerType()) && request.getDueDate() == null)) {
+                || ("date".equals(request.getTriggerType()) && request.getDueDate() == null)
+                || (request.getPaymentTermDays() != null && (request.getPaymentTermDays() < 0 || request.getPaymentTermDays() > 3650))) {
             throw exception(INVALID_CONFIGURATION);
         }
         businessGuard.acceptance(request.getAcceptanceId(), contract.getId(), request.getTriggerType());

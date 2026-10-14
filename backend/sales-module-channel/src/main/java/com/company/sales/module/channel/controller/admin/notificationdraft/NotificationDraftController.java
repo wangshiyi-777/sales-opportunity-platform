@@ -64,7 +64,7 @@ public class NotificationDraftController {
 
     @PostMapping("/change-status")
     @Operation(summary = "外部消息状态迁移：草稿→已批准→已发送；草稿/已批准→已取消")
-    @PreAuthorize("@ss.hasPermission('channel:notification-draft:update')")
+    @PreAuthorize("@ss.hasAnyPermissions('channel:notification-draft:update','channel:notification-draft:approve','channel:notification-draft:send')")
     public CommonResult<Boolean> changeNotificationDraftStatus(@Valid @RequestBody com.company.sales.module.channel.controller.admin.common.vo.ChannelStatusReqVO reqVO) {
         notificationDraftService.changeStatus(reqVO);
         return success(true);

@@ -266,9 +266,23 @@ public class ChannelBusinessGuard {
     }
 
     public void attachments(String json) {
+        attachments(json, null);
+    }
+
+    /**
+     * 校验附件编号列表。
+     *
+     * <p>格式与存在性对全部附件校验；「上传人必须是当前用户」只针对本次新增的附件，
+     * 记录上已有的附件（可能由其他协作者上传）原样保留，避免协作者编辑或签署时被拒。
+     *
+     * @param json 本次提交的附件编号 JSON 数组
+     * @param existingJson 记录上已保存的附件编号 JSON 数组，新建时传 null
+     */
+    public void attachments(String json, String existingJson) {
         if (json == null || json.isBlank()) {
             return;
         }
+        Set<Long> existing = parseAttachmentIds(existingJson);
         List<?> ids;
         try {
             ids = JsonUtils.parseObject(json, List.class);
@@ -280,11 +294,25 @@ public class ChannelBusinessGuard {
             throw exception(INVALID_CONFIGURATION);
         }
         for (Object value : ids) {
+            long fileId = ((Number) value).longValue();
             List<String> creators = jdbcTemplate.queryForList("SELECT creator FROM infra_file WHERE id=? AND deleted=0",
-                    String.class, ((Number) value).longValue());
-            if (creators.size() != 1 || !Objects.equals(creators.get(0), actor().toString())) {
+                    String.class, fileId);
+            if (creators.size() != 1 || (!existing.contains(fileId) && !Objects.equals(creators.get(0), actor().toString()))) {
                 throw exception(INVALID_REFERENCE);
             }
+        }
+    }
+
+    private Set<Long> parseAttachmentIds(String json) {
+        if (json == null || json.isBlank()) {
+            return Set.of();
+        }
+        try {
+            List<?> ids = JsonUtils.parseObject(json, List.class);
+            return ids == null ? Set.of() : ids.stream().filter(Number.class::isInstance)
+                    .map(id -> ((Number) id).longValue()).collect(Collectors.toSet());
+        } catch (Exception error) {
+            return Set.of();
         }
     }
 

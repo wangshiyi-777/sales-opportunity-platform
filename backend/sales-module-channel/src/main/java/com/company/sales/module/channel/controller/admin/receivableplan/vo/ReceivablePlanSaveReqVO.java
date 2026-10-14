@@ -57,6 +57,11 @@ public class ReceivablePlanSaveReqVO {
     @Schema(description = "到期日，条件未触发时可为空")
     private LocalDate dueDate;
 
+    @Schema(description = "账期天数：签约/验收触发时到期日 = 触发日 + 账期天数", example = "30")
+    @Min(value = 0, message = "账期天数不能为负数")
+    @Max(value = 3650, message = "账期天数不能超过 3650 天")
+    private Integer paymentTermDays;
+
     @Schema(description = "计划状态", requiredMode = Schema.RequiredMode.REQUIRED)
     @NotEmpty(message = "计划状态不能为空")
     @Size(max = 16, message = "计划状态长度超限")

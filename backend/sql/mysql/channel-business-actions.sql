@@ -188,4 +188,12 @@ INSERT INTO system_menu (name, permission, type, sort, parent_id, path, icon, co
 SELECT '业务助手查询', 'channel:assistant:query', 3, 20, parent.id, '', '', '', 0
 FROM system_menu parent WHERE parent.component='channel/opportunity/index' AND parent.deleted=b'0'
 AND NOT EXISTS (SELECT 1 FROM system_menu existing WHERE existing.permission='channel:assistant:query');
+INSERT INTO system_menu (name, permission, type, sort, parent_id, path, icon, component, status)
+SELECT '外部消息审批', 'channel:notification-draft:approve', 3, 6, parent.id, '', '', '', 0
+FROM system_menu parent WHERE parent.component='channel/notificationdraft/index' AND parent.deleted=b'0'
+AND NOT EXISTS (SELECT 1 FROM system_menu existing WHERE existing.permission='channel:notification-draft:approve');
+INSERT INTO system_menu (name, permission, type, sort, parent_id, path, icon, component, status)
+SELECT '外部消息登记发送', 'channel:notification-draft:send', 3, 7, parent.id, '', '', '', 0
+FROM system_menu parent WHERE parent.component='channel/notificationdraft/index' AND parent.deleted=b'0'
+AND NOT EXISTS (SELECT 1 FROM system_menu existing WHERE existing.permission='channel:notification-draft:send');
 COMMIT;

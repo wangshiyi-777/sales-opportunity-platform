@@ -48,7 +48,8 @@ public class ChannelProposalService {
     public Long saveSolutionDraft(SolutionDraftReqVO request) {
         businessGuard.requirePermission(request.getId() == null ? "channel:solution-version:create" : "channel:solution-version:update");
         businessGuard.lockOpportunity(request.getOpportunityId());
-        businessGuard.attachments(request.getAttachmentFileIds());
+        SolutionVersionDO savedSolution = request.getId() == null ? null : solutionVersionMapper.selectById(request.getId());
+        businessGuard.attachments(request.getAttachmentFileIds(), savedSolution == null ? null : savedSolution.getAttachmentFileIds());
         if (request.getItems() == null || request.getItems().isEmpty()) {
             throw exception(INVALID_CONFIGURATION);
         }
@@ -114,7 +115,8 @@ public class ChannelProposalService {
             throw exception(INVALID_REFERENCE);
         }
         businessGuard.channel(request.getChannelPartyId(), request.getOpportunityId());
-        businessGuard.attachments(request.getAttachmentFileIds());
+        QuoteVersionDO savedQuote = request.getId() == null ? null : quoteVersionMapper.selectById(request.getId());
+        businessGuard.attachments(request.getAttachmentFileIds(), savedQuote == null ? null : savedQuote.getAttachmentFileIds());
         if (request.getItems() == null || request.getItems().isEmpty()) {
             throw exception(INVALID_CONFIGURATION);
         }
@@ -283,11 +285,20 @@ public class ChannelProposalService {
         if (!Set.of("channel_solution_version", "channel_quote_version").contains(table)) {
             throw new IllegalArgumentException("Unsupported version table");
         }
-        int superseded = jdbcTemplate.update("UPDATE " + table + " SET status='superseded', lock_version=lock_version+1"
-                        + " WHERE opportunity_id=? AND tenant_id=? AND deleted=0 AND status='confirmed' AND id<>?",
+        List<Map<String, Object>> previous = jdbcTemplate.queryForList("SELECT id, version_no FROM " + table
+                        + " WHERE opportunity_id=? AND tenant_id=? AND deleted=0 AND status='confirmed' AND id<>? FOR UPDATE",
                 opportunityId, ChannelTenantContext.tenantId(), keepId);
-        if (superseded > 0) {
-            log.info("[supersedeOtherVersions][{} 商机({}) 将 {} 个旧确认版本置为 superseded]", table, opportunityId, superseded);
+        String type = "channel_solution_version".equals(table) ? "solution_version" : "quote_version";
+        for (Map<String, Object> row : previous) {
+            Long id = ((Number) row.get("id")).longValue();
+            jdbcTemplate.update("UPDATE " + table + " SET status='superseded', lock_version=lock_version+1 WHERE id=? AND tenant_id=?",
+                    id, ChannelTenantContext.tenantId());
+            // 被替代的旧版本仍保留与合同/项目的关联，这里只记录时间线，便于追溯「哪个版本被哪个版本替代」
+            businessGuard.record(opportunityId, type, id, "supersede", Map.of("status", "confirmed"),
+                    Map.of("status", "superseded", "replacedBy", keepId), "新版本确认，旧确认版本 v" + row.get("version_no") + " 被替代");
+        }
+        if (!previous.isEmpty()) {
+            log.info("[supersedeOtherVersions][{} 商机({}) 将 {} 个旧确认版本置为 superseded]", table, opportunityId, previous.size());
         }
     }
 

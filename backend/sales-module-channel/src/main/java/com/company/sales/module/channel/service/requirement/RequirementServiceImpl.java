@@ -37,7 +37,7 @@ public class RequirementServiceImpl implements RequirementService {
     public Long createRequirement(RequirementSaveReqVO request) {
         businessGuard.requirePermission("channel:requirement:create");
         businessGuard.lockOpportunity(request.getOpportunityId());
-        validate(request);
+        validate(request, null);
         RequirementDO requirement = BeanUtils.toBean(request, RequirementDO.class);
         requirement.setId(null);
         requirement.setStatus("pending");
@@ -60,7 +60,7 @@ public class RequirementServiceImpl implements RequirementService {
             throw exception(UPDATE_ID_REQUIRED);
         }
         RequirementDO current = lock(request.getId());
-        validate(request);
+        validate(request, current.getAttachmentFileIds());
         if (!Objects.equals(current.getOpportunityId(), request.getOpportunityId()) || !"pending".equals(current.getStatus())) {
             throw exception(INVALID_STATE);
         }
@@ -142,13 +142,13 @@ public class RequirementServiceImpl implements RequirementService {
         return current;
     }
 
-    private void validate(RequirementSaveReqVO request) {
+    private void validate(RequirementSaveReqVO request, String existingAttachments) {
         if (!Set.of("requirement", "question").contains(request.getKind())
                 || (request.getStatus() != null && !"pending".equals(request.getStatus()))) {
             throw exception(INVALID_STATE);
         }
         basicDataGuard.validateOwner(request.getOwnerUserId());
-        businessGuard.attachments(request.getAttachmentFileIds());
+        businessGuard.attachments(request.getAttachmentFileIds(), existingAttachments);
         if (request.getFollowUpId() != null) {
             var followUp = followUpMapper.selectForUpdate(request.getFollowUpId());
             if (followUp == null || !Objects.equals(followUp.getOpportunityId(), request.getOpportunityId())) {

@@ -159,6 +159,18 @@ public class ChannelDeliveryService {
             throw exception(VERSION_CONFLICT);
         }
         if (rollbackFromAccepting) {
+            // 终验失效时，同步撤回由该验收触发、尚未核销的应收到期日，避免继续产生逾期提醒
+            int reset = jdbcTemplate.update("UPDATE channel_receivable_plan plan SET plan.due_date=NULL, plan.lock_version=plan.lock_version+1, plan.updater=?"
+                    + " WHERE plan.tenant_id=? AND plan.deleted=0 AND plan.status='active' AND plan.trigger_type='acceptance'"
+                    + " AND plan.acceptance_id IN (SELECT acceptance.id FROM (SELECT id FROM channel_acceptance WHERE project_id=? AND tenant_id=?"
+                    + " AND deleted=0 AND kind='final' AND status='passed') acceptance)"
+                    + " AND NOT EXISTS (SELECT 1 FROM channel_receipt_allocation allocation WHERE allocation.receivable_plan_id=plan.id"
+                    + " AND allocation.tenant_id=plan.tenant_id AND allocation.deleted=0 AND allocation.status='active')",
+                    actorText(), tenant(), current.getId(), tenant());
+            if (reset > 0) {
+                businessGuard.record(current.getOpportunityId(), "project", current.getId(), "reset_receivable", null,
+                        Map.of("count", reset), "终验失效，撤回验收触发的应收到期日");
+            }
             int invalidated = jdbcTemplate.update("UPDATE channel_acceptance SET status='pending', confirmed_by=NULL,"
                             + " confirmed_time=NULL, confirmed_contact_id=NULL, completed_time=NULL, updater=?"
                             + " WHERE project_id=? AND tenant_id=? AND deleted=0 AND kind='final' AND status='passed'",
@@ -184,7 +196,8 @@ public class ChannelDeliveryService {
         }
         basicDataGuard.validateOwner(request.getOwnerUserId());
         businessGuard.contact(request.getRequestedContactId(), project.getOpportunityId());
-        businessGuard.attachments(request.getAttachmentFileIds());
+        ChangeDO savedChange = request.getId() == null ? null : changeMapper.selectById(request.getId());
+        businessGuard.attachments(request.getAttachmentFileIds(), savedChange == null ? null : savedChange.getAttachmentFileIds());
         if (request.getItems() == null || request.getItems().isEmpty()) {
             throw exception(INVALID_CONFIGURATION);
         }
@@ -352,7 +365,7 @@ public class ChannelDeliveryService {
             throw exception(INVALID_STATE);
         }
         businessGuard.contact(request.getConfirmedContactId(), project.getOpportunityId());
-        businessGuard.attachments(request.getAttachmentFileIds());
+        businessGuard.attachments(request.getAttachmentFileIds(), current.getAttachmentFileIds());
         AcceptanceDO update = new AcceptanceDO();
         update.setStatus(request.getStatus());
         update.setResult(request.getResult());
@@ -365,10 +378,15 @@ public class ChannelDeliveryService {
             throw exception(VERSION_CONFLICT);
         }
         if ("passed".equals(request.getStatus())) {
-            LocalDate dueDate = request.getPaymentDueDate() == null ? LocalDate.now() : request.getPaymentDueDate();
-            jdbcTemplate.update("UPDATE channel_receivable_plan SET due_date=?,lock_version=lock_version+1,updater=?"
+            // 验收触发的应收：优先使用本次指定的付款到期日，否则 = 验收日 + 计划账期天数
+            int triggered = jdbcTemplate.update("UPDATE channel_receivable_plan SET due_date=COALESCE(?, DATE_ADD(CURRENT_DATE, INTERVAL COALESCE(payment_term_days,0) DAY)),"
+                    + "lock_version=lock_version+1,updater=?"
                     + " WHERE acceptance_id=? AND tenant_id=? AND deleted=0 AND status='active' AND due_date IS NULL",
-                    dueDate, actorText(), current.getId(), tenant());
+                    request.getPaymentDueDate(), actorText(), current.getId(), tenant());
+            if (triggered > 0) {
+                businessGuard.record(project.getOpportunityId(), "acceptance", current.getId(), "trigger_receivable", null,
+                        Map.of("count", triggered), "验收通过触发应收计划到期日");
+            }
         }
         businessGuard.record(project.getOpportunityId(), "acceptance", current.getId(), "confirm",
                 Map.of("status", "pending"), Map.of("status", request.getStatus(), "result", request.getResult()), "记录验收结果");

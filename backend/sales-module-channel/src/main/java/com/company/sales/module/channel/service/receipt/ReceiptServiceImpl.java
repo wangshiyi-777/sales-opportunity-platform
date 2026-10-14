@@ -37,7 +37,7 @@ public class ReceiptServiceImpl implements ReceiptService {
     public Long createReceipt(ReceiptSaveReqVO request) {
         businessGuard.requirePermission("channel:receipt:create");
         businessGuard.lockOpportunity(request.getOpportunityId());
-        validate(request);
+        validate(request, null);
         ReceiptDO existing = receiptMapper.selectByRequestKey(request.getRequestKey());
         if (existing != null) {
             if (!sameRequest(existing, request)) {
@@ -83,7 +83,7 @@ public class ReceiptServiceImpl implements ReceiptService {
                 || !Objects.equals(current.getRequestKey(), request.getRequestKey()) || !Objects.equals(current.getCode(), request.getCode())) {
             throw exception(INVALID_STATE);
         }
-        validate(request);
+        validate(request, current.getAttachmentFileIds());
         basicDataGuard.lockParty(request.getPayerPartyId());
         int version = businessGuard.version(request.getLockVersion(), current.getLockVersion());
         LambdaUpdateWrapper<ReceiptDO> update = new LambdaUpdateWrapper<ReceiptDO>()
@@ -170,13 +170,13 @@ public class ReceiptServiceImpl implements ReceiptService {
         return current;
     }
 
-    private void validate(ReceiptSaveReqVO request) {
+    private void validate(ReceiptSaveReqVO request, String existingAttachments) {
         if (request.getStatus() != null && !"draft".equals(request.getStatus())) {
             throw exception(INVALID_STATE);
         }
         businessGuard.amount(request.getAmount(), true);
         businessGuard.currency(request.getCurrency());
-        businessGuard.attachments(request.getAttachmentFileIds());
+        businessGuard.attachments(request.getAttachmentFileIds(), existingAttachments);
         if (request.getRequestKey() == null || request.getRequestKey().isBlank() || request.getReceivedTime() == null) {
             throw exception(INVALID_CONFIGURATION);
         }

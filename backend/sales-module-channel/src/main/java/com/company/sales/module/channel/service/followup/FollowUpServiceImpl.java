@@ -34,7 +34,7 @@ public class FollowUpServiceImpl implements FollowUpService {
     public Long createFollowUp(FollowUpSaveReqVO request) {
         businessGuard.requirePermission("channel:follow-up:create");
         businessGuard.lockOpportunity(request.getOpportunityId());
-        validate(request);
+        validate(request, null);
         Long author = businessGuard.actor();
         FollowUpDO existing = followUpMapper.selectIdempotent(request.getOpportunityId(), author,
                 request.getOccurredTime(), request.getMethod(), request.getContent());
@@ -68,10 +68,11 @@ public class FollowUpServiceImpl implements FollowUpService {
         FollowUpDO observed = require(request.getId());
         businessGuard.lockOpportunity(observed.getOpportunityId());
         FollowUpDO current = followUpMapper.selectForUpdate(observed.getId());
+        requireAuthorOrOwner(current);
         if (!Objects.equals(current.getOpportunityId(), request.getOpportunityId())) {
             throw exception(INVALID_REFERENCE);
         }
-        validate(request);
+        validate(request, current.getAttachmentFileIds());
         LambdaUpdateWrapper<FollowUpDO> update = new LambdaUpdateWrapper<FollowUpDO>()
                 .eq(FollowUpDO::getId, current.getId()).set(FollowUpDO::getOccurredTime, request.getOccurredTime())
                 .set(FollowUpDO::getMethod, request.getMethod()).set(FollowUpDO::getContent, request.getContent())
@@ -90,6 +91,7 @@ public class FollowUpServiceImpl implements FollowUpService {
         FollowUpDO observed = require(id);
         businessGuard.lockOpportunity(observed.getOpportunityId());
         FollowUpDO current = followUpMapper.selectForUpdate(id);
+        requireAuthorOrOwner(current);
         businessGuard.referenceCount("channel_requirement", "follow_up_id", id);
         followUpMapper.deleteById(id);
         syncOpportunity(current.getOpportunityId());
@@ -114,7 +116,19 @@ public class FollowUpServiceImpl implements FollowUpService {
         return result;
     }
 
-    private void validate(FollowUpSaveReqVO request) {
+    /** 跟进是个人记录：只有记录人本人或商机负责人可以修改、删除，协作者不能改写他人的沟通记录 */
+    private void requireAuthorOrOwner(FollowUpDO current) {
+        Long actor = businessGuard.actor();
+        if (Objects.equals(actor, current.getAuthorUserId())) {
+            return;
+        }
+        OpportunityDO opportunity = opportunityMapper.selectById(current.getOpportunityId());
+        if (opportunity == null || !Objects.equals(actor, opportunity.getOwnerUserId())) {
+            throw exception(BUSINESS_ACCESS_DENIED);
+        }
+    }
+
+    private void validate(FollowUpSaveReqVO request, String existingAttachments) {
         if (!Set.of("meeting", "phone", "chat", "email", "other").contains(request.getMethod())
                 || request.getOccurredTime() == null || request.getContent() == null || request.getContent().isBlank()
                 || (request.getNextFollowUpTime() != null && request.getNextFollowUpTime().isBefore(request.getOccurredTime()))) {
@@ -122,7 +136,7 @@ public class FollowUpServiceImpl implements FollowUpService {
         }
         businessGuard.contact(request.getContactId(), request.getOpportunityId());
         businessGuard.task(request.getTaskId(), request.getOpportunityId());
-        businessGuard.attachments(request.getAttachmentFileIds());
+        businessGuard.attachments(request.getAttachmentFileIds(), existingAttachments);
     }
 
     private void syncOpportunity(Long opportunityId) {

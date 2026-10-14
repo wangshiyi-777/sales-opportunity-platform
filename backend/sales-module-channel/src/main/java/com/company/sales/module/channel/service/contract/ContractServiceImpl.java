@@ -45,7 +45,7 @@ public class ContractServiceImpl implements ContractService {
     public Long createContract(ContractSaveReqVO request) {
         businessGuard.requirePermission("channel:contract:create");
         businessGuard.lockOpportunity(request.getOpportunityId());
-        validate(request);
+        validate(request, null, null);
         ContractDO contract = BeanUtils.toBean(request, ContractDO.class);
         contract.setId(null);
         contract.setStatus("draft");
@@ -69,7 +69,7 @@ public class ContractServiceImpl implements ContractService {
                 || !Objects.equals(current.getKind(), request.getKind())) {
             throw exception(INVALID_STATE);
         }
-        validate(request);
+        validate(request, current.getAttachmentFileIds(), current.getQuoteVersionId());
         int version = businessGuard.version(request.getLockVersion(), current.getLockVersion());
         if ("own".equals(current.getKind()) && request.getAmount() != null
                 && businessGuard.planned(current.getId()).compareTo(request.getAmount()) > 0) {
@@ -139,7 +139,7 @@ public class ContractServiceImpl implements ContractService {
                     || evidenceFiles == null || evidenceFiles.isBlank() || "[]".equals(evidenceFiles.replaceAll("\\s", ""))) {
                 throw exception(CONFIRMATION_REQUIRED);
             }
-            businessGuard.attachments(evidenceFiles);
+            businessGuard.attachments(evidenceFiles, current.getAttachmentFileIds());
             businessGuard.requireSignedParties(current.getId());
             if ("own".equals(current.getKind())
                     && businessGuard.planned(current.getId()).compareTo(current.getAmount()) > 0) {
@@ -158,6 +158,17 @@ public class ContractServiceImpl implements ContractService {
         if (contractMapper.update(update, new LambdaUpdateWrapper<ContractDO>()
                 .eq(ContractDO::getId, current.getId()).eq(ContractDO::getLockVersion, version)) != 1) {
             throw exception(VERSION_CONFLICT);
+        }
+        if ("signed".equals(target) && "own".equals(current.getKind())) {
+            // 签约触发的应收：到期日 = 签署日 + 账期天数（未手工指定到期日时）
+            int triggered = jdbcTemplate.update("UPDATE channel_receivable_plan SET due_date=DATE_ADD(?, INTERVAL COALESCE(payment_term_days,0) DAY),"
+                    + " lock_version=lock_version+1, updater=? WHERE contract_id=? AND tenant_id=? AND deleted=b'0' AND status='active'"
+                    + " AND trigger_type='signing' AND due_date IS NULL", request.getSignedDate(), businessGuard.actor().toString(),
+                    current.getId(), ChannelTenantContext.tenantId());
+            if (triggered > 0) {
+                businessGuard.record(current.getOpportunityId(), "contract", current.getId(), "trigger_receivable", null,
+                        Map.of("count", triggered), "合同签署触发应收计划到期日");
+            }
         }
         businessGuard.record(current.getOpportunityId(), "contract", current.getId(), "signed".equals(target) ? "sign" : "change_status",
                 Map.of("status", current.getStatus()), Map.of("status", target, "reason", Objects.toString(request.getReason(), "")), "合同状态变更");
@@ -258,7 +269,7 @@ public class ContractServiceImpl implements ContractService {
         }
     }
 
-    private void validate(ContractSaveReqVO request) {
+    private void validate(ContractSaveReqVO request, String existingAttachments, Long currentQuoteVersionId) {
         if (!Set.of("own", "upstream").contains(request.getKind())
                 || (request.getStatus() != null && !"draft".equals(request.getStatus()))) {
             throw exception(INVALID_STATE);
@@ -272,14 +283,18 @@ public class ContractServiceImpl implements ContractService {
         if (request.getSettlementChannelPartyId() != null) {
             basicDataGuard.lockParty(request.getSettlementChannelPartyId());
         }
-        businessGuard.attachments(request.getAttachmentFileIds());
+        businessGuard.attachments(request.getAttachmentFileIds(), existingAttachments);
         if (request.getEffectiveDate() != null && request.getEndDate() != null
                 && request.getEndDate().isBefore(request.getEffectiveDate())) {
             throw exception(INVALID_CONFIGURATION);
         }
         if (request.getQuoteVersionId() != null) {
             var quote = quoteVersionMapper.selectForUpdate(request.getQuoteVersionId());
-            if (quote == null || !"confirmed".equals(quote.getStatus()) || !Objects.equals(quote.getOpportunityId(), request.getOpportunityId())) {
+            // 已关联的报价被新版本替代（superseded）后，草稿合同仍可保留原关联继续编辑；新关联必须是已确认报价
+            boolean keepsSupersededQuote = "superseded".equals(quote == null ? null : quote.getStatus())
+                    && Objects.equals(request.getQuoteVersionId(), currentQuoteVersionId);
+            if (quote == null || (!"confirmed".equals(quote.getStatus()) && !keepsSupersededQuote)
+                    || !Objects.equals(quote.getOpportunityId(), request.getOpportunityId())) {
                 throw exception(INVALID_REFERENCE);
             }
         }
