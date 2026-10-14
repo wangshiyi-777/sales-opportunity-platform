@@ -545,7 +545,7 @@
        * 渠道助手移动端（单文件 H5，随管理端 dist 发布在 /m/）。
        * 页面：首页（我的待办/今天该跟进/我负责的金额）、商机（搜索/详情/记跟进）、助手（对话）。
        * 约定：表单类操作（记跟进、完成待办）由用户直接提交到正式接口；
-       *      助手对话中的写操作只返回预览卡片，用户点「确认执行」后才调用 /channel/mobile/confirm。
+       *      助手对话（/channel/agent/chat）中的写操作只返回可编辑的预览卡片，用户点「确认执行」后才调用 /channel/agent/confirm。
        */
 
       /* ====================== 基础：请求与令牌刷新 ====================== */
@@ -1088,7 +1088,7 @@
       }
 
       /* ====================== 助手对话 ====================== */
-      const QUICK = ['记跟进：', '看已收未收', '看全部项目进展', '帮我新增一个商机']
+      const QUICK = ['记跟进：', '哪些没签合同', '签了没开票', '开票未收款', '我的逾期回款']
 
       function renderChat() {
         setTitle('助手', false)
@@ -1100,7 +1100,7 @@
           view.innerHTML = '<div class="chat" id="chat"></div>'
           addMsg(
             'bot',
-            '你好！我可以帮你：记跟进、查已收未收和项目进展、新增商机、把方案/报价草稿标记为已发送。\n' +
+            '你好！直接说你要做什么，比如“华东渠道介绍了个新商机，XX医院信息化，预算200万”，或者问“哪些签了合同还没开票”。\n' +
               '涉及修改数据的操作，我会先给你预览，你确认后才执行。'
           )
         }
@@ -1155,6 +1155,9 @@
         return card
       }
 
+      /** 最近对话（作为大模型上下文，最多 12 条） */
+      const history = []
+
       async function send(message) {
         const text = (message === undefined ? $('input').value : message).trim()
         if (!text) return
@@ -1163,27 +1166,17 @@
         const loading = addMsg('bot', '思考中…')
         $('sendBtn').disabled = true
         try {
-          const data = await api('/channel/mobile/chat', {
+          const data = await api('/channel/agent/chat', {
             method: 'POST',
-            body: { message: text, opportunityId: state.context ? state.context.id : undefined }
+            body: {
+              message: text,
+              opportunityId: state.context ? state.context.id : undefined,
+              history: history.slice(-12)
+            }
           })
           loading.textContent = data.reply || '已处理'
-          if (data.pendingAction) addPending(data.pendingAction)
-          if (
-            (data.intent === 'QUERY_ALL_PROJECTS' || data.intent === 'QUERY_PROJECT_PROGRESS') &&
-            Array.isArray(data.data)
-          ) {
-            data.data.forEach(addProject)
-          } else if (data.intent === 'QUERY_RECEIVABLES' && data.data) {
-            addCard(
-              '<div class="kv">' +
-                kv('应收', money(data.data.receivableAmount)) +
-                kv('已收', money(data.data.receivedAmount)) +
-                kv('未收', money(data.data.unpaidAmount)) +
-                kv('逾期', money(data.data.overdueAmount)) +
-                '</div>'
-            )
-          }
+          history.push({ role: 'user', content: text }, { role: 'assistant', content: data.reply || '' })
+          ;(data.cards || []).forEach(addAgentCard)
         } catch (e) {
           loading.textContent = e.message
         } finally {
@@ -1192,35 +1185,99 @@
         }
       }
 
-      function addProject(p) {
-        addCard(
-          '<div class="row"><span class="title">' +
-            esc(p.name) +
-            '</span><span class="tag">' +
-            esc(p.status) +
-            '</span></div><div class="sub">' +
-            esc(p.opportunityName) +
-            '</div><div class="kv" style="margin-top:8px">' +
-            kv('本方合同', money(p.ownContractAmount)) +
-            kv('应收', money(p.receivableAmount)) +
-            kv('已收', money(p.receivedAmount)) +
-            kv('未收', money(p.unpaidAmount)) +
-            '</div>'
-        )
+      const isAmountKey = (key) => /Amount$|Budget$/.test(key)
+      const cellText = (key, value) => {
+        if (value === null || value === undefined || value === '') return '-'
+        if (isAmountKey(key)) return money(value)
+        if (key === 'stage') return STAGE[value] || value
+        if (/Time$/.test(key) && typeof value === 'number') return fmtTime(value)
+        return value
       }
 
-      function addPending(action) {
+      function addAgentCard(card) {
+        if (card.type === 'pending' && card.pending) return addPending(card.pending)
+        const d = card.data
+        if (!d) return
+        let el
+        if (card.type === 'pipeline') {
+          const keys = Object.keys(d.columns || {})
+          const amountKey = keys.find(isAmountKey)
+          const rows = (d.rows || []).slice(0, 20)
+          el = addCard(
+            '<div class="title">' + esc(d.title) + '</div>' +
+              '<div class="sub">共 ' + d.count + ' 项 · ' + esc(d.amountLabel) + '合计 <b>' + money(d.totalAmount) + '</b></div>' +
+              rows
+                .map(
+                  (row) =>
+                    '<div class="row tap" data-opp="' + row.opportunityId + '" style="padding:8px 0;border-top:1px solid var(--line)">' +
+                    '<span>' + esc(row.opportunityName) + (row.contractName ? '<div class="sub">' + esc(row.contractName) + '</div>' : '') +
+                    '</span><b>' + (amountKey ? cellText(amountKey, row[amountKey]) : '') + '</b></div>'
+                )
+                .join('') +
+              (d.count > rows.length ? '<div class="sub">仅显示前 ' + rows.length + ' 项，完整列表请在管理端查看</div>' : '')
+          )
+        } else if (card.type === 'opportunities') {
+          el = addCard(d.map((o) => oppCard(o)).join(''), 'plain')
+        } else if (card.type === 'opportunity') {
+          const o = d.opportunity || {}
+          const a = d.amounts || {}
+          el = addCard(
+            '<div class="row tap" data-opp="' + o.id + '"><span class="title">' + esc(o.name) + '</span>' + stageTag(o.stage) + '</div>' +
+              '<div class="kv" style="margin-top:8px">' +
+              kv('本方合同', money(a.ownContractAmount)) + kv('已开票', money(a.invoicedAmount)) +
+              kv('已收', money(a.receivedAmount)) + kv('开票未收', money(a.invoicedUnreceivedAmount)) + '</div>'
+          )
+        } else if (card.type === 'summary') {
+          el = addCard(
+            '<div class="kv">' +
+              kv('本方合同', money(d.ownContractAmount)) + kv('已开票', money(d.invoicedAmount)) +
+              kv('已收', money(d.receivedAmount)) + kv('开票未收', money(d.invoicedUnreceivedAmount)) +
+              kv('未收', money(d.unpaidAmount)) + kv('逾期', money(d.overdueAmount)) + '</div>'
+          )
+        }
+        if (el) {
+          el.querySelectorAll('[data-opp]').forEach((row) => {
+            row.onclick = () => {
+              switchTab('opps')
+              push(() => renderOpportunity(Number(row.dataset.opp)))
+            }
+          })
+        }
+      }
+
+      /** 待确认卡片：字段可修改，确认后才写入系统 */
+      function addPending(pending) {
+        const fieldHtml = (pending.fields || [])
+          .filter((f) => f.type !== 'hidden')
+          .map((f) => {
+            const value = f.value === null || f.value === undefined ? '' : String(f.value)
+            const label = '<label>' + esc(f.label) + (f.required ? ' *' : '') + '</label>'
+            if (f.type === 'readonly') return '<div class="field">' + label + '<div>' + esc(value) + '</div></div>'
+            if (f.type === 'textarea')
+              return '<div class="field">' + label + '<textarea class="textarea" data-key="' + f.key + '">' + esc(value) + '</textarea></div>'
+            if (f.type === 'select')
+              return (
+                '<div class="field">' + label + '<select class="select" data-key="' + f.key + '">' +
+                (f.options || [])
+                  .map((o) => '<option value="' + esc(o.value) + '"' + (o.value === value ? ' selected' : '') + '>' + esc(o.label) + '</option>')
+                  .join('') +
+                '</select></div>'
+              )
+            const type = f.type === 'date' ? 'date' : f.type === 'number' ? 'text" inputmode="decimal' : 'text'
+            return '<div class="field">' + label + '<input class="input" type="' + type + '" data-key="' + f.key + '" value="' + esc(value) + '" /></div>'
+          })
+          .join('')
         const card = addCard(
-          '<div class="title">' +
-            esc(action.title) +
-            '</div>' +
-            (action.lines || []).map((l) => '<div class="line">' + esc(l) + '</div>').join('') +
+          '<div class="title">' + esc(pending.title) + '</div>' +
+            (pending.notes || []).map((n) => '<div class="line sub">' + esc(n) + '</div>').join('') +
+            '<div style="margin-top:8px">' + fieldHtml + '</div>' +
             '<div class="btns" style="justify-content:flex-end">' +
             '<button class="btn small" data-decide="0">取消</button>' +
             '<button class="btn small primary" data-decide="1">确认执行</button></div>',
           'pending'
         )
-        card.dataset.actionId = action.actionId
+        card.dataset.actionId = pending.actionId
+        card._fields = pending.fields || []
         bindPending(card)
       }
 
@@ -1228,23 +1285,31 @@
         card.querySelectorAll('[data-decide]').forEach((btn) => {
           btn.onclick = async () => {
             const accept = btn.dataset.decide === '1'
-            card.querySelectorAll('button').forEach((b) => (b.disabled = true))
+            const fields = {}
+            card.querySelectorAll('[data-key]').forEach((input) => (fields[input.dataset.key] = input.value))
+            const definitions = card._fields || []
+            const missing = definitions.find(
+              (f) => accept && f.required && !['hidden', 'readonly'].includes(f.type) && !String(fields[f.key] ?? '').trim()
+            )
+            if (missing) return toast('请填写' + missing.label)
+            card.querySelectorAll('button, input, select, textarea').forEach((b) => (b.disabled = true))
             try {
-              const data = await api('/channel/mobile/confirm', {
+              const data = await api('/channel/agent/confirm', {
                 method: 'POST',
-                body: { actionId: Number(card.dataset.actionId), accept }
+                body: { actionId: Number(card.dataset.actionId), accept, fields }
               })
               card.querySelector('.btns').innerHTML =
-                '<span class="tag ' +
-                (accept ? 'success' : 'muted') +
-                '">' +
-                (accept ? '已执行' : '已取消') +
-                '</span>'
+                '<span class="tag ' + (accept ? 'success' : 'muted') + '">' + (accept ? '已执行' : '已取消') + '</span>'
               card.removeAttribute('data-action-id')
               addMsg('bot', data.reply || '已处理')
+              if (accept && data.opportunityId && !state.context) {
+                state.context = { id: data.opportunityId, name: '刚创建的商机' }
+                $('contextBar').hidden = false
+                $('contextText').textContent = '已关联商机：' + state.context.name
+              }
             } catch (e) {
               addMsg('bot', e.message)
-              card.querySelectorAll('button').forEach((b) => (b.disabled = false))
+              card.querySelectorAll('button, input, select, textarea').forEach((b) => (b.disabled = false))
             } finally {
               saveChat()
             }

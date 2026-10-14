@@ -254,6 +254,7 @@
 </template>
 
 <script setup lang="ts">
+import { CHANNEL_DATA_CHANGED } from '../components/agent/useAgentContext'
 import { getStrDictOptions, DICT_TYPE } from '@/utils/dict'
 import { dateFormatter, dateFormatter2, amountFormatter } from '../components/useChannelFormat'
 import download from '@/utils/download'
@@ -406,4 +407,9 @@ onMounted(async () => {
   await Promise.all([loadUsers(), loadParties()])
   getList()
 })
+
+/** 业务助手写入数据后自动刷新 */
+const refreshOnChange = () => getList()
+onMounted(() => window.addEventListener(CHANNEL_DATA_CHANGED, refreshOnChange))
+onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChange))
 </script>

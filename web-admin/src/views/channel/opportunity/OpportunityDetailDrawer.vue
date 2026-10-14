@@ -7,6 +7,11 @@
   >
     <el-tabs v-model="activeTab" v-loading="loading">
       <el-tab-pane label="概览" name="overview">
+        <div class="tab-toolbar">
+          <el-button size="small" type="primary" plain v-hasPermi="['channel:assistant:query']" @click="askAgent">
+            <Icon icon="ep:chat-dot-round" class="mr-4px" /> 问助手
+          </el-button>
+        </div>
         <div class="opp-summary">
           <div class="opp-card">
             <div class="opp-card__label">渠道/客户合同额</div>
@@ -960,6 +965,7 @@ import {
   SolutionDraftResult
 } from '@/api/channel/assistant'
 import { useChannelNames } from '../components/useChannelNames'
+import { useAgentContext, CHANNEL_DATA_CHANGED } from '../components/agent/useAgentContext'
 import FollowUpForm from '../followup/FollowUpForm.vue'
 import RequirementForm from '../requirement/RequirementForm.vue'
 import SolutionForm from '../solutionversion/SolutionForm.vue'
@@ -1202,10 +1208,20 @@ const eventGroups = computed(() => {
     .map(([date, items]) => ({ date, label: dayLabel(date), items }))
 })
 
+const { setOpportunity: setAgentOpportunity, openAgent, current: agentCurrent } = useAgentContext()
 const open = (row: Opportunity) => {
   opportunity.value = row
   activeTab.value = 'overview'
   drawerVisible.value = true
+  setAgentOpportunity(row)
+}
+/** 关闭详情时解除助手的商机上下文（仅当仍指向本商机） */
+watch(drawerVisible, (value) => {
+  if (!value && agentCurrent.value?.id === opportunity.value?.id) setAgentOpportunity(null)
+})
+const askAgent = () => {
+  setAgentOpportunity(opportunity.value)
+  openAgent(`帮我看看【${opportunity.value?.name ?? ''}】现在的情况和下一步该做什么`)
 }
 
 /** ===== 工作台操作 ===== */
@@ -1405,6 +1421,7 @@ const handleOpen = async () => {
       pageAll(InvoiceApi.getInvoicePage, { opportunityId: id })
     ])
     opportunity.value = detail
+    setAgentOpportunity(detail)
     parties.value = partyList
     members.value = memberList
     followups.value = followUpList
@@ -1452,6 +1469,16 @@ const handleOpen = async () => {
     loading.value = false
   }
 }
+
+/** 助手执行写操作后，如果涉及当前商机则刷新详情 */
+const onChannelChanged = (event: Event) => {
+  const detail = (event as CustomEvent).detail
+  if (drawerVisible.value && (!detail?.opportunityId || detail.opportunityId === opportunity.value?.id)) {
+    handleOpen()
+  }
+}
+onMounted(() => window.addEventListener(CHANNEL_DATA_CHANGED, onChannelChanged))
+onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, onChannelChanged))
 
 defineExpose({ open })
 </script>

@@ -192,6 +192,7 @@
 </template>
 
 <script setup lang="ts">
+import { CHANNEL_DATA_CHANGED } from '../components/agent/useAgentContext'
 import { DICT_TYPE } from '@/utils/dict'
 import { formatAmount, amountFormatter } from '../components/useChannelFormat'
 import { DashboardApi, DashboardSummary, DashboardRisk } from '@/api/channel/dashboard'
@@ -342,6 +343,11 @@ onMounted(() => {
   loadUsers()
   getData()
 })
+
+/** 业务助手写入数据后自动刷新 */
+const refreshOnChange = () => getData()
+onMounted(() => window.addEventListener(CHANNEL_DATA_CHANGED, refreshOnChange))
+onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChange))
 </script>
 
 <style scoped>
