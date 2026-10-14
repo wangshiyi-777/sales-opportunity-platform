@@ -51,5 +51,10 @@
             <groupId>com.company</groupId>
             <artifactId>sales-spring-boot-starter-job</artifactId>
         </dependency>
+        <dependency>
+            <groupId>com.company</groupId>
+            <artifactId>sales-module-ai</artifactId>
+            <version>${revision}</version>
+        </dependency>
     </dependencies>
 </project>
