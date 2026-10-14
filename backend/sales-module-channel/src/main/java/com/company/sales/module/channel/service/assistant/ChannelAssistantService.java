@@ -1,21 +1,29 @@
 package com.company.sales.module.channel.service.assistant;
 
 import cn.hutool.core.util.StrUtil;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.company.sales.framework.common.util.json.JsonUtils;
 import com.company.sales.module.ai.dal.dataobject.model.AiModelDO;
 import com.company.sales.module.ai.enums.model.AiModelTypeEnum;
 import com.company.sales.module.ai.service.model.AiModelService;
 import com.company.sales.module.ai.util.AiUtils;
-import com.company.sales.module.channel.controller.admin.assistant.vo.ChannelAssistantRespVO;
+import com.company.sales.module.channel.controller.admin.assistant.vo.*;
 import com.company.sales.module.channel.controller.admin.dashboard.vo.ChannelDashboardRespVO;
+import com.company.sales.module.channel.controller.admin.requirement.vo.RequirementSaveReqVO;
+import com.company.sales.module.channel.controller.admin.solutionversion.vo.SolutionDraftReqVO;
 import com.company.sales.module.channel.controller.admin.task.vo.ChannelRiskRespVO;
 import com.company.sales.module.channel.dal.dataobject.airun.AiRunDO;
+import com.company.sales.module.channel.dal.dataobject.aitoolcall.AiToolCallDO;
 import com.company.sales.module.channel.dal.mysql.airun.AiRunMapper;
+import com.company.sales.module.channel.dal.mysql.aitoolcall.AiToolCallMapper;
 import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
 import com.company.sales.module.channel.service.ChannelBusinessGuard;
 import com.company.sales.module.channel.service.dashboard.ChannelDashboardService;
+import com.company.sales.module.channel.service.proposal.ChannelProposalService;
 import com.company.sales.module.channel.service.reminder.ChannelReminderService;
+import com.company.sales.module.channel.service.requirement.RequirementService;
 import jakarta.annotation.Resource;
+import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.SystemMessage;
@@ -25,6 +33,7 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -33,22 +42,28 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+
+import static com.company.sales.framework.common.exception.util.ServiceExceptionUtil.exception;
+import static com.company.sales.module.channel.enums.ErrorCodeConstants.*;
 
 /**
- * 渠道业务助手：跟进/催办助手与经营摘要助手。
+ * 渠道业务助手：跟进/催办、经营摘要、沟通纪要、方案助手。
  *
  * <p>上下文在授权范围内确定性装配；叙述优先调用 Yudao AI 模块的默认对话模型生成，
- * 未配置模型或调用失败时回退到规则引擎文本。规则要点始终作为约束与兜底，不编造数据、
- * 不生成正式报价金额、不修改任何业务数据。每次调用写入 {@code channel_ai_run} 留痕。
+ * 未配置模型或调用失败时回退到规则引擎。规则要点始终作为约束与兜底，不编造数据、
+ * 不生成正式报价金额。AI 产出的草稿由人工确认后再落库，全程写入 {@code channel_ai_run}
+ * 与 {@code channel_ai_tool_call} 留痕。
  */
 @Slf4j
 @Service
 public class ChannelAssistantService {
 
-    /** 助手编码 */
     public static final String AGENT_FOLLOW_UP = "channel_followup";
     public static final String AGENT_SUMMARY = "channel_summary";
-    /** 提示词版本 */
+    public static final String AGENT_MEETING_MINUTES = "channel_meeting_minutes";
+    public static final String AGENT_SOLUTION = "channel_solution";
+
     private static final String PROMPT_VERSION_RULE = "rule-v1";
     private static final String PROMPT_VERSION_LLM = "llm-v1";
 
@@ -61,13 +76,18 @@ public class ChannelAssistantService {
     @Resource
     private ChannelDashboardService dashboardService;
     @Resource
+    private RequirementService requirementService;
+    @Resource
+    private ChannelProposalService channelProposalService;
+    @Resource
     private AiRunMapper aiRunMapper;
+    @Resource
+    private AiToolCallMapper aiToolCallMapper;
     @Resource
     private AiModelService aiModelService;
 
-    /**
-     * 跟进/催办助手：基于商机当前数据给出下一步动作与风险要点。
-     */
+    // ============================== 跟进 / 催办助手 ==============================
+
     public ChannelAssistantRespVO followUpAdvice(Long opportunityId) {
         businessGuard.requirePermission("channel:assistant:query");
         businessGuard.requireOpportunity(opportunityId, false);
@@ -126,9 +146,8 @@ public class ChannelAssistantService {
         return buildResp(runId, AGENT_FOLLOW_UP, content, highlights);
     }
 
-    /**
-     * 经营摘要助手：基于经营看板数据生成一句话经营摘要与要点。
-     */
+    // ============================== 经营摘要助手 ==============================
+
     public ChannelAssistantRespVO businessSummary() {
         businessGuard.requirePermission("channel:assistant:query");
         ChannelDashboardRespVO summary = dashboardService.summary();
@@ -165,13 +184,145 @@ public class ChannelAssistantService {
         return buildResp(runId, AGENT_SUMMARY, content, highlights);
     }
 
-    /**
-     * 调用 Yudao AI 模块的默认对话模型；未配置模型或调用失败返回 null（由调用方回退规则引擎）。
-     */
+    // ============================== 沟通纪要助手 ==============================
+
+    public ChannelMeetingMinutesRespVO meetingMinutes(ChannelMeetingMinutesReqVO req) {
+        businessGuard.requirePermission("channel:assistant:query");
+        businessGuard.requireOpportunity(req.getOpportunityId(), false);
+        Long tenant = ChannelTenantContext.tenantId();
+
+        Map<String, Object> context = new LinkedHashMap<>();
+        context.put("opportunityId", req.getOpportunityId());
+        context.put("text", req.getText());
+        List<Map<String, Object>> confirmed = jdbcTemplate.queryForList(
+                "SELECT title,content FROM channel_requirement WHERE opportunity_id=? AND status='confirmed' AND tenant_id=? AND deleted=0",
+                req.getOpportunityId(), tenant);
+        context.put("confirmedRequirements", confirmed);
+
+        MeetingMinutesResult result = callModelForJson(
+                "你是渠道商机管理平台的沟通纪要助手。请从给定的会议/沟通记录中提取："
+                        + "需求（needs）、待确认问题（questions）、下一步动作（nextActions）。"
+                        + "只输出 JSON，不要输出其它内容，格式："
+                        + "{\"needs\":[{\"title\":\"\",\"content\":\"\"}],\"questions\":[{\"title\":\"\",\"content\":\"\"}],"
+                        + "\"nextActions\":[\"\"]}。不得编造记录中没有的信息。",
+                "沟通记录：\n" + req.getText(), MeetingMinutesResult.class);
+        LlmResult llm = lastLlmResult;
+        if (result == null) {
+            result = heuristicMinutes(req.getText());
+        }
+
+        ChannelMeetingMinutesRespVO resp = new ChannelMeetingMinutesRespVO();
+        resp.setNeeds(nvl(result.getNeeds()));
+        resp.setQuestions(nvl(result.getQuestions()));
+        resp.setNextActions(nvl(result.getNextActions()));
+
+        List<String> highlights = new ArrayList<>();
+        resp.getNeeds().forEach(item -> highlights.add("需求：" + item.getTitle()));
+        resp.getQuestions().forEach(item -> highlights.add("待确认：" + item.getTitle()));
+        resp.getNextActions().forEach(action -> highlights.add("下一步：" + action));
+        String output = JsonUtils.toJsonString(resp);
+        Long runId = recordRun(req.getOpportunityId(), AGENT_MEETING_MINUTES, context, output, highlights, llm);
+        resp.setRunId(runId);
+        return resp;
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public List<Long> adoptRequirements(ChannelAdoptRequirementReqVO req) {
+        businessGuard.requirePermission("channel:requirement:create");
+        businessGuard.requireOpportunity(req.getOpportunityId(), true);
+        AiRunDO run = requireRun(req.getRunId());
+        List<Long> ids = new ArrayList<>();
+        int sequence = 0;
+        for (ChannelAdoptRequirementReqVO.Item item : req.getItems()) {
+            RequirementSaveReqVO save = new RequirementSaveReqVO();
+            save.setOpportunityId(req.getOpportunityId());
+            save.setKind("question".equals(item.getKind()) ? "question" : "requirement");
+            save.setTitle(item.getTitle());
+            save.setContent(item.getContent());
+            save.setStatus("pending");
+            save.setOwnerUserId(businessGuard.actor());
+            Long id = requirementService.createRequirement(save);
+            ids.add(id);
+            recordToolCall(run.getId(), ++sequence, "requirement.create", "write",
+                    Map.of("kind", save.getKind(), "title", item.getTitle()),
+                    "创建需求/问题草稿", Map.of("requirementId", id));
+        }
+        markRunAdopted(run, "采纳沟通纪要生成 " + ids.size() + " 条需求/问题草稿");
+        return ids;
+    }
+
+    // ============================== 方案助手 ==============================
+
+    public ChannelSolutionDraftRespVO solutionDraft(Long opportunityId) {
+        businessGuard.requirePermission("channel:assistant:query");
+        businessGuard.requireOpportunity(opportunityId, false);
+        Long tenant = ChannelTenantContext.tenantId();
+
+        List<Map<String, Object>> confirmed = jdbcTemplate.queryForList(
+                "SELECT id,title,content FROM channel_requirement WHERE opportunity_id=? AND status='confirmed' AND tenant_id=? AND deleted=0"
+                        + " ORDER BY id",
+                opportunityId, tenant);
+        Map<String, Object> context = new LinkedHashMap<>();
+        context.put("opportunityId", opportunityId);
+        context.put("confirmedRequirements", confirmed);
+
+        SolutionResult result = callModelForJson(
+                "你是渠道商机管理平台的方案助手。请基于给定的已确认需求，生成方案标题与功能清单草稿。"
+                        + "只输出 JSON，不要输出其它内容，格式："
+                        + "{\"title\":\"\",\"items\":[{\"moduleName\":\"\",\"name\":\"\",\"description\":\"\"}]}。"
+                        + "不得编造已确认需求之外的功能。",
+                "已确认需求（JSON）：\n" + JsonUtils.toJsonString(confirmed), SolutionResult.class);
+        LlmResult llm = lastLlmResult;
+        if (result == null || result.getItems() == null || result.getItems().isEmpty()) {
+            result = heuristicSolution(confirmed);
+        }
+
+        ChannelSolutionDraftRespVO resp = new ChannelSolutionDraftRespVO();
+        resp.setTitle(StrUtil.blankToDefault(result.getTitle(), "方案草稿"));
+        resp.setItems(result.getItems() == null ? new ArrayList<>() : result.getItems());
+
+        List<String> highlights = new ArrayList<>();
+        resp.getItems().forEach(item -> highlights.add("功能：" + item.getName()));
+        String output = JsonUtils.toJsonString(resp);
+        Long runId = recordRun(opportunityId, AGENT_SOLUTION, context, output, highlights, llm);
+        resp.setRunId(runId);
+        return resp;
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public Long adoptSolution(ChannelAdoptSolutionReqVO req) {
+        businessGuard.requirePermission("channel:solution-version:create");
+        businessGuard.requireOpportunity(req.getOpportunityId(), true);
+        AiRunDO run = requireRun(req.getRunId());
+
+        SolutionDraftReqVO draft = new SolutionDraftReqVO();
+        draft.setOpportunityId(req.getOpportunityId());
+        draft.setTitle(req.getTitle());
+        List<SolutionDraftReqVO.Item> items = new ArrayList<>();
+        for (ChannelSolutionDraftRespVO.Item item : req.getItems()) {
+            SolutionDraftReqVO.Item target = new SolutionDraftReqVO.Item();
+            target.setModuleName(StrUtil.blankToDefault(item.getModuleName(), "通用"));
+            target.setName(item.getName());
+            target.setDescription(item.getDescription());
+            items.add(target);
+        }
+        draft.setItems(items);
+        Long id = channelProposalService.saveSolutionDraft(draft);
+        recordToolCall(run.getId(), 1, "solution.create", "write",
+                Map.of("title", req.getTitle(), "itemCount", items.size()), "创建方案草稿", Map.of("solutionVersionId", id));
+        markRunAdopted(run, "采纳方案助手生成方案草稿");
+        return id;
+    }
+
+    // ============================== 内部：LLM / 留痕 / 兜底 ==============================
+
+    private LlmResult lastLlmResult;
+
     private LlmResult callModel(String systemPrompt, String userPrompt) {
         try {
             AiModelDO model = aiModelService.getRequiredDefaultModel(AiModelTypeEnum.CHAT.getType());
             if (model == null) {
+                lastLlmResult = null;
                 return null;
             }
             ChatModel chatModel = aiModelService.getChatModel(model.getId());
@@ -183,32 +334,87 @@ public class ChannelAssistantService {
             ChatResponse response = chatModel.call(new Prompt(messages));
             String content = AiUtils.getChatResponseContent(response);
             if (StrUtil.isNotBlank(content)) {
-                return new LlmResult(content, model.getId());
+                LlmResult result = new LlmResult(content, model.getId());
+                lastLlmResult = result;
+                return result;
             }
         } catch (Exception error) {
             log.warn("[callModel][调用大模型失败，回退规则引擎：{}]", error.getMessage());
         }
+        lastLlmResult = null;
         return null;
     }
 
-    private String buildFollowUpText(Map<String, Object> opp, List<String> highlights) {
-        StringBuilder text = new StringBuilder();
-        text.append("【").append(opp.get("name")).append("】当前阶段：").append(stageText(String.valueOf(opp.get("stage")))).append("。");
-        text.append("建议关注以下 ").append(highlights.size()).append(" 项：");
-        for (int i = 0; i < highlights.size(); i++) {
-            text.append("\n").append(i + 1).append(". ").append(highlights.get(i));
+    private <T> T callModelForJson(String systemPrompt, String userPrompt, Class<T> clazz) {
+        LlmResult llm = callModel(systemPrompt, userPrompt);
+        if (llm == null) {
+            return null;
         }
-        return text.toString();
+        try {
+            String json = extractJson(llm.content());
+            return JsonUtils.parseObject(json, clazz);
+        } catch (Exception error) {
+            log.warn("[callModelForJson][解析模型 JSON 失败，回退规则引擎：{}]", error.getMessage());
+            lastLlmResult = null;
+            return null;
+        }
     }
 
-    private String buildSummaryText(List<String> highlights) {
-        return "经营摘要：" + String.join("；", highlights) + "。";
+    private String extractJson(String content) {
+        int start = content.indexOf('{');
+        int end = content.lastIndexOf('}');
+        return (start >= 0 && end > start) ? content.substring(start, end + 1) : content;
+    }
+
+    private MeetingMinutesResult heuristicMinutes(String text) {
+        MeetingMinutesResult result = new MeetingMinutesResult();
+        List<ChannelMeetingMinutesRespVO.Item> needs = new ArrayList<>();
+        List<ChannelMeetingMinutesRespVO.Item> questions = new ArrayList<>();
+        List<String> nextActions = new ArrayList<>();
+        for (String raw : text.split("[\n\r。；;]")) {
+            String line = raw.trim();
+            if (line.isEmpty()) {
+                continue;
+            }
+            if (line.contains("?") || line.contains("？") || line.contains("待确认") || line.contains("确认")) {
+                questions.add(item(line));
+            } else if (line.contains("下一步") || line.contains("跟进") || line.contains("安排") || line.contains("待办")) {
+                nextActions.add(line);
+            } else {
+                needs.add(item(line));
+            }
+        }
+        result.setNeeds(needs);
+        result.setQuestions(questions);
+        result.setNextActions(nextActions);
+        return result;
+    }
+
+    private ChannelMeetingMinutesRespVO.Item item(String title) {
+        ChannelMeetingMinutesRespVO.Item item = new ChannelMeetingMinutesRespVO.Item();
+        item.setTitle(title.length() > 50 ? title.substring(0, 50) : title);
+        item.setContent(title);
+        return item;
+    }
+
+    private SolutionResult heuristicSolution(List<Map<String, Object>> confirmed) {
+        SolutionResult result = new SolutionResult();
+        result.setTitle("方案草稿");
+        List<ChannelSolutionDraftRespVO.Item> items = new ArrayList<>();
+        for (Map<String, Object> req : confirmed) {
+            ChannelSolutionDraftRespVO.Item item = new ChannelSolutionDraftRespVO.Item();
+            item.setModuleName("通用");
+            item.setName(String.valueOf(req.get("title")));
+            item.setDescription(req.get("content") == null ? null : String.valueOf(req.get("content")));
+            items.add(item);
+        }
+        result.setItems(items);
+        return result;
     }
 
     private Long recordRun(Long opportunityId, String agentCode, Object inputRefs, String output,
                            List<String> highlights, LlmResult llm) {
         AiRunDO run = new AiRunDO();
-        // opportunity_id / model_id 为非空列：经营摘要无具体商机用 0 表示；未接入大模型用 0 表示
         run.setOpportunityId(opportunityId == null ? 0L : opportunityId);
         run.setActorUserId(businessGuard.actor());
         run.setAgentCode(agentCode);
@@ -225,6 +431,42 @@ public class ChannelAssistantService {
         return run.getId();
     }
 
+    private AiRunDO requireRun(Long runId) {
+        AiRunDO run = aiRunMapper.selectById(runId);
+        if (run == null) {
+            throw exception(AI_RUN_NOT_EXISTS);
+        }
+        return run;
+    }
+
+    private void markRunAdopted(AiRunDO run, String result) {
+        aiRunMapper.update(null, new LambdaUpdateWrapper<AiRunDO>()
+                .eq(AiRunDO::getId, run.getId())
+                .set(AiRunDO::getAdoptionStatus, "accepted")
+                .set(AiRunDO::getAdoptedBy, businessGuard.actor())
+                .set(AiRunDO::getAdoptedTime, LocalDateTime.now())
+                .set(AiRunDO::getAdoptionResult, JsonUtils.toJsonString(Map.of("result", result))));
+    }
+
+    private void recordToolCall(Long runId, int sequenceNo, String toolCode, String operation,
+                                Object input, String preview, Object output) {
+        AiToolCallDO call = new AiToolCallDO();
+        call.setAiRunId(runId);
+        call.setSequenceNo(sequenceNo);
+        call.setToolCode(toolCode);
+        call.setOperation(operation);
+        call.setInputSnapshot(JsonUtils.toJsonString(input));
+        call.setPreviewSnapshot(JsonUtils.toJsonString(Map.of("preview", preview)));
+        call.setOutputSnapshot(JsonUtils.toJsonString(output));
+        call.setStatus("succeeded");
+        call.setConfirmedBy(businessGuard.actor());
+        call.setConfirmedTime(LocalDateTime.now());
+        call.setStartedTime(LocalDateTime.now());
+        call.setEndedTime(LocalDateTime.now());
+        call.setRequestKey(UUID.randomUUID().toString());
+        aiToolCallMapper.insert(call);
+    }
+
     private ChannelAssistantRespVO buildResp(Long runId, String agentCode, String content, List<String> highlights) {
         ChannelAssistantRespVO resp = new ChannelAssistantRespVO();
         resp.setRunId(runId);
@@ -233,6 +475,20 @@ public class ChannelAssistantService {
         resp.setHighlights(highlights);
         resp.setGeneratedTime(LocalDateTime.now());
         return resp;
+    }
+
+    private String buildFollowUpText(Map<String, Object> opp, List<String> highlights) {
+        StringBuilder text = new StringBuilder();
+        text.append("【").append(opp.get("name")).append("】当前阶段：").append(stageText(String.valueOf(opp.get("stage")))).append("。");
+        text.append("建议关注以下 ").append(highlights.size()).append(" 项：");
+        for (int i = 0; i < highlights.size(); i++) {
+            text.append("\n").append(i + 1).append(". ").append(highlights.get(i));
+        }
+        return text.toString();
+    }
+
+    private String buildSummaryText(List<String> highlights) {
+        return "经营摘要：" + String.join("；", highlights) + "。";
     }
 
     private Long count(String sql, Object... args) {
@@ -246,6 +502,10 @@ public class ChannelAssistantService {
 
     private String nz(Long value) {
         return String.valueOf(value == null ? 0 : value);
+    }
+
+    private <T> List<T> nvl(List<T> list) {
+        return list == null ? new ArrayList<>() : list;
     }
 
     private String stageText(String stage) {
@@ -274,5 +534,18 @@ public class ChannelAssistantService {
     }
 
     private record LlmResult(String content, Long modelId) {
+    }
+
+    @Data
+    static class MeetingMinutesResult {
+        private List<ChannelMeetingMinutesRespVO.Item> needs;
+        private List<ChannelMeetingMinutesRespVO.Item> questions;
+        private List<String> nextActions;
+    }
+
+    @Data
+    static class SolutionResult {
+        private String title;
+        private List<ChannelSolutionDraftRespVO.Item> items;
     }
 }

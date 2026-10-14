@@ -30,7 +30,7 @@
 
 Yudao 的 CRM 模块已移除。现已新增 `sales-module-channel` 业务模块，按八个业务域完成 29 张 MySQL 表与完整业务实现；详见 [业务模块与数据模型](docs/architecture/业务模块与数据模型.md) 与 [代码生成说明](docs/development/channel-codegen.md)。
 
-已完成：商机/跟进/需求/方案报价/合同/交付变更/应收回款的核心业务与状态机、金额核销（含冲销）、按租户的**定时风险提醒**、**经营看板**（含按渠道汇总）、**外部消息审批发送**、只读**业务助手**（跟进建议/经营摘要，`ai_run` 留痕）；前端已完成闭环集成与交互美化。回归测试：`bash backend/script/check-channel-services.sh`。
+已完成：商机/跟进/需求/方案报价/合同/交付变更/应收回款的核心业务与状态机、金额核销（含冲销）、按租户的**定时风险提醒**、**经营看板**（含按渠道汇总）、**外部消息审批发送**、**业务助手**（跟进/经营摘要/沟通纪要/方案助手，接 Yudao AI 默认对话模型，写操作人工采纳，`ai_run`/`ai_tool_call` 留痕）；前端已完成闭环集成与交互美化。回归测试：`bash backend/script/check-channel-services.sh`。
 
 ## 本地启动
 
@@ -46,6 +46,7 @@ Yudao 的 CRM 模块已移除。现已新增 `sales-module-channel` 业务模块
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-menu.sql   # 菜单
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-actions.sql # 按钮权限
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-dict.sql    # 字典
+   mysql -uroot -p --default-character-set=utf8mb4 sales_platform < ai-business.sql               # AI 模块基础表（业务助手接大模型所需）
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < quartz.sql                   # 定时任务表（Quartz JDBC JobStore）
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-job.sql      # 注册风险提醒定时任务
    ```

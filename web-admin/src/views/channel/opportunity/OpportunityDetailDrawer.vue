@@ -397,8 +397,9 @@
         </div>
       </el-tab-pane>
 
-      <el-tab-pane label="AI 建议" name="assistant">
+      <el-tab-pane label="AI 助手" name="assistant">
         <div class="pt-10px">
+          <el-divider content-position="left">跟进建议</el-divider>
           <el-button
             type="primary"
             :loading="aiLoading"
@@ -407,19 +408,88 @@
           >
             <Icon icon="ep:magic-stick" class="mr-5px" /> 生成跟进建议
           </el-button>
-          <div v-if="advice" class="mt-14px">
+          <div v-if="advice" class="mt-12px">
             <el-alert
               :closable="false"
               type="success"
               :title="`已生成（AI 运行编号 ${advice.runId}，可追溯）`"
-              class="mb-12px"
+              class="mb-10px"
             />
             <ul class="ai-highlights">
               <li v-for="(item, index) in advice.highlights" :key="index">{{ item }}</li>
             </ul>
-            <div class="text-12px text-[var(--el-text-color-secondary)] mt-8px">
-              说明：建议为只读分析，不修改任何业务数据；关键动作仍需人工确认执行。
-            </div>
+          </div>
+
+          <el-divider content-position="left">沟通纪要 → 需求草稿</el-divider>
+          <el-input
+            v-model="minutesText"
+            type="textarea"
+            :rows="4"
+            placeholder="粘贴会议/沟通记录，自动提取需求、待确认问题与下一步动作"
+          />
+          <el-button
+            type="primary"
+            class="mt-8px"
+            :loading="minutesLoading"
+            v-hasPermi="['channel:assistant:query']"
+            @click="extractMinutes"
+          >
+            提取
+          </el-button>
+          <div v-if="minutes" class="mt-12px">
+            <div class="ai-sub">需求 / 待确认（勾选后采纳）</div>
+            <el-checkbox-group v-model="adoptKeys">
+              <div v-for="(n, i) in minutes.needs" :key="'n' + i">
+                <el-checkbox :label="'need-' + i">{{ n.title }}</el-checkbox>
+              </div>
+              <div v-for="(q, i) in minutes.questions" :key="'q' + i">
+                <el-checkbox :label="'q-' + i">[待确认] {{ q.title }}</el-checkbox>
+              </div>
+            </el-checkbox-group>
+            <template v-if="minutes.nextActions.length">
+              <div class="ai-sub mt-8px">下一步动作</div>
+              <ul class="ai-highlights">
+                <li v-for="(a, i) in minutes.nextActions" :key="i">{{ a }}</li>
+              </ul>
+            </template>
+            <el-button
+              type="success"
+              class="mt-8px"
+              :loading="adoptLoading"
+              v-hasPermi="['channel:requirement:create']"
+              @click="adoptMinutes"
+            >
+              采纳选中项为需求草稿
+            </el-button>
+          </div>
+
+          <el-divider content-position="left">方案助手 → 方案草稿</el-divider>
+          <el-button
+            type="primary"
+            :loading="solutionLoading"
+            v-hasPermi="['channel:assistant:query']"
+            @click="genSolution"
+          >
+            <Icon icon="ep:magic-stick" class="mr-5px" /> 生成方案草稿
+          </el-button>
+          <div v-if="solution" class="mt-12px">
+            <div class="ai-sub">方案标题：{{ solution.title }}</div>
+            <ul class="ai-highlights">
+              <li v-for="(it, i) in solution.items" :key="i">{{ it.moduleName }} · {{ it.name }}</li>
+            </ul>
+            <el-button
+              type="success"
+              class="mt-8px"
+              :loading="adoptSolLoading"
+              v-hasPermi="['channel:solution-version:create']"
+              @click="adoptSolutionDraft"
+            >
+              采纳为方案草稿
+            </el-button>
+          </div>
+
+          <div class="text-12px text-[var(--el-text-color-secondary)] mt-14px">
+            说明：AI 只读分析；需求/方案草稿需人工确认后才落库，操作全程留痕（ai_run / ai_tool_call）。
           </div>
         </div>
       </el-tab-pane>
@@ -450,7 +520,12 @@ import { ReceivablePlanApi, ReceivablePlan } from '@/api/channel/receivableplan'
 import { ReceiptApi, Receipt } from '@/api/channel/receipt'
 import { ReceiptAllocationApi, ReceiptAllocation } from '@/api/channel/receiptallocation'
 import { EventApi, Event } from '@/api/channel/event'
-import { AssistantApi, AssistantResult } from '@/api/channel/assistant'
+import {
+  AssistantApi,
+  AssistantResult,
+  MeetingMinutesResult,
+  SolutionDraftResult
+} from '@/api/channel/assistant'
 import { useChannelNames } from '../components/useChannelNames'
 
 defineOptions({ name: 'ChannelOpportunityDetailDrawer' })
@@ -664,6 +739,89 @@ const loadAdvice = async () => {
   }
 }
 
+/** AI 沟通纪要 → 需求草稿 */
+const aiMessage = useMessage()
+const minutesText = ref('')
+const minutesLoading = ref(false)
+const minutes = ref<MeetingMinutesResult>()
+const adoptKeys = ref<string[]>([])
+const adoptLoading = ref(false)
+const extractMinutes = async () => {
+  const id = opportunity.value?.id
+  if (!id || !minutesText.value.trim()) return
+  minutesLoading.value = true
+  try {
+    minutes.value = await AssistantApi.meetingMinutes({ opportunityId: id, text: minutesText.value })
+    adoptKeys.value = [
+      ...(minutes.value.needs || []).map((_, i) => 'need-' + i),
+      ...(minutes.value.questions || []).map((_, i) => 'q-' + i)
+    ]
+  } finally {
+    minutesLoading.value = false
+  }
+}
+const adoptMinutes = async () => {
+  const id = opportunity.value?.id
+  if (!id || !minutes.value) return
+  const items: { kind: string; title: string; content: string }[] = []
+  ;(minutes.value.needs || []).forEach((n, i) => {
+    if (adoptKeys.value.includes('need-' + i))
+      items.push({ kind: 'requirement', title: n.title, content: n.content || n.title })
+  })
+  ;(minutes.value.questions || []).forEach((q, i) => {
+    if (adoptKeys.value.includes('q-' + i))
+      items.push({ kind: 'question', title: q.title, content: q.content || q.title })
+  })
+  if (!items.length) {
+    aiMessage.warning('请选择要采纳的项')
+    return
+  }
+  adoptLoading.value = true
+  try {
+    await AssistantApi.adoptRequirements({ runId: minutes.value.runId, opportunityId: id, items })
+    aiMessage.success('已生成需求/问题草稿')
+    minutes.value = undefined
+  } finally {
+    adoptLoading.value = false
+  }
+}
+
+/** AI 方案助手 → 方案草稿 */
+const solutionLoading = ref(false)
+const solution = ref<SolutionDraftResult>()
+const genSolution = async () => {
+  const id = opportunity.value?.id
+  if (!id) return
+  solutionLoading.value = true
+  try {
+    solution.value = await AssistantApi.solutionDraft(id)
+  } finally {
+    solutionLoading.value = false
+  }
+}
+const adoptSolLoading = ref(false)
+const adoptSolutionDraft = async () => {
+  const id = opportunity.value?.id
+  if (!id || !solution.value) return
+  adoptSolLoading.value = true
+  try {
+    await AssistantApi.adoptSolution({
+      runId: solution.value.runId,
+      opportunityId: id,
+      title: solution.value.title,
+      items: solution.value.items.map((item) => ({
+        moduleName: item.moduleName || '通用',
+        name: item.name,
+        description: item.description
+      }))
+    })
+    aiMessage.success('已生成方案草稿')
+    solution.value = undefined
+  } finally {
+    adoptSolLoading.value = false
+  }
+}
+
 const handleOpen = async () => {
   const id = opportunity.value?.id
   if (!id) return
@@ -747,6 +905,13 @@ defineExpose({ open })
 </script>
 
 <style scoped>
+.ai-sub {
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--el-text-color-regular);
+}
+
 .ai-highlights {
   margin: 0;
   padding-left: 20px;
