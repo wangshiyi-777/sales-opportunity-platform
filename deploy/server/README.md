@@ -24,7 +24,7 @@
    FLUSH PRIVILEGES;
    ```
 
-2. 导入 SQL（务必 `--default-character-set=utf8mb4`）：依次 `ruoyi-vue-pro.sql`、`channel-business*.sql`、`quartz.sql`、`channel-business-job.sql`。
+2. 导入 SQL（务必 `--default-character-set=utf8mb4`）。全新库按顺序：`ruoyi-vue-pro.sql` → `channel-business*.sql`（含 `channel-business-upgrade-20261014.sql`、`channel-business-upgrade-20261015.sql`）→ `ai-business.sql` → `quartz.sql` → `channel-business-job.sql` →（可选，对话式助手）`agent-module.sql` → `agent-model-seed.sql`（复用 `ai_api_key` 中的密钥）。已建库升级时只补跑可重复执行的脚本即可。
 
 3. 构建产物：后端 `mvn -pl sales-server -am -DskipTests package`；前端 `pnpm run build:prod`（输出 `web-admin/dist-prod`）。
 
