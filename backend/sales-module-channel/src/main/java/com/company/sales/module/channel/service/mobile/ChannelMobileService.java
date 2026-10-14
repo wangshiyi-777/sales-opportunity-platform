@@ -12,6 +12,7 @@ import com.company.sales.module.channel.controller.admin.common.vo.ChannelStatus
 import com.company.sales.module.channel.controller.admin.common.vo.ChannelAmountSummaryVO;
 import com.company.sales.module.channel.controller.admin.mobile.vo.ChannelMobileChatRespVO;
 import com.company.sales.module.channel.controller.admin.mobile.vo.ChannelMobileProjectVO;
+import com.company.sales.module.channel.controller.admin.followup.vo.FollowUpSaveReqVO;
 import com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunitySaveReqVO;
 import com.company.sales.module.channel.dal.dataobject.airun.AiRunDO;
 import com.company.sales.module.channel.dal.dataobject.aitoolcall.AiToolCallDO;
@@ -21,6 +22,7 @@ import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
 import com.company.sales.module.channel.service.ChannelBusinessGuard;
 import com.company.sales.module.channel.service.amount.ChannelAmountService;
 import com.company.sales.module.channel.service.amount.ChannelAmountSql;
+import com.company.sales.module.channel.service.followup.FollowUpService;
 import com.company.sales.module.channel.service.opportunity.OpportunityService;
 import com.company.sales.module.channel.service.proposal.ChannelProposalService;
 import jakarta.annotation.Resource;
@@ -78,12 +80,15 @@ public class ChannelMobileService {
     static final String INTENT_QUERY_RECEIVABLES = "QUERY_RECEIVABLES";
     static final String INTENT_ADJUST_VERSION = "ADJUST_VERSION";
     static final String INTENT_ADD_ATTACHMENT = "ADD_ATTACHMENT";
+    static final String INTENT_RECORD_FOLLOW_UP = "RECORD_FOLLOW_UP";
     static final String INTENT_UNKNOWN = "UNKNOWN";
     private static final Set<String> INTENTS = Set.of(INTENT_CREATE_OPPORTUNITY, INTENT_QUERY_ALL_PROJECTS,
-            INTENT_QUERY_PROJECT_PROGRESS, INTENT_QUERY_RECEIVABLES, INTENT_ADJUST_VERSION, INTENT_ADD_ATTACHMENT, INTENT_UNKNOWN);
+            INTENT_QUERY_PROJECT_PROGRESS, INTENT_QUERY_RECEIVABLES, INTENT_ADJUST_VERSION, INTENT_ADD_ATTACHMENT, INTENT_RECORD_FOLLOW_UP,
+            INTENT_UNKNOWN);
 
     static final String ACTION_CREATE_OPPORTUNITY = "opportunity.create";
     static final String ACTION_SEND_VERSION = "proposal.send";
+    static final String ACTION_CREATE_FOLLOW_UP = "follow_up.create";
 
     /** 预览有效期：超过后需重新发起，避免确认一个早已过时的预览 */
     private static final int ACTION_EXPIRE_MINUTES = 30;
@@ -102,6 +107,8 @@ public class ChannelMobileService {
     private OpportunityService opportunityService;
     @Resource
     private ChannelProposalService channelProposalService;
+    @Resource
+    private FollowUpService followUpService;
     @Resource
     private AiRunMapper aiRunMapper;
     @Resource
@@ -126,6 +133,7 @@ public class ChannelMobileService {
             case INTENT_QUERY_PROJECT_PROGRESS -> handleQueryProjectProgress(message, resp);
             case INTENT_QUERY_RECEIVABLES -> handleQueryReceivables(resp);
             case INTENT_ADJUST_VERSION -> previewAdjustVersion(context, resp);
+            case INTENT_RECORD_FOLLOW_UP -> previewFollowUp(context, resp);
             case INTENT_ADD_ATTACHMENT -> {
                 resp.setReply("补充附件请在业务详情页操作：进入「商机/合同/到账」详情，在“附件”处上传即可。");
                 resp.setSuggestions(List.of("查看全部项目进展", "看已收未收"));
@@ -303,6 +311,66 @@ public class ChannelMobileService {
         resp.setReply("请确认是否把以下版本标记为已发送：");
     }
 
+    private void previewFollowUp(ChatContext context, ChannelMobileChatRespVO resp) {
+        if (context.opportunityId == null) {
+            resp.setReply("请先在「商机」里选中要记录的商机，再告诉我跟进内容，例如：记跟进：今天电话沟通了预算，下一步：周五发方案。");
+            return;
+        }
+        businessGuard.requirePermission("channel:follow-up:create");
+        businessGuard.requireOpportunity(context.opportunityId, true);
+        FollowUpDraft draft = parseFollowUp(context.message);
+        if (StrUtil.isBlank(draft.content())) {
+            resp.setReply("请补充本次跟进的沟通内容。");
+            return;
+        }
+        String name = jdbcTemplate.queryForObject("SELECT name FROM channel_opportunity WHERE id=? AND tenant_id=?",
+                String.class, context.opportunityId, tenant());
+        Map<String, Object> params = new LinkedHashMap<>();
+        params.put("opportunityId", context.opportunityId);
+        params.put("method", draft.method());
+        params.put("content", draft.content());
+        params.put("nextAction", draft.nextAction());
+        params.put("occurredTime", System.currentTimeMillis());
+        List<String> lines = new ArrayList<>();
+        lines.add("商机：" + name);
+        lines.add("方式：" + methodText(draft.method()));
+        lines.add("内容：" + StrUtil.maxLength(draft.content(), 120));
+        if (StrUtil.isNotBlank(draft.nextAction())) {
+            lines.add("下一步：" + draft.nextAction());
+        }
+        context.pendingAction = new PendingDraft(ACTION_CREATE_FOLLOW_UP, context.opportunityId, params, "记录跟进", lines);
+        resp.setReply("请确认是否记录以下跟进：");
+    }
+
+    /** 从口语中拆出跟进方式、内容和下一步（规则解析，用户确认前可在预览中核对） */
+    static FollowUpDraft parseFollowUp(String message) {
+        String text = message.replaceFirst("^\\s*(帮我)?(记一下|记录一下|记跟进|记录跟进|跟进记录|记个跟进|记录)[：:，,\\s]*", "").trim();
+        String nextAction = null;
+        Matcher next = Pattern.compile("(?s)(下一步|下步|接下来|后续)[：:，,\\s]*(.+)$").matcher(text);
+        if (next.find()) {
+            nextAction = StrUtil.maxLength(next.group(2).trim(), 200);
+            text = text.substring(0, next.start()).replaceAll("[，,。；;\\s]+$", "").trim();
+        }
+        String method = containsAny(text, "电话", "通话", "打给") ? "phone"
+                : containsAny(text, "微信", "聊天", "钉钉", "企微") ? "chat"
+                : containsAny(text, "拜访", "见面", "会议", "开会", "面谈", "上门") ? "meeting"
+                : containsAny(text, "邮件", "邮箱") ? "email" : "other";
+        return new FollowUpDraft(method, text, nextAction);
+    }
+
+    private static String methodText(String method) {
+        return switch (method) {
+            case "phone" -> "电话";
+            case "chat" -> "即时消息";
+            case "meeting" -> "会议/拜访";
+            case "email" -> "邮件";
+            default -> "其他";
+        };
+    }
+
+    record FollowUpDraft(String method, String content, String nextAction) {
+    }
+
     // ============================== 写操作：确认后执行 ==============================
 
     private Map<String, Object> execute(String toolCode, Map<?, ?> params, ChannelMobileChatRespVO resp) {
@@ -332,6 +400,18 @@ public class ChannelMobileService {
                 }
                 resp.setReply("已把" + (solution ? "方案" : "报价") + "版本 v" + params.get("versionNo") + " 标记为“已发送”。");
                 return Map.of("opportunityId", params.get("opportunityId"), "versionId", req.getId(), "status", "sent");
+            }
+            case ACTION_CREATE_FOLLOW_UP -> {
+                FollowUpSaveReqVO req = new FollowUpSaveReqVO();
+                req.setOpportunityId(((Number) params.get("opportunityId")).longValue());
+                req.setMethod(String.valueOf(params.get("method")));
+                req.setContent(String.valueOf(params.get("content")));
+                req.setNextAction(params.get("nextAction") == null ? null : String.valueOf(params.get("nextAction")));
+                req.setOccurredTime(LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(((Number) params.get("occurredTime")).longValue()),
+                        java.time.ZoneId.systemDefault()));
+                Long id = followUpService.createFollowUp(req);
+                resp.setReply("已记录跟进，商机的最后跟进时间已更新。");
+                return Map.of("opportunityId", req.getOpportunityId(), "followUpId", id);
             }
             default -> throw exception(AI_ACTION_INVALID);
         }
@@ -405,6 +485,9 @@ public class ChannelMobileService {
     }
 
     static String ruleIntent(String message) {
+        if (message.matches("(?s)^\\s*(帮我)?(记一下|记录一下|记跟进|记录跟进|跟进记录|记个跟进).*")) {
+            return INTENT_RECORD_FOLLOW_UP;
+        }
         if (message.contains("商机")
                 && containsAny(message, "新增", "创建", "增加", "新建", "加一个", "建一个", "加个", "建个", "添加")) {
             return INTENT_CREATE_OPPORTUNITY;
@@ -436,7 +519,8 @@ public class ChannelMobileService {
             ChatModel chatModel = aiModelService.getChatModel(model.getId());
             List<Message> messages = new ArrayList<>();
             messages.add(new SystemMessage("你是移动端助手，负责把用户中文指令分类为意图，不执行任何操作。只输出 JSON："
-                    + "{\"intent\":\"CREATE_OPPORTUNITY|QUERY_ALL_PROJECTS|QUERY_PROJECT_PROGRESS|QUERY_RECEIVABLES|ADJUST_VERSION|ADD_ATTACHMENT|UNKNOWN\"}。"));
+                    + "{\"intent\":\"CREATE_OPPORTUNITY|QUERY_ALL_PROJECTS|QUERY_PROJECT_PROGRESS|QUERY_RECEIVABLES|ADJUST_VERSION|ADD_ATTACHMENT|RECORD_FOLLOW_UP|UNKNOWN\"}。"
+                    + "RECORD_FOLLOW_UP 表示用户在描述一次与客户/渠道的沟通情况并希望记下来。"));
             messages.add(new UserMessage(message));
             ChatResponse response = chatModel.call(new Prompt(messages));
             String content = AiUtils.getChatResponseContent(response);

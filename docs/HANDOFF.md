@@ -104,9 +104,10 @@
 | 定时风险提醒 | ✅ | `ChannelReminderJob`（@TenantJob 逐租户；单租户直接扫描），Quartz 调度 |
 | 经营看板 | ✅ | `/channel/dashboard/summary`：商机/金额/风险/按渠道汇总 |
 | 外部消息审批发送 | ✅ | 草稿→批准（记录确认人+正文哈希）→发送；取消 |
-| AI 业务助手 | ✅（规则引擎，已接大模型） | 跟进建议、经营摘要、沟通纪要、方案助手；写操作人工采纳；`ai_run`/`ai_tool_call` 留痕 |
-| 移动端 H5 + AI 对话 | ✅ | 自然语言新增商机/调整版本/查项目/查已收未收 |
-| 真实大模型调用 | ⚙️ 已接入，待配模型 | 优先 `AiModelService` 默认对话模型，未配置回退规则 |
+| AI 业务助手 | ✅ 规则引擎可用；大模型链路已接入但未端到端验证 | 跟进建议、经营摘要、沟通纪要、方案助手；采纳时校验商机/助手/发起人且只能采纳一次；`ai_run`/`ai_tool_call` 留痕 |
+| 移动端 H5 | ✅ | 首页（我的待办/今天该跟进/我负责的金额）、商机搜索与详情、表单记跟进、完成待办；令牌自动刷新 |
+| 移动端 AI 对话 | ✅ | 查询直接返回；记跟进/新增商机/发送方案报价草稿只生成预览，用户确认后经 `/channel/mobile/confirm` 执行；不支持确认方案报价 |
+| 真实大模型调用 | ⚙️ 待配模型 | 在「AI 大模型」配置默认对话模型后启用，未配置时回退规则引擎 |
 
 ## 9. 关键接口（节选）
 
@@ -124,7 +125,9 @@
   - 后端容器 `channel-sales-server`（temurin:25-jre，jar 挂载，127.0.0.1:48081）
   - 前端容器 `channel-sales-web`（nginx，对外 9000，反代 `/admin-api`）
   - 复用 `projecthub-net` 网络与 mysql/redis 别名
-- 更新流程：本地 `mvn -pl sales-server -am -DskipTests package` + `pnpm build:prod`（产物 `dist-prod`）→ scp 覆盖 → `docker compose up -d --force-recreate`
+- 更新流程：本地 `bash backend/script/verify-all.sh` 校验通过 → `mvn -pl sales-server -am -DskipTests package` + `pnpm build:prod`（产物 `dist-prod`）→ 备份当前 jar/dist → **执行增量 SQL**（见下）→ scp 覆盖 → `docker compose up -d --force-recreate`
+- 增量 SQL：从 2026-10-14 之前的版本升级，执行 `ai-business.sql`（可重复执行）和 `channel-business-upgrade-20261014.sql`
+- 安全：后端必须以 `SPRING_PROFILES_ACTIVE=local,server` 启动（`server` 关闭 mock 登录、Druid、接口文档）；首次登录后修改 admin 密码
 
 ## 11. 测试与验证
 
@@ -133,6 +136,8 @@
 - 已做过浏览器端到端实测（登录、增删改/状态迁移、核销/冲销/作废、看板、通知审批、AI 助手、移动端对话）
 
 ## 12. 遗留问题 / 待办
+
+> 2026-10-14 `fix/handoff-review` 分支已处理：mock 登录、移动端直接写库、AI 采纳校验与并发、待办被重复打开、协作附件、版本替代、验收账期、外部消息审批分权、金额口径统一、100 条截断、商机详情工作台、报价合计毛利、看板改版、移动端重做。下列为仍未处理项。
 
 1. **真实大模型端到端**：需在「系统管理 → AI 大模型」配置默认对话模型 + API Key（AI 表已由 `ai-business.sql` 提供）；当前默认走规则引擎。
 2. **AI 能力未覆盖**：催办助手外发文案、AI 上下文附件按商机权限过滤、方案助手的授权知识库、`ai_tool_call` 覆盖读工具。

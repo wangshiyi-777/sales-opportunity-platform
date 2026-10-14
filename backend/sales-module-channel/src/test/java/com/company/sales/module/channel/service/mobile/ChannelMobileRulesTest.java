@@ -36,4 +36,16 @@ class ChannelMobileRulesTest {
         assertNull(ChannelMobileService.extractQuoted("把报价版本发送给客户"));
         assertEquals("某某ERP", ChannelMobileService.extractQuoted("把「某某ERP」的报价版本发送给客户"));
     }
+
+    @Test
+    void followUpSentenceIsParsedIntoMethodContentAndNextStep() {
+        assertEquals(ChannelMobileService.INTENT_RECORD_FOLLOW_UP,
+                ChannelMobileService.ruleIntent("记跟进：今天电话沟通了预算，下一步：周五发方案"));
+        ChannelMobileService.FollowUpDraft draft = ChannelMobileService.parseFollowUp("记跟进：今天电话沟通了预算，下一步：周五发方案");
+        assertEquals("phone", draft.method());
+        assertEquals("今天电话沟通了预算", draft.content());
+        assertEquals("周五发方案", draft.nextAction());
+        assertEquals("meeting", ChannelMobileService.parseFollowUp("记一下 上门拜访了信息科").method());
+        assertNull(ChannelMobileService.parseFollowUp("记一下 发了微信确认时间").nextAction());
+    }
 }
