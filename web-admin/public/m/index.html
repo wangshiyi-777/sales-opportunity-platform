@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+    />
+    <meta name="theme-color" content="#2563eb" />
+    <title>渠道助手</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
+      }
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', sans-serif;
+        background: #f2f3f5;
+        color: #1f2329;
+      }
+      #app {
+        display: flex;
+        flex-direction: column;
+        height: 100vh;
+        max-width: 640px;
+        margin: 0 auto;
+        background: #fff;
+      }
+      .header {
+        padding: 12px 16px;
+        background: #2563eb;
+        color: #fff;
+        font-weight: 600;
+        font-size: 16px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .header small {
+        font-weight: 400;
+        opacity: 0.85;
+      }
+      .chat {
+        flex: 1;
+        overflow-y: auto;
+        padding: 12px;
+      }
+      .msg {
+        display: flex;
+        margin-bottom: 12px;
+      }
+      .msg.user {
+        justify-content: flex-end;
+      }
+      .bubble {
+        max-width: 82%;
+        padding: 10px 12px;
+        border-radius: 12px;
+        font-size: 14px;
+        line-height: 1.6;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+      .msg.user .bubble {
+        background: #2563eb;
+        color: #fff;
+        border-bottom-right-radius: 4px;
+      }
+      .msg.bot .bubble {
+        background: #f2f3f5;
+        color: #1f2329;
+        border-bottom-left-radius: 4px;
+      }
+      .card {
+        margin-top: 8px;
+        background: #fff;
+        border: 1px solid #ebedf0;
+        border-radius: 10px;
+        padding: 10px 12px;
+      }
+      .card + .card {
+        margin-top: 8px;
+      }
+      .card .title {
+        font-weight: 600;
+        font-size: 14px;
+      }
+      .card .sub {
+        font-size: 12px;
+        color: #8a919f;
+        margin-top: 2px;
+      }
+      .row {
+        display: flex;
+        justify-content: space-between;
+        font-size: 12px;
+        margin-top: 6px;
+        color: #4e5969;
+      }
+      .row b {
+        color: #1f2329;
+      }
+      .tag {
+        display: inline-block;
+        padding: 1px 8px;
+        border-radius: 10px;
+        background: #eef3ff;
+        color: #2563eb;
+        font-size: 12px;
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 8px 12px 0;
+      }
+      .chip {
+        padding: 6px 12px;
+        border-radius: 16px;
+        background: #eef3ff;
+        color: #2563eb;
+        font-size: 13px;
+      }
+      .inputbar {
+        display: flex;
+        gap: 8px;
+        padding: 8px 12px;
+        padding-bottom: calc(8px + env(safe-area-inset-bottom));
+        border-top: 1px solid #ebedf0;
+        background: #fff;
+      }
+      .inputbar input {
+        flex: 1;
+        height: 40px;
+        padding: 0 12px;
+        border: 1px solid #dcdfe6;
+        border-radius: 20px;
+        font-size: 14px;
+        outline: none;
+      }
+      .inputbar button {
+        height: 40px;
+        padding: 0 18px;
+        border: none;
+        border-radius: 20px;
+        background: #2563eb;
+        color: #fff;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .inputbar button:disabled {
+        opacity: 0.5;
+      }
+      .login {
+        position: fixed;
+        inset: 0;
+        background: #fff;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        padding: 32px;
+        gap: 12px;
+        max-width: 640px;
+        margin: 0 auto;
+      }
+      .login h1 {
+        font-size: 22px;
+        margin: 0 0 8px;
+      }
+      .login input {
+        height: 46px;
+        padding: 0 14px;
+        border: 1px solid #dcdfe6;
+        border-radius: 10px;
+        font-size: 15px;
+        outline: none;
+      }
+      .login button {
+        height: 46px;
+        border: none;
+        border-radius: 10px;
+        background: #2563eb;
+        color: #fff;
+        font-size: 16px;
+        font-weight: 600;
+        margin-top: 8px;
+      }
+      .login .err {
+        color: #e34d59;
+        font-size: 13px;
+        min-height: 18px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <div class="header">
+        <span>渠道助手</span>
+        <small id="who"></small>
+      </div>
+      <div class="chat" id="chat"></div>
+      <div class="chips" id="chips"></div>
+      <div class="inputbar">
+        <input id="input" placeholder="说点什么，如：帮我新增一个商机" />
+        <button id="send">发送</button>
+      </div>
+    </div>
+
+    <div class="login" id="login">
+      <h1>渠道助手</h1>
+      <input id="username" placeholder="用户名" value="admin" />
+      <input id="password" type="password" placeholder="密码" />
+      <div class="err" id="loginErr"></div>
+      <button id="loginBtn">登录</button>
+    </div>
+
+    <script>
+      const API = '/admin-api'
+      const chatEl = document.getElementById('chat')
+      const inputEl = document.getElementById('input')
+      const sendEl = document.getElementById('send')
+      const loginEl = document.getElementById('login')
+      const chipsEl = document.getElementById('chips')
+
+      const QUICK = ['帮我新增一个商机', '看全部项目进展', '看已收未收', '把方案版本改成已确认']
+
+      let token = localStorage.getItem('channel_mobile_token') || ''
+
+      function authHeaders() {
+        return { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }
+      }
+
+      async function login() {
+        const username = document.getElementById('username').value.trim()
+        const password = document.getElementById('password').value.trim()
+        const errEl = document.getElementById('loginErr')
+        errEl.textContent = ''
+        if (!username || !password) {
+          errEl.textContent = '请输入用户名和密码'
+          return
+        }
+        try {
+          const res = await fetch(API + '/system/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username, password })
+          })
+          const data = await res.json()
+          if (data.code === 0) {
+            token = data.data.accessToken
+            localStorage.setItem('channel_mobile_token', token)
+            loginEl.style.display = 'none'
+            boot()
+          } else {
+            errEl.textContent = data.msg || '登录失败'
+          }
+        } catch (e) {
+          errEl.textContent = '网络错误'
+        }
+      }
+
+      function addMsg(role, text) {
+        const wrap = document.createElement('div')
+        wrap.className = 'msg ' + role
+        const bubble = document.createElement('div')
+        bubble.className = 'bubble'
+        bubble.textContent = text
+        wrap.appendChild(bubble)
+        chatEl.appendChild(wrap)
+        chatEl.scrollTop = chatEl.scrollHeight
+        return bubble
+      }
+
+      function renderProjects(list) {
+        list.forEach((p) => {
+          const card = document.createElement('div')
+          card.className = 'card'
+          card.innerHTML =
+            '<div class="title">' +
+            escapeHtml(p.name || '') +
+            ' <span class="tag">' +
+            statusText(p.status) +
+            '</span></div>' +
+            '<div class="sub">' +
+            escapeHtml(p.opportunityName || '') +
+            '</div>' +
+            '<div class="row"><span>本方合同额</span><b>' +
+            money(p.ownContractAmount) +
+            '</b></div>' +
+            '<div class="row"><span>应收</span><b>' +
+            money(p.receivableAmount) +
+            '</b></div>' +
+            '<div class="row"><span>已收</span><b>' +
+            money(p.receivedAmount) +
+            '</b></div>' +
+            '<div class="row"><span>未收</span><b>' +
+            money(p.unpaidAmount) +
+            '</b></div>'
+          chatEl.appendChild(card)
+        })
+        chatEl.scrollTop = chatEl.scrollHeight
+      }
+
+      function renderAmounts(d) {
+        const card = document.createElement('div')
+        card.className = 'card'
+        card.innerHTML =
+          '<div class="row"><span>应收</span><b>' +
+          money(d.receivableAmount) +
+          '</b></div>' +
+          '<div class="row"><span>已收</span><b>' +
+          money(d.receivedAmount) +
+          '</b></div>' +
+          '<div class="row"><span>未收</span><b>' +
+          money(d.unpaidAmount) +
+          '</b></div>' +
+          '<div class="row"><span>逾期</span><b>' +
+          money(d.overdueAmount) +
+          '</b></div>'
+        chatEl.appendChild(card)
+        chatEl.scrollTop = chatEl.scrollHeight
+      }
+
+      async function send(message) {
+        const text = (message !== undefined ? message : inputEl.value).trim()
+        if (!text) return
+        inputEl.value = ''
+        addMsg('user', text)
+        sendEl.disabled = true
+        const loading = addMsg('bot', '思考中…')
+        try {
+          const res = await fetch(API + '/channel/mobile/chat', {
+            method: 'POST',
+            headers: authHeaders(),
+            body: JSON.stringify({ message: text })
+          })
+          const data = await res.json()
+          if (data.code === 401 || data.code === 403) {
+            logout()
+            return
+          }
+          if (data.code !== 0) {
+            loading.textContent = data.msg || '处理失败'
+            return
+          }
+          loading.textContent = data.data.reply || '已处理'
+          if (data.data.intent === 'QUERY_ALL_PROJECTS' || data.data.intent === 'QUERY_PROJECT_PROGRESS') {
+            if (Array.isArray(data.data.data)) renderProjects(data.data.data)
+          } else if (data.data.intent === 'QUERY_RECEIVABLES') {
+            renderAmounts(data.data.data || {})
+          }
+        } catch (e) {
+          loading.textContent = '网络错误，请稍后重试'
+        } finally {
+          sendEl.disabled = false
+        }
+      }
+
+      function boot() {
+        chatEl.innerHTML = ''
+        chipsEl.innerHTML = ''
+        QUICK.forEach((q) => {
+          const chip = document.createElement('span')
+          chip.className = 'chip'
+          chip.textContent = q
+          chip.onclick = () => send(q)
+          chipsEl.appendChild(chip)
+        })
+        addMsg('bot', '你好，我是渠道助手。可以帮你：新增商机、调整方案/报价版本、查看项目进展、查看全部项目、查看已收未收。')
+        const user = localStorage.getItem('channel_mobile_user')
+        if (user) document.getElementById('who').textContent = user
+      }
+
+      function logout() {
+        localStorage.removeItem('channel_mobile_token')
+        token = ''
+        loginEl.style.display = 'flex'
+      }
+
+      function statusText(s) {
+        const map = {
+          planned: '计划中',
+          delivering: '交付中',
+          accepting: '验收中',
+          accepted: '已验收',
+          closed: '已完结',
+          cancelled: '已取消'
+        }
+        return map[s] || s || '-'
+      }
+
+      function money(v) {
+        const n = Number(v || 0)
+        return n.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      }
+
+      function escapeHtml(s) {
+        return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+      }
+
+      document.getElementById('loginBtn').onclick = login
+      document.getElementById('password').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') login()
+      })
+      sendEl.onclick = () => send()
+      inputEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') send()
+      })
+
+      if (token) {
+        loginEl.style.display = 'none'
+        boot()
+      }
+    </script>
+  </body>
+</html>
