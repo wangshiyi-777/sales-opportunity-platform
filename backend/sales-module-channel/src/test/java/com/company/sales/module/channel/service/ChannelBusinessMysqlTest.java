@@ -282,6 +282,25 @@ class ChannelBusinessMysqlTest {
     }
 
     @Test
+    void skippingStagesNeedsReasonAndLostOpportunityCanBeReopened() {
+        ChannelStatusReqVO skip = action(1L, 0, "quotation");
+        assertError(INVALID_STATE.getCode(), () -> opportunityService.changeStage(skip));
+        skip.setReason("客户已有明确需求，直接报价");
+        opportunityService.changeStage(skip);
+        ChannelStatusReqVO lost = action(1L, 1, "lost");
+        lost.setReason("预算取消");
+        opportunityService.changeStage(lost);
+        assertNotNull(opportunityService.getOpportunity(1L).getClosedTime());
+        ChannelStatusReqVO reopen = action(1L, 2, "discovery");
+        assertError(INVALID_STATE.getCode(), () -> opportunityService.changeStage(reopen));
+        reopen.setReason("客户重新立项");
+        opportunityService.changeStage(reopen);
+        assertEquals("discovery", opportunityService.getOpportunity(1L).getStage());
+        assertNull(opportunityService.getOpportunity(1L).getClosedTime());
+        assertError(INVALID_STATE.getCode(), () -> opportunityService.changeStage(action(1L, 3, "won")));
+    }
+
+    @Test
     void backdatedFollowUpDoesNotReplaceLatestAndLastDeleteClearsSummary() {
         FollowUpSaveReqVO latest = follow(LocalDateTime.of(2026, 1, 2, 10, 0), "最新跟进");
         Long latestId = followUpService.createFollowUp(latest);

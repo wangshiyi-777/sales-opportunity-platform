@@ -28,7 +28,7 @@
           :rows="3"
           maxlength="1000"
           show-word-limit
-          :placeholder="requiresReason ? '关闭或回退阶段时必须填写说明' : '可填写本次推进说明'"
+          :placeholder="requiresReason ? '关闭、回退、跳过阶段或重新打开时必须填写说明' : '可填写本次推进说明'"
         />
       </el-form-item>
     </el-form>
@@ -53,22 +53,31 @@ const formRef = ref()
 const formData = reactive({ status: '', reason: '' })
 const activeStages = ['new', 'discovery', 'proposal', 'quotation', 'negotiation']
 const currentIndex = computed(() => activeStages.indexOf(opportunity.value?.stage ?? ''))
+const isLost = computed(() => opportunity.value?.stage === 'lost')
+/**
+ * 可选阶段：活跃阶段之间可前进（跳过中间阶段需填写说明）或回退；任意活跃阶段可丢单；
+ * 招标/谈判阶段可赢单；已丢单的商机可重新打开到任一活跃阶段（需填写说明）。
+ */
 const stages = computed(() =>
   getStrDictOptions(DICT_TYPE.CHANNEL_OPPORTUNITY_STAGE).filter((stage) => {
+    if (stage.value === opportunity.value?.stage) return false
     const index = activeStages.indexOf(stage.value)
+    if (isLost.value) return index >= 0
     return (
-      stage.value !== opportunity.value?.stage &&
-      ((index >= 0 && index <= currentIndex.value + 1) ||
-        stage.value === 'lost' ||
-        (stage.value === 'won' && opportunity.value?.stage === 'negotiation'))
+      index >= 0 ||
+      stage.value === 'lost' ||
+      (stage.value === 'won' && opportunity.value?.stage === 'negotiation')
     )
   })
 )
-const requiresReason = computed(
-  () =>
+const requiresReason = computed(() => {
+  const target = activeStages.indexOf(formData.status)
+  return (
     ['won', 'lost'].includes(formData.status) ||
-    activeStages.indexOf(formData.status) < currentIndex.value
-)
+    isLost.value ||
+    (target >= 0 && (target < currentIndex.value || target > currentIndex.value + 1))
+  )
+})
 const formRules: FormRules = {
   status: [{ required: true, message: '请选择目标阶段', trigger: 'change' }],
   reason: [

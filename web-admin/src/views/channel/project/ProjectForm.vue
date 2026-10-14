@@ -132,11 +132,13 @@ const formRules = reactive({
 const formRef = ref() // 表单 Ref
 
 /** 打开弹窗 */
-const open = async (type: string, id?: number) => {
+const open = async (type: string, id?: number, defaults?: Record<string, any>) => {
   dialogVisible.value = true
   dialogTitle.value = t('action.' + type)
   formType.value = type
   resetForm()
+  // 从商机详情等上下文发起新增时，预填所属商机/合同等字段
+  if (type === 'create' && defaults) Object.assign(formData.value, defaults)
   // 修改时，设置数据
   if (id) {
     formLoading.value = true

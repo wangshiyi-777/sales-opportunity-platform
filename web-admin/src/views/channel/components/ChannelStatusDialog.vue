@@ -147,7 +147,11 @@ const formRules: FormRules = {
   ]
 }
 
-const open = (data: StatusRow) => {
+/**
+ * @param data 业务记录（需含 id、lockVersion、status）
+ * @param presetStatus 指定目标状态（来自「发送」「确认」等按钮），不传则由用户在下拉中选择
+ */
+const open = (data: StatusRow, presetStatus?: string) => {
   dialogVisible.value = true
   row.value = data
   formData.status = ''
@@ -159,7 +163,9 @@ const open = (data: StatusRow) => {
   // 目标状态唯一时自动选中，减少一次点击
   nextTick(() => {
     const options = statusOptions.value
-    if (options.length === 1) {
+    if (presetStatus && options.some((option) => option.value === presetStatus)) {
+      formData.status = presetStatus
+    } else if (options.length === 1) {
       formData.status = options[0].value
     }
   })

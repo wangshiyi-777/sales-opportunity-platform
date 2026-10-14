@@ -48,9 +48,23 @@
     </el-form>
 
     <el-divider content-position="left">报价明细</el-divider>
-    <el-button type="primary" plain size="small" class="mb-10px" @click="addItem">
-      <Icon icon="ep:plus" class="mr-5px" /> 新增报价项
-    </el-button>
+    <div class="mb-10px flex items-center gap-8px">
+      <el-button type="primary" plain size="small" @click="addItem">
+        <Icon icon="ep:plus" class="mr-5px" /> 新增报价项
+      </el-button>
+      <el-button
+        plain
+        size="small"
+        :disabled="!formData.solutionVersionId"
+        :loading="importing"
+        @click="importFromSolution"
+      >
+        <Icon icon="ep:download" class="mr-5px" /> 从方案功能清单带出
+      </el-button>
+      <span class="text-12px text-[var(--el-text-color-secondary)]">
+        金额未知可留空；任一明细为空时该层合计显示为“未知”
+      </span>
+    </div>
     <el-table :data="items" border size="small">
       <el-table-column label="报价项名称" min-width="150">
         <template #default="{ row }">
@@ -83,6 +97,33 @@
         </template>
       </el-table-column>
     </el-table>
+    <div v-if="items.length" class="quote-totals">
+      <div>
+        <span class="quote-totals__label">我方成本</span>
+        <b>{{ formatAmount(totals.cost, '') }}</b>
+      </div>
+      <div>
+        <span class="quote-totals__label">结算报价</span>
+        <b>{{ formatAmount(totals.settlement, '') }}</b>
+      </div>
+      <div>
+        <span class="quote-totals__label">对外报价</span>
+        <b>{{ formatAmount(totals.external, '') }}</b>
+      </div>
+      <div>
+        <span class="quote-totals__label">我方毛利</span>
+        <b :class="{ 'is-negative': (totals.ourMargin ?? 0) < 0 }">
+          {{ formatAmount(totals.ourMargin, '') }}
+        </b>
+        <span v-if="totals.ourMarginRate !== null" class="quote-totals__rate">
+          {{ totals.ourMarginRate }}%
+        </span>
+      </div>
+      <div>
+        <span class="quote-totals__label">渠道加价</span>
+        <b>{{ formatAmount(totals.channelMargin, '') }}</b>
+      </div>
+    </div>
 
     <template #footer>
       <el-button type="primary" :loading="formLoading" @click="submitForm">保存草稿</el-button>
@@ -99,6 +140,8 @@ import ChannelPartySelect from '../components/ChannelPartySelect.vue'
 import SolutionVersionSelect from '../components/SolutionVersionSelect.vue'
 
 import ChannelUploadFile from '../components/ChannelUploadFile.vue'
+import { SolutionItemApi } from '@/api/channel/solutionitem'
+import { formatAmount } from '../components/useChannelFormat'
 defineOptions({ name: 'ChannelQuoteForm' })
 const message = useMessage()
 const dialogVisible = ref(false)
@@ -117,16 +160,74 @@ const formRules = {
   solutionVersionId: [{ required: true, message: '对应方案版本不能为空', trigger: 'change' }]
 }
 const addItem = () => items.value.push({ name: '' })
+
+const MONEY = /^\d{1,16}(\.\d{1,2})?$/
+const isBlank = (value: unknown) => value === undefined || value === null || String(value).trim() === ''
+/** 按分计算合计，避免浮点误差；任一明细为空则该层未知 */
+const layerTotal = (key: 'ourCostAmount' | 'channelSettlementAmount' | 'channelExternalAmount') => {
+  if (!items.value.length || items.value.some((item) => isBlank(item[key]))) return null
+  if (items.value.some((item) => !MONEY.test(String(item[key]).trim()))) return null
+  return items.value.reduce((sum, item) => sum + Math.round(Number(item[key]) * 100), 0) / 100
+}
+const totals = computed(() => {
+  const cost = layerTotal('ourCostAmount')
+  const settlement = layerTotal('channelSettlementAmount')
+  const external = layerTotal('channelExternalAmount')
+  const ourMargin = cost === null || settlement === null ? null : Math.round((settlement - cost) * 100) / 100
+  return {
+    cost,
+    settlement,
+    external,
+    ourMargin,
+    ourMarginRate:
+      ourMargin === null || !settlement ? null : Math.round((ourMargin / settlement) * 1000) / 10,
+    channelMargin:
+      settlement === null || external === null ? null : Math.round((external - settlement) * 100) / 100
+  }
+})
+
+/** 从所选方案版本的功能清单带出报价项（保留已填写的同名项金额） */
+const importing = ref(false)
+const importFromSolution = async () => {
+  if (!formData.value.solutionVersionId) return
+  importing.value = true
+  try {
+    const solutionItems = (
+      await SolutionItemApi.getSolutionItemPage({
+        pageNo: 1,
+        pageSize: 200,
+        solutionVersionId: formData.value.solutionVersionId
+      })
+    ).list
+    const existing = new Map(items.value.map((item) => [item.solutionItemId ?? item.name, item]))
+    items.value = solutionItems.map((item) => {
+      const kept = existing.get(item.id) ?? existing.get(item.name ?? '')
+      return {
+        solutionItemId: item.id,
+        name: item.name ?? '',
+        description: item.description,
+        ourCostAmount: kept?.ourCostAmount,
+        channelSettlementAmount: kept?.channelSettlementAmount,
+        channelExternalAmount: kept?.channelExternalAmount
+      }
+    })
+    message.success(`已带出 ${solutionItems.length} 项功能`)
+  } finally {
+    importing.value = false
+  }
+}
 const resetForm = () => {
   formData.value = {}
   items.value = []
   formRef.value?.resetFields()
 }
-const open = async (type: 'create' | 'update', id?: number) => {
+const open = async (type: 'create' | 'update', id?: number, defaults?: Record<string, any>) => {
   dialogVisible.value = true
   dialogTitle.value = type === 'create' ? '新增报价草稿' : '编辑报价草稿'
   formType.value = type
   resetForm()
+  // 从商机详情等上下文发起新增时，预填所属商机/合同等字段
+  if (type === 'create' && defaults) Object.assign(formData.value, defaults)
   if (type === 'update' && id) {
     formLoading.value = true
     try {
@@ -162,6 +263,15 @@ const submitForm = async () => {
     message.warning('请完善报价项名称')
     return
   }
+  const invalid = items.value.some((item) =>
+    (['ourCostAmount', 'channelSettlementAmount', 'channelExternalAmount'] as const).some(
+      (key) => !isBlank(item[key]) && !MONEY.test(String(item[key]).trim())
+    )
+  )
+  if (invalid) {
+    message.warning('金额须为非负数，最多两位小数')
+    return
+  }
   formLoading.value = true
   try {
     await QuoteVersionApi.saveQuoteDraft({
@@ -173,7 +283,14 @@ const submitForm = async () => {
       validUntil: formData.value.validUntil,
       attachmentFileIds: formData.value.attachmentFileIds,
       remark: formData.value.remark,
-      items: items.value
+      items: items.value.map((item) => ({
+        ...item,
+        ourCostAmount: isBlank(item.ourCostAmount) ? undefined : item.ourCostAmount,
+        channelSettlementAmount: isBlank(item.channelSettlementAmount)
+          ? undefined
+          : item.channelSettlementAmount,
+        channelExternalAmount: isBlank(item.channelExternalAmount) ? undefined : item.channelExternalAmount
+      }))
     })
     message.success('保存成功')
     dialogVisible.value = false
@@ -184,3 +301,31 @@ const submitForm = async () => {
 }
 defineExpose({ open })
 </script>
+
+<style scoped>
+.quote-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  font-size: 13px;
+  background: var(--el-fill-color-light);
+  border-radius: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.quote-totals__label {
+  margin-right: 6px;
+  color: var(--el-text-color-secondary);
+}
+
+.quote-totals__rate {
+  margin-left: 4px;
+  color: var(--el-text-color-secondary);
+}
+
+.is-negative {
+  color: var(--el-color-danger);
+}
+</style>

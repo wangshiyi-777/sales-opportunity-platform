@@ -146,8 +146,11 @@ public class OpportunityServiceImpl implements OpportunityService {
         int from = ACTIVE_STAGES.indexOf(current.getStage());
         int to = ACTIVE_STAGES.indexOf(target);
         boolean closing = Set.of("won", "lost").contains(target);
-        boolean requiresReason = closing || (to >= 0 && to < from);
-        if (from < 0 || (!closing && (to < 0 || to > from + 1))
+        // 已丢单的商机可重新打开到任一活跃阶段；赢单后不可重开（应走合同/交付流程）
+        boolean reopening = "lost".equals(current.getStage()) && to >= 0;
+        // 回退、跳过中间阶段、关闭、重开都必须说明原因，便于时间线追溯
+        boolean requiresReason = closing || reopening || (to >= 0 && from >= 0 && (to < from || to > from + 1));
+        if ((from < 0 && !reopening) || (!closing && to < 0)
                 || ("won".equals(target) && !"negotiation".equals(current.getStage()))
                 || (requiresReason && (request.getReason() == null || request.getReason().isBlank()))) {
             throw exception(INVALID_STATE);
@@ -157,6 +160,8 @@ public class OpportunityServiceImpl implements OpportunityService {
                 .set(OpportunityDO::getStage, target).set(OpportunityDO::getLockVersion, version + 1);
         if (closing) {
             update.set(OpportunityDO::getClosedTime, LocalDateTime.now()).set(OpportunityDO::getCloseReason, request.getReason());
+        } else if (reopening) {
+            update.set(OpportunityDO::getClosedTime, null).set(OpportunityDO::getCloseReason, null);
         }
         if (opportunityMapper.update(null, update) != 1) {
             throw exception(VERSION_CONFLICT);

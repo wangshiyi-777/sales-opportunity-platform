@@ -1,36 +1,76 @@
 <template>
   <div class="channel-dashboard" v-loading="loading">
-    <div class="mb-12px flex items-center justify-between">
-      <span class="text-16px font-600">经营看板</span>
-      <el-button
-        type="primary"
-        :loading="aiLoading"
-        v-hasPermi="['channel:assistant:query']"
-        @click="loadSummary"
-      >
-        <Icon icon="ep:magic-stick" class="mr-5px" /> 生成经营摘要
-      </el-button>
+    <div class="dash-head">
+      <span class="dash-head__title">经营看板</span>
+      <div class="dash-head__actions">
+        <UserSelect
+          v-model="ownerUserId"
+          placeholder="全部负责人"
+          class="!w-180px"
+          @update:model-value="getData"
+        />
+        <el-button @click="getData">
+          <Icon icon="ep:refresh" class="mr-5px" /> 刷新
+        </el-button>
+        <el-button
+          type="primary"
+          :loading="aiLoading"
+          v-hasPermi="['channel:assistant:query']"
+          @click="loadSummary"
+        >
+          <Icon icon="ep:magic-stick" class="mr-5px" /> 生成经营摘要
+        </el-button>
+      </div>
     </div>
     <el-alert
       v-if="aiSummary"
-      :closable="false"
+      :closable="true"
       type="success"
       :title="aiSummary"
       class="mb-12px"
+      @close="aiSummary = ''"
     />
+
     <!-- 关键指标 -->
-    <el-row :gutter="12">
-      <el-col :xs="12" :sm="8" :md="4" v-for="card in cards" :key="card.label">
-        <el-card shadow="hover" class="metric">
-          <div class="metric__label">{{ card.label }}</div>
-          <div class="metric__value" :style="{ color: card.color }">{{ card.value }}</div>
-        </el-card>
-      </el-col>
-    </el-row>
+    <div class="metrics">
+      <div v-for="card in cards" :key="card.label" class="metric" :class="card.tone">
+        <div class="metric__label">{{ card.label }}</div>
+        <div class="metric__value">{{ card.value }}</div>
+        <div v-if="card.hint" class="metric__hint">{{ card.hint }}</div>
+      </div>
+    </div>
+
+    <!-- 阶段漏斗 -->
+    <el-card shadow="never" class="mt-12px">
+      <template #header>
+        <div class="flex items-center justify-between">
+          <span>商机阶段</span>
+          <span class="text-13px text-[var(--el-text-color-secondary)]">
+            活跃 {{ summary?.activeOpportunityCount ?? 0 }} / 共 {{ summary?.opportunityCount ?? 0 }}
+          </span>
+        </div>
+      </template>
+      <div class="funnel">
+        <div v-for="stage in stages" :key="stage.stage" class="funnel__row">
+          <span class="funnel__label">
+            <dict-tag :type="DICT_TYPE.CHANNEL_OPPORTUNITY_STAGE" :value="stage.stage" />
+          </span>
+          <div class="funnel__track">
+            <div
+              class="funnel__bar"
+              :class="`is-${stage.stage}`"
+              :style="{ width: barWidth(stage.count) }"
+            ></div>
+          </div>
+          <span class="funnel__count">{{ stage.count }}</span>
+          <span class="funnel__amount">预算 {{ formatAmount(stage.budgetAmount, '') }}</span>
+        </div>
+      </div>
+    </el-card>
 
     <el-row :gutter="12" class="mt-12px">
       <!-- 风险提醒 -->
-      <el-col :xs="24" :md="14">
+      <el-col :xs="24" :lg="13">
         <el-card shadow="never">
           <template #header>
             <div class="flex items-center justify-between">
@@ -56,8 +96,9 @@
             :data="filteredRisks"
             :stripe="true"
             size="small"
-            :max-height="360"
+            :max-height="380"
             class="mt-10px"
+            @row-click="openOpportunity"
           >
             <template #empty>
               <el-empty :image-size="70" description="暂无风险" />
@@ -67,18 +108,20 @@
                 <dict-tag :type="DICT_TYPE.CHANNEL_REMINDER_RULE_KIND" :value="scope.row.kind" />
               </template>
             </el-table-column>
-            <el-table-column label="商机" min-width="160" show-overflow-tooltip>
-              <template #default="scope">{{ scope.row.opportunityName || scope.row.title }}</template>
+            <el-table-column label="事项" min-width="200" show-overflow-tooltip>
+              <template #default="scope">
+                <div class="risk-title">{{ scope.row.title }}</div>
+                <div class="risk-sub">{{ scope.row.opportunityName }}</div>
+              </template>
             </el-table-column>
-            <el-table-column label="负责人" width="120" align="center">
+            <el-table-column label="负责人" width="100" align="center">
               <template #default="scope">{{ userName(scope.row.ownerUserId) || '-' }}</template>
             </el-table-column>
-            <el-table-column label="截止时间" width="160" align="center">
-              <template #default="scope">{{ dateTimeFormatter(null, null, scope.row.dueTime) }}</template>
-            </el-table-column>
-            <el-table-column label="操作" width="90" align="center" fixed="right">
+            <el-table-column label="到期" width="110" align="center">
               <template #default="scope">
-                <el-button link type="primary" @click="openOpportunity(scope.row)">查看</el-button>
+                <span :class="{ 'text-[var(--el-color-danger)]': overdueDays(scope.row.dueTime) > 0 }">
+                  {{ dueText(scope.row.dueTime) }}
+                </span>
               </template>
             </el-table-column>
           </el-table>
@@ -86,64 +129,75 @@
       </el-col>
 
       <!-- 按渠道汇总 -->
-      <el-col :xs="24" :md="10">
+      <el-col :xs="24" :lg="11">
         <el-card shadow="never">
-          <template #header>按渠道汇总</template>
-          <el-table :data="channels" :stripe="true" size="small" :max-height="430">
+          <template #header>
+            <div class="flex items-center justify-between">
+              <span>按渠道汇总</span>
+              <span class="text-12px text-[var(--el-text-color-secondary)]">
+                合同额均为已签署有效金额（含已确认调整）
+              </span>
+            </div>
+          </template>
+          <el-table :data="channels" :stripe="true" size="small" :max-height="430" show-summary :summary-method="channelSummary">
             <template #empty>
               <el-empty :image-size="70" description="暂无渠道数据" />
             </template>
-            <el-table-column label="渠道" min-width="140" show-overflow-tooltip>
+            <el-table-column label="渠道" min-width="130" show-overflow-tooltip>
               <template #default="scope">{{ scope.row.channelName || '-' }}</template>
             </el-table-column>
             <el-table-column
+              label="渠道合同额"
+              min-width="110"
+              align="right"
+              :formatter="amountFormatter"
+              prop="upstreamContractAmount"
+            />
+            <el-table-column
               label="本方合同额"
-              min-width="120"
+              min-width="110"
               align="right"
               :formatter="amountFormatter"
               prop="ownContractAmount"
             />
             <el-table-column
-              label="应收"
-              min-width="110"
-              align="right"
-              :formatter="amountFormatter"
-              prop="receivableAmount"
-            />
-            <el-table-column
               label="已收"
-              min-width="110"
+              min-width="100"
               align="right"
               :formatter="amountFormatter"
               prop="receivedAmount"
             />
-            <el-table-column label="未收" min-width="110" align="right">
-              <template #default="scope">
-                {{ formatAmount(Math.max(0, (scope.row.receivableAmount || 0) - (scope.row.receivedAmount || 0))) }}
-              </template>
-            </el-table-column>
+            <el-table-column
+              label="未收"
+              min-width="100"
+              align="right"
+              :formatter="amountFormatter"
+              prop="unpaidAmount"
+            />
           </el-table>
         </el-card>
       </el-col>
     </el-row>
 
-    <OpportunityDetailDrawer ref="detailRef" />
+    <OpportunityDetailDrawer ref="detailRef" @changed="getData" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { DICT_TYPE } from '@/utils/dict'
-import { formatAmount, amountFormatter, dateTimeFormatter } from '../components/useChannelFormat'
+import { formatAmount, amountFormatter } from '../components/useChannelFormat'
 import { DashboardApi, DashboardSummary, DashboardRisk } from '@/api/channel/dashboard'
 import { AssistantApi } from '@/api/channel/assistant'
 import { useChannelNames } from '../components/useChannelNames'
 import OpportunityDetailDrawer from '../opportunity/OpportunityDetailDrawer.vue'
+import UserSelect from '../components/UserSelect.vue'
 
 defineOptions({ name: 'ChannelDashboard' })
 
 const { userName, loadUsers } = useChannelNames()
 
 const loading = ref(true)
+const ownerUserId = ref<number>()
 const summary = ref<DashboardSummary>()
 const activeKind = ref('')
 
@@ -156,18 +210,62 @@ const RISK_META: { kind: string; label: string; tagType: 'primary' | 'warning' |
   { kind: 'unconfirmed_change', label: '变更未确认', tagType: 'primary' }
 ]
 
-const cards = computed(() => [
-  { label: '商机总数', value: summary.value?.opportunityCount ?? 0, color: '' },
-  { label: '活跃商机', value: summary.value?.activeOpportunityCount ?? 0, color: 'var(--el-color-primary)' },
-  { label: '本方合同额', value: formatAmount(summary.value?.ownContractAmount), color: '' },
-  { label: '应收合计', value: formatAmount(summary.value?.receivableAmount), color: '' },
-  { label: '已收合计', value: formatAmount(summary.value?.receivedAmount), color: 'var(--el-color-success)' },
-  {
-    label: '逾期金额',
-    value: formatAmount(summary.value?.overdueAmount),
-    color: (summary.value?.overdueAmount ?? 0) > 0 ? 'var(--el-color-danger)' : ''
-  }
-])
+const cards = computed(() => {
+  const data = summary.value
+  return [
+    {
+      label: '渠道/客户合同额',
+      value: formatAmount(data?.upstreamContractAmount, ''),
+      hint: '已签上游合同',
+      tone: ''
+    },
+    {
+      label: '本方合同额',
+      value: formatAmount(data?.ownContractAmount, ''),
+      hint: data?.pendingOwnContractCount ? `另有 ${data.pendingOwnContractCount} 份待签` : '已签本方合同',
+      tone: 'is-primary'
+    },
+    {
+      label: '应收合计',
+      value: formatAmount(data?.receivableAmount, ''),
+      hint: Number(data?.unplannedAmount) > 0 ? `未排计划 ${formatAmount(data?.unplannedAmount, '')}` : '',
+      tone: ''
+    },
+    { label: '已收合计', value: formatAmount(data?.receivedAmount, ''), hint: '', tone: 'is-success' },
+    { label: '未收', value: formatAmount(data?.unpaidAmount, ''), hint: '', tone: '' },
+    {
+      label: '逾期未收',
+      value: formatAmount(data?.overdueAmount, ''),
+      hint: '',
+      tone: Number(data?.overdueAmount) > 0 ? 'is-danger' : ''
+    }
+  ]
+})
+
+const stages = computed(() => summary.value?.stages ?? [])
+const maxStageCount = computed(() => Math.max(1, ...stages.value.map((stage) => stage.count)))
+const barWidth = (count: number) => `${Math.max(count ? 4 : 0, (count / maxStageCount.value) * 100)}%`
+
+const DAY = 24 * 3600 * 1000
+const overdueDays = (due?: number | string) => {
+  if (!due) return 0
+  return Math.floor((Date.now() - new Date(due).getTime()) / DAY)
+}
+const dueText = (due?: number | string) => {
+  if (!due) return '-'
+  const days = overdueDays(due)
+  return days > 0 ? `已超 ${days} 天` : days === 0 ? '今天' : `${-days} 天后`
+}
+
+const sumBy = (key: 'upstreamContractAmount' | 'ownContractAmount' | 'receivedAmount' | 'unpaidAmount') =>
+  channels.value.reduce((sum, row) => sum + Math.round(Number(row[key] ?? 0) * 100), 0) / 100
+const channelSummary = () => [
+  '合计',
+  formatAmount(sumBy('upstreamContractAmount'), ''),
+  formatAmount(sumBy('ownContractAmount'), ''),
+  formatAmount(sumBy('receivedAmount'), ''),
+  formatAmount(sumBy('unpaidAmount'), '')
+]
 
 const risks = computed<DashboardRisk[]>(() => summary.value?.risks ?? [])
 const channels = computed(() => summary.value?.channels ?? [])
@@ -186,7 +284,7 @@ const openOpportunity = (row: DashboardRisk) => {
 const getData = async () => {
   loading.value = true
   try {
-    summary.value = await DashboardApi.getSummary()
+    summary.value = await DashboardApi.getSummary({ ownerUserId: ownerUserId.value })
   } finally {
     loading.value = false
   }
@@ -215,21 +313,147 @@ onMounted(() => {
   padding: 12px;
 }
 
+.dash-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.dash-head__title {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.dash-head__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 12px;
+}
+
+.metric {
+  padding: 14px 16px;
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-lighter);
+  border-left: 3px solid var(--el-border-color);
+  border-radius: 8px;
+}
+
+.metric.is-primary {
+  border-left-color: var(--el-color-primary);
+}
+
+.metric.is-success {
+  border-left-color: var(--el-color-success);
+}
+
+.metric.is-danger {
+  border-left-color: var(--el-color-danger);
+}
+
+.metric.is-danger .metric__value {
+  color: var(--el-color-danger);
+}
+
 .metric__label {
   font-size: 13px;
   color: var(--el-text-color-secondary);
 }
 
 .metric__value {
-  margin-top: 8px;
+  margin-top: 6px;
   font-size: 22px;
   font-weight: 600;
   color: var(--el-text-color-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.metric__hint {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.funnel__row {
+  display: grid;
+  grid-template-columns: 96px 1fr 48px 150px;
+  gap: 10px;
+  align-items: center;
+  padding: 4px 0;
+}
+
+.funnel__track {
+  height: 10px;
+  overflow: hidden;
+  background: var(--el-fill-color-light);
+  border-radius: 5px;
+}
+
+.funnel__bar {
+  height: 100%;
+  background: var(--el-color-primary-light-3);
+  border-radius: 5px;
+  transition: width 0.3s;
+}
+
+.funnel__bar.is-won {
+  background: var(--el-color-success-light-3);
+}
+
+.funnel__bar.is-lost {
+  background: var(--el-color-info-light-5);
+}
+
+.funnel__count {
+  font-weight: 600;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.funnel__amount {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .risk-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.risk-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.risk-sub {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+:deep(.el-table__row) {
+  cursor: pointer;
+}
+
+@media (width <= 768px) {
+  .funnel__row {
+    grid-template-columns: 80px 1fr 36px;
+  }
+
+  .funnel__amount {
+    display: none;
+  }
 }
 </style>

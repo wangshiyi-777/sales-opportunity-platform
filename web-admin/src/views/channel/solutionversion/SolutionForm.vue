@@ -99,11 +99,13 @@ const resetForm = () => {
   items.value = []
   formRef.value?.resetFields()
 }
-const open = async (type: 'create' | 'update', id?: number) => {
+const open = async (type: 'create' | 'update', id?: number, defaults?: Record<string, any>) => {
   dialogVisible.value = true
   dialogTitle.value = type === 'create' ? '新增方案草稿' : '编辑方案草稿'
   formType.value = type
   resetForm()
+  // 从商机详情等上下文发起新增时，预填所属商机/合同等字段
+  if (type === 'create' && defaults) Object.assign(formData.value, defaults)
   if (type === 'update' && id) {
     formLoading.value = true
     try {

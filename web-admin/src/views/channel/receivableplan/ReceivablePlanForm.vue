@@ -55,6 +55,24 @@
           class="!w-full"
         />
       </el-form-item>
+      <el-form-item
+        v-if="['signing', 'acceptance'].includes(formData.triggerType ?? '')"
+        label="账期天数"
+        prop="paymentTermDays"
+      >
+        <el-input-number
+          v-model="formData.paymentTermDays"
+          :min="0"
+          :max="3650"
+          :step="15"
+          controls-position="right"
+          class="!w-180px"
+        />
+        <span class="ml-8px text-12px text-[var(--el-text-color-secondary)]">
+          {{ formData.triggerType === 'signing' ? '合同签署' : '验收通过' }}后 N
+          天到期；不填按当天到期
+        </span>
+      </el-form-item>
       <el-divider content-position="left">催收与备注</el-divider>
       <el-form-item label="催收负责人" prop="ownerUserId">
         <UserSelect v-model="formData.ownerUserId" placeholder="请选择催收负责人" />
@@ -106,11 +124,13 @@ const resetForm = () => {
   formData.value = { status: 'active', currency: 'CNY', triggerType: 'date' }
   formRef.value?.resetFields()
 }
-const open = async (type: 'create' | 'update', id?: number) => {
+const open = async (type: 'create' | 'update', id?: number, defaults?: Record<string, any>) => {
   dialogVisible.value = true
   dialogTitle.value = t(`action.${type}`)
   formType.value = type
   resetForm()
+  // 从商机详情等上下文发起新增时，预填所属商机/合同等字段
+  if (type === 'create' && defaults) Object.assign(formData.value, defaults)
   if (type === 'update' && id) {
     formLoading.value = true
     try {

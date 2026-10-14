@@ -2,7 +2,7 @@
   <el-drawer
     v-model="drawerVisible"
     :title="opportunity ? `商机详情 · ${opportunity.name}` : '商机详情'"
-    size="70%"
+    :size="drawerSize"
     @open="handleOpen"
   >
     <el-tabs v-model="activeTab" v-loading="loading">
@@ -133,6 +133,17 @@
       </el-tab-pane>
 
       <el-tab-pane :label="`跟进(${followups.length})`" name="followup">
+        <div class="tab-toolbar">
+          <el-button
+            size="small"
+            type="primary"
+            plain
+            v-hasPermi="['channel:follow-up:create']"
+            @click="followUpFormRef.open('create', undefined, opportunityId)"
+          >
+            <Icon icon="ep:chat-line-round" class="mr-4px" /> 记跟进
+          </el-button>
+        </div>
         <el-table :data="followups" :stripe="true" size="small">
           <el-table-column
             label="跟进时间"
@@ -151,10 +162,33 @@
           </el-table-column>
           <el-table-column label="沟通内容" align="center" prop="content" min-width="220" />
           <el-table-column label="下一步动作" align="center" prop="nextAction" min-width="160" />
+          <el-table-column label="操作" align="center" width="80" fixed="right">
+            <template #default="scope">
+              <el-button
+                link
+                type="primary"
+                v-hasPermi="['channel:follow-up:update']"
+                @click="followUpFormRef.open('update', scope.row.id)"
+              >
+                编辑
+              </el-button>
+            </template>
+          </el-table-column>
         </el-table>
       </el-tab-pane>
 
       <el-tab-pane :label="`需求(${requirements.length})`" name="requirement">
+        <div class="tab-toolbar">
+          <el-button
+            size="small"
+            type="primary"
+            plain
+            v-hasPermi="['channel:requirement:create']"
+            @click="requirementFormRef.open('create', undefined, { opportunityId })"
+          >
+            <Icon icon="ep:plus" class="mr-4px" /> 新增需求/问题
+          </el-button>
+        </div>
         <el-table :data="requirements" :stripe="true" size="small">
           <el-table-column label="类型" align="center" prop="kind">
             <template #default="scope">
@@ -170,10 +204,43 @@
           <el-table-column label="负责人" align="center" min-width="100">
             <template #default="scope">{{ userName(scope.row.ownerUserId) }}</template>
           </el-table-column>
+          <el-table-column label="操作" align="center" width="140" fixed="right">
+            <template #default="scope">
+              <template v-if="scope.row.status === 'pending'">
+                <el-button
+                  link
+                  type="primary"
+                  v-hasPermi="['channel:requirement:update']"
+                  @click="requirementFormRef.open('update', scope.row.id)"
+                >
+                  编辑
+                </el-button>
+                <el-button
+                  link
+                  type="success"
+                  v-hasPermi="['channel:requirement:confirm']"
+                  @click="requirementStatusRef.open(scope.row, 'confirmed')"
+                >
+                  记录答复
+                </el-button>
+              </template>
+            </template>
+          </el-table-column>
         </el-table>
       </el-tab-pane>
 
       <el-tab-pane :label="`方案(${solutions.length})`" name="solution">
+        <div class="tab-toolbar">
+          <el-button
+            size="small"
+            type="primary"
+            plain
+            v-hasPermi="['channel:solution-version:create']"
+            @click="solutionFormRef.open('create', undefined, { opportunityId })"
+          >
+            <Icon icon="ep:document-add" class="mr-4px" /> 新建方案版本
+          </el-button>
+        </div>
         <el-table :data="solutions" :stripe="true" size="small">
           <el-table-column label="版本" align="center" prop="versionNo" width="80" />
           <el-table-column label="标题" align="center" prop="title" min-width="200" />
@@ -199,20 +266,93 @@
             :formatter="dateTimeFormatter"
             min-width="160"
           />
+          <el-table-column label="操作" align="center" width="170" fixed="right">
+            <template #default="scope">
+              <template v-if="scope.row.status === 'draft'">
+                <el-button
+                  link
+                  type="primary"
+                  v-hasPermi="['channel:solution-version:update']"
+                  @click="solutionFormRef.open('update', scope.row.id)"
+                >
+                  编辑
+                </el-button>
+                <el-button
+                  link
+                  type="primary"
+                  v-hasPermi="['channel:solution-version:change-status']"
+                  @click="solutionStatusRef.open(scope.row, 'sent')"
+                >
+                  发送
+                </el-button>
+              </template>
+              <template v-else-if="scope.row.status === 'sent'">
+                <el-button
+                  link
+                  type="success"
+                  v-hasPermi="['channel:solution-version:change-status']"
+                  @click="solutionStatusRef.open(scope.row, 'confirmed')"
+                >
+                  客户确认
+                </el-button>
+                <el-button
+                  link
+                  type="danger"
+                  v-hasPermi="['channel:solution-version:change-status']"
+                  @click="solutionStatusRef.open(scope.row, 'rejected')"
+                >
+                  驳回
+                </el-button>
+              </template>
+              <el-button
+                v-else-if="scope.row.status === 'confirmed'"
+                link
+                type="primary"
+                v-hasPermi="['channel:quote-version:create']"
+                @click="
+                  quoteFormRef.open('create', undefined, {
+                    opportunityId,
+                    solutionVersionId: scope.row.id
+                  })
+                "
+              >
+                据此报价
+              </el-button>
+            </template>
+          </el-table-column>
         </el-table>
       </el-tab-pane>
 
       <el-tab-pane :label="`报价(${quotes.length})`" name="quote">
+        <div class="tab-toolbar">
+          <el-button
+            size="small"
+            type="primary"
+            plain
+            v-hasPermi="['channel:quote-version:create']"
+            @click="quoteFormRef.open('create', undefined, { opportunityId })"
+          >
+            <Icon icon="ep:price-tag" class="mr-4px" /> 新建报价版本
+          </el-button>
+        </div>
         <el-table :data="quotes" :stripe="true" size="small">
           <el-table-column label="版本" align="center" prop="versionNo" width="80" />
-          <el-table-column label="结算报价" align="center" prop="channelSettlementAmount">
+          <el-table-column label="我方成本" align="right" prop="ourCostAmount" min-width="110">
+            <template #default="scope">{{ formatAmount(scope.row.ourCostAmount, '') }}</template>
+          </el-table-column>
+          <el-table-column label="结算报价" align="right" prop="channelSettlementAmount" min-width="110">
             <template #default="scope">{{
-              formatAmount(scope.row.channelSettlementAmount)
+              formatAmount(scope.row.channelSettlementAmount, '')
             }}</template>
           </el-table-column>
-          <el-table-column label="对外报价" align="center" prop="channelExternalAmount">
+          <el-table-column label="我方毛利" align="right" min-width="110">
             <template #default="scope">{{
-              formatAmount(scope.row.channelExternalAmount)
+              formatAmount(margin(scope.row.channelSettlementAmount, scope.row.ourCostAmount), '')
+            }}</template>
+          </el-table-column>
+          <el-table-column label="对外报价" align="right" prop="channelExternalAmount" min-width="110">
+            <template #default="scope">{{
+              formatAmount(scope.row.channelExternalAmount, '')
             }}</template>
           </el-table-column>
           <el-table-column label="状态" align="center" prop="status">
@@ -227,10 +367,85 @@
             :formatter="dateTimeFormatter"
             min-width="160"
           />
+          <el-table-column label="操作" align="center" width="170" fixed="right">
+            <template #default="scope">
+              <template v-if="scope.row.status === 'draft'">
+                <el-button
+                  link
+                  type="primary"
+                  v-hasPermi="['channel:quote-version:update']"
+                  @click="quoteFormRef.open('update', scope.row.id)"
+                >
+                  编辑
+                </el-button>
+                <el-button
+                  link
+                  type="primary"
+                  v-hasPermi="['channel:quote-version:change-status']"
+                  @click="quoteStatusRef.open(scope.row, 'sent')"
+                >
+                  发送
+                </el-button>
+              </template>
+              <template v-else-if="scope.row.status === 'sent'">
+                <el-button
+                  link
+                  type="success"
+                  v-hasPermi="['channel:quote-version:change-status']"
+                  @click="quoteStatusRef.open(scope.row, 'confirmed')"
+                >
+                  客户确认
+                </el-button>
+                <el-button
+                  link
+                  type="danger"
+                  v-hasPermi="['channel:quote-version:change-status']"
+                  @click="quoteStatusRef.open(scope.row, 'rejected')"
+                >
+                  驳回
+                </el-button>
+              </template>
+              <el-button
+                v-else-if="scope.row.status === 'confirmed'"
+                link
+                type="primary"
+                v-hasPermi="['channel:contract:create']"
+                @click="
+                  contractFormRef.open('create', undefined, {
+                    opportunityId,
+                    quoteVersionId: scope.row.id,
+                    settlementChannelPartyId: scope.row.channelPartyId ?? undefined
+                  })
+                "
+              >
+                据此建合同
+              </el-button>
+            </template>
+          </el-table-column>
         </el-table>
       </el-tab-pane>
 
       <el-tab-pane :label="`合同(${contracts.length})`" name="contract">
+        <div class="tab-toolbar">
+          <el-button
+            size="small"
+            type="primary"
+            plain
+            v-hasPermi="['channel:contract:create']"
+            @click="contractFormRef.open('create', undefined, { opportunityId, kind: 'upstream' })"
+          >
+            <Icon icon="ep:document" class="mr-4px" /> 登记渠道/客户合同
+          </el-button>
+          <el-button
+            size="small"
+            type="primary"
+            plain
+            v-hasPermi="['channel:contract:create']"
+            @click="contractFormRef.open('create', undefined, { opportunityId, kind: 'own' })"
+          >
+            <Icon icon="ep:document-add" class="mr-4px" /> 新建本方合同
+          </el-button>
+        </div>
         <el-table :data="contracts" :stripe="true" size="small">
           <el-table-column label="编码" align="center" prop="code" min-width="140" />
           <el-table-column label="名称" align="center" prop="name" min-width="180" />
@@ -244,8 +459,53 @@
               <dict-tag :type="DICT_TYPE.CHANNEL_CONTRACT_STATUS" :value="scope.row.status" />
             </template>
           </el-table-column>
-          <el-table-column label="金额" align="center" prop="amount">
-            <template #default="scope">{{ formatAmount(scope.row.amount) }}</template>
+          <el-table-column label="基础金额" align="right" prop="amount" min-width="120">
+            <template #default="scope">{{ formatAmount(scope.row.amount, '') }}</template>
+          </el-table-column>
+          <el-table-column label="操作" align="center" width="200" fixed="right">
+            <template #default="scope">
+              <el-button
+                v-if="scope.row.status === 'draft'"
+                link
+                type="primary"
+                v-hasPermi="['channel:contract:update']"
+                @click="contractFormRef.open('update', scope.row.id)"
+              >
+                编辑
+              </el-button>
+              <el-button
+                v-if="scope.row.status === 'draft'"
+                link
+                type="primary"
+                v-hasPermi="['channel:contract:update']"
+                @click="contractPartyRef.open(scope.row)"
+              >
+                签署主体
+              </el-button>
+              <el-button
+                v-if="['draft', 'pending_sign', 'signed'].includes(scope.row.status)"
+                link
+                type="primary"
+                v-hasPermi="['channel:contract:change-status']"
+                @click="contractStatusRef.open(scope.row)"
+              >
+                {{ contractActionLabel(scope.row.status) }}
+              </el-button>
+              <el-button
+                v-if="scope.row.kind === 'own' && scope.row.status !== 'void'"
+                link
+                type="primary"
+                v-hasPermi="['channel:receivable-plan:create']"
+                @click="
+                  planFormRef.open('create', undefined, {
+                    contractId: scope.row.id,
+                    ownerUserId: opportunity?.ownerUserId
+                  })
+                "
+              >
+                加应收
+              </el-button>
+            </template>
           </el-table-column>
         </el-table>
       </el-tab-pane>
@@ -322,6 +582,17 @@
       </el-tab-pane>
 
       <el-tab-pane :label="`到账/核销(${receipts.length})`" name="receipt">
+        <div class="tab-toolbar">
+          <el-button
+            size="small"
+            type="primary"
+            plain
+            v-hasPermi="['channel:receipt:create']"
+            @click="receiptFormRef.open('create', undefined, { opportunityId })"
+          >
+            <Icon icon="ep:wallet" class="mr-4px" /> 登记到账
+          </el-button>
+        </div>
         <el-table :data="receipts" :stripe="true" size="small">
           <el-table-column label="编码" align="center" prop="code" min-width="140" />
           <el-table-column label="付款主体" align="center" min-width="140">
@@ -340,6 +611,31 @@
           <el-table-column label="状态" align="center" prop="status">
             <template #default="scope">
               <dict-tag :type="DICT_TYPE.CHANNEL_RECEIPT_STATUS" :value="scope.row.status" />
+            </template>
+          </el-table-column>
+          <el-table-column label="未核销" align="right" min-width="110">
+            <template #default="scope">{{ formatAmount(unallocated(scope.row), '') }}</template>
+          </el-table-column>
+          <el-table-column label="操作" align="center" width="150" fixed="right">
+            <template #default="scope">
+              <el-button
+                v-if="scope.row.status === 'draft'"
+                link
+                type="success"
+                v-hasPermi="['channel:receipt:confirm']"
+                @click="handleConfirmReceipt(scope.row)"
+              >
+                确认到账
+              </el-button>
+              <el-button
+                v-if="scope.row.status === 'confirmed' && unallocated(scope.row) > 0"
+                link
+                type="primary"
+                v-hasPermi="['channel:receipt-allocation:allocate']"
+                @click="allocateRef.open({ receiptId: scope.row.id, amount: unallocated(scope.row) })"
+              >
+                核销
+              </el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -514,9 +810,49 @@
       </el-tab-pane>
     </el-tabs>
   </el-drawer>
+
+  <!-- 工作台操作：在详情内直接新增与推进，完成后刷新详情 -->
+  <FollowUpForm ref="followUpFormRef" @success="reload" />
+  <RequirementForm ref="requirementFormRef" @success="reload" />
+  <SolutionForm ref="solutionFormRef" @success="reload" />
+  <QuoteForm ref="quoteFormRef" @success="reload" />
+  <ContractForm ref="contractFormRef" @success="reload" />
+  <ContractStatusDialog ref="contractStatusRef" @success="reload" />
+  <ContractLinkPartyDialog ref="contractPartyRef" @success="reload" />
+  <ReceivablePlanForm ref="planFormRef" @success="reload" />
+  <ReceiptForm ref="receiptFormRef" @success="reload" />
+  <ReceiptAllocationAllocateDialog ref="allocateRef" @success="reload" />
+  <ChannelStatusDialog
+    ref="requirementStatusRef"
+    title="记录需求/问题答复"
+    :dict-type="DICT_TYPE.CHANNEL_REQUIREMENT_STATUS"
+    :transitions="{ pending: ['confirmed', 'rejected'] }"
+    :require-evidence-for="['confirmed', 'rejected']"
+    :api="RequirementApi.confirmRequirement"
+    @success="reload"
+  />
+  <ChannelStatusDialog
+    ref="solutionStatusRef"
+    title="方案版本发送/确认"
+    :dict-type="DICT_TYPE.CHANNEL_SOLUTION_VERSION_STATUS"
+    :transitions="{ draft: ['sent'], sent: ['confirmed', 'rejected'] }"
+    :require-evidence-for="['confirmed', 'rejected']"
+    :api="SolutionVersionApi.changeSolutionStatus"
+    @success="reload"
+  />
+  <ChannelStatusDialog
+    ref="quoteStatusRef"
+    title="报价版本发送/确认"
+    :dict-type="DICT_TYPE.CHANNEL_QUOTE_VERSION_STATUS"
+    :transitions="{ draft: ['sent'], sent: ['confirmed', 'rejected'] }"
+    :require-evidence-for="['confirmed', 'rejected']"
+    :api="QuoteVersionApi.changeQuoteStatus"
+    @success="reload"
+  />
 </template>
 
 <script setup lang="ts">
+import { useWindowSize } from '@vueuse/core'
 import { DICT_TYPE, getDictLabel } from '@/utils/dict'
 import {
   formatAmount,
@@ -546,10 +882,24 @@ import {
   SolutionDraftResult
 } from '@/api/channel/assistant'
 import { useChannelNames } from '../components/useChannelNames'
+import FollowUpForm from '../followup/FollowUpForm.vue'
+import RequirementForm from '../requirement/RequirementForm.vue'
+import SolutionForm from '../solutionversion/SolutionForm.vue'
+import QuoteForm from '../quoteversion/QuoteForm.vue'
+import ContractForm from '../contract/ContractForm.vue'
+import ContractStatusDialog from '../contract/ContractStatusDialog.vue'
+import ContractLinkPartyDialog from '../contract/ContractLinkPartyDialog.vue'
+import ReceivablePlanForm from '../receivableplan/ReceivablePlanForm.vue'
+import ReceiptForm from '../receipt/ReceiptForm.vue'
+import ReceiptAllocationAllocateDialog from '../receiptallocation/ReceiptAllocationAllocateDialog.vue'
+import ChannelStatusDialog from '../components/ChannelStatusDialog.vue'
 
 defineOptions({ name: 'ChannelOpportunityDetailDrawer' })
 
 const drawerVisible = ref(false)
+/** 小屏（如平板竖屏、手机）全屏展示，大屏占 70% */
+const { width: windowWidth } = useWindowSize()
+const drawerSize = computed(() => (windowWidth.value < 900 ? '100%' : '70%'))
 const loading = ref(false)
 const activeTab = ref('overview')
 const opportunity = ref<Opportunity>()
@@ -610,7 +960,18 @@ const ACTION_META: Record<
   link_relation: { label: '关联合同', color: 'info', tagType: 'info', icon: 'ep:link' },
   share: { label: '共享', color: 'info', tagType: 'info', icon: 'ep:share' },
   void: { label: '作废', color: 'danger', tagType: 'danger', icon: 'ep:circle-close' },
-  delete: { label: '删除', color: 'danger', tagType: 'danger', icon: 'ep:delete' }
+  delete: { label: '删除', color: 'danger', tagType: 'danger', icon: 'ep:delete' },
+  update: { label: '修改', color: 'info', tagType: 'info', icon: 'ep:edit' },
+  relate: { label: '关联合同', color: 'info', tagType: 'info', icon: 'ep:link' },
+  unlink_party: { label: '解除主体', color: 'info', tagType: 'info', icon: 'ep:remove' },
+  supersede: { label: '版本被替代', color: 'info', tagType: 'info', icon: 'ep:files' },
+  trigger_receivable: { label: '触发应收', color: 'warning', tagType: 'warning', icon: 'ep:alarm-clock' },
+  reset_receivable: { label: '撤回应收', color: 'warning', tagType: 'warning', icon: 'ep:refresh-left' },
+  invalidate_acceptance: { label: '验收失效', color: 'danger', tagType: 'danger', icon: 'ep:warning' },
+  approve: { label: '审批', color: 'success', tagType: 'success', icon: 'ep:select' },
+  send: { label: '发送', color: 'primary', tagType: 'primary', icon: 'ep:promotion' },
+  cancel: { label: '取消', color: 'info', tagType: 'info', icon: 'ep:close' },
+  reopen: { label: '重新打开', color: 'warning', tagType: 'warning', icon: 'ep:refresh' }
 }
 const actionMeta = (event: Event) =>
   ACTION_META[event.action ?? ''] ?? {
@@ -635,7 +996,8 @@ const TARGET_LABEL: Record<string, string> = {
   follow_up: '跟进',
   contract_adjustment: '合同调整',
   task: '待办',
-  party: '参与方'
+  party: '参与方',
+  notification_draft: '外部消息'
 }
 const targetLabel = (targetType?: string) => (targetType ? TARGET_LABEL[targetType] ?? targetType : '')
 
@@ -739,6 +1101,56 @@ const open = (row: Opportunity) => {
   opportunity.value = row
   activeTab.value = 'overview'
   drawerVisible.value = true
+}
+
+/** ===== 工作台操作 ===== */
+const message = useMessage()
+const emit = defineEmits<{ changed: [] }>()
+const opportunityId = computed(() => opportunity.value?.id)
+const followUpFormRef = ref()
+const requirementFormRef = ref()
+const solutionFormRef = ref()
+const quoteFormRef = ref()
+const contractFormRef = ref()
+const contractStatusRef = ref()
+const contractPartyRef = ref()
+const planFormRef = ref()
+const receiptFormRef = ref()
+const allocateRef = ref()
+const requirementStatusRef = ref()
+const solutionStatusRef = ref()
+const quoteStatusRef = ref()
+
+/** 子操作成功后刷新详情，并通知列表页刷新 */
+const reload = async () => {
+  await handleOpen()
+  emit('changed')
+}
+
+/** 毛利 = 结算价 - 成本；任一未知则未知（不把空当 0） */
+const margin = (settlement?: number | string | null, cost?: number | string | null) => {
+  if (settlement === null || settlement === undefined || cost === null || cost === undefined) {
+    return null
+  }
+  return Math.round((Number(settlement) - Number(cost)) * 100) / 100
+}
+
+/** 到账未核销余额 */
+const unallocated = (receipt: Receipt) => {
+  const used = allocations.value
+    .filter((item) => item.receiptId === receipt.id && item.status === 'active')
+    .reduce((sum, item) => sum + Math.round(Number(item.amount ?? 0) * 100), 0)
+  return Math.max(0, Math.round(Number(receipt.amount ?? 0) * 100) - used) / 100
+}
+
+const contractActionLabel = (status?: string) =>
+  ({ draft: '提交签署', pending_sign: '标记签署', signed: '终止' })[status ?? ''] ?? '状态'
+
+const handleConfirmReceipt = async (receipt: Receipt) => {
+  await message.confirm(`确认已实际收到 ${formatAmount(receipt.amount)}？确认后金额和付款方不可修改。`)
+  await ReceiptApi.confirmReceipt({ id: receipt.id!, lockVersion: receipt.lockVersion! })
+  message.success('已确认到账')
+  await reload()
 }
 
 /** 概览关键金额：由后端统一口径计算（已签合同有效金额含调整；应收/已收/逾期与看板一致） */
@@ -969,6 +1381,13 @@ defineExpose({ open })
 .opp-quote__title {
   font-weight: 600;
   color: var(--el-text-color-primary);
+}
+
+.tab-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
 }
 
 .opp-summary {

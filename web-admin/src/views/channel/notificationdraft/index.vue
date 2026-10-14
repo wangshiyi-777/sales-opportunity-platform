@@ -115,12 +115,28 @@
             >编辑</el-button
           >
           <el-button
-            v-if="['draft', 'approved'].includes(scope.row.status)"
+            v-if="scope.row.status === 'draft'"
+            link
+            type="success"
+            @click="statusRef.open(scope.row, 'approved')"
+            v-hasPermi="['channel:notification-draft:approve']"
+            >批准</el-button
+          >
+          <el-button
+            v-if="scope.row.status === 'approved'"
             link
             type="primary"
-            @click="statusRef.open(scope.row)"
+            @click="statusRef.open(scope.row, 'sent')"
+            v-hasPermi="['channel:notification-draft:send']"
+            >登记已发送</el-button
+          >
+          <el-button
+            v-if="['draft', 'approved'].includes(scope.row.status)"
+            link
+            type="danger"
+            @click="statusRef.open(scope.row, 'cancelled')"
             v-hasPermi="['channel:notification-draft:update']"
-            >状态迁移</el-button
+            >取消</el-button
           >
         </template>
       </el-table-column>

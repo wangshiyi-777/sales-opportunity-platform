@@ -15,6 +15,8 @@ export interface ReceivablePlan {
   acceptanceId?: number | null
   triggerDescription?: string | null
   dueDate?: string | null
+  /** 账期天数：签约/验收触发时到期日 = 触发日 + 账期天数 */
+  paymentTermDays?: number
   status?: string
   ownerUserId?: number
   adjustmentId?: number | null

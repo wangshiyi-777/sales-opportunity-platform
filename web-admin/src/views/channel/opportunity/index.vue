@@ -194,11 +194,11 @@
             <template #dropdown>
               <el-dropdown-menu>
                 <el-dropdown-item
-                  v-if="!['won', 'lost'].includes(scope.row.stage)"
+                  v-if="scope.row.stage !== 'won'"
                   @click="stageFormRef.open(scope.row.id)"
                   v-hasPermi="['channel:opportunity:change-stage']"
                 >
-                  变更阶段
+                  {{ scope.row.stage === 'lost' ? '重新打开' : '变更阶段' }}
                 </el-dropdown-item>
                 <el-dropdown-item
                   @click="followUpFormRef.open('create', undefined, scope.row.id)"
@@ -250,7 +250,7 @@
   <FollowUpForm ref="followUpFormRef" @success="getList" />
   <OpportunityShareDialog ref="shareRef" @success="getList" />
   <OpportunityPartyLinkDialog ref="partyLinkRef" @success="getList" />
-  <OpportunityDetailDrawer ref="detailRef" />
+  <OpportunityDetailDrawer ref="detailRef" @changed="getList" />
 </template>
 
 <script setup lang="ts">
