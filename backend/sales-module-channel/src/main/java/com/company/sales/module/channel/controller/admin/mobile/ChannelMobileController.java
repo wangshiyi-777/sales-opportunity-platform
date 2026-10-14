@@ -3,6 +3,7 @@ package com.company.sales.module.channel.controller.admin.mobile;
 import com.company.sales.framework.common.pojo.CommonResult;
 import com.company.sales.module.channel.controller.admin.mobile.vo.ChannelMobileChatReqVO;
 import com.company.sales.module.channel.controller.admin.mobile.vo.ChannelMobileChatRespVO;
+import com.company.sales.module.channel.controller.admin.mobile.vo.ChannelMobileConfirmReqVO;
 import com.company.sales.module.channel.controller.admin.mobile.vo.ChannelMobileProjectVO;
 import com.company.sales.module.channel.service.mobile.ChannelMobileService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -31,10 +32,17 @@ public class ChannelMobileController {
     private ChannelMobileService channelMobileService;
 
     @PostMapping("/chat")
-    @Operation(summary = "移动端 AI 对话：新增商机/调整版本/查项目进展/查已收未收")
+    @Operation(summary = "移动端 AI 对话：查询直接返回；写操作只返回预览，需调用 confirm 确认后执行")
     @PreAuthorize("@ss.hasPermission('channel:assistant:query')")
     public CommonResult<ChannelMobileChatRespVO> chat(@Valid @RequestBody ChannelMobileChatReqVO reqVO) {
-        return success(channelMobileService.chat(reqVO.getMessage()));
+        return success(channelMobileService.chat(reqVO.getMessage(), reqVO.getOpportunityId()));
+    }
+
+    @PostMapping("/confirm")
+    @Operation(summary = "移动端：确认或取消 AI 预览的写操作（执行时按正式接口重新校验权限与版本）")
+    @PreAuthorize("@ss.hasPermission('channel:assistant:query')")
+    public CommonResult<ChannelMobileChatRespVO> confirm(@Valid @RequestBody ChannelMobileConfirmReqVO reqVO) {
+        return success(channelMobileService.confirm(reqVO.getActionId(), reqVO.getAccept()));
     }
 
     @GetMapping("/projects")

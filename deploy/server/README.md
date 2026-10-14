@@ -41,6 +41,13 @@
 
 7. 访问 `http://<服务器IP>:<WEB_PORT>`（默认 9000，需在防火墙放行）。
 
+## 安全要求（上线前必须完成）
+
+- 后端使用 `SPRING_PROFILES_ACTIVE=local,server`：`server` 叠加配置（`application-server.yaml`）关闭 mock 登录、Druid 控制台和接口文档。**不要只用 `local`**——`local` 开启了 `sales.security.mock-enable`，任何人可用 `Authorization: Bearer test1` 冒充 1 号用户。
+- 首次登录后立即修改 `admin` 默认密码（系统管理 → 用户管理）。
+- 验证码目前关闭（移动端 H5 暂不支持验证码），nginx 已对 `/admin-api/system/auth/login` 做每 IP 每分钟 10 次的限流。
+- 对公网开放前建议加 HTTPS（1Panel 可直接签发证书并反代 9000 端口）或用安全组限制来源 IP。
+
 ## 说明
 
 - 与同实例其它项目隔离：使用独立数据库 `sales_platform`、独立 Redis database 索引。

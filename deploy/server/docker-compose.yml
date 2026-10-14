@@ -7,7 +7,7 @@ services:
     volumes:
       - ./app/sales-server.jar:/app/app.jar:ro
     environment:
-      SPRING_PROFILES_ACTIVE: "local"
+      SPRING_PROFILES_ACTIVE: "local,server" # server 叠加配置关闭 mock 登录等调试能力，见 application-server.yaml
       # 微信 / AI 模型未配置时的占位，避免 starter 启动校验失败
       WX_MP_APP_ID: "dummy"
       WX_MP_SECRET: "dummy"

@@ -152,6 +152,26 @@
       .inputbar button:disabled {
         opacity: 0.5;
       }
+      .btn-primary,
+      .btn-ghost {
+        height: 32px;
+        padding: 0 14px;
+        border-radius: 16px;
+        font-size: 13px;
+        border: 1px solid #2563eb;
+      }
+      .btn-primary {
+        background: #2563eb;
+        color: #fff;
+      }
+      .btn-ghost {
+        background: #fff;
+        color: #2563eb;
+      }
+      .btn-primary:disabled,
+      .btn-ghost:disabled {
+        opacity: 0.5;
+      }
       .login {
         position: fixed;
         inset: 0;
@@ -209,7 +229,7 @@
 
     <div class="login" id="login">
       <h1>渠道助手</h1>
-      <input id="username" placeholder="用户名" value="admin" />
+      <input id="username" placeholder="用户名" autocomplete="username" />
       <input id="password" type="password" placeholder="密码" />
       <div class="err" id="loginErr"></div>
       <button id="loginBtn">登录</button>
@@ -223,7 +243,7 @@
       const loginEl = document.getElementById('login')
       const chipsEl = document.getElementById('chips')
 
-      const QUICK = ['帮我新增一个商机', '看全部项目进展', '看已收未收', '把方案版本改成已确认']
+      const QUICK = ['帮我新增一个商机', '看全部项目进展', '看已收未收']
 
       let token = localStorage.getItem('channel_mobile_token') || ''
 
@@ -250,6 +270,7 @@
           if (data.code === 0) {
             token = data.data.accessToken
             localStorage.setItem('channel_mobile_token', token)
+            localStorage.setItem('channel_mobile_user', username)
             loginEl.style.display = 'none'
             boot()
           } else {
@@ -345,6 +366,7 @@
             return
           }
           loading.textContent = data.data.reply || '已处理'
+          if (data.data.pendingAction) renderPending(data.data.pendingAction)
           if (data.data.intent === 'QUERY_ALL_PROJECTS' || data.data.intent === 'QUERY_PROJECT_PROGRESS') {
             if (Array.isArray(data.data.data)) renderProjects(data.data.data)
           } else if (data.data.intent === 'QUERY_RECEIVABLES') {
@@ -357,6 +379,37 @@
         }
       }
 
+      function renderPending(action) {
+        const card = document.createElement('div')
+        card.className = 'card'
+        card.innerHTML =
+          '<div class="title">' + escapeHtml(action.title || '待确认操作') + '</div>' +
+          (action.lines || []).map((l) => '<div class="row"><span>' + escapeHtml(l) + '</span></div>').join('') +
+          '<div class="row" style="justify-content:flex-end;gap:8px;margin-top:10px">' +
+          '<button class="btn-ghost">取消</button><button class="btn-primary">确认执行</button></div>'
+        const [cancelBtn, okBtn] = card.querySelectorAll('button')
+        const decide = async (accept) => {
+          okBtn.disabled = cancelBtn.disabled = true
+          try {
+            const res = await fetch(API + '/channel/mobile/confirm', {
+              method: 'POST',
+              headers: authHeaders(),
+              body: JSON.stringify({ actionId: action.actionId, accept })
+            })
+            const data = await res.json()
+            if (data.code === 401) return logout()
+            addMsg('bot', data.code === 0 ? data.data.reply || '已处理' : data.msg || '处理失败')
+          } catch (e) {
+            addMsg('bot', '网络错误，请稍后重试')
+            okBtn.disabled = cancelBtn.disabled = false
+          }
+        }
+        cancelBtn.onclick = () => decide(false)
+        okBtn.onclick = () => decide(true)
+        chatEl.appendChild(card)
+        chatEl.scrollTop = chatEl.scrollHeight
+      }
+
       function boot() {
         chatEl.innerHTML = ''
         chipsEl.innerHTML = ''
@@ -367,7 +420,7 @@
           chip.onclick = () => send(q)
           chipsEl.appendChild(chip)
         })
-        addMsg('bot', '你好，我是渠道助手。可以帮你：新增商机、调整方案/报价版本、查看项目进展、查看全部项目、查看已收未收。')
+        addMsg('bot', '你好，我是渠道助手。可以帮你：新增商机、发送方案/报价版本（需你确认后执行）、查看项目进展、查看全部项目、查看已收未收。')
         const user = localStorage.getItem('channel_mobile_user')
         if (user) document.getElementById('who').textContent = user
       }
@@ -391,7 +444,8 @@
       }
 
       function money(v) {
-        const n = Number(v || 0)
+        if (v === null || v === undefined || v === '') return '-'
+        const n = Number(v)
         return n.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
       }
 

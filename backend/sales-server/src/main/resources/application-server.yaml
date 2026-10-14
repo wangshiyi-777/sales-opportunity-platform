@@ -1,0 +1,48 @@
+# ============================================================================
+# 服务器部署叠加配置：与 local 组合使用（SPRING_PROFILES_ACTIVE=local,server）
+#
+# 为什么不直接用 prod：prod 默认开启多租户（现有数据都在 tenant 0）且缺少 local 中
+# 对 DashScope / 向量库等自动配置的排除项，直接切换会导致启动失败或数据不可见。
+# 这里只在 local 基础上收紧安全相关项，后续确定多租户方案后再迁移到 prod。
+# ============================================================================
+
+sales:
+  security:
+    mock-enable: false # 必须关闭：开启时任何人可用 "Bearer test<用户编号>" 冒充任意用户
+  access-log:
+    enable: true # 记录接口访问日志，便于审计
+
+spring:
+  datasource:
+    druid:
+      web-stat-filter:
+        enabled: false
+      stat-view-servlet:
+        enabled: false # 关闭 Druid 控制台
+
+# 关闭接口文档
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+knife4j:
+  enable: false
+
+# Actuator 仅暴露健康检查
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
+logging:
+  level:
+    com.company.sales.module.bpm.dal.mysql: info
+    com.company.sales.module.infra.dal.mysql: info
+    com.company.sales.module.system.dal.mysql: info
+    com.company.sales.module.ai.dal.mysql: info
+    com.company.sales.module.tool.dal.mysql: info

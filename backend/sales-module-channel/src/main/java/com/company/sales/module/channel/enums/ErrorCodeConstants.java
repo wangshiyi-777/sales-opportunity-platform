@@ -48,4 +48,6 @@ public interface ErrorCodeConstants {
     ErrorCode RECEIPT_HAS_ALLOCATION = new ErrorCode(1020099013, "该到账已有有效核销记录，请先冲销后再作废");
     ErrorCode RECEIVABLE_PLAN_HAS_ALLOCATION = new ErrorCode(1020099014, "该应收计划已有有效核销记录，请先冲销后再修改或取消");
     ErrorCode REMINDER_RULE_REFERENCED = new ErrorCode(1020099015, "该提醒规则已生成待办，无法删除；可将其停用");
+    ErrorCode AI_ACTION_INVALID = new ErrorCode(1020099016, "待确认的操作不存在、已处理或已过期，请重新发起");
+    ErrorCode AI_RUN_MISMATCH = new ErrorCode(1020099017, "AI 结果不属于当前商机、发起人或助手，或已被处理");
 }
