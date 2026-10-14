@@ -1,0 +1,169 @@
+# 项目交接说明（供分析）
+
+> 本文档用于把「渠道商机管理平台」整体交接给另一个 AI/工程师分析。包含背景、架构、数据模型、已实现能力、部署、测试与遗留问题。所有结论均基于仓库真实代码与实测。
+
+## 1. 项目背景与目标
+
+面向**渠道合作型软件项目**的内部经营管理系统。目标：让负责人和老板从一处看到每个商机机会的进展、下一步动作、对外报价、我方合同与应收回款，减少靠聊天记录和个人记忆追踪。
+
+原始需求见 `docs/product/首期需求范围.md`，要点：
+
+- **参与方按角色**建模（介绍人/渠道/最终客户/采购方/合同相对方/付款方），同一主体可多角色。
+- **金额分口径**：我方成本 / 给渠道结算报价 / 渠道对外报价 / 客户预算 / 中标·客户合同额 / 本方合同应收 / 实际到账——不得用一个"项目金额"字段代替。
+- **主流程**：商机→需求→方案→报价→招标谈判→客户/渠道合同→本方合同→交付与变更→验收/应收/回款→完结或丢单；且合同、交付、回款**并行**，不能被单一阶段字段掩盖。
+- **首期自动提醒**（5 类）+ 阈值/渠道可配置，默认内部待办，外部消息需人工确认发送。
+- **核心验收**：①商机详情完整时间线 ②区分渠道合同额/本方合同额/应收/到账并**按渠道汇总** ③定位未跟进/待催签/逾期/未确认变更并给出负责人与下一步 ④关键状态留痕、AI 草稿与采纳可追溯。
+
+## 2. 技术栈与版本
+
+| 层 | 技术 | 版本 |
+|---|---|---|
+| 后端 | Yudao 单体版（Spring Boot / MyBatis-Plus / MySQL / Redis / Quartz） | Spring Boot 4.1.0，JDK 25，revision `2026.06-jdk25-SNAPSHOT` |
+| 前端 | Vue 3 + Vite + TypeScript + Element Plus | package version `2026.06-snapshot`，pnpm 10.6.2 |
+| AI | Yudao AI 模块（Spring AI 2.0.0 + 多平台模型） | 通过 `AiModelService` 取默认对话模型 |
+| 部署 | Docker / Docker Compose + nginx + 1Panel | MySQL 8.4 / Redis 7 |
+
+## 3. 仓库与部署信息
+
+- **GitHub**：https://github.com/wangshiyi-777/sales-opportunity-platform （私有，`main` 分支）
+- **测试服务器**：`146.103.24.138`（Ubuntu 22.04，装有 1Panel；同机已有另一个 Yudao 项目 `projecthub`）
+  - 部署目录：`/opt/channel-sales/`（后端 jar、前端 dist、docker-compose、nginx.conf、.env）
+  - 访问：`http://146.103.24.138:9000`（前端）；后端仅监听 `127.0.0.1:48081`，`/admin-api` 由 nginx 反代
+  - 数据库：复用 projecthub 的 MySQL，独立库 `sales_platform` + 用户 `sales`；Redis 复用，独立 database 1
+  - ⚠️ 服务器当前运行的是**较早版本 jar**（不含最新 AI/移动端能力）
+
+## 4. 目录结构
+
+```
+渠道商机管理平台/
+├── backend/                      # Yudao 后端（已重命名为 sales-*）
+│   ├── sales-framework/          # 框架 starter（web/security/mybatis/tenant/quartz/data-permission 等）
+│   ├── sales-module-system/      # 账号、权限、组织、系统配置
+│   ├── sales-module-infra/       # 文件、定时任务、代码生成
+│   ├── sales-module-bpm/         # 审批流程
+│   ├── sales-module-ai/          # AI 模块（模型/知识库/工作流）
+│   ├── sales-module-channel/     # ★ 本项目核心业务模块（8 域 29 表）
+│   ├── sales-server/             # 启动模块（打包 fat jar）
+│   ├── sql/mysql/                # 建表/菜单/字典/权限/定时任务/AI 表 等 SQL
+│   └── script/                   # 校验与回归脚本
+├── web-admin/                    # Vue3 管理端
+│   ├── src/views/channel/        # ★ 渠道业务页面（29 个资源）
+│   ├── src/api/channel/          # 渠道 API 封装
+│   └── public/m/index.html       # ★ 移动端 H5（AI 对话）
+├── docs/                         # 产品/架构/AI/开发文档
+└── deploy/server/                # 服务器部署产物（compose/nginx/.env.example/README）
+```
+
+## 5. 数据模型（8 域 29 表，统一 `channel_` 前缀）
+
+| 业务域 | 表 |
+|---|---|
+| 参与方 | `channel_party`、`channel_party_contact` |
+| 商机 | `channel_opportunity`、`channel_opportunity_party`、`channel_opportunity_member`、`channel_follow_up`、`channel_requirement`、`channel_event` |
+| 方案报价 | `channel_solution_version`、`channel_solution_item`、`channel_quote_version`、`channel_quote_item` |
+| 合同 | `channel_contract`、`channel_contract_party`、`channel_contract_relation`、`channel_contract_adjustment` |
+| 交付变更 | `channel_project`、`channel_project_scope`、`channel_change`、`channel_change_item`、`channel_acceptance` |
+| 应收回款 | `channel_receivable_plan`、`channel_receipt`、`channel_receipt_allocation` |
+| 待办提醒 | `channel_reminder_rule`、`channel_task`、`channel_notification_draft` |
+| 业务助手 | `channel_ai_run`、`channel_ai_tool_call` |
+
+要点：所有业务表含审计字段、逻辑删除 `deleted`、`tenant_id`（业务 DO 继承 `TenantBaseDO`）；金额统一 `DECIMAL(18,2)` + `BigDecimal`；仅逻辑关联无物理外键；关键表含 `lock_version` 乐观锁。详见 `docs/architecture/业务模块与数据模型.md`。
+
+## 6. 后端架构与核心逻辑
+
+- 包根：`com.company.sales.module.channel`
+- **守卫/规则集中**：
+  - `service/ChannelBusinessGuard.java`：租户解析（`ChannelTenantContext`）、金额校验、权限、数据可见性 SQL、乐观锁、事件留痕、核销金额、附件归属等
+  - `service/ChannelBasicDataGuard.java`：基础数据（负责人/主体/联系人/规则引用）校验
+  - `framework/permission/ChannelDataPermissionRule.java`：数据权限规则（父商机权限传递到子资源）
+  - `framework/tenant/ChannelTenantContext.java`：租户关闭时回退 0（本地/单租户可用）
+- **核心业务服务**：商机/跟进/需求、方案报价（`ChannelProposalService`）、合同（`ContractServiceImpl`）、交付变更（`ChannelDeliveryService`）、合同调整（`ChannelContractAdjustmentService`）、应收到账核销、提醒（`ChannelReminderService`）、看板（`ChannelDashboardService`）、助手（`ChannelAssistantService`）、移动端（`ChannelMobileService`）
+- **状态机**：商机阶段、需求、方案/报价、合同、项目、变更、验收、应收计划、到账、核销、待办、外部消息、AI——完整迁移规则见架构文档「状态与确认动作」
+- **并发与事务**：核销/冲销在事务中按固定顺序 `SELECT ... FOR UPDATE` 锁定；幂等键（request_key/dedup_key）唯一约束；乐观锁条件更新
+- **金额口径**：三层报价（成本/结算/对外，任一为 NULL 则汇总为 NULL，不把 NULL 当 0）；合同调整允许负数但有效额不得为负或小于已核销；应收不得超有效合同额
+- **事件留痕**：业务状态变化同事务写 `channel_event`，商机详情统一时间线
+
+## 7. 前端
+
+- `web-admin/src/views/channel/` 29 个资源页面 + `components/`（通用组件）
+- 通用组件：`useChannelNames`（外键名称解析）、`useChannelFormat`（金额/日期）、`useChannelTableHeight`（表头固定）、`useChannelColumns` + `ChannelColumnSetting`（列显隐）、`ChannelStatusDialog`（状态迁移）、`ChannelUploadFile`（附件）、各 `*Select`（远程搜索选择器）、`ChannelPartySelect`（按商机+角色过滤）
+- 商机详情抽屉 `OpportunityDetailDrawer.vue`：11 个标签页（概览含金额摘要卡 + 跟进/需求/方案/报价/合同/变更/验收/应收/到账核销 + 时间线 + AI 助手）
+- 交互：搜索折叠、列显隐、表头固定、状态彩色标签、金额右对齐、空状态、附件上传预览、时间线美化
+- **移动端 H5**：`web-admin/public/m/index.html`（单文件，随 dist 发布在 `/m/`），登录 + AI 对话 + 项目卡片 + 已收未收
+
+## 8. 已实现功能清单
+
+| 能力 | 状态 | 说明 |
+|---|---|---|
+| 参与方/商机/跟进/需求 | ✅ | 增删改查、状态机、多角色参与方、协作授权 |
+| 方案报价（版本化） | ✅ | 存草稿/发送/确认，三层金额，明细快照 |
+| 合同 | ✅ | 增改、状态迁移、参与方、上下游对应关系、签署校验 |
+| 合同调整 | ✅ | 存草稿/确认，金额边界校验 |
+| 交付/变更/验收 | ✅ | 项目状态机、范围基线、变更确认、验收触发应收 |
+| 应收/到账/核销 | ✅ | 应收计划、到账确认/作废、部分或多期核销、冲销 |
+| 定时风险提醒 | ✅ | `ChannelReminderJob`（@TenantJob 逐租户；单租户直接扫描），Quartz 调度 |
+| 经营看板 | ✅ | `/channel/dashboard/summary`：商机/金额/风险/按渠道汇总 |
+| 外部消息审批发送 | ✅ | 草稿→批准（记录确认人+正文哈希）→发送；取消 |
+| AI 业务助手 | ✅（规则引擎，已接大模型） | 跟进建议、经营摘要、沟通纪要、方案助手；写操作人工采纳；`ai_run`/`ai_tool_call` 留痕 |
+| 移动端 H5 + AI 对话 | ✅ | 自然语言新增商机/调整版本/查项目/查已收未收 |
+| 真实大模型调用 | ⚙️ 已接入，待配模型 | 优先 `AiModelService` 默认对话模型，未配置回退规则 |
+
+## 9. 关键接口（节选）
+
+- 业务 CRUD：`/channel/<resource>/{create,update,delete,get,page,export-excel}`
+- 动作：合同 `change-status/link-party/link-relation`、到账 `confirm/void`、核销 `allocate/reverse`、验收 `confirm`、变更 `save-draft/change-status`、方案/报价 `save-draft/change-status`、提醒 `task/scan`
+- 看板：`GET /channel/dashboard/summary`
+- 通知草稿：`POST /channel/notification-draft/{create,update,change-status}`
+- 助手：`POST /channel/assistant/{follow-up-advice,business-summary,meeting-minutes,adopt-requirements,solution-draft,adopt-solution}`
+- 移动端：`POST /channel/mobile/chat`、`GET /channel/mobile/projects`
+
+## 10. 部署
+
+- 本地：见仓库根 `README.md`（SQL 导入顺序：`ruoyi-vue-pro.sql` → `channel-business*.sql` → `ai-business.sql` → `quartz.sql` → `channel-business-job.sql`）
+- 服务器：`deploy/server/`（docker-compose.yml + nginx.conf + .env.example + README）
+  - 后端容器 `channel-sales-server`（temurin:25-jre，jar 挂载，127.0.0.1:48081）
+  - 前端容器 `channel-sales-web`（nginx，对外 9000，反代 `/admin-api`）
+  - 复用 `projecthub-net` 网络与 mysql/redis 别名
+- 更新流程：本地 `mvn -pl sales-server -am -DskipTests package` + `pnpm build:prod`（产物 `dist-prod`）→ scp 覆盖 → `docker compose up -d --force-recreate`
+
+## 11. 测试与验证
+
+- 回归：`bash backend/script/check-channel-services.sh`（在临时库跑 26 个集成用例 + 5 个规则用例，共 **31 用例全绿**）
+- 前端：`corepack pnpm@10.6.2 run ts:check`、`build:local`
+- 已做过浏览器端到端实测（登录、增删改/状态迁移、核销/冲销/作废、看板、通知审批、AI 助手、移动端对话）
+
+## 12. 遗留问题 / 待办
+
+1. **真实大模型端到端**：需在「系统管理 → AI 大模型」配置默认对话模型 + API Key（AI 表已由 `ai-business.sql` 提供）；当前默认走规则引擎。
+2. **AI 能力未覆盖**：催办助手外发文案、AI 上下文附件按商机权限过滤、方案助手的授权知识库、`ai_tool_call` 覆盖读工具。
+3. **附件上传**：依赖 infra 文件存储配置（云存储密钥已清空），本地未实测真实上传。
+4. **服务器版本落后**：线上 jar 与前端未更新到最新（缺 AI/移动端）。
+5. **安全**：仓库含上游示例密钥（短信 key、RSA 私钥、示例密码）；默认 `admin/admin123`；线上为 HTTP 明文。私有仓库暂安全，转公开前须清理。
+6. **测试覆盖**：看板/通知审批/AI 助手/移动端暂无自动化用例。
+7. 服务器内存偏紧（15G 已用 13G，有 4G swap）。
+
+## 13. 关键约定与注意事项
+
+- 多租户：业务表含 `tenant_id`；本地/单租户模式 `sales.tenant.enable=false`（数据落 tenant 0，`ChannelTenantContext` 回退 0；此时 `@TenantJob` 切面不注册，Job 以无上下文运行）
+- 租户关闭时，AI 模块表（`ai_model`/`ai_api_key`）由 `ai-business.sql` 补充
+- 金额未知用 NULL，不推算、不当 0
+- 单据编码/版本号/幂等键唯一且不含 `deleted`（删除后不可复用）
+- AI 只读分析，写操作须人工采纳；不生成正式金额、不直连数据库、不直接改合同/回款状态
+- 事件表 `channel_event` 只增不改删
+
+## 14. 常用命令
+
+```bash
+# 后端构建（本机 mvn 未安装，用 IDEA 内置 Maven；JDK 25）
+cd backend && JAVA_HOME=$(/usr/libexec/java_home -v 25) \
+  "/Applications/IntelliJ IDEA.app/Contents/plugins/maven/lib/maven3/bin/mvn" \
+  -o -pl sales-server -am -DskipTests package
+
+# 后端回归
+bash backend/script/check-channel-services.sh
+
+# 前端
+cd web-admin && corepack pnpm@10.6.2 install --frozen-lockfile
+corepack pnpm@10.6.2 run ts:check
+corepack pnpm@10.6.2 run build:prod   # 产物在 dist-prod
+```
