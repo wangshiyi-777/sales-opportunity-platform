@@ -16,6 +16,7 @@
         <module>sales-module-bpm</module>
         <module>sales-module-ai</module>
         <module>sales-module-channel</module>
+        <module>sales-module-agent</module>
     </modules>
 
     <name>${project.artifactId}</name>

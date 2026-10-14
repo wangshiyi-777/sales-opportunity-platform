@@ -51,6 +51,9 @@ Yudao 的 CRM 模块已移除。现已新增 `sales-module-channel` 业务模块
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < ai-business.sql               # AI 模块基础表（14 张，业务助手/大模型所需）
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < quartz.sql                   # 定时任务表（Quartz JDBC JobStore）
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-job.sql      # 注册风险提醒定时任务
+   mysql -uroot -p --default-character-set=utf8mb4 sales_platform < agent-module.sql             # Agent 运行层表（afv_*，可选，用于对话式助手）
+   # 可选：配置 AgentScope 默认对话模型（复用 ai_api_key 中的密钥）
+   mysql -uroot -p --default-character-set=utf8mb4 sales_platform < agent-model-seed.sql
    ```
 
    若菜单/字典已经乱码，执行修复脚本（先按 ASCII 条件清理渠道菜单、角色关联与渠道字典，再重新导入）：`mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-menu-repair.sql`。业务建表要求 MySQL 8.0.16+，DDL 仅首次执行，不覆盖旧表。

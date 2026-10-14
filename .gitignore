@@ -12,3 +12,6 @@
 
 # 本地校验日志
 .verify/
+
+# AgentScope 运行层本地工作区
+**/.agentscope/

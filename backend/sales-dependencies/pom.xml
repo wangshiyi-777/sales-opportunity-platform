@@ -713,6 +713,20 @@
                     </exclusion>
                 </exclusions>
             </dependency>
+
+            <!-- 锁定 victools 为 4.38.0（Jackson 2）：AgentScope 运行层需要；
+                 Spring AI 2.0 默认 5.0.0（Jackson 3），仅其 toolCallbacks（即 JacksonSchemaModule）
+                 需要，已通过 sales.ai.tool-callbacks-enabled=false 关闭。 -->
+            <dependency>
+                <groupId>com.github.victools</groupId>
+                <artifactId>jsonschema-generator</artifactId>
+                <version>4.38.0</version>
+            </dependency>
+            <dependency>
+                <groupId>com.github.victools</groupId>
+                <artifactId>jsonschema-module-jackson</artifactId>
+                <version>4.38.0</version>
+            </dependency>
         </dependencies>
     </dependencyManagement>
 

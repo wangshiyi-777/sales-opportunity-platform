@@ -46,3 +46,36 @@ logging:
     com.company.sales.module.system.dal.mysql: info
     com.company.sales.module.ai.dal.mysql: info
     com.company.sales.module.tool.dal.mysql: info
+
+--- #################### Agent 模块（AgentScope 运行层）####################
+sales:
+  ai:
+    tool-callbacks-enabled: false # 关闭 Yudao Spring AI 工具回调，避免与 AgentScope 的 victools 4.38.0 冲突
+
+fusion:
+  agentscope:
+    v2:
+      state:
+        mode: mysql
+        database-name: sales_platform
+        table-name: afv_agent_state
+      execution:
+        owner-lease: 30s
+        run-timeout: 30m
+        confirmation-timeout: 48h
+        max-iters: 999
+      skills:
+        enabled: true
+        fail-fast: false
+        repositories:
+          bundled:
+            location: classpath:agentscope/skills
+            lazy: false
+      mcp:
+        enabled: false
+        fail-fast: false
+
+app:
+  agentscope:
+    runtime:
+      enabled: true

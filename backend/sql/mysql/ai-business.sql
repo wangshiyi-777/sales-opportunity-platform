@@ -85,9 +85,9 @@ CREATE TABLE IF NOT EXISTS `ai_chat_message` (
   `content` longtext NULL COMMENT '消息内容',
   `reasoning_content` longtext NULL COMMENT '推理内容',
   `use_context` bit(1) NULL DEFAULT NULL COMMENT '是否使用上下文',
-  `segment_ids` json NULL COMMENT '引用知识库段落编号数组',
+  `segment_ids` varchar(500) NULL DEFAULT NULL COMMENT '引用知识库段落编号数组（逗号分隔）',
   `web_search_pages` json NULL COMMENT '联网搜索网页数组',
-  `attachment_urls` json NULL COMMENT '附件 URL 数组',
+  `attachment_urls` varchar(500) NULL DEFAULT NULL COMMENT '附件 URL 数组（逗号分隔）',
   `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
   `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
@@ -107,9 +107,9 @@ CREATE TABLE IF NOT EXISTS `ai_chat_role` (
   `system_message` text NULL COMMENT '角色设定',
   `user_id` bigint NULL DEFAULT NULL COMMENT '用户编号',
   `model_id` bigint NULL DEFAULT NULL COMMENT '模型编号',
-  `knowledge_ids` json NULL COMMENT '知识库编号数组',
-  `tool_ids` json NULL COMMENT '工具编号数组',
-  `mcp_client_names` json NULL COMMENT 'MCP 客户端名字数组',
+  `knowledge_ids` varchar(500) NULL DEFAULT NULL COMMENT '知识库编号数组（逗号分隔）',
+  `tool_ids` varchar(500) NULL DEFAULT NULL COMMENT '工具编号数组（逗号分隔）',
+  `mcp_client_names` varchar(500) NULL DEFAULT NULL COMMENT 'MCP 客户端名字数组（逗号分隔）',
   `public_status` bit(1) NULL DEFAULT NULL COMMENT '是否公开',
   `sort` int NULL DEFAULT NULL COMMENT '排序',
   `status` tinyint NULL DEFAULT NULL COMMENT '状态',
@@ -309,3 +309,15 @@ CREATE TABLE IF NOT EXISTS `ai_write` (
   PRIMARY KEY (`id`) USING BTREE,
   KEY `idx_write_user` (`user_id`)
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = 'AI 写作表';
+
+-- ============================================================================
+-- 修正：LongListTypeHandler / StringListTypeHandler 对应的是 varchar（逗号分隔），
+-- 不是 json。若早期版本把这些列建成了 json，插入空列表会报
+-- "Invalid JSON text: The document is empty"，这里统一 MODIFY 回 varchar。
+-- 可重复执行（MODIFY 到相同类型为空操作）。
+-- ============================================================================
+ALTER TABLE `ai_chat_message` MODIFY COLUMN `segment_ids` varchar(500) NULL DEFAULT NULL COMMENT '引用知识库段落编号数组（逗号分隔）';
+ALTER TABLE `ai_chat_message` MODIFY COLUMN `attachment_urls` varchar(500) NULL DEFAULT NULL COMMENT '附件 URL 数组（逗号分隔）';
+ALTER TABLE `ai_chat_role` MODIFY COLUMN `knowledge_ids` varchar(500) NULL DEFAULT NULL COMMENT '知识库编号数组（逗号分隔）';
+ALTER TABLE `ai_chat_role` MODIFY COLUMN `tool_ids` varchar(500) NULL DEFAULT NULL COMMENT '工具编号数组（逗号分隔）';
+ALTER TABLE `ai_chat_role` MODIFY COLUMN `mcp_client_names` varchar(500) NULL DEFAULT NULL COMMENT 'MCP 客户端名字数组（逗号分隔）';

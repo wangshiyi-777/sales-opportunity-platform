@@ -120,7 +120,11 @@
 - 开票：`POST /channel/invoice/{save-draft,issue,void}`、`GET /channel/invoice/{get,page}`（按应收计划开票，可部分开票；待开票+已开票占用计划额度）
 - 链路查询：`GET /channel/pipeline/query?type=unsigned_contract|signed_not_invoiced|invoiced_not_received|overdue_receivable|stale_opportunity|pending_sign|unplanned_receivable`
 - 链路状态：`GET /channel/opportunity/chain-status?ids=`（列表页合同/开票/回款进度）
-- 业务助手 Agent：`POST /channel/agent/chat`、`POST /channel/agent/confirm`
+- 业务助手 Agent：`POST /channel/agent/chat`、`POST /channel/agent/confirm`（Spring AI 工具调用版，降级规则）
+- **AgentScope 运行层（移植自 manju，推荐）**：`backend/sales-module-agent`
+  - `POST /channel/agent/pipeline/run`（SSE 流式）、`/continue`、`/reconnect`（断点续传）、`/cancel`
+  - `POST /channel/agent/pipeline/confirm`（工具审批）、`/confirm/expire`、`GET /pipeline/status`、`/pipeline/running`
+  - 事件日志 + 幂等投影、持久化确认状态机（WAITING_CONFIRMATION）、工具契约指纹、运行租约/所有权
 
 ## 9.5 业务助手 Agent（对话驱动）
 
@@ -130,6 +134,16 @@
 - 写入策略：所有写入都必须用户在卡片上确认；卡片字段可修改，确认时只合并可编辑字段，60 分钟过期，只能本人确认，执行走正式业务服务（权限、数据范围、状态校验与手工操作一致）
 - 留痕：`channel_ai_run` + `channel_ai_tool_call`（读调用 operation=read，写卡片 operation=write / awaiting_confirmation → succeeded/rejected/expired）
 - 代码：`service/agent/{ChannelAgentService, ChannelAgentTools, ChannelAgentActionService}`、`web-admin/src/views/channel/components/agent/`
+
+## 9.6 AgentScope 运行层（sales-module-agent，移植自 manju/ai-fusion-video）
+
+- 新增模块 `backend/sales-module-agent`（257 个 Java 文件），提供可持久化、可审批、可恢复的 Agent 运行层；`sales-module-channel` 依赖它实现渠道业务工具。
+- 渠道助手 Agent：`channel_assistant`（工具白名单见下），提示词 `agent/resources/prompts/agents/channel-assistant.system.md`。
+- 渠道业务工具（`service/agent/tool/*`，9 个）：读 `query_pipeline`、`list_project_progress`、`query_receivables`、`search_opportunities`；写（确认后执行）`create_opportunity`、`add_follow_up`、`change_opportunity_stage`、`register_receipt`、`complete_task`。
+- 模型 Provider：仅启用 **OpenAI 兼容**（DeepSeek 走 `openai_compatible`，`api_url=https://api.deepseek.com`）。
+- 数据库：`afv_*` 表由 `backend/sql/mysql/agent-module.sql` 建立（幂等）；默认模型由 `agent-model-seed.sql` 写入（复用 `ai_api_key` 密钥）。
+- **依赖冲突处理**：AgentScope 需 victools 4.38.0（Jackson 2），而 Spring AI 2.0 的 `toolCallbacks` 需 victools 5.0.0（Jackson 3）。已在 `sales-dependencies` 锁定 victools 4.38.0，并用 `sales.ai.tool-callbacks-enabled=false` 关闭 Yudao 的 Spring AI 工具回调。
+- 本地/服务器实测：SSE 流式回复、只读工具自动执行、写工具进入待确认、确认后创建商机，均通过。
 
 ## 10. 部署
 

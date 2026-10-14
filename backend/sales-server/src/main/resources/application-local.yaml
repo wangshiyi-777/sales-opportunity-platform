@@ -218,3 +218,36 @@ sales:
 justauth:
   enabled: false
 
+
+--- #################### Agent 模块（移植自 manju，AgentScope 运行层）####################
+fusion:
+  agentscope:
+    v2:
+      state:
+        mode: mysql
+        database-name: sales_platform
+        table-name: afv_agent_state
+      execution:
+        owner-lease: 30s
+        run-timeout: 30m
+        confirmation-timeout: 48h
+        max-iters: 999
+      skills:
+        enabled: true
+        fail-fast: false
+        repositories:
+          bundled:
+            location: classpath:agentscope/skills
+            lazy: false
+      mcp:
+        enabled: false
+        fail-fast: false
+
+sales:
+  ai:
+    tool-callbacks-enabled: false # 关闭 Yudao Spring AI 工具回调（已由 AgentScope 运行层接管，避免 victools 版本冲突）
+
+app:
+  agentscope:
+    runtime:
+      enabled: true

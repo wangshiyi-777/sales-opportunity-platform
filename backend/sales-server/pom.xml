@@ -49,6 +49,12 @@
             <version>${revision}</version>
         </dependency>
 
+        <dependency>
+            <groupId>com.company</groupId>
+            <artifactId>sales-module-agent</artifactId>
+            <version>${revision}</version>
+        </dependency>
+
         <!-- spring boot 配置所需依赖 -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

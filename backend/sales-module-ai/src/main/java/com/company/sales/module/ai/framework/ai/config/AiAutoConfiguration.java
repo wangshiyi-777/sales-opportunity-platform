@@ -471,8 +471,13 @@ public class AiAutoConfiguration {
 
     /**
      * 参考自 <a href="https://docs.spring.io/spring-ai/reference/api/mcp/mcp-client-boot-starter-docs.html">MCP Server Boot Starter</>
+     *
+     * <p>注意：该 Bean 会触发 Spring AI 的 {@code JacksonSchemaModule}（victools 5.0.0 / Jackson 3），
+     * 与 AgentScope 运行层所需的 victools 4.38.0（Jackson 2）冲突。渠道平台已改用 AgentScope 运行层，
+     * 故默认关闭（{@code sales.ai.tool-callbacks-enabled=false}）。
      */
     @Bean
+    @ConditionalOnProperty(value = "sales.ai.tool-callbacks-enabled", havingValue = "true", matchIfMissing = true)
     public List<ToolCallback> toolCallbacks(PersonService personService) {
         return List.of(ToolCallbacks.from(personService));
     }

@@ -56,5 +56,10 @@
             <artifactId>sales-module-ai</artifactId>
             <version>${revision}</version>
         </dependency>
+        <dependency>
+            <groupId>com.company</groupId>
+            <artifactId>sales-module-agent</artifactId>
+            <version>${revision}</version>
+        </dependency>
     </dependencies>
 </project>
