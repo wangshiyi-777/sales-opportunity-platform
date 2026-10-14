@@ -90,6 +90,9 @@ public class ChannelDashboardService {
         vo.setUnpaidAmount(amounts.getUnpaidAmount());
         vo.setOverdueAmount(amounts.getOverdueAmount());
         vo.setUnplannedAmount(amounts.getUnplannedAmount());
+        vo.setInvoicedAmount(amounts.getInvoicedAmount());
+        vo.setUninvoicedAmount(amounts.getUninvoicedAmount());
+        vo.setInvoicedUnreceivedAmount(amounts.getInvoicedUnreceivedAmount());
 
         // 风险明细 + 计数
         List<ChannelRiskRespVO> risks = reminderService.risksForDashboard();

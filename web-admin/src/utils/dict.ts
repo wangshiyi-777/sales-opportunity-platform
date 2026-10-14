@@ -197,6 +197,8 @@ export enum DICT_TYPE {
   CHANNEL_RECEIPT_ALLOCATION_STATUS = 'channel_receipt_allocation_status',
   CHANNEL_RECEIVABLE_PLAN_TRIGGER_TYPE = 'channel_receivable_plan_trigger_type',
   CHANNEL_RECEIVABLE_PLAN_STATUS = 'channel_receivable_plan_status',
+  CHANNEL_INVOICE_STATUS = 'channel_invoice_status',
+  CHANNEL_INVOICE_TYPE = 'channel_invoice_type',
   CHANNEL_REMINDER_RULE_KIND = 'channel_reminder_rule_kind',
   CHANNEL_REQUIREMENT_KIND = 'channel_requirement_kind',
   CHANNEL_REQUIREMENT_STATUS = 'channel_requirement_status',

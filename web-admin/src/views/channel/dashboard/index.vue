@@ -249,10 +249,22 @@ const cards = computed(() => {
       tone: ''
     },
     {
+      label: '已开票',
+      value: formatAmount(data?.invoicedAmount, ''),
+      hint: Number(data?.uninvoicedAmount) > 0 ? `未开票 ${formatAmount(data?.uninvoicedAmount, '')}` : '',
+      tone: ''
+    },
+    {
       label: '已收合计',
       value: formatAmount(data?.receivedAmount, ''),
       hint: '',
       tone: 'is-success'
+    },
+    {
+      label: '开票未收',
+      value: formatAmount(data?.invoicedUnreceivedAmount, ''),
+      hint: '',
+      tone: Number(data?.invoicedUnreceivedAmount) > 0 ? 'is-warning' : ''
     },
     { label: '未收', value: formatAmount(data?.unpaidAmount, ''), hint: '', tone: '' },
     {
@@ -378,6 +390,10 @@ onMounted(() => {
 
 .metric.is-success {
   border-left-color: var(--el-color-success);
+}
+
+.metric.is-warning {
+  border-left-color: var(--el-color-warning);
 }
 
 .metric.is-danger {

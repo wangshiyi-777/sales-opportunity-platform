@@ -29,6 +29,12 @@ public class ChannelDashboardRespVO {
     private BigDecimal unpaidAmount;
     /** 本方合同额中尚未排入应收计划的部分 */
     private BigDecimal unplannedAmount;
+    /** 已开票金额 */
+    private BigDecimal invoicedAmount;
+    /** 已签未开票金额 */
+    private BigDecimal uninvoicedAmount;
+    /** 开票未收金额 */
+    private BigDecimal invoicedUnreceivedAmount;
     /** 按阶段统计的商机漏斗 */
     private List<StageStat> stages;
     /** 应收计划合计（有效） */

@@ -43,6 +43,9 @@ export interface ChannelAmountSummary {
   unpaidAmount: number
   overdueAmount: number
   unplannedAmount: number
+  invoicedAmount: number
+  uninvoicedAmount: number
+  invoicedUnreceivedAmount: number
 }
 
 export const ChannelCommonApi = {

@@ -27,6 +27,16 @@
             </div>
           </div>
           <div class="opp-card">
+            <div class="opp-card__label">已开票</div>
+            <div class="opp-card__value">{{ formatAmount(amounts?.invoicedAmount) }}</div>
+            <div v-if="Number(amounts?.uninvoicedAmount) > 0" class="opp-card__hint">
+              未开票 {{ formatAmount(amounts?.uninvoicedAmount, '') }}
+            </div>
+            <div v-if="Number(amounts?.invoicedUnreceivedAmount) > 0" class="opp-card__hint is-danger">
+              开票未收 {{ formatAmount(amounts?.invoicedUnreceivedAmount, '') }}
+            </div>
+          </div>
+          <div class="opp-card">
             <div class="opp-card__label">已收合计</div>
             <div class="opp-card__value text-[var(--el-color-success)]">
               {{ formatAmount(amounts?.receivedAmount) }}
@@ -588,6 +598,57 @@
             :formatter="dateFormatter2"
             min-width="120"
           />
+          <el-table-column label="已开票" align="right" min-width="110">
+            <template #default="scope">{{ formatAmount(planInvoiced(scope.row.id), '') }}</template>
+          </el-table-column>
+          <el-table-column label="操作" align="center" width="90" fixed="right">
+            <template #default="scope">
+              <el-button
+                v-if="scope.row.status === 'active' && planInvoiced(scope.row.id) < Number(scope.row.amount)"
+                link
+                type="primary"
+                v-hasPermi="['channel:invoice:create']"
+                @click="invoiceFormRef.open('create', undefined, { receivablePlanId: scope.row.id })"
+              >
+                开票
+              </el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </el-tab-pane>
+
+      <el-tab-pane :label="`开票(${invoices.length})`" name="invoice">
+        <el-table :data="invoices" :stripe="true" size="small">
+          <el-table-column label="应收期次" min-width="150">
+            <template #default="scope">{{ receivablePlanName(scope.row.receivablePlanId) }}</template>
+          </el-table-column>
+          <el-table-column label="发票号码" min-width="130">
+            <template #default="scope">{{ scope.row.invoiceNo || '-' }}</template>
+          </el-table-column>
+          <el-table-column label="金额" align="right" min-width="110">
+            <template #default="scope">{{ formatAmount(scope.row.amount, '') }}</template>
+          </el-table-column>
+          <el-table-column label="开票日期" width="110">
+            <template #default="scope">{{ scope.row.issuedDate || '-' }}</template>
+          </el-table-column>
+          <el-table-column label="状态" align="center" width="100">
+            <template #default="scope">
+              <dict-tag :type="DICT_TYPE.CHANNEL_INVOICE_STATUS" :value="scope.row.status" />
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" align="center" width="120" fixed="right">
+            <template #default="scope">
+              <el-button
+                v-if="scope.row.status === 'draft'"
+                link
+                type="success"
+                v-hasPermi="['channel:invoice:issue']"
+                @click="invoiceIssueRef.open(scope.row)"
+              >
+                登记已开票
+              </el-button>
+            </template>
+          </el-table-column>
         </el-table>
       </el-tab-pane>
 
@@ -837,6 +898,8 @@
   <ReceivablePlanForm ref="planFormRef" @success="reload" />
   <ReceiptForm ref="receiptFormRef" @success="reload" />
   <ReceiptAllocationAllocateDialog ref="allocateRef" @success="reload" />
+  <InvoiceForm ref="invoiceFormRef" @success="reload" />
+  <InvoiceIssueDialog ref="invoiceIssueRef" @success="reload" />
   <ChannelStatusDialog
     ref="requirementStatusRef"
     title="记录需求/问题答复"
@@ -908,6 +971,9 @@ import ReceivablePlanForm from '../receivableplan/ReceivablePlanForm.vue'
 import ReceiptForm from '../receipt/ReceiptForm.vue'
 import ReceiptAllocationAllocateDialog from '../receiptallocation/ReceiptAllocationAllocateDialog.vue'
 import ChannelStatusDialog from '../components/ChannelStatusDialog.vue'
+import { InvoiceApi, Invoice } from '@/api/channel/invoice'
+import InvoiceForm from '../invoice/InvoiceForm.vue'
+import InvoiceIssueDialog from '../invoice/InvoiceIssueDialog.vue'
 
 defineOptions({ name: 'ChannelOpportunityDetailDrawer' })
 
@@ -931,6 +997,12 @@ const receivablePlans = ref<ReceivablePlan[]>([])
 const receipts = ref<Receipt[]>([])
 const allocations = ref<ReceiptAllocation[]>([])
 const events = ref<Event[]>([])
+const invoices = ref<Invoice[]>([])
+/** 某期应收已开具发票金额（不含待开、作废） */
+const planInvoiced = (planId?: number) =>
+  invoices.value
+    .filter((item) => item.receivablePlanId === planId && item.status === 'issued')
+    .reduce((sum, item) => sum + Math.round(Number(item.amount ?? 0) * 100), 0) / 100
 
 const {
   userName,
@@ -1001,7 +1073,8 @@ const ACTION_META: Record<
   approve: { label: '审批', color: 'success', tagType: 'success', icon: 'ep:select' },
   send: { label: '发送', color: 'primary', tagType: 'primary', icon: 'ep:promotion' },
   cancel: { label: '取消', color: 'info', tagType: 'info', icon: 'ep:close' },
-  reopen: { label: '重新打开', color: 'warning', tagType: 'warning', icon: 'ep:refresh' }
+  reopen: { label: '重新打开', color: 'warning', tagType: 'warning', icon: 'ep:refresh' },
+  issue: { label: '开票', color: 'success', tagType: 'success', icon: 'ep:tickets' }
 }
 const actionMeta = (event: Event) =>
   ACTION_META[event.action ?? ''] ?? {
@@ -1027,7 +1100,8 @@ const TARGET_LABEL: Record<string, string> = {
   contract_adjustment: '合同调整',
   task: '待办',
   party: '参与方',
-  notification_draft: '外部消息'
+  notification_draft: '外部消息',
+  invoice: '开票'
 }
 const targetLabel = (targetType?: string) =>
   targetType ? (TARGET_LABEL[targetType] ?? targetType) : ''
@@ -1148,6 +1222,8 @@ const contractPartyRef = ref()
 const planFormRef = ref()
 const receiptFormRef = ref()
 const allocateRef = ref()
+const invoiceFormRef = ref()
+const invoiceIssueRef = ref()
 const requirementStatusRef = ref()
 const solutionStatusRef = ref()
 const quoteStatusRef = ref()
@@ -1312,7 +1388,8 @@ const handleOpen = async () => {
       contractList,
       projectList,
       receiptList,
-      eventList
+      eventList,
+      invoiceList
     ] = await Promise.all([
       OpportunityApi.getOpportunity(id),
       pageAll(OpportunityPartyApi.getOpportunityPartyPage, { opportunityId: id }),
@@ -1324,7 +1401,8 @@ const handleOpen = async () => {
       pageAll(ContractApi.getContractPage, { opportunityId: id }),
       pageAll(ProjectApi.getProjectPage, { opportunityId: id }),
       pageAll(ReceiptApi.getReceiptPage, { opportunityId: id }),
-      pageAll(EventApi.getEventPage, { opportunityId: id })
+      pageAll(EventApi.getEventPage, { opportunityId: id }),
+      pageAll(InvoiceApi.getInvoicePage, { opportunityId: id })
     ])
     opportunity.value = detail
     parties.value = partyList
@@ -1336,6 +1414,7 @@ const handleOpen = async () => {
     contracts.value = contractList
     receipts.value = receiptList
     events.value = eventList
+    invoices.value = invoiceList
 
     const projectIds = (projectList as Project[]).map((project) => project.id).filter(Boolean)
     const changePages = await Promise.all(
