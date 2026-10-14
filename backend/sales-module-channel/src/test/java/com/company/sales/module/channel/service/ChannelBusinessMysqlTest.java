@@ -109,6 +109,7 @@ class ChannelBusinessMysqlTest {
     @Resource private com.company.sales.module.channel.service.invoice.ChannelInvoiceService invoiceService;
     @Resource private com.company.sales.module.channel.service.pipeline.ChannelPipelineQueryService pipelineService;
     @Resource private com.company.sales.module.channel.service.amount.ChannelAmountService amountService;
+    @Resource private com.company.sales.module.channel.service.agent.ChannelAgentActionService agentActionService;
 
     @BeforeEach
     void seed() {
@@ -534,6 +535,43 @@ class ChannelBusinessMysqlTest {
     }
 
     @Test
+    void agentCardCreatesOpportunityOnlyAfterConfirmationWithEditedFields() {
+        jdbc.update("INSERT INTO channel_ai_run(id,opportunity_id,actor_user_id,agent_code,model_id,prompt_version,input_references,status,started_time,tenant_id)"
+                + " VALUES(50,0,1,'channel_agent',0,'test',JSON_OBJECT(),'succeeded',NOW(),1)");
+        var fields = List.of(
+                com.company.sales.module.channel.controller.admin.agent.vo.AgentChatRespVO.Field.of("name", "商机名称", "text", "XX医院信息化", true),
+                com.company.sales.module.channel.controller.admin.agent.vo.AgentChatRespVO.Field.of("customerName", "最终客户", "text", "XX医院", false),
+                com.company.sales.module.channel.controller.admin.agent.vo.AgentChatRespVO.Field.of("channelName", "渠道", "text", "付款方", false),
+                com.company.sales.module.channel.controller.admin.agent.vo.AgentChatRespVO.Field.of("customerBudget", "预算", "number", "2000000", false),
+                com.company.sales.module.channel.controller.admin.agent.vo.AgentChatRespVO.Field.of("summary", "情况", "textarea", "老王介绍，下月招标", false),
+                com.company.sales.module.channel.controller.admin.agent.vo.AgentChatRespVO.Field.of("ownerHint", "只读", "readonly", "x", false));
+        var card = agentActionService.createPending(50L, 1, "opportunity.create", "新增商机", List.of(), fields);
+        // 生成卡片本身不写业务数据
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_opportunity", Integer.class));
+
+        var result = agentActionService.confirm(card.getActionId(), true,
+                java.util.Map.of("name", "XX医院信息化一期", "ownerHint", "被忽略"), "channel_agent");
+        Long opportunityId = ((Number) result.get("opportunityId")).longValue();
+        assertEquals("XX医院信息化一期", jdbc.queryForObject("SELECT name FROM channel_opportunity WHERE id=?", String.class, opportunityId));
+        assertEquals(0, new BigDecimal("2000000").compareTo(jdbc.queryForObject("SELECT customer_budget FROM channel_opportunity WHERE id=?", BigDecimal.class, opportunityId)));
+        assertEquals(1L, jdbc.queryForObject("SELECT primary_channel_party_id FROM channel_opportunity WHERE id=?", Long.class, opportunityId));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_party WHERE name='XX医院'", Integer.class));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_opportunity_party WHERE opportunity_id=? AND role='end_customer'", Integer.class, opportunityId));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_follow_up WHERE opportunity_id=?", Integer.class, opportunityId));
+        assertEquals("succeeded", jdbc.queryForObject("SELECT status FROM channel_ai_tool_call WHERE id=?", String.class, card.getActionId()));
+        assertEquals("accepted", jdbc.queryForObject("SELECT adoption_status FROM channel_ai_run WHERE id=50", String.class));
+        // 同一卡片不能重复执行
+        assertError(AI_ACTION_INVALID.getCode(), () -> agentActionService.confirm(card.getActionId(), true, null, "channel_agent"));
+        // 其他用户不能确认别人的卡片
+        var other = agentActionService.createPending(50L, 2, "opportunity.create", "新增商机", List.of(), fields);
+        login(2L, 1L);
+        assertError(AI_ACTION_INVALID.getCode(), () -> agentActionService.confirm(other.getActionId(), true, null, "channel_agent"));
+        login(1L, 1L);
+        agentActionService.confirm(other.getActionId(), false, null, "channel_agent");
+        assertEquals("rejected", jdbc.queryForObject("SELECT status FROM channel_ai_tool_call WHERE id=?", String.class, other.getActionId()));
+    }
+
+    @Test
     void userHandledRiskStaysClosedWithinTheSameCycle() {
         jdbc.update("INSERT INTO channel_reminder_rule(code,name,kind,threshold_days,repeat_interval_days,notify_channels,tenant_id)"
                 + " VALUES('overdue','催收','overdue_receivable',0,7,JSON_ARRAY('internal_task'),1)");
@@ -799,7 +837,9 @@ class ChannelBusinessMysqlTest {
             ChannelOpportunityAssociationService.class,
             com.company.sales.module.channel.service.invoice.ChannelInvoiceService.class,
             com.company.sales.module.channel.service.pipeline.ChannelPipelineQueryService.class,
-            com.company.sales.module.channel.service.amount.ChannelAmountService.class})
+            com.company.sales.module.channel.service.amount.ChannelAmountService.class,
+            com.company.sales.module.channel.service.party.PartyServiceImpl.class,
+            com.company.sales.module.channel.service.agent.ChannelAgentActionService.class})
     static class Config {
         @Bean DataSource dataSource() {
             return new DriverManagerDataSource(System.getenv("CHANNEL_TEST_JDBC_URL"), "root", System.getenv("CHANNEL_TEST_DB_PASSWORD"));

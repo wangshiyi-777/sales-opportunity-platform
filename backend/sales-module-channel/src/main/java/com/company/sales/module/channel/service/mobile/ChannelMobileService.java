@@ -74,14 +74,14 @@ public class ChannelMobileService {
 
     public static final String AGENT_MOBILE_CHAT = "channel_mobile_chat";
 
-    static final String INTENT_CREATE_OPPORTUNITY = "CREATE_OPPORTUNITY";
-    static final String INTENT_QUERY_ALL_PROJECTS = "QUERY_ALL_PROJECTS";
-    static final String INTENT_QUERY_PROJECT_PROGRESS = "QUERY_PROJECT_PROGRESS";
-    static final String INTENT_QUERY_RECEIVABLES = "QUERY_RECEIVABLES";
-    static final String INTENT_ADJUST_VERSION = "ADJUST_VERSION";
-    static final String INTENT_ADD_ATTACHMENT = "ADD_ATTACHMENT";
-    static final String INTENT_RECORD_FOLLOW_UP = "RECORD_FOLLOW_UP";
-    static final String INTENT_UNKNOWN = "UNKNOWN";
+    public static final String INTENT_CREATE_OPPORTUNITY = "CREATE_OPPORTUNITY";
+    public static final String INTENT_QUERY_ALL_PROJECTS = "QUERY_ALL_PROJECTS";
+    public static final String INTENT_QUERY_PROJECT_PROGRESS = "QUERY_PROJECT_PROGRESS";
+    public static final String INTENT_QUERY_RECEIVABLES = "QUERY_RECEIVABLES";
+    public static final String INTENT_ADJUST_VERSION = "ADJUST_VERSION";
+    public static final String INTENT_ADD_ATTACHMENT = "ADD_ATTACHMENT";
+    public static final String INTENT_RECORD_FOLLOW_UP = "RECORD_FOLLOW_UP";
+    public static final String INTENT_UNKNOWN = "UNKNOWN";
     private static final Set<String> INTENTS = Set.of(INTENT_CREATE_OPPORTUNITY, INTENT_QUERY_ALL_PROJECTS,
             INTENT_QUERY_PROJECT_PROGRESS, INTENT_QUERY_RECEIVABLES, INTENT_ADJUST_VERSION, INTENT_ADD_ATTACHMENT, INTENT_RECORD_FOLLOW_UP,
             INTENT_UNKNOWN);
@@ -344,7 +344,7 @@ public class ChannelMobileService {
     }
 
     /** 从口语中拆出跟进方式、内容和下一步（规则解析，用户确认前可在预览中核对） */
-    static FollowUpDraft parseFollowUp(String message) {
+    public static FollowUpDraft parseFollowUp(String message) {
         String text = message.replaceFirst("^\\s*(帮我)?(记一下|记录一下|记跟进|记录跟进|跟进记录|记个跟进|记录)[：:，,\\s]*", "").trim();
         String nextAction = null;
         Matcher next = Pattern.compile("(?s)(下一步|下步|接下来|后续)[：:，,\\s]*(.+)$").matcher(text);
@@ -369,7 +369,7 @@ public class ChannelMobileService {
         };
     }
 
-    record FollowUpDraft(String method, String content, String nextAction) {
+    public record FollowUpDraft(String method, String content, String nextAction) {
     }
 
     // ============================== 写操作：确认后执行 ==============================
@@ -485,7 +485,7 @@ public class ChannelMobileService {
         return llm != null ? llm : new IntentDecision(ruleIntent(message), null);
     }
 
-    static String ruleIntent(String message) {
+    public static String ruleIntent(String message) {
         if (message.matches("(?s)^\\s*(帮我)?(记一下|记录一下|记跟进|记录跟进|跟进记录|记个跟进).*")) {
             return INTENT_RECORD_FOLLOW_UP;
         }
@@ -608,12 +608,12 @@ public class ChannelMobileService {
         return "OPP" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss")) + RandomUtil.randomNumbers(4);
     }
 
-    static String extractQuoted(String message) {
+    public static String extractQuoted(String message) {
         Matcher quoted = Pattern.compile("[\"“「『]([^\"”」』]+)[\"”」』]").matcher(message);
         return quoted.find() ? quoted.group(1).trim() : null;
     }
 
-    static String extractName(String message) {
+    public static String extractName(String message) {
         String quoted = extractQuoted(message);
         if (quoted != null) {
             return quoted;
