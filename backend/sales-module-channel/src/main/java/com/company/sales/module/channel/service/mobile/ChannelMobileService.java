@@ -9,7 +9,7 @@ import com.company.sales.module.ai.enums.model.AiModelTypeEnum;
 import com.company.sales.module.ai.service.model.AiModelService;
 import com.company.sales.module.ai.util.AiUtils;
 import com.company.sales.module.channel.controller.admin.common.vo.ChannelStatusReqVO;
-import com.company.sales.module.channel.controller.admin.dashboard.vo.ChannelDashboardRespVO;
+import com.company.sales.module.channel.controller.admin.common.vo.ChannelAmountSummaryVO;
 import com.company.sales.module.channel.controller.admin.mobile.vo.ChannelMobileChatRespVO;
 import com.company.sales.module.channel.controller.admin.mobile.vo.ChannelMobileProjectVO;
 import com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunitySaveReqVO;
@@ -19,7 +19,8 @@ import com.company.sales.module.channel.dal.mysql.airun.AiRunMapper;
 import com.company.sales.module.channel.dal.mysql.aitoolcall.AiToolCallMapper;
 import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
 import com.company.sales.module.channel.service.ChannelBusinessGuard;
-import com.company.sales.module.channel.service.dashboard.ChannelDashboardService;
+import com.company.sales.module.channel.service.amount.ChannelAmountService;
+import com.company.sales.module.channel.service.amount.ChannelAmountSql;
 import com.company.sales.module.channel.service.opportunity.OpportunityService;
 import com.company.sales.module.channel.service.proposal.ChannelProposalService;
 import jakarta.annotation.Resource;
@@ -96,7 +97,7 @@ public class ChannelMobileService {
     @Resource
     private ChannelBusinessGuard businessGuard;
     @Resource
-    private ChannelDashboardService dashboardService;
+    private ChannelAmountService amountService;
     @Resource
     private OpportunityService opportunityService;
     @Resource
@@ -202,7 +203,7 @@ public class ChannelMobileService {
         Long tenant = tenant();
         String vis = businessGuard.visibility("op", false);
         String sql = "SELECT p.id, p.code, p.name, p.status, op.name AS opportunity_name,"
-                + " (SELECT COALESCE(SUM(c.amount),0) FROM channel_contract c WHERE c.opportunity_id=p.opportunity_id"
+                + " (SELECT COALESCE(SUM(" + ChannelAmountSql.EFFECTIVE_AMOUNT + "),0) FROM channel_contract c WHERE c.opportunity_id=p.opportunity_id"
                 + "   AND c.kind='own' AND c.status IN ('signed','terminated') AND c.tenant_id=p.tenant_id AND c.deleted=0) AS own_amount,"
                 + " (SELECT COALESCE(SUM(pl.amount),0) FROM channel_receivable_plan pl JOIN channel_contract c ON c.id=pl.contract_id"
                 + "   AND c.tenant_id=pl.tenant_id AND c.deleted=0 AND c.kind='own' WHERE c.opportunity_id=p.opportunity_id"
@@ -382,10 +383,10 @@ public class ChannelMobileService {
     }
 
     private void handleQueryReceivables(ChannelMobileChatRespVO resp) {
-        ChannelDashboardRespVO summary = dashboardService.summary();
+        ChannelAmountSummaryVO summary = amountService.summarize(null);
         BigDecimal receivable = nz(summary.getReceivableAmount());
         BigDecimal received = nz(summary.getReceivedAmount());
-        BigDecimal unpaid = receivable.subtract(received).max(BigDecimal.ZERO);
+        BigDecimal unpaid = nz(summary.getUnpaidAmount());
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("receivableAmount", receivable);
         data.put("receivedAmount", received);

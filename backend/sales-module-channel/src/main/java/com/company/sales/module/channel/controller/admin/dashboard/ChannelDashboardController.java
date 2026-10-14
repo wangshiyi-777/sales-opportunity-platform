@@ -10,6 +10,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import static com.company.sales.framework.common.pojo.CommonResult.success;
@@ -26,7 +27,7 @@ public class ChannelDashboardController {
     @GetMapping("/summary")
     @Operation(summary = "获得经营看板汇总（商机、金额口径、风险、按渠道汇总）")
     @PreAuthorize("@ss.hasPermission('channel:dashboard:query')")
-    public CommonResult<ChannelDashboardRespVO> summary() {
-        return success(channelDashboardService.summary());
+    public CommonResult<ChannelDashboardRespVO> summary(@RequestParam(value = "ownerUserId", required = false) Long ownerUserId) {
+        return success(channelDashboardService.summary(ownerUserId));
     }
 }

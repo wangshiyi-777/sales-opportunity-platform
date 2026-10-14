@@ -1,9 +1,11 @@
 package com.company.sales.module.channel.service.dashboard;
 
+import com.company.sales.module.channel.controller.admin.common.vo.ChannelAmountSummaryVO;
 import com.company.sales.module.channel.controller.admin.dashboard.vo.ChannelDashboardRespVO;
 import com.company.sales.module.channel.controller.admin.task.vo.ChannelRiskRespVO;
 import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
 import com.company.sales.module.channel.service.ChannelBusinessGuard;
+import com.company.sales.module.channel.service.amount.ChannelAmountService;
 import com.company.sales.module.channel.service.reminder.ChannelReminderService;
 import jakarta.annotation.Resource;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -15,13 +17,21 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
+import static com.company.sales.module.channel.service.amount.ChannelAmountSql.*;
+
 /**
- * 渠道经营看板：汇总商机、金额口径与风险，并提供按渠道汇总。
+ * 渠道经营看板：汇总商机、金额口径与风险，并提供按渠道汇总、阶段漏斗。
+ *
+ * <p>金额口径统一由 {@link ChannelAmountService} / {@link com.company.sales.module.channel.service.amount.ChannelAmountSql} 提供。
+ * 按渠道汇总时，合同未指定结算渠道的，归入商机主渠道；都没有的归入「未指定渠道」，保证各渠道合计与总数一致。
  */
 @Service
 public class ChannelDashboardService {
+
+    private static final List<String> STAGES = List.of("new", "discovery", "proposal", "quotation", "negotiation", "won", "lost");
 
     @Resource
     private JdbcTemplate jdbcTemplate;
@@ -29,51 +39,63 @@ public class ChannelDashboardService {
     private ChannelBusinessGuard businessGuard;
     @Resource
     private ChannelReminderService reminderService;
+    @Resource
+    private ChannelAmountService amountService;
 
     public ChannelDashboardRespVO summary() {
+        return summary(null);
+    }
+
+    public ChannelDashboardRespVO summary(Long ownerUserId) {
         businessGuard.requirePermission("channel:dashboard:query");
         Long tenant = ChannelTenantContext.tenantId();
-        String vis = businessGuard.visibility("op", false);
+        String scope = " AND " + businessGuard.visibility("op", false)
+                + (ownerUserId == null ? "" : " AND op.owner_user_id=" + ownerUserId.longValue());
 
         ChannelDashboardRespVO vo = new ChannelDashboardRespVO();
-        vo.setOpportunityCount(queryLong(
-                "SELECT COUNT(*) FROM channel_opportunity op WHERE op.tenant_id=? AND op.deleted=0 AND " + vis, tenant));
-        vo.setActiveOpportunityCount(queryLong(
-                "SELECT COUNT(*) FROM channel_opportunity op WHERE op.tenant_id=? AND op.deleted=0"
-                        + " AND op.stage IN ('new','discovery','proposal','quotation','negotiation') AND " + vis, tenant));
+        // 阶段漏斗与商机数
+        List<ChannelDashboardRespVO.StageStat> stages = new ArrayList<>();
+        Map<String, ChannelDashboardRespVO.StageStat> byStage = new HashMap<>();
+        jdbcTemplate.query("SELECT op.stage, COUNT(*) cnt, COALESCE(SUM(op.customer_budget),0) budget FROM channel_opportunity op"
+                + " WHERE op.tenant_id=? AND op.deleted=0" + scope + " GROUP BY op.stage", rs -> {
+            ChannelDashboardRespVO.StageStat stat = new ChannelDashboardRespVO.StageStat();
+            stat.setStage(rs.getString("stage"));
+            stat.setCount(rs.getLong("cnt"));
+            stat.setBudgetAmount(nz(rs.getBigDecimal("budget")));
+            byStage.put(stat.getStage(), stat);
+        }, tenant);
+        for (String stage : STAGES) {
+            ChannelDashboardRespVO.StageStat stat = byStage.get(stage);
+            if (stat == null) {
+                stat = new ChannelDashboardRespVO.StageStat();
+                stat.setStage(stage);
+                stat.setCount(0L);
+                stat.setBudgetAmount(BigDecimal.ZERO);
+            }
+            stages.add(stat);
+        }
+        vo.setStages(stages);
+        vo.setOpportunityCount(stages.stream().mapToLong(ChannelDashboardRespVO.StageStat::getCount).sum());
+        vo.setActiveOpportunityCount(stages.stream().filter(stat -> !List.of("won", "lost").contains(stat.getStage()))
+                .mapToLong(ChannelDashboardRespVO.StageStat::getCount).sum());
 
-        vo.setOwnContractAmount(queryDecimal(
-                "SELECT COALESCE(SUM(c.amount),0) FROM channel_contract c"
-                        + " JOIN channel_opportunity op ON op.id=c.opportunity_id AND op.tenant_id=c.tenant_id AND op.deleted=0"
-                        + " WHERE c.tenant_id=? AND c.deleted=0 AND c.kind='own' AND c.status IN ('signed','terminated') AND " + vis,
-                tenant));
-        vo.setReceivableAmount(queryDecimal(
-                "SELECT COALESCE(SUM(p.amount),0) FROM channel_receivable_plan p"
-                        + " JOIN channel_contract c ON c.id=p.contract_id AND c.tenant_id=p.tenant_id AND c.deleted=0 AND c.kind='own'"
-                        + " JOIN channel_opportunity op ON op.id=c.opportunity_id AND op.tenant_id=c.tenant_id AND op.deleted=0"
-                        + " WHERE p.tenant_id=? AND p.deleted=0 AND p.status='active' AND " + vis,
-                tenant));
-        vo.setReceivedAmount(queryDecimal(
-                "SELECT COALESCE(SUM(a.amount),0) FROM channel_receipt_allocation a"
-                        + " JOIN channel_receivable_plan p ON p.id=a.receivable_plan_id AND p.tenant_id=a.tenant_id AND p.deleted=0"
-                        + " JOIN channel_contract c ON c.id=p.contract_id AND c.tenant_id=p.tenant_id AND c.deleted=0 AND c.kind='own'"
-                        + " JOIN channel_opportunity op ON op.id=c.opportunity_id AND op.tenant_id=c.tenant_id AND op.deleted=0"
-                        + " WHERE a.tenant_id=? AND a.deleted=0 AND a.status='active' AND " + vis,
-                tenant));
-        vo.setOverdueAmount(queryDecimal(
-                "SELECT COALESCE(SUM(p.amount - COALESCE((SELECT SUM(a.amount) FROM channel_receipt_allocation a"
-                        + " WHERE a.receivable_plan_id=p.id AND a.tenant_id=p.tenant_id AND a.deleted=0 AND a.status='active'),0)),0)"
-                        + " FROM channel_receivable_plan p"
-                        + " JOIN channel_contract c ON c.id=p.contract_id AND c.tenant_id=p.tenant_id AND c.deleted=0 AND c.kind='own'"
-                        + " JOIN channel_opportunity op ON op.id=c.opportunity_id AND op.tenant_id=c.tenant_id AND op.deleted=0"
-                        + " WHERE p.tenant_id=? AND p.deleted=0 AND p.status='active' AND p.due_date IS NOT NULL AND p.due_date < CURRENT_DATE"
-                        + " AND p.amount > COALESCE((SELECT SUM(a2.amount) FROM channel_receipt_allocation a2"
-                        + " WHERE a2.receivable_plan_id=p.id AND a2.tenant_id=p.tenant_id AND a2.deleted=0 AND a2.status='active'),0)"
-                        + " AND " + vis,
-                tenant));
+        // 金额口径
+        ChannelAmountSummaryVO amounts = amountService.summarize(null, ownerUserId);
+        vo.setUpstreamContractAmount(amounts.getUpstreamContractAmount());
+        vo.setOwnContractAmount(amounts.getOwnContractAmount());
+        vo.setPendingOwnContractCount(amounts.getPendingOwnContractCount());
+        vo.setPendingOwnContractAmount(amounts.getPendingOwnContractAmount());
+        vo.setReceivableAmount(amounts.getReceivableAmount());
+        vo.setReceivedAmount(amounts.getReceivedAmount());
+        vo.setUnpaidAmount(amounts.getUnpaidAmount());
+        vo.setOverdueAmount(amounts.getOverdueAmount());
+        vo.setUnplannedAmount(amounts.getUnplannedAmount());
 
         // 风险明细 + 计数
         List<ChannelRiskRespVO> risks = reminderService.risksForDashboard();
+        if (ownerUserId != null) {
+            risks = risks.stream().filter(risk -> Objects.equals(ownerUserId, risk.getOwnerUserId())).toList();
+        }
         Map<Long, String> names = opportunityNames(risks, tenant);
         Map<String, Long> riskCounts = new LinkedHashMap<>();
         List<ChannelDashboardRespVO.Risk> riskList = new ArrayList<>();
@@ -91,55 +113,77 @@ public class ChannelDashboardService {
         vo.setRiskCounts(riskCounts);
         vo.setRisks(riskList);
 
-        // 按渠道汇总
-        Map<Long, ChannelDashboardRespVO.ChannelStat> channels = new LinkedHashMap<>();
-        jdbcTemplate.query(
-                "SELECT c.settlement_channel_party_id AS cid, MAX(p.name) AS cname, COALESCE(SUM(c.amount),0) AS amt"
-                        + " FROM channel_contract c"
-                        + " JOIN channel_opportunity op ON op.id=c.opportunity_id AND op.tenant_id=c.tenant_id AND op.deleted=0"
-                        + " LEFT JOIN channel_party p ON p.id=c.settlement_channel_party_id AND p.tenant_id=c.tenant_id AND p.deleted=0"
-                        + " WHERE c.tenant_id=? AND c.deleted=0 AND c.kind='own' AND c.status IN ('signed','terminated')"
-                        + " AND c.settlement_channel_party_id IS NOT NULL AND " + vis
-                        + " GROUP BY c.settlement_channel_party_id",
-                rs -> {
-                    ChannelDashboardRespVO.ChannelStat stat = channels.computeIfAbsent(rs.getLong("cid"), this::newStat);
-                    stat.setChannelName(rs.getString("cname"));
-                    stat.setOwnContractAmount(nz(rs.getBigDecimal("amt")));
-                }, tenant);
-        jdbcTemplate.query(
-                "SELECT c.settlement_channel_party_id AS cid, COALESCE(SUM(p.amount),0) AS amt"
-                        + " FROM channel_receivable_plan p"
-                        + " JOIN channel_contract c ON c.id=p.contract_id AND c.tenant_id=p.tenant_id AND c.deleted=0 AND c.kind='own'"
-                        + " JOIN channel_opportunity op ON op.id=c.opportunity_id AND op.tenant_id=c.tenant_id AND op.deleted=0"
-                        + " WHERE p.tenant_id=? AND p.deleted=0 AND p.status='active' AND c.settlement_channel_party_id IS NOT NULL AND " + vis
-                        + " GROUP BY c.settlement_channel_party_id",
-                rs -> {
-                    ChannelDashboardRespVO.ChannelStat stat = channels.computeIfAbsent(rs.getLong("cid"), this::newStat);
-                    stat.setReceivableAmount(nz(rs.getBigDecimal("amt")));
-                }, tenant);
-        jdbcTemplate.query(
-                "SELECT c.settlement_channel_party_id AS cid, COALESCE(SUM(a.amount),0) AS amt"
-                        + " FROM channel_receipt_allocation a"
-                        + " JOIN channel_receivable_plan p ON p.id=a.receivable_plan_id AND p.tenant_id=a.tenant_id AND p.deleted=0"
-                        + " JOIN channel_contract c ON c.id=p.contract_id AND c.tenant_id=p.tenant_id AND c.deleted=0 AND c.kind='own'"
-                        + " JOIN channel_opportunity op ON op.id=c.opportunity_id AND op.tenant_id=c.tenant_id AND op.deleted=0"
-                        + " WHERE a.tenant_id=? AND a.deleted=0 AND a.status='active' AND c.settlement_channel_party_id IS NOT NULL AND " + vis
-                        + " GROUP BY c.settlement_channel_party_id",
-                rs -> {
-                    ChannelDashboardRespVO.ChannelStat stat = channels.computeIfAbsent(rs.getLong("cid"), this::newStat);
-                    stat.setReceivedAmount(nz(rs.getBigDecimal("amt")));
-                }, tenant);
-        vo.setChannels(new ArrayList<>(channels.values()));
+        vo.setChannels(channelStats(tenant, scope));
         return vo;
+    }
+
+    private List<ChannelDashboardRespVO.ChannelStat> channelStats(Long tenant, String scope) {
+        String channelKey = "COALESCE(c.settlement_channel_party_id, op.primary_channel_party_id)";
+        String contractFrom = " FROM channel_contract c JOIN channel_opportunity op ON op.id=c.opportunity_id AND op.tenant_id=c.tenant_id AND op.deleted=0"
+                + " WHERE c.tenant_id=? AND c.deleted=0 AND " + SIGNED + scope;
+        String planFrom = " FROM channel_receivable_plan p JOIN channel_contract c ON c.id=p.contract_id AND c.tenant_id=p.tenant_id AND c.deleted=0 AND c.kind='own'"
+                + " JOIN channel_opportunity op ON op.id=c.opportunity_id AND op.tenant_id=c.tenant_id AND op.deleted=0"
+                + " WHERE p.tenant_id=? AND p.deleted=0 AND p.status='active'" + scope;
+        Map<Long, ChannelDashboardRespVO.ChannelStat> channels = new LinkedHashMap<>();
+        jdbcTemplate.query("SELECT " + channelKey + " AS cid,"
+                + " COALESCE(SUM(CASE WHEN c.kind='upstream' THEN " + EFFECTIVE_AMOUNT + " END),0) AS upstream_amt,"
+                + " COALESCE(SUM(CASE WHEN c.kind='own' THEN " + EFFECTIVE_AMOUNT + " END),0) AS own_amt"
+                + contractFrom + " GROUP BY " + channelKey, rs -> {
+            ChannelDashboardRespVO.ChannelStat stat = channels.computeIfAbsent(key(rs.getObject("cid")), this::newStat);
+            stat.setUpstreamContractAmount(nz(rs.getBigDecimal("upstream_amt")));
+            stat.setOwnContractAmount(nz(rs.getBigDecimal("own_amt")));
+        }, tenant);
+        jdbcTemplate.query("SELECT " + channelKey + " AS cid, COALESCE(SUM(p.amount),0) AS amt, COALESCE(SUM(" + PLAN_ALLOCATED + "),0) AS received"
+                + planFrom + " GROUP BY " + channelKey, rs -> {
+            ChannelDashboardRespVO.ChannelStat stat = channels.computeIfAbsent(key(rs.getObject("cid")), this::newStat);
+            stat.setReceivableAmount(nz(rs.getBigDecimal("amt")));
+            stat.setReceivedAmount(nz(rs.getBigDecimal("received")));
+        }, tenant);
+        List<Long> ids = channels.keySet().stream().filter(id -> id > 0).toList();
+        Map<Long, String> names = partyNames(ids, tenant);
+        channels.values().forEach(stat -> {
+            stat.setUnpaidAmount(stat.getReceivableAmount().subtract(stat.getReceivedAmount()).max(BigDecimal.ZERO));
+            if (stat.getChannelPartyId() == null) {
+                stat.setChannelName("未指定渠道（直客）");
+            } else {
+                stat.setChannelName(names.getOrDefault(stat.getChannelPartyId(), String.valueOf(stat.getChannelPartyId())));
+            }
+        });
+        List<ChannelDashboardRespVO.ChannelStat> result = new ArrayList<>(channels.values());
+        result.sort((a, b) -> b.getOwnContractAmount().add(b.getUpstreamContractAmount())
+                .compareTo(a.getOwnContractAmount().add(a.getUpstreamContractAmount())));
+        return result;
+    }
+
+    /** 未指定渠道用 0 作为分组键 */
+    private Long key(Object value) {
+        return value == null ? 0L : ((Number) value).longValue();
     }
 
     private ChannelDashboardRespVO.ChannelStat newStat(Long channelId) {
         ChannelDashboardRespVO.ChannelStat stat = new ChannelDashboardRespVO.ChannelStat();
-        stat.setChannelPartyId(channelId);
+        stat.setChannelPartyId(channelId == 0L ? null : channelId);
+        stat.setUpstreamContractAmount(BigDecimal.ZERO);
         stat.setOwnContractAmount(BigDecimal.ZERO);
         stat.setReceivableAmount(BigDecimal.ZERO);
         stat.setReceivedAmount(BigDecimal.ZERO);
+        stat.setUnpaidAmount(BigDecimal.ZERO);
         return stat;
+    }
+
+    private Map<Long, String> partyNames(List<Long> ids, Long tenant) {
+        Map<Long, String> names = new HashMap<>();
+        if (ids.isEmpty()) {
+            return names;
+        }
+        String placeholders = ids.stream().map(id -> "?").collect(Collectors.joining(","));
+        List<Object> args = new ArrayList<>(ids);
+        args.add(tenant);
+        jdbcTemplate.query("SELECT id,name FROM channel_party WHERE id IN (" + placeholders + ") AND tenant_id=? AND deleted=0",
+                rs -> {
+                    names.put(rs.getLong("id"), rs.getString("name"));
+                }, args.toArray());
+        return names;
     }
 
     private Map<Long, String> opportunityNames(List<ChannelRiskRespVO> risks, Long tenant) {
@@ -156,15 +200,6 @@ public class ChannelDashboardService {
                     names.put(rs.getLong("id"), rs.getString("name"));
                 }, args.toArray());
         return names;
-    }
-
-    private Long queryLong(String sql, Object... args) {
-        Long value = jdbcTemplate.queryForObject(sql, Long.class, args);
-        return value == null ? 0L : value;
-    }
-
-    private BigDecimal queryDecimal(String sql, Object... args) {
-        return nz(jdbcTemplate.queryForObject(sql, BigDecimal.class, args));
     }
 
     private BigDecimal nz(BigDecimal value) {

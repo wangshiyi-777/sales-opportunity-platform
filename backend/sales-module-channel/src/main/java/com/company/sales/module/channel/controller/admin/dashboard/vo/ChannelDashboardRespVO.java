@@ -17,8 +17,20 @@ public class ChannelDashboardRespVO {
     private Long opportunityCount;
     /** 活跃商机数（未赢单/丢单） */
     private Long activeOpportunityCount;
-    /** 本方合同额合计（已签/已终止） */
+    /** 渠道/客户合同额合计（上游合同已签/已终止，含已确认调整） */
+    private BigDecimal upstreamContractAmount;
+    /** 本方合同额合计（已签/已终止，含已确认调整） */
     private BigDecimal ownContractAmount;
+    /** 待签本方合同数 */
+    private Long pendingOwnContractCount;
+    /** 待签本方合同已填金额合计 */
+    private BigDecimal pendingOwnContractAmount;
+    /** 未收 = 应收 - 已收 */
+    private BigDecimal unpaidAmount;
+    /** 本方合同额中尚未排入应收计划的部分 */
+    private BigDecimal unplannedAmount;
+    /** 按阶段统计的商机漏斗 */
+    private List<StageStat> stages;
     /** 应收计划合计（有效） */
     private BigDecimal receivableAmount;
     /** 已收合计（有效核销） */
@@ -44,11 +56,22 @@ public class ChannelDashboardRespVO {
     }
 
     @Data
+    public static class StageStat {
+        private String stage;
+        private Long count;
+        /** 该阶段商机的客户预算合计（已填的部分） */
+        private BigDecimal budgetAmount;
+    }
+
+    @Data
     public static class ChannelStat {
+        /** 渠道主体编号；为空表示未指定渠道（直客） */
         private Long channelPartyId;
         private String channelName;
+        private BigDecimal upstreamContractAmount;
         private BigDecimal ownContractAmount;
         private BigDecimal receivableAmount;
         private BigDecimal receivedAmount;
+        private BigDecimal unpaidAmount;
     }
 }

@@ -41,6 +41,9 @@ public class OpportunityController {
     @Resource
     private com.company.sales.module.channel.service.opportunity.ChannelOpportunityAssociationService associationService;
 
+    @Resource
+    private com.company.sales.module.channel.service.amount.ChannelAmountService amountService;
+
     @PutMapping("/share")
     @PreAuthorize("@ss.hasPermission('channel:opportunity:share')")
     public CommonResult<Boolean> share(@Valid @RequestBody OpportunityShareReqVO request) {
@@ -93,6 +96,15 @@ public class OpportunityController {
     public CommonResult<OpportunityRespVO> getOpportunity(@RequestParam("id") Long id) {
         OpportunityDO opportunity = opportunityService.getOpportunity(id);
         return success(BeanUtils.toBean(opportunity, OpportunityRespVO.class));
+    }
+
+    @GetMapping("/amount-summary")
+    @Operation(summary = "获得商机金额概览（合同/应收/到账统一口径 + 确认报价三层金额）")
+    @Parameter(name = "id", description = "商机编号", required = true, example = "1024")
+    @PreAuthorize("@ss.hasPermission('channel:opportunity:query')")
+    public CommonResult<com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunityAmountRespVO> getAmountSummary(
+            @RequestParam("id") Long id) {
+        return success(amountService.opportunitySummary(id));
     }
 
     @GetMapping("/page")

@@ -9,28 +9,47 @@
       <el-tab-pane label="概览" name="overview">
         <div class="opp-summary">
           <div class="opp-card">
+            <div class="opp-card__label">渠道/客户合同额</div>
+            <div class="opp-card__value">{{ formatAmount(amounts?.upstreamContractAmount) }}</div>
+          </div>
+          <div class="opp-card">
             <div class="opp-card__label">本方合同额</div>
-            <div class="opp-card__value">{{ formatAmount(summary.ownAmount) }}</div>
+            <div class="opp-card__value">{{ formatAmount(amounts?.ownContractAmount) }}</div>
+            <div v-if="amounts?.pendingOwnContractCount" class="opp-card__hint">
+              另有 {{ amounts.pendingOwnContractCount }} 份待签
+            </div>
           </div>
           <div class="opp-card">
             <div class="opp-card__label">应收合计</div>
-            <div class="opp-card__value">{{ formatAmount(summary.planAmount) }}</div>
+            <div class="opp-card__value">{{ formatAmount(amounts?.receivableAmount) }}</div>
+            <div v-if="Number(amounts?.unplannedAmount) > 0" class="opp-card__hint">
+              未排计划 {{ formatAmount(amounts?.unplannedAmount, '') }}
+            </div>
           </div>
           <div class="opp-card">
             <div class="opp-card__label">已收合计</div>
             <div class="opp-card__value text-[var(--el-color-success)]">
-              {{ formatAmount(summary.received) }}
+              {{ formatAmount(amounts?.receivedAmount) }}
             </div>
           </div>
           <div class="opp-card">
             <div class="opp-card__label">未收</div>
             <div
               class="opp-card__value"
-              :class="{ 'text-[var(--el-color-danger)]': summary.unpaid > 0 }"
+              :class="{ 'text-[var(--el-color-danger)]': Number(amounts?.overdueAmount) > 0 }"
             >
-              {{ formatAmount(summary.unpaid) }}
+              {{ formatAmount(amounts?.unpaidAmount) }}
+            </div>
+            <div v-if="Number(amounts?.overdueAmount) > 0" class="opp-card__hint is-danger">
+              其中逾期 {{ formatAmount(amounts?.overdueAmount, '') }}
             </div>
           </div>
+        </div>
+        <div v-if="amounts?.confirmedQuoteVersionNo" class="opp-quote">
+          <span class="opp-quote__title">确认报价 v{{ amounts.confirmedQuoteVersionNo }}</span>
+          <span>我方成本 {{ formatAmount(amounts.quoteOurCostAmount, '') }}</span>
+          <span>结算价 {{ formatAmount(amounts.quoteChannelSettlementAmount, '') }}</span>
+          <span>对外价 {{ formatAmount(amounts.quoteChannelExternalAmount, '') }}</span>
         </div>
         <el-descriptions :column="2" border>
           <el-descriptions-item label="商机编码">{{ opportunity?.code }}</el-descriptions-item>
@@ -505,7 +524,7 @@ import {
   dateTimeFormatter,
   dateFormatter2
 } from '../components/useChannelFormat'
-import { OpportunityApi, Opportunity } from '@/api/channel/opportunity'
+import { OpportunityApi, Opportunity, OpportunityAmountSummary } from '@/api/channel/opportunity'
 import { OpportunityPartyApi, OpportunityParty } from '@/api/channel/opportunityparty'
 import { OpportunityMemberApi, OpportunityMember } from '@/api/channel/opportunitymember'
 import { FollowUpApi, FollowUp } from '@/api/channel/followup'
@@ -559,8 +578,19 @@ const {
   loadContracts
 } = useChannelNames()
 
-const pageAll = (apiFn: (params: any) => Promise<{ list: any[] }>, params: any) =>
-  apiFn({ pageNo: 1, pageSize: 100, ...params }).then((res) => res.list)
+/** 拉取全部分页数据（每页 200 条，直到取完），避免超过 100 条后时间线/财务数据被截断 */
+const pageAll = async (
+  apiFn: (params: any) => Promise<{ list: any[]; total: number }>,
+  params: any
+): Promise<any[]> => {
+  const rows: any[] = []
+  for (let pageNo = 1; pageNo <= 50; pageNo++) {
+    const res = await apiFn({ pageNo, pageSize: 200, ...params })
+    rows.push(...(res.list ?? []))
+    if (!res.list?.length || rows.length >= (res.total ?? 0)) break
+  }
+  return rows
+}
 
 /** ===== 时间线展示辅助 ===== */
 type ChannelTagType = 'primary' | 'success' | 'info' | 'warning' | 'danger'
@@ -711,19 +741,8 @@ const open = (row: Opportunity) => {
   drawerVisible.value = true
 }
 
-/** 概览关键金额摘要 */
-const summary = computed(() => {
-  const ownAmount = contracts.value
-    .filter((contract) => contract.kind === 'own' && contract.status !== 'void')
-    .reduce((sum, contract) => sum + Number(contract.amount ?? 0), 0)
-  const planAmount = receivablePlans.value
-    .filter((plan) => plan.status === 'active')
-    .reduce((sum, plan) => sum + Number(plan.amount ?? 0), 0)
-  const received = allocations.value
-    .filter((allocation) => allocation.status === 'active')
-    .reduce((sum, allocation) => sum + Number(allocation.amount ?? 0), 0)
-  return { ownAmount, planAmount, received, unpaid: Math.max(0, planAmount - received) }
-})
+/** 概览关键金额：由后端统一口径计算（已签合同有效金额含调整；应收/已收/逾期与看板一致） */
+const amounts = ref<OpportunityAmountSummary>()
 
 /** AI 跟进建议（只读） */
 const aiLoading = ref(false)
@@ -828,6 +847,8 @@ const handleOpen = async () => {
   loading.value = true
   try {
     await Promise.all([loadUsers(), loadParties(), loadContracts()])
+    amounts.value = undefined
+    OpportunityApi.getAmountSummary(id).then((data) => (amounts.value = data))
     const [
       detail,
       partyList,
@@ -922,9 +943,37 @@ defineExpose({ open })
   color: var(--el-text-color-primary);
 }
 
+.opp-card__hint {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.opp-card__hint.is-danger {
+  color: var(--el-color-danger);
+}
+
+.opp-quote {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+  background: var(--el-fill-color-light);
+  border-radius: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.opp-quote__title {
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
 .opp-summary {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
   gap: 12px;
   margin-bottom: 16px;
 }

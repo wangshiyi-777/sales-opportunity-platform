@@ -11,20 +11,35 @@ export interface DashboardRisk {
 }
 
 export interface DashboardChannel {
-  channelPartyId: number
+  /** 为空表示未指定渠道（直客） */
+  channelPartyId?: number | null
   channelName?: string
+  upstreamContractAmount: number
   ownContractAmount: number
   receivableAmount: number
   receivedAmount: number
+  unpaidAmount: number
+}
+
+export interface DashboardStage {
+  stage: string
+  count: number
+  budgetAmount: number
 }
 
 export interface DashboardSummary {
   opportunityCount: number
   activeOpportunityCount: number
+  upstreamContractAmount: number
   ownContractAmount: number
+  pendingOwnContractCount: number
+  pendingOwnContractAmount: number
   receivableAmount: number
   receivedAmount: number
+  unpaidAmount: number
   overdueAmount: number
+  unplannedAmount: number
+  stages: DashboardStage[]
   riskCounts: Record<string, number>
   risks: DashboardRisk[]
   channels: DashboardChannel[]
@@ -32,7 +47,7 @@ export interface DashboardSummary {
 
 export const DashboardApi = {
   // 查询经营看板汇总
-  getSummary: async (): Promise<DashboardSummary> => {
-    return await request.get({ url: `/channel/dashboard/summary` })
+  getSummary: async (params?: { ownerUserId?: number }): Promise<DashboardSummary> => {
+    return await request.get({ url: `/channel/dashboard/summary`, params })
   }
 }

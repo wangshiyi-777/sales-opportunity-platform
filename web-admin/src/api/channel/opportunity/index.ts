@@ -1,4 +1,5 @@
 import request from '@/config/axios'
+import type { ChannelAmountSummary } from '../common'
 
 /** 渠道商机信息 */
 export interface Opportunity {
@@ -22,6 +23,16 @@ export interface Opportunity {
   remark?: string | null
   createTime?: string
   lockVersion?: number
+}
+
+/** 商机金额概览：统一口径 + 商机登记金额 + 当前确认报价三层金额 */
+export interface OpportunityAmountSummary extends ChannelAmountSummary {
+  customerBudget?: number | null
+  awardedAmount?: number | null
+  confirmedQuoteVersionNo?: number | null
+  quoteOurCostAmount?: number | null
+  quoteChannelSettlementAmount?: number | null
+  quoteChannelExternalAmount?: number | null
 }
 
 export interface OpportunityStageRequest {
@@ -58,6 +69,11 @@ export const OpportunityApi = {
   // 查询渠道商机详情
   getOpportunity: async (id: number) => {
     return await request.get<Opportunity>({ url: `/channel/opportunity/get?id=` + id })
+  },
+
+  // 查询商机金额概览（后端统一口径）
+  getAmountSummary: async (id: number) => {
+    return await request.get<OpportunityAmountSummary>({ url: `/channel/opportunity/amount-summary?id=` + id })
   },
 
   createOpportunity: async (data: Opportunity) => {
