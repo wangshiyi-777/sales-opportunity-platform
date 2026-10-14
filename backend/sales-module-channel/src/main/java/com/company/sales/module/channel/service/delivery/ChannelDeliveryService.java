@@ -172,7 +172,7 @@ public class ChannelDeliveryService {
                         Map.of("count", reset), "终验失效，撤回验收触发的应收到期日");
             }
             int invalidated = jdbcTemplate.update("UPDATE channel_acceptance SET status='pending', confirmed_by=NULL,"
-                            + " confirmed_time=NULL, confirmed_contact_id=NULL, completed_time=NULL, updater=?"
+                            + " confirmed_contact_id=NULL, completed_time=NULL, updater=?"
                             + " WHERE project_id=? AND tenant_id=? AND deleted=0 AND kind='final' AND status='passed'",
                     actorText(), current.getId(), tenant());
             if (invalidated > 0) {
