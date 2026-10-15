@@ -59,12 +59,10 @@
       <div v-if="missingProjects.length" class="import-missing">
         <div class="import-missing__head">
           <Icon icon="ep:question-filled" />
-          <span>上次导入有、这次表里没有的项目 {{ missingProjects.length }} 个（不会自动处理）</span>
-          <el-button
-            v-if="lostCandidates.length"
-            size="small"
-            class="ml-auto"
-            @click="markLost"
+          <span
+            >上次导入有、这次表里没有的项目 {{ missingProjects.length }} 个（不会自动处理）</span
+          >
+          <el-button v-if="lostCandidates.length" size="small" class="ml-auto" @click="markLost"
             >把其中 {{ lostCandidates.length }} 个未赢单的标记丢单</el-button
           >
           <el-button size="small" link @click="missingDismissed = true">忽略</el-button>
@@ -84,7 +82,13 @@
         <el-radio-button value="remark">备注存疑/线索</el-radio-button>
         <el-radio-button value="all">全部</el-radio-button>
       </el-radio-group>
-      <el-button v-if="fixedPending" size="small" type="warning" class="ml-8px mb-8px" @click="rePreview">
+      <el-button
+        v-if="fixedPending"
+        size="small"
+        type="warning"
+        class="ml-8px mb-8px"
+        @click="rePreview"
+      >
         已修正 {{ fixedPending }} 处，重新预览
       </el-button>
       <el-table :data="filteredRows" :max-height="420" size="small" row-key="rowKey">
@@ -96,9 +100,13 @@
               >
               <div v-for="item in row.timeline" :key="item.textHash" class="remark-item">
                 <span class="remark-date">{{ item.date }}</span>
-                <el-tag size="small" :type="kindOf(item.kind).type">{{ kindOf(item.kind).label }}</el-tag>
+                <el-tag size="small" :type="kindOf(item.kind).type">{{
+                  kindOf(item.kind).label
+                }}</el-tag>
                 <span class="remark-text">{{ item.text }}</span>
-                <span v-if="item.amount" class="remark-amount">{{ formatAmount(item.amount, '') }}</span>
+                <span v-if="item.amount" class="remark-amount">{{
+                  formatAmount(item.amount, '')
+                }}</span>
                 <el-tag v-if="item.usedFor" size="small" type="success" effect="plain"
                   >用作{{ item.usedFor }}</el-tag
                 >
@@ -122,14 +130,18 @@
                     value-format="YYYY-MM-DD"
                     class="remark-datepicker"
                   />
-                  <el-button size="small" type="primary" @click="saveFix(row, item)">确认</el-button>
+                  <el-button size="small" type="primary" @click="saveFix(row, item)"
+                    >确认</el-button
+                  >
                 </template>
                 <el-button v-else link size="small" @click="editing[item.textHash] = true"
                   >修正</el-button
                 >
               </div>
               <div v-for="(clue, index) in row.clues" :key="'clue' + index" class="remark-clue">
-                <el-tag size="small" type="warning" effect="plain">{{ CLUE_LABEL[clue.type] }}</el-tag>
+                <el-tag size="small" type="warning" effect="plain">{{
+                  CLUE_LABEL[clue.type]
+                }}</el-tag>
                 <span class="remark-text">{{ clue.text }}</span>
                 <el-button
                   v-if="clue.type === 'fee_points' && row.opportunityId && !result?.preview"
@@ -177,17 +189,25 @@
               class="import-muted"
               >无变化</span
             >
-            <div v-for="(issue, index) in row.issues" :key="'i' + index" class="import-line is-info">
+            <div
+              v-for="(issue, index) in row.issues"
+              :key="'i' + index"
+              class="import-line is-info"
+            >
               <Icon icon="ep:info-filled" class="mr-2px" />{{ issue.message }}
               <el-button
-                v-if="issue.code === 'similar_name' && !aliasDone[issue.alias + '|' + issue.candidate]"
+                v-if="
+                  issue.code === 'similar_name' && !aliasDone[issue.alias + '|' + issue.candidate]
+                "
                 link
                 type="primary"
                 size="small"
                 @click="confirmAlias(issue)"
                 >是同一个</el-button
               >
-              <span v-else-if="issue.code === 'similar_name'" class="import-muted">已合并，重新预览后生效</span>
+              <span v-else-if="issue.code === 'similar_name'" class="import-muted"
+                >已合并，重新预览后生效</span
+              >
             </div>
             <div v-if="remarkFlags(row)" class="import-line is-remark">{{ remarkFlags(row) }}</div>
           </template>

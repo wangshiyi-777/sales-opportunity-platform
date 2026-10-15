@@ -1,18 +1,28 @@
 <template>
   <el-drawer v-model="visible" title="Excel 导入记录" size="760px">
     <div v-loading="loading">
-      <div class="batch-tip">每次导入都会记下写了什么，最近一次导入可以整批撤回（新建的作废、改过的恢复原值）。</div>
+      <div class="batch-tip"
+        >每次导入都会记下写了什么，最近一次导入可以整批撤回（新建的作废、改过的恢复原值）。</div
+      >
       <el-empty v-if="!batches.length" description="还没有导入记录" :image-size="60" />
       <div v-for="item in batches" :key="item.id" class="batch">
         <div class="batch-head">
           <span class="batch-time">{{ formatDate(item.appliedTime) }}</span>
           <span class="batch-file">{{ item.fileName }}</span>
-          <el-tag size="small" :type="STATUS[item.status].type">{{ STATUS[item.status].label }}</el-tag>
-          <span class="ml-auto" />
+          <el-tag size="small" :type="STATUS[item.status].type">{{
+            STATUS[item.status].label
+          }}</el-tag>
+          <span class="ml-auto"></span>
           <el-button link type="primary" size="small" @click="toggle(item)">
             {{ expanded[item.id] ? '收起' : '查看变化' }}
           </el-button>
-          <el-button v-if="item.revertible" link type="danger" size="small" @click="startRevert(item)">
+          <el-button
+            v-if="item.revertible"
+            link
+            type="danger"
+            size="small"
+            @click="startRevert(item)"
+          >
             撤回
           </el-button>
         </div>
@@ -27,7 +37,11 @@
         </div>
         <DebtChange :before="item.debtBefore" :after="item.debtAfter" class="mt-6px" />
         <div v-if="expanded[item.id]" class="batch-changes">
-          <div v-for="change in details[item.id]?.changes ?? []" :key="change.seq" class="batch-change">
+          <div
+            v-for="change in details[item.id]?.changes ?? []"
+            :key="change.seq"
+            class="batch-change"
+          >
             <span class="batch-change__opp">{{ change.opportunityName || '—' }}</span>
             <span :class="{ 'is-reverted': change.reverted }">{{ change.message }}</span>
             <el-tag v-if="change.reverted" size="small" type="info">已撤回</el-tag>
@@ -42,15 +56,23 @@
           <p v-if="!check.allowed" class="revert-warn">{{ check.reason }}</p>
           <template v-else>
             <p>
-              将撤回 {{ check.opportunityCount }} 个项目的 {{ check.changeCount }} 项变化：新建的商机、合同、开票、到账、跟进作废，
+              将撤回 {{ check.opportunityCount }} 个项目的
+              {{ check.changeCount }} 项变化：新建的商机、合同、开票、到账、跟进作废，
               阶段、价格、合同金额恢复原值。此操作不能撤销。
             </p>
             <template v-if="check.conflicts.length">
               <p class="revert-warn">
-                以下 {{ check.conflicts.length }} 个项目在导入后又改过，不能一起撤回，只能跳过它们、撤回其余：
+                以下
+                {{ check.conflicts.length }}
+                个项目在导入后又改过，不能一起撤回，只能跳过它们、撤回其余：
               </p>
-              <div v-for="conflict in check.conflicts" :key="conflict.opportunityId" class="revert-conflict">
-                <b>{{ conflict.opportunityName }}</b>：{{ conflict.laterChanges.join('；') }}
+              <div
+                v-for="conflict in check.conflicts"
+                :key="conflict.opportunityId"
+                class="revert-conflict"
+              >
+                <b>{{ conflict.opportunityName }}</b
+                >：{{ conflict.laterChanges.join('；') }}
               </div>
             </template>
           </template>
@@ -58,12 +80,7 @@
       </div>
       <template #footer>
         <el-button @click="revertVisible = false">取消</el-button>
-        <el-button
-          v-if="check?.allowed"
-          type="danger"
-          :loading="reverting"
-          @click="confirmRevert"
-        >
+        <el-button v-if="check?.allowed" type="danger" :loading="reverting" @click="confirmRevert">
           {{ check.conflicts.length ? '跳过冲突项，撤回其余' : '确认撤回' }}
         </el-button>
       </template>
@@ -86,7 +103,16 @@ const loading = ref(false)
 const batches = ref<ImportBatch[]>([])
 const expanded = reactive<Record<number, boolean>>({})
 const details = reactive<Record<number, ImportBatch>>({})
-const DETAIL_KEYS = ['新项目', '阶段推进', '新签合同', '新开票', '新回款', '价格变化', '结算/回款通道', '跟进']
+const DETAIL_KEYS = [
+  '新项目',
+  '阶段推进',
+  '新签合同',
+  '新开票',
+  '新回款',
+  '价格变化',
+  '结算/回款通道',
+  '跟进'
+]
 const STATUS: Record<string, { label: string; type: 'success' | 'info' | 'warning' }> = {
   applied: { label: '已导入', type: 'success' },
   reverted: { label: '已撤回', type: 'info' },
@@ -139,7 +165,9 @@ const confirmRevert = async () => {
   try {
     const result = await ExcelImportApi.revert(target.value.id, check.value.conflicts.length > 0)
     if (result.failed) {
-      message.warning(`撤回了 ${result.reverted} 个项目，${result.failed} 个失败：${result.errors[0]}`)
+      message.warning(
+        `撤回了 ${result.reverted} 个项目，${result.failed} 个失败：${result.errors[0]}`
+      )
     } else {
       message.success(
         `已撤回 ${result.reverted} 个项目` + (result.skipped ? `，跳过 ${result.skipped} 个` : '')

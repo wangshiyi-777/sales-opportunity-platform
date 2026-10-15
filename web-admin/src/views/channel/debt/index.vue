@@ -75,7 +75,8 @@
     <div v-if="summary?.missingCount" class="debt-missing">
       <Icon icon="ep:warning-filled" class="debt-missing__icon" />
       <span>
-        {{ summary.missingCount }} 个项目缺价格<template v-if="Number(summary.missingContractAmount) > 0"
+        {{ summary.missingCount }} 个项目缺价格<template
+          v-if="Number(summary.missingContractAmount) > 0"
           >（涉及合同额 {{ formatAmount(summary.missingContractAmount, '') }}）</template
         >，欠款可能少算
       </span>
@@ -245,7 +246,11 @@
               description="还没有经回款通道的项目"
               :image-size="60"
             />
-            <div v-for="item in collectionChannels" :key="item.collectionPartyId" class="fee-channel">
+            <div
+              v-for="item in collectionChannels"
+              :key="item.collectionPartyId"
+              class="fee-channel"
+            >
               <div class="fee-channel__head">
                 <b>{{ item.collectionPartyName }}</b>
                 <span>{{ item.projectCount }} 个项目</span>
@@ -280,7 +285,9 @@
                 <el-tag size="small" type="warning">{{
                   item.deductMode === 'contract' ? '签约时扣' : '回款时扣'
                 }}</el-tag>
-                <span v-if="item.rate" class="repay__date">{{ +(item.rate * 100).toFixed(2) }} 个点</span>
+                <span v-if="item.rate" class="repay__date"
+                  >{{ +(item.rate * 100).toFixed(2) }} 个点</span
+                >
               </div>
               <div class="repay__remark">
                 {{ item.opportunityName }} · {{ item.collectionPartyName }}
@@ -299,29 +306,31 @@
             </div>
           </template>
           <template v-else>
-          <el-empty
-            v-if="!visibleRepayments.length"
-            description="还没有还款记录"
-            :image-size="60"
-          />
-          <div v-for="item in visibleRepayments" :key="item.id" class="repay">
-            <div class="repay__main">
-              <b class="repay__amount">{{ formatAmount(item.amount, '') }}</b>
-              <span class="repay__date">{{ item.repaidDate }}</span>
-              <el-tag size="small" type="info">{{ item.channelPartyName || '未指定渠道' }}</el-tag>
+            <el-empty
+              v-if="!visibleRepayments.length"
+              description="还没有还款记录"
+              :image-size="60"
+            />
+            <div v-for="item in visibleRepayments" :key="item.id" class="repay">
+              <div class="repay__main">
+                <b class="repay__amount">{{ formatAmount(item.amount, '') }}</b>
+                <span class="repay__date">{{ item.repaidDate }}</span>
+                <el-tag size="small" type="info">{{
+                  item.channelPartyName || '未指定渠道'
+                }}</el-tag>
+              </div>
+              <div v-if="item.remark" class="repay__remark">{{ item.remark }}</div>
+              <el-button
+                link
+                type="danger"
+                size="small"
+                class="repay__del"
+                v-hasPermi="['channel:debt:delete']"
+                @click="removeRepay(item)"
+              >
+                删除
+              </el-button>
             </div>
-            <div v-if="item.remark" class="repay__remark">{{ item.remark }}</div>
-            <el-button
-              link
-              type="danger"
-              size="small"
-              class="repay__del"
-              v-hasPermi="['channel:debt:delete']"
-              @click="removeRepay(item)"
-            >
-              删除
-            </el-button>
-          </div>
           </template>
         </el-card>
       </el-col>
@@ -537,9 +546,7 @@ const removeRepay = async (item: DebtRepayment) => {
 }
 
 const removeFee = async (item: CollectionFee) => {
-  await message.confirm(
-    `删除 ${item.opportunityName} 的通道费 ${formatAmount(item.amount, '')}？`
-  )
+  await message.confirm(`删除 ${item.opportunityName} 的通道费 ${formatAmount(item.amount, '')}？`)
   await DebtApi.deleteFee(item.id)
   message.success('已删除')
   await getData()

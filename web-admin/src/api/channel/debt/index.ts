@@ -149,8 +149,10 @@ export const DebtApi = {
   }) => await request.post({ url: `/channel/debt/repayment/create`, data }),
   deleteRepayment: async (id: number) =>
     await request.delete({ url: `/channel/debt/repayment/delete?id=` + id }),
-  fees: async (params?: { opportunityId?: number; collectionPartyId?: number }): Promise<CollectionFee[]> =>
-    await request.get({ url: `/channel/debt/fee/list`, params }),
+  fees: async (params?: {
+    opportunityId?: number
+    collectionPartyId?: number
+  }): Promise<CollectionFee[]> => await request.get({ url: `/channel/debt/fee/list`, params }),
   createFee: async (data: {
     opportunityId: number
     collectionPartyId?: number
@@ -163,11 +165,17 @@ export const DebtApi = {
     remark?: string
     requestKey?: string
   }) => await request.post({ url: `/channel/debt/fee/create`, data }),
-  deleteFee: async (id: number) => await request.delete({ url: `/channel/debt/fee/delete?id=` + id }),
+  deleteFee: async (id: number) =>
+    await request.delete({ url: `/channel/debt/fee/delete?id=` + id }),
   missingPrices: async (channelPartyId?: number): Promise<MissingPrice[]> =>
     await request.get({ url: `/channel/debt/missing-prices`, params: { channelPartyId } }),
   updatePricesBatch: async (
-    items: { id: number; lockVersion: number; costPrice: number | null; agreedPrice: number | null }[]
+    items: {
+      id: number
+      lockVersion: number
+      costPrice: number | null
+      agreedPrice: number | null
+    }[]
   ): Promise<{ opportunityId: number; success: boolean; error?: string }[]> =>
     await request.put({ url: `/channel/debt/prices-batch`, data: { items } }),
   setExempt: async (data: { opportunityId: number; exempt: boolean; reason?: string }) =>

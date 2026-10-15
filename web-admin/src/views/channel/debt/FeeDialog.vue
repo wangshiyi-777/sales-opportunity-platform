@@ -122,7 +122,8 @@ const open = async (
     name.value = data.name || ''
     form.collectionPartyId = data.collectionPartyId ?? null
     agreed.value =
-      preset?.agreedPrice ?? (data.agreedPrice === null || data.agreedPrice === undefined
+      preset?.agreedPrice ??
+      (data.agreedPrice === null || data.agreedPrice === undefined
         ? null
         : Number(data.agreedPrice))
   } finally {
@@ -145,7 +146,10 @@ const submit = async () => {
     message.warning('请选择回款通道')
     return
   }
-  if ((rate === null || Number.isNaN(rate) || rate <= 0) && (amount === null || Number.isNaN(amount) || amount <= 0)) {
+  if (
+    (rate === null || Number.isNaN(rate) || rate <= 0) &&
+    (amount === null || Number.isNaN(amount) || amount <= 0)
+  ) {
     message.warning('请填写费率或金额')
     return
   }

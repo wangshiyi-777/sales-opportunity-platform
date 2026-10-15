@@ -4,7 +4,10 @@
     <b>{{ formatAmount(before.outstanding, '') }}</b>
     <span class="debt-change__arrow">→</span>
     <b>{{ formatAmount(after.outstanding, '') }}</b>
-    <span v-if="delta(before.outstanding, after.outstanding)" :class="tone(before.outstanding, after.outstanding)">
+    <span
+      v-if="delta(before.outstanding, after.outstanding)"
+      :class="tone(before.outstanding, after.outstanding)"
+    >
       （{{ signed(before.outstanding, after.outstanding) }}）
     </span>
     <span v-for="item in channelChanges" :key="item.name" class="debt-change__channel">
@@ -28,12 +31,17 @@ const signed = (a?: number, b?: number) => {
   const d = delta(a, b)
   return (d > 0 ? '+' : '') + formatAmount(d, '0')
 }
-const tone = (a?: number, b?: number) => (delta(a, b) > 0 ? 'is-up' : delta(a, b) < 0 ? 'is-down' : '')
+const tone = (a?: number, b?: number) =>
+  delta(a, b) > 0 ? 'is-up' : delta(a, b) < 0 ? 'is-down' : ''
 
 const channelChanges = computed(() => {
   const names = new Map<string, { name: string; before: number; after: number }>()
   for (const item of props.before?.byChannel ?? []) {
-    names.set(item.channelName, { name: item.channelName, before: Number(item.outstanding), after: 0 })
+    names.set(item.channelName, {
+      name: item.channelName,
+      before: Number(item.outstanding),
+      after: 0
+    })
   }
   for (const item of props.after?.byChannel ?? []) {
     const current = names.get(item.channelName) ?? { name: item.channelName, before: 0, after: 0 }

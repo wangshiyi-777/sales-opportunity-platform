@@ -1389,7 +1389,9 @@ const prices = computed(() => {
     collectionGap:
       agreed !== null && contract !== null
         ? round(
-            agreed - contract - (agreed - contract >= 0 ? Math.min(contractFee, agreed - contract) : 0)
+            agreed -
+              contract -
+              (agreed - contract >= 0 ? Math.min(contractFee, agreed - contract) : 0)
           )
         : null,
     fee: round(projectFees.value.reduce((sum, item) => sum + Number(item.amount), 0))

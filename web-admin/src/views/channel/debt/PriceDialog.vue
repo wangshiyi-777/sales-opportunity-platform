@@ -29,7 +29,10 @@
         </el-select>
       </el-form-item>
       <el-form-item label="回款通道">
-        <PartySelect v-model="form.collectionPartyId" placeholder="经谁回款，如季总；直接回款留空" />
+        <PartySelect
+          v-model="form.collectionPartyId"
+          placeholder="经谁回款，如季总；直接回款留空"
+        />
       </el-form-item>
       <div class="price-hint">
         开发成本差额 = 成本价 − 约定价；实际收款差额 = 约定价 − 合同价 −
@@ -122,7 +125,12 @@ const submit = async () => {
   try {
     let version = lockVersion.value
     if (pricesChanged) {
-      await OpportunityApi.updatePrices({ id: id.value!, lockVersion: version, costPrice, agreedPrice })
+      await OpportunityApi.updatePrices({
+        id: id.value!,
+        lockVersion: version,
+        costPrice,
+        agreedPrice
+      })
       version++
     }
     if (settlementChanged) {

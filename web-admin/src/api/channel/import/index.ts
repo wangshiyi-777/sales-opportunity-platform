@@ -61,7 +61,11 @@ export interface ClueItem {
   value?: number | null
 }
 
-export const TIMELINE_KINDS: { value: string; label: string; type: 'success' | 'primary' | 'warning' | 'info' | 'danger' }[] = [
+export const TIMELINE_KINDS: {
+  value: string
+  label: string
+  type: 'success' | 'primary' | 'warning' | 'info' | 'danger'
+}[] = [
   { value: 'receipt', label: '收款', type: 'success' },
   { value: 'invoice', label: '开票', type: 'primary' },
   { value: 'sign', label: '签约', type: 'warning' },
@@ -156,7 +160,8 @@ const upload = async (url: string, file: File): Promise<ExcelImportResult> => {
 export const ExcelImportApi = {
   preview: (file: File) => upload('/channel/import/excel/preview', file),
   apply: (file: File) => upload('/channel/import/excel/apply', file),
-  batches: async (): Promise<ImportBatch[]> => await request.get({ url: '/channel/import/excel/batch/list' }),
+  batches: async (): Promise<ImportBatch[]> =>
+    await request.get({ url: '/channel/import/excel/batch/list' }),
   batch: async (id: number): Promise<ImportBatch> =>
     await request.get({ url: '/channel/import/excel/batch/get', params: { id } }),
   revertCheck: async (id: number): Promise<RevertCheck> =>
@@ -164,8 +169,17 @@ export const ExcelImportApi = {
   revert: async (
     id: number,
     skipConflicts: boolean
-  ): Promise<{ status: string; reverted: number; skipped: number; failed: number; errors: string[] }> =>
-    await request.post({ url: '/channel/import/excel/batch/revert', params: { id, skipConflicts } }),
+  ): Promise<{
+    status: string
+    reverted: number
+    skipped: number
+    failed: number
+    errors: string[]
+  }> =>
+    await request.post({
+      url: '/channel/import/excel/batch/revert',
+      params: { id, skipConflicts }
+    }),
   /** 确认两个名称是同一个客户/渠道 */
   alias: async (alias: string, canonicalName: string) =>
     await request.post({ url: '/channel/import/excel/alias', params: { alias, canonicalName } }),

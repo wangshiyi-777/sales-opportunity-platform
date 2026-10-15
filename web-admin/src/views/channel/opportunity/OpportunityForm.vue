@@ -59,7 +59,12 @@
       >
       <template v-if="formType === 'create'">
         <el-form-item label="结算方式" prop="settlementMethod">
-          <el-select v-model="formData.settlementMethod" placeholder="未知" clearable class="!w-full">
+          <el-select
+            v-model="formData.settlementMethod"
+            placeholder="未知"
+            clearable
+            class="!w-full"
+          >
             <el-option
               v-for="item in SETTLEMENT_OPTIONS"
               :key="item.value"

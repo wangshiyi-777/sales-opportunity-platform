@@ -115,7 +115,10 @@ const load = async () => {
   try {
     all.value = await DebtApi.missingPrices(channel.value)
     for (const row of all.value) {
-      edits[row.opportunityId] = { costPrice: text(row.costPrice), agreedPrice: text(row.agreedPrice) }
+      edits[row.opportunityId] = {
+        costPrice: text(row.costPrice),
+        agreedPrice: text(row.agreedPrice)
+      }
     }
   } finally {
     loading.value = false
@@ -144,7 +147,10 @@ const exempt = async (row: MissingPrice) => {
   const { value } = await ElMessageBox.prompt(
     `「${row.opportunityName}」不计入电信欠款，也不再提示缺价格。请写明原因：`,
     '不计欠款',
-    { inputPlaceholder: '如：直签项目，不经电信', inputValidator: (v) => !!v?.trim() || '请填写原因' }
+    {
+      inputPlaceholder: '如：直签项目，不经电信',
+      inputValidator: (v) => !!v?.trim() || '请填写原因'
+    }
   )
   await DebtApi.setExempt({ opportunityId: row.opportunityId, exempt: true, reason: value.trim() })
   message.success('已标记不计欠款')
@@ -160,7 +166,12 @@ const restore = async (row: MissingPrice) => {
 }
 
 const save = async () => {
-  const items: { id: number; lockVersion: number; costPrice: number | null; agreedPrice: number | null }[] = []
+  const items: {
+    id: number
+    lockVersion: number
+    costPrice: number | null
+    agreedPrice: number | null
+  }[] = []
   for (const row of changed.value) {
     const edit = edits[row.opportunityId]
     const costPrice = parse(edit.costPrice)
@@ -177,9 +188,14 @@ const save = async () => {
     const failed = results.filter((item) => !item.success)
     if (failed.length) {
       const names = failed
-        .map((item) => all.value.find((row) => row.opportunityId === item.opportunityId)?.opportunityName)
+        .map(
+          (item) =>
+            all.value.find((row) => row.opportunityId === item.opportunityId)?.opportunityName
+        )
         .join('、')
-      message.warning(`保存了 ${results.length - failed.length} 个，${failed.length} 个失败：${names}（${failed[0].error}）`)
+      message.warning(
+        `保存了 ${results.length - failed.length} 个，${failed.length} 个失败：${names}（${failed[0].error}）`
+      )
     } else {
       message.success(`已保存 ${results.length} 个项目的价格`)
     }

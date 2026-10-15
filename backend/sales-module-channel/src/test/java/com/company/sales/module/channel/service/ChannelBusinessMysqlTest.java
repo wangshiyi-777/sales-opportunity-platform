@@ -117,6 +117,7 @@ class ChannelBusinessMysqlTest {
     @Resource private com.company.sales.module.channel.agent.tool.RegisterInvoiceTool registerInvoiceTool;
     @Resource private com.company.sales.module.channel.service.debt.ChannelDebtService debtService;
     @Resource private com.company.sales.module.channel.service.importexcel.ChannelExcelImportService excelImportService;
+    @Resource private com.company.sales.module.channel.service.importexcel.ChannelImportBatchService importBatchService;
 
     @BeforeEach
     void seed() {
@@ -728,8 +729,14 @@ class ChannelBusinessMysqlTest {
         assertEquals(0, new BigDecimal("5300").compareTo(project.getCollectionGap()));
         Long fuqiaoId = jdbc.queryForObject("SELECT id FROM channel_opportunity WHERE name='富桥-园区管理系统'", Long.class);
         assertEquals("quotation", jdbc.queryForObject("SELECT stage FROM channel_opportunity WHERE id=?", String.class, fuqiaoId));
-        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_opportunity_party op JOIN channel_party p ON p.id=op.party_id"
+        // 「太仓电信/季总」：项目归太仓电信，季总是回款通道，不再作为第二渠道关联
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM channel_opportunity_party op JOIN channel_party p ON p.id=op.party_id"
                 + " WHERE op.opportunity_id=? AND op.role='channel' AND p.name='季总' AND op.deleted=0", Integer.class, fuqiaoId));
+        assertEquals("季总", jdbc.queryForObject("SELECT p.name FROM channel_opportunity o JOIN channel_party p ON p.id=o.collection_party_id"
+                + " WHERE o.id=?", String.class, fuqiaoId));
+        assertEquals("太仓电信", jdbc.queryForObject("SELECT p.name FROM channel_opportunity o JOIN channel_party p ON p.id=o.primary_channel_party_id"
+                + " WHERE o.id=?", String.class, fuqiaoId));
+        assertEquals("bidding", jdbc.queryForObject("SELECT settlement_method FROM channel_opportunity WHERE id=?", String.class, hualiId));
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM channel_opportunity WHERE name LIKE '%作废项目%'", Integer.class));
 
         // 同一文件再导入：不重复建任何东西
@@ -749,6 +756,233 @@ class ChannelBusinessMysqlTest {
                 "SELECT SUM(a.amount) FROM channel_receipt_allocation a JOIN channel_receipt r ON r.id=a.receipt_id WHERE r.opportunity_id=?"
                         + " AND a.status='active'", BigDecimal.class, hualiId)));
         assertEquals("lost", jdbc.queryForObject("SELECT stage FROM channel_opportunity WHERE id=?", String.class, fuqiaoId));
+    }
+
+    @Test
+    void collectionFeeIsKeptOutOfDebt() {
+        // 商机 1：约定价 1100、合同 1000，经「付款方」（当作季总）回款
+        jdbc.update("UPDATE channel_opportunity SET cost_price=1100, agreed_price=1100 WHERE id=1");
+        var settlement = new com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunitySettlementReqVO();
+        settlement.setId(1L);
+        settlement.setLockVersion(0);
+        settlement.setSettlementMethod("selection");
+        settlement.setCollectionPartyId(1L);
+        opportunityService.updateSettlement(settlement);
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_event WHERE opportunity_id=1 AND action='update_settlement'", Integer.class));
+        settlement.setSettlementMethod("unknown");
+        settlement.setLockVersion(1);
+        assertError(INVALID_CONFIGURATION.getCode(), () -> opportunityService.updateSettlement(settlement));
+
+        // 签约时按 6 个点扣：6 → 6%，按约定价算 66
+        var fee = new com.company.sales.module.channel.controller.admin.debt.vo.CollectionFeeSaveReqVO();
+        fee.setOpportunityId(1L);
+        fee.setDeductMode("contract");
+        fee.setRate(new BigDecimal("6"));
+        fee.setRequestKey("fee-1");
+        Long feeId = debtService.createFee(fee);
+        assertEquals(feeId, debtService.createFee(fee));
+        assertEquals(0, new BigDecimal("66").compareTo(jdbc.queryForObject("SELECT amount FROM channel_collection_fee WHERE id=?", BigDecimal.class, feeId)));
+        // 回款时直接扣 20
+        var receiptFee = new com.company.sales.module.channel.controller.admin.debt.vo.CollectionFeeSaveReqVO();
+        receiptFee.setOpportunityId(1L);
+        receiptFee.setDeductMode("receipt");
+        receiptFee.setAmount(new BigDecimal("20"));
+        debtService.createFee(receiptFee);
+
+        var project = debtService.projects().stream().filter(p -> p.getOpportunityId() == 1L).findFirst().orElseThrow();
+        assertEquals(0, new BigDecimal("34").compareTo(project.getCollectionGap()), "实际收款差额 = 1100 − 1000 − 66");
+        assertEquals("付款方", project.getCollectionPartyName());
+        var summary = debtService.summary();
+        assertEquals(0, new BigDecimal("34").compareTo(summary.getOwedAmount()), "通道费不计欠款");
+        assertEquals(0, new BigDecimal("86").compareTo(summary.getFeeAmount()));
+        assertEquals(0, new BigDecimal("980").compareTo(summary.getUnreceivedAmount()), "未收 = 1000 − 0 − 回款时扣的 20");
+        var channels = debtService.collectionChannels();
+        assertEquals(1, channels.size());
+        assertEquals(0, new BigDecimal("86").compareTo(channels.get(0).getFeeAmount()));
+        assertEquals(1, channels.get(0).getProjectCount());
+        assertEquals(1, channels.get(0).getYears().size());
+
+        // 通道费超过差额：按 0 计并提示核对，不会变成负数
+        var big = new com.company.sales.module.channel.controller.admin.debt.vo.CollectionFeeSaveReqVO();
+        big.setOpportunityId(1L);
+        big.setDeductMode("contract");
+        big.setAmount(new BigDecimal("100"));
+        Long bigId = debtService.createFee(big);
+        project = debtService.projects().stream().filter(p -> p.getOpportunityId() == 1L).findFirst().orElseThrow();
+        assertEquals(0, BigDecimal.ZERO.compareTo(project.getCollectionGap()));
+        assertTrue(project.getMissing().contains("通道费"));
+        debtService.deleteFee(bigId);
+        assertEquals(2, debtService.fees(1L, null).size());
+
+        // 没有回款通道的项目不能直接登记通道费
+        jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,stage,tenant_id) VALUES(2,'O2','直签',1,10,'won',1)");
+        var direct = new com.company.sales.module.channel.controller.admin.debt.vo.CollectionFeeSaveReqVO();
+        direct.setOpportunityId(2L);
+        direct.setDeductMode("contract");
+        direct.setAmount(new BigDecimal("10"));
+        assertError(INVALID_CONFIGURATION.getCode(), () -> debtService.createFee(direct));
+    }
+
+    @Test
+    void missingPricesCanBeFilledInBatchOrExempted() {
+        // 商机 1：已签合同 1000，没有价格；商机 2：赢单未签，没有价格
+        jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,stage,tenant_id) VALUES(2,'O2','直签项目',1,10,'won',1)");
+        var missing = debtService.missingPrices(null);
+        assertEquals(2, missing.size());
+        assertTrue(missing.stream().allMatch(item -> item.getMissingCost() && item.getMissingAgreed()));
+        var summary = debtService.summary();
+        assertEquals(2, summary.getMissingCount());
+        assertEquals(0, new BigDecimal("1000").compareTo(summary.getMissingContractAmount()));
+
+        // 批量保存：商机 1 成功；商机 2 版本号不对，单独失败，不影响商机 1
+        var ok = new com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunityPriceReqVO();
+        ok.setId(1L);
+        ok.setLockVersion(0);
+        ok.setCostPrice(new BigDecimal("1200"));
+        ok.setAgreedPrice(new BigDecimal("1100"));
+        var stale = new com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunityPriceReqVO();
+        stale.setId(2L);
+        stale.setLockVersion(9);
+        stale.setCostPrice(new BigDecimal("1"));
+        var results = debtService.updatePricesBatch(List.of(ok, stale));
+        assertTrue(results.get(0).getSuccess());
+        assertFalse(results.get(1).getSuccess());
+        assertEquals(1, debtService.missingPrices(null).size());
+
+        // 不计欠款：必须写原因；标记后不计入欠款、不再算缺价格，可恢复
+        var exempt = new com.company.sales.module.channel.controller.admin.debt.vo.DebtExemptReqVO();
+        exempt.setOpportunityId(2L);
+        exempt.setExempt(true);
+        assertError(INVALID_CONFIGURATION.getCode(), () -> debtService.setExempt(exempt));
+        exempt.setReason("直签项目，不经电信");
+        debtService.setExempt(exempt);
+        assertTrue(debtService.projects().stream().noneMatch(p -> p.getOpportunityId() == 2L));
+        assertEquals(0, debtService.summary().getMissingCount());
+        var listed = debtService.missingPrices(null);
+        assertEquals(1, listed.size());
+        assertTrue(listed.get(0).getExempt());
+        exempt.setExempt(false);
+        debtService.setExempt(exempt);
+        assertEquals(1, debtService.summary().getMissingCount());
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM channel_event WHERE opportunity_id=2 AND action='debt_exempt'", Integer.class));
+    }
+
+    @Test
+    void importUsesRemarkDatesRecordsBatchAndCanRevert() throws Exception {
+        Object[] huali = {1, "太仓电信", "定开", "华利安", "ERP", "签约", "签约", 22.8, 35, 20.52, 19.99, "招投标", "开发中",
+                null, "10.9 号已收款 9.17 已开票 9.10已签约 8.28 中标待签合同 暂无进展 维护费3万每年", "是", 179301.72, "是", 59758.24};
+        Object[] yuan = {2, "太仓电信/季总", "低代码", "园区", "访客系统", "跟进中", "未签约", null, 4.5, null, null, "甄选", null,
+                null, "10.12 跟季总签合同需要 扣掉 6 个点 总计 61664 9.21 说回款很慢只能先给 4400", null, null, null, null};
+        byte[] file = workbook(huali, yuan).readAllBytes();
+        var applied = excelImportService.importExcel(file, "进展.xlsx", false);
+        login(1L, 1L);
+        assertEquals(0, applied.getFailed(), () -> applied.getRows().toString());
+        Long hualiId = jdbc.queryForObject("SELECT id FROM channel_opportunity WHERE name='华利安-ERP'", Long.class);
+        // 日期取自备注
+        assertEquals(remarkDate(9, 17), jdbc.queryForObject("SELECT issued_date FROM channel_invoice WHERE opportunity_id=?", java.sql.Date.class, hualiId).toLocalDate());
+        assertEquals(remarkDate(10, 9), jdbc.queryForObject("SELECT received_time FROM channel_receipt WHERE opportunity_id=?", java.sql.Timestamp.class, hualiId).toLocalDateTime().toLocalDate());
+        assertEquals(remarkDate(9, 10), jdbc.queryForObject("SELECT signed_date FROM channel_contract WHERE opportunity_id=? AND kind='own'", java.sql.Date.class, hualiId).toLocalDate());
+        assertEquals(remarkDate(8, 28), jdbc.queryForObject("SELECT closed_time FROM channel_opportunity WHERE id=?", java.sql.Timestamp.class, hualiId).toLocalDateTime().toLocalDate());
+        assertEquals(remarkDate(10, 9), jdbc.queryForObject("SELECT last_follow_up_time FROM channel_opportunity WHERE id=?", java.sql.Timestamp.class, hualiId).toLocalDateTime().toLocalDate());
+        assertTrue(jdbc.queryForObject("SELECT COUNT(*) FROM channel_follow_up WHERE opportunity_id=?", Integer.class, hualiId) >= 4);
+        var hualiRow = applied.getRows().stream().filter(row -> "华利安-ERP".equals(row.getName())).findFirst().orElseThrow();
+        assertTrue(hualiRow.getClues().stream().anyMatch(clue -> "payment_terms".equals(clue.getType()) || "annual_fee".equals(clue.getType())));
+        // 「签合同需要扣掉 6 个点」不是签约；「只能先给 4400」不是收款；扣点作为线索
+        var yuanRow = applied.getRows().stream().filter(row -> "园区-访客系统".equals(row.getName())).findFirst().orElseThrow();
+        assertTrue(yuanRow.getTimeline().stream().noneMatch(item -> "sign".equals(item.getKind()) || "receipt".equals(item.getKind())));
+        assertTrue(yuanRow.getClues().stream().anyMatch(clue -> "fee_points".equals(clue.getType()) && clue.getValue().intValue() == 6));
+        Long yuanId = jdbc.queryForObject("SELECT id FROM channel_opportunity WHERE name='园区-访客系统'", Long.class);
+        assertEquals("selection", jdbc.queryForObject("SELECT settlement_method FROM channel_opportunity WHERE id=?", String.class, yuanId));
+
+        // 导入批次：记下逐项变化与导入前后欠款
+        assertNotNull(applied.getBatchId());
+        assertTrue(jdbc.queryForObject("SELECT COUNT(*) FROM channel_import_change WHERE batch_id=?", Integer.class, applied.getBatchId()) > 5);
+        assertNotNull(applied.getDebtAfter());
+        assertEquals(1, importBatchService.list().size());
+        assertTrue(importBatchService.list().get(0).getRevertible());
+        // 同一份文件再预览：提示导入过
+        assertNotNull(excelImportService.importExcel(file, "进展.xlsx", true).getDuplicateOf());
+
+        // 撤回：新建的全部作废、可以再次导入
+        var check = importBatchService.revertCheck(applied.getBatchId());
+        assertTrue(check.isAllowed());
+        assertTrue(check.getConflicts().isEmpty());
+        var reverted = importBatchService.revert(applied.getBatchId(), false);
+        login(1L, 1L);
+        assertEquals("reverted", reverted.getStatus());
+        assertEquals(0, reverted.getFailed(), () -> reverted.getErrors().toString());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM channel_opportunity WHERE deleted=0 AND import_key IS NOT NULL", Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM channel_invoice WHERE deleted=0", Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM channel_contract WHERE deleted=0 AND opportunity_id<>1", Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM channel_follow_up WHERE deleted=0", Integer.class));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_receipt WHERE deleted=0", Integer.class), "只剩种子数据的到账");
+        assertFalse(importBatchService.revertCheck(applied.getBatchId()).isAllowed());
+
+        // 撤回后同一份文件不再算「导入过」
+        var again = excelImportService.importExcel(file, "进展.xlsx", false);
+        login(1L, 1L);
+        assertEquals(0, again.getFailed(), () -> again.getRows().toString());
+        assertEquals(2, again.getCreated());
+
+        // 导入后又手动改过的项目：整批撤回被拒，可跳过它撤回其余
+        Long newHuali = jdbc.queryForObject("SELECT id FROM channel_opportunity WHERE name='华利安-ERP' AND deleted=0", Long.class);
+        Thread.sleep(1100); // 时间线精确到秒：确保手动改动晚于导入完成时间
+        FollowUpSaveReqVO manual = new FollowUpSaveReqVO();
+        manual.setOpportunityId(newHuali);
+        manual.setMethod("phone");
+        manual.setContent("手动补的跟进");
+        manual.setOccurredTime(LocalDateTime.now());
+        followUpService.createFollowUp(manual);
+        var conflict = importBatchService.revertCheck(again.getBatchId());
+        assertEquals(1, conflict.getConflicts().size());
+        assertThrows(ServiceException.class, () -> importBatchService.revert(again.getBatchId(), false));
+        var partial = importBatchService.revert(again.getBatchId(), true);
+        login(1L, 1L);
+        assertEquals("partial", partial.getStatus());
+        assertEquals(1, partial.getSkipped());
+        assertEquals(0, jdbc.queryForObject("SELECT CAST(deleted AS UNSIGNED) FROM channel_opportunity WHERE id=?", Integer.class, newHuali));
+        assertEquals(1, jdbc.queryForObject("SELECT CAST(deleted AS UNSIGNED) FROM channel_opportunity WHERE name='园区-访客系统' AND import_key IS NULL"
+                + " ORDER BY id DESC LIMIT 1", Integer.class));
+    }
+
+    @Test
+    void importValidationSuggestsAliasesAndListsMissingProjects() throws Exception {
+        jdbc.update("INSERT INTO channel_party(id,code,name,kind,owner_user_id,tenant_id) VALUES(2,'P2','华利安科技有限公司','organization',1,1)");
+        Object[] huali = {1, "太仓电信", "定开", "华利安科技", "ERP", "跟进中", "未签约", null, 3, null, null, null, null, null, null,
+                null, null, null, null};
+        Object[] other = {2, "太仓电信", "定开", "另一家", "OA", "跟进中", "未签约", null, 4, null, null, null, null, null, null,
+                "是", 50, "是", 80};
+        var preview = excelImportService.importExcel(workbook(huali, other), true);
+        var hualiRow = preview.getRows().get(0);
+        assertTrue(hualiRow.getIssues().stream().anyMatch(issue -> "similar_name".equals(issue.getCode())
+                && "华利安科技有限公司".equals(issue.getCandidate())), () -> hualiRow.getIssues().toString());
+        // 收款大于开票、开票不足 100 元：提示核对
+        var otherRow = preview.getRows().get(1);
+        assertTrue(otherRow.getWarnings().stream().anyMatch(w -> w.contains("先收款后开票")), () -> otherRow.getWarnings().toString());
+        assertTrue(otherRow.getWarnings().stream().anyMatch(w -> w.contains("填成了万元")));
+
+        // 确认是同一个：再导入时用已有主体，不再新建
+        excelImportService.saveAlias("华利安科技", "华利安科技有限公司");
+        var applied = excelImportService.importExcel(workbook(huali, other), false);
+        login(1L, 1L);
+        assertEquals(0, applied.getFailed(), () -> applied.getRows().toString());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM channel_party WHERE name='华利安科技'", Integer.class));
+        assertEquals("华利安科技有限公司-ERP", jdbc.queryForObject("SELECT name FROM channel_opportunity WHERE import_key LIKE '%华利安科技有限公司%'", String.class));
+
+        // 下一次表里少了「另一家」：列出来，可标记丢单
+        var next = excelImportService.importExcel(workbook(huali), true);
+        assertEquals(1, next.getMissingProjects().size());
+        assertEquals("另一家-OA", next.getMissingProjects().get(0).getName());
+        assertEquals(1, excelImportService.markLost(List.of(next.getMissingProjects().get(0).getOpportunityId()), "表里已没有"));
+        login(1L, 1L);
+        assertEquals("lost", jdbc.queryForObject("SELECT stage FROM channel_opportunity WHERE name='另一家-OA'", String.class));
+    }
+
+    /** 备注里的月日按导入当天补年份（月份大于当月取上一年） */
+    private static LocalDate remarkDate(int month, int day) {
+        LocalDate today = LocalDate.now();
+        LocalDate date = LocalDate.of(month > today.getMonthValue() ? today.getYear() - 1 : today.getYear(), month, day);
+        return date.isAfter(today.plusDays(7)) ? date.minusYears(1) : date;
     }
 
     private static java.io.InputStream workbook(Object[]... rows) throws Exception {
@@ -1063,7 +1297,8 @@ class ChannelBusinessMysqlTest {
             com.company.sales.module.channel.agent.tool.RegisterReceiptTool.class,
             com.company.sales.module.channel.agent.tool.RegisterInvoiceTool.class,
             com.company.sales.module.channel.service.debt.ChannelDebtService.class,
-            com.company.sales.module.channel.service.importexcel.ChannelExcelImportService.class})
+            com.company.sales.module.channel.service.importexcel.ChannelExcelImportService.class,
+            com.company.sales.module.channel.service.importexcel.ChannelImportBatchService.class})
     static class Config {
         @Bean DataSource dataSource() {
             return new DriverManagerDataSource(System.getenv("CHANNEL_TEST_JDBC_URL"), "root", System.getenv("CHANNEL_TEST_DB_PASSWORD"));

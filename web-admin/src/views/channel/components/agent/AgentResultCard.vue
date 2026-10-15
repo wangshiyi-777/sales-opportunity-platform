@@ -194,7 +194,11 @@
       <el-table-column label="项目" prop="opportunityName" min-width="140" show-overflow-tooltip />
       <el-table-column label="缺" min-width="90">
         <template #default="{ row }">{{
-          [row.missingCost ? '成本价' : '', row.missingAgreed ? '约定价' : '', row.contractAbnormal ? '合同额为 0' : '']
+          [
+            row.missingCost ? '成本价' : '',
+            row.missingAgreed ? '约定价' : '',
+            row.contractAbnormal ? '合同额为 0' : ''
+          ]
             .filter(Boolean)
             .join('、')
         }}</template>
