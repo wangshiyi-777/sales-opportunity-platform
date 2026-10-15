@@ -38,6 +38,9 @@ public class ExcelImportResultVO {
     @Schema(description = "导入后欠款")
     private java.util.Map<String, Object> debtAfter;
 
+    @Schema(description = "上次导入有、这次表里没有的项目（只列出，不自动处理）")
+    private List<MissingProject> missingProjects = new ArrayList<>();
+
     @Schema(description = "跳过的工作表及原因")
     private List<String> skippedSheets = new ArrayList<>();
 
@@ -59,6 +62,8 @@ public class ExcelImportResultVO {
         private Integer unknownDates = 0;
         @Schema(description = "Excel 导入识别键，修正备注解析时回传")
         private String importKey;
+        @Schema(description = "校验提示（如疑似同名）")
+        private List<Issue> issues = new ArrayList<>();
         @Schema(description = "备注解析出的时间线（不含「暂无进展」）")
         private List<TimelineItem> timeline = new ArrayList<>();
         @Schema(description = "待确认线索")
@@ -93,5 +98,29 @@ public class ExcelImportResultVO {
         private java.time.LocalDate date;
         @Schema(description = "扣点时为点数")
         private java.math.BigDecimal value;
+    }
+
+    @Schema(description = "校验提示")
+    @Data
+    public static class Issue {
+        @Schema(description = "error 错误、warn 警告、info 提示")
+        private String level;
+        @Schema(description = "similar_name 疑似同名")
+        private String code;
+        private String message;
+        @Schema(description = "疑似同名：表里的写法")
+        private String alias;
+        @Schema(description = "疑似同名：已有的名称")
+        private String candidate;
+    }
+
+    @Schema(description = "表里已没有的项目")
+    @Data
+    public static class MissingProject {
+        private Long opportunityId;
+        private String name;
+        private String stage;
+        @Schema(description = "是否可以标记丢单（已赢单的不行）")
+        private Boolean canMarkLost;
     }
 }

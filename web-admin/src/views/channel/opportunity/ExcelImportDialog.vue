@@ -56,6 +56,25 @@
         :after="result.debtAfter"
         class="mb-8px"
       />
+      <div v-if="missingProjects.length" class="import-missing">
+        <div class="import-missing__head">
+          <Icon icon="ep:question-filled" />
+          <span>上次导入有、这次表里没有的项目 {{ missingProjects.length }} 个（不会自动处理）</span>
+          <el-button
+            v-if="lostCandidates.length"
+            size="small"
+            class="ml-auto"
+            @click="markLost"
+            >把其中 {{ lostCandidates.length }} 个未赢单的标记丢单</el-button
+          >
+          <el-button size="small" link @click="missingDismissed = true">忽略</el-button>
+        </div>
+        <div class="import-missing__list">
+          <span v-for="item in missingProjects" :key="item.opportunityId"
+            >{{ item.name }}<em v-if="!item.canMarkLost">（已赢单）</em></span
+          >
+        </div>
+      </div>
       <div v-if="result.skippedSheets?.length" class="import-sheets">
         未导入的工作表：{{ result.skippedSheets.join('，') }}
       </div>
@@ -66,7 +85,7 @@
         <el-radio-button value="all">全部</el-radio-button>
       </el-radio-group>
       <el-button v-if="fixedPending" size="small" type="warning" class="ml-8px mb-8px" @click="rePreview">
-        已修正 {{ fixedPending }} 条，重新预览
+        已修正 {{ fixedPending }} 处，重新预览
       </el-button>
       <el-table :data="filteredRows" :max-height="420" size="small" row-key="rowKey">
         <el-table-column type="expand" width="28">
@@ -158,6 +177,18 @@
               class="import-muted"
               >无变化</span
             >
+            <div v-for="(issue, index) in row.issues" :key="'i' + index" class="import-line is-info">
+              <Icon icon="ep:info-filled" class="mr-2px" />{{ issue.message }}
+              <el-button
+                v-if="issue.code === 'similar_name' && !aliasDone[issue.alias + '|' + issue.candidate]"
+                link
+                type="primary"
+                size="small"
+                @click="confirmAlias(issue)"
+                >是同一个</el-button
+              >
+              <span v-else-if="issue.code === 'similar_name'" class="import-muted">已合并，重新预览后生效</span>
+            </div>
             <div v-if="remarkFlags(row)" class="import-line is-remark">{{ remarkFlags(row) }}</div>
           </template>
         </el-table-column>
@@ -191,6 +222,7 @@ import {
   ExcelImportApi,
   ExcelImportResult,
   ExcelImportRow,
+  ImportIssue,
   TIMELINE_KINDS,
   TimelineItem
 } from '@/api/channel/import'
@@ -213,6 +245,31 @@ const editing = reactive<Record<string, boolean>>({})
 const fixes = reactive<Record<string, { kind: string; date: string }>>({})
 const fixedPending = ref(0)
 
+const aliasDone = reactive<Record<string, boolean>>({})
+const missingDismissed = ref(false)
+const missingProjects = computed(() =>
+  missingDismissed.value ? [] : (result.value?.missingProjects ?? [])
+)
+const lostCandidates = computed(() => missingProjects.value.filter((item) => item.canMarkLost))
+const confirmAlias = async (issue: ImportIssue) => {
+  if (!issue.alias || !issue.candidate) return
+  await ExcelImportApi.alias(issue.alias, issue.candidate)
+  aliasDone[issue.alias + '|' + issue.candidate] = true
+  fixedPending.value++
+  message.success(`已记住：「${issue.alias}」就是「${issue.candidate}」`)
+}
+const markLost = async () => {
+  await message.confirm(
+    `把 ${lostCandidates.value.length} 个表里已没有的项目标记为丢单？已赢单的不会改动。`
+  )
+  const count = await ExcelImportApi.markLost(
+    lostCandidates.value.map((item) => item.opportunityId),
+    'Excel 表中已没有此项目'
+  )
+  message.success(`已标记 ${count} 个项目丢单`)
+  missingDismissed.value = true
+  emit('success')
+}
 const statChips = computed(() =>
   Object.entries(result.value?.stats ?? {})
     .filter(([, value]) => Number(value) > 0)
@@ -272,10 +329,11 @@ const rows = computed(() =>
   (result.value?.rows ?? []).map((row) => ({ ...row, rowKey: `${row.sheet}-${row.rowNo}` }))
 )
 const warningCount = computed(
-  () => rows.value.filter((row) => row.warnings.length || row.error).length
+  () => rows.value.filter((row) => row.warnings.length || row.error || row.issues?.length).length
 )
 const filteredRows = computed(() => {
-  if (filter.value === 'warn') return rows.value.filter((row) => row.warnings.length || row.error)
+  if (filter.value === 'warn')
+    return rows.value.filter((row) => row.warnings.length || row.error || row.issues?.length)
   if (filter.value === 'remark') return rows.value.filter((row) => remarkFlags(row))
   if (filter.value === 'changed') {
     return rows.value.filter(
@@ -296,6 +354,7 @@ const reset = () => {
   result.value = undefined
   filter.value = 'changed'
   fixedPending.value = 0
+  missingDismissed.value = false
 }
 
 const handleFile = async (upload: UploadFile) => {
@@ -428,6 +487,37 @@ const apply = async () => {
 .import-error {
   font-size: 12px;
   color: var(--el-color-danger);
+}
+
+.import-line.is-info {
+  color: var(--el-color-info-dark-2);
+}
+
+.import-missing {
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--el-color-info-light-9);
+  font-size: 13px;
+}
+
+.import-missing__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.import-missing__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.import-missing__list em {
+  font-style: normal;
 }
 
 .import-line.is-remark {

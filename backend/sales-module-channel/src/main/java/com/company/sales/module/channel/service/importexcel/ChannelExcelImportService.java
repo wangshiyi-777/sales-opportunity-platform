@@ -105,6 +105,20 @@ public class ChannelExcelImportService {
     @Resource private ReceiptAllocationService allocationService;
     @Resource private ChannelImportBatchService batchService;
 
+    /** 一次导入的共享状态 */
+    static class Context {
+        /** 已提示过「新建主体」的名称 */
+        final java.util.Set<String> announced = new java.util.HashSet<>();
+        /** 别名（规范化）→ 规范名称 */
+        Map<String, String> aliases = new HashMap<>();
+        /** 已有主体：编号、名称 */
+        List<Map<String, Object>> parties = new ArrayList<>();
+        /** 已提示过「疑似同名」的名称 */
+        final java.util.Set<String> similarReported = new java.util.HashSet<>();
+        /** 当前行的结果，用于追加校验问题 */
+        ExcelImportResultVO.Row out;
+    }
+
     // ============================== 解析 ==============================
 
     /** Excel 中的一行项目 */
@@ -130,8 +144,29 @@ public class ChannelExcelImportService {
         String remark;
         final List<String> warnings = new ArrayList<>();
 
+        /** 套用别名前的识别键（别名设立之前导入的项目用它找到） */
+        String rawKey;
+
         String key() {
             return norm(channel) + "|" + norm(customer) + "|" + norm(project);
+        }
+
+        /** 按别名把客户、渠道换成规范名称 */
+        void canonicalize(Map<String, String> aliases) {
+            rawKey = key();
+            if (aliases.isEmpty()) {
+                return;
+            }
+            if (StrUtil.isNotBlank(channel)) {
+                List<String> parts = new ArrayList<>();
+                for (String part : allChannels()) {
+                    parts.add(aliases.getOrDefault(norm(part), part));
+                }
+                channel = String.join("/", parts);
+            }
+            if (StrUtil.isNotBlank(customer)) {
+                customer = aliases.getOrDefault(norm(customer), customer.trim());
+            }
         }
 
         String name() {
@@ -294,6 +329,7 @@ public class ChannelExcelImportService {
                     if ("是".equals(StrUtil.trim(item.receivedFlag)) && item.received == null) {
                         item.warnings.add("标了已收款但收款金额为空，未登记到账");
                     }
+                    validateAmounts(item);
                     rows.add(item);
                 }
             }
@@ -304,6 +340,33 @@ public class ChannelExcelImportService {
             }
             log.warn("[parse][Excel 解析失败] {}", error.getMessage());
             throw new ServiceException(INVALID_CONFIGURATION.getCode(), "无法读取 Excel，请确认是 .xlsx/.xls 文件：" + error.getMessage());
+        }
+    }
+
+    /** 金额校验：收款大于开票、单位疑似写错（万元列写成元、元列写成万元） */
+    static void validateAmounts(ExcelRow item) {
+        if (item.received != null && item.invoiced != null && item.received.compareTo(item.invoiced) > 0) {
+            item.warnings.add("收款 " + money(item.received) + " 大于开票 " + money(item.invoiced) + "，先收款后开票？请核对");
+        }
+        BigDecimal tenMillion = new BigDecimal("10000000");
+        Map<String, BigDecimal> wanColumns = new LinkedHashMap<>();
+        wanColumns.put("成本价", item.costPrice);
+        wanColumns.put("约定价", item.agreedPrice);
+        wanColumns.put("公司签约金额", item.contractAmount);
+        wanColumns.put("电信签约金额", item.telecomAmount);
+        wanColumns.forEach((label, value) -> {
+            if (value != null && value.compareTo(tenMillion) > 0) {
+                item.warnings.add(label + "折合 " + money(value) + "，超过 1000 万，这一列单位是万元，是不是填成了元？");
+            }
+        });
+        for (Map.Entry<String, BigDecimal> entry : Map.of("开票金额", item.invoiced == null ? BigDecimal.ZERO : item.invoiced,
+                "收款金额", item.received == null ? BigDecimal.ZERO : item.received).entrySet()) {
+            BigDecimal value = entry.getValue();
+            if (value.signum() > 0 && value.compareTo(new BigDecimal("100")) < 0) {
+                item.warnings.add(entry.getKey() + "只有 " + value.toPlainString() + " 元，这一列单位是元，是不是填成了万元？");
+            } else if (value.compareTo(tenMillion) > 0) {
+                item.warnings.add(entry.getKey() + " " + money(value) + " 超过 1000 万，请核对");
+            }
         }
     }
 
@@ -448,9 +511,15 @@ public class ChannelExcelImportService {
 
     private void importRows(List<ExcelRow> rows, ExcelImportResultVO result, boolean preview) {
         Map<String, ExcelRow> seen = new LinkedHashMap<>();
-        java.util.Set<String> announced = new java.util.HashSet<>();
+        Context announced = new Context();
+        announced.aliases = aliases();
+        announced.parties = jdbcTemplate.queryForList("SELECT id, name FROM channel_party WHERE tenant_id=? AND deleted=0", tenant());
+        for (ExcelRow row : rows) {
+            row.canonicalize(announced.aliases);
+        }
         for (ExcelRow row : rows) {
             ExcelImportResultVO.Row out = new ExcelImportResultVO.Row();
+            announced.out = out;
             out.setSheet(row.sheet);
             out.setRowNo(row.rowNo);
             out.setName(row.name());
@@ -492,12 +561,87 @@ public class ChannelExcelImportService {
             result.setClueCount(result.getClueCount() + out.getClues().size());
             result.setUnknownDateCount(result.getUnknownDateCount() + out.getUnknownDates());
         }
+        result.setMissingProjects(missingProjects(seen.keySet(), rows));
+    }
+
+    /**
+     * 上次导入有、这次表里没有的项目（只看导入建的、未丢单的）：只列出，不自动处理。
+     */
+    private List<ExcelImportResultVO.MissingProject> missingProjects(java.util.Set<String> keys, List<ExcelRow> rows) {
+        java.util.Set<String> present = new java.util.HashSet<>(keys);
+        rows.forEach(row -> present.add(row.rawKey));
+        List<ExcelImportResultVO.MissingProject> result = new ArrayList<>();
+        for (Map<String, Object> row : jdbcTemplate.queryForList("SELECT id, name, stage, import_key FROM channel_opportunity WHERE tenant_id=?"
+                + " AND deleted=0 AND import_key IS NOT NULL AND stage<>'lost' ORDER BY id", tenant())) {
+            if (present.contains((String) row.get("import_key"))) {
+                continue;
+            }
+            ExcelImportResultVO.MissingProject item = new ExcelImportResultVO.MissingProject();
+            item.setOpportunityId(((Number) row.get("id")).longValue());
+            item.setName((String) row.get("name"));
+            item.setStage((String) row.get("stage"));
+            item.setCanMarkLost(!"won".equals(row.get("stage")));
+            result.add(item);
+        }
+        return result;
+    }
+
+    /** 表里已没有的项目，确认后标记丢单（已赢单的不能改） */
+    public int markLost(List<Long> ids, String reason) {
+        businessGuard.requirePermission("channel:opportunity:import");
+        int count = 0;
+        for (Long id : ids) {
+            String stage = jdbcTemplate.queryForList("SELECT stage FROM channel_opportunity WHERE id=? AND tenant_id=? AND deleted=0",
+                    String.class, id, tenant()).stream().findFirst().orElse(null);
+            if (stage == null || "won".equals(stage) || "lost".equals(stage)) {
+                continue;
+            }
+            new TransactionTemplate(transactionManager).executeWithoutResult(status ->
+                    changeStage(id, "lost", StrUtil.blankToDefault(reason, "Excel 表中已没有此项目")));
+            count++;
+        }
+        return count;
+    }
+
+    /** 名称别名（规范化）→ 规范名称 */
+    private Map<String, String> aliases() {
+        Map<String, String> result = new HashMap<>();
+        for (Map<String, Object> row : jdbcTemplate.queryForList("SELECT alias, canonical_name FROM channel_name_alias WHERE tenant_id=?"
+                + " AND deleted=0 AND kind='party'", tenant())) {
+            result.put((String) row.get("alias"), (String) row.get("canonical_name"));
+        }
+        return result;
+    }
+
+    /** 确认两个名称是同一个客户/渠道：以后导入时把别名换成规范名称 */
+    public void saveAlias(String alias, String canonicalName) {
+        businessGuard.requirePermission("channel:opportunity:import");
+        if (StrUtil.isBlank(alias) || StrUtil.isBlank(canonicalName) || norm(alias).equals(norm(canonicalName))) {
+            throw new ServiceException(INVALID_CONFIGURATION.getCode(), "别名和规范名称不能为空，也不能相同");
+        }
+        List<Long> party = jdbcTemplate.queryForList("SELECT id FROM channel_party WHERE tenant_id=? AND deleted=0 AND name=? LIMIT 1",
+                Long.class, tenant(), canonicalName.trim());
+        String actor = businessGuard.actor().toString();
+        int updated = jdbcTemplate.update("UPDATE channel_name_alias SET canonical_name=?, party_id=?, deleted=0, updater=?"
+                        + " WHERE tenant_id=? AND kind='party' AND alias=?", canonicalName.trim(), party.isEmpty() ? null : party.get(0), actor,
+                tenant(), norm(alias));
+        if (updated == 0) {
+            jdbcTemplate.update("INSERT INTO channel_name_alias(kind, alias, canonical_name, party_id, creator, updater, tenant_id)"
+                    + " VALUES('party',?,?,?,?,?,?)", norm(alias), canonicalName.trim(), party.isEmpty() ? null : party.get(0), actor, actor, tenant());
+        }
     }
 
     /** 把一行同步到系统；dryRun 时只计算会发生的变化，不写数据 */
-    void apply(ExcelRow row, ExcelImportResultVO.Row out, boolean dryRun, java.util.Set<String> announced) {
+    void apply(ExcelRow row, ExcelImportResultVO.Row out, boolean dryRun, Context announced) {
         List<String> changes = out.getChanges();
         Map<String, Object> existing = findByKey(row.key());
+        if (existing == null && row.rawKey != null && !row.rawKey.equals(row.key())) {
+            // 设别名之前按原写法导入的项目：找到后改用规范名称的识别键
+            existing = findByKey(row.rawKey);
+            if (existing != null && !dryRun && findByKey(row.key()) == null) {
+                jdbcTemplate.update("UPDATE channel_opportunity SET import_key=? WHERE id=? AND tenant_id=?", row.key(), existing.get("id"), tenant());
+            }
+        }
         if (existing == null && row.voided()) {
             out.setAction("skip");
             out.setError("作废，不导入");
@@ -1069,13 +1213,14 @@ public class ChannelExcelImportService {
     }
 
     /** 按名称精确匹配主体，没有则新建（同一次导入只在第一次出现时提示） */
-    private Long party(String name, boolean dryRun, List<String> changes, java.util.Set<String> announced) {
+    private Long party(String name, boolean dryRun, List<String> changes, Context context) {
         List<Long> ids = jdbcTemplate.queryForList("SELECT id FROM channel_party WHERE tenant_id=? AND deleted=0 AND name=? ORDER BY id LIMIT 1",
                 Long.class, tenant(), name.trim());
         if (!ids.isEmpty()) {
             return ids.get(0);
         }
-        if (announced.add(name.trim())) {
+        similar(name.trim(), context);
+        if (context.announced.add(name.trim())) {
             changes.add("新建主体「" + name.trim() + "」");
         }
         if (dryRun) {
@@ -1091,6 +1236,61 @@ public class ChannelExcelImportService {
         Long partyId = partyService.createParty(request);
         ImportJournal.add("create_party", "party", partyId, null, Map.of("name", name.trim()), "新建主体「" + name.trim() + "」");
         return partyId;
+    }
+
+    /** 新名称与已有主体疑似同一个（互相包含或只差一两个字）时提示，确认后记为别名 */
+    private void similar(String name, Context context) {
+        if (context.out == null || !context.similarReported.add(name)) {
+            return;
+        }
+        String target = norm(name);
+        List<String> candidates = new ArrayList<>();
+        for (Map<String, Object> party : context.parties) {
+            String candidate = (String) party.get("name");
+            String other = norm(candidate);
+            if (other.equals(target) || other.length() < 2 || target.length() < 2) {
+                continue;
+            }
+            boolean contains = other.contains(target) || target.contains(other);
+            // 只差一两个字：4～7 个字允许差 1 个，8 个字以上允许差 2 个（避免「太仓电信」「苏州电信」这类被当成同一个）
+            int shorter = Math.min(other.length(), target.length());
+            boolean close = shorter >= 4 && distance(other, target) <= (shorter >= 8 ? 2 : 1);
+            if (contains || close) {
+                candidates.add(candidate);
+            }
+            if (candidates.size() >= 3) {
+                break;
+            }
+        }
+        for (String candidate : candidates) {
+            ExcelImportResultVO.Issue issue = new ExcelImportResultVO.Issue();
+            issue.setLevel("info");
+            issue.setCode("similar_name");
+            issue.setAlias(name);
+            issue.setCandidate(candidate);
+            issue.setMessage("「" + name + "」与已有的「" + candidate + "」疑似同一个，确认后合并，不再新建");
+            context.out.getIssues().add(issue);
+        }
+    }
+
+    /** 编辑距离 */
+    static int distance(String a, String b) {
+        int[] previous = new int[b.length() + 1];
+        int[] current = new int[b.length() + 1];
+        for (int j = 0; j <= b.length(); j++) {
+            previous[j] = j;
+        }
+        for (int i = 1; i <= a.length(); i++) {
+            current[0] = i;
+            for (int j = 1; j <= b.length(); j++) {
+                int cost = a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1;
+                current[j] = Math.min(Math.min(current[j - 1] + 1, previous[j] + 1), previous[j - 1] + cost);
+            }
+            int[] swap = previous;
+            previous = current;
+            current = swap;
+        }
+        return previous[b.length()];
     }
 
     private void link(Long opportunityId, Long partyId, String role) {

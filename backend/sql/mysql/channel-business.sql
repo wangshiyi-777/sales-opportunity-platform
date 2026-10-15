@@ -957,3 +957,19 @@ CREATE TABLE channel_import_change (
   KEY idx_import_change_batch (tenant_id, batch_id, seq),
   KEY idx_import_change_opp (tenant_id, opportunity_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Excel 导入逐项变化（用于查看与撤回）';
+
+CREATE TABLE channel_name_alias (
+  id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  kind varchar(16) NOT NULL DEFAULT 'party' COMMENT '类型：party 主体（客户、渠道）',
+  alias varchar(200) NOT NULL COMMENT '别名（规范化：去空白、小写）',
+  canonical_name varchar(200) NOT NULL COMMENT '规范名称',
+  party_id bigint NULL COMMENT '对应主体',
+  creator varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  create_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  updater varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  update_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  deleted bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_name_alias (tenant_id, kind, alias)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='名称别名：Excel 中同一客户/渠道的不同写法，确认后导入时自动合并';

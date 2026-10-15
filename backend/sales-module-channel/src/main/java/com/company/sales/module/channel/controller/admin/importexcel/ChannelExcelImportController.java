@@ -81,4 +81,20 @@ public class ChannelExcelImportController {
                                                               @RequestParam(value = "skipConflicts", defaultValue = "false") boolean skipConflicts) {
         return success(batchService.revert(id, skipConflicts));
     }
+
+    @PostMapping("/alias")
+    @Operation(summary = "确认两个名称是同一个客户/渠道，以后导入时自动合并")
+    @PreAuthorize("@ss.hasPermission('channel:opportunity:import')")
+    public CommonResult<Boolean> alias(@RequestParam("alias") String alias, @RequestParam("canonicalName") String canonicalName) {
+        importService.saveAlias(alias, canonicalName);
+        return success(true);
+    }
+
+    @PostMapping("/mark-lost")
+    @Operation(summary = "表里已没有的项目标记丢单（已赢单的跳过）")
+    @PreAuthorize("@ss.hasPermission('channel:opportunity:import')")
+    public CommonResult<Integer> markLost(@RequestBody java.util.List<Long> ids,
+                                          @RequestParam(value = "reason", required = false) String reason) {
+        return success(importService.markLost(ids, reason));
+    }
 }

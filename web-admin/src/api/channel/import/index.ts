@@ -15,6 +15,25 @@ export interface ExcelImportRow {
   unknownDates?: number
   timeline?: TimelineItem[]
   clues?: ClueItem[]
+  /** 校验提示，如疑似同名 */
+  issues?: ImportIssue[]
+}
+
+export interface ImportIssue {
+  level: 'error' | 'warn' | 'info'
+  /** similar_name 疑似同名 */
+  code: string
+  message: string
+  alias?: string
+  candidate?: string
+}
+
+/** 上次导入有、这次表里没有的项目 */
+export interface MissingProject {
+  opportunityId: number
+  name: string
+  stage: string
+  canMarkLost: boolean
 }
 
 /** 备注时间线中的一条 */
@@ -82,6 +101,7 @@ export interface ExcelImportResult {
   stats?: Record<string, number>
   debtBefore?: DebtSnapshot | null
   debtAfter?: DebtSnapshot | null
+  missingProjects?: MissingProject[]
 }
 
 /** 欠款快照（导入前/后） */
@@ -146,6 +166,12 @@ export const ExcelImportApi = {
     skipConflicts: boolean
   ): Promise<{ status: string; reverted: number; skipped: number; failed: number; errors: string[] }> =>
     await request.post({ url: '/channel/import/excel/batch/revert', params: { id, skipConflicts } }),
+  /** 确认两个名称是同一个客户/渠道 */
+  alias: async (alias: string, canonicalName: string) =>
+    await request.post({ url: '/channel/import/excel/alias', params: { alias, canonicalName } }),
+  /** 表里已没有的项目标记丢单 */
+  markLost: async (ids: number[], reason?: string): Promise<number> =>
+    await request.post({ url: '/channel/import/excel/mark-lost', params: { reason }, data: ids }),
   /** 修正备注解析（类型或日期），下次导入同一条按修正处理 */
   remarkFix: async (data: { importKey: string; textHash: string; kind?: string; date?: string }) =>
     await request.post({ url: '/channel/import/excel/remark-fix', data })
