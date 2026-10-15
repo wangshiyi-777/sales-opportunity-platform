@@ -53,7 +53,8 @@ public class ChannelDebtService {
                 + " AND q.deleted=0 AND q.status='confirmed' ORDER BY q.version_no DESC LIMIT 1)";
         String quoteAgreed = "(SELECT q.channel_settlement_amount FROM channel_quote_version q WHERE q.opportunity_id=op.id AND q.tenant_id=op.tenant_id"
                 + " AND q.deleted=0 AND q.status='confirmed' ORDER BY q.version_no DESC LIMIT 1)";
-        String sql = "SELECT op.id, op.name, op.stage, op.lock_version, op.cost_price, op.agreed_price,"
+        String sql = "SELECT op.id, op.name, op.stage, op.lock_version, op.cost_price, op.agreed_price, op.primary_channel_party_id,"
+                + " (SELECT p.name FROM channel_party p WHERE p.id=op.primary_channel_party_id AND p.tenant_id=op.tenant_id) AS channel_name,"
                 + " " + quoteCost + " AS quote_cost, " + quoteAgreed + " AS quote_agreed,"
                 + " (SELECT SUM(" + EFFECTIVE_AMOUNT + ") FROM channel_contract c WHERE c.opportunity_id=op.id AND c.tenant_id=op.tenant_id"
                 + "   AND c.deleted=0 AND c.kind='own' AND " + SIGNED + ") AS contract_amount,"
@@ -74,6 +75,8 @@ public class ChannelDebtService {
         vo.setOpportunityId(((Number) row.get("id")).longValue());
         vo.setOpportunityName((String) row.get("name"));
         vo.setStage((String) row.get("stage"));
+        vo.setChannelPartyId(row.get("primary_channel_party_id") == null ? null : ((Number) row.get("primary_channel_party_id")).longValue());
+        vo.setChannelName((String) row.get("channel_name"));
         vo.setLockVersion(row.get("lock_version") == null ? null : ((Number) row.get("lock_version")).intValue());
         BigDecimal cost = decimal(row.get("cost_price"));
         vo.setCostPriceSource(cost != null ? "opportunity" : null);
@@ -110,6 +113,65 @@ public class ChannelDebtService {
 
     public DebtSummaryRespVO summary() {
         return summarize(projects(), repaidAmount());
+    }
+
+    /**
+     * 单个渠道的欠款：只算主渠道为它的项目，减去登记到它名下的还款。
+     *
+     * @param channelPartyId 渠道主体编号；0 表示未指定渠道
+     */
+    public DebtSummaryRespVO summary(Long channelPartyId) {
+        if (channelPartyId == null) {
+            return summary();
+        }
+        return byChannel().stream().filter(item -> channelPartyId.equals(item.getChannelPartyId())).findFirst()
+                .orElseGet(() -> {
+                    DebtSummaryRespVO empty = summarize(List.of(), BigDecimal.ZERO);
+                    empty.setChannelPartyId(channelPartyId);
+                    return empty;
+                });
+    }
+
+    public List<DebtProjectRespVO> projects(Long channelPartyId) {
+        List<DebtProjectRespVO> all = projects();
+        if (channelPartyId == null) {
+            return all;
+        }
+        return all.stream().filter(project -> channelPartyId.equals(channelKey(project.getChannelPartyId()))).toList();
+    }
+
+    /** 按渠道汇总：项目按主渠道归属，还款按登记的渠道冲减；未指定渠道的单独一行（编号 0） */
+    public List<DebtSummaryRespVO> byChannel() {
+        List<DebtProjectRespVO> all = projects();
+        Map<Long, List<DebtProjectRespVO>> grouped = new java.util.LinkedHashMap<>();
+        Map<Long, String> names = new java.util.HashMap<>();
+        for (DebtProjectRespVO project : all) {
+            Long key = channelKey(project.getChannelPartyId());
+            grouped.computeIfAbsent(key, k -> new ArrayList<>()).add(project);
+            names.putIfAbsent(key, project.getChannelName());
+        }
+        Map<Long, BigDecimal> repaid = new java.util.HashMap<>();
+        for (Map<String, Object> row : jdbcTemplate.queryForList("SELECT r.channel_party_id, p.name, SUM(r.amount) AS amount"
+                + " FROM channel_debt_repayment r LEFT JOIN channel_party p ON p.id=r.channel_party_id AND p.tenant_id=r.tenant_id"
+                + " WHERE r.tenant_id=? AND r.deleted=0 GROUP BY r.channel_party_id, p.name", ChannelTenantContext.tenantId())) {
+            Long key = channelKey(row.get("channel_party_id") == null ? null : ((Number) row.get("channel_party_id")).longValue());
+            repaid.merge(key, decimal(row.get("amount")), BigDecimal::add);
+            grouped.computeIfAbsent(key, k -> new ArrayList<>());
+            names.putIfAbsent(key, (String) row.get("name"));
+        }
+        List<DebtSummaryRespVO> result = new ArrayList<>();
+        grouped.forEach((key, projects) -> {
+            DebtSummaryRespVO vo = summarize(projects, repaid.getOrDefault(key, BigDecimal.ZERO));
+            vo.setChannelPartyId(key);
+            vo.setChannelName(key == 0L ? "未指定渠道" : StrUtil.blankToDefault(names.get(key), "渠道 " + key));
+            result.add(vo);
+        });
+        result.sort((a, b) -> b.getOutstandingAmount().compareTo(a.getOutstandingAmount()));
+        return result;
+    }
+
+    private static Long channelKey(Long channelPartyId) {
+        return channelPartyId == null ? 0L : channelPartyId;
     }
 
     static DebtSummaryRespVO summarize(List<DebtProjectRespVO> projects, BigDecimal repaid) {

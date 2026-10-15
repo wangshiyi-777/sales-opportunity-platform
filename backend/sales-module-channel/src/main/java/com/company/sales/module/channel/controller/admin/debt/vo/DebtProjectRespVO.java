@@ -13,6 +13,10 @@ public class DebtProjectRespVO {
     private String opportunityName;
     private String stage;
 
+    @Schema(description = "主渠道（欠款按它归属），为空表示未指定")
+    private Long channelPartyId;
+    private String channelName;
+
     @Schema(description = "成本价（我们报的开发成本）")
     private BigDecimal costPrice;
     @Schema(description = "成本价来源：opportunity 商机填写 / quote 确认报价 / null 未知")

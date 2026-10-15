@@ -30,15 +30,22 @@ public class ChannelDebtController {
     @GetMapping("/summary")
     @Operation(summary = "电信欠款汇总：开发成本差额、实际收款差额、已还、还欠，以及合同总额/已收/未收")
     @PreAuthorize("@ss.hasPermission('channel:debt:query')")
-    public CommonResult<DebtSummaryRespVO> summary() {
-        return success(debtService.summary());
+    public CommonResult<DebtSummaryRespVO> summary(@RequestParam(value = "channelPartyId", required = false) Long channelPartyId) {
+        return success(debtService.summary(channelPartyId));
+    }
+
+    @GetMapping("/by-channel")
+    @Operation(summary = "按渠道汇总欠款：项目按主渠道归属，还款按登记的渠道冲减")
+    @PreAuthorize("@ss.hasPermission('channel:debt:query')")
+    public CommonResult<List<DebtSummaryRespVO>> byChannel() {
+        return success(debtService.byChannel());
     }
 
     @GetMapping("/projects")
     @Operation(summary = "按项目列出三价与两项差额")
     @PreAuthorize("@ss.hasPermission('channel:debt:query')")
-    public CommonResult<List<DebtProjectRespVO>> projects() {
-        return success(debtService.projects());
+    public CommonResult<List<DebtProjectRespVO>> projects(@RequestParam(value = "channelPartyId", required = false) Long channelPartyId) {
+        return success(debtService.projects(channelPartyId));
     }
 
     @GetMapping("/repayment/list")

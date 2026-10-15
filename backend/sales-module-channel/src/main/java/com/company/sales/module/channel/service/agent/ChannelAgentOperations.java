@@ -202,7 +202,14 @@ public class ChannelAgentOperations {
             case DEBT_REPAYMENT -> {
                 businessGuard.requirePermission("channel:debt:create");
                 card.setTitle("登记电信还款");
-                notes.add("还款只冲减电信欠款总额，不分摊到具体项目。");
+                notes.add("还款冲减该渠道的欠款总额，不分摊到具体项目；不填渠道只计入总额。");
+                String channelName = str(v, "channelName");
+                if (channelName != null) {
+                    Map<String, Object> channel = resolveParty(channelName);
+                    notes.add(channel == null ? "渠道「" + channelName + "」系统中不存在，请改成已有渠道名称"
+                            : "记到渠道「" + channel.get("name") + "」名下");
+                }
+                fields.add(Field.of("channelName", "还款渠道", "text", channelName, false));
                 fields.add(Field.of("amount", "还款金额（元）", "number", str(v, "amount"), true));
                 fields.add(Field.of("repaidDate", "还款日期", "date",
                         StrUtil.blankToDefault(str(v, "repaidDate"), LocalDate.now().toString()), true));
@@ -316,6 +323,14 @@ public class ChannelAgentOperations {
                 req.setRepaidDate(date(v, "repaidDate"));
                 req.setRemark(str(v, "remark"));
                 req.setRequestKey(key);
+                String channelName = str(v, "channelName");
+                if (channelName != null) {
+                    Map<String, Object> channel = resolveParty(channelName);
+                    if (channel == null) {
+                        throw new ServiceException(INVALID_REFERENCE.getCode(), "找不到渠道「" + channelName + "」");
+                    }
+                    req.setChannelPartyId(((Number) channel.get("id")).longValue());
+                }
                 Long id = debtService.createRepayment(req);
                 Map<String, Object> output = new LinkedHashMap<>();
                 output.put("reply", "已登记电信还款 " + req.getAmount().toPlainString() + " 元，冲减欠款总额。");

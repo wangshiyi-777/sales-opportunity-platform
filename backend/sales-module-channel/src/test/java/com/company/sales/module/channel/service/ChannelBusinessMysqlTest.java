@@ -650,6 +650,17 @@ class ChannelBusinessMysqlTest {
         assertEquals(0, new BigDecimal("50").compareTo(summary.getRepaidAmount()));
         assertEquals(0, new BigDecimal("150").compareTo(summary.getOutstandingAmount()));
         assertEquals(0, new BigDecimal("1000").compareTo(summary.getContractAmount()));
+        // 按渠道：商机 2 归属渠道 1（只有负差额，不欠），商机 1 与未指定渠道的还款归「未指定渠道」
+        jdbc.update("UPDATE channel_opportunity SET primary_channel_party_id=1 WHERE id=2");
+        var byChannel = debtService.byChannel();
+        assertEquals(2, byChannel.size());
+        var unassigned = byChannel.stream().filter(item -> item.getChannelPartyId() == 0L).findFirst().orElseThrow();
+        assertEquals(0, new BigDecimal("150").compareTo(unassigned.getOutstandingAmount()));
+        var channelOne = debtService.summary(1L);
+        assertEquals("付款方", channelOne.getChannelName());
+        assertEquals(0, BigDecimal.ZERO.compareTo(channelOne.getOwedAmount()));
+        assertEquals(0, new BigDecimal("-100").compareTo(channelOne.getCostGapNegativeAmount()));
+        assertEquals(1, debtService.projects(1L).size());
         var unsigned = debtService.projects().stream().filter(p -> p.getOpportunityId() == 2L).findFirst().orElseThrow();
         assertNull(unsigned.getCollectionGap());
         assertEquals("本方合同未签", unsigned.getMissing());

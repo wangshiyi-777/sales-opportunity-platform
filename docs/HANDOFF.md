@@ -136,6 +136,7 @@
 - 页面：开票回款 →「电信欠款」；看板「电信还欠」卡片；商机详情概览三价条；H5 首页「电信还欠」
 - 链路查询新增：`won_not_signed`（电信已签/赢单但本方合同未签）、`signed_not_received`（已签未收完款）
 - 助手：`query_debt`、`update_opportunity_prices`、`register_debt_repayment`
+- 按渠道看：项目按主渠道（`primary_channel_party_id`）归属，「太仓电信/季总」这类合并行算到主渠道；还款可指定渠道，未指定的归「未指定渠道」只冲总额。接口 `/channel/debt/by-channel`，`summary`/`projects` 支持 `channelPartyId`；页面顶部渠道切换；`query_debt` 支持 `channelName` 并返回 `byChannel`
 
 ## 9.45 Excel 项目进展导入
 

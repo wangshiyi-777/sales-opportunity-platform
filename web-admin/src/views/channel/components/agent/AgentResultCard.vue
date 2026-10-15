@@ -114,10 +114,23 @@
   <!-- 电信欠款 -->
   <div v-else-if="card.type === 'debt'" class="agent-card">
     <div class="agent-card__head">
-      <span class="agent-card__title">电信还欠</span>
+      <span class="agent-card__title">{{ card.data.summary.channelName || '渠道' }}还欠</span>
       <b class="agent-debt__total ml-auto">{{
         formatAmount(card.data.summary.outstandingAmount, '')
       }}</b>
+    </div>
+    <div
+      v-if="!card.data.summary.channelName && card.data.byChannel?.length > 1"
+      class="agent-debt__channels"
+    >
+      <div
+        v-for="item in card.data.byChannel"
+        :key="item.channelPartyId"
+        class="agent-debt__channel"
+      >
+        <span>{{ item.channelName }}</span>
+        <b>{{ formatAmount(item.outstandingAmount, '') }}</b>
+      </div>
     </div>
     <div class="agent-kv">
       <div
@@ -285,6 +298,24 @@ const cell = (key: string, value: any) => {
   display: block;
   font-size: 12px;
   color: var(--el-text-color-secondary);
+}
+
+.agent-debt__channels {
+  margin-top: 6px;
+  padding: 4px 0;
+  border-top: 1px solid var(--el-border-color-extra-light);
+  border-bottom: 1px solid var(--el-border-color-extra-light);
+}
+
+.agent-debt__channel {
+  display: flex;
+  justify-content: space-between;
+  padding: 2px 0;
+  font-size: 13px;
+}
+
+.agent-debt__channel b {
+  font-variant-numeric: tabular-nums;
 }
 
 .agent-debt__total {

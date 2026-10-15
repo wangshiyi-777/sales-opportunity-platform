@@ -1409,14 +1409,21 @@
       }
 
       /** 电信欠款：两项差额分开，减已还；点开在助手里看明细 */
-      function debtGroup(s) {
+      function debtGroup(s, channels) {
+        const perChannel =
+          channels.length > 1
+            ? channels
+                .map((c) => ledgerRow(c.channelName, amt(c.outstandingAmount), '开发 ' + money(c.costGapAmount) + ' · 收款 ' + money(c.collectionGapAmount) + ' · 已还 ' + money(c.repaidAmount), Number(c.outstandingAmount) > 0 ? 'danger' : ''))
+                .join('')
+            : ''
         return (
-          '<section class="group"><div class="group-head">电信还欠<span class="more">' +
+          '<section class="group"><div class="group-head">渠道还欠<span class="more">' +
           (s.missingCount ? s.missingCount + ' 个项目缺价格未计入' : '') + '</span></div>' +
           '<div class="list ledger tap" id="debtCard">' +
           ledgerRow('还欠', amt(s.outstandingAmount), '欠款 ' + money(s.owedAmount) + ' − 已还 ' + money(s.repaidAmount), 'total' + (Number(s.outstandingAmount) > 0 ? ' danger' : '')) +
           ledgerRow('开发成本差额', amt(s.costGapAmount), '成本价 − 约定价') +
           ledgerRow('实际收款差额', amt(s.collectionGapAmount), '约定价 − 合同价') +
+          perChannel +
           (Number(s.costGapNegativeAmount) < 0 || Number(s.collectionGapNegativeAmount) < 0
             ? '<div class="item-empty">' + negativeNote(s) + '</div>'
             : '') +
@@ -1438,9 +1445,10 @@
         const view = $('view')
         view.innerHTML = '<div class="empty">正在加载…</div>'
         try {
-          const [data, debt] = await Promise.all([
+          const [data, debt, debtChannels] = await Promise.all([
             api('/channel/mobile/home'),
-            api('/channel/debt/summary').catch(() => null)
+            api('/channel/debt/summary').catch(() => null),
+            api('/channel/debt/by-channel').catch(() => [])
           ])
           const a = data.amounts || {}
           const tasks = data.tasks || []
@@ -1449,7 +1457,7 @@
           view.innerHTML =
             '<div class="today">' + (d.getMonth() + 1) + '月' + d.getDate() + '日 星期' + WEEK[d.getDay()] + '</div>' +
             flowPanel(a) +
-            (debt ? debtGroup(debt) : '') +
+            (debt ? debtGroup(debt, debtChannels || []) : '') +
             group(
               '待办',
               tasks.length,
@@ -1465,7 +1473,7 @@
           if ($('debtCard')) {
             $('debtCard').onclick = () => {
               switchTab('chat')
-              send('电信欠我们多少？分开说开发成本差额和实际收款差额')
+              send('各渠道欠我们多少？分开说开发成本差额和实际收款差额')
             }
           }
         } catch (e) {
@@ -2020,8 +2028,12 @@
           const s = d.summary
           const negative = Number(s.costGapNegativeAmount) < 0 || Number(s.collectionGapNegativeAmount) < 0
           el = addCard(
-            '<div class="item"><div class="item-top"><span class="item-title">电信还欠</span>' + amt(s.outstandingAmount) + '</div></div>' +
+            '<div class="item"><div class="item-top"><span class="item-title">' + esc(s.channelName || '渠道') + '还欠</span>' +
+              amt(s.outstandingAmount) + '</div></div>' +
               '<div class="ledger">' +
+              (!s.channelName && (d.byChannel || []).length > 1
+                ? d.byChannel.map((c) => ledgerRow(c.channelName, amt(c.outstandingAmount), c.projectCount + ' 个项目')).join('')
+                : '') +
               ledgerRow('开发成本差额', amt(s.costGapAmount), '成本价 − 约定价') +
               ledgerRow('实际收款差额', amt(s.collectionGapAmount), '约定价 − 合同价') +
               ledgerRow('电信已还', amt(s.repaidAmount)) +

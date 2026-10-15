@@ -23,17 +23,36 @@ public class QueryDebtTool extends AbstractChannelTool {
                 "查询电信欠我们多少：开发成本差额（成本价−约定价）、实际收款差额（约定价−合同价）分开汇总，"
                         + "减去电信已还得出还欠；负数差额单独列出不抵扣；同时给出所有已签合同总额、已收、未收。"
                         + "用户问“电信欠我们多少”“合同总额多少、收了多少、还有多少没收”时调用。",
-                "{\"type\":\"object\",\"properties\":{\"withProjects\":{\"type\":\"boolean\",\"description\":\"是否返回按项目的明细，默认 true\"}}}",
+                "{\"type\":\"object\",\"properties\":{"
+                        + "\"channelName\":{\"type\":\"string\",\"description\":\"只看某个渠道，如 太仓电信、季总；不传看全部（同时给出按渠道汇总）\"},"
+                        + "\"withProjects\":{\"type\":\"boolean\",\"description\":\"是否返回按项目的明细，默认 true\"}}}",
                 true);
         this.debtService = debtService;
     }
 
     @Override
     protected Object doExecute(JSONObject input) {
-        List<DebtProjectRespVO> projects = debtService.projects();
-        DebtSummaryRespVO summary = debtService.summary();
+        List<DebtSummaryRespVO> byChannel = debtService.byChannel();
+        String channelName = input.getStr("channelName");
+        DebtSummaryRespVO summary;
+        List<DebtProjectRespVO> projects;
+        if (channelName != null && !channelName.isBlank()) {
+            DebtSummaryRespVO channel = byChannel.stream()
+                    .filter(item -> item.getChannelName() != null && item.getChannelName().contains(channelName.trim()))
+                    .findFirst().orElse(null);
+            if (channel == null) {
+                return error("没有找到渠道「" + channelName + "」的项目；现有渠道："
+                        + String.join("、", byChannel.stream().map(DebtSummaryRespVO::getChannelName).toList()));
+            }
+            summary = channel;
+            projects = debtService.projects(channel.getChannelPartyId());
+        } else {
+            summary = debtService.summary();
+            projects = debtService.projects();
+        }
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("summary", summary);
+        data.put("byChannel", byChannel);
         if (!Boolean.FALSE.equals(input.getBool("withProjects"))) {
             data.put("projects", projects.stream()
                     .filter(project -> project.getCostGap() != null && project.getCostGap().signum() != 0

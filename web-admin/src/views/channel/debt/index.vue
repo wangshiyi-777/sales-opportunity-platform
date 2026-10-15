@@ -1,9 +1,32 @@
 <template>
   <div class="debt" v-loading="loading">
+    <!-- 渠道切换：每个渠道显示还欠 -->
+    <div class="debt-channels">
+      <div
+        class="debt-channel"
+        :class="{ 'is-active': channel === undefined }"
+        @click="selectChannel(undefined)"
+      >
+        <span>全部渠道</span>
+        <b>{{ formatAmount(total?.outstandingAmount, '') }}</b>
+      </div>
+      <div
+        v-for="item in channels"
+        :key="item.channelPartyId ?? 0"
+        class="debt-channel"
+        :class="{ 'is-active': channel === item.channelPartyId }"
+        @click="selectChannel(item.channelPartyId ?? 0)"
+      >
+        <span>{{ item.channelName }}</span>
+        <b>{{ formatAmount(item.outstandingAmount, '') }}</b>
+        <em>{{ item.projectCount }} 个项目</em>
+      </div>
+    </div>
+
     <!-- 汇总 -->
     <div class="debt-summary">
       <div class="debt-main">
-        <div class="debt-main__label">电信还欠我们</div>
+        <div class="debt-main__label">{{ channelLabel }}还欠我们</div>
         <div class="debt-main__value">{{ formatAmount(summary?.outstandingAmount, '') }}</div>
         <div class="debt-main__hint">
           欠款合计 {{ formatAmount(summary?.owedAmount, '') }} − 已还
@@ -25,7 +48,7 @@
       <div class="debt-cell">
         <div class="debt-cell__label">电信已还</div>
         <div class="debt-cell__value">{{ formatAmount(summary?.repaidAmount, '') }}</div>
-        <div class="debt-cell__hint">{{ repayments.length }} 笔，只冲减总额</div>
+        <div class="debt-cell__hint">{{ visibleRepayments.length }} 笔，冲减该渠道总额</div>
       </div>
     </div>
 
@@ -55,7 +78,11 @@
         <el-card shadow="never">
           <template #header>
             <div class="flex items-center justify-between">
-              <span>按项目（已赢单或已签本方合同）</span>
+              <span
+                >按项目（已赢单或已签本方合同{{
+                  channel === undefined ? '' : '，' + channelLabel
+                }}）</span
+              >
               <el-radio-group v-model="filter" size="small">
                 <el-radio-button value="all">全部</el-radio-button>
                 <el-radio-button value="gap">有差额</el-radio-button>
@@ -73,6 +100,14 @@
               min-width="160"
               show-overflow-tooltip
             />
+            <el-table-column
+              v-if="channel === undefined"
+              label="渠道"
+              min-width="100"
+              show-overflow-tooltip
+            >
+              <template #default="{ row }">{{ row.channelName || '未指定' }}</template>
+            </el-table-column>
             <el-table-column label="成本价" align="right" min-width="110">
               <template #default="{ row }">
                 <span>{{ formatAmount(row.costPrice, '') }}</span>
@@ -145,11 +180,16 @@
               </el-button>
             </div>
           </template>
-          <el-empty v-if="!repayments.length" description="还没有还款记录" :image-size="60" />
-          <div v-for="item in repayments" :key="item.id" class="repay">
+          <el-empty
+            v-if="!visibleRepayments.length"
+            description="还没有还款记录"
+            :image-size="60"
+          />
+          <div v-for="item in visibleRepayments" :key="item.id" class="repay">
             <div class="repay__main">
               <b class="repay__amount">{{ formatAmount(item.amount, '') }}</b>
               <span class="repay__date">{{ item.repaidDate }}</span>
+              <el-tag size="small" type="info">{{ item.channelPartyName || '未指定渠道' }}</el-tag>
             </div>
             <div v-if="item.remark" class="repay__remark">{{ item.remark }}</div>
             <el-button
@@ -169,6 +209,21 @@
 
     <Dialog v-model="repayVisible" title="登记电信还款" width="420px">
       <el-form :model="repayForm" label-width="80px">
+        <el-form-item label="渠道">
+          <el-select
+            v-model="repayForm.channelPartyId"
+            placeholder="不选则只计入总额"
+            clearable
+            class="!w-full"
+          >
+            <el-option
+              v-for="item in channels.filter((c) => c.channelPartyId)"
+              :key="item.channelPartyId!"
+              :label="item.channelName!"
+              :value="item.channelPartyId!"
+            />
+          </el-select>
+        </el-form-item>
         <el-form-item label="金额" required>
           <el-input v-model="repayForm.amount" placeholder="还款金额">
             <template #append>元</template>
@@ -185,7 +240,7 @@
         <el-form-item label="说明">
           <el-input v-model="repayForm.remark" placeholder="如：补 XX 项目差额" maxlength="500" />
         </el-form-item>
-        <div class="price-hint">还款只冲减电信欠款总额，不分摊到具体项目。</div>
+        <div class="price-hint">还款冲减该渠道的欠款总额，不分摊到具体项目。</div>
       </el-form>
       <template #footer>
         <el-button @click="repayVisible = false">取消</el-button>
@@ -211,6 +266,25 @@ defineOptions({ name: 'ChannelDebt' })
 const message = useMessage()
 const loading = ref(true)
 const summary = ref<DebtSummary>()
+const total = ref<DebtSummary>()
+const channels = ref<DebtSummary[]>([])
+/** undefined 为全部渠道；0 为未指定渠道 */
+const channel = ref<number>()
+const channelLabel = computed(() =>
+  channel.value === undefined
+    ? '各渠道'
+    : channels.value.find((item) => (item.channelPartyId ?? 0) === channel.value)?.channelName ||
+      '该渠道'
+)
+const visibleRepayments = computed(() =>
+  channel.value === undefined
+    ? repayments.value
+    : repayments.value.filter((item) => (item.channelPartyId ?? 0) === channel.value)
+)
+const selectChannel = (value?: number) => {
+  channel.value = value
+  getData()
+}
 const projects = ref<DebtProject[]>([])
 const repayments = ref<DebtRepayment[]>([])
 const filter = ref<'all' | 'gap' | 'missing'>('all')
@@ -261,7 +335,16 @@ const openDetail = (row: DebtProject) =>
 
 const repayVisible = ref(false)
 const repaySaving = ref(false)
-const repayForm = reactive({ amount: '', repaidDate: '', remark: '' })
+const repayForm = reactive<{
+  amount: string
+  repaidDate: string
+  remark: string
+  channelPartyId?: number
+}>({
+  amount: '',
+  repaidDate: '',
+  remark: ''
+})
 const today = () => {
   const d = new Date()
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -270,6 +353,9 @@ const openRepay = () => {
   repayForm.amount = ''
   repayForm.repaidDate = today()
   repayForm.remark = ''
+  repayForm.channelPartyId = channel.value
+    ? channel.value
+    : (channels.value.find((c) => c.channelPartyId)?.channelPartyId ?? undefined)
   repayVisible.value = true
 }
 const submitRepay = async () => {
@@ -310,6 +396,42 @@ onBeforeUnmount(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOn
 <style scoped>
 .debt {
   padding: 0 0 16px;
+}
+
+.debt-channels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.debt-channel {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+  background: var(--el-bg-color);
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.debt-channel b {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.debt-channel em {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.debt-channel.is-active {
+  border-color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
 }
 
 .debt-summary {

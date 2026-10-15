@@ -9,6 +9,10 @@ import java.math.BigDecimal;
 @Data
 public class DebtSummaryRespVO {
 
+    @Schema(description = "渠道（按渠道汇总时有值；0 表示未指定渠道；整体汇总为空）")
+    private Long channelPartyId;
+    private String channelName;
+
     @Schema(description = "计入的项目数（已赢单或已签本方合同）")
     private Integer projectCount;
 
