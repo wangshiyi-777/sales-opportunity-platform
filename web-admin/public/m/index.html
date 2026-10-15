@@ -492,6 +492,9 @@
       [hidden] {
         display: none !important;
       }
+          .msg.bot.error .bubble {
+        color: var(--danger);
+      }
     </style>
   </head>
   <body>
@@ -545,7 +548,7 @@
        * 渠道助手移动端（单文件 H5，随管理端 dist 发布在 /m/）。
        * 页面：首页（我的待办/今天该跟进/我负责的金额）、商机（搜索/详情/记跟进）、助手（对话）。
        * 约定：表单类操作（记跟进、完成待办）由用户直接提交到正式接口；
-       *      助手对话（/channel/agent/chat）中的写操作只返回可编辑的预览卡片，用户点「确认执行」后才调用 /channel/agent/confirm。
+       *      助手对话走 /channel/agent/pipeline/run（SSE）；写操作会暂停并给出可编辑卡片，用户确认（/channel/agent/confirm）后助手继续运行。
        */
 
       /* ====================== 基础：请求与令牌刷新 ====================== */
@@ -742,8 +745,7 @@
         stack: [],
         oppKeyword: '',
         oppMine: true,
-        context: null,
-        chatHtml: ''
+        context: null
       }
 
       function setTitle(text, canBack) {
@@ -751,9 +753,8 @@
         $('backBtn').hidden = !canBack
       }
 
-      function saveChat() {
-        if (state.tab === 'chat' && $('chat')) state.chatHtml = $('view').innerHTML
-      }
+      /** 对话区节点常驻内存（见 chatRoot），切页签无需保存快照 */
+      function saveChat() {}
 
       function switchTab(tab) {
         saveChat()
@@ -1087,28 +1088,53 @@
         }
       }
 
-      /* ====================== 助手对话 ====================== */
+      /* ====================== 助手对话（AgentScope Pipeline，SSE） ====================== */
       const QUICK = ['记跟进：', '哪些没签合同', '签了没开票', '开票未收款', '我的逾期回款']
+      const TOOL_LABELS = {
+        query_pipeline: '查询业务链路',
+        search_opportunities: '搜索商机',
+        get_opportunity: '查看商机详情',
+        list_receivable_plans: '查询应收计划',
+        search_parties: '查询主体',
+        business_summary: '汇总经营数据',
+        list_my_tasks: '查询待办',
+        list_project_progress: '查询项目进展',
+        query_receivables: '汇总收款'
+      }
+      const WRITE_TOOLS = [
+        'create_opportunity',
+        'add_follow_up',
+        'create_requirement',
+        'change_opportunity_stage',
+        'register_receipt',
+        'register_invoice',
+        'complete_task'
+      ]
+      const chat = { el: null, conversationId: '', busy: false, controller: null, lastReply: null }
+
+      /** 对话区节点常驻内存：切换页签再回来，正在输出的回复和待确认卡片都保持可用 */
+      function chatRoot() {
+        if (!chat.el) {
+          chat.el = document.createElement('div')
+          chat.el.className = 'chat'
+          chat.el.id = 'chat'
+          addMsg(
+            'bot',
+            '你好！直接说你要做什么，比如“华东渠道介绍了个新商机，XX医院信息化，预算200万”，或者问“哪些签了合同还没开票”。\n' +
+              '涉及修改数据的操作，我会先给你确认卡片，你核对、可修改，确认后才执行。'
+          )
+        }
+        return chat.el
+      }
 
       function renderChat() {
         setTitle('助手', false)
         const view = $('view')
-        if (state.chatHtml) {
-          view.innerHTML = state.chatHtml
-          document.querySelectorAll('.pending[data-action-id]').forEach(bindPending)
-        } else {
-          view.innerHTML = '<div class="chat" id="chat"></div>'
-          addMsg(
-            'bot',
-            '你好！直接说你要做什么，比如“华东渠道介绍了个新商机，XX医院信息化，预算200万”，或者问“哪些签了合同还没开票”。\n' +
-              '涉及修改数据的操作，我会先给你预览，你确认后才执行。'
-          )
-        }
+        view.innerHTML = ''
+        view.appendChild(chatRoot())
         $('contextBar').hidden = !state.context
         $('contextText').textContent = state.context ? '已关联商机：' + state.context.name : ''
-        $('chips').innerHTML = QUICK.map(
-          (q) => '<button class="chip">' + esc(q) + '</button>'
-        ).join('')
+        $('chips').innerHTML = QUICK.map((q) => '<button class="chip">' + esc(q) + '</button>').join('')
         $('chips')
           .querySelectorAll('.chip')
           .forEach((chip) => {
@@ -1130,6 +1156,7 @@
       }
 
       function scrollChat() {
+        if (state.tab !== 'chat') return
         const view = $('view')
         view.scrollTop = view.scrollHeight
       }
@@ -1141,7 +1168,7 @@
         bubble.className = 'bubble'
         bubble.textContent = text
         wrap.appendChild(bubble)
-        $('chat').appendChild(wrap)
+        chatRoot().appendChild(wrap)
         scrollChat()
         return bubble
       }
@@ -1150,38 +1177,182 @@
         const card = document.createElement('div')
         card.className = 'card ' + (extraClass || '')
         card.innerHTML = html
-        $('chat').appendChild(card)
+        chatRoot().appendChild(card)
         scrollChat()
         return card
       }
 
-      /** 最近对话（作为大模型上下文，最多 12 条） */
-      const history = []
+      function setBusy(busy) {
+        chat.busy = busy
+        $('sendBtn').textContent = busy ? '停止' : '发送'
+        $('sendBtn').classList.toggle('primary', !busy)
+      }
+
+      /**
+       * 读取 SSE：逐条回调事件，流结束时返回。令牌过期（返回 JSON 401）时刷新令牌后重试一次。
+       */
+      async function readStream(path, init, onEvent, signal, retried) {
+        const res = await fetch(API + path, {
+          method: init.method || 'GET',
+          headers: Object.assign(
+            { Accept: 'text/event-stream', Authorization: 'Bearer ' + accessToken },
+            init.body ? { 'Content-Type': 'application/json' } : {}
+          ),
+          body: init.body ? JSON.stringify(init.body) : undefined,
+          signal
+        })
+        const type = res.headers.get('content-type') || ''
+        if (!res.ok || type.indexOf('application/json') >= 0) {
+          let data = null
+          try {
+            data = await res.json()
+          } catch (e) {
+            /* 非 JSON 错误体 */
+          }
+          if (data && data.code === 401) {
+            if (!retried && (await refreshAccess())) return readStream(path, init, onEvent, signal, true)
+            logout()
+            throw new Error('登录已过期，请重新登录')
+          }
+          throw new Error((data && data.msg) || (res.status === 429 ? '操作太频繁，请稍后再试' : '服务暂不可用'))
+        }
+        const reader = res.body.getReader()
+        const decoder = new TextDecoder()
+        let buffer = ''
+        const flush = (block) => {
+          const data = block
+            .split(/\r?\n/)
+            .filter((line) => line.indexOf('data:') === 0)
+            .map((line) => line.slice(5).replace(/^ /, ''))
+            .join('\n')
+          if (!data) return
+          try {
+            onEvent(JSON.parse(data))
+          } catch (e) {
+            /* 忽略无法解析的内容 */
+          }
+        }
+        for (;;) {
+          const part = await reader.read()
+          if (part.done) break
+          buffer += decoder.decode(part.value, { stream: true })
+          let index = buffer.search(/\r?\n\r?\n/)
+          while (index >= 0) {
+            flush(buffer.slice(0, index))
+            buffer = buffer.slice(index).replace(/^\r?\n\r?\n/, '')
+            index = buffer.search(/\r?\n\r?\n/)
+          }
+        }
+        if (buffer.trim()) flush(buffer)
+      }
+
+      /** 一条助手回复：持有气泡、序号与运行编号，确认后从上次序号继续接收 */
+      function newReply() {
+        const bubble = addMsg('bot', '正在思考…')
+        return { bubble, text: '', runId: '', lastSequence: 0, lastMessageId: '', status: 'streaming' }
+      }
+
+      function showReply(reply, suffix) {
+        reply.bubble.textContent = reply.text + (suffix || '')
+        reply.bubble.parentNode.classList.toggle('error', reply.status === 'error')
+        scrollChat()
+      }
+
+      function onEvent(reply, ev) {
+        if (ev.sequence) {
+          if (ev.sequence <= reply.lastSequence) return
+          reply.lastSequence = ev.sequence
+        }
+        if (ev.runId) reply.runId = ev.runId
+        if (ev.conversationId) chat.conversationId = ev.conversationId
+        if (ev.controlType === 'USER_CONFIRM_REQUIRED' && ev.runId && ev.replyId) {
+          reply.status = 'waiting'
+          showReply(reply, reply.text ? '' : '请核对下面的卡片：')
+          api('/channel/agent/pending?runId=' + encodeURIComponent(ev.runId) + '&replyId=' + encodeURIComponent(ev.replyId))
+            .then((pending) => addPending(reply, pending))
+            .catch((e) => addMsg('bot', '加载确认卡片失败：' + e.message))
+          return
+        }
+        switch (ev.outputType) {
+          case 'CONTENT':
+            if (ev.content) {
+              if (reply.lastMessageId && ev.messageId && ev.messageId !== reply.lastMessageId && reply.text) reply.text += '\n\n'
+              if (ev.messageId) reply.lastMessageId = ev.messageId
+              reply.text += ev.content
+              showReply(reply)
+            }
+            break
+          case 'TOOL_CALL_STARTED':
+          case 'TOOL_CALL':
+            if (ev.toolName && !reply.text) showReply(reply, '正在' + (TOOL_LABELS[ev.toolName] || '处理') + '…')
+            break
+          case 'TOOL_FINISHED':
+            addToolCard(ev)
+            // 还没开始输出文字时，把“正在…”气泡挪到卡片下面
+            if (!reply.text) chatRoot().appendChild(reply.bubble.parentNode)
+            break
+          case 'ERROR':
+            reply.status = 'error'
+            reply.text += (reply.text ? '\n' : '') + (ev.error || '处理失败，请稍后重试')
+            showReply(reply)
+            break
+          case 'CANCELLED':
+            reply.status = 'done'
+            reply.text += (reply.text ? '\n' : '') + '（已停止）'
+            showReply(reply)
+            break
+          case 'DONE':
+            if (reply.status === 'streaming') reply.status = 'done'
+            break
+        }
+      }
+
+      async function consume(reply, start) {
+        if (chat.controller) chat.controller.abort()
+        chat.controller = new AbortController()
+        chat.lastReply = reply
+        reply.status = 'streaming'
+        setBusy(true)
+        try {
+          await start(chat.controller.signal)
+          if (reply.status === 'streaming') reply.status = 'done'
+        } catch (e) {
+          if (e.name !== 'AbortError') {
+            reply.status = 'error'
+            reply.text += (reply.text ? '\n' : '') + e.message
+          } else if (reply.status === 'streaming') {
+            reply.status = 'done'
+          }
+        } finally {
+          setBusy(false)
+          if (reply.status !== 'waiting') showReply(reply, reply.text ? '' : '已处理')
+        }
+      }
 
       async function send(message) {
+        if (chat.busy) return stop()
         const text = (message === undefined ? $('input').value : message).trim()
         if (!text) return
         $('input').value = ''
         addMsg('user', text)
-        const loading = addMsg('bot', '思考中…')
-        $('sendBtn').disabled = true
-        try {
-          const data = await api('/channel/agent/chat', {
-            method: 'POST',
-            body: {
-              message: text,
-              opportunityId: state.context ? state.context.id : undefined,
-              history: history.slice(-12)
-            }
-          })
-          loading.textContent = data.reply || '已处理'
-          history.push({ role: 'user', content: text }, { role: 'assistant', content: data.reply || '' })
-          ;(data.cards || []).forEach(addAgentCard)
-        } catch (e) {
-          loading.textContent = e.message
-        } finally {
-          $('sendBtn').disabled = false
-          saveChat()
+        const reply = newReply()
+        const body = { message: text, conversationId: chat.conversationId || undefined }
+        if (state.context) {
+          body.context = {
+            opportunityId: state.context.id,
+            pageHint: '当前商机：编号 ' + state.context.id + '「' + (state.context.name || '') + '」'
+          }
+        }
+        await consume(reply, (signal) =>
+          readStream('/channel/agent/pipeline/run', { method: 'POST', body }, (ev) => onEvent(reply, ev), signal)
+        )
+      }
+
+      async function stop() {
+        const runIdHolder = chat.lastReply
+        if (chat.controller) chat.controller.abort()
+        if (runIdHolder && runIdHolder.runId) {
+          api('/channel/agent/pipeline/cancel?runId=' + encodeURIComponent(runIdHolder.runId), { method: 'POST' }).catch(() => {})
         }
       }
 
@@ -1194,12 +1365,18 @@
         return value
       }
 
-      function addAgentCard(card) {
-        if (card.type === 'pending' && card.pending) return addPending(card.pending)
-        const d = card.data
-        if (!d) return
+      /** 工具结果 → 卡片：只读查询展示数据，写操作展示执行结果 */
+      function addToolCard(ev) {
+        let result
+        try {
+          result = JSON.parse(ev.toolResult || '')
+        } catch (e) {
+          return
+        }
+        if (!result || result.status !== 'ok') return
+        const d = result.data
         let el
-        if (card.type === 'pipeline') {
+        if (ev.toolName === 'query_pipeline' && d) {
           const keys = Object.keys(d.columns || {})
           const amountKey = keys.find(isAmountKey)
           const rows = (d.rows || []).slice(0, 20)
@@ -1216,9 +1393,9 @@
                 .join('') +
               (d.count > rows.length ? '<div class="sub">仅显示前 ' + rows.length + ' 项，完整列表请在管理端查看</div>' : '')
           )
-        } else if (card.type === 'opportunities') {
+        } else if (ev.toolName === 'search_opportunities' && Array.isArray(d) && d.length) {
           el = addCard(d.map((o) => oppCard(o)).join(''), 'plain')
-        } else if (card.type === 'opportunity') {
+        } else if (ev.toolName === 'get_opportunity' && d) {
           const o = d.opportunity || {}
           const a = d.amounts || {}
           el = addCard(
@@ -1227,13 +1404,24 @@
               kv('本方合同', money(a.ownContractAmount)) + kv('已开票', money(a.invoicedAmount)) +
               kv('已收', money(a.receivedAmount)) + kv('开票未收', money(a.invoicedUnreceivedAmount)) + '</div>'
           )
-        } else if (card.type === 'summary') {
+        } else if (ev.toolName === 'business_summary' && d) {
           el = addCard(
             '<div class="kv">' +
               kv('本方合同', money(d.ownContractAmount)) + kv('已开票', money(d.invoicedAmount)) +
               kv('已收', money(d.receivedAmount)) + kv('开票未收', money(d.invoicedUnreceivedAmount)) +
               kv('未收', money(d.unpaidAmount)) + kv('逾期', money(d.overdueAmount)) + '</div>'
           )
+        } else if (WRITE_TOOLS.indexOf(ev.toolName) >= 0) {
+          el = addCard(
+            '<div class="row"><span><span class="tag success">已执行</span> ' + esc(result.message) + '</span>' +
+              (d && d.opportunityId ? '<button class="btn small" data-opp="' + d.opportunityId + '">查看</button>' : '') + '</div>',
+            'plain'
+          )
+          if (d && d.opportunityId && ev.toolName === 'create_opportunity' && !state.context) {
+            state.context = { id: d.opportunityId, name: d.name || '刚创建的商机' }
+            $('contextBar').hidden = false
+            $('contextText').textContent = '已关联商机：' + state.context.name
+          }
         }
         if (el) {
           el.querySelectorAll('[data-opp]').forEach((row) => {
@@ -1245,73 +1433,98 @@
         }
       }
 
-      /** 待确认卡片：字段可修改，确认后才写入系统 */
-      function addPending(pending) {
-        const fieldHtml = (pending.fields || [])
-          .filter((f) => f.type !== 'hidden')
-          .map((f) => {
-            const value = f.value === null || f.value === undefined ? '' : String(f.value)
-            const label = '<label>' + esc(f.label) + (f.required ? ' *' : '') + '</label>'
-            if (f.type === 'readonly') return '<div class="field">' + label + '<div>' + esc(value) + '</div></div>'
-            if (f.type === 'textarea')
-              return '<div class="field">' + label + '<textarea class="textarea" data-key="' + f.key + '">' + esc(value) + '</textarea></div>'
-            if (f.type === 'select')
-              return (
-                '<div class="field">' + label + '<select class="select" data-key="' + f.key + '">' +
-                (f.options || [])
-                  .map((o) => '<option value="' + esc(o.value) + '"' + (o.value === value ? ' selected' : '') + '>' + esc(o.label) + '</option>')
-                  .join('') +
-                '</select></div>'
-              )
-            const type = f.type === 'date' ? 'date' : f.type === 'number' ? 'text" inputmode="decimal' : 'text'
-            return '<div class="field">' + label + '<input class="input" type="' + type + '" data-key="' + f.key + '" value="' + esc(value) + '" /></div>'
-          })
-          .join('')
-        const card = addCard(
-          '<div class="title">' + esc(pending.title) + '</div>' +
-            (pending.notes || []).map((n) => '<div class="line sub">' + esc(n) + '</div>').join('') +
-            '<div style="margin-top:8px">' + fieldHtml + '</div>' +
-            '<div class="btns" style="justify-content:flex-end">' +
-            '<button class="btn small" data-decide="0">取消</button>' +
-            '<button class="btn small primary" data-decide="1">确认执行</button></div>',
-          'pending'
-        )
-        card.dataset.actionId = pending.actionId
-        card._fields = pending.fields || []
-        bindPending(card)
+      function fieldHtml(f) {
+        const value = f.value === null || f.value === undefined ? '' : String(f.value)
+        const label = '<label>' + esc(f.label) + (f.required ? ' *' : '') + '</label>'
+        if (f.type === 'readonly') return '<div class="field">' + label + '<div>' + esc(value) + '</div></div>'
+        if (f.type === 'textarea')
+          return '<div class="field">' + label + '<textarea class="textarea" data-key="' + esc(f.key) + '">' + esc(value) + '</textarea></div>'
+        if (f.type === 'select')
+          return (
+            '<div class="field">' + label + '<select class="select" data-key="' + esc(f.key) + '">' +
+            (f.options || [])
+              .map((o) => '<option value="' + esc(o.value) + '"' + (o.value === value ? ' selected' : '') + '>' + esc(o.label) + '</option>')
+              .join('') +
+            '</select></div>'
+          )
+        const type = f.type === 'date' ? 'date' : f.type === 'number' ? 'text" inputmode="decimal' : 'text'
+        return '<div class="field">' + label + '<input class="input" type="' + type + '" data-key="' + esc(f.key) + '" value="' + esc(value) + '" /></div>'
       }
 
-      function bindPending(card) {
+      /** 待确认卡片：每个写操作一块，字段可修改；确认后助手继续运行 */
+      function addPending(reply, pending) {
+        const cards = pending.cards || []
+        const multi = cards.length > 1
+        const html = cards
+          .map(
+            (c, i) =>
+              '<div class="pending-item" data-index="' + i + '"' + (i ? ' style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)"' : '') + '>' +
+              '<div class="row"><span class="title">' +
+              (multi && !c.error ? '<input type="checkbox" class="pick" checked /> ' : '') + esc(c.title) + '</span>' +
+              (c.error ? '<span class="tag danger">无法执行</span>' : '') + '</div>' +
+              (c.error ? '<div class="line sub" style="color:var(--danger)">' + esc(c.error) + '</div>' : '') +
+              (c.notes || []).map((n) => '<div class="line sub">' + esc(n) + '</div>').join('') +
+              (c.error ? '' : '<div style="margin-top:8px">' + (c.fields || []).filter((f) => f.type !== 'hidden').map(fieldHtml).join('') + '</div>') +
+              '</div>'
+          )
+          .join('')
+        const card = addCard(
+          html +
+            '<div class="btns" style="justify-content:flex-end">' +
+            '<button class="btn small" data-decide="0">取消</button>' +
+            '<button class="btn small primary" data-decide="1"' + (cards.every((c) => c.error) ? ' disabled' : '') + '>确认执行</button></div>',
+          'pending'
+        )
         card.querySelectorAll('[data-decide]').forEach((btn) => {
           btn.onclick = async () => {
             const accept = btn.dataset.decide === '1'
-            const fields = {}
-            card.querySelectorAll('[data-key]').forEach((input) => (fields[input.dataset.key] = input.value))
-            const definitions = card._fields || []
-            const missing = definitions.find(
-              (f) => accept && f.required && !['hidden', 'readonly'].includes(f.type) && !String(fields[f.key] ?? '').trim()
-            )
-            if (missing) return toast('请填写' + missing.label)
+            const decisions = []
+            for (let i = 0; i < cards.length; i++) {
+              const c = cards[i]
+              const block = card.querySelector('.pending-item[data-index="' + i + '"]')
+              const pick = block.querySelector('.pick')
+              const approved = accept && !c.error && (!pick || pick.checked)
+              const fields = {}
+              if (approved) {
+                block.querySelectorAll('[data-key]').forEach((input) => {
+                  const def = (c.fields || []).find((f) => f.key === input.dataset.key)
+                  const original = def && def.value !== null && def.value !== undefined ? String(def.value) : ''
+                  if (input.value !== original) fields[input.dataset.key] = input.value
+                })
+                const missing = (c.fields || []).find((f) => {
+                  if (!f.required || ['hidden', 'readonly'].indexOf(f.type) >= 0) return false
+                  const input = block.querySelector('[data-key="' + f.key + '"]')
+                  return input && !String(input.value).trim()
+                })
+                if (missing) return toast('「' + c.title + '」请填写' + missing.label)
+              }
+              decisions.push({ toolCallId: c.toolCallId, approved, fields: approved ? fields : undefined })
+            }
+            if (accept && !decisions.some((d) => d.approved)) return toast('请至少勾选一项')
             card.querySelectorAll('button, input, select, textarea').forEach((b) => (b.disabled = true))
             try {
-              const data = await api('/channel/agent/confirm', {
+              await api('/channel/agent/confirm', {
                 method: 'POST',
-                body: { actionId: Number(card.dataset.actionId), accept, fields }
+                body: { runId: pending.runId, replyId: pending.replyId, decisions }
               })
               card.querySelector('.btns').innerHTML =
-                '<span class="tag ' + (accept ? 'success' : 'muted') + '">' + (accept ? '已执行' : '已取消') + '</span>'
-              card.removeAttribute('data-action-id')
-              addMsg('bot', data.reply || '已处理')
-              if (accept && data.opportunityId && !state.context) {
-                state.context = { id: data.opportunityId, name: '刚创建的商机' }
-                $('contextBar').hidden = false
-                $('contextText').textContent = '已关联商机：' + state.context.name
-              }
+                '<span class="tag ' + (accept ? 'success' : 'muted') + '">' + (accept ? '已确认' : '已取消') + '</span>'
+              // 确认后从上次序号继续接收助手的后续输出（新起一个气泡，排在卡片下面）
+              reply.status = 'done'
+              const next = newReply()
+              next.runId = reply.runId
+              next.lastSequence = reply.lastSequence
+              await consume(next, (signal) =>
+                readStream(
+                  '/channel/agent/pipeline/reconnect?runId=' + encodeURIComponent(next.runId) + '&afterSequence=' + next.lastSequence,
+                  { method: 'GET' },
+                  (ev) => onEvent(next, ev),
+                  signal
+                )
+              )
             } catch (e) {
               addMsg('bot', e.message)
               card.querySelectorAll('button, input, select, textarea').forEach((b) => (b.disabled = false))
-            } finally {
-              saveChat()
             }
           }
         })
@@ -1364,7 +1577,9 @@
         store.set('channel_mobile_refresh', '')
         accessToken = ''
         refreshToken = ''
-        state.chatHtml = ''
+        if (chat.controller) chat.controller.abort()
+        chat.el = null
+        chat.conversationId = ''
         state.context = null
         $('login').hidden = false
       }

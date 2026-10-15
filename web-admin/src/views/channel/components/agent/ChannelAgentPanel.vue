@@ -19,40 +19,64 @@
         <div class="agent__header">
           <Icon icon="ep:chat-dot-round" class="mr-6px" />
           <span class="agent__title">业务助手</span>
-          <el-tag v-if="lastLlm === false" size="small" type="info" class="ml-8px">规则模式</el-tag>
-          <el-button link class="ml-auto" title="清空对话" @click="reset"><Icon icon="ep:delete" /></el-button>
+          <el-button link class="ml-auto" title="清空对话" @click="reset"
+            ><Icon icon="ep:delete"
+          /></el-button>
           <el-button link title="关闭" @click="visible = false"><Icon icon="ep:close" /></el-button>
         </div>
 
         <div v-if="current" class="agent__context">
           <Icon icon="ep:link" class="mr-4px" />
           <span class="truncate">当前商机：{{ current.name || current.id }}</span>
-          <el-button link size="small" class="ml-auto" @click="setOpportunity(null)">取消关联</el-button>
+          <el-button link size="small" class="ml-auto" @click="setOpportunity(null)"
+            >取消关联</el-button
+          >
         </div>
 
         <div ref="scrollRef" class="agent__body">
           <div v-if="!messages.length" class="agent__welcome">
             <div class="agent__welcome-title">直接说你要做什么</div>
             <div class="agent__welcome-sub">
-              新增、修改都会先生成卡片，你核对确认后才写入系统。
+              新增、修改都会先生成卡片，你核对、可修改，确认后才写入系统。
             </div>
             <div class="agent__examples">
-              <div v-for="example in examples" :key="example" class="agent__example" @click="send(example)">
+              <div
+                v-for="example in examples"
+                :key="example"
+                class="agent__example"
+                @click="send(example)"
+              >
                 {{ example }}
               </div>
             </div>
           </div>
           <template v-for="item in messages" :key="item.id">
-            <div class="agent-msg" :class="`is-${item.role}`">
-              <div class="agent-msg__bubble">{{ item.text }}</div>
+            <div
+              v-if="item.text || item.role === 'user'"
+              class="agent-msg"
+              :class="`is-${item.role}`"
+            >
+              <div class="agent-msg__bubble" :class="{ 'is-error': item.status === 'error' }">{{
+                item.text
+              }}</div>
             </div>
-            <div v-for="(card, index) in item.cards" :key="`${item.id}-${index}`" class="agent-msg__card">
-              <AgentResultCard :card="card" @open="openOpportunity" @done="handleDone" />
+            <div
+              v-for="(card, index) in item.cards"
+              :key="`${item.id}-${index}`"
+              class="agent-msg__card"
+            >
+              <AgentResultCard :card="card" @open="openOpportunity" />
+            </div>
+            <div v-if="item.pending" class="agent-msg__card">
+              <AgentPendingForm :pending="item.pending" @decided="handleDecided(item)" />
+            </div>
+            <div v-if="item.status === 'streaming'" class="agent-msg is-assistant">
+              <div class="agent-msg__bubble agent-msg__typing">
+                {{ item.activeTool ? `正在${TOOL_LABELS[item.activeTool] || '处理'}` : '正在思考'
+                }}<span>…</span>
+              </div>
             </div>
           </template>
-          <div v-if="loading" class="agent-msg is-assistant">
-            <div class="agent-msg__bubble agent-msg__typing">正在处理<span>…</span></div>
-          </div>
         </div>
 
         <div class="agent__chips">
@@ -77,7 +101,10 @@
             placeholder="例如：华东渠道老王介绍了个新商机，XX医院信息化，预算200万，下个月招标"
             @keydown.enter.exact.prevent="send()"
           />
-          <el-button type="primary" :loading="loading" :disabled="!input.trim()" @click="send()">发送</el-button>
+          <el-button v-if="busy" @click="stop">停止</el-button>
+          <el-button v-else type="primary" :disabled="!input.trim()" @click="send()"
+            >发送</el-button
+          >
         </div>
       </div>
     </el-drawer>
@@ -89,9 +116,10 @@
 <script setup lang="ts">
 import { useWindowSize } from '@vueuse/core'
 import { checkPermi } from '@/utils/permission'
-import { AgentApi, AgentCard, AgentTurn } from '@/api/channel/agent'
+import { AgentApi, AgentCard, AgentPending, PipelineEvent, toolCard } from '@/api/channel/agent'
 import { useAgentContext } from './useAgentContext'
 import AgentResultCard from './AgentResultCard.vue'
+import AgentPendingForm from './AgentPendingForm.vue'
 import OpportunityDetailDrawer from '../../opportunity/OpportunityDetailDrawer.vue'
 
 defineOptions({ name: 'ChannelAgentPanel' })
@@ -101,6 +129,14 @@ interface ChatItem {
   role: 'user' | 'assistant'
   text: string
   cards: AgentCard[]
+  pending?: AgentPending
+  /** streaming 输出中；waiting 等你确认；done 结束；error 失败 */
+  status: 'streaming' | 'waiting' | 'done' | 'error'
+  runId?: string
+  lastSequence: number
+  lastMessageId?: string
+  /** 正在执行的工具名，用于“正在查询…”提示 */
+  activeTool?: string
 }
 
 const { current, visible, pendingPrompt, setOpportunity, notifyChanged } = useAgentContext()
@@ -110,12 +146,26 @@ const drawerSize = computed(() => (width.value < 768 ? '100%' : '460px'))
 
 const messages = ref<ChatItem[]>([])
 const input = ref('')
-const loading = ref(false)
-const lastLlm = ref<boolean>()
+const conversationId = ref<string>()
 const scrollRef = ref<HTMLElement>()
 const inputRef = ref()
 const detailRef = ref()
 let seq = 0
+let controller: AbortController | null = null
+
+const busy = computed(() => messages.value.some((item) => item.status === 'streaming'))
+
+const TOOL_LABELS: Record<string, string> = {
+  query_pipeline: '查询业务链路',
+  search_opportunities: '搜索商机',
+  get_opportunity: '查看商机详情',
+  list_receivable_plans: '查询应收计划',
+  search_parties: '查询主体',
+  business_summary: '汇总经营数据',
+  list_my_tasks: '查询待办',
+  list_project_progress: '查询项目进展',
+  query_receivables: '汇总收款'
+}
 
 const examples = [
   '华东渠道老王介绍了个新商机，XX医院信息化项目，预算大概200万，下个月招标',
@@ -134,48 +184,173 @@ const scrollToBottom = () =>
     if (scrollRef.value) scrollRef.value.scrollTop = scrollRef.value.scrollHeight
   })
 
-/** 最近 6 轮（12 条）作为上下文，不含卡片 */
-const history = (): AgentTurn[] =>
-  messages.value
-    .slice(-12)
-    .filter((item) => item.text)
-    .map((item) => ({ role: item.role, content: item.text.slice(0, 2000) }))
+const handleEvent = async (item: ChatItem, event: PipelineEvent) => {
+  if (event.sequence) {
+    if (event.sequence <= item.lastSequence) return
+    item.lastSequence = event.sequence
+  }
+  if (event.runId) item.runId = event.runId
+  if (event.conversationId) conversationId.value = event.conversationId
+  if (event.controlType === 'USER_CONFIRM_REQUIRED' && event.runId && event.replyId) {
+    item.status = 'waiting'
+    item.activeTool = undefined
+    try {
+      item.pending = await AgentApi.pending(event.runId, event.replyId)
+    } catch (error: any) {
+      item.status = 'error'
+      item.text += `\n（加载确认卡片失败：${error?.message || error}）`
+    }
+    scrollToBottom()
+    return
+  }
+  switch (event.outputType) {
+    case 'CONTENT':
+      if (event.content) {
+        if (
+          item.lastMessageId &&
+          event.messageId &&
+          event.messageId !== item.lastMessageId &&
+          item.text
+        ) {
+          item.text += '\n\n'
+        }
+        if (event.messageId) item.lastMessageId = event.messageId
+        item.text += event.content
+        item.activeTool = undefined
+      }
+      break
+    case 'TOOL_CALL_STARTED':
+    case 'TOOL_CALL':
+      if (event.toolName) item.activeTool = event.toolName
+      break
+    case 'TOOL_FINISHED': {
+      item.activeTool = undefined
+      const card = toolCard(event)
+      if (card) {
+        item.cards.push(card)
+        if (card.type === 'result') handleWriteDone(card.data)
+      }
+      break
+    }
+    case 'ERROR':
+      item.status = 'error'
+      item.text += (item.text ? '\n' : '') + (event.error || '处理失败，请稍后重试')
+      break
+    case 'CANCELLED':
+      item.status = 'done'
+      item.text += (item.text ? '\n' : '') + '（已停止）'
+      break
+    case 'DONE':
+      if (item.status === 'streaming') item.status = 'done'
+      break
+  }
+  scrollToBottom()
+}
+
+/** 读取一段流（首次发起或确认后恢复）；流结束但没收到终态时按结束处理 */
+const consume = async (item: ChatItem, start: (signal: AbortSignal) => Promise<void>) => {
+  controller?.abort()
+  controller = new AbortController()
+  item.status = 'streaming'
+  try {
+    await start(controller.signal)
+    if (item.status === 'streaming') item.status = 'done'
+  } catch (error: any) {
+    if (error?.name === 'AbortError') {
+      if (item.status === 'streaming') item.status = 'done'
+      return
+    }
+    item.status = 'error'
+    item.text += (item.text ? '\n' : '') + (error?.message || '处理失败，请稍后重试')
+  } finally {
+    item.activeTool = undefined
+    if (!item.text && !item.cards.length && !item.pending && item.status === 'done') {
+      item.text = '（没有回复内容）'
+    }
+    scrollToBottom()
+  }
+}
 
 const send = async (text?: string) => {
   const content = (text ?? input.value).trim()
-  if (!content || loading.value) return
+  if (!content || busy.value) return
   if (content.endsWith('：')) {
     input.value = content
     inputRef.value?.focus()
     return
   }
-  const turns = history()
-  messages.value.push({ id: ++seq, role: 'user', text: content, cards: [] })
+  messages.value.push({
+    id: ++seq,
+    role: 'user',
+    text: content,
+    cards: [],
+    status: 'done',
+    lastSequence: 0
+  })
+  messages.value.push({
+    id: ++seq,
+    role: 'assistant',
+    text: '',
+    cards: [],
+    status: 'streaming',
+    lastSequence: 0
+  })
+  const item = messages.value[messages.value.length - 1]
   input.value = ''
-  loading.value = true
   scrollToBottom()
-  try {
-    const result = await AgentApi.chat({ message: content, opportunityId: current.value?.id, history: turns })
-    lastLlm.value = result.llm
-    messages.value.push({ id: ++seq, role: 'assistant', text: result.reply, cards: result.cards ?? [] })
-  } catch (error: any) {
-    messages.value.push({
-      id: ++seq,
-      role: 'assistant',
-      text: typeof error === 'string' ? error : error?.message || '处理失败，请稍后重试',
-      cards: []
-    })
-  } finally {
-    loading.value = false
-    scrollToBottom()
+  const context = current.value
+    ? {
+        opportunityId: current.value.id,
+        pageHint: `当前商机：编号 ${current.value.id}「${current.value.name || ''}」`
+      }
+    : undefined
+  await consume(item, (signal) =>
+    AgentApi.run(
+      { message: content, conversationId: conversationId.value, context },
+      (event) => handleEvent(item, event),
+      signal
+    )
+  )
+}
+
+/** 卡片确认/取消后，新起一条回复，从上次的序号继续接收助手的后续输出 */
+const handleDecided = async (item: ChatItem) => {
+  if (!item.runId) return
+  const runId = item.runId
+  item.status = 'done'
+  messages.value.push({
+    id: ++seq,
+    role: 'assistant',
+    text: '',
+    cards: [],
+    status: 'streaming',
+    runId,
+    lastSequence: item.lastSequence
+  })
+  const next = messages.value[messages.value.length - 1]
+  scrollToBottom()
+  await consume(next, (signal) =>
+    AgentApi.reconnect(runId, next.lastSequence, (event) => handleEvent(next, event), signal)
+  )
+}
+
+const handleWriteDone = (result: { opportunityId?: number; toolName?: string }) => {
+  notifyChanged({ opportunityId: result.opportunityId })
+  if (result.opportunityId && result.toolName === 'create_opportunity' && !current.value) {
+    // 新建的商机自动成为后续对话的上下文，方便继续补充
+    setOpportunity({ id: result.opportunityId })
   }
 }
 
-const handleDone = (result: { reply: string; opportunityId?: number }) => {
-  notifyChanged({ opportunityId: result.opportunityId })
-  if (result.opportunityId && !current.value) {
-    // 新建的商机自动成为后续对话的上下文，方便继续补充
-    setOpportunity({ id: result.opportunityId })
+const stop = async () => {
+  const item = messages.value.find((message) => message.status === 'streaming')
+  controller?.abort()
+  if (item?.runId) {
+    try {
+      await AgentApi.cancel(item.runId)
+    } catch {
+      // 运行已结束时取消会失败，忽略
+    }
   }
 }
 
@@ -184,8 +359,9 @@ const openOpportunity = (opportunityId?: number) => {
 }
 
 const reset = () => {
+  controller?.abort()
   messages.value = []
-  lastLlm.value = undefined
+  conversationId.value = undefined
 }
 
 watch(visible, (open) => {
@@ -196,6 +372,8 @@ watch(visible, (open) => {
   }
   if (open) nextTick(() => inputRef.value?.focus())
 })
+
+onBeforeUnmount(() => controller?.abort())
 </script>
 
 <style scoped>
@@ -312,6 +490,11 @@ watch(visible, (open) => {
 .agent-msg.is-user .agent-msg__bubble {
   color: #fff;
   background: var(--el-color-primary);
+}
+
+.agent-msg__bubble.is-error {
+  color: var(--el-color-danger);
+  background: var(--el-color-danger-light-9);
 }
 
 .agent-msg__typing span {

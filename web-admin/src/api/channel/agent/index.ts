@@ -1,17 +1,13 @@
 import request from '@/config/axios'
-import type { PipelineResult } from '../pipeline'
-
-export interface AgentTurn {
-  role: 'user' | 'assistant'
-  content: string
-}
+import { config } from '@/config/axios/config'
+import { getAccessToken, getTenantId } from '@/utils/auth'
 
 export interface AgentOption {
   value: string
   label: string
 }
 
-/** 待确认卡片字段：text/textarea/number/date/select 可编辑，readonly 只展示，hidden 不展示 */
+/** 确认卡片字段：text/textarea/number/date/select 可编辑，readonly 只展示，hidden 不展示 */
 export interface AgentField {
   key: string
   label: string
@@ -21,44 +17,223 @@ export interface AgentField {
   options?: AgentOption[]
 }
 
-export interface AgentPendingCard {
-  actionId: number
-  actionType: string
+/** 一个待确认的写操作 */
+export interface AgentToolCard {
+  toolCallId: string
+  toolName: string
+  actionType?: string
   title: string
   notes?: string[]
   fields: AgentField[]
-  expireTime?: number
+  /** 无法执行的原因（没有权限等），有值时只能拒绝 */
+  error?: string
 }
 
+/** 一次待确认（同一条回复里可能有多个写操作） */
+export interface AgentPending {
+  runId: string
+  replyId: string
+  expiresAt?: string
+  cards: AgentToolCard[]
+}
+
+export interface AgentDecision {
+  toolCallId: string
+  approved: boolean
+  fields?: Record<string, any>
+}
+
+/** Pipeline SSE 事件（后端 AiChatStreamRespVO） */
+export interface PipelineEvent {
+  runId?: string
+  sequence?: number
+  messageId?: string
+  conversationId?: string
+  outputType?: string
+  content?: string
+  toolCallId?: string
+  toolName?: string
+  toolResult?: string
+  toolStatus?: string
+  finished?: boolean
+  error?: string
+  replyId?: string
+  controlType?: string
+  expiresAt?: string
+  cancellationReason?: string
+}
+
+/** 结果卡片：只读工具的结果或写操作执行结果 */
 export interface AgentCard {
-  type: 'pipeline' | 'opportunities' | 'opportunity' | 'summary' | 'pending'
-  data?: any
-  pending?: AgentPendingCard
+  type: 'pipeline' | 'opportunities' | 'opportunity' | 'summary' | 'result'
+  data: any
 }
 
-export interface AgentChatResult {
-  reply: string
-  cards: AgentCard[]
-  runId: number
-  /** false 表示未配置大模型或调用失败，按规则识别 */
-  llm: boolean
+const headers = (): Record<string, string> => {
+  const result: Record<string, string> = { Accept: 'text/event-stream' }
+  const token = getAccessToken()
+  if (token) result.Authorization = `Bearer ${token}`
+  if (import.meta.env.VITE_APP_TENANT_ENABLE === 'true') {
+    const tenantId = getTenantId()
+    if (tenantId) result['tenant-id'] = String(tenantId)
+  }
+  return result
 }
 
-export type AgentPipelineCardData = PipelineResult
+/**
+ * 读取 SSE 流，逐条回调事件，流结束时 resolve。
+ * 不用 EventSource：需要 POST 与 Authorization 头；也不用 fetch-event-source：它会在流结束时自动重连。
+ */
+const readStream = async (
+  url: string,
+  init: RequestInit,
+  onEvent: (event: PipelineEvent) => void,
+  signal?: AbortSignal
+): Promise<void> => {
+  const response = await fetch(url, {
+    ...init,
+    signal,
+    headers: { ...headers(), ...(init.headers as any) }
+  })
+  const contentType = response.headers.get('content-type') || ''
+  if (!response.ok || contentType.includes('application/json')) {
+    let message = `请求失败（${response.status}）`
+    try {
+      const body = await response.json()
+      if (body?.code === 401) message = '登录已过期，请刷新页面后重试'
+      else if (body?.msg) message = body.msg
+    } catch {
+      // 非 JSON 错误体，使用默认提示
+    }
+    throw new Error(message)
+  }
+  if (!response.body) throw new Error('浏览器不支持流式响应')
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  const flush = (block: string) => {
+    const data = block
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith('data:'))
+      .map((line) => line.slice(5).replace(/^ /, ''))
+      .join('\n')
+    if (!data) return
+    try {
+      onEvent(JSON.parse(data))
+    } catch {
+      // 忽略无法解析的心跳等内容
+    }
+  }
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+    let index = buffer.search(/\r?\n\r?\n/)
+    while (index >= 0) {
+      flush(buffer.slice(0, index))
+      buffer = buffer.slice(index).replace(/^\r?\n\r?\n/, '')
+      index = buffer.search(/\r?\n\r?\n/)
+    }
+  }
+  if (buffer.trim()) flush(buffer)
+}
+
+const PIPELINE = `${config.base_url}/channel/agent/pipeline`
 
 export const AgentApi = {
-  chat: async (data: {
-    message: string
-    opportunityId?: number
-    history?: AgentTurn[]
-  }): Promise<AgentChatResult> => {
-    return await request.post({ url: `/channel/agent/chat`, data, timeout: 120000 })
+  /** 发起一轮对话（SSE）；写操作会在流里出现 USER_CONFIRM_REQUIRED */
+  run: (
+    data: { message: string; conversationId?: string; context?: Record<string, any> },
+    onEvent: (event: PipelineEvent) => void,
+    signal?: AbortSignal
+  ) =>
+    readStream(
+      `${PIPELINE}/run`,
+      {
+        method: 'POST',
+        body: JSON.stringify(data),
+        headers: { 'Content-Type': 'application/json' }
+      },
+      onEvent,
+      signal
+    ),
+
+  /** 从某个序号之后继续接收（确认后恢复运行、断线重连） */
+  reconnect: (
+    runId: string,
+    afterSequence: number,
+    onEvent: (event: PipelineEvent) => void,
+    signal?: AbortSignal
+  ) =>
+    readStream(
+      `${PIPELINE}/reconnect?runId=${encodeURIComponent(runId)}&afterSequence=${afterSequence}`,
+      { method: 'GET' },
+      onEvent,
+      signal
+    ),
+
+  cancel: async (runId: string) => {
+    return await request.post({
+      url: `/channel/agent/pipeline/cancel?runId=${encodeURIComponent(runId)}`
+    })
   },
+
+  /** 展开待确认的写操作为可编辑卡片 */
+  pending: async (runId: string, replyId: string): Promise<AgentPending> => {
+    return await request.get({ url: `/channel/agent/pending`, params: { runId, replyId } })
+  },
+
+  /** 确认/拒绝（可带修改后的字段），之后用 reconnect 接收后续输出 */
   confirm: async (data: {
-    actionId: number
-    accept: boolean
-    fields?: Record<string, any>
-  }): Promise<{ reply: string; opportunityId?: number }> => {
+    runId: string
+    replyId: string
+    decisions: AgentDecision[]
+  }): Promise<boolean> => {
     return await request.post({ url: `/channel/agent/confirm`, data })
+  }
+}
+
+export const WRITE_TOOLS = [
+  'create_opportunity',
+  'add_follow_up',
+  'create_requirement',
+  'change_opportunity_stage',
+  'register_receipt',
+  'register_invoice',
+  'complete_task'
+]
+
+/** 只读工具结果 → 展示卡片；写工具结果 → 执行结果卡片 */
+export const toolCard = (event: PipelineEvent): AgentCard | null => {
+  if (!event.toolName || !event.toolResult) return null
+  let result: any
+  try {
+    result = JSON.parse(event.toolResult)
+  } catch {
+    return null
+  }
+  if (!result || result.status !== 'ok') return null
+  const data = result.data
+  switch (event.toolName) {
+    case 'query_pipeline':
+      return data ? { type: 'pipeline', data } : null
+    case 'search_opportunities':
+      return Array.isArray(data) && data.length ? { type: 'opportunities', data } : null
+    case 'get_opportunity':
+      return data ? { type: 'opportunity', data } : null
+    case 'business_summary':
+      return data ? { type: 'summary', data } : null
+    default:
+      if (WRITE_TOOLS.includes(event.toolName)) {
+        return {
+          type: 'result',
+          data: {
+            message: result.message,
+            opportunityId: data?.opportunityId,
+            toolName: event.toolName
+          }
+        }
+      }
+      return null
   }
 }

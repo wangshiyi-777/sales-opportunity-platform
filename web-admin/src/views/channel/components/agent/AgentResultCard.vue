@@ -36,23 +36,46 @@
   <!-- 商机列表 -->
   <div v-else-if="card.type === 'opportunities'" class="agent-card">
     <div class="agent-card__title mb-6px">找到 {{ card.data.length }} 个商机</div>
-    <div v-for="item in card.data" :key="item.id" class="agent-card__row" @click="emit('open', item.id)">
+    <div
+      v-for="item in card.data"
+      :key="item.id"
+      class="agent-card__row"
+      @click="emit('open', item.id)"
+    >
       <span class="agent-card__name">{{ item.name }}</span>
       <dict-tag :type="DICT_TYPE.CHANNEL_OPPORTUNITY_STAGE" :value="item.stage" />
     </div>
   </div>
 
   <!-- 商机详情 -->
-  <div v-else-if="card.type === 'opportunity'" class="agent-card agent-card--link" @click="emit('open', card.data.opportunity?.id)">
+  <div
+    v-else-if="card.type === 'opportunity'"
+    class="agent-card agent-card--link"
+    @click="emit('open', card.data.opportunity?.id)"
+  >
     <div class="agent-card__head">
       <span class="agent-card__title">{{ card.data.opportunity?.name }}</span>
-      <dict-tag :type="DICT_TYPE.CHANNEL_OPPORTUNITY_STAGE" :value="card.data.opportunity?.stage" class="ml-auto" />
+      <dict-tag
+        :type="DICT_TYPE.CHANNEL_OPPORTUNITY_STAGE"
+        :value="card.data.opportunity?.stage"
+        class="ml-auto"
+      />
     </div>
     <div class="agent-kv">
-      <div><span>本方合同</span><b>{{ formatAmount(card.data.amounts?.ownContractAmount, '') }}</b></div>
-      <div><span>已开票</span><b>{{ formatAmount(card.data.amounts?.invoicedAmount, '') }}</b></div>
-      <div><span>已收</span><b>{{ formatAmount(card.data.amounts?.receivedAmount, '') }}</b></div>
-      <div><span>开票未收</span><b>{{ formatAmount(card.data.amounts?.invoicedUnreceivedAmount, '') }}</b></div>
+      <div
+        ><span>本方合同</span
+        ><b>{{ formatAmount(card.data.amounts?.ownContractAmount, '') }}</b></div
+      >
+      <div
+        ><span>已开票</span><b>{{ formatAmount(card.data.amounts?.invoicedAmount, '') }}</b></div
+      >
+      <div
+        ><span>已收</span><b>{{ formatAmount(card.data.amounts?.receivedAmount, '') }}</b></div
+      >
+      <div
+        ><span>开票未收</span
+        ><b>{{ formatAmount(card.data.amounts?.invoicedUnreceivedAmount, '') }}</b></div
+      >
     </div>
     <div v-if="card.data.opportunity?.nextAction" class="agent-card__meta mt-6px">
       下一步：{{ card.data.opportunity.nextAction }}
@@ -63,30 +86,57 @@
   <div v-else-if="card.type === 'summary'" class="agent-card">
     <div class="agent-card__title mb-6px">经营汇总</div>
     <div class="agent-kv">
-      <div><span>渠道/客户合同</span><b>{{ formatAmount(card.data.upstreamContractAmount, '') }}</b></div>
-      <div><span>本方合同</span><b>{{ formatAmount(card.data.ownContractAmount, '') }}</b></div>
-      <div><span>已开票</span><b>{{ formatAmount(card.data.invoicedAmount, '') }}</b></div>
-      <div><span>已收</span><b>{{ formatAmount(card.data.receivedAmount, '') }}</b></div>
-      <div><span>开票未收</span><b>{{ formatAmount(card.data.invoicedUnreceivedAmount, '') }}</b></div>
-      <div><span>逾期未收</span><b class="text-[var(--el-color-danger)]">{{ formatAmount(card.data.overdueAmount, '') }}</b></div>
+      <div
+        ><span>渠道/客户合同</span
+        ><b>{{ formatAmount(card.data.upstreamContractAmount, '') }}</b></div
+      >
+      <div
+        ><span>本方合同</span><b>{{ formatAmount(card.data.ownContractAmount, '') }}</b></div
+      >
+      <div
+        ><span>已开票</span><b>{{ formatAmount(card.data.invoicedAmount, '') }}</b></div
+      >
+      <div
+        ><span>已收</span><b>{{ formatAmount(card.data.receivedAmount, '') }}</b></div
+      >
+      <div
+        ><span>开票未收</span><b>{{ formatAmount(card.data.invoicedUnreceivedAmount, '') }}</b></div
+      >
+      <div
+        ><span>逾期未收</span
+        ><b class="text-[var(--el-color-danger)]">{{
+          formatAmount(card.data.overdueAmount, '')
+        }}</b></div
+      >
     </div>
   </div>
 
-  <AgentPendingForm v-else-if="card.type === 'pending' && card.pending" :card="card.pending" @done="(r) => emit('done', r)" />
+  <!-- 写操作执行结果 -->
+  <div v-else-if="card.type === 'result'" class="agent-card agent-card--done">
+    <Icon icon="ep:circle-check-filled" class="agent-card__ok" />
+    <span class="agent-card__result">{{ card.data.message }}</span>
+    <el-button
+      v-if="card.data.opportunityId"
+      link
+      type="primary"
+      size="small"
+      @click="emit('open', card.data.opportunityId)"
+    >
+      查看商机
+    </el-button>
+  </div>
 </template>
 
 <script setup lang="ts">
 import { DICT_TYPE, getDictLabel } from '@/utils/dict'
 import type { AgentCard } from '@/api/channel/agent'
 import { formatAmount } from '../useChannelFormat'
-import AgentPendingForm from './AgentPendingForm.vue'
 
 defineOptions({ name: 'ChannelAgentResultCard' })
 
 defineProps<{ card: AgentCard }>()
 const emit = defineEmits<{
   open: [opportunityId?: number]
-  done: [result: { reply: string; opportunityId?: number }]
 }>()
 
 const isAmount = (key: string) => /Amount$|Budget$/.test(key)
@@ -110,6 +160,23 @@ const cell = (key: string, value: any) => {
   border: 1px solid var(--el-border-color-lighter);
   border-radius: 8px;
   background: var(--el-bg-color);
+}
+
+.agent-card--done {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-color: var(--el-color-success-light-5);
+}
+
+.agent-card__ok {
+  flex-shrink: 0;
+  color: var(--el-color-success);
+}
+
+.agent-card__result {
+  flex: 1;
+  font-size: 13px;
 }
 
 .agent-card--link {
