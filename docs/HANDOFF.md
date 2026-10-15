@@ -139,6 +139,7 @@
 - 回款通道与通道费（路线图第 64 条）：季总是回款通道，不是项目归属方；「太仓电信/季总」项目归太仓电信、回款通道为季总；结算方式「甄选」即经季总。季总扣的通道费记在 `channel_collection_fee`，单独留存不计欠款：签约时扣（contract）从实际收款差额中扣除，回款时扣（receipt）从未收中扣除。接口 `/channel/debt/fee/*`、`/channel/debt/collection-channels`、`PUT /channel/opportunity/update-settlement`；助手写工具 `register_collection_fee`
 - 补齐缺价格（路线图第 2 条）：计入范围内缺有效成本价或约定价的项目会让欠款少算。`/channel/debt/missing-prices`、`/channel/debt/prices-batch`、`/channel/debt/exempt`；商机 `debt_exempt=1`（须写原因）的不计欠款也不提示；助手只读工具 `query_missing_prices`
 - 留存利润（路线图第 65 条）：电信多给我们、存在我们公司的钱 = 原表 `retained_profit`，否则约定价 − 成本价的正数部分（实时算）；手工支出/补记在 `channel_retained_profit_entry`；余额不抵扣欠款；`/channel/debt/retained*`，助手 `register_retained_profit`
+- 价格凭证（路线图第 8 条）：`channel_price_evidence`，`/channel/evidence/*`，强弱 文件>邮件>聊天>纪要>口头；欠款项目带约定价最强凭证；助手 `record_price_evidence`
 - 按渠道看：项目按主渠道（`primary_channel_party_id`）归属，「太仓电信/季总」这类合并行算到主渠道；还款可指定渠道，未指定的归「未指定渠道」只冲总额。接口 `/channel/debt/by-channel`，`summary`/`projects` 支持 `channelPartyId`；页面顶部渠道切换；`query_debt` 支持 `channelName` 并返回 `byChannel`
 
 ## 9.46 收拾系统（路线图第 7 条）

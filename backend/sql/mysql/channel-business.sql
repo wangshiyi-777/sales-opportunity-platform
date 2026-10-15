@@ -997,3 +997,29 @@ CREATE TABLE channel_retained_profit_entry (
   CONSTRAINT ck_retained_direction CHECK (direction IN ('in', 'out')),
   CONSTRAINT ck_retained_amount CHECK (amount > 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='留存利润台账的手工记录（项目留存按约定价−成本价或原表值自动算，不存这里）';
+
+CREATE TABLE channel_price_evidence (
+  id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  opportunity_id bigint NOT NULL COMMENT '商机编号',
+  price_type varchar(16) NOT NULL COMMENT 'cost 成本价、agreed 约定价、contract 合同价',
+  amount decimal(18,2) NOT NULL COMMENT '凭证中的价格',
+  evidence_type varchar(16) NOT NULL COMMENT 'document 文件、email 邮件、chat 聊天、minutes 会议纪要、verbal 口头',
+  occurred_date date NOT NULL COMMENT '约定发生日期',
+  counterpart varchar(100) NULL COMMENT '对方经办人',
+  content text NULL COMMENT '粘贴的聊天或邮件原文',
+  file_ids json NULL COMMENT '截图、附件（infra_file 编号数组）',
+  content_hash char(64) NOT NULL COMMENT '内容、附件、金额、日期的 SHA-256，保存后不变，供存证',
+  remark varchar(500) NULL COMMENT '说明',
+  request_key varchar(100) NOT NULL COMMENT '录入幂等键',
+  creator varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  create_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  updater varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  update_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  deleted bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_price_evidence_request (tenant_id, request_key),
+  KEY idx_price_evidence_opp (tenant_id, deleted, opportunity_id),
+  CONSTRAINT ck_price_evidence_type CHECK (price_type IN ('cost', 'agreed', 'contract') AND evidence_type IN ('document', 'email', 'chat', 'minutes', 'verbal')),
+  CONSTRAINT ck_price_evidence_amount CHECK (amount >= 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='价格凭证：约定价等是怎么谈定的（聊天、邮件、纪要、文件）';

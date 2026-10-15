@@ -17,6 +17,12 @@ export interface DebtProject {
   costGap?: number | null
   /** 实际收款差额 = 约定价 − 合同价 − 签约时扣的通道费 */
   collectionGap?: number | null
+  /** 约定价最强的凭证类型，为空表示没有凭证 */
+  agreedEvidenceType?: string | null
+  agreedEvidenceDate?: string | null
+  /** 留存利润 */
+  retainedProfit?: number | null
+  retainedOrigin?: 'excel' | 'derived' | null
   /** 结算方式：bidding 招投标、cloud 云公司、selection 甄选（经季总） */
   settlementMethod?: SettlementMethod | null
   /** 回款通道（如季总） */

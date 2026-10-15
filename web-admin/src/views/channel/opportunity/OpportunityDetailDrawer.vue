@@ -75,6 +75,14 @@
           >
             价格/结算
           </el-button>
+          <el-button
+            link
+            type="primary"
+            v-hasPermi="['channel:debt:query']"
+            @click="evidenceRef?.open(opportunity?.id, opportunity?.name)"
+          >
+            价格凭证
+          </el-button>
         </div>
         <div class="opp-summary">
           <div class="opp-card">
@@ -965,6 +973,7 @@
       </el-tab-pane>
     </el-tabs>
     <PriceDialog ref="priceRef" @success="handleOpen" />
+    <EvidenceDialog ref="evidenceRef" @success="handleOpen" />
   </el-drawer>
 
   <!-- 工作台操作：在详情内直接新增与推进，完成后刷新详情 -->
@@ -1020,6 +1029,7 @@ import {
 } from '../components/useChannelFormat'
 import { OpportunityApi, Opportunity, OpportunityAmountSummary } from '@/api/channel/opportunity'
 import PriceDialog from '../debt/PriceDialog.vue'
+import EvidenceDialog from '../debt/EvidenceDialog.vue'
 import { DebtApi, CollectionFee, settlementLabel } from '@/api/channel/debt'
 import { OpportunityPartyApi, OpportunityParty } from '@/api/channel/opportunityparty'
 import { OpportunityMemberApi, OpportunityMember } from '@/api/channel/opportunitymember'
@@ -1362,6 +1372,7 @@ const handleConfirmReceipt = async (receipt: Receipt) => {
 /** 概览关键金额：由后端统一口径计算（已签合同有效金额含调整；应收/已收/逾期与看板一致） */
 const amounts = ref<OpportunityAmountSummary>()
 const priceRef = ref()
+const evidenceRef = ref()
 /** 本项目的回款通道费（季总扣费），签约时扣的从实际收款差额里扣除 */
 const projectFees = ref<CollectionFee[]>([])
 

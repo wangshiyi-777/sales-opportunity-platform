@@ -61,6 +61,7 @@ public class ChannelAgentOperations {
     public static final String DEBT_REPAYMENT = "debt.repayment";
     public static final String COLLECTION_FEE = "debt.collection_fee";
     public static final String RETAINED_ENTRY = "debt.retained";
+    public static final String PRICE_EVIDENCE = "evidence.create";
 
     static final List<Option> METHODS = List.of(Option.of("phone", "电话"), Option.of("chat", "即时消息"),
             Option.of("meeting", "会议/拜访"), Option.of("email", "邮件"), Option.of("other", "其他"));
@@ -68,6 +69,10 @@ public class ChannelAgentOperations {
             Option.of("proposal", "方案"), Option.of("quotation", "报价"), Option.of("negotiation", "招标/谈判"),
             Option.of("won", "赢单"), Option.of("lost", "丢单"));
     static final List<Option> REQUIREMENT_KINDS = List.of(Option.of("requirement", "需求"), Option.of("question", "待确认问题"));
+    static final List<Option> PRICE_TYPES = List.of(Option.of("agreed", "约定价"), Option.of("cost", "成本价"), Option.of("contract", "合同价"));
+    static final List<Option> EVIDENCE_TYPES = List.of(Option.of("chat", "聊天记录"), Option.of("email", "邮件"),
+            Option.of("document", "文件"), Option.of("minutes", "会议纪要"), Option.of("verbal", "口头"));
+    static final List<Option> YES_NO = List.of(Option.of("yes", "是"), Option.of("no", "否"));
     static final List<Option> RETAINED_DIRECTIONS = List.of(Option.of("out", "支出（如商务费）"), Option.of("in", "补记留存"));
     static final List<Option> DEDUCT_MODES = List.of(Option.of("contract", "签约时扣（合同价因此变低）"),
             Option.of("receipt", "回款时扣（实收少于应收）"));
@@ -84,6 +89,7 @@ public class ChannelAgentOperations {
     @Resource private ChannelInvoiceService invoiceService;
     @Resource private ChannelReminderService reminderService;
     @Resource private com.company.sales.module.channel.service.debt.ChannelDebtService debtService;
+    @Resource private com.company.sales.module.channel.service.evidence.ChannelPriceEvidenceService evidenceService;
 
     // ============================== 预览（卡片） ==============================
 
@@ -245,6 +251,31 @@ public class ChannelAgentOperations {
                         StrUtil.blankToDefault(str(v, "occurredDate"), LocalDate.now().toString()), true));
                 fields.add(Field.of("source", "原话/依据", "text", str(v, "source"), false));
                 fields.add(Field.of("remark", "说明", "text", str(v, "remark"), false));
+            }
+            case PRICE_EVIDENCE -> {
+                Long id = visibleOpportunity(v, true);
+                businessGuard.requirePermission("channel:debt:create");
+                String priceType = List.of("cost", "contract").contains(str(v, "priceType")) ? str(v, "priceType") : "agreed";
+                Map<String, Object> current = jdbcTemplate.queryForMap("SELECT cost_price, agreed_price FROM channel_opportunity"
+                        + " WHERE id=? AND tenant_id=? AND deleted=0", id, tenant());
+                Object now = "cost".equals(priceType) ? current.get("cost_price") : "agreed".equals(priceType) ? current.get("agreed_price") : null;
+                card.setTitle("登记价格凭证");
+                notes.add("凭证用来证明价格是怎么谈定的，对账时会显示。保存后原文不能再改。");
+                if (now != null && str(v, "amount") != null && new BigDecimal(plain(now)).compareTo(optionalDecimal(v, "amount")) != 0) {
+                    notes.add("商机上现在的价格是 " + money((BigDecimal) now) + "，和凭证里的不一致；选「同时更新价格」会改成凭证里的价格。");
+                }
+                opportunityFields(fields, id);
+                fields.add(Field.of("priceType", "价格类型", "select", priceType, true).options(PRICE_TYPES));
+                fields.add(Field.of("amount", "价格（元）", "number", str(v, "amount"), true));
+                fields.add(Field.of("evidenceType", "凭证类型", "select",
+                        EVIDENCE_TYPES.stream().anyMatch(option -> option.getValue().equals(str(v, "evidenceType"))) ? str(v, "evidenceType") : "chat", true)
+                        .options(EVIDENCE_TYPES));
+                fields.add(Field.of("occurredDate", "谈定日期", "date",
+                        StrUtil.blankToDefault(str(v, "occurredDate"), LocalDate.now().toString()), true));
+                fields.add(Field.of("counterpart", "对方经办人", "text", str(v, "counterpart"), false));
+                fields.add(Field.of("content", "原文", "textarea", str(v, "content"), false));
+                fields.add(Field.of("updatePrice", "同时更新价格", "select",
+                        "contract".equals(priceType) || "no".equals(str(v, "updatePrice")) ? "no" : "yes", true).options(YES_NO));
             }
             case RETAINED_ENTRY -> {
                 businessGuard.requirePermission("channel:debt:create");
@@ -412,6 +443,22 @@ public class ChannelAgentOperations {
                 Long id = debtService.createFee(req);
                 BigDecimal amount = jdbcTemplate.queryForObject("SELECT amount FROM channel_collection_fee WHERE id=?", BigDecimal.class, id);
                 yield result("已登记回款通道费 " + money(amount) + "，单独留存，不计入欠款。", opportunityId, "feeId", id);
+            }
+            case PRICE_EVIDENCE -> {
+                Long opportunityId = longValue(v, "opportunityId");
+                var req = new com.company.sales.module.channel.controller.admin.evidence.vo.PriceEvidenceSaveReqVO();
+                req.setOpportunityId(opportunityId);
+                req.setPriceType(StrUtil.blankToDefault(str(v, "priceType"), "agreed"));
+                req.setAmount(decimal(v, "amount", "价格"));
+                req.setEvidenceType(StrUtil.blankToDefault(str(v, "evidenceType"), "chat"));
+                req.setOccurredDate(date(v, "occurredDate"));
+                req.setCounterpart(str(v, "counterpart"));
+                req.setContent(str(v, "content"));
+                req.setUpdatePrice("yes".equals(str(v, "updatePrice")));
+                req.setRequestKey(key);
+                Long id = evidenceService.create(req);
+                yield result("已登记价格凭证" + (Boolean.TRUE.equals(req.getUpdatePrice()) && !"contract".equals(req.getPriceType())
+                        ? "，并把商机的价格改为 " + money(req.getAmount()) : "") + "。", opportunityId, "evidenceId", id);
             }
             case RETAINED_ENTRY -> {
                 var req = new com.company.sales.module.channel.controller.admin.debt.vo.RetainedEntrySaveReqVO();

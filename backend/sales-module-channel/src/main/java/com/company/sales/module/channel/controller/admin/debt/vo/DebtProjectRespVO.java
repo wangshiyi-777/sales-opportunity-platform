@@ -36,6 +36,11 @@ public class DebtProjectRespVO {
     @Schema(description = "实际收款差额 = 约定价 − 合同价 − 签约时扣的通道费；未签或缺价格时为空；负数表示合同价高于约定价")
     private BigDecimal collectionGap;
 
+    @Schema(description = "约定价最强的凭证类型：document、email、chat、minutes、verbal；为空表示没有凭证")
+    private String agreedEvidenceType;
+    @Schema(description = "约定价凭证的日期")
+    private java.time.LocalDate agreedEvidenceDate;
+
     @Schema(description = "留存利润：电信多给我们、存在我们公司的部分；原表有值用原表，否则取约定价−成本价的正数部分")
     private BigDecimal retainedProfit;
     @Schema(description = "留存利润来源：excel 原表、derived 推算")

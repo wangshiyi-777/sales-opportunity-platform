@@ -60,6 +60,8 @@ public class ChannelDebtService {
     @Resource
     private org.springframework.transaction.PlatformTransactionManager transactionManager;
     @Resource
+    private com.company.sales.module.channel.service.evidence.ChannelPriceEvidenceService evidenceService;
+    @Resource
     private com.company.sales.module.channel.service.opportunity.OpportunityService opportunityService;
 
     public List<DebtProjectRespVO> projects() {
@@ -86,6 +88,14 @@ public class ChannelDebtService {
         List<DebtProjectRespVO> result = new ArrayList<>();
         for (Map<String, Object> row : jdbcTemplate.queryForList(sql, ChannelTenantContext.tenantId())) {
             result.add(project(row));
+        }
+        var evidence = evidenceService.strongestAgreed(result.stream().map(DebtProjectRespVO::getOpportunityId).toList());
+        for (DebtProjectRespVO project : result) {
+            var best = evidence.get(project.getOpportunityId());
+            if (best != null) {
+                project.setAgreedEvidenceType(best.getEvidenceType());
+                project.setAgreedEvidenceDate(best.getOccurredDate());
+            }
         }
         return result;
     }

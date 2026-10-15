@@ -111,6 +111,7 @@
                 <el-radio-button value="all">全部</el-radio-button>
                 <el-radio-button value="gap">有差额</el-radio-button>
                 <el-radio-button value="missing">缺价格</el-radio-button>
+                <el-radio-button value="noEvidence">无凭证</el-radio-button>
               </el-radio-group>
             </div>
           </template>
@@ -167,6 +168,28 @@
                 >
                   <Icon icon="ep:document" class="ml-2px source-icon" />
                 </el-tooltip>
+              </template>
+            </el-table-column>
+            <el-table-column label="约定价凭证" min-width="96">
+              <template #default="{ row }">
+                <el-tag
+                  v-if="row.agreedEvidenceType"
+                  size="small"
+                  type="success"
+                  effect="plain"
+                  class="cursor-pointer"
+                  @click.stop="evidenceRef.open(row.opportunityId, row.opportunityName)"
+                  >{{ evidenceLabel(row.agreedEvidenceType) }}
+                  {{ (row.agreedEvidenceDate || '').slice(5) }}</el-tag
+                >
+                <el-button
+                  v-else-if="row.agreedPrice != null"
+                  link
+                  type="warning"
+                  size="small"
+                  @click.stop="evidenceRef.open(row.opportunityId, row.opportunityName)"
+                  >无凭证</el-button
+                >
               </template>
             </el-table-column>
             <el-table-column label="合同价" align="right" min-width="110">
@@ -391,6 +414,7 @@
     <PriceDialog ref="priceRef" @success="getData" />
     <FeeDialog ref="feeRef" @success="getData" />
     <MissingPriceDrawer ref="missingRef" @success="getData" />
+    <EvidenceDialog ref="evidenceRef" @success="getData" />
     <OpportunityDetailDrawer ref="detailRef" @changed="getData" />
   </div>
 </template>
@@ -410,6 +434,8 @@ import {
 import PriceDialog from './PriceDialog.vue'
 import FeeDialog from './FeeDialog.vue'
 import RetainedPanel from './RetainedPanel.vue'
+import EvidenceDialog from './EvidenceDialog.vue'
+import { evidenceLabel } from '@/api/channel/evidence'
 import MissingPriceDrawer from './MissingPriceDrawer.vue'
 import OpportunityDetailDrawer from '../opportunity/OpportunityDetailDrawer.vue'
 
@@ -440,10 +466,11 @@ const selectChannel = (value?: number) => {
 }
 const projects = ref<DebtProject[]>([])
 const repayments = ref<DebtRepayment[]>([])
-const filter = ref<'all' | 'gap' | 'missing'>('all')
+const filter = ref<'all' | 'gap' | 'missing' | 'noEvidence'>('all')
 const priceRef = ref()
 const feeRef = ref()
 const missingRef = ref()
+const evidenceRef = ref()
 const detailRef = ref()
 const side = ref<'repay' | 'fee' | 'retained'>('repay')
 const collectionChannels = ref<CollectionChannel[]>([])
@@ -458,6 +485,8 @@ const filteredProjects = computed(() => {
     )
   }
   if (filter.value === 'missing') return projects.value.filter((row) => row.missing)
+  if (filter.value === 'noEvidence')
+    return projects.value.filter((row) => row.agreedPrice != null && !row.agreedEvidenceType)
   return projects.value
 })
 const gapClass = (value?: number | null) =>
