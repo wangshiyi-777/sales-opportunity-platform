@@ -11,6 +11,7 @@
 --   第 63 条 备注时间线解析：解析结果的人工修正
 --   第 3 条  导入变化记录与撤回：导入批次、逐项变化
 --   第 20 条 导入校验：名称别名
+--   第 7 条  收拾系统：隐藏用不到的菜单（工作流程/审批、框架自带的文档链接）
 -- ============================================================================
 SET NAMES utf8mb4;
 
@@ -151,3 +152,10 @@ CREATE TABLE IF NOT EXISTS channel_name_alias (
   PRIMARY KEY (id),
   UNIQUE KEY uk_name_alias (tenant_id, kind, alias)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='名称别名：Excel 中同一客户/渠道的不同写法，确认后导入时自动合并';
+
+-- 7-1. 隐藏用不到的菜单：只改 visible，不删菜单、不动权限，以后需要时把 visible 改回 b'1' 即可
+--      工作流程（审批流，/bpm）；框架自带的「作者动态」「Boot 开发文档」「Cloud 开发文档」外链
+--      渠道报备、撞单保护在本系统中没有对应模块，无需处理
+UPDATE system_menu SET visible = b'0'
+WHERE parent_id = 0 AND deleted = b'0'
+  AND (path = '/bpm' OR path IN ('https://www.iocoder.cn', 'https://doc.iocoder.cn/', 'https://cloud.iocoder.cn'));

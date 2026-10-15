@@ -41,10 +41,27 @@
 
 7. 访问 `http://<服务器IP>:<WEB_PORT>`（默认 9000，需在防火墙放行）。
 
+## 备份与恢复
+
+1. 把 `backend/script/backup/backup-mysql.sh`、`restore-mysql.sh` 放到 `/opt/channel-sales/`，`chmod +x`。
+2. 在 `.env` 里确认 `DB_NAME`、`DB_USER`、`DB_PASSWORD`、`MYSQL_CONTAINER`（MySQL 容器名，如 `projecthub-mysql`）。
+3. 先手动跑一次：`/opt/channel-sales/backup-mysql.sh`，确认 `backup/` 下出现 `sales_platform-日期-时间.sql.gz`。
+4. 加定时任务（`crontab -e`）：
+
+   ```
+   0 3 * * * /opt/channel-sales/backup-mysql.sh >> /opt/channel-sales/backup/backup.log 2>&1
+   ```
+
+   普通备份保留 30 天，周日的保留 12 周；设置 `BACKUP_COPY_DIR` 后每周日另存一份到该目录（建议是另一块盘或挂载的网盘）。
+5. 恢复演练（上线后做一次）：`./restore-mysql.sh backup/<文件>.sql.gz` 默认恢复到新库 `sales_platform_restore`，
+   核对商机、合同、回款数量与正式库一致后 `DROP DATABASE sales_platform_restore`。真要覆盖正式库时先停后端，再显式写库名 `sales_platform`。
+   `sales` 用户没有建库权限时，先用 root 建好 `sales_platform_restore` 并授权。
+
 ## 安全要求（上线前必须完成）
 
 - 后端使用 `SPRING_PROFILES_ACTIVE=local,server`：`server` 叠加配置（`application-server.yaml`）关闭 mock 登录、Druid 控制台和接口文档。**不要只用 `local`**——`local` 开启了 `sales.security.mock-enable`，任何人可用 `Authorization: Bearer test1` 冒充 1 号用户。
 - 首次登录后立即修改 `admin` 默认密码（系统管理 → 用户管理）。
+- AI 密钥加密：首次部署含「密钥加密」的版本前，在 `.env` 设置 `MYBATIS_ENCRYPTOR_PASSWORD`（16 位随机串）；后端启动时会把库里明文的 AI 密钥加密。之后不要再改这个值。
 - 验证码目前关闭（移动端 H5 暂不支持验证码），nginx 已对 `/admin-api/system/auth/login` 做每 IP 每分钟 10 次的限流。
 - 对公网开放前建议加 HTTPS（1Panel 可直接签发证书并反代 9000 端口）或用安全组限制来源 IP。
 

@@ -2,7 +2,9 @@ package com.company.sales.module.agent.entity.ai;
 
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.company.sales.framework.mybatis.core.type.PrefixedEncryptTypeHandler;
 import com.company.sales.module.agent.common.BaseEntity;
 import lombok.*;
 
@@ -12,7 +14,7 @@ import lombok.*;
  * 对应数据库表：afv_api_config
  * 管理 AI 服务的 API 接入配置，支持多种平台。
  */
-@TableName("afv_api_config")
+@TableName(value = "afv_api_config", autoResultMap = true)
 @Data
 @EqualsAndHashCode(callSuper = true)
 @ToString(callSuper = true)
@@ -65,16 +67,19 @@ public class ApiConfig extends BaseEntity {
     /** 出站代理认证用户名 */
     private String proxyUsername;
 
-    /** 出站代理认证密码 */
+    /** 出站代理认证密码（加密存储） */
+    @TableField(typeHandler = PrefixedEncryptTypeHandler.class)
     private String proxyPassword;
 
-    /** API 密钥 */
+    /** API 密钥（加密存储，读出时自动解密；旧的明文也能读） */
+    @TableField(typeHandler = PrefixedEncryptTypeHandler.class)
     private String apiKey;
 
     /** 应用ID（部分平台需要） */
     private String appId;
 
-    /** 应用密钥（部分平台需要） */
+    /** 应用密钥（部分平台需要，加密存储） */
+    @TableField(typeHandler = PrefixedEncryptTypeHandler.class)
     private String appSecret;
 
     /** 关联模型ID */

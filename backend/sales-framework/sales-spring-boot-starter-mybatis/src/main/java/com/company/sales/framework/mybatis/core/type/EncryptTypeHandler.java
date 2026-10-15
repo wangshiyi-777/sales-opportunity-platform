@@ -54,6 +54,11 @@ public class EncryptTypeHandler extends BaseTypeHandler<String> {
         return getEncryptor().decryptStr(value);
     }
 
+    /** 解密（供 {@link PrefixedEncryptTypeHandler} 使用） */
+    public static String decryptValue(String value) {
+        return decrypt(value);
+    }
+
     public static String encrypt(String rawValue) {
         if (rawValue == null) {
             return null;

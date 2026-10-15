@@ -140,6 +140,12 @@
 - 补齐缺价格（路线图第 2 条）：计入范围内缺有效成本价或约定价的项目会让欠款少算。`/channel/debt/missing-prices`、`/channel/debt/prices-batch`、`/channel/debt/exempt`；商机 `debt_exempt=1`（须写原因）的不计欠款也不提示；助手只读工具 `query_missing_prices`
 - 按渠道看：项目按主渠道（`primary_channel_party_id`）归属，「太仓电信/季总」这类合并行算到主渠道；还款可指定渠道，未指定的归「未指定渠道」只冲总额。接口 `/channel/debt/by-channel`，`summary`/`projects` 支持 `channelPartyId`；页面顶部渠道切换；`query_debt` 支持 `channelName` 并返回 `byChannel`
 
+## 9.46 收拾系统（路线图第 7 条）
+
+- 菜单：升级脚本 20261018 隐藏「工作流程」和框架自带外链（只改 visible）
+- 密钥加密：`PrefixedEncryptTypeHandler`（`enc:` 前缀，明文兼容）用于 `afv_api_config.api_key/proxy_password/app_secret` 与 `ai_api_key.api_key`；启动时 `ApiKeyEncryptionMigration` 加密现有明文；密钥 `MYBATIS_ENCRYPTOR_PASSWORD`，首次部署后不要再改
+- 备份：`backend/script/backup/backup-mysql.sh`、`restore-mysql.sh`，用法见 `deploy/server/README.md`
+
 ## 9.45 Excel 项目进展导入
 
 - 导入校验（路线图第 20 条）：金额单位与收款大于开票提示；疑似同名提示，确认后记入 `channel_name_alias`，导入时先换成规范名称再算识别键；列出表里已没有的项目，可批量标记丢单
