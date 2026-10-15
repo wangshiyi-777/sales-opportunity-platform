@@ -1,54 +1,37 @@
 package com.company.sales.module.channel.agent.tool;
 
 import cn.hutool.json.JSONObject;
-import com.company.sales.framework.common.pojo.PageResult;
-import com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunityPageReqVO;
-import com.company.sales.module.channel.dal.dataobject.opportunity.OpportunityDO;
-import com.company.sales.module.channel.service.opportunity.OpportunityService;
+import com.company.sales.module.channel.service.mobile.ChannelMobileQueryService;
 import org.springframework.stereotype.Component;
 
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * 搜索商机：按名称/阶段/编码查询商机列表。
+ * 按名称搜索商机。
  */
 @Component
 public class SearchOpportunitiesTool extends AbstractChannelTool {
 
-    private final OpportunityService opportunityService;
+    private final ChannelMobileQueryService queryService;
 
-    public SearchOpportunitiesTool(OpportunityService opportunityService) {
+    public SearchOpportunitiesTool(ChannelMobileQueryService queryService) {
         super("search_opportunities", "搜索商机",
-                "按名称关键字或阶段查询商机列表，返回商机编号、名称、阶段等。",
+                "按名称或编码关键字搜索商机，返回编号(id)、名称、阶段、下一步。用户提到某个项目/商机名称时先用它找到 opportunityId。",
                 "{\"type\":\"object\",\"properties\":{"
-                        + "\"keyword\":{\"type\":\"string\",\"description\":\"商机名称关键字\"},"
-                        + "\"stage\":{\"type\":\"string\",\"description\":\"阶段：new/discovery/proposal/quotation/negotiation/won/lost\"},"
-                        + "\"limit\":{\"type\":\"integer\",\"description\":\"返回条数上限，默认 10\"}"
+                        + "\"keyword\":{\"type\":\"string\",\"description\":\"名称或编码关键字，可空表示最近更新的\"},"
+                        + "\"mine\":{\"type\":\"boolean\",\"description\":\"是否只看我负责的\"},"
+                        + "\"limit\":{\"type\":\"integer\",\"description\":\"返回条数，默认 10\"}"
                         + "}}",
                 true);
-        this.opportunityService = opportunityService;
+        this.queryService = queryService;
     }
 
     @Override
     protected Object doExecute(JSONObject input) {
-        OpportunityPageReqVO req = new OpportunityPageReqVO();
-        req.setName(input.getStr("keyword"));
-        req.setStage(input.getStr("stage"));
         Integer limit = input.getInt("limit");
-        req.setPageNo(1);
-        req.setPageSize(limit == null ? 10 : limit);
-        PageResult<OpportunityDO> page = opportunityService.getOpportunityPage(req);
-        List<Map<String, Object>> rows = page.getList().stream().map(o -> {
-            Map<String, Object> row = new LinkedHashMap<>();
-            row.put("商机编号", o.getId());
-            row.put("编码", o.getCode());
-            row.put("名称", o.getName());
-            row.put("阶段", o.getStage());
-            row.put("负责人", o.getOwnerUserId());
-            return row;
-        }).toList();
-        return ok("共 " + page.getTotal() + " 个商机，返回 " + rows.size() + " 条", rows);
+        List<Map<String, Object>> rows = queryService.opportunities(input.getStr("keyword"), input.getBool("mine"),
+                limit == null ? 10 : Math.min(limit, 30));
+        return ok("找到 " + rows.size() + " 个商机", rows);
     }
 }

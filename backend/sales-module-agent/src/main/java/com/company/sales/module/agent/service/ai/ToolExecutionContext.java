@@ -32,4 +32,14 @@ public class ToolExecutionContext {
      * 所有者 ID（个人模式下等于 userId）
      */
     private Long ownerId;
+
+    /**
+     * 所属 Agent run 编号（用于写工具的幂等与确认留痕；直接调用时可为空）
+     */
+    private String runId;
+
+    /**
+     * 模型给出的工具调用编号（同一 run 内唯一）
+     */
+    private String toolCallId;
 }

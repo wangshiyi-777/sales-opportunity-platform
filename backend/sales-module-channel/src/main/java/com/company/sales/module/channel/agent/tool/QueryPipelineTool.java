@@ -7,7 +7,7 @@ import com.company.sales.module.channel.service.pipeline.ChannelPipelineQuerySer
 import org.springframework.stereotype.Component;
 
 /**
- * 业务链路查询：未签合同 / 已签未开票 / 已开票未收款 / 逾期回款 / 停滞商机。
+ * 业务链路查询：未签合同 / 已签未开票 / 已开票未收款 / 逾期回款 / 停滞商机等。
  */
 @Component
 public class QueryPipelineTool extends AbstractChannelTool {
@@ -16,15 +16,16 @@ public class QueryPipelineTool extends AbstractChannelTool {
 
     public QueryPipelineTool(ChannelPipelineQueryService pipelineQueryService) {
         super("query_pipeline", "业务链路查询",
-                "按业务链路查询商机集合。type 取值：unsigned_contract（尚未签本方合同）、"
-                        + "signed_not_invoiced（已签合同未开票）、invoiced_not_received（已开票未收款）、"
-                        + "overdue_receivable（逾期未回款）、stale_opportunity（长期未跟进）、"
-                        + "pending_sign（待签合同）、unplanned_receivable（未排应收）。",
+                "按固定业务口径查询卡在某一步的项目。type：unsigned_contract=报价/谈判/赢单但还没签本方合同；pending_sign=本方合同待签；"
+                        + "signed_not_invoiced=签了合同还没开完票；invoiced_not_received=开了票还没收到款；overdue_receivable=应收逾期未收；"
+                        + "unplanned_receivable=签了合同没排满应收计划；stale_opportunity=很久没跟进。结果会以表格卡片展示给用户，"
+                        + "你只需概括数量、合计金额和最需要关注的几项。",
                 "{\"type\":\"object\",\"properties\":{"
-                        + "\"type\":{\"type\":\"string\",\"description\":\"链路类型\",\"enum\":[\"unsigned_contract\",\"signed_not_invoiced\",\"invoiced_not_received\",\"overdue_receivable\",\"stale_opportunity\",\"pending_sign\",\"unplanned_receivable\"]},"
-                        + "\"mine\":{\"type\":\"boolean\",\"description\":\"是否只看我负责的\"},"
-                        + "\"days\":{\"type\":\"integer\",\"description\":\"停滞天数阈值（仅 stale_opportunity 用）\"},"
-                        + "\"limit\":{\"type\":\"integer\",\"description\":\"返回条数上限，默认 20\"}"
+                        + "\"type\":{\"type\":\"string\",\"description\":\"链路类型\",\"enum\":[\"unsigned_contract\",\"pending_sign\",\"signed_not_invoiced\",\"invoiced_not_received\",\"overdue_receivable\",\"unplanned_receivable\",\"stale_opportunity\"]},"
+                        + "\"mine\":{\"type\":\"boolean\",\"description\":\"是否只看我负责的，用户说“我的”时为 true\"},"
+                        + "\"keyword\":{\"type\":\"string\",\"description\":\"商机名称关键字\"},"
+                        + "\"days\":{\"type\":\"integer\",\"description\":\"停滞天数阈值（仅 stale_opportunity），默认 14\"},"
+                        + "\"limit\":{\"type\":\"integer\",\"description\":\"返回条数上限，默认 50\"}"
                         + "},\"required\":[\"type\"]}",
                 true);
         this.pipelineQueryService = pipelineQueryService;
@@ -35,10 +36,12 @@ public class QueryPipelineTool extends AbstractChannelTool {
         ChannelPipelineReqVO req = new ChannelPipelineReqVO();
         req.setType(input.getStr("type"));
         req.setMine(input.getBool("mine"));
+        req.setKeyword(input.getStr("keyword"));
         req.setDays(input.getInt("days"));
         Integer limit = input.getInt("limit");
-        req.setLimit(limit == null ? 20 : limit);
+        req.setLimit(limit == null ? 50 : limit);
         ChannelPipelineRespVO resp = pipelineQueryService.query(req);
-        return ok("已查询「" + resp.getTitle() + "」，命中 " + resp.getRows().size() + " 条", resp);
+        return ok("已查询「" + resp.getTitle() + "」，共 " + resp.getCount() + " 项，" + resp.getAmountLabel() + "合计 "
+                + resp.getTotalAmount() + " 元", resp);
     }
 }

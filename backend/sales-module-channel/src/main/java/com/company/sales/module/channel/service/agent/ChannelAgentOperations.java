@@ -1,0 +1,472 @@
+package com.company.sales.module.channel.service.agent;
+
+import cn.hutool.core.util.RandomUtil;
+import cn.hutool.core.util.StrUtil;
+import com.company.sales.framework.common.exception.ServiceException;
+import com.company.sales.module.channel.controller.admin.agent.vo.AgentToolCardVO;
+import com.company.sales.module.channel.controller.admin.agent.vo.AgentToolCardVO.Field;
+import com.company.sales.module.channel.controller.admin.agent.vo.AgentToolCardVO.Option;
+import com.company.sales.module.channel.controller.admin.common.vo.ChannelStatusReqVO;
+import com.company.sales.module.channel.controller.admin.followup.vo.FollowUpSaveReqVO;
+import com.company.sales.module.channel.controller.admin.invoice.vo.InvoiceSaveReqVO;
+import com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunitySaveReqVO;
+import com.company.sales.module.channel.controller.admin.opportunityparty.vo.OpportunityPartySaveReqVO;
+import com.company.sales.module.channel.controller.admin.party.vo.PartySaveReqVO;
+import com.company.sales.module.channel.controller.admin.receipt.vo.ReceiptSaveReqVO;
+import com.company.sales.module.channel.controller.admin.requirement.vo.RequirementSaveReqVO;
+import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
+import com.company.sales.module.channel.service.ChannelBusinessGuard;
+import com.company.sales.module.channel.service.followup.FollowUpService;
+import com.company.sales.module.channel.service.invoice.ChannelInvoiceService;
+import com.company.sales.module.channel.service.opportunity.ChannelOpportunityAssociationService;
+import com.company.sales.module.channel.service.opportunity.OpportunityService;
+import com.company.sales.module.channel.service.party.PartyService;
+import com.company.sales.module.channel.service.receipt.ReceiptService;
+import com.company.sales.module.channel.service.reminder.ChannelReminderService;
+import com.company.sales.module.channel.service.requirement.RequirementService;
+import jakarta.annotation.Resource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static com.company.sales.framework.common.exception.util.ServiceExceptionUtil.exception;
+import static com.company.sales.module.channel.enums.ErrorCodeConstants.*;
+
+/**
+ * 业务助手写操作：预览为可编辑卡片、确认后按正式业务接口执行。
+ *
+ * <p>预览只读不写：校验功能权限与商机可见性，解析主体名称，给出卡片字段与提示。
+ * 执行时调用正式 Service，重新校验功能权限、商机写权限、状态与金额规则，与手工操作一致。
+ */
+@Service
+public class ChannelAgentOperations {
+
+    public static final String CREATE_OPPORTUNITY = "opportunity.create";
+    public static final String RECORD_FOLLOW_UP = "follow_up.create";
+    public static final String CREATE_REQUIREMENT = "requirement.create";
+    public static final String CHANGE_STAGE = "opportunity.change_stage";
+    public static final String REGISTER_RECEIPT = "receipt.create";
+    public static final String REGISTER_INVOICE = "invoice.create";
+    public static final String COMPLETE_TASK = "task.complete";
+
+    static final List<Option> METHODS = List.of(Option.of("phone", "电话"), Option.of("chat", "即时消息"),
+            Option.of("meeting", "会议/拜访"), Option.of("email", "邮件"), Option.of("other", "其他"));
+    static final List<Option> STAGES = List.of(Option.of("new", "新建"), Option.of("discovery", "需求沟通"),
+            Option.of("proposal", "方案"), Option.of("quotation", "报价"), Option.of("negotiation", "招标/谈判"),
+            Option.of("won", "赢单"), Option.of("lost", "丢单"));
+    static final List<Option> REQUIREMENT_KINDS = List.of(Option.of("requirement", "需求"), Option.of("question", "待确认问题"));
+    static final List<Option> INVOICE_TYPES = List.of(Option.of("normal", "增值税普通发票"), Option.of("special", "增值税专用发票"));
+
+    @Resource private JdbcTemplate jdbcTemplate;
+    @Resource private ChannelBusinessGuard businessGuard;
+    @Resource private OpportunityService opportunityService;
+    @Resource private ChannelOpportunityAssociationService associationService;
+    @Resource private PartyService partyService;
+    @Resource private FollowUpService followUpService;
+    @Resource private RequirementService requirementService;
+    @Resource private ReceiptService receiptService;
+    @Resource private ChannelInvoiceService invoiceService;
+    @Resource private ChannelReminderService reminderService;
+
+    // ============================== 预览（卡片） ==============================
+
+    public AgentToolCardVO preview(String type, Map<String, Object> v) {
+        AgentToolCardVO card = new AgentToolCardVO();
+        card.setActionType(type);
+        List<String> notes = card.getNotes();
+        List<Field> fields = card.getFields();
+        switch (type) {
+            case CREATE_OPPORTUNITY -> {
+                businessGuard.requirePermission("channel:opportunity:create");
+                card.setTitle("新增商机");
+                partyNote(notes, "最终客户", str(v, "customerName"));
+                partyNote(notes, "渠道", str(v, "channelName"));
+                partyNote(notes, "介绍人", str(v, "introducerName"));
+                notes.add("负责人为你本人，阶段为「新建」；情况说明会记为首条跟进。");
+                fields.add(Field.of("name", "商机名称", "text", str(v, "name"), true));
+                fields.add(Field.of("customerName", "最终客户", "text", str(v, "customerName"), false));
+                fields.add(Field.of("channelName", "渠道", "text", str(v, "channelName"), false));
+                fields.add(Field.of("introducerName", "介绍人", "text", str(v, "introducerName"), false));
+                fields.add(Field.of("customerBudget", "客户预算（元）", "number", str(v, "customerBudget"), false));
+                fields.add(Field.of("expectedSignDate", "预计签约/招标", "date", str(v, "expectedSignDate"), false));
+                fields.add(Field.of("source", "来源", "text", str(v, "source"), false));
+                fields.add(Field.of("summary", "情况说明（记为跟进）", "textarea", str(v, "summary"), false));
+                fields.add(Field.of("nextAction", "下一步", "text", str(v, "nextAction"), false));
+                fields.add(Field.of("nextFollowUpDate", "下次跟进", "date", str(v, "nextFollowUpDate"), false));
+            }
+            case RECORD_FOLLOW_UP -> {
+                Long id = visibleOpportunity(v, true);
+                businessGuard.requirePermission("channel:follow-up:create");
+                card.setTitle("记录跟进");
+                opportunityFields(fields, id);
+                fields.add(Field.of("method", "方式", "select", StrUtil.blankToDefault(str(v, "method"), "other"), true).options(METHODS));
+                fields.add(Field.of("content", "沟通内容", "textarea", str(v, "content"), true));
+                fields.add(Field.of("nextAction", "下一步", "text", str(v, "nextAction"), false));
+                fields.add(Field.of("nextFollowUpDate", "下次跟进", "date", str(v, "nextFollowUpDate"), false));
+            }
+            case CREATE_REQUIREMENT -> {
+                Long id = visibleOpportunity(v, true);
+                businessGuard.requirePermission("channel:requirement:create");
+                card.setTitle("登记需求/问题");
+                opportunityFields(fields, id);
+                fields.add(Field.of("kind", "类型", "select", "question".equals(str(v, "kind")) ? "question" : "requirement", true)
+                        .options(REQUIREMENT_KINDS));
+                fields.add(Field.of("title", "标题", "text", str(v, "title"), true));
+                fields.add(Field.of("content", "内容", "textarea", str(v, "content"), false));
+            }
+            case CHANGE_STAGE -> {
+                Long id = visibleOpportunity(v, true);
+                businessGuard.requirePermission("channel:opportunity:change-stage");
+                card.setTitle("变更商机阶段");
+                opportunityFields(fields, id);
+                fields.add(Field.of("currentStage", "当前阶段", "readonly", stageLabel(opportunityStage(id)), false));
+                fields.add(Field.of("stage", "目标阶段", "select", str(v, "stage"), true).options(STAGES));
+                fields.add(Field.of("reason", "原因/说明", "textarea", str(v, "reason"), false));
+                notes.add("回退、跳阶段、赢单、丢单、重新打开需要填写原因。");
+            }
+            case REGISTER_RECEIPT -> {
+                Long id = visibleOpportunity(v, true);
+                businessGuard.requirePermission("channel:receipt:create");
+                card.setTitle("登记到账（待核验）");
+                partyNote(notes, "付款方", str(v, "payerName"));
+                notes.add("登记后为「待核验」，需财务在「到账流水」中核验后才能核销。");
+                opportunityFields(fields, id);
+                fields.add(Field.of("amount", "到账金额（元）", "number", str(v, "amount"), true));
+                fields.add(Field.of("payerName", "付款方", "text", str(v, "payerName"), true));
+                fields.add(Field.of("receivedDate", "到账日期", "date",
+                        StrUtil.blankToDefault(str(v, "receivedDate"), LocalDate.now().toString()), true));
+                fields.add(Field.of("bankReference", "银行流水号", "text", str(v, "bankReference"), false));
+            }
+            case REGISTER_INVOICE -> {
+                businessGuard.requirePermission("channel:invoice:create");
+                Long planId = longValue(v, "receivablePlanId");
+                List<Map<String, Object>> plans = jdbcTemplate.queryForList("SELECT p.name, p.amount, c.opportunity_id, c.name AS contract_name"
+                        + " FROM channel_receivable_plan p JOIN channel_contract c ON c.id=p.contract_id AND c.tenant_id=p.tenant_id"
+                        + " WHERE p.id=? AND p.tenant_id=? AND p.deleted=0", planId, tenant());
+                if (plans.isEmpty()) {
+                    throw exception(INVALID_REFERENCE);
+                }
+                Map<String, Object> plan = plans.get(0);
+                businessGuard.requireOpportunity(((Number) plan.get("opportunity_id")).longValue(), true);
+                card.setTitle("登记待开票");
+                notes.add("开具后请在「开票管理」中登记发票号码，状态才会变为已开票。");
+                fields.add(Field.of("receivablePlanId", "应收计划", "hidden", planId, true));
+                fields.add(Field.of("planName", "应收期次", "readonly",
+                        plan.get("contract_name") + " · " + plan.get("name") + "（计划 " + plan.get("amount") + " 元）", false));
+                fields.add(Field.of("amount", "开票金额（元）", "number", str(v, "amount"), true));
+                fields.add(Field.of("invoiceType", "发票类型", "select", "special".equals(str(v, "invoiceType")) ? "special" : "normal", true)
+                        .options(INVOICE_TYPES));
+                fields.add(Field.of("remark", "备注（抬头、开票内容）", "text", str(v, "remark"), false));
+            }
+            case COMPLETE_TASK -> {
+                businessGuard.requirePermission("channel:task:update");
+                Long taskId = longValue(v, "taskId");
+                List<Map<String, Object>> tasks = jdbcTemplate.queryForList("SELECT title, opportunity_id FROM channel_task"
+                        + " WHERE id=? AND tenant_id=? AND deleted=0", taskId, tenant());
+                if (tasks.isEmpty()) {
+                    throw exception(INVALID_REFERENCE);
+                }
+                businessGuard.requireOpportunity(((Number) tasks.get(0).get("opportunity_id")).longValue(), false);
+                card.setTitle("完成待办");
+                fields.add(Field.of("taskId", "待办", "hidden", taskId, true));
+                fields.add(Field.of("title", "待办", "readonly", tasks.get(0).get("title"), false));
+                fields.add(Field.of("result", "处理结果", "textarea", str(v, "result"), true));
+            }
+            default -> throw exception(AI_ACTION_INVALID);
+        }
+        return card;
+    }
+
+    // ============================== 执行 ==============================
+
+    /**
+     * @param requestKey 幂等键（同一工具调用固定），为空时随机生成
+     */
+    public Map<String, Object> execute(String type, Map<String, Object> v, String requestKey) {
+        String key = StrUtil.isBlank(requestKey) ? "agent-" + UUID.randomUUID() : requestKey;
+        return switch (type) {
+            case CREATE_OPPORTUNITY -> createOpportunity(v);
+            case RECORD_FOLLOW_UP -> {
+                Long opportunityId = longValue(v, "opportunityId");
+                Long id = followUp(opportunityId, str(v, "method"), required(v, "content", "沟通内容"), str(v, "nextAction"),
+                        date(v, "nextFollowUpDate"));
+                yield result("已记录跟进，商机的最后跟进时间已更新。", opportunityId, "followUpId", id);
+            }
+            case CREATE_REQUIREMENT -> {
+                Long opportunityId = longValue(v, "opportunityId");
+                RequirementSaveReqVO req = new RequirementSaveReqVO();
+                req.setOpportunityId(opportunityId);
+                req.setKind("question".equals(str(v, "kind")) ? "question" : "requirement");
+                req.setTitle(StrUtil.sub(required(v, "title", "标题"), 0, 200));
+                req.setContent(str(v, "content"));
+                req.setStatus("pending");
+                req.setOwnerUserId(businessGuard.actor());
+                Long id = requirementService.createRequirement(req);
+                yield result("已登记" + ("question".equals(req.getKind()) ? "待确认问题" : "需求") + "，状态为待客户确认。",
+                        opportunityId, "requirementId", id);
+            }
+            case CHANGE_STAGE -> {
+                Long opportunityId = longValue(v, "opportunityId");
+                Integer lockVersion = jdbcTemplate.queryForObject("SELECT lock_version FROM channel_opportunity"
+                        + " WHERE id=? AND tenant_id=? AND deleted=0", Integer.class, opportunityId, tenant());
+                ChannelStatusReqVO req = new ChannelStatusReqVO();
+                req.setId(opportunityId);
+                req.setLockVersion(lockVersion);
+                req.setStatus(required(v, "stage", "目标阶段"));
+                req.setReason(str(v, "reason"));
+                opportunityService.changeStage(req);
+                yield result("商机阶段已更新为「" + stageLabel(req.getStatus()) + "」。", opportunityId, "stage", req.getStatus());
+            }
+            case REGISTER_RECEIPT -> {
+                Long opportunityId = longValue(v, "opportunityId");
+                Long payerId = partyId(required(v, "payerName", "付款方"));
+                ReceiptSaveReqVO req = new ReceiptSaveReqVO();
+                req.setOpportunityId(opportunityId);
+                req.setCode("RCV" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss")) + RandomUtil.randomNumbers(3));
+                req.setRequestKey(key);
+                req.setPayerPartyId(payerId);
+                req.setAmount(decimal(v, "amount", "到账金额"));
+                req.setCurrency("CNY");
+                LocalDate received = date(v, "receivedDate");
+                req.setReceivedTime((received == null ? LocalDate.now() : received).atStartOfDay());
+                req.setBankReference(str(v, "bankReference"));
+                req.setStatus("draft");
+                Long id = receiptService.createReceipt(req);
+                yield result("已登记待核验到账 " + req.getAmount().toPlainString() + " 元，请财务在「到账流水」中核验后再核销。",
+                        opportunityId, "receiptId", id);
+            }
+            case REGISTER_INVOICE -> {
+                InvoiceSaveReqVO req = new InvoiceSaveReqVO();
+                req.setReceivablePlanId(longValue(v, "receivablePlanId"));
+                req.setRequestKey(key);
+                req.setInvoiceType("special".equals(str(v, "invoiceType")) ? "special" : "normal");
+                req.setAmount(decimal(v, "amount", "开票金额"));
+                req.setOwnerUserId(businessGuard.actor());
+                req.setRemark(str(v, "remark"));
+                Long id = invoiceService.saveDraft(req);
+                Long opportunityId = jdbcTemplate.queryForObject("SELECT opportunity_id FROM channel_invoice WHERE id=?", Long.class, id);
+                yield result("已登记待开票 " + req.getAmount().toPlainString() + " 元，开具后请在「开票管理」中登记发票号码。",
+                        opportunityId, "invoiceId", id);
+            }
+            case COMPLETE_TASK -> {
+                Long taskId = longValue(v, "taskId");
+                Map<String, Object> task = jdbcTemplate.queryForMap("SELECT opportunity_id, lock_version FROM channel_task"
+                        + " WHERE id=? AND tenant_id=? AND deleted=0", taskId, tenant());
+                ChannelStatusReqVO req = new ChannelStatusReqVO();
+                req.setId(taskId);
+                req.setLockVersion(((Number) task.get("lock_version")).intValue());
+                req.setStatus("completed");
+                req.setReason(required(v, "result", "处理结果"));
+                reminderService.changeTaskStatus(req);
+                yield result("待办已完成。", ((Number) task.get("opportunity_id")).longValue(), "taskId", taskId);
+            }
+            default -> throw exception(AI_ACTION_INVALID);
+        };
+    }
+
+    private Map<String, Object> createOpportunity(Map<String, Object> v) {
+        businessGuard.requirePermission("channel:opportunity:create");
+        String name = StrUtil.sub(required(v, "name", "商机名称"), 0, 200);
+        Long channelId = StrUtil.isBlank(str(v, "channelName")) ? null : partyId(str(v, "channelName"));
+        OpportunitySaveReqVO req = new OpportunitySaveReqVO();
+        req.setCode("OPP" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss")) + RandomUtil.randomNumbers(4));
+        req.setName(name);
+        req.setOwnerUserId(businessGuard.actor());
+        req.setCurrency("CNY");
+        req.setSource(StrUtil.sub(str(v, "source"), 0, 100));
+        req.setPrimaryChannelPartyId(channelId);
+        req.setCustomerBudget(optionalDecimal(v, "customerBudget"));
+        req.setExpectedSignDate(date(v, "expectedSignDate"));
+        req.setRemark(str(v, "remark"));
+        Long opportunityId = opportunityService.createOpportunity(req);
+        linkParty(opportunityId, str(v, "customerName"), "end_customer");
+        linkParty(opportunityId, str(v, "introducerName"), "introducer");
+        String summary = str(v, "summary");
+        if (StrUtil.isNotBlank(summary) || StrUtil.isNotBlank(str(v, "nextAction"))) {
+            followUp(opportunityId, "other", StrUtil.blankToDefault(summary, "新建商机"), str(v, "nextAction"), date(v, "nextFollowUpDate"));
+        }
+        return result("已创建商机【" + name + "】，负责人是你。", opportunityId, "name", name);
+    }
+
+    private void linkParty(Long opportunityId, String name, String role) {
+        if (StrUtil.isBlank(name)) {
+            return;
+        }
+        Integer lockVersion = jdbcTemplate.queryForObject("SELECT lock_version FROM channel_opportunity WHERE id=? AND tenant_id=?",
+                Integer.class, opportunityId, tenant());
+        OpportunityPartySaveReqVO link = new OpportunityPartySaveReqVO();
+        link.setOpportunityId(opportunityId);
+        link.setPartyId(partyId(name));
+        link.setRole(role);
+        link.setLockVersion(lockVersion);
+        associationService.linkParty(link);
+    }
+
+    private Long followUp(Long opportunityId, String method, String content, String nextAction, LocalDate nextDate) {
+        FollowUpSaveReqVO req = new FollowUpSaveReqVO();
+        req.setOpportunityId(opportunityId);
+        req.setMethod(METHODS.stream().anyMatch(option -> option.getValue().equals(method)) ? method : "other");
+        req.setContent(content);
+        req.setNextAction(StrUtil.isBlank(nextAction) ? null : StrUtil.sub(nextAction, 0, 500));
+        req.setOccurredTime(LocalDateTime.now());
+        req.setNextFollowUpTime(nextDate == null ? null : nextDate.atTime(9, 0));
+        return followUpService.createFollowUp(req);
+    }
+
+    // ============================== 主体解析 ==============================
+
+    /** 参与方名称解析：精确匹配优先，其次唯一的模糊匹配；返回 null 表示需要新建 */
+    public Map<String, Object> resolveParty(String name) {
+        if (StrUtil.isBlank(name)) {
+            return null;
+        }
+        List<Map<String, Object>> exact = jdbcTemplate.queryForList("SELECT id, name FROM channel_party WHERE tenant_id=? AND deleted=0"
+                + " AND name=? LIMIT 2", tenant(), name.trim());
+        if (exact.size() == 1) {
+            return exact.get(0);
+        }
+        List<Map<String, Object>> fuzzy = jdbcTemplate.queryForList("SELECT id, name FROM channel_party WHERE tenant_id=? AND deleted=0"
+                + " AND name LIKE ? LIMIT 2", tenant(), "%" + name.trim() + "%");
+        return fuzzy.size() == 1 ? fuzzy.get(0) : null;
+    }
+
+    private void partyNote(List<String> notes, String label, String name) {
+        if (StrUtil.isBlank(name)) {
+            return;
+        }
+        Map<String, Object> party = resolveParty(name);
+        notes.add(party == null ? label + "「" + name.trim() + "」系统中不存在，确认后将新建为组织主体"
+                : label + "将关联已有主体「" + party.get("name") + "」");
+    }
+
+    /** 名称解析为主体编号，不存在则新建组织主体（需要主体新增权限） */
+    private Long partyId(String name) {
+        Map<String, Object> party = resolveParty(name);
+        if (party != null) {
+            return ((Number) party.get("id")).longValue();
+        }
+        businessGuard.requirePermission("channel:party:create");
+        PartySaveReqVO req = new PartySaveReqVO();
+        req.setCode("PTY" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss")) + RandomUtil.randomNumbers(4));
+        req.setName(StrUtil.sub(name.trim(), 0, 200));
+        req.setKind("organization");
+        req.setOwnerUserId(businessGuard.actor());
+        req.setStatus(0);
+        req.setRemark("由业务助手创建");
+        return partyService.createParty(req);
+    }
+
+    // ============================== 内部 ==============================
+
+    private Long visibleOpportunity(Map<String, Object> v, boolean write) {
+        Long id = longValue(v, "opportunityId");
+        businessGuard.requireOpportunity(id, write);
+        return id;
+    }
+
+    private void opportunityFields(List<Field> fields, Long opportunityId) {
+        fields.add(Field.of("opportunityId", "商机", "hidden", opportunityId, true));
+        fields.add(Field.of("opportunityName", "商机", "readonly", opportunityName(opportunityId), false));
+    }
+
+    public String opportunityName(Long id) {
+        List<String> names = jdbcTemplate.queryForList("SELECT name FROM channel_opportunity WHERE id=? AND tenant_id=? AND deleted=0",
+                String.class, id, tenant());
+        return names.isEmpty() ? String.valueOf(id) : names.get(0);
+    }
+
+    private String opportunityStage(Long id) {
+        List<String> stages = jdbcTemplate.queryForList("SELECT stage FROM channel_opportunity WHERE id=? AND tenant_id=? AND deleted=0",
+                String.class, id, tenant());
+        return stages.isEmpty() ? null : stages.get(0);
+    }
+
+    private static String stageLabel(String stage) {
+        return STAGES.stream().filter(option -> option.getValue().equals(stage)).map(Option::getLabel).findFirst()
+                .orElse(StrUtil.nullToDefault(stage, "-"));
+    }
+
+    private static Map<String, Object> result(String reply, Long opportunityId, String key, Object value) {
+        Map<String, Object> output = new LinkedHashMap<>();
+        output.put("reply", reply);
+        output.put("opportunityId", opportunityId);
+        output.put(key, value);
+        return output;
+    }
+
+    static String str(Map<String, Object> v, String key) {
+        Object value = v == null ? null : v.get(key);
+        return value == null || String.valueOf(value).isBlank() ? null : String.valueOf(value).trim();
+    }
+
+    private static String required(Map<String, Object> v, String key, String label) {
+        String value = str(v, key);
+        if (value == null) {
+            throw new ServiceException(INVALID_CONFIGURATION.getCode(), label + "不能为空");
+        }
+        return value;
+    }
+
+    static Long longValue(Map<String, Object> v, String key) {
+        Object value = v == null ? null : v.get(key);
+        if (value instanceof Number number) {
+            return number.longValue();
+        }
+        if (value != null && String.valueOf(value).trim().matches("\\d+")) {
+            return Long.valueOf(String.valueOf(value).trim());
+        }
+        throw new ServiceException(INVALID_REFERENCE.getCode(), "缺少或无效的编号：" + key);
+    }
+
+    private static BigDecimal optionalDecimal(Map<String, Object> v, String key) {
+        String value = str(v, key);
+        if (value == null) {
+            return null;
+        }
+        try {
+            return new BigDecimal(value.replace(",", ""));
+        } catch (NumberFormatException error) {
+            throw exception(INVALID_AMOUNT);
+        }
+    }
+
+    private static BigDecimal decimal(Map<String, Object> v, String key, String label) {
+        BigDecimal value = optionalDecimal(v, key);
+        if (value == null) {
+            throw new ServiceException(INVALID_AMOUNT.getCode(), label + "不能为空");
+        }
+        return value;
+    }
+
+    static LocalDate date(Map<String, Object> v, String key) {
+        String value = str(v, key);
+        if (value == null) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(value.length() > 10 ? value.substring(0, 10) : value);
+        } catch (Exception error) {
+            throw new ServiceException(INVALID_CONFIGURATION.getCode(), "日期格式应为 yyyy-MM-dd：" + value);
+        }
+    }
+
+    private Long tenant() {
+        return ChannelTenantContext.tenantId();
+    }
+
+    /** 卡片上可修改的字段 key */
+    public static List<String> editableKeys(AgentToolCardVO card) {
+        List<String> keys = new ArrayList<>();
+        card.getFields().stream().filter(Field::editable).forEach(field -> keys.add(field.getKey()));
+        return keys;
+    }
+}

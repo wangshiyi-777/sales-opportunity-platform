@@ -48,11 +48,12 @@ Yudao 的 CRM 模块已移除。现已新增 `sales-module-channel` 业务模块
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-dict.sql    # 字典
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-upgrade-20261014.sql # 增量：账期、外部消息审批权限（可重复执行）
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-upgrade-20261015.sql # 增量：开票模块、菜单收敛（可重复执行）
+   mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-upgrade-20261016.sql # 增量：业务助手写操作台账（可重复执行）
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < ai-business.sql               # AI 模块基础表（14 张，业务助手/大模型所需）
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < quartz.sql                   # 定时任务表（Quartz JDBC JobStore）
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-job.sql      # 注册风险提醒定时任务
-   mysql -uroot -p --default-character-set=utf8mb4 sales_platform < agent-module.sql             # Agent 运行层表（afv_*，可选，用于对话式助手）
-   # 可选：配置 AgentScope 默认对话模型（复用 ai_api_key 中的密钥）
+   mysql -uroot -p --default-character-set=utf8mb4 sales_platform < agent-module.sql             # Agent 运行层表（afv_*，业务助手必需）
+   # 业务助手默认对话模型（DeepSeek，复用 ai_api_key 中的第一条启用密钥；需先在「AI 大模型 → API 密钥」配置密钥）
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < agent-model-seed.sql
    ```
 

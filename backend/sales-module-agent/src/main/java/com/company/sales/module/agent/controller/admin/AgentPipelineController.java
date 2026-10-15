@@ -2,6 +2,7 @@ package com.company.sales.module.agent.controller.admin;
 
 import com.company.sales.framework.common.pojo.CommonResult;
 import com.company.sales.framework.security.core.util.SecurityFrameworkUtils;
+import com.company.sales.module.agent.common.BusinessException;
 import com.company.sales.module.agent.controller.ai.vo.AiChatReqVO;
 import com.company.sales.module.agent.controller.ai.vo.AiChatStreamRespVO;
 import com.company.sales.module.agent.controller.ai.vo.PipelineRunStatusRespVO;
@@ -32,7 +33,11 @@ import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import jakarta.servlet.http.HttpServletResponse;
+
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 业务助手 Pipeline（AgentScope 运行层，移植自 manju）。
@@ -56,18 +61,22 @@ public class AgentPipelineController {
     @Operation(summary = "启动 Pipeline（SSE 流式）")
     @PostMapping(value = "/run", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     @PreAuthorize("@ss.hasPermission('channel:assistant:query')")
-    public Flux<ServerSentEvent<AiChatStreamRespVO>> run(@RequestBody AiChatReqVO request) {
+    public Flux<ServerSentEvent<AiChatStreamRespVO>> run(@RequestBody AiChatReqVO request, HttpServletResponse response) {
         long userId = requireUserId();
-        return runQueries.authorizeConversationForStart(request.getConversationId(), userId)
-                .thenMany(Flux.defer(() -> pipelineRuns.stream(request, userId)))
+        AiChatReqVO safeRequest = channelRequest(request);
+        disableProxyBuffering(response);
+        return runQueries.authorizeConversationForStart(safeRequest.getConversationId(), userId)
+                .thenMany(Flux.defer(() -> pipelineRuns.stream(safeRequest, userId)))
                 .map(this::toSse);
     }
 
     @Operation(summary = "继续失败或已取消的 Pipeline")
     @PostMapping(value = "/continue", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     @PreAuthorize("@ss.hasPermission('channel:assistant:query')")
-    public Flux<ServerSentEvent<AiChatStreamRespVO>> continueFailed(@RequestParam("conversationId") String conversationId) {
+    public Flux<ServerSentEvent<AiChatStreamRespVO>> continueFailed(@RequestParam("conversationId") String conversationId,
+                                                                    HttpServletResponse response) {
         long userId = requireUserId();
+        disableProxyBuffering(response);
         return pipelineRuns.streamContinuation(conversationId, userId).map(this::toSse);
     }
 
@@ -78,8 +87,10 @@ public class AgentPipelineController {
             @RequestParam(value = "runId", required = false) String runId,
             @RequestParam(value = "conversationId", required = false) String conversationId,
             @RequestParam(value = "afterSequence", required = false) Long afterSequence,
-            @RequestHeader(name = "Last-Event-ID", required = false) String lastEventId) {
+            @RequestHeader(name = "Last-Event-ID", required = false) String lastEventId,
+            HttpServletResponse response) {
         long userId = requireUserId();
+        disableProxyBuffering(response);
         return runQueries.resolveAuthorizedTarget(runId, conversationId, userId)
                 .flatMapMany(run -> {
                     RunCursor cursor = cursorParser.parse(run.getRunId(), afterSequence, lastEventId);
@@ -134,6 +145,48 @@ public class AgentPipelineController {
     public Mono<CommonResult<List<RunningPipelineRunRespVO>>> listRunning() {
         long userId = requireUserId();
         return runQueries.listRunning(userId).map(CommonResult::success);
+    }
+
+    /** 渠道平台只开放渠道经营助手：Agent 类型、提示词、审批策略由服务端固定，客户端不能绕过写操作确认 */
+    static final String CHANNEL_AGENT_TYPE = "channel_assistant";
+    private static final int MAX_MESSAGE_LENGTH = 4000;
+
+    static AiChatReqVO channelRequest(AiChatReqVO request) {
+        if (request == null || request.getMessage() == null || request.getMessage().isBlank()) {
+            throw new BusinessException(400, "消息不能为空");
+        }
+        String message = request.getMessage().trim();
+        if (message.length() > MAX_MESSAGE_LENGTH) {
+            throw new BusinessException(400, "消息过长，请精简到 " + MAX_MESSAGE_LENGTH + " 字以内");
+        }
+        request.setAgentType(CHANNEL_AGENT_TYPE);
+        request.setToolExecutionMode("DEFAULT");
+        request.setSystemPrompt(null);
+        request.setInstruction(null);
+        request.setEnabledMcpTools(null);
+        request.setEnabledSkills(null);
+        request.setModelId(null);
+        request.setEnableParallelTools(false);
+        StringBuilder prefix = new StringBuilder("[今天是 ").append(LocalDate.now()).append("]");
+        Map<String, Object> context = request.getContext();
+        Object page = context == null ? null : context.get("pageHint");
+        if (page instanceof String hint && !hint.isBlank()) {
+            String safeHint = hint.replaceAll("[\\[\\]\\r\\n]", " ").trim();
+            prefix.append("[").append(safeHint.length() > 200 ? safeHint.substring(0, 200) : safeHint).append("]");
+        }
+        if (request.getTitle() == null || request.getTitle().isBlank()) {
+            request.setTitle(message.length() > 50 ? message.substring(0, 50) : message);
+        }
+        request.setMessage(prefix + "\n" + message);
+        return request;
+    }
+
+    /** SSE 经过 nginx 时关闭代理缓冲，保证事件逐条到达前端 */
+    private static void disableProxyBuffering(HttpServletResponse response) {
+        if (response != null) {
+            response.setHeader("X-Accel-Buffering", "no");
+            response.setHeader("Cache-Control", "no-cache");
+        }
     }
 
     private long requireUserId() {

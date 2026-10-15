@@ -91,10 +91,14 @@ public class AiAgentRegistry {
                                 .type("channel_assistant")
                                 .name("渠道经营助手")
                                 .toolNames(List.of(
-                                                "query_pipeline", "list_project_progress", "query_receivables",
-                                                "search_opportunities",
-                                                "create_opportunity", "add_follow_up", "change_opportunity_stage",
-                                                "register_receipt", "complete_task"))
+                                                // 只读（自动执行）
+                                                "query_pipeline", "search_opportunities", "get_opportunity",
+                                                "list_receivable_plans", "search_parties", "business_summary",
+                                                "list_my_tasks", "list_project_progress", "query_receivables",
+                                                // 写（每次都需用户在卡片上确认，可修改字段）
+                                                "create_opportunity", "add_follow_up", "create_requirement",
+                                                "change_opportunity_stage", "register_receipt", "register_invoice",
+                                                "complete_task"))
                                 .systemPrompt(loadPrompt("channel-assistant.system.md"))
                                 .instructionTemplate("")
                                 .enableTools(1)

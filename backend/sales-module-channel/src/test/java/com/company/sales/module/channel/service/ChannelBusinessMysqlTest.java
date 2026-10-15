@@ -87,6 +87,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.*;
 
 @SpringJUnitConfig(ChannelBusinessMysqlTest.Config.class)
+@org.springframework.test.context.TestPropertySource(properties = "channel.agent.tenant-id=1")
 @EnabledIfEnvironmentVariable(named = "CHANNEL_TEST_JDBC_URL", matches = ".*/channel_service_test_[a-z0-9_]+.*")
 class ChannelBusinessMysqlTest {
     @Resource private JdbcTemplate jdbc;
@@ -109,7 +110,11 @@ class ChannelBusinessMysqlTest {
     @Resource private com.company.sales.module.channel.service.invoice.ChannelInvoiceService invoiceService;
     @Resource private com.company.sales.module.channel.service.pipeline.ChannelPipelineQueryService pipelineService;
     @Resource private com.company.sales.module.channel.service.amount.ChannelAmountService amountService;
-    @Resource private com.company.sales.module.channel.service.agent.ChannelAgentActionService agentActionService;
+    @Resource private com.company.sales.module.channel.service.agent.ChannelAgentOperations agentOperations;
+    @Resource private com.company.sales.module.channel.service.agent.ChannelAgentToolLedger agentLedger;
+    @Resource private com.company.sales.module.channel.agent.tool.CreateOpportunityTool createOpportunityTool;
+    @Resource private com.company.sales.module.channel.agent.tool.RegisterReceiptTool registerReceiptTool;
+    @Resource private com.company.sales.module.channel.agent.tool.RegisterInvoiceTool registerInvoiceTool;
 
     @BeforeEach
     void seed() {
@@ -540,40 +545,91 @@ class ChannelBusinessMysqlTest {
     }
 
     @Test
-    void agentCardCreatesOpportunityOnlyAfterConfirmationWithEditedFields() {
-        jdbc.update("INSERT INTO channel_ai_run(id,opportunity_id,actor_user_id,agent_code,model_id,prompt_version,input_references,status,started_time,tenant_id)"
-                + " VALUES(50,0,1,'channel_agent',0,'test',JSON_OBJECT(),'succeeded',NOW(),1)");
-        var fields = List.of(
-                com.company.sales.module.channel.controller.admin.agent.vo.AgentChatRespVO.Field.of("name", "商机名称", "text", "XX医院信息化", true),
-                com.company.sales.module.channel.controller.admin.agent.vo.AgentChatRespVO.Field.of("customerName", "最终客户", "text", "XX医院", false),
-                com.company.sales.module.channel.controller.admin.agent.vo.AgentChatRespVO.Field.of("channelName", "渠道", "text", "付款方", false),
-                com.company.sales.module.channel.controller.admin.agent.vo.AgentChatRespVO.Field.of("customerBudget", "预算", "number", "2000000", false),
-                com.company.sales.module.channel.controller.admin.agent.vo.AgentChatRespVO.Field.of("summary", "情况", "textarea", "老王介绍，下月招标", false),
-                com.company.sales.module.channel.controller.admin.agent.vo.AgentChatRespVO.Field.of("ownerHint", "只读", "readonly", "x", false));
-        var card = agentActionService.createPending(50L, 1, "opportunity.create", "新增商机", List.of(), fields);
-        // 生成卡片本身不写业务数据
+    void agentWriteToolMergesConfirmedEditsAndRunsOnlyOnce() {
+        var preview = agentOperations.preview(com.company.sales.module.channel.service.agent.ChannelAgentOperations.CREATE_OPPORTUNITY,
+                java.util.Map.of("name", "XX医院信息化", "channelName", "付款方", "customerName", "XX医院"));
+        assertTrue(preview.getNotes().stream().anyMatch(note -> note.contains("将关联已有主体「付款方」")));
+        assertTrue(preview.getNotes().stream().anyMatch(note -> note.contains("「XX医院」系统中不存在")));
+        // 预览不写数据
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_opportunity", Integer.class));
 
-        var result = agentActionService.confirm(card.getActionId(), true,
-                java.util.Map.of("name", "XX医院信息化一期", "ownerHint", "被忽略"), "channel_agent");
-        Long opportunityId = ((Number) result.get("opportunityId")).longValue();
-        assertEquals("XX医院信息化一期", jdbc.queryForObject("SELECT name FROM channel_opportunity WHERE id=?", String.class, opportunityId));
-        assertEquals(0, new BigDecimal("2000000").compareTo(jdbc.queryForObject("SELECT customer_budget FROM channel_opportunity WHERE id=?", BigDecimal.class, opportunityId)));
+        // 确认时修改了名称；opportunityId 之类不可编辑的字段由确认接口过滤，这里模拟台账里已过滤后的修改
+        agentLedger.saveOverrides("run-1", "call-1", "create_opportunity", 1L, java.util.Map.of("name", "XX医院信息化一期"));
+        String input = "{\"name\":\"XX医院信息化\",\"channelName\":\"付款方\",\"customerName\":\"XX医院\","
+                + "\"customerBudget\":2000000,\"summary\":\"老王介绍，下月招标\",\"source\":null}";
+        String first = createOpportunityTool.execute(input, toolContext("run-1", "call-1"));
+        login(1L, 1L);
+        assertTrue(first.contains("\"status\":\"ok\""), first);
+        Long opportunityId = jdbc.queryForObject("SELECT id FROM channel_opportunity WHERE name='XX医院信息化一期'", Long.class);
+        assertEquals(0, new BigDecimal("2000000").compareTo(jdbc.queryForObject("SELECT customer_budget FROM channel_opportunity WHERE id=?",
+                BigDecimal.class, opportunityId)));
+        assertNull(jdbc.queryForObject("SELECT source FROM channel_opportunity WHERE id=?", String.class, opportunityId));
         assertEquals(1L, jdbc.queryForObject("SELECT primary_channel_party_id FROM channel_opportunity WHERE id=?", Long.class, opportunityId));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_party WHERE name='XX医院'", Integer.class));
-        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_opportunity_party WHERE opportunity_id=? AND role='end_customer'", Integer.class, opportunityId));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_follow_up WHERE opportunity_id=?", Integer.class, opportunityId));
-        assertEquals("succeeded", jdbc.queryForObject("SELECT status FROM channel_ai_tool_call WHERE id=?", String.class, card.getActionId()));
-        assertEquals("accepted", jdbc.queryForObject("SELECT adoption_status FROM channel_ai_run WHERE id=50", String.class));
-        // 同一卡片不能重复执行
-        assertError(AI_ACTION_INVALID.getCode(), () -> agentActionService.confirm(card.getActionId(), true, null, "channel_agent"));
-        // 其他用户不能确认别人的卡片
-        var other = agentActionService.createPending(50L, 2, "opportunity.create", "新增商机", List.of(), fields);
-        login(2L, 1L);
-        assertError(AI_ACTION_INVALID.getCode(), () -> agentActionService.confirm(other.getActionId(), true, null, "channel_agent"));
+        assertEquals("executed", jdbc.queryForObject("SELECT status FROM channel_agent_tool_exec WHERE run_id='run-1' AND tool_call_id='call-1'",
+                String.class));
+
+        // 同一工具调用重放：直接返回原结果，不重复创建
+        String replay = createOpportunityTool.execute(input, toolContext("run-1", "call-1"));
         login(1L, 1L);
-        agentActionService.confirm(other.getActionId(), false, null, "channel_agent");
-        assertEquals("rejected", jdbc.queryForObject("SELECT status FROM channel_ai_tool_call WHERE id=?", String.class, other.getActionId()));
+        assertEquals(first, replay);
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM channel_opportunity", Integer.class));
+
+        // 其他用户不能借用别人的工具调用
+        String other = createOpportunityTool.execute(input, toolContext(2L, "run-1", "call-1"));
+        login(1L, 1L);
+        assertTrue(other.contains("\"status\":\"error\""), other);
+    }
+
+    @Test
+    void agentWriteToolFailureIsRecordedAndRetryable() {
+        permissionApi.denied = "channel:opportunity:create";
+        String failed = createOpportunityTool.execute("{\"name\":\"无权限商机\"}", toolContext("run-2", "call-1"));
+        login(1L, 1L);
+        assertTrue(failed.contains("\"status\":\"error\""), failed);
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM channel_opportunity WHERE name='无权限商机'", Integer.class));
+        assertEquals("failed", jdbc.queryForObject("SELECT status FROM channel_agent_tool_exec WHERE run_id='run-2'", String.class));
+        assertError(BUSINESS_ACCESS_DENIED.getCode(), () -> agentOperations.preview(
+                com.company.sales.module.channel.service.agent.ChannelAgentOperations.CREATE_OPPORTUNITY, java.util.Map.of("name", "x")));
+
+        permissionApi.denied = null;
+        String retried = createOpportunityTool.execute("{\"name\":\"无权限商机\"}", toolContext("run-2", "call-1"));
+        login(1L, 1L);
+        assertTrue(retried.contains("\"status\":\"ok\""), retried);
+        assertEquals("executed", jdbc.queryForObject("SELECT status FROM channel_agent_tool_exec WHERE run_id='run-2'", String.class));
+    }
+
+    @Test
+    void agentReceiptStaysUnverifiedAndInvoiceIsDraft() {
+        String receipt = registerReceiptTool.execute("{\"opportunityId\":1,\"amount\":30,\"payerName\":\"付款方\"}",
+                toolContext("run-3", "call-1"));
+        login(1L, 1L);
+        assertTrue(receipt.contains("\"status\":\"ok\""), receipt);
+        assertEquals("draft", jdbc.queryForObject("SELECT status FROM channel_receipt WHERE id<>1", String.class));
+        assertNull(jdbc.queryForObject("SELECT confirmed_by FROM channel_receipt WHERE id<>1", Long.class));
+        assertTrue(jdbc.queryForObject("SELECT request_key FROM channel_receipt WHERE id<>1", String.class).startsWith("agent:"));
+
+        String invoice = registerInvoiceTool.execute("{\"receivablePlanId\":1,\"amount\":40,\"invoiceType\":\"special\"}",
+                toolContext("run-3", "call-2"));
+        login(1L, 1L);
+        assertTrue(invoice.contains("\"status\":\"ok\""), invoice);
+        assertEquals("draft", jdbc.queryForObject("SELECT status FROM channel_invoice", String.class));
+        assertEquals("special", jdbc.queryForObject("SELECT invoice_type FROM channel_invoice", String.class));
+        // 超出计划可开票额度时报错，不留数据
+        String exceeded = registerInvoiceTool.execute("{\"receivablePlanId\":1,\"amount\":100}", toolContext("run-3", "call-3"));
+        login(1L, 1L);
+        assertTrue(exceeded.contains("\"status\":\"error\""), exceeded);
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_invoice", Integer.class));
+    }
+
+    private static com.company.sales.module.agent.service.ai.ToolExecutionContext toolContext(String runId, String toolCallId) {
+        return toolContext(1L, runId, toolCallId);
+    }
+
+    private static com.company.sales.module.agent.service.ai.ToolExecutionContext toolContext(Long userId, String runId, String toolCallId) {
+        return com.company.sales.module.agent.service.ai.ToolExecutionContext.builder()
+                .userId(userId).ownerType(1).ownerId(userId).runId(runId).toolCallId(toolCallId).build();
     }
 
     @Test
@@ -844,7 +900,11 @@ class ChannelBusinessMysqlTest {
             com.company.sales.module.channel.service.pipeline.ChannelPipelineQueryService.class,
             com.company.sales.module.channel.service.amount.ChannelAmountService.class,
             com.company.sales.module.channel.service.party.PartyServiceImpl.class,
-            com.company.sales.module.channel.service.agent.ChannelAgentActionService.class})
+            com.company.sales.module.channel.service.agent.ChannelAgentOperations.class,
+            com.company.sales.module.channel.service.agent.ChannelAgentToolLedger.class,
+            com.company.sales.module.channel.agent.tool.CreateOpportunityTool.class,
+            com.company.sales.module.channel.agent.tool.RegisterReceiptTool.class,
+            com.company.sales.module.channel.agent.tool.RegisterInvoiceTool.class})
     static class Config {
         @Bean DataSource dataSource() {
             return new DriverManagerDataSource(System.getenv("CHANNEL_TEST_JDBC_URL"), "root", System.getenv("CHANNEL_TEST_DB_PASSWORD"));
