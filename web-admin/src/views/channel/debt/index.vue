@@ -65,10 +65,15 @@
       <span v-if="Number(summary?.feeAmount) > 0" class="debt-totals__fee">
         通道费（季总等扣，不计欠款）<b>{{ formatAmount(summary?.feeAmount, '') }}</b>
       </span>
-      <span v-if="hasNegative" class="debt-totals__neg">
-        负差额（单独列出，未抵扣）：开发成本
-        {{ formatAmount(summary?.costGapNegativeAmount, '') }}，实际收款
-        {{ formatAmount(summary?.collectionGapNegativeAmount, '') }}
+      <span v-if="Number(summary?.retainedBalance) !== 0" class="debt-totals__neg">
+        留存利润（电信多给的，存在我们这，不抵扣）<b>{{
+          formatAmount(summary?.retainedBalance, '')
+        }}</b>
+      </span>
+      <span v-if="Number(summary?.collectionGapNegativeAmount) < 0" class="debt-totals__neg">
+        合同价高于约定价（单独列出，未抵扣）{{
+          formatAmount(summary?.collectionGapNegativeAmount, '')
+        }}
       </span>
     </div>
 
@@ -225,6 +230,7 @@
               <el-radio-group v-model="side" size="small">
                 <el-radio-button value="repay">电信还款</el-radio-button>
                 <el-radio-button value="fee">回款通道</el-radio-button>
+                <el-radio-button value="retained">留存利润</el-radio-button>
               </el-radio-group>
               <el-button
                 v-if="side === 'repay'"
@@ -237,7 +243,12 @@
               </el-button>
             </div>
           </template>
-          <template v-if="side === 'fee'">
+          <RetainedPanel
+            v-if="side === 'retained'"
+            :channel-party-id="channel"
+            @changed="getData"
+          />
+          <template v-else-if="side === 'fee'">
             <div class="fee-intro">
               经季总等回款时被扣的钱，单独留存，不算任何人欠我们的。在左侧项目上点「通道费」登记。
             </div>
@@ -398,6 +409,7 @@ import {
 } from '@/api/channel/debt'
 import PriceDialog from './PriceDialog.vue'
 import FeeDialog from './FeeDialog.vue'
+import RetainedPanel from './RetainedPanel.vue'
 import MissingPriceDrawer from './MissingPriceDrawer.vue'
 import OpportunityDetailDrawer from '../opportunity/OpportunityDetailDrawer.vue'
 
@@ -433,17 +445,12 @@ const priceRef = ref()
 const feeRef = ref()
 const missingRef = ref()
 const detailRef = ref()
-const side = ref<'repay' | 'fee'>('repay')
+const side = ref<'repay' | 'fee' | 'retained'>('repay')
 const collectionChannels = ref<CollectionChannel[]>([])
 const fees = ref<CollectionFee[]>([])
 const projectFee = (row: DebtProject) =>
   Number(row.contractFeeAmount ?? 0) + Number(row.receiptFeeAmount ?? 0)
 
-const hasNegative = computed(
-  () =>
-    Number(summary.value?.costGapNegativeAmount) < 0 ||
-    Number(summary.value?.collectionGapNegativeAmount) < 0
-)
 const filteredProjects = computed(() => {
   if (filter.value === 'gap') {
     return projects.value.filter(

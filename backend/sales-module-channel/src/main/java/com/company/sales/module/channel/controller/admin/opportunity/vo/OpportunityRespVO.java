@@ -81,6 +81,9 @@ public class OpportunityRespVO {
     @Schema(description = "不计欠款原因")
     private String debtExemptReason;
 
+    @Schema(description = "留存利润（原表填写的值）")
+    private BigDecimal retainedProfit;
+
     @Schema(description = "币种，首期人民币", requiredMode = Schema.RequiredMode.REQUIRED)
     @ExcelProperty("币种，首期人民币")
     private String currency;

@@ -9,6 +9,8 @@ import com.company.sales.module.channel.controller.admin.debt.vo.DebtExemptReqVO
 import com.company.sales.module.channel.controller.admin.debt.vo.DebtPriceBatchReqVO;
 import com.company.sales.module.channel.controller.admin.debt.vo.DebtProjectRespVO;
 import com.company.sales.module.channel.controller.admin.debt.vo.MissingPriceRespVO;
+import com.company.sales.module.channel.controller.admin.debt.vo.RetainedEntrySaveReqVO;
+import com.company.sales.module.channel.controller.admin.debt.vo.RetainedLedgerRespVO;
 import com.company.sales.module.channel.controller.admin.debt.vo.DebtRepaymentRespVO;
 import com.company.sales.module.channel.controller.admin.debt.vo.DebtRepaymentSaveReqVO;
 import com.company.sales.module.channel.controller.admin.debt.vo.DebtSummaryRespVO;
@@ -130,6 +132,30 @@ public class ChannelDebtController {
     @PreAuthorize("@ss.hasPermission('channel:opportunity:update')")
     public CommonResult<Boolean> setExempt(@Valid @RequestBody DebtExemptReqVO request) {
         debtService.setExempt(request);
+        return success(true);
+    }
+
+    // ============================== 留存利润 ==============================
+
+    @GetMapping("/retained")
+    @Operation(summary = "留存利润台账：项目留存（自动算）+ 手工补记/支出")
+    @PreAuthorize("@ss.hasPermission('channel:debt:query')")
+    public CommonResult<RetainedLedgerRespVO> retained(@RequestParam(value = "channelPartyId", required = false) Long channelPartyId) {
+        return success(debtService.retainedLedger(channelPartyId));
+    }
+
+    @PostMapping("/retained/create")
+    @Operation(summary = "登记留存利润支出（如商务费）或补记")
+    @PreAuthorize("@ss.hasPermission('channel:debt:create')")
+    public CommonResult<Long> createRetained(@Valid @RequestBody RetainedEntrySaveReqVO request) {
+        return success(debtService.createRetained(request));
+    }
+
+    @DeleteMapping("/retained/delete")
+    @Operation(summary = "删除留存利润手工记录")
+    @PreAuthorize("@ss.hasPermission('channel:debt:delete')")
+    public CommonResult<Boolean> deleteRetained(@RequestParam("id") Long id) {
+        debtService.deleteRetained(id);
         return success(true);
     }
 }

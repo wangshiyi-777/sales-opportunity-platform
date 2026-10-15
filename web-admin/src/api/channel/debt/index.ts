@@ -51,6 +51,12 @@ export interface DebtSummary {
   contractAmount: number
   receivedAmount: number
   unreceivedAmount: number
+  /** 项目留存利润合计（不抵扣欠款） */
+  retainedProjectAmount?: number
+  retainedInAmount?: number
+  retainedOutAmount?: number
+  /** 留存利润余额 = 项目留存 + 补记 − 支出 */
+  retainedBalance?: number
   /** 通道费合计（不计欠款） */
   feeAmount?: number
   contractFeeAmount?: number
@@ -67,6 +73,42 @@ export const SETTLEMENT_OPTIONS: { value: SettlementMethod; label: string }[] = 
 
 export const settlementLabel = (value?: string | null) =>
   SETTLEMENT_OPTIONS.find((item) => item.value === value)?.label ?? ''
+
+/** 留存利润手工记录 */
+export interface RetainedEntry {
+  id: number
+  channelPartyId?: number | null
+  channelName?: string | null
+  opportunityId?: number | null
+  opportunityName?: string | null
+  /** in 补记、out 支出 */
+  direction: 'in' | 'out'
+  amount: number
+  occurredDate: string
+  purpose?: string | null
+  source?: string | null
+  creator?: string
+}
+
+/** 留存利润台账 */
+export interface RetainedLedger {
+  projectAmount: number
+  inAmount: number
+  outAmount: number
+  balance: number
+  projects: {
+    opportunityId: number
+    opportunityName: string
+    channelPartyId?: number | null
+    channelName?: string | null
+    costPrice?: number | null
+    agreedPrice?: number | null
+    amount: number
+    /** excel 原表、derived 推算 */
+    origin: 'excel' | 'derived'
+  }[]
+  entries: RetainedEntry[]
+}
 
 /** 缺价格的项目（含已标记不计欠款的） */
 export interface MissingPrice {
@@ -180,6 +222,20 @@ export const DebtApi = {
     await request.put({ url: `/channel/debt/prices-batch`, data: { items } }),
   setExempt: async (data: { opportunityId: number; exempt: boolean; reason?: string }) =>
     await request.put({ url: `/channel/debt/exempt`, data }),
+  retained: async (channelPartyId?: number): Promise<RetainedLedger> =>
+    await request.get({ url: `/channel/debt/retained`, params: { channelPartyId } }),
+  createRetained: async (data: {
+    direction: 'in' | 'out'
+    channelPartyId?: number
+    opportunityId?: number
+    amount: number
+    purpose?: string
+    occurredDate?: string
+    source?: string
+    requestKey?: string
+  }) => await request.post({ url: `/channel/debt/retained/create`, data }),
+  deleteRetained: async (id: number) =>
+    await request.delete({ url: `/channel/debt/retained/delete?id=` + id }),
   collectionChannels: async (): Promise<CollectionChannel[]> =>
     await request.get({ url: `/channel/debt/collection-channels` })
 }

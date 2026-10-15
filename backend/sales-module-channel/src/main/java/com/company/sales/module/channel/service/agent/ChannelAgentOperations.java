@@ -60,6 +60,7 @@ public class ChannelAgentOperations {
     public static final String UPDATE_PRICES = "opportunity.prices";
     public static final String DEBT_REPAYMENT = "debt.repayment";
     public static final String COLLECTION_FEE = "debt.collection_fee";
+    public static final String RETAINED_ENTRY = "debt.retained";
 
     static final List<Option> METHODS = List.of(Option.of("phone", "电话"), Option.of("chat", "即时消息"),
             Option.of("meeting", "会议/拜访"), Option.of("email", "邮件"), Option.of("other", "其他"));
@@ -67,6 +68,7 @@ public class ChannelAgentOperations {
             Option.of("proposal", "方案"), Option.of("quotation", "报价"), Option.of("negotiation", "招标/谈判"),
             Option.of("won", "赢单"), Option.of("lost", "丢单"));
     static final List<Option> REQUIREMENT_KINDS = List.of(Option.of("requirement", "需求"), Option.of("question", "待确认问题"));
+    static final List<Option> RETAINED_DIRECTIONS = List.of(Option.of("out", "支出（如商务费）"), Option.of("in", "补记留存"));
     static final List<Option> DEDUCT_MODES = List.of(Option.of("contract", "签约时扣（合同价因此变低）"),
             Option.of("receipt", "回款时扣（实收少于应收）"));
     static final List<Option> INVOICE_TYPES = List.of(Option.of("normal", "增值税普通发票"), Option.of("special", "增值税专用发票"));
@@ -244,6 +246,28 @@ public class ChannelAgentOperations {
                 fields.add(Field.of("source", "原话/依据", "text", str(v, "source"), false));
                 fields.add(Field.of("remark", "说明", "text", str(v, "remark"), false));
             }
+            case RETAINED_ENTRY -> {
+                businessGuard.requirePermission("channel:debt:create");
+                card.setTitle("登记留存利润" + ("in".equals(str(v, "direction")) ? "补记" : "支出"));
+                notes.add("留存利润是电信多给我们、存在我们公司的钱，单独记账，不抵扣欠款。");
+                Long opportunityId = v != null && v.get("opportunityId") != null ? longValue(v, "opportunityId") : null;
+                if (opportunityId != null) {
+                    businessGuard.requireOpportunity(opportunityId, true);
+                    opportunityFields(fields, opportunityId);
+                }
+                String channelName = str(v, "channelName");
+                if (channelName != null && resolveParty(channelName) == null) {
+                    notes.add("渠道「" + channelName + "」系统中不存在，请改成已有渠道名称");
+                }
+                fields.add(Field.of("direction", "类型", "select", "in".equals(str(v, "direction")) ? "in" : "out", true)
+                        .options(RETAINED_DIRECTIONS));
+                fields.add(Field.of("channelName", "渠道", "text", channelName, false));
+                fields.add(Field.of("amount", "金额（元）", "number", str(v, "amount"), true));
+                fields.add(Field.of("purpose", "用途", "text", str(v, "purpose"), false));
+                fields.add(Field.of("occurredDate", "日期", "date",
+                        StrUtil.blankToDefault(str(v, "occurredDate"), LocalDate.now().toString()), true));
+                fields.add(Field.of("source", "原话/依据", "text", str(v, "source"), false));
+            }
             default -> throw exception(AI_ACTION_INVALID);
         }
         return card;
@@ -388,6 +412,32 @@ public class ChannelAgentOperations {
                 Long id = debtService.createFee(req);
                 BigDecimal amount = jdbcTemplate.queryForObject("SELECT amount FROM channel_collection_fee WHERE id=?", BigDecimal.class, id);
                 yield result("已登记回款通道费 " + money(amount) + "，单独留存，不计入欠款。", opportunityId, "feeId", id);
+            }
+            case RETAINED_ENTRY -> {
+                var req = new com.company.sales.module.channel.controller.admin.debt.vo.RetainedEntrySaveReqVO();
+                req.setDirection("in".equals(str(v, "direction")) ? "in" : "out");
+                req.setAmount(decimal(v, "amount", "金额"));
+                req.setPurpose(str(v, "purpose"));
+                req.setSource(str(v, "source"));
+                req.setOccurredDate(date(v, "occurredDate"));
+                req.setRequestKey(key);
+                if (v != null && v.get("opportunityId") != null) {
+                    req.setOpportunityId(longValue(v, "opportunityId"));
+                }
+                String channelName = str(v, "channelName");
+                if (channelName != null) {
+                    Map<String, Object> channel = resolveParty(channelName);
+                    if (channel == null) {
+                        throw new ServiceException(INVALID_REFERENCE.getCode(), "找不到渠道「" + channelName + "」");
+                    }
+                    req.setChannelPartyId(((Number) channel.get("id")).longValue());
+                }
+                Long id = debtService.createRetained(req);
+                Map<String, Object> output = new LinkedHashMap<>();
+                output.put("reply", "已登记留存利润" + ("in".equals(req.getDirection()) ? "补记 " : "支出 ") + money(req.getAmount()) + "，不影响欠款。");
+                output.put("opportunityId", req.getOpportunityId());
+                output.put("retainedId", id);
+                yield output;
             }
             default -> throw exception(AI_ACTION_INVALID);
         };

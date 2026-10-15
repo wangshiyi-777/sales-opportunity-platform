@@ -9,6 +9,8 @@ import com.company.sales.module.channel.controller.admin.debt.vo.DebtBatchResult
 import com.company.sales.module.channel.controller.admin.debt.vo.DebtExemptReqVO;
 import com.company.sales.module.channel.controller.admin.debt.vo.DebtProjectRespVO;
 import com.company.sales.module.channel.controller.admin.debt.vo.MissingPriceRespVO;
+import com.company.sales.module.channel.controller.admin.debt.vo.RetainedEntrySaveReqVO;
+import com.company.sales.module.channel.controller.admin.debt.vo.RetainedLedgerRespVO;
 import com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunityPriceReqVO;
 import org.springframework.transaction.support.TransactionTemplate;
 import com.company.sales.module.channel.controller.admin.debt.vo.DebtRepaymentRespVO;
@@ -69,7 +71,7 @@ public class ChannelDebtService {
         String quoteAgreed = "(SELECT q.channel_settlement_amount FROM channel_quote_version q WHERE q.opportunity_id=op.id AND q.tenant_id=op.tenant_id"
                 + " AND q.deleted=0 AND q.status='confirmed' ORDER BY q.version_no DESC LIMIT 1)";
         String sql = "SELECT op.id, op.name, op.stage, op.lock_version, op.cost_price, op.agreed_price, op.primary_channel_party_id,"
-                + " op.settlement_method, op.collection_party_id,"
+                + " op.settlement_method, op.collection_party_id, op.retained_profit,"
                 + " (SELECT p.name FROM channel_party p WHERE p.id=op.primary_channel_party_id AND p.tenant_id=op.tenant_id) AS channel_name,"
                 + " (SELECT p.name FROM channel_party p WHERE p.id=op.collection_party_id AND p.tenant_id=op.tenant_id) AS collection_name,"
                 + " " + fee("contract") + " AS contract_fee, " + fee("receipt") + " AS receipt_fee,"
@@ -120,6 +122,14 @@ public class ChannelDebtService {
         vo.setContractAmount(contract);
         vo.setReceivedAmount(decimal(row.get("received_amount")));
         vo.setCostGap(cost != null && agreed != null ? cost.subtract(agreed) : null);
+        BigDecimal excelRetained = decimal(row.get("retained_profit"));
+        if (excelRetained != null) {
+            vo.setRetainedProfit(excelRetained);
+            vo.setRetainedOrigin("excel");
+        } else if (cost != null && agreed != null && agreed.compareTo(cost) > 0) {
+            vo.setRetainedProfit(agreed.subtract(cost));
+            vo.setRetainedOrigin("derived");
+        }
         vo.setSettlementMethod((String) row.get("settlement_method"));
         vo.setCollectionPartyId(row.get("collection_party_id") == null ? null : ((Number) row.get("collection_party_id")).longValue());
         vo.setCollectionPartyName((String) row.get("collection_name"));
@@ -152,7 +162,36 @@ public class ChannelDebtService {
     }
 
     public DebtSummaryRespVO summary() {
-        return summarize(projects(), repaidAmount());
+        DebtSummaryRespVO vo = summarize(projects(), repaidAmount());
+        BigDecimal[] manual = new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO};
+        retainedManual().values().forEach(item -> {
+            manual[0] = manual[0].add(item[0]);
+            manual[1] = manual[1].add(item[1]);
+        });
+        applyRetained(vo, manual);
+        return vo;
+    }
+
+    /** 留存利润手工记录按渠道汇总：渠道键 → [补记, 支出] */
+    private Map<Long, BigDecimal[]> retainedManual() {
+        Map<Long, BigDecimal[]> result = new java.util.HashMap<>();
+        for (Map<String, Object> row : jdbcTemplate.queryForList("SELECT channel_party_id, direction, SUM(amount) AS amount"
+                + " FROM channel_retained_profit_entry WHERE tenant_id=? AND deleted=0 GROUP BY channel_party_id, direction",
+                ChannelTenantContext.tenantId())) {
+            Long key = channelKey(row.get("channel_party_id") == null ? null : ((Number) row.get("channel_party_id")).longValue());
+            BigDecimal[] pair = result.computeIfAbsent(key, k -> new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO});
+            int index = "in".equals(row.get("direction")) ? 0 : 1;
+            pair[index] = pair[index].add(zero(decimal(row.get("amount"))));
+        }
+        return result;
+    }
+
+    private static void applyRetained(DebtSummaryRespVO vo, BigDecimal[] manual) {
+        BigDecimal in = manual == null ? BigDecimal.ZERO : manual[0];
+        BigDecimal out = manual == null ? BigDecimal.ZERO : manual[1];
+        vo.setRetainedInAmount(in);
+        vo.setRetainedOutAmount(out);
+        vo.setRetainedBalance(zero(vo.getRetainedProjectAmount()).add(in).subtract(out));
     }
 
     /**
@@ -199,9 +238,12 @@ public class ChannelDebtService {
             grouped.computeIfAbsent(key, k -> new ArrayList<>());
             names.putIfAbsent(key, (String) row.get("name"));
         }
+        Map<Long, BigDecimal[]> retained = retainedManual();
+        retained.keySet().forEach(key -> grouped.computeIfAbsent(key, k -> new ArrayList<>()));
         List<DebtSummaryRespVO> result = new ArrayList<>();
         grouped.forEach((key, projects) -> {
             DebtSummaryRespVO vo = summarize(projects, repaid.getOrDefault(key, BigDecimal.ZERO));
+            applyRetained(vo, retained.get(key));
             vo.setChannelPartyId(key);
             vo.setChannelName(key == 0L ? "未指定渠道" : StrUtil.blankToDefault(names.get(key), "渠道 " + key));
             result.add(vo);
@@ -228,7 +270,9 @@ public class ChannelDebtService {
         BigDecimal missingContract = BigDecimal.ZERO;
         BigDecimal contractFee = BigDecimal.ZERO;
         BigDecimal receiptFee = BigDecimal.ZERO;
+        BigDecimal retainedProject = BigDecimal.ZERO;
         for (DebtProjectRespVO project : projects) {
+            retainedProject = retainedProject.add(zero(project.getRetainedProfit()));
             contractFee = contractFee.add(zero(project.getContractFeeAmount()));
             receiptFee = receiptFee.add(zero(project.getReceiptFeeAmount()));
             if (project.getCostGap() != null) {
@@ -280,6 +324,8 @@ public class ChannelDebtService {
         vo.setContractFeeAmount(contractFee);
         vo.setReceiptFeeAmount(receiptFee);
         vo.setFeeAmount(contractFee.add(receiptFee));
+        vo.setRetainedProjectAmount(retainedProject);
+        applyRetained(vo, null);
         return vo;
     }
 
@@ -350,6 +396,126 @@ public class ChannelDebtService {
 
     private static BigDecimal zero(BigDecimal value) {
         return value == null ? BigDecimal.ZERO : value;
+    }
+
+    // ============================== 留存利润 ==============================
+
+    /**
+     * 留存利润台账：项目留存（原表值或约定价−成本价的正数部分，按主渠道归属）+ 手工补记 − 支出。
+     * 留存是电信多给我们、存在我们公司的钱，单独列出，不抵扣欠款。
+     *
+     * @param channelPartyId 只看某个渠道；0 为未指定渠道；为空看全部
+     */
+    public RetainedLedgerRespVO retainedLedger(Long channelPartyId) {
+        RetainedLedgerRespVO ledger = new RetainedLedgerRespVO();
+        for (DebtProjectRespVO project : projects(channelPartyId)) {
+            if (project.getRetainedProfit() == null || project.getRetainedProfit().signum() <= 0) {
+                continue;
+            }
+            RetainedLedgerRespVO.ProjectItem item = new RetainedLedgerRespVO.ProjectItem();
+            item.setOpportunityId(project.getOpportunityId());
+            item.setOpportunityName(project.getOpportunityName());
+            item.setChannelPartyId(project.getChannelPartyId());
+            item.setChannelName(project.getChannelName());
+            item.setCostPrice(project.getCostPrice());
+            item.setAgreedPrice(project.getAgreedPrice());
+            item.setAmount(project.getRetainedProfit());
+            item.setOrigin(project.getRetainedOrigin());
+            ledger.getProjects().add(item);
+            ledger.setProjectAmount(ledger.getProjectAmount().add(project.getRetainedProfit()));
+        }
+        StringBuilder sql = new StringBuilder("SELECT e.*, p.name AS channel_name, op.name AS opportunity_name FROM channel_retained_profit_entry e"
+                + " LEFT JOIN channel_party p ON p.id=e.channel_party_id AND p.tenant_id=e.tenant_id"
+                + " LEFT JOIN channel_opportunity op ON op.id=e.opportunity_id AND op.tenant_id=e.tenant_id"
+                + " WHERE e.tenant_id=? AND e.deleted=0");
+        List<Object> args = new ArrayList<>(List.of(ChannelTenantContext.tenantId()));
+        if (channelPartyId != null) {
+            sql.append(channelPartyId == 0L ? " AND e.channel_party_id IS NULL" : " AND e.channel_party_id=?");
+            if (channelPartyId != 0L) {
+                args.add(channelPartyId);
+            }
+        }
+        sql.append(" ORDER BY e.occurred_date DESC, e.id DESC");
+        for (Map<String, Object> row : jdbcTemplate.queryForList(sql.toString(), args.toArray())) {
+            RetainedLedgerRespVO.Entry entry = new RetainedLedgerRespVO.Entry();
+            entry.setId(((Number) row.get("id")).longValue());
+            entry.setChannelPartyId(row.get("channel_party_id") == null ? null : ((Number) row.get("channel_party_id")).longValue());
+            entry.setChannelName((String) row.get("channel_name"));
+            entry.setOpportunityId(row.get("opportunity_id") == null ? null : ((Number) row.get("opportunity_id")).longValue());
+            entry.setOpportunityName((String) row.get("opportunity_name"));
+            entry.setDirection((String) row.get("direction"));
+            entry.setAmount(decimal(row.get("amount")));
+            Object date = row.get("occurred_date");
+            entry.setOccurredDate(date instanceof Date sqlDate ? sqlDate.toLocalDate() : date instanceof LocalDate local ? local : null);
+            entry.setPurpose((String) row.get("purpose"));
+            entry.setSource((String) row.get("source"));
+            entry.setCreator((String) row.get("creator"));
+            ledger.getEntries().add(entry);
+            if ("in".equals(entry.getDirection())) {
+                ledger.setInAmount(ledger.getInAmount().add(entry.getAmount()));
+            } else {
+                ledger.setOutAmount(ledger.getOutAmount().add(entry.getAmount()));
+            }
+        }
+        ledger.setBalance(ledger.getProjectAmount().add(ledger.getInAmount()).subtract(ledger.getOutAmount()));
+        return ledger;
+    }
+
+    /** 留存利润支出（如商务费）或补记 */
+    @Transactional(rollbackFor = Exception.class)
+    public Long createRetained(RetainedEntrySaveReqVO request) {
+        businessGuard.requirePermission("channel:debt:create");
+        businessGuard.amount(request.getAmount(), true);
+        if (!List.of("in", "out").contains(request.getDirection())) {
+            throw new ServiceException(INVALID_CONFIGURATION.getCode(), "只能是支出或补记");
+        }
+        Long tenant = ChannelTenantContext.tenantId();
+        String key = StrUtil.isBlank(request.getRequestKey()) ? "retained-" + UUID.randomUUID() : request.getRequestKey().trim();
+        List<Long> existing = jdbcTemplate.queryForList("SELECT id FROM channel_retained_profit_entry WHERE tenant_id=? AND request_key=?",
+                Long.class, tenant, key);
+        if (!existing.isEmpty()) {
+            return existing.get(0);
+        }
+        Long channel = request.getChannelPartyId();
+        if (request.getOpportunityId() != null) {
+            businessGuard.requireOpportunity(request.getOpportunityId(), true);
+            if (channel == null) {
+                channel = jdbcTemplate.queryForList("SELECT primary_channel_party_id FROM channel_opportunity WHERE id=? AND tenant_id=?",
+                        Long.class, request.getOpportunityId(), tenant).stream().filter(java.util.Objects::nonNull).findFirst().orElse(null);
+            }
+        }
+        if (channel != null) {
+            Integer count = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_party WHERE id=? AND tenant_id=? AND deleted=0",
+                    Integer.class, channel, tenant);
+            if (count == null || count == 0) {
+                throw exception(INVALID_REFERENCE);
+            }
+        }
+        String actor = businessGuard.actor().toString();
+        LocalDate date = request.getOccurredDate() == null ? LocalDate.now() : request.getOccurredDate();
+        jdbcTemplate.update("INSERT INTO channel_retained_profit_entry(channel_party_id, opportunity_id, direction, amount, occurred_date,"
+                        + " purpose, source, request_key, creator, updater, tenant_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                channel, request.getOpportunityId(), request.getDirection(), request.getAmount(), Date.valueOf(date),
+                StrUtil.maxLength(StrUtil.trimToNull(request.getPurpose()), 190), StrUtil.maxLength(StrUtil.trimToNull(request.getSource()), 990),
+                key, actor, actor, tenant);
+        Long id = jdbcTemplate.queryForObject("SELECT id FROM channel_retained_profit_entry WHERE tenant_id=? AND request_key=?",
+                Long.class, tenant, key);
+        if (request.getOpportunityId() != null) {
+            businessGuard.record(request.getOpportunityId(), "retained_profit", id, "create", null,
+                    Map.of("direction", request.getDirection(), "amount", request.getAmount()),
+                    ("out".equals(request.getDirection()) ? "留存利润支出 " : "补记留存利润 ") + request.getAmount().stripTrailingZeros().toPlainString()
+                            + " 元" + (StrUtil.isBlank(request.getPurpose()) ? "" : "（" + request.getPurpose().trim() + "）"));
+        }
+        return id;
+    }
+
+    public void deleteRetained(Long id) {
+        businessGuard.requirePermission("channel:debt:delete");
+        int updated = jdbcTemplate.update("UPDATE channel_retained_profit_entry SET deleted=1, updater=? WHERE id=? AND tenant_id=? AND deleted=0",
+                businessGuard.actor().toString(), id, ChannelTenantContext.tenantId());
+        if (updated != 1) {
+            throw exception(INVALID_REFERENCE);
+        }
     }
 
     // ============================== 补齐缺价格 ==============================

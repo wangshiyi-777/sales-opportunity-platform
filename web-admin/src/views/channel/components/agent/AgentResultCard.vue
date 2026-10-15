@@ -154,15 +154,12 @@
         ><span>未收</span><b>{{ formatAmount(card.data.summary.unreceivedAmount, '') }}</b></div
       >
     </div>
-    <div
-      v-if="
-        Number(card.data.summary.costGapNegativeAmount) < 0 ||
-        Number(card.data.summary.collectionGapNegativeAmount) < 0
-      "
-      class="agent-card__meta mt-6px"
-    >
-      负差额单独列出未抵扣：开发成本
-      {{ formatAmount(card.data.summary.costGapNegativeAmount, '') }}，实际收款
+    <div v-if="Number(card.data.summary.retainedBalance) !== 0" class="agent-card__meta mt-6px">
+      留存利润（电信多给的，存在我们这，不抵扣）
+      {{ formatAmount(card.data.summary.retainedBalance, '') }}
+    </div>
+    <div v-if="Number(card.data.summary.collectionGapNegativeAmount) < 0" class="agent-card__meta">
+      合同价高于约定价，单独列出未抵扣
       {{ formatAmount(card.data.summary.collectionGapNegativeAmount, '') }}
     </div>
     <div v-if="card.data.summary.missingCount" class="agent-card__meta">

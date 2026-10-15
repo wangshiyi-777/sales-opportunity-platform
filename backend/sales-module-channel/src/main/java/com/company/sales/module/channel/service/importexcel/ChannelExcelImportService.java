@@ -136,6 +136,8 @@ public class ChannelExcelImportService {
         BigDecimal contractAmount;
         BigDecimal invoiced;
         BigDecimal received;
+        /** 留存利润（元）：电信多给我们、存在我们公司的部分 */
+        BigDecimal retained;
         String receivedFlag;
         String devStatus;
         String devMode;
@@ -323,6 +325,12 @@ public class ChannelExcelImportService {
                     item.contractAmount = wan(item, "公司签约金额", row, column(columns, "公司签约金额（万元）"), formatter);
                     item.invoiced = yuan(item, "开票金额", row, column(columns, "开票金额"), formatter);
                     item.received = yuan(item, "收款金额", row, column(columns, "收款金额"), formatter);
+                    // 留存利润与旁边几列一样按万元填写；数值很大（≥1000）时按元理解
+                    BigDecimal retained = number(item, "留存利润", row, column(columns, "留存利润（万元）", "留存利润"), formatter);
+                    if (retained != null && retained.signum() > 0) {
+                        item.retained = (retained.compareTo(new BigDecimal("1000")) < 0 ? retained.multiply(WAN) : retained)
+                                .setScale(2, RoundingMode.HALF_UP);
+                    }
                     if (item.companySigned() && item.contractAmount == null) {
                         item.warnings.add("标了公司签约但没有公司签约金额，只记为赢单，不建本方合同");
                     }
@@ -498,7 +506,7 @@ public class ChannelExcelImportService {
                         : change.startsWith("新建本方合同") || change.startsWith("新建电信与客户合同") ? "新签合同"
                         : change.startsWith("补登已开票") ? "新开票"
                         : change.startsWith("补登已到账") ? "新回款"
-                        : change.startsWith("成本价") ? "价格变化"
+                        : change.startsWith("成本价") || change.startsWith("留存利润") ? "价格变化"
                         : change.startsWith("结算方式") || change.startsWith("回款通道") ? "结算/回款通道"
                         : change.startsWith("记录跟进") ? "跟进" : null;
                 if (key != null) {
@@ -674,6 +682,7 @@ public class ChannelExcelImportService {
         Long collectionId = agent == null ? null : party(agent, dryRun, changes, announced);
         if (existing == null) {
             changes.add("新建商机「" + row.name() + "」" + (channels.isEmpty() ? "" : "，渠道 " + String.join("、", channels))
+                    + (row.retained == null ? "" : "，留存利润 " + money(row.retained))
                     + (agent == null ? "" : "，经" + agent + "回款"));
             if (!dryRun) {
                 OpportunitySaveReqVO request = new OpportunitySaveReqVO();
@@ -688,6 +697,9 @@ public class ChannelExcelImportService {
                 request.setCollectionPartyId(collectionId);
                 request.setRemark(row.opportunityRemark());
                 opportunityId = opportunityService.createOpportunity(request);
+                if (row.retained != null) {
+                    jdbcTemplate.update("UPDATE channel_opportunity SET retained_profit=? WHERE id=? AND tenant_id=?", row.retained, opportunityId, tenant());
+                }
                 ImportJournal.row(opportunityId, row.key());
                 ImportJournal.add("create_opportunity", "opportunity", opportunityId, null, Map.of("name", row.name()), "新建商机「" + row.name() + "」");
                 jdbcTemplate.update("UPDATE channel_opportunity SET import_key=? WHERE id=? AND tenant_id=?", row.key(), opportunityId, tenant());
@@ -701,6 +713,16 @@ public class ChannelExcelImportService {
         } else {
             out.setOpportunityId(opportunityId);
             syncSettlement(row, existing, opportunityId, collectionId, agent, dryRun, changes);
+            BigDecimal retained = (BigDecimal) existing.get("retained_profit");
+            if (row.retained != null && !same(retained, row.retained)) {
+                changes.add("留存利润 " + money(retained) + " → " + money(row.retained));
+                if (!dryRun) {
+                    jdbcTemplate.update("UPDATE channel_opportunity SET retained_profit=?, lock_version=lock_version+1 WHERE id=? AND tenant_id=?",
+                            row.retained, opportunityId, tenant());
+                    ImportJournal.add("retained", "opportunity", opportunityId, nullable("retainedProfit", retained),
+                            nullable("retainedProfit", row.retained), "留存利润");
+                }
+            }
             BigDecimal cost = (BigDecimal) existing.get("cost_price");
             BigDecimal agreed = (BigDecimal) existing.get("agreed_price");
             BigDecimal newCost = row.costPrice == null ? cost : row.costPrice;
@@ -1207,7 +1229,7 @@ public class ChannelExcelImportService {
     // ============================== 辅助 ==============================
 
     private Map<String, Object> findByKey(String key) {
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT id, stage, cost_price, agreed_price, settlement_method, collection_party_id FROM channel_opportunity"
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT id, stage, cost_price, agreed_price, settlement_method, collection_party_id, retained_profit FROM channel_opportunity"
                 + " WHERE tenant_id=? AND import_key=? AND deleted=0", tenant(), key);
         return rows.isEmpty() ? null : rows.get(0);
     }

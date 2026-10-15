@@ -1,0 +1,41 @@
+-- ============================================================================
+-- 渠道商机管理平台 增量升级脚本（2026-10-19，优化路线图阶段二：能对账）
+--
+-- 适用：已执行过 channel-business-upgrade-20261018.sql 的环境。可重复执行。
+-- 执行：mysql --default-character-set=utf8mb4 sales_platform < channel-business-upgrade-20261019.sql
+--
+-- 内容（见 docs/product/优化路线图.md）：
+--   第 65 条 留存利润台账：商机留存利润（原表值）、手工支出/补记
+-- ============================================================================
+SET NAMES utf8mb4;
+
+-- 65-1. 商机留存利润（原表「留存利润」列）
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_opportunity ADD COLUMN retained_profit decimal(18,2) NULL COMMENT ''留存利润（原表填写的值）：电信多给我们、存在我们公司的部分；为空时按约定价−成本价的正数部分推算'' AFTER debt_exempt_reason',
+    'SELECT 1') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'channel_opportunity' AND column_name = 'retained_profit');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- 65-2. 留存利润手工记录（支出、补记）
+CREATE TABLE IF NOT EXISTS channel_retained_profit_entry (
+  id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  channel_party_id bigint NULL COMMENT '渠道（电信），为空表示未指定',
+  opportunity_id bigint NULL COMMENT '关联项目，可空',
+  direction varchar(8) NOT NULL COMMENT 'in 补记留存、out 支出（如商务费）',
+  amount decimal(18,2) NOT NULL COMMENT '金额',
+  occurred_date date NOT NULL COMMENT '发生日期',
+  purpose varchar(200) NULL COMMENT '用途，如商务费',
+  source varchar(1000) NULL COMMENT '原话或依据',
+  request_key varchar(100) NOT NULL COMMENT '录入幂等键',
+  creator varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  create_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  updater varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  update_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  deleted bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_retained_request (tenant_id, request_key),
+  KEY idx_retained_party (tenant_id, deleted, channel_party_id),
+  CONSTRAINT ck_retained_direction CHECK (direction IN ('in', 'out')),
+  CONSTRAINT ck_retained_amount CHECK (amount > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='留存利润台账的手工记录（项目留存按约定价−成本价或原表值自动算，不存这里）';

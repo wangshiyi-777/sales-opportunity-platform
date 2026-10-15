@@ -53,6 +53,15 @@ public class DebtSummaryRespVO {
     @Schema(description = "未收 = 合同总额 − 已收")
     private BigDecimal unreceivedAmount;
 
+    @Schema(description = "项目留存利润合计（电信多给我们的，不抵扣欠款）")
+    private BigDecimal retainedProjectAmount;
+    @Schema(description = "手工补记的留存")
+    private BigDecimal retainedInAmount;
+    @Schema(description = "留存已支出（如商务费）")
+    private BigDecimal retainedOutAmount;
+    @Schema(description = "留存利润余额 = 项目留存 + 补记 − 支出")
+    private BigDecimal retainedBalance;
+
     @Schema(description = "通道费合计（季总经手回款收取），单独留存，不计入欠款")
     private BigDecimal feeAmount;
     @Schema(description = "其中签约时扣的通道费")

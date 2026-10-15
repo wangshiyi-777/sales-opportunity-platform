@@ -90,6 +90,10 @@ public class OpportunityDO extends TenantBaseDO {
      */
     private String debtExemptReason;
     /**
+     * 留存利润（原表填写的值）：电信多给我们、存在我们公司的部分；为空时按约定价−成本价的正数部分推算
+     */
+    private BigDecimal retainedProfit;
+    /**
      * 币种，首期人民币
      */
     private String currency;

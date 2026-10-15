@@ -298,6 +298,8 @@ public class ChannelImportBatchService {
                 case "settlement" -> jdbcTemplate.update("UPDATE channel_opportunity SET settlement_method=?, collection_party_id=?,"
                                 + " lock_version=lock_version+1, updater=? WHERE id=? AND tenant_id=?",
                         before.getStr("settlementMethod"), before.getLong("collectionPartyId"), actor, target, tenant());
+                case "retained" -> jdbcTemplate.update("UPDATE channel_opportunity SET retained_profit=?, lock_version=lock_version+1, updater=?"
+                        + " WHERE id=? AND tenant_id=?", decimal(before.getStr("retainedProfit")), actor, target, tenant());
                 case "price" -> jdbcTemplate.update("UPDATE channel_opportunity SET cost_price=?, agreed_price=?, lock_version=lock_version+1,"
                                 + " updater=? WHERE id=? AND tenant_id=?", decimal(before.getStr("costPrice")), decimal(before.getStr("agreedPrice")),
                         actor, target, tenant());

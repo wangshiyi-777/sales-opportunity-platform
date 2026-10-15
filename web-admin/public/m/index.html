@@ -1427,7 +1427,7 @@
           (Number(s.feeAmount) > 0
             ? '<div class="item-empty">通道费（季总等扣）' + money(s.feeAmount) + '，单独留存，不计欠款</div>'
             : '') +
-          (Number(s.costGapNegativeAmount) < 0 || Number(s.collectionGapNegativeAmount) < 0
+          (Number(s.retainedBalance || 0) !== 0 || Number(s.costGapNegativeAmount) < 0 || Number(s.collectionGapNegativeAmount) < 0
             ? '<div class="item-empty">' + negativeNote(s) + '</div>'
             : '') +
           '</div></section>'
@@ -1720,7 +1720,8 @@
         'complete_task',
         'update_opportunity_prices',
         'register_debt_repayment',
-        'register_collection_fee'
+        'register_collection_fee',
+        'register_retained_profit'
       ]
       const chat = { el: null, conversationId: '', busy: false, controller: null, lastReply: null }
 
@@ -1980,9 +1981,10 @@
       /** 负差额只列不为 0 的那项，说明未抵扣 */
       function negativeNote(s) {
         const parts = []
-        if (Number(s.costGapNegativeAmount) < 0) parts.push('开发成本 ' + money(s.costGapNegativeAmount))
-        if (Number(s.collectionGapNegativeAmount) < 0) parts.push('实际收款 ' + money(s.collectionGapNegativeAmount))
-        return '负差额单独列出、未抵扣：' + parts.join('，')
+        const retained = s.retainedBalance !== undefined ? Number(s.retainedBalance) : -Number(s.costGapNegativeAmount || 0)
+        if (retained) parts.push('留存利润 ' + money(retained) + '（电信多给的，存在我们这）')
+        if (Number(s.collectionGapNegativeAmount) < 0) parts.push('合同价高于约定价 ' + money(s.collectionGapNegativeAmount))
+        return '单独列出、不抵扣：' + parts.join('，')
       }
 
       /** 工具结果 → 卡片：只读查询展示数据，写操作展示执行结果 */
@@ -2037,7 +2039,7 @@
           )
         } else if (ev.toolName === 'query_debt' && d && d.summary) {
           const s = d.summary
-          const negative = Number(s.costGapNegativeAmount) < 0 || Number(s.collectionGapNegativeAmount) < 0
+          const negative = Number(s.retainedBalance || 0) !== 0 || Number(s.costGapNegativeAmount) < 0 || Number(s.collectionGapNegativeAmount) < 0
           el = addCard(
             '<div class="item"><div class="item-top"><span class="item-title">' + esc(s.channelName || '渠道') + '还欠</span>' +
               amt(s.outstandingAmount) + '</div></div>' +
