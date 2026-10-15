@@ -39,6 +39,23 @@
           >日期未知 {{ result.unknownDateCount }} 笔</span
         >
       </div>
+      <el-alert
+        v-if="result.duplicateOf && result.preview"
+        type="warning"
+        :closable="false"
+        show-icon
+        class="mb-8px"
+        :title="`这份文件已于 ${result.duplicateOf} 导入过，再次导入只会补上有变化的部分`"
+      />
+      <div v-if="statChips.length" class="import-stats">
+        <span v-for="chip in statChips" :key="chip.key">{{ chip.key }} {{ chip.value }}</span>
+      </div>
+      <DebtChange
+        v-if="!result.preview"
+        :before="result.debtBefore"
+        :after="result.debtAfter"
+        class="mb-8px"
+      />
       <div v-if="result.skippedSheets?.length" class="import-sheets">
         未导入的工作表：{{ result.skippedSheets.join('，') }}
       </div>
@@ -148,6 +165,7 @@
     </div>
 
     <template #footer>
+      <el-button v-if="result && !result.preview" @click="emit('records')">查看导入记录</el-button>
       <el-button v-if="result" :disabled="loading" @click="reset">重新选择文件</el-button>
       <el-button @click="visible = false">{{
         result && !result.preview ? '完成' : '取消'
@@ -178,11 +196,12 @@ import {
 } from '@/api/channel/import'
 import { formatAmount } from '../components/useChannelFormat'
 import FeeDialog from '../debt/FeeDialog.vue'
+import DebtChange from './DebtChange.vue'
 
 /** Excel 项目进展导入：选择文件 → 预览 → 确认导入 */
 defineOptions({ name: 'ChannelExcelImportDialog' })
 
-const emit = defineEmits<{ success: [] }>()
+const emit = defineEmits<{ success: []; records: [] }>()
 const message = useMessage()
 const visible = ref(false)
 const loading = ref(false)
@@ -194,6 +213,11 @@ const editing = reactive<Record<string, boolean>>({})
 const fixes = reactive<Record<string, { kind: string; date: string }>>({})
 const fixedPending = ref(0)
 
+const statChips = computed(() =>
+  Object.entries(result.value?.stats ?? {})
+    .filter(([, value]) => Number(value) > 0)
+    .map(([key, value]) => ({ key, value }))
+)
 const kindOf = (kind: string) =>
   TIMELINE_KINDS.find((item) => item.value === kind) ?? { label: kind, type: 'info' as const }
 const fixForm = (item: TimelineItem) =>
@@ -370,6 +394,15 @@ const apply = async () => {
 
 .import-count.is-warn {
   color: var(--el-color-warning-dark-2);
+}
+
+.import-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--el-text-color-regular);
 }
 
 .import-sheets {

@@ -27,6 +27,17 @@ public class ExcelImportResultVO {
     @Schema(description = "开票/到账日期在备注中找不到、记为导入当天的笔数")
     private Integer unknownDateCount = 0;
 
+    @Schema(description = "导入批次编号（真正导入后才有），可在导入记录中查看与撤回")
+    private Long batchId;
+    @Schema(description = "同一份文件之前导入过的时间，为空表示没导入过")
+    private String duplicateOf;
+    @Schema(description = "各类变化计数：新项目、阶段推进、新签合同、新开票、新回款、价格变化、结算/回款通道、跟进")
+    private java.util.Map<String, Integer> stats;
+    @Schema(description = "导入前欠款：outstanding 还欠、owed 欠款合计、byChannel 按渠道")
+    private java.util.Map<String, Object> debtBefore;
+    @Schema(description = "导入后欠款")
+    private java.util.Map<String, Object> debtAfter;
+
     @Schema(description = "跳过的工作表及原因")
     private List<String> skippedSheets = new ArrayList<>();
 

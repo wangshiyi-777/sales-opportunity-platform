@@ -910,3 +910,50 @@ CREATE TABLE channel_import_remark_fix (
   PRIMARY KEY (id),
   UNIQUE KEY uk_remark_fix (tenant_id, import_key, text_hash)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Excel 备注解析的人工修正，下次导入同一条不再问';
+
+CREATE TABLE channel_import_batch (
+  id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  file_name varchar(255) NOT NULL COMMENT '原文件名',
+  file_hash char(64) NOT NULL COMMENT '文件 SHA-256，用于识别重复导入',
+  status varchar(16) NOT NULL COMMENT 'applied 已应用、reverted 已撤回、partial 部分撤回',
+  row_count int NOT NULL DEFAULT 0 COMMENT '表中项目行数',
+  stats json NULL COMMENT '新建、更新、跳过、失败及各类变化计数',
+  debt_before json NULL COMMENT '导入前欠款汇总（含按渠道）',
+  debt_after json NULL COMMENT '导入后欠款汇总（含按渠道）',
+  applied_time datetime NOT NULL COMMENT '导入完成时间',
+  reverted_time datetime NULL COMMENT '撤回时间',
+  creator varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  create_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  updater varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  update_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  deleted bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (id),
+  KEY idx_import_batch_hash (tenant_id, file_hash),
+  KEY idx_import_batch_time (tenant_id, deleted, applied_time),
+  CONSTRAINT ck_import_batch_status CHECK (status IN ('applied', 'reverted', 'partial'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Excel 导入批次';
+
+CREATE TABLE channel_import_change (
+  id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  batch_id bigint NOT NULL COMMENT '导入批次',
+  seq int NOT NULL COMMENT '执行顺序，撤回时倒序',
+  opportunity_id bigint NULL COMMENT '商机编号',
+  import_key varchar(300) NULL COMMENT 'Excel 导入识别键',
+  change_type varchar(32) NOT NULL COMMENT 'create_opportunity、settlement、price、stage、follow_up、create_contract、contract_amount、contract_date、create_plan、invoice、receipt、create_party',
+  target_type varchar(32) NULL COMMENT '业务记录类型',
+  target_id bigint NULL COMMENT '新建或修改的业务记录编号',
+  before_value json NULL COMMENT '修改前（撤回时恢复）',
+  after_value json NULL COMMENT '修改后',
+  message varchar(500) NULL COMMENT '可读说明',
+  reverted bit(1) NOT NULL DEFAULT b'0' COMMENT '是否已撤回',
+  creator varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  create_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  updater varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  update_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  deleted bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (id),
+  KEY idx_import_change_batch (tenant_id, batch_id, seq),
+  KEY idx_import_change_opp (tenant_id, opportunity_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Excel 导入逐项变化（用于查看与撤回）';

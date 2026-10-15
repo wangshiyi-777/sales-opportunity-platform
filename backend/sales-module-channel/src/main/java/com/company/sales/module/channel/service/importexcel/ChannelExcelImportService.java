@@ -103,6 +103,7 @@ public class ChannelExcelImportService {
     @Resource private ChannelInvoiceService invoiceService;
     @Resource private ReceiptService receiptService;
     @Resource private ReceiptAllocationService allocationService;
+    @Resource private ChannelImportBatchService batchService;
 
     // ============================== 解析 ==============================
 
@@ -382,10 +383,70 @@ public class ChannelExcelImportService {
     // ============================== 导入 ==============================
 
     public ExcelImportResultVO importExcel(InputStream input, boolean preview) {
+        try {
+            return importExcel(input.readAllBytes(), "upload.xlsx", preview);
+        } catch (IOException error) {
+            throw new ServiceException(INVALID_CONFIGURATION.getCode(), "无法读取 Excel：" + error.getMessage());
+        }
+    }
+
+    /**
+     * 导入：预览不写数据；真正导入时记下导入批次、逐项变化和导入前后的欠款，可在「导入记录」查看与撤回。
+     */
+    public ExcelImportResultVO importExcel(byte[] bytes, String fileName, boolean preview) {
         businessGuard.requirePermission("channel:opportunity:import");
+        String hash = SecureUtil.sha256().digestHex(bytes);
         ExcelImportResultVO result = new ExcelImportResultVO();
         result.setPreview(preview);
-        List<ExcelRow> rows = parse(input, result.getSkippedSheets());
+        result.setDuplicateOf(batchService.duplicateOf(hash));
+        List<ExcelRow> rows = parse(new java.io.ByteArrayInputStream(bytes), result.getSkippedSheets());
+        Map<String, Object> debtBefore = preview ? null : batchService.debtSnapshot();
+        ImportJournal journal = preview ? null : ImportJournal.start();
+        try {
+            importRows(rows, result, preview);
+        } finally {
+            if (journal != null) {
+                ImportJournal.stop();
+            }
+        }
+        result.setStats(stats(result));
+        if (!preview) {
+            Map<String, Object> debtAfter = batchService.debtSnapshot();
+            result.setDebtBefore(debtBefore);
+            result.setDebtAfter(debtAfter);
+            result.setBatchId(batchService.save(fileName, hash, result, journal.changes, debtBefore, debtAfter));
+        }
+        return result;
+    }
+
+    /** 按变化说明归类计数：新项目、阶段推进、新签合同、新开票、新回款、价格变化、跟进 */
+    private static Map<String, Integer> stats(ExcelImportResultVO result) {
+        Map<String, Integer> stats = new LinkedHashMap<>();
+        for (String key : List.of("新项目", "阶段推进", "新签合同", "新开票", "新回款", "价格变化", "结算/回款通道", "跟进")) {
+            stats.put(key, 0);
+        }
+        for (ExcelImportResultVO.Row out : result.getRows()) {
+            if ("fail".equals(out.getAction())) {
+                continue;
+            }
+            for (String change : out.getChanges()) {
+                String key = change.startsWith("新建商机") ? "新项目"
+                        : change.startsWith("阶段") ? "阶段推进"
+                        : change.startsWith("新建本方合同") || change.startsWith("新建电信与客户合同") ? "新签合同"
+                        : change.startsWith("补登已开票") ? "新开票"
+                        : change.startsWith("补登已到账") ? "新回款"
+                        : change.startsWith("成本价") ? "价格变化"
+                        : change.startsWith("结算方式") || change.startsWith("回款通道") ? "结算/回款通道"
+                        : change.startsWith("记录跟进") ? "跟进" : null;
+                if (key != null) {
+                    stats.merge(key, 1, Integer::sum);
+                }
+            }
+        }
+        return stats;
+    }
+
+    private void importRows(List<ExcelRow> rows, ExcelImportResultVO result, boolean preview) {
         Map<String, ExcelRow> seen = new LinkedHashMap<>();
         java.util.Set<String> announced = new java.util.HashSet<>();
         for (ExcelRow row : rows) {
@@ -401,6 +462,7 @@ public class ChannelExcelImportService {
                 out.setError("与「" + duplicate.sheet + "」第 " + duplicate.rowNo + " 行是同一项目（归属、客户、项目名称相同），以先出现的为准");
                 continue;
             }
+            int mark = ImportJournal.mark();
             try {
                 if (preview) {
                     apply(row, out, true, announced);
@@ -408,6 +470,7 @@ public class ChannelExcelImportService {
                     new TransactionTemplate(transactionManager).executeWithoutResult(status -> apply(row, out, false, announced));
                 }
             } catch (RuntimeException error) {
+                ImportJournal.rollbackTo(mark);
                 out.setAction("fail");
                 out.setChanges(new ArrayList<>());
                 out.setError(error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage());
@@ -429,7 +492,6 @@ public class ChannelExcelImportService {
             result.setClueCount(result.getClueCount() + out.getClues().size());
             result.setUnknownDateCount(result.getUnknownDateCount() + out.getUnknownDates());
         }
-        return result;
     }
 
     /** 把一行同步到系统；dryRun 时只计算会发生的变化，不写数据 */
@@ -444,6 +506,7 @@ public class ChannelExcelImportService {
         Long opportunityId = existing == null ? null : ((Number) existing.get("id")).longValue();
         String stage = existing == null ? "new" : (String) existing.get("stage");
         out.setImportKey(row.key());
+        ImportJournal.row(opportunityId, row.key());
         RemarkTimeline.Result timeline = RemarkTimeline.parse(row.remark, LocalDate.now(), fixes(row.key()));
         Map<String, String> usedFor = new HashMap<>();
         if (row.voided()) {
@@ -481,6 +544,8 @@ public class ChannelExcelImportService {
                 request.setCollectionPartyId(collectionId);
                 request.setRemark(row.opportunityRemark());
                 opportunityId = opportunityService.createOpportunity(request);
+                ImportJournal.row(opportunityId, row.key());
+                ImportJournal.add("create_opportunity", "opportunity", opportunityId, null, Map.of("name", row.name()), "新建商机「" + row.name() + "」");
                 jdbcTemplate.update("UPDATE channel_opportunity SET import_key=? WHERE id=? AND tenant_id=?", row.key(), opportunityId, tenant());
                 for (int index = 1; index < channelIds.size(); index++) {
                     link(opportunityId, channelIds.get(index), "channel");
@@ -505,6 +570,8 @@ public class ChannelExcelImportService {
                     prices.setCostPrice(newCost);
                     prices.setAgreedPrice(newAgreed);
                     opportunityService.updatePrices(prices);
+                    ImportJournal.add("price", "opportunity", opportunityId, nullable("costPrice", cost, "agreedPrice", agreed),
+                            nullable("costPrice", newCost, "agreedPrice", newAgreed), "成本价/约定价");
                 }
             }
         }
@@ -661,7 +728,8 @@ public class ChannelExcelImportService {
             followUp.setMethod("other");
             followUp.setContent(item.getKey());
             followUp.setOccurredTime(item.getValue() != null ? item.getValue() : LocalDateTime.now().withNano(0));
-            followUpService.createFollowUp(followUp);
+            Long followUpId = followUpService.createFollowUp(followUp);
+            ImportJournal.add("follow_up", "follow_up", followUpId, null, null, StrUtil.maxLength(item.getKey(), 60));
         }
     }
 
@@ -693,6 +761,8 @@ public class ChannelExcelImportService {
             request.setSettlementMethod(method);
             request.setCollectionPartyId(collection);
             opportunityService.updateSettlement(request);
+            ImportJournal.add("settlement", "opportunity", opportunityId, nullable("settlementMethod", currentMethod, "collectionPartyId", currentCollection),
+                    nullable("settlementMethod", method, "collectionPartyId", collection), String.join("，", parts));
         }
     }
 
@@ -707,6 +777,7 @@ public class ChannelExcelImportService {
             } else if (!"lost".equals(current)) {
                 changes.add("阶段 " + STAGE_LABEL.get(current) + " → 丢单（表中作废）");
                 if (!dryRun) {
+                    journalStage(opportunityId, current, "lost");
                     changeStage(opportunityId, "lost", "Excel 标记为作废");
                 }
             }
@@ -732,6 +803,7 @@ public class ChannelExcelImportService {
         if (dryRun) {
             return won;
         }
+        journalStage(opportunityId, current, target);
         if (won) {
             if (!"negotiation".equals(current)) {
                 changeStage(opportunityId, "negotiation", REASON);
@@ -745,6 +817,31 @@ public class ChannelExcelImportService {
             changeStage(opportunityId, target, REASON);
         }
         return won;
+    }
+
+    /** 记下改阶段前的阶段与关闭时间，撤回时恢复 */
+    private void journalStage(Long opportunityId, String from, String to) {
+        Map<String, Object> current = jdbcTemplate.queryForMap("SELECT closed_time, close_reason FROM channel_opportunity WHERE id=? AND tenant_id=?",
+                opportunityId, tenant());
+        Map<String, Object> before = new HashMap<>();
+        before.put("stage", from);
+        Object closed = current.get("closed_time");
+        LocalDateTime closedTime = closed instanceof java.sql.Timestamp timestamp ? timestamp.toLocalDateTime()
+                : closed instanceof LocalDateTime time ? time : null;
+        before.put("closedTime", closedTime == null ? null : closedTime.withNano(0).toString().replace('T', ' ')
+                + (closedTime.getSecond() == 0 ? ":00" : ""));
+        before.put("closeReason", current.get("close_reason"));
+        ImportJournal.add("stage", "opportunity", opportunityId, before, Map.of("stage", to),
+                "阶段 " + STAGE_LABEL.get(from) + " → " + STAGE_LABEL.get(to));
+    }
+
+    private static Map<String, Object> nullable(Object... pairs) {
+        Map<String, Object> map = new HashMap<>();
+        for (int index = 0; index + 1 < pairs.length; index += 2) {
+            Object value = pairs[index + 1];
+            map.put((String) pairs[index], value instanceof BigDecimal decimal ? decimal.toPlainString() : value);
+        }
+        return map;
     }
 
     private void changeStage(Long opportunityId, String stage, String reason) {
@@ -795,6 +892,7 @@ public class ChannelExcelImportService {
                     Long.class, tenant(), code);
             businessGuard.record(opportunityId, "contract", id, "import", null, Map.of("kind", kind, "amount", amount, "status", "signed"),
                     "Excel 导入" + label + "（无签署凭证）");
+            ImportJournal.add("create_contract", "contract", id, null, Map.of("amount", amount.toPlainString()), "新建" + label);
             return id;
         }
         Long id = ((Number) imported.get("id")).longValue();
@@ -803,6 +901,9 @@ public class ChannelExcelImportService {
                 && !signedDate.equals(((Date) imported.get("signed_date")).toLocalDate())) {
             changes.add(label + "签署日期更正为 " + signedDate + "（取自备注）");
             if (!dryRun) {
+                ImportJournal.add("contract_date", "contract", id,
+                        nullable("signedDate", imported.get("signed_date").toString(), "remark", imported.get("remark")),
+                        Map.of("signedDate", signedDate.toString()), label + "签署日期");
                 jdbcTemplate.update("UPDATE channel_contract SET signed_date=?, remark=?, updater=? WHERE id=? AND tenant_id=?",
                         Date.valueOf(signedDate), "Excel 导入的历史合同，无签署凭证，签署日期取自备注", businessGuard.actor().toString(), id, tenant());
             }
@@ -820,10 +921,14 @@ public class ChannelExcelImportService {
                     // 只有一期「Excel 导入」全款计划时，计划金额随合同金额同步
                     List<Map<String, Object>> plans = jdbcTemplate.queryForList("SELECT id, name FROM channel_receivable_plan"
                             + " WHERE contract_id=? AND tenant_id=? AND deleted=0 AND status='active'", id, tenant());
+                    Object syncedPlan = null;
                     if (plans.size() == 1 && String.valueOf(plans.get(0).get("name")).contains("Excel 导入")) {
+                        syncedPlan = plans.get(0).get("id");
                         jdbcTemplate.update("UPDATE channel_receivable_plan SET amount=?, lock_version=lock_version+1 WHERE id=? AND tenant_id=?",
-                                amount, plans.get(0).get("id"), tenant());
+                                amount, syncedPlan, tenant());
                     }
+                    ImportJournal.add("contract_amount", "contract", id, nullable("amount", current, "planId", syncedPlan),
+                            Map.of("amount", amount.toPlainString()), label + "金额");
                     businessGuard.record(opportunityId, "contract", id, "import_update", Map.of("amount", current), Map.of("amount", amount),
                             "Excel 同步" + label + "金额");
                 }
@@ -899,6 +1004,7 @@ public class ChannelExcelImportService {
             issue.setInvoiceNo(IMPORTED_INVOICE_NO);
             issue.setIssuedDate(invoiceEntry == null ? LocalDate.now() : invoiceEntry.date);
             invoiceService.issue(issue);
+            ImportJournal.add("invoice", "invoice", invoiceId, null, Map.of("amount", invoiceDelta.toPlainString()), "补登已开票");
         }
         if (receiptDelta.signum() > 0) {
             if (payerPartyId == null) {
@@ -925,6 +1031,7 @@ public class ChannelExcelImportService {
             allocation.setAmount(receiptDelta);
             allocation.setRequestKey("xls-alloc-" + receiptId);
             allocationService.allocate(allocation);
+            ImportJournal.add("receipt", "receipt", receiptId, null, Map.of("amount", receiptDelta.toPlainString()), "补登已到账并核销");
         }
     }
 
@@ -948,7 +1055,9 @@ public class ChannelExcelImportService {
         plan.setTriggerDescription("Excel 导入，按实际约定补录分期与到期日");
         plan.setStatus("active");
         plan.setOwnerUserId(businessGuard.actor());
-        return receivablePlanService.createReceivablePlan(plan);
+        Long planId = receivablePlanService.createReceivablePlan(plan);
+        ImportJournal.add("create_plan", "receivable_plan", planId, null, Map.of("amount", amount.toPlainString()), "新建应收计划（全款）");
+        return planId;
     }
 
     // ============================== 辅助 ==============================
@@ -979,7 +1088,9 @@ public class ChannelExcelImportService {
         request.setOwnerUserId(businessGuard.actor());
         request.setStatus(0);
         request.setRemark("Excel 导入");
-        return partyService.createParty(request);
+        Long partyId = partyService.createParty(request);
+        ImportJournal.add("create_party", "party", partyId, null, Map.of("name", name.trim()), "新建主体「" + name.trim() + "」");
+        return partyId;
     }
 
     private void link(Long opportunityId, Long partyId, String role) {

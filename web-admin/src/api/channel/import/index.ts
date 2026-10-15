@@ -74,6 +74,55 @@ export interface ExcelImportResult {
   doubtfulCount?: number
   clueCount?: number
   unknownDateCount?: number
+  /** 导入批次编号（真正导入后才有） */
+  batchId?: number
+  /** 同一份文件之前导入过的时间 */
+  duplicateOf?: string | null
+  /** 各类变化计数 */
+  stats?: Record<string, number>
+  debtBefore?: DebtSnapshot | null
+  debtAfter?: DebtSnapshot | null
+}
+
+/** 欠款快照（导入前/后） */
+export interface DebtSnapshot {
+  outstanding: number
+  owed: number
+  contract?: number
+  received?: number
+  byChannel: { channelPartyId?: number | null; channelName: string; outstanding: number }[]
+}
+
+export interface ImportBatch {
+  id: number
+  fileName: string
+  /** applied 已应用、reverted 已撤回、partial 部分撤回 */
+  status: 'applied' | 'reverted' | 'partial'
+  rowCount: number
+  changeCount: number
+  stats?: Record<string, number>
+  debtBefore?: DebtSnapshot | null
+  debtAfter?: DebtSnapshot | null
+  appliedTime: number | string
+  revertedTime?: number | string | null
+  creator?: string
+  revertible: boolean
+  changes?: {
+    seq: number
+    opportunityId?: number | null
+    opportunityName?: string | null
+    changeType: string
+    message: string
+    reverted: boolean
+  }[]
+}
+
+export interface RevertCheck {
+  allowed: boolean
+  reason?: string
+  opportunityCount: number
+  changeCount: number
+  conflicts: { opportunityId: number; opportunityName: string; laterChanges: string[] }[]
 }
 
 const upload = async (url: string, file: File): Promise<ExcelImportResult> => {
@@ -87,6 +136,16 @@ const upload = async (url: string, file: File): Promise<ExcelImportResult> => {
 export const ExcelImportApi = {
   preview: (file: File) => upload('/channel/import/excel/preview', file),
   apply: (file: File) => upload('/channel/import/excel/apply', file),
+  batches: async (): Promise<ImportBatch[]> => await request.get({ url: '/channel/import/excel/batch/list' }),
+  batch: async (id: number): Promise<ImportBatch> =>
+    await request.get({ url: '/channel/import/excel/batch/get', params: { id } }),
+  revertCheck: async (id: number): Promise<RevertCheck> =>
+    await request.get({ url: '/channel/import/excel/batch/revert-check', params: { id } }),
+  revert: async (
+    id: number,
+    skipConflicts: boolean
+  ): Promise<{ status: string; reverted: number; skipped: number; failed: number; errors: string[] }> =>
+    await request.post({ url: '/channel/import/excel/batch/revert', params: { id, skipConflicts } }),
   /** 修正备注解析（类型或日期），下次导入同一条按修正处理 */
   remarkFix: async (data: { importKey: string; textHash: string; kind?: string; date?: string }) =>
     await request.post({ url: '/channel/import/excel/remark-fix', data })

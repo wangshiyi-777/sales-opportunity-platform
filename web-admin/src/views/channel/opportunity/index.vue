@@ -73,6 +73,9 @@
         >
           <Icon icon="ep:upload" class="mr-5px" /> 导入 Excel
         </el-button>
+        <el-button plain @click="batchRef.open()" v-hasPermi="['channel:opportunity:import']">
+          <Icon icon="ep:clock" class="mr-5px" /> 导入记录
+        </el-button>
         <el-button
           type="success"
           plain
@@ -299,7 +302,8 @@
   <OpportunityShareDialog ref="shareRef" @success="getList" />
   <OpportunityPartyLinkDialog ref="partyLinkRef" @success="getList" />
   <OpportunityDetailDrawer ref="detailRef" @changed="getList" />
-  <ExcelImportDialog ref="importRef" @success="getList" />
+  <ExcelImportDialog ref="importRef" @success="getList" @records="batchRef.open()" />
+  <ImportBatchDrawer ref="batchRef" @changed="getList" />
 </template>
 
 <script setup lang="ts">
@@ -314,6 +318,7 @@ import OpportunityShareDialog from './OpportunityShareDialog.vue'
 import OpportunityPartyLinkDialog from './OpportunityPartyLinkDialog.vue'
 import OpportunityDetailDrawer from './OpportunityDetailDrawer.vue'
 import ExcelImportDialog from './ExcelImportDialog.vue'
+import ImportBatchDrawer from './ImportBatchDrawer.vue'
 import FollowUpForm from '../followup/FollowUpForm.vue'
 import UserSelect from '../components/UserSelect.vue'
 import { useChannelNames } from '../components/useChannelNames'
@@ -370,6 +375,7 @@ const shareRef = ref()
 const partyLinkRef = ref()
 const detailRef = ref()
 const importRef = ref()
+const batchRef = ref()
 
 /** 查询列表 */
 const getList = async () => {

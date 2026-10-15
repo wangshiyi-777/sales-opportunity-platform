@@ -2,6 +2,8 @@ package com.company.sales.module.channel.controller.admin.importexcel;
 
 import com.company.sales.framework.common.pojo.CommonResult;
 import com.company.sales.module.channel.controller.admin.importexcel.vo.ExcelImportResultVO;
+import com.company.sales.module.channel.controller.admin.importexcel.vo.ImportBatchRespVO;
+import org.springframework.web.bind.annotation.GetMapping;
 import com.company.sales.module.channel.service.importexcel.ChannelExcelImportService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -26,23 +28,21 @@ public class ChannelExcelImportController {
 
     @Resource
     private ChannelExcelImportService importService;
+    @Resource
+    private com.company.sales.module.channel.service.importexcel.ChannelImportBatchService batchService;
 
     @PostMapping("/preview")
     @Operation(summary = "预览导入：列出每个项目将新建/更新/跳过的内容，不写数据")
     @PreAuthorize("@ss.hasPermission('channel:opportunity:import')")
     public CommonResult<ExcelImportResultVO> preview(@RequestParam("file") MultipartFile file) throws IOException {
-        try (InputStream input = file.getInputStream()) {
-            return success(importService.importExcel(input, true));
-        }
+        return success(importService.importExcel(file.getBytes(), file.getOriginalFilename(), true));
     }
 
     @PostMapping("/apply")
     @Operation(summary = "执行导入：按项目新建或更新，每行独立事务")
     @PreAuthorize("@ss.hasPermission('channel:opportunity:import')")
     public CommonResult<ExcelImportResultVO> apply(@RequestParam("file") MultipartFile file) throws IOException {
-        try (InputStream input = file.getInputStream()) {
-            return success(importService.importExcel(input, false));
-        }
+        return success(importService.importExcel(file.getBytes(), file.getOriginalFilename(), false));
     }
 
     @PostMapping("/remark-fix")
@@ -51,5 +51,34 @@ public class ChannelExcelImportController {
     public CommonResult<Boolean> remarkFix(@jakarta.validation.Valid @RequestBody com.company.sales.module.channel.controller.admin.importexcel.vo.RemarkFixReqVO request) {
         importService.saveRemarkFix(request);
         return success(true);
+    }
+
+    @GetMapping("/batch/list")
+    @Operation(summary = "导入记录（最近 50 次）")
+    @PreAuthorize("@ss.hasPermission('channel:opportunity:import')")
+    public CommonResult<java.util.List<ImportBatchRespVO>> batches() {
+        return success(batchService.list());
+    }
+
+    @GetMapping("/batch/get")
+    @Operation(summary = "导入记录详情（逐项变化）")
+    @PreAuthorize("@ss.hasPermission('channel:opportunity:import')")
+    public CommonResult<ImportBatchRespVO> batch(@RequestParam("id") Long id) {
+        return success(batchService.get(id));
+    }
+
+    @GetMapping("/batch/revert-check")
+    @Operation(summary = "撤回前检查：只能撤回最近一次；列出导入后又改过的商机")
+    @PreAuthorize("@ss.hasPermission('channel:opportunity:import')")
+    public CommonResult<ImportBatchRespVO.RevertCheck> revertCheck(@RequestParam("id") Long id) {
+        return success(batchService.revertCheck(id));
+    }
+
+    @PostMapping("/batch/revert")
+    @Operation(summary = "撤回导入（倒序恢复）；skipConflicts=true 时跳过导入后又改过的商机")
+    @PreAuthorize("@ss.hasPermission('channel:opportunity:import')")
+    public CommonResult<ImportBatchRespVO.RevertResult> revert(@RequestParam("id") Long id,
+                                                              @RequestParam(value = "skipConflicts", defaultValue = "false") boolean skipConflicts) {
+        return success(batchService.revert(id, skipConflicts));
     }
 }
