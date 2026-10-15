@@ -75,6 +75,12 @@ public class OpportunityRespVO {
     @Schema(description = "回款通道主体编号（如季总）")
     private Long collectionPartyId;
 
+    @Schema(description = "不计入电信欠款")
+    private Boolean debtExempt;
+
+    @Schema(description = "不计欠款原因")
+    private String debtExemptReason;
+
     @Schema(description = "币种，首期人民币", requiredMode = Schema.RequiredMode.REQUIRED)
     @ExcelProperty("币种，首期人民币")
     private String currency;

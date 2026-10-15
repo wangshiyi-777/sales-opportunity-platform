@@ -46,6 +46,8 @@ export interface DebtSummary {
   costGapNegativeAmount: number
   collectionGapNegativeAmount: number
   missingCount: number
+  /** 缺价格项目的合同额合计 */
+  missingContractAmount?: number
   contractAmount: number
   receivedAmount: number
   unreceivedAmount: number
@@ -65,6 +67,26 @@ export const SETTLEMENT_OPTIONS: { value: SettlementMethod; label: string }[] = 
 
 export const settlementLabel = (value?: string | null) =>
   SETTLEMENT_OPTIONS.find((item) => item.value === value)?.label ?? ''
+
+/** 缺价格的项目（含已标记不计欠款的） */
+export interface MissingPrice {
+  opportunityId: number
+  opportunityName: string
+  stage: string
+  channelPartyId?: number | null
+  channelName?: string | null
+  lockVersion: number
+  costPrice?: number | null
+  agreedPrice?: number | null
+  quoteCost?: number | null
+  quoteAgreed?: number | null
+  contractAmount?: number | null
+  missingCost: boolean
+  missingAgreed: boolean
+  contractAbnormal: boolean
+  exempt: boolean
+  exemptReason?: string | null
+}
 
 /** 回款通道费：季总经手回款收取的费用，单独留存，不计欠款 */
 export interface CollectionFee {
@@ -142,6 +164,14 @@ export const DebtApi = {
     requestKey?: string
   }) => await request.post({ url: `/channel/debt/fee/create`, data }),
   deleteFee: async (id: number) => await request.delete({ url: `/channel/debt/fee/delete?id=` + id }),
+  missingPrices: async (channelPartyId?: number): Promise<MissingPrice[]> =>
+    await request.get({ url: `/channel/debt/missing-prices`, params: { channelPartyId } }),
+  updatePricesBatch: async (
+    items: { id: number; lockVersion: number; costPrice: number | null; agreedPrice: number | null }[]
+  ): Promise<{ opportunityId: number; success: boolean; error?: string }[]> =>
+    await request.put({ url: `/channel/debt/prices-batch`, data: { items } }),
+  setExempt: async (data: { opportunityId: number; exempt: boolean; reason?: string }) =>
+    await request.put({ url: `/channel/debt/exempt`, data }),
   collectionChannels: async (): Promise<CollectionChannel[]> =>
     await request.get({ url: `/channel/debt/collection-channels` })
 }

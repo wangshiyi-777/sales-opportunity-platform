@@ -70,9 +70,24 @@
         {{ formatAmount(summary?.costGapNegativeAmount, '') }}，实际收款
         {{ formatAmount(summary?.collectionGapNegativeAmount, '') }}
       </span>
-      <span v-if="summary?.missingCount" class="debt-totals__warn">
-        {{ summary.missingCount }} 个项目缺成本价或约定价，差额未计入
+    </div>
+
+    <div v-if="summary?.missingCount" class="debt-missing">
+      <Icon icon="ep:warning-filled" class="debt-missing__icon" />
+      <span>
+        {{ summary.missingCount }} 个项目缺价格<template v-if="Number(summary.missingContractAmount) > 0"
+          >（涉及合同额 {{ formatAmount(summary.missingContractAmount, '') }}）</template
+        >，欠款可能少算
       </span>
+      <el-button
+        size="small"
+        type="warning"
+        class="ml-auto"
+        v-hasPermi="['channel:opportunity:update']"
+        @click="missingRef.open(channel)"
+      >
+        去补
+      </el-button>
     </div>
 
     <el-row :gutter="12" class="mt-12px">
@@ -355,6 +370,7 @@
 
     <PriceDialog ref="priceRef" @success="getData" />
     <FeeDialog ref="feeRef" @success="getData" />
+    <MissingPriceDrawer ref="missingRef" @success="getData" />
     <OpportunityDetailDrawer ref="detailRef" @changed="getData" />
   </div>
 </template>
@@ -373,6 +389,7 @@ import {
 } from '@/api/channel/debt'
 import PriceDialog from './PriceDialog.vue'
 import FeeDialog from './FeeDialog.vue'
+import MissingPriceDrawer from './MissingPriceDrawer.vue'
 import OpportunityDetailDrawer from '../opportunity/OpportunityDetailDrawer.vue'
 
 /** 电信欠款：开发成本差额、实际收款差额分开看，减去电信已还 */
@@ -405,6 +422,7 @@ const repayments = ref<DebtRepayment[]>([])
 const filter = ref<'all' | 'gap' | 'missing'>('all')
 const priceRef = ref()
 const feeRef = ref()
+const missingRef = ref()
 const detailRef = ref()
 const side = ref<'repay' | 'fee'>('repay')
 const collectionChannels = ref<CollectionChannel[]>([])
@@ -636,6 +654,23 @@ onBeforeUnmount(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOn
 .debt-totals b {
   font-variant-numeric: tabular-nums;
   color: var(--el-text-color-primary);
+}
+
+.debt-missing {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: var(--el-color-warning-light-9);
+  border: 1px solid var(--el-color-warning-light-7);
+  font-size: 13px;
+  color: var(--el-color-warning-dark-2);
+}
+
+.debt-missing__icon {
+  font-size: 16px;
 }
 
 .debt-totals__fee {

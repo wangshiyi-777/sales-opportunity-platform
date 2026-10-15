@@ -7,6 +7,7 @@
 -- 内容（见 docs/product/优化路线图.md）：
 --   第 64 条 回款通道与通道费：结算方式、回款通道；通道费单独留存，不计欠款
 --          实际收款差额 = 约定价 − 合同价 − 签约时扣的通道费；未收 = 合同价 − 已收 − 回款时扣的通道费
+--   第 2 条  补齐缺价格：商机可标记「不计欠款」
 -- ============================================================================
 SET NAMES utf8mb4;
 
@@ -53,3 +54,15 @@ CREATE TABLE IF NOT EXISTS channel_collection_fee (
   CONSTRAINT ck_collection_fee_mode CHECK (deduct_mode IN ('contract', 'receipt')),
   CONSTRAINT ck_collection_fee_amount CHECK (amount > 0 AND (rate IS NULL OR (rate > 0 AND rate < 1)))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='回款通道费（季总经手回款收取的费用），单独留存，不计欠款';
+
+-- 2-1. 商机「不计欠款」标记（不经电信的直签项目等）
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_opportunity ADD COLUMN debt_exempt bit(1) NOT NULL DEFAULT b''0'' COMMENT ''不计入电信欠款（如不经电信的直签项目）'' AFTER collection_party_id',
+    'SELECT 1') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'channel_opportunity' AND column_name = 'debt_exempt');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_opportunity ADD COLUMN debt_exempt_reason varchar(200) NULL COMMENT ''不计欠款原因'' AFTER debt_exempt',
+    'SELECT 1') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'channel_opportunity' AND column_name = 'debt_exempt_reason');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;

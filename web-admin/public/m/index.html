@@ -1417,8 +1417,8 @@
                 .join('')
             : ''
         return (
-          '<section class="group"><div class="group-head">渠道还欠<span class="more">' +
-          (s.missingCount ? s.missingCount + ' 个项目缺价格未计入' : '') + '</span></div>' +
+          '<section class="group"><div class="group-head">渠道还欠' +
+          (s.missingCount ? '<span class="more tap" id="debtMissing">' + s.missingCount + ' 个项目缺价格，去补 ›</span>' : '') + '</div>' +
           '<div class="list ledger tap" id="debtCard">' +
           ledgerRow('还欠', amt(s.outstandingAmount), '欠款 ' + money(s.owedAmount) + ' − 已还 ' + money(s.repaidAmount), 'total' + (Number(s.outstandingAmount) > 0 ? ' danger' : '')) +
           ledgerRow('开发成本差额', amt(s.costGapAmount), '成本价 − 约定价') +
@@ -1473,6 +1473,12 @@
             )
           bindOppLinks(view)
           bindTaskButtons(view, tasks)
+          if ($('debtMissing')) {
+            $('debtMissing').onclick = () => {
+              switchTab('chat')
+              send('哪些项目缺价格？帮我逐个补一下')
+            }
+          }
           if ($('debtCard')) {
             $('debtCard').onclick = () => {
               switchTab('chat')
@@ -1701,7 +1707,8 @@
         list_my_tasks: '查询待办',
         list_project_progress: '查询项目进展',
         query_receivables: '汇总收款',
-        query_debt: '计算电信欠款'
+        query_debt: '计算电信欠款',
+        query_missing_prices: '查找缺价格的项目'
       }
       const WRITE_TOOLS = [
         'create_opportunity',
@@ -2049,6 +2056,21 @@
               (s.missingCount ? '<div class="item-empty">' + s.missingCount + ' 个项目缺成本价或约定价，未计入</div>' : '') +
               (d.collectionChannels || [])
                 .map((c) => '<div class="item-empty">经' + esc(c.collectionPartyName) + '回款 ' + c.projectCount + ' 个项目，通道费 ' + money(c.feeAmount) + '（不计欠款）</div>')
+                .join(''),
+            'plain'
+          )
+        } else if (ev.toolName === 'query_missing_prices' && d && (d.items || []).length) {
+          el = addCard(
+            '<div class="item"><div class="item-top"><span class="item-title">' + d.count + ' 个项目缺价格</span></div>' +
+              '<div class="item-foot"><span class="item-sub">差额算不了，欠款会少算</span></div></div>' +
+              d.items
+                .slice(0, 12)
+                .map((r) =>
+                  '<div class="item tap" data-opp="' + r.opportunityId + '"><div class="item-top"><span class="item-title">' + esc(r.opportunityName) + '</span>' +
+                  amt(r.contractAmount) + '</div><div class="item-foot"><span class="item-sub">缺 ' +
+                  [r.missingCost ? '成本价' : '', r.missingAgreed ? '约定价' : '', r.contractAbnormal ? '合同额为 0' : ''].filter(Boolean).join('、') +
+                  '</span></div></div>'
+                )
                 .join(''),
             'plain'
           )

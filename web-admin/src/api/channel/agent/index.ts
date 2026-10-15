@@ -65,7 +65,7 @@ export interface PipelineEvent {
 
 /** 结果卡片：只读工具的结果或写操作执行结果 */
 export interface AgentCard {
-  type: 'pipeline' | 'opportunities' | 'opportunity' | 'summary' | 'debt' | 'result'
+  type: 'pipeline' | 'opportunities' | 'opportunity' | 'summary' | 'debt' | 'missing' | 'result'
   data: any
 }
 
@@ -228,6 +228,8 @@ export const toolCard = (event: PipelineEvent): AgentCard | null => {
       return data ? { type: 'summary', data } : null
     case 'query_debt':
       return data?.summary ? { type: 'debt', data } : null
+    case 'query_missing_prices':
+      return data?.items?.length ? { type: 'missing', data } : null
     default:
       if (WRITE_TOOLS.includes(event.toolName)) {
         return {

@@ -82,6 +82,14 @@ public class OpportunityDO extends TenantBaseDO {
      */
     private Long collectionPartyId;
     /**
+     * 不计入电信欠款（如不经电信的直签项目）
+     */
+    private Boolean debtExempt;
+    /**
+     * 不计欠款原因
+     */
+    private String debtExemptReason;
+    /**
      * 币种，首期人民币
      */
     private String currency;

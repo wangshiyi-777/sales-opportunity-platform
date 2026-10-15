@@ -37,12 +37,12 @@
           </div>
         </div>
         <div class="price-strip">
-          <div class="price-strip__item">
-            <span>成本价</span><b>{{ formatAmount(prices.cost, '') }}</b>
+          <div class="price-strip__item" :class="{ 'is-missing': prices.cost === null }">
+            <span>成本价</span><b>{{ formatAmount(prices.cost, '缺') }}</b>
             <em v-if="prices.costFromQuote">报价</em>
           </div>
-          <div class="price-strip__item">
-            <span>约定价</span><b>{{ formatAmount(prices.agreed, '') }}</b>
+          <div class="price-strip__item" :class="{ 'is-missing': prices.agreed === null }">
+            <span>约定价</span><b>{{ formatAmount(prices.agreed, '缺') }}</b>
             <em v-if="prices.agreedFromQuote">报价</em>
           </div>
           <div class="price-strip__item">
@@ -1817,6 +1817,10 @@ defineExpose({ open })
 
 .price-strip__item.is-negative b {
   color: var(--el-color-success);
+}
+
+.price-strip__item.is-missing b {
+  color: var(--el-color-warning-dark-2);
 }
 
 .price-strip__text {

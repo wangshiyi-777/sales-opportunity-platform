@@ -57,6 +57,8 @@ CREATE TABLE channel_opportunity (
   import_key varchar(300) NULL COMMENT 'Excel 导入识别键：归属|客户|项目（规范化），反复导入时据此更新',
   settlement_method varchar(16) NULL COMMENT '结算方式：bidding 招投标、cloud 云公司、selection 甄选（经季总）',
   collection_party_id bigint NULL COMMENT '回款通道主体（如季总），为空表示直接回款',
+  debt_exempt bit(1) NOT NULL DEFAULT b'0' COMMENT '不计入电信欠款（如不经电信的直签项目）',
+  debt_exempt_reason varchar(200) NULL COMMENT '不计欠款原因',
   currency char(3) NOT NULL DEFAULT 'CNY' COMMENT '币种，首期人民币',
   last_follow_up_time datetime NULL COMMENT '最后跟进时间，由跟进记录同步',
   next_follow_up_time datetime NULL COMMENT '下次跟进时间',

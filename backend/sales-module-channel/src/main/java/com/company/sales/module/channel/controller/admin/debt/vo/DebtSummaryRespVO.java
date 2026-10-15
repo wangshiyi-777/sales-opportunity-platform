@@ -43,6 +43,8 @@ public class DebtSummaryRespVO {
 
     @Schema(description = "缺价格、算不出差额的项目数")
     private Integer missingCount;
+    @Schema(description = "缺价格项目的合同额合计（欠款可能少算的规模）")
+    private BigDecimal missingContractAmount;
 
     @Schema(description = "所有已签本方合同总额")
     private BigDecimal contractAmount;

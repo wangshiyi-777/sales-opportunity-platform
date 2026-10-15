@@ -5,7 +5,12 @@ import com.company.sales.framework.common.exception.ServiceException;
 import com.company.sales.module.channel.controller.admin.debt.vo.CollectionChannelRespVO;
 import com.company.sales.module.channel.controller.admin.debt.vo.CollectionFeeRespVO;
 import com.company.sales.module.channel.controller.admin.debt.vo.CollectionFeeSaveReqVO;
+import com.company.sales.module.channel.controller.admin.debt.vo.DebtBatchResultVO;
+import com.company.sales.module.channel.controller.admin.debt.vo.DebtExemptReqVO;
 import com.company.sales.module.channel.controller.admin.debt.vo.DebtProjectRespVO;
+import com.company.sales.module.channel.controller.admin.debt.vo.MissingPriceRespVO;
+import com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunityPriceReqVO;
+import org.springframework.transaction.support.TransactionTemplate;
 import com.company.sales.module.channel.controller.admin.debt.vo.DebtRepaymentRespVO;
 import com.company.sales.module.channel.controller.admin.debt.vo.DebtRepaymentSaveReqVO;
 import com.company.sales.module.channel.controller.admin.debt.vo.DebtSummaryRespVO;
@@ -50,6 +55,10 @@ public class ChannelDebtService {
     private JdbcTemplate jdbcTemplate;
     @Resource
     private ChannelBusinessGuard businessGuard;
+    @Resource
+    private org.springframework.transaction.PlatformTransactionManager transactionManager;
+    @Resource
+    private com.company.sales.module.channel.service.opportunity.OpportunityService opportunityService;
 
     public List<DebtProjectRespVO> projects() {
         businessGuard.requirePermission("channel:debt:query");
@@ -69,7 +78,7 @@ public class ChannelDebtService {
                 + "   AND c.deleted=0 AND c.kind='own' AND " + SIGNED + ") AS contract_amount,"
                 + " (SELECT SUM(" + CONTRACT_RECEIVED + ") FROM channel_contract c WHERE c.opportunity_id=op.id AND c.tenant_id=op.tenant_id"
                 + "   AND c.deleted=0 AND c.kind='own' AND " + SIGNED + ") AS received_amount"
-                + " FROM channel_opportunity op WHERE op.tenant_id=? AND op.deleted=0 AND op.stage<>'lost'"
+                + " FROM channel_opportunity op WHERE op.tenant_id=? AND op.deleted=0 AND op.stage<>'lost' AND op.debt_exempt=0"
                 + " AND (op.stage='won' OR " + signedContract + ") AND " + businessGuard.visibility("op", false)
                 + " ORDER BY op.closed_time IS NULL, op.closed_time DESC, op.id DESC";
         List<DebtProjectRespVO> result = new ArrayList<>();
@@ -216,6 +225,7 @@ public class ChannelDebtService {
         int costCount = 0;
         int collectionCount = 0;
         int missing = 0;
+        BigDecimal missingContract = BigDecimal.ZERO;
         BigDecimal contractFee = BigDecimal.ZERO;
         BigDecimal receiptFee = BigDecimal.ZERO;
         for (DebtProjectRespVO project : projects) {
@@ -239,6 +249,9 @@ public class ChannelDebtService {
             }
             if (project.getCostPrice() == null || project.getAgreedPrice() == null) {
                 missing++;
+                if (project.getContractAmount() != null) {
+                    missingContract = missingContract.add(project.getContractAmount());
+                }
             }
             if (project.getContractAmount() != null) {
                 contract = contract.add(project.getContractAmount());
@@ -260,6 +273,7 @@ public class ChannelDebtService {
         vo.setCostGapNegativeAmount(costNegative);
         vo.setCollectionGapNegativeAmount(collectionNegative);
         vo.setMissingCount(missing);
+        vo.setMissingContractAmount(missingContract);
         vo.setContractAmount(contract);
         vo.setReceivedAmount(received);
         vo.setUnreceivedAmount(contract.subtract(received).subtract(receiptFee).max(BigDecimal.ZERO));
@@ -336,6 +350,129 @@ public class ChannelDebtService {
 
     private static BigDecimal zero(BigDecimal value) {
         return value == null ? BigDecimal.ZERO : value;
+    }
+
+    // ============================== 补齐缺价格 ==============================
+
+    /**
+     * 缺价格的项目：计入欠款范围（已赢单或已签本方合同、未丢单）但有效成本价或约定价为空，或合同额为 0；
+     * 同时列出已标记「不计欠款」的项目，便于恢复。
+     *
+     * @param channelPartyId 只看某个主渠道；0 表示未指定渠道；为空看全部
+     */
+    public List<MissingPriceRespVO> missingPrices(Long channelPartyId) {
+        businessGuard.requirePermission("channel:debt:query");
+        String signedContract = "EXISTS (SELECT 1 FROM channel_contract c WHERE c.opportunity_id=op.id AND c.tenant_id=op.tenant_id"
+                + " AND c.deleted=0 AND c.kind='own' AND " + SIGNED + ")";
+        String sql = "SELECT op.id, op.name, op.stage, op.lock_version, op.cost_price, op.agreed_price, op.primary_channel_party_id,"
+                + " op.debt_exempt, op.debt_exempt_reason,"
+                + " (SELECT p.name FROM channel_party p WHERE p.id=op.primary_channel_party_id AND p.tenant_id=op.tenant_id) AS channel_name,"
+                + " (SELECT q.our_cost_amount FROM channel_quote_version q WHERE q.opportunity_id=op.id AND q.tenant_id=op.tenant_id"
+                + "   AND q.deleted=0 AND q.status='confirmed' ORDER BY q.version_no DESC LIMIT 1) AS quote_cost,"
+                + " (SELECT q.channel_settlement_amount FROM channel_quote_version q WHERE q.opportunity_id=op.id AND q.tenant_id=op.tenant_id"
+                + "   AND q.deleted=0 AND q.status='confirmed' ORDER BY q.version_no DESC LIMIT 1) AS quote_agreed,"
+                + " (SELECT SUM(" + EFFECTIVE_AMOUNT + ") FROM channel_contract c WHERE c.opportunity_id=op.id AND c.tenant_id=op.tenant_id"
+                + "   AND c.deleted=0 AND c.kind='own' AND " + SIGNED + ") AS contract_amount"
+                + " FROM channel_opportunity op WHERE op.tenant_id=? AND op.deleted=0 AND op.stage<>'lost'"
+                + " AND (op.stage='won' OR " + signedContract + ") AND " + businessGuard.visibility("op", false)
+                + " ORDER BY op.debt_exempt, op.closed_time IS NULL, op.closed_time DESC, op.id DESC";
+        List<MissingPriceRespVO> result = new ArrayList<>();
+        for (Map<String, Object> row : jdbcTemplate.queryForList(sql, ChannelTenantContext.tenantId())) {
+            Long channel = row.get("primary_channel_party_id") == null ? null : ((Number) row.get("primary_channel_party_id")).longValue();
+            if (channelPartyId != null && !channelPartyId.equals(channelKey(channel))) {
+                continue;
+            }
+            BigDecimal cost = decimal(row.get("cost_price"));
+            BigDecimal agreed = decimal(row.get("agreed_price"));
+            BigDecimal quoteCost = decimal(row.get("quote_cost"));
+            BigDecimal quoteAgreed = decimal(row.get("quote_agreed"));
+            BigDecimal contract = decimal(row.get("contract_amount"));
+            boolean exempt = bool(row.get("debt_exempt"));
+            boolean missingCost = cost == null && quoteCost == null;
+            boolean missingAgreed = agreed == null && quoteAgreed == null;
+            boolean contractAbnormal = contract != null && contract.signum() == 0;
+            if (!exempt && !missingCost && !missingAgreed && !contractAbnormal) {
+                continue;
+            }
+            MissingPriceRespVO vo = new MissingPriceRespVO();
+            vo.setOpportunityId(((Number) row.get("id")).longValue());
+            vo.setOpportunityName((String) row.get("name"));
+            vo.setStage((String) row.get("stage"));
+            vo.setLockVersion(((Number) row.get("lock_version")).intValue());
+            vo.setChannelPartyId(channel);
+            vo.setChannelName((String) row.get("channel_name"));
+            vo.setCostPrice(cost);
+            vo.setAgreedPrice(agreed);
+            vo.setQuoteCost(quoteCost);
+            vo.setQuoteAgreed(quoteAgreed);
+            vo.setContractAmount(contract);
+            vo.setMissingCost(missingCost);
+            vo.setMissingAgreed(missingAgreed);
+            vo.setContractAbnormal(contractAbnormal);
+            vo.setExempt(exempt);
+            vo.setExemptReason((String) row.get("debt_exempt_reason"));
+            result.add(vo);
+        }
+        return result;
+    }
+
+    /** 批量保存三价：逐个独立提交，单个失败（如并发修改）不影响其他项目 */
+    public List<DebtBatchResultVO> updatePricesBatch(List<OpportunityPriceReqVO> items) {
+        businessGuard.requirePermission("channel:opportunity:update");
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+        List<DebtBatchResultVO> results = new ArrayList<>();
+        for (OpportunityPriceReqVO item : items) {
+            DebtBatchResultVO result = new DebtBatchResultVO();
+            result.setOpportunityId(item.getId());
+            try {
+                transaction.executeWithoutResult(status -> opportunityService.updatePrices(item));
+                result.setSuccess(true);
+            } catch (RuntimeException error) {
+                result.setSuccess(false);
+                result.setError(error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage());
+            }
+            results.add(result);
+        }
+        return results;
+    }
+
+    /** 设置或取消「不计欠款」：标记后该项目不计入欠款，也不再提示缺价格 */
+    @Transactional(rollbackFor = Exception.class)
+    public void setExempt(DebtExemptReqVO request) {
+        businessGuard.requirePermission("channel:opportunity:update");
+        businessGuard.requireOpportunity(request.getOpportunityId(), true);
+        businessGuard.lockOpportunity(request.getOpportunityId());
+        boolean exempt = Boolean.TRUE.equals(request.getExempt());
+        String reason = StrUtil.trimToNull(request.getReason());
+        if (exempt && reason == null) {
+            throw new ServiceException(INVALID_CONFIGURATION.getCode(), "请填写不计欠款的原因");
+        }
+        Map<String, Object> current = jdbcTemplate.queryForMap("SELECT debt_exempt, debt_exempt_reason FROM channel_opportunity"
+                + " WHERE id=? AND tenant_id=? AND deleted=0", request.getOpportunityId(), ChannelTenantContext.tenantId());
+        jdbcTemplate.update("UPDATE channel_opportunity SET debt_exempt=?, debt_exempt_reason=?, lock_version=lock_version+1, updater=?"
+                        + " WHERE id=? AND tenant_id=? AND deleted=0", exempt, exempt ? reason : null, businessGuard.actor().toString(),
+                request.getOpportunityId(), ChannelTenantContext.tenantId());
+        Map<String, Object> before = new java.util.HashMap<>();
+        before.put("debtExempt", bool(current.get("debt_exempt")));
+        before.put("reason", current.get("debt_exempt_reason"));
+        Map<String, Object> after = new java.util.HashMap<>();
+        after.put("debtExempt", exempt);
+        after.put("reason", exempt ? reason : null);
+        businessGuard.record(request.getOpportunityId(), "opportunity", request.getOpportunityId(), "debt_exempt", before, after,
+                exempt ? "标记不计欠款：" + reason : "恢复计入欠款");
+    }
+
+    private static boolean bool(Object value) {
+        if (value instanceof Boolean flag) {
+            return flag;
+        }
+        if (value instanceof Number number) {
+            return number.intValue() != 0;
+        }
+        if (value instanceof byte[] bytes) {
+            return bytes.length > 0 && bytes[0] != 0;
+        }
+        return value != null && "true".equalsIgnoreCase(value.toString());
     }
 
     // ============================== 回款通道费 ==============================

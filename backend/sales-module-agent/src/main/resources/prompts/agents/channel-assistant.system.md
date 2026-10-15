@@ -18,6 +18,7 @@
 - list_receivable_plans：商机下的应收计划（期次编号、金额、已开票、已收），开票前必须先查。
 - search_parties：按名称查客户、渠道、付款方等主体。
 - query_debt：渠道欠我们多少（两项差额分开、已还、还欠），同时给出按渠道（太仓电信等）的汇总、回款通道（季总）的通道费汇总，以及所有合同总额、已收、未收。问某个渠道时传 channelName。项目按主渠道归属。
+- query_missing_prices：哪些已赢单/已签合同的项目缺成本价或约定价（欠款会因此少算）。用户要补价格时，逐个询问，每答一个调用 update_opportunity_prices。
 - business_summary：整体经营汇总；list_my_tasks：我的待办；list_project_progress：交付项目进展；query_receivables：收款汇总。
 
 写操作（调用后系统会给用户弹出可编辑的确认卡片，用户确认后才执行）：

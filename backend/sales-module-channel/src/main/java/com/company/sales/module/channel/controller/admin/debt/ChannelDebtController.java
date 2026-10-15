@@ -4,7 +4,11 @@ import com.company.sales.framework.common.pojo.CommonResult;
 import com.company.sales.module.channel.controller.admin.debt.vo.CollectionChannelRespVO;
 import com.company.sales.module.channel.controller.admin.debt.vo.CollectionFeeRespVO;
 import com.company.sales.module.channel.controller.admin.debt.vo.CollectionFeeSaveReqVO;
+import com.company.sales.module.channel.controller.admin.debt.vo.DebtBatchResultVO;
+import com.company.sales.module.channel.controller.admin.debt.vo.DebtExemptReqVO;
+import com.company.sales.module.channel.controller.admin.debt.vo.DebtPriceBatchReqVO;
 import com.company.sales.module.channel.controller.admin.debt.vo.DebtProjectRespVO;
+import com.company.sales.module.channel.controller.admin.debt.vo.MissingPriceRespVO;
 import com.company.sales.module.channel.controller.admin.debt.vo.DebtRepaymentRespVO;
 import com.company.sales.module.channel.controller.admin.debt.vo.DebtRepaymentSaveReqVO;
 import com.company.sales.module.channel.controller.admin.debt.vo.DebtSummaryRespVO;
@@ -103,5 +107,29 @@ public class ChannelDebtController {
     @PreAuthorize("@ss.hasPermission('channel:debt:query')")
     public CommonResult<List<CollectionChannelRespVO>> collectionChannels() {
         return success(debtService.collectionChannels());
+    }
+
+    // ============================== 补齐缺价格 ==============================
+
+    @GetMapping("/missing-prices")
+    @Operation(summary = "缺价格的项目（欠款可能少算），含已标记不计欠款的项目")
+    @PreAuthorize("@ss.hasPermission('channel:debt:query')")
+    public CommonResult<List<MissingPriceRespVO>> missingPrices(@RequestParam(value = "channelPartyId", required = false) Long channelPartyId) {
+        return success(debtService.missingPrices(channelPartyId));
+    }
+
+    @PutMapping("/prices-batch")
+    @Operation(summary = "批量保存成本价/约定价（逐个提交，返回每个项目的结果）")
+    @PreAuthorize("@ss.hasPermission('channel:opportunity:update')")
+    public CommonResult<List<DebtBatchResultVO>> updatePricesBatch(@Valid @RequestBody DebtPriceBatchReqVO request) {
+        return success(debtService.updatePricesBatch(request.getItems()));
+    }
+
+    @PutMapping("/exempt")
+    @Operation(summary = "设置或取消「不计欠款」")
+    @PreAuthorize("@ss.hasPermission('channel:opportunity:update')")
+    public CommonResult<Boolean> setExempt(@Valid @RequestBody DebtExemptReqVO request) {
+        debtService.setExempt(request);
+        return success(true);
     }
 }

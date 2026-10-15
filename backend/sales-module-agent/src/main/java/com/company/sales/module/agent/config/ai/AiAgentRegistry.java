@@ -95,6 +95,7 @@ public class AiAgentRegistry {
                                                 "query_pipeline", "search_opportunities", "get_opportunity",
                                                 "list_receivable_plans", "search_parties", "business_summary",
                                                 "list_my_tasks", "list_project_progress", "query_receivables", "query_debt",
+                                                "query_missing_prices",
                                                 // 写（每次都需用户在卡片上确认，可修改字段）
                                                 "create_opportunity", "add_follow_up", "create_requirement",
                                                 "change_opportunity_stage", "register_receipt", "register_invoice",
