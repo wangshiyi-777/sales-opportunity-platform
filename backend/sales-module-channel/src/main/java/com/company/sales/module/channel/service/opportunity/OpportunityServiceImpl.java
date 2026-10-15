@@ -6,6 +6,7 @@ import com.company.sales.framework.common.util.object.BeanUtils;
 import com.company.sales.framework.mybatis.core.query.LambdaQueryWrapperX;
 import com.company.sales.module.channel.controller.admin.common.vo.ChannelStatusReqVO;
 import com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunityPageReqVO;
+import com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunityPriceReqVO;
 import com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunitySaveReqVO;
 import com.company.sales.module.channel.dal.dataobject.opportunity.OpportunityDO;
 import com.company.sales.module.channel.dal.dataobject.opportunityparty.OpportunityPartyDO;
@@ -104,6 +105,8 @@ public class OpportunityServiceImpl implements OpportunityService {
                 .set(OpportunityDO::getPrimaryChannelPartyId, request.getPrimaryChannelPartyId())
                 .set(OpportunityDO::getCustomerBudget, request.getCustomerBudget())
                 .set(OpportunityDO::getAwardedAmount, request.getAwardedAmount())
+                .set(OpportunityDO::getCostPrice, request.getCostPrice())
+                .set(OpportunityDO::getAgreedPrice, request.getAgreedPrice())
                 .set(OpportunityDO::getExpectedSignDate, request.getExpectedSignDate())
                 .set(OpportunityDO::getRemark, request.getRemark()).set(OpportunityDO::getLockVersion, version + 1);
         if (opportunityMapper.update(null, update) != 1) {
@@ -196,5 +199,42 @@ public class OpportunityServiceImpl implements OpportunityService {
         if (request.getAwardedAmount() != null) {
             businessGuard.amount(request.getAwardedAmount(), false);
         }
+        if (request.getCostPrice() != null) {
+            businessGuard.amount(request.getCostPrice(), false);
+        }
+        if (request.getAgreedPrice() != null) {
+            businessGuard.amount(request.getAgreedPrice(), false);
+        }
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void updatePrices(OpportunityPriceReqVO request) {
+        businessGuard.requirePermission("channel:opportunity:update");
+        businessGuard.lockOpportunity(request.getId());
+        OpportunityDO current = require(request.getId(), true);
+        if (request.getCostPrice() != null) {
+            businessGuard.amount(request.getCostPrice(), false);
+        }
+        if (request.getAgreedPrice() != null) {
+            businessGuard.amount(request.getAgreedPrice(), false);
+        }
+        int version = businessGuard.version(request.getLockVersion(), current.getLockVersion());
+        LambdaUpdateWrapper<OpportunityDO> update = new LambdaUpdateWrapper<OpportunityDO>()
+                .eq(OpportunityDO::getId, current.getId()).eq(OpportunityDO::getLockVersion, version)
+                .set(OpportunityDO::getCostPrice, request.getCostPrice())
+                .set(OpportunityDO::getAgreedPrice, request.getAgreedPrice())
+                .set(OpportunityDO::getLockVersion, version + 1);
+        if (opportunityMapper.update(null, update) != 1) {
+            throw exception(VERSION_CONFLICT);
+        }
+        Map<String, Object> before = new java.util.HashMap<>();
+        before.put("costPrice", current.getCostPrice());
+        before.put("agreedPrice", current.getAgreedPrice());
+        Map<String, Object> after = new java.util.HashMap<>();
+        after.put("costPrice", request.getCostPrice());
+        after.put("agreedPrice", request.getAgreedPrice());
+        businessGuard.record(current.getId(), "opportunity", current.getId(), "update_prices", before, after,
+                "修改成本价/约定价");
     }
 }

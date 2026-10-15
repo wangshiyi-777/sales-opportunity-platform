@@ -115,6 +115,7 @@ class ChannelBusinessMysqlTest {
     @Resource private com.company.sales.module.channel.agent.tool.CreateOpportunityTool createOpportunityTool;
     @Resource private com.company.sales.module.channel.agent.tool.RegisterReceiptTool registerReceiptTool;
     @Resource private com.company.sales.module.channel.agent.tool.RegisterInvoiceTool registerInvoiceTool;
+    @Resource private com.company.sales.module.channel.service.debt.ChannelDebtService debtService;
 
     @BeforeEach
     void seed() {
@@ -623,6 +624,62 @@ class ChannelBusinessMysqlTest {
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_invoice", Integer.class));
     }
 
+    @Test
+    void telecomDebtSplitsCostAndCollectionGapsAndRepaymentsReduceTotal() {
+        // 商机 1：已签本方合同 1000；成本价 1200、约定价 1100 → 开发成本差额 100、实际收款差额 100
+        jdbc.update("UPDATE channel_opportunity SET cost_price=1200, agreed_price=1100 WHERE id=1");
+        // 商机 2：已赢单未签；约定价高于成本价 → 开发成本差额 -100（单独列出不抵扣），没有合同不算收款差额
+        jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,stage,cost_price,agreed_price,tenant_id)"
+                + " VALUES(2,'O2','赢单未签',1,10,'won',500,600,1)");
+        // 商机 3：丢单，不计入
+        jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,stage,cost_price,agreed_price,tenant_id)"
+                + " VALUES(3,'O3','丢单',1,10,'lost',900,100,1)");
+        var repayment = new com.company.sales.module.channel.controller.admin.debt.vo.DebtRepaymentSaveReqVO();
+        repayment.setAmount(new BigDecimal("50"));
+        repayment.setRequestKey("repay-1");
+        Long first = debtService.createRepayment(repayment);
+        assertEquals(first, debtService.createRepayment(repayment));
+
+        var summary = debtService.summary();
+        assertEquals(2, summary.getProjectCount());
+        assertEquals(0, new BigDecimal("100").compareTo(summary.getCostGapAmount()));
+        assertEquals(0, new BigDecimal("100").compareTo(summary.getCollectionGapAmount()));
+        assertEquals(0, new BigDecimal("-100").compareTo(summary.getCostGapNegativeAmount()));
+        assertEquals(0, new BigDecimal("200").compareTo(summary.getOwedAmount()));
+        assertEquals(0, new BigDecimal("50").compareTo(summary.getRepaidAmount()));
+        assertEquals(0, new BigDecimal("150").compareTo(summary.getOutstandingAmount()));
+        assertEquals(0, new BigDecimal("1000").compareTo(summary.getContractAmount()));
+        var unsigned = debtService.projects().stream().filter(p -> p.getOpportunityId() == 2L).findFirst().orElseThrow();
+        assertNull(unsigned.getCollectionGap());
+        assertEquals("本方合同未签", unsigned.getMissing());
+
+        var query = new com.company.sales.module.channel.controller.admin.pipeline.vo.ChannelPipelineReqVO();
+        query.setType("won_not_signed");
+        var won = pipelineService.query(query);
+        assertEquals(1, won.getCount());
+        assertEquals(0, new BigDecimal("600").compareTo(won.getTotalAmount()));
+        query.setType("signed_not_received");
+        assertEquals(0, new BigDecimal("1000").compareTo(pipelineService.query(query).getTotalAmount()));
+        allocationService.allocate(allocation("pay-60", "60"));
+        assertEquals(0, new BigDecimal("940").compareTo(pipelineService.query(query).getTotalAmount()));
+        assertEquals(0, new BigDecimal("60").compareTo(debtService.summary().getReceivedAmount()));
+
+        // 三价在赢单后仍可修改，并留痕
+        var prices = new com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunityPriceReqVO();
+        prices.setId(2L);
+        prices.setLockVersion(0);
+        prices.setCostPrice(new BigDecimal("700"));
+        prices.setAgreedPrice(new BigDecimal("600"));
+        opportunityService.updatePrices(prices);
+        assertEquals(0, new BigDecimal("200").compareTo(debtService.summary().getCostGapAmount()));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_event WHERE opportunity_id=2 AND action='update_prices'", Integer.class));
+
+        debtService.deleteRepayment(first);
+        assertEquals(0, BigDecimal.ZERO.compareTo(debtService.summary().getRepaidAmount()));
+        permissionApi.denied = "channel:debt:query";
+        assertError(BUSINESS_ACCESS_DENIED.getCode(), () -> debtService.summary());
+    }
+
     private static com.company.sales.module.agent.service.ai.ToolExecutionContext toolContext(String runId, String toolCallId) {
         return toolContext(1L, runId, toolCallId);
     }
@@ -904,7 +961,8 @@ class ChannelBusinessMysqlTest {
             com.company.sales.module.channel.service.agent.ChannelAgentToolLedger.class,
             com.company.sales.module.channel.agent.tool.CreateOpportunityTool.class,
             com.company.sales.module.channel.agent.tool.RegisterReceiptTool.class,
-            com.company.sales.module.channel.agent.tool.RegisterInvoiceTool.class})
+            com.company.sales.module.channel.agent.tool.RegisterInvoiceTool.class,
+            com.company.sales.module.channel.service.debt.ChannelDebtService.class})
     static class Config {
         @Bean DataSource dataSource() {
             return new DriverManagerDataSource(System.getenv("CHANNEL_TEST_JDBC_URL"), "root", System.getenv("CHANNEL_TEST_DB_PASSWORD"));

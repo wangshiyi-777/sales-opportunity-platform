@@ -11,7 +11,7 @@ import lombok.Data;
 public class ChannelPipelineReqVO {
 
     @Schema(description = "查询类型：unsigned_contract 未签合同、signed_not_invoiced 签了没开票、invoiced_not_received 开票未收款、"
-            + "overdue_receivable 逾期回款、stale_opportunity 停滞商机、pending_sign 待签合同、unplanned_receivable 未排应收",
+            + "overdue_receivable 逾期回款、stale_opportunity 停滞商机、won_not_signed 赢单未签本方合同、signed_not_received 已签未收完款、pending_sign 待签合同、unplanned_receivable 未排应收",
             requiredMode = Schema.RequiredMode.REQUIRED)
     @NotEmpty(message = "查询类型不能为空")
     private String type;

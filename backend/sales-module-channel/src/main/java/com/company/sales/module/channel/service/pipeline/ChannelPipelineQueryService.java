@@ -36,6 +36,8 @@ public class ChannelPipelineQueryService {
     public static final String STALE_OPPORTUNITY = "stale_opportunity";
     public static final String PENDING_SIGN = "pending_sign";
     public static final String UNPLANNED_RECEIVABLE = "unplanned_receivable";
+    public static final String WON_NOT_SIGNED = "won_not_signed";
+    public static final String SIGNED_NOT_RECEIVED = "signed_not_received";
 
     @Resource
     private JdbcTemplate jdbcTemplate;
@@ -190,6 +192,43 @@ public class ChannelPipelineQueryService {
                         + " WHERE op.tenant_id=? AND c.deleted=0 AND c.kind='own' AND " + SIGNED + channelScope(request, args) + scope
                         + ") t WHERE t.unplanned_amount > 0 ORDER BY t.unplanned_amount DESC LIMIT " + limit;
             }
+            case WON_NOT_SIGNED -> {
+                resp.setTitle("电信已签（赢单）但还没跟我们签合同");
+                resp.setDefinition("商机已赢单，但还没有已签署（或已终止）的本方合同；金额为约定价（未填取确认报价的给渠道结算价）");
+                resp.setAmountLabel("约定价");
+                amountKey = "agreedPrice";
+                columns.put("opportunityName", "商机");
+                columns.put("agreedPrice", "约定价");
+                columns.put("pendingContractCount", "草稿/待签合同");
+                columns.put("closedTime", "赢单时间");
+                columns.put("nextAction", "下一步");
+                sql = "SELECT op.id AS opportunity_id, op.name AS opportunity_name, op.owner_user_id, op.closed_time, op.next_action,"
+                        + " " + AGREED_PRICE + " AS agreed_price,"
+                        + " (SELECT COUNT(*) FROM channel_contract c WHERE c.opportunity_id=op.id AND c.tenant_id=op.tenant_id AND c.deleted=0"
+                        + "   AND c.kind='own' AND c.status IN ('draft','pending_sign')) AS pending_contract_count"
+                        + " FROM channel_opportunity op WHERE op.tenant_id=? AND op.deleted=0 AND op.stage='won'"
+                        + " AND NOT EXISTS (SELECT 1 FROM channel_contract c WHERE c.opportunity_id=op.id AND c.tenant_id=op.tenant_id"
+                        + "   AND c.deleted=0 AND c.kind='own' AND " + SIGNED + ")" + scope
+                        + " ORDER BY op.closed_time IS NULL, op.closed_time LIMIT " + limit;
+            }
+            case SIGNED_NOT_RECEIVED -> {
+                resp.setTitle("已签合同但还没收完款");
+                resp.setDefinition("本方合同已签署，有效合同额 > 已核销到账金额");
+                resp.setAmountLabel("未收金额");
+                amountKey = "unreceivedAmount";
+                columns.put("opportunityName", "商机");
+                columns.put("contractName", "合同");
+                columns.put("contractAmount", "合同额");
+                columns.put("receivedAmount", "已收");
+                columns.put("unreceivedAmount", "未收");
+                columns.put("signedDate", "签署日期");
+                sql = "SELECT * FROM (SELECT op.id AS opportunity_id, op.name AS opportunity_name, op.owner_user_id, c.id AS contract_id,"
+                        + " c.name AS contract_name, c.signed_date, " + EFFECTIVE_AMOUNT + " AS contract_amount, " + CONTRACT_RECEIVED + " AS received_amount,"
+                        + " " + EFFECTIVE_AMOUNT + " - " + CONTRACT_RECEIVED + " AS unreceived_amount"
+                        + " FROM channel_contract c JOIN channel_opportunity op ON op.id=c.opportunity_id AND op.tenant_id=c.tenant_id"
+                        + " WHERE op.tenant_id=? AND c.deleted=0 AND op.deleted=0 AND c.kind='own' AND " + SIGNED + channelScope(request, args) + scope
+                        + ") t WHERE t.unreceived_amount > 0 ORDER BY t.signed_date IS NULL, t.signed_date, t.unreceived_amount DESC LIMIT " + limit;
+            }
             default -> throw exception(INVALID_CONFIGURATION);
         }
         List<Map<String, Object>> rows = ChannelRowUtils.rows(jdbcTemplate.queryForList(sql, args.toArray()));
@@ -215,7 +254,7 @@ public class ChannelPipelineQueryService {
             args.add("%" + request.getKeyword().trim() + "%");
         }
         if (request.getChannelPartyId() != null && !List.of(SIGNED_NOT_INVOICED, INVOICED_NOT_RECEIVED, OVERDUE_RECEIVABLE,
-                PENDING_SIGN, UNPLANNED_RECEIVABLE).contains(request.getType())) {
+                PENDING_SIGN, UNPLANNED_RECEIVABLE, SIGNED_NOT_RECEIVED).contains(request.getType())) {
             scope.append(" AND op.primary_channel_party_id=").append(request.getChannelPartyId().longValue());
         }
         return scope.toString();

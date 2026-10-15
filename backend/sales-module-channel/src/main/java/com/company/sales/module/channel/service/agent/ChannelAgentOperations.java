@@ -57,6 +57,8 @@ public class ChannelAgentOperations {
     public static final String REGISTER_RECEIPT = "receipt.create";
     public static final String REGISTER_INVOICE = "invoice.create";
     public static final String COMPLETE_TASK = "task.complete";
+    public static final String UPDATE_PRICES = "opportunity.prices";
+    public static final String DEBT_REPAYMENT = "debt.repayment";
 
     static final List<Option> METHODS = List.of(Option.of("phone", "电话"), Option.of("chat", "即时消息"),
             Option.of("meeting", "会议/拜访"), Option.of("email", "邮件"), Option.of("other", "其他"));
@@ -76,6 +78,7 @@ public class ChannelAgentOperations {
     @Resource private ReceiptService receiptService;
     @Resource private ChannelInvoiceService invoiceService;
     @Resource private ChannelReminderService reminderService;
+    @Resource private com.company.sales.module.channel.service.debt.ChannelDebtService debtService;
 
     // ============================== 预览（卡片） ==============================
 
@@ -97,6 +100,8 @@ public class ChannelAgentOperations {
                 fields.add(Field.of("channelName", "渠道", "text", str(v, "channelName"), false));
                 fields.add(Field.of("introducerName", "介绍人", "text", str(v, "introducerName"), false));
                 fields.add(Field.of("customerBudget", "客户预算（元）", "number", str(v, "customerBudget"), false));
+                fields.add(Field.of("costPrice", "成本价（元）", "number", str(v, "costPrice"), false));
+                fields.add(Field.of("agreedPrice", "约定价（元）", "number", str(v, "agreedPrice"), false));
                 fields.add(Field.of("expectedSignDate", "预计签约/招标", "date", str(v, "expectedSignDate"), false));
                 fields.add(Field.of("source", "来源", "text", str(v, "source"), false));
                 fields.add(Field.of("summary", "情况说明（记为跟进）", "textarea", str(v, "summary"), false));
@@ -180,6 +185,28 @@ public class ChannelAgentOperations {
                 fields.add(Field.of("taskId", "待办", "hidden", taskId, true));
                 fields.add(Field.of("title", "待办", "readonly", tasks.get(0).get("title"), false));
                 fields.add(Field.of("result", "处理结果", "textarea", str(v, "result"), true));
+            }
+            case UPDATE_PRICES -> {
+                Long id = visibleOpportunity(v, true);
+                businessGuard.requirePermission("channel:opportunity:update");
+                Map<String, Object> current = jdbcTemplate.queryForMap("SELECT cost_price, agreed_price FROM channel_opportunity"
+                        + " WHERE id=? AND tenant_id=? AND deleted=0", id, tenant());
+                card.setTitle("修改成本价/约定价");
+                notes.add("开发成本差额 = 成本价 − 约定价；实际收款差额 = 约定价 − 合同价。留空的价格保持原值。");
+                opportunityFields(fields, id);
+                fields.add(Field.of("costPrice", "成本价（元）", "number",
+                        v.containsKey("costPrice") ? str(v, "costPrice") : plain(current.get("cost_price")), false));
+                fields.add(Field.of("agreedPrice", "约定价（元）", "number",
+                        v.containsKey("agreedPrice") ? str(v, "agreedPrice") : plain(current.get("agreed_price")), false));
+            }
+            case DEBT_REPAYMENT -> {
+                businessGuard.requirePermission("channel:debt:create");
+                card.setTitle("登记电信还款");
+                notes.add("还款只冲减电信欠款总额，不分摊到具体项目。");
+                fields.add(Field.of("amount", "还款金额（元）", "number", str(v, "amount"), true));
+                fields.add(Field.of("repaidDate", "还款日期", "date",
+                        StrUtil.blankToDefault(str(v, "repaidDate"), LocalDate.now().toString()), true));
+                fields.add(Field.of("remark", "说明", "text", str(v, "remark"), false));
             }
             default -> throw exception(AI_ACTION_INVALID);
         }
@@ -269,6 +296,32 @@ public class ChannelAgentOperations {
                 reminderService.changeTaskStatus(req);
                 yield result("待办已完成。", ((Number) task.get("opportunity_id")).longValue(), "taskId", taskId);
             }
+            case UPDATE_PRICES -> {
+                Long opportunityId = longValue(v, "opportunityId");
+                Map<String, Object> current = jdbcTemplate.queryForMap("SELECT lock_version, cost_price, agreed_price FROM channel_opportunity"
+                        + " WHERE id=? AND tenant_id=? AND deleted=0", opportunityId, tenant());
+                var req = new com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunityPriceReqVO();
+                req.setId(opportunityId);
+                req.setLockVersion(((Number) current.get("lock_version")).intValue());
+                // 没提到的价格保持原值
+                req.setCostPrice(str(v, "costPrice") != null ? optionalDecimal(v, "costPrice") : (BigDecimal) current.get("cost_price"));
+                req.setAgreedPrice(str(v, "agreedPrice") != null ? optionalDecimal(v, "agreedPrice") : (BigDecimal) current.get("agreed_price"));
+                opportunityService.updatePrices(req);
+                yield result("已更新成本价 " + money(req.getCostPrice()) + "、约定价 " + money(req.getAgreedPrice()) + "。",
+                        opportunityId, "costPrice", req.getCostPrice());
+            }
+            case DEBT_REPAYMENT -> {
+                var req = new com.company.sales.module.channel.controller.admin.debt.vo.DebtRepaymentSaveReqVO();
+                req.setAmount(decimal(v, "amount", "还款金额"));
+                req.setRepaidDate(date(v, "repaidDate"));
+                req.setRemark(str(v, "remark"));
+                req.setRequestKey(key);
+                Long id = debtService.createRepayment(req);
+                Map<String, Object> output = new LinkedHashMap<>();
+                output.put("reply", "已登记电信还款 " + req.getAmount().toPlainString() + " 元，冲减欠款总额。");
+                output.put("repaymentId", id);
+                yield output;
+            }
             default -> throw exception(AI_ACTION_INVALID);
         };
     }
@@ -285,6 +338,8 @@ public class ChannelAgentOperations {
         req.setSource(StrUtil.sub(str(v, "source"), 0, 100));
         req.setPrimaryChannelPartyId(channelId);
         req.setCustomerBudget(optionalDecimal(v, "customerBudget"));
+        req.setCostPrice(optionalDecimal(v, "costPrice"));
+        req.setAgreedPrice(optionalDecimal(v, "agreedPrice"));
         req.setExpectedSignDate(date(v, "expectedSignDate"));
         req.setRemark(str(v, "remark"));
         Long opportunityId = opportunityService.createOpportunity(req);
@@ -401,6 +456,14 @@ public class ChannelAgentOperations {
         output.put("opportunityId", opportunityId);
         output.put(key, value);
         return output;
+    }
+
+    private static String plain(Object value) {
+        return value instanceof BigDecimal decimal ? decimal.stripTrailingZeros().toPlainString() : value == null ? null : value.toString();
+    }
+
+    private static String money(BigDecimal value) {
+        return value == null ? "未填" : value.stripTrailingZeros().toPlainString() + " 元";
     }
 
     static String str(Map<String, Object> v, String key) {

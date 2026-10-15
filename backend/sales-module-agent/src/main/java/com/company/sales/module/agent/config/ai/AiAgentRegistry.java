@@ -94,11 +94,11 @@ public class AiAgentRegistry {
                                                 // 只读（自动执行）
                                                 "query_pipeline", "search_opportunities", "get_opportunity",
                                                 "list_receivable_plans", "search_parties", "business_summary",
-                                                "list_my_tasks", "list_project_progress", "query_receivables",
+                                                "list_my_tasks", "list_project_progress", "query_receivables", "query_debt",
                                                 // 写（每次都需用户在卡片上确认，可修改字段）
                                                 "create_opportunity", "add_follow_up", "create_requirement",
                                                 "change_opportunity_stage", "register_receipt", "register_invoice",
-                                                "complete_task"))
+                                                "complete_task", "update_opportunity_prices", "register_debt_repayment"))
                                 .systemPrompt(loadPrompt("channel-assistant.system.md"))
                                 .instructionTemplate("")
                                 .enableTools(1)

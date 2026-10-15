@@ -23,6 +23,11 @@ public interface OpportunityService {
     void changeStage(com.company.sales.module.channel.controller.admin.common.vo.ChannelStatusReqVO request);
 
     /**
+     * 修改成本价、约定价（任意阶段都可改，用于计算电信欠款）
+     */
+    void updatePrices(com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunityPriceReqVO request);
+
+    /**
      * 获得渠道商机
      *
      * @param id 编号

@@ -66,6 +66,14 @@ public class OpportunityDO extends TenantBaseDO {
      */
     private BigDecimal awardedAmount;
     /**
+     * 成本价：我们报的开发成本，为空时取确认报价的我方成本
+     */
+    private BigDecimal costPrice;
+    /**
+     * 约定价：电信约定给我们的价格，为空时取确认报价的给渠道结算价
+     */
+    private BigDecimal agreedPrice;
+    /**
      * 币种，首期人民币
      */
     private String currency;

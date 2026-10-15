@@ -52,6 +52,8 @@ CREATE TABLE channel_opportunity (
   primary_channel_party_id bigint NULL COMMENT '主渠道主体，用于商机数量唯一归属',
   customer_budget decimal(18,2) NULL COMMENT '客户预算，未知为空',
   awarded_amount decimal(18,2) NULL COMMENT '中标金额，未知为空，不代替客户合同额',
+  cost_price decimal(18,2) NULL COMMENT '成本价：我们报的开发成本，为空时取确认报价的我方成本',
+  agreed_price decimal(18,2) NULL COMMENT '约定价：电信约定给我们的价格，为空时取确认报价的给渠道结算价',
   currency char(3) NOT NULL DEFAULT 'CNY' COMMENT '币种，首期人民币',
   last_follow_up_time datetime NULL COMMENT '最后跟进时间，由跟进记录同步',
   next_follow_up_time datetime NULL COMMENT '下次跟进时间',
@@ -75,6 +77,7 @@ CREATE TABLE channel_opportunity (
   KEY idx_opportunity_channel (tenant_id, deleted, primary_channel_party_id),
   CONSTRAINT ck_opportunity_stage CHECK (stage IN ('new', 'discovery', 'proposal', 'quotation', 'negotiation', 'won', 'lost')),
   CONSTRAINT ck_opportunity_amount CHECK ((customer_budget IS NULL OR customer_budget >= 0) AND (awarded_amount IS NULL OR awarded_amount >= 0)),
+  CONSTRAINT ck_opportunity_price CHECK ((cost_price IS NULL OR cost_price >= 0) AND (agreed_price IS NULL OR agreed_price >= 0)),
   CONSTRAINT ck_opportunity_currency CHECK (currency = 'CNY')
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='渠道商机';
 
@@ -839,4 +842,23 @@ CREATE TABLE channel_agent_tool_exec (
   KEY idx_agent_tool_exec_user (tenant_id, user_id, create_time),
   CONSTRAINT ck_agent_tool_exec_status CHECK (status IN ('confirmed', 'executed', 'failed'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='业务助手写工具执行台账（确认修改、幂等重放）';
+
+CREATE TABLE channel_debt_repayment (
+  id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  channel_party_id bigint NULL COMMENT '还款渠道主体（如电信），可空',
+  amount decimal(18,2) NOT NULL COMMENT '还款金额，冲减渠道欠款总额',
+  repaid_date date NOT NULL COMMENT '还款日期',
+  request_key varchar(100) NOT NULL COMMENT '录入幂等键',
+  remark varchar(500) NULL COMMENT '说明',
+  creator varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  create_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  updater varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  update_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  deleted bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_debt_repayment_request (tenant_id, request_key),
+  KEY idx_debt_repayment_date (tenant_id, deleted, repaid_date),
+  CONSTRAINT ck_debt_repayment_amount CHECK (amount > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='渠道欠款（开发成本差额、实际收款差额）还款记录';
 

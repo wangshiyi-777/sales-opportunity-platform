@@ -55,6 +55,12 @@ public class OpportunitySaveReqVO {
     @Schema(description = "中标金额，未知为空，不代替客户合同额")
     private BigDecimal awardedAmount;
 
+    @Schema(description = "成本价（我们报的开发成本），未知为空")
+    private BigDecimal costPrice;
+
+    @Schema(description = "约定价（电信约定给我们的价格），未知为空")
+    private BigDecimal agreedPrice;
+
     @Schema(description = "币种，首期人民币", requiredMode = Schema.RequiredMode.REQUIRED)
     @NotEmpty(message = "币种，首期人民币不能为空")
     @Size(max = 3, message = "币种，首期人民币长度超限")

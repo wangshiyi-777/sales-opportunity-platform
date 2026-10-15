@@ -1,0 +1,65 @@
+package com.company.sales.module.channel.controller.admin.debt;
+
+import com.company.sales.framework.common.pojo.CommonResult;
+import com.company.sales.module.channel.controller.admin.debt.vo.DebtProjectRespVO;
+import com.company.sales.module.channel.controller.admin.debt.vo.DebtRepaymentRespVO;
+import com.company.sales.module.channel.controller.admin.debt.vo.DebtRepaymentSaveReqVO;
+import com.company.sales.module.channel.controller.admin.debt.vo.DebtSummaryRespVO;
+import com.company.sales.module.channel.service.debt.ChannelDebtService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.annotation.Resource;
+import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+import static com.company.sales.framework.common.pojo.CommonResult.success;
+
+@Tag(name = "管理后台 - 电信欠款")
+@RestController
+@RequestMapping("/channel/debt")
+@Validated
+public class ChannelDebtController {
+
+    @Resource
+    private ChannelDebtService debtService;
+
+    @GetMapping("/summary")
+    @Operation(summary = "电信欠款汇总：开发成本差额、实际收款差额、已还、还欠，以及合同总额/已收/未收")
+    @PreAuthorize("@ss.hasPermission('channel:debt:query')")
+    public CommonResult<DebtSummaryRespVO> summary() {
+        return success(debtService.summary());
+    }
+
+    @GetMapping("/projects")
+    @Operation(summary = "按项目列出三价与两项差额")
+    @PreAuthorize("@ss.hasPermission('channel:debt:query')")
+    public CommonResult<List<DebtProjectRespVO>> projects() {
+        return success(debtService.projects());
+    }
+
+    @GetMapping("/repayment/list")
+    @Operation(summary = "电信还款记录")
+    @PreAuthorize("@ss.hasPermission('channel:debt:query')")
+    public CommonResult<List<DebtRepaymentRespVO>> repayments() {
+        return success(debtService.repayments());
+    }
+
+    @PostMapping("/repayment/create")
+    @Operation(summary = "登记电信还款（冲减欠款总额）")
+    @PreAuthorize("@ss.hasPermission('channel:debt:create')")
+    public CommonResult<Long> createRepayment(@Valid @RequestBody DebtRepaymentSaveReqVO request) {
+        return success(debtService.createRepayment(request));
+    }
+
+    @DeleteMapping("/repayment/delete")
+    @Operation(summary = "删除电信还款记录")
+    @PreAuthorize("@ss.hasPermission('channel:debt:delete')")
+    public CommonResult<Boolean> deleteRepayment(@RequestParam("id") Long id) {
+        debtService.deleteRepayment(id);
+        return success(true);
+    }
+}

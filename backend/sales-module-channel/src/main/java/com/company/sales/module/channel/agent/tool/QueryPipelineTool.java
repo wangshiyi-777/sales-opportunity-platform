@@ -18,10 +18,12 @@ public class QueryPipelineTool extends AbstractChannelTool {
         super("query_pipeline", "业务链路查询",
                 "按固定业务口径查询卡在某一步的项目。type：unsigned_contract=报价/谈判/赢单但还没签本方合同；pending_sign=本方合同待签；"
                         + "signed_not_invoiced=签了合同还没开完票；invoiced_not_received=开了票还没收到款；overdue_receivable=应收逾期未收；"
-                        + "unplanned_receivable=签了合同没排满应收计划；stale_opportunity=很久没跟进。结果会以表格卡片展示给用户，"
+                        + "unplanned_receivable=签了合同没排满应收计划；stale_opportunity=很久没跟进；"
+                        + "won_not_signed=电信已签/已赢单但还没跟我们签本方合同（用户问“电信签了还没跟我们签”时用它）；"
+                        + "signed_not_received=已签本方合同但还没收完款（用户问“签了还没收款”时用它）。结果会以表格卡片展示给用户，"
                         + "你只需概括数量、合计金额和最需要关注的几项。",
                 "{\"type\":\"object\",\"properties\":{"
-                        + "\"type\":{\"type\":\"string\",\"description\":\"链路类型\",\"enum\":[\"unsigned_contract\",\"pending_sign\",\"signed_not_invoiced\",\"invoiced_not_received\",\"overdue_receivable\",\"unplanned_receivable\",\"stale_opportunity\"]},"
+                        + "\"type\":{\"type\":\"string\",\"description\":\"链路类型\",\"enum\":[\"unsigned_contract\",\"pending_sign\",\"signed_not_invoiced\",\"invoiced_not_received\",\"overdue_receivable\",\"unplanned_receivable\",\"stale_opportunity\",\"won_not_signed\",\"signed_not_received\"]},"
                         + "\"mine\":{\"type\":\"boolean\",\"description\":\"是否只看我负责的，用户说“我的”时为 true\"},"
                         + "\"keyword\":{\"type\":\"string\",\"description\":\"商机名称关键字\"},"
                         + "\"days\":{\"type\":\"integer\",\"description\":\"停滞天数阈值（仅 stale_opportunity），默认 14\"},"

@@ -61,6 +61,14 @@ public class OpportunityRespVO {
     @ExcelProperty("中标金额，未知为空，不代替客户合同额")
     private BigDecimal awardedAmount;
 
+    @Schema(description = "成本价（我们报的开发成本）")
+    @ExcelProperty("成本价")
+    private BigDecimal costPrice;
+
+    @Schema(description = "约定价（电信约定给我们的价格）")
+    @ExcelProperty("约定价")
+    private BigDecimal agreedPrice;
+
     @Schema(description = "币种，首期人民币", requiredMode = Schema.RequiredMode.REQUIRED)
     @ExcelProperty("币种，首期人民币")
     private String currency;

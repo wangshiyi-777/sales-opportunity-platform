@@ -37,6 +37,21 @@ public final class ChannelAmountSql {
     public static final String CONTRACT_INVOICED = "COALESCE((SELECT SUM(i.amount) FROM channel_invoice i"
             + " WHERE i.contract_id=c.id AND i.tenant_id=c.tenant_id AND i.deleted=0 AND i.status='issued'),0)";
 
+    /** 合同已收款（该合同各期应收计划的有效核销合计），需配合别名 c */
+    public static final String CONTRACT_RECEIVED = "COALESCE((SELECT SUM(ra.amount) FROM channel_receipt_allocation ra"
+            + " JOIN channel_receivable_plan rp ON rp.id=ra.receivable_plan_id AND rp.tenant_id=ra.tenant_id AND rp.deleted=0"
+            + " WHERE rp.contract_id=c.id AND ra.tenant_id=c.tenant_id AND ra.deleted=0 AND ra.status='active'),0)";
+
+    /** 成本价：商机填写的优先，未填取最新确认报价的我方成本，需配合别名 op */
+    public static final String COST_PRICE = "COALESCE(op.cost_price, (SELECT q.our_cost_amount FROM channel_quote_version q"
+            + " WHERE q.opportunity_id=op.id AND q.tenant_id=op.tenant_id AND q.deleted=0 AND q.status='confirmed'"
+            + " ORDER BY q.version_no DESC LIMIT 1))";
+
+    /** 约定价：商机填写的优先，未填取最新确认报价的给渠道结算价，需配合别名 op */
+    public static final String AGREED_PRICE = "COALESCE(op.agreed_price, (SELECT q.channel_settlement_amount FROM channel_quote_version q"
+            + " WHERE q.opportunity_id=op.id AND q.tenant_id=op.tenant_id AND q.deleted=0 AND q.status='confirmed'"
+            + " ORDER BY q.version_no DESC LIMIT 1))";
+
     /** 逾期条件，需配合别名 p */
     public static final String PLAN_OVERDUE = "p.due_date IS NOT NULL AND p.due_date < CURRENT_DATE AND p.amount > " + PLAN_ALLOCATED;
 }

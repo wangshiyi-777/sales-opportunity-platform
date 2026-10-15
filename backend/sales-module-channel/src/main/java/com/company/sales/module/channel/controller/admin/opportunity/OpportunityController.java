@@ -89,6 +89,14 @@ public class OpportunityController {
         return success(true);
     }
 
+    @PutMapping("/update-prices")
+    @Operation(summary = "修改商机成本价/约定价（任意阶段）")
+    @PreAuthorize("@ss.hasPermission('channel:opportunity:update')")
+    public CommonResult<Boolean> updatePrices(@Valid @RequestBody OpportunityPriceReqVO request) {
+        opportunityService.updatePrices(request);
+        return success(true);
+    }
+
     @GetMapping("/get")
     @Operation(summary = "获得渠道商机")
     @Parameter(name = "id", description = "编号", required = true, example = "1024")
