@@ -111,6 +111,52 @@
     </div>
   </div>
 
+  <!-- 电信欠款 -->
+  <div v-else-if="card.type === 'debt'" class="agent-card">
+    <div class="agent-card__head">
+      <span class="agent-card__title">电信还欠</span>
+      <b class="agent-debt__total ml-auto">{{
+        formatAmount(card.data.summary.outstandingAmount, '')
+      }}</b>
+    </div>
+    <div class="agent-kv">
+      <div
+        ><span>开发成本差额</span
+        ><b>{{ formatAmount(card.data.summary.costGapAmount, '') }}</b></div
+      >
+      <div
+        ><span>实际收款差额</span
+        ><b>{{ formatAmount(card.data.summary.collectionGapAmount, '') }}</b></div
+      >
+      <div
+        ><span>电信已还</span><b>{{ formatAmount(card.data.summary.repaidAmount, '') }}</b></div
+      >
+      <div
+        ><span>合同总额</span><b>{{ formatAmount(card.data.summary.contractAmount, '') }}</b></div
+      >
+      <div
+        ><span>已收</span><b>{{ formatAmount(card.data.summary.receivedAmount, '') }}</b></div
+      >
+      <div
+        ><span>未收</span><b>{{ formatAmount(card.data.summary.unreceivedAmount, '') }}</b></div
+      >
+    </div>
+    <div
+      v-if="
+        Number(card.data.summary.costGapNegativeAmount) < 0 ||
+        Number(card.data.summary.collectionGapNegativeAmount) < 0
+      "
+      class="agent-card__meta mt-6px"
+    >
+      负差额单独列出未抵扣：开发成本
+      {{ formatAmount(card.data.summary.costGapNegativeAmount, '') }}，实际收款
+      {{ formatAmount(card.data.summary.collectionGapNegativeAmount, '') }}
+    </div>
+    <div v-if="card.data.summary.missingCount" class="agent-card__meta">
+      {{ card.data.summary.missingCount }} 个项目缺成本价或约定价，未计入
+    </div>
+  </div>
+
   <!-- 写操作执行结果 -->
   <div v-else-if="card.type === 'result'" class="agent-card agent-card--done">
     <Icon icon="ep:circle-check-filled" class="agent-card__ok" />
@@ -239,6 +285,12 @@ const cell = (key: string, value: any) => {
   display: block;
   font-size: 12px;
   color: var(--el-text-color-secondary);
+}
+
+.agent-debt__total {
+  font-size: 18px;
+  color: var(--el-color-danger);
+  font-variant-numeric: tabular-nums;
 }
 
 .agent-kv b {

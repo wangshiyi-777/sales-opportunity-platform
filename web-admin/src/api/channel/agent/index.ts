@@ -65,7 +65,7 @@ export interface PipelineEvent {
 
 /** 结果卡片：只读工具的结果或写操作执行结果 */
 export interface AgentCard {
-  type: 'pipeline' | 'opportunities' | 'opportunity' | 'summary' | 'result'
+  type: 'pipeline' | 'opportunities' | 'opportunity' | 'summary' | 'debt' | 'result'
   data: any
 }
 
@@ -200,7 +200,9 @@ export const WRITE_TOOLS = [
   'change_opportunity_stage',
   'register_receipt',
   'register_invoice',
-  'complete_task'
+  'complete_task',
+  'update_opportunity_prices',
+  'register_debt_repayment'
 ]
 
 /** 只读工具结果 → 展示卡片；写工具结果 → 执行结果卡片 */
@@ -223,6 +225,8 @@ export const toolCard = (event: PipelineEvent): AgentCard | null => {
       return data ? { type: 'opportunity', data } : null
     case 'business_summary':
       return data ? { type: 'summary', data } : null
+    case 'query_debt':
+      return data?.summary ? { type: 'debt', data } : null
     default:
       if (WRITE_TOOLS.includes(event.toolName)) {
         return {

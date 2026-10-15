@@ -31,7 +31,13 @@
 
     <!-- 关键指标 -->
     <div class="metrics">
-      <div v-for="card in cards" :key="card.label" class="metric" :class="card.tone">
+      <div
+        v-for="card in cards"
+        :key="card.label"
+        class="metric"
+        :class="[card.tone, { 'is-link': card.link }]"
+        @click="card.link && router.push({ name: card.link })"
+      >
         <div class="metric__label">{{ card.label }}</div>
         <div class="metric__value">{{ card.value }}</div>
         <div v-if="card.hint" class="metric__hint">{{ card.hint }}</div>
@@ -200,6 +206,8 @@ import { AssistantApi } from '@/api/channel/assistant'
 import { useChannelNames } from '../components/useChannelNames'
 import OpportunityDetailDrawer from '../opportunity/OpportunityDetailDrawer.vue'
 import UserSelect from '../components/UserSelect.vue'
+import { DebtApi, DebtSummary } from '@/api/channel/debt'
+import { checkPermi } from '@/utils/permission'
 
 defineOptions({ name: 'ChannelDashboard' })
 
@@ -223,9 +231,34 @@ const RISK_META: {
   { kind: 'unconfirmed_change', label: '变更未确认', tagType: 'primary' }
 ]
 
-const cards = computed(() => {
+interface MetricCard {
+  label: string
+  value: string
+  hint: string
+  tone: string
+  /** 点击跳转的路由名 */
+  link?: string
+}
+const router = useRouter()
+const debt = ref<DebtSummary>()
+const cards = computed<MetricCard[]>(() => {
   const data = summary.value
+  const debtCard = debt.value
+    ? [
+        {
+          label: '电信还欠',
+          value: formatAmount(debt.value.outstandingAmount, ''),
+          hint: `开发成本差额 ${formatAmount(debt.value.costGapAmount, '')} · 实际收款差额 ${formatAmount(
+            debt.value.collectionGapAmount,
+            ''
+          )} · 已还 ${formatAmount(debt.value.repaidAmount, '')}`,
+          tone: Number(debt.value.outstandingAmount) > 0 ? 'is-danger' : '',
+          link: 'ChannelDebt'
+        }
+      ]
+    : []
   return [
+    ...debtCard,
     {
       label: '渠道/客户合同额',
       value: formatAmount(data?.upstreamContractAmount, ''),
@@ -252,7 +285,10 @@ const cards = computed(() => {
     {
       label: '已开票',
       value: formatAmount(data?.invoicedAmount, ''),
-      hint: Number(data?.uninvoicedAmount) > 0 ? `未开票 ${formatAmount(data?.uninvoicedAmount, '')}` : '',
+      hint:
+        Number(data?.uninvoicedAmount) > 0
+          ? `未开票 ${formatAmount(data?.uninvoicedAmount, '')}`
+          : '',
       tone: ''
     },
     {
@@ -322,6 +358,9 @@ const getData = async () => {
   loading.value = true
   try {
     summary.value = await DashboardApi.getSummary({ ownerUserId: ownerUserId.value })
+    if (checkPermi(['channel:debt:query'])) {
+      debt.value = await DebtApi.summary().catch(() => undefined)
+    }
   } finally {
     loading.value = false
   }
@@ -388,6 +427,14 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   border: 1px solid var(--el-border-color-lighter);
   border-left: 3px solid var(--el-border-color);
   border-radius: 8px;
+}
+
+.metric.is-link {
+  cursor: pointer;
+}
+
+.metric.is-link:hover {
+  border-color: var(--el-color-primary-light-5);
 }
 
 .metric.is-primary {

@@ -1408,6 +1408,22 @@
         )
       }
 
+      /** 电信欠款：两项差额分开，减已还；点开在助手里看明细 */
+      function debtGroup(s) {
+        return (
+          '<section class="group"><div class="group-head">电信还欠<span class="more">' +
+          (s.missingCount ? s.missingCount + ' 个项目缺价格未计入' : '') + '</span></div>' +
+          '<div class="list ledger tap" id="debtCard">' +
+          ledgerRow('还欠', amt(s.outstandingAmount), '欠款 ' + money(s.owedAmount) + ' − 已还 ' + money(s.repaidAmount), 'total' + (Number(s.outstandingAmount) > 0 ? ' danger' : '')) +
+          ledgerRow('开发成本差额', amt(s.costGapAmount), '成本价 − 约定价') +
+          ledgerRow('实际收款差额', amt(s.collectionGapAmount), '约定价 − 合同价') +
+          (Number(s.costGapNegativeAmount) < 0 || Number(s.collectionGapNegativeAmount) < 0
+            ? '<div class="item-empty">' + negativeNote(s) + '</div>'
+            : '') +
+          '</div></section>'
+        )
+      }
+
       function group(title, count, body, more) {
         return (
           '<section class="group"><div class="group-head">' + esc(title) +
@@ -1422,7 +1438,10 @@
         const view = $('view')
         view.innerHTML = '<div class="empty">正在加载…</div>'
         try {
-          const data = await api('/channel/mobile/home')
+          const [data, debt] = await Promise.all([
+            api('/channel/mobile/home'),
+            api('/channel/debt/summary').catch(() => null)
+          ])
           const a = data.amounts || {}
           const tasks = data.tasks || []
           const follows = data.followUps || []
@@ -1430,6 +1449,7 @@
           view.innerHTML =
             '<div class="today">' + (d.getMonth() + 1) + '月' + d.getDate() + '日 星期' + WEEK[d.getDay()] + '</div>' +
             flowPanel(a) +
+            (debt ? debtGroup(debt) : '') +
             group(
               '待办',
               tasks.length,
@@ -1442,6 +1462,12 @@
             )
           bindOppLinks(view)
           bindTaskButtons(view, tasks)
+          if ($('debtCard')) {
+            $('debtCard').onclick = () => {
+              switchTab('chat')
+              send('电信欠我们多少？分开说开发成本差额和实际收款差额')
+            }
+          }
         } catch (e) {
           view.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'
         }
@@ -1653,7 +1679,7 @@
       }
 
       /* ====================== 助手对话（AgentScope Pipeline，SSE） ====================== */
-      const QUICK = ['记跟进：', '哪些没签合同', '签了没开票', '开票未收款', '我的逾期回款']
+      const QUICK = ['电信欠我们多少', '电信签了我们还没签的', '签了还没收款的', '合同总额、已收、未收', '记跟进：']
       const TOOL_LABELS = {
         query_pipeline: '查询业务链路',
         search_opportunities: '搜索商机',
@@ -1663,7 +1689,8 @@
         business_summary: '汇总经营数据',
         list_my_tasks: '查询待办',
         list_project_progress: '查询项目进展',
-        query_receivables: '汇总收款'
+        query_receivables: '汇总收款',
+        query_debt: '计算电信欠款'
       }
       const WRITE_TOOLS = [
         'create_opportunity',
@@ -1672,7 +1699,9 @@
         'change_opportunity_stage',
         'register_receipt',
         'register_invoice',
-        'complete_task'
+        'complete_task',
+        'update_opportunity_prices',
+        'register_debt_repayment'
       ]
       const chat = { el: null, conversationId: '', busy: false, controller: null, lastReply: null }
 
@@ -1929,6 +1958,14 @@
         return value
       }
 
+      /** 负差额只列不为 0 的那项，说明未抵扣 */
+      function negativeNote(s) {
+        const parts = []
+        if (Number(s.costGapNegativeAmount) < 0) parts.push('开发成本 ' + money(s.costGapNegativeAmount))
+        if (Number(s.collectionGapNegativeAmount) < 0) parts.push('实际收款 ' + money(s.collectionGapNegativeAmount))
+        return '负差额单独列出、未抵扣：' + parts.join('，')
+      }
+
       /** 工具结果 → 卡片：只读查询展示数据，写操作展示执行结果 */
       function addToolCard(ev) {
         let result
@@ -1977,6 +2014,23 @@
               ledgerRow('已回款', amt(d.receivedAmount)) + ledgerRow('开票未收', amt(d.invoicedUnreceivedAmount)) +
               ledgerRow('未收', amt(d.unpaidAmount)) +
               ledgerRow('逾期', amt(d.overdueAmount), '', Number(d.overdueAmount) > 0 ? 'danger' : '') + '</div>',
+            'plain'
+          )
+        } else if (ev.toolName === 'query_debt' && d && d.summary) {
+          const s = d.summary
+          const negative = Number(s.costGapNegativeAmount) < 0 || Number(s.collectionGapNegativeAmount) < 0
+          el = addCard(
+            '<div class="item"><div class="item-top"><span class="item-title">电信还欠</span>' + amt(s.outstandingAmount) + '</div></div>' +
+              '<div class="ledger">' +
+              ledgerRow('开发成本差额', amt(s.costGapAmount), '成本价 − 约定价') +
+              ledgerRow('实际收款差额', amt(s.collectionGapAmount), '约定价 − 合同价') +
+              ledgerRow('电信已还', amt(s.repaidAmount)) +
+              ledgerRow('合同总额', amt(s.contractAmount), '', 'total') +
+              ledgerRow('已收', amt(s.receivedAmount)) +
+              ledgerRow('未收', amt(s.unreceivedAmount)) +
+              '</div>' +
+              (negative ? '<div class="item-empty">' + negativeNote(s) + '</div>' : '') +
+              (s.missingCount ? '<div class="item-empty">' + s.missingCount + ' 个项目缺成本价或约定价，未计入</div>' : ''),
             'plain'
           )
         } else if (WRITE_TOOLS.indexOf(ev.toolName) >= 0) {

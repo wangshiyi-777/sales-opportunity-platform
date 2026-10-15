@@ -126,6 +126,17 @@
   - `POST /channel/agent/pipeline/confirm`（工具审批）、`/confirm/expire`、`GET /pipeline/status`、`/pipeline/running`
   - 事件日志 + 幂等投影、持久化确认状态机（WAITING_CONFIRMATION）、工具契约指纹、运行租约/所有权
 
+## 9.4 三价与电信欠款
+
+- 每个项目三个价格：成本价（我们报的开发成本）、约定价（电信约定给我们的价）、合同价（已签本方合同有效金额）。商机上的 `cost_price` / `agreed_price` 优先，未填时取最新确认报价的「我方成本」/「给渠道结算价」
+- 开发成本差额 = 成本价 − 约定价；实际收款差额 = 约定价 − 合同价；两项分开汇总。正数计入欠款，负数单独列出、不抵扣
+- 电信还款（`channel_debt_repayment`）只冲减欠款总额，不分摊到项目；还欠 = 两项正差额合计 − 已还
+- 计入范围：已赢单或已有已签本方合同的项目（丢单不计）
+- 接口：`/channel/debt/{summary,projects,repayment/list,repayment/create,repayment/delete}`；三价任意阶段可改：`PUT /channel/opportunity/update-prices`
+- 页面：开票回款 →「电信欠款」；看板「电信还欠」卡片；商机详情概览三价条；H5 首页「电信还欠」
+- 链路查询新增：`won_not_signed`（电信已签/赢单但本方合同未签）、`signed_not_received`（已签未收完款）
+- 助手：`query_debt`、`update_opportunity_prices`、`register_debt_repayment`
+
 ## 9.5 业务助手 Agent（对话驱动，AgentScope Pipeline）
 
 - 入口：管理端右下角悬浮「业务助手」侧栏（任意页面；打开商机详情时自动带上当前商机）；H5 `/m/` 的「助手」页。两端都走同一套接口
@@ -149,7 +160,7 @@
   - 前端容器 `channel-sales-web`（nginx，对外 9000，反代 `/admin-api`）
   - 复用 `projecthub-net` 网络与 mysql/redis 别名
 - 更新流程：本地 `bash backend/script/verify-all.sh` 校验通过 → `mvn -pl sales-server -am -DskipTests package` + `pnpm build:prod`（产物 `dist-prod`）→ 备份当前 jar/dist → **执行增量 SQL**（见下）→ scp 覆盖 → `docker compose up -d --force-recreate`
-- 增量 SQL：从旧版本升级，依次执行 `ai-business.sql`、`channel-business-upgrade-20261014.sql`、`channel-business-upgrade-20261015.sql`、`agent-module.sql`、`agent-model-seed.sql`、`channel-business-upgrade-20261016.sql`（均可重复执行）
+- 增量 SQL：从旧版本升级，依次执行 `ai-business.sql`、`channel-business-upgrade-20261014.sql`、`channel-business-upgrade-20261015.sql`、`agent-module.sql`、`agent-model-seed.sql`、`channel-business-upgrade-20261016.sql`、`channel-business-upgrade-20261017.sql`（均可重复执行）
 - 安全：后端必须以 `SPRING_PROFILES_ACTIVE=local,server` 启动（`server` 关闭 mock 登录、Druid、接口文档）；首次登录后修改 admin 密码
 
 ## 11. 测试与验证

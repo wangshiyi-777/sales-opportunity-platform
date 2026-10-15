@@ -1,0 +1,458 @@
+<template>
+  <div class="debt" v-loading="loading">
+    <!-- 汇总 -->
+    <div class="debt-summary">
+      <div class="debt-main">
+        <div class="debt-main__label">电信还欠我们</div>
+        <div class="debt-main__value">{{ formatAmount(summary?.outstandingAmount, '') }}</div>
+        <div class="debt-main__hint">
+          欠款合计 {{ formatAmount(summary?.owedAmount, '') }} − 已还
+          {{ formatAmount(summary?.repaidAmount, '') }}
+        </div>
+      </div>
+      <div class="debt-cell">
+        <div class="debt-cell__label">开发成本差额</div>
+        <div class="debt-cell__value">{{ formatAmount(summary?.costGapAmount, '') }}</div>
+        <div class="debt-cell__hint">成本价 − 约定价 · {{ summary?.costGapCount ?? 0 }} 个项目</div>
+      </div>
+      <div class="debt-cell">
+        <div class="debt-cell__label">实际收款差额</div>
+        <div class="debt-cell__value">{{ formatAmount(summary?.collectionGapAmount, '') }}</div>
+        <div class="debt-cell__hint"
+          >约定价 − 合同价 · {{ summary?.collectionGapCount ?? 0 }} 个项目</div
+        >
+      </div>
+      <div class="debt-cell">
+        <div class="debt-cell__label">电信已还</div>
+        <div class="debt-cell__value">{{ formatAmount(summary?.repaidAmount, '') }}</div>
+        <div class="debt-cell__hint">{{ repayments.length }} 笔，只冲减总额</div>
+      </div>
+    </div>
+
+    <div class="debt-totals">
+      <span>
+        已签合同总额 <b>{{ formatAmount(summary?.contractAmount, '') }}</b>
+      </span>
+      <span>
+        已收 <b>{{ formatAmount(summary?.receivedAmount, '') }}</b>
+      </span>
+      <span>
+        未收 <b>{{ formatAmount(summary?.unreceivedAmount, '') }}</b>
+      </span>
+      <span v-if="hasNegative" class="debt-totals__neg">
+        负差额（单独列出，未抵扣）：开发成本
+        {{ formatAmount(summary?.costGapNegativeAmount, '') }}，实际收款
+        {{ formatAmount(summary?.collectionGapNegativeAmount, '') }}
+      </span>
+      <span v-if="summary?.missingCount" class="debt-totals__warn">
+        {{ summary.missingCount }} 个项目缺成本价或约定价，差额未计入
+      </span>
+    </div>
+
+    <el-row :gutter="12" class="mt-12px">
+      <!-- 按项目 -->
+      <el-col :xs="24" :lg="16">
+        <el-card shadow="never">
+          <template #header>
+            <div class="flex items-center justify-between">
+              <span>按项目（已赢单或已签本方合同）</span>
+              <el-radio-group v-model="filter" size="small">
+                <el-radio-button value="all">全部</el-radio-button>
+                <el-radio-button value="gap">有差额</el-radio-button>
+                <el-radio-button value="missing">缺价格</el-radio-button>
+              </el-radio-group>
+            </div>
+          </template>
+          <el-table :data="filteredProjects" :max-height="560" size="small" @row-click="openDetail">
+            <template #empty>
+              <el-empty description="还没有已赢单或已签合同的项目" :image-size="60" />
+            </template>
+            <el-table-column
+              label="项目"
+              prop="opportunityName"
+              min-width="160"
+              show-overflow-tooltip
+            />
+            <el-table-column label="成本价" align="right" min-width="110">
+              <template #default="{ row }">
+                <span>{{ formatAmount(row.costPrice, '') }}</span>
+                <el-tooltip v-if="row.costPriceSource === 'quote'" content="来自确认报价的我方成本">
+                  <Icon icon="ep:document" class="ml-2px source-icon" />
+                </el-tooltip>
+              </template>
+            </el-table-column>
+            <el-table-column label="约定价" align="right" min-width="110">
+              <template #default="{ row }">
+                <span>{{ formatAmount(row.agreedPrice, '') }}</span>
+                <el-tooltip
+                  v-if="row.agreedPriceSource === 'quote'"
+                  content="来自确认报价的给渠道结算价"
+                >
+                  <Icon icon="ep:document" class="ml-2px source-icon" />
+                </el-tooltip>
+              </template>
+            </el-table-column>
+            <el-table-column label="合同价" align="right" min-width="110">
+              <template #default="{ row }">{{ formatAmount(row.contractAmount, '') }}</template>
+            </el-table-column>
+            <el-table-column label="开发成本差额" align="right" min-width="120">
+              <template #default="{ row }">
+                <span :class="gapClass(row.costGap)">{{ formatAmount(row.costGap, '') }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="实际收款差额" align="right" min-width="120">
+              <template #default="{ row }">
+                <span :class="gapClass(row.collectionGap)">{{
+                  formatAmount(row.collectionGap, '')
+                }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="已收" align="right" min-width="100">
+              <template #default="{ row }">{{ formatAmount(row.receivedAmount, '') }}</template>
+            </el-table-column>
+            <el-table-column label="" width="96" align="center" fixed="right">
+              <template #default="{ row }">
+                <el-tooltip v-if="row.missing" :content="'缺：' + row.missing">
+                  <Icon icon="ep:warning-filled" class="missing-icon mr-4px" />
+                </el-tooltip>
+                <el-button
+                  link
+                  type="primary"
+                  v-hasPermi="['channel:opportunity:update']"
+                  @click.stop="priceRef.open(row.opportunityId)"
+                >
+                  改价格
+                </el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </el-card>
+      </el-col>
+
+      <!-- 还款 -->
+      <el-col :xs="24" :lg="8">
+        <el-card shadow="never">
+          <template #header>
+            <div class="flex items-center justify-between">
+              <span>电信还款</span>
+              <el-button
+                size="small"
+                type="primary"
+                v-hasPermi="['channel:debt:create']"
+                @click="openRepay"
+              >
+                <Icon icon="ep:plus" class="mr-4px" /> 登记还款
+              </el-button>
+            </div>
+          </template>
+          <el-empty v-if="!repayments.length" description="还没有还款记录" :image-size="60" />
+          <div v-for="item in repayments" :key="item.id" class="repay">
+            <div class="repay__main">
+              <b class="repay__amount">{{ formatAmount(item.amount, '') }}</b>
+              <span class="repay__date">{{ item.repaidDate }}</span>
+            </div>
+            <div v-if="item.remark" class="repay__remark">{{ item.remark }}</div>
+            <el-button
+              link
+              type="danger"
+              size="small"
+              class="repay__del"
+              v-hasPermi="['channel:debt:delete']"
+              @click="removeRepay(item)"
+            >
+              删除
+            </el-button>
+          </div>
+        </el-card>
+      </el-col>
+    </el-row>
+
+    <Dialog v-model="repayVisible" title="登记电信还款" width="420px">
+      <el-form :model="repayForm" label-width="80px">
+        <el-form-item label="金额" required>
+          <el-input v-model="repayForm.amount" placeholder="还款金额">
+            <template #append>元</template>
+          </el-input>
+        </el-form-item>
+        <el-form-item label="日期" required>
+          <el-date-picker
+            v-model="repayForm.repaidDate"
+            type="date"
+            value-format="YYYY-MM-DD"
+            class="!w-full"
+          />
+        </el-form-item>
+        <el-form-item label="说明">
+          <el-input v-model="repayForm.remark" placeholder="如：补 XX 项目差额" maxlength="500" />
+        </el-form-item>
+        <div class="price-hint">还款只冲减电信欠款总额，不分摊到具体项目。</div>
+      </el-form>
+      <template #footer>
+        <el-button @click="repayVisible = false">取消</el-button>
+        <el-button type="primary" :loading="repaySaving" @click="submitRepay">登记</el-button>
+      </template>
+    </Dialog>
+
+    <PriceDialog ref="priceRef" @success="getData" />
+    <OpportunityDetailDrawer ref="detailRef" @changed="getData" />
+  </div>
+</template>
+
+<script setup lang="ts">
+import { CHANNEL_DATA_CHANGED } from '../components/agent/useAgentContext'
+import { formatAmount } from '../components/useChannelFormat'
+import { DebtApi, DebtProject, DebtRepayment, DebtSummary } from '@/api/channel/debt'
+import PriceDialog from './PriceDialog.vue'
+import OpportunityDetailDrawer from '../opportunity/OpportunityDetailDrawer.vue'
+
+/** 电信欠款：开发成本差额、实际收款差额分开看，减去电信已还 */
+defineOptions({ name: 'ChannelDebt' })
+
+const message = useMessage()
+const loading = ref(true)
+const summary = ref<DebtSummary>()
+const projects = ref<DebtProject[]>([])
+const repayments = ref<DebtRepayment[]>([])
+const filter = ref<'all' | 'gap' | 'missing'>('all')
+const priceRef = ref()
+const detailRef = ref()
+
+const hasNegative = computed(
+  () =>
+    Number(summary.value?.costGapNegativeAmount) < 0 ||
+    Number(summary.value?.collectionGapNegativeAmount) < 0
+)
+const filteredProjects = computed(() => {
+  if (filter.value === 'gap') {
+    return projects.value.filter(
+      (row) => Number(row.costGap) !== 0 || Number(row.collectionGap) !== 0
+    )
+  }
+  if (filter.value === 'missing') return projects.value.filter((row) => row.missing)
+  return projects.value
+})
+const gapClass = (value?: number | null) =>
+  value === null || value === undefined
+    ? ''
+    : Number(value) > 0
+      ? 'gap-owed'
+      : Number(value) < 0
+        ? 'gap-negative'
+        : ''
+
+const getData = async () => {
+  loading.value = true
+  try {
+    const [s, p, r] = await Promise.all([
+      DebtApi.summary(),
+      DebtApi.projects(),
+      DebtApi.repayments()
+    ])
+    summary.value = s
+    projects.value = p
+    repayments.value = r
+  } finally {
+    loading.value = false
+  }
+}
+
+const openDetail = (row: DebtProject) =>
+  detailRef.value?.open({ id: row.opportunityId, name: row.opportunityName })
+
+const repayVisible = ref(false)
+const repaySaving = ref(false)
+const repayForm = reactive({ amount: '', repaidDate: '', remark: '' })
+const today = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+const openRepay = () => {
+  repayForm.amount = ''
+  repayForm.repaidDate = today()
+  repayForm.remark = ''
+  repayVisible.value = true
+}
+const submitRepay = async () => {
+  const amount = Number(String(repayForm.amount).replace(/,/g, ''))
+  if (!amount || amount <= 0) {
+    message.warning('请填写大于 0 的还款金额')
+    return
+  }
+  repaySaving.value = true
+  try {
+    await DebtApi.createRepayment({
+      amount,
+      repaidDate: repayForm.repaidDate,
+      remark: repayForm.remark
+    })
+    message.success('已登记还款')
+    repayVisible.value = false
+    await getData()
+  } finally {
+    repaySaving.value = false
+  }
+}
+const removeRepay = async (item: DebtRepayment) => {
+  await message.confirm(
+    `删除 ${item.repaidDate} 的还款 ${formatAmount(item.amount, '')}？删除后欠款会相应增加。`
+  )
+  await DebtApi.deleteRepayment(item.id)
+  message.success('已删除')
+  await getData()
+}
+
+onMounted(getData)
+const refreshOnChange = () => getData()
+onMounted(() => window.addEventListener(CHANNEL_DATA_CHANGED, refreshOnChange))
+onBeforeUnmount(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChange))
+</script>
+
+<style scoped>
+.debt {
+  padding: 0 0 16px;
+}
+
+.debt-summary {
+  display: grid;
+  grid-template-columns: 1.4fr repeat(3, 1fr);
+  gap: 12px;
+}
+
+.debt-main,
+.debt-cell {
+  padding: 16px 18px;
+  border-radius: 8px;
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-lighter);
+}
+
+.debt-main {
+  background: var(--el-color-danger-light-9);
+  border-color: var(--el-color-danger-light-7);
+}
+
+.debt-main__label,
+.debt-cell__label {
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+}
+
+.debt-main__value {
+  margin-top: 4px;
+  font-size: 30px;
+  font-weight: 700;
+  color: var(--el-color-danger);
+  font-variant-numeric: tabular-nums;
+}
+
+.debt-cell__value {
+  margin-top: 4px;
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.debt-main__hint,
+.debt-cell__hint {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.debt-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--el-fill-color-light);
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+}
+
+.debt-totals b {
+  font-variant-numeric: tabular-nums;
+  color: var(--el-text-color-primary);
+}
+
+.debt-totals__neg {
+  color: var(--el-color-success);
+}
+
+.debt-totals__warn {
+  color: var(--el-color-warning-dark-2);
+}
+
+.gap-owed {
+  font-weight: 600;
+  color: var(--el-color-danger);
+}
+
+.gap-negative {
+  color: var(--el-color-success);
+}
+
+.source-icon {
+  color: var(--el-text-color-placeholder);
+}
+
+.missing-icon {
+  vertical-align: middle;
+  color: var(--el-color-warning);
+}
+
+.repay {
+  position: relative;
+  padding: 10px 0;
+  border-top: 1px solid var(--el-border-color-extra-light);
+}
+
+.repay:first-of-type {
+  border-top: 0;
+}
+
+.repay__main {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.repay__amount {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.repay__date {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.repay__remark {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+}
+
+.repay__del {
+  position: absolute;
+  top: 10px;
+  right: 0;
+}
+
+.price-hint {
+  margin-left: 80px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+@media (max-width: 992px) {
+  .debt-summary {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .debt-main {
+    grid-column: 1 / -1;
+  }
+}
+</style>

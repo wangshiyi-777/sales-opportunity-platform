@@ -36,6 +36,34 @@
             </div>
           </div>
         </div>
+        <div class="price-strip">
+          <div class="price-strip__item">
+            <span>成本价</span><b>{{ formatAmount(prices.cost, '') }}</b>
+            <em v-if="prices.costFromQuote">报价</em>
+          </div>
+          <div class="price-strip__item">
+            <span>约定价</span><b>{{ formatAmount(prices.agreed, '') }}</b>
+            <em v-if="prices.agreedFromQuote">报价</em>
+          </div>
+          <div class="price-strip__item">
+            <span>合同价</span><b>{{ formatAmount(prices.contract, '') }}</b>
+          </div>
+          <div class="price-strip__item" :class="gapTone(prices.costGap)">
+            <span>开发成本差额</span><b>{{ formatAmount(prices.costGap, '') }}</b>
+          </div>
+          <div class="price-strip__item" :class="gapTone(prices.collectionGap)">
+            <span>实际收款差额</span><b>{{ formatAmount(prices.collectionGap, '') }}</b>
+          </div>
+          <el-button
+            link
+            type="primary"
+            class="price-strip__edit"
+            v-hasPermi="['channel:opportunity:update']"
+            @click="priceRef?.open(opportunity?.id)"
+          >
+            改价格
+          </el-button>
+        </div>
         <div class="opp-summary">
           <div class="opp-card">
             <div class="opp-card__label">渠道/客户合同额</div>
@@ -924,6 +952,7 @@
         </div>
       </el-tab-pane>
     </el-tabs>
+    <PriceDialog ref="priceRef" @success="handleOpen" />
   </el-drawer>
 
   <!-- 工作台操作：在详情内直接新增与推进，完成后刷新详情 -->
@@ -978,6 +1007,7 @@ import {
   dateFormatter2
 } from '../components/useChannelFormat'
 import { OpportunityApi, Opportunity, OpportunityAmountSummary } from '@/api/channel/opportunity'
+import PriceDialog from '../debt/PriceDialog.vue'
 import { OpportunityPartyApi, OpportunityParty } from '@/api/channel/opportunityparty'
 import { OpportunityMemberApi, OpportunityMember } from '@/api/channel/opportunitymember'
 import { FollowUpApi, FollowUp } from '@/api/channel/followup'
@@ -1318,6 +1348,31 @@ const handleConfirmReceipt = async (receipt: Receipt) => {
 
 /** 概览关键金额：由后端统一口径计算（已签合同有效金额含调整；应收/已收/逾期与看板一致） */
 const amounts = ref<OpportunityAmountSummary>()
+const priceRef = ref()
+
+/** 三价：商机填写优先，未填用确认报价；合同价为已签本方合同额 */
+const prices = computed(() => {
+  const toNum = (value: unknown) =>
+    value === null || value === undefined || value === '' ? null : Number(value)
+  const ownCost = toNum(opportunity.value?.costPrice)
+  const ownAgreed = toNum(opportunity.value?.agreedPrice)
+  const cost = ownCost ?? toNum(amounts.value?.quoteOurCostAmount)
+  const agreed = ownAgreed ?? toNum(amounts.value?.quoteChannelSettlementAmount)
+  const signed = Number(amounts.value?.ownContractAmount) > 0
+  const contract = signed ? toNum(amounts.value?.ownContractAmount) : null
+  const round = (value: number) => Math.round(value * 100) / 100
+  return {
+    cost,
+    agreed,
+    contract,
+    costFromQuote: ownCost === null && cost !== null,
+    agreedFromQuote: ownAgreed === null && agreed !== null,
+    costGap: cost !== null && agreed !== null ? round(cost - agreed) : null,
+    collectionGap: agreed !== null && contract !== null ? round(agreed - contract) : null
+  }
+})
+const gapTone = (value: number | null) =>
+  value === null ? '' : value > 0 ? 'is-owed' : value < 0 ? 'is-negative' : ''
 
 type ChainState = 'done' | 'doing' | 'todo' | 'lost'
 /** 业务链路总览：商机 → 方案 → 报价 → 合同 → 开票 → 回款，点击跳到对应页签 */
@@ -1698,6 +1753,46 @@ defineExpose({ open })
   flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 10px;
+}
+
+.price-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 18px;
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--el-fill-color-lighter);
+  font-size: 12px;
+}
+
+.price-strip__item span {
+  margin-right: 6px;
+  color: var(--el-text-color-secondary);
+}
+
+.price-strip__item b {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.price-strip__item em {
+  margin-left: 4px;
+  font-style: normal;
+  color: var(--el-text-color-placeholder);
+}
+
+.price-strip__item.is-owed b {
+  color: var(--el-color-danger);
+}
+
+.price-strip__item.is-negative b {
+  color: var(--el-color-success);
+}
+
+.price-strip__edit {
+  margin-left: auto;
 }
 
 .opp-summary {

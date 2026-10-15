@@ -9,6 +9,8 @@ export type PipelineType =
   | 'stale_opportunity'
   | 'pending_sign'
   | 'unplanned_receivable'
+  | 'won_not_signed'
+  | 'signed_not_received'
 
 export interface PipelineQuery {
   type: PipelineType
@@ -33,6 +35,8 @@ export interface PipelineResult {
 }
 
 export const PIPELINE_TYPES: { value: PipelineType; label: string }[] = [
+  { value: 'won_not_signed', label: '电信签了我们没签' },
+  { value: 'signed_not_received', label: '签了没收完款' },
   { value: 'unsigned_contract', label: '未签合同' },
   { value: 'pending_sign', label: '待签合同' },
   { value: 'signed_not_invoiced', label: '签了未开票' },

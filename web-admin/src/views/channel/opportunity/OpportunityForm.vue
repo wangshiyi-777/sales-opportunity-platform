@@ -47,6 +47,16 @@
           ><template #append>元</template></el-input
         ></el-form-item
       >
+      <el-form-item label="成本价" prop="costPrice"
+        ><el-input v-model="formData.costPrice" placeholder="我们报的开发成本，未知可留空"
+          ><template #append>元</template></el-input
+        ></el-form-item
+      >
+      <el-form-item label="约定价" prop="agreedPrice"
+        ><el-input v-model="formData.agreedPrice" placeholder="电信约定给我们的价格，未知可留空"
+          ><template #append>元</template></el-input
+        ></el-form-item
+      >
       <el-form-item label="预计签约日期" prop="expectedSignDate"
         ><el-date-picker v-model="formData.expectedSignDate" value-format="YYYY-MM-DD" type="date"
       /></el-form-item>
@@ -94,7 +104,9 @@ const formRules = {
   name: [{ required: true, message: '商机名称不能为空', trigger: 'blur' }],
   ownerUserId: [{ required: true, message: '负责人不能为空', trigger: 'blur' }],
   customerBudget: [moneyRule],
-  awardedAmount: [moneyRule]
+  awardedAmount: [moneyRule],
+  costPrice: [moneyRule],
+  agreedPrice: [moneyRule]
 }
 const searchParties = async (name: string) => {
   partyLoading.value = true
@@ -138,6 +150,8 @@ const submitForm = async () => {
       primaryChannelPartyId: formData.value.primaryChannelPartyId,
       customerBudget: formData.value.customerBudget === '' ? null : formData.value.customerBudget,
       awardedAmount: formData.value.awardedAmount === '' ? null : formData.value.awardedAmount,
+      costPrice: formData.value.costPrice === '' ? null : formData.value.costPrice,
+      agreedPrice: formData.value.agreedPrice === '' ? null : formData.value.agreedPrice,
       currency: 'CNY',
       expectedSignDate: formData.value.expectedSignDate,
       remark: formData.value.remark

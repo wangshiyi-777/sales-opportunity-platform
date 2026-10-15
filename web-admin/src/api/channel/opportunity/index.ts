@@ -13,6 +13,10 @@ export interface Opportunity {
   primaryChannelPartyId?: number | null
   customerBudget?: number | string | null
   awardedAmount?: number | string | null
+  /** 成本价：我们报的开发成本 */
+  costPrice?: number | string | null
+  /** 约定价：电信约定给我们的价格 */
+  agreedPrice?: number | string | null
   currency?: string
   lastFollowUpTime?: string | null
   nextFollowUpTime?: string | null
@@ -90,6 +94,16 @@ export const OpportunityApi = {
       url: `/channel/opportunity/chain-status`,
       params: { ids: ids.join(',') }
     })
+  },
+
+  // 修改成本价/约定价（任意阶段）
+  updatePrices: async (data: {
+    id: number
+    lockVersion: number
+    costPrice: number | null
+    agreedPrice: number | null
+  }) => {
+    return await request.put({ url: `/channel/opportunity/update-prices`, data })
   },
 
   // 查询商机金额概览（后端统一口径）
