@@ -3,7 +3,8 @@
     <div class="import-tip">
       按「归属 + 客户名称 +
       项目名称」识别同一个项目，可以反复导入：已导入过的项目按表更新三价、阶段、合同金额和开票收款（只补差额），不会重复新建。
-      作废的项目不导入；「培育中心」「短信服务费」页不导入。
+      作废的项目不导入；「培育中心」「短信服务费」页不导入。备注里的日期会拆成跟进记录，签约、中标、开票、收款的日期用于合同和开票收款；
+      识别不准的标为「存疑」，可在每行展开后修正，修正会记住。
     </div>
     <el-upload
       v-if="!result"
@@ -30,6 +31,13 @@
         <span class="import-count">跳过 {{ result.skipped }}</span>
         <span v-if="result.failed" class="import-count is-fail">失败 {{ result.failed }}</span>
         <span v-if="warningCount" class="import-count is-warn">需核对 {{ warningCount }}</span>
+        <span v-if="result.doubtfulCount" class="import-count is-warn"
+          >备注存疑 {{ result.doubtfulCount }}</span
+        >
+        <span v-if="result.clueCount" class="import-count">待确认线索 {{ result.clueCount }}</span>
+        <span v-if="result.unknownDateCount" class="import-count is-warn"
+          >日期未知 {{ result.unknownDateCount }} 笔</span
+        >
       </div>
       <div v-if="result.skippedSheets?.length" class="import-sheets">
         未导入的工作表：{{ result.skippedSheets.join('，') }}
@@ -37,9 +45,71 @@
       <el-radio-group v-model="filter" size="small" class="mb-8px">
         <el-radio-button value="changed">有变化</el-radio-button>
         <el-radio-button value="warn">需核对</el-radio-button>
+        <el-radio-button value="remark">备注存疑/线索</el-radio-button>
         <el-radio-button value="all">全部</el-radio-button>
       </el-radio-group>
+      <el-button v-if="fixedPending" size="small" type="warning" class="ml-8px mb-8px" @click="rePreview">
+        已修正 {{ fixedPending }} 条，重新预览
+      </el-button>
       <el-table :data="filteredRows" :max-height="420" size="small" row-key="rowKey">
+        <el-table-column type="expand" width="28">
+          <template #default="{ row }">
+            <div class="remark">
+              <div v-if="!row.timeline?.length && !row.clues?.length" class="import-muted"
+                >备注里没有识别到日期事件</div
+              >
+              <div v-for="item in row.timeline" :key="item.textHash" class="remark-item">
+                <span class="remark-date">{{ item.date }}</span>
+                <el-tag size="small" :type="kindOf(item.kind).type">{{ kindOf(item.kind).label }}</el-tag>
+                <span class="remark-text">{{ item.text }}</span>
+                <span v-if="item.amount" class="remark-amount">{{ formatAmount(item.amount, '') }}</span>
+                <el-tag v-if="item.usedFor" size="small" type="success" effect="plain"
+                  >用作{{ item.usedFor }}</el-tag
+                >
+                <el-tag v-if="item.fixed" size="small" effect="plain">已修正</el-tag>
+                <template v-if="item.doubtful || editing[item.textHash]">
+                  <span v-if="item.doubtful" class="remark-doubt"
+                    ><Icon icon="ep:warning-filled" />{{ item.doubtReason }}</span
+                  >
+                  <el-select v-model="fixForm(item).kind" size="small" class="remark-kind">
+                    <el-option
+                      v-for="option in TIMELINE_KINDS"
+                      :key="option.value"
+                      :label="option.label"
+                      :value="option.value"
+                    />
+                  </el-select>
+                  <el-date-picker
+                    v-model="fixForm(item).date"
+                    type="date"
+                    size="small"
+                    value-format="YYYY-MM-DD"
+                    class="remark-datepicker"
+                  />
+                  <el-button size="small" type="primary" @click="saveFix(row, item)">确认</el-button>
+                </template>
+                <el-button v-else link size="small" @click="editing[item.textHash] = true"
+                  >修正</el-button
+                >
+              </div>
+              <div v-for="(clue, index) in row.clues" :key="'clue' + index" class="remark-clue">
+                <el-tag size="small" type="warning" effect="plain">{{ CLUE_LABEL[clue.type] }}</el-tag>
+                <span class="remark-text">{{ clue.text }}</span>
+                <el-button
+                  v-if="clue.type === 'fee_points' && row.opportunityId && !result?.preview"
+                  link
+                  type="primary"
+                  size="small"
+                  @click="feeRef.open(row.opportunityId, { rate: clue.value, source: clue.text })"
+                  >登记通道费</el-button
+                >
+                <span v-else-if="clue.type === 'fee_points'" class="import-muted"
+                  >导入后可登记通道费</span
+                >
+              </div>
+            </div>
+          </template>
+        </el-table-column>
         <el-table-column label="位置" width="130">
           <template #default="{ row }">
             <span class="import-pos">{{ row.sheet }} 第 {{ row.rowNo }} 行</span>
@@ -71,6 +141,7 @@
               class="import-muted"
               >无变化</span
             >
+            <div v-if="remarkFlags(row)" class="import-line is-remark">{{ remarkFlags(row) }}</div>
           </template>
         </el-table-column>
       </el-table>
@@ -91,12 +162,22 @@
         确认导入（新建 {{ result.created }}，更新 {{ result.updated }}）
       </el-button>
     </template>
+    <FeeDialog ref="feeRef" />
   </Dialog>
 </template>
 
 <script setup lang="ts">
 import type { UploadFile } from 'element-plus'
-import { ExcelImportApi, ExcelImportResult } from '@/api/channel/import'
+import {
+  CLUE_LABEL,
+  ExcelImportApi,
+  ExcelImportResult,
+  ExcelImportRow,
+  TIMELINE_KINDS,
+  TimelineItem
+} from '@/api/channel/import'
+import { formatAmount } from '../components/useChannelFormat'
+import FeeDialog from '../debt/FeeDialog.vue'
 
 /** Excel 项目进展导入：选择文件 → 预览 → 确认导入 */
 defineOptions({ name: 'ChannelExcelImportDialog' })
@@ -107,7 +188,50 @@ const visible = ref(false)
 const loading = ref(false)
 const file = ref<File>()
 const result = ref<ExcelImportResult>()
-const filter = ref<'changed' | 'warn' | 'all'>('changed')
+const filter = ref<'changed' | 'warn' | 'remark' | 'all'>('changed')
+const feeRef = ref()
+const editing = reactive<Record<string, boolean>>({})
+const fixes = reactive<Record<string, { kind: string; date: string }>>({})
+const fixedPending = ref(0)
+
+const kindOf = (kind: string) =>
+  TIMELINE_KINDS.find((item) => item.value === kind) ?? { label: kind, type: 'info' as const }
+const fixForm = (item: TimelineItem) =>
+  (fixes[item.textHash] ??= { kind: item.kind, date: item.date })
+const remarkFlags = (row: ExcelImportRow) => {
+  const doubtful = (row.timeline ?? []).filter((item) => item.doubtful).length
+  const parts: string[] = []
+  if (doubtful) parts.push(`备注存疑 ${doubtful} 条`)
+  if (row.clues?.length) parts.push(`线索 ${row.clues.length} 条`)
+  return parts.length ? parts.join('，') + '（展开查看）' : ''
+}
+const saveFix = async (row: ExcelImportRow, item: TimelineItem) => {
+  if (!row.importKey) return
+  const form = fixForm(item)
+  await ExcelImportApi.remarkFix({
+    importKey: row.importKey,
+    textHash: item.textHash,
+    kind: form.kind,
+    date: form.date
+  })
+  item.kind = form.kind
+  item.date = form.date
+  item.doubtful = false
+  item.fixed = true
+  editing[item.textHash] = false
+  fixedPending.value++
+  message.success('已记住修正，重新预览后生效')
+}
+const rePreview = async () => {
+  if (!file.value) return
+  loading.value = true
+  try {
+    result.value = await ExcelImportApi.preview(file.value)
+    fixedPending.value = 0
+  } finally {
+    loading.value = false
+  }
+}
 
 const ACTION: Record<
   string,
@@ -128,6 +252,7 @@ const warningCount = computed(
 )
 const filteredRows = computed(() => {
   if (filter.value === 'warn') return rows.value.filter((row) => row.warnings.length || row.error)
+  if (filter.value === 'remark') return rows.value.filter((row) => remarkFlags(row))
   if (filter.value === 'changed') {
     return rows.value.filter(
       (row) => ['create', 'update', 'fail'].includes(row.action) || row.warnings.length
@@ -146,6 +271,7 @@ const reset = () => {
   file.value = undefined
   result.value = undefined
   filter.value = 'changed'
+  fixedPending.value = 0
 }
 
 const handleFile = async (upload: UploadFile) => {
@@ -269,6 +395,57 @@ const apply = async () => {
 .import-error {
   font-size: 12px;
   color: var(--el-color-danger);
+}
+
+.import-line.is-remark {
+  color: var(--el-color-primary);
+}
+
+.remark {
+  padding: 4px 12px 8px 48px;
+}
+
+.remark-item,
+.remark-clue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  font-size: 12px;
+  border-bottom: 1px dashed var(--el-border-color-extra-light);
+}
+
+.remark-date {
+  width: 82px;
+  color: var(--el-text-color-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.remark-text {
+  flex: 1;
+  min-width: 200px;
+  color: var(--el-text-color-regular);
+}
+
+.remark-amount {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.remark-doubt {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--el-color-warning-dark-2);
+}
+
+.remark-kind {
+  width: 90px;
+}
+
+.remark-datepicker {
+  width: 130px !important;
 }
 
 .import-muted {

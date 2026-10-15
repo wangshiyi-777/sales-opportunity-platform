@@ -20,6 +20,13 @@ public class ExcelImportResultVO {
     private Integer skipped = 0;
     private Integer failed = 0;
 
+    @Schema(description = "备注中识别存疑、需要确认的条目数")
+    private Integer doubtfulCount = 0;
+    @Schema(description = "备注中识别到的待确认线索数（扣点、年费、付款条款、欠款说法）")
+    private Integer clueCount = 0;
+    @Schema(description = "开票/到账日期在备注中找不到、记为导入当天的笔数")
+    private Integer unknownDateCount = 0;
+
     @Schema(description = "跳过的工作表及原因")
     private List<String> skippedSheets = new ArrayList<>();
 
@@ -37,5 +44,43 @@ public class ExcelImportResultVO {
         private List<String> changes = new ArrayList<>();
         private List<String> warnings = new ArrayList<>();
         private String error;
+        @Schema(description = "开票/到账日期在备注中找不到、记为导入当天的笔数")
+        private Integer unknownDates = 0;
+        @Schema(description = "Excel 导入识别键，修正备注解析时回传")
+        private String importKey;
+        @Schema(description = "备注解析出的时间线（不含「暂无进展」）")
+        private List<TimelineItem> timeline = new ArrayList<>();
+        @Schema(description = "待确认线索")
+        private List<ClueItem> clues = new ArrayList<>();
+    }
+
+    @Schema(description = "备注时间线中的一条")
+    @Data
+    public static class TimelineItem {
+        private java.time.LocalDate date;
+        private String dateText;
+        @Schema(description = "receipt 收款、invoice 开票、sign 签约、won 中标、bid 投标、quote 报价、other 其他、ignore 忽略")
+        private String kind;
+        private String text;
+        private java.math.BigDecimal amount;
+        @Schema(description = "识别存疑，需要确认；存疑的条目不用于日期和金额")
+        private Boolean doubtful;
+        private String doubtReason;
+        @Schema(description = "已人工修正")
+        private Boolean fixed;
+        @Schema(description = "本次导入用到了它的日期（如开票日期、签约日期）")
+        private String usedFor;
+        private String textHash;
+    }
+
+    @Schema(description = "备注中的待确认线索")
+    @Data
+    public static class ClueItem {
+        @Schema(description = "fee_points 扣点（通道费）、annual_fee 年费、payment_terms 付款条款、debt_hint 欠款说法")
+        private String type;
+        private String text;
+        private java.time.LocalDate date;
+        @Schema(description = "扣点时为点数")
+        private java.math.BigDecimal value;
     }
 }

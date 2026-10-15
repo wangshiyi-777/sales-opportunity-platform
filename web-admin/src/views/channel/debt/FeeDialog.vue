@@ -100,7 +100,10 @@ const today = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-const open = async (id: number, preset?: { agreedPrice?: number | null }) => {
+const open = async (
+  id: number,
+  preset?: { agreedPrice?: number | null; rate?: number | null; source?: string }
+) => {
   visible.value = true
   loading.value = true
   opportunityId.value = id
@@ -110,9 +113,10 @@ const open = async (id: number, preset?: { agreedPrice?: number | null }) => {
     rate: '',
     amount: '',
     occurredDate: today(),
-    source: '',
+    source: preset?.source ?? '',
     remark: ''
   })
+  if (preset?.rate) form.rate = String(preset.rate)
   try {
     const data = await OpportunityApi.getOpportunity(id)
     name.value = data.name || ''

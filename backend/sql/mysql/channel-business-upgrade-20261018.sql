@@ -8,6 +8,7 @@
 --   第 64 条 回款通道与通道费：结算方式、回款通道；通道费单独留存，不计欠款
 --          实际收款差额 = 约定价 − 合同价 − 签约时扣的通道费；未收 = 合同价 − 已收 − 回款时扣的通道费
 --   第 2 条  补齐缺价格：商机可标记「不计欠款」
+--   第 63 条 备注时间线解析：解析结果的人工修正
 -- ============================================================================
 SET NAMES utf8mb4;
 
@@ -66,3 +67,20 @@ SET @ddl = (SELECT IF(COUNT(*) = 0,
     'SELECT 1') FROM information_schema.columns
   WHERE table_schema = DATABASE() AND table_name = 'channel_opportunity' AND column_name = 'debt_exempt_reason');
 PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- 63-1. 备注解析人工修正
+CREATE TABLE IF NOT EXISTS channel_import_remark_fix (
+  id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  import_key varchar(300) NOT NULL COMMENT 'Excel 导入识别键（归属|客户|项目）',
+  text_hash char(32) NOT NULL COMMENT '备注条目哈希（日期写法 + 内容）',
+  fixed_kind varchar(16) NULL COMMENT '修正后的类型：receipt、invoice、sign、won、bid、quote、no_progress、other、ignore',
+  fixed_date date NULL COMMENT '修正后的日期',
+  creator varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  create_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  updater varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  update_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  deleted bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_remark_fix (tenant_id, import_key, text_hash)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Excel 备注解析的人工修正，下次导入同一条不再问';

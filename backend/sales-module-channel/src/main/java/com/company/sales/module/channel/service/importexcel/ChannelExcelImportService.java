@@ -66,8 +66,10 @@ import static com.company.sales.module.channel.service.amount.ChannelAmountSql.*
  * <p>列对应：归属→渠道（「太仓电信/季总」：项目归太仓电信，季总是回款通道）；结算方式→招投标/云公司/甄选（甄选即经季总回款）；
  * 客户名称→最终客户；
  * 报价金额/成本报价→成本价；约定金额→约定价；公司签约金额→本方合同（已签）；电信签约金额→渠道/客户合同（已签）；
- * 商机状态/电信商机状态：签约→赢单，作废→不导入（已导入过的改为丢单）；最新进展+备注→跟进；
- * 开票金额/收款金额（元）→按差额补登已开票、已到账并核销，日期记导入当天。金额列（万元）乘以 1 万。
+ * 商机状态/电信商机状态：签约→赢单，作废→不导入（已导入过的改为丢单）；
+ * 备注按日期拆成时间线（见 {@link RemarkTimeline}）：每条有内容的记为一次跟进（发生时间取备注日期），
+ * 签约、中标、开票、收款的日期用于合同签署日、赢单时间、开票日期、到账日期；找不到时记导入当天并标「日期未知」；
+ * 开票金额/收款金额（元）→按差额补登已开票、已到账并核销。金额列（万元）乘以 1 万。
  *
  * <p>历史合同没有签署凭证，导入时直接记为已签署并在备注与时间线注明「Excel 导入」；
  * 其余数据走正式业务接口（权限、金额与状态规则与手工录入一致）。每行独立事务，一行失败不影响其他行。
@@ -422,6 +424,11 @@ public class ChannelExcelImportService {
             }
         }
         result.setTotal(result.getRows().size());
+        for (ExcelImportResultVO.Row out : result.getRows()) {
+            result.setDoubtfulCount(result.getDoubtfulCount() + (int) out.getTimeline().stream().filter(item -> Boolean.TRUE.equals(item.getDoubtful())).count());
+            result.setClueCount(result.getClueCount() + out.getClues().size());
+            result.setUnknownDateCount(result.getUnknownDateCount() + out.getUnknownDates());
+        }
         return result;
     }
 
@@ -436,13 +443,18 @@ public class ChannelExcelImportService {
         }
         Long opportunityId = existing == null ? null : ((Number) existing.get("id")).longValue();
         String stage = existing == null ? "new" : (String) existing.get("stage");
+        out.setImportKey(row.key());
+        RemarkTimeline.Result timeline = RemarkTimeline.parse(row.remark, LocalDate.now(), fixes(row.key()));
+        Map<String, String> usedFor = new HashMap<>();
         if (row.voided()) {
             // 之前导入过、现在表中作废：只把商机改为丢单
             out.setOpportunityId(opportunityId);
-            syncStage(row, opportunityId, stage, dryRun, changes, out.getWarnings());
+            syncStage(row, opportunityId, stage, null, dryRun, changes, out.getWarnings());
             out.setAction(changes.isEmpty() ? "unchanged" : "update");
             return;
         }
+        RemarkTimeline.Entry signEntry = timeline.latest(RemarkTimeline.SIGN);
+        RemarkTimeline.Entry wonEntry = timeline.latest(RemarkTimeline.WON);
 
         // 1. 主体与商机
         List<String> channels = row.channels();
@@ -453,12 +465,6 @@ public class ChannelExcelImportService {
         Long customerId = row.customerName() == null ? null : party(row.customerName(), dryRun, changes, announced);
         String agent = row.collectionAgent();
         Long collectionId = agent == null ? null : party(agent, dryRun, changes, announced);
-        if (agent != null) {
-            Matcher points = FEE_POINTS.matcher(StrUtil.nullToEmpty(row.remark) + " " + StrUtil.nullToEmpty(row.latest));
-            if (points.find()) {
-                out.getWarnings().add("备注提到经" + agent + "回款「扣 " + points.group(1) + " 个点」：通道费不计欠款，请在电信欠款页登记通道费");
-            }
-        }
         if (existing == null) {
             changes.add("新建商机「" + row.name() + "」" + (channels.isEmpty() ? "" : "，渠道 " + String.join("、", channels))
                     + (agent == null ? "" : "，经" + agent + "回款"));
@@ -504,32 +510,33 @@ public class ChannelExcelImportService {
         }
         out.setOpportunityId(opportunityId);
 
-        // 2. 阶段
-        syncStage(row, opportunityId, stage, dryRun, changes, out.getWarnings());
-
-        // 3. 跟进
-        String content = row.followUpContent();
-        if (content != null && (opportunityId == null || !followUpExists(opportunityId, content))) {
-            changes.add("记录跟进：" + StrUtil.maxLength(content.replace("\n", " "), 40));
-            if (!dryRun) {
-                FollowUpSaveReqVO followUp = new FollowUpSaveReqVO();
-                followUp.setOpportunityId(opportunityId);
-                followUp.setMethod("other");
-                followUp.setContent(content);
-                followUp.setOccurredTime(LocalDateTime.now());
-                followUpService.createFollowUp(followUp);
-            }
+        // 2. 阶段（赢单时间取备注里的中标/签约日期）
+        RemarkTimeline.Entry wonDate = wonEntry != null ? wonEntry : signEntry;
+        if (syncStage(row, opportunityId, stage, wonDate == null ? null : wonDate.date, dryRun, changes, out.getWarnings()) && wonDate != null) {
+            usedFor.put(wonDate.hash, "赢单时间");
         }
+
+        // 3. 跟进：备注每条有内容的记一次（发生时间取备注日期），没有日期的文字合成一条
+        syncFollowUps(row, timeline, opportunityId, dryRun, changes);
 
         // 4. 合同
         boolean won = "won".equals(row.targetStage());
         Long primaryChannel = channelIds.isEmpty() ? null : channelIds.get(0);
         if (won && row.telecomAmount != null) {
-            syncContract(opportunityId, "upstream", row.telecomAmount, primaryChannel, dryRun, changes, out.getWarnings());
+            RemarkTimeline.Entry date = wonEntry != null ? wonEntry : signEntry;
+            if (syncContract(opportunityId, "upstream", row.telecomAmount, primaryChannel, date == null ? null : date.date,
+                    dryRun, changes, out.getWarnings()) != null && date != null) {
+                usedFor.merge(date.hash, "电信合同签署日", (a, b) -> a + "、" + b);
+            }
         }
         Long ownContractId = null;
         if (row.companySigned() && row.contractAmount != null) {
-            ownContractId = syncContract(opportunityId, "own", row.contractAmount, primaryChannel, dryRun, changes, out.getWarnings());
+            RemarkTimeline.Entry date = signEntry != null ? signEntry : wonEntry;
+            ownContractId = syncContract(opportunityId, "own", row.contractAmount, primaryChannel, date == null ? null : date.date,
+                    dryRun, changes, out.getWarnings());
+            if (date != null) {
+                usedFor.merge(date.hash, "本方合同签署日", (a, b) -> a + "、" + b);
+            }
         } else if (opportunityId != null) {
             ownContractId = singleSignedOwnContract(opportunityId);
         }
@@ -539,10 +546,123 @@ public class ChannelExcelImportService {
             out.getWarnings().add("有开票/收款金额但没有已签本方合同，未登记");
         } else if (row.invoiced != null || row.received != null) {
             // 经季总回款的，付款方是季总
-            syncMoney(row, opportunityId, ownContractId, collectionId != null ? collectionId : primaryChannel, dryRun, changes, out.getWarnings());
+            syncMoney(row, timeline, usedFor, out, opportunityId, ownContractId, collectionId != null ? collectionId : primaryChannel,
+                    dryRun, changes, out.getWarnings());
         }
 
         out.setAction(existing == null ? "create" : changes.isEmpty() ? "unchanged" : "update");
+        describeTimeline(timeline, usedFor, out);
+    }
+
+    /** 时间线与线索写入结果（不含「暂无进展」） */
+    private static void describeTimeline(RemarkTimeline.Result timeline, Map<String, String> usedFor, ExcelImportResultVO.Row out) {
+        for (RemarkTimeline.Entry entry : timeline.entries) {
+            if (!entry.isEvent() && !entry.fixed) {
+                continue;
+            }
+            ExcelImportResultVO.TimelineItem item = new ExcelImportResultVO.TimelineItem();
+            item.setDate(entry.date);
+            item.setDateText(entry.dateText);
+            item.setKind(entry.kind);
+            item.setText(entry.text);
+            item.setAmount(entry.amount);
+            item.setDoubtful(entry.doubtful);
+            item.setDoubtReason(entry.doubtReason);
+            item.setFixed(entry.fixed);
+            item.setUsedFor(usedFor.get(entry.hash));
+            item.setTextHash(entry.hash);
+            out.getTimeline().add(item);
+        }
+        for (RemarkTimeline.Clue clue : timeline.clues) {
+            ExcelImportResultVO.ClueItem item = new ExcelImportResultVO.ClueItem();
+            item.setType(clue.type);
+            item.setText(clue.text);
+            item.setDate(clue.date);
+            item.setValue(clue.value);
+            out.getClues().add(item);
+        }
+    }
+
+    /** 人工修正：原文哈希 → [类型, 日期] */
+    private Map<String, String[]> fixes(String importKey) {
+        Map<String, String[]> result = new HashMap<>();
+        for (Map<String, Object> row : jdbcTemplate.queryForList("SELECT text_hash, fixed_kind, fixed_date FROM channel_import_remark_fix"
+                + " WHERE tenant_id=? AND import_key=? AND deleted=0", tenant(), importKey)) {
+            Object date = row.get("fixed_date");
+            result.put((String) row.get("text_hash"), new String[]{(String) row.get("fixed_kind"), date == null ? null : date.toString()});
+        }
+        return result;
+    }
+
+    /** 保存备注解析修正（同一条再次修正时覆盖） */
+    public void saveRemarkFix(com.company.sales.module.channel.controller.admin.importexcel.vo.RemarkFixReqVO request) {
+        businessGuard.requirePermission("channel:opportunity:import");
+        if (request.getKind() != null && !RemarkTimeline.KIND_LABEL.containsKey(request.getKind())) {
+            throw new ServiceException(INVALID_CONFIGURATION.getCode(), "类型无效：" + request.getKind());
+        }
+        String actor = businessGuard.actor().toString();
+        int updated = jdbcTemplate.update("UPDATE channel_import_remark_fix SET fixed_kind=?, fixed_date=?, deleted=0, updater=?"
+                        + " WHERE tenant_id=? AND import_key=? AND text_hash=?", request.getKind(),
+                request.getDate() == null ? null : Date.valueOf(request.getDate()), actor, tenant(), request.getImportKey(), request.getTextHash());
+        if (updated == 0) {
+            jdbcTemplate.update("INSERT INTO channel_import_remark_fix(import_key, text_hash, fixed_kind, fixed_date, creator, updater, tenant_id)"
+                            + " VALUES(?,?,?,?,?,?,?)", request.getImportKey(), request.getTextHash(), request.getKind(),
+                    request.getDate() == null ? null : Date.valueOf(request.getDate()), actor, actor, tenant());
+        }
+    }
+
+    /**
+     * 跟进：备注里每条有内容的（不含「暂无进展」）记一次，发生时间为备注日期 9:00；
+     * 没有日期的文字、写在最后的整体说明、「最新进展」列合成一条。已存在相同时间与内容的不重复记。
+     */
+    private void syncFollowUps(ExcelRow row, RemarkTimeline.Result timeline, Long opportunityId, boolean dryRun, List<String> changes) {
+        Map<String, LocalDateTime> wanted = new LinkedHashMap<>();
+        for (RemarkTimeline.Entry entry : timeline.entries) {
+            if (entry.isEvent() && StrUtil.isNotBlank(entry.text)) {
+                String label = RemarkTimeline.KIND_LABEL.getOrDefault(entry.kind, "其他");
+                String content = (RemarkTimeline.OTHER.equals(entry.kind) ? "" : "【" + label + "】") + entry.text;
+                wanted.putIfAbsent(StrUtil.sub(content, 0, 4000), entry.date.atTime(9, 0));
+            }
+        }
+        List<String> general = new ArrayList<>();
+        if (StrUtil.isNotBlank(row.latest)) {
+            general.add("最新进展：" + row.latest.trim());
+        }
+        if (timeline.undated != null && !timeline.undated.matches("^(暂无进展|暂无|无)$")) {
+            general.add("备注：" + timeline.undated);
+        }
+        for (String note : timeline.notes) {
+            general.add("备注：" + note);
+        }
+        if (!general.isEmpty()) {
+            wanted.putIfAbsent(StrUtil.sub(String.join("\n", general), 0, 4000), null);
+        }
+        if (wanted.isEmpty()) {
+            return;
+        }
+        java.util.Set<String> existing = opportunityId == null ? java.util.Set.of() : new java.util.HashSet<>(jdbcTemplate.queryForList(
+                "SELECT content FROM channel_follow_up WHERE opportunity_id=? AND tenant_id=? AND deleted=0", String.class, opportunityId, tenant()));
+        List<Map.Entry<String, LocalDateTime>> missing = wanted.entrySet().stream().filter(item -> !existing.contains(item.getKey())).toList();
+        if (missing.isEmpty()) {
+            return;
+        }
+        Map.Entry<String, LocalDateTime> newest = missing.get(0);
+        changes.add("记录跟进 " + missing.size() + " 条（如：" + (newest.getValue() == null ? "" : newest.getValue().toLocalDate() + " ")
+                + StrUtil.maxLength(newest.getKey().replace("\n", " "), 30) + "）");
+        if (dryRun) {
+            return;
+        }
+        // 从最早的开始记，最后跟进时间停在最近一次
+        List<Map.Entry<String, LocalDateTime>> ordered = new ArrayList<>(missing);
+        java.util.Collections.reverse(ordered);
+        for (Map.Entry<String, LocalDateTime> item : ordered) {
+            FollowUpSaveReqVO followUp = new FollowUpSaveReqVO();
+            followUp.setOpportunityId(opportunityId);
+            followUp.setMethod("other");
+            followUp.setContent(item.getKey());
+            followUp.setOccurredTime(item.getValue() != null ? item.getValue() : LocalDateTime.now().withNano(0));
+            followUpService.createFollowUp(followUp);
+        }
     }
 
     /** 结算方式、回款通道：表里有值才更新，表里没写不清空（可能是手工设置的） */
@@ -578,7 +698,9 @@ public class ChannelExcelImportService {
 
     static final Map<String, String> SETTLEMENT_LABEL = Map.of("bidding", "招投标", "cloud", "云公司", "selection", "甄选");
 
-    private void syncStage(ExcelRow row, Long opportunityId, String current, boolean dryRun, List<String> changes, List<String> warnings) {
+    /** @return 本次是否改成了赢单 */
+    private boolean syncStage(ExcelRow row, Long opportunityId, String current, LocalDate wonDate, boolean dryRun,
+                              List<String> changes, List<String> warnings) {
         if (row.voided()) {
             if ("won".equals(current)) {
                 warnings.add("表中为作废，但系统中已赢单，未改动");
@@ -588,34 +710,41 @@ public class ChannelExcelImportService {
                     changeStage(opportunityId, "lost", "Excel 标记为作废");
                 }
             }
-            return;
+            return false;
         }
         String target = row.targetStage();
         if ("lost".equals(current)) {
             warnings.add("系统中已丢单，表中为「" + StrUtil.nullToDefault(row.status, "-") + "」，未自动重新打开");
-            return;
+            return false;
         }
         int from = STAGE_ORDER.indexOf(current);
         int to = STAGE_ORDER.indexOf(target);
         if (to < from) {
             warnings.add("系统阶段「" + STAGE_LABEL.get(current) + "」比表中「" + STAGE_LABEL.get(target) + "」更靠后，未回退");
-            return;
+            return false;
         }
         if (to == from) {
-            return;
+            return false;
         }
-        changes.add("阶段 " + STAGE_LABEL.get(current) + " → " + STAGE_LABEL.get(target));
+        boolean won = "won".equals(target);
+        changes.add("阶段 " + STAGE_LABEL.get(current) + " → " + STAGE_LABEL.get(target)
+                + (won && wonDate != null ? "（赢单时间取备注 " + wonDate + "）" : ""));
         if (dryRun) {
-            return;
+            return won;
         }
-        if ("won".equals(target)) {
+        if (won) {
             if (!"negotiation".equals(current)) {
                 changeStage(opportunityId, "negotiation", REASON);
             }
             changeStage(opportunityId, "won", REASON + "（电信签约）");
+            if (wonDate != null) {
+                jdbcTemplate.update("UPDATE channel_opportunity SET closed_time=? WHERE id=? AND tenant_id=?",
+                        java.sql.Timestamp.valueOf(wonDate.atTime(9, 0)), opportunityId, tenant());
+            }
         } else {
             changeStage(opportunityId, target, REASON);
         }
+        return won;
     }
 
     private void changeStage(Long opportunityId, String stage, String reason) {
@@ -631,11 +760,11 @@ public class ChannelExcelImportService {
      * 合同：导入的历史合同直接记为已签署（无签署凭证，时间线注明）。已导入的合同金额随表更新；
      * 手工录入的合同不改动，金额不一致时只提示。
      */
-    private Long syncContract(Long opportunityId, String kind, BigDecimal amount, Long channelPartyId, boolean dryRun,
+    private Long syncContract(Long opportunityId, String kind, BigDecimal amount, Long channelPartyId, LocalDate signedDate, boolean dryRun,
                               List<String> changes, List<String> warnings) {
         String label = "own".equals(kind) ? "本方合同" : "电信与客户合同";
         List<Map<String, Object>> contracts = opportunityId == null ? List.of() : jdbcTemplate.queryForList(
-                "SELECT c.id, c.code, c.status, " + EFFECTIVE_AMOUNT + " AS amount FROM channel_contract c WHERE c.opportunity_id=?"
+                "SELECT c.id, c.code, c.status, c.signed_date, c.remark, " + EFFECTIVE_AMOUNT + " AS amount FROM channel_contract c WHERE c.opportunity_id=?"
                         + " AND c.tenant_id=? AND c.deleted=0 AND c.kind=? AND c.status<>'void' ORDER BY c.id", opportunityId, tenant(), kind);
         Map<String, Object> imported = contracts.stream().filter(c -> String.valueOf(c.get("code")).startsWith("XLS-"))
                 .findFirst().orElse(null);
@@ -649,7 +778,7 @@ public class ChannelExcelImportService {
                     ? ((Number) manual.get("id")).longValue() : null;
         }
         if (imported == null) {
-            changes.add("新建" + label + "（已签）" + money(amount));
+            changes.add("新建" + label + "（已签）" + money(amount) + (signedDate == null ? "，签署日期原表未记录" : "，签署日期取备注 " + signedDate));
             if (dryRun) {
                 return null;
             }
@@ -659,7 +788,9 @@ public class ChannelExcelImportService {
                             + " status, amount, currency, signed_date, remark, lock_version, creator, updater, tenant_id)"
                             + " VALUES(?,?,?,?,?,?,'signed',?,'CNY',?,?,0,?,?,?)",
                     opportunityId, code, label + "（Excel 导入）", kind, channelPartyId, businessGuard.actor(), amount,
-                    Date.valueOf(LocalDate.now()), "Excel 导入的历史合同，无签署凭证，签署日期记为导入当天", actor, actor, tenant());
+                    Date.valueOf(signedDate == null ? LocalDate.now() : signedDate),
+                    signedDate == null ? "Excel 导入的历史合同，无签署凭证，签署日期记为导入当天" : "Excel 导入的历史合同，无签署凭证，签署日期取自备注",
+                    actor, actor, tenant());
             Long id = jdbcTemplate.queryForObject("SELECT id FROM channel_contract WHERE tenant_id=? AND code=? AND deleted=0",
                     Long.class, tenant(), code);
             businessGuard.record(opportunityId, "contract", id, "import", null, Map.of("kind", kind, "amount", amount, "status", "signed"),
@@ -667,6 +798,15 @@ public class ChannelExcelImportService {
             return id;
         }
         Long id = ((Number) imported.get("id")).longValue();
+        // 之前按导入当天记的签署日期，备注里找到了真实日期就更正
+        if (signedDate != null && String.valueOf(imported.get("remark")).contains("导入当天")
+                && !signedDate.equals(((Date) imported.get("signed_date")).toLocalDate())) {
+            changes.add(label + "签署日期更正为 " + signedDate + "（取自备注）");
+            if (!dryRun) {
+                jdbcTemplate.update("UPDATE channel_contract SET signed_date=?, remark=?, updater=? WHERE id=? AND tenant_id=?",
+                        Date.valueOf(signedDate), "Excel 导入的历史合同，无签署凭证，签署日期取自备注", businessGuard.actor().toString(), id, tenant());
+            }
+        }
         BigDecimal current = (BigDecimal) imported.get("amount");
         if (!same(current, amount)) {
             BigDecimal planned = "own".equals(kind) ? businessGuard.planned(id) : BigDecimal.ZERO;
@@ -692,8 +832,11 @@ public class ChannelExcelImportService {
         return id;
     }
 
-    private void syncMoney(ExcelRow row, Long opportunityId, Long contractId, Long payerPartyId, boolean dryRun,
+    private void syncMoney(ExcelRow row, RemarkTimeline.Result timeline, Map<String, String> usedFor, ExcelImportResultVO.Row out,
+                           Long opportunityId, Long contractId, Long payerPartyId, boolean dryRun,
                            List<String> changes, List<String> warnings) {
+        RemarkTimeline.Entry invoiceEntry = timeline.latest(RemarkTimeline.INVOICE);
+        RemarkTimeline.Entry receiptEntry = timeline.latest(RemarkTimeline.RECEIPT);
         BigDecimal invoicedNow = contractId == null ? BigDecimal.ZERO : jdbcTemplate.queryForObject(
                 "SELECT " + CONTRACT_INVOICED + " FROM channel_contract c WHERE c.id=? AND c.tenant_id=?", BigDecimal.class, contractId, tenant());
         BigDecimal receivedNow = contractId == null ? BigDecimal.ZERO : jdbcTemplate.queryForObject(
@@ -718,10 +861,22 @@ public class ChannelExcelImportService {
             warnings.add("系统已收 " + money(receivedNow) + " 多于表中 " + money(row.received) + "，未改动");
         }
         if (invoiceDelta.signum() > 0) {
-            changes.add("补登已开票 " + money(invoiceDelta) + "（发票号" + IMPORTED_INVOICE_NO + "）");
+            changes.add("补登已开票 " + money(invoiceDelta) + "（发票号" + IMPORTED_INVOICE_NO + "，"
+                    + (invoiceEntry == null ? "日期未知，记为导入当天" : "开票日期取备注 " + invoiceEntry.date) + "）");
+            if (invoiceEntry == null) {
+                out.setUnknownDates(out.getUnknownDates() + 1);
+            } else {
+                usedFor.merge(invoiceEntry.hash, "开票日期", (a, b) -> a + "、" + b);
+            }
         }
         if (receiptDelta.signum() > 0) {
-            changes.add("补登已到账并核销 " + money(receiptDelta));
+            changes.add("补登已到账并核销 " + money(receiptDelta) + "（"
+                    + (receiptEntry == null ? "日期未知，记为导入当天" : "到账日期取备注 " + receiptEntry.date) + "）");
+            if (receiptEntry == null) {
+                out.setUnknownDates(out.getUnknownDates() + 1);
+            } else {
+                usedFor.merge(receiptEntry.hash, "到账日期", (a, b) -> a + "、" + b);
+            }
         }
         if (dryRun || (invoiceDelta.signum() <= 0 && receiptDelta.signum() <= 0)) {
             return;
@@ -735,13 +890,14 @@ public class ChannelExcelImportService {
             invoice.setInvoiceType("normal");
             invoice.setAmount(invoiceDelta);
             invoice.setOwnerUserId(businessGuard.actor());
-            invoice.setRemark("Excel 导入：开票日期与发票号原表未记录");
+            invoice.setRemark(invoiceEntry == null ? "Excel 导入：开票日期与发票号原表未记录"
+                    : "Excel 导入：发票号原表未记录，开票日期取自备注「" + StrUtil.maxLength(invoiceEntry.text, 60) + "」");
             Long invoiceId = invoiceService.saveDraft(invoice);
             InvoiceIssueReqVO issue = new InvoiceIssueReqVO();
             issue.setId(invoiceId);
             issue.setLockVersion(jdbcTemplate.queryForObject("SELECT lock_version FROM channel_invoice WHERE id=?", Integer.class, invoiceId));
             issue.setInvoiceNo(IMPORTED_INVOICE_NO);
-            issue.setIssuedDate(LocalDate.now());
+            issue.setIssuedDate(invoiceEntry == null ? LocalDate.now() : invoiceEntry.date);
             invoiceService.issue(issue);
         }
         if (receiptDelta.signum() > 0) {
@@ -756,8 +912,9 @@ public class ChannelExcelImportService {
             receipt.setPayerPartyId(payerPartyId);
             receipt.setAmount(receiptDelta);
             receipt.setCurrency("CNY");
-            receipt.setReceivedTime(LocalDate.now().atStartOfDay());
-            receipt.setRemark("Excel 导入：到账日期原表未记录");
+            receipt.setReceivedTime((receiptEntry == null ? LocalDate.now() : receiptEntry.date).atStartOfDay());
+            receipt.setRemark(receiptEntry == null ? "Excel 导入：到账日期原表未记录"
+                    : "Excel 导入：到账日期取自备注「" + StrUtil.maxLength(receiptEntry.text, 60) + "」");
             receipt.setStatus("draft");
             Long receiptId = receiptService.createReceipt(receipt);
             receiptService.confirmReceipt(receiptId, jdbcTemplate.queryForObject("SELECT lock_version FROM channel_receipt WHERE id=?",

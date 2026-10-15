@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -42,5 +43,13 @@ public class ChannelExcelImportController {
         try (InputStream input = file.getInputStream()) {
             return success(importService.importExcel(input, false));
         }
+    }
+
+    @PostMapping("/remark-fix")
+    @Operation(summary = "修正备注解析（类型或日期），下次导入同一条按修正处理")
+    @PreAuthorize("@ss.hasPermission('channel:opportunity:import')")
+    public CommonResult<Boolean> remarkFix(@jakarta.validation.Valid @RequestBody com.company.sales.module.channel.controller.admin.importexcel.vo.RemarkFixReqVO request) {
+        importService.saveRemarkFix(request);
+        return success(true);
     }
 }
