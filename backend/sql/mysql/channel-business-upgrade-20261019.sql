@@ -8,6 +8,7 @@
 --   第 65 条 留存利润台账：商机留存利润（原表值）、手工支出/补记
 --   第 8 条  约定价凭证
 --   第 1 条  渠道对账单
+--   第 28 条 还款承诺跟踪
 -- ============================================================================
 SET NAMES utf8mb4;
 
@@ -96,3 +97,46 @@ CREATE TABLE IF NOT EXISTS channel_debt_statement (
   KEY idx_statement_party (tenant_id, deleted, channel_party_id),
   CONSTRAINT ck_statement_status CHECK (status IN ('draft', 'sent', 'confirmed', 'disputed', 'void'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='渠道对账单（快照）';
+
+-- 28-1. 还款承诺
+CREATE TABLE IF NOT EXISTS channel_debt_promise (
+  id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  channel_party_id bigint NULL COMMENT '承诺还款的渠道',
+  contact_name varchar(100) NULL COMMENT '承诺人',
+  amount decimal(18,2) NULL COMMENT '承诺金额，可为空（如「年底前处理」）',
+  promised_date date NOT NULL COMMENT '承诺日期（到期日）',
+  made_date date NOT NULL COMMENT '做出承诺的日期',
+  written bit(1) NOT NULL DEFAULT b'0' COMMENT '是否书面（用于诉讼时效）',
+  source varchar(1000) NULL COMMENT '原话或来源',
+  file_ids json NULL COMMENT '截图等附件',
+  status varchar(16) NOT NULL DEFAULT 'open' COMMENT 'open 待兑现、partial 部分兑现、fulfilled 已兑现、broken 未兑现、cancelled 取消',
+  fulfilled_amount decimal(18,2) NOT NULL DEFAULT 0 COMMENT '已兑现金额',
+  fulfilled_date date NULL COMMENT '兑现完成的日期',
+  request_key varchar(100) NOT NULL COMMENT '幂等键',
+  creator varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  create_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  updater varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  update_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  deleted bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_promise_request (tenant_id, request_key),
+  KEY idx_promise_due (tenant_id, deleted, status, promised_date),
+  CONSTRAINT ck_promise_status CHECK (status IN ('open', 'partial', 'fulfilled', 'broken', 'cancelled')),
+  CONSTRAINT ck_promise_amount CHECK (amount IS NULL OR amount > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='还款承诺';
+
+CREATE TABLE IF NOT EXISTS channel_debt_promise_repayment (
+  id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  promise_id bigint NOT NULL COMMENT '承诺',
+  repayment_id bigint NOT NULL COMMENT '还款',
+  amount decimal(18,2) NOT NULL COMMENT '计入该承诺的金额',
+  creator varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  create_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  updater varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  update_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  deleted bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_promise_repayment (tenant_id, promise_id, repayment_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='承诺与还款的关联';

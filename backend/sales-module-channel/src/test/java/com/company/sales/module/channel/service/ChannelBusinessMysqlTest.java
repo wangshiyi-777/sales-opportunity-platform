@@ -1298,7 +1298,9 @@ class ChannelBusinessMysqlTest {
             com.company.sales.module.channel.agent.tool.RegisterInvoiceTool.class,
             com.company.sales.module.channel.service.debt.ChannelDebtService.class,
             com.company.sales.module.channel.service.importexcel.ChannelExcelImportService.class,
-            com.company.sales.module.channel.service.importexcel.ChannelImportBatchService.class})
+            com.company.sales.module.channel.service.importexcel.ChannelImportBatchService.class,
+            com.company.sales.module.channel.service.evidence.ChannelPriceEvidenceService.class,
+            com.company.sales.module.channel.service.statement.ChannelStatementService.class})
     static class Config {
         @Bean DataSource dataSource() {
             return new DriverManagerDataSource(System.getenv("CHANNEL_TEST_JDBC_URL"), "root", System.getenv("CHANNEL_TEST_DB_PASSWORD"));

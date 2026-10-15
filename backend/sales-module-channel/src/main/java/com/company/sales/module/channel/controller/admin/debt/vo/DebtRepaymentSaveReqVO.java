@@ -22,6 +22,9 @@ public class DebtRepaymentSaveReqVO {
     @Schema(description = "还款渠道主体，可空")
     private Long channelPartyId;
 
+    @Schema(description = "计入哪条还款承诺，可空")
+    private Long promiseId;
+
     @Schema(description = "说明")
     @Size(max = 500, message = "说明不能超过 500 字")
     private String remark;
