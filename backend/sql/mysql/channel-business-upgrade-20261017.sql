@@ -26,6 +26,18 @@ SET @ddl = (SELECT IF(COUNT(*) = 0,
   WHERE table_schema = DATABASE() AND table_name = 'channel_opportunity' AND constraint_name = 'ck_opportunity_price');
 PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
+-- 1b. Excel 导入识别键（归属|客户|项目），反复导入时据此更新同一商机
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_opportunity ADD COLUMN import_key varchar(300) NULL COMMENT ''Excel 导入识别键：归属|客户|项目（规范化），反复导入时据此更新'' AFTER agreed_price',
+    'SELECT 1') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'channel_opportunity' AND column_name = 'import_key');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_opportunity ADD UNIQUE KEY uk_opportunity_import (tenant_id, import_key)',
+    'SELECT 1') FROM information_schema.statistics
+  WHERE table_schema = DATABASE() AND table_name = 'channel_opportunity' AND index_name = 'uk_opportunity_import');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
 -- 2. 电信还款记录
 CREATE TABLE IF NOT EXISTS channel_debt_repayment (
   id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
@@ -68,5 +80,18 @@ SELECT granted.role_id, added.id, 'system', 'system', granted.tenant_id
 FROM system_role_menu granted
 JOIN system_menu source_menu ON source_menu.id = granted.menu_id AND source_menu.permission = 'channel:receipt:create'
 JOIN system_menu added ON (added.id = @debt_menu_id OR added.permission LIKE 'channel:debt:%') AND added.deleted = b'0'
+WHERE granted.deleted = b'0'
+AND NOT EXISTS (SELECT 1 FROM system_role_menu existing WHERE existing.role_id = granted.role_id AND existing.menu_id = added.id AND existing.deleted = b'0');
+
+-- 4. 商机列表「导入 Excel」按钮权限；能新建商机的角色默认授予
+SET @opportunity_menu_id = (SELECT id FROM system_menu WHERE component='channel/opportunity/index' AND deleted=b'0' LIMIT 1);
+INSERT INTO system_menu (name, permission, type, sort, parent_id, path, icon, component, status)
+SELECT '导入 Excel', 'channel:opportunity:import', 3, 20, @opportunity_menu_id, '', '', '', 0
+WHERE @opportunity_menu_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM system_menu WHERE permission='channel:opportunity:import');
+INSERT INTO system_role_menu (role_id, menu_id, creator, updater, tenant_id)
+SELECT granted.role_id, added.id, 'system', 'system', granted.tenant_id
+FROM system_role_menu granted
+JOIN system_menu source_menu ON source_menu.id = granted.menu_id AND source_menu.permission = 'channel:opportunity:create'
+JOIN system_menu added ON added.permission = 'channel:opportunity:import' AND added.deleted = b'0'
 WHERE granted.deleted = b'0'
 AND NOT EXISTS (SELECT 1 FROM system_role_menu existing WHERE existing.role_id = granted.role_id AND existing.menu_id = added.id AND existing.deleted = b'0');

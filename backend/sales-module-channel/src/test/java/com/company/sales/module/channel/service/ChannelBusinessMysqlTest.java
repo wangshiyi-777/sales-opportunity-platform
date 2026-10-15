@@ -116,6 +116,7 @@ class ChannelBusinessMysqlTest {
     @Resource private com.company.sales.module.channel.agent.tool.RegisterReceiptTool registerReceiptTool;
     @Resource private com.company.sales.module.channel.agent.tool.RegisterInvoiceTool registerInvoiceTool;
     @Resource private com.company.sales.module.channel.service.debt.ChannelDebtService debtService;
+    @Resource private com.company.sales.module.channel.service.importexcel.ChannelExcelImportService excelImportService;
 
     @BeforeEach
     void seed() {
@@ -680,6 +681,94 @@ class ChannelBusinessMysqlTest {
         assertError(BUSINESS_ACCESS_DENIED.getCode(), () -> debtService.summary());
     }
 
+    @Test
+    void excelImportCreatesThenUpdatesByProjectKey() throws Exception {
+        Object[] huali = {1, "太仓电信", "定开", "华利安", "ERP", "签约", "签约", 22.8, 35, 20.52, 19.99, "招投标", "开发中",
+                "进展A", "备注A", "是", 179301.72, "是", 59758.24};
+        Object[] fuqiao = {2, "太仓电信/季总", "低代码", "富桥", "园区管理系统", "跟进中", "未签约", null, 4.5, null, null, null, "调研中",
+                null, "9.30跟季总沟通后报价", null, null, null, null};
+        Object[] voided = {3, "太仓电信", "低代码", "某公司", "作废项目", "作废", "未签约", null, 5, null, null, null, null, null, null,
+                null, null, null, null};
+        var preview = excelImportService.importExcel(workbook(huali, fuqiao, voided), true);
+        assertEquals(2, preview.getCreated());
+        assertEquals(1, preview.getSkipped());
+        assertTrue(preview.getSkippedSheets().stream().anyMatch(sheet -> sheet.startsWith("培育中心")));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_opportunity", Integer.class));
+
+        var applied = excelImportService.importExcel(workbook(huali, fuqiao, voided), false);
+        login(1L, 1L);
+        assertEquals(0, applied.getFailed(), () -> applied.getRows().toString());
+        assertEquals(2, applied.getCreated());
+        Long hualiId = jdbc.queryForObject("SELECT id FROM channel_opportunity WHERE name='华利安-ERP'", Long.class);
+        assertEquals("won", jdbc.queryForObject("SELECT stage FROM channel_opportunity WHERE id=?", String.class, hualiId));
+        assertEquals(0, new BigDecimal("350000").compareTo(jdbc.queryForObject("SELECT cost_price FROM channel_opportunity WHERE id=?", BigDecimal.class, hualiId)));
+        assertEquals(0, new BigDecimal("199900").compareTo(jdbc.queryForObject(
+                "SELECT amount FROM channel_contract WHERE opportunity_id=? AND kind='own' AND status='signed'", BigDecimal.class, hualiId)));
+        assertEquals(0, new BigDecimal("228000").compareTo(jdbc.queryForObject(
+                "SELECT amount FROM channel_contract WHERE opportunity_id=? AND kind='upstream' AND status='signed'", BigDecimal.class, hualiId)));
+        assertEquals(0, new BigDecimal("179301.72").compareTo(jdbc.queryForObject(
+                "SELECT SUM(amount) FROM channel_invoice WHERE opportunity_id=? AND status='issued'", BigDecimal.class, hualiId)));
+        assertEquals(0, new BigDecimal("59758.24").compareTo(jdbc.queryForObject(
+                "SELECT SUM(a.amount) FROM channel_receipt_allocation a JOIN channel_receipt r ON r.id=a.receipt_id WHERE r.opportunity_id=?"
+                        + " AND a.status='active'", BigDecimal.class, hualiId)));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_follow_up WHERE opportunity_id=?", Integer.class, hualiId));
+        var project = debtService.projects().stream().filter(p -> p.getOpportunityId().equals(hualiId)).findFirst().orElseThrow();
+        assertEquals(0, new BigDecimal("144800").compareTo(project.getCostGap()));
+        assertEquals(0, new BigDecimal("5300").compareTo(project.getCollectionGap()));
+        Long fuqiaoId = jdbc.queryForObject("SELECT id FROM channel_opportunity WHERE name='富桥-园区管理系统'", Long.class);
+        assertEquals("quotation", jdbc.queryForObject("SELECT stage FROM channel_opportunity WHERE id=?", String.class, fuqiaoId));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_opportunity_party op JOIN channel_party p ON p.id=op.party_id"
+                + " WHERE op.opportunity_id=? AND op.role='channel' AND p.name='季总' AND op.deleted=0", Integer.class, fuqiaoId));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM channel_opportunity WHERE name LIKE '%作废项目%'", Integer.class));
+
+        // 同一文件再导入：不重复建任何东西
+        var again = excelImportService.importExcel(workbook(huali, fuqiao, voided), false);
+        login(1L, 1L);
+        assertEquals(2, again.getUnchanged(), () -> again.getRows().toString());
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM channel_contract WHERE opportunity_id=?", Integer.class, hualiId));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_receipt WHERE opportunity_id=?", Integer.class, hualiId));
+
+        // 表里收款增加、富桥作废：按差额补登到账，富桥改为丢单
+        huali[18] = 100000;
+        fuqiao[5] = "作废";
+        var updated = excelImportService.importExcel(workbook(huali, fuqiao, voided), false);
+        login(1L, 1L);
+        assertEquals(0, updated.getFailed(), () -> updated.getRows().toString());
+        assertEquals(0, new BigDecimal("100000").compareTo(jdbc.queryForObject(
+                "SELECT SUM(a.amount) FROM channel_receipt_allocation a JOIN channel_receipt r ON r.id=a.receipt_id WHERE r.opportunity_id=?"
+                        + " AND a.status='active'", BigDecimal.class, hualiId)));
+        assertEquals("lost", jdbc.queryForObject("SELECT stage FROM channel_opportunity WHERE id=?", String.class, fuqiaoId));
+    }
+
+    private static java.io.InputStream workbook(Object[]... rows) throws Exception {
+        try (var book = new org.apache.poi.xssf.usermodel.XSSFWorkbook(); var out = new java.io.ByteArrayOutputStream()) {
+            String[] header = {"序号", "归属", "开发模式", "客户名称", "项目名称", "电信商机状态", "公司签约", "电信签约金额（万元）",
+                    "成本报价（万元）", "约定金额（万元）", "公司签约金额（万元）", "结算方式", "状态", "最新进展", "备注", "是否开票", "开票金额",
+                    "是否收款", "收款金额"};
+            var sheet = book.createSheet("低代码+定开");
+            var head = sheet.createRow(0);
+            for (int i = 0; i < header.length; i++) {
+                head.createCell(i).setCellValue(header[i]);
+            }
+            for (int r = 0; r < rows.length; r++) {
+                var row = sheet.createRow(r + 1);
+                for (int i = 0; i < rows[r].length; i++) {
+                    Object value = rows[r][i];
+                    if (value instanceof Number number) {
+                        row.createCell(i).setCellValue(number.doubleValue());
+                    } else if (value != null) {
+                        row.createCell(i).setCellValue(value.toString());
+                    }
+                }
+            }
+            var skipped = book.createSheet("培育中心");
+            skipped.createRow(0).createCell(0).setCellValue("项目名称");
+            skipped.createRow(1).createCell(0).setCellValue("烟火识别");
+            book.write(out);
+            return new java.io.ByteArrayInputStream(out.toByteArray());
+        }
+    }
+
     private static com.company.sales.module.agent.service.ai.ToolExecutionContext toolContext(String runId, String toolCallId) {
         return toolContext(1L, runId, toolCallId);
     }
@@ -962,7 +1051,8 @@ class ChannelBusinessMysqlTest {
             com.company.sales.module.channel.agent.tool.CreateOpportunityTool.class,
             com.company.sales.module.channel.agent.tool.RegisterReceiptTool.class,
             com.company.sales.module.channel.agent.tool.RegisterInvoiceTool.class,
-            com.company.sales.module.channel.service.debt.ChannelDebtService.class})
+            com.company.sales.module.channel.service.debt.ChannelDebtService.class,
+            com.company.sales.module.channel.service.importexcel.ChannelExcelImportService.class})
     static class Config {
         @Bean DataSource dataSource() {
             return new DriverManagerDataSource(System.getenv("CHANNEL_TEST_JDBC_URL"), "root", System.getenv("CHANNEL_TEST_DB_PASSWORD"));

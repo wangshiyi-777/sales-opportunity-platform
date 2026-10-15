@@ -66,6 +66,14 @@
           <Icon icon="ep:plus" class="mr-5px" /> 新增
         </el-button>
         <el-button
+          type="warning"
+          plain
+          @click="importRef.open()"
+          v-hasPermi="['channel:opportunity:import']"
+        >
+          <Icon icon="ep:upload" class="mr-5px" /> 导入 Excel
+        </el-button>
+        <el-button
           type="success"
           plain
           @click="handleExport"
@@ -291,6 +299,7 @@
   <OpportunityShareDialog ref="shareRef" @success="getList" />
   <OpportunityPartyLinkDialog ref="partyLinkRef" @success="getList" />
   <OpportunityDetailDrawer ref="detailRef" @changed="getList" />
+  <ExcelImportDialog ref="importRef" @success="getList" />
 </template>
 
 <script setup lang="ts">
@@ -304,6 +313,7 @@ import OpportunityStageForm from './OpportunityStageForm.vue'
 import OpportunityShareDialog from './OpportunityShareDialog.vue'
 import OpportunityPartyLinkDialog from './OpportunityPartyLinkDialog.vue'
 import OpportunityDetailDrawer from './OpportunityDetailDrawer.vue'
+import ExcelImportDialog from './ExcelImportDialog.vue'
 import FollowUpForm from '../followup/FollowUpForm.vue'
 import UserSelect from '../components/UserSelect.vue'
 import { useChannelNames } from '../components/useChannelNames'
@@ -359,6 +369,7 @@ const followUpFormRef = ref()
 const shareRef = ref()
 const partyLinkRef = ref()
 const detailRef = ref()
+const importRef = ref()
 
 /** 查询列表 */
 const getList = async () => {

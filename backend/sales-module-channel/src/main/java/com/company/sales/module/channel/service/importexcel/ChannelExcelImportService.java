@@ -1,0 +1,780 @@
+package com.company.sales.module.channel.service.importexcel;
+
+import cn.hutool.core.util.StrUtil;
+import cn.hutool.crypto.SecureUtil;
+import com.company.sales.framework.common.exception.ServiceException;
+import com.company.sales.module.channel.controller.admin.common.vo.ChannelStatusReqVO;
+import com.company.sales.module.channel.controller.admin.followup.vo.FollowUpSaveReqVO;
+import com.company.sales.module.channel.controller.admin.importexcel.vo.ExcelImportResultVO;
+import com.company.sales.module.channel.controller.admin.invoice.vo.InvoiceIssueReqVO;
+import com.company.sales.module.channel.controller.admin.invoice.vo.InvoiceSaveReqVO;
+import com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunityPriceReqVO;
+import com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunitySaveReqVO;
+import com.company.sales.module.channel.controller.admin.opportunityparty.vo.OpportunityPartySaveReqVO;
+import com.company.sales.module.channel.controller.admin.party.vo.PartySaveReqVO;
+import com.company.sales.module.channel.controller.admin.receipt.vo.ReceiptSaveReqVO;
+import com.company.sales.module.channel.controller.admin.receiptallocation.vo.ReceiptAllocationSaveReqVO;
+import com.company.sales.module.channel.controller.admin.receivableplan.vo.ReceivablePlanSaveReqVO;
+import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
+import com.company.sales.module.channel.service.ChannelBusinessGuard;
+import com.company.sales.module.channel.service.followup.FollowUpService;
+import com.company.sales.module.channel.service.invoice.ChannelInvoiceService;
+import com.company.sales.module.channel.service.opportunity.ChannelOpportunityAssociationService;
+import com.company.sales.module.channel.service.opportunity.OpportunityService;
+import com.company.sales.module.channel.service.party.PartyService;
+import com.company.sales.module.channel.service.receipt.ReceiptService;
+import com.company.sales.module.channel.service.receiptallocation.ReceiptAllocationService;
+import com.company.sales.module.channel.service.receivableplan.ReceivablePlanService;
+import jakarta.annotation.Resource;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellType;
+import org.apache.poi.ss.usermodel.DataFormatter;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.ss.usermodel.WorkbookFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.sql.Date;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import static com.company.sales.framework.common.exception.util.ServiceExceptionUtil.exception;
+import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_CONFIGURATION;
+import static com.company.sales.module.channel.service.amount.ChannelAmountSql.*;
+
+/**
+ * Excel 项目进展导入：按「归属 + 客户名称 + 项目名称」识别同一项目，可反复导入，已导入的项目按表更新。
+ *
+ * <p>列对应：归属→渠道（「太仓电信/季总」表示两个渠道都参与，第一个为主渠道）；客户名称→最终客户；
+ * 报价金额/成本报价→成本价；约定金额→约定价；公司签约金额→本方合同（已签）；电信签约金额→渠道/客户合同（已签）；
+ * 商机状态/电信商机状态：签约→赢单，作废→不导入（已导入过的改为丢单）；最新进展+备注→跟进；
+ * 开票金额/收款金额（元）→按差额补登已开票、已到账并核销，日期记导入当天。金额列（万元）乘以 1 万。
+ *
+ * <p>历史合同没有签署凭证，导入时直接记为已签署并在备注与时间线注明「Excel 导入」；
+ * 其余数据走正式业务接口（权限、金额与状态规则与手工录入一致）。每行独立事务，一行失败不影响其他行。
+ */
+@Slf4j
+@Service
+public class ChannelExcelImportService {
+
+    /** 不导入的工作表 */
+    static final Set<String> EXCLUDED_SHEETS = Set.of("培育中心", "短信服务费");
+    static final List<String> STAGE_ORDER = List.of("new", "discovery", "proposal", "quotation", "negotiation", "won");
+    static final Map<String, String> STAGE_LABEL = Map.of("new", "新建", "discovery", "需求沟通", "proposal", "方案",
+            "quotation", "报价", "negotiation", "招标/谈判", "won", "赢单", "lost", "丢单");
+    static final String REASON = "Excel 导入同步";
+    static final String IMPORTED_INVOICE_NO = "原表未记录";
+    private static final BigDecimal WAN = new BigDecimal("10000");
+    private static final Pattern NUMBER = Pattern.compile("-?\\d+(\\.\\d+)?");
+
+    @Resource private JdbcTemplate jdbcTemplate;
+    @Resource private PlatformTransactionManager transactionManager;
+    @Resource private ChannelBusinessGuard businessGuard;
+    @Resource private OpportunityService opportunityService;
+    @Resource private ChannelOpportunityAssociationService associationService;
+    @Resource private PartyService partyService;
+    @Resource private FollowUpService followUpService;
+    @Resource private ReceivablePlanService receivablePlanService;
+    @Resource private ChannelInvoiceService invoiceService;
+    @Resource private ReceiptService receiptService;
+    @Resource private ReceiptAllocationService allocationService;
+
+    // ============================== 解析 ==============================
+
+    /** Excel 中的一行项目 */
+    static class ExcelRow {
+        String sheet;
+        int rowNo;
+        String channel;
+        String customer;
+        String project;
+        String status;
+        String companySigned;
+        BigDecimal telecomAmount;
+        BigDecimal costPrice;
+        BigDecimal agreedPrice;
+        BigDecimal contractAmount;
+        BigDecimal invoiced;
+        BigDecimal received;
+        String receivedFlag;
+        String devStatus;
+        String devMode;
+        String settlement;
+        String latest;
+        String remark;
+        final List<String> warnings = new ArrayList<>();
+
+        String key() {
+            return norm(channel) + "|" + norm(customer) + "|" + norm(project);
+        }
+
+        String name() {
+            String c = customerName();
+            return StrUtil.sub(c == null ? project.trim() : c + "-" + project.trim(), 0, 200);
+        }
+
+        String customerName() {
+            String c = StrUtil.trimToNull(customer);
+            return c == null || "无".equals(c) ? null : c;
+        }
+
+        List<String> channels() {
+            List<String> names = new ArrayList<>();
+            if (StrUtil.isNotBlank(channel)) {
+                for (String part : channel.split("[/／、,，]")) {
+                    if (StrUtil.isNotBlank(part)) {
+                        names.add(part.trim());
+                    }
+                }
+            }
+            return names;
+        }
+
+        boolean voided() {
+            return "作废".equals(StrUtil.trim(status));
+        }
+
+        boolean companySigned() {
+            return "签约".equals(StrUtil.trim(companySigned));
+        }
+
+        String targetStage() {
+            String s = StrUtil.trimToEmpty(status);
+            if ("签约".equals(s) || companySigned()) {
+                return "won";
+            }
+            if (Set.of("开发完成", "已完成").contains(s)) {
+                return "negotiation";
+            }
+            return costPrice != null ? "quotation" : "discovery";
+        }
+
+        String followUpContent() {
+            List<String> parts = new ArrayList<>();
+            if (StrUtil.isNotBlank(latest)) {
+                parts.add("最新进展：" + latest.trim());
+            }
+            if (StrUtil.isNotBlank(remark)) {
+                parts.add("备注：" + remark.trim());
+            }
+            return parts.isEmpty() ? null : StrUtil.sub(String.join("\n", parts), 0, 4000);
+        }
+
+        String opportunityRemark() {
+            List<String> parts = new ArrayList<>();
+            parts.add("Excel 导入（" + sheet + " 第 " + rowNo + " 行）");
+            if (StrUtil.isNotBlank(devMode)) {
+                parts.add("开发模式：" + devMode.trim());
+            }
+            if (StrUtil.isNotBlank(devStatus)) {
+                parts.add("开发状态：" + devStatus.trim());
+            }
+            if (StrUtil.isNotBlank(settlement)) {
+                parts.add("结算方式：" + settlement.trim());
+            }
+            return String.join("；", parts);
+        }
+    }
+
+    static String norm(String value) {
+        return value == null ? "" : value.replaceAll("\\s+", "").toLowerCase(Locale.ROOT);
+    }
+
+    public List<ExcelRow> parse(InputStream input, List<String> skippedSheets) {
+        try (Workbook workbook = WorkbookFactory.create(input)) {
+            List<ExcelRow> rows = new ArrayList<>();
+            DataFormatter formatter = new DataFormatter();
+            for (Sheet sheet : workbook) {
+                String name = sheet.getSheetName().trim();
+                if (EXCLUDED_SHEETS.contains(name)) {
+                    skippedSheets.add(name + "（按约定不导入）");
+                    continue;
+                }
+                Row header = sheet.getRow(sheet.getFirstRowNum());
+                Map<String, Integer> columns = header == null ? Map.of() : headerIndex(header, formatter);
+                Integer projectColumn = column(columns, "项目名称");
+                if (projectColumn == null) {
+                    skippedSheets.add(name + "（没有「项目名称」列）");
+                    continue;
+                }
+                for (int index = sheet.getFirstRowNum() + 1; index <= sheet.getLastRowNum(); index++) {
+                    Row row = sheet.getRow(index);
+                    String project = text(row, projectColumn, formatter);
+                    if (StrUtil.isBlank(project)) {
+                        continue;
+                    }
+                    ExcelRow item = new ExcelRow();
+                    item.sheet = name;
+                    item.rowNo = index + 1;
+                    item.project = project.trim();
+                    item.channel = text(row, column(columns, "归属"), formatter);
+                    item.customer = text(row, column(columns, "客户名称"), formatter);
+                    item.status = text(row, column(columns, "商机状态", "电信商机状态"), formatter);
+                    item.companySigned = text(row, column(columns, "公司签约"), formatter);
+                    item.devStatus = text(row, column(columns, "公司进展", "状态"), formatter);
+                    item.devMode = text(row, column(columns, "开发模式"), formatter);
+                    item.settlement = text(row, column(columns, "结算方式"), formatter);
+                    item.latest = text(row, column(columns, "最新进展"), formatter);
+                    item.remark = text(row, column(columns, "备注"), formatter);
+                    item.receivedFlag = text(row, column(columns, "是否收款"), formatter);
+                    item.telecomAmount = wan(item, "电信签约金额", row, column(columns, "电信签约金额（万元）"), formatter);
+                    item.costPrice = wan(item, "成本价", row, column(columns, "报价金额（万元）", "成本报价（万元）"), formatter);
+                    item.agreedPrice = wan(item, "约定价", row, column(columns, "约定金额（万元）"), formatter);
+                    item.contractAmount = wan(item, "公司签约金额", row, column(columns, "公司签约金额（万元）"), formatter);
+                    item.invoiced = yuan(item, "开票金额", row, column(columns, "开票金额"), formatter);
+                    item.received = yuan(item, "收款金额", row, column(columns, "收款金额"), formatter);
+                    if (item.companySigned() && item.contractAmount == null) {
+                        item.warnings.add("标了公司签约但没有公司签约金额，只记为赢单，不建本方合同");
+                    }
+                    if ("是".equals(StrUtil.trim(item.receivedFlag)) && item.received == null) {
+                        item.warnings.add("标了已收款但收款金额为空，未登记到账");
+                    }
+                    rows.add(item);
+                }
+            }
+            return rows;
+        } catch (IOException | RuntimeException error) {
+            if (error instanceof ServiceException serviceException) {
+                throw serviceException;
+            }
+            log.warn("[parse][Excel 解析失败] {}", error.getMessage());
+            throw new ServiceException(INVALID_CONFIGURATION.getCode(), "无法读取 Excel，请确认是 .xlsx/.xls 文件：" + error.getMessage());
+        }
+    }
+
+    private static Map<String, Integer> headerIndex(Row header, DataFormatter formatter) {
+        Map<String, Integer> columns = new HashMap<>();
+        for (Cell cell : header) {
+            String title = formatter.formatCellValue(cell);
+            if (StrUtil.isNotBlank(title)) {
+                columns.putIfAbsent(title.replaceAll("\\s+", "").replace("(", "（").replace(")", "）"), cell.getColumnIndex());
+            }
+        }
+        return columns;
+    }
+
+    private static Integer column(Map<String, Integer> columns, String... titles) {
+        for (String title : titles) {
+            Integer index = columns.get(title);
+            if (index != null) {
+                return index;
+            }
+        }
+        return null;
+    }
+
+    private static String text(Row row, Integer column, DataFormatter formatter) {
+        if (row == null || column == null) {
+            return null;
+        }
+        Cell cell = row.getCell(column);
+        if (cell == null) {
+            return null;
+        }
+        if (cell.getCellType() == CellType.FORMULA) {
+            return switch (cell.getCachedFormulaResultType()) {
+                case NUMERIC -> BigDecimal.valueOf(cell.getNumericCellValue()).stripTrailingZeros().toPlainString();
+                case STRING -> StrUtil.trimToNull(cell.getStringCellValue());
+                default -> null;
+            };
+        }
+        if (cell.getCellType() == CellType.NUMERIC) {
+            return BigDecimal.valueOf(cell.getNumericCellValue()).stripTrailingZeros().toPlainString();
+        }
+        return StrUtil.trimToNull(formatter.formatCellValue(cell));
+    }
+
+    /** 金额：数字直接取；文本取第一个数字并提示（如「19.89/15.13」「第一年4.7」） */
+    private static BigDecimal number(ExcelRow item, String label, Row row, Integer column, DataFormatter formatter) {
+        String value = text(row, column, formatter);
+        if (value == null) {
+            return null;
+        }
+        String plain = value.replace(",", "").trim();
+        try {
+            return new BigDecimal(plain);
+        } catch (NumberFormatException notPlain) {
+            Matcher matcher = NUMBER.matcher(plain);
+            if (matcher.find()) {
+                BigDecimal first = new BigDecimal(matcher.group());
+                item.warnings.add(label + "原文为「" + value + "」，取 " + first.stripTrailingZeros().toPlainString());
+                return first;
+            }
+            item.warnings.add(label + "「" + value + "」不是数字，已忽略");
+            return null;
+        }
+    }
+
+    private static BigDecimal wan(ExcelRow item, String label, Row row, Integer column, DataFormatter formatter) {
+        BigDecimal value = number(item, label, row, column, formatter);
+        return value == null ? null : value.multiply(WAN).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private static BigDecimal yuan(ExcelRow item, String label, Row row, Integer column, DataFormatter formatter) {
+        BigDecimal value = number(item, label, row, column, formatter);
+        return value == null || value.signum() == 0 ? null : value.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    // ============================== 导入 ==============================
+
+    public ExcelImportResultVO importExcel(InputStream input, boolean preview) {
+        businessGuard.requirePermission("channel:opportunity:import");
+        ExcelImportResultVO result = new ExcelImportResultVO();
+        result.setPreview(preview);
+        List<ExcelRow> rows = parse(input, result.getSkippedSheets());
+        Map<String, ExcelRow> seen = new LinkedHashMap<>();
+        java.util.Set<String> announced = new java.util.HashSet<>();
+        for (ExcelRow row : rows) {
+            ExcelImportResultVO.Row out = new ExcelImportResultVO.Row();
+            out.setSheet(row.sheet);
+            out.setRowNo(row.rowNo);
+            out.setName(row.name());
+            out.getWarnings().addAll(row.warnings);
+            result.getRows().add(out);
+            ExcelRow duplicate = seen.putIfAbsent(row.key(), row);
+            if (duplicate != null) {
+                out.setAction("skip");
+                out.setError("与「" + duplicate.sheet + "」第 " + duplicate.rowNo + " 行是同一项目（归属、客户、项目名称相同），以先出现的为准");
+                continue;
+            }
+            try {
+                if (preview) {
+                    apply(row, out, true, announced);
+                } else {
+                    new TransactionTemplate(transactionManager).executeWithoutResult(status -> apply(row, out, false, announced));
+                }
+            } catch (RuntimeException error) {
+                out.setAction("fail");
+                out.setChanges(new ArrayList<>());
+                out.setError(error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage());
+                log.warn("[importExcel][{} 第 {} 行 {} 失败] {}", row.sheet, row.rowNo, row.name(), out.getError());
+            }
+        }
+        for (ExcelImportResultVO.Row out : result.getRows()) {
+            switch (out.getAction()) {
+                case "create" -> result.setCreated(result.getCreated() + 1);
+                case "update" -> result.setUpdated(result.getUpdated() + 1);
+                case "unchanged" -> result.setUnchanged(result.getUnchanged() + 1);
+                case "skip" -> result.setSkipped(result.getSkipped() + 1);
+                default -> result.setFailed(result.getFailed() + 1);
+            }
+        }
+        result.setTotal(result.getRows().size());
+        return result;
+    }
+
+    /** 把一行同步到系统；dryRun 时只计算会发生的变化，不写数据 */
+    void apply(ExcelRow row, ExcelImportResultVO.Row out, boolean dryRun, java.util.Set<String> announced) {
+        List<String> changes = out.getChanges();
+        Map<String, Object> existing = findByKey(row.key());
+        if (existing == null && row.voided()) {
+            out.setAction("skip");
+            out.setError("作废，不导入");
+            return;
+        }
+        Long opportunityId = existing == null ? null : ((Number) existing.get("id")).longValue();
+        String stage = existing == null ? "new" : (String) existing.get("stage");
+        if (row.voided()) {
+            // 之前导入过、现在表中作废：只把商机改为丢单
+            out.setOpportunityId(opportunityId);
+            syncStage(row, opportunityId, stage, dryRun, changes, out.getWarnings());
+            out.setAction(changes.isEmpty() ? "unchanged" : "update");
+            return;
+        }
+
+        // 1. 主体与商机
+        List<String> channels = row.channels();
+        List<Long> channelIds = new ArrayList<>();
+        for (String channel : channels) {
+            channelIds.add(party(channel, dryRun, changes, announced));
+        }
+        Long customerId = row.customerName() == null ? null : party(row.customerName(), dryRun, changes, announced);
+        if (existing == null) {
+            changes.add("新建商机「" + row.name() + "」" + (channels.isEmpty() ? "" : "，渠道 " + String.join("、", channels)));
+            if (!dryRun) {
+                OpportunitySaveReqVO request = new OpportunitySaveReqVO();
+                request.setCode("XLS-" + SecureUtil.md5(row.key()).substring(0, 12).toUpperCase(Locale.ROOT));
+                request.setName(row.name());
+                request.setOwnerUserId(businessGuard.actor());
+                request.setCurrency("CNY");
+                request.setPrimaryChannelPartyId(channelIds.isEmpty() ? null : channelIds.get(0));
+                request.setCostPrice(row.costPrice);
+                request.setAgreedPrice(row.agreedPrice);
+                request.setRemark(row.opportunityRemark());
+                opportunityId = opportunityService.createOpportunity(request);
+                jdbcTemplate.update("UPDATE channel_opportunity SET import_key=? WHERE id=? AND tenant_id=?", row.key(), opportunityId, tenant());
+                for (int index = 1; index < channelIds.size(); index++) {
+                    link(opportunityId, channelIds.get(index), "channel");
+                }
+                if (customerId != null) {
+                    link(opportunityId, customerId, "end_customer");
+                }
+            }
+        } else {
+            out.setOpportunityId(opportunityId);
+            BigDecimal cost = (BigDecimal) existing.get("cost_price");
+            BigDecimal agreed = (BigDecimal) existing.get("agreed_price");
+            BigDecimal newCost = row.costPrice == null ? cost : row.costPrice;
+            BigDecimal newAgreed = row.agreedPrice == null ? agreed : row.agreedPrice;
+            if (!same(cost, newCost) || !same(agreed, newAgreed)) {
+                changes.add("成本价 " + money(cost) + " → " + money(newCost) + "，约定价 " + money(agreed) + " → " + money(newAgreed));
+                if (!dryRun) {
+                    OpportunityPriceReqVO prices = new OpportunityPriceReqVO();
+                    prices.setId(opportunityId);
+                    prices.setLockVersion(lockVersion(opportunityId));
+                    prices.setCostPrice(newCost);
+                    prices.setAgreedPrice(newAgreed);
+                    opportunityService.updatePrices(prices);
+                }
+            }
+        }
+        out.setOpportunityId(opportunityId);
+
+        // 2. 阶段
+        syncStage(row, opportunityId, stage, dryRun, changes, out.getWarnings());
+
+        // 3. 跟进
+        String content = row.followUpContent();
+        if (content != null && (opportunityId == null || !followUpExists(opportunityId, content))) {
+            changes.add("记录跟进：" + StrUtil.maxLength(content.replace("\n", " "), 40));
+            if (!dryRun) {
+                FollowUpSaveReqVO followUp = new FollowUpSaveReqVO();
+                followUp.setOpportunityId(opportunityId);
+                followUp.setMethod("other");
+                followUp.setContent(content);
+                followUp.setOccurredTime(LocalDateTime.now());
+                followUpService.createFollowUp(followUp);
+            }
+        }
+
+        // 4. 合同
+        boolean won = "won".equals(row.targetStage());
+        Long primaryChannel = channelIds.isEmpty() ? null : channelIds.get(0);
+        if (won && row.telecomAmount != null) {
+            syncContract(opportunityId, "upstream", row.telecomAmount, primaryChannel, dryRun, changes, out.getWarnings());
+        }
+        Long ownContractId = null;
+        if (row.companySigned() && row.contractAmount != null) {
+            ownContractId = syncContract(opportunityId, "own", row.contractAmount, primaryChannel, dryRun, changes, out.getWarnings());
+        } else if (opportunityId != null) {
+            ownContractId = singleSignedOwnContract(opportunityId);
+        }
+
+        // 5. 开票、到账（按差额补登，日期记今天）
+        if ((row.invoiced != null || row.received != null) && ownContractId == null && !(dryRun && row.companySigned() && row.contractAmount != null)) {
+            out.getWarnings().add("有开票/收款金额但没有已签本方合同，未登记");
+        } else if (row.invoiced != null || row.received != null) {
+            syncMoney(row, opportunityId, ownContractId, primaryChannel, dryRun, changes, out.getWarnings());
+        }
+
+        out.setAction(existing == null ? "create" : changes.isEmpty() ? "unchanged" : "update");
+    }
+
+    private void syncStage(ExcelRow row, Long opportunityId, String current, boolean dryRun, List<String> changes, List<String> warnings) {
+        if (row.voided()) {
+            if ("won".equals(current)) {
+                warnings.add("表中为作废，但系统中已赢单，未改动");
+            } else if (!"lost".equals(current)) {
+                changes.add("阶段 " + STAGE_LABEL.get(current) + " → 丢单（表中作废）");
+                if (!dryRun) {
+                    changeStage(opportunityId, "lost", "Excel 标记为作废");
+                }
+            }
+            return;
+        }
+        String target = row.targetStage();
+        if ("lost".equals(current)) {
+            warnings.add("系统中已丢单，表中为「" + StrUtil.nullToDefault(row.status, "-") + "」，未自动重新打开");
+            return;
+        }
+        int from = STAGE_ORDER.indexOf(current);
+        int to = STAGE_ORDER.indexOf(target);
+        if (to < from) {
+            warnings.add("系统阶段「" + STAGE_LABEL.get(current) + "」比表中「" + STAGE_LABEL.get(target) + "」更靠后，未回退");
+            return;
+        }
+        if (to == from) {
+            return;
+        }
+        changes.add("阶段 " + STAGE_LABEL.get(current) + " → " + STAGE_LABEL.get(target));
+        if (dryRun) {
+            return;
+        }
+        if ("won".equals(target)) {
+            if (!"negotiation".equals(current)) {
+                changeStage(opportunityId, "negotiation", REASON);
+            }
+            changeStage(opportunityId, "won", REASON + "（电信签约）");
+        } else {
+            changeStage(opportunityId, target, REASON);
+        }
+    }
+
+    private void changeStage(Long opportunityId, String stage, String reason) {
+        ChannelStatusReqVO request = new ChannelStatusReqVO();
+        request.setId(opportunityId);
+        request.setLockVersion(lockVersion(opportunityId));
+        request.setStatus(stage);
+        request.setReason(reason);
+        opportunityService.changeStage(request);
+    }
+
+    /**
+     * 合同：导入的历史合同直接记为已签署（无签署凭证，时间线注明）。已导入的合同金额随表更新；
+     * 手工录入的合同不改动，金额不一致时只提示。
+     */
+    private Long syncContract(Long opportunityId, String kind, BigDecimal amount, Long channelPartyId, boolean dryRun,
+                              List<String> changes, List<String> warnings) {
+        String label = "own".equals(kind) ? "本方合同" : "电信与客户合同";
+        List<Map<String, Object>> contracts = opportunityId == null ? List.of() : jdbcTemplate.queryForList(
+                "SELECT c.id, c.code, c.status, " + EFFECTIVE_AMOUNT + " AS amount FROM channel_contract c WHERE c.opportunity_id=?"
+                        + " AND c.tenant_id=? AND c.deleted=0 AND c.kind=? AND c.status<>'void' ORDER BY c.id", opportunityId, tenant(), kind);
+        Map<String, Object> imported = contracts.stream().filter(c -> String.valueOf(c.get("code")).startsWith("XLS-"))
+                .findFirst().orElse(null);
+        if (imported == null && !contracts.isEmpty()) {
+            Map<String, Object> manual = contracts.get(0);
+            BigDecimal current = (BigDecimal) manual.get("amount");
+            if (contracts.size() == 1 && !same(current, amount)) {
+                warnings.add(label + "为手工录入（" + money(current) + "），与表中 " + money(amount) + " 不一致，未改动");
+            }
+            return "own".equals(kind) && contracts.size() == 1 && Set.of("signed", "terminated").contains(manual.get("status"))
+                    ? ((Number) manual.get("id")).longValue() : null;
+        }
+        if (imported == null) {
+            changes.add("新建" + label + "（已签）" + money(amount));
+            if (dryRun) {
+                return null;
+            }
+            String actor = businessGuard.actor().toString();
+            String code = "XLS-" + ("own".equals(kind) ? "O" : "U") + "-" + opportunityId;
+            jdbcTemplate.update("INSERT INTO channel_contract(opportunity_id, code, name, kind, settlement_channel_party_id, owner_user_id,"
+                            + " status, amount, currency, signed_date, remark, lock_version, creator, updater, tenant_id)"
+                            + " VALUES(?,?,?,?,?,?,'signed',?,'CNY',?,?,0,?,?,?)",
+                    opportunityId, code, label + "（Excel 导入）", kind, channelPartyId, businessGuard.actor(), amount,
+                    Date.valueOf(LocalDate.now()), "Excel 导入的历史合同，无签署凭证，签署日期记为导入当天", actor, actor, tenant());
+            Long id = jdbcTemplate.queryForObject("SELECT id FROM channel_contract WHERE tenant_id=? AND code=? AND deleted=0",
+                    Long.class, tenant(), code);
+            businessGuard.record(opportunityId, "contract", id, "import", null, Map.of("kind", kind, "amount", amount, "status", "signed"),
+                    "Excel 导入" + label + "（无签署凭证）");
+            return id;
+        }
+        Long id = ((Number) imported.get("id")).longValue();
+        BigDecimal current = (BigDecimal) imported.get("amount");
+        if (!same(current, amount)) {
+            BigDecimal planned = "own".equals(kind) ? businessGuard.planned(id) : BigDecimal.ZERO;
+            if (planned.compareTo(amount) > 0) {
+                warnings.add(label + "金额改为 " + money(amount) + " 会小于已排应收 " + money(planned) + "，未改动");
+            } else {
+                changes.add(label + "金额 " + money(current) + " → " + money(amount));
+                if (!dryRun) {
+                    jdbcTemplate.update("UPDATE channel_contract SET amount=?, lock_version=lock_version+1, updater=? WHERE id=? AND tenant_id=?",
+                            amount, businessGuard.actor().toString(), id, tenant());
+                    // 只有一期「Excel 导入」全款计划时，计划金额随合同金额同步
+                    List<Map<String, Object>> plans = jdbcTemplate.queryForList("SELECT id, name FROM channel_receivable_plan"
+                            + " WHERE contract_id=? AND tenant_id=? AND deleted=0 AND status='active'", id, tenant());
+                    if (plans.size() == 1 && String.valueOf(plans.get(0).get("name")).contains("Excel 导入")) {
+                        jdbcTemplate.update("UPDATE channel_receivable_plan SET amount=?, lock_version=lock_version+1 WHERE id=? AND tenant_id=?",
+                                amount, plans.get(0).get("id"), tenant());
+                    }
+                    businessGuard.record(opportunityId, "contract", id, "import_update", Map.of("amount", current), Map.of("amount", amount),
+                            "Excel 同步" + label + "金额");
+                }
+            }
+        }
+        return id;
+    }
+
+    private void syncMoney(ExcelRow row, Long opportunityId, Long contractId, Long payerPartyId, boolean dryRun,
+                           List<String> changes, List<String> warnings) {
+        BigDecimal invoicedNow = contractId == null ? BigDecimal.ZERO : jdbcTemplate.queryForObject(
+                "SELECT " + CONTRACT_INVOICED + " FROM channel_contract c WHERE c.id=? AND c.tenant_id=?", BigDecimal.class, contractId, tenant());
+        BigDecimal receivedNow = contractId == null ? BigDecimal.ZERO : jdbcTemplate.queryForObject(
+                "SELECT " + CONTRACT_RECEIVED + " FROM channel_contract c WHERE c.id=? AND c.tenant_id=?", BigDecimal.class, contractId, tenant());
+        BigDecimal contractAmount = contractId != null ? jdbcTemplate.queryForObject("SELECT " + EFFECTIVE_AMOUNT
+                + " FROM channel_contract c WHERE c.id=? AND c.tenant_id=?", BigDecimal.class, contractId, tenant()) : row.contractAmount;
+        BigDecimal invoiceDelta = row.invoiced == null ? BigDecimal.ZERO : row.invoiced.subtract(invoicedNow);
+        BigDecimal receiptDelta = row.received == null ? BigDecimal.ZERO : row.received.subtract(receivedNow);
+        // 开票/收款超过合同额（多为小数取整差异）时不登记，提示核对，避免整行失败
+        if (contractAmount != null && row.invoiced != null && row.invoiced.compareTo(contractAmount) > 0) {
+            warnings.add("开票金额 " + money(row.invoiced) + " 大于合同额 " + money(contractAmount) + "，未登记开票，请核对");
+            invoiceDelta = BigDecimal.ZERO;
+        }
+        if (contractAmount != null && row.received != null && row.received.compareTo(contractAmount) > 0) {
+            warnings.add("收款金额 " + money(row.received) + " 大于合同额 " + money(contractAmount) + "，未登记到账，请核对");
+            receiptDelta = BigDecimal.ZERO;
+        }
+        if (row.invoiced != null && row.invoiced.compareTo(invoicedNow) < 0) {
+            warnings.add("系统已开票 " + money(invoicedNow) + " 多于表中 " + money(row.invoiced) + "，未改动");
+        }
+        if (row.received != null && row.received.compareTo(receivedNow) < 0) {
+            warnings.add("系统已收 " + money(receivedNow) + " 多于表中 " + money(row.received) + "，未改动");
+        }
+        if (invoiceDelta.signum() > 0) {
+            changes.add("补登已开票 " + money(invoiceDelta) + "（发票号" + IMPORTED_INVOICE_NO + "）");
+        }
+        if (receiptDelta.signum() > 0) {
+            changes.add("补登已到账并核销 " + money(receiptDelta));
+        }
+        if (dryRun || (invoiceDelta.signum() <= 0 && receiptDelta.signum() <= 0)) {
+            return;
+        }
+        Long planId = importPlan(contractId, payerPartyId);
+        String stamp = LocalDate.now().toString().replace("-", "");
+        if (invoiceDelta.signum() > 0) {
+            InvoiceSaveReqVO invoice = new InvoiceSaveReqVO();
+            invoice.setReceivablePlanId(planId);
+            invoice.setRequestKey("xls-inv-" + contractId + "-" + row.invoiced.toPlainString());
+            invoice.setInvoiceType("normal");
+            invoice.setAmount(invoiceDelta);
+            invoice.setOwnerUserId(businessGuard.actor());
+            invoice.setRemark("Excel 导入：开票日期与发票号原表未记录");
+            Long invoiceId = invoiceService.saveDraft(invoice);
+            InvoiceIssueReqVO issue = new InvoiceIssueReqVO();
+            issue.setId(invoiceId);
+            issue.setLockVersion(jdbcTemplate.queryForObject("SELECT lock_version FROM channel_invoice WHERE id=?", Integer.class, invoiceId));
+            issue.setInvoiceNo(IMPORTED_INVOICE_NO);
+            issue.setIssuedDate(LocalDate.now());
+            invoiceService.issue(issue);
+        }
+        if (receiptDelta.signum() > 0) {
+            if (payerPartyId == null) {
+                warnings.add("没有归属渠道，无法确定付款方，未登记到账");
+                return;
+            }
+            ReceiptSaveReqVO receipt = new ReceiptSaveReqVO();
+            receipt.setOpportunityId(opportunityId);
+            receipt.setCode("XLS-R-" + contractId + "-" + stamp + "-" + receiptDelta.toPlainString().replace(".", ""));
+            receipt.setRequestKey("xls-rcv-" + contractId + "-" + row.received.toPlainString());
+            receipt.setPayerPartyId(payerPartyId);
+            receipt.setAmount(receiptDelta);
+            receipt.setCurrency("CNY");
+            receipt.setReceivedTime(LocalDate.now().atStartOfDay());
+            receipt.setRemark("Excel 导入：到账日期原表未记录");
+            receipt.setStatus("draft");
+            Long receiptId = receiptService.createReceipt(receipt);
+            receiptService.confirmReceipt(receiptId, jdbcTemplate.queryForObject("SELECT lock_version FROM channel_receipt WHERE id=?",
+                    Integer.class, receiptId));
+            ReceiptAllocationSaveReqVO allocation = new ReceiptAllocationSaveReqVO();
+            allocation.setReceiptId(receiptId);
+            allocation.setReceivablePlanId(planId);
+            allocation.setAmount(receiptDelta);
+            allocation.setRequestKey("xls-alloc-" + receiptId);
+            allocationService.allocate(allocation);
+        }
+    }
+
+    /** 导入用的应收计划：合同没有计划时建一期全款（里程碑触发、无到期日，不会算逾期） */
+    private Long importPlan(Long contractId, Long payerPartyId) {
+        List<Long> plans = jdbcTemplate.queryForList("SELECT id FROM channel_receivable_plan WHERE contract_id=? AND tenant_id=?"
+                + " AND deleted=0 AND status='active' ORDER BY installment_no, id", Long.class, contractId, tenant());
+        if (!plans.isEmpty()) {
+            return plans.get(0);
+        }
+        BigDecimal amount = jdbcTemplate.queryForObject("SELECT " + EFFECTIVE_AMOUNT + " FROM channel_contract c WHERE c.id=? AND c.tenant_id=?",
+                BigDecimal.class, contractId, tenant());
+        ReceivablePlanSaveReqVO plan = new ReceivablePlanSaveReqVO();
+        plan.setContractId(contractId);
+        plan.setInstallmentNo(1);
+        plan.setName("全款（Excel 导入，原表无分期）");
+        plan.setPayerPartyId(payerPartyId);
+        plan.setAmount(amount);
+        plan.setCurrency("CNY");
+        plan.setTriggerType("milestone");
+        plan.setTriggerDescription("Excel 导入，按实际约定补录分期与到期日");
+        plan.setStatus("active");
+        plan.setOwnerUserId(businessGuard.actor());
+        return receivablePlanService.createReceivablePlan(plan);
+    }
+
+    // ============================== 辅助 ==============================
+
+    private Map<String, Object> findByKey(String key) {
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT id, stage, cost_price, agreed_price FROM channel_opportunity"
+                + " WHERE tenant_id=? AND import_key=? AND deleted=0", tenant(), key);
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    /** 按名称精确匹配主体，没有则新建（同一次导入只在第一次出现时提示） */
+    private Long party(String name, boolean dryRun, List<String> changes, java.util.Set<String> announced) {
+        List<Long> ids = jdbcTemplate.queryForList("SELECT id FROM channel_party WHERE tenant_id=? AND deleted=0 AND name=? ORDER BY id LIMIT 1",
+                Long.class, tenant(), name.trim());
+        if (!ids.isEmpty()) {
+            return ids.get(0);
+        }
+        if (announced.add(name.trim())) {
+            changes.add("新建主体「" + name.trim() + "」");
+        }
+        if (dryRun) {
+            return null;
+        }
+        PartySaveReqVO request = new PartySaveReqVO();
+        request.setCode("PTY-XLS-" + SecureUtil.md5(name.trim()).substring(0, 10).toUpperCase(Locale.ROOT));
+        request.setName(StrUtil.sub(name.trim(), 0, 200));
+        request.setKind("organization");
+        request.setOwnerUserId(businessGuard.actor());
+        request.setStatus(0);
+        request.setRemark("Excel 导入");
+        return partyService.createParty(request);
+    }
+
+    private void link(Long opportunityId, Long partyId, String role) {
+        OpportunityPartySaveReqVO link = new OpportunityPartySaveReqVO();
+        link.setOpportunityId(opportunityId);
+        link.setPartyId(partyId);
+        link.setRole(role);
+        link.setLockVersion(lockVersion(opportunityId));
+        associationService.linkParty(link);
+    }
+
+    private boolean followUpExists(Long opportunityId, String content) {
+        Integer count = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_follow_up WHERE opportunity_id=? AND tenant_id=?"
+                + " AND deleted=0 AND content=?", Integer.class, opportunityId, tenant(), content);
+        return count != null && count > 0;
+    }
+
+    private Long singleSignedOwnContract(Long opportunityId) {
+        List<Long> ids = jdbcTemplate.queryForList("SELECT c.id FROM channel_contract c WHERE c.opportunity_id=? AND c.tenant_id=?"
+                + " AND c.deleted=0 AND c.kind='own' AND " + SIGNED, Long.class, opportunityId, tenant());
+        return ids.size() == 1 ? ids.get(0) : null;
+    }
+
+    private Integer lockVersion(Long opportunityId) {
+        return jdbcTemplate.queryForObject("SELECT lock_version FROM channel_opportunity WHERE id=? AND tenant_id=?",
+                Integer.class, opportunityId, tenant());
+    }
+
+    private static boolean same(BigDecimal a, BigDecimal b) {
+        return a == null ? b == null : b != null && a.compareTo(b) == 0;
+    }
+
+    private static String money(BigDecimal value) {
+        if (value == null) {
+            return "空";
+        }
+        return value.abs().compareTo(WAN) >= 0
+                ? value.divide(WAN, 4, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString() + " 万"
+                : value.stripTrailingZeros().toPlainString() + " 元";
+    }
+
+    private static Long tenant() {
+        return ChannelTenantContext.tenantId();
+    }
+}
