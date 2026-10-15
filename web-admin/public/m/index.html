@@ -3,32 +3,53 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#1d4ed8" />
+    <meta name="theme-color" content="#eef1ee" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#111614" media="(prefers-color-scheme: dark)" />
     <title>渠道助手</title>
     <style>
+      /*
+       * 视觉：账本。墨绿为主色（记账簿的绿格线），朱砂只用于逾期/超期，
+       * 冷灰绿纸面做底；金额用 DIN 数字（iOS/macOS 自带）、单位缩小。
+       * 列表用分组 + 细分隔线，不给每一项单独套卡片。
+       */
       :root {
-        --brand: #1d4ed8;
-        --brand-soft: #e8efff;
-        --bg: #f3f4f6;
-        --card: #ffffff;
-        --text: #111827;
-        --muted: #6b7280;
-        --line: #e5e7eb;
-        --success: #15803d;
-        --danger: #dc2626;
-        --radius: 12px;
+        --ink: #1c2622;
+        --ink-2: #56635c;
+        --ink-3: #8b968f;
+        --paper: #eef1ee;
+        --sheet: #fbfcfb;
+        --rule: #dbe2dc;
+        --brand: #0f5c4a;
+        --brand-2: #e3eee9;
+        --brand-ink: #ffffff;
+        --seal: #c2402f;
+        --seal-2: #f8e6e2;
+        --amber: #9a6512;
+        --amber-2: #f6ecd9;
+        --ok: #1f7a4d;
+        --r-lg: 16px;
+        --r-md: 12px;
+        --r-sm: 8px;
+        --num: 'DIN Alternate', 'DIN Condensed', 'Bahnschrift', -apple-system, 'Helvetica Neue', sans-serif;
+        --shadow: 0 1px 0 rgba(28, 38, 34, 0.04);
       }
       @media (prefers-color-scheme: dark) {
         :root {
-          --brand: #6d9cff;
-          --brand-soft: #1e2a44;
-          --bg: #0f1115;
-          --card: #1a1d23;
-          --text: #e5e7eb;
-          --muted: #9ca3af;
-          --line: #2a2f37;
-          --success: #4ade80;
-          --danger: #f87171;
+          --ink: #e6ece8;
+          --ink-2: #a9b5ae;
+          --ink-3: #78857e;
+          --paper: #111614;
+          --sheet: #1a201d;
+          --rule: #2a332e;
+          --brand: #4fb393;
+          --brand-2: #1d2e28;
+          --brand-ink: #0c1411;
+          --seal: #ec7a68;
+          --seal-2: #3a221e;
+          --amber: #e0ad5b;
+          --amber-2: #352a19;
+          --ok: #6fcf9f;
+          --shadow: none;
         }
       }
       * {
@@ -39,15 +60,16 @@
       body {
         margin: 0;
         height: 100%;
-        background: var(--bg);
-        color: var(--text);
+        background: var(--paper);
+        color: var(--ink);
         font:
-          14px/1.5 -apple-system,
+          15px/1.5 -apple-system,
           BlinkMacSystemFont,
           'PingFang SC',
-          'Segoe UI',
-          Roboto,
+          'Hiragino Sans GB',
+          'Microsoft YaHei',
           sans-serif;
+        -webkit-font-smoothing: antialiased;
       }
       button,
       input,
@@ -56,6 +78,19 @@
         font: inherit;
         color: inherit;
       }
+      button {
+        cursor: pointer;
+      }
+      :focus-visible {
+        outline: 2px solid var(--brand);
+        outline-offset: 2px;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+          animation: none !important;
+        }
+      }
       #app {
         display: flex;
         flex-direction: column;
@@ -63,273 +98,650 @@
         height: 100dvh;
         max-width: 640px;
         margin: 0 auto;
-        background: var(--bg);
+        background: var(--paper);
       }
+
+      /* ---------- 顶栏 ---------- */
       .topbar {
         display: flex;
         align-items: center;
-        gap: 8px;
-        padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
-        background: var(--card);
-        border-bottom: 1px solid var(--line);
+        gap: 6px;
+        min-height: 52px;
+        padding: calc(6px + env(safe-area-inset-top)) 12px 6px 16px;
+        background: var(--paper);
       }
       .topbar h1 {
         flex: 1;
         margin: 0;
-        font-size: 17px;
-        font-weight: 600;
+        font-size: 20px;
+        font-weight: 700;
+        letter-spacing: 0.01em;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
       }
       .topbar .back {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 36px;
+        height: 36px;
+        margin-left: -8px;
         border: 0;
+        border-radius: 50%;
         background: none;
-        font-size: 24px;
-        line-height: 1;
-        padding: 0 4px;
         color: var(--brand);
       }
+      .topbar .back svg {
+        width: 22px;
+        height: 22px;
+      }
       .topbar small {
-        color: var(--muted);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 34px;
+        height: 34px;
+        padding: 0 10px;
+        border-radius: 17px;
+        background: var(--brand-2);
+        color: var(--brand);
+        font-size: 13px;
+        font-weight: 600;
         cursor: pointer;
+      }
+      .topbar small:empty {
+        display: none;
       }
       .view {
         flex: 1;
         overflow-y: auto;
-        padding: 12px 12px 16px;
+        padding: 4px 16px 24px;
         -webkit-overflow-scrolling: touch;
       }
+
+      /* ---------- 底部导航 ---------- */
       .tabbar {
         display: flex;
-        background: var(--card);
-        border-top: 1px solid var(--line);
+        background: var(--sheet);
+        border-top: 1px solid var(--rule);
         padding-bottom: env(safe-area-inset-bottom);
       }
       .tabbar button {
         flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
         border: 0;
         background: none;
         padding: 8px 0 6px;
-        color: var(--muted);
-        font-size: 12px;
+        color: var(--ink-3);
+        font-size: 11px;
       }
-      .tabbar button .ico {
-        display: block;
-        font-size: 20px;
-        line-height: 1.2;
+      .tabbar svg {
+        width: 24px;
+        height: 24px;
       }
       .tabbar button.active {
         color: var(--brand);
         font-weight: 600;
       }
-      .section-title {
+
+      /* ---------- 数字 ---------- */
+      .num,
+      .amt {
+        font-family: var(--num);
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 0.01em;
+      }
+      .amt small {
+        margin-left: 2px;
+        font-family: -apple-system, 'PingFang SC', sans-serif;
+        font-size: 0.62em;
+        font-weight: 500;
+        color: var(--ink-2);
+        letter-spacing: 0;
+      }
+      .amt.unknown {
+        color: var(--ink-3);
+      }
+
+      /* ---------- 首页：日期与金额流 ---------- */
+      .today {
+        margin: 2px 2px 12px;
+        color: var(--ink-2);
+        font-size: 13px;
+      }
+      .flow {
+        padding: 16px 16px 14px;
+        border-radius: var(--r-lg);
+        background: var(--brand);
+        color: var(--brand-ink);
+      }
+      .flow-head {
         display: flex;
-        align-items: center;
+        align-items: baseline;
         justify-content: space-between;
-        margin: 16px 4px 8px;
-        font-size: 15px;
-        font-weight: 600;
+        gap: 12px;
       }
-      .section-title small {
-        font-weight: 400;
-        color: var(--muted);
+      .flow-head span {
+        font-size: 13px;
+        opacity: 0.8;
       }
-      .card {
-        background: var(--card);
-        border-radius: var(--radius);
-        padding: 12px 14px;
-        border: 1px solid var(--line);
+      .flow-head .amt {
+        font-size: 34px;
+        font-weight: 700;
+        line-height: 1.1;
       }
-      .card + .card {
-        margin-top: 8px;
+      .flow .amt small {
+        color: inherit;
+        opacity: 0.75;
       }
-      .tap {
-        cursor: pointer;
+      .flow-bar {
+        position: relative;
+        height: 8px;
+        margin: 14px 0 12px;
+        border-radius: 4px;
+        background: rgba(255, 255, 255, 0.18);
+        overflow: hidden;
       }
-      .tap:active {
-        opacity: 0.7;
+      .flow-bar i {
+        position: absolute;
+        inset: 0 auto 0 0;
+        border-radius: 4px;
       }
-      .tiles {
+      .flow-bar .inv {
+        background: rgba(255, 255, 255, 0.45);
+      }
+      .flow-bar .rcv {
+        background: #ffffff;
+      }
+      .flow-steps {
         display: grid;
         grid-template-columns: repeat(3, 1fr);
         gap: 8px;
       }
-      .tile {
-        background: var(--card);
-        border: 1px solid var(--line);
-        border-radius: var(--radius);
-        padding: 10px;
-      }
-      .tile .label {
+      .flow-steps div span {
+        display: flex;
+        align-items: center;
+        gap: 5px;
         font-size: 12px;
-        color: var(--muted);
+        opacity: 0.8;
       }
-      .tile .value {
-        margin-top: 4px;
+      .flow-steps div span::before {
+        content: '';
+        width: 8px;
+        height: 8px;
+        border-radius: 2px;
+        background: currentColor;
+      }
+      .flow-steps .s-inv span::before {
+        opacity: 0.5;
+      }
+      .flow-steps .s-due span::before {
+        background: var(--seal);
+      }
+      .flow-steps .amt {
+        display: block;
+        margin-top: 2px;
+        font-size: 18px;
+        font-weight: 700;
+      }
+      .flow-steps .s-due.on .amt {
+        color: #ffd2c9;
+      }
+      @media (prefers-color-scheme: dark) {
+        .flow {
+          background: #163a2f;
+          color: #e6ece8;
+        }
+        .flow-steps .s-due.on .amt {
+          color: #ff9d8c;
+        }
+      }
+
+      /* ---------- 分组列表 ---------- */
+      .group {
+        margin-top: 22px;
+      }
+      .group-head {
+        display: flex;
+        align-items: baseline;
+        gap: 6px;
+        margin: 0 4px 8px;
         font-size: 16px;
+        font-weight: 700;
+      }
+      .group-head .count {
+        font-family: var(--num);
+        font-size: 15px;
+        color: var(--ink-3);
         font-weight: 600;
-        font-variant-numeric: tabular-nums;
-        word-break: break-all;
       }
-      .tile .value.danger {
-        color: var(--danger);
+      .group-head .more {
+        margin-left: auto;
+        font-size: 13px;
+        font-weight: 400;
+        color: var(--ink-3);
       }
-      .tile .value.success {
-        color: var(--success);
+      .list {
+        border-radius: var(--r-lg);
+        background: var(--sheet);
+        box-shadow: var(--shadow);
+        overflow: hidden;
+      }
+      .item {
+        position: relative;
+        display: block;
+        padding: 13px 16px;
+      }
+      .item + .item::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 16px;
+        right: 0;
+        border-top: 1px solid var(--rule);
+      }
+      .item.tap:active,
+      .tap:active {
+        background: var(--brand-2);
+      }
+      .item-top {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+      }
+      .item-title {
+        flex: 1;
+        min-width: 0;
+        font-size: 15px;
+        font-weight: 600;
+        line-height: 1.4;
+        word-break: break-word;
+      }
+      .item-sub {
+        margin-top: 3px;
+        font-size: 13px;
+        color: var(--ink-2);
+        word-break: break-word;
+      }
+      .sep {
+        margin: 0 7px;
+        color: var(--rule);
+      }
+      .item-title .item-sub {
+        font-weight: 400;
+      }
+      .item-foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-top: 8px;
+      }
+      .item-empty {
+        padding: 22px 16px;
+        color: var(--ink-3);
+        font-size: 14px;
+        text-align: center;
+      }
+
+      /* ---------- 标记 ---------- */
+      .tag {
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        height: 22px;
+        padding: 0 8px;
+        border-radius: 11px;
+        background: var(--brand-2);
+        color: var(--brand);
+        font-size: 12px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .tag.danger {
+        background: var(--seal-2);
+        color: var(--seal);
+      }
+      .tag.warn {
+        background: var(--amber-2);
+        color: var(--amber);
+      }
+      .tag.success {
+        background: var(--brand-2);
+        color: var(--ok);
+      }
+      .tag.muted {
+        background: var(--paper);
+        color: var(--ink-3);
+      }
+
+      /* 阶段轨：新建 → 需求 → 方案 → 报价 → 谈判 → 赢单，当前阶段及之前着色 */
+      .stage {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
+      }
+      .rail {
+        display: inline-flex;
+        gap: 2px;
+      }
+      .rail i {
+        width: 9px;
+        height: 4px;
+        border-radius: 2px;
+        background: var(--rule);
+      }
+      .rail i.on {
+        background: var(--brand);
+      }
+      .stage.won .rail i {
+        background: var(--ok);
+      }
+      .stage-label {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--brand);
+      }
+      .stage.lost .stage-label {
+        color: var(--ink-3);
+      }
+      .stage.won .stage-label {
+        color: var(--ok);
+      }
+
+      /* ---------- 通用块 ---------- */
+      .card {
+        border-radius: var(--r-lg);
+        background: var(--sheet);
+        box-shadow: var(--shadow);
+        padding: 14px 16px;
+      }
+      .card + .card {
+        margin-top: 10px;
       }
       .row {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 8px;
+        gap: 10px;
       }
       .title {
         font-weight: 600;
         font-size: 15px;
       }
       .sub {
-        font-size: 12px;
-        color: var(--muted);
+        font-size: 13px;
+        color: var(--ink-2);
         margin-top: 2px;
       }
-      .tag {
-        flex-shrink: 0;
-        display: inline-block;
-        padding: 1px 8px;
-        border-radius: 10px;
-        background: var(--brand-soft);
-        color: var(--brand);
-        font-size: 12px;
-      }
-      .tag.danger {
-        background: rgba(220, 38, 38, 0.12);
-        color: var(--danger);
-      }
-      .tag.success {
-        background: rgba(21, 128, 61, 0.12);
-        color: var(--success);
-      }
-      .tag.muted {
-        background: var(--line);
-        color: var(--muted);
-      }
       .empty {
-        padding: 20px;
+        padding: 28px 16px;
         text-align: center;
-        color: var(--muted);
-        font-size: 13px;
+        color: var(--ink-3);
+        font-size: 14px;
       }
       .btn {
-        height: 36px;
-        padding: 0 14px;
-        border-radius: 18px;
-        border: 1px solid var(--brand);
-        background: var(--card);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        height: 40px;
+        padding: 0 16px;
+        border-radius: 20px;
+        border: 0;
+        background: var(--brand-2);
         color: var(--brand);
-        font-size: 14px;
+        font-size: 15px;
+        font-weight: 600;
+        white-space: nowrap;
       }
       .btn.primary {
         background: var(--brand);
-        color: #fff;
+        color: var(--brand-ink);
       }
       .btn.small {
-        height: 28px;
-        padding: 0 10px;
-        font-size: 12px;
+        height: 30px;
+        padding: 0 12px;
+        border-radius: 15px;
+        font-size: 13px;
       }
       .btn:disabled {
-        opacity: 0.5;
+        opacity: 0.45;
       }
       .btns {
         display: flex;
         gap: 8px;
         flex-wrap: wrap;
-        margin-top: 10px;
+        margin-top: 12px;
       }
+
+      /* ---------- 商机列表 ---------- */
       .search {
+        position: sticky;
+        top: -4px;
+        z-index: 2;
         display: flex;
         gap: 8px;
         align-items: center;
+        margin: 0 -16px;
+        padding: 4px 16px 10px;
+        background: var(--paper);
+      }
+      .search-box {
+        position: relative;
+        flex: 1;
+      }
+      .search-box svg {
+        position: absolute;
+        left: 12px;
+        top: 50%;
+        width: 17px;
+        height: 17px;
+        transform: translateY(-50%);
+        color: var(--ink-3);
+      }
+      .search-box .input {
+        padding-left: 36px;
       }
       .input,
       .select,
       .textarea {
         width: 100%;
-        border: 1px solid var(--line);
-        background: var(--card);
-        border-radius: 10px;
+        min-height: 42px;
+        border: 1px solid transparent;
+        background: var(--sheet);
+        border-radius: var(--r-md);
         padding: 9px 12px;
         outline: none;
+        box-shadow: inset 0 0 0 1px var(--rule);
       }
       .input:focus,
       .textarea:focus,
       .select:focus {
-        border-color: var(--brand);
+        box-shadow: inset 0 0 0 2px var(--brand);
+      }
+      .select {
+        appearance: none;
+        background-image: linear-gradient(45deg, transparent 50%, var(--ink-3) 50%),
+          linear-gradient(135deg, var(--ink-3) 50%, transparent 50%);
+        background-position:
+          calc(100% - 18px) 50%,
+          calc(100% - 13px) 50%;
+        background-size: 5px 5px;
+        background-repeat: no-repeat;
+        padding-right: 32px;
       }
       .textarea {
         min-height: 96px;
         resize: vertical;
+        line-height: 1.55;
       }
       .seg {
         display: inline-flex;
-        border: 1px solid var(--line);
-        border-radius: 16px;
-        overflow: hidden;
         flex-shrink: 0;
+        padding: 3px;
+        border-radius: 21px;
+        background: var(--rule);
       }
       .seg button {
+        height: 36px;
+        padding: 0 12px;
         border: 0;
-        background: var(--card);
-        padding: 6px 10px;
-        font-size: 12px;
-        color: var(--muted);
+        border-radius: 18px;
+        background: none;
+        font-size: 13px;
+        color: var(--ink-2);
       }
       .seg button.on {
-        background: var(--brand);
-        color: #fff;
-      }
-      .kv {
-        display: grid;
-        grid-template-columns: repeat(2, 1fr);
-        gap: 8px 12px;
-      }
-      .kv div span {
-        display: block;
-        font-size: 12px;
-        color: var(--muted);
-      }
-      .kv div b {
-        font-variant-numeric: tabular-nums;
+        background: var(--sheet);
+        color: var(--ink);
         font-weight: 600;
+        box-shadow: 0 1px 2px rgba(28, 38, 34, 0.12);
+      }
+
+      /* ---------- 商机详情 ---------- */
+      .hero {
+        padding: 4px 2px 0;
+      }
+      .hero-name {
+        margin: 0;
+        font-size: 22px;
+        font-weight: 700;
+        line-height: 1.3;
+        word-break: break-word;
+      }
+      .hero-meta {
+        margin-top: 6px;
+        font-size: 13px;
+        color: var(--ink-2);
+      }
+      .hero .stage {
+        margin-top: 12px;
+      }
+      .hero .rail i {
+        width: 22px;
+        height: 5px;
+        border-radius: 3px;
+      }
+      .next {
+        margin-top: 14px;
+        padding: 12px 14px;
+        border-radius: var(--r-md);
+        background: var(--sheet);
+        box-shadow: var(--shadow);
+        font-size: 14px;
+      }
+      .next b {
+        display: block;
+        margin-bottom: 2px;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--ink-3);
+      }
+      .hero .btns {
+        margin-top: 14px;
+      }
+      .hero .btns .btn {
+        flex: 1;
+      }
+      .ledger .item {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 12px 16px;
+      }
+      .ledger .item > span {
+        color: var(--ink-2);
+        font-size: 14px;
+      }
+      .ledger .item > .amt-wrap {
+        flex-shrink: 0;
+        text-align: right;
+        color: var(--ink);
+      }
+      .ledger .item .amt {
+        font-size: 17px;
+        font-weight: 700;
+        text-align: right;
+      }
+      .ledger .item .note {
+        display: block;
+        font-family: -apple-system, 'PingFang SC', sans-serif;
+        font-size: 12px;
+        font-weight: 400;
+        color: var(--ink-3);
+      }
+      .ledger .item.danger .amt {
+        color: var(--seal);
+      }
+      .ledger .item.total .amt {
+        font-size: 20px;
       }
       .timeline {
-        border-left: 2px solid var(--line);
-        margin-left: 6px;
-        padding-left: 12px;
-      }
-      .timeline .item {
         position: relative;
-        padding-bottom: 12px;
+        padding: 6px 16px 4px 36px;
       }
-      .timeline .item::before {
+      .timeline::before {
         content: '';
         position: absolute;
-        left: -18px;
-        top: 6px;
-        width: 10px;
-        height: 10px;
+        top: 20px;
+        bottom: 20px;
+        left: 20px;
+        border-left: 1px dashed var(--rule);
+      }
+      .timeline .tl {
+        position: relative;
+        padding: 10px 0;
+      }
+      .timeline .tl::before {
+        content: '';
+        position: absolute;
+        left: -20px;
+        top: 16px;
+        width: 9px;
+        height: 9px;
         border-radius: 50%;
+        background: var(--sheet);
+        box-shadow: 0 0 0 2px var(--brand);
+      }
+      .timeline .tl:first-child::before {
         background: var(--brand);
       }
+      .timeline .when {
+        font-size: 12px;
+        color: var(--ink-3);
+      }
       .timeline .content {
+        margin-top: 2px;
         white-space: pre-wrap;
         word-break: break-word;
       }
+      .timeline .next-step {
+        margin-top: 4px;
+        font-size: 13px;
+        color: var(--brand);
+      }
+      .notice {
+        margin-top: 10px;
+        padding: 11px 14px;
+        border-radius: var(--r-md);
+        background: var(--amber-2);
+        color: var(--amber);
+        font-size: 13px;
+      }
+
+      /* ---------- 助手 ---------- */
       .chat {
         display: flex;
         flex-direction: column;
         gap: 10px;
+        padding-top: 4px;
       }
       .msg {
         display: flex;
@@ -338,124 +750,261 @@
         justify-content: flex-end;
       }
       .bubble {
-        max-width: 84%;
-        padding: 10px 12px;
-        border-radius: 14px;
+        max-width: 86%;
+        padding: 10px 14px;
+        border-radius: 18px;
         white-space: pre-wrap;
         word-break: break-word;
-        background: var(--card);
-        border: 1px solid var(--line);
+        background: var(--sheet);
+        box-shadow: var(--shadow);
+        line-height: 1.6;
       }
       .msg.user .bubble {
         background: var(--brand);
-        border-color: var(--brand);
-        color: #fff;
-        border-bottom-right-radius: 4px;
+        color: var(--brand-ink);
+        border-bottom-right-radius: 6px;
       }
       .msg.bot .bubble {
-        border-bottom-left-radius: 4px;
+        border-bottom-left-radius: 6px;
+      }
+      .msg.bot.error .bubble {
+        background: var(--seal-2);
+        color: var(--seal);
+      }
+      .chat .card {
+        border-radius: var(--r-lg);
       }
       .chat .card + .card {
         margin-top: 0;
       }
+      .chat .card.plain {
+        padding: 4px 0;
+        overflow: hidden;
+      }
+      .chat .card.plain > .item {
+        padding: 11px 16px;
+      }
+      .result {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .result .check {
+        flex-shrink: 0;
+        width: 22px;
+        height: 22px;
+        color: var(--ok);
+      }
+      .result p {
+        flex: 1;
+        margin: 0;
+        font-size: 14px;
+      }
       .pending {
-        border: 1px dashed var(--brand);
+        box-shadow: inset 0 0 0 1.5px var(--brand);
+      }
+      .pending .pending-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 4px;
+      }
+      .pending .pending-head .title {
+        flex: 1;
+        font-size: 16px;
+      }
+      .pending .pick {
+        width: 18px;
+        height: 18px;
+        accent-color: var(--brand);
       }
       .pending .line {
         font-size: 13px;
         margin-top: 4px;
+        color: var(--ink-2);
         word-break: break-word;
+      }
+      .pending .line.error {
+        color: var(--seal);
+      }
+      .pending .fields {
+        margin-top: 12px;
+      }
+      .pending-item + .pending-item {
+        margin-top: 14px;
+        padding-top: 14px;
+        border-top: 1px dashed var(--rule);
+      }
+      .pending .btns {
+        justify-content: flex-end;
+        margin-top: 4px;
+      }
+      .pending .btns .btn {
+        min-width: 88px;
+      }
+      .pending.done {
+        box-shadow: var(--shadow);
       }
       .context {
         display: flex;
         align-items: center;
         gap: 6px;
-        padding: 6px 12px;
-        background: var(--brand-soft);
+        margin: 0 12px;
+        padding: 7px 12px;
+        border-radius: 10px;
+        background: var(--brand-2);
         color: var(--brand);
-        font-size: 12px;
+        font-size: 13px;
+      }
+      .context span {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
       .context button {
-        margin-left: auto;
         border: 0;
         background: none;
         color: var(--brand);
+        font-size: 13px;
+        font-weight: 600;
+      }
+      #chatDock {
+        padding-top: 6px;
+        background: var(--paper);
       }
       .chips {
         display: flex;
         gap: 8px;
         overflow-x: auto;
-        padding: 8px 12px 0;
-        background: var(--card);
+        padding: 8px 12px 2px;
+        scrollbar-width: none;
+      }
+      .chips::-webkit-scrollbar {
+        display: none;
       }
       .chip {
         flex-shrink: 0;
-        padding: 5px 12px;
+        height: 32px;
+        padding: 0 13px;
         border-radius: 16px;
-        background: var(--brand-soft);
-        color: var(--brand);
+        background: var(--sheet);
+        color: var(--ink);
         font-size: 13px;
         border: 0;
+        box-shadow: inset 0 0 0 1px var(--rule);
       }
       .composer {
         display: flex;
+        align-items: flex-end;
         gap: 8px;
-        padding: 8px 12px;
-        background: var(--card);
+        padding: 8px 12px 10px;
       }
       .composer textarea {
         flex: 1;
-        min-height: 40px;
+        min-height: 44px;
         max-height: 120px;
         resize: none;
-        border-radius: 20px;
-        padding: 9px 14px;
+        border-radius: 22px;
+        padding: 11px 16px;
       }
+      .composer .btn {
+        height: 44px;
+        border-radius: 22px;
+      }
+
+      /* ---------- 底部弹层 ---------- */
       .sheet-mask {
         position: fixed;
         inset: 0;
-        background: rgba(0, 0, 0, 0.4);
+        background: rgba(12, 20, 17, 0.42);
         display: flex;
         align-items: flex-end;
         justify-content: center;
         z-index: 20;
+        animation: fade 0.18s ease-out;
       }
       .sheet {
         width: 100%;
         max-width: 640px;
-        max-height: 88vh;
-        max-height: 88dvh;
+        max-height: 90vh;
+        max-height: 90dvh;
         overflow-y: auto;
-        background: var(--card);
-        border-radius: 16px 16px 0 0;
-        padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+        background: var(--paper);
+        border-radius: 20px 20px 0 0;
+        padding: 10px 16px calc(16px + env(safe-area-inset-bottom));
+        animation: rise 0.22s ease-out;
+      }
+      .sheet::before {
+        content: '';
+        display: block;
+        width: 36px;
+        height: 5px;
+        margin: 0 auto 12px;
+        border-radius: 3px;
+        background: var(--rule);
       }
       .sheet h3 {
-        margin: 0 0 12px;
-        font-size: 16px;
+        margin: 0 0 4px;
+        font-size: 18px;
+      }
+      .sheet .sheet-sub {
+        margin-bottom: 14px;
+        font-size: 13px;
+        color: var(--ink-2);
+      }
+      .sheet .btns {
+        position: sticky;
+        bottom: calc(-16px - env(safe-area-inset-bottom));
+        margin: 6px -16px 0;
+        padding: 10px 16px;
+        background: var(--paper);
+      }
+      .sheet .btns .btn {
+        flex: 1;
+        height: 46px;
+        border-radius: 23px;
+      }
+      @keyframes fade {
+        from {
+          opacity: 0;
+        }
+      }
+      @keyframes rise {
+        from {
+          transform: translateY(24px);
+          opacity: 0.6;
+        }
       }
       .field {
         margin-bottom: 12px;
       }
       .field label {
         display: block;
-        margin-bottom: 4px;
+        margin-bottom: 5px;
         font-size: 13px;
-        color: var(--muted);
+        color: var(--ink-2);
+      }
+      .field .readonly {
+        padding: 2px 0;
+        font-weight: 600;
       }
       .toast {
         position: fixed;
         left: 50%;
-        bottom: calc(80px + env(safe-area-inset-bottom));
+        bottom: calc(96px + env(safe-area-inset-bottom));
         transform: translateX(-50%);
         max-width: 80%;
-        padding: 8px 14px;
-        border-radius: 18px;
-        background: rgba(17, 24, 39, 0.88);
-        color: #fff;
-        font-size: 13px;
+        padding: 10px 16px;
+        border-radius: 20px;
+        background: var(--ink);
+        color: var(--paper);
+        font-size: 14px;
         z-index: 30;
       }
+
+      /* ---------- 登录 ---------- */
       .login {
         position: fixed;
         inset: 0;
@@ -464,43 +1013,57 @@
         flex-direction: column;
         justify-content: center;
         gap: 12px;
-        padding: 32px;
-        max-width: 480px;
-        margin: 0 auto;
-        background: var(--bg);
+        padding: 32px 28px calc(32px + env(safe-area-inset-bottom));
+        background: var(--paper);
+      }
+      .login > * {
+        width: 100%;
+        max-width: 400px;
+        margin-left: auto;
+        margin-right: auto;
+      }
+      .login .mark {
+        margin-bottom: 8px;
+        color: var(--brand-ink);
+      }
+      .login .mark svg {
+        display: block;
+        width: 52px;
+        height: 52px;
+        padding: 12px;
+        border-radius: 14px;
+        background: var(--brand);
       }
       .login h2 {
-        margin: 0 0 4px;
-        font-size: 24px;
+        margin: 0;
+        font-size: 26px;
       }
       .login p {
-        margin: 0 0 12px;
-        color: var(--muted);
+        margin: 0 auto 14px;
+        color: var(--ink-2);
       }
       .login .input {
-        height: 46px;
+        height: 50px;
       }
       .login .btn {
-        height: 46px;
-        border-radius: 10px;
+        height: 50px;
+        border-radius: 25px;
+        margin-top: 6px;
       }
       .err {
         min-height: 18px;
-        color: var(--danger);
+        color: var(--seal);
         font-size: 13px;
       }
       [hidden] {
         display: none !important;
-      }
-          .msg.bot.error .bubble {
-        color: var(--danger);
       }
     </style>
   </head>
   <body>
     <div id="app">
       <div class="topbar">
-        <button class="back" id="backBtn" hidden aria-label="返回">‹</button>
+        <button class="back" id="backBtn" hidden aria-label="返回"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <h1 id="pageTitle">渠道助手</h1>
         <small id="who" title="点击退出登录"></small>
       </div>
@@ -516,21 +1079,22 @@
             class="textarea"
             id="input"
             rows="1"
-            placeholder="如：记跟进：今天电话沟通了预算，下一步：周五发方案"
+            placeholder="想做什么直接说"
           ></textarea>
           <button class="btn primary" id="sendBtn">发送</button>
         </div>
       </div>
       <nav class="tabbar" id="tabbar">
-        <button data-tab="home" class="active"><span class="ico">⌂</span>首页</button>
-        <button data-tab="opps"><span class="ico">☰</span>商机</button>
-        <button data-tab="chat"><span class="ico">✦</span>助手</button>
+        <button data-tab="home" class="active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></svg>首页</button>
+        <button data-tab="opps"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>商机</button>
+        <button data-tab="chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 18.5V7a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H8.5z"/><path d="M9 9.5h6M9 12.5h3.5"/></svg>助手</button>
       </nav>
     </div>
 
     <div class="login" id="login" hidden>
+      <div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M8 9h8M8 13h8M8 17h5"/></svg></div>
       <h2>渠道助手</h2>
-      <p>使用管理端账号登录</p>
+      <p>用管理端的账号登录</p>
       <input class="input" id="username" placeholder="用户名" autocomplete="username" />
       <input
         class="input"
@@ -648,11 +1212,24 @@
       }
       const dueTag = (ms) => {
         if (!ms) return ''
-        const days = Math.floor((Date.now() - ms) / 86400000)
+        const start = new Date()
+        start.setHours(0, 0, 0, 0)
+        const days = Math.floor((start.getTime() - new Date(ms).setHours(0, 0, 0, 0)) / 86400000)
         if (days > 0) return '<span class="tag danger">超期 ' + days + ' 天</span>'
-        if (days === 0) return '<span class="tag">今天</span>'
+        if (days === 0) return '<span class="tag warn">今天</span>'
         return '<span class="tag muted">' + -days + ' 天后</span>'
       }
+      /** 金额排版：数字用 DIN、单位缩小；未知显示 -（不把未知当 0） */
+      const amt = (v) => {
+        if (v === null || v === undefined || v === '') return '<span class="amt unknown">-</span>'
+        const n = Number(v)
+        if (Number.isNaN(n)) return '<span class="amt unknown">-</span>'
+        if (Math.abs(n) >= 10000) {
+          return '<span class="amt">' + (n / 10000).toLocaleString('zh-CN', { maximumFractionDigits: 2 }) + '<small>万</small></span>'
+        }
+        return '<span class="amt">' + n.toLocaleString('zh-CN', { maximumFractionDigits: 2 }) + '<small>元</small></span>'
+      }
+      const sep = '<span class="sep">|</span>'
       const STAGE = {
         new: '新建',
         discovery: '需求沟通',
@@ -677,12 +1254,17 @@
         overdue_receivable: '逾期回款',
         unconfirmed_change: '变更待确认'
       }
-      const stageTag = (s) =>
-        '<span class="tag ' +
-        (s === 'won' ? 'success' : s === 'lost' ? 'muted' : '') +
-        '">' +
-        esc(STAGE[s] || s || '-') +
-        '</span>'
+      /** 阶段轨：阶段本身是有序的，用 6 段进度表示走到哪一步；丢单整条置灰 */
+      const RAIL = ['new', 'discovery', 'proposal', 'quotation', 'negotiation', 'won']
+      const stageTag = (s) => {
+        const at = s === 'lost' ? -1 : RAIL.indexOf(s)
+        const cls = s === 'won' ? ' won' : s === 'lost' ? ' lost' : ''
+        return (
+          '<span class="stage' + cls + '" title="' + esc(STAGE[s] || s || '') + '"><span class="rail">' +
+          RAIL.map((_, i) => '<i' + (i <= at ? ' class="on"' : '') + '></i>').join('') +
+          '</span><span class="stage-label">' + esc(STAGE[s] || s || '-') + '</span></span>'
+        )
+      }
       const kv = (k, v) => '<div><span>' + esc(k) + '</span><b>' + v + '</b></div>'
       const tile = (label, value, tone) =>
         '<div class="tile"><div class="label">' +
@@ -801,34 +1383,63 @@
       }
 
       /* ====================== 首页 ====================== */
+      const WEEK = ['日', '一', '二', '三', '四', '五', '六']
+      const pct = (part, total) => {
+        const t = Number(total) || 0
+        const p = Number(part) || 0
+        return t > 0 ? Math.max(0, Math.min(100, (p / t) * 100)) : 0
+      }
+
+      /** 我负责的钱：合同 → 开票 → 回款，一条进度看清卡在哪一步 */
+      function flowPanel(a) {
+        const overdue = Number(a.overdueAmount) > 0
+        return (
+          '<section class="flow" aria-label="我负责的合同金额">' +
+          '<div class="flow-head"><span>我负责的已签合同</span>' + amt(a.ownContractAmount) + '</div>' +
+          '<div class="flow-bar" role="img" aria-label="已开票 ' + Math.round(pct(a.invoicedAmount, a.ownContractAmount)) +
+          '%，已回款 ' + Math.round(pct(a.receivedAmount, a.ownContractAmount)) + '%">' +
+          '<i class="inv" style="width:' + pct(a.invoicedAmount, a.ownContractAmount) + '%"></i>' +
+          '<i class="rcv" style="width:' + pct(a.receivedAmount, a.ownContractAmount) + '%"></i></div>' +
+          '<div class="flow-steps">' +
+          '<div class="s-inv"><span>已开票</span>' + amt(a.invoicedAmount) + '</div>' +
+          '<div class="s-rcv"><span>已回款</span>' + amt(a.receivedAmount) + '</div>' +
+          '<div class="s-due' + (overdue ? ' on' : '') + '"><span>逾期未收</span>' + amt(a.overdueAmount) + '</div>' +
+          '</div></section>'
+        )
+      }
+
+      function group(title, count, body, more) {
+        return (
+          '<section class="group"><div class="group-head">' + esc(title) +
+          (count === undefined ? '' : '<span class="count">' + count + '</span>') +
+          (more ? '<span class="more">' + esc(more) + '</span>' : '') +
+          '</div><div class="list">' + body + '</div></section>'
+        )
+      }
+
       async function renderHome() {
         setTitle('渠道助手', false)
         const view = $('view')
-        view.innerHTML = '<div class="empty">加载中…</div>'
+        view.innerHTML = '<div class="empty">正在加载…</div>'
         try {
           const data = await api('/channel/mobile/home')
           const a = data.amounts || {}
           const tasks = data.tasks || []
           const follows = data.followUps || []
+          const d = new Date()
           view.innerHTML =
-            '<div class="section-title" style="margin-top:4px">我负责的 <small>已签合同口径</small></div>' +
-            '<div class="tiles">' +
-            tile('本方合同额', money(a.ownContractAmount)) +
-            tile('已收', money(a.receivedAmount), 'success') +
-            tile('逾期未收', money(a.overdueAmount), Number(a.overdueAmount) > 0 ? 'danger' : '') +
-            '</div>' +
-            '<div class="section-title">我的待办 <small>' +
-            tasks.length +
-            ' 项</small></div>' +
-            (tasks.length
-              ? tasks.map(taskCard).join('')
-              : '<div class="card empty">暂无待办</div>') +
-            '<div class="section-title">今天该跟进 <small>' +
-            follows.length +
-            ' 个商机</small></div>' +
-            (follows.length
-              ? follows.map(followCard).join('')
-              : '<div class="card empty">今天没有约定的跟进</div>')
+            '<div class="today">' + (d.getMonth() + 1) + '月' + d.getDate() + '日 星期' + WEEK[d.getDay()] + '</div>' +
+            flowPanel(a) +
+            group(
+              '待办',
+              tasks.length,
+              tasks.length ? tasks.map(taskCard).join('') : '<div class="item-empty">没有待办</div>'
+            ) +
+            group(
+              '今天该跟进',
+              follows.length,
+              follows.length ? follows.map(followCard).join('') : '<div class="item-empty">今天没有约好的跟进</div>'
+            )
           bindOppLinks(view)
           bindTaskButtons(view, tasks)
         } catch (e) {
@@ -837,36 +1448,21 @@
       }
 
       const taskCard = (t) =>
-        '<div class="card tap" data-opp="' +
-        t.opportunityId +
-        '"><div class="row"><span class="title">' +
-        esc(t.title) +
-        '</span>' +
-        dueTag(t.dueTime) +
-        '</div><div class="sub">' +
-        esc(KIND[t.kind] || t.kind) +
-        ' · ' +
-        esc(t.opportunityName || '') +
-        '</div><div class="btns"><button class="btn small" data-task-done="' +
-        t.id +
-        '">处理完成</button></div></div>'
+        '<div class="item tap" data-opp="' + t.opportunityId + '">' +
+        '<div class="item-top"><span class="item-title">' + esc(t.title) + '</span>' + dueTag(t.dueTime) + '</div>' +
+        '<div class="item-foot"><span class="item-sub">' + esc(KIND[t.kind] || t.kind) + sep + esc(t.opportunityName || '') + '</span>' +
+        '<button class="btn small" data-task-done="' + t.id + '">处理完成</button></div></div>'
 
       const followCard = (o) =>
-        '<div class="card tap" data-opp="' +
-        o.id +
-        '"><div class="row"><span class="title">' +
-        esc(o.name) +
-        '</span>' +
-        dueTag(o.nextFollowUpTime) +
-        '</div><div class="sub">' +
-        esc(o.nextAction || '未填写下一步') +
-        '</div></div>'
+        '<div class="item tap" data-opp="' + o.id + '">' +
+        '<div class="item-top"><span class="item-title">' + esc(o.name) + '</span>' + dueTag(o.nextFollowUpTime) + '</div>' +
+        '<div class="item-sub">' + esc(o.nextAction || '还没写下一步') + '</div></div>'
 
       async function completeTask(task) {
         if (!task) return
         const form = await sheet(
           '完成待办',
-          '<div class="sub" style="margin-bottom:10px">' +
+          '<div class="sheet-sub">' +
             esc(task.title) +
             '</div><div class="field"><label>处理结果（必填）</label>' +
             '<textarea class="textarea" name="reason" required placeholder="如：已电话催款，客户承诺 25 日前付款"></textarea></div>',
@@ -891,17 +1487,18 @@
       }
 
       /* ====================== 商机 ====================== */
+      const SEARCH_ICON =
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>'
+
       function renderOpps() {
         setTitle('商机', false)
         const view = $('view')
         view.innerHTML =
-          '<div class="search"><input class="input" id="oppSearch" placeholder="搜索商机名称/编码" value="' +
-          esc(state.oppKeyword) +
-          '" /><div class="seg"><button data-mine="1" class="' +
-          (state.oppMine ? 'on' : '') +
-          '">我负责</button><button data-mine="0" class="' +
-          (state.oppMine ? '' : 'on') +
-          '">全部</button></div></div><div id="oppList" style="margin-top:10px"><div class="empty">加载中…</div></div>'
+          '<div class="search"><label class="search-box">' + SEARCH_ICON +
+          '<input class="input" id="oppSearch" type="search" placeholder="搜索名称或编码" value="' + esc(state.oppKeyword) + '" /></label>' +
+          '<div class="seg" role="tablist"><button data-mine="1" class="' + (state.oppMine ? 'on' : '') + '">我负责</button>' +
+          '<button data-mine="0" class="' + (state.oppMine ? '' : 'on') + '">全部</button></div></div>' +
+          '<div id="oppList"><div class="empty">正在加载…</div></div>'
         let timer
         $('oppSearch').oninput = (e) => {
           clearTimeout(timer)
@@ -922,15 +1519,14 @@
       async function loadOpps() {
         const list = $('oppList')
         try {
-          const q = new URLSearchParams({
-            keyword: state.oppKeyword,
-            mine: String(state.oppMine),
-            limit: '50'
-          })
+          const q = new URLSearchParams({ keyword: state.oppKeyword, mine: String(state.oppMine), limit: '50' })
           const rows = await api('/channel/mobile/opportunities?' + q)
-          list.innerHTML = rows.length
-            ? rows.map(oppCard).join('')
-            : '<div class="card empty">没有找到商机</div>'
+          list.innerHTML =
+            '<div class="list">' +
+            (rows.length
+              ? rows.map(oppCard).join('')
+              : '<div class="item-empty">' + (state.oppKeyword ? '没有名称含「' + esc(state.oppKeyword) + '」的商机' : '还没有商机，可以在助手里说一句来新建') + '</div>') +
+            '</div>'
           bindOppLinks(list)
         } catch (e) {
           list.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'
@@ -938,88 +1534,61 @@
       }
 
       const oppCard = (o) =>
-        '<div class="card tap" data-opp="' +
-        o.id +
-        '"><div class="row"><span class="title">' +
-        esc(o.name) +
-        '</span>' +
-        stageTag(o.stage) +
-        '</div><div class="sub">' +
-        (o.nextAction
-          ? '下一步：' + esc(o.nextAction)
-          : '最后跟进：' + fmtTime(o.lastFollowUpTime)) +
+        '<div class="item tap" data-opp="' + o.id + '">' +
+        '<div class="item-top"><span class="item-title">' + esc(o.name) + '</span>' + stageTag(o.stage) + '</div>' +
+        '<div class="item-sub">' +
+        (o.nextAction ? '下一步：' + esc(o.nextAction) : '最后跟进 ' + fmtTime(o.lastFollowUpTime)) +
         '</div></div>'
 
+      const ledgerRow = (label, value, extra, cls) =>
+        '<div class="item ' + (cls || '') + '"><span>' + esc(label) + '</span><span class="amt-wrap">' + value +
+        (extra ? '<span class="note">' + extra + '</span>' : '') + '</span></div>'
+
       async function renderOpportunity(id) {
-        setTitle('商机详情', true)
+        setTitle('商机', true)
         const view = $('view')
-        view.innerHTML = '<div class="empty">加载中…</div>'
+        view.innerHTML = '<div class="empty">正在加载…</div>'
         try {
           const d = await api('/channel/mobile/opportunity?id=' + id)
           const o = d.opportunity
           const a = d.amounts || {}
           const tasks = d.tasks || []
           const follows = d.followUps || []
-          setTitle(o.name, true)
+          const ledger = [
+            ledgerRow('客户预算', amt(a.customerBudget)),
+            a.confirmedQuoteVersionNo
+              ? ledgerRow('确认报价（第 ' + a.confirmedQuoteVersionNo + ' 版）', amt(a.quoteChannelSettlementAmount),
+                  '给渠道结算价；对外价 ' + money(a.quoteChannelExternalAmount))
+              : '',
+            ledgerRow('渠道/客户合同', amt(a.upstreamContractAmount)),
+            ledgerRow('本方合同', amt(a.ownContractAmount),
+              a.pendingOwnContractCount ? '另有 ' + a.pendingOwnContractCount + ' 份待签' : '', 'total'),
+            ledgerRow('已开票', amt(a.invoicedAmount)),
+            ledgerRow('已回款', amt(a.receivedAmount)),
+            ledgerRow('未收', amt(a.unpaidAmount),
+              Number(a.overdueAmount) > 0 ? '其中逾期 ' + money(a.overdueAmount) : '',
+              Number(a.overdueAmount) > 0 ? 'danger' : '')
+          ].join('')
           view.innerHTML =
-            '<div class="card"><div class="row"><span class="title">' +
-            esc(o.name) +
-            '</span>' +
+            '<section class="hero"><h2 class="hero-name">' + esc(o.name) + '</h2>' +
+            '<div class="hero-meta">' + esc(o.code) + (o.channelName ? sep + '渠道 ' + esc(o.channelName) : '') + '</div>' +
             stageTag(o.stage) +
-            '</div><div class="sub">' +
-            esc(o.code) +
-            (o.channelName ? ' · 渠道：' + esc(o.channelName) : '') +
-            '</div><div class="sub">下一步：' +
-            esc(o.nextAction || '未填写') +
-            (o.nextFollowUpTime ? '（' + fmtTime(o.nextFollowUpTime) + '）' : '') +
-            '</div><div class="btns"><button class="btn primary" id="btnFollow">记跟进</button>' +
-            '<button class="btn" id="btnAsk">问助手</button></div></div>' +
-            '<div class="section-title">金额</div><div class="card"><div class="kv">' +
-            kv('客户预算', money(a.customerBudget)) +
-            kv('渠道/客户合同', money(a.upstreamContractAmount)) +
-            kv(
-              '本方合同',
-              money(a.ownContractAmount) +
-                (a.pendingOwnContractCount ? '（另 ' + a.pendingOwnContractCount + ' 份待签）' : '')
-            ) +
-            kv('应收', money(a.receivableAmount)) +
-            kv('已收', money(a.receivedAmount)) +
-            kv('未收 / 逾期', money(a.unpaidAmount) + ' / ' + money(a.overdueAmount)) +
-            (a.confirmedQuoteVersionNo
-              ? kv(
-                  '确认报价 v' + a.confirmedQuoteVersionNo,
-                  '结算 ' + money(a.quoteChannelSettlementAmount)
-                ) + kv('渠道对外价', money(a.quoteChannelExternalAmount))
-              : '') +
-            '</div></div>' +
-            (tasks.length
-              ? '<div class="section-title">待办 <small>' +
-                tasks.length +
-                '</small></div>' +
-                tasks
-                  .map(
-                    (t) =>
-                      '<div class="card"><div class="row"><span>' +
-                      esc(t.title) +
-                      '</span>' +
-                      dueTag(t.dueTime) +
-                      '</div><div class="btns"><button class="btn small" data-task-done="' +
-                      t.id +
-                      '">处理完成</button></div></div>'
-                  )
-                  .join('')
-              : '') +
+            '<div class="next"><b>下一步' + (o.nextFollowUpTime ? '（' + fmtTime(o.nextFollowUpTime) + '）' : '') + '</b>' +
+            esc(o.nextAction || '还没写下一步') + '</div>' +
+            '<div class="btns"><button class="btn primary" id="btnFollow">记跟进</button>' +
+            '<button class="btn" id="btnAsk">问助手</button></div></section>' +
             (d.pendingRequirementCount
-              ? '<div class="card sub" style="margin-top:8px">有 ' +
-                d.pendingRequirementCount +
-                ' 条需求/问题待客户确认</div>'
+              ? '<div class="notice">有 ' + d.pendingRequirementCount + ' 条需求或问题在等客户确认</div>'
               : '') +
-            '<div class="section-title">最近跟进</div>' +
-            (follows.length
-              ? '<div class="card"><div class="timeline">' +
-                follows.map(followItem).join('') +
-                '</div></div>'
-              : '<div class="card empty">还没有跟进记录</div>')
+            (tasks.length
+              ? group('待办', tasks.length, tasks.map((t) =>
+                  '<div class="item"><div class="item-top"><span class="item-title">' + esc(t.title) + '</span>' + dueTag(t.dueTime) + '</div>' +
+                  '<div class="item-foot"><span class="item-sub">' + esc(KIND[t.kind] || '') + '</span>' +
+                  '<button class="btn small" data-task-done="' + t.id + '">处理完成</button></div></div>').join(''))
+              : '') +
+            '<section class="group"><div class="group-head">金额</div><div class="list ledger">' + ledger + '</div></section>' +
+            group('跟进记录', follows.length,
+              follows.length ? '<div class="timeline">' + follows.map(followItem).join('') + '</div>' : '<div class="item-empty">还没有跟进，点上面的「记跟进」</div>')
           $('btnFollow').onclick = () => recordFollowUp(o, d.contacts || [])
           $('btnAsk').onclick = () => {
             state.context = { id: o.id, name: o.name }
@@ -1032,15 +1601,9 @@
       }
 
       const followItem = (f) =>
-        '<div class="item"><div class="sub">' +
-        fmtTime(f.occurredTime) +
-        ' · ' +
-        esc(METHOD[f.method] || f.method) +
-        '</div><div class="content">' +
-        esc(f.content) +
-        '</div>' +
-        (f.nextAction ? '<div class="sub">下一步：' + esc(f.nextAction) + '</div>' : '') +
-        '</div>'
+        '<div class="tl"><div class="when">' + fmtTime(f.occurredTime) + sep + esc(METHOD[f.method] || f.method) + '</div>' +
+        '<div class="content">' + esc(f.content) + '</div>' +
+        (f.nextAction ? '<div class="next-step">下一步：' + esc(f.nextAction) + '</div>' : '') + '</div>'
 
       async function recordFollowUp(o, contacts) {
         const contactOptions = contacts
@@ -1053,8 +1616,8 @@
           .map((k) => '<option value="' + k + '">' + METHOD[k] + '</option>')
           .join('')
         const form = await sheet(
-          '记跟进 · ' + o.name,
-          '<div class="field"><label>方式</label><select class="select" name="method">' +
+          '记跟进',
+          '<div class="sheet-sub">' + esc(o.name) + '</div><div class="field"><label>方式</label><select class="select" name="method">' +
             methodOptions +
             '</select></div>' +
             (contactOptions
@@ -1065,7 +1628,8 @@
               : '') +
             '<div class="field"><label>沟通内容（必填）</label><textarea class="textarea" name="content" required placeholder="沟通了什么、客户怎么说"></textarea></div>' +
             '<div class="field"><label>下一步</label><input class="input" name="nextAction" placeholder="如：周五前发方案" /></div>' +
-            '<div class="field"><label>下次跟进时间</label><input class="input" name="next" type="datetime-local" /></div>'
+            '<div class="field"><label>下次跟进时间</label><input class="input" name="next" type="datetime-local" /></div>',
+          '记录跟进'
         )
         if (!form || !form.content.trim()) return
         try {
@@ -1120,8 +1684,8 @@
           chat.el.id = 'chat'
           addMsg(
             'bot',
-            '你好！直接说你要做什么，比如“华东渠道介绍了个新商机，XX医院信息化，预算200万”，或者问“哪些签了合同还没开票”。\n' +
-              '涉及修改数据的操作，我会先给你确认卡片，你核对、可修改，确认后才执行。'
+            '直接说你要做什么，比如“华东渠道介绍了个新商机，XX医院信息化，预算200万”，或者问“哪些签了合同还没开票”。\n' +
+              '要改数据时，我会先给你一张确认卡片，你核对、改好再确认。'
           )
         }
         return chat.el
@@ -1381,17 +1945,18 @@
           const amountKey = keys.find(isAmountKey)
           const rows = (d.rows || []).slice(0, 20)
           el = addCard(
-            '<div class="title">' + esc(d.title) + '</div>' +
-              '<div class="sub">共 ' + d.count + ' 项 · ' + esc(d.amountLabel) + '合计 <b>' + money(d.totalAmount) + '</b></div>' +
+            '<div class="item"><div class="item-title">' + esc(d.title) + '</div>' +
+              '<div class="item-sub">共 ' + d.count + ' 项' + sep + esc(d.amountLabel) + '合计 ' + amt(d.totalAmount) + '</div></div>' +
               rows
                 .map(
                   (row) =>
-                    '<div class="row tap" data-opp="' + row.opportunityId + '" style="padding:8px 0;border-top:1px solid var(--line)">' +
-                    '<span>' + esc(row.opportunityName) + (row.contractName ? '<div class="sub">' + esc(row.contractName) + '</div>' : '') +
-                    '</span><b>' + (amountKey ? cellText(amountKey, row[amountKey]) : '') + '</b></div>'
+                    '<div class="item tap" data-opp="' + row.opportunityId + '"><div class="item-top"><span class="item-title">' +
+                    esc(row.opportunityName) + (row.contractName ? '<div class="item-sub">' + esc(row.contractName) + '</div>' : '') +
+                    '</span>' + (amountKey ? amt(row[amountKey]) : '') + '</div></div>'
                 )
                 .join('') +
-              (d.count > rows.length ? '<div class="sub">仅显示前 ' + rows.length + ' 项，完整列表请在管理端查看</div>' : '')
+              (d.count > rows.length ? '<div class="item-empty">只显示前 ' + rows.length + ' 项，完整列表在管理端</div>' : ''),
+            'plain'
           )
         } else if (ev.toolName === 'search_opportunities' && Array.isArray(d) && d.length) {
           el = addCard(d.map((o) => oppCard(o)).join(''), 'plain')
@@ -1399,23 +1964,26 @@
           const o = d.opportunity || {}
           const a = d.amounts || {}
           el = addCard(
-            '<div class="row tap" data-opp="' + o.id + '"><span class="title">' + esc(o.name) + '</span>' + stageTag(o.stage) + '</div>' +
-              '<div class="kv" style="margin-top:8px">' +
-              kv('本方合同', money(a.ownContractAmount)) + kv('已开票', money(a.invoicedAmount)) +
-              kv('已收', money(a.receivedAmount)) + kv('开票未收', money(a.invoicedUnreceivedAmount)) + '</div>'
+            '<div class="item tap" data-opp="' + o.id + '"><div class="item-top"><span class="item-title">' + esc(o.name) + '</span>' +
+              stageTag(o.stage) + '</div></div><div class="ledger">' +
+              ledgerRow('本方合同', amt(a.ownContractAmount)) + ledgerRow('已开票', amt(a.invoicedAmount)) +
+              ledgerRow('已回款', amt(a.receivedAmount)) + ledgerRow('开票未收', amt(a.invoicedUnreceivedAmount)) + '</div>',
+            'plain'
           )
         } else if (ev.toolName === 'business_summary' && d) {
           el = addCard(
-            '<div class="kv">' +
-              kv('本方合同', money(d.ownContractAmount)) + kv('已开票', money(d.invoicedAmount)) +
-              kv('已收', money(d.receivedAmount)) + kv('开票未收', money(d.invoicedUnreceivedAmount)) +
-              kv('未收', money(d.unpaidAmount)) + kv('逾期', money(d.overdueAmount)) + '</div>'
+            '<div class="ledger">' +
+              ledgerRow('本方合同', amt(d.ownContractAmount), '', 'total') + ledgerRow('已开票', amt(d.invoicedAmount)) +
+              ledgerRow('已回款', amt(d.receivedAmount)) + ledgerRow('开票未收', amt(d.invoicedUnreceivedAmount)) +
+              ledgerRow('未收', amt(d.unpaidAmount)) +
+              ledgerRow('逾期', amt(d.overdueAmount), '', Number(d.overdueAmount) > 0 ? 'danger' : '') + '</div>',
+            'plain'
           )
         } else if (WRITE_TOOLS.indexOf(ev.toolName) >= 0) {
           el = addCard(
-            '<div class="row"><span><span class="tag success">已执行</span> ' + esc(result.message) + '</span>' +
-              (d && d.opportunityId ? '<button class="btn small" data-opp="' + d.opportunityId + '">查看</button>' : '') + '</div>',
-            'plain'
+            '<div class="result"><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16 10"/></svg>' +
+              '<p>' + esc(result.message) + '</p>' +
+              (d && d.opportunityId ? '<button class="btn small" data-opp="' + d.opportunityId + '">查看商机</button>' : '') + '</div>'
           )
           if (d && d.opportunityId && ev.toolName === 'create_opportunity' && !state.context) {
             state.context = { id: d.opportunityId, name: d.name || '刚创建的商机' }
@@ -1436,7 +2004,7 @@
       function fieldHtml(f) {
         const value = f.value === null || f.value === undefined ? '' : String(f.value)
         const label = '<label>' + esc(f.label) + (f.required ? ' *' : '') + '</label>'
-        if (f.type === 'readonly') return '<div class="field">' + label + '<div>' + esc(value) + '</div></div>'
+        if (f.type === 'readonly') return '<div class="field">' + label + '<div class="readonly">' + esc(value) + '</div></div>'
         if (f.type === 'textarea')
           return '<div class="field">' + label + '<textarea class="textarea" data-key="' + esc(f.key) + '">' + esc(value) + '</textarea></div>'
         if (f.type === 'select')
@@ -1451,6 +2019,30 @@
         return '<div class="field">' + label + '<input class="input" type="' + type + '" data-key="' + esc(f.key) + '" value="' + esc(value) + '" /></div>'
       }
 
+      /** 确认后把卡片收成一行摘要：执行了什么、填了哪些值 */
+      function collapsePending(card, cards, decisions) {
+        cards.forEach((c, i) => {
+          const block = card.querySelector('.pending-item[data-index="' + i + '"]')
+          if (!block) return
+          const approved = decisions[i] && decisions[i].approved
+          const values = []
+          ;(c.fields || []).forEach((f) => {
+            if (f.type === 'hidden') return
+            const input = block.querySelector('[data-key="' + f.key + '"]')
+            const value = input ? input.value : f.value
+            if (value !== null && value !== undefined && String(value).trim()) {
+              const text = input && input.tagName === 'SELECT' ? input.options[input.selectedIndex].text : String(value)
+              values.push(f.label.replace(/[（(].*?[）)]/g, '') + '：' + text)
+            }
+          })
+          block.innerHTML =
+            '<div class="pending-head"><span class="title">' + esc(c.title) + '</span>' +
+            '<span class="tag ' + (approved ? 'success' : 'muted') + '">' + (approved ? '已确认' : '未执行') + '</span></div>' +
+            (approved && values.length ? '<div class="line">' + esc(values.join('；')) + '</div>' : '')
+        })
+        card.querySelector('.btns').remove()
+      }
+
       /** 待确认卡片：每个写操作一块，字段可修改；确认后助手继续运行 */
       function addPending(reply, pending) {
         const cards = pending.cards || []
@@ -1458,21 +2050,22 @@
         const html = cards
           .map(
             (c, i) =>
-              '<div class="pending-item" data-index="' + i + '"' + (i ? ' style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)"' : '') + '>' +
-              '<div class="row"><span class="title">' +
-              (multi && !c.error ? '<input type="checkbox" class="pick" checked /> ' : '') + esc(c.title) + '</span>' +
-              (c.error ? '<span class="tag danger">无法执行</span>' : '') + '</div>' +
-              (c.error ? '<div class="line sub" style="color:var(--danger)">' + esc(c.error) + '</div>' : '') +
-              (c.notes || []).map((n) => '<div class="line sub">' + esc(n) + '</div>').join('') +
-              (c.error ? '' : '<div style="margin-top:8px">' + (c.fields || []).filter((f) => f.type !== 'hidden').map(fieldHtml).join('') + '</div>') +
+              '<div class="pending-item" data-index="' + i + '">' +
+              '<div class="pending-head">' +
+              (multi && !c.error ? '<input type="checkbox" class="pick" checked aria-label="执行这一项" />' : '') +
+              '<span class="title">' + esc(c.title) + '</span>' +
+              (c.error ? '<span class="tag danger">无法执行</span>' : '<span class="tag warn">待确认</span>') + '</div>' +
+              (c.error ? '<div class="line error">' + esc(c.error) + '</div>' : '') +
+              (c.notes || []).map((n) => '<div class="line">' + esc(n) + '</div>').join('') +
+              (c.error ? '' : '<div class="fields">' + (c.fields || []).filter((f) => f.type !== 'hidden').map(fieldHtml).join('') + '</div>') +
               '</div>'
           )
           .join('')
         const card = addCard(
           html +
-            '<div class="btns" style="justify-content:flex-end">' +
-            '<button class="btn small" data-decide="0">取消</button>' +
-            '<button class="btn small primary" data-decide="1"' + (cards.every((c) => c.error) ? ' disabled' : '') + '>确认执行</button></div>',
+            '<div class="btns">' +
+            '<button class="btn" data-decide="0">不执行</button>' +
+            '<button class="btn primary" data-decide="1"' + (cards.every((c) => c.error) ? ' disabled' : '') + '>确认执行</button></div>',
           'pending'
         )
         card.querySelectorAll('[data-decide]').forEach((btn) => {
@@ -1507,8 +2100,8 @@
                 method: 'POST',
                 body: { runId: pending.runId, replyId: pending.replyId, decisions }
               })
-              card.querySelector('.btns').innerHTML =
-                '<span class="tag ' + (accept ? 'success' : 'muted') + '">' + (accept ? '已确认' : '已取消') + '</span>'
+              card.classList.add('done')
+              collapsePending(card, cards, decisions)
               // 确认后从上次序号继续接收助手的后续输出（新起一个气泡，排在卡片下面）
               reply.status = 'done'
               const next = newReply()
