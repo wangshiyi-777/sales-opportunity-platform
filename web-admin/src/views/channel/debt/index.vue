@@ -21,6 +21,15 @@
         <b>{{ formatAmount(item.outstandingAmount, '') }}</b>
         <em>{{ item.projectCount }} 个项目</em>
       </div>
+      <el-button
+        class="ml-auto"
+        type="primary"
+        plain
+        v-hasPermi="['channel:debt:query']"
+        @click="statementRef.open(channel, channel === undefined ? '' : channelLabel)"
+      >
+        <Icon icon="ep:document" class="mr-4px" /> 对账单
+      </el-button>
     </div>
 
     <!-- 汇总 -->
@@ -415,6 +424,7 @@
     <FeeDialog ref="feeRef" @success="getData" />
     <MissingPriceDrawer ref="missingRef" @success="getData" />
     <EvidenceDialog ref="evidenceRef" @success="getData" />
+    <StatementDrawer ref="statementRef" />
     <OpportunityDetailDrawer ref="detailRef" @changed="getData" />
   </div>
 </template>
@@ -435,6 +445,7 @@ import PriceDialog from './PriceDialog.vue'
 import FeeDialog from './FeeDialog.vue'
 import RetainedPanel from './RetainedPanel.vue'
 import EvidenceDialog from './EvidenceDialog.vue'
+import StatementDrawer from './StatementDrawer.vue'
 import { evidenceLabel } from '@/api/channel/evidence'
 import MissingPriceDrawer from './MissingPriceDrawer.vue'
 import OpportunityDetailDrawer from '../opportunity/OpportunityDetailDrawer.vue'
@@ -471,6 +482,7 @@ const priceRef = ref()
 const feeRef = ref()
 const missingRef = ref()
 const evidenceRef = ref()
+const statementRef = ref()
 const detailRef = ref()
 const side = ref<'repay' | 'fee' | 'retained'>('repay')
 const collectionChannels = ref<CollectionChannel[]>([])

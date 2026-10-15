@@ -101,7 +101,7 @@ public class AiAgentRegistry {
                                                 "change_opportunity_stage", "register_receipt", "register_invoice",
                                                 "complete_task", "update_opportunity_prices", "register_debt_repayment",
                                                 "register_collection_fee", "register_retained_profit",
-                                                "record_price_evidence"))
+                                                "record_price_evidence", "create_debt_statement"))
                                 .systemPrompt(loadPrompt("channel-assistant.system.md"))
                                 .instructionTemplate("")
                                 .enableTools(1)

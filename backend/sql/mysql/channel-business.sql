@@ -1023,3 +1023,30 @@ CREATE TABLE channel_price_evidence (
   CONSTRAINT ck_price_evidence_type CHECK (price_type IN ('cost', 'agreed', 'contract') AND evidence_type IN ('document', 'email', 'chat', 'minutes', 'verbal')),
   CONSTRAINT ck_price_evidence_amount CHECK (amount >= 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='价格凭证：约定价等是怎么谈定的（聊天、邮件、纪要、文件）';
+
+CREATE TABLE channel_debt_statement (
+  id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  statement_no varchar(64) NOT NULL COMMENT '对账单编号',
+  channel_party_id bigint NULL COMMENT '对账渠道，为空表示全部渠道',
+  as_of_date date NOT NULL COMMENT '对账截至日',
+  snapshot json NOT NULL COMMENT '生成时冻结的完整内容，之后数据变化不影响',
+  total_owed decimal(18,2) NOT NULL COMMENT '还欠（冗余，便于列表）',
+  status varchar(16) NOT NULL DEFAULT 'draft' COMMENT 'draft 草稿、sent 已发出、confirmed 对方确认、disputed 有异议、void 作废',
+  sent_time datetime NULL COMMENT '发出时间',
+  confirmed_date date NULL COMMENT '对方确认日期',
+  confirm_by varchar(100) NULL COMMENT '对方确认人',
+  confirm_file_ids json NULL COMMENT '对方签字盖章件、确认截图',
+  dispute_note text NULL COMMENT '异议说明',
+  request_key varchar(100) NOT NULL COMMENT '幂等键',
+  creator varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  create_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  updater varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  update_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  deleted bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_statement_no (tenant_id, statement_no),
+  UNIQUE KEY uk_statement_request (tenant_id, request_key),
+  KEY idx_statement_party (tenant_id, deleted, channel_party_id),
+  CONSTRAINT ck_statement_status CHECK (status IN ('draft', 'sent', 'confirmed', 'disputed', 'void'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='渠道对账单（快照）';

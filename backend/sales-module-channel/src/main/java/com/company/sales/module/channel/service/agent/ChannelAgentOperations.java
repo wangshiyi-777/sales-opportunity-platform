@@ -62,6 +62,7 @@ public class ChannelAgentOperations {
     public static final String COLLECTION_FEE = "debt.collection_fee";
     public static final String RETAINED_ENTRY = "debt.retained";
     public static final String PRICE_EVIDENCE = "evidence.create";
+    public static final String DEBT_STATEMENT = "debt.statement";
 
     static final List<Option> METHODS = List.of(Option.of("phone", "电话"), Option.of("chat", "即时消息"),
             Option.of("meeting", "会议/拜访"), Option.of("email", "邮件"), Option.of("other", "其他"));
@@ -90,6 +91,7 @@ public class ChannelAgentOperations {
     @Resource private ChannelReminderService reminderService;
     @Resource private com.company.sales.module.channel.service.debt.ChannelDebtService debtService;
     @Resource private com.company.sales.module.channel.service.evidence.ChannelPriceEvidenceService evidenceService;
+    @Resource private com.company.sales.module.channel.service.statement.ChannelStatementService statementService;
 
     // ============================== 预览（卡片） ==============================
 
@@ -277,6 +279,18 @@ public class ChannelAgentOperations {
                 fields.add(Field.of("updatePrice", "同时更新价格", "select",
                         "contract".equals(priceType) || "no".equals(str(v, "updatePrice")) ? "no" : "yes", true).options(YES_NO));
             }
+            case DEBT_STATEMENT -> {
+                businessGuard.requirePermission("channel:debt:create");
+                card.setTitle("生成对账单");
+                notes.add("按当前数据生成并冻结，之后改价格、登记还款不影响这份对账单。生成后在「电信欠款 → 对账记录」打印或另存为 PDF。");
+                String channelName = str(v, "channelName");
+                if (channelName != null && resolveParty(channelName) == null) {
+                    notes.add("渠道「" + channelName + "」系统中不存在，请改成已有渠道名称；不填表示全部渠道");
+                }
+                fields.add(Field.of("channelName", "对账渠道", "text", channelName, false));
+                fields.add(Field.of("asOfDate", "截至日期", "date", StrUtil.blankToDefault(str(v, "asOfDate"), LocalDate.now().toString()), true));
+                fields.add(Field.of("ourName", "我方名称（抬头）", "text", str(v, "ourName"), false));
+            }
             case RETAINED_ENTRY -> {
                 businessGuard.requirePermission("channel:debt:create");
                 card.setTitle("登记留存利润" + ("in".equals(str(v, "direction")) ? "补记" : "支出"));
@@ -459,6 +473,27 @@ public class ChannelAgentOperations {
                 Long id = evidenceService.create(req);
                 yield result("已登记价格凭证" + (Boolean.TRUE.equals(req.getUpdatePrice()) && !"contract".equals(req.getPriceType())
                         ? "，并把商机的价格改为 " + money(req.getAmount()) : "") + "。", opportunityId, "evidenceId", id);
+            }
+            case DEBT_STATEMENT -> {
+                var req = new com.company.sales.module.channel.controller.admin.statement.vo.StatementCreateReqVO();
+                String channelName = str(v, "channelName");
+                if (channelName != null) {
+                    Map<String, Object> channel = resolveParty(channelName);
+                    if (channel == null) {
+                        throw new ServiceException(INVALID_REFERENCE.getCode(), "找不到渠道「" + channelName + "」");
+                    }
+                    req.setChannelPartyId(((Number) channel.get("id")).longValue());
+                }
+                req.setAsOfDate(date(v, "asOfDate"));
+                req.setOurName(str(v, "ourName"));
+                req.setRequestKey(key);
+                Long id = statementService.create(req);
+                var statement = statementService.get(id);
+                Map<String, Object> output = new LinkedHashMap<>();
+                output.put("reply", "已生成对账单 " + statement.getStatementNo() + "（" + statement.getChannelName() + "，还欠 "
+                        + money(statement.getTotalOwed()) + "），在「电信欠款 → 对账记录」可打印或另存为 PDF。");
+                output.put("statementId", id);
+                yield output;
             }
             case RETAINED_ENTRY -> {
                 var req = new com.company.sales.module.channel.controller.admin.debt.vo.RetainedEntrySaveReqVO();

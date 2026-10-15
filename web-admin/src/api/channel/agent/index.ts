@@ -205,7 +205,8 @@ export const WRITE_TOOLS = [
   'register_debt_repayment',
   'register_collection_fee',
   'register_retained_profit',
-  'record_price_evidence'
+  'record_price_evidence',
+  'create_debt_statement'
 ]
 
 /** 只读工具结果 → 展示卡片；写工具结果 → 执行结果卡片 */
