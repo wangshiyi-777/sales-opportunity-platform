@@ -168,6 +168,14 @@
     <div v-if="card.data.summary.missingCount" class="agent-card__meta">
       {{ card.data.summary.missingCount }} 个项目缺成本价或约定价，未计入
     </div>
+    <div
+      v-for="item in card.data.collectionChannels || []"
+      :key="'fee-' + item.collectionPartyId"
+      class="agent-card__meta"
+    >
+      经{{ item.collectionPartyName }}回款 {{ item.projectCount }} 个项目，通道费
+      {{ formatAmount(item.feeAmount, '') }}（单独留存，不计欠款）
+    </div>
   </div>
 
   <!-- 写操作执行结果 -->

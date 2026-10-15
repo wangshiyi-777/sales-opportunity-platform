@@ -59,6 +59,7 @@ public class ChannelAgentOperations {
     public static final String COMPLETE_TASK = "task.complete";
     public static final String UPDATE_PRICES = "opportunity.prices";
     public static final String DEBT_REPAYMENT = "debt.repayment";
+    public static final String COLLECTION_FEE = "debt.collection_fee";
 
     static final List<Option> METHODS = List.of(Option.of("phone", "电话"), Option.of("chat", "即时消息"),
             Option.of("meeting", "会议/拜访"), Option.of("email", "邮件"), Option.of("other", "其他"));
@@ -66,6 +67,8 @@ public class ChannelAgentOperations {
             Option.of("proposal", "方案"), Option.of("quotation", "报价"), Option.of("negotiation", "招标/谈判"),
             Option.of("won", "赢单"), Option.of("lost", "丢单"));
     static final List<Option> REQUIREMENT_KINDS = List.of(Option.of("requirement", "需求"), Option.of("question", "待确认问题"));
+    static final List<Option> DEDUCT_MODES = List.of(Option.of("contract", "签约时扣（合同价因此变低）"),
+            Option.of("receipt", "回款时扣（实收少于应收）"));
     static final List<Option> INVOICE_TYPES = List.of(Option.of("normal", "增值税普通发票"), Option.of("special", "增值税专用发票"));
 
     @Resource private JdbcTemplate jdbcTemplate;
@@ -215,6 +218,32 @@ public class ChannelAgentOperations {
                         StrUtil.blankToDefault(str(v, "repaidDate"), LocalDate.now().toString()), true));
                 fields.add(Field.of("remark", "说明", "text", str(v, "remark"), false));
             }
+            case COLLECTION_FEE -> {
+                Long id = visibleOpportunity(v, true);
+                businessGuard.requirePermission("channel:debt:create");
+                Map<String, Object> current = jdbcTemplate.queryForMap("SELECT op.collection_party_id, p.name AS collection_name"
+                        + " FROM channel_opportunity op LEFT JOIN channel_party p ON p.id=op.collection_party_id AND p.tenant_id=op.tenant_id"
+                        + " WHERE op.id=? AND op.tenant_id=? AND op.deleted=0", id, tenant());
+                card.setTitle("登记回款通道费");
+                notes.add("通道费是经季总等回款时被扣的钱，单独留存，不算任何人欠我们的。签约时扣的从实际收款差额里扣除，回款时扣的从未收里扣除。");
+                notes.add("填费率（如 6 表示 6 个点）不填金额时，按约定价自动算。");
+                String collection = StrUtil.blankToDefault(str(v, "collectionName"), (String) current.get("collection_name"));
+                if (collection == null) {
+                    notes.add("该项目还没有设置回款通道，请填写回款通道（如季总）。");
+                } else if (resolveParty(collection) == null) {
+                    notes.add("回款通道「" + collection + "」系统中不存在，请改成已有主体名称");
+                }
+                opportunityFields(fields, id);
+                fields.add(Field.of("collectionName", "回款通道", "text", collection, true));
+                fields.add(Field.of("deductMode", "扣法", "select", "receipt".equals(str(v, "deductMode")) ? "receipt" : "contract", true)
+                        .options(DEDUCT_MODES));
+                fields.add(Field.of("rate", "费率（个点）", "number", str(v, "rate"), false));
+                fields.add(Field.of("amount", "通道费金额（元）", "number", str(v, "amount"), false));
+                fields.add(Field.of("occurredDate", "日期", "date",
+                        StrUtil.blankToDefault(str(v, "occurredDate"), LocalDate.now().toString()), true));
+                fields.add(Field.of("source", "原话/依据", "text", str(v, "source"), false));
+                fields.add(Field.of("remark", "说明", "text", str(v, "remark"), false));
+            }
             default -> throw exception(AI_ACTION_INVALID);
         }
         return card;
@@ -336,6 +365,29 @@ public class ChannelAgentOperations {
                 output.put("reply", "已登记电信还款 " + req.getAmount().toPlainString() + " 元，冲减欠款总额。");
                 output.put("repaymentId", id);
                 yield output;
+            }
+            case COLLECTION_FEE -> {
+                Long opportunityId = longValue(v, "opportunityId");
+                var req = new com.company.sales.module.channel.controller.admin.debt.vo.CollectionFeeSaveReqVO();
+                req.setOpportunityId(opportunityId);
+                String collection = str(v, "collectionName");
+                if (collection != null) {
+                    Map<String, Object> party = resolveParty(collection);
+                    if (party == null) {
+                        throw new ServiceException(INVALID_REFERENCE.getCode(), "找不到回款通道「" + collection + "」");
+                    }
+                    req.setCollectionPartyId(((Number) party.get("id")).longValue());
+                }
+                req.setDeductMode("receipt".equals(str(v, "deductMode")) ? "receipt" : "contract");
+                req.setRate(optionalDecimal(v, "rate"));
+                req.setAmount(optionalDecimal(v, "amount"));
+                req.setOccurredDate(date(v, "occurredDate"));
+                req.setSource(str(v, "source"));
+                req.setRemark(str(v, "remark"));
+                req.setRequestKey(key);
+                Long id = debtService.createFee(req);
+                BigDecimal amount = jdbcTemplate.queryForObject("SELECT amount FROM channel_collection_fee WHERE id=?", BigDecimal.class, id);
+                yield result("已登记回款通道费 " + money(amount) + "，单独留存，不计入欠款。", opportunityId, "feeId", id);
             }
             default -> throw exception(AI_ACTION_INVALID);
         };

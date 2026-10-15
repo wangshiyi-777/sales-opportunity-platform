@@ -50,4 +50,11 @@ public class DebtSummaryRespVO {
     private BigDecimal receivedAmount;
     @Schema(description = "未收 = 合同总额 − 已收")
     private BigDecimal unreceivedAmount;
+
+    @Schema(description = "通道费合计（季总经手回款收取），单独留存，不计入欠款")
+    private BigDecimal feeAmount;
+    @Schema(description = "其中签约时扣的通道费")
+    private BigDecimal contractFeeAmount;
+    @Schema(description = "其中回款时扣的通道费（已从未收中扣除）")
+    private BigDecimal receiptFeeAmount;
 }

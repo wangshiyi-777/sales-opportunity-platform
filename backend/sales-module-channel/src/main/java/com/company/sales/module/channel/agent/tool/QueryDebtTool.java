@@ -20,9 +20,10 @@ public class QueryDebtTool extends AbstractChannelTool {
 
     public QueryDebtTool(ChannelDebtService debtService) {
         super("query_debt", "电信欠款",
-                "查询电信欠我们多少：开发成本差额（成本价−约定价）、实际收款差额（约定价−合同价）分开汇总，"
+                "查询电信欠我们多少：开发成本差额（成本价−约定价）、实际收款差额（约定价−合同价−签约时扣的通道费）分开汇总，"
                         + "减去电信已还得出还欠；负数差额单独列出不抵扣；同时给出所有已签合同总额、已收、未收。"
-                        + "用户问“电信欠我们多少”“合同总额多少、收了多少、还有多少没收”时调用。",
+                        + "通道费（季总经手回款扣的钱）单独汇总在 collectionChannels，不计入欠款。"
+                        + "用户问“电信欠我们多少”“合同总额多少、收了多少、还有多少没收”“季总一共扣了多少”时调用。",
                 "{\"type\":\"object\",\"properties\":{"
                         + "\"channelName\":{\"type\":\"string\",\"description\":\"只看某个渠道，如 太仓电信、季总；不传看全部（同时给出按渠道汇总）\"},"
                         + "\"withProjects\":{\"type\":\"boolean\",\"description\":\"是否返回按项目的明细，默认 true\"}}}",
@@ -61,6 +62,7 @@ public class QueryDebtTool extends AbstractChannelTool {
                     .limit(30).toList());
         }
         data.put("repayments", debtService.repayments().stream().limit(10).toList());
+        data.put("collectionChannels", debtService.collectionChannels());
         return ok("已汇总电信欠款（金额单位：元）", data);
     }
 }

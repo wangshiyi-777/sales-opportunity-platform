@@ -61,6 +61,12 @@ public class OpportunitySaveReqVO {
     @Schema(description = "约定价（电信约定给我们的价格），未知为空")
     private BigDecimal agreedPrice;
 
+    @Schema(description = "结算方式：bidding 招投标、cloud 云公司、selection 甄选（经季总）")
+    private String settlementMethod;
+
+    @Schema(description = "回款通道主体编号（如季总），为空表示直接回款")
+    private Long collectionPartyId;
+
     @Schema(description = "币种，首期人民币", requiredMode = Schema.RequiredMode.REQUIRED)
     @NotEmpty(message = "币种，首期人民币不能为空")
     @Size(max = 3, message = "币种，首期人民币长度超限")

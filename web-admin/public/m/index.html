@@ -1422,8 +1422,11 @@
           '<div class="list ledger tap" id="debtCard">' +
           ledgerRow('还欠', amt(s.outstandingAmount), '欠款 ' + money(s.owedAmount) + ' − 已还 ' + money(s.repaidAmount), 'total' + (Number(s.outstandingAmount) > 0 ? ' danger' : '')) +
           ledgerRow('开发成本差额', amt(s.costGapAmount), '成本价 − 约定价') +
-          ledgerRow('实际收款差额', amt(s.collectionGapAmount), '约定价 − 合同价') +
+          ledgerRow('实际收款差额', amt(s.collectionGapAmount), '约定价 − 合同价 − 通道费') +
           perChannel +
+          (Number(s.feeAmount) > 0
+            ? '<div class="item-empty">通道费（季总等扣）' + money(s.feeAmount) + '，单独留存，不计欠款</div>'
+            : '') +
           (Number(s.costGapNegativeAmount) < 0 || Number(s.collectionGapNegativeAmount) < 0
             ? '<div class="item-empty">' + negativeNote(s) + '</div>'
             : '') +
@@ -1709,7 +1712,8 @@
         'register_invoice',
         'complete_task',
         'update_opportunity_prices',
-        'register_debt_repayment'
+        'register_debt_repayment',
+        'register_collection_fee'
       ]
       const chat = { el: null, conversationId: '', busy: false, controller: null, lastReply: null }
 
@@ -2035,14 +2039,17 @@
                 ? d.byChannel.map((c) => ledgerRow(c.channelName, amt(c.outstandingAmount), c.projectCount + ' 个项目')).join('')
                 : '') +
               ledgerRow('开发成本差额', amt(s.costGapAmount), '成本价 − 约定价') +
-              ledgerRow('实际收款差额', amt(s.collectionGapAmount), '约定价 − 合同价') +
+              ledgerRow('实际收款差额', amt(s.collectionGapAmount), '约定价 − 合同价 − 通道费') +
               ledgerRow('电信已还', amt(s.repaidAmount)) +
               ledgerRow('合同总额', amt(s.contractAmount), '', 'total') +
               ledgerRow('已收', amt(s.receivedAmount)) +
               ledgerRow('未收', amt(s.unreceivedAmount)) +
               '</div>' +
               (negative ? '<div class="item-empty">' + negativeNote(s) + '</div>' : '') +
-              (s.missingCount ? '<div class="item-empty">' + s.missingCount + ' 个项目缺成本价或约定价，未计入</div>' : ''),
+              (s.missingCount ? '<div class="item-empty">' + s.missingCount + ' 个项目缺成本价或约定价，未计入</div>' : '') +
+              (d.collectionChannels || [])
+                .map((c) => '<div class="item-empty">经' + esc(c.collectionPartyName) + '回款 ' + c.projectCount + ' 个项目，通道费 ' + money(c.feeAmount) + '（不计欠款）</div>')
+                .join(''),
             'plain'
           )
         } else if (WRITE_TOOLS.indexOf(ev.toolName) >= 0) {

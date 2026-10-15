@@ -1,6 +1,9 @@
 package com.company.sales.module.channel.controller.admin.debt;
 
 import com.company.sales.framework.common.pojo.CommonResult;
+import com.company.sales.module.channel.controller.admin.debt.vo.CollectionChannelRespVO;
+import com.company.sales.module.channel.controller.admin.debt.vo.CollectionFeeRespVO;
+import com.company.sales.module.channel.controller.admin.debt.vo.CollectionFeeSaveReqVO;
 import com.company.sales.module.channel.controller.admin.debt.vo.DebtProjectRespVO;
 import com.company.sales.module.channel.controller.admin.debt.vo.DebtRepaymentRespVO;
 import com.company.sales.module.channel.controller.admin.debt.vo.DebtRepaymentSaveReqVO;
@@ -68,5 +71,37 @@ public class ChannelDebtController {
     public CommonResult<Boolean> deleteRepayment(@RequestParam("id") Long id) {
         debtService.deleteRepayment(id);
         return success(true);
+    }
+
+    // ============================== 回款通道费 ==============================
+
+    @GetMapping("/fee/list")
+    @Operation(summary = "回款通道费明细（季总扣费），可按商机或回款通道筛选")
+    @PreAuthorize("@ss.hasPermission('channel:debt:query')")
+    public CommonResult<List<CollectionFeeRespVO>> fees(@RequestParam(value = "opportunityId", required = false) Long opportunityId,
+                                                       @RequestParam(value = "collectionPartyId", required = false) Long collectionPartyId) {
+        return success(debtService.fees(opportunityId, collectionPartyId));
+    }
+
+    @PostMapping("/fee/create")
+    @Operation(summary = "登记回款通道费（单独留存，不计欠款）")
+    @PreAuthorize("@ss.hasPermission('channel:debt:create')")
+    public CommonResult<Long> createFee(@Valid @RequestBody CollectionFeeSaveReqVO request) {
+        return success(debtService.createFee(request));
+    }
+
+    @DeleteMapping("/fee/delete")
+    @Operation(summary = "删除回款通道费")
+    @PreAuthorize("@ss.hasPermission('channel:debt:delete')")
+    public CommonResult<Boolean> deleteFee(@RequestParam("id") Long id) {
+        debtService.deleteFee(id);
+        return success(true);
+    }
+
+    @GetMapping("/collection-channels")
+    @Operation(summary = "按回款通道汇总：经该通道回款的项目、合同额、已收、通道费（含按年）")
+    @PreAuthorize("@ss.hasPermission('channel:debt:query')")
+    public CommonResult<List<CollectionChannelRespVO>> collectionChannels() {
+        return success(debtService.collectionChannels());
     }
 }

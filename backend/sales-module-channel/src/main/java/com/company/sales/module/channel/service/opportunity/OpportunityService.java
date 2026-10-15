@@ -28,6 +28,11 @@ public interface OpportunityService {
     void updatePrices(com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunityPriceReqVO request);
 
     /**
+     * 修改结算方式与回款通道（任意阶段可改，写时间线）
+     */
+    void updateSettlement(com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunitySettlementReqVO request);
+
+    /**
      * 获得渠道商机
      *
      * @param id 编号

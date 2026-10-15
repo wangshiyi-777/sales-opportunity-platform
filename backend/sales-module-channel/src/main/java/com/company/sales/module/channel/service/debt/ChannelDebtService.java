@@ -1,6 +1,10 @@
 package com.company.sales.module.channel.service.debt;
 
 import cn.hutool.core.util.StrUtil;
+import com.company.sales.framework.common.exception.ServiceException;
+import com.company.sales.module.channel.controller.admin.debt.vo.CollectionChannelRespVO;
+import com.company.sales.module.channel.controller.admin.debt.vo.CollectionFeeRespVO;
+import com.company.sales.module.channel.controller.admin.debt.vo.CollectionFeeSaveReqVO;
 import com.company.sales.module.channel.controller.admin.debt.vo.DebtProjectRespVO;
 import com.company.sales.module.channel.controller.admin.debt.vo.DebtRepaymentRespVO;
 import com.company.sales.module.channel.controller.admin.debt.vo.DebtRepaymentSaveReqVO;
@@ -22,6 +26,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static com.company.sales.framework.common.exception.util.ServiceExceptionUtil.exception;
+import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_CONFIGURATION;
 import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_REFERENCE;
 import static com.company.sales.module.channel.service.amount.ChannelAmountSql.*;
 
@@ -32,7 +37,8 @@ import static com.company.sales.module.channel.service.amount.ChannelAmountSql.*
  *   <li>成本价：商机上填写的优先，未填取最新确认报价的「我方成本」；</li>
  *   <li>约定价：商机上填写的优先，未填取最新确认报价的「给渠道结算价」；</li>
  *   <li>合同价：已签署（含已终止）本方合同的有效金额合计；</li>
- *   <li>开发成本差额 = 成本价 − 约定价；实际收款差额 = 约定价 − 合同价；</li>
+ *   <li>开发成本差额 = 成本价 − 约定价；实际收款差额 = 约定价 − 合同价 − 签约时扣的通道费；</li>
+ *   <li>通道费：经季总等回款通道回款时被扣的费用，单独留存，不计入任何人的欠款；回款时扣的从未收中扣除；</li>
  *   <li>正数计入欠款，负数单独列出、不与正数抵扣；电信还款只冲减欠款总额，不分摊到项目。</li>
  * </ul>
  * 计入范围：已赢单或已有已签本方合同的项目（丢单、仍在跟进的不计）。
@@ -54,7 +60,10 @@ public class ChannelDebtService {
         String quoteAgreed = "(SELECT q.channel_settlement_amount FROM channel_quote_version q WHERE q.opportunity_id=op.id AND q.tenant_id=op.tenant_id"
                 + " AND q.deleted=0 AND q.status='confirmed' ORDER BY q.version_no DESC LIMIT 1)";
         String sql = "SELECT op.id, op.name, op.stage, op.lock_version, op.cost_price, op.agreed_price, op.primary_channel_party_id,"
+                + " op.settlement_method, op.collection_party_id,"
                 + " (SELECT p.name FROM channel_party p WHERE p.id=op.primary_channel_party_id AND p.tenant_id=op.tenant_id) AS channel_name,"
+                + " (SELECT p.name FROM channel_party p WHERE p.id=op.collection_party_id AND p.tenant_id=op.tenant_id) AS collection_name,"
+                + " " + fee("contract") + " AS contract_fee, " + fee("receipt") + " AS receipt_fee,"
                 + " " + quoteCost + " AS quote_cost, " + quoteAgreed + " AS quote_agreed,"
                 + " (SELECT SUM(" + EFFECTIVE_AMOUNT + ") FROM channel_contract c WHERE c.opportunity_id=op.id AND c.tenant_id=op.tenant_id"
                 + "   AND c.deleted=0 AND c.kind='own' AND " + SIGNED + ") AS contract_amount,"
@@ -68,6 +77,12 @@ public class ChannelDebtService {
             result.add(project(row));
         }
         return result;
+    }
+
+    /** 某种扣法的通道费合计，需配合别名 op */
+    private static String fee(String mode) {
+        return "(SELECT COALESCE(SUM(f.amount),0) FROM channel_collection_fee f WHERE f.opportunity_id=op.id AND f.tenant_id=op.tenant_id"
+                + " AND f.deleted=0 AND f.deduct_mode='" + mode + "')";
     }
 
     static DebtProjectRespVO project(Map<String, Object> row) {
@@ -96,8 +111,24 @@ public class ChannelDebtService {
         vo.setContractAmount(contract);
         vo.setReceivedAmount(decimal(row.get("received_amount")));
         vo.setCostGap(cost != null && agreed != null ? cost.subtract(agreed) : null);
-        vo.setCollectionGap(agreed != null && contract != null ? agreed.subtract(contract) : null);
+        vo.setSettlementMethod((String) row.get("settlement_method"));
+        vo.setCollectionPartyId(row.get("collection_party_id") == null ? null : ((Number) row.get("collection_party_id")).longValue());
+        vo.setCollectionPartyName((String) row.get("collection_name"));
+        BigDecimal contractFee = zero(decimal(row.get("contract_fee")));
+        BigDecimal receiptFee = zero(decimal(row.get("receipt_fee")));
+        vo.setContractFeeAmount(contractFee);
+        vo.setReceiptFeeAmount(receiptFee);
         List<String> missing = new ArrayList<>();
+        if (agreed != null && contract != null) {
+            BigDecimal raw = agreed.subtract(contract);
+            BigDecimal gap = raw.subtract(contractFee);
+            // 通道费只解释差额，不会让本来不欠的项目变成负数；超出时按 0 并提示核对
+            if (contractFee.signum() > 0 && raw.signum() >= 0 && gap.signum() < 0) {
+                gap = BigDecimal.ZERO;
+                missing.add("通道费大于约定价与合同价之差，请核对");
+            }
+            vo.setCollectionGap(gap);
+        }
         if (cost == null) {
             missing.add("成本价");
         }
@@ -185,7 +216,11 @@ public class ChannelDebtService {
         int costCount = 0;
         int collectionCount = 0;
         int missing = 0;
+        BigDecimal contractFee = BigDecimal.ZERO;
+        BigDecimal receiptFee = BigDecimal.ZERO;
         for (DebtProjectRespVO project : projects) {
+            contractFee = contractFee.add(zero(project.getContractFeeAmount()));
+            receiptFee = receiptFee.add(zero(project.getReceiptFeeAmount()));
             if (project.getCostGap() != null) {
                 if (project.getCostGap().signum() > 0) {
                     costGap = costGap.add(project.getCostGap());
@@ -227,7 +262,10 @@ public class ChannelDebtService {
         vo.setMissingCount(missing);
         vo.setContractAmount(contract);
         vo.setReceivedAmount(received);
-        vo.setUnreceivedAmount(contract.subtract(received).max(BigDecimal.ZERO));
+        vo.setUnreceivedAmount(contract.subtract(received).subtract(receiptFee).max(BigDecimal.ZERO));
+        vo.setContractFeeAmount(contractFee);
+        vo.setReceiptFeeAmount(receiptFee);
+        vo.setFeeAmount(contractFee.add(receiptFee));
         return vo;
     }
 
@@ -294,6 +332,194 @@ public class ChannelDebtService {
         BigDecimal value = jdbcTemplate.queryForObject("SELECT COALESCE(SUM(amount),0) FROM channel_debt_repayment WHERE tenant_id=? AND deleted=0",
                 BigDecimal.class, ChannelTenantContext.tenantId());
         return value == null ? BigDecimal.ZERO : value;
+    }
+
+    private static BigDecimal zero(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value;
+    }
+
+    // ============================== 回款通道费 ==============================
+
+    /** 通道费明细；两个条件都为空时列出全部 */
+    public List<CollectionFeeRespVO> fees(Long opportunityId, Long collectionPartyId) {
+        businessGuard.requirePermission("channel:debt:query");
+        StringBuilder sql = new StringBuilder("SELECT f.*, op.name AS opportunity_name, p.name AS party_name FROM channel_collection_fee f"
+                + " JOIN channel_opportunity op ON op.id=f.opportunity_id AND op.tenant_id=f.tenant_id"
+                + " LEFT JOIN channel_party p ON p.id=f.collection_party_id AND p.tenant_id=f.tenant_id"
+                + " WHERE f.tenant_id=? AND f.deleted=0 AND " + businessGuard.visibility("op", false));
+        List<Object> args = new ArrayList<>(List.of(ChannelTenantContext.tenantId()));
+        if (opportunityId != null) {
+            sql.append(" AND f.opportunity_id=?");
+            args.add(opportunityId);
+        }
+        if (collectionPartyId != null) {
+            sql.append(" AND f.collection_party_id=?");
+            args.add(collectionPartyId);
+        }
+        sql.append(" ORDER BY f.occurred_date DESC, f.id DESC");
+        return jdbcTemplate.query(sql.toString(), (rs, index) -> {
+            CollectionFeeRespVO vo = new CollectionFeeRespVO();
+            vo.setId(rs.getLong("id"));
+            vo.setOpportunityId(rs.getLong("opportunity_id"));
+            vo.setOpportunityName(rs.getString("opportunity_name"));
+            vo.setCollectionPartyId(rs.getLong("collection_party_id"));
+            vo.setCollectionPartyName(rs.getString("party_name"));
+            vo.setDeductMode(rs.getString("deduct_mode"));
+            vo.setRate(rs.getBigDecimal("rate"));
+            vo.setBaseAmount(rs.getBigDecimal("base_amount"));
+            vo.setAmount(rs.getBigDecimal("amount"));
+            Date date = rs.getDate("occurred_date");
+            vo.setOccurredDate(date == null ? null : date.toLocalDate());
+            vo.setSource(rs.getString("source"));
+            vo.setRemark(rs.getString("remark"));
+            vo.setCreator(rs.getString("creator"));
+            Timestamp created = rs.getTimestamp("create_time");
+            vo.setCreateTime(created == null ? null : created.toLocalDateTime());
+            return vo;
+        }, args.toArray());
+    }
+
+    /**
+     * 登记通道费：按费率时金额 = 基数 × 费率（基数默认取约定价）；回款通道默认取商机上的回款通道。
+     * 通道费单独留存，不计入欠款；签约时扣的从实际收款差额中扣除，回款时扣的从未收中扣除。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public Long createFee(CollectionFeeSaveReqVO request) {
+        businessGuard.requirePermission("channel:debt:create");
+        businessGuard.requireOpportunity(request.getOpportunityId(), true);
+        Long tenant = ChannelTenantContext.tenantId();
+        String key = StrUtil.isBlank(request.getRequestKey()) ? "fee-" + UUID.randomUUID() : request.getRequestKey().trim();
+        List<Long> existing = jdbcTemplate.queryForList("SELECT id FROM channel_collection_fee WHERE tenant_id=? AND request_key=?",
+                Long.class, tenant, key);
+        if (!existing.isEmpty()) {
+            return existing.get(0);
+        }
+        if (!List.of("contract", "receipt").contains(request.getDeductMode())) {
+            throw new ServiceException(INVALID_CONFIGURATION.getCode(), "扣法只能是签约时扣或回款时扣");
+        }
+        Map<String, Object> opportunity = jdbcTemplate.queryForMap("SELECT op.collection_party_id, " + AGREED_PRICE + " AS agreed"
+                + " FROM channel_opportunity op WHERE op.id=? AND op.tenant_id=? AND op.deleted=0", request.getOpportunityId(), tenant);
+        Long party = request.getCollectionPartyId() != null ? request.getCollectionPartyId()
+                : opportunity.get("collection_party_id") == null ? null : ((Number) opportunity.get("collection_party_id")).longValue();
+        if (party == null) {
+            throw new ServiceException(INVALID_CONFIGURATION.getCode(), "该项目没有设置回款通道，请先设置（如季总）或在登记时指定");
+        }
+        Integer count = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_party WHERE id=? AND tenant_id=? AND deleted=0",
+                Integer.class, party, tenant);
+        if (count == null || count == 0) {
+            throw exception(INVALID_REFERENCE);
+        }
+        BigDecimal rate = request.getRate();
+        if (rate != null && rate.compareTo(BigDecimal.ONE) >= 0) {
+            // 「6 个点」常被写成 6，按百分数换算
+            rate = rate.divide(new BigDecimal("100"), 4, java.math.RoundingMode.HALF_UP);
+        }
+        if (rate != null && (rate.signum() <= 0 || rate.compareTo(BigDecimal.ONE) >= 0)) {
+            throw new ServiceException(INVALID_CONFIGURATION.getCode(), "费率应在 0 到 100% 之间");
+        }
+        BigDecimal base = request.getBaseAmount() != null ? request.getBaseAmount() : decimal(opportunity.get("agreed"));
+        BigDecimal amount = request.getAmount();
+        if (amount == null && rate != null) {
+            if (base == null) {
+                throw new ServiceException(INVALID_CONFIGURATION.getCode(), "按费率计算需要约定价或计费基数");
+            }
+            amount = base.multiply(rate).setScale(2, java.math.RoundingMode.HALF_UP);
+        }
+        if (amount == null) {
+            throw new ServiceException(INVALID_CONFIGURATION.getCode(), "请填写通道费金额或费率");
+        }
+        businessGuard.amount(amount, true);
+        String actor = businessGuard.actor().toString();
+        LocalDate date = request.getOccurredDate() == null ? LocalDate.now() : request.getOccurredDate();
+        jdbcTemplate.update("INSERT INTO channel_collection_fee(opportunity_id, collection_party_id, deduct_mode, rate, base_amount, amount,"
+                        + " occurred_date, request_key, source, remark, creator, updater, tenant_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                request.getOpportunityId(), party, request.getDeductMode(), rate, rate == null ? null : base, amount, Date.valueOf(date), key,
+                StrUtil.maxLength(StrUtil.trimToNull(request.getSource()), 990), StrUtil.maxLength(StrUtil.trimToNull(request.getRemark()), 490),
+                actor, actor, tenant);
+        Long id = jdbcTemplate.queryForObject("SELECT id FROM channel_collection_fee WHERE tenant_id=? AND request_key=?", Long.class, tenant, key);
+        Map<String, Object> after = new java.util.HashMap<>();
+        after.put("deductMode", request.getDeductMode());
+        after.put("rate", rate);
+        after.put("amount", amount);
+        businessGuard.record(request.getOpportunityId(), "collection_fee", id, "create", null, after,
+                "登记回款通道费 " + amount.stripTrailingZeros().toPlainString() + " 元（" + ("contract".equals(request.getDeductMode()) ? "签约时扣" : "回款时扣") + "，不计欠款）");
+        return id;
+    }
+
+    public void deleteFee(Long id) {
+        businessGuard.requirePermission("channel:debt:delete");
+        Long tenant = ChannelTenantContext.tenantId();
+        List<Long> opportunities = jdbcTemplate.queryForList("SELECT opportunity_id FROM channel_collection_fee WHERE id=? AND tenant_id=? AND deleted=0",
+                Long.class, id, tenant);
+        if (opportunities.isEmpty()) {
+            throw exception(INVALID_REFERENCE);
+        }
+        businessGuard.requireOpportunity(opportunities.get(0), true);
+        jdbcTemplate.update("UPDATE channel_collection_fee SET deleted=1, updater=? WHERE id=? AND tenant_id=? AND deleted=0",
+                businessGuard.actor().toString(), id, tenant);
+        businessGuard.record(opportunities.get(0), "collection_fee", id, "delete", null, null, "删除回款通道费");
+    }
+
+    /** 按回款通道汇总：经它回款的项目、合同额、已收、通道费（含按年） */
+    public List<CollectionChannelRespVO> collectionChannels() {
+        businessGuard.requirePermission("channel:debt:query");
+        Long tenant = ChannelTenantContext.tenantId();
+        String visible = businessGuard.visibility("op", false);
+        Map<Long, CollectionChannelRespVO> result = new java.util.LinkedHashMap<>();
+        for (Map<String, Object> row : jdbcTemplate.queryForList("SELECT op.collection_party_id AS party_id, p.name, COUNT(*) AS projects,"
+                + " SUM((SELECT COALESCE(SUM(" + EFFECTIVE_AMOUNT + "),0) FROM channel_contract c WHERE c.opportunity_id=op.id"
+                + "   AND c.tenant_id=op.tenant_id AND c.deleted=0 AND c.kind='own' AND " + SIGNED + ")) AS contract_amount,"
+                + " SUM((SELECT COALESCE(SUM(" + CONTRACT_RECEIVED + "),0) FROM channel_contract c WHERE c.opportunity_id=op.id"
+                + "   AND c.tenant_id=op.tenant_id AND c.deleted=0 AND c.kind='own' AND " + SIGNED + ")) AS received_amount"
+                + " FROM channel_opportunity op LEFT JOIN channel_party p ON p.id=op.collection_party_id AND p.tenant_id=op.tenant_id"
+                + " WHERE op.tenant_id=? AND op.deleted=0 AND op.collection_party_id IS NOT NULL AND op.stage<>'lost' AND " + visible
+                + " GROUP BY op.collection_party_id, p.name", tenant)) {
+            CollectionChannelRespVO vo = channel(result, ((Number) row.get("party_id")).longValue(), (String) row.get("name"));
+            vo.setProjectCount(((Number) row.get("projects")).intValue());
+            vo.setContractAmount(zero(decimal(row.get("contract_amount"))));
+            vo.setReceivedAmount(zero(decimal(row.get("received_amount"))));
+        }
+        for (Map<String, Object> row : jdbcTemplate.queryForList("SELECT f.collection_party_id AS party_id, p.name, f.deduct_mode,"
+                + " YEAR(f.occurred_date) AS y, SUM(f.amount) AS amount FROM channel_collection_fee f"
+                + " JOIN channel_opportunity op ON op.id=f.opportunity_id AND op.tenant_id=f.tenant_id"
+                + " LEFT JOIN channel_party p ON p.id=f.collection_party_id AND p.tenant_id=f.tenant_id"
+                + " WHERE f.tenant_id=? AND f.deleted=0 AND " + visible
+                + " GROUP BY f.collection_party_id, p.name, f.deduct_mode, YEAR(f.occurred_date) ORDER BY y DESC", tenant)) {
+            CollectionChannelRespVO vo = channel(result, ((Number) row.get("party_id")).longValue(), (String) row.get("name"));
+            BigDecimal amount = zero(decimal(row.get("amount")));
+            if ("contract".equals(row.get("deduct_mode"))) {
+                vo.setContractFeeAmount(vo.getContractFeeAmount().add(amount));
+            } else {
+                vo.setReceiptFeeAmount(vo.getReceiptFeeAmount().add(amount));
+            }
+            vo.setFeeAmount(vo.getFeeAmount().add(amount));
+            int year = ((Number) row.get("y")).intValue();
+            CollectionChannelRespVO.YearAmount bucket = vo.getYears().stream().filter(item -> item.getYear() == year).findFirst()
+                    .orElseGet(() -> {
+                        CollectionChannelRespVO.YearAmount created = new CollectionChannelRespVO.YearAmount();
+                        created.setYear(year);
+                        created.setAmount(BigDecimal.ZERO);
+                        vo.getYears().add(created);
+                        return created;
+                    });
+            bucket.setAmount(bucket.getAmount().add(amount));
+        }
+        return new ArrayList<>(result.values());
+    }
+
+    private static CollectionChannelRespVO channel(Map<Long, CollectionChannelRespVO> result, Long partyId, String name) {
+        return result.computeIfAbsent(partyId, key -> {
+            CollectionChannelRespVO vo = new CollectionChannelRespVO();
+            vo.setCollectionPartyId(key);
+            vo.setCollectionPartyName(StrUtil.blankToDefault(name, "主体 " + key));
+            vo.setProjectCount(0);
+            vo.setContractAmount(BigDecimal.ZERO);
+            vo.setReceivedAmount(BigDecimal.ZERO);
+            vo.setContractFeeAmount(BigDecimal.ZERO);
+            vo.setReceiptFeeAmount(BigDecimal.ZERO);
+            vo.setFeeAmount(BigDecimal.ZERO);
+            return vo;
+        });
     }
 
     private static BigDecimal decimal(Object value) {

@@ -17,6 +17,10 @@ export interface Opportunity {
   costPrice?: number | string | null
   /** 约定价：电信约定给我们的价格 */
   agreedPrice?: number | string | null
+  /** 结算方式：bidding 招投标、cloud 云公司、selection 甄选（经季总） */
+  settlementMethod?: 'bidding' | 'cloud' | 'selection' | null
+  /** 回款通道（如季总），为空表示直接回款 */
+  collectionPartyId?: number | null
   currency?: string
   lastFollowUpTime?: string | null
   nextFollowUpTime?: string | null
@@ -104,6 +108,16 @@ export const OpportunityApi = {
     agreedPrice: number | null
   }) => {
     return await request.put({ url: `/channel/opportunity/update-prices`, data })
+  },
+
+  // 修改结算方式/回款通道（任意阶段）
+  updateSettlement: async (data: {
+    id: number
+    lockVersion: number
+    settlementMethod: string | null
+    collectionPartyId: number | null
+  }) => {
+    return await request.put({ url: `/channel/opportunity/update-settlement`, data })
   },
 
   // 查询商机金额概览（后端统一口径）

@@ -205,6 +205,17 @@ public class OpportunityServiceImpl implements OpportunityService {
         if (request.getAgreedPrice() != null) {
             businessGuard.amount(request.getAgreedPrice(), false);
         }
+        validateSettlement(request.getSettlementMethod(), request.getCollectionPartyId());
+    }
+
+    /** 结算方式只能是约定的三种；回款通道必须是本租户已有主体 */
+    private void validateSettlement(String settlementMethod, Long collectionPartyId) {
+        if (settlementMethod != null && !SETTLEMENT_METHODS.contains(settlementMethod)) {
+            throw exception(INVALID_CONFIGURATION);
+        }
+        if (collectionPartyId != null) {
+            basicDataGuard.lockParty(collectionPartyId);
+        }
     }
 
     @Override
@@ -236,5 +247,38 @@ public class OpportunityServiceImpl implements OpportunityService {
         after.put("agreedPrice", request.getAgreedPrice());
         businessGuard.record(current.getId(), "opportunity", current.getId(), "update_prices", before, after,
                 "修改成本价/约定价");
+    }
+
+    /** 结算方式：招投标、云公司、甄选（经季总结算） */
+    public static final Set<String> SETTLEMENT_METHODS = Set.of("bidding", "cloud", "selection");
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void updateSettlement(com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunitySettlementReqVO request) {
+        businessGuard.requirePermission("channel:opportunity:update");
+        businessGuard.lockOpportunity(request.getId());
+        OpportunityDO current = require(request.getId(), true);
+        validateSettlement(request.getSettlementMethod(), request.getCollectionPartyId());
+        if (Objects.equals(current.getSettlementMethod(), request.getSettlementMethod())
+                && Objects.equals(current.getCollectionPartyId(), request.getCollectionPartyId())) {
+            return;
+        }
+        int version = businessGuard.version(request.getLockVersion(), current.getLockVersion());
+        LambdaUpdateWrapper<OpportunityDO> update = new LambdaUpdateWrapper<OpportunityDO>()
+                .eq(OpportunityDO::getId, current.getId()).eq(OpportunityDO::getLockVersion, version)
+                .set(OpportunityDO::getSettlementMethod, request.getSettlementMethod())
+                .set(OpportunityDO::getCollectionPartyId, request.getCollectionPartyId())
+                .set(OpportunityDO::getLockVersion, version + 1);
+        if (opportunityMapper.update(null, update) != 1) {
+            throw exception(VERSION_CONFLICT);
+        }
+        Map<String, Object> before = new java.util.HashMap<>();
+        before.put("settlementMethod", current.getSettlementMethod());
+        before.put("collectionPartyId", current.getCollectionPartyId());
+        Map<String, Object> after = new java.util.HashMap<>();
+        after.put("settlementMethod", request.getSettlementMethod());
+        after.put("collectionPartyId", request.getCollectionPartyId());
+        businessGuard.record(current.getId(), "opportunity", current.getId(), "update_settlement", before, after,
+                "修改结算方式/回款通道");
     }
 }

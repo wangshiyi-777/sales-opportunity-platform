@@ -97,6 +97,14 @@ public class OpportunityController {
         return success(true);
     }
 
+    @PutMapping("/update-settlement")
+    @Operation(summary = "修改商机结算方式/回款通道（任意阶段）")
+    @PreAuthorize("@ss.hasPermission('channel:opportunity:update')")
+    public CommonResult<Boolean> updateSettlement(@Valid @RequestBody com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunitySettlementReqVO request) {
+        opportunityService.updateSettlement(request);
+        return success(true);
+    }
+
     @GetMapping("/get")
     @Operation(summary = "获得渠道商机")
     @Parameter(name = "id", description = "编号", required = true, example = "1024")

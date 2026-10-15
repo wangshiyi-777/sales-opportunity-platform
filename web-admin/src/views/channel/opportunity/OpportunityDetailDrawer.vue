@@ -54,6 +54,18 @@
           <div class="price-strip__item" :class="gapTone(prices.collectionGap)">
             <span>实际收款差额</span><b>{{ formatAmount(prices.collectionGap, '') }}</b>
           </div>
+          <div
+            v-if="opportunity?.collectionPartyId || opportunity?.settlementMethod"
+            class="price-strip__item"
+          >
+            <span>回款</span>
+            <b class="price-strip__text">{{
+              opportunity?.collectionPartyId
+                ? '经' + partyName(opportunity.collectionPartyId)
+                : settlementLabel(opportunity?.settlementMethod)
+            }}</b>
+            <em v-if="prices.fee > 0">通道费 {{ formatAmount(prices.fee, '') }}</em>
+          </div>
           <el-button
             link
             type="primary"
@@ -61,7 +73,7 @@
             v-hasPermi="['channel:opportunity:update']"
             @click="priceRef?.open(opportunity?.id)"
           >
-            改价格
+            价格/结算
           </el-button>
         </div>
         <div class="opp-summary">
@@ -1008,6 +1020,7 @@ import {
 } from '../components/useChannelFormat'
 import { OpportunityApi, Opportunity, OpportunityAmountSummary } from '@/api/channel/opportunity'
 import PriceDialog from '../debt/PriceDialog.vue'
+import { DebtApi, CollectionFee, settlementLabel } from '@/api/channel/debt'
 import { OpportunityPartyApi, OpportunityParty } from '@/api/channel/opportunityparty'
 import { OpportunityMemberApi, OpportunityMember } from '@/api/channel/opportunitymember'
 import { FollowUpApi, FollowUp } from '@/api/channel/followup'
@@ -1349,6 +1362,8 @@ const handleConfirmReceipt = async (receipt: Receipt) => {
 /** 概览关键金额：由后端统一口径计算（已签合同有效金额含调整；应收/已收/逾期与看板一致） */
 const amounts = ref<OpportunityAmountSummary>()
 const priceRef = ref()
+/** 本项目的回款通道费（季总扣费），签约时扣的从实际收款差额里扣除 */
+const projectFees = ref<CollectionFee[]>([])
 
 /** 三价：商机填写优先，未填用确认报价；合同价为已签本方合同额 */
 const prices = computed(() => {
@@ -1361,6 +1376,9 @@ const prices = computed(() => {
   const signed = Number(amounts.value?.ownContractAmount) > 0
   const contract = signed ? toNum(amounts.value?.ownContractAmount) : null
   const round = (value: number) => Math.round(value * 100) / 100
+  const contractFee = projectFees.value
+    .filter((item) => item.deductMode === 'contract')
+    .reduce((sum, item) => sum + Number(item.amount), 0)
   return {
     cost,
     agreed,
@@ -1368,7 +1386,13 @@ const prices = computed(() => {
     costFromQuote: ownCost === null && cost !== null,
     agreedFromQuote: ownAgreed === null && agreed !== null,
     costGap: cost !== null && agreed !== null ? round(cost - agreed) : null,
-    collectionGap: agreed !== null && contract !== null ? round(agreed - contract) : null
+    collectionGap:
+      agreed !== null && contract !== null
+        ? round(
+            agreed - contract - (agreed - contract >= 0 ? Math.min(contractFee, agreed - contract) : 0)
+          )
+        : null,
+    fee: round(projectFees.value.reduce((sum, item) => sum + Number(item.amount), 0))
   }
 })
 const gapTone = (value: number | null) =>
@@ -1540,6 +1564,10 @@ const handleOpen = async () => {
     await Promise.all([loadUsers(), loadParties(), loadContracts()])
     amounts.value = undefined
     OpportunityApi.getAmountSummary(id).then((data) => (amounts.value = data))
+    projectFees.value = []
+    DebtApi.fees({ opportunityId: id })
+      .then((data) => (projectFees.value = data))
+      .catch(() => (projectFees.value = []))
     const [
       detail,
       partyList,
@@ -1789,6 +1817,10 @@ defineExpose({ open })
 
 .price-strip__item.is-negative b {
   color: var(--el-color-success);
+}
+
+.price-strip__text {
+  font-size: 13px !important;
 }
 
 .price-strip__edit {

@@ -63,7 +63,8 @@ import static com.company.sales.module.channel.service.amount.ChannelAmountSql.*
 /**
  * Excel 项目进展导入：按「归属 + 客户名称 + 项目名称」识别同一项目，可反复导入，已导入的项目按表更新。
  *
- * <p>列对应：归属→渠道（「太仓电信/季总」表示两个渠道都参与，第一个为主渠道）；客户名称→最终客户；
+ * <p>列对应：归属→渠道（「太仓电信/季总」：项目归太仓电信，季总是回款通道）；结算方式→招投标/云公司/甄选（甄选即经季总回款）；
+ * 客户名称→最终客户；
  * 报价金额/成本报价→成本价；约定金额→约定价；公司签约金额→本方合同（已签）；电信签约金额→渠道/客户合同（已签）；
  * 商机状态/电信商机状态：签约→赢单，作废→不导入（已导入过的改为丢单）；最新进展+备注→跟进；
  * 开票金额/收款金额（元）→按差额补登已开票、已到账并核销，日期记导入当天。金额列（万元）乘以 1 万。
@@ -84,6 +85,10 @@ public class ChannelExcelImportService {
     static final String IMPORTED_INVOICE_NO = "原表未记录";
     private static final BigDecimal WAN = new BigDecimal("10000");
     private static final Pattern NUMBER = Pattern.compile("-?\\d+(\\.\\d+)?");
+    /** 回款通道（经他回款的项目实际是电信的项目，他会收通道费） */
+    static final Set<String> COLLECTION_AGENTS = Set.of("季总");
+    /** 备注中的扣点说法，如「扣掉 6 个点」「扣6点」 */
+    static final Pattern FEE_POINTS = Pattern.compile("扣(?:掉|除|了)?\\s*(\\d+(?:\\.\\d+)?)\\s*个?\\s*点");
 
     @Resource private JdbcTemplate jdbcTemplate;
     @Resource private PlatformTransactionManager transactionManager;
@@ -136,7 +141,8 @@ public class ChannelExcelImportService {
             return c == null || "无".equals(c) ? null : c;
         }
 
-        List<String> channels() {
+        /** 归属列拆开的全部名称 */
+        List<String> allChannels() {
             List<String> names = new ArrayList<>();
             if (StrUtil.isNotBlank(channel)) {
                 for (String part : channel.split("[/／、,，]")) {
@@ -146,6 +152,44 @@ public class ChannelExcelImportService {
                 }
             }
             return names;
+        }
+
+        /** 项目归属渠道：去掉回款通道（如「太仓电信/季总」只取太仓电信）；只写了季总时季总就是归属 */
+        List<String> channels() {
+            List<String> names = allChannels();
+            List<String> owners = names.stream().filter(name -> !COLLECTION_AGENTS.contains(name)).toList();
+            return owners.isEmpty() ? names : new ArrayList<>(owners);
+        }
+
+        /** 结算方式：招投标 / 云公司 / 甄选（经季总） */
+        String settlementMethod() {
+            String text = StrUtil.trimToEmpty(settlement);
+            if (text.contains("甄选")) {
+                return "selection";
+            }
+            if (text.contains("招投标") || text.contains("招标")) {
+                return "bidding";
+            }
+            if (text.contains("云公司")) {
+                return "cloud";
+            }
+            return null;
+        }
+
+        /** 回款通道：归属或结算方式里出现季总，或结算方式为甄选 */
+        String collectionAgent() {
+            for (String name : allChannels()) {
+                if (COLLECTION_AGENTS.contains(name)) {
+                    return name;
+                }
+            }
+            String text = StrUtil.trimToEmpty(settlement);
+            for (String agent : COLLECTION_AGENTS) {
+                if (text.contains(agent)) {
+                    return agent;
+                }
+            }
+            return text.contains("甄选") ? COLLECTION_AGENTS.iterator().next() : null;
         }
 
         boolean voided() {
@@ -407,8 +451,17 @@ public class ChannelExcelImportService {
             channelIds.add(party(channel, dryRun, changes, announced));
         }
         Long customerId = row.customerName() == null ? null : party(row.customerName(), dryRun, changes, announced);
+        String agent = row.collectionAgent();
+        Long collectionId = agent == null ? null : party(agent, dryRun, changes, announced);
+        if (agent != null) {
+            Matcher points = FEE_POINTS.matcher(StrUtil.nullToEmpty(row.remark) + " " + StrUtil.nullToEmpty(row.latest));
+            if (points.find()) {
+                out.getWarnings().add("备注提到经" + agent + "回款「扣 " + points.group(1) + " 个点」：通道费不计欠款，请在电信欠款页登记通道费");
+            }
+        }
         if (existing == null) {
-            changes.add("新建商机「" + row.name() + "」" + (channels.isEmpty() ? "" : "，渠道 " + String.join("、", channels)));
+            changes.add("新建商机「" + row.name() + "」" + (channels.isEmpty() ? "" : "，渠道 " + String.join("、", channels))
+                    + (agent == null ? "" : "，经" + agent + "回款"));
             if (!dryRun) {
                 OpportunitySaveReqVO request = new OpportunitySaveReqVO();
                 request.setCode("XLS-" + SecureUtil.md5(row.key()).substring(0, 12).toUpperCase(Locale.ROOT));
@@ -418,6 +471,8 @@ public class ChannelExcelImportService {
                 request.setPrimaryChannelPartyId(channelIds.isEmpty() ? null : channelIds.get(0));
                 request.setCostPrice(row.costPrice);
                 request.setAgreedPrice(row.agreedPrice);
+                request.setSettlementMethod(row.settlementMethod());
+                request.setCollectionPartyId(collectionId);
                 request.setRemark(row.opportunityRemark());
                 opportunityId = opportunityService.createOpportunity(request);
                 jdbcTemplate.update("UPDATE channel_opportunity SET import_key=? WHERE id=? AND tenant_id=?", row.key(), opportunityId, tenant());
@@ -430,6 +485,7 @@ public class ChannelExcelImportService {
             }
         } else {
             out.setOpportunityId(opportunityId);
+            syncSettlement(row, existing, opportunityId, collectionId, agent, dryRun, changes);
             BigDecimal cost = (BigDecimal) existing.get("cost_price");
             BigDecimal agreed = (BigDecimal) existing.get("agreed_price");
             BigDecimal newCost = row.costPrice == null ? cost : row.costPrice;
@@ -482,11 +538,45 @@ public class ChannelExcelImportService {
         if ((row.invoiced != null || row.received != null) && ownContractId == null && !(dryRun && row.companySigned() && row.contractAmount != null)) {
             out.getWarnings().add("有开票/收款金额但没有已签本方合同，未登记");
         } else if (row.invoiced != null || row.received != null) {
-            syncMoney(row, opportunityId, ownContractId, primaryChannel, dryRun, changes, out.getWarnings());
+            // 经季总回款的，付款方是季总
+            syncMoney(row, opportunityId, ownContractId, collectionId != null ? collectionId : primaryChannel, dryRun, changes, out.getWarnings());
         }
 
         out.setAction(existing == null ? "create" : changes.isEmpty() ? "unchanged" : "update");
     }
+
+    /** 结算方式、回款通道：表里有值才更新，表里没写不清空（可能是手工设置的） */
+    private void syncSettlement(ExcelRow row, Map<String, Object> existing, Long opportunityId, Long collectionId, String agent,
+                                boolean dryRun, List<String> changes) {
+        String currentMethod = (String) existing.get("settlement_method");
+        Long currentCollection = existing.get("collection_party_id") == null ? null : ((Number) existing.get("collection_party_id")).longValue();
+        String method = row.settlementMethod() != null ? row.settlementMethod() : currentMethod;
+        Long collection = agent != null ? collectionId : currentCollection;
+        boolean methodChanged = !java.util.Objects.equals(method, currentMethod);
+        boolean collectionChanged = agent != null && (collectionId == null || !collectionId.equals(currentCollection));
+        if (!methodChanged && !collectionChanged) {
+            return;
+        }
+        List<String> parts = new ArrayList<>();
+        if (methodChanged) {
+            parts.add("结算方式 " + SETTLEMENT_LABEL.getOrDefault(currentMethod, "空") + " → " + SETTLEMENT_LABEL.getOrDefault(method, "空"));
+        }
+        if (collectionChanged) {
+            parts.add("回款通道设为" + agent);
+        }
+        changes.add(String.join("，", parts));
+        if (!dryRun) {
+            com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunitySettlementReqVO request =
+                    new com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunitySettlementReqVO();
+            request.setId(opportunityId);
+            request.setLockVersion(lockVersion(opportunityId));
+            request.setSettlementMethod(method);
+            request.setCollectionPartyId(collection);
+            opportunityService.updateSettlement(request);
+        }
+    }
+
+    static final Map<String, String> SETTLEMENT_LABEL = Map.of("bidding", "招投标", "cloud", "云公司", "selection", "甄选");
 
     private void syncStage(ExcelRow row, Long opportunityId, String current, boolean dryRun, List<String> changes, List<String> warnings) {
         if (row.voided()) {
@@ -707,7 +797,7 @@ public class ChannelExcelImportService {
     // ============================== 辅助 ==============================
 
     private Map<String, Object> findByKey(String key) {
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT id, stage, cost_price, agreed_price FROM channel_opportunity"
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT id, stage, cost_price, agreed_price, settlement_method, collection_party_id FROM channel_opportunity"
                 + " WHERE tenant_id=? AND import_key=? AND deleted=0", tenant(), key);
         return rows.isEmpty() ? null : rows.get(0);
     }

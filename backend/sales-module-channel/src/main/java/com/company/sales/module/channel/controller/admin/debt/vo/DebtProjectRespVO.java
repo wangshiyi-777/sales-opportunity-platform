@@ -33,8 +33,21 @@ public class DebtProjectRespVO {
     @Schema(description = "开发成本差额 = 成本价 − 约定价；缺价格时为空；负数表示约定价高于成本价")
     private BigDecimal costGap;
 
-    @Schema(description = "实际收款差额 = 约定价 − 合同价；未签或缺价格时为空；负数表示合同价高于约定价")
+    @Schema(description = "实际收款差额 = 约定价 − 合同价 − 签约时扣的通道费；未签或缺价格时为空；负数表示合同价高于约定价")
     private BigDecimal collectionGap;
+
+    @Schema(description = "结算方式：bidding 招投标、cloud 云公司、selection 甄选（经季总）")
+    private String settlementMethod;
+
+    @Schema(description = "回款通道（如季总），为空表示直接回款")
+    private Long collectionPartyId;
+    private String collectionPartyName;
+
+    @Schema(description = "签约时扣的通道费（合同价因此变低），不计欠款")
+    private BigDecimal contractFeeAmount;
+
+    @Schema(description = "回款时扣的通道费（实收少于应收），不计欠款")
+    private BigDecimal receiptFeeAmount;
 
     @Schema(description = "已收（本方合同核销到账）")
     private BigDecimal receivedAmount;

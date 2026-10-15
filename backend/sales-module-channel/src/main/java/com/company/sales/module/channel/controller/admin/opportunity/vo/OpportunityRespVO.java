@@ -69,6 +69,12 @@ public class OpportunityRespVO {
     @ExcelProperty("约定价")
     private BigDecimal agreedPrice;
 
+    @Schema(description = "结算方式：bidding 招投标、cloud 云公司、selection 甄选（经季总）")
+    private String settlementMethod;
+
+    @Schema(description = "回款通道主体编号（如季总）")
+    private Long collectionPartyId;
+
     @Schema(description = "币种，首期人民币", requiredMode = Schema.RequiredMode.REQUIRED)
     @ExcelProperty("币种，首期人民币")
     private String currency;

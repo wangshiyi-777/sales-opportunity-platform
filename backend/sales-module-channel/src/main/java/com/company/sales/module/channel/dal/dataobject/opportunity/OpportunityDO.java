@@ -74,6 +74,14 @@ public class OpportunityDO extends TenantBaseDO {
      */
     private BigDecimal agreedPrice;
     /**
+     * 结算方式：bidding 招投标、cloud 云公司、selection 甄选（经季总）
+     */
+    private String settlementMethod;
+    /**
+     * 回款通道主体（如季总），为空表示直接回款
+     */
+    private Long collectionPartyId;
+    /**
      * 币种，首期人民币
      */
     private String currency;

@@ -202,7 +202,8 @@ export const WRITE_TOOLS = [
   'register_invoice',
   'complete_task',
   'update_opportunity_prices',
-  'register_debt_repayment'
+  'register_debt_repayment',
+  'register_collection_fee'
 ]
 
 /** 只读工具结果 → 展示卡片；写工具结果 → 执行结果卡片 */

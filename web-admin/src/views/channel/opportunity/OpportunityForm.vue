@@ -57,6 +57,24 @@
           ><template #append>元</template></el-input
         ></el-form-item
       >
+      <template v-if="formType === 'create'">
+        <el-form-item label="结算方式" prop="settlementMethod">
+          <el-select v-model="formData.settlementMethod" placeholder="未知" clearable class="!w-full">
+            <el-option
+              v-for="item in SETTLEMENT_OPTIONS"
+              :key="item.value"
+              :label="item.label"
+              :value="item.value"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="回款通道" prop="collectionPartyId">
+          <PartySelect
+            v-model="formData.collectionPartyId"
+            placeholder="经谁回款，如季总；直接回款留空"
+          />
+        </el-form-item>
+      </template>
       <el-form-item label="预计签约日期" prop="expectedSignDate"
         ><el-date-picker v-model="formData.expectedSignDate" value-format="YYYY-MM-DD" type="date"
       /></el-form-item>
@@ -77,6 +95,8 @@ import { useUserStore } from '@/store/modules/user'
 import { OpportunityApi, Opportunity } from '@/api/channel/opportunity'
 import { PartyApi, Party } from '@/api/channel/party'
 import { getSimpleUserList, UserVO } from '@/api/system/user'
+import { SETTLEMENT_OPTIONS } from '@/api/channel/debt'
+import PartySelect from '../debt/PartySelect.vue'
 
 defineOptions({ name: 'ChannelOpportunityForm' })
 const { t } = useI18n()
@@ -152,6 +172,12 @@ const submitForm = async () => {
       awardedAmount: formData.value.awardedAmount === '' ? null : formData.value.awardedAmount,
       costPrice: formData.value.costPrice === '' ? null : formData.value.costPrice,
       agreedPrice: formData.value.agreedPrice === '' ? null : formData.value.agreedPrice,
+      ...(formType.value === 'create'
+        ? {
+            settlementMethod: formData.value.settlementMethod || null,
+            collectionPartyId: formData.value.collectionPartyId || null
+          }
+        : {}),
       currency: 'CNY',
       expectedSignDate: formData.value.expectedSignDate,
       remark: formData.value.remark

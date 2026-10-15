@@ -42,7 +42,7 @@
         <div class="debt-cell__label">实际收款差额</div>
         <div class="debt-cell__value">{{ formatAmount(summary?.collectionGapAmount, '') }}</div>
         <div class="debt-cell__hint"
-          >约定价 − 合同价 · {{ summary?.collectionGapCount ?? 0 }} 个项目</div
+          >约定价 − 合同价 − 签约扣的通道费 · {{ summary?.collectionGapCount ?? 0 }} 个项目</div
         >
       </div>
       <div class="debt-cell">
@@ -61,6 +61,9 @@
       </span>
       <span>
         未收 <b>{{ formatAmount(summary?.unreceivedAmount, '') }}</b>
+      </span>
+      <span v-if="Number(summary?.feeAmount) > 0" class="debt-totals__fee">
+        通道费（季总等扣，不计欠款）<b>{{ formatAmount(summary?.feeAmount, '') }}</b>
       </span>
       <span v-if="hasNegative" class="debt-totals__neg">
         负差额（单独列出，未抵扣）：开发成本
@@ -108,6 +111,24 @@
             >
               <template #default="{ row }">{{ row.channelName || '未指定' }}</template>
             </el-table-column>
+            <el-table-column label="回款" min-width="96">
+              <template #default="{ row }">
+                <el-tooltip
+                  v-if="row.collectionPartyName"
+                  :content="
+                    '经' +
+                    row.collectionPartyName +
+                    '回款' +
+                    (row.settlementMethod ? '，' + settlementLabel(row.settlementMethod) : '')
+                  "
+                >
+                  <el-tag size="small" type="warning">{{ row.collectionPartyName }}</el-tag>
+                </el-tooltip>
+                <span v-else class="text-muted">{{
+                  settlementLabel(row.settlementMethod) || '直接'
+                }}</span>
+              </template>
+            </el-table-column>
             <el-table-column label="成本价" align="right" min-width="110">
               <template #default="{ row }">
                 <span>{{ formatAmount(row.costPrice, '') }}</span>
@@ -145,7 +166,14 @@
             <el-table-column label="已收" align="right" min-width="100">
               <template #default="{ row }">{{ formatAmount(row.receivedAmount, '') }}</template>
             </el-table-column>
-            <el-table-column label="" width="96" align="center" fixed="right">
+            <el-table-column label="通道费" align="right" min-width="96">
+              <template #default="{ row }">
+                <span v-if="projectFee(row) > 0" class="fee-amount">{{
+                  formatAmount(projectFee(row), '')
+                }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="" width="150" align="center" fixed="right">
               <template #default="{ row }">
                 <el-tooltip v-if="row.missing" :content="'缺：' + row.missing">
                   <Icon icon="ep:warning-filled" class="missing-icon mr-4px" />
@@ -156,7 +184,16 @@
                   v-hasPermi="['channel:opportunity:update']"
                   @click.stop="priceRef.open(row.opportunityId)"
                 >
-                  改价格
+                  价格/结算
+                </el-button>
+                <el-button
+                  v-if="row.collectionPartyId"
+                  link
+                  type="primary"
+                  v-hasPermi="['channel:debt:create']"
+                  @click.stop="feeRef.open(row.opportunityId, { agreedPrice: row.agreedPrice })"
+                >
+                  通道费
                 </el-button>
               </template>
             </el-table-column>
@@ -169,8 +206,12 @@
         <el-card shadow="never">
           <template #header>
             <div class="flex items-center justify-between">
-              <span>电信还款</span>
+              <el-radio-group v-model="side" size="small">
+                <el-radio-button value="repay">电信还款</el-radio-button>
+                <el-radio-button value="fee">回款通道</el-radio-button>
+              </el-radio-group>
               <el-button
+                v-if="side === 'repay'"
                 size="small"
                 type="primary"
                 v-hasPermi="['channel:debt:create']"
@@ -180,6 +221,69 @@
               </el-button>
             </div>
           </template>
+          <template v-if="side === 'fee'">
+            <div class="fee-intro">
+              经季总等回款时被扣的钱，单独留存，不算任何人欠我们的。在左侧项目上点「通道费」登记。
+            </div>
+            <el-empty
+              v-if="!collectionChannels.length"
+              description="还没有经回款通道的项目"
+              :image-size="60"
+            />
+            <div v-for="item in collectionChannels" :key="item.collectionPartyId" class="fee-channel">
+              <div class="fee-channel__head">
+                <b>{{ item.collectionPartyName }}</b>
+                <span>{{ item.projectCount }} 个项目</span>
+              </div>
+              <div class="fee-channel__row">
+                <span>通道费合计</span><b>{{ formatAmount(item.feeAmount, '') }}</b>
+              </div>
+              <div class="fee-channel__row">
+                <span>签约时扣 / 回款时扣</span>
+                <span
+                  >{{ formatAmount(item.contractFeeAmount, '') }} /
+                  {{ formatAmount(item.receiptFeeAmount, '') }}</span
+                >
+              </div>
+              <div class="fee-channel__row">
+                <span>合同额 / 已收</span>
+                <span
+                  >{{ formatAmount(item.contractAmount, '') }} /
+                  {{ formatAmount(item.receivedAmount, '') }}</span
+                >
+              </div>
+              <div v-if="item.years.length" class="fee-channel__years">
+                <span v-for="y in item.years" :key="y.year"
+                  >{{ y.year }} 年 {{ formatAmount(y.amount, '') }}</span
+                >
+              </div>
+            </div>
+            <div v-for="item in fees" :key="item.id" class="repay">
+              <div class="repay__main">
+                <b class="repay__amount">{{ formatAmount(item.amount, '') }}</b>
+                <span class="repay__date">{{ item.occurredDate }}</span>
+                <el-tag size="small" type="warning">{{
+                  item.deductMode === 'contract' ? '签约时扣' : '回款时扣'
+                }}</el-tag>
+                <span v-if="item.rate" class="repay__date">{{ +(item.rate * 100).toFixed(2) }} 个点</span>
+              </div>
+              <div class="repay__remark">
+                {{ item.opportunityName }} · {{ item.collectionPartyName }}
+                <template v-if="item.source">· {{ item.source }}</template>
+              </div>
+              <el-button
+                link
+                type="danger"
+                size="small"
+                class="repay__del"
+                v-hasPermi="['channel:debt:delete']"
+                @click="removeFee(item)"
+              >
+                删除
+              </el-button>
+            </div>
+          </template>
+          <template v-else>
           <el-empty
             v-if="!visibleRepayments.length"
             description="还没有还款记录"
@@ -203,6 +307,7 @@
               删除
             </el-button>
           </div>
+          </template>
         </el-card>
       </el-col>
     </el-row>
@@ -249,6 +354,7 @@
     </Dialog>
 
     <PriceDialog ref="priceRef" @success="getData" />
+    <FeeDialog ref="feeRef" @success="getData" />
     <OpportunityDetailDrawer ref="detailRef" @changed="getData" />
   </div>
 </template>
@@ -256,8 +362,17 @@
 <script setup lang="ts">
 import { CHANNEL_DATA_CHANGED } from '../components/agent/useAgentContext'
 import { formatAmount } from '../components/useChannelFormat'
-import { DebtApi, DebtProject, DebtRepayment, DebtSummary } from '@/api/channel/debt'
+import {
+  CollectionChannel,
+  CollectionFee,
+  DebtApi,
+  DebtProject,
+  DebtRepayment,
+  DebtSummary,
+  settlementLabel
+} from '@/api/channel/debt'
 import PriceDialog from './PriceDialog.vue'
+import FeeDialog from './FeeDialog.vue'
 import OpportunityDetailDrawer from '../opportunity/OpportunityDetailDrawer.vue'
 
 /** 电信欠款：开发成本差额、实际收款差额分开看，减去电信已还 */
@@ -289,7 +404,13 @@ const projects = ref<DebtProject[]>([])
 const repayments = ref<DebtRepayment[]>([])
 const filter = ref<'all' | 'gap' | 'missing'>('all')
 const priceRef = ref()
+const feeRef = ref()
 const detailRef = ref()
+const side = ref<'repay' | 'fee'>('repay')
+const collectionChannels = ref<CollectionChannel[]>([])
+const fees = ref<CollectionFee[]>([])
+const projectFee = (row: DebtProject) =>
+  Number(row.contractFeeAmount ?? 0) + Number(row.receiptFeeAmount ?? 0)
 
 const hasNegative = computed(
   () =>
@@ -317,14 +438,23 @@ const gapClass = (value?: number | null) =>
 const getData = async () => {
   loading.value = true
   try {
-    const [s, p, r] = await Promise.all([
+    const scoped = channel.value
+    const [all, s, p, r, byChannel, cc, f] = await Promise.all([
       DebtApi.summary(),
-      DebtApi.projects(),
-      DebtApi.repayments()
+      scoped === undefined ? Promise.resolve(undefined) : DebtApi.summary(scoped),
+      DebtApi.projects(scoped),
+      DebtApi.repayments(),
+      DebtApi.byChannel(),
+      DebtApi.collectionChannels(),
+      DebtApi.fees()
     ])
-    summary.value = s
+    total.value = all
+    summary.value = s ?? all
     projects.value = p
     repayments.value = r
+    channels.value = byChannel
+    collectionChannels.value = cc
+    fees.value = f
   } finally {
     loading.value = false
   }
@@ -369,7 +499,8 @@ const submitRepay = async () => {
     await DebtApi.createRepayment({
       amount,
       repaidDate: repayForm.repaidDate,
-      remark: repayForm.remark
+      remark: repayForm.remark,
+      channelPartyId: repayForm.channelPartyId || undefined
     })
     message.success('已登记还款')
     repayVisible.value = false
@@ -383,6 +514,15 @@ const removeRepay = async (item: DebtRepayment) => {
     `删除 ${item.repaidDate} 的还款 ${formatAmount(item.amount, '')}？删除后欠款会相应增加。`
   )
   await DebtApi.deleteRepayment(item.id)
+  message.success('已删除')
+  await getData()
+}
+
+const removeFee = async (item: CollectionFee) => {
+  await message.confirm(
+    `删除 ${item.opportunityName} 的通道费 ${formatAmount(item.amount, '')}？`
+  )
+  await DebtApi.deleteFee(item.id)
   message.success('已删除')
   await getData()
 }
@@ -496,6 +636,60 @@ onBeforeUnmount(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOn
 .debt-totals b {
   font-variant-numeric: tabular-nums;
   color: var(--el-text-color-primary);
+}
+
+.debt-totals__fee {
+  color: var(--el-color-warning-dark-2);
+}
+
+.fee-amount {
+  color: var(--el-color-warning-dark-2);
+}
+
+.text-muted {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.fee-intro {
+  margin-bottom: 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--el-text-color-secondary);
+}
+
+.fee-channel {
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--el-color-warning-light-9);
+}
+
+.fee-channel__head {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 4px;
+  font-size: 13px;
+}
+
+.fee-channel__head span,
+.fee-channel__years {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.fee-channel__row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.fee-channel__years {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 4px;
 }
 
 .debt-totals__neg {

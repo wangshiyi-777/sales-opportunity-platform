@@ -55,6 +55,8 @@ CREATE TABLE channel_opportunity (
   cost_price decimal(18,2) NULL COMMENT '成本价：我们报的开发成本，为空时取确认报价的我方成本',
   agreed_price decimal(18,2) NULL COMMENT '约定价：电信约定给我们的价格，为空时取确认报价的给渠道结算价',
   import_key varchar(300) NULL COMMENT 'Excel 导入识别键：归属|客户|项目（规范化），反复导入时据此更新',
+  settlement_method varchar(16) NULL COMMENT '结算方式：bidding 招投标、cloud 云公司、selection 甄选（经季总）',
+  collection_party_id bigint NULL COMMENT '回款通道主体（如季总），为空表示直接回款',
   currency char(3) NOT NULL DEFAULT 'CNY' COMMENT '币种，首期人民币',
   last_follow_up_time datetime NULL COMMENT '最后跟进时间，由跟进记录同步',
   next_follow_up_time datetime NULL COMMENT '下次跟进时间',
@@ -80,6 +82,7 @@ CREATE TABLE channel_opportunity (
   CONSTRAINT ck_opportunity_stage CHECK (stage IN ('new', 'discovery', 'proposal', 'quotation', 'negotiation', 'won', 'lost')),
   CONSTRAINT ck_opportunity_amount CHECK ((customer_budget IS NULL OR customer_budget >= 0) AND (awarded_amount IS NULL OR awarded_amount >= 0)),
   CONSTRAINT ck_opportunity_price CHECK ((cost_price IS NULL OR cost_price >= 0) AND (agreed_price IS NULL OR agreed_price >= 0)),
+  CONSTRAINT ck_opportunity_settlement CHECK (settlement_method IS NULL OR settlement_method IN ('bidding', 'cloud', 'selection')),
   CONSTRAINT ck_opportunity_currency CHECK (currency = 'CNY')
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='渠道商机';
 
@@ -864,3 +867,28 @@ CREATE TABLE channel_debt_repayment (
   CONSTRAINT ck_debt_repayment_amount CHECK (amount > 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='渠道欠款（开发成本差额、实际收款差额）还款记录';
 
+CREATE TABLE channel_collection_fee (
+  id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  opportunity_id bigint NOT NULL COMMENT '商机编号',
+  collection_party_id bigint NOT NULL COMMENT '回款通道主体（如季总）',
+  deduct_mode varchar(16) NOT NULL COMMENT '扣法：contract 签约时扣（合同价因此变低）、receipt 回款时扣（实收少于应收）',
+  rate decimal(6,4) NULL COMMENT '费率，例如 0.06；直接扣金额时为空',
+  base_amount decimal(18,2) NULL COMMENT '计费基数，例如约定价',
+  amount decimal(18,2) NOT NULL COMMENT '通道费金额',
+  occurred_date date NOT NULL COMMENT '发生日期',
+  request_key varchar(100) NOT NULL COMMENT '录入幂等键',
+  source varchar(1000) NULL COMMENT '原话或备注原文',
+  remark varchar(500) NULL COMMENT '说明',
+  creator varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  create_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  updater varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  update_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  deleted bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_collection_fee_request (tenant_id, request_key),
+  KEY idx_collection_fee_opp (tenant_id, deleted, opportunity_id),
+  KEY idx_collection_fee_party (tenant_id, deleted, collection_party_id),
+  CONSTRAINT ck_collection_fee_mode CHECK (deduct_mode IN ('contract', 'receipt')),
+  CONSTRAINT ck_collection_fee_amount CHECK (amount > 0 AND (rate IS NULL OR (rate > 0 AND rate < 1)))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='回款通道费（季总经手回款收取的费用），单独留存，不计欠款';

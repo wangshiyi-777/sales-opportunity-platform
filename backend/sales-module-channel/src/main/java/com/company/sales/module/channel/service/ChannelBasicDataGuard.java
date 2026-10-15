@@ -25,7 +25,10 @@ public class ChannelBasicDataGuard {
             new String[]{"channel_contract", "settlement_channel_party_id"},
             new String[]{"channel_contract_party", "party_id"},
             new String[]{"channel_receivable_plan", "payer_party_id"},
-            new String[]{"channel_receipt", "payer_party_id"});
+            new String[]{"channel_receipt", "payer_party_id"},
+            new String[]{"channel_opportunity", "collection_party_id"},
+            new String[]{"channel_collection_fee", "collection_party_id"},
+            new String[]{"channel_debt_repayment", "channel_party_id"});
 
     private static final List<String[]> CONTACT_REFERENCES = List.of(
             new String[]{"channel_opportunity_party", "contact_id"},

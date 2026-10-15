@@ -98,7 +98,8 @@ public class AiAgentRegistry {
                                                 // 写（每次都需用户在卡片上确认，可修改字段）
                                                 "create_opportunity", "add_follow_up", "create_requirement",
                                                 "change_opportunity_stage", "register_receipt", "register_invoice",
-                                                "complete_task", "update_opportunity_prices", "register_debt_repayment"))
+                                                "complete_task", "update_opportunity_prices", "register_debt_repayment",
+                                                "register_collection_fee"))
                                 .systemPrompt(loadPrompt("channel-assistant.system.md"))
                                 .instructionTemplate("")
                                 .enableTools(1)
