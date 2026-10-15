@@ -164,11 +164,27 @@ public class ChannelImportBatchService {
         vo.setStats(json(row.get("stats")));
         vo.setDebtBefore(json(row.get("debt_before")));
         vo.setDebtAfter(json(row.get("debt_after")));
-        vo.setAppliedTime(((Timestamp) row.get("applied_time")).toLocalDateTime());
-        Timestamp reverted = (Timestamp) row.get("reverted_time");
-        vo.setRevertedTime(reverted == null ? null : reverted.toLocalDateTime());
+        vo.setAppliedTime(time(row.get("applied_time")));
+        vo.setRevertedTime(time(row.get("reverted_time")));
         vo.setCreator((String) row.get("creator"));
         return vo;
+    }
+
+    /** queryForList 返回的日期列可能是 LocalDateTime 或 Timestamp，统一转换 */
+    private static LocalDateTime time(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof LocalDateTime localDateTime) {
+            return localDateTime;
+        }
+        if (value instanceof Timestamp timestamp) {
+            return timestamp.toLocalDateTime();
+        }
+        if (value instanceof java.util.Date date) {
+            return LocalDateTime.ofInstant(date.toInstant(), java.time.ZoneId.systemDefault());
+        }
+        throw new IllegalArgumentException("无法转换时间值: " + value.getClass());
     }
 
     private static Map<String, Object> json(Object value) {
@@ -198,7 +214,7 @@ public class ChannelImportBatchService {
             check.setReason("只能撤回最近一次、还没撤回过的导入");
             return check;
         }
-        Timestamp applied = (Timestamp) batch.get("applied_time");
+        LocalDateTime applied = time(batch.get("applied_time"));
         List<Map<String, Object>> opportunities = jdbcTemplate.queryForList("SELECT DISTINCT c.opportunity_id, op.name FROM channel_import_change c"
                 + " LEFT JOIN channel_opportunity op ON op.id=c.opportunity_id AND op.tenant_id=c.tenant_id"
                 + " WHERE c.batch_id=? AND c.tenant_id=? AND c.deleted=0 AND c.opportunity_id IS NOT NULL", id, tenant());

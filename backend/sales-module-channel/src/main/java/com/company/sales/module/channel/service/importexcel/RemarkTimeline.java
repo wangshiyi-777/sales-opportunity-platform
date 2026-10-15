@@ -250,7 +250,7 @@ public final class RemarkTimeline {
             }
         } else if (has(t, "已签约", "已签合同", "签合同完成", "签约完成", "合同已签")) {
             entry.kind = SIGN;
-        } else if (has(t, "签约", "签合同")) {
+        } else if (has(t, "签约", "签合同") && !has(t, "中标")) {
             entry.kind = has(t, "待签", "沟通合同条款", "签合同需要", "签合同给", "需要签") ? OTHER : SIGN;
             if (SIGN.equals(entry.kind)) {
                 doubt(entry, "提到签约，但没说已签");
