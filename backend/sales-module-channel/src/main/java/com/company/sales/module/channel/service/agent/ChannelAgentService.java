@@ -83,8 +83,9 @@ public class ChannelAgentService {
             try {
                 reply = callModel(model, request, tools);
                 resp.setLlm(true);
-            } catch (Exception error) {
-                log.warn("[chat][大模型调用失败，回退规则：{}]", error.getMessage());
+            } catch (Exception | LinkageError error) {
+                // LinkageError：Spring AI 工具回调与 AgentScope 锁定的 victools 版本冲突时，同样回退规则，不能 500
+                log.warn("[chat][大模型调用失败，回退规则：{}]", error.toString());
             }
         }
         if (reply == null) {
