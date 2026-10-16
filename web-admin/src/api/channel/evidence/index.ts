@@ -21,6 +21,8 @@ export interface PriceEvidence {
   createTime?: number
   /** 与商机当前价格不一致 */
   mismatch?: boolean
+  /** 最近一次存证时间，未存证为空 */
+  stampedTime?: string | null
 }
 
 export const EVIDENCE_TYPES = [

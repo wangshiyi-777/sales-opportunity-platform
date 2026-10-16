@@ -19,7 +19,19 @@
         <div class="agent__header">
           <Icon icon="ep:chat-dot-round" class="mr-6px" />
           <span class="agent__title">业务助手</span>
-          <el-button link class="ml-auto" title="清空对话" @click="reset"
+          <el-button
+            v-if="checkPermi(['channel:debt:query'])"
+            link
+            class="ml-auto"
+            title="问答留痕：老板问过的问题和当时的数"
+            @click="qaVisible = true"
+            ><Icon icon="ep:notebook"
+          /></el-button>
+          <el-button
+            link
+            :class="{ 'ml-auto': !checkPermi(['channel:debt:query']) }"
+            title="清空对话"
+            @click="reset"
             ><Icon icon="ep:delete"
           /></el-button>
           <el-button link title="关闭" @click="visible = false"><Icon icon="ep:close" /></el-button>
@@ -59,6 +71,22 @@
               <div class="agent-msg__bubble" :class="{ 'is-error': item.status === 'error' }">{{
                 item.text
               }}</div>
+              <!-- 23. 问答留痕：把这次问答和当时的欠款数存下来，之后可对比 -->
+              <el-button
+                v-if="
+                  item.role === 'assistant' &&
+                  item.status === 'done' &&
+                  item.text &&
+                  checkPermi(['channel:debt:create'])
+                "
+                link
+                size="small"
+                class="agent-msg__save"
+                :disabled="savedQa.has(item.id)"
+                @click="saveQa(item)"
+              >
+                {{ savedQa.has(item.id) ? '已记入问答留痕' : '记入问答留痕' }}
+              </el-button>
             </div>
             <div
               v-for="(card, index) in item.cards"
@@ -139,6 +167,10 @@
       </div>
     </el-drawer>
 
+    <el-drawer v-model="qaVisible" title="问答留痕" size="760px" append-to-body destroy-on-close>
+      <QaLogPage />
+    </el-drawer>
+
     <OpportunityDetailDrawer ref="detailRef" />
   </template>
 </template>
@@ -152,6 +184,9 @@ import AgentResultCard from './AgentResultCard.vue'
 import AgentPendingForm from './AgentPendingForm.vue'
 import OpportunityDetailDrawer from '../../opportunity/OpportunityDetailDrawer.vue'
 import { uploadChannelFile } from '../useChannelFiles'
+import { QaLogApi } from '@/api/channel/qalog'
+import { DebtApi } from '@/api/channel/debt'
+import QaLogPage from '../../qalog/index.vue'
 
 defineOptions({ name: 'ChannelAgentPanel' })
 
@@ -176,6 +211,32 @@ const { width } = useWindowSize()
 const drawerSize = computed(() => (width.value < 768 ? '100%' : '460px'))
 
 const messages = ref<ChatItem[]>([])
+
+const qaVisible = ref(false)
+const savedQa = reactive(new Set<number>())
+/** 存问答：问题取这条回答之前最近的一条提问，附上当时的欠款数作为快照 */
+const saveQa = async (item: ChatItem) => {
+  const index = messages.value.indexOf(item)
+  const question = [...messages.value.slice(0, index)]
+    .reverse()
+    .find((m) => m.role === 'user')?.text
+  if (!question) return
+  const debt = await DebtApi.summary().catch(() => undefined)
+  await QaLogApi.create({
+    question,
+    answer: item.text,
+    snapshot: debt
+      ? JSON.stringify({
+          还欠: debt.outstandingAmount,
+          欠款合计: debt.owedAmount,
+          已还: debt.repaidAmount,
+          未收: debt.unreceivedAmount
+        })
+      : null
+  })
+  savedQa.add(item.id)
+  useMessage().success('已记入问答留痕')
+}
 const input = ref('')
 const conversationId = ref<string>()
 const scrollRef = ref<HTMLElement>()
@@ -573,7 +634,15 @@ onBeforeUnmount(() => controller?.abort())
 
 .agent-msg {
   display: flex;
+  flex-wrap: wrap;
   margin-bottom: 8px;
+}
+
+.agent-msg__save {
+  flex-basis: 100%;
+  justify-content: flex-start;
+  margin-top: 2px;
+  font-size: 12px;
 }
 
 .agent-msg.is-user {

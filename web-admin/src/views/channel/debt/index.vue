@@ -38,6 +38,22 @@
         >
           <Icon icon="ep:document" class="mr-4px" /> 对账单
         </el-button>
+        <!-- 渠道级工具：都按当前选中的渠道打开，不再各占一个菜单 -->
+        <el-dropdown trigger="click" @command="openTool">
+          <el-button> 更多 <Icon icon="ep:arrow-down" class="ml-4px" /> </el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item
+                v-for="item in visibleTools"
+                :key="item.key"
+                :command="item.key"
+                :divided="item.divided"
+              >
+                {{ item.label }}
+              </el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
       </div>
     </div>
 
@@ -113,6 +129,20 @@
       <span v-if="profile.lastRepaymentDate"
         >最近还款 <b>{{ profile.lastRepaymentDate }}</b></span
       >
+      <!-- 57. 健康度并入画像：分数 + 较上次变化 -->
+      <span v-if="health">
+        健康度
+        <el-tag size="small" :type="partyHealthLevel(health.level).type">{{
+          partyHealthLevel(health.level).label
+        }}</el-tag>
+        <b>{{ Math.round(Number(health.score)) }}</b>
+        <em
+          v-if="health.trend != null && Number(health.trend) !== 0"
+          :class="Number(health.trend) < 0 ? 'debt-profile__down' : 'debt-profile__up'"
+          >{{ Number(health.trend) > 0 ? '↑' : '↓'
+          }}{{ Math.abs(Math.round(Number(health.trend))) }}</em
+        >
+      </span>
     </div>
 
     <div v-if="forecast" class="debt-forecast">
@@ -750,6 +780,10 @@
     <ProjectCostDialog ref="costRef" @success="getData" />
     <EndCustomerPaymentDialog ref="ecpRef" @success="getData" />
     <OpportunityDetailDrawer ref="detailRef" @changed="getData" />
+
+    <el-drawer v-model="toolVisible" :title="toolTitle" size="900px" destroy-on-close>
+      <component :is="toolComponent" v-if="toolComponent" v-bind="toolProps" />
+    </el-drawer>
   </div>
 </template>
 
@@ -787,6 +821,15 @@ import EndCustomerPaymentDialog from './EndCustomerPaymentDialog.vue'
 import ChannelOpportunitySelect from '../components/OpportunitySelect.vue'
 import { PartyProfileApi, PartyProfile } from '@/api/channel/partyprofile'
 import { evidenceLabel } from '@/api/channel/evidence'
+import { PartyHealth, PartyHealthApi, partyHealthLevel } from '@/api/channel/partyhealth'
+import AnnualReviewPage from '../annualreview/index.vue'
+import HandoverPage from '../handover/index.vue'
+import PartyRulePage from '../partyrule/index.vue'
+import ScenarioPage from '../scenario/index.vue'
+import PartyHierarchyPage from '../partyhierarchy/index.vue'
+import CollectionPatternPanel from './CollectionPatternPanel.vue'
+import { ChannelExportApi } from '@/api/channel/export'
+import download from '@/utils/download'
 import MissingPriceDrawer from './MissingPriceDrawer.vue'
 import OpportunityDetailDrawer from '../opportunity/OpportunityDetailDrawer.vue'
 
@@ -852,6 +895,79 @@ const aging = ref<DebtAgingBucket[]>([])
 const collectionLogs = ref<CollectionLog[]>([])
 const writeoffs = ref<DebtWriteoff[]>([])
 const profile = ref<PartyProfile>()
+const health = ref<PartyHealth>()
+
+/** 渠道级工具（原来各自一个菜单页），在本页按当前渠道打开 */
+const TOOLS = [
+  {
+    key: 'annualReview',
+    label: '年度合作复盘报告',
+    title: '年度合作复盘',
+    component: AnnualReviewPage,
+    perm: 'channel:annual-review:query',
+    scoped: true
+  },
+  {
+    key: 'handover',
+    label: '交接包',
+    title: '交接包',
+    component: HandoverPage,
+    perm: 'channel:handover:query',
+    scoped: true
+  },
+  {
+    key: 'partyRule',
+    label: '合作底线规则',
+    title: '合作底线规则',
+    component: PartyRulePage,
+    perm: 'channel:party-rule:query',
+    scoped: true
+  },
+  {
+    key: 'pattern',
+    label: '回款规律（付款条款、预算节奏）',
+    title: '回款规律',
+    component: CollectionPatternPanel,
+    perm: 'channel:payment-term:query',
+    divided: true
+  },
+  {
+    key: 'hierarchy',
+    label: '按上级渠道汇总',
+    title: '按上级渠道汇总',
+    component: PartyHierarchyPage,
+    perm: 'channel:party-hierarchy:query'
+  },
+  {
+    key: 'scenario',
+    label: '情景推演（批量改价看欠款）',
+    title: '情景推演',
+    component: ScenarioPage,
+    perm: 'channel:scenario:query'
+  },
+  { key: 'export', label: '导出 Excel（原表格式）', perm: 'channel:export:debt', divided: true }
+]
+/** 19. 导出回 Excel：按原表的列导出当前渠道（全部渠道时导出全部） */
+const exportExcel = async () => {
+  const scoped = channel.value !== undefined && channel.value !== 0 ? channel.value : undefined
+  const data = await ChannelExportApi.exportDebt(scoped)
+  download.excel(data, `电信欠款-${scoped ? channelLabel.value : '全部渠道'}.xls`)
+}
+const visibleTools = computed(() => TOOLS.filter((item) => checkPermi([item.perm])))
+const toolVisible = ref(false)
+const toolTitle = ref('')
+const toolComponent = shallowRef()
+const toolProps = ref<Record<string, unknown>>({})
+const openTool = (key: string) => {
+  const tool = TOOLS.find((item) => item.key === key)
+  if (!tool) return
+  if (key === 'export') return exportExcel()
+  const scoped = channel.value !== undefined && channel.value !== 0 ? channel.value : undefined
+  toolTitle.value = tool.title + (tool.scoped && scoped ? ' · ' + channelLabel.value : '')
+  toolProps.value = tool.scoped && scoped ? { channelPartyId: scoped } : {}
+  toolComponent.value = tool.component
+  toolVisible.value = true
+}
 const writeoffTotal = computed(() =>
   writeoffs.value.reduce((sum, item) => sum + Number(item.amount ?? 0), 0)
 )
@@ -937,6 +1053,10 @@ const getData = async () => {
     writeoffs.value = wo
     profile.value =
       scoped !== undefined && scoped !== 0 ? await PartyProfileApi.get(scoped) : undefined
+    health.value =
+      scoped !== undefined && scoped !== 0 && checkPermi(['channel:debt:query'])
+        ? await PartyHealthApi.get(scoped).catch(() => undefined)
+        : undefined
     forecast.value = await DebtApi.forecast({ months: 3, channelPartyId: scoped })
   } finally {
     loading.value = false
@@ -1028,6 +1148,16 @@ onBeforeUnmount(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOn
 </script>
 
 <style scoped>
+.debt-profile__down {
+  font-style: normal;
+  color: var(--el-color-danger);
+}
+
+.debt-profile__up {
+  font-style: normal;
+  color: var(--el-color-success);
+}
+
 .debt {
   padding: 0 0 16px;
 }

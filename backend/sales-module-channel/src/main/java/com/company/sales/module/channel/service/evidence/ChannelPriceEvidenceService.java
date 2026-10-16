@@ -55,7 +55,9 @@ public class ChannelPriceEvidenceService {
         Map<String, Object> prices = jdbcTemplate.queryForMap("SELECT cost_price, agreed_price FROM channel_opportunity WHERE id=? AND tenant_id=?",
                 opportunityId, tenant());
         List<PriceEvidenceRespVO> result = new ArrayList<>();
-        for (Map<String, Object> row : jdbcTemplate.queryForList("SELECT e.*, op.name AS opportunity_name FROM channel_price_evidence e"
+        for (Map<String, Object> row : jdbcTemplate.queryForList("SELECT e.*, op.name AS opportunity_name,"
+                + " (SELECT MAX(p.stamped_time) FROM channel_evidence_proof p WHERE p.evidence_id=e.id AND p.tenant_id=e.tenant_id"
+                + "   AND p.deleted=0) AS stamped_time FROM channel_price_evidence e"
                 + " JOIN channel_opportunity op ON op.id=e.opportunity_id AND op.tenant_id=e.tenant_id"
                 + " WHERE e.opportunity_id=? AND e.tenant_id=? AND e.deleted=0 ORDER BY e.occurred_date DESC, e.id DESC", opportunityId, tenant())) {
             PriceEvidenceRespVO vo = vo(row);
@@ -167,6 +169,9 @@ public class ChannelPriceEvidenceService {
         Object created = row.get("create_time");
         vo.setCreateTime(created instanceof Timestamp timestamp ? timestamp.toLocalDateTime()
                 : created instanceof java.time.LocalDateTime time ? time : null);
+        Object stamped = row.get("stamped_time");
+        vo.setStampedTime(stamped instanceof Timestamp timestamp ? timestamp.toLocalDateTime()
+                : stamped instanceof java.time.LocalDateTime time ? time : null);
         return vo;
     }
 

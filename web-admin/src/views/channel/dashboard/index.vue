@@ -44,15 +44,30 @@
       </div>
     </div>
 
-    <!-- 老板周报 -->
-    <el-card v-if="weekly" shadow="never" class="mt-12px">
+    <!-- 报告：今天简报 / 本周周报 / 月度复盘 / 年终总结与结账 / 回看某天，原来是 6 个菜单页 -->
+    <el-card v-if="checkPermi(['channel:debt:query'])" shadow="never" class="mt-12px">
       <template #header>
-        <div class="flex items-center justify-between">
-          <span>老板周报 · {{ weekly.statWeek }} 起</span>
-          <el-button link type="primary" @click="copyWeekly">复制文字版</el-button>
+        <div class="flex flex-wrap items-center justify-between gap-8px">
+          <el-radio-group v-model="reportMode" size="small">
+            <el-radio-button value="day">今天</el-radio-button>
+            <el-radio-button value="week">本周</el-radio-button>
+            <el-radio-button value="month">月度</el-radio-button>
+            <el-radio-button value="year">年度</el-radio-button>
+            <el-radio-button value="at">回看某天</el-radio-button>
+          </el-radio-group>
+          <span
+            v-if="reportMode === 'week' && weekly"
+            class="text-13px text-[var(--el-text-color-secondary)]"
+            >{{ weekly.statWeek }} 起</span
+          >
+          <el-button v-if="reportMode !== 'at'" link type="primary" @click="copyReport"
+            >复制文字版</el-button
+          >
         </div>
       </template>
-      <div class="weekly">
+      <ReportBody v-if="reportMode !== 'week'" ref="reportRef" :mode="reportMode" />
+      <el-empty v-else-if="!weekly" description="本周周报还没生成" :image-size="50" />
+      <div v-else class="weekly">
         <div class="weekly__item">
           <span>电信签了、未跟我们签</span>
           <b>{{ weekly.unsignedCount }} 个</b>
@@ -87,8 +102,13 @@
           <b>{{ weekly.weekNewContractCount }} 份</b>
         </div>
       </div>
-      <div class="weekly__risk">{{ weekly.riskSummary }}</div>
+      <div v-if="reportMode === 'week' && weekly" class="weekly__risk">{{
+        weekly.riskSummary
+      }}</div>
     </el-card>
+
+    <!-- 需要关注的项目 + 年度目标 -->
+    <FocusCard @open="(id, name) => detailRef?.open({ id, name })" />
 
     <!-- 阶段漏斗 -->
     <el-card shadow="never" class="mt-12px">
@@ -251,6 +271,8 @@ import { DashboardApi, DashboardSummary, DashboardRisk } from '@/api/channel/das
 import { AssistantApi } from '@/api/channel/assistant'
 import { useChannelNames } from '../components/useChannelNames'
 import OpportunityDetailDrawer from '../opportunity/OpportunityDetailDrawer.vue'
+import ReportBody from './ReportBody.vue'
+import FocusCard from './FocusCard.vue'
 import UserSelect from '../components/UserSelect.vue'
 import { DebtApi, DebtSummary } from '@/api/channel/debt'
 import { KpiApi, ChannelWeeklyReport } from '@/api/channel/kpi'
@@ -292,11 +314,14 @@ const weekly = ref<ChannelWeeklyReport>()
 const deltaClass = (value?: number | null) => (Number(value) > 0 ? 'is-up' : 'is-down')
 const deltaText = (value?: number | null) =>
   (Number(value) > 0 ? '↑ ' : '↓ ') + formatAmount(Math.abs(Number(value ?? 0)), '')
-const copyWeekly = async () => {
-  if (!weekly.value?.reportText) return
+const reportMode = ref<'day' | 'week' | 'month' | 'year' | 'at'>('week')
+const reportRef = ref()
+const copyReport = async () => {
+  const text = reportMode.value === 'week' ? weekly.value?.reportText : reportRef.value?.text()
+  if (!text) return
   try {
-    await navigator.clipboard.writeText(weekly.value.reportText)
-    useMessage().success('已复制周报')
+    await navigator.clipboard.writeText(text)
+    useMessage().success('已复制，可直接粘贴到微信')
   } catch {
     useMessage().warning('复制失败，请手动选择文字复制')
   }

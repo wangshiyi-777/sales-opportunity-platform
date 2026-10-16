@@ -17,6 +17,13 @@
           >
             <Icon icon="ep:chat-dot-round" class="mr-4px" /> 问助手
           </el-button>
+          <el-button
+            size="small"
+            v-hasPermi="['channel:debt:query']"
+            @click="shareRef?.open(opportunity?.id, opportunity?.name)"
+          >
+            <Icon icon="ep:share" class="mr-4px" /> 分享
+          </el-button>
         </div>
         <div class="chain-steps">
           <div
@@ -425,6 +432,14 @@
             <Icon icon="ep:price-tag" class="mr-4px" /> 新建报价版本
           </el-button>
         </div>
+        <DealReferencePanel
+          v-if="activeTab === 'quote' && opportunity?.id && checkPermi(['channel:debt:query'])"
+          :opportunity-id="opportunity.id"
+          :channel-party-id="opportunity.primaryChannelPartyId"
+          :cost-price="prices.cost"
+          :agreed-price="prices.agreed"
+          :contract-amount="prices.contract"
+        />
         <el-table :data="quotes" :stripe="true" size="small">
           <el-table-column label="版本" align="center" prop="versionNo" width="80" />
           <el-table-column label="我方成本" align="right" prop="ourCostAmount" min-width="110">
@@ -829,6 +844,10 @@
             min-width="160"
           />
         </el-table>
+        <PayablePanel
+          v-if="activeTab === 'receipt' && opportunity?.id && checkPermi(['channel:payable:query'])"
+          :opportunity-id="opportunity.id"
+        />
       </el-tab-pane>
 
       <el-tab-pane :label="`时间线(${events.length})`" name="timeline">
@@ -974,6 +993,7 @@
     </el-tabs>
     <PriceDialog ref="priceRef" @success="handleOpen" />
     <EvidenceDialog ref="evidenceRef" @success="handleOpen" />
+    <ShareLinkDialog ref="shareRef" />
   </el-drawer>
 
   <!-- 工作台操作：在详情内直接新增与推进，完成后刷新详情 -->
@@ -1030,6 +1050,10 @@ import {
 import { OpportunityApi, Opportunity, OpportunityAmountSummary } from '@/api/channel/opportunity'
 import PriceDialog from '../debt/PriceDialog.vue'
 import EvidenceDialog from '../debt/EvidenceDialog.vue'
+import { checkPermi } from '@/utils/permission'
+import ShareLinkDialog from '../sharelink/ShareLinkDialog.vue'
+import DealReferencePanel from './DealReferencePanel.vue'
+import PayablePanel from './PayablePanel.vue'
 import { DebtApi, CollectionFee, settlementLabel } from '@/api/channel/debt'
 import { OpportunityPartyApi, OpportunityParty } from '@/api/channel/opportunityparty'
 import { OpportunityMemberApi, OpportunityMember } from '@/api/channel/opportunitymember'
@@ -1373,6 +1397,7 @@ const handleConfirmReceipt = async (receipt: Receipt) => {
 const amounts = ref<OpportunityAmountSummary>()
 const priceRef = ref()
 const evidenceRef = ref()
+const shareRef = ref()
 /** 本项目的回款通道费（季总扣费），签约时扣的从实际收款差额里扣除 */
 const projectFees = ref<CollectionFee[]>([])
 

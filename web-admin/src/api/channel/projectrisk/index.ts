@@ -36,5 +36,8 @@ export const projectRiskLevel = (level?: string) =>
 
 export const ProjectRiskApi = {
   list: async (topN?: number): Promise<ProjectRisk[]> =>
-    await request.get({ url: `/channel/project-risk/list`, params: { topN } })
+    await request.get({ url: `/channel/project-risk/list`, params: { topN } }),
+  /** 单个项目的风险分；已丢单或豁免的项目返回空 */
+  get: async (opportunityId: number): Promise<ProjectRisk | null> =>
+    await request.get({ url: `/channel/project-risk/get`, params: { opportunityId } })
 }

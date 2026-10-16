@@ -27,7 +27,46 @@
         </div>
         <div v-if="item.content" class="evidence-content">{{ item.content }}</div>
         <ChannelAttachment v-if="item.fileIds" :value="item.fileIds" />
-        <div class="evidence-hash">哈希 {{ item.contentHash.slice(0, 16) }}…</div>
+        <div class="evidence-hash">
+          哈希 {{ item.contentHash.slice(0, 16) }}…
+          <template v-if="item.stampedTime">
+            · 已存证 {{ String(item.stampedTime).replace('T', ' ').slice(0, 16) }}
+            <el-button link size="small" type="primary" @click="verify(item)">核验</el-button>
+          </template>
+          <el-button
+            v-else
+            link
+            size="small"
+            type="primary"
+            v-hasPermi="['channel:debt:create']"
+            @click="stamp(item)"
+          >
+            存证
+          </el-button>
+        </div>
+      </div>
+
+      <!-- 9. 约定价确认函：生成 → 发给对方 → 对方回复确认后存为凭证 -->
+      <div v-if="letterMode" class="evidence-form">
+        <div class="evidence-tip"
+          >复制下面的确认函发给对方；对方回复确认后，填确认人并存为凭证。</div
+        >
+        <el-input v-model="letter" type="textarea" :rows="9" />
+        <el-form :model="confirmForm" label-width="88px" class="mt-10px">
+          <el-form-item label="确认人" required>
+            <el-input
+              v-model="confirmForm.confirmer"
+              placeholder="对方回复确认的人"
+              maxlength="100"
+            />
+          </el-form-item>
+          <el-form-item label="确认方式">
+            <el-radio-group v-model="confirmForm.evidenceType">
+              <el-radio-button value="chat">聊天回复</el-radio-button>
+              <el-radio-button value="document">盖章/文件</el-radio-button>
+            </el-radio-group>
+          </el-form-item>
+        </el-form>
       </div>
 
       <el-form v-if="adding" :model="form" label-width="88px" class="evidence-form">
@@ -84,14 +123,24 @@
     </div>
     <template #footer>
       <el-button @click="visible = false">关闭</el-button>
-      <el-button
-        v-if="!adding"
-        type="primary"
-        v-hasPermi="['channel:debt:create']"
-        @click="startAdd"
-      >
-        添加凭证
-      </el-button>
+      <template v-if="letterMode">
+        <el-button @click="copyLetter">复制确认函</el-button>
+        <el-button type="primary" :loading="saving" @click="confirmLetter"
+          >对方已确认，存为凭证</el-button
+        >
+      </template>
+      <template v-else-if="!adding">
+        <el-button
+          v-if="prices.agreed != null"
+          v-hasPermi="['channel:debt:create']"
+          @click="startLetter"
+        >
+          生成确认函
+        </el-button>
+        <el-button type="primary" v-hasPermi="['channel:debt:create']" @click="startAdd">
+          添加凭证
+        </el-button>
+      </template>
       <el-button v-else type="primary" :loading="saving" @click="submit">保存凭证</el-button>
     </template>
   </Dialog>
@@ -107,11 +156,13 @@ import {
   priceLabel
 } from '@/api/channel/evidence'
 import { OpportunityApi } from '@/api/channel/opportunity'
+import { PriceConfirmApi } from '@/api/channel/priceconfirm'
+import { EvidenceProofApi } from '@/api/channel/evidenceproof'
 import { formatAmount } from '../components/useChannelFormat'
 import ChannelUploadFile from '../components/ChannelUploadFile.vue'
 import ChannelAttachment from '../components/ChannelAttachment.vue'
 
-/** 某个项目的价格凭证：查看、添加、删除 */
+/** 某个项目的价格凭证：查看、添加、删除；生成约定价确认函；存证与核验 */
 defineOptions({ name: 'ChannelEvidenceDialog' })
 
 const emit = defineEmits<{ success: [] }>()
@@ -153,6 +204,7 @@ const open = async (id: number, opportunityName?: string) => {
   opportunityId.value = id
   name.value = opportunityName || ''
   adding.value = false
+  letterMode.value = false
   visible.value = true
   const data = await OpportunityApi.getOpportunity(id)
   name.value = data.name || name.value
@@ -165,7 +217,66 @@ const open = async (id: number, opportunityName?: string) => {
 }
 defineExpose({ open })
 
+const letterMode = ref(false)
+const letter = ref('')
+const confirmForm = reactive<{ confirmer: string; evidenceType: 'chat' | 'document' }>({
+  confirmer: '',
+  evidenceType: 'chat'
+})
+
+const startLetter = async () => {
+  letter.value = await PriceConfirmApi.letter(opportunityId.value!)
+  Object.assign(confirmForm, { confirmer: '', evidenceType: 'chat' })
+  adding.value = false
+  letterMode.value = true
+}
+
+const copyLetter = async () => {
+  try {
+    await navigator.clipboard.writeText(letter.value)
+    message.success('已复制，可直接粘贴到微信')
+  } catch {
+    message.warning('浏览器不允许复制，请手动选择文字')
+  }
+}
+
+const confirmLetter = async () => {
+  if (!confirmForm.confirmer.trim()) {
+    message.warning('请填写确认人')
+    return
+  }
+  saving.value = true
+  try {
+    await PriceConfirmApi.confirm({
+      opportunityId: opportunityId.value!,
+      confirmer: confirmForm.confirmer.trim(),
+      evidenceType: confirmForm.evidenceType,
+      letter: letter.value
+    })
+    message.success('已存为价格凭证')
+    letterMode.value = false
+    await load()
+    emit('success')
+  } finally {
+    saving.value = false
+  }
+}
+
+/** 54. 存证：把当前内容哈希加时间戳封存；之后可核验内容没被改过 */
+const stamp = async (item: PriceEvidence) => {
+  await EvidenceProofApi.stamp(item.id)
+  message.success('已存证')
+  await load()
+}
+
+const verify = async (item: PriceEvidence) => {
+  const result = await EvidenceProofApi.verify(item.id)
+  if (result.matched) message.success('核验通过：内容与存证时一致')
+  else message.error('核验不通过：内容与存证时不一致')
+}
+
 const startAdd = () => {
+  letterMode.value = false
   Object.assign(form, {
     priceType: 'agreed',
     amount: prices.agreed == null ? '' : String(prices.agreed),

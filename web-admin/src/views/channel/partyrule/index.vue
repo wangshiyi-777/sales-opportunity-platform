@@ -79,6 +79,9 @@ import ChannelPartySelect from '../debt/PartySelect.vue'
 
 defineOptions({ name: 'ChannelPartyRule' })
 
+/** 从欠款页打开时传入当前渠道：只看该渠道和全局规则，新增时默认该渠道 */
+const props = defineProps<{ channelPartyId?: number | null }>()
+
 const message = useMessage()
 const loading = ref(false)
 const saving = ref(false)
@@ -109,7 +112,10 @@ const thresholdText = (row: PartyRule) => {
 const getList = async () => {
   loading.value = true
   try {
-    list.value = await PartyRuleApi.list()
+    const all = await PartyRuleApi.list()
+    list.value = props.channelPartyId
+      ? all.filter((item) => !item.channelPartyId || item.channelPartyId === props.channelPartyId)
+      : all
   } finally {
     loading.value = false
   }
@@ -118,7 +124,7 @@ const getList = async () => {
 const openForm = (row?: PartyRule) => {
   Object.assign(form, {
     id: row?.id,
-    channelPartyId: row?.channelPartyId ?? null,
+    channelPartyId: row ? (row.channelPartyId ?? null) : (props.channelPartyId ?? null),
     ruleType: row?.ruleType ?? 'agreed_cost_floor',
     threshold: row ? ratioToInput(row) : '',
     enabled: row?.enabled ?? true,

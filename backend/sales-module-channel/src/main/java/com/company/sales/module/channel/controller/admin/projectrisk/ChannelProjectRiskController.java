@@ -32,4 +32,11 @@ public class ChannelProjectRiskController {
     public CommonResult<List<ProjectRiskRespVO>> list(@RequestParam(value = "topN", required = false) Integer topN) {
         return success(projectRiskService.list(topN));
     }
+
+    @GetMapping("/get")
+    @Operation(summary = "单个项目的风险分（商机详情显示）")
+    @PreAuthorize("@ss.hasPermission('channel:debt:query')")
+    public CommonResult<ProjectRiskRespVO> get(@RequestParam("opportunityId") Long opportunityId) {
+        return success(projectRiskService.get(opportunityId));
+    }
 }

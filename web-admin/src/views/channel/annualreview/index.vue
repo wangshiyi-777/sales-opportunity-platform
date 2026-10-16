@@ -9,6 +9,7 @@
         class="!w-150px"
       />
       <ChannelPartySelect
+        v-if="props.channelPartyId === undefined"
         v-model="channelPartyId"
         placeholder="渠道（可留空看全部）"
         class="!w-220px"
@@ -65,10 +66,13 @@ import { formatAmount } from '../components/useChannelFormat'
 
 defineOptions({ name: 'ChannelAnnualReview' })
 
+/** 从欠款页打开时传入当前渠道，隐藏渠道选择并直接生成 */
+const props = defineProps<{ channelPartyId?: number | null }>()
+
 const message = useMessage()
 const loading = ref(false)
 const year = ref<string>(String(new Date().getFullYear()))
-const channelPartyId = ref<number | null>(null)
+const channelPartyId = ref<number | null>(props.channelPartyId ?? null)
 const report = ref<AnnualReview>()
 
 const percent = (value?: number | null) =>
@@ -99,6 +103,10 @@ const copyReport = async () => {
     message.warning('复制失败，请手动选择文字复制')
   }
 }
+
+onMounted(() => {
+  if (props.channelPartyId !== undefined) getData()
+})
 </script>
 
 <style scoped>

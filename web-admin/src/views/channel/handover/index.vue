@@ -1,7 +1,12 @@
 <template>
   <ContentWrap>
     <div class="mb-8px flex flex-wrap items-center gap-12px">
-      <ChannelPartySelect v-model="channelPartyId" class="!w-320px" placeholder="留空即全部渠道" />
+      <ChannelPartySelect
+        v-if="props.channelPartyId === undefined"
+        v-model="channelPartyId"
+        class="!w-320px"
+        placeholder="留空即全部渠道"
+      />
       <el-button type="primary" plain :loading="loading" @click="load">
         <Icon icon="ep:refresh" class="mr-5px" /> 加载交接包
       </el-button>
@@ -142,10 +147,13 @@ import ChannelPartySelect from '../debt/PartySelect.vue'
 
 defineOptions({ name: 'ChannelHandover' })
 
+/** 从欠款页打开时传入当前渠道 */
+const props = defineProps<{ channelPartyId?: number | null }>()
+
 const message = useMessage()
 const loading = ref(false)
 const exporting = ref(false)
-const channelPartyId = ref<number | null>(null)
+const channelPartyId = ref<number | null>(props.channelPartyId ?? null)
 const pack = ref<HandoverPackage | null>(null)
 
 const load = async () => {

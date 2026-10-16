@@ -45,6 +45,18 @@ public class ChannelProjectRiskService {
     public List<ProjectRiskRespVO> list(Integer topN) {
         businessGuard.requirePermission("channel:debt:query");
         int limit = topN == null || topN <= 0 ? DEFAULT_TOP : Math.min(topN, MAX_TOP);
+        List<ProjectRiskRespVO> result = scoreAll();
+        return result.size() > limit ? new ArrayList<>(result.subList(0, limit)) : result;
+    }
+
+    /** 单个项目的风险分（商机详情里显示）；已丢单、豁免或不可见的项目返回 null */
+    public ProjectRiskRespVO get(Long opportunityId) {
+        businessGuard.requirePermission("channel:debt:query");
+        return scoreAll().stream().filter(vo -> vo.getOpportunityId().equals(opportunityId)).findFirst().orElse(null);
+    }
+
+    /** 给所有可见项目打分，按分数从高到低 */
+    private List<ProjectRiskRespVO> scoreAll() {
         Long tenant = ChannelTenantContext.tenantId();
 
         String sql = "SELECT op.id, op.name, op.stage, op.primary_channel_party_id, op.cost_price, op.agreed_price,"
@@ -109,7 +121,7 @@ public class ChannelProjectRiskService {
             result.add(vo);
         }
         result.sort(Comparator.comparing(ProjectRiskRespVO::getScore, Comparator.nullsLast(Comparator.reverseOrder())));
-        return result.size() > limit ? new ArrayList<>(result.subList(0, limit)) : result;
+        return result;
     }
 
     private Map<Long, Map<String, Object>> profileMap(Long tenant) {

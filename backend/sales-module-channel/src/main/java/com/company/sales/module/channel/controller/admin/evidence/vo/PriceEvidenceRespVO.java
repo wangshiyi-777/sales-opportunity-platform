@@ -27,4 +27,7 @@ public class PriceEvidenceRespVO {
     private LocalDateTime createTime;
     @Schema(description = "与商机当前价格不一致")
     private Boolean mismatch;
+
+    @Schema(description = "最近一次存证时间，未存证为空")
+    private LocalDateTime stampedTime;
 }
