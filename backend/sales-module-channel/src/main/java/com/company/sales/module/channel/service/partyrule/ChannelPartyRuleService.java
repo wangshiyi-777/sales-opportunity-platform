@@ -59,7 +59,7 @@ public class ChannelPartyRuleService {
             vo.setRuleType((String) row.get("rule_type"));
             vo.setRuleLabel(LABELS.getOrDefault(vo.getRuleType(), vo.getRuleType()));
             vo.setThreshold(decimal(row.get("threshold")));
-            vo.setEnabled(row.get("enabled") != null && ((Number) row.get("enabled")).intValue() != 0);
+            vo.setEnabled(bit(row.get("enabled")));
             vo.setRemark((String) row.get("remark"));
             result.add(vo);
         }
@@ -181,6 +181,14 @@ public class ChannelPartyRuleService {
 
     private static String percent(BigDecimal ratio) {
         return ratio.multiply(BigDecimal.valueOf(100)).setScale(1, RoundingMode.HALF_UP).toPlainString() + "%";
+    }
+
+    /** MySQL bit(1) 通过 JDBC 返回 Boolean，其它场景可能是 Number */
+    private static boolean bit(Object value) {
+        if (value instanceof Boolean bool) {
+            return bool;
+        }
+        return value instanceof Number number && number.intValue() != 0;
     }
 
     private static BigDecimal decimal(Object value) {

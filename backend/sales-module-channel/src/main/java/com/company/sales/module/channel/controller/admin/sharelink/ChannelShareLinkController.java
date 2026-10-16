@@ -8,6 +8,8 @@ import com.company.sales.module.channel.service.sharelink.ChannelShareLinkServic
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
+import jakarta.annotation.security.PermitAll;
+import com.company.sales.framework.tenant.core.aop.TenantIgnore;
 import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
@@ -49,7 +51,9 @@ public class ChannelShareLinkController {
     }
 
     @GetMapping("/view")
-    @Operation(summary = "查看分享的商机摘要（记录查看次数）")
+    @PermitAll
+    @TenantIgnore // 外部访客没有登录也不带租户编号；按 token 唯一定位
+    @Operation(summary = "查看分享的商机摘要（对外公开，凭 token 访问，记录查看次数）")
     public CommonResult<ShareLinkViewRespVO> view(@RequestParam("token") String token) {
         return success(shareLinkService.view(token));
     }

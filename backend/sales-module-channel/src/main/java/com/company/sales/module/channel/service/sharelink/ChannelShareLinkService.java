@@ -95,13 +95,16 @@ public class ChannelShareLinkService {
         }
     }
 
+    /**
+     * 查看分享的商机摘要（对外公开，凭 token 访问，不做登录与租户过滤）。
+     * token 为不可猜的 UUID；返回商机名称、编号、阶段、约定价与水印，并记录查看次数。
+     */
     @Transactional(rollbackFor = Exception.class)
     public ShareLinkViewRespVO view(String token) {
-        Long tenant = ChannelTenantContext.tenantId();
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT l.*, op.name AS opportunity_name, op.code AS opportunity_code,"
                         + " op.stage, op.agreed_price FROM channel_share_link l"
                         + " LEFT JOIN channel_opportunity op ON op.id=l.opportunity_id AND op.tenant_id=l.tenant_id"
-                        + " WHERE l.tenant_id=? AND l.token=? AND l.deleted=0", tenant, token);
+                        + " WHERE l.token=? AND l.deleted=0", token);
         if (rows.isEmpty()) {
             throw exception(INVALID_REFERENCE);
         }
@@ -113,9 +116,9 @@ public class ChannelShareLinkService {
         if (expires != null && expires.toLocalDateTime().isBefore(LocalDateTime.now())) {
             throw new ServiceException(INVALID_CONFIGURATION.getCode(), "分享链接已过期");
         }
-        jdbcTemplate.update("UPDATE channel_share_link SET view_count=view_count+1, last_view_time=?"
-                + " WHERE id=? AND tenant_id=?", Timestamp.valueOf(LocalDateTime.now()),
-                ((Number) row.get("id")).longValue(), tenant);
+        Long id = ((Number) row.get("id")).longValue();
+        jdbcTemplate.update("UPDATE channel_share_link SET view_count=view_count+1, last_view_time=? WHERE id=?",
+                Timestamp.valueOf(LocalDateTime.now()), id);
         ShareLinkViewRespVO vo = new ShareLinkViewRespVO();
         vo.setOpportunityId(((Number) row.get("opportunity_id")).longValue());
         vo.setOpportunityName((String) row.get("opportunity_name"));

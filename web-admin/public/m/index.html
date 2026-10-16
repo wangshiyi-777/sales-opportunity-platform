@@ -895,6 +895,30 @@
         border: 0;
         box-shadow: inset 0 0 0 1px var(--rule);
       }
+      .quick {
+        display: flex;
+        gap: 8px;
+        overflow-x: auto;
+        padding: 2px 12px 0;
+        scrollbar-width: none;
+      }
+      .quick::-webkit-scrollbar {
+        display: none;
+      }
+      .qbtn {
+        flex-shrink: 0;
+        height: 28px;
+        padding: 0 12px;
+        border-radius: 14px;
+        background: var(--brand, #1677ff);
+        color: #fff;
+        font-size: 12px;
+        border: 0;
+        opacity: 0.9;
+      }
+      .qbtn:active {
+        opacity: 1;
+      }
       .composer {
         display: flex;
         align-items: flex-end;
@@ -1074,6 +1098,13 @@
           <button id="contextClear">取消关联</button>
         </div>
         <div class="chips" id="chips"></div>
+        <div class="quick" id="quick">
+          <button class="qbtn" data-phrase="登记电信还款：">还款</button>
+          <button class="qbtn" data-phrase="登记回款：">回款</button>
+          <button class="qbtn" data-phrase="记录还款承诺：">承诺</button>
+          <button class="qbtn" data-phrase="登记实际成本：">成本</button>
+          <button class="qbtn" data-phrase="记跟进：">跟进</button>
+        </div>
         <div class="composer">
           <textarea
             class="textarea"
@@ -1081,6 +1112,7 @@
             rows="1"
             placeholder="想做什么直接说"
           ></textarea>
+          <button class="btn" id="voiceBtn" hidden title="语音输入">🎤</button>
           <button class="btn primary" id="sendBtn">发送</button>
         </div>
       </div>
@@ -2229,6 +2261,50 @@
           send()
         }
       })
+
+      /* 一句话记账：快捷句式 */
+      $('quick')
+        .querySelectorAll('.qbtn')
+        .forEach((btn) => {
+          btn.onclick = () => {
+            $('input').value = btn.dataset.phrase
+            $('input').focus()
+          }
+        })
+
+      /* 语音输入（浏览器原生识别，不支持时隐藏按钮） */
+      const SpeechCtor = window.SpeechRecognition || window.webkitSpeechRecognition
+      if (SpeechCtor) {
+        $('voiceBtn').hidden = false
+        let recognizing = false
+        let recog = null
+        $('voiceBtn').onclick = () => {
+          if (recognizing) {
+            recog && recog.stop()
+            return
+          }
+          recog = new SpeechCtor()
+          recog.lang = 'zh-CN'
+          recog.interimResults = true
+          recog.continuous = false
+          recog.onresult = (e) => {
+            let text = ''
+            for (let i = 0; i < e.results.length; i++) text += e.results[i][0].transcript
+            $('input').value = text
+          }
+          recog.onend = () => {
+            recognizing = false
+            $('voiceBtn').classList.remove('primary')
+          }
+          recog.onerror = () => {
+            recognizing = false
+            $('voiceBtn').classList.remove('primary')
+          }
+          recognizing = true
+          $('voiceBtn').classList.add('primary')
+          recog.start()
+        }
+      }
 
       /* ====================== 登录 ====================== */
       async function login() {

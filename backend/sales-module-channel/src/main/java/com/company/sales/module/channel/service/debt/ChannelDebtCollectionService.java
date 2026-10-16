@@ -454,7 +454,7 @@ public class ChannelDebtCollectionService {
         vo.setPosition((String) row.get("position"));
         vo.setPhone((String) row.get("phone"));
         vo.setEmail((String) row.get("email"));
-        vo.setIsPrimary(row.get("is_primary") != null && ((Number) row.get("is_primary")).intValue() != 0);
+        vo.setIsPrimary(bit(row.get("is_primary")));
         vo.setRemark((String) row.get("remark"));
         String name = vo.getName();
 
@@ -498,7 +498,7 @@ public class ChannelDebtCollectionService {
                 promise.setAmount(decimal(item.get("amount")));
                 promise.setPromisedDate(date(item.get("promised_date")));
                 promise.setMadeDate(date(item.get("made_date")));
-                promise.setWritten(item.get("written") != null && ((Number) item.get("written")).intValue() != 0);
+                promise.setWritten(bit(item.get("written")));
                 promise.setStatus((String) item.get("status"));
                 promise.setFulfilledAmount(decimal(item.get("fulfilled_amount")));
                 promise.setSource((String) item.get("source"));
@@ -550,6 +550,14 @@ public class ChannelDebtCollectionService {
             return localDateTime.toLocalDate();
         }
         throw new IllegalArgumentException("无法转换日期: " + value.getClass());
+    }
+
+    /** MySQL bit(1) 通过 JDBC 返回 Boolean，其它场景可能是 Number */
+    private static boolean bit(Object value) {
+        if (value instanceof Boolean flag) {
+            return flag;
+        }
+        return value instanceof Number number && number.intValue() != 0;
     }
 
     private static BigDecimal decimal(Object value) {

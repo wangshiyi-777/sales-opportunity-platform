@@ -266,14 +266,35 @@ defineOptions({ name: 'ChannelExcelImportDialog' })
 const emit = defineEmits<{ success: []; records: [] }>()
 const { openAgent } = useAgentContext()
 
-/** 导入后交给助手：总结变化、列出缺价与警告，逐个追问处理方式 */
+/** 导入后交给助手：带上本次导入的具体事实，逐个追问处理方式 */
 const summarizeWithAgent = () => {
-  const created = result.value?.created ?? 0
-  const updated = result.value?.updated ?? 0
+  const r = result.value
+  if (!r) return
+  const facts: string[] = [
+    `我刚导入了一份 Excel：新建 ${r.created} 个、更新 ${r.updated} 个、无变化 ${r.unchanged} 个、跳过 ${r.skipped} 个${
+      r.failed ? `、失败 ${r.failed} 个` : ''
+    }。`
+  ]
+  if (r.debtBefore && r.debtAfter) {
+    facts.push(
+      `电信还欠 导入前 ${formatAmount(r.debtBefore.outstanding, '')} → 导入后 ${formatAmount(
+        r.debtAfter.outstanding,
+        ''
+      )}。`
+    )
+  }
+  const missing = (r.missingProjects ?? []).map((item) => item.name).slice(0, 10)
+  if (missing.length) {
+    facts.push(`缺价格的项目有：${missing.join('、')}。`)
+  }
+  const warn = warningCount.value
+  if (warn) facts.push(`有 ${warn} 行警告需要确认。`)
+  if (r.doubtfulCount) facts.push(`备注存疑 ${r.doubtfulCount} 条。`)
+  if (r.clueCount) facts.push(`待确认线索 ${r.clueCount} 条。`)
+  if (r.unknownDateCount) facts.push(`日期未知 ${r.unknownDateCount} 笔。`)
+  facts.push('请总结这次变化，并逐个问我缺价格的项目和警告怎么处理；我可以说「先不管」跳过。')
   visible.value = false
-  openAgent(
-    `我刚导入了一份 Excel（新建 ${created} 个，更新 ${updated} 个）。请总结这次变化，并列出缺价格的项目和导入警告，逐个问我怎么处理；我可以回答「先不管」跳过。`
-  )
+  openAgent(facts.join(''))
 }
 const message = useMessage()
 const visible = ref(false)
@@ -435,6 +456,15 @@ const apply = async () => {
       message.success(`导入完成：新建 ${result.value.created}，更新 ${result.value.updated}`)
     }
     emit('success')
+    const actionable =
+      (result.value.missingProjects?.length ?? 0) > 0 ||
+      warningCount.value > 0 ||
+      !!result.value.doubtfulCount ||
+      !!result.value.clueCount ||
+      !!result.value.unknownDateCount
+    if (!result.value.failed && actionable) {
+      summarizeWithAgent()
+    }
   } finally {
     loading.value = false
   }

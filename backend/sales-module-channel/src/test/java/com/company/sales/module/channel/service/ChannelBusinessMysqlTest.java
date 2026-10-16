@@ -118,6 +118,16 @@ class ChannelBusinessMysqlTest {
     @Resource private com.company.sales.module.channel.service.debt.ChannelDebtService debtService;
     @Resource private com.company.sales.module.channel.service.importexcel.ChannelExcelImportService excelImportService;
     @Resource private com.company.sales.module.channel.service.importexcel.ChannelImportBatchService importBatchService;
+    @Resource private com.company.sales.module.channel.service.partyrule.ChannelPartyRuleService partyRuleService;
+    @Resource private com.company.sales.module.channel.service.debt.ChannelDebtCollectionService collectionService;
+    @Resource private com.company.sales.module.channel.service.debt.ChannelDebtForecastService forecastService;
+    @Resource private com.company.sales.module.channel.service.debt.ChannelDebtPromiseService promiseService;
+    @Resource private com.company.sales.module.channel.service.debtlimitation.ChannelDebtLimitationService limitationService;
+    @Resource private com.company.sales.module.channel.service.partyprofile.ChannelPartyProfileService profileService;
+    @Resource private com.company.sales.module.channel.service.kpi.ChannelKpiSnapshotService kpiService;
+    @Resource private com.company.sales.module.channel.service.projectcost.ChannelProjectCostService projectCostService;
+    @Resource private com.company.sales.module.channel.service.endcustomer.ChannelEndCustomerPaymentService endCustomerPaymentService;
+    @Resource private com.company.sales.module.channel.service.sharelink.ChannelShareLinkService shareLinkService;
 
     @BeforeEach
     void seed() {
@@ -1152,6 +1162,156 @@ class ChannelBusinessMysqlTest {
         assertEquals("更新关系", jdbc.queryForObject("SELECT remark FROM channel_opportunity_party", String.class));
     }
 
+    @Test
+    void stageSixCollectionLogWriteoffStuckAgingAndProjectOffset() {
+        assertTrue(collectionService.stuckDeals(null).stream()
+                .anyMatch(deal -> "signed_not_received".equals(deal.getType())));
+
+        var log = new com.company.sales.module.channel.controller.admin.debt.vo.CollectionLogSaveReqVO();
+        log.setChannelPartyId(1L);
+        log.setOpportunityId(1L);
+        log.setLogDate(LocalDate.now());
+        log.setWay("call");
+        log.setResult("promised");
+        log.setNextAction("下周五前付 5 万");
+        log.setRequestKey("clog-1");
+        Long logId = collectionService.createLog(log);
+        assertEquals(logId, collectionService.createLog(log));
+        assertEquals(1, collectionService.logs(1L, null, 50).size());
+
+        var wo = new com.company.sales.module.channel.controller.admin.debt.vo.WriteoffSaveReqVO();
+        wo.setChannelPartyId(1L);
+        wo.setAmount(new BigDecimal("30"));
+        wo.setReason("对方破产");
+        wo.setRequestKey("wo-1");
+        Long woId = collectionService.createWriteoff(wo);
+        assertEquals(woId, collectionService.createWriteoff(wo));
+        assertEquals(0, new BigDecimal("30").compareTo(collectionService.writeoffAmount()));
+        collectionService.deleteWriteoff(woId);
+        assertEquals(0, BigDecimal.ZERO.compareTo(collectionService.writeoffAmount()));
+
+        jdbc.update("UPDATE channel_opportunity SET cost_price=1200, agreed_price=1100, primary_channel_party_id=1 WHERE id=1");
+        assertFalse(collectionService.aging(1L).isEmpty());
+
+        var cash = new com.company.sales.module.channel.controller.admin.debt.vo.DebtRepaymentSaveReqVO();
+        cash.setAmount(new BigDecimal("40"));
+        cash.setChannelPartyId(1L);
+        cash.setRepayKind("cash");
+        cash.setRequestKey("rp-cash");
+        debtService.createRepayment(cash);
+        var offset = new com.company.sales.module.channel.controller.admin.debt.vo.DebtRepaymentSaveReqVO();
+        offset.setAmount(new BigDecimal("60"));
+        offset.setChannelPartyId(1L);
+        offset.setRepayKind("offset");
+        offset.setOffsetOpportunityId(1L);
+        offset.setRequestKey("rp-offset");
+        debtService.createRepayment(offset);
+        var summary = debtService.summary(1L);
+        assertEquals(0, new BigDecimal("40").compareTo(summary.getCashRepaidAmount()));
+        assertEquals(0, new BigDecimal("60").compareTo(summary.getOffsetRepaidAmount()));
+        assertEquals(0, new BigDecimal("100").compareTo(summary.getRepaidAmount()));
+    }
+
+    @Test
+    void stageThreeSimulateRuleAndChannelProfile() {
+        jdbc.update("UPDATE channel_opportunity SET cost_price=1000, agreed_price=800, primary_channel_party_id=1 WHERE id=1");
+        var sim = new com.company.sales.module.channel.controller.admin.debt.vo.DebtSimulateReqVO();
+        sim.setChannelPartyId(1L);
+        sim.setCostPrice(new BigDecimal("1000"));
+        sim.setAgreedPrice(new BigDecimal("800"));
+        sim.setExpectedContractAmount(new BigDecimal("700"));
+        var result = debtService.simulate(sim);
+        assertEquals(0, new BigDecimal("200").compareTo(result.getCostGap()));
+        assertEquals(0, new BigDecimal("100").compareTo(result.getCollectionGap()));
+        assertEquals(0, new BigDecimal("300").compareTo(result.getProjectGap()));
+        assertEquals(0, new BigDecimal("200").compareTo(result.getCurrentDebt()));
+        assertEquals(0, new BigDecimal("500").compareTo(result.getAfterDebt()));
+
+        var rule = new com.company.sales.module.channel.controller.admin.partyrule.vo.PartyRuleSaveReqVO();
+        rule.setChannelPartyId(1L);
+        rule.setRuleType("agreed_cost_floor");
+        rule.setThreshold(new BigDecimal("0.9"));
+        partyRuleService.create(rule);
+        assertTrue(debtService.simulate(sim).getWarnings().stream().anyMatch(w -> w.contains("约定价/成本价")));
+
+        var profile = profileService.get(1L);
+        assertEquals(1, profile.getProjectCount());
+        assertEquals(0, new BigDecimal("1000").compareTo(profile.getContractAmount()));
+        assertEquals(0, new BigDecimal("200").compareTo(profile.getCurrentDebt()));
+    }
+
+    @Test
+    void stageFourForecastActualCostAndEndCustomerPayment() {
+        jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_ADD(CURRENT_DATE, INTERVAL 5 DAY) WHERE id=1");
+        var forecast = forecastService.forecast(3, null);
+        assertEquals(3, forecast.getMonths());
+        assertTrue(forecast.getPlanTotal().compareTo(BigDecimal.ZERO) > 0);
+
+        var cost = new com.company.sales.module.channel.controller.admin.projectcost.vo.ProjectCostSaveReqVO();
+        cost.setOpportunityId(1L);
+        cost.setCostType("labor");
+        cost.setManDays(new BigDecimal("2"));
+        cost.setUnitPrice(new BigDecimal("100"));
+        cost.setRequestKey("cost-1");
+        Long costId = projectCostService.create(cost);
+        assertEquals(costId, projectCostService.create(cost));
+        var costSummary = projectCostService.summary(1L);
+        assertEquals(0, new BigDecimal("200").compareTo(costSummary.getCostAmount()));
+        assertEquals(0, new BigDecimal("800").compareTo(costSummary.getGrossProfit()));
+
+        var ecp = new com.company.sales.module.channel.controller.admin.endcustomer.vo.EndCustomerPaymentSaveReqVO();
+        ecp.setOpportunityId(1L);
+        ecp.setPayDate(LocalDate.now());
+        ecp.setAmount(new BigDecimal("500"));
+        ecp.setSource("telecom");
+        ecp.setRequestKey("ecp-1");
+        Long ecpId = endCustomerPaymentService.create(ecp);
+        assertEquals(ecpId, endCustomerPaymentService.create(ecp));
+        assertEquals(1, endCustomerPaymentService.list(1L).size());
+    }
+
+    @Test
+    void stageLimitationAndShareLinkPublicView() {
+        jdbc.update("UPDATE channel_opportunity SET cost_price=1200, agreed_price=1100, primary_channel_party_id=1 WHERE id=1");
+        var list = limitationService.summary();
+        assertFalse(list.isEmpty());
+        var item = list.stream().filter(x -> x.getChannelPartyId() != null && x.getChannelPartyId() == 1L).findFirst().orElseThrow();
+        assertNotNull(item.getStartDate());
+        assertEquals(item.getStartDate().plusYears(3), item.getDueDate());
+
+        var share = new com.company.sales.module.channel.controller.admin.sharelink.vo.ShareLinkCreateReqVO();
+        share.setOpportunityId(1L);
+        share.setExpiresTime(LocalDateTime.now().plusDays(7));
+        share.setRequestKey("share-1");
+        var created = shareLinkService.create(share);
+        assertNotNull(created.getToken());
+        var view = shareLinkService.view(created.getToken());
+        assertEquals(1L, view.getOpportunityId());
+        assertEquals(1, view.getViewCount());
+        shareLinkService.revoke(created.getId());
+        assertThrows(ServiceException.class, () -> shareLinkService.view(created.getToken()));
+    }
+
+    @Test
+    void debtPromiseLifecycleAndStats() {
+        var promise = new com.company.sales.module.channel.controller.admin.debtpromise.vo.DebtPromiseSaveReqVO();
+        promise.setChannelPartyId(1L);
+        promise.setContactName("王科长");
+        promise.setAmount(new BigDecimal("50"));
+        promise.setPromisedDate(LocalDate.now().plusDays(10));
+        promise.setMadeDate(LocalDate.now());
+        promise.setWritten(true);
+        promise.setRequestKey("promise-1");
+        Long id = promiseService.create(promise);
+        assertEquals(id, promiseService.create(promise));
+        assertEquals(1, promiseService.list(1L, null).size());
+        assertTrue(promiseService.dueReminders(1L).isEmpty());
+        var stats = promiseService.stats(1L);
+        assertEquals(1, stats.size());
+        assertEquals(1, stats.get(0).getOpenCount());
+        assertEquals(0, new BigDecimal("50").compareTo(stats.get(0).getOpenAmount()));
+    }
+
     private Long createProject() {
         SolutionDraftReqVO solution = new SolutionDraftReqVO();
         solution.setOpportunityId(1L);
@@ -1301,7 +1461,16 @@ class ChannelBusinessMysqlTest {
             com.company.sales.module.channel.service.importexcel.ChannelImportBatchService.class,
             com.company.sales.module.channel.service.evidence.ChannelPriceEvidenceService.class,
             com.company.sales.module.channel.service.statement.ChannelStatementService.class,
-            com.company.sales.module.channel.service.partyrule.ChannelPartyRuleService.class})
+            com.company.sales.module.channel.service.partyrule.ChannelPartyRuleService.class,
+            com.company.sales.module.channel.service.debt.ChannelDebtCollectionService.class,
+            com.company.sales.module.channel.service.debt.ChannelDebtForecastService.class,
+            com.company.sales.module.channel.service.debt.ChannelDebtPromiseService.class,
+            com.company.sales.module.channel.service.debtlimitation.ChannelDebtLimitationService.class,
+            com.company.sales.module.channel.service.partyprofile.ChannelPartyProfileService.class,
+            com.company.sales.module.channel.service.kpi.ChannelKpiSnapshotService.class,
+            com.company.sales.module.channel.service.projectcost.ChannelProjectCostService.class,
+            com.company.sales.module.channel.service.endcustomer.ChannelEndCustomerPaymentService.class,
+            com.company.sales.module.channel.service.sharelink.ChannelShareLinkService.class})
     static class Config {
         @Bean DataSource dataSource() {
             return new DriverManagerDataSource(System.getenv("CHANNEL_TEST_JDBC_URL"), "root", System.getenv("CHANNEL_TEST_DB_PASSWORD"));

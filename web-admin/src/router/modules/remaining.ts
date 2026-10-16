@@ -174,6 +174,16 @@ const remainingRouter: AppRouteRecordRaw[] = [
     ]
   },
   {
+    path: '/share/:token',
+    component: () => import('@/views/channel/sharelink/SharePublic.vue'),
+    name: 'ChannelSharePublic',
+    meta: {
+      hidden: true,
+      title: '项目分享',
+      noTagsView: true
+    }
+  },
+  {
     path: '/login',
     component: () => import('@/views/Login/Login.vue'),
     name: 'Login',
@@ -456,8 +466,7 @@ const remainingRouter: AppRouteRecordRaw[] = [
         }
       }
     ]
-  },
-
+  }
 ]
 
 export default remainingRouter

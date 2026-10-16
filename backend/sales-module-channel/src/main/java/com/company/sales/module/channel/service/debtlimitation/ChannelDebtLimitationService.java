@@ -67,7 +67,7 @@ public class ChannelDebtLimitationService {
                     + " LEFT JOIN channel_contract c ON c.opportunity_id=op.id AND c.tenant_id=op.tenant_id AND c.deleted=0"
                     + " AND c.kind='own' AND c.status IN ('signed','terminated')"
                     + " WHERE op.tenant_id=? AND op.deleted=0 AND op.stage<>'lost' AND op.debt_exempt=0" + opClause));
-            vo.setStatementConfirmed(queryDate(tenant, partyId, "SELECT MAX(s.confirmed_time) FROM channel_debt_statement s"
+            vo.setStatementConfirmed(queryDate(tenant, partyId, "SELECT MAX(s.confirmed_date) FROM channel_debt_statement s"
                     + " WHERE s.tenant_id=? AND s.deleted=0" + partyClause("s.channel_party_id", partyId)));
             vo.setWrittenPromise(queryDate(tenant, partyId, "SELECT MAX(p.made_date) FROM channel_debt_promise p"
                     + " WHERE p.tenant_id=? AND p.deleted=0 AND p.written=1" + partyClause("p.channel_party_id", partyId)));

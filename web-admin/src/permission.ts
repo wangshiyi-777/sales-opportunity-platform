@@ -63,7 +63,8 @@ router.beforeEach(async (to, from, next) => {
       }
     }
   } else {
-    if (whiteList.indexOf(to.path) !== -1) {
+    // 对外分享页（/share/<token>）不需要登录
+    if (whiteList.indexOf(to.path) !== -1 || to.path.startsWith('/share/')) {
       next()
     } else {
       next(`/login?redirect=${encodeURIComponent(to.fullPath)}`) // 否则全部重定向到登录页

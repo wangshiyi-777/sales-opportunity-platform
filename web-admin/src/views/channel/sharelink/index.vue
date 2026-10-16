@@ -132,8 +132,11 @@ const submit = async () => {
   }
 }
 
+/** 后端返回的是站内路径，复制时补上当前站点地址，发给外部的人可以直接打开 */
+const fullUrl = (url: string) => (url.startsWith('http') ? url : window.location.origin + url)
+
 const copy = async (url: string) => {
-  await navigator.clipboard.writeText(url)
+  await navigator.clipboard.writeText(fullUrl(url))
   message.success('链接已复制')
 }
 
