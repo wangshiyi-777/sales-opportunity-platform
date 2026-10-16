@@ -5,7 +5,11 @@ import com.company.sales.module.channel.controller.admin.invoicerecognition.vo.I
 import com.company.sales.module.channel.controller.admin.invoicerecognition.vo.InvoiceRecognitionCreateReqVO;
 import com.company.sales.module.channel.controller.admin.invoicerecognition.vo.InvoiceRecognitionRespVO;
 import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
+import com.company.sales.framework.common.exception.ServiceException;
+import com.company.sales.module.channel.controller.admin.invoice.vo.InvoiceIssueReqVO;
+import com.company.sales.module.channel.controller.admin.invoice.vo.InvoiceSaveReqVO;
 import com.company.sales.module.channel.service.ChannelBusinessGuard;
+import com.company.sales.module.channel.service.invoice.ChannelInvoiceService;
 import jakarta.annotation.Resource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -13,8 +17,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Date;
 import java.sql.Timestamp;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 
@@ -28,7 +30,7 @@ import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_
  *
  * <p><b>限制说明</b>：本仓库未接入多模态/OCR 模型，上传发票照片后仅落库为「待确认」记录，
  * 金额、发票号码、开票日期由用户在确认表单中手工填写；确认时生成一张正式的
- * {@code channel_invoice}（状态 issued）并与识别记录关联。
+ * {@code channel_invoice}（经开票服务 saveDraft + issue，受应收计划额度等规则约束）并与识别记录关联。
  */
 @Service
 public class ChannelInvoiceRecognitionService {
@@ -37,6 +39,8 @@ public class ChannelInvoiceRecognitionService {
     private JdbcTemplate jdbcTemplate;
     @Resource
     private ChannelBusinessGuard businessGuard;
+    @Resource
+    private ChannelInvoiceService invoiceService;
 
     public List<InvoiceRecognitionRespVO> list() {
         businessGuard.requirePermission("channel:debt:query");
@@ -104,26 +108,32 @@ public class ChannelInvoiceRecognitionService {
             throw exception(INVALID_REFERENCE);
         }
         Long contractId = contracts.get(0);
-        List<Long> plans = jdbcTemplate.queryForList("SELECT id FROM channel_receivable_plan WHERE contract_id=? AND tenant_id=?"
-                        + " AND deleted=0 AND status='active' ORDER BY installment_no LIMIT 1",
-                Long.class, contractId, tenant);
+        // 选第一期还有足够可开票额度的应收计划；额度、合同状态等规则全部交给开票服务校验
+        List<Long> plans = jdbcTemplate.queryForList("SELECT p.id FROM channel_receivable_plan p WHERE p.contract_id=? AND p.tenant_id=?"
+                        + " AND p.deleted=0 AND p.status='active' AND p.amount - COALESCE((SELECT SUM(i.amount) FROM channel_invoice i"
+                        + "   WHERE i.receivable_plan_id=p.id AND i.tenant_id=p.tenant_id AND i.deleted=0 AND i.status IN ('draft','issued')),0) >= ?"
+                        + " ORDER BY p.installment_no LIMIT 1",
+                Long.class, contractId, tenant, request.getAmount());
         if (plans.isEmpty()) {
-            throw exception(INVALID_REFERENCE);
+            throw new ServiceException(INVALID_REFERENCE.getCode(), "该项目合同没有足够可开票额度的应收计划，请先在合同里补应收计划");
         }
-        Long planId = plans.get(0);
         Long fileId = ((Number) row.get("file_id")).longValue();
         String actor = businessGuard.actor().toString();
-        String requestKey = "recog-" + request.getId();
-        String code = "INV" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmssSSS"));
-        jdbcTemplate.update("INSERT INTO channel_invoice(opportunity_id,contract_id,receivable_plan_id,code,request_key,invoice_no,"
-                        + "invoice_type,buyer_party_id,amount,currency,issued_date,status,owner_user_id,attachment_file_ids,remark,"
-                        + "creator,updater,tenant_id)"
-                        + " VALUES(?,?,?,?,?,?,'normal',NULL,?,'CNY',?,'issued',?,?,?,?,?,?)",
-                opportunityId, contractId, planId, code, requestKey, request.getInvoiceNo().trim(),
-                request.getAmount(), Date.valueOf(request.getInvoiceDate()), businessGuard.actor(),
-                "[" + fileId + "]", "发票照片识别确认生成", actor, actor, tenant);
-        Long invoiceId = jdbcTemplate.queryForObject("SELECT id FROM channel_invoice WHERE tenant_id=? AND request_key=?",
-                Long.class, tenant, requestKey);
+        InvoiceSaveReqVO draft = new InvoiceSaveReqVO();
+        draft.setReceivablePlanId(plans.get(0));
+        draft.setRequestKey("recog-" + request.getId());
+        draft.setInvoiceType("normal");
+        draft.setAmount(request.getAmount());
+        draft.setOwnerUserId(businessGuard.actor());
+        draft.setAttachmentFileIds("[" + fileId + "]");
+        draft.setRemark("发票照片识别确认生成");
+        Long invoiceId = invoiceService.saveDraft(draft);
+        InvoiceIssueReqVO issue = new InvoiceIssueReqVO();
+        issue.setId(invoiceId);
+        issue.setLockVersion(invoiceService.getInvoice(invoiceId).getLockVersion());
+        issue.setInvoiceNo(request.getInvoiceNo().trim());
+        issue.setIssuedDate(request.getInvoiceDate());
+        invoiceService.issue(issue);
         jdbcTemplate.update("UPDATE channel_invoice_recognition SET status='confirmed',opportunity_id=?,recognized_amount=?,"
                         + "recognized_no=?,recognized_date=?,confirmed_invoice_id=?,updater=? WHERE id=? AND tenant_id=? AND deleted=0",
                 opportunityId, request.getAmount(), request.getInvoiceNo().trim(), Date.valueOf(request.getInvoiceDate()),

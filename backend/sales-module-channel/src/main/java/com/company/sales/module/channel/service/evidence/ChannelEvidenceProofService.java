@@ -94,7 +94,7 @@ public class ChannelEvidenceProofService {
         Map<String, Object> proof = proofs.get(0);
         vo.setStamped(true);
         vo.setProofHash((String) proof.get("proof_hash"));
-        Timestamp stampedTime = (Timestamp) proof.get("stamped_time");
+        Timestamp stampedTime = proof.get("stamped_time") instanceof java.time.LocalDateTime ldt ? Timestamp.valueOf(ldt) : (Timestamp) proof.get("stamped_time");
         LocalDateTime stamped = stampedTime == null ? null : stampedTime.toLocalDateTime().withNano(0);
         vo.setStampedTime(stamped);
         String recomputed = stamped == null ? null

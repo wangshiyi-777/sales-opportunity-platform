@@ -1,5 +1,5 @@
 <template>
-  <ContentWrap>
+  <div>
     <div class="mb-8px text-13px text-[var(--el-text-color-secondary)]">
       时效参考起点取「欠款产生日、对账确认日、书面承诺日、催款/发函日、最近还款日」中最近的一个，到期参考日
       = 起点 + 3 年；少于 6 个月标红。本条只做提醒，不构成法律意见。
@@ -30,7 +30,7 @@
         <el-empty description="没有需要关注的时效" :image-size="80" />
       </template>
     </el-table>
-  </ContentWrap>
+  </div>
 </template>
 
 <script setup lang="ts">

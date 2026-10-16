@@ -52,9 +52,21 @@ Yudao 的 CRM 模块已移除。现已新增 `sales-module-channel` 业务模块
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-upgrade-20261017.sql # 增量：三价与电信欠款（可重复执行）
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-upgrade-20261018.sql # 增量：优化路线图阶段一（回款通道与通道费等，可重复执行）
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-upgrade-20261019.sql # 增量：优化路线图阶段二（对账、凭证、留存利润、承诺、时效，可重复执行）
+   mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-upgrade-20261020.sql # 增量：优化路线图阶段六：收款闭环（可重复执行）
+   mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-upgrade-20261021.sql # 增量：优化路线图阶段三：接单把关（可重复执行）
+   mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-upgrade-20261022.sql # 增量：优化路线图阶段四：看利润和将来（可重复执行）
+   mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-upgrade-20261023.sql # 增量：优化路线图阶段五：更省事（可重复执行）
+   mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-upgrade-20261024-a1.sql # 增量：优化路线图第 28/9/54/23/45/22 条（可重复执行）
+   mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-upgrade-20261024-a2.sql # 增量：优化路线图阶段七/八：接单谈判与经营洞察（可重复执行）
+   mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-upgrade-20261024-a3.sql # 增量：优化路线图第 32/49/12/51/52/42 条（可重复执行）
+   mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-upgrade-20261024-a4.sql # 增量：优化路线图阶段八：看清经营（可重复执行）
+   mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-upgrade-20261024-a5.sql # 增量：优化路线图口径与交接（可重复执行）
+   mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-upgrade-20261024-a6.sql # 增量：优化路线图阶段九：省心与对外（可重复执行）
+   mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-upgrade-20261024-a7.sql # 增量：优化路线图阶段二遗留：诉讼时效提醒（可重复执行）
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < ai-business.sql               # AI 模块基础表（14 张，业务助手/大模型所需）
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < quartz.sql                   # 定时任务表（Quartz JDBC JobStore）
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-job.sql      # 注册风险提醒定时任务
+   mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-job-a6.sql   # 注册每日简报、招标公告（默认停用）定时任务
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < agent-module.sql             # Agent 运行层表（afv_*，业务助手必需）
    # 业务助手默认对话模型（DeepSeek，复用 ai_api_key 中的第一条启用密钥；需先在「AI 大模型 → API 密钥」配置密钥）
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < agent-model-seed.sql

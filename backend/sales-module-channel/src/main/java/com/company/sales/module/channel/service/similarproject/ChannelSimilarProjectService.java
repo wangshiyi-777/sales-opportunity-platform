@@ -87,7 +87,7 @@ public class ChannelSimilarProjectService {
             vo.setContractAmount(decimal(row.get("contract_amount")));
             vo.setCostPrice(decimal(row.get("cost_price")));
             vo.setAgreedPrice(decimal(row.get("agreed_price")));
-            Timestamp closed = (Timestamp) row.get("closed_time");
+            Timestamp closed = row.get("closed_time") instanceof java.time.LocalDateTime ldt ? Timestamp.valueOf(ldt) : (Timestamp) row.get("closed_time");
             vo.setClosedTime(closed == null ? null : closed.toLocalDateTime());
             boolean sameChannel = ((Number) row.get("same_channel")).intValue() == 1;
             vo.setSameChannel(sameChannel);

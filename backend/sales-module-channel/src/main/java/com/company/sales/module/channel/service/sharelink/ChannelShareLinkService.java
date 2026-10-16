@@ -109,7 +109,7 @@ public class ChannelShareLinkService {
         if (!"active".equals(row.get("status"))) {
             throw new ServiceException(INVALID_CONFIGURATION.getCode(), "分享链接已撤销");
         }
-        Timestamp expires = (Timestamp) row.get("expires_time");
+        Timestamp expires = row.get("expires_time") instanceof java.time.LocalDateTime ldt ? Timestamp.valueOf(ldt) : (Timestamp) row.get("expires_time");
         if (expires != null && expires.toLocalDateTime().isBefore(LocalDateTime.now())) {
             throw new ServiceException(INVALID_CONFIGURATION.getCode(), "分享链接已过期");
         }

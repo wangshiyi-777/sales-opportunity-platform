@@ -676,6 +676,11 @@
             </el-button>
           </div>
         </el-tab-pane>
+
+        <!-- 53. 诉讼时效 -->
+        <el-tab-pane v-if="canSeeLimitation" label="诉讼时效" name="limitation" lazy>
+          <DebtLimitationPanel />
+        </el-tab-pane>
       </el-tabs>
     </el-card>
 
@@ -770,6 +775,8 @@ import {
 import PriceDialog from './PriceDialog.vue'
 import FeeDialog from './FeeDialog.vue'
 import RetainedPanel from './RetainedPanel.vue'
+import DebtLimitationPanel from '../debtlimitation/index.vue'
+import { checkPermi } from '@/utils/permission'
 import EvidenceDialog from './EvidenceDialog.vue'
 import StatementDrawer from './StatementDrawer.vue'
 import CollectionPackDrawer from './CollectionPackDrawer.vue'
@@ -785,6 +792,8 @@ import OpportunityDetailDrawer from '../opportunity/OpportunityDetailDrawer.vue'
 
 /** 电信欠款：开发成本差额、实际收款差额分开看，减去电信已还 */
 defineOptions({ name: 'ChannelDebt' })
+
+const canSeeLimitation = checkPermi(['channel:debt-limitation:query'])
 
 const message = useMessage()
 const loading = ref(true)

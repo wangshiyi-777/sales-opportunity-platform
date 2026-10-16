@@ -51,7 +51,7 @@ public class ChannelMonthlyReviewService {
                 vo = compute(ym);
             }
             vo.setSaved(true);
-            Timestamp created = (Timestamp) row.get("create_time");
+            Timestamp created = row.get("create_time") instanceof java.time.LocalDateTime ldt ? Timestamp.valueOf(ldt) : (Timestamp) row.get("create_time");
             vo.setCreateTime(created == null ? null : created.toLocalDateTime());
             return vo;
         }

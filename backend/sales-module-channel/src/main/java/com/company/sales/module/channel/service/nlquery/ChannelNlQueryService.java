@@ -3,6 +3,8 @@ package com.company.sales.module.channel.service.nlquery;
 import com.company.sales.module.channel.controller.admin.nlquery.vo.NlQueryRespVO;
 import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
 import com.company.sales.module.channel.service.ChannelBusinessGuard;
+import com.company.sales.module.channel.controller.admin.debt.vo.DebtSummaryRespVO;
+import com.company.sales.module.channel.service.debt.ChannelDebtService;
 import jakarta.annotation.Resource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -27,6 +29,8 @@ public class ChannelNlQueryService {
     private JdbcTemplate jdbcTemplate;
     @Resource
     private ChannelBusinessGuard businessGuard;
+    @Resource
+    private ChannelDebtService debtService;
 
     public NlQueryRespVO ask(String question) {
         businessGuard.requirePermission("channel:nl-query:ask");
@@ -51,34 +55,26 @@ public class ChannelNlQueryService {
     }
 
     private void answerDebt(NlQueryRespVO vo, Long tenant) {
-        String sql = "SELECT COALESCE(p.name,'未指定渠道') AS 渠道,"
-                + " SUM(t.cost_gap) AS 开发成本差额, SUM(t.collection_gap) AS 实际收款差额,"
-                + " COALESCE((SELECT SUM(r.amount) FROM channel_debt_repayment r WHERE r.tenant_id=t.tenant_id"
-                + "   AND r.channel_party_id <=> t.channel_party_id AND r.deleted=0),0) AS 已还"
-                + " FROM (SELECT op.tenant_id, op.primary_channel_party_id AS channel_party_id,"
-                + "   GREATEST(COALESCE(op.cost_price,0)-COALESCE(op.agreed_price,0),0) AS cost_gap,"
-                + "   GREATEST(COALESCE(op.agreed_price,0)-COALESCE((SELECT SUM(c.amount) FROM channel_contract c"
-                + "     WHERE c.opportunity_id=op.id AND c.tenant_id=op.tenant_id AND c.deleted=0 AND c.kind='own'"
-                + "     AND c.status IN ('signed','terminated')),0),0) AS collection_gap"
-                + "   FROM channel_opportunity op WHERE op.tenant_id=? AND op.deleted=0 AND op.stage='won' AND op.debt_exempt=0) t"
-                + " LEFT JOIN channel_party p ON p.id=t.channel_party_id AND p.tenant_id=t.tenant_id"
-                + " GROUP BY t.tenant_id, t.channel_party_id, p.name"
-                + " ORDER BY SUM(t.cost_gap)+SUM(t.collection_gap) DESC";
-        vo.setSql(sql);
+        // 口径与「电信欠款」页一致：直接复用欠款服务（含报价兜底、合同调整、通道费、缺价提示），不另写 SQL
+        vo.setSql("与「电信欠款」页同口径：ChannelDebtService.byChannel()（开发成本差额 + 实际收款差额 − 已还，按主渠道汇总）");
         List<Map<String, Object>> rows = new ArrayList<>();
         BigDecimal total = BigDecimal.ZERO;
-        for (Map<String, Object> row : jdbcTemplate.queryForList(sql, tenant)) {
-            Map<String, Object> item = new LinkedHashMap<>(row);
-            BigDecimal costGap = decimal(row.get("开发成本差额"));
-            BigDecimal collectionGap = decimal(row.get("实际收款差额"));
-            BigDecimal repaid = decimal(row.get("已还"));
-            BigDecimal outstanding = costGap.add(collectionGap).subtract(repaid);
-            item.put("尚欠", outstanding);
+        int missing = 0;
+        for (DebtSummaryRespVO channel : debtService.byChannel()) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("渠道", channel.getChannelName());
+            item.put("开发成本差额", channel.getCostGapAmount());
+            item.put("实际收款差额", channel.getCollectionGapAmount());
+            item.put("已还", channel.getRepaidAmount());
+            item.put("尚欠", channel.getOutstandingAmount());
+            item.put("缺价项目", channel.getMissingCount());
             rows.add(item);
-            total = total.add(outstanding);
+            total = total.add(decimal(channel.getOutstandingAmount()));
+            missing += channel.getMissingCount() == null ? 0 : channel.getMissingCount();
         }
         vo.setRows(rows);
-        vo.setAnswer("按开发成本差额 + 实际收款差额 − 已还 的口径，当前尚欠合计 " + money(total) + " 元，按渠道明细见下表。");
+        vo.setAnswer("按开发成本差额 + 实际收款差额 − 已还 的口径（与「电信欠款」页一致），当前尚欠合计 " + money(total) + " 元"
+                + (missing > 0 ? "；另有 " + missing + " 个项目缺价格未计入" : "") + "，按渠道明细见下表。");
     }
 
     private void answerContract(NlQueryRespVO vo, Long tenant) {

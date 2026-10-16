@@ -37,6 +37,17 @@ services:
       - ../../sql/mysql/channel-business-upgrade-20261017.sql:/docker-entrypoint-initdb.d/12-channel-business-upgrade-20261017.sql:ro
       - ../../sql/mysql/channel-business-upgrade-20261018.sql:/docker-entrypoint-initdb.d/13-channel-business-upgrade-20261018.sql:ro
       - ../../sql/mysql/channel-business-upgrade-20261019.sql:/docker-entrypoint-initdb.d/14-channel-business-upgrade-20261019.sql:ro
+      - ../../sql/mysql/channel-business-upgrade-20261020.sql:/docker-entrypoint-initdb.d/15-channel-business-upgrade-20261020.sql:ro
+      - ../../sql/mysql/channel-business-upgrade-20261021.sql:/docker-entrypoint-initdb.d/16-channel-business-upgrade-20261021.sql:ro
+      - ../../sql/mysql/channel-business-upgrade-20261022.sql:/docker-entrypoint-initdb.d/17-channel-business-upgrade-20261022.sql:ro
+      - ../../sql/mysql/channel-business-upgrade-20261023.sql:/docker-entrypoint-initdb.d/18-channel-business-upgrade-20261023.sql:ro
+      - ../../sql/mysql/channel-business-upgrade-20261024-a1.sql:/docker-entrypoint-initdb.d/19-channel-business-upgrade-20261024-a1.sql:ro
+      - ../../sql/mysql/channel-business-upgrade-20261024-a2.sql:/docker-entrypoint-initdb.d/20-channel-business-upgrade-20261024-a2.sql:ro
+      - ../../sql/mysql/channel-business-upgrade-20261024-a3.sql:/docker-entrypoint-initdb.d/21-channel-business-upgrade-20261024-a3.sql:ro
+      - ../../sql/mysql/channel-business-upgrade-20261024-a4.sql:/docker-entrypoint-initdb.d/22-channel-business-upgrade-20261024-a4.sql:ro
+      - ../../sql/mysql/channel-business-upgrade-20261024-a5.sql:/docker-entrypoint-initdb.d/23-channel-business-upgrade-20261024-a5.sql:ro
+      - ../../sql/mysql/channel-business-upgrade-20261024-a6.sql:/docker-entrypoint-initdb.d/24-channel-business-upgrade-20261024-a6.sql:ro
+      - ../../sql/mysql/channel-business-upgrade-20261024-a7.sql:/docker-entrypoint-initdb.d/25-channel-business-upgrade-20261024-a7.sql:ro
 
   redis:
     container_name: sales-redis
