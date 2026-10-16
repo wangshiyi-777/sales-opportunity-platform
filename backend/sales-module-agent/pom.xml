@@ -17,6 +17,8 @@
         <agentscope.version>2.0.0</agentscope.version>
         <openai-java.version>4.32.0</openai-java.version>
         <hutool.version>5.8.34</hutool.version>
+        <anthropic-java.version>2.26.0</anthropic-java.version>
+        <google-genai.version>1.58.0</google-genai.version>
     </properties>
 
     <dependencies>
@@ -57,6 +59,33 @@
             <groupId>io.agentscope</groupId>
             <artifactId>agentscope-extensions-model-openai</artifactId>
             <version>${agentscope.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.agentscope</groupId>
+            <artifactId>agentscope-extensions-model-anthropic</artifactId>
+            <version>${agentscope.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.agentscope</groupId>
+            <artifactId>agentscope-extensions-model-gemini</artifactId>
+            <version>${agentscope.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.agentscope</groupId>
+            <artifactId>agentscope-extensions-model-ollama</artifactId>
+            <version>${agentscope.version}</version>
+        </dependency>
+
+        <!-- 厂商官方 SDK（AgentScope 对应 ChatModel 运行时依赖） -->
+        <dependency>
+            <groupId>com.anthropic</groupId>
+            <artifactId>anthropic-java</artifactId>
+            <version>${anthropic-java.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.google.genai</groupId>
+            <artifactId>google-genai</artifactId>
+            <version>${google-genai.version}</version>
         </dependency>
 
         <!-- OpenAI 官方 SDK（AgentScope OpenAIChatModel 依赖） -->

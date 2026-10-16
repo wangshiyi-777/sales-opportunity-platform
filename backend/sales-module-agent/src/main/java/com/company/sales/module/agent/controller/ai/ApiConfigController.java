@@ -1,0 +1,133 @@
+package com.company.sales.module.agent.controller.ai;
+
+import com.company.sales.framework.common.pojo.CommonResult;
+import com.company.sales.module.agent.common.PageResult;
+import com.company.sales.module.agent.controller.ai.vo.ApiConfigPageReqVO;
+import com.company.sales.module.agent.controller.ai.vo.ApiConfigRespVO;
+import com.company.sales.module.agent.controller.ai.vo.ApiConfigSaveReqVO;
+import com.company.sales.module.agent.controller.ai.vo.RemoteModelVO;
+import com.company.sales.module.agent.entity.ai.ApiConfig;
+import com.company.sales.module.agent.service.ai.ApiConfigService;
+import com.company.sales.module.agent.service.ai.provider.AiProviderService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.annotation.Resource;
+import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+import static com.company.sales.framework.common.pojo.CommonResult.success;
+
+@Tag(name = "管理后台 - AI 供应商（API 配置）")
+@RestController
+@RequestMapping("/channel/ai/api-config")
+@Validated
+public class ApiConfigController {
+
+    @Resource
+    private ApiConfigService apiConfigService;
+    @Resource
+    private AiProviderService aiProviderService;
+
+    @PostMapping("/create")
+    @Operation(summary = "创建 API 配置")
+    @PreAuthorize("@ss.hasPermission('channel:ai-provider:update')")
+    public CommonResult<Long> create(@Valid @RequestBody ApiConfigSaveReqVO reqVO) {
+        ApiConfig config = ApiConfig.builder()
+                .name(reqVO.getName()).platform(reqVO.getPlatform())
+                .textProtocol(reqVO.getTextProtocol())
+                .imageProtocol(reqVO.getImageProtocol())
+                .videoProtocol(reqVO.getVideoProtocol())
+                .apiUrl(reqVO.getApiUrl())
+                .autoAppendV1Path(reqVO.getAutoAppendV1Path() != null ? reqVO.getAutoAppendV1Path() : true)
+                .proxyType(reqVO.getProxyType()).proxyHost(reqVO.getProxyHost()).proxyPort(reqVO.getProxyPort())
+                .proxyUsername(reqVO.getProxyUsername()).proxyPassword(reqVO.getProxyPassword())
+                .apiKey(reqVO.getApiKey()).appId(reqVO.getAppId()).appSecret(reqVO.getAppSecret())
+                .modelId(reqVO.getModelId()).status(reqVO.getStatus() != null ? reqVO.getStatus() : 1)
+                .remark(reqVO.getRemark())
+                .build();
+        return success(apiConfigService.createApiConfig(config));
+    }
+
+    @PutMapping("/update")
+    @Operation(summary = "更新 API 配置")
+    @PreAuthorize("@ss.hasPermission('channel:ai-provider:update')")
+    public CommonResult<Boolean> update(@Valid @RequestBody ApiConfigSaveReqVO reqVO) {
+        apiConfigService.updateApiConfig(reqVO.getId(), reqVO.getName(), reqVO.getPlatform(),
+                reqVO.getTextProtocol(), reqVO.getImageProtocol(), reqVO.getVideoProtocol(),
+                reqVO.getApiUrl(), reqVO.getAutoAppendV1Path(), reqVO.getProxyType(),
+                reqVO.getProxyHost(), reqVO.getProxyPort(), reqVO.getProxyUsername(),
+                reqVO.getProxyPassword(), reqVO.getApiKey(), reqVO.getAppId(), reqVO.getAppSecret(),
+                reqVO.getModelId(), reqVO.getStatus(), reqVO.getRemark());
+        return success(true);
+    }
+
+    @DeleteMapping("/delete")
+    @Operation(summary = "删除 API 配置")
+    @PreAuthorize("@ss.hasPermission('channel:ai-provider:update')")
+    public CommonResult<Boolean> delete(@RequestParam("id") Long id) {
+        apiConfigService.deleteApiConfig(id);
+        return success(true);
+    }
+
+    @GetMapping("/get")
+    @Operation(summary = "获取 API 配置详情")
+    @Parameter(name = "id", description = "配置编号", required = true)
+    @PreAuthorize("@ss.hasPermission('channel:ai-provider:query')")
+    public CommonResult<ApiConfigRespVO> get(@RequestParam("id") Long id) {
+        ApiConfig config = apiConfigService.getById(id);
+        return success(config == null ? null : convert(config));
+    }
+
+    @GetMapping("/page")
+    @Operation(summary = "API 配置分页列表")
+    @PreAuthorize("@ss.hasPermission('channel:ai-provider:query')")
+    public CommonResult<PageResult<ApiConfigRespVO>> page(@Valid ApiConfigPageReqVO reqVO) {
+        return success(apiConfigService.getPage(reqVO.getName(), reqVO.getPlatform(), reqVO.getStatus(),
+                reqVO.getPageNo(), reqVO.getPageSize()).map(ApiConfigController::convert));
+    }
+
+    @GetMapping("/list")
+    @Operation(summary = "获取启用的 API 配置列表")
+    @PreAuthorize("@ss.hasPermission('channel:ai-provider:query')")
+    public CommonResult<List<ApiConfigRespVO>> list() {
+        return success(apiConfigService.getEnabledList().stream().map(ApiConfigController::convert).toList());
+    }
+
+    @GetMapping("/remote-models")
+    @Operation(summary = "拉取该接入配置下的远端可用模型")
+    @Parameter(name = "id", description = "配置编号", required = true)
+    @PreAuthorize("@ss.hasPermission('channel:ai-provider:update')")
+    public CommonResult<List<RemoteModelVO>> remoteModels(@RequestParam("id") Long id) {
+        return success(aiProviderService.listRemoteModels(id));
+    }
+
+    private static ApiConfigRespVO convert(ApiConfig config) {
+        ApiConfigRespVO vo = new ApiConfigRespVO();
+        vo.setId(config.getId());
+        vo.setName(config.getName());
+        vo.setPlatform(config.getPlatform());
+        vo.setTextProtocol(config.getTextProtocol());
+        vo.setImageProtocol(config.getImageProtocol());
+        vo.setVideoProtocol(config.getVideoProtocol());
+        vo.setApiUrl(config.getApiUrl());
+        vo.setAutoAppendV1Path(config.getAutoAppendV1Path());
+        vo.setProxyType(config.getProxyType());
+        vo.setProxyHost(config.getProxyHost());
+        vo.setProxyPort(config.getProxyPort());
+        vo.setProxyUsername(config.getProxyUsername());
+        vo.setApiKey(config.getApiKey());
+        vo.setAppId(config.getAppId());
+        vo.setAppSecret(config.getAppSecret());
+        vo.setModelId(config.getModelId());
+        vo.setStatus(config.getStatus());
+        vo.setRemark(config.getRemark());
+        vo.setCreateTime(config.getCreateTime());
+        vo.setUpdateTime(config.getUpdateTime());
+        return vo;
+    }
+}
