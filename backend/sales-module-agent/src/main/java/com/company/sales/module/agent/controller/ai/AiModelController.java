@@ -21,7 +21,7 @@ import java.util.List;
 import static com.company.sales.framework.common.pojo.CommonResult.success;
 
 @Tag(name = "管理后台 - AI 模型")
-@RestController
+@RestController("channelAgentAiModelController")
 @RequestMapping("/channel/ai/model")
 @Validated
 public class AiModelController {

@@ -23,7 +23,7 @@ import java.util.List;
 import static com.company.sales.framework.common.pojo.CommonResult.success;
 
 @Tag(name = "管理后台 - AI 供应商（API 配置）")
-@RestController
+@RestController("channelAgentApiConfigController")
 @RequestMapping("/channel/ai/api-config")
 @Validated
 public class ApiConfigController {
