@@ -39,6 +39,17 @@ public class ChannelDebtController {
     @Resource
     private com.company.sales.module.channel.service.debt.ChannelDebtForecastService forecastService;
 
+    @Resource
+    private com.company.sales.module.channel.service.debt.ChannelDebtOverviewService overviewService;
+
+    @GetMapping("/overview")
+    @Operation(summary = "电信欠款页一次取齐：汇总、按渠道、按项目、还款、通道费、卡了多久、账龄、催款、核销、预测、画像")
+    @PreAuthorize("@ss.hasPermission('channel:debt:query')")
+    public CommonResult<com.company.sales.module.channel.controller.admin.debt.vo.DebtOverviewRespVO> overview(
+            @RequestParam(value = "channelPartyId", required = false) Long channelPartyId) {
+        return success(overviewService.get(channelPartyId));
+    }
+
     @GetMapping("/forecast")
     @Operation(summary = "回款预测：未来若干月的计划/承诺回款与风险项")
     @PreAuthorize("@ss.hasPermission('channel:debt:query')")

@@ -5,6 +5,7 @@ import com.company.sales.module.channel.controller.admin.annualtarget.vo.AnnualT
 import com.company.sales.module.channel.controller.admin.annualtarget.vo.AnnualTargetSaveReqVO;
 import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
 import com.company.sales.module.channel.service.ChannelBusinessGuard;
+import com.company.sales.module.channel.service.metrics.ChannelBossMetricsService;
 import com.company.sales.module.system.api.user.AdminUserApi;
 import jakarta.annotation.Resource;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -34,6 +35,8 @@ public class ChannelAnnualTargetService {
     private JdbcTemplate jdbcTemplate;
     @Resource
     private ChannelBusinessGuard businessGuard;
+    @Resource
+    private ChannelBossMetricsService metricsService;
     @Resource
     private AdminUserApi adminUserApi;
 
@@ -125,64 +128,18 @@ public class ChannelAnnualTargetService {
             vo.setSignTarget(target.getSignTarget());
             vo.setReceiptTarget(target.getReceiptTarget());
             vo.setDebtTarget(target.getDebtTarget());
-            vo.setSignedAmount(signedAmount(tenant, start, end, target.getUserId(), target.getChannelPartyId()));
-            vo.setReceivedAmount(receivedAmount(tenant, start, end, target.getUserId(), target.getChannelPartyId()));
-            vo.setDebtRecoveredAmount(debtRecovered(tenant, start, end, target.getChannelPartyId()));
+            // 实际数取统一指标（签约按签署日、回款按到账日、追欠按还款日），与看板、周报、月报同一口径
+            ChannelBossMetricsService.PeriodMetrics actual = metricsService.period(start, end, target.getUserId(), target.getChannelPartyId());
+            vo.setSignedAmount(actual.getSignedAmount());
+            vo.setReceivedAmount(actual.getReceiptAmount());
+            // 电信还款不分负责人，按渠道（或全公司）统计
+            vo.setDebtRecoveredAmount(metricsService.period(start, end, null, target.getChannelPartyId()).getRepaymentAmount());
             vo.setSignRate(rate(vo.getSignedAmount(), target.getSignTarget()));
             vo.setReceiptRate(rate(vo.getReceivedAmount(), target.getReceiptTarget()));
             vo.setDebtRate(rate(vo.getDebtRecoveredAmount(), target.getDebtTarget()));
             result.add(vo);
         }
         return result;
-    }
-
-    private BigDecimal signedAmount(Long tenant, LocalDate start, LocalDate end, Long userId, Long channelPartyId) {
-        StringBuilder sql = new StringBuilder("SELECT COALESCE(SUM(c.amount + COALESCE((SELECT SUM(adj.amount_delta)"
-                + " FROM channel_contract_adjustment adj WHERE adj.contract_id=c.id AND adj.tenant_id=c.tenant_id"
-                + " AND adj.deleted=0 AND adj.status='confirmed'),0)),0) AS amount"
-                + " FROM channel_contract c JOIN channel_opportunity op ON op.id=c.opportunity_id AND op.tenant_id=c.tenant_id"
-                + " WHERE c.tenant_id=? AND c.deleted=0 AND c.kind='own' AND c.status IN ('signed','terminated')"
-                + " AND c.signed_date>=? AND c.signed_date<?");
-        List<Object> args = new ArrayList<>(List.of(tenant, Date.valueOf(start), Date.valueOf(end)));
-        if (userId != null) {
-            sql.append(" AND op.owner_user_id=?");
-            args.add(userId);
-        }
-        if (channelPartyId != null) {
-            sql.append(" AND op.primary_channel_party_id=?");
-            args.add(channelPartyId);
-        }
-        BigDecimal value = jdbcTemplate.queryForObject(sql.toString(), BigDecimal.class, args.toArray());
-        return value == null ? BigDecimal.ZERO : value;
-    }
-
-    private BigDecimal receivedAmount(Long tenant, LocalDate start, LocalDate end, Long userId, Long channelPartyId) {
-        StringBuilder sql = new StringBuilder("SELECT COALESCE(SUM(r.amount),0) AS amount FROM channel_receipt r"
-                + " JOIN channel_opportunity op ON op.id=r.opportunity_id AND op.tenant_id=r.tenant_id"
-                + " WHERE r.tenant_id=? AND r.deleted=0 AND r.status='confirmed' AND r.received_time>=? AND r.received_time<?");
-        List<Object> args = new ArrayList<>(List.of(tenant, Date.valueOf(start), Date.valueOf(end)));
-        if (userId != null) {
-            sql.append(" AND op.owner_user_id=?");
-            args.add(userId);
-        }
-        if (channelPartyId != null) {
-            sql.append(" AND op.primary_channel_party_id=?");
-            args.add(channelPartyId);
-        }
-        BigDecimal value = jdbcTemplate.queryForObject(sql.toString(), BigDecimal.class, args.toArray());
-        return value == null ? BigDecimal.ZERO : value;
-    }
-
-    private BigDecimal debtRecovered(Long tenant, LocalDate start, LocalDate end, Long channelPartyId) {
-        StringBuilder sql = new StringBuilder("SELECT COALESCE(SUM(amount),0) FROM channel_debt_repayment"
-                + " WHERE tenant_id=? AND deleted=0 AND repaid_date>=? AND repaid_date<?");
-        List<Object> args = new ArrayList<>(List.of(tenant, Date.valueOf(start), Date.valueOf(end)));
-        if (channelPartyId != null) {
-            sql.append(" AND channel_party_id=?");
-            args.add(channelPartyId);
-        }
-        BigDecimal value = jdbcTemplate.queryForObject(sql.toString(), BigDecimal.class, args.toArray());
-        return value == null ? BigDecimal.ZERO : value;
     }
 
     private static BigDecimal rate(BigDecimal actual, BigDecimal target) {

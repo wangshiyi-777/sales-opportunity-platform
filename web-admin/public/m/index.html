@@ -1284,7 +1284,13 @@
         quote_feedback: '报价待反馈',
         own_contract_unsigned: '本方合同待签',
         overdue_receivable: '逾期回款',
-        unconfirmed_change: '变更待确认'
+        unconfirmed_change: '变更待确认',
+        signed_not_invoiced: '签了未开票',
+        invoiced_not_received: '开了未回款',
+        annual_fee: '年费与续签',
+        debt_promise_due: '还款承诺到期',
+        debt_limitation: '诉讼时效',
+        payable_due: '应付可付款'
       }
       /** 阶段轨：阶段本身是有序的，用 6 段进度表示走到哪一步；丢单整条置灰 */
       const RAIL = ['new', 'discovery', 'proposal', 'quotation', 'negotiation', 'won']
@@ -1523,7 +1529,8 @@
       }
 
       const taskCard = (t) =>
-        '<div class="item tap" data-opp="' + t.opportunityId + '">' +
+        // 渠道级待办（还款承诺、诉讼时效）没有商机，不可点进商机
+        (t.opportunityId ? '<div class="item tap" data-opp="' + t.opportunityId + '">' : '<div class="item">') +
         '<div class="item-top"><span class="item-title">' + esc(t.title) + '</span>' + dueTag(t.dueTime) + '</div>' +
         '<div class="item-foot"><span class="item-sub">' + esc(KIND[t.kind] || t.kind) + sep + esc(t.opportunityName || '') + '</span>' +
         '<button class="btn small" data-task-done="' + t.id + '">处理完成</button></div></div>'

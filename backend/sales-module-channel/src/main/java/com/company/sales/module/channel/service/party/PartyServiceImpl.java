@@ -39,6 +39,7 @@ public class PartyServiceImpl implements PartyService {
     public Long createParty(PartySaveReqVO createReqVO) {
         basicDataGuard.validateOwner(createReqVO.getOwnerUserId());
         createReqVO.setId(null);
+        validateParent(null, createReqVO.getParentId());
         // 插入
         PartyDO party = BeanUtils.toBean(createReqVO, PartyDO.class);
         partyMapper.insert(party);
@@ -54,6 +55,7 @@ public class PartyServiceImpl implements PartyService {
         basicDataGuard.validateOwner(updateReqVO.getOwnerUserId());
         // 校验存在
         validatePartyExists(updateReqVO.getId());
+        validateParent(updateReqVO.getId(), updateReqVO.getParentId());
         // 更新
         PartyDO updateObj = BeanUtils.toBean(updateReqVO, PartyDO.class);
         partyMapper.updateById(updateObj);
@@ -70,6 +72,28 @@ public class PartyServiceImpl implements PartyService {
         partyMapper.deleteById(id);
     }
 
+
+    /** 上级必须存在，且不能是自己或自己的下级（否则汇总会成环） */
+    private void validateParent(Long selfId, Long parentId) {
+        if (parentId == null) {
+            return;
+        }
+        java.util.Set<Long> seen = new java.util.HashSet<>();
+        Long cursor = parentId;
+        while (cursor != null) {
+            if (cursor.equals(selfId) || !seen.add(cursor)) {
+                throw new com.company.sales.framework.common.exception.ServiceException(
+                        com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_CONFIGURATION.getCode(),
+                        "上级渠道不能是自己或自己的下级");
+            }
+            PartyDO parent = partyMapper.selectById(cursor);
+            if (parent == null) {
+                throw new com.company.sales.framework.common.exception.ServiceException(
+                        com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_REFERENCE.getCode(), "上级渠道不存在");
+            }
+            cursor = parent.getParentId();
+        }
+    }
 
     private void validatePartyExists(Long id) {
         if (partyMapper.selectById(id) == null) {

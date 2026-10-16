@@ -5,26 +5,85 @@
     :size="drawerSize"
     @open="handleOpen"
   >
-    <el-tabs v-model="activeTab" v-loading="loading">
+    <!-- 常用操作：不管在哪个页签都能直接点 -->
+    <div class="opp-actions">
+      <el-button
+        size="small"
+        type="primary"
+        v-hasPermi="['channel:follow-up:create']"
+        @click="followUpFormRef.open('create', undefined, opportunityId)"
+      >
+        <Icon icon="ep:edit-pen" class="mr-4px" /> 记跟进
+      </el-button>
+      <el-button
+        size="small"
+        v-hasPermi="['channel:receipt:create']"
+        @click="receiptFormRef.open('create', undefined, { opportunityId })"
+      >
+        <Icon icon="ep:money" class="mr-4px" /> 登记到账
+      </el-button>
+      <el-button
+        size="small"
+        v-hasPermi="['channel:opportunity:update']"
+        @click="priceRef?.open(opportunity?.id)"
+      >
+        价格/结算
+      </el-button>
+      <el-button
+        size="small"
+        v-hasPermi="['channel:debt:query']"
+        @click="evidenceRef?.open(opportunity?.id, opportunity?.name)"
+      >
+        价格凭证
+      </el-button>
+      <el-button
+        size="small"
+        v-hasPermi="['channel:debt:query']"
+        @click="shareRef?.open(opportunity?.id, opportunity?.name)"
+      >
+        <Icon icon="ep:share" class="mr-4px" /> 分享
+      </el-button>
+      <el-button
+        size="small"
+        type="primary"
+        plain
+        class="ml-auto"
+        v-hasPermi="['channel:assistant:query']"
+        @click="askAgent"
+      >
+        <Icon icon="ep:chat-dot-round" class="mr-4px" /> 问助手
+      </el-button>
+    </div>
+
+    <!-- 按「谈 → 签 → 收」分组；组内再切具体记录 -->
+    <el-tabs v-model="activeGroup" class="opp-groups">
+      <el-tab-pane v-for="group in GROUPS" :key="group.key" :name="group.key">
+        <template #label>
+          {{ group.label
+          }}<span v-if="groupCount(group) > 0" class="opp-groups__count">{{
+            groupCount(group)
+          }}</span>
+        </template>
+      </el-tab-pane>
+    </el-tabs>
+    <el-radio-group
+      v-if="currentGroup.tabs.length > 1"
+      v-model="activeTab"
+      size="small"
+      class="opp-subtabs"
+    >
+      <el-radio-button
+        v-for="tab in currentGroup.tabs"
+        :key="tab"
+        :value="tab"
+        :class="{ 'is-empty': subCount(tab) === 0 }"
+      >
+        {{ SUB_LABELS[tab] }}<template v-if="subCount(tab) !== null"> {{ subCount(tab) }}</template>
+      </el-radio-button>
+    </el-radio-group>
+
+    <el-tabs v-model="activeTab" v-loading="loading" class="opp-panes">
       <el-tab-pane label="概览" name="overview">
-        <div class="tab-toolbar">
-          <el-button
-            size="small"
-            type="primary"
-            plain
-            v-hasPermi="['channel:assistant:query']"
-            @click="askAgent"
-          >
-            <Icon icon="ep:chat-dot-round" class="mr-4px" /> 问助手
-          </el-button>
-          <el-button
-            size="small"
-            v-hasPermi="['channel:debt:query']"
-            @click="shareRef?.open(opportunity?.id, opportunity?.name)"
-          >
-            <Icon icon="ep:share" class="mr-4px" /> 分享
-          </el-button>
-        </div>
         <div class="chain-steps">
           <div
             v-for="(step, index) in chainSteps"
@@ -73,23 +132,6 @@
             }}</b>
             <em v-if="prices.fee > 0">通道费 {{ formatAmount(prices.fee, '') }}</em>
           </div>
-          <el-button
-            link
-            type="primary"
-            class="price-strip__edit"
-            v-hasPermi="['channel:opportunity:update']"
-            @click="priceRef?.open(opportunity?.id)"
-          >
-            价格/结算
-          </el-button>
-          <el-button
-            link
-            type="primary"
-            v-hasPermi="['channel:debt:query']"
-            @click="evidenceRef?.open(opportunity?.id, opportunity?.name)"
-          >
-            价格凭证
-          </el-button>
         </div>
         <div class="opp-summary">
           <div class="opp-card">
@@ -577,7 +619,7 @@
           <el-table-column label="基础金额" align="right" prop="amount" min-width="120">
             <template #default="scope">{{ formatAmount(scope.row.amount, '') }}</template>
           </el-table-column>
-          <el-table-column label="操作" align="center" width="200" fixed="right">
+          <el-table-column label="操作" align="center" width="260" fixed="right">
             <template #default="scope">
               <el-button
                 v-if="scope.row.status === 'draft'"
@@ -619,6 +661,16 @@
                 "
               >
                 加应收
+              </el-button>
+              <!-- 18. 按年合同：已签的也能补标，到期前提醒续签与开票 -->
+              <el-button
+                v-if="scope.row.kind === 'own' && scope.row.status !== 'void'"
+                link
+                :type="scope.row.annual ? 'success' : 'info'"
+                v-hasPermi="['channel:contract:update']"
+                @click="toggleAnnual(scope.row)"
+              >
+                {{ scope.row.annual ? '按年 ✓' : '设为按年' }}
               </el-button>
             </template>
           </el-table-column>
@@ -1061,6 +1113,7 @@ import { FollowUpApi, FollowUp } from '@/api/channel/followup'
 import { RequirementApi, Requirement } from '@/api/channel/requirement'
 import { SolutionVersionApi, SolutionVersion } from '@/api/channel/solutionversion'
 import { QuoteVersionApi, QuoteVersion } from '@/api/channel/quoteversion'
+import { ElMessageBox } from 'element-plus'
 import { ContractApi, Contract } from '@/api/channel/contract'
 import { ProjectApi, Project } from '@/api/channel/project'
 import { ChangeApi, Change } from '@/api/channel/change'
@@ -1115,6 +1168,65 @@ const receipts = ref<Receipt[]>([])
 const allocations = ref<ReceiptAllocation[]>([])
 const events = ref<Event[]>([])
 const invoices = ref<Invoice[]>([])
+
+/** 13 个页签按业务链路收成 5 组：概览 / 谈 / 签 / 收 / 记录 */
+const GROUPS = [
+  { key: 'overview', label: '概览', tabs: ['overview'] },
+  { key: 'talk', label: '谈', tabs: ['followup', 'requirement', 'solution', 'quote'] },
+  { key: 'sign', label: '签', tabs: ['contract', 'change', 'acceptance'] },
+  { key: 'collect', label: '收', tabs: ['receivable', 'invoice', 'receipt'] },
+  { key: 'record', label: '记录', tabs: ['timeline', 'assistant'] }
+]
+const SUB_LABELS: Record<string, string> = {
+  overview: '概览',
+  followup: '跟进',
+  requirement: '需求',
+  solution: '方案',
+  quote: '报价',
+  contract: '合同',
+  change: '变更',
+  acceptance: '验收',
+  receivable: '应收计划',
+  invoice: '开票',
+  receipt: '到账/核销',
+  timeline: '时间线',
+  assistant: 'AI 建议'
+}
+/** 每组上次看的子页签，切回来时还在原处 */
+const lastSub = reactive<Record<string, string>>({})
+const currentGroup = computed(
+  () => GROUPS.find((g) => g.tabs.includes(activeTab.value)) ?? GROUPS[0]
+)
+const activeGroup = computed({
+  get: () => currentGroup.value.key,
+  set: (key: string) => {
+    const group = GROUPS.find((g) => g.key === key) ?? GROUPS[0]
+    activeTab.value = lastSub[key] ?? group.tabs[0]
+  }
+})
+watch(activeTab, (tab) => {
+  lastSub[currentGroup.value.key] = tab
+})
+/** 子页签的条数；没有列表的（概览、AI 建议）返回 null，不显示数字 */
+const subCount = (tab: string): number | null => {
+  const lists: Record<string, { length: number }> = {
+    followup: followups.value,
+    requirement: requirements.value,
+    solution: solutions.value,
+    quote: quotes.value,
+    contract: contracts.value,
+    change: changes.value,
+    acceptance: acceptances.value,
+    receivable: receivablePlans.value,
+    invoice: invoices.value,
+    receipt: receipts.value,
+    timeline: events.value
+  }
+  return lists[tab] ? lists[tab].length : null
+}
+const groupCount = (group: { key: string; tabs: string[] }) =>
+  group.key === 'record' ? 0 : group.tabs.reduce((sum, tab) => sum + (subCount(tab) ?? 0), 0)
+
 /** 某期应收已开具发票金额（不含待开、作废） */
 const planInvoiced = (planId?: number) =>
   invoices.value
@@ -1320,11 +1432,43 @@ const eventGroups = computed(() => {
 })
 
 const { setOpportunity: setAgentOpportunity, openAgent, current: agentCurrent } = useAgentContext()
-const open = (row: Opportunity) => {
+/** 设为/取消按年合同：设为按年时确认到期日（提醒按到期日前生成）和年费 */
+const toggleAnnual = async (row: Contract) => {
+  if (row.annual) {
+    await message.confirm(`取消「${row.name}」的按年标记？之后不再提醒续签。`)
+    await ContractApi.updateAnnual({ id: row.id!, annual: false })
+  } else {
+    const { value } = await ElMessageBox.prompt(
+      '到期日期（YYYY-MM-DD），到期前会提醒续签和开票',
+      '设为按年合同',
+      {
+        inputValue: row.endDate || '',
+        inputPattern: /^\d{4}-\d{2}-\d{2}$/,
+        inputErrorMessage: '请按 2027-03-31 这样的格式填写'
+      }
+    )
+    await ContractApi.updateAnnual({ id: row.id!, annual: true, endDate: value })
+  }
+  message.success('已更新')
+  await reload()
+}
+
+/**
+ * 打开商机详情。
+ * @param tab 直接落在某个页签（如从待办「登记到账」进来落在到账页签）
+ * @param action 打开后直接弹出要做的事：followup 记跟进、receipt 登记到账
+ */
+const open = (row: Opportunity, tab?: string, action?: 'followup' | 'receipt') => {
   opportunity.value = row
-  activeTab.value = 'overview'
+  activeTab.value = tab || 'overview'
   drawerVisible.value = true
   setAgentOpportunity(row)
+  if (action) {
+    nextTick(() => {
+      if (action === 'followup') followUpFormRef.value?.open('create', undefined, row.id)
+      else receiptFormRef.value?.open('create', undefined, { opportunityId: row.id })
+    })
+  }
 }
 /** 关闭详情时解除助手的商机上下文（仅当仍指向本商机） */
 watch(drawerVisible, (value) => {
@@ -1700,6 +1844,45 @@ defineExpose({ open })
 </script>
 
 <style scoped>
+.opp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.opp-actions .el-button + .el-button {
+  margin-left: 0;
+}
+
+.opp-groups :deep(.el-tabs__header) {
+  margin-bottom: 8px;
+}
+
+.opp-groups :deep(.el-tabs__content) {
+  display: none;
+}
+
+.opp-groups__count {
+  margin-left: 4px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.opp-subtabs {
+  margin-bottom: 10px;
+}
+
+.opp-subtabs .is-empty :deep(.el-radio-button__inner) {
+  color: var(--el-text-color-placeholder);
+}
+
+/* 具体页签的标题栏由上面的分组和子切换代替 */
+.opp-panes > :deep(.el-tabs__header) {
+  display: none;
+}
+
 .chain-steps {
   display: flex;
   gap: 8px;

@@ -23,6 +23,9 @@
           />
         </el-select>
       </el-form-item>
+      <el-form-item label="上级渠道" prop="parentId">
+        <PartySelect v-model="formData.parentId" placeholder="如县分公司的上级市公司，可不填" />
+      </el-form-item>
       <el-form-item label="统一社会信用代码或登记号" prop="registrationNo">
         <el-input v-model="formData.registrationNo" placeholder="请输入统一社会信用代码或登记号" />
       </el-form-item>
@@ -50,6 +53,7 @@
   </Dialog>
 </template>
 <script setup lang="ts">
+import PartySelect from '../debt/PartySelect.vue'
 import { useUserStore } from '@/store/modules/user'
 import { getIntDictOptions, getStrDictOptions, DICT_TYPE } from '@/utils/dict'
 import { PartyApi, Party } from '@/api/channel/party'
@@ -71,6 +75,7 @@ const formData = ref<Party>({
   name: undefined,
   kind: undefined,
   registrationNo: undefined,
+  parentId: null as number | null,
   ownerUserId: useUserStore().getUser.id,
   status: 0,
   remark: undefined
@@ -136,6 +141,7 @@ const resetForm = () => {
     name: undefined,
     kind: undefined,
     registrationNo: undefined,
+    parentId: null as number | null,
     ownerUserId: useUserStore().getUser.id,
     status: 0,
     remark: undefined

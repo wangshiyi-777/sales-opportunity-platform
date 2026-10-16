@@ -2,7 +2,8 @@
   <ContentWrap>
     <div class="mb-12px flex items-center justify-between">
       <span class="text-13px text-[var(--el-text-color-secondary)]"
-        >下级渠道欠款汇总到上级渠道，上级自身欠款一并计入。欠款 = 项目差额 − 已还款。</span
+        >下级渠道欠款汇总到上级渠道，上级自身欠款一并计入。上级在「基础资料 →
+        参与主体」编辑渠道时设置。</span
       >
       <el-button @click="getData"> <Icon icon="ep:refresh" class="mr-5px" /> 刷新 </el-button>
     </div>

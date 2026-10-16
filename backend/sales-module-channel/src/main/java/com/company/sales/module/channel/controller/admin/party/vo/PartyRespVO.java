@@ -35,6 +35,9 @@ public class PartyRespVO {
     @ExcelProperty("统一社会信用代码或登记号")
     private String registrationNo;
 
+    @Schema(description = "上级渠道主体编号")
+    private Long parentId;
+
     @Schema(description = "维护负责人，关联system_users", requiredMode = Schema.RequiredMode.REQUIRED)
     @ExcelProperty("维护负责人，关联system_users")
     private Long ownerUserId;

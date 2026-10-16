@@ -107,8 +107,8 @@
       }}</div>
     </el-card>
 
-    <!-- 需要关注的项目 + 年度目标 -->
-    <FocusCard @open="(id, name) => detailRef?.open({ id, name })" />
+    <!-- 年度目标（风险项目已并入下面的「风险提醒」，每条显示风险分） -->
+    <FocusCard />
 
     <!-- 阶段漏斗 -->
     <el-card shadow="never" class="mt-12px">
@@ -182,7 +182,20 @@
             <el-table-column label="事项" min-width="200" show-overflow-tooltip>
               <template #default="scope">
                 <div class="risk-title">{{ scope.row.title }}</div>
-                <div class="risk-sub">{{ scope.row.opportunityName }}</div>
+                <div class="risk-sub">
+                  {{ scope.row.opportunityName }}
+                  <!-- 项目风险分：与欠款页同一份欠款数，按停留天数、欠款、承诺兑现、渠道画像打分 -->
+                  <el-tag
+                    v-if="scope.row.opportunityId && riskScores[scope.row.opportunityId]"
+                    size="small"
+                    effect="plain"
+                    :type="projectRiskLevel(riskScores[scope.row.opportunityId].level).type"
+                    class="ml-4px"
+                    :title="riskScores[scope.row.opportunityId].reason"
+                    >风险
+                    {{ Math.round(Number(riskScores[scope.row.opportunityId].score)) }}</el-tag
+                  >
+                </div>
               </template>
             </el-table-column>
             <el-table-column label="负责人" width="100" align="left">
@@ -195,6 +208,20 @@
                 >
                   {{ dueText(scope.row.dueTime) }}
                 </span>
+              </template>
+            </el-table-column>
+            <!-- 看到就能处理：按提醒类型直接做对应的事，做完风险解除，待办自动关闭 -->
+            <el-table-column label="" width="92" align="center">
+              <template #default="scope">
+                <el-button
+                  v-if="riskAction(scope.row)"
+                  link
+                  type="primary"
+                  size="small"
+                  @click.stop="handleRisk(scope.row)"
+                >
+                  {{ riskAction(scope.row)!.label }}
+                </el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -260,6 +287,7 @@
     </el-row>
 
     <OpportunityDetailDrawer ref="detailRef" @changed="getData" />
+    <CollectionLogDialog ref="collectionRef" @success="getData" />
   </div>
 </template>
 
@@ -273,6 +301,8 @@ import { useChannelNames } from '../components/useChannelNames'
 import OpportunityDetailDrawer from '../opportunity/OpportunityDetailDrawer.vue'
 import ReportBody from './ReportBody.vue'
 import FocusCard from './FocusCard.vue'
+import CollectionLogDialog from '../debt/CollectionLogDialog.vue'
+import { ProjectRisk, ProjectRiskApi, projectRiskLevel } from '@/api/channel/projectrisk'
 import UserSelect from '../components/UserSelect.vue'
 import { DebtApi, DebtSummary } from '@/api/channel/debt'
 import { KpiApi, ChannelWeeklyReport } from '@/api/channel/kpi'
@@ -297,7 +327,13 @@ const RISK_META: {
   { kind: 'quote_feedback', label: '报价无反馈', tagType: 'warning' },
   { kind: 'own_contract_unsigned', label: '本方合同未签', tagType: 'danger' },
   { kind: 'overdue_receivable', label: '逾期回款', tagType: 'danger' },
-  { kind: 'unconfirmed_change', label: '变更未确认', tagType: 'primary' }
+  { kind: 'unconfirmed_change', label: '变更未确认', tagType: 'primary' },
+  { kind: 'signed_not_invoiced', label: '签了未开票', tagType: 'warning' },
+  { kind: 'invoiced_not_received', label: '开了未回款', tagType: 'danger' },
+  { kind: 'annual_fee', label: '年费与续签', tagType: 'primary' },
+  { kind: 'debt_promise_due', label: '还款承诺到期', tagType: 'danger' },
+  { kind: 'debt_limitation', label: '诉讼时效', tagType: 'danger' },
+  { kind: 'payable_due', label: '应付可付款', tagType: 'success' }
 ]
 
 interface MetricCard {
@@ -342,7 +378,34 @@ const cards = computed<MetricCard[]>(() => {
         }
       ]
     : []
+  // 前四张就是老板的四个问题，顺序与周报一致；数字来自同一套算法
+  const bossCards: MetricCard[] =
+    data?.wonNotSignedCount == null
+      ? []
+      : [
+          {
+            label: '电信签了、未跟我们签',
+            value: `${data.wonNotSignedCount} 个`,
+            hint: `约定价合计 ${formatAmount(data.wonNotSignedAmount, '0')}`,
+            tone: data.wonNotSignedCount > 0 ? 'is-warning' : '',
+            link: 'ChannelDebt'
+          },
+          {
+            label: '签了还没收完款',
+            value: `${data.signedNotReceivedCount ?? 0} 个`,
+            hint: '看「卡了多久」',
+            tone: Number(data.signedNotReceivedCount) > 0 ? 'is-warning' : '',
+            link: 'ChannelDebt'
+          }
+        ]
   return [
+    ...bossCards,
+    {
+      label: '未收',
+      value: formatAmount(data?.unpaidAmount, ''),
+      hint: `本方合同 ${formatAmount(data?.ownContractAmount, '')} − 已收 ${formatAmount(data?.receivedAmount, '')}`,
+      tone: 'is-primary'
+    },
     ...debtCard,
     {
       label: '渠道/客户合同额',
@@ -356,7 +419,13 @@ const cards = computed<MetricCard[]>(() => {
       hint: data?.pendingOwnContractCount
         ? `另有 ${data.pendingOwnContractCount} 份待签`
         : '已签本方合同',
-      tone: 'is-primary'
+      tone: ''
+    },
+    {
+      label: '已收合计',
+      value: formatAmount(data?.receivedAmount, ''),
+      hint: '已核销到账',
+      tone: 'is-success'
     },
     {
       label: '应收合计',
@@ -377,18 +446,11 @@ const cards = computed<MetricCard[]>(() => {
       tone: ''
     },
     {
-      label: '已收合计',
-      value: formatAmount(data?.receivedAmount, ''),
-      hint: '',
-      tone: 'is-success'
-    },
-    {
       label: '开票未收',
       value: formatAmount(data?.invoicedUnreceivedAmount, ''),
       hint: '',
       tone: Number(data?.invoicedUnreceivedAmount) > 0 ? 'is-warning' : ''
     },
-    { label: '未收', value: formatAmount(data?.unpaidAmount, ''), hint: '', tone: '' },
     {
       label: '逾期未收',
       value: formatAmount(data?.overdueAmount, ''),
@@ -435,18 +497,81 @@ const riskChips = computed(() =>
 )
 
 const detailRef = ref()
+/** 每类提醒对应的处理动作；做完后风险解除，扫描时待办自动关闭 */
+const RISK_ACTIONS: Record<
+  string,
+  { label: string; tab?: string; action?: 'followup' | 'receipt'; collection?: boolean }
+> = {
+  stale_opportunity: { label: '记跟进', tab: 'followup', action: 'followup' },
+  solution_feedback: { label: '看方案', tab: 'solution' },
+  quote_feedback: { label: '看报价', tab: 'quote' },
+  own_contract_unsigned: { label: '去签合同', tab: 'contract' },
+  overdue_receivable: { label: '登记到账', tab: 'receipt', action: 'receipt' },
+  invoiced_not_received: { label: '登记到账', tab: 'receipt', action: 'receipt' },
+  signed_not_invoiced: { label: '去开票', tab: 'invoice' },
+  unconfirmed_change: { label: '确认变更', tab: 'change' },
+  annual_fee: { label: '看合同', tab: 'contract' },
+  payable_due: { label: '看应付', tab: 'receipt' },
+  // 渠道级：记一笔催款（也会刷新诉讼时效起算日）
+  debt_promise_due: { label: '记催款', collection: true },
+  debt_limitation: { label: '记催款', collection: true }
+}
+const riskAction = (row: DashboardRisk) => {
+  const action = RISK_ACTIONS[row.kind]
+  if (!action) return undefined
+  if (action.collection) return checkPermi(['channel:debt:create']) ? action : undefined
+  return row.opportunityId ? action : undefined
+}
+const collectionRef = ref()
+const handleRisk = (row: DashboardRisk) => {
+  const action = riskAction(row)
+  if (!action) return
+  if (action.collection) {
+    collectionRef.value?.open({ channelPartyId: row.channelPartyId ?? undefined })
+    return
+  }
+  detailRef.value?.open(
+    { id: row.opportunityId, name: row.opportunityName },
+    action.tab,
+    action.action
+  )
+}
+
+/** 项目风险分（取前 50），挂在风险提醒的事项下面，不再单独一张列表 */
+const riskScores = ref<Record<number, ProjectRisk>>({})
+const loadRiskScores = async () => {
+  if (!checkPermi(['channel:debt:query'])) return
+  const list = await ProjectRiskApi.list(50).catch((): ProjectRisk[] => [])
+  riskScores.value = Object.fromEntries(
+    list.filter((item) => item.level !== 'low').map((item) => [item.opportunityId, item])
+  )
+}
+
 const openOpportunity = (row: DashboardRisk) => {
+  // 渠道级待办（还款承诺、诉讼时效）没有商机，去欠款页处理
+  if (!row.opportunityId) {
+    router.push({
+      name: 'ChannelDebt',
+      query: row.channelPartyId ? { channel: String(row.channelPartyId) } : undefined
+    })
+    return
+  }
   detailRef.value?.open({ id: row.opportunityId, name: row.opportunityName })
 }
 
 const getData = async () => {
   loading.value = true
   try {
-    summary.value = await DashboardApi.getSummary({ ownerUserId: ownerUserId.value })
-    if (checkPermi(['channel:debt:query'])) {
-      debt.value = await DebtApi.summary().catch(() => undefined)
-      weekly.value = await KpiApi.weekly().catch(() => undefined)
-    }
+    const canDebt = checkPermi(['channel:debt:query'])
+    const [dash, d, w] = await Promise.all([
+      DashboardApi.getSummary({ ownerUserId: ownerUserId.value }),
+      canDebt ? DebtApi.summary().catch(() => undefined) : Promise.resolve(undefined),
+      canDebt ? KpiApi.weekly().catch(() => undefined) : Promise.resolve(undefined),
+      loadRiskScores()
+    ])
+    summary.value = dash
+    debt.value = d
+    weekly.value = w
   } finally {
     loading.value = false
   }

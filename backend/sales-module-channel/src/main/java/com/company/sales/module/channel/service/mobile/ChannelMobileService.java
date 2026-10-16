@@ -236,7 +236,7 @@ public class ChannelMobileService {
             vo.setOwnContractAmount(own);
             vo.setReceivableAmount(receivable);
             vo.setReceivedAmount(received);
-            vo.setUnpaidAmount(receivable.subtract(received).max(BigDecimal.ZERO));
+            vo.setUnpaidAmount(own.subtract(received).max(BigDecimal.ZERO));
             return vo;
         }, tenant);
     }

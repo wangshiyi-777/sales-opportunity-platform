@@ -3,6 +3,7 @@ package com.company.sales.module.channel.service.dailybrief;
 import com.company.sales.module.channel.controller.admin.dailybrief.vo.DailyBriefRespVO;
 import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
 import com.company.sales.module.channel.service.ChannelBusinessGuard;
+import com.company.sales.module.channel.service.reminder.ChannelReminderService;
 import jakarta.annotation.Resource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -24,12 +25,12 @@ import java.util.Map;
 @Service
 public class ChannelDailyBriefService {
 
-    private static final int LIMITATION_WARN_DAYS = 180;
-
     @Resource
     private JdbcTemplate jdbcTemplate;
     @Resource
     private ChannelBusinessGuard businessGuard;
+    @Resource
+    private ChannelReminderService reminderService;
 
     /** 页面：今天的简报，没有则实时生成并保存 */
     public DailyBriefRespVO today() {
@@ -39,6 +40,8 @@ public class ChannelDailyBriefService {
 
     /** 系统任务入口：为当前租户生成今天的简报 */
     public int generateToday() {
+        // 先刷新待办箱，再按待办出简报
+        reminderService.scanAsSystem();
         todayInternal();
         return 1;
     }
@@ -73,75 +76,62 @@ public class ChannelDailyBriefService {
                     vo.setCreateTime(created == null ? null : created.toLocalDateTime());
                     return vo;
                 }, tenant, Date.valueOf(today));
-        if (!existing.isEmpty()) {
-            return existing.get(0);
-        }
+        // 每次查看都按当前待办重算：处理掉的事项马上从简报里消失；当天只保留一条，原地更新
         String content = compute(today);
         jdbcTemplate.update("INSERT INTO channel_daily_brief(brief_date,content,creator,updater,tenant_id) VALUES(?,?,?,?,?)"
                         + " ON DUPLICATE KEY UPDATE content=VALUES(content),updater=VALUES(updater)",
                 Date.valueOf(today), content, "system", "system", tenant);
-        DailyBriefRespVO vo = new DailyBriefRespVO();
+        DailyBriefRespVO vo = existing.isEmpty() ? new DailyBriefRespVO() : existing.get(0);
         vo.setBriefDate(today);
         vo.setContent(content);
         return vo;
     }
 
+    /**
+     * 简报就是待办箱的今日视图：到今天为止该处理的待办（逾期在前），外加未来 3 天将到期的条数。
+     * 待办由提醒扫描统一生成（到期应收、还款承诺、诉讼时效、签了未开票、应付可付等），简报不再自己查一套。
+     */
     private String compute(LocalDate date) {
         Long tenant = ChannelTenantContext.tenantId();
-        List<Map<String, Object>> plans = jdbcTemplate.queryForList(
-                "SELECT op.name AS opportunity_name, plan.name AS plan_name, plan.amount, p.name AS channel_name"
-                        + " FROM channel_receivable_plan plan"
-                        + " JOIN channel_contract c ON c.id=plan.contract_id AND c.tenant_id=plan.tenant_id AND c.deleted=0"
-                        + "   AND c.kind='own' AND c.status IN ('signed','terminated')"
-                        + " JOIN channel_opportunity op ON op.id=c.opportunity_id AND op.tenant_id=plan.tenant_id AND op.deleted=0"
-                        + " LEFT JOIN channel_party p ON p.id=op.primary_channel_party_id AND p.tenant_id=op.tenant_id"
-                        + " WHERE plan.tenant_id=? AND plan.deleted=0 AND plan.status='active' AND plan.due_date=?"
-                        + "   AND plan.amount > (SELECT COALESCE(SUM(a.amount),0) FROM channel_receipt_allocation a"
-                        + "     WHERE a.receivable_plan_id=plan.id AND a.tenant_id=plan.tenant_id AND a.deleted=0 AND a.status='active')"
-                        + " ORDER BY plan.amount DESC",
-                tenant, Date.valueOf(date));
-        List<Map<String, Object>> promises = jdbcTemplate.queryForList(
-                "SELECT pr.amount, pr.contact_name, p.name AS channel_name FROM channel_debt_promise pr"
-                        + " LEFT JOIN channel_party p ON p.id=pr.channel_party_id AND p.tenant_id=pr.tenant_id"
-                        + " WHERE pr.tenant_id=? AND pr.deleted=0 AND pr.status IN ('open','partial') AND pr.promised_date=?"
-                        + " ORDER BY pr.amount DESC",
-                tenant, Date.valueOf(date));
-        List<Map<String, Object>> limitations = jdbcTemplate.queryForList(
-                "SELECT op.name AS opportunity_name, op.debt_since_date, p.name AS channel_name"
-                        + " FROM channel_opportunity op"
-                        + " LEFT JOIN channel_party p ON p.id=op.primary_channel_party_id AND p.tenant_id=op.tenant_id"
-                        + " WHERE op.tenant_id=? AND op.deleted=0 AND op.stage<>'lost' AND op.debt_exempt=0"
-                        + "   AND op.debt_since_date IS NOT NULL"
-                        + "   AND DATE_ADD(op.debt_since_date, INTERVAL 3 YEAR) BETWEEN ? AND ?"
-                        + " ORDER BY op.debt_since_date",
-                tenant, Date.valueOf(date), Date.valueOf(date.plusDays(LIMITATION_WARN_DAYS)));
-
-        BigDecimal planTotal = sum(plans, "amount");
-        BigDecimal promiseTotal = sum(promises, "amount");
+        List<Map<String, Object>> due = jdbcTemplate.queryForList("SELECT title, due_time FROM channel_task"
+                        + " WHERE tenant_id=? AND deleted=0 AND status IN ('pending','processing') AND due_time<?"
+                        + " ORDER BY due_time, id LIMIT 30",
+                tenant, Date.valueOf(date.plusDays(1)));
+        Integer upcoming = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_task WHERE tenant_id=? AND deleted=0"
+                        + " AND status IN ('pending','processing') AND due_time>=? AND due_time<?",
+                Integer.class, tenant, Date.valueOf(date.plusDays(1)), Date.valueOf(date.plusDays(4)));
         StringBuilder sb = new StringBuilder();
         sb.append("【每日简报 ").append(date).append("】");
-        if (plans.isEmpty() && promises.isEmpty() && limitations.isEmpty()) {
-            sb.append("今日无到期事项，安心推进。");
+        if (due.isEmpty()) {
+            sb.append("今天没有要处理的待办");
+            sb.append(upcoming != null && upcoming > 0 ? "，未来 3 天有 " + upcoming + " 条到期。" : "，安心推进。");
             return sb.toString();
         }
-        sb.append("今日到期应收 ").append(plans.size()).append(" 笔（").append(planTotal.toPlainString()).append(" 元）");
-        sb.append("；到期承诺 ").append(promises.size()).append(" 笔（").append(promiseTotal.toPlainString()).append(" 元）");
-        sb.append("；接近诉讼时效 ").append(limitations.size()).append(" 个。");
-        for (Map<String, Object> row : plans) {
-            sb.append("\n- 到期应收：").append(channel(row)).append(row.get("opportunity_name"))
-                    .append(" · ").append(row.get("plan_name")).append(" ").append(amount(row.get("amount"))).append(" 元");
+        long overdue = due.stream().filter(row -> toDate(row.get("due_time")).isBefore(date)).count();
+        sb.append("今天要处理 ").append(due.size()).append(" 条待办");
+        if (overdue > 0) {
+            sb.append("（其中已逾期 ").append(overdue).append(" 条）");
         }
-        for (Map<String, Object> row : promises) {
-            sb.append("\n- 到期承诺：").append(channel(row)).append(amount(row.get("amount"))).append(" 元");
-            if (row.get("contact_name") != null) {
-                sb.append("（").append(row.get("contact_name")).append("）");
-            }
+        if (upcoming != null && upcoming > 0) {
+            sb.append("，未来 3 天还有 ").append(upcoming).append(" 条到期");
         }
-        for (Map<String, Object> row : limitations) {
-            sb.append("\n- 时效提醒：").append(channel(row)).append(row.get("opportunity_name"))
-                    .append(" 欠款产生日 ").append(row.get("debt_since_date")).append("，满 3 年临近");
+        sb.append("。");
+        for (Map<String, Object> row : due) {
+            LocalDate dueDate = toDate(row.get("due_time"));
+            long late = java.time.temporal.ChronoUnit.DAYS.between(dueDate, date);
+            sb.append("\n- ").append(late > 0 ? "[逾期 " + late + " 天] " : "").append(row.get("title"));
         }
         return sb.toString();
+    }
+
+    private static LocalDate toDate(Object value) {
+        if (value instanceof Timestamp timestamp) {
+            return timestamp.toLocalDateTime().toLocalDate();
+        }
+        if (value instanceof java.time.LocalDateTime time) {
+            return time.toLocalDate();
+        }
+        return LocalDate.now();
     }
 
     private static String channel(Map<String, Object> row) {

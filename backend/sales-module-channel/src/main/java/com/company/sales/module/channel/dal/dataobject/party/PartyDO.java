@@ -44,6 +44,11 @@ public class PartyDO extends TenantBaseDO {
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String registrationNo;
     /**
+     * 上级渠道主体（如县分公司的上级是市公司），用于欠款按上级汇总；清空即无上级
+     */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private Long parentId;
+    /**
      * 维护负责人，关联system_users
      */
     private Long ownerUserId;

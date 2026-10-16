@@ -99,7 +99,11 @@
         align="left"
         min-width="150"
       >
-        <template #default="scope">{{ opportunityName(scope.row.opportunityId) }}</template>
+        <template #default="scope">{{
+          scope.row.opportunityId
+            ? opportunityName(scope.row.opportunityId)
+            : '渠道：' + partyName(scope.row.channelPartyId)
+        }}</template>
       </el-table-column>
       <el-table-column v-if="!isHidden('owner')" label="待办负责人" align="left" min-width="150">
         <template #default="scope">{{ userName(scope.row.ownerUserId) }}</template>
@@ -250,7 +254,7 @@ const columnOptions = [
   { key: 'result', label: '处理结果' },
   { key: 'createTime', label: '创建时间' }
 ]
-const { userName, opportunityName, loadUsers, loadOpportunities } = useChannelNames()
+const { userName, opportunityName, partyName, loadUsers, loadOpportunities } = useChannelNames()
 
 const statusApi = (data: any) => TaskApi.changeTaskStatus(data)
 

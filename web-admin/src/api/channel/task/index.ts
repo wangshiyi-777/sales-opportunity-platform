@@ -6,6 +6,8 @@ export interface Task {
   id?: number
   lockVersion?: number
   opportunityId?: number
+  /** 渠道级待办（还款承诺、诉讼时效）使用 */
+  channelPartyId?: number | null
   ownerUserId?: number
   ruleId?: number | null
   dedupKey?: string

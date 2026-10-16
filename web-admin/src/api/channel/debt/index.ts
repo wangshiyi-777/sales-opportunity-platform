@@ -1,4 +1,6 @@
 import request from '@/config/axios'
+import type { PartyProfile } from '@/api/channel/partyprofile'
+import type { PartyHealth } from '@/api/channel/partyhealth'
 
 /** 单个项目的三价与两项差额（金额为元，未知为 null） */
 export interface DebtProject {
@@ -344,7 +346,27 @@ export interface DebtForecast {
   }[]
 }
 
+/** 电信欠款页一次取齐的全部数据（服务端只算一遍项目欠款明细） */
+export interface DebtOverview {
+  total: DebtSummary
+  summary: DebtSummary
+  channels: DebtSummary[]
+  projects: DebtProject[]
+  repayments: DebtRepayment[]
+  collectionChannels: CollectionChannel[]
+  fees: CollectionFee[]
+  stuckDeals: StuckDeal[]
+  aging: DebtAgingBucket[]
+  collectionLogs: CollectionLog[]
+  writeoffs: DebtWriteoff[]
+  forecast: DebtForecast
+  profile?: PartyProfile | null
+  health?: PartyHealth | null
+}
+
 export const DebtApi = {
+  overview: async (channelPartyId?: number): Promise<DebtOverview> =>
+    await request.get({ url: `/channel/debt/overview`, params: { channelPartyId } }),
   summary: async (channelPartyId?: number): Promise<DebtSummary> =>
     await request.get({ url: `/channel/debt/summary`, params: { channelPartyId } }),
   byChannel: async (): Promise<DebtSummary[]> =>

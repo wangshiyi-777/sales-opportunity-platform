@@ -683,7 +683,7 @@ CREATE TABLE channel_reminder_rule (
   PRIMARY KEY (id),
   UNIQUE KEY uk_reminder_rule (tenant_id, code),
   CONSTRAINT ck_reminder_days CHECK (threshold_days >= 0 AND repeat_interval_days > 0),
-  CONSTRAINT ck_reminder_kind CHECK (kind IN ('stale_opportunity', 'solution_feedback', 'quote_feedback', 'own_contract_unsigned', 'overdue_receivable', 'unconfirmed_change', 'signed_not_invoiced', 'invoiced_not_received', 'annual_fee', 'debt_promise_due', 'debt_limitation'))
+  CONSTRAINT ck_reminder_kind CHECK (kind IN ('stale_opportunity', 'solution_feedback', 'quote_feedback', 'own_contract_unsigned', 'overdue_receivable', 'unconfirmed_change', 'signed_not_invoiced', 'invoiced_not_received', 'annual_fee', 'debt_promise_due', 'debt_limitation', 'payable_due'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='租户业务提醒规则';
 
 CREATE TABLE channel_task (

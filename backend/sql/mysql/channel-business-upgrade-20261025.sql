@@ -1,5 +1,5 @@
 -- ============================================================================
--- 渠道商机管理平台 增量升级脚本（2026-10-25，菜单收拢：新功能并入原有页面）
+-- 渠道商机管理平台 增量升级脚本（2026-10-25，阶段十：菜单收拢、待办箱）
 --
 -- 适用：已执行过 channel-business-upgrade-20261024-a7.sql 的环境。可重复执行。
 -- 执行：mysql --default-character-set=utf8mb4 sales_platform < channel-business-upgrade-20261025.sql
@@ -7,7 +7,7 @@
 -- 阶段七～九的 37 个功能原来各占一个菜单页、按开发阶段分了 5 个新目录，和原有页面不相连。
 -- 现在功能已并入原有页面（见 docs/product/优化路线图.md「阶段十：收拢」）：
 --   商机详情抽屉：接单参考（报价建议/风险分/成本校准/底线/相似项目）、分享、确认函与存证（在价格凭证里）、背靠背应付
---   电信欠款页：健康度并入渠道画像；「更多」里按当前渠道打开年度复盘、交接包、底线规则、回款规律、上级汇总、情景推演、导出 Excel
+--   电信欠款页：健康度并入渠道画像；还款承诺为欠款页页签；「更多」里按当前渠道打开年度复盘、交接包、底线规则、回款规律、上级汇总、情景推演、导出 Excel
 --   经营看板：报告卡（今天/本周/月度/年度与结账/回看某天）、需要关注的项目、年度目标
 --   业务助手：问答留痕（每条回答可「记入问答留痕」，顶部可查看）
 -- 本脚本只把这些独立页面的菜单设为不可见（visible=0），不删除、不停用：
@@ -52,3 +52,38 @@ WHERE deleted = b'0' AND component = 'channel/tax/index' AND @party_group_id IS 
 UPDATE system_menu SET visible = b'0'
 WHERE deleted = b'0' AND type = 1 AND parent_id = @channel_root_id
   AND path IN ('deal-insight', 'review', 'insight', 'tools', 'smart');
+
+-- ============================================================================
+-- 提醒收成一个待办箱
+--   还款承诺到期（debt_promise_due）、诉讼时效（debt_limitation）的规则在 a1/a7 已插入，
+--   但扫描程序原来没有实现这两类，规则启用后整个扫描会报错；本次已在程序中实现为渠道级待办。
+--   新增「应付可付款」（payable_due）：项目回款够付背靠背应付时进待办。
+--   每日简报改为待办箱的今日视图。
+-- ============================================================================
+SET @ddl = (SELECT IF(COUNT(*) > 0,
+    'ALTER TABLE channel_reminder_rule DROP CONSTRAINT ck_reminder_kind',
+    'SELECT 1') FROM information_schema.table_constraints
+  WHERE table_schema = DATABASE() AND table_name = 'channel_reminder_rule' AND constraint_name = 'ck_reminder_kind');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_reminder_rule ADD CONSTRAINT ck_reminder_kind CHECK (kind IN ('
+    '''stale_opportunity'', ''solution_feedback'', ''quote_feedback'', ''own_contract_unsigned'', '
+    '''overdue_receivable'', ''unconfirmed_change'', ''signed_not_invoiced'', ''invoiced_not_received'', ''annual_fee'', '
+    '''debt_promise_due'', ''debt_limitation'', ''payable_due''))',
+    'SELECT 1') FROM information_schema.table_constraints
+  WHERE table_schema = DATABASE() AND table_name = 'channel_reminder_rule' AND constraint_name = 'ck_reminder_kind');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- 单租户部署业务数据在 tenant 0（与 channel-business-init.sql 一致）；阈值 = 约定付款日前几天提醒
+INSERT INTO channel_reminder_rule
+  (code, name, kind, enabled, threshold_days, repeat_interval_days, notify_channels, creator, updater, tenant_id)
+SELECT 'payable_due', '应付可付款', 'payable_due', b'1', 3, 7, JSON_ARRAY('internal_task'), 'system', 'system', 0
+WHERE NOT EXISTS (SELECT 1 FROM channel_reminder_rule e WHERE e.tenant_id = 0 AND e.code = 'payable_due');
+
+-- 提醒类型字典补齐（阶段六起新增的类型此前没有中文名）
+INSERT INTO system_dict_data (sort, label, value, dict_type, status, color_type, creator, updater) SELECT 7, '签了未开票', 'signed_not_invoiced', 'channel_reminder_rule_kind', 0, '', 'system', 'system' WHERE NOT EXISTS (SELECT 1 FROM system_dict_data WHERE dict_type='channel_reminder_rule_kind' AND value='signed_not_invoiced');
+INSERT INTO system_dict_data (sort, label, value, dict_type, status, color_type, creator, updater) SELECT 8, '开了未回款', 'invoiced_not_received', 'channel_reminder_rule_kind', 0, '', 'system', 'system' WHERE NOT EXISTS (SELECT 1 FROM system_dict_data WHERE dict_type='channel_reminder_rule_kind' AND value='invoiced_not_received');
+INSERT INTO system_dict_data (sort, label, value, dict_type, status, color_type, creator, updater) SELECT 9, '年费与续签', 'annual_fee', 'channel_reminder_rule_kind', 0, '', 'system', 'system' WHERE NOT EXISTS (SELECT 1 FROM system_dict_data WHERE dict_type='channel_reminder_rule_kind' AND value='annual_fee');
+INSERT INTO system_dict_data (sort, label, value, dict_type, status, color_type, creator, updater) SELECT 10, '还款承诺到期', 'debt_promise_due', 'channel_reminder_rule_kind', 0, '', 'system', 'system' WHERE NOT EXISTS (SELECT 1 FROM system_dict_data WHERE dict_type='channel_reminder_rule_kind' AND value='debt_promise_due');
+INSERT INTO system_dict_data (sort, label, value, dict_type, status, color_type, creator, updater) SELECT 11, '诉讼时效', 'debt_limitation', 'channel_reminder_rule_kind', 0, '', 'system', 'system' WHERE NOT EXISTS (SELECT 1 FROM system_dict_data WHERE dict_type='channel_reminder_rule_kind' AND value='debt_limitation');
+INSERT INTO system_dict_data (sort, label, value, dict_type, status, color_type, creator, updater) SELECT 12, '应付可付款', 'payable_due', 'channel_reminder_rule_kind', 0, '', 'system', 'system' WHERE NOT EXISTS (SELECT 1 FROM system_dict_data WHERE dict_type='channel_reminder_rule_kind' AND value='payable_due');

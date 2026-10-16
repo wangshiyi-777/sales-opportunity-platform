@@ -68,6 +68,8 @@ public class ChannelDebtService {
     private com.company.sales.module.channel.service.opportunity.OpportunityService opportunityService;
     @Resource
     private com.company.sales.module.channel.service.partyrule.ChannelPartyRuleService ruleService;
+    @Resource
+    private ChannelPromiseSettlement promiseSettlement;
 
     public List<DebtProjectRespVO> projects() {
         businessGuard.requirePermission("channel:debt:query");
@@ -79,7 +81,43 @@ public class ChannelDebtService {
         return queryProjects();
     }
 
+    /**
+     * 同一次请求里多块数据（汇总、按渠道、按项目、账龄……）都要用全部项目的欠款明细，逐个调用会把同一份明细重算好几遍。
+     * 在 {@link #withProjectCache} 里执行时，明细只算一次、块之间共用；块外的调用照常实时计算
+     * （例如导入前后对比欠款，必须各算一次）。
+     */
+    private static final ThreadLocal<List<DebtProjectRespVO>> PROJECT_CACHE = new ThreadLocal<>();
+    private static final ThreadLocal<Boolean> PROJECT_CACHING = new ThreadLocal<>();
+
+    /** 在一个只读块里共用同一份项目欠款明细 */
+    public <T> T withProjectCache(java.util.function.Supplier<T> work) {
+        boolean outer = PROJECT_CACHING.get() == null;
+        if (outer) {
+            PROJECT_CACHING.set(Boolean.TRUE);
+        }
+        try {
+            return work.get();
+        } finally {
+            if (outer) {
+                PROJECT_CACHING.remove();
+                PROJECT_CACHE.remove();
+            }
+        }
+    }
+
     List<DebtProjectRespVO> queryProjects() {
+        if (PROJECT_CACHING.get() == null) {
+            return loadProjects();
+        }
+        List<DebtProjectRespVO> cached = PROJECT_CACHE.get();
+        if (cached == null) {
+            cached = java.util.Collections.unmodifiableList(loadProjects());
+            PROJECT_CACHE.set(cached);
+        }
+        return cached;
+    }
+
+    private List<DebtProjectRespVO> loadProjects() {
         String signedContract = "EXISTS (SELECT 1 FROM channel_contract c WHERE c.opportunity_id=op.id AND c.tenant_id=op.tenant_id"
                 + " AND c.deleted=0 AND c.kind='own' AND " + SIGNED + ")";
         String quoteCost = "(SELECT q.our_cost_amount FROM channel_quote_version q WHERE q.opportunity_id=op.id AND q.tenant_id=op.tenant_id"
@@ -192,8 +230,17 @@ public class ChannelDebtService {
     }
 
     public DebtSummaryRespVO summary() {
+        return summaryOf(projects());
+    }
+
+    /** 供系统任务与统一指标（老板四个数）使用，跳过登录用户权限校验；口径与 {@link #summary()} 完全相同 */
+    public DebtSummaryRespVO summaryAsSystem() {
+        return summaryOf(queryProjects());
+    }
+
+    private DebtSummaryRespVO summaryOf(List<DebtProjectRespVO> projects) {
         BigDecimal[] split = repaidSplit();
-        DebtSummaryRespVO vo = summarize(projects(), split[0].add(split[1]));
+        DebtSummaryRespVO vo = summarize(projects, split[0].add(split[1]));
         applyRepaidSplit(vo, split);
         BigDecimal[] manual = new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO};
         retainedManual().values().forEach(item -> {
@@ -258,7 +305,23 @@ public class ChannelDebtService {
 
     /** 按渠道汇总：项目按主渠道归属，还款按登记的渠道冲减；未指定渠道的单独一行（编号 0） */
     public List<DebtSummaryRespVO> byChannel() {
-        List<DebtProjectRespVO> all = projects();
+        return byChannelOf(projects());
+    }
+
+    /** 单个渠道（或全部）的欠款汇总，跳过登录权限校验，供报告类服务使用；口径与欠款页相同 */
+    public DebtSummaryRespVO summaryAsSystem(Long channelPartyId) {
+        if (channelPartyId == null) {
+            return summaryAsSystem();
+        }
+        return byChannelOf(queryProjects()).stream().filter(item -> channelPartyId.equals(item.getChannelPartyId())).findFirst()
+                .orElseGet(() -> {
+                    DebtSummaryRespVO empty = summarize(List.of(), BigDecimal.ZERO);
+                    empty.setChannelPartyId(channelPartyId);
+                    return empty;
+                });
+    }
+
+    private List<DebtSummaryRespVO> byChannelOf(List<DebtProjectRespVO> all) {
         Map<Long, List<DebtProjectRespVO>> grouped = new java.util.LinkedHashMap<>();
         Map<Long, String> names = new java.util.HashMap<>();
         for (DebtProjectRespVO project : all) {
@@ -488,16 +551,23 @@ public class ChannelDebtService {
                 request.getChannelPartyId(), request.getAmount(), Date.valueOf(date), offset ? "offset" : "cash", offset,
                 offset ? request.getOffsetOpportunityId() : null, key,
                 StrUtil.maxLength(StrUtil.trimToNull(request.getRemark()), 490), actor, actor, tenant);
-        return jdbcTemplate.queryForObject("SELECT id FROM channel_debt_repayment WHERE tenant_id=? AND request_key=?", Long.class, tenant, key);
+        Long repaymentId = jdbcTemplate.queryForObject("SELECT id FROM channel_debt_repayment WHERE tenant_id=? AND request_key=?",
+                Long.class, tenant, key);
+        // 还了钱自动兑现该渠道的承诺（按承诺日期先后）
+        promiseSettlement.apply(repaymentId, request.getChannelPartyId(), request.getAmount(), date, actor);
+        return repaymentId;
     }
 
+    @Transactional(rollbackFor = Exception.class)
     public void deleteRepayment(Long id) {
         businessGuard.requirePermission("channel:debt:delete");
+        String actor = businessGuard.actor().toString();
         int updated = jdbcTemplate.update("UPDATE channel_debt_repayment SET deleted=1, updater=? WHERE id=? AND tenant_id=? AND deleted=0",
-                businessGuard.actor().toString(), id, ChannelTenantContext.tenantId());
+                actor, id, ChannelTenantContext.tenantId());
         if (updated != 1) {
             throw exception(INVALID_REFERENCE);
         }
+        promiseSettlement.revert(id, actor);
     }
 
     /** 已还按方式拆分：[现金, 项目抵债] */

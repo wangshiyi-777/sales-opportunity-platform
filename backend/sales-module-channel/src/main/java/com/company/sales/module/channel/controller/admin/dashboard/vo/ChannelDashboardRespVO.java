@@ -25,7 +25,13 @@ public class ChannelDashboardRespVO {
     private Long pendingOwnContractCount;
     /** 待签本方合同已填金额合计 */
     private BigDecimal pendingOwnContractAmount;
-    /** 未收 = 应收 - 已收 */
+    /** 老板问题 1：电信签了（赢单）还没跟我们签的商机数；按负责人筛选时为空 */
+    private Integer wonNotSignedCount;
+    /** 上述商机的约定价合计 */
+    private BigDecimal wonNotSignedAmount;
+    /** 老板问题 2：签了还没收完款的商机数；按负责人筛选时为空 */
+    private Integer signedNotReceivedCount;
+    /** 未收 = 本方合同额 - 已收（含未排计划部分） */
     private BigDecimal unpaidAmount;
     /** 本方合同额中尚未排入应收计划的部分 */
     private BigDecimal unplannedAmount;
@@ -55,6 +61,8 @@ public class ChannelDashboardRespVO {
     public static class Risk {
         private String kind;
         private Long opportunityId;
+        /** 渠道级待办（还款承诺、诉讼时效）的渠道，供「记催款」直接带出 */
+        private Long channelPartyId;
         private String opportunityName;
         private Long ownerUserId;
         private String title;

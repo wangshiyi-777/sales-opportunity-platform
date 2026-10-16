@@ -50,6 +50,17 @@ public class ContractController {
     @PreAuthorize("@ss.hasPermission('channel:contract:delete')")
     public CommonResult<Boolean> deleteContract(@RequestParam Long id) { contractService.deleteContract(id); return success(true); }
 
+    @PutMapping("/annual")
+    @PreAuthorize("@ss.hasPermission('channel:contract:update')")
+    public CommonResult<Boolean> updateAnnual(@RequestParam("id") Long id, @RequestParam("annual") Boolean annual,
+                                              @RequestParam(value = "annualAmount", required = false) java.math.BigDecimal annualAmount,
+                                              @RequestParam(value = "endDate", required = false)
+                                              @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE)
+                                              java.time.LocalDate endDate) {
+        contractService.updateAnnual(id, annual, annualAmount, endDate);
+        return success(true);
+    }
+
     @PostMapping("/change-status")
     @PreAuthorize("@ss.hasPermission('channel:contract:change-status')")
     public CommonResult<Boolean> changeStatus(@Valid @RequestBody com.company.sales.module.channel.controller.admin.common.vo.ChannelStatusReqVO request) {

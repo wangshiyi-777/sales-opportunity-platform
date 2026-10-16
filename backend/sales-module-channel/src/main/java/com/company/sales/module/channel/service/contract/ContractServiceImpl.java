@@ -83,6 +83,8 @@ public class ContractServiceImpl implements ContractService {
                 .set(ContractDO::getOwnerUserId, request.getOwnerUserId()).set(ContractDO::getAmount, request.getAmount())
                 .set(ContractDO::getSignDueDate, request.getSignDueDate()).set(ContractDO::getEffectiveDate, request.getEffectiveDate())
                 .set(ContractDO::getEndDate, request.getEndDate()).set(ContractDO::getAttachmentFileIds, request.getAttachmentFileIds())
+                .set(ContractDO::getAnnual, Boolean.TRUE.equals(request.getAnnual()))
+                .set(ContractDO::getAnnualAmount, Boolean.TRUE.equals(request.getAnnual()) ? request.getAnnualAmount() : null)
                 .set(ContractDO::getRemark, request.getRemark()).set(ContractDO::getLockVersion, version + 1);
         if (contractMapper.update(null, update) != 1) {
             throw exception(VERSION_CONFLICT);
@@ -246,6 +248,31 @@ public class ContractServiceImpl implements ContractService {
     @Override
     public PageResult<ContractDO> getContractPage(ContractPageReqVO request) {
         return contractMapper.selectPage(request);
+    }
+
+    /**
+     * 设为按年合同（18 年费与续签提醒）：不改金额，任何状态都能设，已签合同也可以补标；
+     * 需要约定到期日，提醒按到期日前若干天生成。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void updateAnnual(Long id, Boolean annual, java.math.BigDecimal annualAmount, LocalDate endDate) {
+        ContractDO current = lock(id);
+        boolean on = Boolean.TRUE.equals(annual);
+        LocalDate due = endDate != null ? endDate : current.getEndDate();
+        if (on && due == null) {
+            throw new com.company.sales.framework.common.exception.ServiceException(INVALID_CONFIGURATION.getCode(),
+                    "按年合同需要填约定到期日期，提醒按到期日前生成");
+        }
+        if (annualAmount != null && annualAmount.signum() < 0) {
+            throw exception(INVALID_CONFIGURATION);
+        }
+        contractMapper.update(null, new LambdaUpdateWrapper<ContractDO>().eq(ContractDO::getId, id)
+                .set(ContractDO::getAnnual, on).set(ContractDO::getAnnualAmount, on ? annualAmount : null)
+                .set(ContractDO::getEndDate, due).set(ContractDO::getLockVersion, current.getLockVersion() + 1));
+        businessGuard.record(current.getOpportunityId(), "contract", id, "annual",
+                Map.of("annual", Boolean.TRUE.equals(current.getAnnual())), Map.of("annual", on),
+                on ? "设为按年合同，到期 " + due + " 前提醒续签与开票" : "取消按年合同");
     }
 
     private ContractDO lock(Long id) {

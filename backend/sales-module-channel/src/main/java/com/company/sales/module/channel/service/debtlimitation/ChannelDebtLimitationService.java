@@ -38,6 +38,11 @@ public class ChannelDebtLimitationService {
 
     public List<DebtLimitationRespVO> summary() {
         businessGuard.requirePermission("channel:debt-limitation:query");
+        return summaryAsSystem();
+    }
+
+    /** 供提醒扫描（待办箱）使用，跳过登录权限校验；口径与页面相同 */
+    public List<DebtLimitationRespVO> summaryAsSystem() {
         Long tenant = ChannelTenantContext.tenantId();
         Map<Long, String> names = new LinkedHashMap<>();
         Map<Long, BigDecimal> owed = new LinkedHashMap<>();

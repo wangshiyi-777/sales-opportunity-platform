@@ -91,6 +91,14 @@ public class ContractDO extends TenantBaseDO {
      */
     private LocalDate endDate;
     /**
+     * 是否按年（年费/续签合同）：到期前提醒续签和开票
+     */
+    private Boolean annual;
+    /**
+     * 年费金额（按年合同）
+     */
+    private BigDecimal annualAmount;
+    /**
      * 合同及签署附件编号数组
      */
     private String attachmentFileIds;

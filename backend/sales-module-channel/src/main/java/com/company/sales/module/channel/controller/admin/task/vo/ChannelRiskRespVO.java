@@ -6,7 +6,10 @@ import java.time.LocalDateTime;
 @Data
 public class ChannelRiskRespVO {
     private Long ruleId;
+    /** 商机编号；渠道级风险（还款承诺、诉讼时效）为空 */
     private Long opportunityId;
+    /** 渠道主体编号，渠道级风险使用 */
+    private Long channelPartyId;
     private Long targetId;
     private Long ownerUserId;
     private String targetType;

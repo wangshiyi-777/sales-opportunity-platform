@@ -20,6 +20,9 @@ public interface ContractService {
 
     void deleteContract(Long id);
 
+    /** 设为/取消按年合同（不改金额，任何状态可设） */
+    void updateAnnual(Long id, Boolean annual, java.math.BigDecimal annualAmount, java.time.LocalDate endDate);
+
     void changeStatus(com.company.sales.module.channel.controller.admin.common.vo.ChannelStatusReqVO request);
 
     void linkParty(ContractPartyLinkReqVO request);

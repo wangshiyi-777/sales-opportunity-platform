@@ -128,6 +128,11 @@ class ChannelBusinessMysqlTest {
     @Resource private com.company.sales.module.channel.service.projectcost.ChannelProjectCostService projectCostService;
     @Resource private com.company.sales.module.channel.service.endcustomer.ChannelEndCustomerPaymentService endCustomerPaymentService;
     @Resource private com.company.sales.module.channel.service.sharelink.ChannelShareLinkService shareLinkService;
+    @Resource private com.company.sales.module.channel.service.metrics.ChannelBossMetricsService bossMetricsService;
+    @Resource private com.company.sales.module.channel.service.readonly.ChannelReadonlyViewService readonlyViewService;
+    @Resource private com.company.sales.module.channel.service.monthlyreview.ChannelMonthlyReviewService monthlyReviewService;
+    @Resource private com.company.sales.module.channel.service.yearsummary.ChannelYearSummaryService yearSummaryService;
+    @Resource private com.company.sales.module.channel.service.dailybrief.ChannelDailyBriefService dailyBriefService;
 
     @BeforeEach
     void seed() {
@@ -1292,6 +1297,96 @@ class ChannelBusinessMysqlTest {
         assertThrows(ServiceException.class, () -> shareLinkService.view(created.getToken()));
     }
 
+    /**
+     * 老板四个数只有一套算法：周报、看板金额、只读视图、月度复盘、年终总结、清单查询、欠款页必须一致。
+     * 构造了以前会算岔的情况：合同有已确认调整（+50），到账 100 只核销了 40，还有一个赢单未签的商机。
+     */
+    @Test
+    void bossMetricsAreTheSameEverywhere() {
+        jdbc.update("UPDATE channel_opportunity SET stage='won', cost_price=1300, agreed_price=1200, primary_channel_party_id=1 WHERE id=1");
+        jdbc.update("INSERT INTO channel_contract_adjustment(contract_id,code,amount_delta,reason,status,confirmed_by,confirmed_time,tenant_id)"
+                + " VALUES(1,'ADJ',50,'增项','confirmed',1,NOW(),1)");
+        jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,stage,agreed_price,primary_channel_party_id,tenant_id)"
+                + " VALUES(2,'O2','赢单未签',1,10,'won',300,1,1)");
+        allocationService.allocate(allocation("boss", "40"));
+
+        var boss = bossMetricsService.current();
+        assertEquals(0, new BigDecimal("1050").compareTo(boss.getContractAmount()));
+        assertEquals(0, new BigDecimal("40").compareTo(boss.getReceivedAmount()));
+        assertEquals(0, new BigDecimal("1010").compareTo(boss.getUnreceivedAmount()));
+        assertEquals(1, boss.getWonNotSignedCount());
+        assertEquals(1, boss.getSignedNotReceivedCount());
+
+        // 4. 电信还欠 = 欠款页
+        assertEquals(0, debtService.summary().getOutstandingAmount().compareTo(boss.getOutstandingAmount()));
+        // 1 = 清单查询
+        var query = new com.company.sales.module.channel.controller.admin.pipeline.vo.ChannelPipelineReqVO();
+        query.setType("won_not_signed");
+        assertEquals(boss.getWonNotSignedCount(), pipelineService.query(query).getCount());
+        // 3 = 看板/商机概览金额
+        var amounts = amountService.summarize(null);
+        assertEquals(0, amounts.getOwnContractAmount().compareTo(boss.getContractAmount()));
+        assertEquals(0, amounts.getReceivedAmount().compareTo(boss.getReceivedAmount()));
+        assertEquals(0, amounts.getUnpaidAmount().compareTo(boss.getUnreceivedAmount()));
+
+        var weekly = kpiService.weekly();
+        assertEquals(0, weekly.getContractAmount().compareTo(boss.getContractAmount()));
+        assertEquals(0, weekly.getReceivedAmount().compareTo(boss.getReceivedAmount()));
+        assertEquals(0, weekly.getUnreceivedAmount().compareTo(boss.getUnreceivedAmount()));
+        assertEquals(0, weekly.getOutstandingAmount().compareTo(boss.getOutstandingAmount()));
+        assertEquals(boss.getWonNotSignedCount(), weekly.getUnsignedCount());
+        assertEquals(boss.getSignedNotReceivedCount(), weekly.getSignedNotReceivedCount());
+
+        var readonly = readonlyViewService.summary();
+        assertEquals(0, readonly.getUnreceivedAmount().compareTo(boss.getUnreceivedAmount()));
+        assertEquals(0, readonly.getOutstandingAmount().compareTo(boss.getOutstandingAmount()));
+
+        var month = monthlyReviewService.get(java.time.YearMonth.now().toString());
+        assertEquals(0, month.getDebtCurrent().compareTo(boss.getOutstandingAmount()));
+        assertEquals(0, new BigDecimal("1050").compareTo(month.getSignedAmount()));
+
+        var year = yearSummaryService.get(LocalDate.now().getYear());
+        assertEquals(0, year.getOutstandingAmount().compareTo(boss.getOutstandingAmount()));
+        assertEquals(0, new BigDecimal("1050").compareTo(year.getContractAmount()));
+
+        // 登记还款后各处同步变化
+        var cash = new com.company.sales.module.channel.controller.admin.debt.vo.DebtRepaymentSaveReqVO();
+        cash.setAmount(new BigDecimal("30"));
+        cash.setChannelPartyId(1L);
+        cash.setRepayKind("cash");
+        cash.setRequestKey("boss-repay");
+        debtService.createRepayment(cash);
+        BigDecimal after = bossMetricsService.current().getOutstandingAmount();
+        assertEquals(0, debtService.summary().getOutstandingAmount().compareTo(after));
+        assertEquals(0, readonlyViewService.summary().getOutstandingAmount().compareTo(after));
+    }
+
+    /**
+     * 待办箱：还款承诺到期是渠道级待办（没有商机），扫描生成、简报里能看到、负责人能处理；
+     * 承诺兑现后下次扫描自动关闭。以前这类规则一启用，整个扫描就报「配置无效」。
+     */
+    @Test
+    void promiseDueBecomesChannelTaskInInbox() {
+        jdbc.update("INSERT INTO channel_reminder_rule(code,name,kind,enabled,threshold_days,repeat_interval_days,notify_channels,tenant_id)"
+                + " VALUES('debt_promise_due','还款承诺到期提醒','debt_promise_due',b'1',3,1,JSON_ARRAY('internal_task'),1)");
+        jdbc.update("INSERT INTO channel_debt_promise(channel_party_id,amount,promised_date,made_date,written,status,fulfilled_amount,request_key,tenant_id)"
+                + " VALUES(1,500,DATE_ADD(CURRENT_DATE,INTERVAL 1 DAY),CURRENT_DATE,b'0','open',0,'promise-inbox',1)");
+
+        assertEquals(1, reminderService.scan());
+        var task = jdbc.queryForMap("SELECT id, opportunity_id, channel_party_id, owner_user_id, title, lock_version FROM channel_task");
+        assertNull(task.get("opportunity_id"));
+        assertEquals(1L, ((Number) task.get("channel_party_id")).longValue());
+        assertTrue(task.get("title").toString().contains("付款方"));
+        assertTrue(reminderService.risksForDashboard().stream().anyMatch(risk -> "debt_promise_due".equals(risk.getKind())));
+        assertEquals(0, reminderService.scan());
+
+        assertTrue(dailyBriefService.today().getContent().contains("还款承诺到期提醒"));
+
+        jdbc.update("UPDATE channel_debt_promise SET status='fulfilled', fulfilled_amount=500");
+        reminderService.scan();
+        assertEquals("cancelled", jdbc.queryForObject("SELECT status FROM channel_task", String.class));
+    }
+
     @Test
     void debtPromiseLifecycleAndStats() {
         var promise = new com.company.sales.module.channel.controller.admin.debtpromise.vo.DebtPromiseSaveReqVO();
@@ -1462,6 +1557,7 @@ class ChannelBusinessMysqlTest {
             com.company.sales.module.channel.service.evidence.ChannelPriceEvidenceService.class,
             com.company.sales.module.channel.service.statement.ChannelStatementService.class,
             com.company.sales.module.channel.service.partyrule.ChannelPartyRuleService.class,
+            com.company.sales.module.channel.service.debt.ChannelPromiseSettlement.class,
             com.company.sales.module.channel.service.debt.ChannelDebtCollectionService.class,
             com.company.sales.module.channel.service.debt.ChannelDebtForecastService.class,
             com.company.sales.module.channel.service.debt.ChannelDebtPromiseService.class,
@@ -1470,7 +1566,12 @@ class ChannelBusinessMysqlTest {
             com.company.sales.module.channel.service.kpi.ChannelKpiSnapshotService.class,
             com.company.sales.module.channel.service.projectcost.ChannelProjectCostService.class,
             com.company.sales.module.channel.service.endcustomer.ChannelEndCustomerPaymentService.class,
-            com.company.sales.module.channel.service.sharelink.ChannelShareLinkService.class})
+            com.company.sales.module.channel.service.sharelink.ChannelShareLinkService.class,
+            com.company.sales.module.channel.service.metrics.ChannelBossMetricsService.class,
+            com.company.sales.module.channel.service.readonly.ChannelReadonlyViewService.class,
+            com.company.sales.module.channel.service.monthlyreview.ChannelMonthlyReviewService.class,
+            com.company.sales.module.channel.service.yearsummary.ChannelYearSummaryService.class,
+            com.company.sales.module.channel.service.dailybrief.ChannelDailyBriefService.class})
     static class Config {
         @Bean DataSource dataSource() {
             return new DriverManagerDataSource(System.getenv("CHANNEL_TEST_JDBC_URL"), "root", System.getenv("CHANNEL_TEST_DB_PASSWORD"));

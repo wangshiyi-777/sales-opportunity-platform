@@ -31,6 +31,9 @@ public class PartySaveReqVO {
     @Size(max = 64, message = "统一社会信用代码或登记号长度超限")
     private String registrationNo;
 
+    @Schema(description = "上级渠道主体编号，用于欠款按上级汇总")
+    private Long parentId;
+
     @Schema(description = "维护负责人，关联system_users", requiredMode = Schema.RequiredMode.REQUIRED)
     @NotNull(message = "维护负责人，关联system_users不能为空")
     @Positive(message = "关联编号必须大于零")

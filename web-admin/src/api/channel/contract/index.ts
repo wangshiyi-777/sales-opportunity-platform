@@ -20,6 +20,9 @@ export interface Contract {
   signedDate?: string | null
   effectiveDate?: string | null
   endDate?: string | null
+  /** 按年（年费/续签）合同：到期前提醒续签和开票 */
+  annual?: boolean
+  annualAmount?: number | string | null
   attachmentFileIds?: string | null
   remark?: string | null
   createTime?: string
@@ -46,6 +49,13 @@ export interface ContractRelationLinkRequest {
 
 // 上游与本方合同 API
 export const ContractApi = {
+  /** 设为/取消按年合同；不改金额，已签合同也可补标 */
+  updateAnnual: async (params: {
+    id: number
+    annual: boolean
+    annualAmount?: number | null
+    endDate?: string | null
+  }) => await request.put({ url: `/channel/contract/annual`, params }),
   // 查询上游与本方合同分页
   getContractPage: async (params: any) => {
     return await request.get({ url: `/channel/contract/page`, params })

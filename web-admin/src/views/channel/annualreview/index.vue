@@ -1,5 +1,5 @@
 <template>
-  <ContentWrap>
+  <ContentWrap v-loading="loading">
     <div class="mb-12px flex flex-wrap items-center gap-8px">
       <el-date-picker
         v-model="year"
@@ -14,9 +14,6 @@
         placeholder="渠道（可留空看全部）"
         class="!w-220px"
       />
-      <el-button type="primary" :loading="loading" @click="getData">
-        <Icon icon="ep:search" class="mr-5px" /> 生成报告
-      </el-button>
       <el-button :disabled="!report" @click="copyReport">复制报告</el-button>
     </div>
 
@@ -55,7 +52,7 @@
         <pre class="report-text">{{ report.reportText }}</pre>
       </el-card>
     </template>
-    <el-empty v-else description="选择年度与渠道后生成报告" :image-size="80" />
+    <el-empty v-else description="这一年没有可复盘的数据" :image-size="80" />
   </ContentWrap>
 </template>
 
@@ -104,9 +101,9 @@ const copyReport = async () => {
   }
 }
 
-onMounted(() => {
-  if (props.channelPartyId !== undefined) getData()
-})
+// 选了就出：打开即生成，改年度或渠道自动重算，不用再点「生成报告」
+watch([year, channelPartyId], () => getData())
+onMounted(getData)
 </script>
 
 <style scoped>

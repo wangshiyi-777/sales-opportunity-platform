@@ -83,6 +83,11 @@ public class ChannelDataPermissionRule implements DataPermissionRule {
                     : "EXISTS (SELECT 1 FROM channel_opportunity channel_scope_op WHERE channel_scope_op.id="
                     + parentId + " AND channel_scope_op.tenant_id=" + ChannelTenantContext.tenantId()
                     + " AND channel_scope_op.deleted=0 AND " + visibility + ")";
+            if ("channel_task".equals(tableName)) {
+                // 渠道级待办（还款承诺、诉讼时效）没有商机，负责人本人可见
+                condition = "((" + qualifier + ".opportunity_id IS NULL AND " + qualifier + ".owner_user_id="
+                        + SecurityFrameworkUtils.getLoginUserId() + ") OR " + condition + ")";
+            }
         }
         try {
             return CCJSqlParserUtil.parseCondExpression(condition);

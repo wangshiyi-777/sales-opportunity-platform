@@ -4,7 +4,7 @@ import com.company.sales.module.channel.controller.admin.debt.vo.DebtProjectResp
 import com.company.sales.module.channel.controller.admin.kpi.vo.ChannelWeeklyReportRespVO;
 import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
 import com.company.sales.module.channel.service.ChannelBusinessGuard;
-import com.company.sales.module.channel.service.debt.ChannelDebtService;
+import com.company.sales.module.channel.service.metrics.ChannelBossMetricsService;
 import jakarta.annotation.Resource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -29,7 +29,7 @@ public class ChannelKpiSnapshotService {
     @Resource
     private ChannelBusinessGuard businessGuard;
     @Resource
-    private ChannelDebtService debtService;
+    private ChannelBossMetricsService metricsService;
 
     /** 页面查询：返回本周（含环比），没有快照时实时计算 */
     public ChannelWeeklyReportRespVO weekly() {
@@ -84,56 +84,23 @@ public class ChannelKpiSnapshotService {
     }
 
     private ChannelWeeklyReportRespVO compute(LocalDate week) {
-        Long tenant = ChannelTenantContext.tenantId();
-        BigDecimal contract = BigDecimal.ZERO;
-        BigDecimal received = BigDecimal.ZERO;
-        BigDecimal owed = BigDecimal.ZERO;
-        for (DebtProjectRespVO project : debtService.projectsAsSystem()) {
-            if (project.getContractAmount() != null) {
-                contract = contract.add(project.getContractAmount());
-            }
-            if (project.getReceivedAmount() != null) {
-                received = received.add(project.getReceivedAmount());
-            }
-            if (project.getCostGap() != null && project.getCostGap().signum() > 0) {
-                owed = owed.add(project.getCostGap());
-            }
-            if (project.getCollectionGap() != null && project.getCollectionGap().signum() > 0) {
-                owed = owed.add(project.getCollectionGap());
-            }
-        }
-        BigDecimal repaid = jdbcTemplate.queryForObject("SELECT COALESCE(SUM(amount),0) FROM channel_debt_repayment"
-                + " WHERE tenant_id=? AND deleted=0", BigDecimal.class, tenant);
-        BigDecimal outstanding = owed.subtract(repaid == null ? BigDecimal.ZERO : repaid);
-
-        Integer unsigned = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_opportunity op WHERE op.tenant_id=? AND op.deleted=0"
-                + " AND op.stage='won' AND NOT EXISTS (SELECT 1 FROM channel_contract c WHERE c.opportunity_id=op.id"
-                + " AND c.tenant_id=op.tenant_id AND c.deleted=0 AND c.kind='own' AND c.status IN ('signed','terminated'))",
-                Integer.class, tenant);
-        Integer signedNotReceived = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_opportunity op WHERE op.tenant_id=? AND op.deleted=0"
-                + " AND EXISTS (SELECT 1 FROM channel_contract c WHERE c.opportunity_id=op.id AND c.tenant_id=op.tenant_id AND c.deleted=0"
-                + "   AND c.kind='own' AND c.status IN ('signed','terminated')"
-                + "   AND (SELECT COALESCE(SUM(amount),0) FROM channel_receipt r WHERE r.opportunity_id=op.id AND r.tenant_id=op.tenant_id"
-                + "     AND r.deleted=0 AND r.status='confirmed') < (SELECT COALESCE(SUM(c2.amount),0) FROM channel_contract c2"
-                + "     WHERE c2.opportunity_id=op.id AND c2.tenant_id=op.tenant_id AND c2.deleted=0 AND c2.kind='own' AND c2.status IN ('signed','terminated')))",
-                Integer.class, tenant);
-
-        LocalDate weekEnd = week.plusDays(7);
-        BigDecimal weekReceipt = jdbcTemplate.queryForObject("SELECT COALESCE(SUM(amount),0) FROM channel_receipt"
-                        + " WHERE tenant_id=? AND deleted=0 AND status='confirmed' AND received_time>=? AND received_time<?",
-                BigDecimal.class, tenant, Date.valueOf(week), Date.valueOf(weekEnd));
-        BigDecimal weekRepayment = jdbcTemplate.queryForObject("SELECT COALESCE(SUM(amount),0) FROM channel_debt_repayment"
-                        + " WHERE tenant_id=? AND deleted=0 AND repaid_date>=? AND repaid_date<?",
-                BigDecimal.class, tenant, Date.valueOf(week), Date.valueOf(weekEnd));
-        Integer weekNewContract = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_contract WHERE tenant_id=? AND deleted=0"
-                        + " AND kind='own' AND status IN ('signed','terminated') AND signed_date>=? AND signed_date<?",
-                Integer.class, tenant, Date.valueOf(week), Date.valueOf(weekEnd));
+        // 四个数与本周数字全部取统一指标，保证和看板、欠款页一致
+        ChannelBossMetricsService.BossMetrics now = metricsService.current();
+        ChannelBossMetricsService.PeriodMetrics thisWeek = metricsService.period(week, week.plusDays(7));
+        BigDecimal contract = now.getContractAmount();
+        BigDecimal received = now.getReceivedAmount();
+        BigDecimal outstanding = now.getOutstandingAmount();
+        Integer unsigned = now.getWonNotSignedCount();
+        Integer signedNotReceived = now.getSignedNotReceivedCount();
+        BigDecimal weekReceipt = thisWeek.getReceiptAmount();
+        BigDecimal weekRepayment = thisWeek.getRepaymentAmount();
+        Integer weekNewContract = thisWeek.getSignedCount();
 
         ChannelWeeklyReportRespVO vo = new ChannelWeeklyReportRespVO();
         vo.setStatWeek(week);
         vo.setContractAmount(contract);
         vo.setReceivedAmount(received);
-        vo.setUnreceivedAmount(contract.subtract(received).max(BigDecimal.ZERO));
+        vo.setUnreceivedAmount(now.getUnreceivedAmount());
         vo.setOutstandingAmount(outstanding);
         vo.setUnsignedCount(unsigned == null ? 0 : unsigned);
         vo.setSignedNotReceivedCount(signedNotReceived == null ? 0 : signedNotReceived);

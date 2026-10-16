@@ -7,6 +7,7 @@ import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
 import com.company.sales.module.channel.service.ChannelBusinessGuard;
 import com.company.sales.module.channel.service.amount.ChannelAmountService;
 import com.company.sales.module.channel.service.reminder.ChannelReminderService;
+import com.company.sales.module.channel.service.metrics.ChannelBossMetricsService;
 import jakarta.annotation.Resource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -33,6 +34,8 @@ public class ChannelDashboardService {
 
     private static final List<String> STAGES = List.of("new", "discovery", "proposal", "quotation", "negotiation", "won", "lost");
 
+    @Resource
+    private ChannelBossMetricsService metricsService;
     @Resource
     private JdbcTemplate jdbcTemplate;
     @Resource
@@ -93,6 +96,13 @@ public class ChannelDashboardService {
         vo.setInvoicedAmount(amounts.getInvoicedAmount());
         vo.setUninvoicedAmount(amounts.getUninvoicedAmount());
         vo.setInvoicedUnreceivedAmount(amounts.getInvoicedUnreceivedAmount());
+        // 老板四个数中的两个计数：取统一指标（全公司口径），按负责人筛选时不显示，避免与周报对不上
+        if (ownerUserId == null) {
+            ChannelBossMetricsService.BossMetrics boss = metricsService.current();
+            vo.setWonNotSignedCount(boss.getWonNotSignedCount());
+            vo.setWonNotSignedAmount(boss.getWonNotSignedAmount());
+            vo.setSignedNotReceivedCount(boss.getSignedNotReceivedCount());
+        }
 
         // 风险明细 + 计数
         List<ChannelRiskRespVO> risks = reminderService.risksForDashboard();
@@ -107,6 +117,7 @@ public class ChannelDashboardService {
             ChannelDashboardRespVO.Risk item = new ChannelDashboardRespVO.Risk();
             item.setKind(risk.getKind());
             item.setOpportunityId(risk.getOpportunityId());
+            item.setChannelPartyId(risk.getChannelPartyId());
             item.setOpportunityName(names.get(risk.getOpportunityId()));
             item.setOwnerUserId(risk.getOwnerUserId());
             item.setTitle(risk.getTitle());
@@ -145,7 +156,7 @@ public class ChannelDashboardService {
         List<Long> ids = channels.keySet().stream().filter(id -> id > 0).toList();
         Map<Long, String> names = partyNames(ids, tenant);
         channels.values().forEach(stat -> {
-            stat.setUnpaidAmount(stat.getReceivableAmount().subtract(stat.getReceivedAmount()).max(BigDecimal.ZERO));
+            stat.setUnpaidAmount(stat.getOwnContractAmount().subtract(stat.getReceivedAmount()).max(BigDecimal.ZERO));
             if (stat.getChannelPartyId() == null) {
                 stat.setChannelName("未指定渠道（直客）");
             } else {
@@ -190,7 +201,8 @@ public class ChannelDashboardService {
     }
 
     private Map<Long, String> opportunityNames(List<ChannelRiskRespVO> risks, Long tenant) {
-        List<Long> ids = risks.stream().map(ChannelRiskRespVO::getOpportunityId).distinct().collect(Collectors.toList());
+        List<Long> ids = risks.stream().map(ChannelRiskRespVO::getOpportunityId).filter(java.util.Objects::nonNull).distinct()
+                .collect(Collectors.toList());
         Map<Long, String> names = new HashMap<>();
         if (ids.isEmpty()) {
             return names;

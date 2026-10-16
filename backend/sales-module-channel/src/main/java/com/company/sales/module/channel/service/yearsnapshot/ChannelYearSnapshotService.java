@@ -6,7 +6,7 @@ import com.company.sales.module.channel.controller.admin.yearsnapshot.vo.YearSna
 import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
 import com.company.sales.module.channel.service.ChannelBusinessGuard;
 import com.company.sales.module.channel.service.amount.ChannelAmountSql;
-import com.company.sales.module.channel.service.debt.ChannelDebtService;
+import com.company.sales.module.channel.service.metrics.ChannelBossMetricsService;
 import jakarta.annotation.Resource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -37,7 +37,7 @@ public class ChannelYearSnapshotService {
     @Resource
     private ChannelBusinessGuard businessGuard;
     @Resource
-    private ChannelDebtService debtService;
+    private ChannelBossMetricsService metricsService;
 
     public YearSnapshotRespVO get(Integer year) {
         businessGuard.requirePermission("channel:year-snapshot:query");
@@ -61,36 +61,21 @@ public class ChannelYearSnapshotService {
         businessGuard.requirePermission("channel:year-snapshot:freeze");
         validate(year);
         Long tenant = ChannelTenantContext.tenantId();
-        LocalDate yearEnd = LocalDate.of(year, 12, 31);
-        LocalDate nextStart = LocalDate.of(year + 1, 1, 1);
-
-        BigDecimal contract = jdbcTemplate.queryForObject("SELECT COALESCE(SUM(" + ChannelAmountSql.EFFECTIVE_AMOUNT + "),0)"
-                + " FROM channel_contract c WHERE c.tenant_id=? AND c.deleted=0 AND c.kind='own' AND " + ChannelAmountSql.SIGNED
-                + " AND c.signed_date<=?", BigDecimal.class, tenant, Date.valueOf(yearEnd));
-        BigDecimal received = jdbcTemplate.queryForObject("SELECT COALESCE(SUM(amount),0) FROM channel_receipt"
-                + " WHERE tenant_id=? AND deleted=0 AND status='confirmed' AND received_time<?",
-                BigDecimal.class, tenant, Date.valueOf(nextStart));
-
-        BigDecimal owed = BigDecimal.ZERO;
-        int projectCount = 0;
-        for (DebtProjectRespVO project : debtService.projectsAsSystem()) {
-            if (project.getCostGap() != null && project.getCostGap().signum() > 0) {
-                owed = owed.add(project.getCostGap());
-            }
-            if (project.getCollectionGap() != null && project.getCollectionGap().signum() > 0) {
-                owed = owed.add(project.getCollectionGap());
-            }
-            projectCount++;
-        }
-        BigDecimal repaid = jdbcTemplate.queryForObject("SELECT COALESCE(SUM(amount),0) FROM channel_debt_repayment"
-                + " WHERE tenant_id=? AND deleted=0 AND repaid_date<=?", BigDecimal.class, tenant, Date.valueOf(yearEnd));
-        BigDecimal outstanding = owed.subtract(zero(repaid));
-        BigDecimal unpaid = zero(contract).subtract(zero(received)).max(BigDecimal.ZERO);
+        // 结账就是把点击时的「老板四个数」原样冻结（应在年末/年初操作），和看板、欠款页同一口径；
+        // 不再拼「合同按年末、欠款按今天」的混合口径
+        ChannelBossMetricsService.BossMetrics now = metricsService.current();
+        BigDecimal contract = now.getContractAmount();
+        BigDecimal received = now.getReceivedAmount();
+        BigDecimal outstanding = now.getOutstandingAmount();
+        BigDecimal unpaid = now.getUnreceivedAmount();
 
         Map<String, Object> detail = new LinkedHashMap<>();
-        detail.put("projectCount", projectCount);
-        detail.put("owedAmount", owed);
-        detail.put("repaidAmount", zero(repaid));
+        detail.put("asOfDate", LocalDate.now().toString());
+        detail.put("wonNotSignedCount", now.getWonNotSignedCount());
+        detail.put("signedNotReceivedCount", now.getSignedNotReceivedCount());
+        detail.put("owedAmount", now.getOwedAmount());
+        detail.put("repaidAmount", now.getRepaidAmount());
+        detail.put("missingPriceCount", now.getMissingPriceCount());
         detail.put("generatedAt", LocalDateTime.now().toString());
         String snapshot = JsonUtils.toJsonString(detail);
 

@@ -3,7 +3,10 @@ import request from '@/config/axios'
 /** 经营看板汇总 */
 export interface DashboardRisk {
   kind: string
-  opportunityId: number
+  /** 渠道级待办（还款承诺、诉讼时效）为空 */
+  opportunityId?: number | null
+  /** 渠道级待办的渠道 */
+  channelPartyId?: number | null
   opportunityName?: string
   ownerUserId?: number
   title: string
@@ -28,6 +31,10 @@ export interface DashboardStage {
 }
 
 export interface DashboardSummary {
+  /** 老板问题 1、2：按负责人筛选时为空 */
+  wonNotSignedCount?: number | null
+  wonNotSignedAmount?: number | null
+  signedNotReceivedCount?: number | null
   opportunityCount: number
   activeOpportunityCount: number
   upstreamContractAmount: number

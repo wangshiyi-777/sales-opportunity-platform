@@ -3,6 +3,8 @@ package com.company.sales.module.channel.service.projectrisk;
 import com.company.sales.module.channel.controller.admin.projectrisk.vo.ProjectRiskRespVO;
 import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
 import com.company.sales.module.channel.service.ChannelBusinessGuard;
+import com.company.sales.module.channel.controller.admin.debt.vo.DebtProjectRespVO;
+import com.company.sales.module.channel.service.debt.ChannelDebtService;
 import jakarta.annotation.Resource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -41,6 +43,8 @@ public class ChannelProjectRiskService {
     private JdbcTemplate jdbcTemplate;
     @Resource
     private ChannelBusinessGuard businessGuard;
+    @Resource
+    private ChannelDebtService debtService;
 
     public List<ProjectRiskRespVO> list(Integer topN) {
         businessGuard.requirePermission("channel:debt:query");
@@ -73,10 +77,15 @@ public class ChannelProjectRiskService {
         List<Map<String, Object>> rows = jdbcTemplate.queryForList(sql, tenant);
         Map<Long, Map<String, Object>> profiles = profileMap(tenant);
 
+        // 项目欠款直接用电信欠款页的明细（含报价兜底、合同调整、通道费），不再自己拿三价相减
+        Map<Long, BigDecimal> debtGap = new HashMap<>();
+        for (DebtProjectRespVO project : debtService.projectsAsSystem()) {
+            debtGap.put(project.getOpportunityId(), positive(project.getCostGap()).add(positive(project.getCollectionGap())));
+        }
         Map<Long, BigDecimal> owedMap = new HashMap<>();
         BigDecimal maxOwed = BigDecimal.ZERO;
         for (Map<String, Object> row : rows) {
-            BigDecimal owed = owed(row);
+            BigDecimal owed = debtGap.getOrDefault(((Number) row.get("id")).longValue(), BigDecimal.ZERO);
             owedMap.put(((Number) row.get("id")).longValue(), owed);
             if (owed.compareTo(maxOwed) > 0) {
                 maxOwed = owed;
@@ -136,24 +145,8 @@ public class ChannelProjectRiskService {
         return profiles;
     }
 
-    private static BigDecimal owed(Map<String, Object> row) {
-        BigDecimal cost = decimal(row.get("cost_price"));
-        BigDecimal agreed = decimal(row.get("agreed_price"));
-        BigDecimal contract = decimal(row.get("contract_amount"));
-        BigDecimal owed = BigDecimal.ZERO;
-        if (cost != null && agreed != null) {
-            BigDecimal gap = cost.subtract(agreed);
-            if (gap.signum() > 0) {
-                owed = owed.add(gap);
-            }
-        }
-        if (agreed != null && contract != null) {
-            BigDecimal gap = agreed.subtract(contract);
-            if (gap.signum() > 0) {
-                owed = owed.add(gap);
-            }
-        }
-        return owed;
+    private static BigDecimal positive(BigDecimal value) {
+        return value == null || value.signum() <= 0 ? BigDecimal.ZERO : value;
     }
 
     private static int staleDays(Map<String, Object> row) {

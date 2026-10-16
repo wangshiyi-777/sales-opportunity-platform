@@ -2,11 +2,18 @@
   <ContentWrap>
     <div class="mb-8px flex flex-wrap items-center gap-8px">
       <ChannelPartySelect
+        v-if="props.channelPartyId === undefined"
         v-model="query.channelPartyId"
         placeholder="全部渠道"
         style="width: 220px"
       />
-      <el-select v-model="query.status" clearable placeholder="全部状态" style="width: 140px">
+      <el-select
+        v-model="query.status"
+        clearable
+        placeholder="全部状态"
+        style="width: 140px"
+        @change="getList"
+      >
         <el-option
           v-for="item in DEBT_PROMISE_STATUSES"
           :key="item.value"
@@ -14,7 +21,6 @@
           :value="item.value"
         />
       </el-select>
-      <el-button type="primary" @click="getList">查询</el-button>
       <div class="flex-1"></div>
       <el-button type="primary" plain @click="openForm()" v-hasPermi="['channel:debt:create']">
         <Icon icon="ep:plus" class="mr-5px" /> 登记承诺
@@ -184,6 +190,9 @@ import ChannelPartySelect from '../debt/PartySelect.vue'
 
 defineOptions({ name: 'ChannelDebtPromise' })
 
+/** 嵌在电信欠款页时传入当前渠道：只看该渠道，登记时默认该渠道。登记还款会自动按日期兑现承诺。 */
+const props = defineProps<{ channelPartyId?: number | null }>()
+
 const message = useMessage()
 const loading = ref(false)
 const saving = ref(false)
@@ -192,7 +201,7 @@ const stats = ref<DebtPromiseStats[]>([])
 const reminders = ref<DebtPromiseReminder[]>([])
 const visible = ref(false)
 const query = reactive<{ channelPartyId: number | null; status?: string }>({
-  channelPartyId: null,
+  channelPartyId: props.channelPartyId ?? null,
   status: undefined
 })
 const form = reactive<{
@@ -259,7 +268,7 @@ const getList = async () => {
 const openForm = (row?: DebtPromise) => {
   Object.assign(form, {
     id: row?.id,
-    channelPartyId: row?.channelPartyId ?? null,
+    channelPartyId: row ? (row.channelPartyId ?? null) : query.channelPartyId,
     contactName: row?.contactName ?? '',
     amount: row?.amount != null ? String(row.amount) : '',
     promisedDate: row?.promisedDate ?? '',
@@ -310,6 +319,17 @@ const remove = async (row: DebtPromise) => {
   await getList()
 }
 
+watch(
+  () => props.channelPartyId,
+  (value) => {
+    query.channelPartyId = value ?? null
+    getList()
+  }
+)
+watch(
+  () => query.channelPartyId,
+  () => getList()
+)
 onMounted(getList)
 </script>
 

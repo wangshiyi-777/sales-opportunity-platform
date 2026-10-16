@@ -26,9 +26,13 @@ public class TaskDO extends TenantBaseDO {
     @TableId
     private Long id;
     /**
-     * 商机编号
+     * 商机编号；渠道级待办（还款承诺、诉讼时效）为空
      */
     private Long opportunityId;
+    /**
+     * 渠道主体编号，渠道级待办使用
+     */
+    private Long channelPartyId;
     /**
      * 待办负责人
      */

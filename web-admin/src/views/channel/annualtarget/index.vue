@@ -9,7 +9,6 @@
           placeholder="选择年度"
           class="!w-140px"
         />
-        <el-button type="primary" @click="load">查询进度</el-button>
       </div>
       <el-button
         type="primary"
@@ -170,5 +169,7 @@ const remove = async (row: AnnualTargetProgress) => {
   await load()
 }
 
+// 换年度自动刷新进度
+watch(year, () => load())
 onMounted(load)
 </script>

@@ -36,11 +36,14 @@ public class ChannelMobileQueryService {
         Long tenant = tenant();
         String vis = businessGuard.visibility("op", false);
         Map<String, Object> home = new LinkedHashMap<>();
-        home.put("tasks", rows(jdbcTemplate.queryForList("SELECT task.id, task.opportunity_id, op.name AS opportunity_name, task.kind,"
-                + " task.title, task.content, task.due_time, task.status, task.lock_version FROM channel_task task"
-                + " JOIN channel_opportunity op ON op.id=task.opportunity_id AND op.tenant_id=task.tenant_id AND op.deleted=0"
+        // 待办箱：商机待办按可见范围；渠道级待办（还款承诺、诉讼时效）没有商机，按负责人本人
+        home.put("tasks", rows(jdbcTemplate.queryForList("SELECT task.id, task.opportunity_id, COALESCE(op.name, party.name) AS opportunity_name,"
+                + " task.kind, task.title, task.content, task.due_time, task.status, task.lock_version FROM channel_task task"
+                + " LEFT JOIN channel_opportunity op ON op.id=task.opportunity_id AND op.tenant_id=task.tenant_id AND op.deleted=0"
+                + " LEFT JOIN channel_party party ON party.id=task.channel_party_id AND party.tenant_id=task.tenant_id"
                 + " WHERE task.tenant_id=? AND task.deleted=0 AND task.owner_user_id=? AND task.status IN ('pending','processing')"
-                + " AND " + vis + " ORDER BY task.due_time IS NULL, task.due_time, task.id LIMIT 50", tenant, actor)));
+                + " AND ((task.opportunity_id IS NULL) OR (op.id IS NOT NULL AND " + vis + "))"
+                + " ORDER BY task.due_time IS NULL, task.due_time, task.id LIMIT 50", tenant, actor)));
         home.put("followUps", rows(jdbcTemplate.queryForList("SELECT op.id, op.name, op.stage, op.next_follow_up_time, op.next_action,"
                 + " op.last_follow_up_time FROM channel_opportunity op WHERE op.tenant_id=? AND op.deleted=0 AND op.owner_user_id=?"
                 + " AND op.stage IN ('new','discovery','proposal','quotation','negotiation') AND op.next_follow_up_time IS NOT NULL"

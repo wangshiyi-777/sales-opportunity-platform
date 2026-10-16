@@ -707,6 +707,13 @@
           </div>
         </el-tab-pane>
 
+        <!-- 28. 还款承诺：登记还款会按日期自动兑现 -->
+        <el-tab-pane label="还款承诺" name="promise" lazy>
+          <DebtPromisePanel
+            :channel-party-id="channel !== undefined && channel !== 0 ? channel : undefined"
+          />
+        </el-tab-pane>
+
         <!-- 53. 诉讼时效 -->
         <el-tab-pane v-if="canSeeLimitation" label="诉讼时效" name="limitation" lazy>
           <DebtLimitationPanel />
@@ -810,6 +817,7 @@ import PriceDialog from './PriceDialog.vue'
 import FeeDialog from './FeeDialog.vue'
 import RetainedPanel from './RetainedPanel.vue'
 import DebtLimitationPanel from '../debtlimitation/index.vue'
+import DebtPromisePanel from '../debtpromise/index.vue'
 import { checkPermi } from '@/utils/permission'
 import EvidenceDialog from './EvidenceDialog.vue'
 import StatementDrawer from './StatementDrawer.vue'
@@ -819,9 +827,9 @@ import WriteoffDialog from './WriteoffDialog.vue'
 import ProjectCostDialog from './ProjectCostDialog.vue'
 import EndCustomerPaymentDialog from './EndCustomerPaymentDialog.vue'
 import ChannelOpportunitySelect from '../components/OpportunitySelect.vue'
-import { PartyProfileApi, PartyProfile } from '@/api/channel/partyprofile'
+import type { PartyProfile } from '@/api/channel/partyprofile'
 import { evidenceLabel } from '@/api/channel/evidence'
-import { PartyHealth, PartyHealthApi, partyHealthLevel } from '@/api/channel/partyhealth'
+import { PartyHealth, partyHealthLevel } from '@/api/channel/partyhealth'
 import AnnualReviewPage from '../annualreview/index.vue'
 import HandoverPage from '../handover/index.vue'
 import PartyRulePage from '../partyrule/index.vue'
@@ -844,7 +852,13 @@ const summary = ref<DebtSummary>()
 const total = ref<DebtSummary>()
 const channels = ref<DebtSummary[]>([])
 /** undefined 为全部渠道；0 为未指定渠道 */
-const channel = ref<number>()
+/** 从看板「风险提醒」点渠道级待办进来时带 ?channel=编号，直接定位到该渠道 */
+const route = useRoute()
+const channel = ref<number | undefined>(
+  route.query.channel && !Number.isNaN(Number(route.query.channel))
+    ? Number(route.query.channel)
+    : undefined
+)
 const channelLabel = computed(() =>
   channel.value === undefined
     ? '各渠道'
@@ -1024,40 +1038,22 @@ const gapClass = (value?: number | null) =>
 const getData = async () => {
   loading.value = true
   try {
-    const scoped = channel.value
-    const [all, s, p, r, byChannel, cc, f] = await Promise.all([
-      DebtApi.summary(),
-      scoped === undefined ? Promise.resolve(undefined) : DebtApi.summary(scoped),
-      DebtApi.projects(scoped),
-      DebtApi.repayments(),
-      DebtApi.byChannel(),
-      DebtApi.collectionChannels(),
-      DebtApi.fees()
-    ])
-    total.value = all
-    summary.value = s ?? all
-    projects.value = p
-    repayments.value = r
-    channels.value = byChannel
-    collectionChannels.value = cc
-    fees.value = f
-    const [stuck, age, logs, wo] = await Promise.all([
-      DebtApi.stuckDeals(scoped),
-      DebtApi.aging(scoped),
-      DebtApi.collectionLogs({ channelPartyId: scoped }),
-      DebtApi.writeoffs()
-    ])
-    stuckDeals.value = stuck
-    aging.value = age
-    collectionLogs.value = logs
-    writeoffs.value = wo
-    profile.value =
-      scoped !== undefined && scoped !== 0 ? await PartyProfileApi.get(scoped) : undefined
-    health.value =
-      scoped !== undefined && scoped !== 0 && checkPermi(['channel:debt:query'])
-        ? await PartyHealthApi.get(scoped).catch(() => undefined)
-        : undefined
-    forecast.value = await DebtApi.forecast({ months: 3, channelPartyId: scoped })
+    // 一个请求取齐整页数据；服务端项目欠款明细只算一遍，各块数字一致
+    const data = await DebtApi.overview(channel.value)
+    total.value = data.total
+    summary.value = data.summary
+    projects.value = data.projects
+    repayments.value = data.repayments
+    channels.value = data.channels
+    collectionChannels.value = data.collectionChannels
+    fees.value = data.fees
+    stuckDeals.value = data.stuckDeals
+    aging.value = data.aging
+    collectionLogs.value = data.collectionLogs
+    writeoffs.value = data.writeoffs
+    profile.value = data.profile ?? undefined
+    health.value = data.health ?? undefined
+    forecast.value = data.forecast
   } finally {
     loading.value = false
   }

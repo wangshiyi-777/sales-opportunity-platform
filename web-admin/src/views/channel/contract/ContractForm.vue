@@ -84,6 +84,14 @@
           class="!w-full"
         />
       </el-form-item>
+      <el-form-item label="按年合同" prop="annual">
+        <el-checkbox v-model="formData.annual">年费/续签合同，到期前提醒续签和开票</el-checkbox>
+      </el-form-item>
+      <el-form-item v-if="formData.annual" label="年费金额" prop="annualAmount">
+        <el-input v-model="formData.annualAmount" placeholder="每年的费用"
+          ><template #append>元</template></el-input
+        >
+      </el-form-item>
       <el-divider content-position="left">备注与附件</el-divider>
       <el-form-item label="合同备注" prop="remark">
         <el-input v-model="formData.remark" type="textarea" :rows="3" />

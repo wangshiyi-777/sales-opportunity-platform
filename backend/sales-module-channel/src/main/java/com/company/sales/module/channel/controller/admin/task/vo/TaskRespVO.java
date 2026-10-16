@@ -24,6 +24,9 @@ public class TaskRespVO {
     @ExcelProperty("商机编号")
     private Long opportunityId;
 
+    @Schema(description = "渠道主体编号，渠道级待办（还款承诺、诉讼时效）使用")
+    private Long channelPartyId;
+
     @Schema(description = "待办负责人", requiredMode = Schema.RequiredMode.REQUIRED)
     @ExcelProperty("待办负责人")
     private Long ownerUserId;

@@ -6,6 +6,7 @@ import com.company.sales.module.channel.controller.admin.monthlyreview.vo.Monthl
 import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
 import com.company.sales.module.channel.service.ChannelBusinessGuard;
 import com.company.sales.module.channel.service.debt.ChannelDebtService;
+import com.company.sales.module.channel.service.metrics.ChannelBossMetricsService;
 import jakarta.annotation.Resource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -38,6 +39,8 @@ public class ChannelMonthlyReviewService {
     private ChannelBusinessGuard businessGuard;
     @Resource
     private ChannelDebtService debtService;
+    @Resource
+    private ChannelBossMetricsService metricsService;
 
     /** 查看：已保存则返回快照，否则实时计算 */
     public MonthlyReviewRespVO get(String month) {
@@ -74,34 +77,16 @@ public class ChannelMonthlyReviewService {
     }
 
     private MonthlyReviewRespVO compute(YearMonth ym) {
-        Long tenant = ChannelTenantContext.tenantId();
         LocalDate start = ym.atDay(1);
         LocalDate end = ym.plusMonths(1).atDay(1);
-        Integer signedCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_contract WHERE tenant_id=? AND deleted=0"
-                        + " AND kind='own' AND status IN ('signed','terminated') AND signed_date>=? AND signed_date<?",
-                Integer.class, tenant, Date.valueOf(start), Date.valueOf(end));
-        BigDecimal signedAmount = jdbcTemplate.queryForObject("SELECT COALESCE(SUM(amount),0) FROM channel_contract WHERE tenant_id=? AND deleted=0"
-                        + " AND kind='own' AND status IN ('signed','terminated') AND signed_date>=? AND signed_date<?",
-                BigDecimal.class, tenant, Date.valueOf(start), Date.valueOf(end));
-        BigDecimal received = jdbcTemplate.queryForObject("SELECT COALESCE(SUM(amount),0) FROM channel_receipt WHERE tenant_id=? AND deleted=0"
-                        + " AND status='confirmed' AND received_time>=? AND received_time<?",
-                BigDecimal.class, tenant, Date.valueOf(start), Date.valueOf(end));
-        BigDecimal repayment = jdbcTemplate.queryForObject("SELECT COALESCE(SUM(amount),0) FROM channel_debt_repayment WHERE tenant_id=? AND deleted=0"
-                        + " AND repaid_date>=? AND repaid_date<?",
-                BigDecimal.class, tenant, Date.valueOf(start), Date.valueOf(end));
-        BigDecimal owed = BigDecimal.ZERO;
+        // 本月数字与当前欠款都取统一指标，和看板、周报、欠款页一致
+        ChannelBossMetricsService.PeriodMetrics month = metricsService.period(start, end);
+        Integer signedCount = month.getSignedCount();
+        BigDecimal signedAmount = month.getSignedAmount();
+        BigDecimal received = month.getReceiptAmount();
+        BigDecimal repayment = month.getRepaymentAmount();
+        BigDecimal debtCurrent = metricsService.current().getOutstandingAmount();
         List<DebtProjectRespVO> projects = debtService.projectsAsSystem();
-        for (DebtProjectRespVO project : projects) {
-            if (project.getCostGap() != null && project.getCostGap().signum() > 0) {
-                owed = owed.add(project.getCostGap());
-            }
-            if (project.getCollectionGap() != null && project.getCollectionGap().signum() > 0) {
-                owed = owed.add(project.getCollectionGap());
-            }
-        }
-        BigDecimal repaidTotal = jdbcTemplate.queryForObject("SELECT COALESCE(SUM(amount),0) FROM channel_debt_repayment"
-                + " WHERE tenant_id=? AND deleted=0", BigDecimal.class, tenant);
-        BigDecimal debtCurrent = owed.subtract(repaidTotal == null ? BigDecimal.ZERO : repaidTotal);
 
         MonthlyReviewRespVO vo = new MonthlyReviewRespVO();
         vo.setMonth(ym.toString());

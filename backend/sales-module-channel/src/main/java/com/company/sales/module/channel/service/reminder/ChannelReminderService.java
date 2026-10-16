@@ -9,6 +9,8 @@ import com.company.sales.module.channel.dal.dataobject.task.TaskDO;
 import com.company.sales.module.channel.dal.mysql.reminderrule.ReminderRuleMapper;
 import com.company.sales.module.channel.dal.mysql.task.TaskMapper;
 import com.company.sales.module.channel.service.ChannelBusinessGuard;
+import com.company.sales.module.channel.controller.admin.debtlimitation.vo.DebtLimitationRespVO;
+import com.company.sales.module.channel.service.debtlimitation.ChannelDebtLimitationService;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
@@ -35,6 +37,7 @@ public class ChannelReminderService {
     @Resource private TaskMapper taskMapper;
     @Resource private ChannelBusinessGuard businessGuard;
     @Resource private JdbcTemplate jdbcTemplate;
+    @Resource @org.springframework.context.annotation.Lazy private ChannelDebtLimitationService limitationService;
 
     /** 系统自动关闭待办时写入的结果；只有这类待办在风险复现时会被重新激活 */
     static final String RESULT_AUTO_RESOLVED = "风险已解除或已生成新的提醒周期";
@@ -72,12 +75,15 @@ public class ChannelReminderService {
 
     private int doScan(String updaterLabel, Long actorUserId) {
         List<ChannelRiskRespVO> risks = collect(true, null);
-        risks.sort(Comparator.comparing(ChannelRiskRespVO::getOpportunityId).thenComparing(ChannelRiskRespVO::getDedupKey));
+        risks.sort(Comparator.comparing(ChannelRiskRespVO::getOpportunityId, Comparator.nullsFirst(Comparator.naturalOrder()))
+                .thenComparing(ChannelRiskRespVO::getDedupKey));
         Set<String> keys = new HashSet<>();
         int created = 0;
         for (ChannelRiskRespVO risk : risks) {
             keys.add(risk.getDedupKey());
-            businessGuard.lockOpportunity(risk.getOpportunityId());
+            if (risk.getOpportunityId() != null) {
+                businessGuard.lockOpportunity(risk.getOpportunityId());
+            }
             List<Map<String, Object>> existing = jdbcTemplate.queryForList(
                     "SELECT id,status,result FROM channel_task WHERE dedup_key=? AND tenant_id=? AND deleted=0 FOR UPDATE",
                     risk.getDedupKey(), ChannelTenantContext.tenantId());
@@ -98,13 +104,16 @@ public class ChannelReminderService {
                                 + " WHERE id=? AND tenant_id=? AND status NOT IN ('pending','processing')",
                         risk.getOwnerUserId(), risk.getTitle(), "请核对当前进展并记录下一步处理结果", risk.getDueTime(),
                         updaterLabel, taskId, ChannelTenantContext.tenantId());
-                businessGuard.record(risk.getOpportunityId(), "task", taskId, "reopen", null,
-                        Map.of("kind", risk.getKind(), "targetId", risk.getTargetId()), "风险复现，重新激活内部风险提醒", actorUserId);
+                if (risk.getOpportunityId() != null) {
+                    businessGuard.record(risk.getOpportunityId(), "task", taskId, "reopen", null,
+                            Map.of("kind", risk.getKind(), "targetId", risk.getTargetId()), "风险复现，重新激活内部风险提醒", actorUserId);
+                }
                 created++;
                 continue;
             }
             TaskDO task = new TaskDO();
             task.setOpportunityId(risk.getOpportunityId());
+            task.setChannelPartyId(risk.getChannelPartyId());
             task.setOwnerUserId(risk.getOwnerUserId());
             task.setRuleId(risk.getRuleId());
             task.setDedupKey(risk.getDedupKey());
@@ -122,8 +131,10 @@ public class ChannelReminderService {
                 log.info("[scan][dedup_key({}) 已被并发扫描创建，跳过]", risk.getDedupKey());
                 continue;
             }
-            businessGuard.record(task.getOpportunityId(), "task", task.getId(), "create", null,
-                    Map.of("kind", risk.getKind(), "targetId", risk.getTargetId()), "生成内部风险提醒", actorUserId);
+            if (task.getOpportunityId() != null) {
+                businessGuard.record(task.getOpportunityId(), "task", task.getId(), "create", null,
+                        Map.of("kind", risk.getKind(), "targetId", risk.getTargetId()), "生成内部风险提醒", actorUserId);
+            }
             created++;
         }
         List<Map<String, Object>> open = jdbcTemplate.queryForList("SELECT task.id,task.opportunity_id,task.dedup_key FROM channel_task task"
@@ -143,6 +154,16 @@ public class ChannelReminderService {
                 businessGuard.record(opportunityId, "task", taskId, "cancel", null, null, "自动关闭已解除或旧周期风险提醒", actorUserId);
             }
         }
+        // 渠道级待办（无商机）：风险解除或进入新周期时同样自动关闭
+        for (Map<String, Object> row : jdbcTemplate.queryForList("SELECT id,dedup_key FROM channel_task WHERE rule_id IS NOT NULL"
+                + " AND opportunity_id IS NULL AND tenant_id=? AND deleted=0 AND status IN ('pending','processing')",
+                ChannelTenantContext.tenantId())) {
+            if (!keys.contains(row.get("dedup_key").toString())) {
+                jdbcTemplate.update("UPDATE channel_task SET status='cancelled',result=?,lock_version=lock_version+1,updater=?"
+                        + " WHERE id=? AND tenant_id=? AND status IN ('pending','processing')", RESULT_AUTO_RESOLVED,
+                        updaterLabel, ((Number) row.get("id")).longValue(), ChannelTenantContext.tenantId());
+            }
+        }
         log.info("[scan][租户({}) 风险扫描完成，创建或重新激活 {} 条待办]", ChannelTenantContext.tenantId(), created);
         return created;
     }
@@ -154,7 +175,12 @@ public class ChannelReminderService {
         if (observed == null) {
             throw exception(TASK_NOT_EXISTS);
         }
-        businessGuard.lockOpportunity(observed.getOpportunityId());
+        if (observed.getOpportunityId() != null) {
+            businessGuard.lockOpportunity(observed.getOpportunityId());
+        } else if (!java.util.Objects.equals(observed.getOwnerUserId(), businessGuard.actor())) {
+            // 渠道级待办（还款承诺、诉讼时效）没有商机可校验，只允许负责人处理
+            throw exception(TASK_NOT_EXISTS);
+        }
         TaskDO current = taskMapper.selectForUpdate(request.getId());
         int expected = businessGuard.version(request.getLockVersion(), current.getLockVersion());
         boolean allowed = "pending".equals(current.getStatus()) && Set.of("processing","completed","cancelled").contains(request.getStatus())
@@ -176,8 +202,10 @@ public class ChannelReminderService {
         if (taskMapper.update(update, new LambdaUpdateWrapper<TaskDO>().eq(TaskDO::getId, current.getId()).eq(TaskDO::getLockVersion, expected)) != 1) {
             throw exception(VERSION_CONFLICT);
         }
-        businessGuard.record(current.getOpportunityId(), "task", current.getId(), "change_status",
-                Map.of("status", current.getStatus()), Map.of("status", request.getStatus()), "记录内部待办处理结果");
+        if (current.getOpportunityId() != null) {
+            businessGuard.record(current.getOpportunityId(), "task", current.getId(), "change_status",
+                    Map.of("status", current.getStatus()), Map.of("status", request.getStatus()), "记录内部待办处理结果");
+        }
     }
 
     private List<ChannelRiskRespVO> collect(boolean write, Long opportunityId) {
@@ -195,6 +223,30 @@ public class ChannelReminderService {
             String due;
             long days = rule.getThresholdDays();
             switch (rule.getKind()) {
+                case "debt_promise_due" -> {
+                    // 28 渠道级：电信承诺的还款日临近（阈值=提前天数）
+                    if (opportunityId == null) {
+                        risks.addAll(promiseRisks(rule, now));
+                    }
+                    continue;
+                }
+                case "debt_limitation" -> {
+                    // 53 渠道级：诉讼时效临近，起算日与「诉讼时效」页同一算法（阈值=提前天数）
+                    if (opportunityId == null) {
+                        risks.addAll(limitationRisks(rule, now));
+                    }
+                    continue;
+                }
+                case "payable_due" -> {
+                    // 35 背靠背应付：项目回款已够付这笔应付，提醒安排付款（有约定付款日的提前阈值天数）
+                    resource = "payable"; table = "payable";
+                    select = "payable.id,op.owner_user_id,payable.payee";
+                    joins = " JOIN channel_payable payable ON payable.opportunity_id=op.id AND payable.tenant_id=op.tenant_id";
+                    condition = "payable.deleted=0 AND payable.status='open'"
+                            + " AND payable.amount<=(SELECT COALESCE(SUM(r.amount),0) FROM channel_receipt r WHERE r.opportunity_id=op.id"
+                            + " AND r.tenant_id=op.tenant_id AND r.deleted=0 AND r.status='confirmed')";
+                    due = "COALESCE(DATE_SUB(payable.due_date,INTERVAL " + days + " DAY),DATE(payable.create_time))";
+                }
                 case "stale_opportunity" -> {
                     table = "op"; resource = "opportunity";
                     select = "op.id,op.owner_user_id,op.name";
@@ -299,6 +351,65 @@ public class ChannelReminderService {
                 return risk;
             }, ChannelTenantContext.tenantId(), now));
         }
+        // 待办箱按紧急程度：到期越早越靠前（已逾期的在最前）
+        risks.sort(Comparator.comparing(ChannelRiskRespVO::getDueTime, Comparator.nullsLast(Comparator.naturalOrder())));
         return risks;
+    }
+
+    private List<ChannelRiskRespVO> promiseRisks(ReminderRuleDO rule, LocalDateTime now) {
+        long days = rule.getThresholdDays();
+        String due = "DATE_SUB(pr.promised_date,INTERVAL " + days + " DAY)";
+        return jdbcTemplate.query("SELECT pr.id, party.owner_user_id, party.name, pr.amount, pr.promised_date, pr.channel_party_id,"
+                        + " " + due + " AS risk_due FROM channel_debt_promise pr"
+                        + " JOIN channel_party party ON party.id=pr.channel_party_id AND party.tenant_id=pr.tenant_id AND party.deleted=0"
+                        + " WHERE pr.tenant_id=? AND pr.deleted=0 AND pr.status IN ('open','partial') AND " + due + "<=?"
+                        + " ORDER BY pr.promised_date, pr.id",
+                (row, index) -> {
+                    java.math.BigDecimal amount = row.getBigDecimal("amount");
+                    String title = rule.getName() + "：" + row.getString("name") + " 承诺 " + row.getDate("promised_date")
+                            + (amount == null ? "" : " 还 " + amount.stripTrailingZeros().toPlainString() + " 元");
+                    return channelRisk(rule, now, "debt_promise", row.getLong("id"), row.getLong("channel_party_id"),
+                            row.getLong("owner_user_id"), title, row.getTimestamp("risk_due").toLocalDateTime());
+                }, ChannelTenantContext.tenantId(), now);
+    }
+
+    private List<ChannelRiskRespVO> limitationRisks(ReminderRuleDO rule, LocalDateTime now) {
+        List<ChannelRiskRespVO> result = new ArrayList<>();
+        for (DebtLimitationRespVO item : limitationService.summaryAsSystem()) {
+            if (item.getChannelPartyId() == null || item.getDueDate() == null || item.getOwedAmount() == null
+                    || item.getOwedAmount().signum() <= 0) {
+                continue;
+            }
+            LocalDateTime riskDue = item.getDueDate().minusDays(rule.getThresholdDays()).atStartOfDay();
+            if (riskDue.isAfter(now)) {
+                continue;
+            }
+            List<Long> owners = jdbcTemplate.queryForList("SELECT owner_user_id FROM channel_party WHERE id=? AND tenant_id=? AND deleted=0",
+                    Long.class, item.getChannelPartyId(), ChannelTenantContext.tenantId());
+            if (owners.isEmpty()) {
+                continue;
+            }
+            String title = rule.getName() + "：" + item.getChannelName() + " 欠款 "
+                    + item.getOwedAmount().stripTrailingZeros().toPlainString() + " 元，时效约 " + item.getDueDate() + " 到期";
+            result.add(channelRisk(rule, now, "channel_party", item.getChannelPartyId(), item.getChannelPartyId(), owners.get(0),
+                    title, riskDue));
+        }
+        return result;
+    }
+
+    private static ChannelRiskRespVO channelRisk(ReminderRuleDO rule, LocalDateTime now, String resource, Long targetId,
+                                                 Long channelPartyId, Long ownerUserId, String title, LocalDateTime dueTime) {
+        ChannelRiskRespVO risk = new ChannelRiskRespVO();
+        risk.setRuleId(rule.getId());
+        risk.setKind(rule.getKind());
+        risk.setTargetType(resource);
+        risk.setTargetId(targetId);
+        risk.setChannelPartyId(channelPartyId);
+        risk.setOwnerUserId(ownerUserId);
+        risk.setTitle(title.substring(0, Math.min(200, title.length())));
+        risk.setDueTime(dueTime);
+        long bucket = Math.max(0, Duration.between(dueTime, now).toDays()) / Math.max(1, rule.getRepeatIntervalDays());
+        risk.setDedupKey(rule.getId() + "|" + resource + "|" + targetId + "|" + dueTime + "|" + bucket);
+        return risk;
     }
 }

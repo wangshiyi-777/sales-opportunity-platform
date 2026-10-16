@@ -76,6 +76,12 @@ public class ContractSaveReqVO {
     @Schema(description = "约定到期日期")
     private LocalDate endDate;
 
+    @Schema(description = "是否按年（年费/续签合同），到期前提醒续签和开票")
+    private Boolean annual;
+
+    @Schema(description = "年费金额（按年合同）")
+    private java.math.BigDecimal annualAmount;
+
     @Schema(description = "合同及签署附件编号数组")
     private String attachmentFileIds;
 

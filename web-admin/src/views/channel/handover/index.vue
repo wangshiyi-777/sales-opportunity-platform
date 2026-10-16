@@ -1,5 +1,5 @@
 <template>
-  <ContentWrap>
+  <ContentWrap v-loading="loading">
     <div class="mb-8px flex flex-wrap items-center gap-12px">
       <ChannelPartySelect
         v-if="props.channelPartyId === undefined"
@@ -7,9 +7,6 @@
         class="!w-320px"
         placeholder="留空即全部渠道"
       />
-      <el-button type="primary" plain :loading="loading" @click="load">
-        <Icon icon="ep:refresh" class="mr-5px" /> 加载交接包
-      </el-button>
       <el-button
         type="success"
         :loading="exporting"
@@ -135,7 +132,7 @@
         </el-tab-pane>
       </el-tabs>
     </template>
-    <el-empty v-else description="选择渠道后加载交接包" :image-size="80" />
+    <el-empty v-else description="暂无交接内容" :image-size="80" />
   </ContentWrap>
 </template>
 
@@ -182,5 +179,7 @@ const handleExport = async () => {
   }
 }
 
+// 打开即加载，换渠道自动刷新
+watch(channelPartyId, () => load())
 onMounted(load)
 </script>

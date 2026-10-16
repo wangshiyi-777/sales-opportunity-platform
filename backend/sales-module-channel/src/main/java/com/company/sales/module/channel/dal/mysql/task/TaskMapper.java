@@ -29,7 +29,8 @@ public interface TaskMapper extends BaseMapperX<TaskDO> {
                 .eqIfPresent(TaskDO::getTitle, reqVO.getTitle())
                 .eqIfPresent(TaskDO::getStatus, reqVO.getStatus())
                 .betweenIfPresent(TaskDO::getCreateTime, reqVO.getCreateTime())
-                .orderByDesc(TaskDO::getId));
+                // 待办箱按紧急程度：未处理的在前，到期越早越靠前
+                .last("ORDER BY status NOT IN ('pending','processing'), due_time IS NULL, due_time, id DESC"));
     }
 
 }

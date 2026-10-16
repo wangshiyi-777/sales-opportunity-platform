@@ -85,7 +85,8 @@ public class ChannelAmountService {
                 + " AND c.kind='own'" + scope, opportunityId));
         vo.setInvoicedUnreceivedAmount(decimal("SELECT COALESCE(SUM(GREATEST(" + PLAN_INVOICED + " - " + PLAN_ALLOCATED + ",0)),0)"
                 + planJoin + scope, opportunityId));
-        vo.setUnpaidAmount(vo.getReceivableAmount().subtract(vo.getReceivedAmount()).max(BigDecimal.ZERO));
+        // 未收按合同算：签了合同但还没排应收计划的部分也是没收到的钱（与老板四个数一致）
+        vo.setUnpaidAmount(vo.getOwnContractAmount().subtract(vo.getReceivedAmount()).max(BigDecimal.ZERO));
         vo.setUninvoicedAmount(vo.getOwnContractAmount().subtract(vo.getInvoicedAmount()).max(BigDecimal.ZERO));
         vo.setUnplannedAmount(vo.getOwnContractAmount().subtract(vo.getReceivableAmount()).max(BigDecimal.ZERO));
         return vo;

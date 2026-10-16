@@ -7,6 +7,8 @@ export interface Party {
   name?: string
   kind?: string
   registrationNo?: string | null
+  /** 上级渠道主体（欠款按上级汇总） */
+  parentId?: number | null
   ownerUserId?: number
   status?: number
   remark?: string | null

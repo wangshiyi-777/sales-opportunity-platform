@@ -6,6 +6,7 @@ import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
 import com.company.sales.module.channel.service.ChannelBusinessGuard;
 import com.company.sales.module.channel.service.amount.ChannelAmountSql;
 import com.company.sales.module.channel.service.debt.ChannelDebtService;
+import com.company.sales.module.channel.service.metrics.ChannelBossMetricsService;
 import jakarta.annotation.Resource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -35,6 +36,8 @@ public class ChannelAnnualReviewService {
     private ChannelBusinessGuard businessGuard;
     @Resource
     private ChannelDebtService debtService;
+    @Resource
+    private ChannelBossMetricsService metricsService;
 
     public AnnualReviewRespVO report(Integer year, Long channelPartyId) {
         businessGuard.requirePermission("channel:annual-review:query");
@@ -66,15 +69,10 @@ public class ChannelAnnualReviewService {
         Integer projectCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_opportunity op"
                 + " WHERE op.tenant_id=? AND op.deleted=0 AND op.stage='won' AND op.closed_time>=? AND op.closed_time<?" + channelOp,
                 Integer.class, baseArgs.toArray());
-        BigDecimal contract = jdbcTemplate.queryForObject("SELECT COALESCE(SUM(" + ChannelAmountSql.EFFECTIVE_AMOUNT + "),0)"
-                + " FROM channel_contract c JOIN channel_opportunity op ON op.id=c.opportunity_id AND op.tenant_id=c.tenant_id AND op.deleted=0"
-                + " WHERE c.tenant_id=? AND c.deleted=0 AND c.kind='own' AND " + ChannelAmountSql.SIGNED
-                + " AND c.signed_date>=? AND c.signed_date<?" + channelOp,
-                BigDecimal.class, baseArgs.toArray());
-        BigDecimal received = jdbcTemplate.queryForObject("SELECT COALESCE(SUM(r.amount),0) FROM channel_receipt r"
-                + " JOIN channel_opportunity op ON op.id=r.opportunity_id AND op.tenant_id=r.tenant_id AND op.deleted=0"
-                + " WHERE r.tenant_id=? AND r.deleted=0 AND r.status='confirmed' AND r.received_time>=? AND r.received_time<?" + channelOp,
-                BigDecimal.class, baseArgs.toArray());
+        // 签约、到账与欠款都取统一口径，和对账单、欠款页一致（这份报告是给电信看的）
+        ChannelBossMetricsService.PeriodMetrics yearly = metricsService.period(start, end, null, channelPartyId);
+        BigDecimal contract = yearly.getSignedAmount();
+        BigDecimal received = yearly.getReceiptAmount();
 
         vo.setProjectCount(projectCount == null ? 0 : projectCount);
         vo.setContractAmount(zero(contract));
@@ -101,12 +99,7 @@ public class ChannelAnnualReviewService {
                 cutCount++;
             }
         }
-        BigDecimal repaid = channelPartyId != null
-                ? jdbcTemplate.queryForObject("SELECT COALESCE(SUM(amount),0) FROM channel_debt_repayment"
-                        + " WHERE tenant_id=? AND deleted=0 AND channel_party_id=?", BigDecimal.class, tenant, channelPartyId)
-                : jdbcTemplate.queryForObject("SELECT COALESCE(SUM(amount),0) FROM channel_debt_repayment"
-                        + " WHERE tenant_id=? AND deleted=0", BigDecimal.class, tenant);
-        BigDecimal outstanding = owed.subtract(zero(repaid));
+        BigDecimal outstanding = zero(debtService.summaryAsSystem(channelPartyId).getOutstandingAmount());
         vo.setOutstandingAmount(outstanding);
         vo.setAvgPriceCut(cutCount == 0 ? null : cutSum.divide(BigDecimal.valueOf(cutCount), 4, RoundingMode.HALF_UP));
 
