@@ -17,6 +17,8 @@ export interface Opportunity {
   costPrice?: number | string | null
   /** 约定价：电信约定给我们的价格 */
   agreedPrice?: number | string | null
+  /** 预计合同价（接单影响预估用） */
+  expectedContractAmount?: number | string | null
   /** 结算方式：bidding 招投标、cloud 云公司、selection 甄选（经季总） */
   settlementMethod?: 'bidding' | 'cloud' | 'selection' | null
   /** 回款通道（如季总），为空表示直接回款 */

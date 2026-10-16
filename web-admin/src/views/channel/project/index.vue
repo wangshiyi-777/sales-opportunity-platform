@@ -69,9 +69,8 @@
         <el-button @click="handleQuery"><Icon icon="ep:search" class="mr-5px" /> 搜索</el-button>
         <el-button @click="resetQuery"><Icon icon="ep:refresh" class="mr-5px" /> 重置</el-button>
         <el-button @click="isExpand = !isExpand"
-          >{{ isExpand ? '收起' : '展开' }}<Icon
-            :icon="isExpand ? 'ep:arrow-up' : 'ep:arrow-down'"
-            class="ml-5px"
+          >{{ isExpand ? '收起' : '展开'
+          }}<Icon :icon="isExpand ? 'ep:arrow-up' : 'ep:arrow-down'" class="ml-5px"
         /></el-button>
         <el-button
           type="primary"
@@ -141,12 +140,7 @@
         prop="name"
         min-width="160"
       />
-      <el-table-column
-        v-if="!isHidden('owner')"
-        label="交付负责人"
-        align="left"
-        min-width="150"
-      >
+      <el-table-column v-if="!isHidden('owner')" label="交付负责人" align="left" min-width="150">
         <template #default="scope">{{ userName(scope.row.ownerUserId) }}</template>
       </el-table-column>
       <el-table-column
@@ -305,7 +299,7 @@ const formRef = ref() // 表单 Ref
 const statusRef = ref() // 状态迁移 Ref
 
 const { tableMaxHeight } = useChannelTableHeight()
-const { hidden, isHidden } = useChannelColumns(['remark','createTime'])
+const { hidden, isHidden } = useChannelColumns(['remark', 'createTime'])
 const columnOptions = [
   { key: 'id', label: '编号' },
   { key: 'opportunity', label: '所属商机' },

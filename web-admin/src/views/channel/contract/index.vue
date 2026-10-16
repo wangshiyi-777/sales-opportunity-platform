@@ -9,7 +9,11 @@
       label-width="68px"
     >
       <el-form-item label="所属商机" prop="opportunityId">
-        <OpportunitySelect v-model="queryParams.opportunityId" placeholder="搜索商机名称" class="!w-240px" />
+        <OpportunitySelect
+          v-model="queryParams.opportunityId"
+          placeholder="搜索商机名称"
+          class="!w-240px"
+        />
       </el-form-item>
       <el-form-item label="内部合同编码" prop="code">
         <el-input
@@ -67,9 +71,8 @@
         <el-button @click="handleQuery"><Icon icon="ep:search" class="mr-5px" /> 搜索</el-button>
         <el-button @click="resetQuery"><Icon icon="ep:refresh" class="mr-5px" /> 重置</el-button>
         <el-button @click="isExpand = !isExpand"
-          >{{ isExpand ? '收起' : '展开' }}<Icon
-            :icon="isExpand ? 'ep:arrow-up' : 'ep:arrow-down'"
-            class="ml-5px"
+          >{{ isExpand ? '收起' : '展开'
+          }}<Icon :icon="isExpand ? 'ep:arrow-up' : 'ep:arrow-down'" class="ml-5px"
         /></el-button>
         <el-button
           type="primary"
@@ -165,12 +168,7 @@
       >
         <template #default="scope">{{ partyName(scope.row.settlementChannelPartyId) }}</template>
       </el-table-column>
-      <el-table-column
-        v-if="!isHidden('owner')"
-        label="合同负责人"
-        align="left"
-        min-width="150"
-      >
+      <el-table-column v-if="!isHidden('owner')" label="合同负责人" align="left" min-width="150">
         <template #default="scope">{{ userName(scope.row.ownerUserId) }}</template>
       </el-table-column>
       <el-table-column
@@ -384,7 +382,7 @@ const partyRef = ref()
 const relationRef = ref()
 
 const { tableMaxHeight } = useChannelTableHeight()
-const { hidden, isHidden } = useChannelColumns(['externalNo','remark','attachment','createTime'])
+const { hidden, isHidden } = useChannelColumns(['externalNo', 'remark', 'attachment', 'createTime'])
 const columnOptions = [
   { key: 'id', label: '编号' },
   { key: 'opportunity', label: '所属商机' },

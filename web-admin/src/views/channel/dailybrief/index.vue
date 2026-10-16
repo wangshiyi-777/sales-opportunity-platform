@@ -1,0 +1,78 @@
+<template>
+  <ContentWrap>
+    <div class="mb-8px flex items-center justify-between">
+      <span class="text-13px text-[var(--el-text-color-secondary)]"
+        >每天 8:00 自动生成，汇总当天到期的应收、承诺与时效提醒。</span
+      >
+      <el-button plain @click="copy(today?.content || '')">
+        <Icon icon="ep:document-copy" class="mr-5px" /> 复制今天的简报
+      </el-button>
+    </div>
+
+    <el-card shadow="never" class="mb-12px">
+      <template #header>
+        <div class="flex items-center justify-between">
+          <b>今日简报 · {{ today?.briefDate || '-' }}</b>
+          <el-tag size="small" type="primary" effect="plain">一句话</el-tag>
+        </div>
+      </template>
+      <div v-loading="loading" class="brief-content">{{ today?.content || '暂无简报' }}</div>
+    </el-card>
+
+    <el-table v-loading="loading" :data="history" :stripe="true">
+      <el-table-column label="日期" prop="briefDate" width="140" />
+      <el-table-column label="简报" min-width="320" show-overflow-tooltip>
+        <template #default="{ row }">{{ row.content }}</template>
+      </el-table-column>
+      <el-table-column label="操作" width="100" align="center" fixed="right">
+        <template #default="{ row }">
+          <el-button link type="primary" @click="copy(row.content)">复制</el-button>
+        </template>
+      </el-table-column>
+      <template #empty>
+        <el-empty description="还没有历史简报" :image-size="80" />
+      </template>
+    </el-table>
+  </ContentWrap>
+</template>
+
+<script setup lang="ts">
+import { DailyBrief, DailyBriefApi } from '@/api/channel/dailybrief'
+
+defineOptions({ name: 'ChannelDailyBrief' })
+
+const message = useMessage()
+const loading = ref(false)
+const today = ref<DailyBrief>()
+const history = ref<DailyBrief[]>([])
+
+const load = async () => {
+  loading.value = true
+  try {
+    today.value = await DailyBriefApi.today()
+    history.value = await DailyBriefApi.list(30)
+  } finally {
+    loading.value = false
+  }
+}
+
+const copy = async (content: string) => {
+  if (!content) return
+  try {
+    await navigator.clipboard.writeText(content)
+    message.success('已复制')
+  } catch {
+    message.warning('复制失败，请手动选择文本')
+  }
+}
+
+onMounted(load)
+</script>
+
+<style scoped>
+.brief-content {
+  font-size: 14px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+}
+</style>

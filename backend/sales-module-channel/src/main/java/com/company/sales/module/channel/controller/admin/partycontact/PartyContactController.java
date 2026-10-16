@@ -28,6 +28,7 @@ import static com.company.sales.framework.apilog.core.enums.OperateTypeEnum.*;
 import com.company.sales.module.channel.controller.admin.partycontact.vo.*;
 import com.company.sales.module.channel.dal.dataobject.partycontact.PartyContactDO;
 import com.company.sales.module.channel.service.partycontact.PartyContactService;
+import com.company.sales.module.channel.service.debt.ChannelDebtCollectionService;
 
 @Tag(name = "管理后台 - 主体联系人")
 @RestController
@@ -37,6 +38,17 @@ public class PartyContactController {
 
     @Resource
     private PartyContactService partyContactService;
+
+    @Resource
+    private ChannelDebtCollectionService collectionService;
+
+    @GetMapping("/profile")
+    @Operation(summary = "对接人档案：联系人与价格凭证、还款承诺、催款记录的关联")
+    @Parameter(name = "id", description = "联系人编号", required = true)
+    @PreAuthorize("@ss.hasPermission('channel:party-contact:query')")
+    public CommonResult<PartyContactProfileRespVO> getPartyContactProfile(@RequestParam("id") Long id) {
+        return success(collectionService.contactProfile(id));
+    }
 
     @PostMapping("/create")
     @Operation(summary = "创建主体联系人")

@@ -61,6 +61,9 @@ public class OpportunitySaveReqVO {
     @Schema(description = "约定价（电信约定给我们的价格），未知为空")
     private BigDecimal agreedPrice;
 
+    @Schema(description = "预计合同价（接单影响预估用）")
+    private BigDecimal expectedContractAmount;
+
     @Schema(description = "结算方式：bidding 招投标、cloud 云公司、selection 甄选（经季总）")
     private String settlementMethod;
 

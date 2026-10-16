@@ -73,11 +73,7 @@
         :formatter="amountFormatter"
         sortable
       />
-      <el-table-column
-        label="渠道对外报价"
-        align="right"
-        prop="channelExternalAmount"
-      />
+      <el-table-column label="渠道对外报价" align="right" prop="channelExternalAmount" />
       <el-table-column
         label="创建时间"
         align="center"

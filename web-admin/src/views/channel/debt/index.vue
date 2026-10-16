@@ -21,15 +21,24 @@
         <b>{{ formatAmount(item.outstandingAmount, '') }}</b>
         <em>{{ item.projectCount }} 个项目</em>
       </div>
-      <el-button
-        class="ml-auto"
-        type="primary"
-        plain
-        v-hasPermi="['channel:debt:query']"
-        @click="statementRef.open(channel, channel === undefined ? '' : channelLabel)"
-      >
-        <Icon icon="ep:document" class="mr-4px" /> 对账单
-      </el-button>
+      <div class="ml-auto flex gap-8px">
+        <el-button
+          type="warning"
+          plain
+          v-hasPermi="['channel:debt:collection-pack']"
+          @click="packRef.open(channel)"
+        >
+          <Icon icon="ep:files" class="mr-4px" /> 催款材料包
+        </el-button>
+        <el-button
+          type="primary"
+          plain
+          v-hasPermi="['channel:debt:query']"
+          @click="statementRef.open(channel, channel === undefined ? '' : channelLabel)"
+        >
+          <Icon icon="ep:document" class="mr-4px" /> 对账单
+        </el-button>
+      </div>
     </div>
 
     <!-- 汇总 -->
@@ -57,7 +66,10 @@
       <div class="debt-cell">
         <div class="debt-cell__label">电信已还</div>
         <div class="debt-cell__value">{{ formatAmount(summary?.repaidAmount, '') }}</div>
-        <div class="debt-cell__hint">{{ visibleRepayments.length }} 笔，冲减该渠道总额</div>
+        <div class="debt-cell__hint">
+          现金 {{ formatAmount(summary?.cashRepaidAmount, '') }} · 项目抵债
+          {{ formatAmount(summary?.offsetRepaidAmount, '') }}
+        </div>
       </div>
     </div>
 
@@ -84,6 +96,40 @@
           formatAmount(summary?.collectionGapNegativeAmount, '')
         }}
       </span>
+    </div>
+
+    <div v-if="profile" class="debt-profile">
+      <span class="debt-profile__title">渠道画像</span>
+      <span>项目 {{ profile.projectCount }} 个</span>
+      <span
+        >合同额 <b>{{ formatAmount(profile.contractAmount, '') }}</b></span
+      >
+      <span v-if="profile.avgPriceCut != null"
+        >平均压价 <b>{{ (Number(profile.avgPriceCut) * 100).toFixed(1) }}%</b></span
+      >
+      <span v-if="profile.promiseFulfillRate != null"
+        >承诺兑现率 <b>{{ (Number(profile.promiseFulfillRate) * 100).toFixed(0) }}%</b></span
+      >
+      <span v-if="profile.lastRepaymentDate"
+        >最近还款 <b>{{ profile.lastRepaymentDate }}</b></span
+      >
+    </div>
+
+    <div v-if="forecast" class="debt-forecast">
+      <span class="debt-forecast__title">回款预测（未来 {{ forecast.months }} 个月）</span>
+      <div class="debt-forecast__buckets">
+        <div v-for="bucket in forecast.buckets" :key="bucket.month" class="debt-forecast__bucket">
+          <div class="debt-forecast__month">{{ bucket.month }}</div>
+          <div class="debt-forecast__amount">{{ formatAmount(bucket.weightedAmount, '') }}</div>
+          <div class="debt-forecast__hint"
+            >计划 {{ formatAmount(bucket.planAmount, '') }} · 承诺
+            {{ formatAmount(bucket.promiseAmount, '') }}</div
+          >
+        </div>
+      </div>
+      <span class="debt-forecast__total"
+        >加权预计合计 <b>{{ formatAmount(forecast.weightedTotal, '') }}</b></span
+      >
     </div>
 
     <div v-if="summary?.missingCount" class="debt-missing">
@@ -219,6 +265,40 @@
             <el-table-column label="已收" align="right" min-width="100">
               <template #default="{ row }">{{ formatAmount(row.receivedAmount, '') }}</template>
             </el-table-column>
+            <el-table-column label="实际成本" align="right" min-width="100">
+              <template #default="{ row }">
+                <span v-if="Number(row.actualCost) > 0">{{
+                  formatAmount(row.actualCost, '')
+                }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="毛利" align="right" min-width="100">
+              <template #default="{ row }">
+                <span
+                  v-if="Number(row.actualCost) > 0"
+                  :class="grossProfit(row) < 0 ? 'gap-owed' : 'gap-negative'"
+                >
+                  {{ formatAmount(grossProfit(row), '') }}
+                </span>
+              </template>
+            </el-table-column>
+            <el-table-column label="最终客户已付" align="right" min-width="110">
+              <template #default="{ row }">
+                <el-tooltip
+                  v-if="
+                    Number(row.endCustomerPaid) > 0 &&
+                    Number(row.endCustomerPaid) >= Number(row.contractAmount ?? 0) &&
+                    Number(row.receivedAmount ?? 0) < Number(row.contractAmount ?? 0)
+                  "
+                  content="最终客户已付清，但我们未收全"
+                >
+                  <span class="gap-owed">{{ formatAmount(row.endCustomerPaid, '') }}</span>
+                </el-tooltip>
+                <span v-else-if="Number(row.endCustomerPaid) > 0">{{
+                  formatAmount(row.endCustomerPaid, '')
+                }}</span>
+              </template>
+            </el-table-column>
             <el-table-column label="通道费" align="right" min-width="96">
               <template #default="{ row }">
                 <span v-if="projectFee(row) > 0" class="fee-amount">{{
@@ -226,7 +306,7 @@
                 }}</span>
               </template>
             </el-table-column>
-            <el-table-column label="" width="150" align="center" fixed="right">
+            <el-table-column label="" width="210" align="center" fixed="right">
               <template #default="{ row }">
                 <el-tooltip v-if="row.missing" :content="'缺：' + row.missing">
                   <Icon icon="ep:warning-filled" class="missing-icon mr-4px" />
@@ -247,6 +327,22 @@
                   @click.stop="feeRef.open(row.opportunityId, { agreedPrice: row.agreedPrice })"
                 >
                   通道费
+                </el-button>
+                <el-button
+                  link
+                  type="primary"
+                  v-hasPermi="['channel:opportunity:update']"
+                  @click.stop="costRef.open(row.opportunityId, row.opportunityName)"
+                >
+                  成本
+                </el-button>
+                <el-button
+                  link
+                  type="primary"
+                  v-hasPermi="['channel:debt:create']"
+                  @click.stop="ecpRef.open(row.opportunityId, row.opportunityName)"
+                >
+                  客户回款
                 </el-button>
               </template>
             </el-table-column>
@@ -358,9 +454,18 @@
               <div class="repay__main">
                 <b class="repay__amount">{{ formatAmount(item.amount, '') }}</b>
                 <span class="repay__date">{{ item.repaidDate }}</span>
+                <el-tag v-if="item.repayKind === 'offset'" size="small" type="warning"
+                  >项目抵债</el-tag
+                >
                 <el-tag size="small" type="info">{{
                   item.channelPartyName || '未指定渠道'
                 }}</el-tag>
+              </div>
+              <div
+                v-if="item.repayKind === 'offset' && item.offsetOpportunityName"
+                class="repay__remark"
+              >
+                抵债项目：{{ item.offsetOpportunityName }}
               </div>
               <div v-if="item.remark" class="repay__remark">{{ item.remark }}</div>
               <el-button
@@ -378,6 +483,201 @@
         </el-card>
       </el-col>
     </el-row>
+
+    <!-- 阶段六：收款闭环 -->
+    <el-card shadow="never" class="mt-12px">
+      <el-tabs v-model="collectionTab">
+        <!-- 5. 卡了多久 -->
+        <el-tab-pane name="stuck">
+          <template #label>
+            卡了多久
+            <el-badge v-if="stuckDeals.length" :value="stuckDeals.length" type="warning" />
+          </template>
+          <el-table :data="stuckDeals" size="small" :max-height="420">
+            <template #empty>
+              <el-empty description="没有卡住的项目" :image-size="60" />
+            </template>
+            <el-table-column
+              label="项目"
+              prop="opportunityName"
+              min-width="160"
+              show-overflow-tooltip
+            >
+              <template #default="{ row }">
+                <el-button link type="primary" @click="openDetail(row)">{{
+                  row.opportunityName
+                }}</el-button>
+              </template>
+            </el-table-column>
+            <el-table-column label="情况" width="110">
+              <template #default="{ row }">
+                <el-tag
+                  size="small"
+                  :type="row.type === 'unsigned_contract' ? 'warning' : 'danger'"
+                >
+                  {{ row.type === 'unsigned_contract' ? '赢单未签' : '签了未收' }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column
+              v-if="channel === undefined"
+              label="渠道"
+              prop="channelName"
+              min-width="100"
+              show-overflow-tooltip
+            />
+            <el-table-column label="卡了" width="90" align="right">
+              <template #default="{ row }">
+                <span :class="row.stuckDays >= 60 ? 'gap-owed' : ''">{{ row.stuckDays }} 天</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="最近进展" width="100" align="right">
+              <template #default="{ row }">{{ row.daysSinceProgress }} 天前</template>
+            </el-table-column>
+            <el-table-column label="未收" width="110" align="right">
+              <template #default="{ row }">{{ formatAmount(row.unpaidAmount, '') }}</template>
+            </el-table-column>
+            <el-table-column label="" width="90" align="center">
+              <template #default="{ row }">
+                <el-button
+                  link
+                  type="primary"
+                  v-hasPermi="['channel:debt:collection-log']"
+                  @click="
+                    logRef.open({
+                      channelPartyId: row.channelPartyId,
+                      opportunityId: row.opportunityId
+                    })
+                  "
+                >
+                  去催款
+                </el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </el-tab-pane>
+
+        <!-- 11. 欠款账龄 -->
+        <el-tab-pane label="欠款账龄" name="aging">
+          <el-table :data="aging" size="small" row-key="bucket" :max-height="420">
+            <template #empty>
+              <el-empty description="没有欠款账龄数据" :image-size="60" />
+            </template>
+            <el-table-column type="expand">
+              <template #default="{ row }">
+                <el-table :data="row.projects" size="small" class="pl-40px">
+                  <el-table-column
+                    label="项目"
+                    prop="opportunityName"
+                    min-width="160"
+                    show-overflow-tooltip
+                  />
+                  <el-table-column label="欠款" width="120" align="right">
+                    <template #default="{ row: p }">{{
+                      formatAmount(positiveGap(p), '')
+                    }}</template>
+                  </el-table-column>
+                </el-table>
+              </template>
+            </el-table-column>
+            <el-table-column label="账龄" prop="label" min-width="140" />
+            <el-table-column label="项目数" prop="projectCount" width="90" align="right" />
+            <el-table-column label="欠款合计" width="140" align="right">
+              <template #default="{ row }">{{ formatAmount(row.amount, '') }}</template>
+            </el-table-column>
+          </el-table>
+        </el-tab-pane>
+
+        <!-- 29. 催款日志 -->
+        <el-tab-pane name="log">
+          <template #label>
+            催款日志
+            <el-badge v-if="visibleLogs.length" :value="visibleLogs.length" type="primary" />
+          </template>
+          <div class="tab-head">
+            <span class="tab-head__hint">记录每次催款的对象、结果、下一步</span>
+            <el-button
+              size="small"
+              type="primary"
+              v-hasPermi="['channel:debt:collection-log']"
+              @click="openCollectionLog"
+            >
+              <Icon icon="ep:plus" class="mr-4px" /> 登记催款
+            </el-button>
+          </div>
+          <el-empty v-if="!visibleLogs.length" description="还没有催款记录" :image-size="60" />
+          <div v-for="item in visibleLogs" :key="item.id" class="log-row">
+            <div class="log-row__main">
+              <b>{{ item.logDate }}</b>
+              <el-tag size="small">{{ collectionLogWayLabel(item.way) }}</el-tag>
+              <el-tag size="small" type="warning">{{
+                collectionLogResultLabel(item.result)
+              }}</el-tag>
+              <span class="log-row__who">{{
+                [item.channelName, item.opportunityName, item.contactName]
+                  .filter(Boolean)
+                  .join(' · ')
+              }}</span>
+            </div>
+            <div v-if="item.content" class="log-row__text">{{ item.content }}</div>
+            <div v-if="item.nextAction" class="log-row__next"
+              >下一步：{{ item.nextAction }} {{ item.nextDate || '' }}</div
+            >
+            <el-button
+              link
+              type="danger"
+              size="small"
+              class="log-row__del"
+              v-hasPermi="['channel:debt:collection-log']"
+              @click="removeLog(item)"
+            >
+              删除
+            </el-button>
+          </div>
+        </el-tab-pane>
+
+        <!-- 31. 坏账核销 -->
+        <el-tab-pane label="坏账核销" name="writeoff">
+          <div class="tab-head">
+            <span class="tab-head__hint"
+              >单独统计，不计入还款 · 合计
+              <b class="gap-owed">{{ formatAmount(writeoffTotal, '') }}</b></span
+            >
+            <el-button
+              size="small"
+              type="danger"
+              plain
+              v-hasPermi="['channel:debt:writeoff']"
+              @click="openWriteoff"
+            >
+              <Icon icon="ep:plus" class="mr-4px" /> 登记核销
+            </el-button>
+          </div>
+          <el-empty v-if="!visibleWriteoffs.length" description="还没有核销记录" :image-size="60" />
+          <div v-for="item in visibleWriteoffs" :key="item.id" class="log-row">
+            <div class="log-row__main">
+              <b class="gap-owed">{{ formatAmount(item.amount, '') }}</b>
+              <span class="log-row__who">{{ item.writeoffDate }}</span>
+              <span class="log-row__who">{{
+                [item.channelName, item.opportunityName].filter(Boolean).join(' · ')
+              }}</span>
+            </div>
+            <div class="log-row__text">{{ item.reason }}</div>
+            <div v-if="item.approveNote" class="log-row__next">审批：{{ item.approveNote }}</div>
+            <el-button
+              link
+              type="danger"
+              size="small"
+              class="log-row__del"
+              v-hasPermi="['channel:debt:writeoff']"
+              @click="removeWriteoff(item)"
+            >
+              删除
+            </el-button>
+          </div>
+        </el-tab-pane>
+      </el-tabs>
+    </el-card>
 
     <Dialog v-model="repayVisible" title="登记电信还款" width="420px">
       <el-form :model="repayForm" label-width="80px">
@@ -401,6 +701,18 @@
             <template #append>元</template>
           </el-input>
         </el-form-item>
+        <el-form-item label="方式">
+          <el-radio-group v-model="repayForm.repayKind">
+            <el-radio value="cash">现金</el-radio>
+            <el-radio value="offset">项目抵债</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item v-if="repayForm.repayKind === 'offset'" label="补偿项目" required>
+          <ChannelOpportunitySelect
+            v-model="repayForm.offsetOpportunityId"
+            placeholder="搜索用于抵债的项目"
+          />
+        </el-form-item>
         <el-form-item label="日期" required>
           <el-date-picker
             v-model="repayForm.repaidDate"
@@ -412,7 +724,9 @@
         <el-form-item label="说明">
           <el-input v-model="repayForm.remark" placeholder="如：补 XX 项目差额" maxlength="500" />
         </el-form-item>
-        <div class="price-hint">还款冲减该渠道的欠款总额，不分摊到具体项目。</div>
+        <div class="price-hint"
+          >还款冲减该渠道的欠款总额，不分摊到具体项目；项目抵债与现金分开统计。</div
+        >
       </el-form>
       <template #footer>
         <el-button @click="repayVisible = false">取消</el-button>
@@ -425,6 +739,11 @@
     <MissingPriceDrawer ref="missingRef" @success="getData" />
     <EvidenceDialog ref="evidenceRef" @success="getData" />
     <StatementDrawer ref="statementRef" />
+    <CollectionPackDrawer ref="packRef" />
+    <CollectionLogDialog ref="logRef" @success="getData" />
+    <WriteoffDialog ref="writeoffRef" @success="getData" />
+    <ProjectCostDialog ref="costRef" @success="getData" />
+    <EndCustomerPaymentDialog ref="ecpRef" @success="getData" />
     <OpportunityDetailDrawer ref="detailRef" @changed="getData" />
   </div>
 </template>
@@ -435,10 +754,17 @@ import { formatAmount } from '../components/useChannelFormat'
 import {
   CollectionChannel,
   CollectionFee,
+  CollectionLog,
+  DebtAgingBucket,
   DebtApi,
   DebtProject,
   DebtRepayment,
   DebtSummary,
+  DebtWriteoff,
+  DebtForecast,
+  StuckDeal,
+  collectionLogResultLabel,
+  collectionLogWayLabel,
   settlementLabel
 } from '@/api/channel/debt'
 import PriceDialog from './PriceDialog.vue'
@@ -446,6 +772,13 @@ import FeeDialog from './FeeDialog.vue'
 import RetainedPanel from './RetainedPanel.vue'
 import EvidenceDialog from './EvidenceDialog.vue'
 import StatementDrawer from './StatementDrawer.vue'
+import CollectionPackDrawer from './CollectionPackDrawer.vue'
+import CollectionLogDialog from './CollectionLogDialog.vue'
+import WriteoffDialog from './WriteoffDialog.vue'
+import ProjectCostDialog from './ProjectCostDialog.vue'
+import EndCustomerPaymentDialog from './EndCustomerPaymentDialog.vue'
+import ChannelOpportunitySelect from '../components/OpportunitySelect.vue'
+import { PartyProfileApi, PartyProfile } from '@/api/channel/partyprofile'
 import { evidenceLabel } from '@/api/channel/evidence'
 import MissingPriceDrawer from './MissingPriceDrawer.vue'
 import OpportunityDetailDrawer from '../opportunity/OpportunityDetailDrawer.vue'
@@ -484,11 +817,64 @@ const missingRef = ref()
 const evidenceRef = ref()
 const statementRef = ref()
 const detailRef = ref()
+const packRef = ref()
+const logRef = ref()
+const writeoffRef = ref()
+const costRef = ref()
+const ecpRef = ref()
+const forecast = ref<DebtForecast>()
 const side = ref<'repay' | 'fee' | 'retained'>('repay')
 const collectionChannels = ref<CollectionChannel[]>([])
 const fees = ref<CollectionFee[]>([])
 const projectFee = (row: DebtProject) =>
   Number(row.contractFeeAmount ?? 0) + Number(row.receiptFeeAmount ?? 0)
+const grossProfit = (row: DebtProject) => {
+  const base =
+    Number(row.receivedAmount ?? 0) > 0
+      ? Number(row.receivedAmount)
+      : Number(row.contractAmount ?? 0)
+  return base - Number(row.actualCost ?? 0)
+}
+
+// ============================== 阶段六：收款闭环 ==============================
+const collectionTab = ref<'stuck' | 'aging' | 'log' | 'writeoff'>('stuck')
+const stuckDeals = ref<StuckDeal[]>([])
+const aging = ref<DebtAgingBucket[]>([])
+const collectionLogs = ref<CollectionLog[]>([])
+const writeoffs = ref<DebtWriteoff[]>([])
+const profile = ref<PartyProfile>()
+const writeoffTotal = computed(() =>
+  writeoffs.value.reduce((sum, item) => sum + Number(item.amount ?? 0), 0)
+)
+const visibleLogs = computed(() =>
+  channel.value === undefined
+    ? collectionLogs.value
+    : collectionLogs.value.filter((item) => (item.channelPartyId ?? 0) === channel.value)
+)
+const visibleWriteoffs = computed(() =>
+  channel.value === undefined
+    ? writeoffs.value
+    : writeoffs.value.filter((item) => (item.channelPartyId ?? 0) === channel.value)
+)
+const positiveGap = (row: DebtProject) => {
+  const cost = Number(row.costGap ?? 0) > 0 ? Number(row.costGap) : 0
+  const collection = Number(row.collectionGap ?? 0) > 0 ? Number(row.collectionGap) : 0
+  return cost + collection
+}
+const openCollectionLog = () => logRef.value?.open({ channelPartyId: channel.value })
+const openWriteoff = () => writeoffRef.value?.open({ channelPartyId: channel.value })
+const removeLog = async (item: CollectionLog) => {
+  await message.confirm(`删除 ${item.logDate} 的催款记录？`)
+  await DebtApi.deleteCollectionLog(item.id)
+  message.success('已删除')
+  await getData()
+}
+const removeWriteoff = async (item: DebtWriteoff) => {
+  await message.confirm(`删除 ${item.writeoffDate} 的核销 ${formatAmount(item.amount, '')}？`)
+  await DebtApi.deleteWriteoff(item.id)
+  message.success('已删除')
+  await getData()
+}
 
 const filteredProjects = computed(() => {
   if (filter.value === 'gap') {
@@ -530,6 +916,19 @@ const getData = async () => {
     channels.value = byChannel
     collectionChannels.value = cc
     fees.value = f
+    const [stuck, age, logs, wo] = await Promise.all([
+      DebtApi.stuckDeals(scoped),
+      DebtApi.aging(scoped),
+      DebtApi.collectionLogs({ channelPartyId: scoped }),
+      DebtApi.writeoffs()
+    ])
+    stuckDeals.value = stuck
+    aging.value = age
+    collectionLogs.value = logs
+    writeoffs.value = wo
+    profile.value =
+      scoped !== undefined && scoped !== 0 ? await PartyProfileApi.get(scoped) : undefined
+    forecast.value = await DebtApi.forecast({ months: 3, channelPartyId: scoped })
   } finally {
     loading.value = false
   }
@@ -545,10 +944,14 @@ const repayForm = reactive<{
   repaidDate: string
   remark: string
   channelPartyId?: number
+  repayKind: 'cash' | 'offset'
+  offsetOpportunityId?: number
 }>({
   amount: '',
   repaidDate: '',
-  remark: ''
+  remark: '',
+  repayKind: 'cash',
+  offsetOpportunityId: undefined
 })
 const today = () => {
   const d = new Date()
@@ -558,6 +961,8 @@ const openRepay = () => {
   repayForm.amount = ''
   repayForm.repaidDate = today()
   repayForm.remark = ''
+  repayForm.repayKind = 'cash'
+  repayForm.offsetOpportunityId = undefined
   repayForm.channelPartyId = channel.value
     ? channel.value
     : (channels.value.find((c) => c.channelPartyId)?.channelPartyId ?? undefined)
@@ -569,13 +974,20 @@ const submitRepay = async () => {
     message.warning('请填写大于 0 的还款金额')
     return
   }
+  if (repayForm.repayKind === 'offset' && !repayForm.offsetOpportunityId) {
+    message.warning('请选择用于抵债的补偿项目')
+    return
+  }
   repaySaving.value = true
   try {
     await DebtApi.createRepayment({
       amount,
       repaidDate: repayForm.repaidDate,
       remark: repayForm.remark,
-      channelPartyId: repayForm.channelPartyId || undefined
+      channelPartyId: repayForm.channelPartyId || undefined,
+      repayKind: repayForm.repayKind,
+      offsetOpportunityId:
+        repayForm.repayKind === 'offset' ? repayForm.offsetOpportunityId : undefined
     })
     message.success('已登记还款')
     repayVisible.value = false
@@ -790,6 +1202,81 @@ onBeforeUnmount(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOn
   color: var(--el-color-warning-dark-2);
 }
 
+.debt-profile {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin-top: 8px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: var(--el-color-primary-light-9);
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+}
+
+.debt-profile__title {
+  font-weight: 600;
+  color: var(--el-color-primary);
+}
+
+.debt-profile b {
+  font-variant-numeric: tabular-nums;
+  color: var(--el-text-color-primary);
+}
+
+.debt-forecast {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 8px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--el-border-color-lighter);
+  font-size: 13px;
+}
+
+.debt-forecast__title {
+  font-weight: 600;
+}
+
+.debt-forecast__buckets {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.debt-forecast__bucket {
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: var(--el-fill-color-light);
+}
+
+.debt-forecast__month {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.debt-forecast__amount {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.debt-forecast__hint {
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+}
+
+.debt-forecast__total {
+  margin-left: auto;
+  color: var(--el-text-color-secondary);
+}
+
+.debt-forecast__total b {
+  color: var(--el-text-color-primary);
+  font-variant-numeric: tabular-nums;
+}
+
 .gap-owed {
   font-weight: 600;
   color: var(--el-color-danger);
@@ -850,6 +1337,57 @@ onBeforeUnmount(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOn
   margin-left: 80px;
   font-size: 12px;
   color: var(--el-text-color-secondary);
+}
+
+.tab-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.tab-head__hint {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.log-row {
+  position: relative;
+  padding: 10px 0;
+  border-top: 1px solid var(--el-border-color-extra-light);
+}
+
+.log-row:first-of-type {
+  border-top: 0;
+}
+
+.log-row__main {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.log-row__who {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.log-row__text,
+.log-row__next {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--el-text-color-regular);
+}
+
+.log-row__next {
+  color: var(--el-color-primary);
+}
+
+.log-row__del {
+  position: absolute;
+  top: 10px;
+  right: 0;
 }
 
 @media (max-width: 992px) {

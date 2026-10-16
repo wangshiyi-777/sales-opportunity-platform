@@ -12,3 +12,15 @@ INSERT INTO infra_job (name, status, handler_name, handler_param, cron_expressio
                        retry_count, retry_interval, monitor_timeout, creator, updater)
 SELECT '渠道风险提醒扫描 Job', 1, 'channelReminderJob', NULL, '0 0 * * * ?', 0, 0, 0, 'system', 'system'
 WHERE NOT EXISTS (SELECT 1 FROM infra_job WHERE handler_name = 'channelReminderJob' AND deleted = b'0');
+
+-- 渠道画像：每晚 2:00 计算（第 14 条）
+INSERT INTO infra_job (name, status, handler_name, handler_param, cron_expression,
+                       retry_count, retry_interval, monitor_timeout, creator, updater)
+SELECT '渠道画像计算 Job', 1, 'channelPartyProfileJob', NULL, '0 0 2 * * ?', 0, 0, 0, 'system', 'system'
+WHERE NOT EXISTS (SELECT 1 FROM infra_job WHERE handler_name = 'channelPartyProfileJob' AND deleted = b'0');
+
+-- 老板周报：每周一 8:30 生成（第 4 条）
+INSERT INTO infra_job (name, status, handler_name, handler_param, cron_expression,
+                       retry_count, retry_interval, monitor_timeout, creator, updater)
+SELECT '老板周报 Job', 1, 'channelWeeklyReportJob', NULL, '0 30 8 ? * MON', 0, 0, 0, 'system', 'system'
+WHERE NOT EXISTS (SELECT 1 FROM infra_job WHERE handler_name = 'channelWeeklyReportJob' AND deleted = b'0');

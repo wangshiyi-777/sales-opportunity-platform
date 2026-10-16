@@ -1,0 +1,154 @@
+package com.company.sales.module.channel.service.timeentry;
+
+import cn.hutool.core.util.StrUtil;
+import com.company.sales.framework.common.exception.ServiceException;
+import com.company.sales.module.channel.controller.admin.timeentry.vo.TimeEntryRespVO;
+import com.company.sales.module.channel.controller.admin.timeentry.vo.TimeEntrySaveReqVO;
+import com.company.sales.module.channel.controller.admin.timeentry.vo.TimeEntrySummaryRespVO;
+import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
+import com.company.sales.module.channel.service.ChannelBusinessGuard;
+import com.company.sales.module.system.api.user.AdminUserApi;
+import jakarta.annotation.Resource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.sql.Date;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.temporal.TemporalAdjusters;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+import static com.company.sales.framework.common.exception.util.ServiceExceptionUtil.exception;
+import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_CONFIGURATION;
+import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_REFERENCE;
+
+/**
+ * 周时间投入：粗略记录每周各人的时间分配，并与本周回款对比给出粗略回报。
+ */
+@Service
+public class ChannelTimeEntryService {
+
+    private static final List<String> CATEGORIES = List.of("follow_up", "bid", "delivery", "collection", "internal", "other");
+
+    @Resource
+    private JdbcTemplate jdbcTemplate;
+    @Resource
+    private ChannelBusinessGuard businessGuard;
+    @Resource
+    private AdminUserApi adminUserApi;
+
+    /** 列表：按周或按人筛选，均为空看最近记录 */
+    public List<TimeEntryRespVO> list(LocalDate week, Long userId) {
+        businessGuard.requirePermission("channel:time-entry:query");
+        StringBuilder sql = new StringBuilder("SELECT * FROM channel_time_entry WHERE tenant_id=? AND deleted=0");
+        List<Object> args = new ArrayList<>(List.of(ChannelTenantContext.tenantId()));
+        if (week != null) {
+            sql.append(" AND week_start=?");
+            args.add(Date.valueOf(weekStart(week)));
+        }
+        if (userId != null) {
+            sql.append(" AND user_id=?");
+            args.add(userId);
+        }
+        sql.append(" ORDER BY week_start DESC, user_id, id DESC");
+        List<TimeEntryRespVO> result = new ArrayList<>();
+        for (Map<String, Object> row : jdbcTemplate.queryForList(sql.toString(), args.toArray())) {
+            result.add(entry(row));
+        }
+        Map<Long, String> names = new LinkedHashMap<>();
+        result.stream().map(TimeEntryRespVO::getUserId).filter(Objects::nonNull).forEach(id -> names.put(id, null));
+        if (!names.isEmpty()) {
+            adminUserApi.getUserMap(names.keySet()).forEach((id, user) -> names.put(id, user.getNickname()));
+        }
+        result.forEach(vo -> vo.setUserName(names.get(vo.getUserId())));
+        return result;
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public Long create(TimeEntrySaveReqVO request) {
+        businessGuard.requirePermission("channel:time-entry:query");
+        if (!CATEGORIES.contains(request.getCategory())) {
+            throw new ServiceException(INVALID_CONFIGURATION.getCode(), "类别不在可选范围内");
+        }
+        if (request.getHours() == null || request.getHours().signum() < 0) {
+            throw new ServiceException(INVALID_CONFIGURATION.getCode(), "投入小时数不能为负");
+        }
+        Long userId = request.getUserId() == null ? businessGuard.actor() : request.getUserId();
+        adminUserApi.validateUser(userId);
+        LocalDate week = weekStart(request.getWeekStart() == null ? LocalDate.now() : request.getWeekStart());
+        String actor = businessGuard.actor().toString();
+        jdbcTemplate.update("INSERT INTO channel_time_entry(user_id,week_start,hours,category,remark,creator,updater,tenant_id)"
+                        + " VALUES(?,?,?,?,?,?,?,?)",
+                userId, Date.valueOf(week), request.getHours(), request.getCategory(),
+                StrUtil.maxLength(StrUtil.trimToNull(request.getRemark()), 490), actor, actor, ChannelTenantContext.tenantId());
+        return jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+    }
+
+    public void delete(Long id) {
+        businessGuard.requirePermission("channel:time-entry:query");
+        int updated = jdbcTemplate.update("UPDATE channel_time_entry SET deleted=1,updater=? WHERE id=? AND tenant_id=? AND deleted=0",
+                businessGuard.actor().toString(), id, ChannelTenantContext.tenantId());
+        if (updated != 1) {
+            throw exception(INVALID_REFERENCE);
+        }
+    }
+
+    /** 周汇总：按类别小时数、本周回款额、粗略回报（回款/小时） */
+    public TimeEntrySummaryRespVO summary(LocalDate week) {
+        businessGuard.requirePermission("channel:time-entry:query");
+        Long tenant = ChannelTenantContext.tenantId();
+        LocalDate start = weekStart(week == null ? LocalDate.now() : week);
+        LocalDate end = start.plusDays(7);
+
+        TimeEntrySummaryRespVO vo = new TimeEntrySummaryRespVO();
+        vo.setWeekStart(start);
+        BigDecimal total = BigDecimal.ZERO;
+        List<TimeEntrySummaryRespVO.CategoryHours> byCategory = new ArrayList<>();
+        for (Map<String, Object> row : jdbcTemplate.queryForList("SELECT category, COALESCE(SUM(hours),0) AS hours FROM channel_time_entry"
+                + " WHERE tenant_id=? AND deleted=0 AND week_start=? GROUP BY category ORDER BY SUM(hours) DESC", tenant, Date.valueOf(start))) {
+            TimeEntrySummaryRespVO.CategoryHours item = new TimeEntrySummaryRespVO.CategoryHours();
+            item.setCategory((String) row.get("category"));
+            item.setHours(decimal(row.get("hours")));
+            byCategory.add(item);
+            total = total.add(item.getHours());
+        }
+        BigDecimal received = jdbcTemplate.queryForObject("SELECT COALESCE(SUM(amount),0) FROM channel_receipt"
+                + " WHERE tenant_id=? AND deleted=0 AND status='confirmed' AND received_time>=? AND received_time<?",
+                BigDecimal.class, tenant, Date.valueOf(start), Date.valueOf(end));
+        vo.setTotalHours(total);
+        vo.setReceivedAmount(received == null ? BigDecimal.ZERO : received);
+        vo.setReturnPerHour(total.signum() > 0 ? vo.getReceivedAmount().divide(total, 2, RoundingMode.HALF_UP) : null);
+        vo.setByCategory(byCategory);
+        return vo;
+    }
+
+    private static LocalDate weekStart(LocalDate date) {
+        return date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+    }
+
+    private static TimeEntryRespVO entry(Map<String, Object> row) {
+        TimeEntryRespVO vo = new TimeEntryRespVO();
+        vo.setId(((Number) row.get("id")).longValue());
+        vo.setUserId(row.get("user_id") == null ? null : ((Number) row.get("user_id")).longValue());
+        Object week = row.get("week_start");
+        vo.setWeekStart(week instanceof Date date ? date.toLocalDate() : week instanceof LocalDate local ? local : null);
+        vo.setHours(decimal(row.get("hours")));
+        vo.setCategory((String) row.get("category"));
+        vo.setRemark((String) row.get("remark"));
+        return vo;
+    }
+
+    private static BigDecimal decimal(Object value) {
+        if (value == null) {
+            return BigDecimal.ZERO;
+        }
+        return value instanceof BigDecimal decimal ? decimal : new BigDecimal(value.toString());
+    }
+}

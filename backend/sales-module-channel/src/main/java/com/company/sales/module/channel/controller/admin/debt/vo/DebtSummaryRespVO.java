@@ -32,6 +32,11 @@ public class DebtSummaryRespVO {
     @Schema(description = "电信已还合计")
     private BigDecimal repaidAmount;
 
+    @Schema(description = "其中现金还款（repay_kind=cash）")
+    private BigDecimal cashRepaidAmount;
+    @Schema(description = "其中项目抵债（repay_kind=offset）")
+    private BigDecimal offsetRepaidAmount;
+
     @Schema(description = "还欠 = 欠款合计 − 已还")
     private BigDecimal outstandingAmount;
 

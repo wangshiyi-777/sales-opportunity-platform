@@ -1,0 +1,178 @@
+<template>
+  <ContentWrap>
+    <div class="mb-8px flex flex-wrap items-center gap-12px">
+      <ChannelPartySelect v-model="channelPartyId" class="!w-320px" placeholder="留空即全部渠道" />
+      <el-button type="primary" plain :loading="loading" @click="load">
+        <Icon icon="ep:refresh" class="mr-5px" /> 加载交接包
+      </el-button>
+      <el-button
+        type="success"
+        :loading="exporting"
+        v-hasPermi="['channel:handover:export']"
+        @click="handleExport"
+      >
+        <Icon icon="ep:download" class="mr-5px" /> 导出交接包
+      </el-button>
+    </div>
+
+    <template v-if="pack">
+      <el-descriptions :column="4" border class="mb-12px">
+        <el-descriptions-item label="渠道">{{
+          pack.channelName || '全部渠道'
+        }}</el-descriptions-item>
+        <el-descriptions-item label="统计日期">{{ pack.asOfDate || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="项目数">{{
+          pack.status?.projectCount ?? 0
+        }}</el-descriptions-item>
+        <el-descriptions-item label="未兑现承诺">{{
+          pack.status?.openPromiseCount ?? 0
+        }}</el-descriptions-item>
+        <el-descriptions-item label="欠款合计">{{
+          formatAmount(pack.status?.owedAmount, '')
+        }}</el-descriptions-item>
+        <el-descriptions-item label="已还">{{
+          formatAmount(pack.status?.repaidAmount, '')
+        }}</el-descriptions-item>
+        <el-descriptions-item label="尚欠">
+          <b>{{ formatAmount(pack.status?.outstandingAmount, '') }}</b>
+        </el-descriptions-item>
+        <el-descriptions-item label="未收">{{
+          formatAmount(pack.status?.unreceivedAmount, '')
+        }}</el-descriptions-item>
+      </el-descriptions>
+
+      <el-tabs>
+        <el-tab-pane :label="`欠款（${pack.debts.length}）`">
+          <el-table :data="pack.debts" :stripe="true" max-height="360">
+            <el-table-column
+              label="项目"
+              prop="opportunityName"
+              min-width="180"
+              show-overflow-tooltip
+            />
+            <el-table-column label="成本价" min-width="110" align="right">
+              <template #default="{ row }">{{ formatAmount(row.costPrice, '') }}</template>
+            </el-table-column>
+            <el-table-column label="约定价" min-width="110" align="right">
+              <template #default="{ row }">{{ formatAmount(row.agreedPrice, '') }}</template>
+            </el-table-column>
+            <el-table-column label="合同价" min-width="110" align="right">
+              <template #default="{ row }">{{ formatAmount(row.contractAmount, '') }}</template>
+            </el-table-column>
+            <el-table-column label="开发成本差额" min-width="120" align="right">
+              <template #default="{ row }">{{ formatAmount(row.costGap, '') }}</template>
+            </el-table-column>
+            <el-table-column label="实际收款差额" min-width="120" align="right">
+              <template #default="{ row }">{{ formatAmount(row.collectionGap, '') }}</template>
+            </el-table-column>
+            <el-table-column label="已收" min-width="110" align="right">
+              <template #default="{ row }">{{ formatAmount(row.receivedAmount, '') }}</template>
+            </el-table-column>
+            <el-table-column label="留存利润" min-width="110" align="right">
+              <template #default="{ row }">{{ formatAmount(row.retainedProfit, '') }}</template>
+            </el-table-column>
+            <el-table-column label="缺失项" prop="missing" min-width="120" show-overflow-tooltip />
+          </el-table>
+        </el-tab-pane>
+
+        <el-tab-pane :label="`承诺（${pack.promises.length}）`">
+          <el-table :data="pack.promises" :stripe="true" max-height="360">
+            <el-table-column label="承诺人" prop="contactName" min-width="120" />
+            <el-table-column label="承诺金额" min-width="120" align="right">
+              <template #default="{ row }">{{ formatAmount(row.amount, '') }}</template>
+            </el-table-column>
+            <el-table-column label="已兑现" min-width="120" align="right">
+              <template #default="{ row }">{{ formatAmount(row.fulfilledAmount, '') }}</template>
+            </el-table-column>
+            <el-table-column label="未兑现" min-width="120" align="right">
+              <template #default="{ row }">{{ formatAmount(row.outstandingAmount, '') }}</template>
+            </el-table-column>
+            <el-table-column label="承诺日期" prop="promisedDate" min-width="120" />
+            <el-table-column label="状态" prop="status" width="100" />
+          </el-table>
+        </el-tab-pane>
+
+        <el-tab-pane :label="`对接人（${pack.contacts.length}）`">
+          <el-table :data="pack.contacts" :stripe="true" max-height="360">
+            <el-table-column label="姓名" prop="name" min-width="120" />
+            <el-table-column label="职务" prop="position" min-width="140" />
+            <el-table-column label="电话" prop="phone" min-width="140" />
+            <el-table-column label="邮箱" prop="email" min-width="180" show-overflow-tooltip />
+            <el-table-column label="主要" width="80" align="center">
+              <template #default="{ row }">
+                <el-tag v-if="row.primary" type="success" size="small">主要</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="备注" prop="remark" min-width="160" show-overflow-tooltip />
+          </el-table>
+        </el-tab-pane>
+
+        <el-tab-pane :label="`近期催款（${pack.recentLogs.length}）`">
+          <el-table :data="pack.recentLogs" :stripe="true" max-height="360">
+            <el-table-column label="日期" prop="logDate" width="120" />
+            <el-table-column
+              label="项目"
+              prop="opportunityName"
+              min-width="160"
+              show-overflow-tooltip
+            />
+            <el-table-column label="对接人" prop="contactName" min-width="110" />
+            <el-table-column label="方式" prop="way" width="90" />
+            <el-table-column label="结果" prop="result" width="90" />
+            <el-table-column
+              label="下一步"
+              prop="nextAction"
+              min-width="160"
+              show-overflow-tooltip
+            />
+            <el-table-column label="内容" prop="content" min-width="200" show-overflow-tooltip />
+          </el-table>
+        </el-tab-pane>
+      </el-tabs>
+    </template>
+    <el-empty v-else description="选择渠道后加载交接包" :image-size="80" />
+  </ContentWrap>
+</template>
+
+<script setup lang="ts">
+import download from '@/utils/download'
+import { HandoverApi, HandoverPackage } from '@/api/channel/handover'
+import { formatAmount } from '@/views/channel/components/useChannelFormat'
+import ChannelPartySelect from '../debt/PartySelect.vue'
+
+defineOptions({ name: 'ChannelHandover' })
+
+const message = useMessage()
+const loading = ref(false)
+const exporting = ref(false)
+const channelPartyId = ref<number | null>(null)
+const pack = ref<HandoverPackage | null>(null)
+
+const load = async () => {
+  loading.value = true
+  try {
+    pack.value = await HandoverApi.getPackage(channelPartyId.value ?? undefined)
+  } finally {
+    loading.value = false
+  }
+}
+
+const handleExport = async () => {
+  try {
+    await message.exportConfirm()
+  } catch {
+    return
+  }
+  exporting.value = true
+  try {
+    const data = await HandoverApi.exportExcel(channelPartyId.value ?? undefined)
+    download.excel(data, '交接包.xls')
+  } catch {
+    message.error('导出失败，请稍后重试')
+  } finally {
+    exporting.value = false
+  }
+}
+
+onMounted(load)
+</script>

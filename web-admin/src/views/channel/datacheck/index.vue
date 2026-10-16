@@ -1,0 +1,65 @@
+<template>
+  <ContentWrap v-loading="loading">
+    <div class="mb-12px text-13px text-[var(--el-text-color-secondary)]">
+      让系统成为唯一数据来源：下面统计系统内已有的数据，并列出仍需补录的项目。补录完成后，
+      日常查看与对账就不必再维护 Excel。
+    </div>
+
+    <el-row :gutter="12" class="mb-16px">
+      <el-col :span="6" v-for="item in counters" :key="item.label">
+        <el-card shadow="never">
+          <div class="text-13px text-[var(--el-text-color-secondary)]">{{ item.label }}</div>
+          <div class="mt-6px text-22px font-bold">{{ item.value }}</div>
+        </el-card>
+      </el-col>
+    </el-row>
+
+    <el-table :data="summary?.checks ?? []" :stripe="true">
+      <el-table-column label="自检项" prop="label" min-width="200" />
+      <el-table-column label="数量" prop="count" width="100" align="right" />
+      <el-table-column label="状态" width="110" align="center">
+        <template #default="{ row }">
+          <el-tag v-if="row.level === 'ok'" type="success" size="small">已达标</el-tag>
+          <el-tag v-else type="warning" size="small">需补录</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="建议" prop="hint" min-width="280" show-overflow-tooltip />
+    </el-table>
+
+    <div class="mt-12px flex items-center justify-between">
+      <span class="text-13px text-[var(--el-text-color-secondary)]"
+        >统计日期：{{ summary?.asOfDate || '-' }}</span
+      >
+      <el-button plain :loading="loading" @click="load">
+        <Icon icon="ep:refresh" class="mr-5px" /> 重新自检
+      </el-button>
+    </div>
+  </ContentWrap>
+</template>
+
+<script setup lang="ts">
+import { DataCheckApi, DataCheckSummary } from '@/api/channel/datacheck'
+
+defineOptions({ name: 'ChannelDataCheck' })
+
+const loading = ref(false)
+const summary = ref<DataCheckSummary | null>(null)
+
+const counters = computed(() => [
+  { label: '商机', value: summary.value?.opportunityCount ?? 0 },
+  { label: '合同', value: summary.value?.contractCount ?? 0 },
+  { label: '到账流水', value: summary.value?.receiptCount ?? 0 },
+  { label: '还款承诺', value: summary.value?.promiseCount ?? 0 }
+])
+
+const load = async () => {
+  loading.value = true
+  try {
+    summary.value = await DataCheckApi.summary()
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(load)
+</script>

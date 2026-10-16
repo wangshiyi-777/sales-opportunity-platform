@@ -9,7 +9,11 @@
       label-width="68px"
     >
       <el-form-item label="所属商机" prop="opportunityId">
-        <OpportunitySelect v-model="queryParams.opportunityId" placeholder="搜索商机名称" class="!w-240px" />
+        <OpportunitySelect
+          v-model="queryParams.opportunityId"
+          placeholder="搜索商机名称"
+          class="!w-240px"
+        />
       </el-form-item>
       <el-form-item label="方案标题" prop="title">
         <el-input
@@ -81,12 +85,35 @@
       :max-height="tableMaxHeight"
     >
       <el-table-column v-if="!isHidden('id')" label="编号" align="center" prop="id" width="80" />
-      <el-table-column v-if="!isHidden('opportunity')" label="所属商机" align="left" min-width="150">
+      <el-table-column
+        v-if="!isHidden('opportunity')"
+        label="所属商机"
+        align="left"
+        min-width="150"
+      >
         <template #default="scope">{{ opportunityName(scope.row.opportunityId) }}</template>
       </el-table-column>
-      <el-table-column v-if="!isHidden('versionNo')" label="版本号" align="center" prop="versionNo" width="120" />
-      <el-table-column v-if="!isHidden('title')" label="方案标题" align="left" prop="title" min-width="160" />
-      <el-table-column v-if="!isHidden('status')" label="状态" align="center" prop="status" width="110">
+      <el-table-column
+        v-if="!isHidden('versionNo')"
+        label="版本号"
+        align="center"
+        prop="versionNo"
+        width="120"
+      />
+      <el-table-column
+        v-if="!isHidden('title')"
+        label="方案标题"
+        align="left"
+        prop="title"
+        min-width="160"
+      />
+      <el-table-column
+        v-if="!isHidden('status')"
+        label="状态"
+        align="center"
+        prop="status"
+        width="110"
+      >
         <template #default="scope">
           <dict-tag :type="DICT_TYPE.CHANNEL_SOLUTION_VERSION_STATUS" :value="scope.row.status" />
         </template>
@@ -107,7 +134,12 @@
         :formatter="dateFormatter"
         width="180"
       />
-      <el-table-column v-if="!isHidden('confirmedBy')" label="确认用户" align="left" min-width="150">
+      <el-table-column
+        v-if="!isHidden('confirmedBy')"
+        label="确认用户"
+        align="left"
+        min-width="150"
+      >
         <template #default="scope">{{ userName(scope.row.confirmedBy) }}</template>
       </el-table-column>
       <el-table-column
@@ -118,7 +150,12 @@
         :formatter="dateFormatter"
         width="180"
       />
-      <el-table-column v-if="!isHidden('attachment')" label="方案附件" align="center" min-width="160">
+      <el-table-column
+        v-if="!isHidden('attachment')"
+        label="方案附件"
+        align="center"
+        min-width="160"
+      >
         <template #default="scope">
           <ChannelAttachment :value="scope.row.attachmentFileIds" />
         </template>

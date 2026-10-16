@@ -33,7 +33,12 @@
         <el-input v-model="formData.recipientSnapshot" placeholder="如邮箱、手机号或账号" />
       </el-form-item>
       <el-form-item label="消息正文" prop="content">
-        <el-input v-model="formData.content" type="textarea" :rows="5" placeholder="请输入待发送正文" />
+        <el-input
+          v-model="formData.content"
+          type="textarea"
+          :rows="5"
+          placeholder="请输入待发送正文"
+        />
       </el-form-item>
     </el-form>
     <template #footer>

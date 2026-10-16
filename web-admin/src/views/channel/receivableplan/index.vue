@@ -9,7 +9,12 @@
       label-width="68px"
     >
       <el-form-item label="本方合同" prop="contractId">
-        <ContractSelect v-model="queryParams.contractId" kind="own" placeholder="搜索本方合同" class="!w-240px" />
+        <ContractSelect
+          v-model="queryParams.contractId"
+          kind="own"
+          placeholder="搜索本方合同"
+          class="!w-240px"
+        />
       </el-form-item>
       <el-form-item label="应收款项名称" prop="name">
         <el-input
@@ -92,9 +97,26 @@
       <el-table-column v-if="!isHidden('contract')" label="本方合同" align="left" min-width="150">
         <template #default="scope">{{ contractName(scope.row.contractId) }}</template>
       </el-table-column>
-      <el-table-column v-if="!isHidden('installmentNo')" label="期次" align="center" prop="installmentNo" width="100" />
-      <el-table-column v-if="!isHidden('name')" label="应收款项名称" align="left" prop="name" min-width="160" />
-      <el-table-column v-if="!isHidden('payerParty')" label="预计付款主体" align="left" min-width="150">
+      <el-table-column
+        v-if="!isHidden('installmentNo')"
+        label="期次"
+        align="center"
+        prop="installmentNo"
+        width="100"
+      />
+      <el-table-column
+        v-if="!isHidden('name')"
+        label="应收款项名称"
+        align="left"
+        prop="name"
+        min-width="160"
+      />
+      <el-table-column
+        v-if="!isHidden('payerParty')"
+        label="预计付款主体"
+        align="left"
+        min-width="150"
+      >
         <template #default="scope">{{ partyName(scope.row.payerPartyId) }}</template>
       </el-table-column>
       <el-table-column
@@ -106,8 +128,20 @@
         sortable
         min-width="120"
       />
-      <el-table-column v-if="!isHidden('currency')" label="币种" align="center" prop="currency" width="110" />
-      <el-table-column v-if="!isHidden('triggerType')" label="触发依据" align="left" prop="triggerType" width="110">
+      <el-table-column
+        v-if="!isHidden('currency')"
+        label="币种"
+        align="center"
+        prop="currency"
+        width="110"
+      />
+      <el-table-column
+        v-if="!isHidden('triggerType')"
+        label="触发依据"
+        align="left"
+        prop="triggerType"
+        width="110"
+      >
         <template #default="scope">
           <dict-tag
             :type="DICT_TYPE.CHANNEL_RECEIVABLE_PLAN_TRIGGER_TYPE"
@@ -133,7 +167,13 @@
         :formatter="dateFormatter2"
         width="120"
       />
-      <el-table-column v-if="!isHidden('status')" label="计划状态" align="center" prop="status" width="110">
+      <el-table-column
+        v-if="!isHidden('status')"
+        label="计划状态"
+        align="center"
+        prop="status"
+        width="110"
+      >
         <template #default="scope">
           <dict-tag :type="DICT_TYPE.CHANNEL_RECEIVABLE_PLAN_STATUS" :value="scope.row.status" />
         </template>
@@ -141,7 +181,13 @@
       <el-table-column v-if="!isHidden('owner')" label="催收负责人" align="left" min-width="150">
         <template #default="scope">{{ userName(scope.row.ownerUserId) }}</template>
       </el-table-column>
-      <el-table-column v-if="!isHidden('remark')" label="应收备注" align="left" prop="remark" min-width="200" />
+      <el-table-column
+        v-if="!isHidden('remark')"
+        label="应收备注"
+        align="left"
+        prop="remark"
+        min-width="200"
+      />
       <el-table-column
         v-if="!isHidden('createTime')"
         label="创建时间"
@@ -214,7 +260,12 @@ defineOptions({ name: 'ChannelReceivablePlan' })
 
 const message = useMessage() // 消息弹窗
 const { tableMaxHeight } = useChannelTableHeight() // 表格高度自适应
-const { hidden, isHidden } = useChannelColumns(['triggerDescription','acceptance','remark','createTime']) // 列显隐
+const { hidden, isHidden } = useChannelColumns([
+  'triggerDescription',
+  'acceptance',
+  'remark',
+  'createTime'
+]) // 列显隐
 const isExpand = ref(false) // 搜索区展开/收起
 const columnOptions = [
   { key: 'id', label: '编号' },

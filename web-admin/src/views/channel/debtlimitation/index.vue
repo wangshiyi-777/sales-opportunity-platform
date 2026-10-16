@@ -1,0 +1,77 @@
+<template>
+  <ContentWrap>
+    <div class="mb-8px text-13px text-[var(--el-text-color-secondary)]">
+      时效参考起点取「欠款产生日、对账确认日、书面承诺日、催款/发函日、最近还款日」中最近的一个，到期参考日
+      = 起点 + 3 年；少于 6 个月标红。本条只做提醒，不构成法律意见。
+    </div>
+    <el-table v-loading="loading" :data="list" :stripe="true">
+      <el-table-column label="渠道" min-width="140">
+        <template #default="{ row }">{{ row.channelName || '未指定渠道' }}</template>
+      </el-table-column>
+      <el-table-column label="涉及欠款" align="right" min-width="110">
+        <template #default="{ row }">{{ formatAmount(row.owedAmount, '') }}</template>
+      </el-table-column>
+      <el-table-column label="时效起点" prop="startDate" width="120" />
+      <el-table-column label="到期参考日" prop="dueDate" width="120" />
+      <el-table-column label="剩余" width="120" align="right">
+        <template #default="{ row }">
+          <span v-if="row.remainingMonths != null" :class="row.urgent ? 'is-urgent' : ''">
+            {{ row.remainingMonths }} 个月
+          </span>
+          <span v-else class="text-[var(--el-text-color-secondary)]">缺日期</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="起点来源" min-width="240">
+        <template #default="{ row }">
+          <span class="src">{{ sourceText(row) }}</span>
+        </template>
+      </el-table-column>
+      <template #empty>
+        <el-empty description="没有需要关注的时效" :image-size="80" />
+      </template>
+    </el-table>
+  </ContentWrap>
+</template>
+
+<script setup lang="ts">
+import { DebtLimitation, DebtLimitationApi } from '@/api/channel/debtlimitation'
+import { formatAmount } from '../components/useChannelFormat'
+
+defineOptions({ name: 'ChannelDebtLimitation' })
+
+const loading = ref(false)
+const list = ref<DebtLimitation[]>([])
+
+const sourceText = (row: DebtLimitation) => {
+  const parts: string[] = []
+  if (row.debtSince) parts.push(`欠款产生 ${row.debtSince}`)
+  if (row.statementConfirmed) parts.push(`对账确认 ${row.statementConfirmed.slice(0, 10)}`)
+  if (row.writtenPromise) parts.push(`书面承诺 ${row.writtenPromise}`)
+  if (row.lastClaim) parts.push(`催款/发函 ${row.lastClaim}`)
+  if (row.lastRepayment) parts.push(`最近还款 ${row.lastRepayment}`)
+  return parts.join(' · ') || '无'
+}
+
+const getList = async () => {
+  loading.value = true
+  try {
+    list.value = await DebtLimitationApi.summary()
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(getList)
+</script>
+
+<style scoped>
+.is-urgent {
+  font-weight: 600;
+  color: var(--el-color-danger);
+}
+
+.src {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+</style>

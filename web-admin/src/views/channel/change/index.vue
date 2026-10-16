@@ -9,7 +9,11 @@
       label-width="68px"
     >
       <el-form-item label="所属项目" prop="projectId">
-        <ProjectSelect v-model="queryParams.projectId" placeholder="搜索项目名称" class="!w-240px" />
+        <ProjectSelect
+          v-model="queryParams.projectId"
+          placeholder="搜索项目名称"
+          class="!w-240px"
+        />
       </el-form-item>
       <el-form-item label="变更单编码" prop="code">
         <el-input
@@ -57,9 +61,8 @@
         <el-button @click="handleQuery"><Icon icon="ep:search" class="mr-5px" /> 搜索</el-button>
         <el-button @click="resetQuery"><Icon icon="ep:refresh" class="mr-5px" /> 重置</el-button>
         <el-button @click="isExpand = !isExpand"
-          >{{ isExpand ? '收起' : '展开' }}<Icon
-            :icon="isExpand ? 'ep:arrow-up' : 'ep:arrow-down'"
-            class="ml-5px"
+          >{{ isExpand ? '收起' : '展开'
+          }}<Icon :icon="isExpand ? 'ep:arrow-up' : 'ep:arrow-down'" class="ml-5px"
         /></el-button>
         <el-button
           type="primary"
@@ -119,12 +122,7 @@
         :formatter="dateFormatter"
         width="180"
       />
-      <el-table-column
-        v-if="!isHidden('owner')"
-        label="评估负责人"
-        align="left"
-        min-width="150"
-      >
+      <el-table-column v-if="!isHidden('owner')" label="评估负责人" align="left" min-width="150">
         <template #default="scope">{{ userName(scope.row.ownerUserId) }}</template>
       </el-table-column>
       <el-table-column
@@ -313,7 +311,12 @@ const formRef = ref()
 const statusRef = ref()
 
 const { tableMaxHeight } = useChannelTableHeight()
-const { hidden, isHidden } = useChannelColumns(['impactSummary','scheduleDeltaDays','attachment','createTime'])
+const { hidden, isHidden } = useChannelColumns([
+  'impactSummary',
+  'scheduleDeltaDays',
+  'attachment',
+  'createTime'
+])
 const columnOptions = [
   { key: 'id', label: '编号' },
   { key: 'project', label: '所属项目' },

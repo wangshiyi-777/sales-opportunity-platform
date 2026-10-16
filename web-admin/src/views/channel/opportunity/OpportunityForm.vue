@@ -57,6 +57,40 @@
           ><template #append>元</template></el-input
         ></el-form-item
       >
+      <el-form-item label="预计合同价" prop="expectedContractAmount"
+        ><el-input
+          v-model="formData.expectedContractAmount"
+          placeholder="尚未签约时的预计合同价，用于接单预估"
+          ><template #append>元</template></el-input
+        ></el-form-item
+      >
+      <div v-if="estimate" class="opp-estimate">
+        <div class="opp-estimate__title">接单影响预估</div>
+        <div class="opp-estimate__row">
+          <span>本项目开发成本差额</span><b>{{ formatAmount(estimate.costGap, '') }}</b>
+        </div>
+        <div class="opp-estimate__row">
+          <span>本项目实际收款差额</span><b>{{ formatAmount(estimate.collectionGap, '') }}</b>
+        </div>
+        <div class="opp-estimate__row">
+          <span>该渠道欠款</span>
+          <b
+            >{{ formatAmount(estimate.currentDebt, '') }} →
+            {{ formatAmount(estimate.afterDebt, '') }}</b
+          >
+        </div>
+        <div v-if="estimate.avgPriceCutRate != null" class="opp-estimate__row">
+          <span>该渠道历史平均压价</span>
+          <b>{{ (Number(estimate.avgPriceCutRate) * 100).toFixed(1) }}%</b>
+        </div>
+        <div v-if="estimate.suggestedContractAmount != null" class="opp-estimate__row">
+          <span>按历史推算预计合同价</span>
+          <b>{{ formatAmount(estimate.suggestedContractAmount, '') }}</b>
+        </div>
+        <div v-for="(warn, index) in estimate.warnings" :key="index" class="opp-estimate__warn">
+          {{ warn }}
+        </div>
+      </div>
       <template v-if="formType === 'create'">
         <el-form-item label="结算方式" prop="settlementMethod">
           <el-select
@@ -100,7 +134,8 @@ import { useUserStore } from '@/store/modules/user'
 import { OpportunityApi, Opportunity } from '@/api/channel/opportunity'
 import { PartyApi, Party } from '@/api/channel/party'
 import { getSimpleUserList, UserVO } from '@/api/system/user'
-import { SETTLEMENT_OPTIONS } from '@/api/channel/debt'
+import { SETTLEMENT_OPTIONS, DebtApi, DebtSimulate } from '@/api/channel/debt'
+import { formatAmount } from '../components/useChannelFormat'
 import PartySelect from '../debt/PartySelect.vue'
 
 defineOptions({ name: 'ChannelOpportunityForm' })
@@ -131,7 +166,8 @@ const formRules = {
   customerBudget: [moneyRule],
   awardedAmount: [moneyRule],
   costPrice: [moneyRule],
-  agreedPrice: [moneyRule]
+  agreedPrice: [moneyRule],
+  expectedContractAmount: [moneyRule]
 }
 const searchParties = async (name: string) => {
   partyLoading.value = true
@@ -143,6 +179,7 @@ const searchParties = async (name: string) => {
 }
 const resetForm = () => {
   formData.value = { currency: 'CNY', stage: 'new', ownerUserId: useUserStore().getUser.id }
+  estimate.value = undefined
   formRef.value?.resetFields()
 }
 const open = async (type: 'create' | 'update', id?: number) => {
@@ -161,6 +198,49 @@ const open = async (type: 'create' | 'update', id?: number) => {
   }
 }
 const emit = defineEmits<{ success: [] }>()
+
+/** 接单影响预估 */
+const estimate = ref<DebtSimulate>()
+let estimateTimer: ReturnType<typeof setTimeout> | undefined
+const toNum = (value: unknown) => {
+  const raw = String(value ?? '')
+    .replace(/,/g, '')
+    .trim()
+  return raw ? Number(raw) : null
+}
+const refreshEstimate = () => {
+  const cost = toNum(formData.value.costPrice)
+  const agreed = toNum(formData.value.agreedPrice)
+  const expected = toNum(formData.value.expectedContractAmount)
+  if (cost === null && agreed === null && expected === null) {
+    estimate.value = undefined
+    return
+  }
+  if (estimateTimer) clearTimeout(estimateTimer)
+  estimateTimer = setTimeout(async () => {
+    try {
+      estimate.value = await DebtApi.simulate({
+        channelPartyId: formData.value.primaryChannelPartyId || undefined,
+        opportunityId: formType.value === 'update' ? formData.value.id : undefined,
+        costPrice: cost,
+        agreedPrice: agreed,
+        expectedContractAmount: expected
+      })
+    } catch {
+      estimate.value = undefined
+    }
+  }, 300)
+}
+watch(
+  () => [
+    formData.value.costPrice,
+    formData.value.agreedPrice,
+    formData.value.expectedContractAmount,
+    formData.value.primaryChannelPartyId
+  ],
+  refreshEstimate
+)
+
 const submitForm = async () => {
   await formRef.value.validate()
   formLoading.value = true
@@ -177,6 +257,8 @@ const submitForm = async () => {
       awardedAmount: formData.value.awardedAmount === '' ? null : formData.value.awardedAmount,
       costPrice: formData.value.costPrice === '' ? null : formData.value.costPrice,
       agreedPrice: formData.value.agreedPrice === '' ? null : formData.value.agreedPrice,
+      expectedContractAmount:
+        formData.value.expectedContractAmount === '' ? null : formData.value.expectedContractAmount,
       ...(formType.value === 'create'
         ? {
             settlementMethod: formData.value.settlementMethod || null,
@@ -202,3 +284,35 @@ const submitForm = async () => {
 }
 defineExpose({ open })
 </script>
+
+<style scoped>
+.opp-estimate {
+  margin: 0 0 12px 120px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--el-fill-color-light);
+  font-size: 13px;
+}
+
+.opp-estimate__title {
+  margin-bottom: 4px;
+  font-weight: 600;
+  color: var(--el-text-color-regular);
+}
+
+.opp-estimate__row {
+  display: flex;
+  justify-content: space-between;
+  color: var(--el-text-color-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.opp-estimate__row b {
+  color: var(--el-text-color-primary);
+}
+
+.opp-estimate__warn {
+  margin-top: 4px;
+  color: var(--el-color-warning-dark-2);
+}
+</style>

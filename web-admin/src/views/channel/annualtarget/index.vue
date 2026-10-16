@@ -1,0 +1,174 @@
+<template>
+  <ContentWrap>
+    <div class="mb-8px flex items-center justify-between">
+      <div class="flex items-center gap-8px">
+        <el-date-picker
+          v-model="year"
+          type="year"
+          value-format="YYYY"
+          placeholder="选择年度"
+          class="!w-140px"
+        />
+        <el-button type="primary" @click="load">查询进度</el-button>
+      </div>
+      <el-button
+        type="primary"
+        plain
+        @click="openForm()"
+        v-hasPermi="['channel:annual-target:query']"
+      >
+        <Icon icon="ep:plus" class="mr-5px" />新增目标
+      </el-button>
+    </div>
+
+    <el-table v-loading="loading" :data="progress" :stripe="true">
+      <el-table-column label="对象" min-width="180">
+        <template #default="{ row }">
+          {{ row.userName || '全公司' }} · {{ row.channelName || '不限渠道' }}
+        </template>
+      </el-table-column>
+      <el-table-column label="签约" min-width="220">
+        <template #default="{ row }">
+          <div>{{ formatAmount(row.signedAmount) }} / {{ formatAmount(row.signTarget) }}</div>
+          <el-progress :percentage="percent(row.signRate)" :stroke-width="8" />
+        </template>
+      </el-table-column>
+      <el-table-column label="回款" min-width="220">
+        <template #default="{ row }">
+          <div>{{ formatAmount(row.receivedAmount) }} / {{ formatAmount(row.receiptTarget) }}</div>
+          <el-progress :percentage="percent(row.receiptRate)" :stroke-width="8" />
+        </template>
+      </el-table-column>
+      <el-table-column label="追欠" min-width="220">
+        <template #default="{ row }">
+          <div
+            >{{ formatAmount(row.debtRecoveredAmount) }} / {{ formatAmount(row.debtTarget) }}</div
+          >
+          <el-progress :percentage="percent(row.debtRate)" :stroke-width="8" />
+        </template>
+      </el-table-column>
+      <el-table-column label="操作" width="140" align="center" fixed="right">
+        <template #default="{ row }">
+          <el-button link type="primary" @click="openForm(row)">编辑</el-button>
+          <el-button link type="danger" @click="remove(row)">删除</el-button>
+        </template>
+      </el-table-column>
+      <template #empty><el-empty description="还没有年度目标" :image-size="80" /></template>
+    </el-table>
+  </ContentWrap>
+
+  <Dialog v-model="visible" title="年度目标" width="480px">
+    <el-form :model="form" label-width="90px">
+      <el-form-item label="年度" required>
+        <el-date-picker v-model="form.year" type="year" value-format="YYYY" class="!w-full" />
+      </el-form-item>
+      <el-form-item label="用户">
+        <UserSelect v-model="form.userId" placeholder="留空即全公司" />
+      </el-form-item>
+      <el-form-item label="渠道">
+        <ChannelPartySelect v-model="form.channelPartyId" placeholder="留空即不限渠道" />
+      </el-form-item>
+      <el-form-item label="签约目标">
+        <el-input v-model="form.signTarget"><template #append>元</template></el-input>
+      </el-form-item>
+      <el-form-item label="回款目标">
+        <el-input v-model="form.receiptTarget"><template #append>元</template></el-input>
+      </el-form-item>
+      <el-form-item label="追欠目标">
+        <el-input v-model="form.debtTarget"><template #append>元</template></el-input>
+      </el-form-item>
+    </el-form>
+    <template #footer>
+      <el-button @click="visible = false">取消</el-button>
+      <el-button type="primary" :loading="saving" @click="submit">保存</el-button>
+    </template>
+  </Dialog>
+</template>
+
+<script setup lang="ts">
+import { AnnualTarget, AnnualTargetApi, AnnualTargetProgress } from '@/api/channel/annualtarget'
+import UserSelect from '../components/UserSelect.vue'
+import ChannelPartySelect from '../debt/PartySelect.vue'
+import { formatAmount } from '../components/useChannelFormat'
+
+defineOptions({ name: 'ChannelAnnualTarget' })
+
+const message = useMessage()
+const year = ref(String(new Date().getFullYear()))
+const progress = ref<AnnualTargetProgress[]>([])
+const loading = ref(false)
+const visible = ref(false)
+const saving = ref(false)
+const form = reactive<AnnualTarget>({
+  year: Number(year.value),
+  userId: null,
+  channelPartyId: null,
+  signTarget: '',
+  receiptTarget: '',
+  debtTarget: ''
+})
+
+const percent = (rate?: number | null) =>
+  rate == null ? 0 : Math.min(100, Math.max(0, Number(rate)))
+
+const toNumber = (value: any): number | null => {
+  if (value === undefined || value === null || value === '') return null
+  const num = Number(String(value).replace(/,/g, ''))
+  return Number.isNaN(num) ? null : num
+}
+
+const load = async () => {
+  loading.value = true
+  try {
+    progress.value = await AnnualTargetApi.progress(Number(year.value))
+  } finally {
+    loading.value = false
+  }
+}
+
+const openForm = (row?: AnnualTargetProgress) => {
+  Object.assign(form, {
+    id: row?.id,
+    year: row?.year ?? Number(year.value),
+    userId: row?.userId ?? null,
+    channelPartyId: row?.channelPartyId ?? null,
+    signTarget: row?.signTarget ?? '',
+    receiptTarget: row?.receiptTarget ?? '',
+    debtTarget: row?.debtTarget ?? ''
+  })
+  visible.value = true
+}
+
+const submit = async () => {
+  if (!form.year) {
+    message.warning('请选择年度')
+    return
+  }
+  saving.value = true
+  try {
+    const data: AnnualTarget = {
+      ...form,
+      year: Number(form.year),
+      signTarget: toNumber(form.signTarget),
+      receiptTarget: toNumber(form.receiptTarget),
+      debtTarget: toNumber(form.debtTarget)
+    }
+    if (form.id) await AnnualTargetApi.update(data)
+    else await AnnualTargetApi.create(data)
+    message.success('已保存')
+    visible.value = false
+    await load()
+  } finally {
+    saving.value = false
+  }
+}
+
+const remove = async (row: AnnualTargetProgress) => {
+  await message.confirm('删除该年度目标？')
+  await AnnualTargetApi.remove(row.id!)
+  message.success('已删除')
+  await load()
+}
+
+onMounted(load)
+</script>

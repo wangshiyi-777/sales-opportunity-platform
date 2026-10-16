@@ -1,0 +1,171 @@
+<template>
+  <ContentWrap>
+    <div class="mb-8px flex items-center justify-between">
+      <span class="text-13px text-[var(--el-text-color-secondary)]"
+        >合作底线规则只提示、不拦截。渠道为空的规则对所有渠道生效。</span
+      >
+      <el-button type="primary" plain @click="openForm()" v-hasPermi="['channel:party-rule:query']">
+        <Icon icon="ep:plus" class="mr-5px" /> 新增规则
+      </el-button>
+    </div>
+    <el-table v-loading="loading" :data="list" :stripe="true">
+      <el-table-column label="渠道" min-width="150">
+        <template #default="{ row }">{{ row.channelName || '全部渠道' }}</template>
+      </el-table-column>
+      <el-table-column label="规则" min-width="180">
+        <template #default="{ row }">{{ row.ruleLabel || partyRuleLabel(row.ruleType) }}</template>
+      </el-table-column>
+      <el-table-column label="阈值" min-width="140">
+        <template #default="{ row }">{{ thresholdText(row) }}</template>
+      </el-table-column>
+      <el-table-column label="启用" width="90" align="center">
+        <template #default="{ row }">
+          <el-tag size="small" :type="row.enabled ? 'success' : 'info'">{{
+            row.enabled ? '启用' : '停用'
+          }}</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="说明" prop="remark" min-width="200" show-overflow-tooltip />
+      <el-table-column label="操作" width="140" align="center" fixed="right">
+        <template #default="{ row }">
+          <el-button link type="primary" @click="openForm(row)">编辑</el-button>
+          <el-button link type="danger" @click="remove(row)">删除</el-button>
+        </template>
+      </el-table-column>
+      <template #empty>
+        <el-empty description="还没有合作底线规则" :image-size="80" />
+      </template>
+    </el-table>
+  </ContentWrap>
+
+  <Dialog v-model="visible" title="合作底线规则" width="480px">
+    <el-form :model="form" label-width="90px">
+      <el-form-item label="渠道">
+        <ChannelPartySelect v-model="form.channelPartyId" placeholder="留空即全局规则" />
+      </el-form-item>
+      <el-form-item label="规则" required>
+        <el-select v-model="form.ruleType" class="!w-full">
+          <el-option
+            v-for="item in PARTY_RULE_TYPES"
+            :key="item.value"
+            :label="item.label"
+            :value="item.value"
+          />
+        </el-select>
+      </el-form-item>
+      <el-form-item :label="unitLabel" required>
+        <el-input v-model="form.threshold">
+          <template #append>{{ unitSuffix }}</template>
+        </el-input>
+        <div class="rule-hint">{{ currentHint }}</div>
+      </el-form-item>
+      <el-form-item label="启用">
+        <el-switch v-model="form.enabled" />
+      </el-form-item>
+      <el-form-item label="说明">
+        <el-input v-model="form.remark" maxlength="500" />
+      </el-form-item>
+    </el-form>
+    <template #footer>
+      <el-button @click="visible = false">取消</el-button>
+      <el-button type="primary" :loading="saving" @click="submit">保存</el-button>
+    </template>
+  </Dialog>
+</template>
+
+<script setup lang="ts">
+import { PartyRule, PartyRuleApi, PARTY_RULE_TYPES, partyRuleLabel } from '@/api/channel/partyrule'
+import ChannelPartySelect from '../debt/PartySelect.vue'
+
+defineOptions({ name: 'ChannelPartyRule' })
+
+const message = useMessage()
+const loading = ref(false)
+const saving = ref(false)
+const list = ref<PartyRule[]>([])
+const visible = ref(false)
+const form = reactive<PartyRule>({
+  channelPartyId: null,
+  ruleType: 'agreed_cost_floor',
+  threshold: '',
+  enabled: true,
+  remark: ''
+})
+
+const currentType = computed(() => PARTY_RULE_TYPES.find((item) => item.value === form.ruleType))
+const unitLabel = computed(() =>
+  currentType.value?.unit === 'ratio' ? '阈值（比例）' : '阈值（元）'
+)
+const unitSuffix = computed(() => (currentType.value?.unit === 'ratio' ? '%' : '元'))
+const currentHint = computed(() => currentType.value?.hint ?? '')
+
+const thresholdText = (row: PartyRule) => {
+  const type = PARTY_RULE_TYPES.find((item) => item.value === row.ruleType)
+  const value = Number(row.threshold)
+  if (type?.unit === 'ratio') return (value * 100).toFixed(1) + '%'
+  return value.toLocaleString() + ' 元'
+}
+
+const getList = async () => {
+  loading.value = true
+  try {
+    list.value = await PartyRuleApi.list()
+  } finally {
+    loading.value = false
+  }
+}
+
+const openForm = (row?: PartyRule) => {
+  Object.assign(form, {
+    id: row?.id,
+    channelPartyId: row?.channelPartyId ?? null,
+    ruleType: row?.ruleType ?? 'agreed_cost_floor',
+    threshold: row ? ratioToInput(row) : '',
+    enabled: row?.enabled ?? true,
+    remark: row?.remark ?? ''
+  })
+  visible.value = true
+}
+
+const ratioToInput = (row: PartyRule) => {
+  const type = PARTY_RULE_TYPES.find((item) => item.value === row.ruleType)
+  const value = Number(row.threshold)
+  return type?.unit === 'ratio' ? String(+(value * 100).toFixed(4)) : String(value)
+}
+
+const submit = async () => {
+  const raw = Number(String(form.threshold).replace(/,/g, ''))
+  if (!raw || raw < 0) {
+    message.warning('请填写大于等于 0 的阈值')
+    return
+  }
+  const threshold = currentType.value?.unit === 'ratio' ? raw / 100 : raw
+  saving.value = true
+  try {
+    const data: PartyRule = { ...form, threshold }
+    if (form.id) await PartyRuleApi.update(data)
+    else await PartyRuleApi.create(data)
+    message.success('已保存')
+    visible.value = false
+    await getList()
+  } finally {
+    saving.value = false
+  }
+}
+
+const remove = async (row: PartyRule) => {
+  await message.confirm(`删除规则「${row.ruleLabel || partyRuleLabel(row.ruleType)}」？`)
+  await PartyRuleApi.remove(row.id!)
+  message.success('已删除')
+  await getList()
+}
+
+onMounted(getList)
+</script>
+
+<style scoped>
+.rule-hint {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+</style>

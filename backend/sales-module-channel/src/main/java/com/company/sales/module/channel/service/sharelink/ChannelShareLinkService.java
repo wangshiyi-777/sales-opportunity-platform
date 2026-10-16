@@ -1,0 +1,154 @@
+package com.company.sales.module.channel.service.sharelink;
+
+import cn.hutool.core.util.StrUtil;
+import com.company.sales.framework.common.exception.ServiceException;
+import com.company.sales.module.channel.controller.admin.sharelink.vo.ShareLinkCreateReqVO;
+import com.company.sales.module.channel.controller.admin.sharelink.vo.ShareLinkRespVO;
+import com.company.sales.module.channel.controller.admin.sharelink.vo.ShareLinkViewRespVO;
+import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
+import com.company.sales.module.channel.service.ChannelBusinessGuard;
+import jakarta.annotation.Resource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.sql.Timestamp;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static com.company.sales.framework.common.exception.util.ServiceExceptionUtil.exception;
+import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_CONFIGURATION;
+import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_REFERENCE;
+
+/**
+ * 分享链接安全（第 45 条）：创建带有效期与水印的商机分享链接，记录查看次数与时间。
+ */
+@Service
+public class ChannelShareLinkService {
+
+    private static final String URL_PREFIX = "/share/";
+
+    @Resource
+    private JdbcTemplate jdbcTemplate;
+    @Resource
+    private ChannelBusinessGuard businessGuard;
+
+    @Transactional(rollbackFor = Exception.class)
+    public ShareLinkRespVO create(ShareLinkCreateReqVO request) {
+        businessGuard.requirePermission("channel:debt:create");
+        businessGuard.requireOpportunity(request.getOpportunityId(), true);
+        Long tenant = ChannelTenantContext.tenantId();
+        String key = StrUtil.isBlank(request.getRequestKey()) ? "share-" + UUID.randomUUID() : request.getRequestKey().trim();
+        List<Map<String, Object>> existing = jdbcTemplate.queryForList("SELECT * FROM channel_share_link"
+                + " WHERE tenant_id=? AND request_key=? AND deleted=0", tenant, key);
+        if (!existing.isEmpty()) {
+            return vo(existing.get(0));
+        }
+        String token = UUID.randomUUID().toString().replace("-", "");
+        String watermark = StrUtil.blankToDefault(StrUtil.trimToNull(request.getWatermark()),
+                "仅供查看 · 生成于 " + LocalDate.now());
+        String actor = businessGuard.actor().toString();
+        jdbcTemplate.update("INSERT INTO channel_share_link(opportunity_id, token, expires_time, watermark, view_count,"
+                        + " status, request_key, creator, updater, tenant_id) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                request.getOpportunityId(), token,
+                request.getExpiresTime() == null ? null : Timestamp.valueOf(request.getExpiresTime()),
+                StrUtil.maxLength(watermark, 190), 0, "active", key, actor, actor, tenant);
+        Long id = jdbcTemplate.queryForObject("SELECT id FROM channel_share_link WHERE tenant_id=? AND request_key=?",
+                Long.class, tenant, key);
+        businessGuard.record(request.getOpportunityId(), "share_link", id, "create", null,
+                Map.of("token", token, "expiresTime", StrUtil.nullToEmpty(String.valueOf(request.getExpiresTime()))),
+                "创建分享链接");
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT l.*, op.name AS opportunity_name"
+                + " FROM channel_share_link l LEFT JOIN channel_opportunity op ON op.id=l.opportunity_id AND op.tenant_id=l.tenant_id"
+                + " WHERE l.id=? AND l.tenant_id=?", id, tenant);
+        return vo(rows.get(0));
+    }
+
+    public List<ShareLinkRespVO> list(Long opportunityId) {
+        businessGuard.requirePermission("channel:debt:query");
+        StringBuilder sql = new StringBuilder("SELECT l.*, op.name AS opportunity_name FROM channel_share_link l"
+                + " LEFT JOIN channel_opportunity op ON op.id=l.opportunity_id AND op.tenant_id=l.tenant_id"
+                + " WHERE l.tenant_id=? AND l.deleted=0");
+        List<Object> args = new java.util.ArrayList<>(List.of(ChannelTenantContext.tenantId()));
+        if (opportunityId != null) {
+            sql.append(" AND l.opportunity_id=?");
+            args.add(opportunityId);
+        }
+        sql.append(" ORDER BY l.id DESC");
+        List<ShareLinkRespVO> result = new java.util.ArrayList<>();
+        for (Map<String, Object> row : jdbcTemplate.queryForList(sql.toString(), args.toArray())) {
+            result.add(vo(row));
+        }
+        return result;
+    }
+
+    public void revoke(Long id) {
+        businessGuard.requirePermission("channel:debt:delete");
+        int updated = jdbcTemplate.update("UPDATE channel_share_link SET status='revoked', updater=? WHERE id=? AND tenant_id=? AND deleted=0",
+                businessGuard.actor().toString(), id, ChannelTenantContext.tenantId());
+        if (updated != 1) {
+            throw exception(INVALID_REFERENCE);
+        }
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public ShareLinkViewRespVO view(String token) {
+        Long tenant = ChannelTenantContext.tenantId();
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT l.*, op.name AS opportunity_name, op.code AS opportunity_code,"
+                        + " op.stage, op.agreed_price FROM channel_share_link l"
+                        + " LEFT JOIN channel_opportunity op ON op.id=l.opportunity_id AND op.tenant_id=l.tenant_id"
+                        + " WHERE l.tenant_id=? AND l.token=? AND l.deleted=0", tenant, token);
+        if (rows.isEmpty()) {
+            throw exception(INVALID_REFERENCE);
+        }
+        Map<String, Object> row = rows.get(0);
+        if (!"active".equals(row.get("status"))) {
+            throw new ServiceException(INVALID_CONFIGURATION.getCode(), "分享链接已撤销");
+        }
+        Timestamp expires = (Timestamp) row.get("expires_time");
+        if (expires != null && expires.toLocalDateTime().isBefore(LocalDateTime.now())) {
+            throw new ServiceException(INVALID_CONFIGURATION.getCode(), "分享链接已过期");
+        }
+        jdbcTemplate.update("UPDATE channel_share_link SET view_count=view_count+1, last_view_time=?"
+                + " WHERE id=? AND tenant_id=?", Timestamp.valueOf(LocalDateTime.now()),
+                ((Number) row.get("id")).longValue(), tenant);
+        ShareLinkViewRespVO vo = new ShareLinkViewRespVO();
+        vo.setOpportunityId(((Number) row.get("opportunity_id")).longValue());
+        vo.setOpportunityName((String) row.get("opportunity_name"));
+        vo.setOpportunityCode((String) row.get("opportunity_code"));
+        vo.setStage((String) row.get("stage"));
+        vo.setAgreedPrice((BigDecimal) row.get("agreed_price"));
+        vo.setWatermark((String) row.get("watermark"));
+        vo.setViewCount(((Number) row.get("view_count")).intValue() + 1);
+        vo.setExpiresTime(expires == null ? null : expires.toLocalDateTime());
+        return vo;
+    }
+
+    private static ShareLinkRespVO vo(Map<String, Object> row) {
+        ShareLinkRespVO vo = new ShareLinkRespVO();
+        vo.setId(((Number) row.get("id")).longValue());
+        vo.setOpportunityId(((Number) row.get("opportunity_id")).longValue());
+        vo.setOpportunityName((String) row.get("opportunity_name"));
+        String token = (String) row.get("token");
+        vo.setToken(token);
+        vo.setUrl(URL_PREFIX + token);
+        Object expires = row.get("expires_time");
+        vo.setExpiresTime(expires instanceof Timestamp timestamp ? timestamp.toLocalDateTime()
+                : expires instanceof LocalDateTime time ? time : null);
+        vo.setWatermark((String) row.get("watermark"));
+        vo.setViewCount(row.get("view_count") == null ? 0 : ((Number) row.get("view_count")).intValue());
+        Object lastView = row.get("last_view_time");
+        vo.setLastViewTime(lastView instanceof Timestamp timestamp ? timestamp.toLocalDateTime()
+                : lastView instanceof LocalDateTime time ? time : null);
+        vo.setStatus((String) row.get("status"));
+        vo.setCreator((String) row.get("creator"));
+        Object created = row.get("create_time");
+        vo.setCreateTime(created instanceof Timestamp timestamp ? timestamp.toLocalDateTime()
+                : created instanceof LocalDateTime time ? time : null);
+        return vo;
+    }
+}

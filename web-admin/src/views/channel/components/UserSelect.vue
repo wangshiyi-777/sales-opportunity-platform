@@ -19,7 +19,7 @@ defineOptions({ name: 'ChannelUserSelect' })
 
 const props = withDefaults(
   defineProps<{
-    modelValue?: number | number[]
+    modelValue?: number | number[] | null
     multiple?: boolean
     disabled?: boolean
     clearable?: boolean

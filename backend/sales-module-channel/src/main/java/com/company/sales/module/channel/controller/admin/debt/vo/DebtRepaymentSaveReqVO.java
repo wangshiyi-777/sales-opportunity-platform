@@ -19,6 +19,12 @@ public class DebtRepaymentSaveReqVO {
     @Schema(description = "还款日期，默认今天")
     private LocalDate repaidDate;
 
+    @Schema(description = "还款方式：cash 现金、offset 项目抵债，默认 cash")
+    private String repayKind;
+
+    @Schema(description = "抵债的补偿项目商机编号，还款方式为 offset 时必填")
+    private Long offsetOpportunityId;
+
     @Schema(description = "还款渠道主体，可空")
     private Long channelPartyId;
 

@@ -62,6 +62,11 @@ public class DebtProjectRespVO {
     @Schema(description = "已收（本方合同核销到账）")
     private BigDecimal receivedAmount;
 
+    @Schema(description = "实际成本合计（第 33 条）")
+    private BigDecimal actualCost;
+    @Schema(description = "最终客户已付合计（第 46 条）")
+    private BigDecimal endCustomerPaid;
+
     @Schema(description = "缺少的价格，如「成本价」「约定价」「合同」")
     private String missing;
 

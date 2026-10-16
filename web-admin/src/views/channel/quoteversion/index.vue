@@ -9,7 +9,11 @@
       label-width="68px"
     >
       <el-form-item label="所属商机" prop="opportunityId">
-        <OpportunitySelect v-model="queryParams.opportunityId" placeholder="搜索商机名称" class="!w-240px" />
+        <OpportunitySelect
+          v-model="queryParams.opportunityId"
+          placeholder="搜索商机名称"
+          class="!w-240px"
+        />
       </el-form-item>
       <el-form-item label="状态" prop="status">
         <el-select v-model="queryParams.status" placeholder="请选择状态" clearable class="!w-240px">
@@ -101,7 +105,13 @@
         prop="versionNo"
         width="120"
       />
-      <el-table-column v-if="!isHidden('status')" label="状态" align="center" prop="status" width="110">
+      <el-table-column
+        v-if="!isHidden('status')"
+        label="状态"
+        align="center"
+        prop="status"
+        width="110"
+      >
         <template #default="scope">
           <dict-tag :type="DICT_TYPE.CHANNEL_QUOTE_VERSION_STATUS" :value="scope.row.status" />
         </template>
@@ -283,7 +293,12 @@ const formRef = ref()
 const statusRef = ref()
 
 const { tableMaxHeight } = useChannelTableHeight()
-const { hidden, isHidden } = useChannelColumns(['validUntil','confirmedBy','attachment','createTime'])
+const { hidden, isHidden } = useChannelColumns([
+  'validUntil',
+  'confirmedBy',
+  'attachment',
+  'createTime'
+])
 const columnOptions = [
   { key: 'id', label: '编号' },
   { key: 'opportunity', label: '所属商机' },

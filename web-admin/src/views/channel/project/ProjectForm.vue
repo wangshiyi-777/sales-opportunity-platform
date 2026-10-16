@@ -75,7 +75,12 @@
       </el-form-item>
       <el-divider content-position="left">备注</el-divider>
       <el-form-item label="项目备注" prop="remark">
-        <el-input v-model="formData.remark" type="textarea" :rows="3" placeholder="请输入项目备注" />
+        <el-input
+          v-model="formData.remark"
+          type="textarea"
+          :rows="3"
+          placeholder="请输入项目备注"
+        />
       </el-form-item>
     </el-form>
     <template #footer>

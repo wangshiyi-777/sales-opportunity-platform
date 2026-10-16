@@ -25,10 +25,10 @@ import { OpportunityApi, Opportunity } from '@/api/channel/opportunity'
 defineOptions({ name: 'ChannelOpportunitySelect' })
 
 const props = withDefaults(
-  defineProps<{ modelValue?: number; disabled?: boolean; placeholder?: string }>(),
+  defineProps<{ modelValue?: number | null; disabled?: boolean; placeholder?: string }>(),
   { disabled: false, placeholder: '搜索商机名称' }
 )
-const emit = defineEmits<{ 'update:modelValue': [value?: number] }>()
+const emit = defineEmits<{ 'update:modelValue': [value?: number | null] }>()
 
 const options = ref<Opportunity[]>([])
 const loading = ref(false)

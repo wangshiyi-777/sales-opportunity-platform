@@ -28,10 +28,7 @@
         </el-select>
       </el-form-item>
       <el-form-item label="跟进时间" prop="occurredTime"
-        ><el-date-picker
-          v-model="formData.occurredTime"
-          value-format="x"
-          type="datetime"
+        ><el-date-picker v-model="formData.occurredTime" value-format="x" type="datetime"
       /></el-form-item>
       <el-form-item label="跟进方式" prop="method">
         <el-select v-model="formData.method" class="!w-full"
@@ -66,10 +63,7 @@
         ><el-input v-model="formData.nextAction"
       /></el-form-item>
       <el-form-item label="下次跟进时间" prop="nextFollowUpTime"
-        ><el-date-picker
-          v-model="formData.nextFollowUpTime"
-          value-format="x"
-          type="datetime"
+        ><el-date-picker v-model="formData.nextFollowUpTime" value-format="x" type="datetime"
       /></el-form-item>
       <el-form-item label="跟进附件" prop="attachmentFileIds">
         <ChannelUploadFile v-model="formData.attachmentFileIds" :limit="10" />

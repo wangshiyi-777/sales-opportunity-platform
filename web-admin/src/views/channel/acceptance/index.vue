@@ -9,7 +9,11 @@
       label-width="68px"
     >
       <el-form-item label="所属项目" prop="projectId">
-        <ProjectSelect v-model="queryParams.projectId" placeholder="搜索项目名称" class="!w-240px" />
+        <ProjectSelect
+          v-model="queryParams.projectId"
+          placeholder="搜索项目名称"
+          class="!w-240px"
+        />
       </el-form-item>
       <el-form-item label="验收名称" prop="name">
         <el-input
@@ -55,9 +59,8 @@
         <el-button @click="handleQuery"><Icon icon="ep:search" class="mr-5px" /> 搜索</el-button>
         <el-button @click="resetQuery"><Icon icon="ep:refresh" class="mr-5px" /> 重置</el-button>
         <el-button @click="isExpand = !isExpand"
-          >{{ isExpand ? '收起' : '展开' }}<Icon
-            :icon="isExpand ? 'ep:arrow-up' : 'ep:arrow-down'"
-            class="ml-5px"
+          >{{ isExpand ? '收起' : '展开'
+          }}<Icon :icon="isExpand ? 'ep:arrow-up' : 'ep:arrow-down'" class="ml-5px"
         /></el-button>
         <el-button
           type="primary"

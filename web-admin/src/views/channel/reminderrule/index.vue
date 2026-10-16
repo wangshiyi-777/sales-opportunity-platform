@@ -98,19 +98,49 @@
     >
       <el-table-column type="selection" width="50" />
       <el-table-column v-if="!isHidden('id')" label="编号" align="center" prop="id" width="80" />
-      <el-table-column v-if="!isHidden('code')" label="规则编码" align="center" prop="code" min-width="180" />
-      <el-table-column v-if="!isHidden('name')" label="规则名称" align="left" prop="name" min-width="160" />
-      <el-table-column v-if="!isHidden('kind')" label="类型" align="center" prop="kind" min-width="140">
+      <el-table-column
+        v-if="!isHidden('code')"
+        label="规则编码"
+        align="center"
+        prop="code"
+        min-width="180"
+      />
+      <el-table-column
+        v-if="!isHidden('name')"
+        label="规则名称"
+        align="left"
+        prop="name"
+        min-width="160"
+      />
+      <el-table-column
+        v-if="!isHidden('kind')"
+        label="类型"
+        align="center"
+        prop="kind"
+        min-width="140"
+      >
         <template #default="scope">
           <dict-tag :type="DICT_TYPE.CHANNEL_REMINDER_RULE_KIND" :value="scope.row.kind" />
         </template>
       </el-table-column>
-      <el-table-column v-if="!isHidden('enabled')" label="是否启用" align="center" prop="enabled" width="110">
+      <el-table-column
+        v-if="!isHidden('enabled')"
+        label="是否启用"
+        align="center"
+        prop="enabled"
+        width="110"
+      >
         <template #default="scope">
           <dict-tag :type="DICT_TYPE.CHANNEL_BOOLEAN" :value="scope.row.enabled" />
         </template>
       </el-table-column>
-      <el-table-column v-if="!isHidden('thresholdDays')" label="阈值天数" align="center" prop="thresholdDays" width="120" />
+      <el-table-column
+        v-if="!isHidden('thresholdDays')"
+        label="阈值天数"
+        align="center"
+        prop="thresholdDays"
+        width="120"
+      />
       <el-table-column
         v-if="!isHidden('repeatIntervalDays')"
         label="持续风险再次提醒间隔天数"
@@ -118,7 +148,13 @@
         prop="repeatIntervalDays"
         min-width="160"
       />
-      <el-table-column v-if="!isHidden('notifyChannels')" label="通知渠道" align="center" prop="notifyChannels" min-width="160">
+      <el-table-column
+        v-if="!isHidden('notifyChannels')"
+        label="通知渠道"
+        align="center"
+        prop="notifyChannels"
+        min-width="160"
+      >
         <template #default="scope">
           <el-tag
             v-for="channel in parseNotifyChannels(scope.row.notifyChannels)"
@@ -130,7 +166,13 @@
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column v-if="!isHidden('parameters')" label="附加规则参数" align="left" prop="parameters" min-width="160">
+      <el-table-column
+        v-if="!isHidden('parameters')"
+        label="附加规则参数"
+        align="left"
+        prop="parameters"
+        min-width="160"
+      >
         <template #default="scope">
           <div v-if="parseParameters(scope.row.parameters).length">
             <div v-for="item in parseParameters(scope.row.parameters)" :key="item.key">
@@ -140,7 +182,13 @@
           <span v-else class="text-gray-400">-</span>
         </template>
       </el-table-column>
-      <el-table-column v-if="!isHidden('remark')" label="规则说明" align="left" prop="remark" min-width="200" />
+      <el-table-column
+        v-if="!isHidden('remark')"
+        label="规则说明"
+        align="left"
+        prop="remark"
+        min-width="200"
+      />
       <el-table-column
         v-if="!isHidden('createTime')"
         label="创建时间"

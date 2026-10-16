@@ -1,0 +1,133 @@
+<template>
+  <Dialog v-model="visible" title="登记坏账核销" width="480px">
+    <el-form :model="form" label-width="88px">
+      <el-form-item label="渠道主体">
+        <ChannelPartySelect
+          v-model="form.channelPartyId"
+          placeholder="如太仓电信，可不选（表示全部）"
+        />
+      </el-form-item>
+      <el-form-item label="项目">
+        <ChannelOpportunitySelect v-model="form.opportunityId" placeholder="项目级核销，可不选" />
+      </el-form-item>
+      <el-form-item label="核销金额" required>
+        <el-input v-model="form.amount" placeholder="核销金额">
+          <template #append>元</template>
+        </el-input>
+      </el-form-item>
+      <el-form-item label="日期" required>
+        <el-date-picker
+          v-model="form.writeoffDate"
+          type="date"
+          value-format="YYYY-MM-DD"
+          class="!w-full"
+        />
+      </el-form-item>
+      <el-form-item label="核销原因" required>
+        <el-input
+          v-model="form.reason"
+          type="textarea"
+          :rows="2"
+          placeholder="如：对方破产，无法收回"
+          maxlength="500"
+        />
+      </el-form-item>
+      <el-form-item label="审批说明">
+        <el-input v-model="form.approveNote" type="textarea" :rows="2" maxlength="500" />
+      </el-form-item>
+      <div class="wo-hint">坏账核销单独统计，不计入还款，也不会冲减欠款总额。</div>
+    </el-form>
+    <template #footer>
+      <el-button @click="visible = false">取消</el-button>
+      <el-button type="primary" :loading="saving" @click="submit">登记</el-button>
+    </template>
+  </Dialog>
+</template>
+
+<script setup lang="ts">
+import { DebtApi } from '@/api/channel/debt'
+import ChannelPartySelect from './PartySelect.vue'
+import ChannelOpportunitySelect from '../components/OpportunitySelect.vue'
+
+/** 坏账核销：单独统计，不计入还款 */
+defineOptions({ name: 'ChannelWriteoffDialog' })
+
+const emit = defineEmits<{ success: [] }>()
+const message = useMessage()
+const visible = ref(false)
+const saving = ref(false)
+const form = reactive<{
+  channelPartyId: number | null
+  opportunityId?: number
+  amount: string
+  writeoffDate: string
+  reason: string
+  approveNote: string
+}>({
+  channelPartyId: null,
+  opportunityId: undefined,
+  amount: '',
+  writeoffDate: '',
+  reason: '',
+  approveNote: ''
+})
+
+const today = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+const open = (preset?: {
+  channelPartyId?: number
+  opportunityId?: number
+  amount?: number | null
+}) => {
+  Object.assign(form, {
+    channelPartyId: preset?.channelPartyId ?? null,
+    opportunityId: preset?.opportunityId,
+    amount: preset?.amount ? String(preset.amount) : '',
+    writeoffDate: today(),
+    reason: '',
+    approveNote: ''
+  })
+  visible.value = true
+}
+defineExpose({ open })
+
+const submit = async () => {
+  const amount = Number(String(form.amount).replace(/,/g, ''))
+  if (!amount || amount <= 0) {
+    message.warning('请填写大于 0 的核销金额')
+    return
+  }
+  if (!form.reason.trim()) {
+    message.warning('请填写核销原因')
+    return
+  }
+  saving.value = true
+  try {
+    await DebtApi.createWriteoff({
+      channelPartyId: form.channelPartyId || undefined,
+      opportunityId: form.opportunityId || undefined,
+      amount,
+      reason: form.reason,
+      approveNote: form.approveNote || undefined,
+      writeoffDate: form.writeoffDate
+    })
+    message.success('已登记核销')
+    visible.value = false
+    emit('success')
+  } finally {
+    saving.value = false
+  }
+}
+</script>
+
+<style scoped>
+.wo-hint {
+  margin-left: 88px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--el-text-color-secondary);
+}
+</style>

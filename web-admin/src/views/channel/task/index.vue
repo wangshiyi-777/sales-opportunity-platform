@@ -9,7 +9,11 @@
       label-width="68px"
     >
       <el-form-item label="所属商机" prop="opportunityId">
-        <OpportunitySelect v-model="queryParams.opportunityId" placeholder="搜索商机名称" class="!w-240px" />
+        <OpportunitySelect
+          v-model="queryParams.opportunityId"
+          placeholder="搜索商机名称"
+          class="!w-240px"
+        />
       </el-form-item>
       <el-form-item label="待办负责人" prop="ownerUserId">
         <UserSelect v-model="queryParams.ownerUserId" placeholder="请选择负责人" class="!w-240px" />
@@ -89,19 +93,42 @@
       :max-height="tableMaxHeight"
     >
       <el-table-column v-if="!isHidden('id')" label="编号" align="center" prop="id" width="80" />
-      <el-table-column v-if="!isHidden('opportunity')" label="所属商机" align="left" min-width="150">
+      <el-table-column
+        v-if="!isHidden('opportunity')"
+        label="所属商机"
+        align="left"
+        min-width="150"
+      >
         <template #default="scope">{{ opportunityName(scope.row.opportunityId) }}</template>
       </el-table-column>
       <el-table-column v-if="!isHidden('owner')" label="待办负责人" align="left" min-width="150">
         <template #default="scope">{{ userName(scope.row.ownerUserId) }}</template>
       </el-table-column>
-      <el-table-column v-if="!isHidden('kind')" label="待办类型" align="center" prop="kind" width="110">
+      <el-table-column
+        v-if="!isHidden('kind')"
+        label="待办类型"
+        align="center"
+        prop="kind"
+        width="110"
+      >
         <template #default="scope">
           <dict-tag :type="DICT_TYPE.CHANNEL_REMINDER_RULE_KIND" :value="scope.row.kind" />
         </template>
       </el-table-column>
-      <el-table-column v-if="!isHidden('title')" label="待办标题" align="left" prop="title" min-width="160" />
-      <el-table-column v-if="!isHidden('content')" label="风险与下一步动作" align="left" prop="content" min-width="200" />
+      <el-table-column
+        v-if="!isHidden('title')"
+        label="待办标题"
+        align="left"
+        prop="title"
+        min-width="160"
+      />
+      <el-table-column
+        v-if="!isHidden('content')"
+        label="风险与下一步动作"
+        align="left"
+        prop="content"
+        min-width="200"
+      />
       <el-table-column
         v-if="!isHidden('dueTime')"
         label="截止时间"
@@ -110,7 +137,13 @@
         :formatter="dateFormatter"
         width="180"
       />
-      <el-table-column v-if="!isHidden('status')" label="状态" align="center" prop="status" width="110">
+      <el-table-column
+        v-if="!isHidden('status')"
+        label="状态"
+        align="center"
+        prop="status"
+        width="110"
+      >
         <template #default="scope">
           <dict-tag :type="DICT_TYPE.CHANNEL_TASK_STATUS" :value="scope.row.status" />
         </template>
@@ -126,7 +159,13 @@
         :formatter="dateFormatter"
         width="180"
       />
-      <el-table-column v-if="!isHidden('result')" label="处理结果" align="left" prop="result" min-width="200" />
+      <el-table-column
+        v-if="!isHidden('result')"
+        label="处理结果"
+        align="left"
+        prop="result"
+        min-width="200"
+      />
       <el-table-column
         v-if="!isHidden('createTime')"
         label="创建时间"

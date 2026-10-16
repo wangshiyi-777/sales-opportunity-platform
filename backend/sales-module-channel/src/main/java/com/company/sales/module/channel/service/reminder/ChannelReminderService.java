@@ -243,6 +243,40 @@ public class ChannelReminderService {
                     condition = "project.deleted=0 AND change_record.deleted=0 AND change_record.status IN ('draft','assessing','pending_confirmation')";
                     due = "DATE_ADD(change_record.requested_time,INTERVAL " + days + " DAY)";
                 }
+                case "signed_not_invoiced" -> {
+                    // 17 本方合同已签署，但该合同下没有已开票记录（阈值从签署日起算）
+                    resource = "invoice"; table = "contract";
+                    select = "contract.id,contract.owner_user_id,contract.name";
+                    joins = " JOIN channel_contract contract ON contract.opportunity_id=op.id AND contract.tenant_id=op.tenant_id";
+                    condition = "contract.deleted=0 AND contract.kind='own' AND contract.status IN ('signed','terminated')"
+                            + " AND contract.signed_date IS NOT NULL"
+                            + " AND NOT EXISTS(SELECT 1 FROM channel_invoice invoice WHERE invoice.contract_id=contract.id"
+                            + " AND invoice.tenant_id=op.tenant_id AND invoice.deleted=0)";
+                    due = "DATE_ADD(contract.signed_date,INTERVAL " + days + " DAY)";
+                }
+                case "invoiced_not_received" -> {
+                    // 17 已有开票，但开票金额未被核销收回（阈值从开票日起算）
+                    resource = "invoice"; table = "invoice";
+                    select = "invoice.id,invoice.owner_user_id,invoice.code";
+                    joins = " JOIN channel_contract contract ON contract.opportunity_id=op.id AND contract.tenant_id=op.tenant_id"
+                            + " JOIN channel_receivable_plan plan ON plan.contract_id=contract.id AND plan.tenant_id=op.tenant_id"
+                            + " JOIN channel_invoice invoice ON invoice.receivable_plan_id=plan.id AND invoice.tenant_id=op.tenant_id";
+                    condition = "contract.deleted=0 AND contract.kind='own' AND contract.status IN ('signed','terminated')"
+                            + " AND plan.deleted=0 AND invoice.deleted=0 AND invoice.status='issued'"
+                            + " AND invoice.amount>COALESCE((SELECT SUM(allocation.amount) FROM channel_receipt_allocation allocation"
+                            + " WHERE allocation.receivable_plan_id=plan.id AND allocation.tenant_id=op.tenant_id"
+                            + " AND allocation.deleted=0 AND allocation.status='active'),0)";
+                    due = "DATE_ADD(invoice.issued_date,INTERVAL " + days + " DAY)";
+                }
+                case "annual_fee" -> {
+                    // 18 按年合同临近到期（阈值=提前天数），提醒续签与开票
+                    resource = "contract"; table = "contract";
+                    select = "contract.id,contract.owner_user_id,contract.name";
+                    joins = " JOIN channel_contract contract ON contract.opportunity_id=op.id AND contract.tenant_id=op.tenant_id";
+                    condition = "contract.deleted=0 AND contract.annual=b'1' AND contract.status IN ('signed','terminated')"
+                            + " AND contract.end_date IS NOT NULL AND contract.end_date>=CURRENT_DATE";
+                    due = "DATE_SUB(contract.end_date,INTERVAL " + days + " DAY)";
+                }
                 default -> throw exception(INVALID_CONFIGURATION);
             }
             String sql = "SELECT " + select + ",op.id opportunity_id," + due + " risk_due FROM channel_opportunity op" + joins

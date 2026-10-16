@@ -23,7 +23,10 @@ export const AssistantApi = {
   },
 
   // 沟通纪要助手：从沟通记录提取需求/待确认/下一步（只读）
-  meetingMinutes: async (data: { opportunityId: number; text: string }): Promise<MeetingMinutesResult> => {
+  meetingMinutes: async (data: {
+    opportunityId: number
+    text: string
+  }): Promise<MeetingMinutesResult> => {
     return await request.post({ url: `/channel/assistant/meeting-minutes`, data })
   },
 

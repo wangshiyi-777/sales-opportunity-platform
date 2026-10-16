@@ -15,6 +15,8 @@ import com.company.sales.module.channel.controller.admin.opportunity.vo.Opportun
 import org.springframework.transaction.support.TransactionTemplate;
 import com.company.sales.module.channel.controller.admin.debt.vo.DebtRepaymentRespVO;
 import com.company.sales.module.channel.controller.admin.debt.vo.DebtRepaymentSaveReqVO;
+import com.company.sales.module.channel.controller.admin.debt.vo.DebtSimulateReqVO;
+import com.company.sales.module.channel.controller.admin.debt.vo.DebtSimulateRespVO;
 import com.company.sales.module.channel.controller.admin.debt.vo.DebtSummaryRespVO;
 import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
 import com.company.sales.module.channel.service.ChannelBusinessGuard;
@@ -24,6 +26,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.LocalDate;
@@ -63,9 +66,20 @@ public class ChannelDebtService {
     private com.company.sales.module.channel.service.evidence.ChannelPriceEvidenceService evidenceService;
     @Resource
     private com.company.sales.module.channel.service.opportunity.OpportunityService opportunityService;
+    @Resource
+    private com.company.sales.module.channel.service.partyrule.ChannelPartyRuleService ruleService;
 
     public List<DebtProjectRespVO> projects() {
         businessGuard.requirePermission("channel:debt:query");
+        return queryProjects();
+    }
+
+    /** 供系统任务（渠道画像等）使用，跳过登录用户权限校验 */
+    public List<DebtProjectRespVO> projectsAsSystem() {
+        return queryProjects();
+    }
+
+    List<DebtProjectRespVO> queryProjects() {
         String signedContract = "EXISTS (SELECT 1 FROM channel_contract c WHERE c.opportunity_id=op.id AND c.tenant_id=op.tenant_id"
                 + " AND c.deleted=0 AND c.kind='own' AND " + SIGNED + ")";
         String quoteCost = "(SELECT q.our_cost_amount FROM channel_quote_version q WHERE q.opportunity_id=op.id AND q.tenant_id=op.tenant_id"
@@ -81,7 +95,11 @@ public class ChannelDebtService {
                 + " (SELECT SUM(" + EFFECTIVE_AMOUNT + ") FROM channel_contract c WHERE c.opportunity_id=op.id AND c.tenant_id=op.tenant_id"
                 + "   AND c.deleted=0 AND c.kind='own' AND " + SIGNED + ") AS contract_amount,"
                 + " (SELECT SUM(" + CONTRACT_RECEIVED + ") FROM channel_contract c WHERE c.opportunity_id=op.id AND c.tenant_id=op.tenant_id"
-                + "   AND c.deleted=0 AND c.kind='own' AND " + SIGNED + ") AS received_amount"
+                + "   AND c.deleted=0 AND c.kind='own' AND " + SIGNED + ") AS received_amount,"
+                + " (SELECT COALESCE(SUM(pc.amount),0) FROM channel_project_cost pc WHERE pc.opportunity_id=op.id AND pc.tenant_id=op.tenant_id"
+                + "   AND pc.deleted=0) AS actual_cost,"
+                + " (SELECT COALESCE(SUM(ec.amount),0) FROM channel_end_customer_payment ec WHERE ec.opportunity_id=op.id AND ec.tenant_id=op.tenant_id"
+                + "   AND ec.deleted=0) AS end_customer_paid"
                 + " FROM channel_opportunity op WHERE op.tenant_id=? AND op.deleted=0 AND op.stage<>'lost' AND op.debt_exempt=0"
                 + " AND (op.stage='won' OR " + signedContract + ") AND " + businessGuard.visibility("op", false)
                 + " ORDER BY op.closed_time IS NULL, op.closed_time DESC, op.id DESC";
@@ -131,6 +149,8 @@ public class ChannelDebtService {
         vo.setAgreedPrice(agreed);
         vo.setContractAmount(contract);
         vo.setReceivedAmount(decimal(row.get("received_amount")));
+        vo.setActualCost(zero(decimal(row.get("actual_cost"))));
+        vo.setEndCustomerPaid(zero(decimal(row.get("end_customer_paid"))));
         vo.setCostGap(cost != null && agreed != null ? cost.subtract(agreed) : null);
         BigDecimal excelRetained = decimal(row.get("retained_profit"));
         if (excelRetained != null) {
@@ -172,7 +192,9 @@ public class ChannelDebtService {
     }
 
     public DebtSummaryRespVO summary() {
-        DebtSummaryRespVO vo = summarize(projects(), repaidAmount());
+        BigDecimal[] split = repaidSplit();
+        DebtSummaryRespVO vo = summarize(projects(), split[0].add(split[1]));
+        applyRepaidSplit(vo, split);
         BigDecimal[] manual = new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO};
         retainedManual().values().forEach(item -> {
             manual[0] = manual[0].add(item[0]);
@@ -180,6 +202,11 @@ public class ChannelDebtService {
         });
         applyRetained(vo, manual);
         return vo;
+    }
+
+    private static void applyRepaidSplit(DebtSummaryRespVO vo, BigDecimal[] split) {
+        vo.setCashRepaidAmount(split == null ? BigDecimal.ZERO : split[0]);
+        vo.setOffsetRepaidAmount(split == null ? BigDecimal.ZERO : split[1]);
     }
 
     /** 留存利润手工记录按渠道汇总：渠道键 → [补记, 支出] */
@@ -239,12 +266,14 @@ public class ChannelDebtService {
             grouped.computeIfAbsent(key, k -> new ArrayList<>()).add(project);
             names.putIfAbsent(key, project.getChannelName());
         }
-        Map<Long, BigDecimal> repaid = new java.util.HashMap<>();
-        for (Map<String, Object> row : jdbcTemplate.queryForList("SELECT r.channel_party_id, p.name, SUM(r.amount) AS amount"
+        Map<Long, BigDecimal[]> repaid = new java.util.HashMap<>();
+        for (Map<String, Object> row : jdbcTemplate.queryForList("SELECT r.channel_party_id, p.name, r.repay_kind, SUM(r.amount) AS amount"
                 + " FROM channel_debt_repayment r LEFT JOIN channel_party p ON p.id=r.channel_party_id AND p.tenant_id=r.tenant_id"
-                + " WHERE r.tenant_id=? AND r.deleted=0 GROUP BY r.channel_party_id, p.name", ChannelTenantContext.tenantId())) {
+                + " WHERE r.tenant_id=? AND r.deleted=0 GROUP BY r.channel_party_id, p.name, r.repay_kind", ChannelTenantContext.tenantId())) {
             Long key = channelKey(row.get("channel_party_id") == null ? null : ((Number) row.get("channel_party_id")).longValue());
-            repaid.merge(key, decimal(row.get("amount")), BigDecimal::add);
+            BigDecimal[] pair = repaid.computeIfAbsent(key, k -> new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO});
+            int index = "offset".equals(row.get("repay_kind")) ? 1 : 0;
+            pair[index] = pair[index].add(zero(decimal(row.get("amount"))));
             grouped.computeIfAbsent(key, k -> new ArrayList<>());
             names.putIfAbsent(key, (String) row.get("name"));
         }
@@ -252,7 +281,9 @@ public class ChannelDebtService {
         retained.keySet().forEach(key -> grouped.computeIfAbsent(key, k -> new ArrayList<>()));
         List<DebtSummaryRespVO> result = new ArrayList<>();
         grouped.forEach((key, projects) -> {
-            DebtSummaryRespVO vo = summarize(projects, repaid.getOrDefault(key, BigDecimal.ZERO));
+            BigDecimal[] split = repaid.getOrDefault(key, new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO});
+            DebtSummaryRespVO vo = summarize(projects, split[0].add(split[1]));
+            applyRepaidSplit(vo, split);
             applyRetained(vo, retained.get(key));
             vo.setChannelPartyId(key);
             vo.setChannelName(key == 0L ? "未指定渠道" : StrUtil.blankToDefault(names.get(key), "渠道 " + key));
@@ -264,6 +295,58 @@ public class ChannelDebtService {
 
     private static Long channelKey(Long channelPartyId) {
         return channelPartyId == null ? 0L : channelPartyId;
+    }
+
+    /**
+     * 接单影响预估（只读，不落库）：本项目两项差额、该渠道欠款接单前后、历史压价与回款周期、底线触线提示。
+     */
+    public DebtSimulateRespVO simulate(DebtSimulateReqVO request) {
+        businessGuard.requirePermission("channel:debt:query");
+        DebtSimulateRespVO vo = new DebtSimulateRespVO();
+        BigDecimal cost = request.getCostPrice();
+        BigDecimal agreed = request.getAgreedPrice();
+        BigDecimal contract = request.getExpectedContractAmount();
+        BigDecimal costGap = cost != null && agreed != null ? cost.subtract(agreed) : null;
+        BigDecimal collectionGap = agreed != null && contract != null ? agreed.subtract(contract) : null;
+        vo.setCostGap(costGap);
+        vo.setCollectionGap(collectionGap);
+        BigDecimal projectGap = BigDecimal.ZERO;
+        if (costGap != null && costGap.signum() > 0) {
+            projectGap = projectGap.add(costGap);
+        }
+        if (collectionGap != null && collectionGap.signum() > 0) {
+            projectGap = projectGap.add(collectionGap);
+        }
+        vo.setProjectGap(projectGap);
+
+        BigDecimal currentDebt = zero(summary(request.getChannelPartyId()).getOwedAmount());
+        vo.setCurrentDebt(currentDebt);
+        BigDecimal afterDebt = currentDebt.add(projectGap);
+        vo.setAfterDebt(afterDebt);
+
+        List<DebtProjectRespVO> history = projects(request.getChannelPartyId()).stream()
+                .filter(project -> request.getOpportunityId() == null || !request.getOpportunityId().equals(project.getOpportunityId()))
+                .toList();
+        BigDecimal cutSum = BigDecimal.ZERO;
+        int cutCount = 0;
+        for (DebtProjectRespVO project : history) {
+            BigDecimal historyCost = project.getCostPrice();
+            BigDecimal historyContract = project.getContractAmount();
+            if (historyCost != null && historyCost.signum() > 0 && historyContract != null) {
+                cutSum = cutSum.add(historyCost.subtract(historyContract).divide(historyCost, 6, RoundingMode.HALF_UP));
+                cutCount++;
+            }
+        }
+        if (cutCount > 0) {
+            BigDecimal avg = cutSum.divide(BigDecimal.valueOf(cutCount), 6, RoundingMode.HALF_UP);
+            vo.setAvgPriceCutRate(avg);
+            if (agreed != null) {
+                vo.setSuggestedContractAmount(agreed.multiply(BigDecimal.ONE.subtract(avg)).setScale(2, RoundingMode.HALF_UP));
+            }
+        }
+        vo.setAvgCollectionDays(null);
+        vo.setWarnings(ruleService.evaluate(request.getChannelPartyId(), cost, agreed, contract, projectGap, afterDebt));
+        return vo;
     }
 
     static DebtSummaryRespVO summarize(List<DebtProjectRespVO> projects, BigDecimal repaid) {
@@ -343,9 +426,11 @@ public class ChannelDebtService {
 
     public List<DebtRepaymentRespVO> repayments() {
         businessGuard.requirePermission("channel:debt:query");
-        return jdbcTemplate.query("SELECT r.id, r.channel_party_id, p.name AS party_name, r.amount, r.repaid_date, r.remark, r.creator,"
-                        + " r.create_time FROM channel_debt_repayment r LEFT JOIN channel_party p ON p.id=r.channel_party_id"
-                        + " AND p.tenant_id=r.tenant_id WHERE r.tenant_id=? AND r.deleted=0 ORDER BY r.repaid_date DESC, r.id DESC",
+        return jdbcTemplate.query("SELECT r.id, r.channel_party_id, p.name AS party_name, r.amount, r.repaid_date, r.repay_kind,"
+                        + " r.offset_opportunity_id, o.name AS offset_opportunity_name, r.remark, r.creator, r.create_time"
+                        + " FROM channel_debt_repayment r LEFT JOIN channel_party p ON p.id=r.channel_party_id"
+                        + " AND p.tenant_id=r.tenant_id LEFT JOIN channel_opportunity o ON o.id=r.offset_opportunity_id AND o.tenant_id=r.tenant_id"
+                        + " WHERE r.tenant_id=? AND r.deleted=0 ORDER BY r.repaid_date DESC, r.id DESC",
                 (rs, index) -> {
                     DebtRepaymentRespVO vo = new DebtRepaymentRespVO();
                     vo.setId(rs.getLong("id"));
@@ -355,6 +440,10 @@ public class ChannelDebtService {
                     vo.setAmount(rs.getBigDecimal("amount"));
                     Date date = rs.getDate("repaid_date");
                     vo.setRepaidDate(date == null ? null : date.toLocalDate());
+                    vo.setRepayKind(rs.getString("repay_kind"));
+                    long offset = rs.getLong("offset_opportunity_id");
+                    vo.setOffsetOpportunityId(rs.wasNull() ? null : offset);
+                    vo.setOffsetOpportunityName(rs.getString("offset_opportunity_name"));
                     vo.setRemark(rs.getString("remark"));
                     vo.setCreator(rs.getString("creator"));
                     Timestamp created = rs.getTimestamp("create_time");
@@ -381,10 +470,23 @@ public class ChannelDebtService {
                 throw exception(INVALID_REFERENCE);
             }
         }
+        boolean offset = "offset".equals(request.getRepayKind());
+        if (offset) {
+            if (request.getOffsetOpportunityId() == null) {
+                throw exception(INVALID_REFERENCE);
+            }
+            Integer count = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_opportunity WHERE id=? AND tenant_id=? AND deleted=0",
+                    Integer.class, request.getOffsetOpportunityId(), tenant);
+            if (count == null || count == 0) {
+                throw exception(INVALID_REFERENCE);
+            }
+        }
         String actor = businessGuard.actor().toString();
         LocalDate date = request.getRepaidDate() == null ? LocalDate.now() : request.getRepaidDate();
-        jdbcTemplate.update("INSERT INTO channel_debt_repayment(channel_party_id, amount, repaid_date, request_key, remark, creator, updater,"
-                        + " tenant_id) VALUES(?,?,?,?,?,?,?,?)", request.getChannelPartyId(), request.getAmount(), Date.valueOf(date), key,
+        jdbcTemplate.update("INSERT INTO channel_debt_repayment(channel_party_id, amount, repaid_date, repay_kind, non_cash,"
+                        + " offset_opportunity_id, request_key, remark, creator, updater, tenant_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                request.getChannelPartyId(), request.getAmount(), Date.valueOf(date), offset ? "offset" : "cash", offset,
+                offset ? request.getOffsetOpportunityId() : null, key,
                 StrUtil.maxLength(StrUtil.trimToNull(request.getRemark()), 490), actor, actor, tenant);
         return jdbcTemplate.queryForObject("SELECT id FROM channel_debt_repayment WHERE tenant_id=? AND request_key=?", Long.class, tenant, key);
     }
@@ -398,10 +500,20 @@ public class ChannelDebtService {
         }
     }
 
-    private BigDecimal repaidAmount() {
-        BigDecimal value = jdbcTemplate.queryForObject("SELECT COALESCE(SUM(amount),0) FROM channel_debt_repayment WHERE tenant_id=? AND deleted=0",
-                BigDecimal.class, ChannelTenantContext.tenantId());
-        return value == null ? BigDecimal.ZERO : value;
+    /** 已还按方式拆分：[现金, 项目抵债] */
+    private BigDecimal[] repaidSplit() {
+        BigDecimal cash = BigDecimal.ZERO;
+        BigDecimal offset = BigDecimal.ZERO;
+        for (Map<String, Object> row : jdbcTemplate.queryForList("SELECT repay_kind, COALESCE(SUM(amount),0) AS amount"
+                + " FROM channel_debt_repayment WHERE tenant_id=? AND deleted=0 GROUP BY repay_kind", ChannelTenantContext.tenantId())) {
+            BigDecimal amount = zero(decimal(row.get("amount")));
+            if ("offset".equals(row.get("repay_kind"))) {
+                offset = offset.add(amount);
+            } else {
+                cash = cash.add(amount);
+            }
+        }
+        return new BigDecimal[]{cash, offset};
     }
 
     private static BigDecimal zero(BigDecimal value) {

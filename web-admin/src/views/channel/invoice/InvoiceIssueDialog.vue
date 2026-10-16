@@ -1,6 +1,12 @@
 <template>
   <Dialog title="登记已开票" v-model="dialogVisible" width="560">
-    <el-form ref="formRef" :model="formData" :rules="formRules" label-width="100px" v-loading="loading">
+    <el-form
+      ref="formRef"
+      :model="formData"
+      :rules="formRules"
+      label-width="100px"
+      v-loading="loading"
+    >
       <el-form-item label="开票金额">{{ formatAmount(invoice?.amount) }}</el-form-item>
       <el-form-item label="发票号码" prop="invoiceNo">
         <el-input v-model="formData.invoiceNo" placeholder="请输入发票号码" maxlength="64" />
@@ -17,7 +23,11 @@
       <el-form-item label="发票附件" prop="attachmentFileIds">
         <ChannelUploadFile v-model="formData.attachmentFileIds" :limit="5" />
       </el-form-item>
-      <el-alert type="info" :closable="false" title="登记后发票金额与内容不可修改；如有错误请作废/红冲后重开。" />
+      <el-alert
+        type="info"
+        :closable="false"
+        title="登记后发票金额与内容不可修改；如有错误请作废/红冲后重开。"
+      />
     </el-form>
     <template #footer>
       <el-button type="primary" :loading="loading" @click="submit">确认已开票</el-button>

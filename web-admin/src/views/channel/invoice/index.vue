@@ -1,8 +1,18 @@
 <template>
   <ContentWrap>
-    <el-form class="-mb-15px" :model="queryParams" ref="queryFormRef" :inline="true" label-width="68px">
+    <el-form
+      class="-mb-15px"
+      :model="queryParams"
+      ref="queryFormRef"
+      :inline="true"
+      label-width="68px"
+    >
       <el-form-item label="所属商机" prop="opportunityId">
-        <OpportunitySelect v-model="queryParams.opportunityId" placeholder="搜索商机名称" class="!w-220px" />
+        <OpportunitySelect
+          v-model="queryParams.opportunityId"
+          placeholder="搜索商机名称"
+          class="!w-220px"
+        />
       </el-form-item>
       <el-form-item label="发票号码" prop="invoiceNo">
         <el-input
@@ -36,7 +46,12 @@
       <el-form-item>
         <el-button @click="handleQuery"><Icon icon="ep:search" class="mr-5px" /> 搜索</el-button>
         <el-button @click="resetQuery"><Icon icon="ep:refresh" class="mr-5px" /> 重置</el-button>
-        <el-button type="primary" plain @click="formRef.open('create')" v-hasPermi="['channel:invoice:create']">
+        <el-button
+          type="primary"
+          plain
+          @click="formRef.open('create')"
+          v-hasPermi="['channel:invoice:create']"
+        >
           <Icon icon="ep:plus" class="mr-5px" /> 登记待开票
         </el-button>
       </el-form-item>
@@ -44,7 +59,13 @@
   </ContentWrap>
 
   <ContentWrap>
-    <el-table v-loading="loading" :data="list" :stripe="true" :show-overflow-tooltip="true" :max-height="tableMaxHeight">
+    <el-table
+      v-loading="loading"
+      :data="list"
+      :stripe="true"
+      :show-overflow-tooltip="true"
+      :max-height="tableMaxHeight"
+    >
       <el-table-column label="商机" min-width="160">
         <template #default="scope">{{ opportunityName(scope.row.opportunityId) }}</template>
       </el-table-column>
@@ -62,7 +83,13 @@
           <dict-tag :type="DICT_TYPE.CHANNEL_INVOICE_TYPE" :value="scope.row.invoiceType" />
         </template>
       </el-table-column>
-      <el-table-column label="金额" align="right" prop="amount" min-width="120" :formatter="amountFormatter" />
+      <el-table-column
+        label="金额"
+        align="right"
+        prop="amount"
+        min-width="120"
+        :formatter="amountFormatter"
+      />
       <el-table-column label="开票日期" prop="issuedDate" width="110">
         <template #default="scope">{{ scope.row.issuedDate || '-' }}</template>
       </el-table-column>
@@ -77,10 +104,20 @@
       <el-table-column label="操作" align="center" width="200" fixed="right">
         <template #default="scope">
           <template v-if="scope.row.status === 'draft'">
-            <el-button link type="primary" @click="formRef.open('update', scope.row.id)" v-hasPermi="['channel:invoice:update']">
+            <el-button
+              link
+              type="primary"
+              @click="formRef.open('update', scope.row.id)"
+              v-hasPermi="['channel:invoice:update']"
+            >
               编辑
             </el-button>
-            <el-button link type="success" @click="issueRef.open(scope.row)" v-hasPermi="['channel:invoice:issue']">
+            <el-button
+              link
+              type="success"
+              @click="issueRef.open(scope.row)"
+              v-hasPermi="['channel:invoice:issue']"
+            >
               登记已开票
             </el-button>
           </template>
@@ -99,7 +136,12 @@
         <el-empty :image-size="80" description="暂无开票记录" />
       </template>
     </el-table>
-    <Pagination :total="total" v-model:page="queryParams.pageNo" v-model:limit="queryParams.pageSize" @pagination="getList" />
+    <Pagination
+      :total="total"
+      v-model:page="queryParams.pageNo"
+      v-model:limit="queryParams.pageSize"
+      @pagination="getList"
+    />
   </ContentWrap>
 
   <InvoiceForm ref="formRef" @success="getList" />

@@ -33,6 +33,10 @@ export interface DebtProject {
   /** 回款时扣的通道费 */
   receiptFeeAmount?: number | null
   receivedAmount?: number | null
+  /** 实际成本合计（第 33 条） */
+  actualCost?: number | null
+  /** 最终客户已付合计（第 46 条） */
+  endCustomerPaid?: number | null
   missing?: string | null
   lockVersion?: number
 }
@@ -48,6 +52,10 @@ export interface DebtSummary {
   collectionGapCount: number
   owedAmount: number
   repaidAmount: number
+  /** 其中现金还款 */
+  cashRepaidAmount?: number
+  /** 其中项目抵债 */
+  offsetRepaidAmount?: number
   outstandingAmount: number
   costGapNegativeAmount: number
   collectionGapNegativeAmount: number
@@ -174,9 +182,166 @@ export interface DebtRepayment {
   channelPartyName?: string | null
   amount: number
   repaidDate: string
+  /** cash 现金、offset 项目抵债 */
+  repayKind?: 'cash' | 'offset' | null
+  offsetOpportunityId?: number | null
+  offsetOpportunityName?: string | null
   remark?: string | null
   creator?: string
   createTime?: number
+}
+
+/** 卡住的项目：赢单未签本方合同 / 已签未收完 */
+export interface StuckDeal {
+  /** unsigned_contract 赢单未签、signed_not_received 已签未收 */
+  type: 'unsigned_contract' | 'signed_not_received'
+  opportunityId: number
+  opportunityName: string
+  stage?: string | null
+  channelPartyId?: number | null
+  channelName?: string | null
+  contractAmount?: number | null
+  receivedAmount?: number | null
+  unpaidAmount?: number | null
+  /** 卡住天数 */
+  stuckDays: number
+  /** 最近真实进展距今天数 */
+  daysSinceProgress: number
+  sinceDate?: string | null
+  ownerName?: string | null
+}
+
+/** 欠款账龄分组 */
+export interface DebtAgingBucket {
+  /** y2026q3 之类；unknown 表示缺欠款产生日 */
+  bucket: string
+  label: string
+  projectCount: number
+  amount: number
+  projects: DebtProject[]
+}
+
+export type CollectionLogWay = 'call' | 'wechat' | 'visit' | 'letter' | 'email' | 'other'
+export type CollectionLogResult =
+  | 'promised'
+  | 'paid'
+  | 'rejected'
+  | 'no_answer'
+  | 'pushed'
+  | 'other'
+
+export const COLLECTION_LOG_WAYS: { value: CollectionLogWay; label: string }[] = [
+  { value: 'call', label: '电话' },
+  { value: 'wechat', label: '微信' },
+  { value: 'visit', label: '拜访' },
+  { value: 'letter', label: '函件' },
+  { value: 'email', label: '邮件' },
+  { value: 'other', label: '其他' }
+]
+
+export const COLLECTION_LOG_RESULTS: { value: CollectionLogResult; label: string }[] = [
+  { value: 'promised', label: '承诺还款' },
+  { value: 'paid', label: '已付款' },
+  { value: 'rejected', label: '拒绝' },
+  { value: 'no_answer', label: '未接/无回应' },
+  { value: 'pushed', label: '推诿' },
+  { value: 'other', label: '其他' }
+]
+
+export const collectionLogWayLabel = (value?: string | null) =>
+  COLLECTION_LOG_WAYS.find((item) => item.value === value)?.label ?? ''
+export const collectionLogResultLabel = (value?: string | null) =>
+  COLLECTION_LOG_RESULTS.find((item) => item.value === value)?.label ?? ''
+
+/** 催款日志 */
+export interface CollectionLog {
+  id: number
+  channelPartyId?: number | null
+  channelName?: string | null
+  opportunityId?: number | null
+  opportunityName?: string | null
+  contactId?: number | null
+  contactName?: string | null
+  logDate: string
+  way: CollectionLogWay
+  result: CollectionLogResult
+  nextAction?: string | null
+  nextDate?: string | null
+  content?: string | null
+  fileIds?: string | null
+  creator?: string
+  createTime?: number
+}
+
+/** 坏账核销（单独统计，不计入还款） */
+export interface DebtWriteoff {
+  id: number
+  channelPartyId?: number | null
+  channelName?: string | null
+  opportunityId?: number | null
+  opportunityName?: string | null
+  amount: number
+  reason: string
+  approveNote?: string | null
+  writeoffDate: string
+  fileIds?: string | null
+  creator?: string
+  createTime?: number
+}
+
+/** 催款材料包（聚合，不落库） */
+export interface CollectionPack {
+  channelPartyId?: number | null
+  channelName?: string | null
+  asOfDate: string
+  owedAmount: number
+  repaidAmount: number
+  outstandingAmount: number
+  costGapAmount: number
+  collectionGapAmount: number
+  projects: DebtProject[]
+  aging: DebtAgingBucket[]
+  logs: CollectionLog[]
+  repayments: DebtRepayment[]
+  talkingPoints: string[]
+  textVersion: string
+}
+
+/** 接单影响预估结果 */
+export interface DebtSimulate {
+  costGap?: number | null
+  collectionGap?: number | null
+  projectGap: number
+  currentDebt: number
+  afterDebt: number
+  avgPriceCutRate?: number | null
+  avgCollectionDays?: number | null
+  suggestedContractAmount?: number | null
+  warnings: string[]
+}
+
+/** 回款预测 */
+export interface DebtForecast {
+  months: number
+  buckets: {
+    month: string
+    planAmount: number
+    promiseAmount: number
+    totalAmount: number
+    weightedAmount: number
+  }[]
+  planTotal: number
+  promiseTotal: number
+  weightedTotal: number
+  topRisks: {
+    source: string
+    opportunityId?: number | null
+    opportunityName?: string | null
+    channelName?: string | null
+    amount: number
+    dueDate?: string | null
+    reason: string
+  }[]
 }
 
 export const DebtApi = {
@@ -193,6 +358,8 @@ export const DebtApi = {
     repaidDate?: string
     remark?: string
     channelPartyId?: number
+    repayKind?: 'cash' | 'offset'
+    offsetOpportunityId?: number
     requestKey?: string
   }) => await request.post({ url: `/channel/debt/repayment/create`, data }),
   deleteRepayment: async (id: number) =>
@@ -243,5 +410,56 @@ export const DebtApi = {
   deleteRetained: async (id: number) =>
     await request.delete({ url: `/channel/debt/retained/delete?id=` + id }),
   collectionChannels: async (): Promise<CollectionChannel[]> =>
-    await request.get({ url: `/channel/debt/collection-channels` })
+    await request.get({ url: `/channel/debt/collection-channels` }),
+  // ============================== 阶段六：收款闭环 ==============================
+  stuckDeals: async (channelPartyId?: number): Promise<StuckDeal[]> =>
+    await request.get({ url: `/channel/debt/stuck-deals`, params: { channelPartyId } }),
+  aging: async (channelPartyId?: number): Promise<DebtAgingBucket[]> =>
+    await request.get({ url: `/channel/debt/aging`, params: { channelPartyId } }),
+  collectionLogs: async (params?: {
+    channelPartyId?: number
+    opportunityId?: number
+    limit?: number
+  }): Promise<CollectionLog[]> =>
+    await request.get({ url: `/channel/debt/collection-log/list`, params }),
+  createCollectionLog: async (data: {
+    channelPartyId?: number
+    opportunityId?: number
+    contactId?: number
+    logDate: string
+    way: CollectionLogWay
+    result: CollectionLogResult
+    nextAction?: string
+    nextDate?: string
+    content?: string
+    fileIds?: string
+    requestKey?: string
+  }) => await request.post({ url: `/channel/debt/collection-log/create`, data }),
+  deleteCollectionLog: async (id: number) =>
+    await request.delete({ url: `/channel/debt/collection-log/delete?id=` + id }),
+  writeoffs: async (): Promise<DebtWriteoff[]> =>
+    await request.get({ url: `/channel/debt/writeoff/list` }),
+  createWriteoff: async (data: {
+    channelPartyId?: number
+    opportunityId?: number
+    amount: number | string
+    reason: string
+    approveNote?: string
+    writeoffDate?: string
+    fileIds?: string
+    requestKey?: string
+  }) => await request.post({ url: `/channel/debt/writeoff/create`, data }),
+  deleteWriteoff: async (id: number) =>
+    await request.delete({ url: `/channel/debt/writeoff/delete?id=` + id }),
+  collectionPack: async (channelPartyId?: number): Promise<CollectionPack> =>
+    await request.get({ url: `/channel/debt/collection-pack`, params: { channelPartyId } }),
+  simulate: async (data: {
+    channelPartyId?: number
+    opportunityId?: number
+    costPrice?: number | null
+    agreedPrice?: number | null
+    expectedContractAmount?: number | null
+  }): Promise<DebtSimulate> => await request.post({ url: `/channel/debt/simulate`, data }),
+  forecast: async (params?: { months?: number; channelPartyId?: number }): Promise<DebtForecast> =>
+    await request.get({ url: `/channel/debt/forecast`, params })
 }

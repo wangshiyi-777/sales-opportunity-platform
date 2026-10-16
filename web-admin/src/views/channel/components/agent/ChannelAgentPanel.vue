@@ -91,6 +91,36 @@
             {{ chip }}
           </el-tag>
         </div>
+        <div class="agent__quick">
+          <el-button
+            v-for="phrase in quickPhrases"
+            :key="phrase.label"
+            size="small"
+            plain
+            @click="applyPhrase(phrase.text)"
+          >
+            {{ phrase.label }}
+          </el-button>
+          <el-upload
+            :show-file-list="false"
+            :http-request="uploadAttachment"
+            accept="image/*,.pdf,.txt,.doc,.docx"
+            class="agent__upload"
+          >
+            <el-button size="small" plain title="上传图片、PDF 或聊天截图，助手识别后出确认卡">
+              <Icon icon="ep:upload" class="mr-4px" /> 转发录入
+            </el-button>
+          </el-upload>
+          <el-button
+            v-if="speechSupported"
+            size="small"
+            :type="listening ? 'danger' : 'default'"
+            plain
+            @click="toggleVoice"
+          >
+            <Icon icon="ep:microphone" class="mr-4px" /> {{ listening ? '停止' : '语音' }}
+          </el-button>
+        </div>
         <div class="agent__composer">
           <el-input
             ref="inputRef"
@@ -121,6 +151,7 @@ import { useAgentContext } from './useAgentContext'
 import AgentResultCard from './AgentResultCard.vue'
 import AgentPendingForm from './AgentPendingForm.vue'
 import OpportunityDetailDrawer from '../../opportunity/OpportunityDetailDrawer.vue'
+import { uploadChannelFile } from '../useChannelFiles'
 
 defineOptions({ name: 'ChannelAgentPanel' })
 
@@ -184,6 +215,73 @@ const chips = computed(() =>
       ]
     : ['电信欠我们多少', '电信签了我们没签', '签了没收完款', '合同总额已收未收', '开票未收款']
 )
+
+/** 手机一句话记账的快捷句式 */
+const quickPhrases = [
+  { label: '还款', text: '登记电信还款：' },
+  { label: '回款', text: '登记回款：' },
+  { label: '承诺', text: '记录还款承诺：' },
+  { label: '成本', text: '登记实际成本：' },
+  { label: '跟进', text: '记跟进：' }
+]
+
+const applyPhrase = (text: string) => {
+  input.value = text
+  nextTick(() => inputRef.value?.focus())
+}
+
+// 语音输入（浏览器原生语音识别）
+const speechCtor =
+  typeof window !== 'undefined'
+    ? (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
+    : undefined
+const speechSupported = !!speechCtor
+const listening = ref(false)
+let recognition: any = null
+
+const toggleVoice = () => {
+  if (!speechSupported) return
+  if (listening.value) {
+    recognition?.stop()
+    return
+  }
+  recognition = new speechCtor()
+  recognition.lang = 'zh-CN'
+  recognition.interimResults = true
+  recognition.continuous = false
+  recognition.onresult = (event: any) => {
+    let text = ''
+    for (let i = 0; i < event.results.length; i++) {
+      text += event.results[i][0].transcript
+    }
+    input.value = text
+  }
+  recognition.onend = () => {
+    listening.value = false
+  }
+  recognition.onerror = () => {
+    listening.value = false
+  }
+  listening.value = true
+  recognition.start()
+}
+
+/** 转发即录入：上传图片/PDF/文本，作为附件交给助手识别 */
+const uploadAttachment = async (options: any) => {
+  try {
+    const item = await uploadChannelFile(options.file)
+    if (!item) {
+      useMessage().warning('上传失败，请重试')
+      return
+    }
+    useMessage().success('已上传，助手开始识别')
+    await send(
+      `[转发录入] 我上传了附件「${item.name}」（文件编号 ${item.id}），请识别其中的金额、日期、项目等信息，生成确认卡让我核对后再入账，原文件作为凭证附件挂到对应记录。`
+    )
+  } catch {
+    useMessage().warning('上传失败，请重试')
+  }
+}
 
 const scrollToBottom = () =>
   nextTick(() => {
@@ -523,6 +621,18 @@ onBeforeUnmount(() => controller?.abort())
   display: flex;
   gap: 8px;
   align-items: flex-end;
+}
+
+.agent__quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 0;
+  border-top: 1px solid var(--el-border-color-lighter);
+}
+
+.agent__upload {
+  display: inline-block;
 }
 
 @keyframes agent-blink {

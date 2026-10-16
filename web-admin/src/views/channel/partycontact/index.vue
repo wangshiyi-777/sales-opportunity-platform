@@ -76,16 +76,52 @@
       <el-table-column v-if="!isHidden('party')" label="所属主体" align="left" min-width="150">
         <template #default="scope">{{ partyName(scope.row.partyId) }}</template>
       </el-table-column>
-      <el-table-column v-if="!isHidden('name')" label="联系人姓名" align="left" prop="name" min-width="160" />
-      <el-table-column v-if="!isHidden('position')" label="职务" align="left" prop="position" min-width="160" />
-      <el-table-column v-if="!isHidden('phone')" label="电话" align="left" prop="phone" min-width="160" />
-      <el-table-column v-if="!isHidden('email')" label="邮箱" align="left" prop="email" min-width="160" />
-      <el-table-column v-if="!isHidden('isPrimary')" label="是否主要联系人" align="center" prop="isPrimary" width="110">
+      <el-table-column
+        v-if="!isHidden('name')"
+        label="联系人姓名"
+        align="left"
+        prop="name"
+        min-width="160"
+      />
+      <el-table-column
+        v-if="!isHidden('position')"
+        label="职务"
+        align="left"
+        prop="position"
+        min-width="160"
+      />
+      <el-table-column
+        v-if="!isHidden('phone')"
+        label="电话"
+        align="left"
+        prop="phone"
+        min-width="160"
+      />
+      <el-table-column
+        v-if="!isHidden('email')"
+        label="邮箱"
+        align="left"
+        prop="email"
+        min-width="160"
+      />
+      <el-table-column
+        v-if="!isHidden('isPrimary')"
+        label="是否主要联系人"
+        align="center"
+        prop="isPrimary"
+        width="110"
+      >
         <template #default="scope">
           <dict-tag :type="DICT_TYPE.CHANNEL_BOOLEAN" :value="scope.row.isPrimary" />
         </template>
       </el-table-column>
-      <el-table-column v-if="!isHidden('remark')" label="备注" align="left" prop="remark" min-width="200" />
+      <el-table-column
+        v-if="!isHidden('remark')"
+        label="备注"
+        align="left"
+        prop="remark"
+        min-width="200"
+      />
       <el-table-column
         v-if="!isHidden('createTime')"
         label="创建时间"
@@ -95,8 +131,9 @@
         sortable
         width="180"
       />
-      <el-table-column label="操作" align="center" fixed="right" min-width="200">
+      <el-table-column label="操作" align="center" fixed="right" min-width="240">
         <template #default="scope">
+          <el-button link type="primary" @click="openProfile(scope.row.id)"> 档案 </el-button>
           <el-button
             link
             type="primary"
@@ -130,6 +167,7 @@
 
   <!-- 表单弹窗：添加/修改 -->
   <PartyContactForm ref="formRef" @success="getList" />
+  <PartyContactProfileDrawer ref="profileRef" />
 </template>
 
 <script setup lang="ts">
@@ -138,6 +176,7 @@ import { dateFormatter } from '@/utils/formatTime'
 import download from '@/utils/download'
 import { PartyContactApi, PartyContact } from '@/api/channel/partycontact'
 import PartyContactForm from './PartyContactForm.vue'
+import PartyContactProfileDrawer from './PartyContactProfileDrawer.vue'
 import { useChannelNames } from '../components/useChannelNames'
 import { useChannelTableHeight } from '../components/useChannelTableHeight'
 import { useChannelColumns } from '../components/useChannelColumns'
@@ -204,6 +243,12 @@ const resetQuery = () => {
 const formRef = ref()
 const openForm = (type: string, id?: number) => {
   formRef.value.open(type, id)
+}
+
+/** 对接人档案 */
+const profileRef = ref()
+const openProfile = (id: number) => {
+  profileRef.value.open(id)
 }
 
 /** 删除按钮操作 */

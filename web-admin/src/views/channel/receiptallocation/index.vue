@@ -68,7 +68,12 @@
       <el-table-column v-if="!isHidden('receipt')" label="到账记录" align="left" min-width="150">
         <template #default="scope">{{ receiptCode(scope.row.receiptId) }}</template>
       </el-table-column>
-      <el-table-column v-if="!isHidden('receivablePlan')" label="应收计划" align="left" min-width="150">
+      <el-table-column
+        v-if="!isHidden('receivablePlan')"
+        label="应收计划"
+        align="left"
+        min-width="150"
+      >
         <template #default="scope">{{ receivablePlanName(scope.row.receivablePlanId) }}</template>
       </el-table-column>
       <el-table-column
@@ -80,7 +85,13 @@
         sortable
         min-width="120"
       />
-      <el-table-column v-if="!isHidden('status')" label="状态" align="center" prop="status" width="110">
+      <el-table-column
+        v-if="!isHidden('status')"
+        label="状态"
+        align="center"
+        prop="status"
+        width="110"
+      >
         <template #default="scope">
           <dict-tag :type="DICT_TYPE.CHANNEL_RECEIPT_ALLOCATION_STATUS" :value="scope.row.status" />
         </template>
@@ -107,7 +118,13 @@
         :formatter="dateFormatter"
         width="180"
       />
-      <el-table-column v-if="!isHidden('reversalReason')" label="冲销原因" align="left" prop="reversalReason" min-width="200" />
+      <el-table-column
+        v-if="!isHidden('reversalReason')"
+        label="冲销原因"
+        align="left"
+        prop="reversalReason"
+        min-width="200"
+      />
       <el-table-column
         v-if="!isHidden('createTime')"
         label="创建时间"

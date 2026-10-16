@@ -1,9 +1,7 @@
 <template>
   <el-popover placement="bottom-end" trigger="click" width="220">
     <template #reference>
-      <el-button plain>
-        <Icon icon="ep:operation" class="mr-5px" /> 列设置
-      </el-button>
+      <el-button plain> <Icon icon="ep:operation" class="mr-5px" /> 列设置 </el-button>
     </template>
     <div class="max-h-320px overflow-auto">
       <div class="mb-10px text-13px text-[var(--el-text-color-secondary)]">勾选需要显示的列</div>

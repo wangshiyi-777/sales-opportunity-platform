@@ -217,6 +217,15 @@
 
     <template #footer>
       <el-button v-if="result && !result.preview" @click="emit('records')">查看导入记录</el-button>
+      <el-button
+        v-if="result && !result.preview"
+        type="primary"
+        plain
+        v-hasPermi="['channel:assistant:query']"
+        @click="summarizeWithAgent"
+      >
+        <Icon icon="ep:magic-stick" class="mr-4px" /> 让助手总结这次变化
+      </el-button>
       <el-button v-if="result" :disabled="loading" @click="reset">重新选择文件</el-button>
       <el-button @click="visible = false">{{
         result && !result.preview ? '完成' : '取消'
@@ -249,11 +258,23 @@ import {
 import { formatAmount } from '../components/useChannelFormat'
 import FeeDialog from '../debt/FeeDialog.vue'
 import DebtChange from './DebtChange.vue'
+import { useAgentContext } from '../components/agent/useAgentContext'
 
 /** Excel 项目进展导入：选择文件 → 预览 → 确认导入 */
 defineOptions({ name: 'ChannelExcelImportDialog' })
 
 const emit = defineEmits<{ success: []; records: [] }>()
+const { openAgent } = useAgentContext()
+
+/** 导入后交给助手：总结变化、列出缺价与警告，逐个追问处理方式 */
+const summarizeWithAgent = () => {
+  const created = result.value?.created ?? 0
+  const updated = result.value?.updated ?? 0
+  visible.value = false
+  openAgent(
+    `我刚导入了一份 Excel（新建 ${created} 个，更新 ${updated} 个）。请总结这次变化，并列出缺价格的项目和导入警告，逐个问我怎么处理；我可以回答「先不管」跳过。`
+  )
+}
 const message = useMessage()
 const visible = ref(false)
 const loading = ref(false)

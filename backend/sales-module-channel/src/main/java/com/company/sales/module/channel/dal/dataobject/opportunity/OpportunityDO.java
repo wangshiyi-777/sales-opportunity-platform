@@ -74,6 +74,10 @@ public class OpportunityDO extends TenantBaseDO {
      */
     private BigDecimal agreedPrice;
     /**
+     * 预计合同价（接单影响预估用）
+     */
+    private BigDecimal expectedContractAmount;
+    /**
      * 结算方式：bidding 招投标、cloud 云公司、selection 甄选（经季总）
      */
     private String settlementMethod;

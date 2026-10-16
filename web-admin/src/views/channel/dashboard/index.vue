@@ -44,6 +44,52 @@
       </div>
     </div>
 
+    <!-- 老板周报 -->
+    <el-card v-if="weekly" shadow="never" class="mt-12px">
+      <template #header>
+        <div class="flex items-center justify-between">
+          <span>老板周报 · {{ weekly.statWeek }} 起</span>
+          <el-button link type="primary" @click="copyWeekly">复制文字版</el-button>
+        </div>
+      </template>
+      <div class="weekly">
+        <div class="weekly__item">
+          <span>电信签了、未跟我们签</span>
+          <b>{{ weekly.unsignedCount }} 个</b>
+        </div>
+        <div class="weekly__item">
+          <span>签了还没收款</span>
+          <b>{{ weekly.signedNotReceivedCount }} 个</b>
+        </div>
+        <div class="weekly__item">
+          <span>未收</span>
+          <b>{{ formatAmount(weekly.unreceivedAmount, '') }}</b>
+          <em v-if="weekly.unreceivedDelta" :class="deltaClass(weekly.unreceivedDelta)">
+            {{ deltaText(weekly.unreceivedDelta) }}
+          </em>
+        </div>
+        <div class="weekly__item">
+          <span>电信欠我们</span>
+          <b>{{ formatAmount(weekly.outstandingAmount, '') }}</b>
+          <em v-if="weekly.outstandingDelta" :class="deltaClass(weekly.outstandingDelta)">
+            {{ deltaText(weekly.outstandingDelta) }}
+          </em>
+        </div>
+        <div class="weekly__item">
+          <span>本周回款 / 还款</span>
+          <b
+            >{{ formatAmount(weekly.weekReceiptAmount, '') }} /
+            {{ formatAmount(weekly.weekRepaymentAmount, '') }}</b
+          >
+        </div>
+        <div class="weekly__item">
+          <span>本周新签本方合同</span>
+          <b>{{ weekly.weekNewContractCount }} 份</b>
+        </div>
+      </div>
+      <div class="weekly__risk">{{ weekly.riskSummary }}</div>
+    </el-card>
+
     <!-- 阶段漏斗 -->
     <el-card shadow="never" class="mt-12px">
       <template #header>
@@ -207,6 +253,7 @@ import { useChannelNames } from '../components/useChannelNames'
 import OpportunityDetailDrawer from '../opportunity/OpportunityDetailDrawer.vue'
 import UserSelect from '../components/UserSelect.vue'
 import { DebtApi, DebtSummary } from '@/api/channel/debt'
+import { KpiApi, ChannelWeeklyReport } from '@/api/channel/kpi'
 import { checkPermi } from '@/utils/permission'
 
 defineOptions({ name: 'ChannelDashboard' })
@@ -241,6 +288,19 @@ interface MetricCard {
 }
 const router = useRouter()
 const debt = ref<DebtSummary>()
+const weekly = ref<ChannelWeeklyReport>()
+const deltaClass = (value?: number | null) => (Number(value) > 0 ? 'is-up' : 'is-down')
+const deltaText = (value?: number | null) =>
+  (Number(value) > 0 ? '↑ ' : '↓ ') + formatAmount(Math.abs(Number(value ?? 0)), '')
+const copyWeekly = async () => {
+  if (!weekly.value?.reportText) return
+  try {
+    await navigator.clipboard.writeText(weekly.value.reportText)
+    useMessage().success('已复制周报')
+  } catch {
+    useMessage().warning('复制失败，请手动选择文字复制')
+  }
+}
 const cards = computed<MetricCard[]>(() => {
   const data = summary.value
   const debtCard = debt.value
@@ -360,6 +420,7 @@ const getData = async () => {
     summary.value = await DashboardApi.getSummary({ ownerUserId: ownerUserId.value })
     if (checkPermi(['channel:debt:query'])) {
       debt.value = await DebtApi.summary().catch(() => undefined)
+      weekly.value = await KpiApi.weekly().catch(() => undefined)
     }
   } finally {
     loading.value = false
@@ -547,6 +608,54 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
 
   .funnel__amount {
     display: none;
+  }
+}
+
+.weekly {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px 20px;
+}
+
+.weekly__item {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+}
+
+.weekly__item b {
+  font-size: 15px;
+  color: var(--el-text-color-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.weekly__item em {
+  font-style: normal;
+  font-size: 12px;
+}
+
+.weekly__item .is-up {
+  color: var(--el-color-danger);
+}
+
+.weekly__item .is-down {
+  color: var(--el-color-success);
+}
+
+.weekly__risk {
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--el-color-warning-light-9);
+  font-size: 13px;
+  color: var(--el-color-warning-dark-2);
+}
+
+@media (max-width: 768px) {
+  .weekly {
+    grid-template-columns: 1fr 1fr;
   }
 }
 </style>

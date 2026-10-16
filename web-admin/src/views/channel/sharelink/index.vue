@@ -1,0 +1,148 @@
+<template>
+  <ContentWrap>
+    <div class="mb-8px flex items-center gap-8px">
+      <ChannelOpportunitySelect
+        v-model="opportunityId"
+        placeholder="按商机筛选"
+        style="width: 300px"
+      />
+      <el-button type="primary" @click="getList">查询</el-button>
+      <div class="flex-1"></div>
+      <el-button type="primary" plain @click="openForm" v-hasPermi="['channel:debt:create']">
+        <Icon icon="ep:plus" class="mr-5px" /> 创建分享链接
+      </el-button>
+    </div>
+
+    <el-table v-loading="loading" :data="list" :stripe="true">
+      <el-table-column label="商机" prop="opportunityName" min-width="180" show-overflow-tooltip />
+      <el-table-column label="链接" min-width="220">
+        <template #default="{ row }">
+          <el-button link type="primary" @click="copy(row.url)">{{ row.url }}</el-button>
+        </template>
+      </el-table-column>
+      <el-table-column label="水印" prop="watermark" min-width="180" show-overflow-tooltip />
+      <el-table-column label="过期时间" min-width="170">
+        <template #default="{ row }">{{ row.expiresTime || '长期有效' }}</template>
+      </el-table-column>
+      <el-table-column label="查看次数" prop="viewCount" width="100" align="center" />
+      <el-table-column label="最近查看" prop="lastViewTime" min-width="170">
+        <template #default="{ row }">{{ row.lastViewTime || '-' }}</template>
+      </el-table-column>
+      <el-table-column label="状态" width="90" align="center">
+        <template #default="{ row }">
+          <el-tag size="small" :type="row.status === 'active' ? 'success' : 'info'">
+            {{ row.status === 'active' ? '有效' : '已撤销' }}
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="操作" width="100" align="center" fixed="right">
+        <template #default="{ row }">
+          <el-button
+            v-if="row.status === 'active'"
+            link
+            type="danger"
+            @click="revoke(row)"
+            v-hasPermi="['channel:debt:delete']"
+          >
+            撤销
+          </el-button>
+        </template>
+      </el-table-column>
+      <template #empty>
+        <el-empty description="还没有分享链接" :image-size="80" />
+      </template>
+    </el-table>
+  </ContentWrap>
+
+  <Dialog v-model="visible" title="创建分享链接" width="480px">
+    <el-form :model="form" label-width="90px">
+      <el-form-item label="商机" required>
+        <ChannelOpportunitySelect v-model="form.opportunityId" />
+      </el-form-item>
+      <el-form-item label="过期时间">
+        <el-date-picker
+          v-model="form.expiresTime"
+          type="datetime"
+          value-format="YYYY-MM-DD HH:mm:ss"
+          placeholder="留空即长期有效"
+          class="!w-full"
+        />
+      </el-form-item>
+      <el-form-item label="水印文字">
+        <el-input v-model="form.watermark" maxlength="200" placeholder="留空自动生成" />
+      </el-form-item>
+    </el-form>
+    <template #footer>
+      <el-button @click="visible = false">取消</el-button>
+      <el-button type="primary" :loading="saving" @click="submit">创建</el-button>
+    </template>
+  </Dialog>
+</template>
+
+<script setup lang="ts">
+import { ShareLink, ShareLinkApi } from '@/api/channel/sharelink'
+import ChannelOpportunitySelect from '../components/OpportunitySelect.vue'
+
+defineOptions({ name: 'ChannelShareLink' })
+
+const message = useMessage()
+const loading = ref(false)
+const saving = ref(false)
+const list = ref<ShareLink[]>([])
+const opportunityId = ref<number>()
+const visible = ref(false)
+const form = reactive<{
+  opportunityId?: number
+  expiresTime: string
+  watermark: string
+}>({ opportunityId: undefined, expiresTime: '', watermark: '' })
+
+const getList = async () => {
+  loading.value = true
+  try {
+    list.value = await ShareLinkApi.list(opportunityId.value)
+  } finally {
+    loading.value = false
+  }
+}
+
+const openForm = () => {
+  Object.assign(form, { opportunityId: opportunityId.value, expiresTime: '', watermark: '' })
+  visible.value = true
+}
+
+const submit = async () => {
+  if (!form.opportunityId) {
+    message.warning('请选择商机')
+    return
+  }
+  saving.value = true
+  try {
+    const link = await ShareLinkApi.create({
+      opportunityId: form.opportunityId,
+      expiresTime: form.expiresTime || null,
+      watermark: form.watermark || undefined
+    })
+    await copy(link.url)
+    message.success('已创建并复制链接')
+    visible.value = false
+    await getList()
+  } finally {
+    saving.value = false
+  }
+}
+
+const copy = async (url: string) => {
+  await navigator.clipboard.writeText(url)
+  message.success('链接已复制')
+}
+
+const revoke = async (row: ShareLink) => {
+  await message.confirm('撤销后该链接立即失效，确定撤销？')
+  await ShareLinkApi.revoke(row.id)
+  message.success('已撤销')
+  await getList()
+}
+
+onMounted(getList)
+</script>

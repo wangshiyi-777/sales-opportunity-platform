@@ -1,0 +1,242 @@
+<template>
+  <el-drawer
+    v-model="visible"
+    :title="'催款材料包 · ' + (pack?.channelName || '全部渠道')"
+    size="760px"
+  >
+    <div v-loading="loading">
+      <template v-if="pack">
+        <div class="pack-sum">
+          <div class="pack-sum__main">
+            <div class="pack-sum__label">还欠我们</div>
+            <div class="pack-sum__value">{{ formatAmount(pack.outstandingAmount, '') }}</div>
+            <div class="pack-sum__hint"
+              >欠款 {{ formatAmount(pack.owedAmount, '') }} − 已还
+              {{ formatAmount(pack.repaidAmount, '') }} · 截至 {{ pack.asOfDate }}</div
+            >
+          </div>
+          <div class="pack-sum__cell">
+            <div class="pack-sum__label">开发成本差额</div>
+            <b>{{ formatAmount(pack.costGapAmount, '') }}</b>
+          </div>
+          <div class="pack-sum__cell">
+            <div class="pack-sum__label">实际收款差额</div>
+            <b>{{ formatAmount(pack.collectionGapAmount, '') }}</b>
+          </div>
+        </div>
+
+        <div class="pack-section">
+          <span>谈话要点</span>
+          <el-button link type="primary" size="small" @click="copyText">复制文字版</el-button>
+        </div>
+        <ul class="pack-points">
+          <li v-for="(point, index) in pack.talkingPoints" :key="index">{{ point }}</li>
+        </ul>
+
+        <div class="pack-section">账龄</div>
+        <div v-if="!pack.aging.length" class="pack-empty">没有欠款账龄数据</div>
+        <div v-for="bucket in pack.aging" :key="bucket.bucket" class="pack-bucket">
+          <div class="pack-bucket__head">
+            <b>{{ bucket.label }}</b>
+            <span>{{ bucket.projectCount }} 个项目 · {{ formatAmount(bucket.amount, '') }}</span>
+          </div>
+          <div
+            v-for="project in bucket.projects"
+            :key="project.opportunityId"
+            class="pack-bucket__row"
+          >
+            <span>{{ project.opportunityName }}</span>
+            <span>{{ formatAmount(positiveGap(project), '') }}</span>
+          </div>
+        </div>
+
+        <div class="pack-section">近期催款记录</div>
+        <div v-if="!pack.logs.length" class="pack-empty">还没有催款记录</div>
+        <div v-for="log in pack.logs" :key="log.id" class="pack-log">
+          <div class="pack-log__head">
+            <b>{{ log.logDate }}</b>
+            <el-tag size="small">{{ collectionLogWayLabel(log.way) }}</el-tag>
+            <el-tag size="small" type="warning">{{ collectionLogResultLabel(log.result) }}</el-tag>
+          </div>
+          <div v-if="log.content" class="pack-log__text">{{ log.content }}</div>
+          <div v-if="log.nextAction" class="pack-log__next"
+            >下一步：{{ log.nextAction }} {{ log.nextDate || '' }}</div
+          >
+        </div>
+
+        <div class="pack-section">文字版（可直接发微信）</div>
+        <pre class="pack-text">{{ pack.textVersion }}</pre>
+      </template>
+    </div>
+  </el-drawer>
+</template>
+
+<script setup lang="ts">
+import {
+  CollectionPack,
+  DebtApi,
+  DebtProject,
+  collectionLogResultLabel,
+  collectionLogWayLabel
+} from '@/api/channel/debt'
+import { formatAmount } from '../components/useChannelFormat'
+
+/** 催款材料包：对账单、账龄、催款记录、谈话要点聚合 */
+defineOptions({ name: 'ChannelCollectionPackDrawer' })
+
+const message = useMessage()
+const visible = ref(false)
+const loading = ref(false)
+const pack = ref<CollectionPack>()
+
+const positiveGap = (project: DebtProject) => {
+  const cost = Number(project.costGap ?? 0) > 0 ? Number(project.costGap) : 0
+  const collection = Number(project.collectionGap ?? 0) > 0 ? Number(project.collectionGap) : 0
+  return cost + collection
+}
+
+const open = async (channelPartyId?: number) => {
+  visible.value = true
+  loading.value = true
+  try {
+    pack.value = await DebtApi.collectionPack(channelPartyId)
+  } finally {
+    loading.value = false
+  }
+}
+defineExpose({ open })
+
+const copyText = async () => {
+  if (!pack.value) return
+  try {
+    await navigator.clipboard.writeText(pack.value.textVersion)
+    message.success('已复制文字版')
+  } catch {
+    message.warning('复制失败，请手动选择文字复制')
+  }
+}
+</script>
+
+<style scoped>
+.pack-sum {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.pack-sum__main,
+.pack-sum__cell {
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--el-border-color-lighter);
+}
+
+.pack-sum__main {
+  background: var(--el-color-danger-light-9);
+  border-color: var(--el-color-danger-light-7);
+}
+
+.pack-sum__label {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.pack-sum__value {
+  margin-top: 2px;
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--el-color-danger);
+  font-variant-numeric: tabular-nums;
+}
+
+.pack-sum__cell b {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pack-sum__hint {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.pack-section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 16px 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.pack-points {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+.pack-bucket {
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--el-fill-color-light);
+}
+
+.pack-bucket__head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+}
+
+.pack-bucket__head span {
+  color: var(--el-text-color-secondary);
+}
+
+.pack-bucket__row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--el-text-color-regular);
+  font-variant-numeric: tabular-nums;
+}
+
+.pack-log {
+  padding: 8px 0;
+  border-top: 1px solid var(--el-border-color-extra-light);
+}
+
+.pack-log__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.pack-log__text,
+.pack-log__next {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--el-text-color-regular);
+}
+
+.pack-log__next {
+  color: var(--el-color-primary);
+}
+
+.pack-empty {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.pack-text {
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--el-fill-color-light);
+  font-size: 13px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+</style>

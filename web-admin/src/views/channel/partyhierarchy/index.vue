@@ -1,0 +1,100 @@
+<template>
+  <ContentWrap>
+    <div class="mb-12px flex items-center justify-between">
+      <span class="text-13px text-[var(--el-text-color-secondary)]"
+        >下级渠道欠款汇总到上级渠道，上级自身欠款一并计入。欠款 = 项目差额 − 已还款。</span
+      >
+      <el-button @click="getData"> <Icon icon="ep:refresh" class="mr-5px" /> 刷新 </el-button>
+    </div>
+    <el-row :gutter="12">
+      <el-col :xs="24" :md="8">
+        <el-card shadow="never">
+          <template #header>渠道层级</template>
+          <el-tree
+            :data="tree"
+            :props="{ label: 'name', children: 'children' }"
+            default-expand-all
+          />
+        </el-card>
+      </el-col>
+      <el-col :xs="24" :md="16">
+        <el-table v-loading="loading" :data="debt" :stripe="true">
+          <el-table-column type="expand">
+            <template #default="{ row }">
+              <el-table :data="row.children" size="small" class="pl-40px">
+                <el-table-column label="下级渠道" prop="channelName" min-width="140" />
+                <el-table-column label="欠款" min-width="120">
+                  <template #default="{ row: child }">{{
+                    formatAmount(child.owedAmount, '')
+                  }}</template>
+                </el-table-column>
+                <el-table-column label="已还款" min-width="120">
+                  <template #default="{ row: child }">{{
+                    formatAmount(child.repaidAmount, '')
+                  }}</template>
+                </el-table-column>
+                <el-table-column label="还欠" min-width="120">
+                  <template #default="{ row: child }">{{
+                    formatAmount(child.outstandingAmount, '')
+                  }}</template>
+                </el-table-column>
+                <el-table-column label="项目数" prop="projectCount" width="80" />
+              </el-table>
+            </template>
+          </el-table-column>
+          <el-table-column label="上级渠道" prop="channelName" min-width="150" />
+          <el-table-column label="自身还欠" min-width="120">
+            <template #default="{ row }">{{ formatAmount(row.ownOutstanding, '') }}</template>
+          </el-table-column>
+          <el-table-column label="下级还欠" min-width="120">
+            <template #default="{ row }">{{ formatAmount(row.childrenOutstanding, '') }}</template>
+          </el-table-column>
+          <el-table-column label="合计还欠" min-width="130">
+            <template #default="{ row }">
+              <b>{{ formatAmount(row.totalOutstanding, '') }}</b>
+            </template>
+          </el-table-column>
+          <el-table-column label="项目数" width="90">
+            <template #default="{ row }">{{
+              row.ownProjectCount + row.childrenProjectCount
+            }}</template>
+          </el-table-column>
+          <template #empty>
+            <el-empty description="暂无欠款数据" :image-size="80" />
+          </template>
+        </el-table>
+      </el-col>
+    </el-row>
+  </ContentWrap>
+</template>
+
+<script setup lang="ts">
+import {
+  PartyHierarchyApi,
+  PartyHierarchyDebt,
+  PartyHierarchyNode
+} from '@/api/channel/partyhierarchy'
+import { formatAmount } from '../components/useChannelFormat'
+
+defineOptions({ name: 'ChannelPartyHierarchy' })
+
+const loading = ref(false)
+const tree = ref<PartyHierarchyNode[]>([])
+const debt = ref<PartyHierarchyDebt[]>([])
+
+const getData = async () => {
+  loading.value = true
+  try {
+    const [treeData, debtData] = await Promise.all([
+      PartyHierarchyApi.tree(),
+      PartyHierarchyApi.debt()
+    ])
+    tree.value = treeData
+    debt.value = debtData
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(getData)
+</script>

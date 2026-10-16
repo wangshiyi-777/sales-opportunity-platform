@@ -1,5 +1,9 @@
 <template>
-  <Dialog :title="formType === 'create' ? '登记待开票' : '修改待开票'" v-model="dialogVisible" width="640">
+  <Dialog
+    :title="formType === 'create' ? '登记待开票' : '修改待开票'"
+    v-model="dialogVisible"
+    width="640"
+  >
     <el-form
       ref="formRef"
       :model="formData"
@@ -45,7 +49,12 @@
         <UserSelect v-model="formData.ownerUserId" />
       </el-form-item>
       <el-form-item label="备注" prop="remark">
-        <el-input v-model="formData.remark" type="textarea" :rows="2" placeholder="开票内容、抬头说明等" />
+        <el-input
+          v-model="formData.remark"
+          type="textarea"
+          :rows="2"
+          placeholder="开票内容、抬头说明等"
+        />
       </el-form-item>
     </el-form>
     <template #footer>
@@ -93,15 +102,22 @@ const loadPlanHint = async (planId?: number) => {
   if (!planId) return
   try {
     const plan = await ReceivablePlanApi.getReceivablePlan(planId)
-    const page = await InvoiceApi.getInvoicePage({ pageNo: 1, pageSize: 200, receivablePlanId: planId })
+    const page = await InvoiceApi.getInvoicePage({
+      pageNo: 1,
+      pageSize: 200,
+      receivablePlanId: planId
+    })
     const occupied = (page.list as Invoice[])
-      .filter((item) => ['draft', 'issued'].includes(item.status ?? '') && item.id !== formData.value.id)
+      .filter(
+        (item) => ['draft', 'issued'].includes(item.status ?? '') && item.id !== formData.value.id
+      )
       .reduce((sum, item) => sum + Math.round(Number(item.amount ?? 0) * 100), 0)
     const left = Math.max(0, Math.round(Number(plan.amount ?? 0) * 100) - occupied) / 100
     planHint.value = `本期应收 ${formatAmount(plan.amount, '')}，已开/待开 ${formatAmount(occupied / 100, '')}，可开 ${formatAmount(left, '')}`
     if (formType.value === 'create') {
       if (!formData.value.amount && left > 0) formData.value.amount = left
-      if (!formData.value.buyerPartyId && plan.payerPartyId) formData.value.buyerPartyId = plan.payerPartyId
+      if (!formData.value.buyerPartyId && plan.payerPartyId)
+        formData.value.buyerPartyId = plan.payerPartyId
     }
   } catch {
     planHint.value = ''

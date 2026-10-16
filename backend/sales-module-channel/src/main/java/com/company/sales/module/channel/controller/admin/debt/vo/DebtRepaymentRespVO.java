@@ -15,6 +15,9 @@ public class DebtRepaymentRespVO {
     private String channelPartyName;
     private BigDecimal amount;
     private LocalDate repaidDate;
+    private String repayKind;
+    private Long offsetOpportunityId;
+    private String offsetOpportunityName;
     private String remark;
     private String creator;
     private LocalDateTime createTime;

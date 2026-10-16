@@ -9,7 +9,11 @@
       label-width="68px"
     >
       <el-form-item label="所属商机" prop="opportunityId">
-        <OpportunitySelect v-model="queryParams.opportunityId" placeholder="搜索商机名称" class="!w-240px" />
+        <OpportunitySelect
+          v-model="queryParams.opportunityId"
+          placeholder="搜索商机名称"
+          class="!w-240px"
+        />
       </el-form-item>
       <el-form-item label="到账记录编码" prop="code">
         <el-input
@@ -81,11 +85,27 @@
       :max-height="tableMaxHeight"
     >
       <el-table-column v-if="!isHidden('id')" label="编号" align="center" prop="id" width="80" />
-      <el-table-column v-if="!isHidden('opportunity')" label="所属商机" align="left" min-width="150">
+      <el-table-column
+        v-if="!isHidden('opportunity')"
+        label="所属商机"
+        align="left"
+        min-width="150"
+      >
         <template #default="scope">{{ opportunityName(scope.row.opportunityId) }}</template>
       </el-table-column>
-      <el-table-column v-if="!isHidden('code')" label="到账记录编码" align="center" prop="code" width="150" />
-      <el-table-column v-if="!isHidden('payerParty')" label="实际付款主体" align="left" min-width="150">
+      <el-table-column
+        v-if="!isHidden('code')"
+        label="到账记录编码"
+        align="center"
+        prop="code"
+        width="150"
+      />
+      <el-table-column
+        v-if="!isHidden('payerParty')"
+        label="实际付款主体"
+        align="left"
+        min-width="150"
+      >
         <template #default="scope">{{ partyName(scope.row.payerPartyId) }}</template>
       </el-table-column>
       <el-table-column
@@ -97,7 +117,13 @@
         sortable
         min-width="120"
       />
-      <el-table-column v-if="!isHidden('currency')" label="币种" align="center" prop="currency" width="110" />
+      <el-table-column
+        v-if="!isHidden('currency')"
+        label="币种"
+        align="center"
+        prop="currency"
+        width="110"
+      />
       <el-table-column
         v-if="!isHidden('receivedTime')"
         label="实际到账时间"
@@ -106,13 +132,30 @@
         :formatter="dateFormatter"
         width="180"
       />
-      <el-table-column v-if="!isHidden('bankReference')" label="银行交易参考号" align="left" prop="bankReference" min-width="160" />
-      <el-table-column v-if="!isHidden('status')" label="状态" align="center" prop="status" width="110">
+      <el-table-column
+        v-if="!isHidden('bankReference')"
+        label="银行交易参考号"
+        align="left"
+        prop="bankReference"
+        min-width="160"
+      />
+      <el-table-column
+        v-if="!isHidden('status')"
+        label="状态"
+        align="center"
+        prop="status"
+        width="110"
+      >
         <template #default="scope">
           <dict-tag :type="DICT_TYPE.CHANNEL_RECEIPT_STATUS" :value="scope.row.status" />
         </template>
       </el-table-column>
-      <el-table-column v-if="!isHidden('confirmedBy')" label="到账核验用户" align="left" min-width="150">
+      <el-table-column
+        v-if="!isHidden('confirmedBy')"
+        label="到账核验用户"
+        align="left"
+        min-width="150"
+      >
         <template #default="scope">{{ userName(scope.row.confirmedBy) }}</template>
       </el-table-column>
       <el-table-column
@@ -123,7 +166,13 @@
         :formatter="dateFormatter"
         width="180"
       />
-      <el-table-column v-if="!isHidden('remark')" label="到账备注" align="left" prop="remark" min-width="200" />
+      <el-table-column
+        v-if="!isHidden('remark')"
+        label="到账备注"
+        align="left"
+        prop="remark"
+        min-width="200"
+      />
       <el-table-column v-if="!isHidden('attachment')" label="到账凭证" align="left" min-width="160">
         <template #default="scope">
           <ChannelAttachment :value="scope.row.attachmentFileIds" />
@@ -209,7 +258,12 @@ defineOptions({ name: 'ChannelReceipt' })
 
 const message = useMessage() // 消息弹窗
 const { tableMaxHeight } = useChannelTableHeight() // 表格高度自适应
-const { hidden, isHidden } = useChannelColumns(['bankReference','remark','attachment','createTime']) // 列显隐
+const { hidden, isHidden } = useChannelColumns([
+  'bankReference',
+  'remark',
+  'attachment',
+  'createTime'
+]) // 列显隐
 const isExpand = ref(false) // 搜索区展开/收起
 const columnOptions = [
   { key: 'id', label: '编号' },

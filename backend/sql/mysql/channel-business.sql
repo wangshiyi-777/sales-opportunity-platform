@@ -60,6 +60,8 @@ CREATE TABLE channel_opportunity (
   debt_exempt bit(1) NOT NULL DEFAULT b'0' COMMENT '不计入电信欠款（如不经电信的直签项目）',
   debt_exempt_reason varchar(200) NULL COMMENT '不计欠款原因',
   retained_profit decimal(18,2) NULL COMMENT '留存利润（原表填写的值）：电信多给我们、存在我们公司的部分；为空时按约定价−成本价的正数部分推算',
+  debt_since_date date NULL COMMENT '欠款产生日：本方合同签订日，无合同取赢单日；用于账龄与诉讼时效参考',
+  expected_contract_amount decimal(18,2) NULL COMMENT '预计合同价（接单影响预估用）',
   currency char(3) NOT NULL DEFAULT 'CNY' COMMENT '币种，首期人民币',
   last_follow_up_time datetime NULL COMMENT '最后跟进时间，由跟进记录同步',
   next_follow_up_time datetime NULL COMMENT '下次跟进时间',
@@ -304,6 +306,8 @@ CREATE TABLE channel_contract (
   effective_date date NULL COMMENT '生效日期',
   end_date date NULL COMMENT '约定到期日期',
   attachment_file_ids json NULL COMMENT '合同及签署附件编号数组',
+  annual bit(1) NOT NULL DEFAULT b'0' COMMENT '是否按年（年费/续签合同）',
+  annual_amount decimal(18,2) NULL COMMENT '年费金额（按年合同）',
   remark text NULL COMMENT '合同备注',
   lock_version int NOT NULL DEFAULT 0 COMMENT '并发版本',
   creator varchar(64) NULL DEFAULT '' COMMENT '创建者',
@@ -677,12 +681,13 @@ CREATE TABLE channel_reminder_rule (
   PRIMARY KEY (id),
   UNIQUE KEY uk_reminder_rule (tenant_id, code),
   CONSTRAINT ck_reminder_days CHECK (threshold_days >= 0 AND repeat_interval_days > 0),
-  CONSTRAINT ck_reminder_kind CHECK (kind IN ('stale_opportunity', 'solution_feedback', 'quote_feedback', 'own_contract_unsigned', 'overdue_receivable', 'unconfirmed_change'))
+  CONSTRAINT ck_reminder_kind CHECK (kind IN ('stale_opportunity', 'solution_feedback', 'quote_feedback', 'own_contract_unsigned', 'overdue_receivable', 'unconfirmed_change', 'signed_not_invoiced', 'invoiced_not_received', 'annual_fee'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='租户业务提醒规则';
 
 CREATE TABLE channel_task (
   id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
-  opportunity_id bigint NOT NULL COMMENT '商机编号',
+  opportunity_id bigint NULL COMMENT '商机编号，渠道级待办可空',
+  channel_party_id bigint NULL COMMENT '渠道主体编号，渠道级待办使用',
   owner_user_id bigint NOT NULL COMMENT '待办负责人',
   rule_id bigint NULL COMMENT '来源提醒规则，人工创建可为空',
   dedup_key varchar(160) NOT NULL COMMENT '租户内幂等键，规则目标和风险周期组成',
@@ -858,6 +863,9 @@ CREATE TABLE channel_debt_repayment (
   repaid_date date NOT NULL COMMENT '还款日期',
   request_key varchar(100) NOT NULL COMMENT '录入幂等键',
   remark varchar(500) NULL COMMENT '说明',
+  repay_kind varchar(16) NOT NULL DEFAULT 'cash' COMMENT '还款方式：cash 现金、offset 项目抵债',
+  non_cash bit(1) NOT NULL DEFAULT b'0' COMMENT '是否非现金（以项目抵债）',
+  offset_opportunity_id bigint NULL COMMENT '抵债的补偿项目商机编号',
   creator varchar(64) NULL DEFAULT '' COMMENT '创建者',
   create_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   updater varchar(64) NULL DEFAULT '' COMMENT '更新者',
@@ -1092,3 +1100,186 @@ CREATE TABLE channel_debt_promise_repayment (
   PRIMARY KEY (id),
   UNIQUE KEY uk_promise_repayment (tenant_id, promise_id, repayment_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='承诺与还款的关联';
+
+-- ============================================================================
+-- 阶段六：收款闭环（2026-10-20）
+-- ============================================================================
+
+CREATE TABLE channel_collection_log (
+  id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  channel_party_id bigint NULL COMMENT '渠道主体，可空',
+  opportunity_id bigint NULL COMMENT '商机编号，可空',
+  contact_id bigint NULL COMMENT '对接联系人（channel_party_contact）',
+  log_date date NOT NULL COMMENT '催款日期',
+  way varchar(16) NOT NULL COMMENT '方式：call电话、wechat微信、visit拜访、letter函件、email邮件、other',
+  result varchar(32) NOT NULL COMMENT '结果：promised承诺、paid已付、rejected拒绝、no_answer未接、pushed推诿、other其他',
+  next_action varchar(200) NULL COMMENT '下一步动作',
+  next_date date NULL COMMENT '下次跟进日期',
+  content text NULL COMMENT '沟通内容',
+  file_ids json NULL COMMENT '凭证（通话记录、截图、函件）',
+  request_key varchar(100) NOT NULL COMMENT '幂等键',
+  creator varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  create_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  updater varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  update_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  deleted bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_collection_log_request (tenant_id, request_key),
+  KEY idx_collection_log_party (tenant_id, deleted, channel_party_id, log_date),
+  KEY idx_collection_log_opportunity (tenant_id, deleted, opportunity_id, log_date),
+  CONSTRAINT ck_collection_log_way CHECK (way IN ('call', 'wechat', 'visit', 'letter', 'email', 'other')),
+  CONSTRAINT ck_collection_log_result CHECK (result IN ('promised', 'paid', 'rejected', 'no_answer', 'pushed', 'other'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='催款日志';
+
+CREATE TABLE channel_debt_writeoff (
+  id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  channel_party_id bigint NULL COMMENT '渠道主体，可空（表示全部）',
+  opportunity_id bigint NULL COMMENT '商机编号，可空（项目级核销）',
+  amount decimal(18,2) NOT NULL COMMENT '核销金额',
+  reason varchar(500) NOT NULL COMMENT '核销原因',
+  approve_note varchar(500) NULL COMMENT '审批说明',
+  writeoff_date date NOT NULL COMMENT '核销日期',
+  request_key varchar(100) NOT NULL COMMENT '幂等键',
+  file_ids json NULL COMMENT '说明材料',
+  creator varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  create_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  updater varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  update_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  deleted bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_writeoff_request (tenant_id, request_key),
+  KEY idx_writeoff_party (tenant_id, deleted, channel_party_id, writeoff_date),
+  CONSTRAINT ck_writeoff_amount CHECK (amount > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='坏账核销（单独统计，不计入还款）';
+
+CREATE TABLE channel_party_rule (
+  id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  channel_party_id bigint NULL COMMENT '渠道主体，为空即全局规则',
+  rule_type varchar(32) NOT NULL COMMENT 'agreed_cost_floor 约定价/成本价下限、contract_agreed_floor 合同价/约定价下限、party_debt_cap 单渠道欠款上限、project_gap_cap 单项目差额上限',
+  threshold decimal(18,4) NOT NULL COMMENT '阈值：比率为小数（如 0.8），金额为元',
+  enabled bit(1) NOT NULL DEFAULT b'1' COMMENT '是否启用',
+  remark varchar(500) NULL COMMENT '说明',
+  creator varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  create_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  updater varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  update_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  deleted bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (id),
+  KEY idx_party_rule (tenant_id, deleted, channel_party_id),
+  CONSTRAINT ck_party_rule_type CHECK (rule_type IN ('agreed_cost_floor', 'contract_agreed_floor', 'party_debt_cap', 'project_gap_cap'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='合作底线规则（只提示，不拦截）';
+
+CREATE TABLE channel_party_profile (
+  id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  channel_party_id bigint NOT NULL COMMENT '渠道主体',
+  stat_date date NOT NULL COMMENT '统计日期（快照日）',
+  months int NOT NULL DEFAULT 12 COMMENT '统计窗口月数，0 表示全部',
+  project_count int NOT NULL DEFAULT 0 COMMENT '项目数',
+  contract_amount decimal(18,2) NOT NULL DEFAULT 0 COMMENT '合同额',
+  avg_price_cut decimal(8,4) NULL COMMENT '平均压价幅度 =（成本价−合同价）÷成本价',
+  avg_collection_days int NULL COMMENT '平均回款周期（天）',
+  current_debt decimal(18,2) NOT NULL DEFAULT 0 COMMENT '当前欠款',
+  promise_fulfill_rate decimal(8,4) NULL COMMENT '承诺兑现率',
+  last_repayment_date date NULL COMMENT '最近还款日',
+  extra json NULL COMMENT '扩展指标',
+  creator varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  create_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  updater varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  update_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  deleted bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_profile_party_date (tenant_id, channel_party_id, stat_date, months),
+  KEY idx_profile_date (tenant_id, deleted, stat_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='渠道画像快照';
+
+CREATE TABLE channel_project_cost (
+  id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  opportunity_id bigint NOT NULL COMMENT '商机编号',
+  cost_type varchar(16) NOT NULL COMMENT 'labor 人工、outsource 外包、purchase 采购、travel 差旅、other 其他',
+  amount decimal(18,2) NOT NULL COMMENT '金额',
+  man_days decimal(10,2) NULL COMMENT '人天（人工成本）',
+  unit_price decimal(18,2) NULL COMMENT '人天单价',
+  occurred_date date NOT NULL COMMENT '发生日期',
+  payee varchar(200) NULL COMMENT '收款方',
+  remark varchar(500) NULL COMMENT '备注',
+  file_ids json NULL COMMENT '附件（infra_file 编号数组）',
+  request_key varchar(100) NOT NULL COMMENT '幂等键',
+  creator varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  create_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  updater varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  update_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  deleted bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_cost_request (tenant_id, request_key),
+  KEY idx_cost_opp (tenant_id, deleted, opportunity_id),
+  CONSTRAINT ck_cost_type CHECK (cost_type IN ('labor', 'outsource', 'purchase', 'travel', 'other')),
+  CONSTRAINT ck_cost_amount CHECK (amount >= 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='项目实际成本';
+
+CREATE TABLE channel_end_customer_payment (
+  id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  opportunity_id bigint NOT NULL COMMENT '商机编号',
+  pay_date date NOT NULL COMMENT '最终客户付款日期',
+  amount decimal(18,2) NOT NULL COMMENT '金额',
+  source varchar(16) NOT NULL COMMENT 'telecom 电信告知、public 公开信息、customer 客户告知',
+  remark varchar(500) NULL COMMENT '备注',
+  file_ids json NULL COMMENT '凭证（infra_file 编号数组）',
+  request_key varchar(100) NOT NULL COMMENT '幂等键',
+  creator varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  create_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  updater varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  update_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  deleted bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_ecp_request (tenant_id, request_key),
+  KEY idx_ecp_opp (tenant_id, deleted, opportunity_id),
+  CONSTRAINT ck_ecp_source CHECK (source IN ('telecom', 'public', 'customer')),
+  CONSTRAINT ck_ecp_amount CHECK (amount > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='最终客户回款追踪';
+
+CREATE TABLE channel_kpi_snapshot (
+  id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  stat_week date NOT NULL COMMENT '周起始日（周一）',
+  contract_amount decimal(18,2) NOT NULL DEFAULT 0 COMMENT '合同总额',
+  received_amount decimal(18,2) NOT NULL DEFAULT 0 COMMENT '已收',
+  unreceived_amount decimal(18,2) NOT NULL DEFAULT 0 COMMENT '未收',
+  outstanding_amount decimal(18,2) NOT NULL DEFAULT 0 COMMENT '电信欠我们',
+  unsigned_count int NOT NULL DEFAULT 0 COMMENT '电信签了但未跟我们签（赢单未签）',
+  signed_not_received_count int NOT NULL DEFAULT 0 COMMENT '签了还没收款',
+  week_receipt_amount decimal(18,2) NOT NULL DEFAULT 0 COMMENT '本周回款',
+  week_repayment_amount decimal(18,2) NOT NULL DEFAULT 0 COMMENT '本周电信还款',
+  week_new_contract_count int NOT NULL DEFAULT 0 COMMENT '本周新签本方合同数',
+  risk_summary varchar(1000) NULL COMMENT '风险前三',
+  report_text text NULL COMMENT '周报正文',
+  creator varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  create_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  updater varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  update_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  deleted bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_kpi_week (tenant_id, stat_week)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='老板周报/KPI 周快照';
+
+CREATE TABLE channel_qa_log (
+  id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  question varchar(1000) NOT NULL COMMENT '问题',
+  answer text NULL COMMENT '回答',
+  snapshot json NULL COMMENT '回答时的关键数字',
+  asker varchar(64) NULL DEFAULT '' COMMENT '提问人',
+  asked_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '提问时间',
+  creator varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  create_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  updater varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  update_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  deleted bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (id),
+  KEY idx_qa_time (tenant_id, deleted, asked_time)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='问答留痕';

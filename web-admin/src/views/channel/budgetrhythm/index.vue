@@ -1,0 +1,87 @@
+<template>
+  <ContentWrap>
+    <div class="mb-12px flex flex-wrap items-center gap-8px">
+      <ChannelPartySelect v-model="partyId" placeholder="最终客户（可留空）" class="!w-220px" />
+      <el-input
+        v-model="customerName"
+        placeholder="最终客户名称"
+        clearable
+        class="!w-200px"
+        @keyup.enter="getData"
+      />
+      <el-button type="primary" @click="getData">
+        <Icon icon="ep:search" class="mr-5px" /> 查询
+      </el-button>
+    </div>
+    <el-table v-loading="loading" :data="buckets" :stripe="true">
+      <el-table-column label="月份" width="80">
+        <template #default="{ row }">{{ row.month }} 月</template>
+      </el-table-column>
+      <el-table-column label="签约数" prop="signCount" width="90" />
+      <el-table-column label="签约额" min-width="130">
+        <template #default="{ row }">{{ formatAmount(row.signAmount, '') }}</template>
+      </el-table-column>
+      <el-table-column label="最终客户付款笔数" prop="paymentCount" width="150" />
+      <el-table-column label="付款额" min-width="130">
+        <template #default="{ row }">{{ formatAmount(row.paymentAmount, '') }}</template>
+      </el-table-column>
+      <el-table-column label="签约节奏" min-width="200">
+        <template #default="{ row }">
+          <div class="bar-track">
+            <div class="bar" :style="{ width: barWidth(row.signAmount) }"></div>
+          </div>
+        </template>
+      </el-table-column>
+    </el-table>
+  </ContentWrap>
+</template>
+
+<script setup lang="ts">
+import { BudgetRhythmApi, BudgetRhythmBucket } from '@/api/channel/budgetrhythm'
+import ChannelPartySelect from '../debt/PartySelect.vue'
+import { formatAmount } from '../components/useChannelFormat'
+
+defineOptions({ name: 'ChannelBudgetRhythm' })
+
+const loading = ref(false)
+const partyId = ref<number | null>(null)
+const customerName = ref('')
+const buckets = ref<BudgetRhythmBucket[]>([])
+
+const maxSign = computed(() =>
+  buckets.value.reduce((max, item) => Math.max(max, Number(item.signAmount) || 0), 0)
+)
+
+const barWidth = (amount: number) => {
+  if (!maxSign.value) return '0%'
+  return `${Math.max(2, Math.round(((Number(amount) || 0) / maxSign.value) * 100))}%`
+}
+
+const getData = async () => {
+  loading.value = true
+  try {
+    buckets.value = await BudgetRhythmApi.rhythm({
+      partyId: partyId.value ?? undefined,
+      customerName: customerName.value || undefined
+    })
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(getData)
+</script>
+
+<style scoped>
+.bar-track {
+  height: 10px;
+  border-radius: 5px;
+  background: var(--el-fill-color-light);
+  overflow: hidden;
+}
+.bar {
+  height: 100%;
+  border-radius: 5px;
+  background: var(--el-color-primary);
+}
+</style>

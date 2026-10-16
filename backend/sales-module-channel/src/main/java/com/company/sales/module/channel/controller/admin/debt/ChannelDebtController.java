@@ -36,6 +36,18 @@ public class ChannelDebtController {
     @Resource
     private ChannelDebtService debtService;
 
+    @Resource
+    private com.company.sales.module.channel.service.debt.ChannelDebtForecastService forecastService;
+
+    @GetMapping("/forecast")
+    @Operation(summary = "回款预测：未来若干月的计划/承诺回款与风险项")
+    @PreAuthorize("@ss.hasPermission('channel:debt:query')")
+    public CommonResult<com.company.sales.module.channel.controller.admin.debt.vo.DebtForecastRespVO> forecast(
+            @RequestParam(value = "months", required = false) Integer months,
+            @RequestParam(value = "channelPartyId", required = false) Long channelPartyId) {
+        return success(forecastService.forecast(months, channelPartyId));
+    }
+
     @GetMapping("/summary")
     @Operation(summary = "电信欠款汇总：开发成本差额、实际收款差额、已还、还欠，以及合同总额/已收/未收")
     @PreAuthorize("@ss.hasPermission('channel:debt:query')")
@@ -48,6 +60,14 @@ public class ChannelDebtController {
     @PreAuthorize("@ss.hasPermission('channel:debt:query')")
     public CommonResult<List<DebtSummaryRespVO>> byChannel() {
         return success(debtService.byChannel());
+    }
+
+    @PostMapping("/simulate")
+    @Operation(summary = "接单影响预估（只读）：本项目差额、渠道欠款接单前后、历史压价与底线提示")
+    @PreAuthorize("@ss.hasPermission('channel:debt:query')")
+    public CommonResult<com.company.sales.module.channel.controller.admin.debt.vo.DebtSimulateRespVO> simulate(
+            @Valid @RequestBody com.company.sales.module.channel.controller.admin.debt.vo.DebtSimulateReqVO request) {
+        return success(debtService.simulate(request));
     }
 
     @GetMapping("/projects")
