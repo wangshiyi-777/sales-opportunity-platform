@@ -17,8 +17,11 @@
     >
       <div class="agent">
         <div class="agent__header">
-          <Icon icon="ep:chat-dot-round" class="mr-6px" />
-          <span class="agent__title">业务助手</span>
+          <span class="agent__mark"><Icon icon="ep:chat-dot-round" /></span>
+          <div class="agent__titles">
+            <span class="agent__title">业务助手</span>
+            <span class="agent__subtitle">问数、记账、出卡片，确认后才写入</span>
+          </div>
           <el-button
             v-if="checkPermi(['channel:debt:query'])"
             link
@@ -49,8 +52,9 @@
           <div v-if="!messages.length" class="agent__welcome">
             <div class="agent__welcome-title">直接说你要做什么</div>
             <div class="agent__welcome-sub">
-              新增、修改都会先生成卡片，你核对、可修改，确认后才写入系统。
+              问数据直接回答；新增、修改会先出一张卡片，你核对、可改，确认后才写入系统。
             </div>
+            <div class="agent__welcome-label">可以这样问</div>
             <div class="agent__examples">
               <div
                 v-for="example in examples"
@@ -72,10 +76,10 @@
               <div class="agent-turn__body">
                 <template v-for="(seg, si) in item.segments" :key="si">
                   <div v-if="seg.kind === 'tool'" class="agent-step">
-                    <Icon icon="ep:finished" class="agent-step__icon" />
+                    <Icon icon="ep:check" class="agent-step__icon" />
                     <span>{{ TOOL_LABELS[seg.name] || seg.name }}</span>
                   </div>
-                  <div v-else class="agent-answer"><MarkdownView :content="seg.text" /></div>
+                  <AgentMarkdown v-else class="agent-answer" :content="seg.text" />
                   <div v-if="seg.kind === 'tool' && seg.card" class="agent-card-wrap">
                     <AgentResultCard :card="seg.card" @open="openOpportunity" />
                   </div>
@@ -97,78 +101,107 @@
                 <div v-if="item.pending" class="agent-card-wrap">
                   <AgentPendingForm :pending="item.pending" @decided="handleDecided(item)" />
                 </div>
-                <!-- 23. 问答留痕：把这次问答和当时的欠款数存下来，之后可对比 -->
-                <el-button
-                  v-if="item.status === 'done' && item.text && checkPermi(['channel:debt:create'])"
-                  link
-                  size="small"
-                  class="agent-save"
-                  :disabled="savedQa.has(item.id)"
-                  @click="saveQa(item)"
-                >
-                  {{ savedQa.has(item.id) ? '已记入问答留痕' : '记入问答留痕' }}
-                </el-button>
+                <!-- 回答结束后的操作：复制；23. 问答留痕（附当时的欠款数，之后可对比） -->
+                <div v-if="item.status === 'done' && item.text" class="agent-actions">
+                  <button type="button" class="agent-actions__btn" @click="copyAnswer(item)">
+                    <Icon icon="ep:document-copy" /> 复制
+                  </button>
+                  <button
+                    v-if="checkPermi(['channel:debt:create'])"
+                    type="button"
+                    class="agent-actions__btn"
+                    :disabled="savedQa.has(item.id)"
+                    @click="saveQa(item)"
+                  >
+                    <Icon :icon="savedQa.has(item.id) ? 'ep:check' : 'ep:notebook'" />
+                    {{ savedQa.has(item.id) ? '已记入问答留痕' : '记入问答留痕' }}
+                  </button>
+                </div>
               </div>
             </div>
           </template>
         </div>
 
-        <div class="agent__chips">
-          <el-tag
+        <div v-if="messages.length || current" class="agent__chips">
+          <button
             v-for="chip in chips"
             :key="chip"
-            effect="plain"
-            round
-            class="cursor-pointer"
+            type="button"
+            class="agent__chip"
             @click="send(chip)"
           >
             {{ chip }}
-          </el-tag>
+          </button>
         </div>
-        <div class="agent__quick">
-          <el-button
-            v-for="phrase in quickPhrases"
-            :key="phrase.label"
-            size="small"
-            plain
-            @click="applyPhrase(phrase.text)"
-          >
-            {{ phrase.label }}
-          </el-button>
-          <el-upload
-            :show-file-list="false"
-            :http-request="uploadAttachment"
-            accept="image/*,.pdf,.txt,.doc,.docx"
-            class="agent__upload"
-          >
-            <el-button size="small" plain title="上传图片、PDF 或聊天截图，助手识别后出确认卡">
-              <Icon icon="ep:upload" class="mr-4px" /> 转发录入
-            </el-button>
-          </el-upload>
-          <el-button
-            v-if="speechSupported"
-            size="small"
-            :type="listening ? 'danger' : 'default'"
-            plain
-            @click="toggleVoice"
-          >
-            <Icon icon="ep:microphone" class="mr-4px" /> {{ listening ? '停止' : '语音' }}
-          </el-button>
-        </div>
-        <div class="agent__composer">
+        <div class="composer" :class="{ 'is-focus': composerFocus }">
           <el-input
             ref="inputRef"
             v-model="input"
             type="textarea"
-            :autosize="{ minRows: 1, maxRows: 5 }"
+            :autosize="{ minRows: 2, maxRows: 6 }"
             resize="none"
+            class="composer__input"
             placeholder="例如：华东渠道老王介绍了个新商机，XX医院信息化，预算200万，下个月招标"
-            @keydown.enter.exact.prevent="send()"
+            @focus="composerFocus = true"
+            @blur="composerFocus = false"
+            @keydown.enter.exact="onEnter"
           />
-          <el-button v-if="busy" @click="stop">停止</el-button>
-          <el-button v-else type="primary" :disabled="!input.trim()" @click="send()"
-            >发送</el-button
-          >
+          <div class="composer__bar">
+            <el-dropdown trigger="click" @command="applyPhrase">
+              <button type="button" class="composer__tool" title="快捷记账句式">
+                <Icon icon="ep:edit-pen" /> 记账
+              </button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item
+                    v-for="phrase in quickPhrases"
+                    :key="phrase.label"
+                    :command="phrase.text"
+                  >
+                    {{ phrase.text }}
+                  </el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
+            <el-upload
+              :show-file-list="false"
+              :http-request="uploadAttachment"
+              accept="image/*,.pdf,.txt,.doc,.docx"
+              class="composer__upload"
+            >
+              <button
+                type="button"
+                class="composer__tool"
+                title="上传图片、PDF 或聊天截图，助手识别后出确认卡"
+              >
+                <Icon icon="ep:paperclip" /> 附件
+              </button>
+            </el-upload>
+            <button
+              v-if="speechSupported"
+              type="button"
+              class="composer__tool"
+              :class="{ 'is-on': listening }"
+              :title="listening ? '停止语音输入' : '语音输入'"
+              @click="toggleVoice"
+            >
+              <Icon icon="ep:microphone" /> {{ listening ? '停止' : '语音' }}
+            </button>
+            <span class="composer__hint">Enter 发送，Shift+Enter 换行</span>
+            <el-button v-if="busy" size="small" class="composer__send" @click="stop"
+              >停止</el-button
+            >
+            <el-button
+              v-else
+              type="primary"
+              size="small"
+              class="composer__send"
+              :disabled="!input.trim()"
+              @click="send()"
+            >
+              发送
+            </el-button>
+          </div>
         </div>
       </div>
     </el-drawer>
@@ -188,7 +221,7 @@ import { AgentApi, AgentCard, AgentPending, PipelineEvent, toolCard } from '@/ap
 import { useAgentContext } from './useAgentContext'
 import AgentResultCard from './AgentResultCard.vue'
 import AgentPendingForm from './AgentPendingForm.vue'
-import MarkdownView from '@/components/MarkdownView/index.vue'
+import AgentMarkdown from './AgentMarkdown.vue'
 import OpportunityDetailDrawer from '../../opportunity/OpportunityDetailDrawer.vue'
 import { uploadChannelFile } from '../useChannelFiles'
 import { QaLogApi } from '@/api/channel/qalog'
@@ -259,6 +292,23 @@ const saveQa = async (item: ChatItem) => {
   useMessage().success('已记入问答留痕')
 }
 const input = ref('')
+const composerFocus = ref(false)
+/** 回车发送；输入法正在组字（拼音选词按回车）时不发送 */
+const onEnter = (event: KeyboardEvent) => {
+  if (event.isComposing || event.keyCode === 229) return
+  event.preventDefault()
+  send()
+}
+
+/** 复制回答原文（Markdown），可直接粘到微信 */
+const copyAnswer = async (item: ChatItem) => {
+  try {
+    await navigator.clipboard.writeText(item.text)
+    useMessage().success('已复制')
+  } catch {
+    useMessage().warning('浏览器不允许复制，请手动选择文字')
+  }
+}
 const conversationId = ref<string>()
 const scrollRef = ref<HTMLElement>()
 const inputRef = ref()
@@ -582,15 +632,15 @@ onBeforeUnmount(() => controller?.abort())
   bottom: 88px;
   z-index: 2000;
   display: flex;
-  align-items: center;
   gap: 6px;
+  align-items: center;
   padding: 10px 16px;
   color: #fff;
+  cursor: pointer;
+  user-select: none;
   background: var(--el-color-primary);
   border-radius: 24px;
   box-shadow: 0 6px 18px rgb(0 0 0 / 18%);
-  cursor: pointer;
-  user-select: none;
 }
 
 .agent-fab:hover {
@@ -608,23 +658,49 @@ onBeforeUnmount(() => controller?.abort())
   height: 100%;
 }
 
+/* 头部 */
 .agent__header {
   display: flex;
+  gap: 10px;
   align-items: center;
-  padding: 0 0 10px;
+  padding: 0 0 12px;
   border-bottom: 1px solid var(--el-border-color-lighter);
 }
 
-.agent__title {
+.agent__mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
   font-size: 16px;
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+  border-radius: 8px;
+}
+
+.agent__titles {
+  display: flex;
+  flex-direction: column;
+  margin-right: auto;
+  line-height: 1.3;
+}
+
+.agent__title {
+  font-size: 15px;
   font-weight: 600;
+}
+
+.agent__subtitle {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 
 .agent__context {
   display: flex;
   align-items: center;
-  margin-top: 8px;
-  padding: 4px 10px;
+  margin-top: 10px;
+  padding: 6px 10px;
   font-size: 12px;
   color: var(--el-color-primary);
   background: var(--el-color-primary-light-9);
@@ -634,40 +710,51 @@ onBeforeUnmount(() => controller?.abort())
 .agent__body {
   flex: 1;
   overflow-y: auto;
-  padding: 12px 2px;
+  padding: 16px 2px 8px;
 }
 
+/* 欢迎 */
 .agent__welcome {
-  padding: 12px 4px;
+  padding: 8px 2px;
 }
 
 .agent__welcome-title {
-  font-size: 15px;
+  font-size: 18px;
   font-weight: 600;
 }
 
 .agent__welcome-sub {
-  margin: 4px 0 12px;
+  margin: 6px 0 18px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--el-text-color-secondary);
+}
+
+.agent__welcome-label {
+  margin-bottom: 8px;
   font-size: 12px;
   color: var(--el-text-color-secondary);
 }
 
 .agent__example {
   margin-bottom: 8px;
-  padding: 8px 10px;
+  padding: 10px 12px;
   font-size: 13px;
   line-height: 1.5;
-  background: var(--el-fill-color-light);
-  border-radius: 8px;
   cursor: pointer;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+  transition: border-color 0.15s;
 }
 
 .agent__example:hover {
-  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+  border-color: var(--el-color-primary-light-5);
 }
 
+/* 对话 */
 .agent-turn {
-  margin-bottom: 14px;
+  margin-bottom: 20px;
 }
 
 .agent-turn.is-user {
@@ -676,87 +763,52 @@ onBeforeUnmount(() => controller?.abort())
 }
 
 .agent-bubble {
-  max-width: 86%;
-  padding: 8px 12px;
+  max-width: 85%;
+  padding: 9px 14px;
   font-size: 14px;
   line-height: 1.6;
-  white-space: pre-wrap;
+  color: var(--el-text-color-primary);
   word-break: break-word;
-  color: #fff;
-  background: var(--el-color-primary);
-  border-radius: 12px;
+  white-space: pre-wrap;
+  background: var(--el-color-primary-light-9);
+  border-radius: 14px 14px 4px;
 }
 
 .agent-answer {
-  font-size: 14px;
-  line-height: 1.7;
-  color: var(--el-text-color-primary);
-  word-break: break-word;
+  margin: 2px 0 4px;
 }
 
 .agent-answer.is-error {
-  color: var(--el-color-danger);
-}
-
-.agent-answer :deep(.markdown-view) {
-  font-size: 14px;
-  line-height: 1.7;
-  color: var(--el-text-color-primary);
-}
-
-.agent-answer :deep(.markdown-view h1),
-.agent-answer :deep(.markdown-view h2),
-.agent-answer :deep(.markdown-view h3),
-.agent-answer :deep(.markdown-view h4),
-.agent-answer :deep(.markdown-view h5),
-.agent-answer :deep(.markdown-view h6) {
-  margin: 12px 0 6px;
-  font-size: 15px;
-  line-height: 1.5;
-  color: var(--el-text-color-primary);
-}
-
-.agent-answer :deep(.markdown-view p) {
-  margin: 0 0 6px;
-}
-
-.agent-answer :deep(.markdown-view ul),
-.agent-answer :deep(.markdown-view ol) {
-  margin: 4px 0 8px;
-  padding-left: 20px;
-  font-size: 14px;
-}
-
-.agent-answer :deep(.markdown-view li) {
-  margin: 2px 0;
-  font-size: 14px;
-  line-height: 1.7;
-}
-
-.agent-answer :deep(.markdown-view table) {
-  width: 100%;
-  margin: 6px 0;
-  border-collapse: collapse;
+  padding: 8px 12px;
   font-size: 13px;
-}
-
-.agent-answer :deep(.markdown-view th),
-.agent-answer :deep(.markdown-view td) {
-  padding: 4px 8px;
-  border: 1px solid var(--el-border-color-lighter);
+  color: var(--el-color-danger);
+  background: var(--el-color-danger-light-9);
+  border-radius: 8px;
 }
 
 .agent-step {
-  display: flex;
+  display: inline-flex;
+  gap: 5px;
   align-items: center;
-  gap: 6px;
-  margin: 6px 0;
+  margin: 0 0 8px;
+  padding: 2px 10px 2px 8px;
   font-size: 12px;
   color: var(--el-text-color-secondary);
+  background: var(--el-fill-color-light);
+  border-radius: 12px;
+}
+
+.agent-step + .agent-step {
+  margin-left: 6px;
 }
 
 .agent-step__icon {
   color: var(--el-color-success);
+}
+
+.agent-step--live {
+  display: flex;
+  width: fit-content;
 }
 
 .agent-step--live .agent-step__icon {
@@ -767,13 +819,44 @@ onBeforeUnmount(() => controller?.abort())
   animation: agent-spin 1s linear infinite;
 }
 
-.agent-card-wrap {
-  margin: 6px 0 10px;
+@media (prefers-reduced-motion: reduce) {
+  .agent-step__icon.is-spin {
+    animation: none;
+  }
 }
 
-.agent-save {
-  margin-top: 2px;
+.agent-card-wrap {
+  margin: 0 0 12px;
+}
+
+.agent-actions {
+  display: flex;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.agent-actions__btn {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  padding: 2px 8px;
+  font: inherit;
   font-size: 12px;
+  color: var(--el-text-color-secondary);
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+}
+
+.agent-actions__btn:hover:not(:disabled) {
+  color: var(--el-text-color-primary);
+  background: var(--el-fill-color-light);
+}
+
+.agent-actions__btn:disabled {
+  color: var(--el-color-success);
+  cursor: default;
 }
 
 @keyframes agent-spin {
@@ -782,29 +865,113 @@ onBeforeUnmount(() => controller?.abort())
   }
 }
 
+/* 追问建议：一行，可横向滚动 */
 .agent__chips {
   display: flex;
-  flex-wrap: wrap;
   gap: 6px;
   padding: 8px 0;
-  border-top: 1px solid var(--el-border-color-lighter);
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
-.agent__composer {
+.agent__chip {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--el-text-color-regular);
+  cursor: pointer;
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 14px;
+}
+
+.agent__chip:hover {
+  color: var(--el-color-primary);
+  border-color: var(--el-color-primary-light-5);
+}
+
+/* 输入框：工具条在框内 */
+.composer {
+  border: 1px solid var(--el-border-color);
+  border-radius: 12px;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.composer.is-focus {
+  border-color: var(--el-color-primary);
+  box-shadow: 0 0 0 3px var(--el-color-primary-light-9);
+}
+
+.composer__input :deep(.el-textarea__inner) {
+  padding: 10px 12px 4px;
+  font-size: 14px;
+  line-height: 1.6;
+  background: transparent;
+  box-shadow: none !important;
+}
+
+.composer__bar {
   display: flex;
-  gap: 8px;
-  align-items: flex-end;
+  gap: 2px;
+  align-items: center;
+  padding: 4px 6px 6px;
 }
 
-.agent__quick {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 8px 0;
-  border-top: 1px solid var(--el-border-color-lighter);
+.composer__tool {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  padding: 4px 8px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-radius: 6px;
 }
 
-.agent__upload {
-  display: inline-block;
+.composer__tool:hover {
+  color: var(--el-text-color-primary);
+  background: var(--el-fill-color-light);
+}
+
+.composer__tool.is-on {
+  color: var(--el-color-danger);
+}
+
+.composer__tool:focus-visible,
+.agent__chip:focus-visible,
+.agent-actions__btn:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 1px;
+}
+
+.composer__upload {
+  display: inline-flex;
+}
+
+.composer__hint {
+  margin-left: auto;
+  padding-right: 8px;
+  font-size: 11px;
+  color: var(--el-text-color-placeholder);
+}
+
+.composer__send {
+  border-radius: 8px;
+}
+
+@media (width <= 480px) {
+  .composer__hint {
+    display: none;
+  }
+
+  .composer__send {
+    margin-left: auto;
+  }
 }
 </style>

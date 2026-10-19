@@ -55,7 +55,7 @@ const steps = computed(() => {
   ]
 })
 
-const money = (value: unknown) => formatAmount(value as any, '0')
+const money = (value: unknown) => formatAmount(value as any, '')
 </script>
 
 <style scoped lang="scss">

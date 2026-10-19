@@ -1,310 +1,244 @@
 <template>
-  <div class="channel-dashboard" v-loading="loading">
-    <div class="dash-head">
-      <span class="dash-head__title">经营看板</span>
+  <div class="dash" v-loading="loading">
+    <header class="dash-head">
+      <div>
+        <h1 class="dash-head__title">经营看板</h1>
+        <div class="dash-head__date">{{ todayText }}</div>
+      </div>
       <div class="dash-head__actions">
         <UserSelect
           v-model="ownerUserId"
           placeholder="全部负责人"
-          class="!w-180px"
+          class="!w-160px"
           @update:model-value="getData"
         />
-        <el-button @click="getData"> <Icon icon="ep:refresh" class="mr-5px" /> 刷新 </el-button>
+        <el-button :icon="Refresh" circle title="刷新" @click="getData" />
         <el-button
           type="primary"
+          plain
           :loading="aiLoading"
           v-hasPermi="['channel:assistant:query']"
           @click="loadSummary"
         >
-          <Icon icon="ep:magic-stick" class="mr-5px" /> 生成经营摘要
+          生成经营摘要
         </el-button>
       </div>
-    </div>
-    <el-alert
-      v-if="aiSummary"
-      :closable="true"
-      type="success"
-      :title="aiSummary"
-      class="mb-12px"
-      @close="aiSummary = ''"
-    />
+    </header>
 
-    <!-- 老板四问（核心） -->
-    <div class="hero">
+    <div v-if="aiSummary" class="dash-ai">
+      <p>{{ aiSummary }}</p>
+      <el-button link size="small" @click="aiSummary = ''">收起</el-button>
+    </div>
+
+    <!-- 老板四问：一块面板，电信还欠最醒目 -->
+    <section class="ask">
       <div
-        v-for="card in heroCards"
-        :key="card.label"
-        class="hero-card"
-        :class="[card.tone, { 'is-link': card.link }]"
-        @click="card.link && router.push({ name: card.link })"
+        v-for="item in asks"
+        :key="item.key"
+        class="ask__item"
+        :class="[`is-${item.key}`, { 'is-link': item.link }]"
+        :title="item.exact"
+        @click="item.link && router.push({ name: item.link })"
       >
-        <div class="hero-card__head">
-          <span class="hero-card__icon"><Icon :icon="card.icon || 'ep:data-line'" /></span>
-          <span class="hero-card__label">{{ card.label }}</span>
+        <div class="ask__label">{{ item.label }}</div>
+        <div class="ask__value">
+          {{ item.value }}<small v-if="item.unit">{{ item.unit }}</small>
         </div>
-        <div class="hero-card__value">{{ card.value }}</div>
-        <div v-if="card.hint" class="hero-card__hint">{{ card.hint }}</div>
-      </div>
-    </div>
-
-    <!-- 经营指标 -->
-    <div class="metric-grid">
-      <div
-        v-for="card in metricCards"
-        :key="card.label"
-        class="metric"
-        :class="[card.tone, { 'is-link': card.link }]"
-        @click="card.link && router.push({ name: card.link })"
-      >
-        <div class="metric__label">
-          <Icon v-if="card.icon" :icon="card.icon" class="metric__icon" />{{ card.label }}
+        <div v-if="item.delta" class="ask__delta" :class="item.deltaGood ? 'is-good' : 'is-bad'">
+          {{ item.delta }}
         </div>
-        <div class="metric__value">{{ card.value }}</div>
-        <div v-if="card.hint" class="metric__hint">{{ card.hint }}</div>
+        <div class="ask__hint">{{ item.hint }}</div>
       </div>
-    </div>
+    </section>
 
-    <!-- 报告：今天简报 / 本周周报 / 月度复盘 / 年终总结与结账 / 回看某天，原来是 6 个菜单页 -->
-    <el-card v-if="checkPermi(['channel:debt:query'])" shadow="never" class="mt-12px">
-      <template #header>
-        <div class="flex flex-wrap items-center justify-between gap-8px">
-          <el-radio-group v-model="reportMode" size="small">
-            <el-radio-button value="day">今天</el-radio-button>
-            <el-radio-button value="week">本周</el-radio-button>
-            <el-radio-button value="month">月度</el-radio-button>
-            <el-radio-button value="year">年度</el-radio-button>
-            <el-radio-button value="at">回看某天</el-radio-button>
-          </el-radio-group>
-          <span
-            v-if="reportMode === 'week' && weekly"
-            class="text-13px text-[var(--el-text-color-secondary)]"
-            >{{ weekly.statWeek }} 起</span
+    <!-- 合同的钱走到了哪一步 -->
+    <section v-if="flow.total > 0" class="flow">
+      <div class="flow__head">
+        <span class="flow__title">本方合同 {{ formatWan(flow.total) }}，钱走到了哪一步</span>
+        <span class="flow__ctx"
+          >渠道/客户合同 {{ formatWan(summary?.upstreamContractAmount) }}</span
+        >
+      </div>
+      <div class="flow__bar">
+        <div
+          v-for="part in flow.parts"
+          :key="part.key"
+          class="flow__seg"
+          :class="`is-${part.key}`"
+          :style="{ flexGrow: part.value }"
+          :title="`${part.label} ${formatAmount(part.value, '元')}`"
+        ></div>
+      </div>
+      <div class="flow__legend">
+        <span v-for="part in flow.parts" :key="part.key" class="flow__key">
+          <i :class="`is-${part.key}`"></i>{{ part.label }}
+          <b>{{ formatWan(part.value) }}</b>
+          <em>{{ pct(part.value, flow.total) }}</em>
+        </span>
+        <span v-if="Number(summary?.overdueAmount) > 0" class="flow__note is-bad">
+          其中逾期 {{ formatWan(summary?.overdueAmount) }}
+        </span>
+        <span v-if="Number(summary?.unplannedAmount) > 0" class="flow__note">
+          未排应收计划 {{ formatWan(summary?.unplannedAmount) }}
+        </span>
+      </div>
+    </section>
+
+    <div class="dash-main">
+      <!-- 待处理：看到就能处理 -->
+      <section class="panel todo">
+        <div class="panel__head">
+          <h2
+            >待处理 <span class="panel__count">{{ risks.length }}</span></h2
           >
-          <el-button v-if="reportMode !== 'at'" link type="primary" @click="copyReport"
-            >复制文字版</el-button
-          >
-        </div>
-      </template>
-      <ReportBody v-if="reportMode !== 'week'" ref="reportRef" :mode="reportMode" />
-      <el-empty v-else-if="!weekly" description="本周周报还没生成" :image-size="50" />
-      <div v-else class="weekly">
-        <div class="weekly__item">
-          <span>电信签了、未跟我们签</span>
-          <b>{{ weekly.unsignedCount }} 个</b>
-        </div>
-        <div class="weekly__item">
-          <span>签了还没收款</span>
-          <b>{{ weekly.signedNotReceivedCount }} 个</b>
-        </div>
-        <div class="weekly__item">
-          <span>未收</span>
-          <b>{{ formatAmount(weekly.unreceivedAmount, '') }}</b>
-          <em v-if="weekly.unreceivedDelta" :class="deltaClass(weekly.unreceivedDelta)">
-            {{ deltaText(weekly.unreceivedDelta) }}
-          </em>
-        </div>
-        <div class="weekly__item">
-          <span>电信欠我们</span>
-          <b>{{ formatAmount(weekly.outstandingAmount, '') }}</b>
-          <em v-if="weekly.outstandingDelta" :class="deltaClass(weekly.outstandingDelta)">
-            {{ deltaText(weekly.outstandingDelta) }}
-          </em>
-        </div>
-        <div class="weekly__item">
-          <span>本周回款 / 还款</span>
-          <b
-            >{{ formatAmount(weekly.weekReceiptAmount, '') }} /
-            {{ formatAmount(weekly.weekRepaymentAmount, '') }}</b
-          >
-        </div>
-        <div class="weekly__item">
-          <span>本周新签本方合同</span>
-          <b>{{ weekly.weekNewContractCount }} 份</b>
-        </div>
-      </div>
-      <div v-if="reportMode === 'week' && weekly" class="weekly__risk">{{
-        weekly.riskSummary
-      }}</div>
-    </el-card>
-
-    <!-- 年度目标（风险项目已并入下面的「风险提醒」，每条显示风险分） -->
-    <FocusCard />
-
-    <!-- 阶段漏斗 -->
-    <el-card shadow="never" class="mt-12px">
-      <template #header>
-        <div class="flex items-center justify-between">
-          <span>商机阶段</span>
-          <span class="text-13px text-[var(--el-text-color-secondary)]">
-            活跃 {{ summary?.activeOpportunityCount ?? 0 }} / 共
-            {{ summary?.opportunityCount ?? 0 }}
-          </span>
-        </div>
-      </template>
-      <div class="funnel">
-        <div v-for="stage in stages" :key="stage.stage" class="funnel__row">
-          <span class="funnel__label">
-            <dict-tag :type="DICT_TYPE.CHANNEL_OPPORTUNITY_STAGE" :value="stage.stage" />
-          </span>
-          <div class="funnel__track">
-            <div
-              class="funnel__bar"
-              :class="`is-${stage.stage}`"
-              :style="{ width: barWidth(stage.count) }"
-            ></div>
-          </div>
-          <span class="funnel__count">{{ stage.count }}</span>
-          <span class="funnel__amount">预算 {{ formatAmount(stage.budgetAmount, '') }}</span>
-        </div>
-      </div>
-    </el-card>
-
-    <el-row :gutter="12" class="mt-12px">
-      <!-- 风险提醒 -->
-      <el-col :xs="24" :lg="13">
-        <el-card shadow="never">
-          <template #header>
-            <div class="flex items-center justify-between">
-              <span>风险提醒</span>
-              <span class="text-13px text-[var(--el-text-color-secondary)]">
-                共 {{ risks.length }} 条
-              </span>
-            </div>
-          </template>
-          <div class="risk-chips">
-            <el-tag
+          <div class="todo__tabs">
+            <button
+              type="button"
+              class="todo__tab"
+              :class="{ 'is-active': !activeKind }"
+              @click="activeKind = ''"
+            >
+              全部
+            </button>
+            <button
               v-for="item in riskChips"
               :key="item.kind"
-              :type="activeKind === item.kind ? item.tagType : 'info'"
-              :effect="activeKind === item.kind ? 'dark' : 'plain'"
-              class="cursor-pointer"
+              type="button"
+              class="todo__tab"
+              :class="{ 'is-active': activeKind === item.kind }"
               @click="activeKind = activeKind === item.kind ? '' : item.kind"
             >
               {{ item.label }} {{ item.count }}
-            </el-tag>
+            </button>
           </div>
-          <el-table
-            :data="filteredRisks"
-            :stripe="true"
-            size="small"
-            :max-height="380"
-            class="mt-10px"
-            @row-click="openOpportunity"
+        </div>
+        <div v-if="!filteredRisks.length" class="panel__empty">没有要处理的事，安心推进。</div>
+        <ul v-else class="todo__list">
+          <li
+            v-for="(row, index) in filteredRisks"
+            :key="index"
+            class="todo__row"
+            @click="openOpportunity(row)"
           >
-            <template #empty>
-              <el-empty :image-size="70" description="暂无风险" />
-            </template>
-            <el-table-column label="类型" width="120" align="center">
-              <template #default="scope">
-                <dict-tag :type="DICT_TYPE.CHANNEL_REMINDER_RULE_KIND" :value="scope.row.kind" />
-              </template>
-            </el-table-column>
-            <el-table-column label="事项" min-width="200" show-overflow-tooltip>
-              <template #default="scope">
-                <div class="risk-title">{{ scope.row.title }}</div>
-                <div class="risk-sub">
-                  {{ scope.row.opportunityName }}
-                  <!-- 项目风险分：与欠款页同一份欠款数，按停留天数、欠款、承诺兑现、渠道画像打分 -->
-                  <el-tag
-                    v-if="scope.row.opportunityId && riskScores[scope.row.opportunityId]"
-                    size="small"
-                    effect="plain"
-                    :type="projectRiskLevel(riskScores[scope.row.opportunityId].level).type"
-                    class="ml-4px"
-                    :title="riskScores[scope.row.opportunityId].reason"
-                    >风险
-                    {{ Math.round(Number(riskScores[scope.row.opportunityId].score)) }}</el-tag
-                  >
-                </div>
-              </template>
-            </el-table-column>
-            <el-table-column label="负责人" width="100" align="left">
-              <template #default="scope">{{ userName(scope.row.ownerUserId) || '-' }}</template>
-            </el-table-column>
-            <el-table-column label="到期" width="110" align="center">
-              <template #default="scope">
+            <span class="todo__due" :class="dueTone(row.dueTime)">{{ dueText(row.dueTime) }}</span>
+            <div class="todo__main">
+              <div class="todo__title">{{ row.title }}</div>
+              <div class="todo__sub">
+                <span>{{ row.opportunityName || '渠道事项' }}</span>
+                <span v-if="userName(row.ownerUserId)">{{ userName(row.ownerUserId) }}</span>
                 <span
-                  :class="{ 'text-[var(--el-color-danger)]': overdueDays(scope.row.dueTime) > 0 }"
+                  v-if="row.opportunityId && riskScores[row.opportunityId]"
+                  class="todo__score"
+                  :class="`is-${riskScores[row.opportunityId].level}`"
+                  :title="riskScores[row.opportunityId].reason"
+                  >风险 {{ Math.round(Number(riskScores[row.opportunityId].score)) }}</span
                 >
-                  {{ dueText(scope.row.dueTime) }}
-                </span>
-              </template>
-            </el-table-column>
-            <!-- 看到就能处理：按提醒类型直接做对应的事，做完风险解除，待办自动关闭 -->
-            <el-table-column label="" width="92" align="center">
-              <template #default="scope">
-                <el-button
-                  v-if="riskAction(scope.row)"
-                  link
-                  type="primary"
-                  size="small"
-                  @click.stop="handleRisk(scope.row)"
-                >
-                  {{ riskAction(scope.row)!.label }}
-                </el-button>
-              </template>
-            </el-table-column>
-          </el-table>
-        </el-card>
-      </el-col>
-
-      <!-- 按渠道汇总 -->
-      <el-col :xs="24" :lg="11">
-        <el-card shadow="never">
-          <template #header>
-            <div class="flex items-center justify-between">
-              <span>按渠道汇总</span>
-              <span class="text-12px text-[var(--el-text-color-secondary)]">
-                合同额均为已签署有效金额（含已确认调整）
-              </span>
+              </div>
             </div>
-          </template>
-          <el-table
-            :data="channels"
-            :stripe="true"
-            size="small"
-            :max-height="430"
-            show-summary
-            :summary-method="channelSummary"
+            <el-button
+              v-if="riskAction(row)"
+              size="small"
+              class="todo__act"
+              @click.stop="handleRisk(row)"
+            >
+              {{ riskAction(row)!.label }}
+            </el-button>
+          </li>
+        </ul>
+      </section>
+
+      <aside class="dash-side">
+        <!-- 报告：今天 / 本周 / 月度 / 年度 / 回看某天 -->
+        <section v-if="checkPermi(['channel:debt:query'])" class="panel report-card">
+          <div class="panel__head">
+            <h2>报告</h2>
+            <el-button
+              v-if="reportMode !== 'at'"
+              link
+              type="primary"
+              size="small"
+              @click="copyReport"
+              >复制文字</el-button
+            >
+          </div>
+          <div class="seg">
+            <button
+              v-for="m in REPORT_MODES"
+              :key="m.value"
+              type="button"
+              class="seg__btn"
+              :class="{ 'is-active': reportMode === m.value }"
+              @click="reportMode = m.value"
+            >
+              {{ m.label }}
+            </button>
+          </div>
+          <ReportBody v-if="reportMode !== 'week'" ref="reportRef" :mode="reportMode" />
+          <div v-else-if="!weekly" class="panel__empty">本周周报还没生成</div>
+          <div v-else class="week">
+            <div class="week__nums">
+              <div>
+                <span>本周回款</span><b>{{ formatWan(weekly.weekReceiptAmount) }}</b>
+              </div>
+              <div>
+                <span>电信还款</span><b>{{ formatWan(weekly.weekRepaymentAmount) }}</b>
+              </div>
+              <div>
+                <span>新签合同</span><b>{{ weekly.weekNewContractCount }} 份</b>
+              </div>
+            </div>
+            <p v-if="weekly.riskSummary" class="week__risk">{{ weekly.riskSummary }}</p>
+            <div class="week__since">统计自 {{ weekly.statWeek }}</div>
+          </div>
+        </section>
+
+        <!-- 年度目标 -->
+        <FocusCard />
+      </aside>
+    </div>
+
+    <div class="dash-bottom">
+      <!-- 按渠道 -->
+      <section class="panel">
+        <div class="panel__head">
+          <h2>按渠道</h2>
+          <span class="panel__note">已签本方合同（含已确认调整）</span>
+        </div>
+        <div v-if="!channels.length" class="panel__empty">暂无渠道数据</div>
+        <div v-for="row in channels" :key="row.channelPartyId ?? 0" class="chan">
+          <div class="chan__name">{{ row.channelName || '直客' }}</div>
+          <div class="chan__bar" :title="`已收 ${formatAmount(row.receivedAmount, '元')}`">
+            <div
+              class="chan__fill"
+              :style="{ width: pct(row.receivedAmount, row.ownContractAmount, true) }"
+            ></div>
+          </div>
+          <div class="chan__nums">
+            <b>{{ formatWan(row.ownContractAmount) }}</b>
+            <span>未收 {{ formatWan(row.unpaidAmount) }}</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 商机阶段 -->
+      <section class="panel">
+        <div class="panel__head">
+          <h2>商机阶段</h2>
+          <span class="panel__note"
+            >活跃 {{ summary?.activeOpportunityCount ?? 0 }} / 共
+            {{ summary?.opportunityCount ?? 0 }}</span
           >
-            <template #empty>
-              <el-empty :image-size="70" description="暂无渠道数据" />
-            </template>
-            <el-table-column label="渠道" min-width="130" show-overflow-tooltip>
-              <template #default="scope">{{ scope.row.channelName || '-' }}</template>
-            </el-table-column>
-            <el-table-column
-              label="渠道合同额"
-              min-width="110"
-              align="right"
-              :formatter="amountFormatter"
-              prop="upstreamContractAmount"
-            />
-            <el-table-column
-              label="本方合同额"
-              min-width="110"
-              align="right"
-              :formatter="amountFormatter"
-              prop="ownContractAmount"
-            />
-            <el-table-column
-              label="已收"
-              min-width="100"
-              align="right"
-              :formatter="amountFormatter"
-              prop="receivedAmount"
-            />
-            <el-table-column
-              label="未收"
-              min-width="100"
-              align="right"
-              :formatter="amountFormatter"
-              prop="unpaidAmount"
-            />
-          </el-table>
-        </el-card>
-      </el-col>
-    </el-row>
+        </div>
+        <div v-for="stage in stages" :key="stage.stage" class="stage" :class="`is-${stage.stage}`">
+          <span class="stage__name">{{ STAGE_LABELS[stage.stage] || stage.stage }}</span>
+          <div class="stage__track">
+            <div class="stage__fill" :style="{ width: barWidth(stage.count) }"></div>
+          </div>
+          <span class="stage__count">{{ stage.count }}</span>
+          <span class="stage__budget">{{ formatWan(stage.budgetAmount) }}</span>
+        </div>
+      </section>
+    </div>
 
     <OpportunityDetailDrawer ref="detailRef" @changed="getData" />
     <CollectionLogDialog ref="collectionRef" @success="getData" />
@@ -313,8 +247,8 @@
 
 <script setup lang="ts">
 import { CHANNEL_DATA_CHANGED } from '../components/agent/useAgentContext'
-import { DICT_TYPE } from '@/utils/dict'
-import { formatAmount, amountFormatter } from '../components/useChannelFormat'
+import { Refresh } from '@element-plus/icons-vue'
+import { formatAmount, formatWan } from '../components/useChannelFormat'
 import { DashboardApi, DashboardSummary, DashboardRisk } from '@/api/channel/dashboard'
 import { AssistantApi } from '@/api/channel/assistant'
 import { useChannelNames } from '../components/useChannelNames'
@@ -322,7 +256,7 @@ import OpportunityDetailDrawer from '../opportunity/OpportunityDetailDrawer.vue'
 import ReportBody from './ReportBody.vue'
 import FocusCard from './FocusCard.vue'
 import CollectionLogDialog from '../debt/CollectionLogDialog.vue'
-import { ProjectRisk, ProjectRiskApi, projectRiskLevel } from '@/api/channel/projectrisk'
+import { ProjectRisk, ProjectRiskApi } from '@/api/channel/projectrisk'
 import UserSelect from '../components/UserSelect.vue'
 import { DebtApi, DebtSummary } from '@/api/channel/debt'
 import { KpiApi, ChannelWeeklyReport } from '@/api/channel/kpi'
@@ -356,21 +290,9 @@ const RISK_META: {
   { kind: 'payable_due', label: '应付可付款', tagType: 'success' }
 ]
 
-interface MetricCard {
-  label: string
-  value: string
-  hint: string
-  tone: string
-  icon?: string
-  /** 点击跳转的路由名 */
-  link?: string
-}
 const router = useRouter()
 const debt = ref<DebtSummary>()
 const weekly = ref<ChannelWeeklyReport>()
-const deltaClass = (value?: number | null) => (Number(value) > 0 ? 'is-up' : 'is-down')
-const deltaText = (value?: number | null) =>
-  (Number(value) > 0 ? '↑ ' : '↓ ') + formatAmount(Math.abs(Number(value ?? 0)), '')
 const reportMode = ref<'day' | 'week' | 'month' | 'year' | 'at'>('week')
 const reportRef = ref()
 const copyReport = async () => {
@@ -384,113 +306,120 @@ const copyReport = async () => {
   }
 }
 
-/** 老板四问：核心大卡（顺序与周报一致，数字同源） */
-const heroCards = computed<MetricCard[]>(() => {
+const REPORT_MODES: { value: 'day' | 'week' | 'month' | 'year' | 'at'; label: string }[] = [
+  { value: 'day', label: '今天' },
+  { value: 'week', label: '本周' },
+  { value: 'month', label: '月度' },
+  { value: 'year', label: '年度' },
+  { value: 'at', label: '回看某天' }
+]
+const STAGE_LABELS: Record<string, string> = {
+  new: '新建',
+  discovery: '需求了解',
+  proposal: '方案',
+  quotation: '报价',
+  negotiation: '谈判',
+  won: '赢单',
+  lost: '丢单'
+}
+const WEEK = ['日', '一', '二', '三', '四', '五', '六']
+const todayText = computed(() => {
+  const d = new Date()
+  return `${d.getFullYear()} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日 星期${WEEK[d.getDay()]}`
+})
+
+/** 把「138.05 万」拆成数字和单位，单位用小字 */
+const splitWan = (value?: number | string | null) => {
+  const text = formatWan(value)
+  return text.endsWith(' 万')
+    ? { value: text.slice(0, -2), unit: '万' }
+    : { value: text, unit: '元' }
+}
+/** 本周变化：钱少了是好事（欠款、未收） */
+const weekDelta = (value?: number | null) =>
+  value ? `本周${Number(value) > 0 ? '多了' : '少了'} ${formatWan(Math.abs(Number(value)))}` : ''
+const pct = (part?: number | null, whole?: number | null, css = false) => {
+  const w = Number(whole)
+  const ratio = w > 0 ? Math.max(0, Math.min(1, Number(part ?? 0) / w)) : 0
+  return css ? `${(ratio * 100).toFixed(1)}%` : `${Math.round(ratio * 100)}%`
+}
+
+interface AskItem {
+  key: string
+  label: string
+  value: string
+  unit?: string
+  hint: string
+  exact?: string
+  delta?: string
+  deltaGood?: boolean
+  link?: string
+}
+/** 老板四问：电信还欠、未收、签了未签、签了没收完（数字同周报一个来源） */
+const asks = computed<AskItem[]>(() => {
   const data = summary.value
-  const list: MetricCard[] = []
+  const list: AskItem[] = []
+  if (debt.value) {
+    const v = splitWan(debt.value.outstandingAmount)
+    list.push({
+      key: 'debt',
+      label: '电信还欠我们',
+      ...v,
+      exact: formatAmount(debt.value.outstandingAmount, '元'),
+      hint: `开发成本差额 ${formatWan(debt.value.costGapAmount)}，收款差额 ${formatWan(
+        debt.value.collectionGapAmount
+      )}，已还 ${formatWan(debt.value.repaidAmount)}`,
+      delta: weekDelta(weekly.value?.outstandingDelta),
+      deltaGood: Number(weekly.value?.outstandingDelta) < 0,
+      link: 'ChannelDebt'
+    })
+  }
+  const unpaid = splitWan(data?.unpaidAmount)
+  list.push({
+    key: 'unpaid',
+    label: '合同未收款',
+    ...unpaid,
+    exact: formatAmount(data?.unpaidAmount, '元'),
+    hint: `本方合同 ${formatWan(data?.ownContractAmount)}，已收 ${formatWan(data?.receivedAmount)}`,
+    delta: weekDelta(weekly.value?.unreceivedDelta),
+    deltaGood: Number(weekly.value?.unreceivedDelta) < 0
+  })
   if (data?.wonNotSignedCount != null) {
     list.push({
-      label: '电信签了、未跟我们签',
-      value: `${data.wonNotSignedCount} 个`,
-      hint: `约定价合计 ${formatAmount(data.wonNotSignedAmount, '0')}`,
-      tone: data.wonNotSignedCount > 0 ? 'is-warning' : '',
-      icon: 'ep:document-delete',
+      key: 'unsigned',
+      label: '电信签了、还没跟我们签',
+      value: String(data.wonNotSignedCount),
+      unit: '个',
+      hint: `约定价合计 ${formatWan(data.wonNotSignedAmount)}`,
       link: 'ChannelDebt'
     })
   }
   list.push({
+    key: 'uncollected',
     label: '签了还没收完款',
-    value: `${data?.signedNotReceivedCount ?? 0} 个`,
-    hint: '看「卡了多久」',
-    tone: Number(data?.signedNotReceivedCount) > 0 ? 'is-warning' : '',
-    icon: 'ep:money',
+    value: String(data?.signedNotReceivedCount ?? 0),
+    unit: '个',
+    hint: '到欠款页看卡了多久',
     link: 'ChannelDebt'
   })
-  list.push({
-    label: '未收',
-    value: formatAmount(data?.unpaidAmount, ''),
-    hint: `本方合同 ${formatAmount(data?.ownContractAmount, '')} − 已收 ${formatAmount(data?.receivedAmount, '')}`,
-    tone: 'is-primary',
-    icon: 'ep:wallet'
-  })
-  if (debt.value) {
-    list.push({
-      label: '电信还欠',
-      value: formatAmount(debt.value.outstandingAmount, ''),
-      hint: `开发成本差额 ${formatAmount(debt.value.costGapAmount, '')} · 实际收款差额 ${formatAmount(
-        debt.value.collectionGapAmount,
-        ''
-      )} · 已还 ${formatAmount(debt.value.repaidAmount, '')}`,
-      tone: Number(debt.value.outstandingAmount) > 0 ? 'is-danger' : '',
-      icon: 'ep:warning',
-      link: 'ChannelDebt'
-    })
-  }
   return list
 })
 
-/** 经营指标：次级小卡 */
-const metricCards = computed<MetricCard[]>(() => {
+/** 本方合同的钱分成：已收 / 开票未收 / 还没开票 */
+const flow = computed(() => {
   const data = summary.value
-  return [
-    {
-      label: '渠道/客户合同额',
-      value: formatAmount(data?.upstreamContractAmount, ''),
-      hint: '已签上游合同',
-      tone: '',
-      icon: 'ep:tickets'
-    },
-    {
-      label: '本方合同额',
-      value: formatAmount(data?.ownContractAmount, ''),
-      hint: data?.pendingOwnContractCount
-        ? `另有 ${data.pendingOwnContractCount} 份待签`
-        : '已签本方合同',
-      tone: '',
-      icon: 'ep:document'
-    },
-    {
-      label: '已收合计',
-      value: formatAmount(data?.receivedAmount, ''),
-      hint: '已核销到账',
-      tone: 'is-success',
-      icon: 'ep:circle-check'
-    },
-    {
-      label: '应收合计',
-      value: formatAmount(data?.receivableAmount, ''),
-      hint:
-        Number(data?.unplannedAmount) > 0
-          ? `未排计划 ${formatAmount(data?.unplannedAmount, '')}`
-          : '',
-      tone: '',
-      icon: 'ep:calendar'
-    },
-    {
-      label: '已开票',
-      value: formatAmount(data?.invoicedAmount, ''),
-      hint:
-        Number(data?.uninvoicedAmount) > 0
-          ? `未开票 ${formatAmount(data?.uninvoicedAmount, '')}`
-          : '',
-      tone: '',
-      icon: 'ep:stamp'
-    },
-    {
-      label: '开票未收',
-      value: formatAmount(data?.invoicedUnreceivedAmount, ''),
-      hint: '',
-      tone: Number(data?.invoicedUnreceivedAmount) > 0 ? 'is-warning' : '',
-      icon: 'ep:alarm-clock'
-    },
-    {
-      label: '逾期未收',
-      value: formatAmount(data?.overdueAmount, ''),
-      hint: '',
-      tone: Number(data?.overdueAmount) > 0 ? 'is-danger' : '',
-      icon: 'ep:timer'
-    }
-  ]
+  const total = Number(data?.ownContractAmount ?? 0)
+  const received = Math.max(0, Number(data?.receivedAmount ?? 0))
+  const invoicedUnreceived = Math.max(0, Number(data?.invoicedUnreceivedAmount ?? 0))
+  const uninvoiced = Math.max(0, total - received - invoicedUnreceived)
+  return {
+    total,
+    parts: [
+      { key: 'received', label: '已收', value: received },
+      { key: 'invoiced', label: '开票未收', value: invoicedUnreceived },
+      { key: 'uninvoiced', label: '还没开票', value: uninvoiced }
+    ].filter((part) => part.value > 0)
+  }
 })
 
 const stages = computed(() => summary.value?.stages ?? [])
@@ -506,27 +435,27 @@ const overdueDays = (due?: number | string) => {
 const dueText = (due?: number | string) => {
   if (!due) return '-'
   const days = overdueDays(due)
-  return days > 0 ? `已超 ${days} 天` : days === 0 ? '今天' : `${-days} 天后`
+  return days > 0 ? `超 ${days} 天` : days === 0 ? '今天' : `${-days} 天后`
 }
 
-const sumBy = (
-  key: 'upstreamContractAmount' | 'ownContractAmount' | 'receivedAmount' | 'unpaidAmount'
-) => channels.value.reduce((sum, row) => sum + Math.round(Number(row[key] ?? 0) * 100), 0) / 100
-const channelSummary = () => [
-  '合计',
-  formatAmount(sumBy('upstreamContractAmount'), ''),
-  formatAmount(sumBy('ownContractAmount'), ''),
-  formatAmount(sumBy('receivedAmount'), ''),
-  formatAmount(sumBy('unpaidAmount'), '')
-]
+const dueTone = (due?: number | string) => {
+  const days = overdueDays(due)
+  return days > 0 ? 'is-late' : days >= -2 ? 'is-soon' : ''
+}
 
 const risks = computed<DashboardRisk[]>(() => summary.value?.risks ?? [])
 const channels = computed(() => summary.value?.channels ?? [])
+/** 按到期先后：已逾期的在最前 */
 const filteredRisks = computed(() =>
-  activeKind.value ? risks.value.filter((item) => item.kind === activeKind.value) : risks.value
+  (activeKind.value ? risks.value.filter((item) => item.kind === activeKind.value) : risks.value)
+    .slice()
+    .sort((a, b) => new Date(a.dueTime ?? 0).getTime() - new Date(b.dueTime ?? 0).getTime())
 )
+/** 只列出眼下有事项的类型 */
 const riskChips = computed(() =>
-  RISK_META.map((meta) => ({ ...meta, count: summary.value?.riskCounts?.[meta.kind] ?? 0 }))
+  RISK_META.map((meta) => ({ ...meta, count: summary.value?.riskCounts?.[meta.kind] ?? 0 })).filter(
+    (item) => item.count > 0
+  )
 )
 
 const detailRef = ref()
@@ -634,323 +563,575 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
 </script>
 
 <style scoped>
-.channel-dashboard {
-  padding: 12px;
+/* 色板：欠款深红、已收墨绿、开票未收琥珀、未开票浅灰；其余用主题色，暗色模式随主题 */
+.dash {
+  --dash-debt: #b42318;
+  --dash-paid: #2f7d59;
+  --dash-billed: #c98a1b;
+  --dash-unbilled: #dfe3ea;
+  --dash-line: var(--el-border-color-lighter);
+  --dash-ink: var(--el-text-color-primary);
+  --dash-muted: var(--el-text-color-secondary);
+  --dash-panel: var(--el-bg-color);
+
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 4px 4px 24px;
+  color: var(--dash-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+:global(html.dark) .dash {
+  --dash-debt: #f97066;
+  --dash-paid: #47b881;
+  --dash-unbilled: #3a3f4b;
 }
 
 .dash-head {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+
+.dash-head__title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.dash-head__date {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--dash-muted);
+}
+
+.dash-head__actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.dash-ai {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px 16px;
+  background: var(--el-color-primary-light-9);
+  border-radius: 8px;
+}
+
+.dash-ai p {
+  flex: 1;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+/* 老板四问 */
+.ask {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr 1fr 1fr;
+  background: var(--dash-panel);
+  border: 1px solid var(--dash-line);
+  border-radius: 10px;
+}
+
+.ask__item {
+  min-width: 0;
+  padding: 18px 22px 16px;
+}
+
+.ask__item + .ask__item {
+  border-left: 1px solid var(--dash-line);
+}
+
+.ask__item.is-link {
+  cursor: pointer;
+}
+
+.ask__item.is-link:hover .ask__label {
+  color: var(--el-color-primary);
+}
+
+.ask__label {
+  font-size: 13px;
+  color: var(--dash-muted);
+}
+
+.ask__value {
+  margin-top: 6px;
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+
+.ask__value small {
+  margin-left: 3px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--dash-muted);
+}
+
+.ask__item.is-debt .ask__value {
+  font-size: 36px;
+  color: var(--dash-debt);
+}
+
+.ask__hint {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--dash-muted);
+}
+
+.ask__delta {
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.ask__delta + .ask__hint {
+  margin-top: 2px;
+}
+
+.is-good {
+  color: var(--dash-paid);
+}
+
+.is-bad {
+  color: var(--dash-debt);
+}
+
+/* 钱走到哪一步 */
+.flow {
+  padding: 16px 22px;
+  background: var(--dash-panel);
+  border: 1px solid var(--dash-line);
+  border-radius: 10px;
+}
+
+.flow__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.flow__title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.flow__ctx {
+  font-size: 12px;
+  color: var(--dash-muted);
+}
+
+.flow__bar {
+  display: flex;
+  gap: 2px;
+  height: 14px;
+  margin: 12px 0 10px;
+  overflow: hidden;
+  border-radius: 4px;
+}
+
+.flow__seg {
+  min-width: 4px;
+  flex-basis: 0;
+}
+
+.is-received {
+  background: var(--dash-paid);
+}
+
+.is-invoiced {
+  background: var(--dash-billed);
+}
+
+.is-uninvoiced {
+  background: var(--dash-unbilled);
+}
+
+.flow__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  font-size: 13px;
+  color: var(--dash-muted);
+}
+
+.flow__key {
+  display: inline-flex;
+  gap: 6px;
+  align-items: baseline;
+}
+
+.flow__key i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.flow__key b {
+  font-weight: 600;
+  color: var(--dash-ink);
+}
+
+.flow__key em {
+  font-style: normal;
+  font-size: 12px;
+}
+
+.flow__note {
+  font-size: 12px;
+}
+
+.flow__note.is-bad {
+  font-weight: 500;
+}
+
+/* 主区：待处理 + 侧栏 */
+.dash-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 16px;
+  align-items: start;
+}
+
+.dash-side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.dash-bottom {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.panel {
+  padding: 16px 20px;
+  background: var(--dash-panel);
+  border: 1px solid var(--dash-line);
+  border-radius: 10px;
+}
+
+.panel__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   align-items: center;
   justify-content: space-between;
   margin-bottom: 12px;
 }
 
-.dash-head__title {
-  font-size: 16px;
+.panel__head h2 {
+  margin: 0;
+  font-size: 15px;
   font-weight: 600;
 }
 
-.dash-head__actions {
+.panel__count {
+  margin-left: 4px;
+  font-weight: 500;
+  color: var(--dash-muted);
+}
+
+.panel__note {
+  font-size: 12px;
+  color: var(--dash-muted);
+}
+
+.panel__empty {
+  padding: 20px 0;
+  font-size: 13px;
+  color: var(--dash-muted);
+  text-align: center;
+}
+
+/* 待处理 */
+.todo__tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
+  gap: 4px;
 }
 
-:deep(.el-card__header) {
-  font-weight: 600;
-}
-
-:deep(.el-card) {
-  border-radius: 12px;
-}
-
-/* 老板四问 */
-.hero {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 12px;
-}
-
-.hero-card {
-  position: relative;
-  padding: 16px 18px;
-  overflow: hidden;
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 12px;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 3%);
-  transition:
-    box-shadow 0.2s,
-    transform 0.2s;
-}
-
-.hero-card::before {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 3px;
-  height: 100%;
-  content: '';
-  background: var(--el-border-color);
-}
-
-.hero-card.is-primary::before {
-  background: var(--el-color-primary);
-}
-
-.hero-card.is-success::before {
-  background: var(--el-color-success);
-}
-
-.hero-card.is-warning::before {
-  background: var(--el-color-warning);
-}
-
-.hero-card.is-danger::before {
-  background: var(--el-color-danger);
-}
-
-.hero-card.is-link {
+.todo__tab,
+.seg__btn {
+  padding: 3px 10px;
+  font: inherit;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--dash-muted);
   cursor: pointer;
-}
-
-.hero-card.is-link:hover {
-  box-shadow: 0 6px 18px rgb(0 0 0 / 8%);
-  transform: translateY(-2px);
-}
-
-.hero-card__head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.hero-card__icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  font-size: 14px;
-  color: var(--el-text-color-secondary);
-  background: var(--el-fill-color-light);
+  background: transparent;
+  border: 1px solid transparent;
   border-radius: 6px;
 }
 
-.hero-card__label {
-  font-size: 13px;
-  color: var(--el-text-color-secondary);
+.todo__tab:hover,
+.seg__btn:hover {
+  color: var(--dash-ink);
+  background: var(--el-fill-color-light);
 }
 
-.hero-card__value {
-  margin-top: 10px;
-  font-size: 26px;
-  font-weight: 700;
-  line-height: 1.2;
-  color: var(--el-text-color-primary);
-  font-variant-numeric: tabular-nums;
+.todo__tab.is-active,
+.seg__btn.is-active {
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
 }
 
-.hero-card.is-danger .hero-card__value {
-  color: var(--el-color-danger);
+.todo__tab:focus-visible,
+.seg__btn:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 1px;
 }
 
-.hero-card.is-warning .hero-card__value {
-  color: var(--el-color-warning-dark-2);
+.todo__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.hero-card__hint {
-  margin-top: 6px;
+.todo__row {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 6px;
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+.todo__row + .todo__row {
+  border-top: 1px solid var(--dash-line);
+}
+
+.todo__row:hover {
+  background: var(--el-fill-color-lighter);
+}
+
+.todo__due {
   font-size: 12px;
+  color: var(--dash-muted);
+  white-space: nowrap;
+}
+
+.todo__due.is-late {
+  font-weight: 600;
+  color: var(--dash-debt);
+}
+
+.todo__due.is-soon {
+  color: var(--dash-billed);
+}
+
+.todo__title {
+  overflow: hidden;
+  font-size: 14px;
   line-height: 1.5;
-  color: var(--el-text-color-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* 经营指标 */
-.metric-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: 12px;
-  margin-top: 12px;
-}
-
-.metric {
-  padding: 12px 14px;
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 10px;
-  transition: box-shadow 0.2s;
-}
-
-.metric.is-link {
-  cursor: pointer;
-}
-
-.metric.is-link:hover {
-  box-shadow: 0 4px 12px rgb(0 0 0 / 6%);
-}
-
-.metric__label {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 13px;
-  color: var(--el-text-color-secondary);
-}
-
-.metric__icon {
-  font-size: 14px;
-  color: var(--el-text-color-placeholder);
-}
-
-.metric__value {
-  margin-top: 6px;
-  font-size: 20px;
-  font-weight: 600;
-  color: var(--el-text-color-primary);
-  font-variant-numeric: tabular-nums;
-}
-
-.metric.is-success .metric__value {
-  color: var(--el-color-success);
-}
-
-.metric.is-warning .metric__value {
-  color: var(--el-color-warning-dark-2);
-}
-
-.metric.is-danger .metric__value {
-  color: var(--el-color-danger);
-}
-
-.metric__hint {
-  margin-top: 4px;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-}
-
-.funnel__row {
-  display: grid;
-  grid-template-columns: 96px 1fr 48px 150px;
-  gap: 10px;
-  align-items: center;
-  padding: 5px 0;
-}
-
-.funnel__track {
-  height: 12px;
-  overflow: hidden;
-  background: var(--el-fill-color-light);
-  border-radius: 6px;
-}
-
-.funnel__bar {
-  height: 100%;
-  background: linear-gradient(90deg, var(--el-color-primary-light-3), var(--el-color-primary));
-  border-radius: 6px;
-  transition: width 0.3s;
-}
-
-.funnel__bar.is-won {
-  background: linear-gradient(90deg, var(--el-color-success-light-3), var(--el-color-success));
-}
-
-.funnel__bar.is-lost {
-  background: linear-gradient(90deg, var(--el-color-info-light-5), var(--el-color-info));
-}
-
-.funnel__count {
-  font-weight: 600;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.funnel__amount {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.risk-chips {
+.todo__sub {
   display: flex;
   flex-wrap: wrap;
+  gap: 2px 12px;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--dash-muted);
+}
+
+.todo__score {
+  font-weight: 500;
+}
+
+.todo__score.is-high {
+  color: var(--dash-debt);
+}
+
+.todo__score.is-medium {
+  color: var(--dash-billed);
+}
+
+/* 报告 */
+.seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--dash-line);
+}
+
+.week__nums {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
   gap: 8px;
 }
 
-.risk-title {
+.week__nums div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--dash-muted);
+}
+
+.week__nums b {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--dash-ink);
+}
+
+.week__risk {
+  margin: 12px 0 0;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.week__since {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--dash-muted);
+}
+
+/* 按渠道 */
+.chan {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) 150px;
+  gap: 12px;
+  align-items: center;
+  padding: 7px 0;
+  font-size: 13px;
+}
+
+.chan__name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.risk-sub {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
+.chan__bar {
+  height: 8px;
+  overflow: hidden;
+  background: var(--dash-unbilled);
+  border-radius: 4px;
 }
 
-:deep(.el-table__row) {
-  cursor: pointer;
+.chan__fill {
+  height: 100%;
+  background: var(--dash-paid);
 }
 
-@media (width <= 768px) {
-  .funnel__row {
-    grid-template-columns: 80px 1fr 36px;
-  }
-
-  .funnel__amount {
-    display: none;
-  }
-}
-
-.weekly {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px 20px;
-}
-
-.weekly__item {
+.chan__nums {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
-  font-size: 13px;
-  color: var(--el-text-color-secondary);
+  gap: 10px;
+  justify-content: flex-end;
+  white-space: nowrap;
 }
 
-.weekly__item b {
-  font-size: 15px;
-  color: var(--el-text-color-primary);
-  font-variant-numeric: tabular-nums;
-}
-
-.weekly__item em {
-  font-style: normal;
+.chan__nums span {
   font-size: 12px;
+  color: var(--dash-muted);
 }
 
-.weekly__item .is-up {
-  color: var(--el-color-danger);
-}
-
-.weekly__item .is-down {
-  color: var(--el-color-success);
-}
-
-.weekly__risk {
-  margin-top: 10px;
-  padding: 8px 12px;
-  border-radius: 8px;
-  background: var(--el-color-warning-light-9);
+/* 商机阶段 */
+.stage {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) 32px 76px;
+  gap: 12px;
+  align-items: center;
+  padding: 5px 0;
   font-size: 13px;
-  color: var(--el-color-warning-dark-2);
 }
 
-@media (max-width: 768px) {
-  .weekly {
+.stage__track {
+  height: 8px;
+  overflow: hidden;
+  background: var(--el-fill-color-light);
+  border-radius: 4px;
+}
+
+.stage__fill {
+  height: 100%;
+  background: var(--el-color-primary-light-3);
+  border-radius: 4px;
+}
+
+.stage.is-won .stage__fill {
+  background: var(--dash-paid);
+}
+
+.stage.is-lost .stage__fill {
+  background: var(--el-color-info-light-5);
+}
+
+.stage__count {
+  font-weight: 600;
+  text-align: right;
+}
+
+.stage__budget {
+  font-size: 12px;
+  color: var(--dash-muted);
+  text-align: right;
+}
+
+@media (width <= 1200px) {
+  .dash-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (width <= 900px) {
+  .ask {
     grid-template-columns: 1fr 1fr;
+  }
+
+  .ask__item:nth-child(3) {
+    border-left: 0;
+  }
+
+  .ask__item:nth-child(n + 3) {
+    border-top: 1px solid var(--dash-line);
+  }
+
+  .dash-bottom {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (width <= 560px) {
+  .ask {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ask__item + .ask__item {
+    border-top: 1px solid var(--dash-line);
+    border-left: 0;
+  }
+
+  .todo__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .todo__due {
+    grid-column: 1 / -1;
+  }
+
+  .chan {
+    grid-template-columns: 72px minmax(0, 1fr) 110px;
   }
 }
 </style>

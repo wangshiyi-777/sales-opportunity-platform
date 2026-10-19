@@ -11,7 +11,7 @@
       （{{ signed(before.outstanding, after.outstanding) }}）
     </span>
     <span v-for="item in channelChanges" :key="item.name" class="debt-change__channel">
-      {{ item.name }} {{ formatAmount(item.before, '0') }} → {{ formatAmount(item.after, '0') }}
+      {{ item.name }} {{ formatAmount(item.before, '') }} → {{ formatAmount(item.after, '') }}
       <em :class="tone(item.before, item.after)">{{ signed(item.before, item.after) }}</em>
     </span>
   </div>
@@ -29,7 +29,7 @@ const props = defineProps<{ before?: DebtSnapshot | null; after?: DebtSnapshot |
 const delta = (a?: number, b?: number) => Math.round((Number(b ?? 0) - Number(a ?? 0)) * 100) / 100
 const signed = (a?: number, b?: number) => {
   const d = delta(a, b)
-  return (d > 0 ? '+' : '') + formatAmount(d, '0')
+  return (d > 0 ? '+' : '') + formatAmount(d, '')
 }
 const tone = (a?: number, b?: number) =>
   delta(a, b) > 0 ? 'is-up' : delta(a, b) < 0 ? 'is-down' : ''

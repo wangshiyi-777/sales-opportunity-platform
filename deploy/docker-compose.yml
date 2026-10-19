@@ -50,6 +50,7 @@ services:
       - ../backend/sql/mysql/channel-business-upgrade-20261024-a6.sql:/docker-entrypoint-initdb.d/24-channel-business-upgrade-20261024-a6.sql:ro
       - ../backend/sql/mysql/channel-business-upgrade-20261024-a7.sql:/docker-entrypoint-initdb.d/25-channel-business-upgrade-20261024-a7.sql:ro
       - ../backend/sql/mysql/channel-business-upgrade-20261025.sql:/docker-entrypoint-initdb.d/26-channel-business-upgrade-20261025.sql:ro
+      - ../backend/sql/mysql/channel-business-upgrade-20261025-ai-provider.sql:/docker-entrypoint-initdb.d/27-channel-business-upgrade-20261025-ai-provider.sql:ro
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-p${DB_PASSWORD:-change-me}"]
       interval: 10s

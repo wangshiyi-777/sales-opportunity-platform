@@ -61,7 +61,7 @@ public class ApiConfigController {
                 reqVO.getTextProtocol(), reqVO.getImageProtocol(), reqVO.getVideoProtocol(),
                 reqVO.getApiUrl(), reqVO.getAutoAppendV1Path(), reqVO.getProxyType(),
                 reqVO.getProxyHost(), reqVO.getProxyPort(), reqVO.getProxyUsername(),
-                reqVO.getProxyPassword(), reqVO.getApiKey(), reqVO.getAppId(), reqVO.getAppSecret(),
+                unchanged(reqVO.getProxyPassword()), unchanged(reqVO.getApiKey()), reqVO.getAppId(), unchanged(reqVO.getAppSecret()),
                 reqVO.getModelId(), reqVO.getStatus(), reqVO.getRemark());
         return success(true);
     }
@@ -120,14 +120,33 @@ public class ApiConfigController {
         vo.setProxyHost(config.getProxyHost());
         vo.setProxyPort(config.getProxyPort());
         vo.setProxyUsername(config.getProxyUsername());
-        vo.setApiKey(config.getApiKey());
+        // 密钥不回传明文：列表、详情只给打码后的值；编辑时原样提交打码值视为不修改
+        vo.setApiKey(mask(config.getApiKey()));
         vo.setAppId(config.getAppId());
-        vo.setAppSecret(config.getAppSecret());
+        vo.setAppSecret(mask(config.getAppSecret()));
         vo.setModelId(config.getModelId());
         vo.setStatus(config.getStatus());
         vo.setRemark(config.getRemark());
         vo.setCreateTime(config.getCreateTime());
         vo.setUpdateTime(config.getUpdateTime());
         return vo;
+    }
+
+    private static final String MASK = "****";
+
+    /** sk-abcdef123456 → sk-a****3456；过短的整段打码 */
+    static String mask(String secret) {
+        if (secret == null || secret.isEmpty()) {
+            return secret;
+        }
+        if (secret.length() <= 8) {
+            return MASK;
+        }
+        return secret.substring(0, 4) + MASK + secret.substring(secret.length() - 4);
+    }
+
+    /** 编辑时留空或提交的仍是打码值 → 返回 null，服务层保留原值 */
+    static String unchanged(String submitted) {
+        return submitted == null || submitted.isBlank() || submitted.contains(MASK) ? null : submitted;
     }
 }

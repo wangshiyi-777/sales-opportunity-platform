@@ -3,7 +3,7 @@
     <div class="retained-head">
       <div>
         <div class="retained-label">留存利润余额</div>
-        <b class="retained-balance">{{ formatAmount(ledger?.balance, '0') }}</b>
+        <b class="retained-balance">{{ formatAmount(ledger?.balance, '') }}</b>
       </div>
       <el-button
         size="small"
@@ -18,11 +18,11 @@
       电信多给我们、存在我们公司的钱（约定价高于成本价的部分，原表填了「留存利润」的以原表为准）。单独记账，不抵扣欠款。
     </div>
     <div class="retained-sum">
-      项目留存 {{ formatAmount(ledger?.projectAmount, '0') }}
+      项目留存 {{ formatAmount(ledger?.projectAmount, '') }}
       <template v-if="Number(ledger?.inAmount) > 0">
-        ＋ 补记 {{ formatAmount(ledger?.inAmount, '0') }}
+        ＋ 补记 {{ formatAmount(ledger?.inAmount, '') }}
       </template>
-      − 支出 {{ formatAmount(ledger?.outAmount, '0') }}
+      − 支出 {{ formatAmount(ledger?.outAmount, '') }}
       <el-button link size="small" type="primary" class="ml-6px" @click="openEntry('in')">
         补记
       </el-button>

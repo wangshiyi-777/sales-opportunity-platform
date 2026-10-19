@@ -30,11 +30,19 @@ SELECT 'AI 供应商修改', 'channel:ai-provider:update', 3, 1, @ai_page_id, ''
 WHERE @ai_page_id IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM system_menu WHERE permission = 'channel:ai-provider:update' AND deleted = b'0');
 
--- 授权：把新菜单授予已拥有 channel:assistant:query 的角色
+-- 授权：查看（密钥打码显示）给能用助手的角色；修改（改密钥、接口地址）只给能管理菜单的管理员角色
 INSERT INTO system_role_menu (role_id, menu_id)
 SELECT DISTINCT rm.role_id, m.id
 FROM system_role_menu rm
 JOIN system_menu src ON src.id = rm.menu_id AND src.deleted = b'0'
-JOIN system_menu m ON m.permission IN ('channel:ai-provider:query', 'channel:ai-provider:update') AND m.deleted = b'0'
+JOIN system_menu m ON m.permission = 'channel:ai-provider:query' AND m.deleted = b'0'
 WHERE src.permission = 'channel:assistant:query'
+  AND NOT EXISTS (SELECT 1 FROM system_role_menu x WHERE x.role_id = rm.role_id AND x.menu_id = m.id);
+
+INSERT INTO system_role_menu (role_id, menu_id)
+SELECT DISTINCT rm.role_id, m.id
+FROM system_role_menu rm
+JOIN system_menu src ON src.id = rm.menu_id AND src.deleted = b'0'
+JOIN system_menu m ON m.permission = 'channel:ai-provider:update' AND m.deleted = b'0'
+WHERE src.permission = 'system:menu:update'
   AND NOT EXISTS (SELECT 1 FROM system_role_menu x WHERE x.role_id = rm.role_id AND x.menu_id = m.id);

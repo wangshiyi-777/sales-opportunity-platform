@@ -31,6 +31,20 @@ export const formatAmount = (
 }
 
 /**
+ * 看板类大数：≥1 万显示为「138.05 万」（最多两位小数，去掉末尾 0），不足 1 万显示整数元。
+ * 精确金额用 formatAmount 放在 title 里。
+ */
+export const formatWan = (value?: number | string | null, empty = '—'): string => {
+  if (value === undefined || value === null || value === '') return empty
+  const num = Number(value)
+  if (Number.isNaN(num)) return String(value)
+  const abs = Math.abs(num)
+  if (abs < 10000) return `${num < 0 ? '-' : ''}${Math.round(abs).toLocaleString('zh-CN')}`
+  const wan = (abs / 10000).toFixed(2).replace(/\.?0+$/, '')
+  return `${num < 0 ? '-' : ''}${wan} 万`
+}
+
+/**
  * el-table 金额列 formatter 工厂。
  * 表格中已有独立「币种」列，故默认不追加币种后缀，避免列宽被撑爆截断。
  * @param currency 币种，默认空串（不追加）；传 'CNY' 可显式追加

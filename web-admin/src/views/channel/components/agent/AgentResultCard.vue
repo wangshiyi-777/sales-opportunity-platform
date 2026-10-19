@@ -9,7 +9,7 @@
     </div>
     <div class="agent-card__meta">
       共 {{ card.data.count }} 项 · {{ card.data.amountLabel }}合计
-      <b>{{ formatAmount(card.data.totalAmount, '') }}</b>
+      <b :title="exact(card.data.totalAmount)">{{ formatWan(card.data.totalAmount) }}</b>
     </div>
     <el-table
       v-if="card.data.rows?.length"
@@ -64,17 +64,27 @@
     <div class="agent-kv">
       <div
         ><span>本方合同</span
-        ><b>{{ formatAmount(card.data.amounts?.ownContractAmount, '') }}</b></div
+        ><b :title="exact(card.data.amounts?.ownContractAmount)">{{
+          formatWan(card.data.amounts?.ownContractAmount)
+        }}</b></div
       >
       <div
-        ><span>已开票</span><b>{{ formatAmount(card.data.amounts?.invoicedAmount, '') }}</b></div
+        ><span>已开票</span
+        ><b :title="exact(card.data.amounts?.invoicedAmount)">{{
+          formatWan(card.data.amounts?.invoicedAmount)
+        }}</b></div
       >
       <div
-        ><span>已收</span><b>{{ formatAmount(card.data.amounts?.receivedAmount, '') }}</b></div
+        ><span>已收</span
+        ><b :title="exact(card.data.amounts?.receivedAmount)">{{
+          formatWan(card.data.amounts?.receivedAmount)
+        }}</b></div
       >
       <div
         ><span>开票未收</span
-        ><b>{{ formatAmount(card.data.amounts?.invoicedUnreceivedAmount, '') }}</b></div
+        ><b :title="exact(card.data.amounts?.invoicedUnreceivedAmount)">{{
+          formatWan(card.data.amounts?.invoicedUnreceivedAmount)
+        }}</b></div
       >
     </div>
     <div v-if="card.data.opportunity?.nextAction" class="agent-card__meta mt-6px">
@@ -88,24 +98,38 @@
     <div class="agent-kv">
       <div
         ><span>渠道/客户合同</span
-        ><b>{{ formatAmount(card.data.upstreamContractAmount, '') }}</b></div
+        ><b :title="exact(card.data.upstreamContractAmount)">{{
+          formatWan(card.data.upstreamContractAmount)
+        }}</b></div
       >
       <div
-        ><span>本方合同</span><b>{{ formatAmount(card.data.ownContractAmount, '') }}</b></div
+        ><span>本方合同</span
+        ><b :title="exact(card.data.ownContractAmount)">{{
+          formatWan(card.data.ownContractAmount)
+        }}</b></div
       >
       <div
-        ><span>已开票</span><b>{{ formatAmount(card.data.invoicedAmount, '') }}</b></div
+        ><span>已开票</span
+        ><b :title="exact(card.data.invoicedAmount)">{{
+          formatWan(card.data.invoicedAmount)
+        }}</b></div
       >
       <div
-        ><span>已收</span><b>{{ formatAmount(card.data.receivedAmount, '') }}</b></div
+        ><span>已收</span
+        ><b :title="exact(card.data.receivedAmount)">{{
+          formatWan(card.data.receivedAmount)
+        }}</b></div
       >
       <div
-        ><span>开票未收</span><b>{{ formatAmount(card.data.invoicedUnreceivedAmount, '') }}</b></div
+        ><span>开票未收</span
+        ><b :title="exact(card.data.invoicedUnreceivedAmount)">{{
+          formatWan(card.data.invoicedUnreceivedAmount)
+        }}</b></div
       >
       <div
         ><span>逾期未收</span
-        ><b class="text-[var(--el-color-danger)]">{{
-          formatAmount(card.data.overdueAmount, '')
+        ><b class="is-danger" :title="exact(card.data.overdueAmount)">{{
+          formatWan(card.data.overdueAmount)
         }}</b></div
       >
     </div>
@@ -114,9 +138,9 @@
   <!-- 电信欠款 -->
   <div v-else-if="card.type === 'debt'" class="agent-card">
     <div class="agent-card__head">
-      <span class="agent-card__title">{{ card.data.summary.channelName || '渠道' }}还欠</span>
-      <b class="agent-debt__total ml-auto">{{
-        formatAmount(card.data.summary.outstandingAmount, '')
+      <span class="agent-card__title">{{ card.data.summary.channelName || '电信' }}还欠我们</span>
+      <b class="agent-debt__total ml-auto" :title="exact(card.data.summary.outstandingAmount)">{{
+        formatWan(card.data.summary.outstandingAmount)
       }}</b>
     </div>
     <div
@@ -128,39 +152,60 @@
         :key="item.channelPartyId"
         class="agent-debt__channel"
       >
-        <span>{{ item.channelName }}</span>
-        <b>{{ formatAmount(item.outstandingAmount, '') }}</b>
+        <span class="agent-debt__name">{{ item.channelName }}</span>
+        <span class="agent-debt__bar"
+          ><i
+            :style="{ width: share(item.outstandingAmount, card.data.summary.outstandingAmount) }"
+          ></i
+        ></span>
+        <b :title="exact(item.outstandingAmount)">{{ formatWan(item.outstandingAmount) }}</b>
       </div>
     </div>
     <div class="agent-kv">
       <div
         ><span>开发成本差额</span
-        ><b>{{ formatAmount(card.data.summary.costGapAmount, '') }}</b></div
+        ><b :title="exact(card.data.summary.costGapAmount)">{{
+          formatWan(card.data.summary.costGapAmount)
+        }}</b></div
       >
       <div
         ><span>实际收款差额</span
-        ><b>{{ formatAmount(card.data.summary.collectionGapAmount, '') }}</b></div
+        ><b :title="exact(card.data.summary.collectionGapAmount)">{{
+          formatWan(card.data.summary.collectionGapAmount)
+        }}</b></div
       >
       <div
-        ><span>电信已还</span><b>{{ formatAmount(card.data.summary.repaidAmount, '') }}</b></div
+        ><span>电信已还</span
+        ><b :title="exact(card.data.summary.repaidAmount)">{{
+          formatWan(card.data.summary.repaidAmount)
+        }}</b></div
       >
       <div
-        ><span>合同总额</span><b>{{ formatAmount(card.data.summary.contractAmount, '') }}</b></div
+        ><span>合同总额</span
+        ><b :title="exact(card.data.summary.contractAmount)">{{
+          formatWan(card.data.summary.contractAmount)
+        }}</b></div
       >
       <div
-        ><span>已收</span><b>{{ formatAmount(card.data.summary.receivedAmount, '') }}</b></div
+        ><span>已收</span
+        ><b :title="exact(card.data.summary.receivedAmount)">{{
+          formatWan(card.data.summary.receivedAmount)
+        }}</b></div
       >
       <div
-        ><span>未收</span><b>{{ formatAmount(card.data.summary.unreceivedAmount, '') }}</b></div
+        ><span>未收</span
+        ><b :title="exact(card.data.summary.unreceivedAmount)">{{
+          formatWan(card.data.summary.unreceivedAmount)
+        }}</b></div
       >
     </div>
     <div v-if="Number(card.data.summary.retainedBalance) !== 0" class="agent-card__meta mt-6px">
       留存利润（电信多给的，存在我们这，不抵扣）
-      {{ formatAmount(card.data.summary.retainedBalance, '') }}
+      {{ formatWan(card.data.summary.retainedBalance) }}
     </div>
     <div v-if="Number(card.data.summary.collectionGapNegativeAmount) < 0" class="agent-card__meta">
       合同价高于约定价，单独列出未抵扣
-      {{ formatAmount(card.data.summary.collectionGapNegativeAmount, '') }}
+      {{ formatWan(card.data.summary.collectionGapNegativeAmount) }}
     </div>
     <div v-if="card.data.summary.missingCount" class="agent-card__meta">
       {{ card.data.summary.missingCount }} 个项目缺成本价或约定价，未计入
@@ -171,7 +216,7 @@
       class="agent-card__meta"
     >
       经{{ item.collectionPartyName }}回款 {{ item.projectCount }} 个项目，通道费
-      {{ formatAmount(item.feeAmount, '') }}（单独留存，不计欠款）
+      {{ formatWan(item.feeAmount) }}（单独留存，不计欠款）
     </div>
   </div>
 
@@ -225,7 +270,7 @@
 <script setup lang="ts">
 import { DICT_TYPE, getDictLabel } from '@/utils/dict'
 import type { AgentCard } from '@/api/channel/agent'
-import { formatAmount } from '../useChannelFormat'
+import { formatAmount, formatWan } from '../useChannelFormat'
 
 defineOptions({ name: 'ChannelAgentResultCard' })
 
@@ -234,6 +279,12 @@ const emit = defineEmits<{
   open: [opportunityId?: number]
 }>()
 
+/** 悬停看精确金额 */
+const exact = (value: any) => formatAmount(value, '元')
+const share = (part: any, whole: any) => {
+  const w = Number(whole)
+  return w > 0 ? `${Math.max(2, Math.min(100, (Number(part) / w) * 100)).toFixed(1)}%` : '0%'
+}
 const isAmount = (key: string) => /Amount$|Budget$/.test(key)
 const formatTime = (value: number) => {
   const date = new Date(value)
@@ -251,17 +302,20 @@ const cell = (key: string, value: any) => {
 
 <style scoped>
 .agent-card {
-  padding: 10px 12px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 8px;
+  padding: 12px 14px;
+  font-variant-numeric: tabular-nums;
   background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 10px;
 }
 
 .agent-card--done {
   display: flex;
+  gap: 8px;
   align-items: center;
-  gap: 6px;
-  border-color: var(--el-color-success-light-5);
+  padding: 10px 12px;
+  background: var(--el-color-success-light-9);
+  border-color: transparent;
 }
 
 .agent-card__ok {
@@ -278,13 +332,18 @@ const cell = (key: string, value: any) => {
   cursor: pointer;
 }
 
+.agent-card--link:hover {
+  border-color: var(--el-color-primary-light-5);
+}
+
 .agent-card__head {
   display: flex;
-  align-items: center;
   gap: 6px;
+  align-items: baseline;
 }
 
 .agent-card__title {
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -294,14 +353,18 @@ const cell = (key: string, value: any) => {
 }
 
 .agent-card__meta {
-  margin: 4px 0 6px;
+  margin: 6px 0 0;
   font-size: 12px;
+  line-height: 1.6;
   color: var(--el-text-color-secondary);
 }
 
 .agent-card__meta b {
   color: var(--el-text-color-primary);
-  font-variant-numeric: tabular-nums;
+}
+
+.agent-card__table {
+  margin-top: 8px;
 }
 
 .agent-card__table :deep(.el-table__row) {
@@ -312,9 +375,14 @@ const cell = (key: string, value: any) => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 0;
-  border-top: 1px solid var(--el-border-color-extra-light);
+  padding: 7px 0;
+  font-size: 13px;
   cursor: pointer;
+  border-top: 1px solid var(--el-border-color-extra-light);
+}
+
+.agent-card__row:hover .agent-card__name {
+  color: var(--el-color-primary);
 }
 
 .agent-card__name {
@@ -325,9 +393,9 @@ const cell = (key: string, value: any) => {
 
 .agent-kv {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 6px 12px;
-  margin-top: 6px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 12px;
+  margin-top: 10px;
 }
 
 .agent-kv span {
@@ -336,31 +404,63 @@ const cell = (key: string, value: any) => {
   color: var(--el-text-color-secondary);
 }
 
-.agent-debt__channels {
-  margin-top: 6px;
-  padding: 4px 0;
-  border-top: 1px solid var(--el-border-color-extra-light);
-  border-bottom: 1px solid var(--el-border-color-extra-light);
+.agent-kv b {
+  font-size: 14px;
+  font-weight: 600;
 }
 
-.agent-debt__channel {
-  display: flex;
-  justify-content: space-between;
-  padding: 2px 0;
-  font-size: 13px;
-}
-
-.agent-debt__channel b {
-  font-variant-numeric: tabular-nums;
+.agent-kv .is-danger {
+  color: var(--el-color-danger);
 }
 
 .agent-debt__total {
-  font-size: 18px;
-  color: var(--el-color-danger);
-  font-variant-numeric: tabular-nums;
+  font-size: 20px;
+  font-weight: 600;
+  color: #b42318;
 }
 
-.agent-kv b {
-  font-variant-numeric: tabular-nums;
+.agent-debt__channels {
+  margin-top: 10px;
+}
+
+.agent-debt__channel {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr) 72px;
+  gap: 10px;
+  align-items: center;
+  padding: 3px 0;
+  font-size: 13px;
+}
+
+.agent-debt__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-debt__bar {
+  display: block;
+  height: 6px;
+  overflow: hidden;
+  background: var(--el-fill-color-light);
+  border-radius: 3px;
+}
+
+.agent-debt__bar i {
+  display: block;
+  height: 100%;
+  background: #d97066;
+  border-radius: 3px;
+}
+
+.agent-debt__channel b {
+  font-weight: 500;
+  text-align: right;
+}
+
+@media (width <= 400px) {
+  .agent-kv {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 </style>

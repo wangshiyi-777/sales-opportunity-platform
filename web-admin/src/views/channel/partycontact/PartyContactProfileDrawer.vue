@@ -25,7 +25,7 @@
           </div>
           <div class="pf-stat">
             <span>待兑现承诺</span
-            ><b class="is-warn">{{ formatAmount(profile.openPromiseAmount, '0') }}</b>
+            ><b class="is-warn">{{ formatAmount(profile.openPromiseAmount, '') }}</b>
           </div>
           <div class="pf-stat">
             <span>催款记录</span><b>{{ profile.logCount }}</b>
@@ -69,7 +69,7 @@
             <el-tag v-if="item.written" size="small" type="success" effect="plain">书面</el-tag>
           </div>
           <div class="pf-row__sub">
-            兑现 {{ formatAmount(item.fulfilledAmount, '0') }}
+            兑现 {{ formatAmount(item.fulfilledAmount, '') }}
             <template v-if="item.source"> · {{ item.source }}</template>
           </div>
         </div>
