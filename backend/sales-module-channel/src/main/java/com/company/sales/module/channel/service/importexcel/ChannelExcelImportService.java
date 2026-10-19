@@ -323,6 +323,10 @@ public class ChannelExcelImportService {
                     item.costPrice = wan(item, "成本价", row, column(columns, "报价金额（万元）", "成本报价（万元）"), formatter);
                     item.agreedPrice = wan(item, "约定价", row, column(columns, "约定金额（万元）"), formatter);
                     item.contractAmount = wan(item, "公司签约金额", row, column(columns, "公司签约金额（万元）"), formatter);
+                    // 公司签约=签约但公司签约金额为空时兜底：约定金额 → 电信签约金额；都没有则不建本方合同
+                    if (item.companySigned() && item.contractAmount == null) {
+                        item.contractAmount = item.agreedPrice != null ? item.agreedPrice : item.telecomAmount;
+                    }
                     item.invoiced = yuan(item, "开票金额", row, column(columns, "开票金额"), formatter);
                     item.received = yuan(item, "收款金额", row, column(columns, "收款金额"), formatter);
                     // 留存利润与旁边几列一样按万元填写；数值很大（≥1000）时按元理解
@@ -332,7 +336,7 @@ public class ChannelExcelImportService {
                                 .setScale(2, RoundingMode.HALF_UP);
                     }
                     if (item.companySigned() && item.contractAmount == null) {
-                        item.warnings.add("标了公司签约但没有公司签约金额，只记为赢单，不建本方合同");
+                        item.warnings.add("标了公司签约但公司签约金额、约定金额、电信签约金额都为空，只记为赢单，不建本方合同");
                     }
                     if ("是".equals(StrUtil.trim(item.receivedFlag)) && item.received == null) {
                         item.warnings.add("标了已收款但收款金额为空，未登记到账");
