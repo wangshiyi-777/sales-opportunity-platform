@@ -1116,14 +1116,21 @@ public class ChannelExcelImportService {
                 + " FROM channel_contract c WHERE c.id=? AND c.tenant_id=?", BigDecimal.class, contractId, tenant()) : row.contractAmount;
         BigDecimal invoiceDelta = row.invoiced == null ? BigDecimal.ZERO : row.invoiced.subtract(invoicedNow);
         BigDecimal receiptDelta = row.received == null ? BigDecimal.ZERO : row.received.subtract(receivedNow);
-        // 开票/收款超过合同额（多为小数取整差异）时不登记，提示核对，避免整行失败
+        // 开票/收款按实际金额登记（合同额常少写小数尾数，导致略超）；把应收计划抬到实际值，避免额度不足
+        BigDecimal planFloor = contractAmount;
+        if (row.invoiced != null && (planFloor == null || row.invoiced.compareTo(planFloor) > 0)) {
+            planFloor = row.invoiced;
+        }
+        if (row.received != null && (planFloor == null || row.received.compareTo(planFloor) > 0)) {
+            planFloor = row.received;
+        }
         if (contractAmount != null && row.invoiced != null && row.invoiced.compareTo(contractAmount) > 0) {
-            warnings.add("开票金额 " + money(row.invoiced) + " 大于合同额 " + money(contractAmount) + "，未登记开票，请核对");
-            invoiceDelta = BigDecimal.ZERO;
+            warnings.add("开票金额 " + money(row.invoiced) + " 略超合同额 " + money(contractAmount)
+                    + "（合同额可能少写了小数尾数），已按实际金额登记");
         }
         if (contractAmount != null && row.received != null && row.received.compareTo(contractAmount) > 0) {
-            warnings.add("收款金额 " + money(row.received) + " 大于合同额 " + money(contractAmount) + "，未登记到账，请核对");
-            receiptDelta = BigDecimal.ZERO;
+            warnings.add("收款金额 " + money(row.received) + " 略超合同额 " + money(contractAmount)
+                    + "（合同额可能少写了小数尾数），已按实际金额登记");
         }
         if (row.invoiced != null && row.invoiced.compareTo(invoicedNow) < 0) {
             warnings.add("系统已开票 " + money(invoicedNow) + " 多于表中 " + money(row.invoiced) + "，未改动");
@@ -1152,7 +1159,7 @@ public class ChannelExcelImportService {
         if (dryRun || (invoiceDelta.signum() <= 0 && receiptDelta.signum() <= 0)) {
             return;
         }
-        Long planId = importPlan(contractId, payerPartyId);
+        Long planId = importPlan(contractId, payerPartyId, planFloor);
         String stamp = LocalDate.now().toString().replace("-", "");
         if (invoiceDelta.signum() > 0) {
             InvoiceSaveReqVO invoice = new InvoiceSaveReqVO();
@@ -1202,14 +1209,29 @@ public class ChannelExcelImportService {
     }
 
     /** 导入用的应收计划：合同没有计划时建一期全款（里程碑触发、无到期日，不会算逾期） */
-    private Long importPlan(Long contractId, Long payerPartyId) {
+    private Long importPlan(Long contractId, Long payerPartyId, BigDecimal minAmount) {
         List<Long> plans = jdbcTemplate.queryForList("SELECT id FROM channel_receivable_plan WHERE contract_id=? AND tenant_id=?"
                 + " AND deleted=0 AND status='active' ORDER BY installment_no, id", Long.class, contractId, tenant());
         if (!plans.isEmpty()) {
-            return plans.get(0);
+            // 计划已存在：实际开票/收款超出计划额时抬到实际值，避免发票超额度而失败
+            Long planId = plans.get(0);
+            if (minAmount != null) {
+                BigDecimal planAmount = jdbcTemplate.queryForObject("SELECT amount FROM channel_receivable_plan WHERE id=? AND tenant_id=?",
+                        BigDecimal.class, planId, tenant());
+                if (planAmount != null && minAmount.compareTo(planAmount) > 0) {
+                    jdbcTemplate.update("UPDATE channel_receivable_plan SET amount=?, updater=? WHERE id=? AND tenant_id=?",
+                            minAmount, businessGuard.actor().toString(), planId, tenant());
+                    ImportJournal.add("update_plan", "receivable_plan", planId, Map.of("amount", planAmount.toPlainString()),
+                            Map.of("amount", minAmount.toPlainString()), "应收计划抬到实际开票/收款金额");
+                }
+            }
+            return planId;
         }
         BigDecimal amount = jdbcTemplate.queryForObject("SELECT " + EFFECTIVE_AMOUNT + " FROM channel_contract c WHERE c.id=? AND c.tenant_id=?",
                 BigDecimal.class, contractId, tenant());
+        if (minAmount != null && minAmount.compareTo(amount) > 0) {
+            amount = minAmount;
+        }
         ReceivablePlanSaveReqVO plan = new ReceivablePlanSaveReqVO();
         plan.setContractId(contractId);
         plan.setInstallmentNo(1);
