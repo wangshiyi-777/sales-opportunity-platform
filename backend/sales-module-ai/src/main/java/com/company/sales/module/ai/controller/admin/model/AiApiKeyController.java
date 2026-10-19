@@ -43,6 +43,8 @@ public class AiApiKeyController {
     @Operation(summary = "更新 API 密钥")
     @PreAuthorize("@ss.hasPermission('ai:api-key:update')")
     public CommonResult<Boolean> updateApiKey(@Valid @RequestBody AiApiKeySaveReqVO updateReqVO) {
+        // 提交空值或打码值视为不修改密钥（updateById 忽略 null）
+        updateReqVO.setApiKey(unchanged(updateReqVO.getApiKey()));
         apiKeyService.updateApiKey(updateReqVO);
         return success(true);
     }
@@ -62,7 +64,7 @@ public class AiApiKeyController {
     @PreAuthorize("@ss.hasPermission('ai:api-key:query')")
     public CommonResult<AiApiKeyRespVO> getApiKey(@RequestParam("id") Long id) {
         AiApiKeyDO apiKey = apiKeyService.getApiKey(id);
-        return success(BeanUtils.toBean(apiKey, AiApiKeyRespVO.class));
+        return success(convert(apiKey));
     }
 
     @GetMapping("/page")
@@ -70,7 +72,9 @@ public class AiApiKeyController {
     @PreAuthorize("@ss.hasPermission('ai:api-key:query')")
     public CommonResult<PageResult<AiApiKeyRespVO>> getApiKeyPage(@Valid AiApiKeyPageReqVO pageReqVO) {
         PageResult<AiApiKeyDO> pageResult = apiKeyService.getApiKeyPage(pageReqVO);
-        return success(BeanUtils.toBean(pageResult, AiApiKeyRespVO.class));
+        PageResult<AiApiKeyRespVO> result = BeanUtils.toBean(pageResult, AiApiKeyRespVO.class);
+        result.getList().forEach(this::maskResp);
+        return success(result);
     }
 
     @GetMapping("/simple-list")
@@ -78,6 +82,36 @@ public class AiApiKeyController {
     public CommonResult<List<AiModelRespVO>> getApiKeySimpleList() {
         List<AiApiKeyDO> list = apiKeyService.getApiKeyList();
         return success(convertList(list, key -> new AiModelRespVO().setId(key.getId()).setName(key.getName())));
+    }
+
+    private static final String MASK = "****";
+
+    private AiApiKeyRespVO convert(AiApiKeyDO apiKey) {
+        AiApiKeyRespVO vo = BeanUtils.toBean(apiKey, AiApiKeyRespVO.class);
+        maskResp(vo);
+        return vo;
+    }
+
+    /** 密钥不回传明文：列表/详情只给打码后的值；编辑时原样提交打码值视为不修改 */
+    private AiApiKeyRespVO maskResp(AiApiKeyRespVO vo) {
+        vo.setApiKey(mask(vo.getApiKey()));
+        return vo;
+    }
+
+    /** sk-abcdef123456 → sk-a****3456；过短的整段打码 */
+    static String mask(String secret) {
+        if (secret == null || secret.isEmpty()) {
+            return secret;
+        }
+        if (secret.length() <= 8) {
+            return MASK;
+        }
+        return secret.substring(0, 4) + MASK + secret.substring(secret.length() - 4);
+    }
+
+    /** 留空或提交的仍是打码值 → 返回 null，服务层保留原值 */
+    static String unchanged(String submitted) {
+        return submitted == null || submitted.isBlank() || submitted.contains(MASK) ? null : submitted;
     }
 
 }
