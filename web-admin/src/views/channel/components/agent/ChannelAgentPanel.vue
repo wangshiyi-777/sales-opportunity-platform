@@ -63,45 +63,51 @@
             </div>
           </div>
           <template v-for="item in messages" :key="item.id">
-            <div
-              v-if="item.text || item.role === 'user'"
-              class="agent-msg"
-              :class="`is-${item.role}`"
-            >
-              <div class="agent-msg__bubble" :class="{ 'is-error': item.status === 'error' }">{{
-                item.text
-              }}</div>
-              <!-- 23. 问答留痕：把这次问答和当时的欠款数存下来，之后可对比 -->
-              <el-button
-                v-if="
-                  item.role === 'assistant' &&
-                  item.status === 'done' &&
-                  item.text &&
-                  checkPermi(['channel:debt:create'])
-                "
-                link
-                size="small"
-                class="agent-msg__save"
-                :disabled="savedQa.has(item.id)"
-                @click="saveQa(item)"
-              >
-                {{ savedQa.has(item.id) ? '已记入问答留痕' : '记入问答留痕' }}
-              </el-button>
+            <!-- 用户 -->
+            <div v-if="item.role === 'user'" class="agent-turn is-user">
+              <div class="agent-bubble">{{ item.text }}</div>
             </div>
-            <div
-              v-for="(card, index) in item.cards"
-              :key="`${item.id}-${index}`"
-              class="agent-msg__card"
-            >
-              <AgentResultCard :card="card" @open="openOpportunity" />
-            </div>
-            <div v-if="item.pending" class="agent-msg__card">
-              <AgentPendingForm :pending="item.pending" @decided="handleDecided(item)" />
-            </div>
-            <div v-if="item.status === 'streaming'" class="agent-msg is-assistant">
-              <div class="agent-msg__bubble agent-msg__typing">
-                {{ item.activeTool ? `正在${TOOL_LABELS[item.activeTool] || '处理'}` : '正在思考'
-                }}<span>…</span>
+            <!-- 助手：按到达顺序渲染「工具步骤 + Markdown 回答」 -->
+            <div v-else class="agent-turn is-assistant">
+              <div class="agent-turn__body">
+                <template v-for="(seg, si) in item.segments" :key="si">
+                  <div v-if="seg.kind === 'tool'" class="agent-step">
+                    <Icon icon="ep:finished" class="agent-step__icon" />
+                    <span>{{ TOOL_LABELS[seg.name] || seg.name }}</span>
+                  </div>
+                  <div v-else class="agent-answer"><MarkdownView :content="seg.text" /></div>
+                  <div v-if="seg.kind === 'tool' && seg.card" class="agent-card-wrap">
+                    <AgentResultCard :card="seg.card" @open="openOpportunity" />
+                  </div>
+                </template>
+                <div v-if="item.status === 'streaming'" class="agent-step agent-step--live">
+                  <Icon icon="ep:loading" class="agent-step__icon is-spin" />
+                  <span
+                    >{{
+                      item.activeTool ? TOOL_LABELS[item.activeTool] || '处理中' : '思考中'
+                    }}…</span
+                  >
+                </div>
+                <div
+                  v-if="item.status === 'error' && item.text && !item.segments.length"
+                  class="agent-answer is-error"
+                >
+                  {{ item.text }}
+                </div>
+                <div v-if="item.pending" class="agent-card-wrap">
+                  <AgentPendingForm :pending="item.pending" @decided="handleDecided(item)" />
+                </div>
+                <!-- 23. 问答留痕：把这次问答和当时的欠款数存下来，之后可对比 -->
+                <el-button
+                  v-if="item.status === 'done' && item.text && checkPermi(['channel:debt:create'])"
+                  link
+                  size="small"
+                  class="agent-save"
+                  :disabled="savedQa.has(item.id)"
+                  @click="saveQa(item)"
+                >
+                  {{ savedQa.has(item.id) ? '已记入问答留痕' : '记入问答留痕' }}
+                </el-button>
               </div>
             </div>
           </template>
@@ -182,6 +188,7 @@ import { AgentApi, AgentCard, AgentPending, PipelineEvent, toolCard } from '@/ap
 import { useAgentContext } from './useAgentContext'
 import AgentResultCard from './AgentResultCard.vue'
 import AgentPendingForm from './AgentPendingForm.vue'
+import MarkdownView from '@/components/MarkdownView/index.vue'
 import OpportunityDetailDrawer from '../../opportunity/OpportunityDetailDrawer.vue'
 import { uploadChannelFile } from '../useChannelFiles'
 import { QaLogApi } from '@/api/channel/qalog'
@@ -194,6 +201,8 @@ interface ChatItem {
   id: number
   role: 'user' | 'assistant'
   text: string
+  /** 按到达顺序排列的片段：工具步骤 / 文本回答，用于流式渲染 */
+  segments: Segment[]
   cards: AgentCard[]
   pending?: AgentPending
   /** streaming 输出中；waiting 等你确认；done 结束；error 失败 */
@@ -203,6 +212,18 @@ interface ChatItem {
   lastMessageId?: string
   /** 正在执行的工具名，用于“正在查询…”提示 */
   activeTool?: string
+}
+
+type Segment = { kind: 'text'; text: string } | { kind: 'tool'; name: string; card?: AgentCard }
+
+/** 把文本追加到末尾的文本片段（没有就新建），保证同一段回答连续渲染 */
+const appendText = (item: ChatItem, text: string) => {
+  const last = item.segments[item.segments.length - 1]
+  if (last && last.kind === 'text') {
+    last.text += text
+  } else {
+    item.segments.push({ kind: 'text', text })
+  }
 }
 
 const { current, visible, pendingPrompt, setOpportunity, notifyChanged } = useAgentContext()
@@ -363,7 +384,9 @@ const handleEvent = async (item: ChatItem, event: PipelineEvent) => {
       item.pending = await AgentApi.pending(event.runId, event.replyId)
     } catch (error: any) {
       item.status = 'error'
-      item.text += `\n（加载确认卡片失败：${error?.message || error}）`
+      const msg = `\n（加载确认卡片失败：${error?.message || error}）`
+      item.text += msg
+      appendText(item, msg)
     }
     scrollToBottom()
     return
@@ -371,16 +394,15 @@ const handleEvent = async (item: ChatItem, event: PipelineEvent) => {
   switch (event.outputType) {
     case 'CONTENT':
       if (event.content) {
-        if (
+        const newMessage =
           item.lastMessageId &&
           event.messageId &&
           event.messageId !== item.lastMessageId &&
           item.text
-        ) {
-          item.text += '\n\n'
-        }
         if (event.messageId) item.lastMessageId = event.messageId
-        item.text += event.content
+        const chunk = (newMessage ? '\n\n' : '') + event.content
+        item.text += chunk
+        appendText(item, chunk)
         item.activeTool = undefined
       }
       break
@@ -395,16 +417,25 @@ const handleEvent = async (item: ChatItem, event: PipelineEvent) => {
         item.cards.push(card)
         if (card.type === 'result') handleWriteDone(card.data)
       }
+      if (event.toolName) {
+        item.segments.push({ kind: 'tool', name: event.toolName, card: card ?? undefined })
+      }
       break
     }
-    case 'ERROR':
+    case 'ERROR': {
       item.status = 'error'
-      item.text += (item.text ? '\n' : '') + (event.error || '处理失败，请稍后重试')
+      const msg = (item.text ? '\n' : '') + (event.error || '处理失败，请稍后重试')
+      item.text += msg
+      appendText(item, msg)
       break
-    case 'CANCELLED':
+    }
+    case 'CANCELLED': {
       item.status = 'done'
-      item.text += (item.text ? '\n' : '') + '（已停止）'
+      const msg = (item.text ? '\n' : '') + '（已停止）'
+      item.text += msg
+      appendText(item, msg)
       break
+    }
     case 'DONE':
       if (item.status === 'streaming') item.status = 'done'
       break
@@ -448,6 +479,7 @@ const send = async (text?: string) => {
     id: ++seq,
     role: 'user',
     text: content,
+    segments: [],
     cards: [],
     status: 'done',
     lastSequence: 0
@@ -456,6 +488,7 @@ const send = async (text?: string) => {
     id: ++seq,
     role: 'assistant',
     text: '',
+    segments: [],
     cards: [],
     status: 'streaming',
     lastSequence: 0
@@ -487,6 +520,7 @@ const handleDecided = async (item: ChatItem) => {
     id: ++seq,
     role: 'assistant',
     text: '',
+    segments: [],
     cards: [],
     status: 'streaming',
     runId,
@@ -632,50 +666,120 @@ onBeforeUnmount(() => controller?.abort())
   background: var(--el-color-primary-light-9);
 }
 
-.agent-msg {
+.agent-turn {
+  margin-bottom: 14px;
+}
+
+.agent-turn.is-user {
   display: flex;
-  flex-wrap: wrap;
-  margin-bottom: 8px;
-}
-
-.agent-msg__save {
-  flex-basis: 100%;
-  justify-content: flex-start;
-  margin-top: 2px;
-  font-size: 12px;
-}
-
-.agent-msg.is-user {
   justify-content: flex-end;
 }
 
-.agent-msg__bubble {
+.agent-bubble {
   max-width: 86%;
   padding: 8px 12px;
   font-size: 14px;
   line-height: 1.6;
   white-space: pre-wrap;
   word-break: break-word;
-  background: var(--el-fill-color-light);
+  color: #fff;
+  background: var(--el-color-primary);
   border-radius: 12px;
 }
 
-.agent-msg.is-user .agent-msg__bubble {
-  color: #fff;
-  background: var(--el-color-primary);
+.agent-answer {
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--el-text-color-primary);
+  word-break: break-word;
 }
 
-.agent-msg__bubble.is-error {
+.agent-answer.is-error {
   color: var(--el-color-danger);
-  background: var(--el-color-danger-light-9);
 }
 
-.agent-msg__typing span {
-  animation: agent-blink 1s infinite;
+.agent-answer :deep(.markdown-view) {
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--el-text-color-primary);
 }
 
-.agent-msg__card {
-  margin: 0 0 10px;
+.agent-answer :deep(.markdown-view h1),
+.agent-answer :deep(.markdown-view h2),
+.agent-answer :deep(.markdown-view h3),
+.agent-answer :deep(.markdown-view h4),
+.agent-answer :deep(.markdown-view h5),
+.agent-answer :deep(.markdown-view h6) {
+  margin: 12px 0 6px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--el-text-color-primary);
+}
+
+.agent-answer :deep(.markdown-view p) {
+  margin: 0 0 6px;
+}
+
+.agent-answer :deep(.markdown-view ul),
+.agent-answer :deep(.markdown-view ol) {
+  margin: 4px 0 8px;
+  padding-left: 20px;
+  font-size: 14px;
+}
+
+.agent-answer :deep(.markdown-view li) {
+  margin: 2px 0;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.agent-answer :deep(.markdown-view table) {
+  width: 100%;
+  margin: 6px 0;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.agent-answer :deep(.markdown-view th),
+.agent-answer :deep(.markdown-view td) {
+  padding: 4px 8px;
+  border: 1px solid var(--el-border-color-lighter);
+}
+
+.agent-step {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.agent-step__icon {
+  color: var(--el-color-success);
+}
+
+.agent-step--live .agent-step__icon {
+  color: var(--el-color-primary);
+}
+
+.agent-step__icon.is-spin {
+  animation: agent-spin 1s linear infinite;
+}
+
+.agent-card-wrap {
+  margin: 6px 0 10px;
+}
+
+.agent-save {
+  margin-top: 2px;
+  font-size: 12px;
+}
+
+@keyframes agent-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .agent__chips {
@@ -702,11 +806,5 @@ onBeforeUnmount(() => controller?.abort())
 
 .agent__upload {
   display: inline-block;
-}
-
-@keyframes agent-blink {
-  50% {
-    opacity: 0.2;
-  }
 }
 </style>
