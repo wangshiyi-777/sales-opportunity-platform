@@ -35,7 +35,7 @@ const html = computed(() => md.render(props.content || ''))
 
 <style scoped>
 .amd {
-  font-size: 14px;
+  font-size: 15px;
   line-height: 1.75;
   color: var(--el-text-color-primary);
   word-break: break-word;
@@ -114,6 +114,12 @@ const html = computed(() => md.render(props.content || ''))
   border-top: 1px solid var(--el-border-color-lighter);
 }
 
+/* 右对齐的数字列不换行 */
+.amd :deep(td[style*='right']),
+.amd :deep(th[style*='right']) {
+  white-space: nowrap;
+}
+
 .amd :deep(blockquote) {
   margin: 4px 0 12px;
   padding: 8px 12px;
@@ -160,5 +166,30 @@ const html = computed(() => md.render(props.content || ''))
 
 .amd :deep(a:hover) {
   text-decoration: underline;
+}
+
+/* 输出中：末尾闪烁的光标（类似 DeepSeek / 豆包） */
+.amd.is-typing :deep(> :last-child::after) {
+  display: inline-block;
+  width: 7px;
+  height: 1.05em;
+  margin-left: 2px;
+  vertical-align: -0.15em;
+  content: '';
+  background: var(--el-color-primary);
+  border-radius: 1px;
+  animation: amd-caret 1s steps(1) infinite;
+}
+
+@keyframes amd-caret {
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .amd.is-typing :deep(> :last-child::after) {
+    animation: none;
+  }
 }
 </style>

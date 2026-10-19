@@ -47,7 +47,10 @@ export interface AgentDecision {
 export interface PipelineEvent {
   runId?: string
   sequence?: number
+  /** 每个分片都不同（服务端用事件编号兜底），不能用来判断换段 */
   messageId?: string
+  /** 文本块编号：同一段回答的所有分片相同，换块才另起一段 */
+  blockId?: string
   conversationId?: string
   outputType?: string
   content?: string

@@ -79,7 +79,14 @@
                     <Icon icon="ep:check" class="agent-step__icon" />
                     <span>{{ TOOL_LABELS[seg.name] || seg.name }}</span>
                   </div>
-                  <AgentMarkdown v-else class="agent-answer" :content="seg.text" />
+                  <AgentMarkdown
+                    v-else
+                    class="agent-answer"
+                    :class="{
+                      'is-typing': item.status === 'streaming' && si === item.segments.length - 1
+                    }"
+                    :content="seg.text"
+                  />
                   <div v-if="seg.kind === 'tool' && seg.card" class="agent-card-wrap">
                     <AgentResultCard :card="seg.card" @open="openOpportunity" />
                   </div>
@@ -242,7 +249,7 @@ interface ChatItem {
   status: 'streaming' | 'waiting' | 'done' | 'error'
   runId?: string
   lastSequence: number
-  lastMessageId?: string
+  lastBlockId?: string
   /** 正在执行的工具名，用于“正在查询…”提示 */
   activeTool?: string
 }
@@ -444,13 +451,11 @@ const handleEvent = async (item: ChatItem, event: PipelineEvent) => {
   switch (event.outputType) {
     case 'CONTENT':
       if (event.content) {
-        const newMessage =
-          item.lastMessageId &&
-          event.messageId &&
-          event.messageId !== item.lastMessageId &&
-          item.text
-        if (event.messageId) item.lastMessageId = event.messageId
-        const chunk = (newMessage ? '\n\n' : '') + event.content
+        // 只有换了文本块（blockId）才另起一段；messageId 每个分片都不同，用它判断会把一句话拆成好几段
+        const newBlock =
+          !!item.lastBlockId && !!event.blockId && event.blockId !== item.lastBlockId && !!item.text
+        if (event.blockId) item.lastBlockId = event.blockId
+        const chunk = (newBlock ? '\n\n' : '') + event.content
         item.text += chunk
         appendText(item, chunk)
         item.activeTool = undefined
@@ -764,14 +769,14 @@ onBeforeUnmount(() => controller?.abort())
 
 .agent-bubble {
   max-width: 85%;
-  padding: 9px 14px;
-  font-size: 14px;
-  line-height: 1.6;
+  padding: 10px 14px;
+  font-size: 15px;
+  line-height: 1.65;
   color: var(--el-text-color-primary);
   word-break: break-word;
   white-space: pre-wrap;
-  background: var(--el-color-primary-light-9);
-  border-radius: 14px 14px 4px;
+  background: var(--el-fill-color);
+  border-radius: 18px;
 }
 
 .agent-answer {
