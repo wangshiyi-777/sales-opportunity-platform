@@ -29,16 +29,36 @@
       @close="aiSummary = ''"
     />
 
-    <!-- 关键指标 -->
-    <div class="metrics">
+    <!-- 老板四问（核心） -->
+    <div class="hero">
       <div
-        v-for="card in cards"
+        v-for="card in heroCards"
+        :key="card.label"
+        class="hero-card"
+        :class="[card.tone, { 'is-link': card.link }]"
+        @click="card.link && router.push({ name: card.link })"
+      >
+        <div class="hero-card__head">
+          <span class="hero-card__icon"><Icon :icon="card.icon || 'ep:data-line'" /></span>
+          <span class="hero-card__label">{{ card.label }}</span>
+        </div>
+        <div class="hero-card__value">{{ card.value }}</div>
+        <div v-if="card.hint" class="hero-card__hint">{{ card.hint }}</div>
+      </div>
+    </div>
+
+    <!-- 经营指标 -->
+    <div class="metric-grid">
+      <div
+        v-for="card in metricCards"
         :key="card.label"
         class="metric"
         :class="[card.tone, { 'is-link': card.link }]"
         @click="card.link && router.push({ name: card.link })"
       >
-        <div class="metric__label">{{ card.label }}</div>
+        <div class="metric__label">
+          <Icon v-if="card.icon" :icon="card.icon" class="metric__icon" />{{ card.label }}
+        </div>
         <div class="metric__value">{{ card.value }}</div>
         <div v-if="card.hint" class="metric__hint">{{ card.hint }}</div>
       </div>
@@ -341,6 +361,7 @@ interface MetricCard {
   value: string
   hint: string
   tone: string
+  icon?: string
   /** 点击跳转的路由名 */
   link?: string
 }
@@ -362,56 +383,62 @@ const copyReport = async () => {
     useMessage().warning('复制失败，请手动选择文字复制')
   }
 }
-const cards = computed<MetricCard[]>(() => {
+
+/** 老板四问：核心大卡（顺序与周报一致，数字同源） */
+const heroCards = computed<MetricCard[]>(() => {
   const data = summary.value
-  const debtCard = debt.value
-    ? [
-        {
-          label: '电信还欠',
-          value: formatAmount(debt.value.outstandingAmount, ''),
-          hint: `开发成本差额 ${formatAmount(debt.value.costGapAmount, '')} · 实际收款差额 ${formatAmount(
-            debt.value.collectionGapAmount,
-            ''
-          )} · 已还 ${formatAmount(debt.value.repaidAmount, '')}`,
-          tone: Number(debt.value.outstandingAmount) > 0 ? 'is-danger' : '',
-          link: 'ChannelDebt'
-        }
-      ]
-    : []
-  // 前四张就是老板的四个问题，顺序与周报一致；数字来自同一套算法
-  const bossCards: MetricCard[] =
-    data?.wonNotSignedCount == null
-      ? []
-      : [
-          {
-            label: '电信签了、未跟我们签',
-            value: `${data.wonNotSignedCount} 个`,
-            hint: `约定价合计 ${formatAmount(data.wonNotSignedAmount, '0')}`,
-            tone: data.wonNotSignedCount > 0 ? 'is-warning' : '',
-            link: 'ChannelDebt'
-          },
-          {
-            label: '签了还没收完款',
-            value: `${data.signedNotReceivedCount ?? 0} 个`,
-            hint: '看「卡了多久」',
-            tone: Number(data.signedNotReceivedCount) > 0 ? 'is-warning' : '',
-            link: 'ChannelDebt'
-          }
-        ]
+  const list: MetricCard[] = []
+  if (data?.wonNotSignedCount != null) {
+    list.push({
+      label: '电信签了、未跟我们签',
+      value: `${data.wonNotSignedCount} 个`,
+      hint: `约定价合计 ${formatAmount(data.wonNotSignedAmount, '0')}`,
+      tone: data.wonNotSignedCount > 0 ? 'is-warning' : '',
+      icon: 'ep:document-delete',
+      link: 'ChannelDebt'
+    })
+  }
+  list.push({
+    label: '签了还没收完款',
+    value: `${data?.signedNotReceivedCount ?? 0} 个`,
+    hint: '看「卡了多久」',
+    tone: Number(data?.signedNotReceivedCount) > 0 ? 'is-warning' : '',
+    icon: 'ep:money',
+    link: 'ChannelDebt'
+  })
+  list.push({
+    label: '未收',
+    value: formatAmount(data?.unpaidAmount, ''),
+    hint: `本方合同 ${formatAmount(data?.ownContractAmount, '')} − 已收 ${formatAmount(data?.receivedAmount, '')}`,
+    tone: 'is-primary',
+    icon: 'ep:wallet'
+  })
+  if (debt.value) {
+    list.push({
+      label: '电信还欠',
+      value: formatAmount(debt.value.outstandingAmount, ''),
+      hint: `开发成本差额 ${formatAmount(debt.value.costGapAmount, '')} · 实际收款差额 ${formatAmount(
+        debt.value.collectionGapAmount,
+        ''
+      )} · 已还 ${formatAmount(debt.value.repaidAmount, '')}`,
+      tone: Number(debt.value.outstandingAmount) > 0 ? 'is-danger' : '',
+      icon: 'ep:warning',
+      link: 'ChannelDebt'
+    })
+  }
+  return list
+})
+
+/** 经营指标：次级小卡 */
+const metricCards = computed<MetricCard[]>(() => {
+  const data = summary.value
   return [
-    ...bossCards,
-    {
-      label: '未收',
-      value: formatAmount(data?.unpaidAmount, ''),
-      hint: `本方合同 ${formatAmount(data?.ownContractAmount, '')} − 已收 ${formatAmount(data?.receivedAmount, '')}`,
-      tone: 'is-primary'
-    },
-    ...debtCard,
     {
       label: '渠道/客户合同额',
       value: formatAmount(data?.upstreamContractAmount, ''),
       hint: '已签上游合同',
-      tone: ''
+      tone: '',
+      icon: 'ep:tickets'
     },
     {
       label: '本方合同额',
@@ -419,13 +446,15 @@ const cards = computed<MetricCard[]>(() => {
       hint: data?.pendingOwnContractCount
         ? `另有 ${data.pendingOwnContractCount} 份待签`
         : '已签本方合同',
-      tone: ''
+      tone: '',
+      icon: 'ep:document'
     },
     {
       label: '已收合计',
       value: formatAmount(data?.receivedAmount, ''),
       hint: '已核销到账',
-      tone: 'is-success'
+      tone: 'is-success',
+      icon: 'ep:circle-check'
     },
     {
       label: '应收合计',
@@ -434,7 +463,8 @@ const cards = computed<MetricCard[]>(() => {
         Number(data?.unplannedAmount) > 0
           ? `未排计划 ${formatAmount(data?.unplannedAmount, '')}`
           : '',
-      tone: ''
+      tone: '',
+      icon: 'ep:calendar'
     },
     {
       label: '已开票',
@@ -443,19 +473,22 @@ const cards = computed<MetricCard[]>(() => {
         Number(data?.uninvoicedAmount) > 0
           ? `未开票 ${formatAmount(data?.uninvoicedAmount, '')}`
           : '',
-      tone: ''
+      tone: '',
+      icon: 'ep:stamp'
     },
     {
       label: '开票未收',
       value: formatAmount(data?.invoicedUnreceivedAmount, ''),
       hint: '',
-      tone: Number(data?.invoicedUnreceivedAmount) > 0 ? 'is-warning' : ''
+      tone: Number(data?.invoicedUnreceivedAmount) > 0 ? 'is-warning' : '',
+      icon: 'ep:alarm-clock'
     },
     {
       label: '逾期未收',
       value: formatAmount(data?.overdueAmount, ''),
       hint: '',
-      tone: Number(data?.overdueAmount) > 0 ? 'is-danger' : ''
+      tone: Number(data?.overdueAmount) > 0 ? 'is-danger' : '',
+      icon: 'ep:timer'
     }
   ]
 })
@@ -626,18 +659,130 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   align-items: center;
 }
 
-.metrics {
+:deep(.el-card__header) {
+  font-weight: 600;
+}
+
+:deep(.el-card) {
+  border-radius: 12px;
+}
+
+/* 老板四问 */
+.hero {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 12px;
 }
 
-.metric {
-  padding: 14px 16px;
+.hero-card {
+  position: relative;
+  padding: 16px 18px;
+  overflow: hidden;
   background: var(--el-bg-color);
   border: 1px solid var(--el-border-color-lighter);
-  border-left: 3px solid var(--el-border-color);
-  border-radius: 8px;
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 3%);
+  transition:
+    box-shadow 0.2s,
+    transform 0.2s;
+}
+
+.hero-card::before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 3px;
+  height: 100%;
+  content: '';
+  background: var(--el-border-color);
+}
+
+.hero-card.is-primary::before {
+  background: var(--el-color-primary);
+}
+
+.hero-card.is-success::before {
+  background: var(--el-color-success);
+}
+
+.hero-card.is-warning::before {
+  background: var(--el-color-warning);
+}
+
+.hero-card.is-danger::before {
+  background: var(--el-color-danger);
+}
+
+.hero-card.is-link {
+  cursor: pointer;
+}
+
+.hero-card.is-link:hover {
+  box-shadow: 0 6px 18px rgb(0 0 0 / 8%);
+  transform: translateY(-2px);
+}
+
+.hero-card__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hero-card__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  font-size: 14px;
+  color: var(--el-text-color-secondary);
+  background: var(--el-fill-color-light);
+  border-radius: 6px;
+}
+
+.hero-card__label {
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+}
+
+.hero-card__value {
+  margin-top: 10px;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--el-text-color-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.hero-card.is-danger .hero-card__value {
+  color: var(--el-color-danger);
+}
+
+.hero-card.is-warning .hero-card__value {
+  color: var(--el-color-warning-dark-2);
+}
+
+.hero-card__hint {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--el-text-color-secondary);
+}
+
+/* 经营指标 */
+.metric-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.metric {
+  padding: 12px 14px;
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 10px;
+  transition: box-shadow 0.2s;
 }
 
 .metric.is-link {
@@ -645,40 +790,40 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
 }
 
 .metric.is-link:hover {
-  border-color: var(--el-color-primary-light-5);
-}
-
-.metric.is-primary {
-  border-left-color: var(--el-color-primary);
-}
-
-.metric.is-success {
-  border-left-color: var(--el-color-success);
-}
-
-.metric.is-warning {
-  border-left-color: var(--el-color-warning);
-}
-
-.metric.is-danger {
-  border-left-color: var(--el-color-danger);
-}
-
-.metric.is-danger .metric__value {
-  color: var(--el-color-danger);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 6%);
 }
 
 .metric__label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
   font-size: 13px;
   color: var(--el-text-color-secondary);
 }
 
+.metric__icon {
+  font-size: 14px;
+  color: var(--el-text-color-placeholder);
+}
+
 .metric__value {
   margin-top: 6px;
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 600;
   color: var(--el-text-color-primary);
   font-variant-numeric: tabular-nums;
+}
+
+.metric.is-success .metric__value {
+  color: var(--el-color-success);
+}
+
+.metric.is-warning .metric__value {
+  color: var(--el-color-warning-dark-2);
+}
+
+.metric.is-danger .metric__value {
+  color: var(--el-color-danger);
 }
 
 .metric__hint {
@@ -692,29 +837,29 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   grid-template-columns: 96px 1fr 48px 150px;
   gap: 10px;
   align-items: center;
-  padding: 4px 0;
+  padding: 5px 0;
 }
 
 .funnel__track {
-  height: 10px;
+  height: 12px;
   overflow: hidden;
   background: var(--el-fill-color-light);
-  border-radius: 5px;
+  border-radius: 6px;
 }
 
 .funnel__bar {
   height: 100%;
-  background: var(--el-color-primary-light-3);
-  border-radius: 5px;
+  background: linear-gradient(90deg, var(--el-color-primary-light-3), var(--el-color-primary));
+  border-radius: 6px;
   transition: width 0.3s;
 }
 
 .funnel__bar.is-won {
-  background: var(--el-color-success-light-3);
+  background: linear-gradient(90deg, var(--el-color-success-light-3), var(--el-color-success));
 }
 
 .funnel__bar.is-lost {
-  background: var(--el-color-info-light-5);
+  background: linear-gradient(90deg, var(--el-color-info-light-5), var(--el-color-info));
 }
 
 .funnel__count {
