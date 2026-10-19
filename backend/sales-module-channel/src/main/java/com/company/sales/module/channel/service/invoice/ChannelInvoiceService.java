@@ -96,10 +96,7 @@ public class ChannelInvoiceService {
         }
         businessGuard.attachments(request.getAttachmentFileIds(), current == null ? null : current.getAttachmentFileIds());
         BigDecimal occupied = occupied(plan.getId(), current == null ? null : current.getId());
-        // 容忍合同额少写小数尾数：允许略微超出该期应收（1% 以内，至少 1 元）
-        BigDecimal tolerance = plan.getAmount() == null ? BigDecimal.ZERO
-                : plan.getAmount().abs().multiply(new BigDecimal("0.01")).max(BigDecimal.ONE);
-        if (occupied.add(request.getAmount()).subtract(plan.getAmount()).compareTo(tolerance) > 0) {
+        if (occupied.add(request.getAmount()).compareTo(plan.getAmount()) > 0) {
             throw exception(INVOICE_EXCEEDS_PLAN);
         }
         if (current == null) {

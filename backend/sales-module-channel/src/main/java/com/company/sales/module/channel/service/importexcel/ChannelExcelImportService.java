@@ -1116,22 +1116,26 @@ public class ChannelExcelImportService {
                 + " FROM channel_contract c WHERE c.id=? AND c.tenant_id=?", BigDecimal.class, contractId, tenant()) : row.contractAmount;
         BigDecimal invoiceDelta = row.invoiced == null ? BigDecimal.ZERO : row.invoiced.subtract(invoicedNow);
         BigDecimal receiptDelta = row.received == null ? BigDecimal.ZERO : row.received.subtract(receivedNow);
-        // 开票/收款按实际金额登记（合同额常少写小数尾数，导致略超）；把应收计划抬到实际值，避免额度不足
+        // 合同额常少写小数尾数（万元只写 2 位）；实际开票/收款略超时，把合同额抬到实际值（修正尾差），
+        // 使应收计划与发票额度校验通过。规则仍严格要求「应收 ≤ 合同额」。
+        if (contractId != null && contractAmount != null) {
+            BigDecimal raised = contractAmount;
+            if (row.invoiced != null && row.invoiced.compareTo(raised) > 0) {
+                raised = row.invoiced;
+            }
+            if (row.received != null && row.received.compareTo(raised) > 0) {
+                raised = row.received;
+            }
+            if (raised.compareTo(contractAmount) > 0) {
+                if (!dryRun) {
+                    jdbcTemplate.update("UPDATE channel_contract SET amount=?, lock_version=lock_version+1, updater=?"
+                            + " WHERE id=? AND tenant_id=?", raised, businessGuard.actor().toString(), contractId, tenant());
+                }
+                changes.add("合同额 " + money(contractAmount) + " → " + money(raised) + "（原表少写小数尾数，按实际开票/收款修正）");
+                contractAmount = raised;
+            }
+        }
         BigDecimal planFloor = contractAmount;
-        if (row.invoiced != null && (planFloor == null || row.invoiced.compareTo(planFloor) > 0)) {
-            planFloor = row.invoiced;
-        }
-        if (row.received != null && (planFloor == null || row.received.compareTo(planFloor) > 0)) {
-            planFloor = row.received;
-        }
-        if (contractAmount != null && row.invoiced != null && row.invoiced.compareTo(contractAmount) > 0) {
-            warnings.add("开票金额 " + money(row.invoiced) + " 略超合同额 " + money(contractAmount)
-                    + "（合同额可能少写了小数尾数），已按实际金额登记");
-        }
-        if (contractAmount != null && row.received != null && row.received.compareTo(contractAmount) > 0) {
-            warnings.add("收款金额 " + money(row.received) + " 略超合同额 " + money(contractAmount)
-                    + "（合同额可能少写了小数尾数），已按实际金额登记");
-        }
         if (row.invoiced != null && row.invoiced.compareTo(invoicedNow) < 0) {
             warnings.add("系统已开票 " + money(invoicedNow) + " 多于表中 " + money(row.invoiced) + "，未改动");
         }

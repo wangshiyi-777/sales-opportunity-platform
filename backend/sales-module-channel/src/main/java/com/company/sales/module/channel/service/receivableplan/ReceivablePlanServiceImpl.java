@@ -40,11 +40,7 @@ public class ReceivablePlanServiceImpl implements ReceivablePlanService {
         validate(request, contract);
         BigDecimal effectiveAmount = businessGuard.effectiveAmount(contract.getId(), contract.getAmount());
         BigDecimal total = businessGuard.planned(contract.getId()).add(request.getAmount());
-        // 容忍合同额少写小数尾数：允许计划/开票/收款略微超出（1% 以内，至少 1 元），
-        // 避免导入的「实际金额」因合同额四舍五入而被卡住
-        BigDecimal tolerance = effectiveAmount == null ? BigDecimal.ZERO
-                : effectiveAmount.abs().multiply(new BigDecimal("0.01")).max(BigDecimal.ONE);
-        if (effectiveAmount == null || total.subtract(effectiveAmount).compareTo(tolerance) > 0) {
+        if (effectiveAmount == null || total.compareTo(effectiveAmount) > 0) {
             throw exception(INVALID_AMOUNT);
         }
         ReceivablePlanDO plan = BeanUtils.toBean(request, ReceivablePlanDO.class);
