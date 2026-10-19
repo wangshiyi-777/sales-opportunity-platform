@@ -1,4 +1,4 @@
-package com.company.sales.module.agent.controller.ai;
+package com.company.sales.module.agent.controller.admin.ai;
 
 import cn.hutool.json.JSONObject;
 import com.company.sales.framework.common.pojo.CommonResult;

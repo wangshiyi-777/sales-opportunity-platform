@@ -1,4 +1,4 @@
-package com.company.sales.module.agent.controller.ai;
+package com.company.sales.module.agent.controller.admin.ai;
 
 import com.company.sales.framework.common.pojo.CommonResult;
 import com.company.sales.module.agent.common.PageResult;
