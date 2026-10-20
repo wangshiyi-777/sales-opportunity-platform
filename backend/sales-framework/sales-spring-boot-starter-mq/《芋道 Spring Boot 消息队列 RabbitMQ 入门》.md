@@ -1,1 +1,1 @@
-<http://www.iocoder.cn/Spring-Boot/RabbitMQ/?sales>
+<http://www.channel-sales.cn/Spring-Boot/RabbitMQ/?sales>

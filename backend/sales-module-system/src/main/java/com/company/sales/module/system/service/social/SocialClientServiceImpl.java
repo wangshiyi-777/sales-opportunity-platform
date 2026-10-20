@@ -78,7 +78,7 @@ import static java.util.Collections.singletonList;
 /**
  * 社交应用 Service 实现类
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 @Service
 @Slf4j

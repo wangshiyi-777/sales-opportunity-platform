@@ -14,7 +14,7 @@ import java.util.List;
 /**
  * 基于部门的数据权限 AutoConfiguration
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 @AutoConfiguration
 @ConditionalOnClass(LoginUser.class)

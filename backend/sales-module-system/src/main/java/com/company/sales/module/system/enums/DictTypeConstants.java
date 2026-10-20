@@ -3,7 +3,7 @@ package com.company.sales.module.system.enums;
 /**
  * System 字典类型的枚举类
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 public interface DictTypeConstants {
 

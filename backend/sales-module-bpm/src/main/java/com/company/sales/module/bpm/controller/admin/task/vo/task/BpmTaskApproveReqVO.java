@@ -18,10 +18,10 @@ public class BpmTaskApproveReqVO {
     @Schema(description = "审批意见", example = "不错不错！")
     private String reason;
 
-    @Schema(description = "签名", example = "https://www.iocoder.cn/sign.png")
+    @Schema(description = "签名", example = "https://www.channel-sales.cn/sign.png")
     private String signPicUrl;
 
-    @Schema(description = "附件", example = "[https://test.sales.iocoder.cn/20260609/test.txt]")
+    @Schema(description = "附件", example = "[https://test.sales.channel-sales.cn/20260609/test.txt]")
     private List<String> attachments;
 
     @Schema(description = "变量实例（动态表单）", requiredMode = Schema.RequiredMode.REQUIRED)

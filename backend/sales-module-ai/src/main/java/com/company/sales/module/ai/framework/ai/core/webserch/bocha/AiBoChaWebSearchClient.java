@@ -26,7 +26,7 @@ import static com.company.sales.framework.common.util.collection.CollectionUtils
  *
  * @see <a href="https://open.bochaai.com/overview">博查 AI 开放平台</a>
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 @Slf4j
 public class AiBoChaWebSearchClient implements AiWebSearchClient {

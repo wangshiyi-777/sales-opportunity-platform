@@ -1,1 +1,1 @@
-<https://www.iocoder.cn/Spring-Boot/Unit-Test/?sales>
+<https://www.channel-sales.cn/Spring-Boot/Unit-Test/?sales>

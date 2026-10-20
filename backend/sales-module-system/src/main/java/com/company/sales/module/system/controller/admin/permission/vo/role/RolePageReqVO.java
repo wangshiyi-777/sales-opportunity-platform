@@ -15,7 +15,7 @@ import static com.company.sales.framework.common.util.date.DateUtils.FORMAT_YEAR
 @EqualsAndHashCode(callSuper = true)
 public class RolePageReqVO extends PageParam {
 
-    @Schema(description = "角色名称，模糊匹配", example = "芋道")
+    @Schema(description = "角色名称，模糊匹配", example = "渠道商机管理平台")
     private String name;
 
     @Schema(description = "角色标识，模糊匹配", example = "sales")

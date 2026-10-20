@@ -3,7 +3,7 @@ package com.company.sales.module.infra.enums;
 /**
  * Infra 字典类型的枚举类
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 public interface DictTypeConstants {
 

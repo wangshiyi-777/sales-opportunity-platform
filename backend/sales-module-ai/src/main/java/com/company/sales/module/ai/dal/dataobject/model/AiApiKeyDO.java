@@ -13,7 +13,7 @@ import lombok.*;
 /**
  * AI API 秘钥 DO
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 @TableName(value = "ai_api_key", autoResultMap = true)
 @KeySequence("ai_api_key_seq") // 用于 Oracle、PostgreSQL、Kingbase、DB2、H2 数据库的主键自增。如果是 MySQL 等数据库，可不写。

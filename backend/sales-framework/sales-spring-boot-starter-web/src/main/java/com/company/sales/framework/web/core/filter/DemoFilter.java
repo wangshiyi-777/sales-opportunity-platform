@@ -15,7 +15,7 @@ import static com.company.sales.framework.common.exception.enums.GlobalErrorCode
 /**
  * 演示 Filter，禁止用户发起写操作，避免影响测试数据
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 public class DemoFilter extends OncePerRequestFilter {
 

@@ -6,7 +6,7 @@ import org.aspectj.lang.JoinPoint;
 /**
  * 限流 Key 解析器接口
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 public interface RateLimiterKeyResolver {
 

@@ -33,7 +33,7 @@ import static com.company.sales.module.system.enums.ErrorCodeConstants.*;
 /**
  * 短信发送 Service 发送的实现
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 @Service
 @Slf4j

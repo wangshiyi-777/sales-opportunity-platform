@@ -5,7 +5,7 @@ import com.company.sales.framework.common.util.json.JsonUtils;
 /**
  * WebSocket 消息的发送器接口
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 public interface WebSocketMessageSender {
 

@@ -1,1 +1,1 @@
-<http://www.iocoder.cn/Spring-Boot/Kafka/?sales>
+<http://www.channel-sales.cn/Spring-Boot/Kafka/?sales>

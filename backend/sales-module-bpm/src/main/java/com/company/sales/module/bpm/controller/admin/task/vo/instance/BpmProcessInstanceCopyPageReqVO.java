@@ -13,7 +13,7 @@ import static com.company.sales.framework.common.util.date.DateUtils.FORMAT_YEAR
 @Data
 public class BpmProcessInstanceCopyPageReqVO extends PageParam {
 
-    @Schema(description = "流程名称", example = "芋道")
+    @Schema(description = "流程名称", example = "渠道商机管理平台")
     private String processInstanceName;
 
     @Schema(description = "创建时间")

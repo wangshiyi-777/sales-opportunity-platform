@@ -4,14 +4,14 @@
 
 ## 技术底座
 
-- 后端：Yudao 单体版（Spring Boot、MyBatis-Plus、MySQL、Redis、BPM）
+- 后端：渠道商机管理平台 单体版（Spring Boot、MyBatis-Plus、MySQL、Redis、BPM）
 - Web 管理端：Vue 3、Vite、TypeScript、Element Plus
-- AI：沿用 Yudao AI 模块的 Spring AI 能力；参考 `manju` 的 AgentScope Agent 注册、受限工具和人工确认模式，按需引入，不复制视频创作业务和整套 Agent 实现
+- AI：沿用 渠道商机管理平台 AI 模块的 Spring AI 能力；参考 `manju` 的 AgentScope Agent 注册、受限工具和人工确认模式，按需引入，不复制视频创作业务和整套 Agent 实现
 - 首期部署：Docker Compose；移动端及企业微信/钉钉入口后续增加
 
 ## 目录
 
-- `backend/`：独立重命名后的 Yudao 后端源码
+- `backend/`：独立重命名后的 渠道商机管理平台 后端源码
 - `web-admin/`：Vue 3 管理端源码
 - `docs/product/`：已知业务范围和首期需求
 - `docs/architecture/`：架构决策与系统边界
@@ -28,9 +28,9 @@
 
 ## 当前状态
 
-Yudao 的 CRM 模块已移除。现已新增 `sales-module-channel` 业务模块，按八个业务域完成 29 张 MySQL 表与完整业务实现；详见 [业务模块与数据模型](docs/architecture/业务模块与数据模型.md) 与 [代码生成说明](docs/development/channel-codegen.md)。
+渠道商机管理平台 的 CRM 模块已移除。现已新增 `sales-module-channel` 业务模块，按八个业务域完成 29 张 MySQL 表与完整业务实现；详见 [业务模块与数据模型](docs/architecture/业务模块与数据模型.md) 与 [代码生成说明](docs/development/channel-codegen.md)。
 
-已完成：商机/跟进/需求/方案报价/合同/交付变更/应收回款的核心业务与状态机、金额核销（含冲销）、按租户的**定时风险提醒**、**经营看板**（含按渠道汇总）、**外部消息审批发送**、**业务助手**（跟进/经营摘要/沟通纪要/方案助手，接 Yudao AI 默认对话模型，写操作人工采纳，`ai_run`/`ai_tool_call` 留痕）；前端已完成闭环集成与交互美化。回归测试：`bash backend/script/check-channel-services.sh`。
+已完成：商机/跟进/需求/方案报价/合同/交付变更/应收回款的核心业务与状态机、金额核销（含冲销）、按租户的**定时风险提醒**、**经营看板**（含按渠道汇总）、**外部消息审批发送**、**业务助手**（跟进/经营摘要/沟通纪要/方案助手，接 渠道商机管理平台 AI 默认对话模型，写操作人工采纳，`ai_run`/`ai_tool_call` 留痕）；前端已完成闭环集成与交互美化。回归测试：`bash backend/script/check-channel-services.sh`。
 
 ## 本地启动
 

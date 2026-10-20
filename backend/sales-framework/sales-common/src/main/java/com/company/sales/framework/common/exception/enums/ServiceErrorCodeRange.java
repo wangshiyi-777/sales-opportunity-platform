@@ -25,7 +25,7 @@ package com.company.sales.framework.common.exception.enums;
  *       不限制规则。
  *       一般建议，每个模块自增。
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 public class ServiceErrorCodeRange {
 

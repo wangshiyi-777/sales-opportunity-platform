@@ -7,7 +7,7 @@ import com.company.sales.framework.common.util.json.JsonUtils;
  *
  * 对 WebSocketMessageSender 进行封装，提供给其它模块使用
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 public interface WebSocketSenderApi {
 

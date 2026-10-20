@@ -22,7 +22,7 @@ import static com.company.sales.module.infra.dal.dataobject.logger.ApiAccessLogD
 /**
  * API 访问日志 Service 实现类
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 @Slf4j
 @Service

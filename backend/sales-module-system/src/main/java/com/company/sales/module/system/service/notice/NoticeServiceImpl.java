@@ -18,7 +18,7 @@ import static com.company.sales.module.system.enums.ErrorCodeConstants.NOTICE_NO
 /**
  * 通知公告 Service 实现类
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 @Service
 public class NoticeServiceImpl implements NoticeService {

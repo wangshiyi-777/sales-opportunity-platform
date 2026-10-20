@@ -1,1 +1,1 @@
-<http://www.iocoder.cn/Spring-Boot/Redis/?sales>
+<http://www.channel-sales.cn/Spring-Boot/Redis/?sales>

@@ -11,7 +11,7 @@ import static com.company.sales.framework.web.core.util.WebFrameworkUtils.HEADER
  *
  * Producer 发送消息时，将 {@link TenantContextHolder} 租户编号，添加到消息的 Header 中
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 public class TenantRocketMQSendMessageHook implements SendMessageHook {
 

@@ -9,7 +9,7 @@ import java.util.List;
 /**
  * {@link DataPermission} 注解的 Context 上下文
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 public class DataPermissionContextHolder {
 

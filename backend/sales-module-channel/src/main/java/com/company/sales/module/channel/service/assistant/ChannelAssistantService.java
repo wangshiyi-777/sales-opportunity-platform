@@ -51,7 +51,7 @@ import static com.company.sales.module.channel.enums.ErrorCodeConstants.*;
 /**
  * 渠道业务助手：跟进/催办、经营摘要、沟通纪要、方案助手。
  *
- * <p>上下文在授权范围内确定性装配；叙述优先调用 Yudao AI 模块的默认对话模型生成，
+ * <p>上下文在授权范围内确定性装配；叙述优先调用 渠道商机管理平台 AI 模块的默认对话模型生成，
  * 未配置模型或调用失败时回退到规则引擎。规则要点始终作为约束与兜底，不编造数据、
  * 不生成正式报价金额。AI 产出的草稿由人工确认后再落库，全程写入 {@code channel_ai_run}
  * 与 {@code channel_ai_tool_call} 留痕。

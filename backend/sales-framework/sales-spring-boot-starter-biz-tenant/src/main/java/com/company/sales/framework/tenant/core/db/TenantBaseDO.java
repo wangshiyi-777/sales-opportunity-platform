@@ -7,7 +7,7 @@ import lombok.EqualsAndHashCode;
 /**
  * 拓展多租户的 BaseDO 基类
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 @Data
 @EqualsAndHashCode(callSuper = true)

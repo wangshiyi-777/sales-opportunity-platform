@@ -38,7 +38,7 @@ public class AiRunDO extends TenantBaseDO {
      */
     private String agentCode;
     /**
-     * Yudao AI模型编号
+     * 渠道商机管理平台 AI模型编号
      */
     private Long modelId;
     /**

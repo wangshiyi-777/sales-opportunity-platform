@@ -17,7 +17,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * 限流注解
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 @Target({ElementType.METHOD})
 @Retention(RetentionPolicy.RUNTIME)

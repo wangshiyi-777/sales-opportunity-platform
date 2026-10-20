@@ -19,7 +19,7 @@ import static cn.hutool.core.date.DatePattern.NORM_DATETIME_PATTERN;
 /**
  * 工具：查询指定城市的天气信息
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 @Component("weather_query")
 public class WeatherQueryToolFunction

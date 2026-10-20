@@ -9,7 +9,7 @@ import jakarta.validation.Valid;
 /**
  * 社交用户的 API 接口
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 public interface SocialUserApi {
 

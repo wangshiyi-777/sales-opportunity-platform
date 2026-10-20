@@ -27,8 +27,8 @@ public class AiRunSaveReqVO {
     @Size(max = 64, message = "助手编码长度超限")
     private String agentCode;
 
-    @Schema(description = "Yudao AI模型编号", requiredMode = Schema.RequiredMode.REQUIRED)
-    @NotNull(message = "Yudao AI模型编号不能为空")
+    @Schema(description = "渠道商机管理平台 AI模型编号", requiredMode = Schema.RequiredMode.REQUIRED)
+    @NotNull(message = "渠道商机管理平台 AI模型编号不能为空")
     private Long modelId;
 
     @Schema(description = "提示词版本", requiredMode = Schema.RequiredMode.REQUIRED)

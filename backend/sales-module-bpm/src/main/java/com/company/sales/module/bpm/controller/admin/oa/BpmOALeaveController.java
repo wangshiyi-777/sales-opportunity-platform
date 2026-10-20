@@ -24,7 +24,7 @@ import static com.company.sales.framework.security.core.util.SecurityFrameworkUt
  * OA 请假申请 Controller，用于演示自己存储数据，接入工作流的例子
  *
  * @author jason
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 @Tag(name = "管理后台 - OA 请假申请")
 @RestController

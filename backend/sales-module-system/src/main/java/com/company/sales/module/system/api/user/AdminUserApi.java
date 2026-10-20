@@ -11,7 +11,7 @@ import java.util.Map;
 /**
  * Admin 用户 API 接口
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 public interface AdminUserApi {
 

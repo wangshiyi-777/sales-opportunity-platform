@@ -1,1 +1,1 @@
-<http://www.iocoder.cn/Spring-Boot/MyBatis/?sales>
+<http://www.channel-sales.cn/Spring-Boot/MyBatis/?sales>

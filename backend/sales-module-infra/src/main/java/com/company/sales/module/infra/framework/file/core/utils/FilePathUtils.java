@@ -12,7 +12,7 @@ import static com.company.sales.module.infra.enums.ErrorCodeConstants.FILE_PATH_
 /**
  * 文件路径工具类
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 public class FilePathUtils {
 

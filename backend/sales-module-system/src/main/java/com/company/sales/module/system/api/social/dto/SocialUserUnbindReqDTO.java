@@ -13,7 +13,7 @@ import lombok.NoArgsConstructor;
 /**
  * 社交绑定 Request DTO，使用 code 授权码
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 @Data
 @AllArgsConstructor

@@ -3,7 +3,7 @@ package com.company.sales.module.ai.framework.ai.core.webserch;
 /**
  * 网络搜索客户端接口
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 public interface AiWebSearchClient {
 

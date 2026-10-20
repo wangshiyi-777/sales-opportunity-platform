@@ -21,7 +21,7 @@ import java.util.Map;
 /**
  * 发起人自选 {@link BpmTaskCandidateUserStrategy} 实现类
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 @Component
 public class BpmTaskCandidateStartUserSelectStrategy extends AbstractBpmTaskCandidateDeptLeaderStrategy {

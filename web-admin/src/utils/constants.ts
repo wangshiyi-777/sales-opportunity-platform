@@ -1,5 +1,5 @@
 /**
- * Created by 芋道源码
+ * Created by 渠道商机管理平台
  *
  * 枚举类
  */

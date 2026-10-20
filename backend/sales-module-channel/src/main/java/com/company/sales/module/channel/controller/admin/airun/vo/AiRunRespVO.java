@@ -30,8 +30,8 @@ public class AiRunRespVO {
     @ExcelProperty("助手编码")
     private String agentCode;
 
-    @Schema(description = "Yudao AI模型编号", requiredMode = Schema.RequiredMode.REQUIRED)
-    @ExcelProperty("Yudao AI模型编号")
+    @Schema(description = "渠道商机管理平台 AI模型编号", requiredMode = Schema.RequiredMode.REQUIRED)
+    @ExcelProperty("渠道商机管理平台 AI模型编号")
     private Long modelId;
 
     @Schema(description = "提示词版本", requiredMode = Schema.RequiredMode.REQUIRED)

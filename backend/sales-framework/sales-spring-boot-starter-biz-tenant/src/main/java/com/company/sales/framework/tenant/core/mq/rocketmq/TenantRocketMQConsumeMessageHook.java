@@ -17,7 +17,7 @@ import static com.company.sales.framework.web.core.util.WebFrameworkUtils.HEADER
  *
  * Consumer 消费消息时，将消息的 Header 的租户编号，添加到 {@link TenantContextHolder} 中，通过 {@link InvocableHandlerMethod} 实现
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 public class TenantRocketMQConsumeMessageHook implements ConsumeMessageHook {
 

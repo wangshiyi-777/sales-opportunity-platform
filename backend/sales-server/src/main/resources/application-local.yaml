@@ -201,9 +201,9 @@ logging:
 
 debug: false
 
---- #################### 芋道相关配置 ####################
+--- #################### 渠道商机管理平台相关配置 ####################
 
-# 芋道配置项，设置当前项目所有自定义的配置
+# 渠道商机管理平台配置项，设置当前项目所有自定义的配置
 sales:
   tenant:
     enable: false # 本地开发关闭多租户校验
@@ -245,7 +245,7 @@ fusion:
 
 sales:
   ai:
-    tool-callbacks-enabled: false # 关闭 Yudao Spring AI 工具回调（已由 AgentScope 运行层接管，避免 victools 版本冲突）
+    tool-callbacks-enabled: false # 关闭 渠道商机管理平台 Spring AI 工具回调（已由 AgentScope 运行层接管，避免 victools 版本冲突）
 
 app:
   agentscope:

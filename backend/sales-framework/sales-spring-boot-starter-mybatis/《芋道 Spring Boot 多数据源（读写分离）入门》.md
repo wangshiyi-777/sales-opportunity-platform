@@ -1,1 +1,1 @@
-<http://www.iocoder.cn/Spring-Boot/dynamic-datasource/?sales>
+<http://www.channel-sales.cn/Spring-Boot/dynamic-datasource/?sales>

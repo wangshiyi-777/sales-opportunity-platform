@@ -19,7 +19,7 @@ import static com.company.sales.module.infra.enums.ErrorCodeConstants.DEMO01_CON
 /**
  * 示例联系人 Service 实现类
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 @Service
 @Validated

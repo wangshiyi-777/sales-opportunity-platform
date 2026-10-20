@@ -5,7 +5,7 @@ import jakarta.validation.constraints.NotEmpty;
 /**
  * 文件 API 接口
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 public interface FileApi {
 

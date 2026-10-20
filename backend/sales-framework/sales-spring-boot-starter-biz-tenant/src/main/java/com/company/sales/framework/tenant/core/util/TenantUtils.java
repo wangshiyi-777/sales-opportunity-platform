@@ -10,7 +10,7 @@ import static com.company.sales.framework.web.core.util.WebFrameworkUtils.HEADER
 /**
  * 多租户 Util
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 public class TenantUtils {
 

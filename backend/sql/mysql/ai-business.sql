@@ -2,7 +2,7 @@
 -- AI 模块基础表（sales-module-ai 全量 14 张表）
 --
 -- 背景：本项目基础库 ruoyi-vue-pro.sql 未包含 AI 模块建表；而「业务助手 / Agent」
--- 接入 Yudao AI 模块需要这些表。缺少任意一张，AI 相关页面会报「表结构未导入」。
+-- 接入 渠道商机管理平台 AI 模块需要这些表。缺少任意一张，AI 相关页面会报「表结构未导入」。
 -- 可重复执行（CREATE TABLE IF NOT EXISTS）。DDL 依据本项目 sales-module-ai 的 DO 重建。
 --
 -- 配置方式：启动后进入「系统管理 → AI 大模型 → API 密钥」新增密钥，

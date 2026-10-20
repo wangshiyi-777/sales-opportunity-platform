@@ -1,1 +1,1 @@
-<http://www.iocoder.cn/Spring-Boot/Validation/?sales>
+<http://www.channel-sales.cn/Spring-Boot/Validation/?sales>

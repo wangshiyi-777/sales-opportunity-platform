@@ -25,7 +25,7 @@ import static org.mockito.Mockito.when;
 /**
  * {@link MailAccountServiceImpl} 的单元测试类
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 @Import(MailAccountServiceImpl.class)
 public class MailAccountServiceImplTest extends BaseDbUnitTest {

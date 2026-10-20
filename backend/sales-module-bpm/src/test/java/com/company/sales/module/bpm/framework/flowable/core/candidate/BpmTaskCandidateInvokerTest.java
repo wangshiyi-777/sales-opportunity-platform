@@ -41,7 +41,7 @@ import static org.mockito.Mockito.*;
 /**
  * {@link BpmTaskCandidateInvoker} 的单元测试
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 public class BpmTaskCandidateInvokerTest extends BaseMockitoUnitTest {
 

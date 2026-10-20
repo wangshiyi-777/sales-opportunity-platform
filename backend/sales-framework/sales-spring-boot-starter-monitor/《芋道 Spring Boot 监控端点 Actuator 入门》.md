@@ -1,1 +1,1 @@
-<https://www.iocoder.cn/Spring-Boot/Actuator/?sales>
+<https://www.channel-sales.cn/Spring-Boot/Actuator/?sales>

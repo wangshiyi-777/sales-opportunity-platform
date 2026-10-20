@@ -5,7 +5,7 @@ import org.flowable.engine.runtime.ProcessInstance;
 /**
  * BPM Variable 通用常量
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 public class BpmnVariableConstants {
 

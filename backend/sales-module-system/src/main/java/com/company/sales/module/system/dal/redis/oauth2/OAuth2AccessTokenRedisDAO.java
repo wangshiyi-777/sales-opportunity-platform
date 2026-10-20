@@ -19,7 +19,7 @@ import static com.company.sales.module.system.dal.redis.RedisKeyConstants.OAUTH2
 /**
  * {@link OAuth2AccessTokenDO} 的 RedisDAO
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 @Repository
 public class OAuth2AccessTokenRedisDAO {

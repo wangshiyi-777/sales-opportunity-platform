@@ -23,7 +23,7 @@ import static com.company.sales.framework.common.util.collection.CollectionUtils
 /**
  * Admin 用户 API 实现类
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 @Service
 public class AdminUserApiImpl implements AdminUserApi {

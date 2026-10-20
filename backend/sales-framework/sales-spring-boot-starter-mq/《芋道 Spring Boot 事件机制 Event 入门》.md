@@ -1,1 +1,1 @@
-<http://www.iocoder.cn/Spring-Boot/RocketMQ/?sales>
+<http://www.channel-sales.cn/Spring-Boot/RocketMQ/?sales>

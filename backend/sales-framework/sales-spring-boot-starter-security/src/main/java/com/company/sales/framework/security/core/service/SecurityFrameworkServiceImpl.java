@@ -14,7 +14,7 @@ import static com.company.sales.framework.security.core.util.SecurityFrameworkUt
 /**
  * 默认的 {@link SecurityFrameworkService} 实现类
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 @AllArgsConstructor
 public class SecurityFrameworkServiceImpl implements SecurityFrameworkService {

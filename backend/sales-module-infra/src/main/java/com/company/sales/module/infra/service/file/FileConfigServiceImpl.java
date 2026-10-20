@@ -38,7 +38,7 @@ import static com.company.sales.module.infra.enums.ErrorCodeConstants.FILE_CONFI
 /**
  * 文件配置 Service 实现类
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 @Service
 @Validated

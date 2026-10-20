@@ -7,7 +7,7 @@ import java.util.List;
 /**
  * 数据库表 Service
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 public interface DatabaseTableService {
 

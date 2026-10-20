@@ -778,7 +778,7 @@ CREATE TABLE channel_ai_run (
   opportunity_id bigint NOT NULL COMMENT '授权业务上下文商机编号',
   actor_user_id bigint NOT NULL COMMENT '发起用户，工具复用其身份',
   agent_code varchar(64) NOT NULL COMMENT '助手编码',
-  model_id bigint NOT NULL COMMENT 'Yudao AI模型编号',
+  model_id bigint NOT NULL COMMENT '渠道商机管理平台 AI模型编号',
   prompt_version varchar(64) NOT NULL COMMENT '提示词版本',
   input_references json NOT NULL COMMENT '输入资源引用及版本，按权限裁剪',
   output_content mediumtext NULL COMMENT 'AI草稿或风险建议',

@@ -22,7 +22,7 @@ import static cn.hutool.core.date.DatePattern.*;
 /**
  * 时间工具类，用于 {@link LocalDateTime}
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 public class LocalDateTimeUtils {
 

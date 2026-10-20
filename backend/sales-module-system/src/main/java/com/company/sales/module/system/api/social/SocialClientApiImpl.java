@@ -24,7 +24,7 @@ import static com.company.sales.framework.common.util.collection.CollectionUtils
 /**
  * 社交应用的 API 实现类
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 @Service
 @Validated

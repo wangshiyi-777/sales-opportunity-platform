@@ -9,7 +9,7 @@
     "businessName" : "demo",
     "className" : "InfraStudent",
     "classComment" : "学生",
-    "author" : "芋道源码"
+    "author" : "渠道商机管理平台"
   },
   "columns": [ {
     "id" : 100,
@@ -92,7 +92,7 @@
     "columnComment" : "头像",
     "javaType" : "String",
     "javaField" : "avatar",
-    "example" : "https://www.iocoder.cn/1.png",
+    "example" : "https://www.channel-sales.cn/1.png",
     "createOperation" : true,
     "updateOperation" : true,
     "listOperationResult" : true,
@@ -103,7 +103,7 @@
     "columnComment" : "附件",
     "javaType" : "String",
     "javaField" : "video",
-    "example" : "https://www.iocoder.cn/1.mp4",
+    "example" : "https://www.channel-sales.cn/1.mp4",
     "createOperation" : true,
     "updateOperation" : true,
     "listOperationResult" : true,

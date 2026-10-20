@@ -5,7 +5,7 @@ import lombok.Data;
 /**
  * 微信小程序的手机信息 Response DTO
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 @Data
 public class SocialWxPhoneNumberInfoRespDTO {

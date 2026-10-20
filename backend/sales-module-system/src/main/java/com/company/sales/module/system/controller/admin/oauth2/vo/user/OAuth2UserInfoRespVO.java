@@ -19,10 +19,10 @@ public class OAuth2UserInfoRespVO {
     @Schema(description = "用户账号", requiredMode = Schema.RequiredMode.REQUIRED, example = "芋艿")
     private String username;
 
-    @Schema(description = "用户昵称", requiredMode = Schema.RequiredMode.REQUIRED, example = "芋道")
+    @Schema(description = "用户昵称", requiredMode = Schema.RequiredMode.REQUIRED, example = "渠道商机管理平台")
     private String nickname;
 
-    @Schema(description = "用户邮箱", example = "sales@iocoder.cn")
+    @Schema(description = "用户邮箱", example = "sales@channel-sales.cn")
     private String email;
     @Schema(description = "手机号码", example = "15601691300")
     private String mobile;
@@ -30,7 +30,7 @@ public class OAuth2UserInfoRespVO {
     @Schema(description = "用户性别，参见 SexEnum 枚举类", example = "1")
     private Integer sex;
 
-    @Schema(description = "用户头像", example = "https://www.iocoder.cn/xxx.png")
+    @Schema(description = "用户头像", example = "https://www.channel-sales.cn/xxx.png")
     private String avatar;
 
     /**

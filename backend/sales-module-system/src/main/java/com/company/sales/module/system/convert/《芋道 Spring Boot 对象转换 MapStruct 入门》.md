@@ -1,1 +1,1 @@
-<http://www.iocoder.cn/Spring-Boot/MapStruct/?sales>
+<http://www.channel-sales.cn/Spring-Boot/MapStruct/?sales>

@@ -24,7 +24,7 @@ import static com.company.sales.framework.common.util.collection.CollectionUtils
 /**
  * 工具：列出指定目录的文件列表
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 @Component("directory_list")
 public class DirectoryListToolFunction implements Function<DirectoryListToolFunction.Request, DirectoryListToolFunction.Response> {

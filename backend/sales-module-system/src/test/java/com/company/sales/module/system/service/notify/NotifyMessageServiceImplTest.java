@@ -29,7 +29,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
 * {@link NotifyMessageServiceImpl} 的单元测试类
 *
-* @author 芋道源码
+* @author 渠道商机管理平台
 */
 @Import(NotifyMessageServiceImpl.class)
 public class NotifyMessageServiceImplTest extends BaseDbUnitTest {

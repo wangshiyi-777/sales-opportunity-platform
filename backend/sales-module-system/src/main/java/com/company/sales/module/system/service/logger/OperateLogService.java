@@ -9,7 +9,7 @@ import com.company.sales.module.system.dal.dataobject.logger.OperateLogDO;
 /**
  * 操作日志 Service 接口
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 public interface OperateLogService {
 

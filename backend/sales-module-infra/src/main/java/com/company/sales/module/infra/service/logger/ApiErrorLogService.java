@@ -8,7 +8,7 @@ import com.company.sales.module.infra.dal.dataobject.logger.ApiErrorLogDO;
 /**
  * API 错误日志 Service 接口
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 public interface ApiErrorLogService {
 

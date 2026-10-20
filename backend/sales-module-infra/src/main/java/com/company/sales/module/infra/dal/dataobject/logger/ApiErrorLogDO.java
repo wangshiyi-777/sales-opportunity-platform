@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
 /**
  * API 异常数据
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 @TableName("infra_api_error_log")
 @Data

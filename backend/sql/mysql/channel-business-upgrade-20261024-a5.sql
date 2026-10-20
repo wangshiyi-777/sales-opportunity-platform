@@ -127,8 +127,8 @@ AND NOT EXISTS (SELECT 1 FROM system_role_menu existing WHERE existing.role_id =
 --
 -- 如需再次隐藏（回退本脚本）：
 --   UPDATE system_menu SET visible = b'0'
---   WHERE deleted = b'0' AND (path = '/bpm' OR path IN ('https://www.iocoder.cn', 'https://doc.iocoder.cn/', 'https://cloud.iocoder.cn'));
+--   WHERE deleted = b'0' AND (path = '/bpm' OR path IN ('https://www.channel-sales.cn', 'https://doc.channel-sales.cn/', 'https://cloud.channel-sales.cn'));
 -- ---------------------------------------------------------------------------
 UPDATE system_menu SET visible = b'1'
 WHERE parent_id = 0 AND deleted = b'0' AND visible = b'0'
-  AND (path = '/bpm' OR path IN ('https://www.iocoder.cn', 'https://doc.iocoder.cn/', 'https://cloud.iocoder.cn'));
+  AND (path = '/bpm' OR path IN ('https://www.channel-sales.cn', 'https://doc.channel-sales.cn/', 'https://cloud.channel-sales.cn'));

@@ -9,7 +9,7 @@ import org.springframework.stereotype.Service;
 /**
  * Member Service 实现类
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 @Service
 public class MemberServiceImpl implements MemberService {

@@ -10,7 +10,7 @@ import jakarta.servlet.http.HttpServletRequest;
 /**
  * 过滤 /admin-api、/app-api 等 API 请求的过滤器
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 @RequiredArgsConstructor
 public abstract class ApiRequestFilter extends OncePerRequestFilter {

@@ -17,7 +17,7 @@ import static org.mockito.Mockito.when;
 /**
  * {@link DataPermissionAnnotationInterceptor} 的单元测试
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 public class DataPermissionAnnotationInterceptorTest extends BaseMockitoUnitTest {
 

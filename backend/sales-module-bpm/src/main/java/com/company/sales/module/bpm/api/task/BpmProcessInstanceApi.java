@@ -6,7 +6,7 @@ import jakarta.validation.Valid;
 /**
  * 流程实例 Api 接口
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 public interface BpmProcessInstanceApi {
 

@@ -1,0 +1,133 @@
+name: channel-sales
+
+# 腾讯云 CVM 单机部署：后端 + MySQL + Redis + HTTPS 网关
+#
+# 前端（含移动端 H5）由 CloudBase 静态托管提供，本机不部署前端容器；
+# 本机的 nginx 只做 /admin-api 的 HTTPS 入口。
+#
+# 使用：
+#   1) 本地构建后端：backend/ 下 mvn -pl sales-server -am -DskipTests package
+#   2) 上传 jar 到 ./app/sales-server.jar
+#   3) 上传证书到 ./certs/fullchain.pem 与 ./certs/privkey.pem
+#   4) cp .env.example .env 并填写
+#   5) docker compose up -d
+#   6) 按 README.md「三、初始化数据库」导入 SQL
+#
+# 安全：MySQL 与 Redis 不映射到宿主机端口，仅在 backend 网络内可达；
+#       对外只暴露 80（跳转）与 443。
+
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: channel-sales-mysql
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?必须在 .env 中设置}
+      MYSQL_DATABASE: ${DB_NAME:-sales_platform}
+      TZ: Asia/Shanghai
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+    networks:
+      - backend
+
+  redis:
+    image: redis:7-alpine
+    container_name: channel-sales-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - backend
+
+  server:
+    image: eclipse-temurin:25-jre
+    container_name: channel-sales-server
+    restart: unless-stopped
+    working_dir: /app
+    volumes:
+      - ./app/sales-server.jar:/app/app.jar:ro
+    environment:
+      # server 叠加配置关闭 mock 登录、Druid 控制台与接口文档，务必保留
+      SPRING_PROFILES_ACTIVE: "local,server"
+      TZ: Asia/Shanghai
+      # 未启用微信 / 外部模型时的占位，避免 starter 启动校验失败
+      WX_MP_APP_ID: "dummy"
+      WX_MP_SECRET: "dummy"
+      WX_MP_TOKEN: "dummy"
+      WX_MP_AES_KEY: "dummy"
+      WX_MINIPAPP_APPID: "dummy"
+      WX_MINIPAPP_SECRET: "dummy"
+      SPRING_AI_MODEL_CHAT: "none"
+      SPRING_AI_MODEL_EMBEDDING: "none"
+      SPRING_AI_MODEL_IMAGE: "none"
+      SPRING_AI_MODEL_AUDIO_SPEECH: "none"
+      SPRING_AI_MODEL_AUDIO_TRANSCRIPTION: "none"
+      SPRING_AI_MODEL_MODERATION: "none"
+      # AI 密钥加密用的 16 位随机串：首次部署前设定，之后不要再改
+      MYBATIS_ENCRYPTOR_PASSWORD: ${MYBATIS_ENCRYPTOR_PASSWORD:?必须在 .env 中设置}
+    command:
+      - java
+      - -Xms512m
+      - -Xmx1024m
+      - -Duser.timezone=Asia/Shanghai
+      - -Djava.security.egd=file:/dev/./urandom
+      - -jar
+      - /app/app.jar
+      - --server.port=48080
+      - "--spring.datasource.dynamic.datasource.master.url=jdbc:mysql://mysql:3306/${DB_NAME:-sales_platform}?useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&nullCatalogMeansCurrent=true&rewriteBatchedStatements=true"
+      - "--spring.datasource.dynamic.datasource.master.username=${DB_USERNAME:-root}"
+      - "--spring.datasource.dynamic.datasource.master.password=${DB_ROOT_PASSWORD}"
+      - "--spring.datasource.dynamic.datasource.slave.url=jdbc:mysql://mysql:3306/${DB_NAME:-sales_platform}?useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&nullCatalogMeansCurrent=true&rewriteBatchedStatements=true"
+      - "--spring.datasource.dynamic.datasource.slave.username=${DB_USERNAME:-root}"
+      - "--spring.datasource.dynamic.datasource.slave.password=${DB_ROOT_PASSWORD}"
+      - "--spring.data.redis.host=redis"
+      - "--spring.data.redis.port=6379"
+      - "--spring.data.redis.database=${REDIS_DATABASE:-0}"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - backend
+
+  gateway:
+    image: nginx:1.27-alpine
+    container_name: channel-sales-gateway
+    restart: unless-stopped
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./certs:/etc/nginx/certs:ro
+      - ./certbot-webroot:/var/www/certbot:ro
+    ports:
+      - "80:80"
+      - "443:443"
+    depends_on:
+      - server
+    networks:
+      - backend
+
+volumes:
+  mysql-data:
+    driver: local
+  redis-data:
+    driver: local
+
+networks:
+  backend:
+    driver: bridge

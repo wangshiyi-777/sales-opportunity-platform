@@ -23,7 +23,7 @@ import static com.company.sales.framework.common.util.collection.CollectionUtils
 /**
  * 区域工具类
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 @Slf4j
 @UtilityClass

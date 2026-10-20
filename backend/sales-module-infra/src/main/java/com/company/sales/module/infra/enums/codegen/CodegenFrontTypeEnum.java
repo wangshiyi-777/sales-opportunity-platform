@@ -6,7 +6,7 @@ import lombok.Getter;
 /**
  * 代码生成的前端类型枚举
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 @AllArgsConstructor
 @Getter

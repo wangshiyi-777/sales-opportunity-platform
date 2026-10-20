@@ -13,7 +13,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 /**
  * Agent 模块的 Jackson 2 ObjectMapper。
  *
- * <p>Spring Boot 4 / Yudao 使用 Jackson 3，不再暴露 {@code com.fasterxml.jackson.databind.ObjectMapper}
+ * <p>Spring Boot 4 / 渠道商机管理平台 使用 Jackson 3，不再暴露 {@code com.fasterxml.jackson.databind.ObjectMapper}
  * bean，而移植自 manju 的 AgentScope 运行层（事件日志、消息投影等）依赖 Jackson 2 的 ObjectMapper。
  * 这里提供一个独立 bean（命名为 agentObjectMapper，不参与 MVC 序列化）供其注入。
  */

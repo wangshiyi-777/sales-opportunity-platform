@@ -22,7 +22,7 @@ public class UserProfileRespVO {
     @Schema(description = "用户昵称", requiredMode = Schema.RequiredMode.REQUIRED, example = "芋艿")
     private String nickname;
 
-    @Schema(description = "用户邮箱", example = "sales@iocoder.cn")
+    @Schema(description = "用户邮箱", example = "sales@channel-sales.cn")
     private String email;
 
     @Schema(description = "手机号码", example = "15601691300")
@@ -31,7 +31,7 @@ public class UserProfileRespVO {
     @Schema(description = "用户性别，参见 SexEnum 枚举类", example = "1")
     private Integer sex;
 
-    @Schema(description = "用户头像", example = "https://www.iocoder.cn/xxx.png")
+    @Schema(description = "用户头像", example = "https://www.channel-sales.cn/xxx.png")
     private String avatar;
 
     @Schema(description = "最后登录 IP", requiredMode = Schema.RequiredMode.REQUIRED, example = "192.168.1.1")

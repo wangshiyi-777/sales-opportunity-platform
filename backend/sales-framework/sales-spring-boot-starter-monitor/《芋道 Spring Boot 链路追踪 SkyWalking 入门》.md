@@ -1,1 +1,1 @@
-<http://www.iocoder.cn/Spring-Boot/SkyWalking/?sales>
+<http://www.channel-sales.cn/Spring-Boot/SkyWalking/?sales>

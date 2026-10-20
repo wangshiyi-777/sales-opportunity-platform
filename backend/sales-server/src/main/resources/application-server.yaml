@@ -50,7 +50,7 @@ logging:
 --- #################### Agent 模块（AgentScope 运行层）####################
 sales:
   ai:
-    tool-callbacks-enabled: false # 关闭 Yudao Spring AI 工具回调，避免与 AgentScope 的 victools 4.38.0 冲突
+    tool-callbacks-enabled: false # 关闭 渠道商机管理平台 Spring AI 工具回调，避免与 AgentScope 的 victools 4.38.0 冲突
 
 fusion:
   agentscope:

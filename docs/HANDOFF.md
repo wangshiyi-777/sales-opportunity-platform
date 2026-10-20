@@ -18,15 +18,15 @@
 
 | 层 | 技术 | 版本 |
 |---|---|---|
-| 后端 | Yudao 单体版（Spring Boot / MyBatis-Plus / MySQL / Redis / Quartz） | Spring Boot 4.1.0，JDK 25，revision `2026.06-jdk25-SNAPSHOT` |
+| 后端 | 渠道商机管理平台 单体版（Spring Boot / MyBatis-Plus / MySQL / Redis / Quartz） | Spring Boot 4.1.0，JDK 25，revision `2026.06-jdk25-SNAPSHOT` |
 | 前端 | Vue 3 + Vite + TypeScript + Element Plus | package version `2026.06-snapshot`，pnpm 10.6.2 |
-| AI | Yudao AI 模块（Spring AI 2.0.0 + 多平台模型） | 通过 `AiModelService` 取默认对话模型 |
+| AI | 渠道商机管理平台 AI 模块（Spring AI 2.0.0 + 多平台模型） | 通过 `AiModelService` 取默认对话模型 |
 | 部署 | Docker / Docker Compose + nginx + 1Panel | MySQL 8.4 / Redis 7 |
 
 ## 3. 仓库与部署信息
 
 - **GitHub**：https://github.com/wangshiyi-777/sales-opportunity-platform （私有，`main` 分支）
-- **测试服务器**：`146.103.24.138`（Ubuntu 22.04，装有 1Panel；同机已有另一个 Yudao 项目 `projecthub`）
+- **测试服务器**：`146.103.24.138`（Ubuntu 22.04，装有 1Panel；同机已有另一个 渠道商机管理平台 项目 `projecthub`）
   - 部署目录：`/opt/channel-sales/`（后端 jar、前端 dist、docker-compose、nginx.conf、.env）
   - 访问：`http://146.103.24.138:9000`（前端）；后端仅监听 `127.0.0.1:48081`，`/admin-api` 由 nginx 反代
   - 数据库：复用 projecthub 的 MySQL，独立库 `sales_platform` + 用户 `sales`；Redis 复用，独立 database 1
@@ -36,7 +36,7 @@
 
 ```
 渠道商机管理平台/
-├── backend/                      # Yudao 后端（已重命名为 sales-*）
+├── backend/                      # 渠道商机管理平台 后端（已重命名为 sales-*）
 │   ├── sales-framework/          # 框架 starter（web/security/mybatis/tenant/quartz/data-permission 等）
 │   ├── sales-module-system/      # 账号、权限、组织、系统配置
 │   ├── sales-module-infra/       # 文件、定时任务、代码生成

@@ -27,14 +27,14 @@ import static org.mockito.Mockito.mockStatic;
 /**
  * {@link com.company.sales.module.system.framework.sms.core.client.impl.AliyunSmsClient} 的单元测试
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 public class AliyunSmsClientTest extends BaseMockitoUnitTest {
 
     private final SmsChannelProperties properties = new SmsChannelProperties()
             .setApiKey(randomString()) // 随机一个 apiKey，避免构建报错
             .setApiSecret(randomString()) // 随机一个 apiSecret，避免构建报错
-            .setSignature("芋道源码");
+            .setSignature("渠道商机管理平台");
 
     @InjectMocks
     private final AliyunSmsClient smsClient = new AliyunSmsClient(properties);

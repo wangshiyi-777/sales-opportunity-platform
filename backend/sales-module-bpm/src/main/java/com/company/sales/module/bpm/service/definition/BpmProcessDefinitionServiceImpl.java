@@ -39,7 +39,7 @@ import static java.util.Collections.emptyList;
  *
  * @author yunlongn
  * @author ZJQ
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 @Service
 @Validated

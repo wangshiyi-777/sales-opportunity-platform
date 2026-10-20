@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 /**
  * {@link FlowableUtils} 的单元测试。
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 class FlowableUtilsTest {
 

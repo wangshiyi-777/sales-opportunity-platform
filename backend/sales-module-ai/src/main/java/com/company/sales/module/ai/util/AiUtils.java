@@ -29,7 +29,7 @@ import static com.company.sales.module.ai.enums.ErrorCodeConstants.API_CONFIG_PL
 /**
  * Spring AI 工具类
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 public class AiUtils {
 

@@ -71,7 +71,7 @@
       <el-table-column label="授权业务上下文商机编号" align="center" prop="opportunityId" />
       <el-table-column label="发起用户" align="left" prop="actorUserId" />
       <el-table-column label="助手编码" align="center" prop="agentCode" />
-      <el-table-column label="Yudao AI模型编号" align="center" prop="modelId" />
+      <el-table-column label="渠道商机管理平台 AI模型编号" align="center" prop="modelId" />
       <el-table-column label="提示词版本" align="center" prop="promptVersion" />
       <el-table-column
         label="输入资源引用及版本，按权限裁剪"

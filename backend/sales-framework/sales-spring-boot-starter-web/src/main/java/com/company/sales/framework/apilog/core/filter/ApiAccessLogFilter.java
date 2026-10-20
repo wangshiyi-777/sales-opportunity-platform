@@ -44,7 +44,7 @@ import static com.company.sales.framework.common.util.json.JsonUtils.toJsonStrin
  *
  * 目的：记录 API 访问日志到数据库中
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 @Slf4j
 public class ApiAccessLogFilter extends ApiRequestFilter {

@@ -15,7 +15,7 @@ import static com.company.sales.framework.common.util.collection.CollectionUtils
 /**
  * BPM 流程分类 Service 接口
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 public interface BpmCategoryService {
 

@@ -31,7 +31,7 @@ import static com.company.sales.module.bpm.enums.ErrorCodeConstants.PROCESS_INST
 /**
  * 工作流发起 HTTP 请求工具类
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 @Slf4j
 public class BpmHttpRequestUtils {

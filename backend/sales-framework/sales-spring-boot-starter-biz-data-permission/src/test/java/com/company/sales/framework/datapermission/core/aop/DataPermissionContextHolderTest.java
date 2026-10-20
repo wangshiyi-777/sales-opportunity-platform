@@ -11,7 +11,7 @@ import static org.mockito.Mockito.mock;
 /**
  * {@link DataPermissionContextHolder} 的单元测试
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 class DataPermissionContextHolderTest {
 

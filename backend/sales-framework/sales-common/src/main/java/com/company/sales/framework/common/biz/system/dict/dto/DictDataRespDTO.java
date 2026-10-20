@@ -6,7 +6,7 @@ import lombok.Data;
 /**
  * 字典数据 Response DTO
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 @Data
 public class DictDataRespDTO {

@@ -1,5 +1,5 @@
 <template>
-  <doc-alert title="工作流手册" url="https://doc.iocoder.cn/bpm/" />
+  <doc-alert title="工作流手册" url="https://doc.channel-sales.cn/bpm/" />
 
   <ContentWrap>
     <el-table v-loading="loading" :data="list">

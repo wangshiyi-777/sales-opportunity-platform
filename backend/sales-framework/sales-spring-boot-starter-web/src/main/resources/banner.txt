@@ -1,4 +1,4 @@
-芋道源码 http://www.iocoder.cn
+渠道商机管理平台 http://www.channel-sales.cn
 Application Version: ${sales.info.version}
 Spring Boot Version: ${spring-boot.version}
 

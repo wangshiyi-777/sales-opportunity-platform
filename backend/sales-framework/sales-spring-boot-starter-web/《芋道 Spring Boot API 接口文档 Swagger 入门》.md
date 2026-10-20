@@ -1,1 +1,1 @@
-<http://www.iocoder.cn/Spring-Boot/Swagger/?sales>
+<http://www.channel-sales.cn/Spring-Boot/Swagger/?sales>

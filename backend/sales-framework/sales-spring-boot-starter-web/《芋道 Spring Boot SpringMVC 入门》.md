@@ -1,1 +1,1 @@
-<http://www.iocoder.cn/Spring-Boot/SpringMVC/?sales>
+<http://www.channel-sales.cn/Spring-Boot/SpringMVC/?sales>

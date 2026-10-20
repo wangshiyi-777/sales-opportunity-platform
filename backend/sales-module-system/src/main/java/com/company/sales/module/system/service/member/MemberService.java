@@ -3,7 +3,7 @@ package com.company.sales.module.system.service.member;
 /**
  * Member Service 接口
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 public interface MemberService {
 

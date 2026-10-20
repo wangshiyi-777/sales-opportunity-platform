@@ -1,1 +1,1 @@
-<http://www.iocoder.cn/Spring-Boot/WebSocket/?sales>
+<http://www.channel-sales.cn/Spring-Boot/WebSocket/?sales>

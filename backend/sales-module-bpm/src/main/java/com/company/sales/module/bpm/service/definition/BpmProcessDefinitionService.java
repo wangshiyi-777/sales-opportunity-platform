@@ -22,7 +22,7 @@ import static com.company.sales.framework.common.util.collection.CollectionUtils
  *
  * @author yunlong.li
  * @author ZJQ
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 public interface BpmProcessDefinitionService {
 

@@ -10,7 +10,7 @@ import org.apache.ibatis.annotations.Mapper;
 /**
  * 学生 Mapper
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 @Mapper
 public interface Demo03StudentInnerMapper extends BaseMapperX<Demo03StudentDO> {

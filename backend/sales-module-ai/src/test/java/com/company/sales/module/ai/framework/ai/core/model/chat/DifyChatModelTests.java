@@ -18,7 +18,7 @@ import java.util.Objects;
 /**
  * 基于 {@link OpenAiChatModel} 集成 Dify 测试
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 public class DifyChatModelTests {
 

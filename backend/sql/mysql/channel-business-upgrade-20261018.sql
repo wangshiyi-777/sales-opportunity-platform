@@ -158,4 +158,4 @@ CREATE TABLE IF NOT EXISTS channel_name_alias (
 --      渠道报备、撞单保护在本系统中没有对应模块，无需处理
 UPDATE system_menu SET visible = b'0'
 WHERE parent_id = 0 AND deleted = b'0'
-  AND (path = '/bpm' OR path IN ('https://www.iocoder.cn', 'https://doc.iocoder.cn/', 'https://cloud.iocoder.cn'));
+  AND (path = '/bpm' OR path IN ('https://www.channel-sales.cn', 'https://doc.channel-sales.cn/', 'https://cloud.channel-sales.cn'));

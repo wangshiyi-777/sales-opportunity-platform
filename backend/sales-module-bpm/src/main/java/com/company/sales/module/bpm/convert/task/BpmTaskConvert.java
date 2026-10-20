@@ -35,7 +35,7 @@ import static com.company.sales.framework.common.util.collection.MapUtils.findAn
 /**
  * Bpm 任务 Convert
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 @Mapper
 public interface BpmTaskConvert {

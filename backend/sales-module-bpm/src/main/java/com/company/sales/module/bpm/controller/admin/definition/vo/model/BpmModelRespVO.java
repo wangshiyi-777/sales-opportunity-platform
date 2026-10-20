@@ -20,10 +20,10 @@ public class BpmModelRespVO extends BpmModelMetaInfoVO {
     @Schema(description = "流程标识", requiredMode = Schema.RequiredMode.REQUIRED, example = "process_sales")
     private String key;
 
-    @Schema(description = "流程名称", requiredMode = Schema.RequiredMode.REQUIRED, example = "芋道")
+    @Schema(description = "流程名称", requiredMode = Schema.RequiredMode.REQUIRED, example = "渠道商机管理平台")
     private String name;
 
-    @Schema(description = "流程图标", example = "https://www.iocoder.cn/sales.jpg")
+    @Schema(description = "流程图标", example = "https://www.channel-sales.cn/sales.jpg")
     private String icon;
 
     @Schema(description = "流程分类编号", example = "1")

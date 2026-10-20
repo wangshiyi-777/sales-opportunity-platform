@@ -50,7 +50,7 @@ import static com.company.sales.framework.common.exception.enums.GlobalErrorCode
 /**
  * 全局异常处理器，将 Exception 翻译成 CommonResult + 对应的异常编号
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 @RestControllerAdvice
 @AllArgsConstructor
@@ -391,14 +391,14 @@ public class GlobalExceptionHandler {
             return null;
         }
         if (message.contains("bpm_")) {
-            log.error("[工作流模块 sales-module-bpm - 表结构未导入][参考 https://doc.iocoder.cn/bpm/ 开启]");
+            log.error("[工作流模块 sales-module-bpm - 表结构未导入][参考 https://doc.channel-sales.cn/bpm/ 开启]");
             return CommonResult.error(NOT_IMPLEMENTED.getCode(),
-                    "[工作流模块 sales-module-bpm - 表结构未导入][参考 https://doc.iocoder.cn/bpm/ 开启]");
+                    "[工作流模块 sales-module-bpm - 表结构未导入][参考 https://doc.channel-sales.cn/bpm/ 开启]");
         }
         if (message.contains("ai_")) {
-            log.error("[AI 大模型 sales-module-ai - 表结构未导入][参考 https://doc.iocoder.cn/ai/build/ 开启]");
+            log.error("[AI 大模型 sales-module-ai - 表结构未导入][参考 https://doc.channel-sales.cn/ai/build/ 开启]");
             return CommonResult.error(NOT_IMPLEMENTED.getCode(),
-                    "[AI 大模型 sales-module-ai - 表结构未导入][参考 https://doc.iocoder.cn/ai/build/ 开启]");
+                    "[AI 大模型 sales-module-ai - 表结构未导入][参考 https://doc.channel-sales.cn/ai/build/ 开启]");
         }
         return null;
     }

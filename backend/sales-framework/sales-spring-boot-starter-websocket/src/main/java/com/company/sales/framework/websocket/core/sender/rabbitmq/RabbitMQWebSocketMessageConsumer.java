@@ -7,7 +7,7 @@ import org.springframework.amqp.rabbit.annotation.*;
 /**
  * {@link RabbitMQWebSocketMessage} 广播消息的消费者，真正把消息发送出去
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 @RabbitListener(
         bindings = @QueueBinding(

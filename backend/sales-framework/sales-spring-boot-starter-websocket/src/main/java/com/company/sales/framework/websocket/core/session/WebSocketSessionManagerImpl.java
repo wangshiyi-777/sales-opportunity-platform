@@ -17,7 +17,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 /**
  * 默认的 {@link WebSocketSessionManager} 实现类
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 public class WebSocketSessionManagerImpl implements WebSocketSessionManager {
 

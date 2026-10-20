@@ -3,7 +3,7 @@ package com.company.sales.framework.lock4j.core;
 /**
  * Lock4j Redis Key 枚举类
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 public interface Lock4jRedisKeyConstants {
 

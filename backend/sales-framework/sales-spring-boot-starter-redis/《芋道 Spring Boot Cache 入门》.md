@@ -1,1 +1,1 @@
-<http://www.iocoder.cn/Spring-Boot/Cache/?sales>
+<http://www.channel-sales.cn/Spring-Boot/Cache/?sales>

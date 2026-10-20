@@ -9,7 +9,7 @@ import lombok.*;
 /**
  * 示例分类 DO
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 @TableName("sales_demo02_category")
 @KeySequence("sales_demo02_category_seq") // 用于 Oracle、PostgreSQL、Kingbase、DB2、H2 数据库的主键自增。如果是 MySQL 等数据库，可不写。

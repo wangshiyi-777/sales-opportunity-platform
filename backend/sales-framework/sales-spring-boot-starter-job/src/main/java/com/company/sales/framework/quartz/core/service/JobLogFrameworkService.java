@@ -7,7 +7,7 @@ import java.time.LocalDateTime;
 /**
  * Job 日志 Framework Service 接口
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 public interface JobLogFrameworkService {
 

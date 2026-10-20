@@ -22,7 +22,7 @@ import static com.company.sales.module.ai.util.AiUtils.validateApiKey;
 /**
  * {@link GrokChatModel} 集成测试
  *
- * @author 芋道源码
+ * @author 渠道商机管理平台
  */
 public class GrokChatModelTests {
 

@@ -22,7 +22,7 @@
     </properties>
 
     <dependencies>
-        <!-- Yudao 框架 starter -->
+        <!-- 渠道商机管理平台 框架 starter -->
         <dependency>
             <groupId>com.company</groupId>
             <artifactId>sales-spring-boot-starter-web</artifactId>
@@ -94,7 +94,7 @@
             <artifactId>openai-java</artifactId>
             <version>${openai-java.version}</version>
         </dependency>
-        <!-- JSON Schema 生成（工具契约；与 Yudao/spring-ai 对齐 5.0.0） -->
+        <!-- JSON Schema 生成（工具契约；与 渠道商机管理平台/spring-ai 对齐 5.0.0） -->
         <dependency>
             <groupId>com.github.victools</groupId>
             <artifactId>jsonschema-generator</artifactId>
