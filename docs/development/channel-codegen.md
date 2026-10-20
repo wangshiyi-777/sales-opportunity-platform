@@ -29,7 +29,7 @@ java -cp 'sales-server/target/sales-server.jar' \
 
 ## 导入顺序
 
-1. `ruoyi-vue-pro.sql`
+1. `channel-sales.sql`
 2. `channel-business.sql`
 3. `channel-business-init.sql`
 4. `channel-business-dict.sql`

@@ -15,7 +15,7 @@ import static com.company.sales.module.ai.util.AiUtils.validateApiKey;
 /**
  * {@link DashScopeImageModel} 集成测试类
  *
- * TODO @芋艿：注：spring-ai-alibaba-dashscope（1.1.2.2）的 {@code DashScopeImageApi#resolveImagePath} 未给 {@code wan2.7-image} 加路由分支，
+ * TODO @渠道商机管理平台：注：spring-ai-alibaba-dashscope（1.1.2.2）的 {@code DashScopeImageApi#resolveImagePath} 未给 {@code wan2.7-image} 加路由分支，
  * 会落到默认的 {@code text2image/image-synthesis} 异步端点 + 旧版 {@code prompt} 入参，
  * 而该模型实际要求 {@code multimodal-generation/generation} 同步端点 + {@code messages} 入参，
  * 端点、异步头、入参结构全部对不上，所以走 SDK 直接调用必失败。
@@ -36,7 +36,7 @@ public class TongYiImagesModelTest {
                     .build())
             .build();
 
-    // TODO @芋艿：
+    // TODO @渠道商机管理平台：
     @Test
     @Disabled
     public void imageCallTest() {

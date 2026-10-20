@@ -13,7 +13,7 @@ import org.hibernate.validator.constraints.URL;
 @Data
 public class UserProfileUpdateReqVO {
 
-    @Schema(description = "用户昵称", example = "芋艿")
+    @Schema(description = "用户昵称", example = "渠道商机管理平台")
     @Size(max = 30, message = "用户昵称长度不能超过 30 个字符")
     private String nickname;
 

@@ -12,7 +12,7 @@ import lombok.EqualsAndHashCode;
 /**
  * 部门表
  *
- * @author ruoyi
+ * @author channel-sales
  * @author 渠道商机管理平台
  */
 @TableName("system_dept")

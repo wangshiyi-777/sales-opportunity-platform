@@ -39,7 +39,7 @@
 
    ```shell
    cd backend/sql/mysql
-   mysql -uroot -p --default-character-set=utf8mb4 sales_platform < ruoyi-vue-pro.sql   # 基础数据
+   mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-sales.sql   # 基础数据
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business.sql # 业务建表
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-status-width.sql
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-init.sql # 默认提醒规则（按目标租户修改顶部租户编号，开发租户默认 1）

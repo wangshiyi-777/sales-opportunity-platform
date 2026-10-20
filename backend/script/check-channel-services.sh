@@ -47,7 +47,7 @@ task_mysql() {
 trap 'task_mysql -e "DROP DATABASE IF EXISTS ${task_database}" >/dev/null' EXIT
 task_mysql -e "CREATE DATABASE ${task_database} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
 task_mysql "$task_database" < "${task_backend_dir}/sql/mysql/channel-business.sql"
-sed -n '/^CREATE TABLE `infra_file`/,/^).*;/p' "${task_backend_dir}/sql/mysql/ruoyi-vue-pro.sql" | task_mysql "$task_database"
+sed -n '/^CREATE TABLE `infra_file`/,/^).*;/p' "${task_backend_dir}/sql/mysql/channel-sales.sql" | task_mysql "$task_database"
 cd "$task_backend_dir"
 CHANNEL_TEST_JDBC_URL="jdbc:mysql://127.0.0.1:${task_port}/${task_database}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai" \
 CHANNEL_TEST_DB_PASSWORD="$task_password" \

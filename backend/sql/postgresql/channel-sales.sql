@@ -3,7 +3,7 @@
 
  Source Server Type    : MySQL
 
- Target Server Type    : Kingbase
+ Target Server Type    : PostgreSQL
 
  Date: 2026-05-03 09:41:52
 */
@@ -33,12 +33,12 @@ INSERT INTO dual VALUES (1);
 DROP TABLE IF EXISTS infra_api_access_log;
 CREATE TABLE infra_api_access_log (
     id int8 NOT NULL,
-  trace_id varchar(64) NULL DEFAULT '',
+  trace_id varchar(64) NOT NULL DEFAULT '',
   user_id int8 NOT NULL DEFAULT 0,
   user_type int2 NOT NULL DEFAULT 0,
   application_name varchar(50) NOT NULL,
-  request_method varchar(16) NULL DEFAULT '',
-  request_url varchar(255) NULL DEFAULT '',
+  request_method varchar(16) NOT NULL DEFAULT '',
+  request_url varchar(255) NOT NULL DEFAULT '',
   request_params text NULL,
   response_body text NULL,
   user_ip varchar(50) NOT NULL,
@@ -110,10 +110,10 @@ CREATE TABLE infra_api_error_log (
   user_ip varchar(50) NOT NULL,
   user_agent varchar(512) NOT NULL,
   exception_time timestamp NOT NULL,
-  exception_name varchar(128) NULL DEFAULT '',
-  exception_message text NULL,
-  exception_root_cause_message text NULL,
-  exception_stack_trace text NULL,
+  exception_name varchar(128) NOT NULL DEFAULT '',
+  exception_message text NOT NULL,
+  exception_root_cause_message text NOT NULL,
+  exception_stack_trace text NOT NULL,
   exception_class_name varchar(512) NOT NULL,
   exception_file_name varchar(512) NOT NULL,
   exception_method_name varchar(512) NOT NULL,
@@ -238,12 +238,12 @@ CREATE TABLE infra_codegen_table (
     id int8 NOT NULL,
   data_source_config_id int8 NOT NULL,
   scene int2 NOT NULL DEFAULT 1,
-  table_name varchar(200) NULL DEFAULT '',
-  table_comment varchar(500) NULL DEFAULT '',
+  table_name varchar(200) NOT NULL DEFAULT '',
+  table_comment varchar(500) NOT NULL DEFAULT '',
   remark varchar(500) NULL DEFAULT NULL,
   module_name varchar(30) NOT NULL,
   business_name varchar(30) NOT NULL,
-  class_name varchar(100) NULL DEFAULT '',
+  class_name varchar(100) NOT NULL DEFAULT '',
   class_comment varchar(50) NOT NULL,
   author varchar(50) NOT NULL,
   template_type int2 NOT NULL DEFAULT 1,
@@ -301,9 +301,9 @@ CREATE TABLE infra_config (
     id int8 NOT NULL,
   category varchar(50) NOT NULL,
   type int2 NOT NULL,
-  name varchar(100) NULL DEFAULT '',
-  config_key varchar(100) NULL DEFAULT '',
-  value varchar(500) NULL DEFAULT '',
+  name varchar(100) NOT NULL DEFAULT '',
+  config_key varchar(100) NOT NULL DEFAULT '',
+  value varchar(500) NOT NULL DEFAULT '',
   visible bool NOT NULL,
   remark varchar(500) NULL DEFAULT NULL,
   creator varchar(64) NULL DEFAULT '',
@@ -357,10 +357,10 @@ CREATE SEQUENCE infra_config_seq
 DROP TABLE IF EXISTS infra_data_source_config;
 CREATE TABLE infra_data_source_config (
     id int8 NOT NULL,
-  name varchar(100) NULL DEFAULT '',
+  name varchar(100) NOT NULL DEFAULT '',
   url varchar(1024) NOT NULL,
   username varchar(255) NOT NULL,
-  password varchar(255) NULL DEFAULT '',
+  password varchar(255) NOT NULL DEFAULT '',
   creator varchar(64) NULL DEFAULT '',
   create_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updater varchar(64) NULL DEFAULT '',
@@ -464,7 +464,7 @@ COMMENT ON TABLE infra_file_config IS '文件配置表';
 -- @formatter:off
 BEGIN;
 INSERT INTO infra_file_config (id, name, storage, remark, master, config, creator, create_time, updater, update_time, deleted) VALUES (4, '数据库（示例）', 1, '我是数据库', '0', '{"@class":"com.company.sales.module.infra.framework.file.core.client.db.DBFileClientConfig","domain":"http://127.0.0.1:48080"}', '1', '2022-03-15 23:56:24', '1', '2025-11-24 20:57:14', '0');
-INSERT INTO infra_file_config (id, name, storage, remark, master, config, creator, create_time, updater, update_time, deleted) VALUES (22, '七牛存储器（示例）', 20, '请换成你自己的密钥！！！', '1', '{"@class":"com.company.sales.module.infra.framework.file.core.client.s3.S3FileClientConfig","endpoint":"s3.cn-south-1.qiniucs.com","domain":"http://test.sales.channel-sales.cn","bucket":"ruoyi-vue-pro","accessKey":"","accessSecret":"","enablePathStyleAccess":false,"enablePublicAccess":true}', '1', '2024-01-13 22:11:12', '1', '2025-11-24 20:57:14', '0');
+INSERT INTO infra_file_config (id, name, storage, remark, master, config, creator, create_time, updater, update_time, deleted) VALUES (22, '七牛存储器（示例）', 20, '请换成你自己的密钥！！！', '1', '{"@class":"com.company.sales.module.infra.framework.file.core.client.s3.S3FileClientConfig","endpoint":"s3.cn-south-1.qiniucs.com","domain":"http://test.sales.channel-sales.cn","bucket":"channel-sales","accessKey":"","accessSecret":"","enablePathStyleAccess":false,"enablePublicAccess":true}', '1', '2024-01-13 22:11:12', '1', '2025-11-24 20:57:14', '0');
 INSERT INTO infra_file_config (id, name, storage, remark, master, config, creator, create_time, updater, update_time, deleted) VALUES (24, '腾讯云存储（示例）', 20, '请换成你的密钥！！！', '0', '{"@class":"com.company.sales.module.infra.framework.file.core.client.s3.S3FileClientConfig","endpoint":"https://cos.ap-shanghai.myqcloud.com","domain":"http://tengxun-oss.channel-sales.cn","bucket":"aoteman-1255880240","accessKey":"","accessSecret":"","enablePathStyleAccess":false,"enablePublicAccess":true}', '1', '2024-11-09 16:03:22', '1', '2025-11-24 20:57:14', '0');
 INSERT INTO infra_file_config (id, name, storage, remark, master, config, creator, create_time, updater, update_time, deleted) VALUES (25, '阿里云存储（示例）', 20, '', '0', '{"@class":"com.company.sales.module.infra.framework.file.core.client.s3.S3FileClientConfig","endpoint":"oss-cn-beijing.aliyuncs.com","domain":"http://ali-oss.channel-sales.cn","bucket":"yunai-aoteman","accessKey":"","accessSecret":"","enablePathStyleAccess":false,"enablePublicAccess":true}', '1', '2024-11-09 16:47:08', '1', '2025-11-24 20:57:14', '0');
 INSERT INTO infra_file_config (id, name, storage, remark, master, config, creator, create_time, updater, update_time, deleted) VALUES (26, '火山云存储（示例）', 20, '', '0', '{"@class":"com.company.sales.module.infra.framework.file.core.client.s3.S3FileClientConfig","endpoint":"tos-s3-cn-beijing.volces.com","domain":null,"bucket":"yunai","accessKey":"","accessSecret":"","enablePathStyleAccess":false,"enablePublicAccess":true}', '1', '2024-11-09 16:56:42', '1', '2025-11-24 20:57:14', '0');
@@ -472,7 +472,7 @@ INSERT INTO infra_file_config (id, name, storage, remark, master, config, creato
 INSERT INTO infra_file_config (id, name, storage, remark, master, config, creator, create_time, updater, update_time, deleted) VALUES (28, 'MinIO 存储（示例）', 20, '', '0', '{"@class":"com.company.sales.module.infra.framework.file.core.client.s3.S3FileClientConfig","endpoint":"http://127.0.0.1:9000","domain":"http://127.0.0.1:9000/sales","bucket":"sales","accessKey":"","accessSecret":"","enablePathStyleAccess":false,"enablePublicAccess":true}', '1', '2024-11-09 17:43:10', '1', '2025-11-24 20:57:14', '0');
 INSERT INTO infra_file_config (id, name, storage, remark, master, config, creator, create_time, updater, update_time, deleted) VALUES (29, '本地存储（示例）', 10, 'mac/linux 使用 /，windows 使用 \', '0', '{"@class":"com.company.sales.module.infra.framework.file.core.client.local.LocalFileClientConfig","basePath":"/Users/yunai/tmp/file","domain":"http://127.0.0.1:48080"}', '1', '2025-05-02 11:25:45', '1', '2025-11-24 20:57:14', '0');
 INSERT INTO infra_file_config (id, name, storage, remark, master, config, creator, create_time, updater, update_time, deleted) VALUES (30, 'SFTP 存储（示例）', 12, '', '0', '{"@class":"com.company.sales.module.infra.framework.file.core.client.sftp.SftpFileClientConfig","basePath":"/upload","domain":"http://127.0.0.1:48080","host":"127.0.0.1","port":2222,"username":"foo","password":"pass"}', '1', '2025-05-02 16:34:10', '1', '2025-11-24 20:57:14', '0');
-INSERT INTO infra_file_config (id, name, storage, remark, master, config, creator, create_time, updater, update_time, deleted) VALUES (34, '七牛云存储【私有】（示例）', 20, '请换成你自己的密钥！！！', '0', '{"@class":"com.company.sales.module.infra.framework.file.core.client.s3.S3FileClientConfig","endpoint":"s3.cn-south-1.qiniucs.com","domain":"http://t151glocd.hn-bkt.clouddn.com","bucket":"ruoyi-vue-pro-private","accessKey":"","accessSecret":"","enablePathStyleAccess":false,"enablePublicAccess":false}', '1', '2025-08-17 21:22:00', '1', '2025-11-24 20:57:14', '0');
+INSERT INTO infra_file_config (id, name, storage, remark, master, config, creator, create_time, updater, update_time, deleted) VALUES (34, '七牛云存储【私有】（示例）', 20, '请换成你自己的密钥！！！', '0', '{"@class":"com.company.sales.module.infra.framework.file.core.client.s3.S3FileClientConfig","endpoint":"s3.cn-south-1.qiniucs.com","domain":"http://t151glocd.hn-bkt.clouddn.com","bucket":"channel-sales-private","accessKey":"","accessSecret":"","enablePathStyleAccess":false,"enablePublicAccess":false}', '1', '2025-08-17 21:22:00', '1', '2025-11-24 20:57:14', '0');
 INSERT INTO infra_file_config (id, name, storage, remark, master, config, creator, create_time, updater, update_time, deleted) VALUES (35, '1', 20, '1', '0', '{"@class":"com.company.sales.module.infra.framework.file.core.client.s3.S3FileClientConfig","endpoint":"http://www.baidu.com","domain":"http://www.xxx.com","bucket":"1","accessKey":"","accessSecret":"","enablePathStyleAccess":false,"enablePublicAccess":false,"region":"1"}', '1', '2025-10-02 14:32:12', '1', '2025-11-29 15:59:39', '0');
 COMMIT;
 -- @formatter:on
@@ -639,7 +639,7 @@ CREATE SEQUENCE infra_job_log_seq
 DROP TABLE IF EXISTS system_dept;
 CREATE TABLE system_dept (
     id int8 NOT NULL,
-  name varchar(30) NULL DEFAULT '',
+  name varchar(30) NOT NULL DEFAULT '',
   parent_id int8 NOT NULL DEFAULT 0,
   sort int4 NOT NULL DEFAULT 0,
   leader_user_id int8 NULL DEFAULT NULL,
@@ -707,9 +707,9 @@ DROP TABLE IF EXISTS system_dict_data;
 CREATE TABLE system_dict_data (
     id int8 NOT NULL,
   sort int4 NOT NULL DEFAULT 0,
-  label varchar(100) NULL DEFAULT '',
-  value varchar(100) NULL DEFAULT '',
-  dict_type varchar(100) NULL DEFAULT '',
+  label varchar(100) NOT NULL DEFAULT '',
+  value varchar(100) NOT NULL DEFAULT '',
+  dict_type varchar(100) NOT NULL DEFAULT '',
   status int2 NOT NULL DEFAULT 0,
   color_type varchar(100) NULL DEFAULT '',
   css_class varchar(100) NULL DEFAULT '',
@@ -1612,8 +1612,8 @@ CREATE SEQUENCE system_dict_data_seq
 DROP TABLE IF EXISTS system_dict_type;
 CREATE TABLE system_dict_type (
     id int8 NOT NULL,
-  name varchar(100) NULL DEFAULT '',
-  type varchar(100) NULL DEFAULT '',
+  name varchar(100) NOT NULL DEFAULT '',
+  type varchar(100) NOT NULL DEFAULT '',
   status int2 NOT NULL DEFAULT 0,
   remark varchar(500) NULL DEFAULT NULL,
   creator varchar(64) NULL DEFAULT '',
@@ -1834,10 +1834,10 @@ DROP TABLE IF EXISTS system_login_log;
 CREATE TABLE system_login_log (
     id int8 NOT NULL,
   log_type int8 NOT NULL,
-  trace_id varchar(64) NULL DEFAULT '',
+  trace_id varchar(64) NOT NULL DEFAULT '',
   user_id int8 NOT NULL DEFAULT 0,
   user_type int2 NOT NULL DEFAULT 0,
-  username varchar(50) NULL DEFAULT '',
+  username varchar(50) NOT NULL DEFAULT '',
   result int2 NOT NULL,
   user_ip varchar(50) NOT NULL,
   user_agent varchar(512) NOT NULL,
@@ -1945,7 +1945,7 @@ CREATE TABLE system_mail_log (
   template_code varchar(63) NOT NULL,
   template_nickname varchar(255) NULL DEFAULT NULL,
   template_title varchar(255) NOT NULL,
-  template_content text NULL,
+  template_content text NOT NULL,
   template_params varchar(255) NOT NULL,
   send_status int2 NOT NULL DEFAULT 0,
   send_time timestamp NULL DEFAULT NULL,
@@ -2036,7 +2036,7 @@ COMMENT ON TABLE system_mail_template IS '邮件模版表';
 -- @formatter:off
 BEGIN;
 INSERT INTO system_mail_template (id, name, code, account_id, nickname, title, content, params, status, remark, creator, create_time, updater, update_time, deleted) VALUES (13, '后台用户短信登录', 'admin-sms-login', 1, '奥特曼', '你猜我猜', '<p>您的验证码是{code}，名字是{name}</p>', '["code","name"]', 0, '3', '1', '2021-10-11 08:10:00', '1', '2023-12-02 19:51:14', '0');
-INSERT INTO system_mail_template (id, name, code, account_id, nickname, title, content, params, status, remark, creator, create_time, updater, update_time, deleted) VALUES (14, '测试模版', 'test_01', 2, '芋艿', '一个标题', '<p>你是 {key01} 吗？</p><p><br></p><p>是的话，赶紧 {key02} 一下！</p>', '["key01","key02"]', 0, NULL, '1', '2023-01-26 01:27:40', '1', '2025-07-26 21:48:45', '0');
+INSERT INTO system_mail_template (id, name, code, account_id, nickname, title, content, params, status, remark, creator, create_time, updater, update_time, deleted) VALUES (14, '测试模版', 'test_01', 2, '渠道商机管理平台', '一个标题', '<p>你是 {key01} 吗？</p><p><br></p><p>是的话，赶紧 {key02} 一下！</p>', '["key01","key02"]', 0, NULL, '1', '2023-01-26 01:27:40', '1', '2025-07-26 21:48:45', '0');
 INSERT INTO system_mail_template (id, name, code, account_id, nickname, title, content, params, status, remark, creator, create_time, updater, update_time, deleted) VALUES (15, '3', '2', 2, '7', '4', '<p>45</p>', '[]', 1, '80', '1', '2023-01-27 15:50:35', '1', '2025-07-26 21:47:49', '1');
 COMMIT;
 -- @formatter:on
@@ -2052,7 +2052,7 @@ DROP TABLE IF EXISTS system_menu;
 CREATE TABLE system_menu (
     id int8 NOT NULL,
   name varchar(50) NOT NULL,
-  permission varchar(100) NULL DEFAULT '',
+  permission varchar(100) NOT NULL DEFAULT '',
   type int2 NOT NULL,
   sort int4 NOT NULL DEFAULT 0,
   parent_id int8 NOT NULL DEFAULT 0,
@@ -2410,7 +2410,7 @@ DROP TABLE IF EXISTS system_notice;
 CREATE TABLE system_notice (
     id int8 NOT NULL,
   title varchar(50) NOT NULL,
-  content text NULL,
+  content text NOT NULL,
   type int2 NOT NULL,
   status int2 NOT NULL DEFAULT 0,
   creator varchar(64) NULL DEFAULT '',
@@ -2506,8 +2506,8 @@ BEGIN;
 INSERT INTO system_notify_message (id, user_id, user_type, template_id, template_code, template_nickname, template_content, template_type, template_params, read_status, read_time, creator, create_time, updater, update_time, deleted, tenant_id) VALUES (2, 1, 2, 1, 'test', '123', '我是 1，我开始 2 了', 1, '{"name":"1","what":"2"}', '1', '2025-12-15 21:24:36', '1', '2023-01-28 11:44:08', '1', '2025-12-15 21:24:36', '0', 1);
 INSERT INTO system_notify_message (id, user_id, user_type, template_id, template_code, template_nickname, template_content, template_type, template_params, read_status, read_time, creator, create_time, updater, update_time, deleted, tenant_id) VALUES (3, 1, 2, 1, 'test', '123', '我是 1，我开始 2 了', 1, '{"name":"1","what":"2"}', '1', '2025-12-15 21:24:36', '1', '2023-01-28 11:45:04', '1', '2025-12-15 21:24:36', '0', 1);
 INSERT INTO system_notify_message (id, user_id, user_type, template_id, template_code, template_nickname, template_content, template_type, template_params, read_status, read_time, creator, create_time, updater, update_time, deleted, tenant_id) VALUES (4, 103, 2, 2, 'register', '系统消息', '你好，欢迎 哈哈 加入大家庭！', 2, '{"name":"哈哈"}', '0', NULL, '1', '2023-01-28 21:02:20', '1', '2023-01-28 21:02:20', '0', 1);
-INSERT INTO system_notify_message (id, user_id, user_type, template_id, template_code, template_nickname, template_content, template_type, template_params, read_status, read_time, creator, create_time, updater, update_time, deleted, tenant_id) VALUES (5, 1, 2, 1, 'test', '123', '我是 芋艿，我开始 写代码 了', 1, '{"name":"芋艿","what":"写代码"}', '1', '2025-12-08 17:25:28', '1', '2023-01-28 22:21:42', '1', '2025-12-08 17:25:28', '0', 1);
-INSERT INTO system_notify_message (id, user_id, user_type, template_id, template_code, template_nickname, template_content, template_type, template_params, read_status, read_time, creator, create_time, updater, update_time, deleted, tenant_id) VALUES (6, 1, 2, 1, 'test', '123', '我是 芋艿，我开始 写代码 了', 1, '{"name":"芋艿","what":"写代码"}', '1', '2025-12-08 17:25:30', '1', '2023-01-28 22:22:07', '1', '2025-12-08 17:25:30', '0', 1);
+INSERT INTO system_notify_message (id, user_id, user_type, template_id, template_code, template_nickname, template_content, template_type, template_params, read_status, read_time, creator, create_time, updater, update_time, deleted, tenant_id) VALUES (5, 1, 2, 1, 'test', '123', '我是 渠道商机管理平台，我开始 写代码 了', 1, '{"name":"渠道商机管理平台","what":"写代码"}', '1', '2025-12-08 17:25:28', '1', '2023-01-28 22:21:42', '1', '2025-12-08 17:25:28', '0', 1);
+INSERT INTO system_notify_message (id, user_id, user_type, template_id, template_code, template_nickname, template_content, template_type, template_params, read_status, read_time, creator, create_time, updater, update_time, deleted, tenant_id) VALUES (6, 1, 2, 1, 'test', '123', '我是 渠道商机管理平台，我开始 写代码 了', 1, '{"name":"渠道商机管理平台","what":"写代码"}', '1', '2025-12-08 17:25:30', '1', '2023-01-28 22:22:07', '1', '2025-12-08 17:25:30', '0', 1);
 INSERT INTO system_notify_message (id, user_id, user_type, template_id, template_code, template_nickname, template_content, template_type, template_params, read_status, read_time, creator, create_time, updater, update_time, deleted, tenant_id) VALUES (7, 1, 2, 1, 'test', '123', '我是 2，我开始 3 了', 1, '{"name":"2","what":"3"}', '1', '2025-12-08 17:25:22', '1', '2023-01-28 23:45:21', '1', '2025-12-08 17:25:22', '0', 1);
 INSERT INTO system_notify_message (id, user_id, user_type, template_id, template_code, template_nickname, template_content, template_type, template_params, read_status, read_time, creator, create_time, updater, update_time, deleted, tenant_id) VALUES (8, 1, 2, 2, 'register', '系统消息', '你好，欢迎 123 加入大家庭！', 2, '{"name":"123"}', '1', '2025-12-08 16:46:01', '1', '2023-01-28 23:50:21', '1', '2025-12-08 16:46:01', '0', 1);
 INSERT INTO system_notify_message (id, user_id, user_type, template_id, template_code, template_nickname, template_content, template_type, template_params, read_status, read_time, creator, create_time, updater, update_time, deleted, tenant_id) VALUES (9, 247, 1, 4, 'brokerage_withdraw_audit_approve', 'system', '您在2023-09-28 08:35:46提现￥0.09元的申请已通过审核', 2, '{"reason":null,"createTime":"2023-09-28 08:35:46","price":"0.09"}', '0', NULL, '1', '2023-09-28 16:36:22', '1', '2023-09-28 16:36:22', '0', 1);
@@ -2619,7 +2619,7 @@ CREATE TABLE system_oauth2_approve (
   user_id int8 NOT NULL,
   user_type int2 NOT NULL,
   client_id varchar(255) NOT NULL,
-  scope varchar(255) NULL DEFAULT '',
+  scope varchar(255) NOT NULL DEFAULT '',
   approved bool NOT NULL DEFAULT '0',
   expires_time timestamp NOT NULL,
   creator varchar(64) NULL DEFAULT '',
@@ -2737,7 +2737,7 @@ CREATE TABLE system_oauth2_code (
   scopes varchar(255) NULL DEFAULT '',
   expires_time timestamp NOT NULL,
   redirect_uri varchar(255) NULL DEFAULT NULL,
-  state varchar(255) NULL DEFAULT '',
+  state varchar(255) NOT NULL DEFAULT '',
   creator varchar(64) NULL DEFAULT '',
   create_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updater varchar(64) NULL DEFAULT '',
@@ -2820,15 +2820,15 @@ CREATE SEQUENCE system_oauth2_refresh_token_seq
 DROP TABLE IF EXISTS system_operate_log;
 CREATE TABLE system_operate_log (
     id int8 NOT NULL,
-  trace_id varchar(64) NULL DEFAULT '',
+  trace_id varchar(64) NOT NULL DEFAULT '',
   user_id int8 NOT NULL,
   user_type int2 NOT NULL DEFAULT 0,
   type varchar(50) NOT NULL,
   sub_type varchar(50) NOT NULL,
   biz_id int8 NOT NULL,
-  action varchar(2000) NULL DEFAULT '',
+  action varchar(2000) NOT NULL DEFAULT '',
   success bool NOT NULL DEFAULT '1',
-  extra varchar(2000) NULL DEFAULT '',
+  extra varchar(2000) NOT NULL DEFAULT '',
   request_method varchar(16) NULL DEFAULT '',
   request_url varchar(255) NULL DEFAULT '',
   user_ip varchar(50) NULL DEFAULT NULL,
@@ -2933,7 +2933,7 @@ CREATE TABLE system_role (
   code varchar(100) NOT NULL,
   sort int4 NOT NULL,
   data_scope int2 NOT NULL DEFAULT 1,
-  data_scope_dept_ids varchar(500) NULL DEFAULT '',
+  data_scope_dept_ids varchar(500) NOT NULL DEFAULT '',
   status int2 NOT NULL,
   type int2 NOT NULL,
   remark varchar(500) NULL DEFAULT NULL,
@@ -4022,7 +4022,7 @@ CREATE TABLE system_tenant (
   package_id int8 NOT NULL,
   expire_time timestamp NOT NULL,
   account_count int4 NOT NULL,
-  creator varchar(64) NULL DEFAULT '',
+  creator varchar(64) NOT NULL DEFAULT '',
   create_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updater varchar(64) NULL DEFAULT '',
   update_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -4053,7 +4053,7 @@ COMMENT ON TABLE system_tenant IS '租户表';
 -- ----------------------------
 -- @formatter:off
 BEGIN;
-INSERT INTO system_tenant (id, name, contact_user_id, contact_name, contact_mobile, status, websites, package_id, expire_time, account_count, creator, create_time, updater, update_time, deleted) VALUES (1, '渠道商机管理平台', NULL, '芋艿', '17321315478', 0, 'www.channel-sales.cn,127.0.0.1:3000,wxc4598c446f8a9cb3', 0, '2099-02-19 17:14:16', 9999, '1', '2021-01-05 17:03:47', '1', '2025-08-19 05:18:41', '0');
+INSERT INTO system_tenant (id, name, contact_user_id, contact_name, contact_mobile, status, websites, package_id, expire_time, account_count, creator, create_time, updater, update_time, deleted) VALUES (1, '渠道商机管理平台', NULL, '渠道商机管理平台', '17321315478', 0, 'www.channel-sales.cn,127.0.0.1:3000,wxc4598c446f8a9cb3', 0, '2099-02-19 17:14:16', 9999, '1', '2021-01-05 17:03:47', '1', '2025-08-19 05:18:41', '0');
 INSERT INTO system_tenant (id, name, contact_user_id, contact_name, contact_mobile, status, websites, package_id, expire_time, account_count, creator, create_time, updater, update_time, deleted) VALUES (121, '小租户', 110, '小王2', '15601691300', 0, 'zsxq.channel-sales.cn,123321', 111, '2026-07-10 00:00:00', 30, '1', '2022-02-22 00:56:14', '1', '2025-08-19 21:19:29', '0');
 INSERT INTO system_tenant (id, name, contact_user_id, contact_name, contact_mobile, status, websites, package_id, expire_time, account_count, creator, create_time, updater, update_time, deleted) VALUES (122, '测试租户', 113, '渠道商机管理平台', '15601691300', 0, 'test.channel-sales.cn,222,333', 111, '2023-04-29 00:00:00', 50, '1', '2022-03-07 21:37:58', '1', '2025-12-21 09:50:00', '0');
 COMMIT;
@@ -4073,7 +4073,7 @@ CREATE TABLE system_tenant_package (
   status int2 NOT NULL DEFAULT 0,
   remark varchar(256) NULL DEFAULT '',
   menu_ids varchar(4096) NOT NULL,
-  creator varchar(64) NULL DEFAULT '',
+  creator varchar(64) NOT NULL DEFAULT '',
   create_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updater varchar(64) NULL DEFAULT '',
   update_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -4230,7 +4230,7 @@ DROP TABLE IF EXISTS system_users;
 CREATE TABLE system_users (
     id int8 NOT NULL,
   username varchar(30) NOT NULL,
-  password varchar(100) NULL DEFAULT '',
+  password varchar(100) NOT NULL DEFAULT '',
   nickname varchar(30) NOT NULL,
   remark varchar(500) NULL DEFAULT NULL,
   dept_id int8 NULL DEFAULT NULL,
@@ -4288,9 +4288,9 @@ INSERT INTO system_users (id, username, password, nickname, remark, dept_id, pos
 INSERT INTO system_users (id, username, password, nickname, remark, dept_id, post_ids, email, mobile, sex, avatar, status, login_ip, login_date, creator, create_time, updater, update_time, deleted, tenant_id) VALUES (100, 'sales', '$2a$04$h.aaPKgO.odHepnk5PCsWeEwKdojFWdTItxGKfx1r0e1CSeBzsTJ6', '渠道商机管理平台', '不要吓我', 104, '[1]', 'sales@channel-sales.cn', '15601691300', 1, NULL, 0, '0:0:0:0:0:0:0:1', '2025-12-15 21:47:26', '', '2021-01-07 09:07:17', NULL, '2025-12-15 21:47:26', '0', 1);
 INSERT INTO system_users (id, username, password, nickname, remark, dept_id, post_ids, email, mobile, sex, avatar, status, login_ip, login_date, creator, create_time, updater, update_time, deleted, tenant_id) VALUES (103, 'yuanma', '$2a$04$fUBSmjKCPYAUmnMzOb6qE.eZCGPhHi1JmAKclODbfS/O7fHOl2bH6', '源码', NULL, 106, NULL, 'yuanma@channel-sales.cn', '15601701300', 0, NULL, 0, '0:0:0:0:0:0:0:1', '2024-08-11 17:48:12', '', '2021-01-13 23:50:35', '1', '2025-07-09 23:41:58', '0', 1);
 INSERT INTO system_users (id, username, password, nickname, remark, dept_id, post_ids, email, mobile, sex, avatar, status, login_ip, login_date, creator, create_time, updater, update_time, deleted, tenant_id) VALUES (104, 'test', '$2a$04$BrwaYn303hjA/6TnXqdGoOLhyHOAA0bVrAFu6.1dJKycqKUnIoRz2', '测试号', NULL, 107, '[1,2]', '111@qq.com', '15601691200', 1, NULL, 0, '0:0:0:0:0:0:0:1', '2026-01-04 18:09:54', '', '2021-01-21 02:13:53', NULL, '2026-01-04 18:09:54', '0', 1);
-INSERT INTO system_users (id, username, password, nickname, remark, dept_id, post_ids, email, mobile, sex, avatar, status, login_ip, login_date, creator, create_time, updater, update_time, deleted, tenant_id) VALUES (107, 'admin107', '$2a$10$dYOOBKMO93v/.ReCqzyFg.o67Tqk.bbc2bhrpyBGkIw9aypCtr2pm', '芋艿', NULL, NULL, NULL, '', '15601691300', 0, NULL, 0, '', NULL, '1', '2022-02-20 22:59:33', '1', '2025-04-21 14:23:08', '0', 118);
-INSERT INTO system_users (id, username, password, nickname, remark, dept_id, post_ids, email, mobile, sex, avatar, status, login_ip, login_date, creator, create_time, updater, update_time, deleted, tenant_id) VALUES (108, 'admin108', '$2a$10$y6mfvKoNYL1GXWak8nYwVOH.kCWqjactkzdoIDgiKl93WN3Ejg.Lu', '芋艿', NULL, NULL, NULL, '', '15601691300', 0, NULL, 0, '', NULL, '1', '2022-02-20 23:00:50', '1', '2025-04-21 14:23:08', '0', 119);
-INSERT INTO system_users (id, username, password, nickname, remark, dept_id, post_ids, email, mobile, sex, avatar, status, login_ip, login_date, creator, create_time, updater, update_time, deleted, tenant_id) VALUES (109, 'admin109', '$2a$10$JAqvH0tEc0I7dfDVBI7zyuB4E3j.uH6daIjV53.vUS6PknFkDJkuK', '芋艿', NULL, NULL, NULL, '', '15601691300', 0, NULL, 0, '', NULL, '1', '2022-02-20 23:11:50', '1', '2025-04-21 14:23:08', '0', 120);
+INSERT INTO system_users (id, username, password, nickname, remark, dept_id, post_ids, email, mobile, sex, avatar, status, login_ip, login_date, creator, create_time, updater, update_time, deleted, tenant_id) VALUES (107, 'admin107', '$2a$10$dYOOBKMO93v/.ReCqzyFg.o67Tqk.bbc2bhrpyBGkIw9aypCtr2pm', '渠道商机管理平台', NULL, NULL, NULL, '', '15601691300', 0, NULL, 0, '', NULL, '1', '2022-02-20 22:59:33', '1', '2025-04-21 14:23:08', '0', 118);
+INSERT INTO system_users (id, username, password, nickname, remark, dept_id, post_ids, email, mobile, sex, avatar, status, login_ip, login_date, creator, create_time, updater, update_time, deleted, tenant_id) VALUES (108, 'admin108', '$2a$10$y6mfvKoNYL1GXWak8nYwVOH.kCWqjactkzdoIDgiKl93WN3Ejg.Lu', '渠道商机管理平台', NULL, NULL, NULL, '', '15601691300', 0, NULL, 0, '', NULL, '1', '2022-02-20 23:00:50', '1', '2025-04-21 14:23:08', '0', 119);
+INSERT INTO system_users (id, username, password, nickname, remark, dept_id, post_ids, email, mobile, sex, avatar, status, login_ip, login_date, creator, create_time, updater, update_time, deleted, tenant_id) VALUES (109, 'admin109', '$2a$10$JAqvH0tEc0I7dfDVBI7zyuB4E3j.uH6daIjV53.vUS6PknFkDJkuK', '渠道商机管理平台', NULL, NULL, NULL, '', '15601691300', 0, NULL, 0, '', NULL, '1', '2022-02-20 23:11:50', '1', '2025-04-21 14:23:08', '0', 120);
 INSERT INTO system_users (id, username, password, nickname, remark, dept_id, post_ids, email, mobile, sex, avatar, status, login_ip, login_date, creator, create_time, updater, update_time, deleted, tenant_id) VALUES (110, 'admin110', '$2a$10$mRMIYLDtRHlf6.9ipiqH1.Z.bh/R9dO9d5iHiGYPigi6r5KOoR2Wm', '小王', NULL, NULL, NULL, '', '15601691300', 0, NULL, 0, '0:0:0:0:0:0:0:1', '2024-07-20 22:23:17', '1', '2022-02-22 00:56:14', NULL, '2025-04-21 14:23:08', '0', 121);
 INSERT INTO system_users (id, username, password, nickname, remark, dept_id, post_ids, email, mobile, sex, avatar, status, login_ip, login_date, creator, create_time, updater, update_time, deleted, tenant_id) VALUES (111, 'test', '$2a$10$mRMIYLDtRHlf6.9ipiqH1.Z.bh/R9dO9d5iHiGYPigi6r5KOoR2Wm', '测试用户', NULL, NULL, '[]', '', '', 0, NULL, 0, '0:0:0:0:0:0:0:1', '2023-12-30 11:42:17', '110', '2022-02-23 13:14:33', NULL, '2025-04-21 14:23:08', '0', 121);
 INSERT INTO system_users (id, username, password, nickname, remark, dept_id, post_ids, email, mobile, sex, avatar, status, login_ip, login_date, creator, create_time, updater, update_time, deleted, tenant_id) VALUES (112, 'newobject', '$2a$04$dB0z8Q819fJWz0hbaLe6B.VfHCjYgWx6LFfET5lyz3JwcqlyCkQ4C', '新对象', NULL, 100, '[]', '', '15601691235', 1, NULL, 0, '0:0:0:0:0:0:0:1', '2024-03-16 23:11:38', '1', '2022-02-23 19:08:03', NULL, '2025-04-21 14:23:08', '0', 1);
@@ -4317,7 +4317,7 @@ CREATE SEQUENCE system_users_seq
 DROP TABLE IF EXISTS sales_demo01_contact;
 CREATE TABLE sales_demo01_contact (
     id int8 NOT NULL,
-  name varchar(100) NULL DEFAULT '',
+  name varchar(100) NOT NULL DEFAULT '',
   sex int2 NOT NULL,
   birthday timestamp NOT NULL,
   description varchar(255) NOT NULL,
@@ -4365,7 +4365,7 @@ CREATE SEQUENCE sales_demo01_contact_seq
 DROP TABLE IF EXISTS sales_demo02_category;
 CREATE TABLE sales_demo02_category (
     id int8 NOT NULL,
-  name varchar(100) NULL DEFAULT '',
+  name varchar(100) NOT NULL DEFAULT '',
   parent_id int8 NOT NULL,
   creator varchar(64) NULL DEFAULT '',
   create_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -4414,7 +4414,7 @@ DROP TABLE IF EXISTS sales_demo03_course;
 CREATE TABLE sales_demo03_course (
     id int8 NOT NULL,
   student_id int8 NOT NULL,
-  name varchar(100) NULL DEFAULT '',
+  name varchar(100) NOT NULL DEFAULT '',
   score int2 NOT NULL,
   creator varchar(64) NULL DEFAULT '',
   create_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -4474,7 +4474,7 @@ DROP TABLE IF EXISTS sales_demo03_grade;
 CREATE TABLE sales_demo03_grade (
     id int8 NOT NULL,
   student_id int8 NOT NULL,
-  name varchar(100) NULL DEFAULT '',
+  name varchar(100) NOT NULL DEFAULT '',
   teacher varchar(255) NOT NULL,
   creator varchar(64) NULL DEFAULT '',
   create_time timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -4519,7 +4519,7 @@ CREATE SEQUENCE sales_demo03_grade_seq
 DROP TABLE IF EXISTS sales_demo03_student;
 CREATE TABLE sales_demo03_student (
     id int8 NOT NULL,
-  name varchar(100) NULL DEFAULT '',
+  name varchar(100) NOT NULL DEFAULT '',
   sex int2 NOT NULL,
   birthday timestamp NOT NULL,
   description varchar(255) NOT NULL,

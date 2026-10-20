@@ -195,7 +195,7 @@ spring:
               url: http://127.0.0.1:8089
               sse-endpoint: /sse
         annotation-scanner:
-          enabled: false # TODO @芋艿：有 bug https://github.com/spring-projects/spring-ai/issues/4917 需要官方修复
+          enabled: false # TODO @渠道商机管理平台：有 bug https://github.com/spring-projects/spring-ai/issues/4917 需要官方修复
 
 sales:
   ai:
@@ -300,7 +300,7 @@ sales:
     url: ${sales.web.admin-ui.url}
     email: xingyu4j@vip.qq.com
     license: MIT
-    license-url: https://gitee.com/zhijiantianya/ruoyi-vue-pro/blob/master/LICENSE
+    license-url: https://gitee.com/zhijiantianya/channel-sales/blob/master/LICENSE
   codegen:
     base-package: ${sales.info.base-package}
     db-schemas: ${spring.datasource.dynamic.datasource.master.name}

@@ -21,7 +21,7 @@
 
     <name>${project.artifactId}</name>
     <description>商机项目管理平台</description>
-    <url>https://github.com/YunaiV/ruoyi-vue-pro</url>
+    <url>https://github.com/YunaiV/channel-sales</url>
 
     <properties>
         <revision>2026.06-jdk25-SNAPSHOT</revision>

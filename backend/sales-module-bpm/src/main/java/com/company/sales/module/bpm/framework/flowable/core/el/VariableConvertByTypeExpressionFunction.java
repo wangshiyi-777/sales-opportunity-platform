@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
  * @deprecated 已无调用方
  * @author jason
  */
-@Deprecated // TODO @芋艿：兼容老版本，预计 27 年删除；
+@Deprecated // TODO @渠道商机管理平台：兼容老版本，预计 27 年删除；
 @Component
 public class VariableConvertByTypeExpressionFunction extends AbstractFlowableVariableExpressionFunction {
 

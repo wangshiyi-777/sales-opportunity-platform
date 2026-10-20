@@ -288,7 +288,7 @@ public class TenantServiceImplTest extends BaseDbUnitTest {
         // mock 数据
         TenantDO dbTenant = randomPojo(TenantDO.class, o -> { // 等会查询到
             o.setName("渠道商机管理平台");
-            o.setContactName("芋艿");
+            o.setContactName("渠道商机管理平台");
             o.setContactMobile("15601691300");
             o.setStatus(CommonStatusEnum.ENABLE.getStatus());
             o.setCreateTime(buildTime(2020, 12, 12));

@@ -26,7 +26,7 @@ import static com.company.sales.module.system.enums.ErrorCodeConstants.*;
 /**
  * 字典数据 Service 实现类
  *
- * @author ruoyi
+ * @author channel-sales
  */
 @Service
 @Slf4j

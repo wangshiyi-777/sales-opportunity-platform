@@ -16,7 +16,7 @@
     <description>
         渠道商机管理平台后端应用，组合系统基础、流程审批与 AI 模块。
     </description>
-    <url>https://github.com/YunaiV/ruoyi-vue-pro</url>
+    <url>https://github.com/YunaiV/channel-sales</url>
 
     <dependencies>
         <dependency>

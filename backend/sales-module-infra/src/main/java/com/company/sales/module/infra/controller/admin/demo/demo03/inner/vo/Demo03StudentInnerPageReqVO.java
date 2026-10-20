@@ -13,7 +13,7 @@ import static com.company.sales.framework.common.util.date.DateUtils.FORMAT_YEAR
 @Data
 public class Demo03StudentInnerPageReqVO extends PageParam {
 
-    @Schema(description = "名字", example = "芋艿")
+    @Schema(description = "名字", example = "渠道商机管理平台")
     private String name;
 
     @Schema(description = "性别")

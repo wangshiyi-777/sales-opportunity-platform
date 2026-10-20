@@ -6,7 +6,7 @@ import org.springframework.ai.chat.prompt.ChatOptions;
 import java.lang.reflect.Method;
 
 /**
- * TODO 芋艿：spring-ai-alibaba 2.0.0-M1.1 仍依赖旧的 Spring AI ToolExecutionEligibilityPredicate，
+ * TODO 渠道商机管理平台：spring-ai-alibaba 2.0.0-M1.1 仍依赖旧的 Spring AI ToolExecutionEligibilityPredicate，
  * 临时补齐；升级到兼容 Spring AI 2.0.0 的 spring-ai-alibaba 版本后，删除本包下的 shim。
  */
 public class DefaultToolExecutionEligibilityPredicate implements ToolExecutionEligibilityPredicate {

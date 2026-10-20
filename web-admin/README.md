@@ -71,7 +71,7 @@
 
 ① Spring Boot 单体架构：<https://doc.channel-sales.cn>
 
-![架构图](/.image/common/ruoyi-vue-pro-architecture.png)
+![架构图](/.image/common/channel-sales-architecture.png)
 
 ② Spring Cloud 微服务架构：<https://cloud.channel-sales.cn>
 
@@ -83,7 +83,7 @@
 
 系统内置多种多种业务功能，可以用于快速你的业务系统：
 
-![功能分层](/.image/common/ruoyi-vue-pro-biz.png)
+![功能分层](/.image/common/channel-sales-biz.png)
 
 * 通用模块（必选）：系统功能、基础设施
 * 通用模块（可选）：工作流程、支付系统、数据报表、会员中心

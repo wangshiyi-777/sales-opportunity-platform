@@ -217,7 +217,7 @@ export const useTable = <T = any>(config?: UseTableConfig<T>) => {
     elTableRef,
     tableObject,
     methods,
-    // add by 芋艿：返回 tableMethods 属性，和 tableObject 更统一
+    // add by 渠道商机管理平台：返回 tableMethods 属性，和 tableObject 更统一
     tableMethods: methods
   }
 }

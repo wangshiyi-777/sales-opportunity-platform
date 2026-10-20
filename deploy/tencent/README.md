@@ -70,7 +70,7 @@ docker compose logs -f server
 cd /opt/channel-sales
 source .env
 
-FILES="ruoyi-vue-pro.sql \
+FILES="channel-sales.sql \
 channel-business.sql channel-business-status-width.sql channel-business-init.sql \
 channel-business-menu.sql channel-business-actions.sql channel-business-dict.sql \
 channel-business-upgrade-20261014.sql channel-business-upgrade-20261015.sql \

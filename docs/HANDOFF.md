@@ -182,7 +182,7 @@
 
 ## 10. 部署
 
-- 本地：见仓库根 `README.md`（SQL 导入顺序：`ruoyi-vue-pro.sql` → `channel-business*.sql` → `ai-business.sql` → `quartz.sql` → `channel-business-job.sql` → `channel-business-job-a6.sql`）
+- 本地：见仓库根 `README.md`（SQL 导入顺序：`channel-sales.sql` → `channel-business*.sql` → `ai-business.sql` → `quartz.sql` → `channel-business-job.sql` → `channel-business-job-a6.sql`）
 - 服务器：`deploy/server/`（docker-compose.yml + nginx.conf + .env.example + README）
   - 后端容器 `channel-sales-server`（temurin:25-jre，jar 挂载，127.0.0.1:48081）
   - 前端容器 `channel-sales-web`（nginx，对外 9000，反代 `/admin-api`）

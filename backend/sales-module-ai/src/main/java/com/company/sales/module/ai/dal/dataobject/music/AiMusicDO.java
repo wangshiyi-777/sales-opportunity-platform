@@ -84,7 +84,7 @@ public class AiMusicDO extends BaseDO {
      * 枚举 {@link AiPlatformEnum}
      */
     private String platform;
-    // TODO @芋艿：modelId？
+    // TODO @渠道商机管理平台：modelId？
     /**
      * 模型
      */

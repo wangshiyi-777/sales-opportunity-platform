@@ -126,7 +126,7 @@ public class S3FileClientTest {
 //        config.setAccessSecret(System.getenv("QINIU_SECRET_KEY"));
         config.setAccessKey("b7yvuhBSAGjmtPhMFcn9iMOxUOY_I06cA_p0ZUx8");
         config.setAccessSecret("kXM1l5ia1RvSX3QaOEcwI3RLz3Y2rmNszWonKZtP");
-        config.setBucket("ruoyi-vue-pro");
+        config.setBucket("channel-sales");
         config.setDomain("http://test.sales.channel-sales.cn"); // 如果有自定义域名，则可以设置。http://static.sales.channel-sales.cn
         config.setEnablePathStyleAccess(false);
         // 默认上海的 endpoint
@@ -145,7 +145,7 @@ public class S3FileClientTest {
 //        config.setAccessSecret(System.getenv("QINIU_SECRET_KEY"));
         config.setAccessKey("b7yvuhBSAGjmtPhMFcn9iMOxUOY_I06cA_p0ZUx8");
         config.setAccessSecret("kXM1l5ia1RvSX3QaOEcwI3RLz3Y2rmNszWonKZtP");
-        config.setBucket("ruoyi-vue-pro-private");
+        config.setBucket("channel-sales-private");
         config.setDomain("http://t151glocd.hn-bkt.clouddn.com"); // 如果有自定义域名，则可以设置。http://static.sales.channel-sales.cn
         config.setEnablePathStyleAccess(false);
         // 默认上海的 endpoint

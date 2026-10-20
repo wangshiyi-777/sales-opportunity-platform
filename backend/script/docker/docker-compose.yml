@@ -23,7 +23,7 @@ services:
     volumes:
       - mysql:/var/lib/mysql/
       # 初始化脚本按文件名顺序执行；含中文的 SQL 自带 SET NAMES utf8mb4
-      - ../../sql/mysql/ruoyi-vue-pro.sql:/docker-entrypoint-initdb.d/01-ruoyi-vue-pro.sql:ro
+      - ../../sql/mysql/channel-sales.sql:/docker-entrypoint-initdb.d/01-channel-sales.sql:ro
       - ../../sql/mysql/quartz.sql:/docker-entrypoint-initdb.d/02-quartz.sql:ro
       - ../../sql/mysql/channel-business.sql:/docker-entrypoint-initdb.d/03-channel-business.sql:ro
       - ../../sql/mysql/channel-business-status-width.sql:/docker-entrypoint-initdb.d/04-channel-business-status-width.sql:ro

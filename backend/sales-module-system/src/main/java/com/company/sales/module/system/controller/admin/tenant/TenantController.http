@@ -9,7 +9,7 @@ tenant-id: {{adminTenantId}}
 
 {
   "name": "渠道商机管理平台",
-  "contactName": "芋艿",
+  "contactName": "渠道商机管理平台",
   "contactMobile": "15601691300",
   "status": 0,
   "domain": "https://www.channel-sales.cn",

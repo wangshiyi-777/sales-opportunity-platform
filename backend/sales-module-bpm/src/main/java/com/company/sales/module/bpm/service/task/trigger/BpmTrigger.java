@@ -2,7 +2,7 @@ package com.company.sales.module.bpm.service.task.trigger;
 
 import com.company.sales.module.bpm.enums.definition.BpmTriggerTypeEnum;
 
-// TODO @芋艿：可能会想换个包地址
+// TODO @渠道商机管理平台：可能会想换个包地址
 /**
  * BPM 触发器接口
  * <p>

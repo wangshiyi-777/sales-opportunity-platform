@@ -17,7 +17,7 @@ public class Demo03StudentNormalSaveReqVO {
     @Schema(description = "编号", requiredMode = Schema.RequiredMode.REQUIRED, example = "8525")
     private Long id;
 
-    @Schema(description = "名字", requiredMode = Schema.RequiredMode.REQUIRED, example = "芋艿")
+    @Schema(description = "名字", requiredMode = Schema.RequiredMode.REQUIRED, example = "渠道商机管理平台")
     @NotEmpty(message = "名字不能为空")
     private String name;
 

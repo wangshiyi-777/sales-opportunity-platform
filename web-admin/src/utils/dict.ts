@@ -205,5 +205,5 @@ export enum DICT_TYPE {
   CHANNEL_SOLUTION_VERSION_STATUS = 'channel_solution_version_status',
   CHANNEL_TASK_STATUS = 'channel_task_status'
 
-  // TODO @芋艿：貌似这几个多了 _enum 后缀
+  // TODO @渠道商机管理平台：貌似这几个多了 _enum 后缀
 }

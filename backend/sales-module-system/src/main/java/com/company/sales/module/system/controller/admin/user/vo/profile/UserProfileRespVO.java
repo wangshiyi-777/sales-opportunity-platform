@@ -19,7 +19,7 @@ public class UserProfileRespVO {
     @Schema(description = "用户账号", requiredMode = Schema.RequiredMode.REQUIRED, example = "sales")
     private String username;
 
-    @Schema(description = "用户昵称", requiredMode = Schema.RequiredMode.REQUIRED, example = "芋艿")
+    @Schema(description = "用户昵称", requiredMode = Schema.RequiredMode.REQUIRED, example = "渠道商机管理平台")
     private String nickname;
 
     @Schema(description = "用户邮箱", example = "sales@channel-sales.cn")

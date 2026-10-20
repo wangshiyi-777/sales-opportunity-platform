@@ -14,7 +14,7 @@
 --   * system_menu.permission LIKE 'channel:%'
 --   * 以及上述菜单通过 parent_id 关联的全部子菜单（分组 / 页面 / 按钮）
 --   * system_dict_type.type / system_dict_data.dict_type 以 'channel_' 开头
--- 以上前缀在基础数据 ruoyi-vue-pro.sql 中均不存在，因此不会误删系统其它菜单/字典。
+-- 以上前缀在基础数据 channel-sales.sql 中均不存在，因此不会误删系统其它菜单/字典。
 --
 -- 使用方式（务必在 backend/sql/mysql 目录下用 mysql 命令行执行，脚本内 SOURCE
 -- 使用相对路径；同时用 --default-character-set=utf8mb4 保证会话编码）：

@@ -156,7 +156,7 @@
             <groupId>org.springframework.ai</groupId>
             <artifactId>spring-ai-tika-document-reader</artifactId>
             <version>${spring-ai.version}</version>
-            <!-- TODO 芋艿：boot 项目里，不引入 cloud 依赖！！！另外，这样也是为了解决启动报错的问题！ -->
+            <!-- TODO 渠道商机管理平台：boot 项目里，不引入 cloud 依赖！！！另外，这样也是为了解决启动报错的问题！ -->
             <exclusions>
                 <exclusion>
                     <artifactId>spring-cloud-function-context</artifactId>
@@ -214,7 +214,7 @@
                     <artifactId>enjoy</artifactId>
                 </exclusion>
                 <exclusion>
-                    <!-- 解决 https://gitee.com/zhijiantianya/ruoyi-vue-pro/pulls/1318/ 问题 -->
+                    <!-- 解决 https://gitee.com/zhijiantianya/channel-sales/pulls/1318/ 问题 -->
                     <groupId>com.agentsflex</groupId>
                     <artifactId>agents-flex-store-elasticsearch</artifactId>
                 </exclusion>
@@ -224,7 +224,7 @@
                     <artifactId>agents-flex-search-engine-es</artifactId>
                 </exclusion>
                 <exclusion>
-                    <!-- TODO @芋艿：暂时移除 groovy，和 iot 冲突 -->
+                    <!-- TODO @渠道商机管理平台：暂时移除 groovy，和 iot 冲突 -->
                     <groupId>org.codehaus.groovy</groupId>
                     <artifactId>groovy-all</artifactId>
                 </exclusion>

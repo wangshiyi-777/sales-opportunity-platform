@@ -6,13 +6,13 @@ Author: dhb52 (https://gitee.com/dhb52)
 pip install simple-ddl-parser
 
 or with uv
-uv run --with simple-ddl-parser convertor.py postgres ../mysql/ruoyi-vue-pro.sql > ../postgresql/ruoyi-vue-pro.sql
-uv run --with simple-ddl-parser convertor.py sqlserver ../mysql/ruoyi-vue-pro.sql > ../sqlserver/ruoyi-vue-pro.sql
-uv run --with simple-ddl-parser convertor.py kingbase ../mysql/ruoyi-vue-pro.sql > ../kingbase/ruoyi-vue-pro.sql
-uv run --with simple-ddl-parser convertor.py opengauss ../mysql/ruoyi-vue-pro.sql > ../opengauss/ruoyi-vue-pro.sql
-uv run --with simple-ddl-parser convertor.py highgo ../mysql/ruoyi-vue-pro.sql > ../highgo/ruoyi-vue-pro.sql
-uv run --with simple-ddl-parser convertor.py oracle ../mysql/ruoyi-vue-pro.sql > ../oracle/ruoyi-vue-pro.sql
-uv run --with simple-ddl-parser convertor.py dm8 ../mysql/ruoyi-vue-pro.sql > ../dm/ruoyi-vue-pro-dm8.sql
+uv run --with simple-ddl-parser convertor.py postgres ../mysql/channel-sales.sql > ../postgresql/channel-sales.sql
+uv run --with simple-ddl-parser convertor.py sqlserver ../mysql/channel-sales.sql > ../sqlserver/channel-sales.sql
+uv run --with simple-ddl-parser convertor.py kingbase ../mysql/channel-sales.sql > ../kingbase/channel-sales.sql
+uv run --with simple-ddl-parser convertor.py opengauss ../mysql/channel-sales.sql > ../opengauss/channel-sales.sql
+uv run --with simple-ddl-parser convertor.py highgo ../mysql/channel-sales.sql > ../highgo/channel-sales.sql
+uv run --with simple-ddl-parser convertor.py oracle ../mysql/channel-sales.sql > ../oracle/channel-sales.sql
+uv run --with simple-ddl-parser convertor.py dm8 ../mysql/channel-sales.sql > ../dm/channel-sales-dm8.sql
 """
 
 import argparse
@@ -1045,7 +1045,7 @@ def main():
         type=str,
         help="源数据库脚本路径",
         nargs="?",
-        default="../mysql/ruoyi-vue-pro.sql"
+        default="../mysql/channel-sales.sql"
     )
     args = parser.parse_args()
 
