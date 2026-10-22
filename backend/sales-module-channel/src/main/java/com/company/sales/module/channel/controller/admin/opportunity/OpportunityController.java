@@ -44,6 +44,9 @@ public class OpportunityController {
     @Resource
     private com.company.sales.module.channel.service.amount.ChannelAmountService amountService;
 
+    @Resource
+    private com.company.sales.module.channel.service.opportunity.ChannelOpportunityInsightService insightService;
+
     @PutMapping("/share")
     @PreAuthorize("@ss.hasPermission('channel:opportunity:share')")
     public CommonResult<Boolean> share(@Valid @RequestBody OpportunityShareReqVO request) {
@@ -120,6 +123,14 @@ public class OpportunityController {
     @PreAuthorize("@ss.hasPermission('channel:opportunity:query')")
     public CommonResult<List<OpportunityChainStatusRespVO>> getChainStatus(@RequestParam("ids") List<Long> ids) {
         return success(amountService.chainStatus(ids));
+    }
+
+    @GetMapping("/insight")
+    @Operation(summary = "批量获得商机洞察（欠款/卡了几天/风险/线索）")
+    @Parameter(name = "ids", description = "商机编号列表", required = true, example = "1,2")
+    @PreAuthorize("@ss.hasPermission('channel:opportunity:query')")
+    public CommonResult<List<OpportunityInsightRespVO>> getInsight(@RequestParam("ids") List<Long> ids) {
+        return success(insightService.insights(ids));
     }
 
     @GetMapping("/amount-summary")

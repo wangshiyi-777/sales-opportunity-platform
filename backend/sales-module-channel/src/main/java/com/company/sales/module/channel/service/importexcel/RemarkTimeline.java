@@ -7,6 +7,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.DateTimeException;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -67,6 +68,29 @@ public final class RemarkTimeline {
     private static final Pattern ANNUAL_FEE = Pattern.compile("(?:每年|一年|/年|年费|维护费|维保)");
     private static final Pattern PAYMENT_TERMS = Pattern.compile("(?:\\d+\\s*%|百分之|分[一二三四五六七八九十\\d]+年|签合同给|交付给|验收之?后|首付|尾款)");
     private static final Pattern DEBT_HINT = Pattern.compile("欠\\s*(?:我们)?\\s*\\d+(?:\\.\\d+)?\\s*(?:万|w|W|元)?");
+    /** 还款说法：付款动词 */
+    private static final Pattern PROMISE_VERB = Pattern.compile("还|还款|付|付款|打款|回款|结清|结款|转账");
+    /** 还款说法：承诺语气（「前」不能是「以前/之前」；「底/末」是日期锚点） */
+    private static final Pattern PROMISE_TONE = Pattern.compile("承诺|答应|保证|说|预计|计划|争取|准备|安排|会|(?<![以之])前|底|末");
+    /** 还款说法：已发生的说法 */
+    private static final Pattern PROMISE_DONE = Pattern.compile("已|收到|到账|付了|还了|打了");
+    /** 还款说法：否定/进行中说法（「还没开票」「还在走流程」不是还款承诺） */
+    private static final Pattern PROMISE_NEGATIVE = Pattern.compile("还没|还在|还有|还是|尚未|尚无");
+    /** 时长说法，先去掉，避免「3个月内」被当成 3 月 */
+    private static final Pattern DURATION = Pattern.compile("\\d+\\s*个?\\s*(?:天|日|周|月|年)\\s*(?:之内|以内|之后|以后|[内后])");
+    /** 还款日期：X月Y号/日 */
+    private static final Pattern PROMISE_DAY = Pattern.compile("(\\d{1,2})\\s*月\\s*(\\d{1,2})\\s*[号日]");
+    /** 还款日期：X月中旬 */
+    private static final Pattern PROMISE_MID = Pattern.compile("(\\d{1,2})\\s*月\\s*(?:中旬|中)");
+    /** 还款日期：X月上旬/初 */
+    private static final Pattern PROMISE_EARLY = Pattern.compile("(\\d{1,2})\\s*月\\s*(?:上旬|初)");
+    /** 还款日期：X月（含 X月底、X月末、X月份） */
+    private static final Pattern PROMISE_MONTH = Pattern.compile("(\\d{1,2})\\s*月份?");
+    private static final Pattern PROMISE_NEXT_MONTH = Pattern.compile("下个?月");
+    private static final Pattern PROMISE_THIS_MONTH_END = Pattern.compile("本?月底");
+    private static final Pattern PROMISE_YEAR_END = Pattern.compile("年底|年前|年内");
+    /** 分期：N% */
+    private static final Pattern PERCENT = Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*%");
 
     /** 时间线中的一条 */
     public static class Entry {
@@ -96,6 +120,14 @@ public final class RemarkTimeline {
         public LocalDate date;
         /** fee_points 时为点数，如 6 */
         public BigDecimal value;
+    }
+
+    /** 分期：付款条款拆出来的一期 */
+    public static class Share {
+        /** 分期名称，如「签合同给」「其余」 */
+        public String name;
+        /** 百分比，如 30 表示 30% */
+        public BigDecimal percent;
     }
 
     public static class Result {
@@ -336,6 +368,98 @@ public final class RemarkTimeline {
         } else if (ANNUAL_FEE.matcher(text).find() && MONEY.matcher(text).find()) {
             add(result, "annual_fee", text, date, null);
         }
+        // 还款说法与付款条款互不排斥：同一句可以两类都出，各自采纳
+        if (PROMISE_VERB.matcher(text).find() && PROMISE_TONE.matcher(text).find()
+                && !PROMISE_DONE.matcher(text).find() && !PROMISE_NEGATIVE.matcher(text).find()
+                && promiseDate(text, date) != null) {
+            add(result, "debt_promise", text, date, null);
+        }
+    }
+
+    /**
+     * 还款说法里的日期：「11月底」「年底前」「2月份」「下个月」「月底」「X月Y号」等。
+     * 先去掉「N个月内」这类时长说法，避免「3个月内」被当成 3 月。认不出返回 null。
+     *
+     * @param said 这句话的备注日期，没有就用今天
+     */
+    public static LocalDate promiseDate(String text, LocalDate said) {
+        if (StrUtil.isBlank(text)) {
+            return null;
+        }
+        LocalDate base = said == null ? LocalDate.now() : said;
+        String s = DURATION.matcher(text).replaceAll(" ");
+        Matcher day = PROMISE_DAY.matcher(s);
+        if (day.find()) {
+            return shift(base, Integer.parseInt(day.group(1)), Integer.parseInt(day.group(2)));
+        }
+        Matcher mid = PROMISE_MID.matcher(s);
+        if (mid.find()) {
+            return shift(base, Integer.parseInt(mid.group(1)), 15);
+        }
+        Matcher early = PROMISE_EARLY.matcher(s);
+        if (early.find()) {
+            return shift(base, Integer.parseInt(early.group(1)), 5);
+        }
+        if (PROMISE_YEAR_END.matcher(s).find()) {
+            return shift(base, 12, 31);
+        }
+        if (PROMISE_NEXT_MONTH.matcher(s).find()) {
+            LocalDate next = base.plusMonths(1);
+            return next.withDayOfMonth(next.lengthOfMonth());
+        }
+        Matcher month = PROMISE_MONTH.matcher(s);
+        if (month.find()) {
+            int value = Integer.parseInt(month.group(1));
+            if (value < 1 || value > 12) {
+                return null;
+            }
+            return shift(base, value, 31);
+        }
+        if (PROMISE_THIS_MONTH_END.matcher(s).find()) {
+            return base.withDayOfMonth(base.lengthOfMonth());
+        }
+        return null;
+    }
+
+    /** 月份早于基准月份的算下一年；日期超过当月天数时取当月最后一天 */
+    private static LocalDate shift(LocalDate base, int month, int day) {
+        if (month < 1 || month > 12) {
+            return null;
+        }
+        int year = base.getYear() + (month < base.getMonthValue() ? 1 : 0);
+        return LocalDate.of(year, month, Math.min(day, YearMonth.of(year, month).lengthOfMonth()));
+    }
+
+    /**
+     * 付款条款里的分期：按出现顺序取 N%，每期名称取百分比前面那段文字（到上一个逗号或句号为止），
+     * 名称为空用「第 N 期」；比例合计不足 100% 时补一期「其余」。
+     */
+    public static List<Share> paymentShares(String text) {
+        List<Share> shares = new ArrayList<>();
+        if (StrUtil.isBlank(text)) {
+            return shares;
+        }
+        String s = text.replace('\n', ' ').replace('\r', ' ');
+        Matcher matcher = PERCENT.matcher(s);
+        int previousEnd = 0;
+        BigDecimal total = BigDecimal.ZERO;
+        while (matcher.find()) {
+            Share share = new Share();
+            String before = s.substring(previousEnd, matcher.start()).replaceAll("^[\\s，,。.；;、]+", "")
+                    .replaceAll("[\\s，,。.；;、]+$", "");
+            share.name = StrUtil.maxLength(before.isEmpty() ? "第 " + (shares.size() + 1) + " 期" : before, 100);
+            share.percent = new BigDecimal(matcher.group(1));
+            shares.add(share);
+            total = total.add(share.percent);
+            previousEnd = matcher.end();
+        }
+        if (!shares.isEmpty() && total.compareTo(new BigDecimal("100")) < 0) {
+            Share rest = new Share();
+            rest.name = "其余";
+            rest.percent = new BigDecimal("100").subtract(total);
+            shares.add(rest);
+        }
+        return shares;
     }
 
     private static void add(Result result, String type, String text, LocalDate date, BigDecimal value) {

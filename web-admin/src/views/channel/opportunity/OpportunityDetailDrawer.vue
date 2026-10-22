@@ -84,6 +84,40 @@
 
     <el-tabs v-model="activeTab" v-loading="loading" class="opp-panes">
       <el-tab-pane label="概览" name="overview">
+        <el-card v-if="clues.length" class="clue-card" shadow="never">
+          <template #header>
+            <div class="clue-card__header">
+              <span>待确认线索（{{ pendingClueCount }}）</span>
+              <el-button link type="primary" size="small" @click="clueExpanded = !clueExpanded">
+                {{ clueExpanded ? '只看待确认' : '展开全部' }}
+              </el-button>
+            </div>
+          </template>
+          <div v-for="clue in visibleClues" :key="clue.id" class="clue-card__item">
+            <el-tag size="small" type="warning" effect="plain">{{ CLUE_LABEL[clue.type] }}</el-tag>
+            <span class="clue-card__text">{{ clue.text }}</span>
+            <span v-if="clue.suggestion" class="clue-card__hint">{{ clue.suggestion }}</span>
+            <template v-if="clue.status === 'pending'">
+              <el-button
+                link
+                type="primary"
+                size="small"
+                :disabled="clue.adoptable === false"
+                @click="clueAdoptRef.open(clue)"
+                >采纳</el-button
+              >
+              <el-button link size="small" @click="ignoreClue(clue)">忽略</el-button>
+            </template>
+            <template v-else-if="clue.status === 'adopted'">
+              <el-tag size="small" type="success">已采纳</el-tag>
+              <span v-if="clue.result" class="clue-card__hint">{{ clue.result }}</span>
+            </template>
+            <template v-else>
+              <el-tag size="small" type="info">已忽略</el-tag>
+              <el-button link size="small" @click="reopenClue(clue)">恢复</el-button>
+            </template>
+          </div>
+        </el-card>
         <div class="chain-steps">
           <div
             v-for="(step, index) in chainSteps"
@@ -1046,6 +1080,7 @@
     <PriceDialog ref="priceRef" @success="handleOpen" />
     <EvidenceDialog ref="evidenceRef" @success="handleOpen" />
     <ShareLinkDialog ref="shareRef" />
+    <ClueAdoptDialog ref="clueAdoptRef" @success="onClueAdopted" />
   </el-drawer>
 
   <!-- 工作台操作：在详情内直接新增与推进，完成后刷新详情 -->
@@ -1130,6 +1165,8 @@ import {
 } from '@/api/channel/assistant'
 import { useChannelNames } from '../components/useChannelNames'
 import { useAgentContext, CHANNEL_DATA_CHANGED } from '../components/agent/useAgentContext'
+import { ClueApi, CLUE_LABEL, type ImportClue } from '@/api/channel/import'
+import ClueAdoptDialog from '../components/ClueAdoptDialog.vue'
 import FollowUpForm from '../followup/FollowUpForm.vue'
 import RequirementForm from '../requirement/RequirementForm.vue'
 import SolutionForm from '../solutionversion/SolutionForm.vue'
@@ -1154,6 +1191,42 @@ const drawerSize = computed(() => (windowWidth.value < 900 ? '100%' : '70%'))
 const loading = ref(false)
 const activeTab = ref('overview')
 const opportunity = ref<Opportunity>()
+const clues = ref<ImportClue[]>([])
+const clueExpanded = ref(false)
+const clueAdoptRef = ref()
+const pendingClueCount = computed(
+  () => clues.value.filter((item) => item.status === 'pending').length
+)
+const visibleClues = computed(() =>
+  clueExpanded.value ? clues.value : clues.value.filter((item) => item.status === 'pending')
+)
+const loadClues = async (opportunityId?: number) => {
+  if (!opportunityId) {
+    clues.value = []
+    return
+  }
+  try {
+    clues.value = (await ClueApi.list({ opportunityId })) ?? []
+  } catch {
+    clues.value = []
+  }
+}
+const ignoreClue = async (clue: ImportClue) => {
+  await ClueApi.ignore(clue.id)
+  clue.status = 'ignored'
+}
+const reopenClue = async (clue: ImportClue) => {
+  await ClueApi.reopen(clue.id)
+  clue.status = 'pending'
+}
+const onClueAdopted = (clue: ImportClue) => {
+  const target = clues.value.find((item) => item.id === clue.id)
+  if (target) {
+    target.status = 'adopted'
+    target.result = clue.result
+  }
+  emit('changed')
+}
 const parties = ref<OpportunityParty[]>([])
 const members = ref<OpportunityMember[]>([])
 const followups = ref<FollowUp[]>([])
@@ -1463,6 +1536,7 @@ const open = (row: Opportunity, tab?: string, action?: 'followup' | 'receipt') =
   activeTab.value = tab || 'overview'
   drawerVisible.value = true
   setAgentOpportunity(row)
+  loadClues(row.id)
   if (action) {
     nextTick(() => {
       if (action === 'followup') followUpFormRef.value?.open('create', undefined, row.id)

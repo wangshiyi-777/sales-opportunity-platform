@@ -1,0 +1,136 @@
+<template>
+  <el-dialog v-model="visible" title="采纳线索" width="520px" append-to-body>
+    <div v-if="clue" class="clue-adopt">
+      <div class="clue-adopt__row">
+        <el-tag size="small" type="warning" effect="plain">{{ CLUE_LABEL[clue.type] }}</el-tag>
+        <span class="clue-adopt__text">{{ clue.text }}</span>
+      </div>
+      <el-alert
+        v-if="clue.suggestion"
+        :title="clue.suggestion"
+        type="info"
+        :closable="false"
+        show-icon
+        class="mb-8px"
+      />
+      <el-alert
+        v-if="clue.blocker"
+        :title="clue.blocker"
+        type="warning"
+        :closable="false"
+        show-icon
+        class="mb-8px"
+      />
+      <el-form label-width="72px">
+        <el-form-item v-if="showAmount" label="金额">
+          <el-input-number
+            v-model="form.amount"
+            :precision="2"
+            :min="0"
+            :controls="false"
+            class="w-full"
+          />
+        </el-form-item>
+        <el-form-item v-if="showDate" label="日期">
+          <el-date-picker
+            v-model="form.targetDate"
+            type="date"
+            value-format="YYYY-MM-DD"
+            class="w-full"
+          />
+        </el-form-item>
+        <el-form-item v-if="showRate" label="费率">
+          <el-input-number
+            v-model="form.rate"
+            :precision="2"
+            :min="0"
+            :controls="false"
+            class="w-full"
+          />
+        </el-form-item>
+      </el-form>
+    </div>
+    <template #footer>
+      <el-button @click="visible = false">取消</el-button>
+      <el-button
+        type="primary"
+        :loading="loading"
+        :disabled="clue?.adoptable === false"
+        @click="handleConfirm"
+        >采纳</el-button
+      >
+    </template>
+  </el-dialog>
+</template>
+
+<script setup lang="ts">
+import { ElMessage } from 'element-plus'
+import { ClueApi, CLUE_LABEL, type ImportClue } from '@/api/channel/import'
+import { useAgentContext } from './agent/useAgentContext'
+
+defineOptions({ name: 'ClueAdoptDialog' })
+
+const emit = defineEmits(['success'])
+const { notifyChanged } = useAgentContext()
+
+const visible = ref(false)
+const loading = ref(false)
+const clue = ref<ImportClue | null>(null)
+const form = reactive<{ amount: number | null; targetDate: string | null; rate: number | null }>({
+  amount: null,
+  targetDate: null,
+  rate: null
+})
+
+const showAmount = computed(() =>
+  ['fee_points', 'annual_fee', 'debt_promise', 'debt_hint'].includes(clue.value?.type ?? '')
+)
+const showDate = computed(() => ['annual_fee', 'debt_promise'].includes(clue.value?.type ?? ''))
+const showRate = computed(() => clue.value?.type === 'fee_points')
+
+const open = (item: ImportClue) => {
+  clue.value = item
+  form.amount = item.amount ?? null
+  form.targetDate = item.targetDate ?? null
+  form.rate = item.rate ?? null
+  visible.value = true
+}
+
+const handleConfirm = async () => {
+  if (!clue.value) {
+    return
+  }
+  loading.value = true
+  try {
+    const result = await ClueApi.adopt({
+      id: clue.value.id,
+      amount: form.amount,
+      targetDate: form.targetDate,
+      rate: form.rate
+    })
+    ElMessage.success(result || '已采纳')
+    notifyChanged({ opportunityId: clue.value.opportunityId })
+    emit('success', clue.value)
+    visible.value = false
+  } finally {
+    loading.value = false
+  }
+}
+
+defineExpose({ open })
+</script>
+
+<style lang="scss" scoped>
+.clue-adopt__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.clue-adopt__text {
+  flex: 1;
+  line-height: 1.5;
+  color: var(--el-text-color-regular);
+}
+</style>

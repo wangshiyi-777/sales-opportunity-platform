@@ -65,6 +65,7 @@
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-upgrade-20261024-a7.sql # 增量：优化路线图阶段二遗留：诉讼时效提醒（可重复执行）
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-upgrade-20261025.sql # 增量：菜单收拢，新功能并入原有页面（可重复执行）
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-upgrade-20261025-ai-provider.sql # 增量：AI 供应商与模型管理菜单（需先执行 agent-module.sql，可重复执行）
+   mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-upgrade-20261026.sql # 增量：备注线索接入核心模块（可重复执行）
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < ai-business.sql               # AI 模块基础表（14 张，业务助手/大模型所需）
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < quartz.sql                   # 定时任务表（Quartz JDBC JobStore）
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-job.sql      # 注册风险提醒定时任务

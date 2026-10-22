@@ -59,6 +59,12 @@ public class ChannelProjectRiskService {
         return scoreAll().stream().filter(vo -> vo.getOpportunityId().equals(opportunityId)).findFirst().orElse(null);
     }
 
+    /** 全量风险分（商机列表洞察使用）：一次算出所有可见项目，避免逐行调用 get */
+    public List<ProjectRiskRespVO> listAll() {
+        businessGuard.requirePermission("channel:debt:query");
+        return scoreAll();
+    }
+
     /** 给所有可见项目打分，按分数从高到低 */
     private List<ProjectRiskRespVO> scoreAll() {
         Long tenant = ChannelTenantContext.tenantId();

@@ -118,6 +118,7 @@ class ChannelBusinessMysqlTest {
     @Resource private com.company.sales.module.channel.service.debt.ChannelDebtService debtService;
     @Resource private com.company.sales.module.channel.service.importexcel.ChannelExcelImportService excelImportService;
     @Resource private com.company.sales.module.channel.service.importexcel.ChannelImportBatchService importBatchService;
+    @Resource private com.company.sales.module.channel.service.importexcel.ChannelImportClueService clueService;
     @Resource private com.company.sales.module.channel.service.partyrule.ChannelPartyRuleService partyRuleService;
     @Resource private com.company.sales.module.channel.service.debt.ChannelDebtCollectionService collectionService;
     @Resource private com.company.sales.module.channel.service.debt.ChannelDebtForecastService forecastService;
@@ -771,6 +772,39 @@ class ChannelBusinessMysqlTest {
                 "SELECT SUM(a.amount) FROM channel_receipt_allocation a JOIN channel_receipt r ON r.id=a.receipt_id WHERE r.opportunity_id=?"
                         + " AND a.status='active'", BigDecimal.class, hualiId)));
         assertEquals("lost", jdbc.queryForObject("SELECT stage FROM channel_opportunity WHERE id=?", String.class, fuqiaoId));
+    }
+
+    @Test
+    void importCluesAreSavedAdoptedAndIdempotent() throws Exception {
+        Object[] clueRow = {1, "太仓电信", "定开", "扣点客户", "扣点项目", "签约", "签约", 12.0, 10, 11, null, "招投标", "开发中",
+                null, "10.12 跟季总签合同需要 扣掉 6 个点 总计 61664", null, null, null, null};
+        var applied = excelImportService.importExcel(workbook(clueRow), false);
+        login(1L, 1L);
+        assertEquals(0, applied.getFailed(), () -> applied.getRows().toString());
+        Long opportunityId = jdbc.queryForObject("SELECT id FROM channel_opportunity WHERE name='扣点客户-扣点项目'", Long.class);
+        // 公司签约金额为空：不建本方合同，提示文案正确
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM channel_contract WHERE opportunity_id=? AND kind='own'", Integer.class, opportunityId));
+        assertTrue(applied.getRows().get(0).getWarnings().stream().anyMatch(text -> text.contains("不建本方合同")),
+                () -> applied.getRows().toString());
+        // 线索落库：扣点
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_import_clue WHERE opportunity_id=? AND clue_type='fee_points'"
+                + " AND status='pending'", Integer.class, opportunityId));
+        Long clueId = jdbc.queryForObject("SELECT id FROM channel_import_clue WHERE opportunity_id=? AND clue_type='fee_points'", Long.class, opportunityId);
+        // 采纳：登记通道费（回款时扣），按约定价 11 万的 6% = 6600
+        var adopt = new com.company.sales.module.channel.controller.admin.importexcel.vo.ImportClueAdoptReqVO();
+        adopt.setId(clueId);
+        clueService.adopt(adopt);
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_collection_fee WHERE opportunity_id=? AND deduct_mode='receipt'",
+                Integer.class, opportunityId));
+        assertEquals(0, new BigDecimal("6600.00").compareTo(jdbc.queryForObject(
+                "SELECT amount FROM channel_collection_fee WHERE opportunity_id=?", BigDecimal.class, opportunityId)));
+        assertEquals("adopted", jdbc.queryForObject("SELECT status FROM channel_import_clue WHERE id=?", String.class, clueId));
+        // 同一份文件再导入：线索不重复，已采纳状态保持
+        var again = excelImportService.importExcel(workbook(clueRow), false);
+        login(1L, 1L);
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_import_clue WHERE opportunity_id=? AND clue_type='fee_points'",
+                Integer.class, opportunityId));
+        assertEquals("adopted", jdbc.queryForObject("SELECT status FROM channel_import_clue WHERE id=?", String.class, clueId));
     }
 
     @Test
@@ -1554,6 +1588,9 @@ class ChannelBusinessMysqlTest {
             com.company.sales.module.channel.service.debt.ChannelDebtService.class,
             com.company.sales.module.channel.service.importexcel.ChannelExcelImportService.class,
             com.company.sales.module.channel.service.importexcel.ChannelImportBatchService.class,
+            com.company.sales.module.channel.service.importexcel.ChannelImportClueService.class,
+            com.company.sales.module.channel.service.opportunity.ChannelOpportunityInsightService.class,
+            com.company.sales.module.channel.service.projectrisk.ChannelProjectRiskService.class,
             com.company.sales.module.channel.service.evidence.ChannelPriceEvidenceService.class,
             com.company.sales.module.channel.service.statement.ChannelStatementService.class,
             com.company.sales.module.channel.service.partyrule.ChannelPartyRuleService.class,

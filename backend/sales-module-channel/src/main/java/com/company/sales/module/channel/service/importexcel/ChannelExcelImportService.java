@@ -15,6 +15,7 @@ import com.company.sales.module.channel.controller.admin.party.vo.PartySaveReqVO
 import com.company.sales.module.channel.controller.admin.receipt.vo.ReceiptSaveReqVO;
 import com.company.sales.module.channel.controller.admin.receiptallocation.vo.ReceiptAllocationSaveReqVO;
 import com.company.sales.module.channel.controller.admin.receivableplan.vo.ReceivablePlanSaveReqVO;
+import com.company.sales.module.channel.dal.dataobject.importclue.ImportClueDO;
 import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
 import com.company.sales.module.channel.service.ChannelBusinessGuard;
 import com.company.sales.module.channel.service.followup.FollowUpService;
@@ -104,6 +105,7 @@ public class ChannelExcelImportService {
     @Resource private ReceiptService receiptService;
     @Resource private ReceiptAllocationService allocationService;
     @Resource private ChannelImportBatchService batchService;
+    @Resource private ChannelImportClueService clueService;
 
     /** 一次导入的共享状态 */
     static class Context {
@@ -323,10 +325,6 @@ public class ChannelExcelImportService {
                     item.costPrice = wan(item, "成本价", row, column(columns, "报价金额（万元）", "成本报价（万元）"), formatter);
                     item.agreedPrice = wan(item, "约定价", row, column(columns, "约定金额（万元）"), formatter);
                     item.contractAmount = wan(item, "公司签约金额", row, column(columns, "公司签约金额（万元）"), formatter);
-                    // 公司签约=签约但公司签约金额为空时兜底：约定金额 → 电信签约金额；都没有则不建本方合同
-                    if (item.companySigned() && item.contractAmount == null) {
-                        item.contractAmount = item.agreedPrice != null ? item.agreedPrice : item.telecomAmount;
-                    }
                     item.invoiced = yuan(item, "开票金额", row, column(columns, "开票金额"), formatter);
                     item.received = yuan(item, "收款金额", row, column(columns, "收款金额"), formatter);
                     // 留存利润与旁边几列一样按万元填写；数值很大（≥1000）时按元理解
@@ -336,7 +334,9 @@ public class ChannelExcelImportService {
                                 .setScale(2, RoundingMode.HALF_UP);
                     }
                     if (item.companySigned() && item.contractAmount == null) {
-                        item.warnings.add("标了公司签约但公司签约金额、约定金额、电信签约金额都为空，只记为赢单，不建本方合同");
+                        item.warnings.add("标了公司签约但公司签约金额为空，只记为赢单、不建本方合同"
+                                + (item.invoiced != null || item.received != null ? "，本行的开票、收款也没有登记" : "")
+                                + "；补上公司签约金额后重新导入即可");
                     }
                     if ("是".equals(StrUtil.trim(item.receivedFlag)) && item.received == null) {
                         item.warnings.add("标了已收款但收款金额为空，未登记到账");
@@ -490,8 +490,38 @@ public class ChannelExcelImportService {
             result.setDebtBefore(debtBefore);
             result.setDebtAfter(debtAfter);
             result.setBatchId(batchService.save(fileName, hash, result, journal.changes, debtBefore, debtAfter));
+            fillClueAdvice(result);
         }
         return result;
+    }
+
+    /** 整批导入完成后统一算一次「采纳后会做什么」（共用一份欠款明细） */
+    private void fillClueAdvice(ExcelImportResultVO result) {
+        List<ImportClueDO> clues = new ArrayList<>();
+        for (ExcelImportResultVO.Row out : result.getRows()) {
+            for (ExcelImportResultVO.ClueItem item : out.getClues()) {
+                if (item.getId() == null) {
+                    continue;
+                }
+                clues.add(ImportClueDO.builder().id(item.getId()).opportunityId(out.getOpportunityId())
+                        .clueType(item.getType()).clueText(item.getText()).clueDate(item.getDate())
+                        .clueValue(item.getValue()).build());
+            }
+        }
+        if (clues.isEmpty()) {
+            return;
+        }
+        Map<Long, ChannelImportClueService.Advice> advice = clueService.adviceFor(clues);
+        for (ExcelImportResultVO.Row out : result.getRows()) {
+            for (ExcelImportResultVO.ClueItem item : out.getClues()) {
+                ChannelImportClueService.Advice found = item.getId() == null ? null : advice.get(item.getId());
+                if (found != null) {
+                    item.setSuggestion(found.suggestion);
+                    item.setAdoptable(found.adoptable);
+                    item.setBlocker(found.blocker);
+                }
+            }
+        }
     }
 
     /** 按变化说明归类计数：新项目、阶段推进、新签合同、新开票、新回款、价格变化、跟进 */
@@ -788,11 +818,17 @@ public class ChannelExcelImportService {
         }
 
         out.setAction(existing == null ? "create" : changes.isEmpty() ? "unchanged" : "update");
-        describeTimeline(timeline, usedFor, out);
+        // 备注线索：真正导入时落库（与本行同一事务），已存在跳过、已采纳/已忽略保持原状态
+        List<ImportClueDO> savedClues = null;
+        if (!dryRun && opportunityId != null && !timeline.clues.isEmpty()) {
+            savedClues = clueService.saveFromImport(opportunityId, timeline.clues);
+        }
+        describeTimeline(timeline, usedFor, savedClues, out);
     }
 
     /** 时间线与线索写入结果（不含「暂无进展」） */
-    private static void describeTimeline(RemarkTimeline.Result timeline, Map<String, String> usedFor, ExcelImportResultVO.Row out) {
+    private static void describeTimeline(RemarkTimeline.Result timeline, Map<String, String> usedFor,
+                                         List<ImportClueDO> saved, ExcelImportResultVO.Row out) {
         for (RemarkTimeline.Entry entry : timeline.entries) {
             if (!entry.isEvent() && !entry.fixed) {
                 continue;
@@ -816,6 +852,15 @@ public class ChannelExcelImportService {
             item.setText(clue.text);
             item.setDate(clue.date);
             item.setValue(clue.value);
+            if (saved != null) {
+                for (ImportClueDO savedClue : saved) {
+                    if (savedClue.getClueType().equals(clue.type) && savedClue.getClueText().equals(clue.text)) {
+                        item.setId(savedClue.getId());
+                        item.setStatus(savedClue.getStatus());
+                        break;
+                    }
+                }
+            }
             out.getClues().add(item);
         }
     }

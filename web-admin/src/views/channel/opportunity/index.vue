@@ -50,6 +50,15 @@
           class="!w-220px"
         />
       </el-form-item>
+      <el-form-item label="关注" prop="focus">
+        <el-radio-group v-model="queryParams.focus">
+          <el-radio-button value="">全部</el-radio-button>
+          <el-radio-button v-if="hasDebtPermi" value="owed">有欠款</el-radio-button>
+          <el-radio-button v-if="hasDebtPermi" value="stuck">卡住 30 天以上</el-radio-button>
+          <el-radio-button v-if="hasDebtPermi" value="risk">高风险</el-radio-button>
+          <el-radio-button value="clue">有待确认线索</el-radio-button>
+        </el-radio-group>
+      </el-form-item>
       <el-form-item>
         <el-button @click="handleQuery"><Icon icon="ep:search" class="mr-5px" /> 搜索</el-button>
         <el-button @click="resetQuery"><Icon icon="ep:refresh" class="mr-5px" /> 重置</el-button>
@@ -145,6 +154,71 @@
       <el-table-column v-if="!isHidden('chain')" label="业务链路" align="center" width="170">
         <template #default="scope">
           <ChainStatusCell :status="chainMap[scope.row.id]" />
+        </template>
+      </el-table-column>
+      <el-table-column
+        v-if="hasDebtPermi && !isHidden('owed')"
+        label="欠款"
+        align="right"
+        width="130"
+      >
+        <template #default="scope">
+          <el-button
+            v-if="owedOf(scope.row.id) > 0"
+            link
+            type="danger"
+            @click.stop="openDebt(scope.row)"
+            >{{ formatWan(owedOf(scope.row.id)) }}</el-button
+          >
+          <span v-else class="opp-muted">—</span>
+        </template>
+      </el-table-column>
+      <el-table-column
+        v-if="hasDebtPermi && !isHidden('stuck')"
+        label="卡了几天"
+        align="center"
+        width="130"
+      >
+        <template #default="scope">
+          <span
+            v-if="insightOf(scope.row.id)?.stuckDays"
+            :class="stuckTone(insightOf(scope.row.id)?.stuckDays)"
+          >
+            {{ insightOf(scope.row.id)?.stuckDays }} 天
+            <em class="opp-stuck-type">{{ stuckLabel(insightOf(scope.row.id)?.stuckType) }}</em>
+          </span>
+          <span v-else class="opp-muted">—</span>
+        </template>
+      </el-table-column>
+      <el-table-column
+        v-if="hasDebtPermi && !isHidden('risk')"
+        label="风险"
+        align="center"
+        width="90"
+      >
+        <template #default="scope">
+          <el-tooltip
+            v-if="insightOf(scope.row.id)?.riskLevel"
+            :content="insightOf(scope.row.id)?.riskReason || ''"
+            placement="top"
+          >
+            <el-tag size="small" :type="riskTagType(insightOf(scope.row.id)?.riskLevel)">
+              {{ riskLabel(insightOf(scope.row.id)?.riskLevel) }}
+            </el-tag>
+          </el-tooltip>
+          <span v-else class="opp-muted">—</span>
+        </template>
+      </el-table-column>
+      <el-table-column v-if="!isHidden('clue')" label="线索" align="center" width="90">
+        <template #default="scope">
+          <el-badge
+            v-if="clueCountOf(scope.row.id) > 0"
+            :value="clueCountOf(scope.row.id)"
+            type="warning"
+          >
+            <el-button link type="primary" @click.stop="openClues(scope.row)">查看</el-button>
+          </el-badge>
+          <span v-else class="opp-muted">—</span>
         </template>
       </el-table-column>
       <el-table-column
@@ -309,9 +383,21 @@
 <script setup lang="ts">
 import { CHANNEL_DATA_CHANGED } from '../components/agent/useAgentContext'
 import { getStrDictOptions, DICT_TYPE } from '@/utils/dict'
-import { dateFormatter, dateFormatter2, amountFormatter } from '../components/useChannelFormat'
+import {
+  dateFormatter,
+  dateFormatter2,
+  amountFormatter,
+  formatWan
+} from '../components/useChannelFormat'
 import download from '@/utils/download'
-import { OpportunityApi, Opportunity, OpportunityChainStatus } from '@/api/channel/opportunity'
+import {
+  OpportunityApi,
+  Opportunity,
+  OpportunityChainStatus,
+  type OpportunityInsight
+} from '@/api/channel/opportunity'
+import { checkPermi } from '@/utils/permission'
+import { useRouter } from 'vue-router'
 import OpportunityForm from './OpportunityForm.vue'
 import OpportunityStageForm from './OpportunityStageForm.vue'
 import OpportunityShareDialog from './OpportunityShareDialog.vue'
@@ -335,6 +421,7 @@ const { userName, partyName, loadUsers, loadParties } = useChannelNames()
 const { tableMaxHeight } = useChannelTableHeight() // 表格高度自适应
 const { hidden, isHidden } = useChannelColumns() // 列显隐
 const isExpand = ref(false) // 搜索区展开/收起
+const hasDebtPermi = checkPermi(['channel:debt:query']) // 欠款/卡住/风险列需要欠款权限
 const columnOptions = [
   { key: 'id', label: '编号' },
   { key: 'code', label: '商机编码' },
@@ -342,6 +429,14 @@ const columnOptions = [
   { key: 'owner', label: '商机负责人' },
   { key: 'stage', label: '阶段' },
   { key: 'chain', label: '业务链路' },
+  ...(hasDebtPermi
+    ? [
+        { key: 'owed', label: '欠款' },
+        { key: 'stuck', label: '卡了几天' },
+        { key: 'risk', label: '风险' }
+      ]
+    : []),
+  { key: 'clue', label: '线索' },
   { key: 'primaryChannelParty', label: '主渠道主体' },
   { key: 'customerBudget', label: '客户预算' },
   { key: 'awardedAmount', label: '中标金额' },
@@ -364,7 +459,8 @@ const queryParams = reactive({
   name: undefined,
   ownerUserId: undefined,
   stage: undefined,
-  createTime: []
+  createTime: [],
+  focus: ''
 })
 const queryFormRef = ref() // 搜索的表单
 const exportLoading = ref(false) // 导出的加载中
@@ -404,7 +500,50 @@ const loadChainStatus = async (rows: Opportunity[]) => {
     chainMap.value = {}
   }
 }
-watch(list, (rows) => loadChainStatus(rows))
+/** 洞察（欠款/卡了几天/风险/线索）：列表加载后批量补齐，失败留空不影响列表 */
+const insightMap = ref<Record<number, OpportunityInsight>>({})
+const loadInsight = async (rows: Opportunity[]) => {
+  const ids = rows.map((row) => row.id).filter((id): id is number => !!id)
+  if (!ids.length) {
+    insightMap.value = {}
+    return
+  }
+  try {
+    const data = await OpportunityApi.getInsight(ids)
+    insightMap.value = Object.fromEntries((data || []).map((item) => [item.opportunityId, item]))
+  } catch {
+    insightMap.value = {}
+  }
+}
+watch(list, (rows) => {
+  loadChainStatus(rows)
+  loadInsight(rows)
+})
+
+const insightOf = (id?: number) => (id ? insightMap.value[id] : undefined)
+const owedOf = (id?: number) => Number(insightOf(id)?.owedAmount ?? 0)
+const clueCountOf = (id?: number) => Number(insightOf(id)?.pendingClues ?? 0)
+const stuckLabel = (type?: string | null) =>
+  type === 'unsigned_contract' ? '赢单未签' : type === 'signed_not_received' ? '签了没收完' : ''
+const stuckTone = (days?: number | null) => {
+  const value = Number(days ?? 0)
+  return value >= 60 ? 'opp-danger' : value >= 30 ? 'opp-warning' : ''
+}
+const riskLabel = (level?: string | null) =>
+  level === 'high' ? '高' : level === 'medium' ? '中' : level === 'low' ? '低' : ''
+const riskTagType = (level?: string | null) =>
+  level === 'high' ? 'danger' : level === 'medium' ? 'warning' : 'info'
+
+const router = useRouter()
+/** 欠款列：跳到电信欠款页并定位到该渠道 */
+const openDebt = (row: Opportunity) => {
+  router.push({
+    name: 'ChannelDebt',
+    query: row.primaryChannelPartyId ? { channel: String(row.primaryChannelPartyId) } : undefined
+  })
+}
+/** 线索列：打开详情抽屉的概览页签（线索卡片就在最上面） */
+const openClues = (row: Opportunity) => detailRef.value?.open(row, 'overview')
 
 /** 搜索按钮操作 */
 const handleQuery = () => {
@@ -415,6 +554,7 @@ const handleQuery = () => {
 /** 重置按钮操作 */
 const resetQuery = () => {
   queryFormRef.value.resetFields()
+  queryParams.focus = ''
   handleQuery()
 }
 
@@ -489,3 +629,24 @@ const refreshOnChange = () => getList()
 onMounted(() => window.addEventListener(CHANNEL_DATA_CHANGED, refreshOnChange))
 onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChange))
 </script>
+
+<style lang="scss" scoped>
+.opp-muted {
+  color: var(--el-text-color-placeholder);
+}
+
+.opp-danger {
+  color: var(--el-color-danger);
+}
+
+.opp-warning {
+  color: var(--el-color-warning);
+}
+
+.opp-stuck-type {
+  margin-left: 2px;
+  font-style: normal;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+</style>

@@ -31,4 +31,15 @@ public interface OpportunityMapper extends BaseMapperX<OpportunityDO> {
                 .orderByDesc(OpportunityDO::getId));
     }
 
+    /** 「关注」分页用：不分页，带原有搜索条件 + 指定编号（编号过多时调用方分批） */
+    default List<OpportunityDO> selectListByIds(OpportunityPageReqVO reqVO, Collection<Long> ids) {
+        return selectList(new LambdaQueryWrapperX<OpportunityDO>()
+                .eqIfPresent(OpportunityDO::getCode, reqVO.getCode())
+                .likeIfPresent(OpportunityDO::getName, reqVO.getName())
+                .eqIfPresent(OpportunityDO::getOwnerUserId, reqVO.getOwnerUserId())
+                .eqIfPresent(OpportunityDO::getStage, reqVO.getStage())
+                .betweenIfPresent(OpportunityDO::getCreateTime, reqVO.getCreateTime())
+                .in(OpportunityDO::getId, ids));
+    }
+
 }

@@ -30,4 +30,7 @@ public class OpportunityPageReqVO extends PageParam {
     @DateTimeFormat(pattern = FORMAT_YEAR_MONTH_DAY_HOUR_MINUTE_SECOND)
     private LocalDateTime[] createTime;
 
+    @Schema(description = "关注：owed 有欠款、stuck 卡住 30 天以上、risk 高风险、clue 有待确认线索")
+    private String focus;
+
 }

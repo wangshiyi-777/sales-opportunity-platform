@@ -57,6 +57,12 @@ public class ChannelBusinessGuard {
         }
     }
 
+    /** 是否有权限（不抛异常）：供列表类接口按权限降级使用（如商机列表没有欠款权限时不显示欠款列） */
+    public boolean hasPermission(String permission) {
+        Long userId = SecurityFrameworkUtils.getLoginUserId();
+        return userId != null && permissionApi.hasAnyPermissions(userId, permission);
+    }
+
     public Long ownerDept(Long userId) {
         adminUserApi.validateUser(userId);
         var user = adminUserApi.getUser(userId);

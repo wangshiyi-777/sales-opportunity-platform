@@ -39,6 +39,7 @@ public class OpportunityServiceImpl implements OpportunityService {
     @Resource private OpportunityMemberMapper opportunityMemberMapper;
     @Resource private ChannelBasicDataGuard basicDataGuard;
     @Resource private ChannelBusinessGuard businessGuard;
+    @Resource private ChannelOpportunityInsightService insightService;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -180,6 +181,9 @@ public class OpportunityServiceImpl implements OpportunityService {
 
     @Override
     public PageResult<OpportunityDO> getOpportunityPage(OpportunityPageReqVO request) {
+        if (request.getFocus() != null && !request.getFocus().isBlank()) {
+            return insightService.pageByFocus(request);
+        }
         return opportunityMapper.selectPage(request);
     }
 

@@ -92,12 +92,23 @@ public class ExcelImportResultVO {
     @Schema(description = "备注中的待确认线索")
     @Data
     public static class ClueItem {
-        @Schema(description = "fee_points 扣点（通道费）、annual_fee 年费、payment_terms 付款条款、debt_hint 欠款说法")
+        @Schema(description = "fee_points 扣点（通道费）、annual_fee 年费、payment_terms 付款条款、debt_hint 欠款说法、debt_promise 还款说法")
         private String type;
         private String text;
         private java.time.LocalDate date;
         @Schema(description = "扣点时为点数")
         private java.math.BigDecimal value;
+
+        @Schema(description = "线索编号（真正导入后才有）")
+        private Long id;
+        @Schema(description = "pending 待确认、adopted 已采纳、ignored 已忽略")
+        private String status;
+        @Schema(description = "采纳后会做什么")
+        private String suggestion;
+        @Schema(description = "能否采纳")
+        private Boolean adoptable;
+        @Schema(description = "不能采纳的原因")
+        private String blocker;
     }
 
     @Schema(description = "校验提示")

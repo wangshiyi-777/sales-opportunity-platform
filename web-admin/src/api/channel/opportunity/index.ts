@@ -58,6 +58,20 @@ export interface OpportunityChainStatus {
   overdueAmount: number | string
 }
 
+/** 商机列表洞察（欠款/卡了几天/风险/线索） */
+export interface OpportunityInsight {
+  opportunityId: number
+  owedAmount?: number | string | null
+  stuckDays?: number | null
+  /** unsigned_contract 赢单未签、signed_not_received 签了没收完 */
+  stuckType?: string | null
+  riskScore?: number | string | null
+  /** high / medium / low */
+  riskLevel?: string | null
+  riskReason?: string | null
+  pendingClues?: number | null
+}
+
 export interface OpportunityStageRequest {
   id: number
   lockVersion: number
@@ -98,6 +112,14 @@ export const OpportunityApi = {
   getChainStatus: async (ids: number[]) => {
     return await request.get<OpportunityChainStatus[]>({
       url: `/channel/opportunity/chain-status`,
+      params: { ids: ids.join(',') }
+    })
+  },
+
+  // 批量查询商机洞察（列表页欠款/卡了几天/风险/线索）
+  getInsight: async (ids: number[]) => {
+    return await request.get<OpportunityInsight[]>({
+      url: `/channel/opportunity/insight`,
       params: { ids: ids.join(',') }
     })
   },

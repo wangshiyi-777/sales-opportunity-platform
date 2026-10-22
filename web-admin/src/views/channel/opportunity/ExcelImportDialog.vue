@@ -143,17 +143,25 @@
                   CLUE_LABEL[clue.type]
                 }}</el-tag>
                 <span class="remark-text">{{ clue.text }}</span>
-                <el-button
-                  v-if="clue.type === 'fee_points' && row.opportunityId && !result?.preview"
-                  link
-                  type="primary"
-                  size="small"
-                  @click="feeRef.open(row.opportunityId, { rate: clue.value, source: clue.text })"
-                  >登记通道费</el-button
-                >
-                <span v-else-if="clue.type === 'fee_points'" class="import-muted"
-                  >导入后可登记通道费</span
-                >
+                <span v-if="clue.suggestion" class="import-muted">{{ clue.suggestion }}</span>
+                <template v-if="clue.id && !result?.preview">
+                  <template v-if="clue.status === 'pending'">
+                    <el-button
+                      link
+                      type="primary"
+                      size="small"
+                      :disabled="clue.adoptable === false"
+                      @click="adoptRef.open(clueFor(row, clue))"
+                      >采纳</el-button
+                    >
+                    <el-button link size="small" @click="ignoreClue(clue)">忽略</el-button>
+                  </template>
+                  <el-tag v-else-if="clue.status === 'adopted'" size="small" type="success"
+                    >已采纳</el-tag
+                  >
+                  <el-tag v-else size="small" type="info">已忽略</el-tag>
+                </template>
+                <span v-else-if="clue.id" class="import-muted">导入后可采纳</span>
               </div>
             </div>
           </template>
@@ -240,23 +248,26 @@
         确认导入（新建 {{ result.created }}，更新 {{ result.updated }}）
       </el-button>
     </template>
-    <FeeDialog ref="feeRef" />
+    <ClueAdoptDialog ref="adoptRef" @success="onClueAdopted" />
   </Dialog>
 </template>
 
 <script setup lang="ts">
 import type { UploadFile } from 'element-plus'
 import {
+  ClueApi,
   CLUE_LABEL,
   ExcelImportApi,
   ExcelImportResult,
   ExcelImportRow,
   ImportIssue,
   TIMELINE_KINDS,
-  TimelineItem
+  TimelineItem,
+  type ClueItem,
+  type ImportClue
 } from '@/api/channel/import'
 import { formatAmount } from '../components/useChannelFormat'
-import FeeDialog from '../debt/FeeDialog.vue'
+import ClueAdoptDialog from '../components/ClueAdoptDialog.vue'
 import DebtChange from './DebtChange.vue'
 import { useAgentContext } from '../components/agent/useAgentContext'
 
@@ -302,7 +313,7 @@ const loading = ref(false)
 const file = ref<File>()
 const result = ref<ExcelImportResult>()
 const filter = ref<'changed' | 'warn' | 'remark' | 'all'>('changed')
-const feeRef = ref()
+const adoptRef = ref()
 const editing = reactive<Record<string, boolean>>({})
 const fixes = reactive<Record<string, { kind: string; date: string }>>({})
 const fixedPending = ref(0)
@@ -365,6 +376,33 @@ const saveFix = async (row: ExcelImportRow, item: TimelineItem) => {
   fixedPending.value++
   message.success('已记住修正，重新预览后生效')
 }
+const clueFor = (row: ExcelImportRow, clue: ClueItem): ImportClue => ({
+  id: clue.id as number,
+  opportunityId: row.opportunityId as number,
+  type: clue.type,
+  text: clue.text,
+  status: clue.status ?? 'pending',
+  suggestion: clue.suggestion,
+  adoptable: clue.adoptable,
+  blocker: clue.blocker
+})
+const ignoreClue = async (clue: ClueItem) => {
+  if (!clue.id) return
+  await ClueApi.ignore(clue.id)
+  clue.status = 'ignored'
+  message.success('已忽略')
+}
+const onClueAdopted = (clue: ImportClue) => {
+  for (const row of result.value?.rows ?? []) {
+    for (const item of row.clues ?? []) {
+      if (item.id === clue.id) {
+        item.status = 'adopted'
+      }
+    }
+  }
+  emit('success')
+}
+
 const rePreview = async () => {
   if (!file.value) return
   loading.value = true

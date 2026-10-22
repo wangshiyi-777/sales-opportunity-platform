@@ -24,6 +24,10 @@ class RemarkTimelineTest {
         return result.entries.stream().filter(RemarkTimeline.Entry::isEvent).map(entry -> entry.kind).toList();
     }
 
+    private static List<String> clueTypes(RemarkTimeline.Result result) {
+        return result.clues.stream().map(clue -> clue.type).toList();
+    }
+
     @Test
     void splitsDescendingJournalAndClassifiesEvents() {
         var result = parse("10.9 号已收款 4400 9.30暂无进展 9.21说回款很慢只能先给 4400 9.17 已开票9.10暂无进展");
@@ -100,5 +104,48 @@ class RemarkTimelineTest {
         assertEquals(RemarkTimeline.INVOICE, result.entries.get(0).kind);
         assertTrue(result.clues.stream().anyMatch(clue -> "debt_hint".equals(clue.type)));
         assertTrue(result.clues.stream().anyMatch(clue -> "payment_terms".equals(clue.type)));
+    }
+
+    @Test
+    void debtPromiseDates() {
+        assertEquals(LocalDate.of(2026, 11, 30), RemarkTimeline.promiseDate("说11月底还20万", LocalDate.of(2026, 10, 8)));
+        assertEquals(LocalDate.of(2026, 12, 31), RemarkTimeline.promiseDate("答应年底前付清", LocalDate.of(2026, 3, 2)));
+        assertEquals(LocalDate.of(2027, 2, 28), RemarkTimeline.promiseDate("2月份还", LocalDate.of(2026, 11, 5)));
+    }
+
+    @Test
+    void debtPromiseIgnoresDoneWordsAndDurations() {
+        assertFalse(clueTypes(parse("10.8 已还10万")).contains("debt_promise"));
+        assertFalse(clueTypes(parse("10.15 收到回款20万")).contains("debt_promise"));
+        // 「还没 / 还在」是进行中，不是还款承诺
+        assertFalse(clueTypes(parse("10.8 还没开票，11月底给")).contains("debt_promise"));
+        assertFalse(clueTypes(parse("10.8 还在走流程，月底付款")).contains("debt_promise"));
+        // 「3个月内」「2个月内」是时长，不是月份
+        assertNull(RemarkTimeline.promiseDate("3个月内付清", LocalDate.of(2026, 10, 8)));
+        assertNull(RemarkTimeline.promiseDate("签约后2个月内付款", LocalDate.of(2026, 10, 8)));
+    }
+
+    @Test
+    void debtPromiseAndPaymentTermsCoexist() {
+        var result = parse("10.8 签合同给30%，11月底还");
+        var types = clueTypes(result);
+        assertTrue(types.contains("payment_terms"));
+        assertTrue(types.contains("debt_promise"));
+        assertEquals(LocalDate.of(2026, 11, 30), RemarkTimeline.promiseDate("11月底还", LocalDate.of(2026, 10, 8)));
+    }
+
+    @Test
+    void paymentSharesSplit() {
+        var shares = RemarkTimeline.paymentShares("签合同给30%，验收后70%");
+        assertEquals(2, shares.size());
+        assertEquals("签合同给", shares.get(0).name);
+        assertEquals(0, new BigDecimal("30").compareTo(shares.get(0).percent));
+        assertEquals("验收后", shares.get(1).name);
+        assertEquals(0, new BigDecimal("70").compareTo(shares.get(1).percent));
+        var rest = RemarkTimeline.paymentShares("首付40%，尾款");
+        assertEquals(2, rest.size());
+        assertEquals("首付", rest.get(0).name);
+        assertEquals("其余", rest.get(1).name);
+        assertEquals(0, new BigDecimal("60").compareTo(rest.get(1).percent));
     }
 }
