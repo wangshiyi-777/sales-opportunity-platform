@@ -134,6 +134,7 @@ class ChannelBusinessMysqlTest {
     @Resource private com.company.sales.module.channel.service.monthlyreview.ChannelMonthlyReviewService monthlyReviewService;
     @Resource private com.company.sales.module.channel.service.yearsummary.ChannelYearSummaryService yearSummaryService;
     @Resource private com.company.sales.module.channel.service.dailybrief.ChannelDailyBriefService dailyBriefService;
+    @Resource private com.company.sales.module.channel.service.importexcel.ChannelImportDraftService draftService;
 
     @BeforeEach
     void seed() {
@@ -1568,6 +1569,34 @@ class ChannelBusinessMysqlTest {
         @Override public Set<Long> getUserRoleIdListByRoleIds(java.util.Collection<Long> roleIds) { return Set.of(); }
     }
 
+    @Test
+    void importDraftPipeline() throws Exception {
+        login(1L, 1L);
+        byte[] bytes = workbook(new Object[]{1, "太仓电信", "定开", "草稿客户", "草稿项目", "签约", "签约", 12.0, 10, 11, null, "招投标", "开发中",
+                null, "10.12 扣掉 6 个点", null, null, null, null}).readAllBytes();
+        Long draftId = draftService.create(bytes, "草稿导入.xlsx", 1L);
+        assertNotNull(draftId);
+        String status = "parsing";
+        java.util.Map<String, Object> draftView = null;
+        for (int i = 0; i < 60 && "parsing".equals(status); i++) {
+            login(1L, 1L);
+            draftView = draftService.get(draftId);
+            status = String.valueOf(draftView.get("status"));
+            if ("parsing".equals(status)) Thread.sleep(500);
+        }
+        final String parsedStatus = status;
+        final java.util.Map<String, Object> view = draftView;
+        assertEquals("ready", status, () -> "草稿状态=" + parsedStatus + " error=" + (view == null ? null : view.get("error")));
+        login(1L, 1L);
+        java.util.List<java.util.Map<String, Object>> draftRows = draftService.rows(draftId, null);
+        assertFalse(draftRows.isEmpty());
+        draftService.updateRowStatus(draftRows.stream().map(r -> ((Number) r.get("id")).longValue()).toList(), "accepted");
+        login(1L, 1L);
+        com.company.sales.module.channel.controller.admin.importexcel.vo.ExcelImportResultVO result = draftService.apply(draftId);
+        assertEquals(0, result.getFailed(), () -> String.valueOf(result.getRows()));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_opportunity WHERE name = '草稿客户-草稿项目'", Integer.class).intValue());
+    }
+
     @Configuration
     @EnableTransactionManagement(proxyTargetClass = true)
     @MapperScan("com.company.sales.module.channel.dal.mysql")
@@ -1594,6 +1623,10 @@ class ChannelBusinessMysqlTest {
             com.company.sales.module.channel.service.receivableledger.ChannelReceivableLedgerService.class,
             com.company.sales.module.channel.service.party.ChannelPartyOverviewService.class,
             com.company.sales.module.channel.service.reminder.ChannelRiskSnoozeService.class,
+            com.company.sales.module.channel.service.importexcel.ChannelImportDraftService.class,
+            com.company.sales.module.channel.service.importexcel.ai.AiRowInterpreter.class,
+            com.company.sales.module.channel.service.importexcel.ai.ImportRowSource.class,
+            com.company.sales.module.channel.service.importexcel.ai.RowValidator.class,
             com.company.sales.module.channel.service.evidence.ChannelPriceEvidenceService.class,
             com.company.sales.module.channel.service.statement.ChannelStatementService.class,
             com.company.sales.module.channel.service.partyrule.ChannelPartyRuleService.class,
@@ -1619,6 +1652,28 @@ class ChannelBusinessMysqlTest {
         @Bean JdbcTemplate jdbcTemplate(DataSource dataSource) { return new JdbcTemplate(dataSource); }
         @Bean DataSourceTransactionManager transactionManager(DataSource dataSource) { return new DataSourceTransactionManager(dataSource); }
         @Bean TestPermissionApi permissionApi() { return new TestPermissionApi(); }
+
+        /** 模拟模型：返回固定的一行 JSON，验证「建草稿 → 改 → 提交」全流程 */
+        @Bean
+        com.company.sales.module.ai.service.model.AiModelService aiModelService() {
+            return mock(com.company.sales.module.ai.service.model.AiModelService.class);
+        }
+
+        @Bean
+        com.company.sales.module.channel.service.ai.ChannelLlmClient llmClient() {
+            return new com.company.sales.module.channel.service.ai.ChannelLlmClient() {
+                @Override
+                @SuppressWarnings("unchecked")
+                public <T> JsonCall<List<T>> callForArray(String system, String user, Class<T> clazz) {
+                    return new JsonCall<>((List<T>) List.of(mockInterpretedRow()), new LlmResult("[]", 1L));
+                }
+                @Override
+                public LlmResult call(String system, String user) {
+                    return new LlmResult("[]", 1L);
+                }
+            };
+        }
+
         @Bean AdminUserApi adminUserApi() {
             AdminUserApi api = mock(AdminUserApi.class);
             when(api.getUser(anyLong())).thenAnswer(invocation -> {
@@ -1648,5 +1703,18 @@ class ChannelBusinessMysqlTest {
             factory.setPlugins(interceptor);
             return factory.getObject();
         }
+    }
+
+    private static com.company.sales.module.channel.service.importexcel.ai.InterpretedRow mockInterpretedRow() {
+        var row = new com.company.sales.module.channel.service.importexcel.ai.InterpretedRow();
+        row.setSheet("低代码+定开");
+        row.setRowNo(2);
+        row.setCustomer("草稿客户");
+        row.setProject("草稿项目");
+        row.setChannels(List.of("太仓电信"));
+        row.setStage("won");
+        row.setCompanySigned(true);
+        row.setAgreedPrice(new java.math.BigDecimal("110000"));
+        return row;
     }
 }

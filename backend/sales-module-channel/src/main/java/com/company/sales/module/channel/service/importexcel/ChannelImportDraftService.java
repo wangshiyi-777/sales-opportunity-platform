@@ -82,13 +82,13 @@ public class ChannelImportDraftService {
             return statement;
         }, keyHolder);
         Long draftId = keyHolder.getKey().longValue();
-        pool.submit(() -> runParse(draftId, bytes, fileName, userId));
+        Long tenantId = ChannelTenantContext.tenantId();
+        pool.submit(() -> runParse(draftId, bytes, fileName, userId, tenantId));
         return draftId;
     }
 
     /** 后台解析：读表 → 规则解析 → AI 分批 → 校验 → 落 draft_row */
-    private void runParse(Long draftId, byte[] bytes, String fileName, Long userId) {
-        Long tenantId = ChannelTenantContext.tenantId();
+    private void runParse(Long draftId, byte[] bytes, String fileName, Long userId, Long tenantId) {
         try {
             TenantContextHolder.setTenantId(tenantId);
             LoginUser loginUser = new LoginUser();
@@ -109,7 +109,7 @@ public class ChannelImportDraftService {
     private void parse(Long draftId, byte[] bytes, String fileName) throws Exception {
         Long tenantId = ChannelTenantContext.tenantId();
         List<ImportRowSource.RawRow> rawRows = rowSource.read(new ByteArrayInputStream(bytes));
-        List<ChannelExcelImportService.ExcelRow> ruleRows = excelImportService.parse(new ByteArrayInputStream(bytes), List.of());
+        List<ChannelExcelImportService.ExcelRow> ruleRows = excelImportService.parse(new ByteArrayInputStream(bytes), new ArrayList<>());
         Map<String, ChannelExcelImportService.ExcelRow> ruleByKey = new HashMap<>();
         for (ChannelExcelImportService.ExcelRow row : ruleRows) {
             ruleByKey.put(row.sheet + "#" + row.rowNo, row);
