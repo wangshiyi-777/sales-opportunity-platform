@@ -38,6 +38,43 @@ public class PartyController {
     @Resource
     private PartyService partyService;
 
+    @Resource
+    private com.company.sales.module.channel.service.party.ChannelPartyOverviewService overviewService;
+
+    @GetMapping("/overview")
+    @Operation(summary = "渠道与客户列表（项目数/合同额/已收/还欠/承诺兑现率/最近联系/主要联系人）")
+    @Parameter(name = "type", description = "channel 渠道、customer 客户、collection 回款通道、all 全部")
+    @PreAuthorize("@ss.hasPermission('channel:party:query')")
+    public CommonResult<List<PartyOverviewRespVO>> overview(
+            @RequestParam(value = "type", required = false) String type) {
+        return success(overviewService.overview(type));
+    }
+
+    @GetMapping("/opportunities")
+    @Operation(summary = "主体参与的商机（阶段/合同额/还欠）")
+    @Parameter(name = "partyId", description = "主体编号", required = true)
+    @PreAuthorize("@ss.hasPermission('channel:party:query')")
+    public CommonResult<List<PartyOpportunityRespVO>> opportunities(@RequestParam("partyId") Long partyId) {
+        return success(overviewService.opportunities(partyId));
+    }
+
+    @GetMapping("/alias/list")
+    @Operation(summary = "主体的 Excel 别名")
+    @Parameter(name = "partyId", description = "主体编号", required = true)
+    @PreAuthorize("@ss.hasPermission('channel:party:query')")
+    public CommonResult<List<PartyAliasRespVO>> aliasList(@RequestParam("partyId") Long partyId) {
+        return success(overviewService.aliases(partyId));
+    }
+
+    @DeleteMapping("/alias/delete")
+    @Operation(summary = "删除 Excel 别名（下次导入该写法会重新询问）")
+    @Parameter(name = "id", description = "别名编号", required = true)
+    @PreAuthorize("@ss.hasPermission('channel:party:update')")
+    public CommonResult<Boolean> aliasDelete(@RequestParam("id") Long id) {
+        overviewService.deleteAlias(id);
+        return success(true);
+    }
+
     @PostMapping("/create")
     @Operation(summary = "创建参与主体（个人或组织）")
     @PreAuthorize("@ss.hasPermission('channel:party:create')")

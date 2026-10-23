@@ -1,0 +1,38 @@
+package com.company.sales.module.channel.controller.admin.receivableledger.vo;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Data;
+
+import java.math.BigDecimal;
+
+@Schema(description = "管理后台 - 回款台账一行（一份已签本方合同）")
+@Data
+public class ReceivableLedgerRespVO {
+
+    private Long contractId;
+    private Long opportunityId;
+    private String opportunityName;
+    private Long channelPartyId;
+    private String channelName;
+
+    @Schema(description = "合同额（有效金额，含合同调整）")
+    private BigDecimal contractAmount;
+    @Schema(description = "已开票")
+    private BigDecimal invoiced;
+    @Schema(description = "已收（已核销到账）")
+    private BigDecimal received;
+    @Schema(description = "未开票 = 合同额 − 已开票")
+    private BigDecimal uninvoiced;
+    @Schema(description = "开票未收 = 已开票 − 已收")
+    private BigDecimal invoicedUnreceived;
+    @Schema(description = "逾期 = 到期已过、未核销完的应收")
+    private BigDecimal overdue;
+
+    @Schema(description = "signed_not_invoiced 签了未开票、invoiced_not_received 开票未收、overdue 逾期、settled 已收齐")
+    private String stuckWhere;
+    @Schema(description = "卡在这一步多少天")
+    private Integer stuckDays;
+    @Schema(description = "下一步操作：invoice 开票、receipt 登记到账、allocation 核销")
+    private String nextAction;
+
+}

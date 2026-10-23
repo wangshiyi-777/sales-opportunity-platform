@@ -7,6 +7,7 @@ import com.company.sales.module.ai.dal.dataobject.model.AiModelDO;
 import com.company.sales.module.ai.enums.model.AiModelTypeEnum;
 import com.company.sales.module.ai.service.model.AiModelService;
 import com.company.sales.module.ai.util.AiUtils;
+import com.company.sales.module.channel.service.ai.ChannelLlmClient;
 import com.company.sales.module.channel.controller.admin.assistant.vo.*;
 import com.company.sales.module.channel.controller.admin.dashboard.vo.ChannelDashboardRespVO;
 import com.company.sales.module.channel.controller.admin.requirement.vo.RequirementSaveReqVO;
@@ -86,6 +87,8 @@ public class ChannelAssistantService {
     private AiToolCallMapper aiToolCallMapper;
     @Resource
     private AiModelService aiModelService;
+    @Resource
+    private com.company.sales.module.channel.service.ai.ChannelLlmClient llmClient;
 
     // ============================== 跟进 / 催办助手 ==============================
 
@@ -318,26 +321,8 @@ public class ChannelAssistantService {
     // ============================== 内部：LLM / 留痕 / 兜底 ==============================
 
     private LlmResult callModel(String systemPrompt, String userPrompt) {
-        try {
-            AiModelDO model = aiModelService.getRequiredDefaultModel(AiModelTypeEnum.CHAT.getType());
-            if (model == null) {
-                return null;
-            }
-            ChatModel chatModel = aiModelService.getChatModel(model.getId());
-            List<Message> messages = new ArrayList<>();
-            if (StrUtil.isNotBlank(systemPrompt)) {
-                messages.add(new SystemMessage(systemPrompt));
-            }
-            messages.add(new UserMessage(userPrompt));
-            ChatResponse response = chatModel.call(new Prompt(messages));
-            String content = AiUtils.getChatResponseContent(response);
-            if (StrUtil.isNotBlank(content)) {
-                return new LlmResult(content, model.getId());
-            }
-        } catch (Exception error) {
-            log.warn("[callModel][调用大模型失败，回退规则引擎：{}]", error.getMessage());
-        }
-        return null;
+        ChannelLlmClient.LlmResult result = llmClient.call(systemPrompt, userPrompt);
+        return result == null ? null : new LlmResult(result.content(), result.modelId());
     }
 
     /**
@@ -345,17 +330,9 @@ public class ChannelAssistantService {
      * 解析失败时 llm 置空，表示最终采用规则引擎结果。
      */
     private <T> JsonCall<T> callModelForJson(String systemPrompt, String userPrompt, Class<T> clazz) {
-        LlmResult llm = callModel(systemPrompt, userPrompt);
-        if (llm == null) {
-            return new JsonCall<>(null, null);
-        }
-        try {
-            String json = extractJson(llm.content());
-            return new JsonCall<>(JsonUtils.parseObject(json, clazz), llm);
-        } catch (Exception error) {
-            log.warn("[callModelForJson][解析模型 JSON 失败，回退规则引擎：{}]", error.getMessage());
-            return new JsonCall<>(null, null);
-        }
+        ChannelLlmClient.JsonCall<T> call = llmClient.callForJson(systemPrompt, userPrompt, clazz);
+        ChannelLlmClient.LlmResult result = call.llm();
+        return new JsonCall<>(call.value(), result == null ? null : new LlmResult(result.content(), result.modelId()));
     }
 
     private String extractJson(String content) {

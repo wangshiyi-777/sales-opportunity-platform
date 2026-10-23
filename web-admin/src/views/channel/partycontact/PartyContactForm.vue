@@ -67,7 +67,7 @@ const formRules = reactive({
 const formRef = ref() // 表单 Ref
 
 /** 打开弹窗 */
-const open = async (type: string, id?: number) => {
+const open = async (type: string, id?: number, partyId?: number) => {
   dialogVisible.value = true
   dialogTitle.value = t('action.' + type)
   formType.value = type
@@ -80,6 +80,9 @@ const open = async (type: string, id?: number) => {
     } finally {
       formLoading.value = false
     }
+  } else if (partyId) {
+    // 从主体详情里新增：预设所属主体
+    formData.value.partyId = partyId
   }
 }
 defineExpose({ open }) // 提供 open 方法，用于打开弹窗

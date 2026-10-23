@@ -1,5 +1,6 @@
 package com.company.sales.module.channel.service.invoice;
 
+import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.company.sales.framework.common.pojo.PageResult;
 import com.company.sales.module.channel.controller.admin.common.vo.ChannelStatusReqVO;
@@ -164,6 +165,29 @@ public class ChannelInvoiceService {
         businessGuard.record(contract.getOpportunityId(), "invoice", current.getId(), "issue",
                 Map.of("status", "draft"), Map.of("status", "issued", "invoiceNo", request.getInvoiceNo(), "amount", current.getAmount()),
                 "登记已开票");
+    }
+
+    /** 补录/修正发票号（仅已开票；用于导入补登的「原表未记录」） */
+    @Transactional(rollbackFor = Exception.class)
+    public void updateInvoiceNo(Long id, Integer lockVersion, String invoiceNo) {
+        businessGuard.requirePermission("channel:invoice:update");
+        if (StrUtil.isBlank(invoiceNo)) {
+            throw exception(INVALID_CONFIGURATION);
+        }
+        InvoiceDO observed = require(id);
+        ContractDO contract = lockContract(observed.getContractId());
+        InvoiceDO current = invoiceMapper.selectForUpdate(id);
+        if (!"issued".equals(current.getStatus())) {
+            throw exception(INVALID_STATE);
+        }
+        int version = businessGuard.version(lockVersion, current.getLockVersion());
+        if (invoiceMapper.update(null, new LambdaUpdateWrapper<InvoiceDO>()
+                .eq(InvoiceDO::getId, id).eq(InvoiceDO::getLockVersion, version)
+                .set(InvoiceDO::getInvoiceNo, invoiceNo.trim()).set(InvoiceDO::getLockVersion, version + 1)) != 1) {
+            throw exception(VERSION_CONFLICT);
+        }
+        businessGuard.record(contract.getOpportunityId(), "invoice", id, "update-invoice-no",
+                Map.of("invoiceNo", String.valueOf(current.getInvoiceNo())), Map.of("invoiceNo", invoiceNo.trim()), "补录发票号");
     }
 
     /** 作废或红冲：保留记录与原因，释放该期应收的可开票额度 */

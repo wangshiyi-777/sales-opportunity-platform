@@ -260,6 +260,7 @@ import { ProjectRisk, ProjectRiskApi } from '@/api/channel/projectrisk'
 import UserSelect from '../components/UserSelect.vue'
 import { DebtApi, DebtSummary } from '@/api/channel/debt'
 import { KpiApi, ChannelWeeklyReport } from '@/api/channel/kpi'
+import { RISK_ACTIONS } from '../components/riskActions'
 import { checkPermi } from '@/utils/permission'
 
 defineOptions({ name: 'ChannelDashboard' })
@@ -459,25 +460,6 @@ const riskChips = computed(() =>
 )
 
 const detailRef = ref()
-/** 每类提醒对应的处理动作；做完后风险解除，扫描时待办自动关闭 */
-const RISK_ACTIONS: Record<
-  string,
-  { label: string; tab?: string; action?: 'followup' | 'receipt'; collection?: boolean }
-> = {
-  stale_opportunity: { label: '记跟进', tab: 'followup', action: 'followup' },
-  solution_feedback: { label: '看方案', tab: 'solution' },
-  quote_feedback: { label: '看报价', tab: 'quote' },
-  own_contract_unsigned: { label: '去签合同', tab: 'contract' },
-  overdue_receivable: { label: '登记到账', tab: 'receipt', action: 'receipt' },
-  invoiced_not_received: { label: '登记到账', tab: 'receipt', action: 'receipt' },
-  signed_not_invoiced: { label: '去开票', tab: 'invoice' },
-  unconfirmed_change: { label: '确认变更', tab: 'change' },
-  annual_fee: { label: '看合同', tab: 'contract' },
-  payable_due: { label: '看应付', tab: 'receipt' },
-  // 渠道级：记一笔催款（也会刷新诉讼时效起算日）
-  debt_promise_due: { label: '记催款', collection: true },
-  debt_limitation: { label: '记催款', collection: true }
-}
 const riskAction = (row: DashboardRisk) => {
   const action = RISK_ACTIONS[row.kind]
   if (!action) return undefined

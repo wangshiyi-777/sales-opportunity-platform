@@ -1,0 +1,22 @@
+package com.company.sales.module.channel.controller.admin.receivableledger.vo;
+
+import com.company.sales.framework.common.pojo.PageParam;
+import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Data;
+import lombok.EqualsAndHashCode;
+
+@Schema(description = "管理后台 - 回款台账分页 Request VO")
+@Data
+@EqualsAndHashCode(callSuper = true)
+public class ReceivableLedgerPageReqVO extends PageParam {
+
+    @Schema(description = "筛选：all 全部未收齐、signed_not_invoiced 签了未开票、invoiced_not_received 开票未收、overdue 逾期")
+    private String focus;
+
+    @Schema(description = "渠道主体编号")
+    private Long channelPartyId;
+
+    @Schema(description = "关键字：商机名称或合同编号")
+    private String keyword;
+
+}

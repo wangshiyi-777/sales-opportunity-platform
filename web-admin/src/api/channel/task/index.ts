@@ -28,6 +28,7 @@ export interface Task {
 export interface ChannelRisk {
   ruleId?: number
   opportunityId?: number
+  channelPartyId?: number
   targetId?: number
   ownerUserId?: number
   targetType?: string
@@ -51,7 +52,28 @@ export const TaskApi = {
 
   // 查询风险提醒列表
   getTaskRisks: async () => {
-    return await request.get<ChannelRisk[]>({ url: `/channel/task/risks` })
+    return await request.get({ url: `/channel/task/risks` })
+  },
+
+  // 稍后提醒 / 不再提醒这件事
+  snooze: async (data: {
+    kind?: string
+    opportunityId?: number
+    channelPartyId?: number
+    fingerprint: string
+    untilDate?: string | null
+  }) => {
+    return await request.post({ url: `/channel/task/snooze`, data })
+  },
+
+  // 看已静默的
+  snoozeList: async () => {
+    return await request.get({ url: `/channel/task/snooze/list` })
+  },
+
+  // 恢复（取消静默）
+  snoozeDelete: async (id: number) => {
+    return await request.delete({ url: `/channel/task/snooze/delete`, params: { id } })
   },
 
   // 触发风险扫描，返回新建待办数量

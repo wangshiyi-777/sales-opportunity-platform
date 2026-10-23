@@ -51,6 +51,16 @@ public class InvoiceController {
         return success(true);
     }
 
+    @PutMapping("/update-no")
+    @Operation(summary = "补录发票号（导入补登的发票）")
+    @PreAuthorize("@ss.hasPermission('channel:invoice:update')")
+    public CommonResult<Boolean> updateInvoiceNo(@RequestParam("id") Long id,
+                                                 @RequestParam("lockVersion") Integer lockVersion,
+                                                 @RequestParam("invoiceNo") String invoiceNo) {
+        invoiceService.updateInvoiceNo(id, lockVersion, invoiceNo);
+        return success(true);
+    }
+
     @GetMapping("/get")
     @Operation(summary = "获得开票记录")
     @PreAuthorize("@ss.hasPermission('channel:invoice:query')")

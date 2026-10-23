@@ -41,10 +41,37 @@ public class TaskController {
     @Resource
     private com.company.sales.module.channel.service.reminder.ChannelReminderService reminderService;
 
+    @Resource
+    private com.company.sales.module.channel.service.reminder.ChannelRiskSnoozeService snoozeService;
+
     @GetMapping("/risks")
     @PreAuthorize("@ss.hasPermission('channel:task:query')")
     public CommonResult<List<com.company.sales.module.channel.controller.admin.task.vo.ChannelRiskRespVO>> risks() {
         return success(reminderService.getRisks());
+    }
+
+    @PostMapping("/snooze")
+    @Operation(summary = "稍后提醒 / 不再提醒这件事")
+    @PreAuthorize("@ss.hasPermission('channel:task:query')")
+    public CommonResult<Boolean> snooze(@Valid @RequestBody com.company.sales.module.channel.controller.admin.task.vo.RiskSnoozeReqVO request) {
+        snoozeService.snooze(request.getKind(), request.getOpportunityId(), request.getChannelPartyId(),
+                request.getFingerprint(), request.getUntilDate());
+        return success(true);
+    }
+
+    @GetMapping("/snooze/list")
+    @Operation(summary = "看已静默的")
+    @PreAuthorize("@ss.hasPermission('channel:task:query')")
+    public CommonResult<List<com.company.sales.module.channel.dal.dataobject.risksnooze.RiskSnoozeDO>> snoozeList() {
+        return success(snoozeService.list());
+    }
+
+    @DeleteMapping("/snooze/delete")
+    @Operation(summary = "恢复（取消静默）")
+    @PreAuthorize("@ss.hasPermission('channel:task:query')")
+    public CommonResult<Boolean> snoozeDelete(@RequestParam("id") Long id) {
+        snoozeService.resume(id);
+        return success(true);
     }
 
     @PostMapping("/scan")

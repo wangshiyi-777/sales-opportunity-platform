@@ -1,0 +1,214 @@
+<template>
+  <ContentWrap>
+    <div class="todo-head">
+      <el-radio-group v-model="activeKind" size="small">
+        <el-radio-button value="">全部（{{ risks.length }}）</el-radio-button>
+        <el-radio-button v-for="item in chips" :key="item.kind" :value="item.kind">
+          {{ item.label }}（{{ item.count }}）
+        </el-radio-button>
+      </el-radio-group>
+      <div class="todo-head__right">
+        <el-checkbox v-model="showSnoozed" @change="loadSnoozed">看已静默的</el-checkbox>
+        <el-button plain @click="settingsRef.open()"
+          ><Icon icon="ep:setting" class="mr-5px" /> 提醒设置</el-button
+        >
+      </div>
+    </div>
+
+    <el-table v-if="showSnoozed" :data="snoozed" stripe>
+      <el-table-column label="类型" width="160">
+        <template #default="{ row }">{{ metaLabel(row.kind) }}</template>
+      </el-table-column>
+      <el-table-column label="静默到" width="160">
+        <template #default="{ row }">{{ row.untilDate || '不再提醒' }}</template>
+      </el-table-column>
+      <el-table-column label="操作" align="center" width="120">
+        <template #default="{ row }">
+          <el-button link type="primary" @click="resume(row)">恢复</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+
+    <div v-else v-loading="loading" class="todo-list">
+      <el-empty v-if="!filtered.length" description="没有要处理的事，安心推进。" />
+      <div v-for="(risk, index) in filtered" :key="index" class="todo-item">
+        <el-tag size="small" :type="tagType(risk.kind) as any">{{ metaLabel(risk.kind) }}</el-tag>
+        <div class="todo-item__body">
+          <div class="todo-item__title">{{ risk.title }}</div>
+          <div class="todo-item__meta">
+            <span v-if="risk.dueTime">到期 {{ risk.dueTime }}</span>
+            <span v-if="remainDays(risk.dueTime) !== null">
+              {{
+                remainDays(risk.dueTime)! < 0
+                  ? `逾期 ${-remainDays(risk.dueTime)!} 天`
+                  : `还剩 ${remainDays(risk.dueTime)} 天`
+              }}
+            </span>
+          </div>
+        </div>
+        <el-button v-if="action(risk.kind)" link type="primary" @click="handleRisk(risk)">{{
+          action(risk.kind)?.label
+        }}</el-button>
+        <el-dropdown @command="(cmd: string) => snooze(risk, cmd)">
+          <el-button link size="small"
+            >稍后 / 不再提醒<Icon icon="ep:arrow-down" class="ml-5px"
+          /></el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="3">3 天后</el-dropdown-item>
+              <el-dropdown-item command="7">7 天后</el-dropdown-item>
+              <el-dropdown-item command="month">到月底</el-dropdown-item>
+              <el-dropdown-item command="never" divided>不再提醒这件事</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+      </div>
+    </div>
+  </ContentWrap>
+
+  <TodoSettingsDrawer ref="settingsRef" @changed="load" />
+  <OpportunityDetailDrawer ref="detailRef" @changed="load" />
+  <CollectionLogDialog ref="collectionRef" @success="load" />
+</template>
+
+<script setup lang="ts">
+import { TaskApi, type ChannelRisk } from '@/api/channel/task'
+import { OpportunityApi } from '@/api/channel/opportunity'
+import { RISK_ACTIONS, RISK_META } from '../components/riskActions'
+import TodoSettingsDrawer from './TodoSettingsDrawer.vue'
+import OpportunityDetailDrawer from '../opportunity/OpportunityDetailDrawer.vue'
+import CollectionLogDialog from '../debt/CollectionLogDialog.vue'
+import { CHANNEL_DATA_CHANGED } from '../components/agent/useAgentContext'
+
+defineOptions({ name: 'ChannelTodo' })
+
+const message = useMessage()
+const loading = ref(false)
+const risks = ref<ChannelRisk[]>([])
+const snoozed = ref<{ id: number; kind: string; untilDate?: string | null }[]>([])
+const activeKind = ref('')
+const showSnoozed = ref(false)
+const settingsRef = ref()
+const detailRef = ref()
+const collectionRef = ref()
+
+const metaLabel = (kind?: string) => RISK_META[kind ?? '']?.label ?? kind ?? ''
+const tagType = (kind?: string) => RISK_META[kind ?? '']?.tagType ?? 'info'
+const action = (kind?: string) => RISK_ACTIONS[kind ?? '']
+const chips = computed(() =>
+  Object.keys(RISK_META)
+    .map((kind) => ({
+      kind,
+      label: RISK_META[kind].label,
+      count: risks.value.filter((r) => r.kind === kind).length
+    }))
+    .filter((item) => item.count > 0)
+)
+const filtered = computed(() =>
+  activeKind.value ? risks.value.filter((risk) => risk.kind === activeKind.value) : risks.value
+)
+const remainDays = (due?: string | null) => {
+  if (!due) return null
+  const diff = Math.ceil((new Date(due).getTime() - Date.now()) / 86400000)
+  return Number.isNaN(diff) ? null : diff
+}
+
+const fingerprint = (risk: ChannelRisk) =>
+  `${risk.kind}|${risk.targetType}|${risk.targetId}|${risk.dueTime}`
+
+const load = async () => {
+  loading.value = true
+  try {
+    risks.value = (await TaskApi.getTaskRisks()) ?? []
+  } finally {
+    loading.value = false
+  }
+}
+const loadSnoozed = async () => {
+  if (!showSnoozed.value) return
+  snoozed.value = (await TaskApi.snoozeList()) ?? []
+}
+
+const handleRisk = async (risk: ChannelRisk) => {
+  const item = action(risk.kind)
+  if (!item) return
+  if (item.collection) {
+    collectionRef.value?.open({
+      channelPartyId: risk.channelPartyId ?? undefined,
+      opportunityId: risk.opportunityId ?? undefined
+    })
+    return
+  }
+  if (!risk.opportunityId) return
+  const opportunity = await OpportunityApi.getOpportunity(risk.opportunityId)
+  detailRef.value?.open(opportunity, item.tab, item.action)
+}
+
+const snooze = async (risk: ChannelRisk, command: string) => {
+  let untilDate: string | null = null
+  if (command === '3' || command === '7') {
+    untilDate = new Date(Date.now() + Number(command) * 86400000).toISOString().slice(0, 10)
+  } else if (command === 'month') {
+    const now = new Date()
+    untilDate = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().slice(0, 10)
+  }
+  await TaskApi.snooze({
+    kind: risk.kind,
+    opportunityId: risk.opportunityId ?? undefined,
+    channelPartyId: risk.channelPartyId ?? undefined,
+    fingerprint: fingerprint(risk),
+    untilDate
+  })
+  message.success(command === 'never' ? '不再提醒这件事' : '已稍后提醒')
+  load()
+}
+const resume = async (row: { id: number }) => {
+  await TaskApi.snoozeDelete(row.id)
+  loadSnoozed()
+}
+
+const refreshOnChange = () => load()
+onMounted(async () => {
+  await load()
+  window.addEventListener(CHANNEL_DATA_CHANGED, refreshOnChange)
+})
+onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChange))
+</script>
+
+<style lang="scss" scoped>
+.todo-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.todo-head__right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.todo-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+.todo-item__body {
+  flex: 1;
+}
+
+.todo-item__title {
+  font-weight: 500;
+}
+
+.todo-item__meta {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  display: flex;
+  gap: 12px;
+}
+</style>

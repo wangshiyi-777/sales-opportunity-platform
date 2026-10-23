@@ -51,5 +51,12 @@ export const InvoiceApi = {
   /** 作废/红冲（需原因） */
   voidInvoice: async (data: ChannelStatusRequest) => {
     return await request.post({ url: `/channel/invoice/void`, data })
+  },
+  // 补录发票号（导入补登的发票）
+  updateInvoiceNo: async (id: number, lockVersion: number, invoiceNo: string) => {
+    return await request.put({
+      url: `/channel/invoice/update-no`,
+      params: { id, lockVersion, invoiceNo }
+    })
   }
 }

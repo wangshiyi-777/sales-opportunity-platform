@@ -1,0 +1,116 @@
+package com.company.sales.module.channel.service.ai;
+
+import cn.hutool.core.util.StrUtil;
+import com.company.sales.framework.common.util.json.JsonUtils;
+import com.company.sales.module.ai.dal.dataobject.model.AiModelDO;
+import com.company.sales.module.ai.enums.model.AiModelTypeEnum;
+import com.company.sales.module.ai.service.model.AiModelService;
+import com.company.sales.module.ai.util.AiUtils;
+import jakarta.annotation.Resource;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.SystemMessage;
+import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.stereotype.Component;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 渠道模块调用默认对话模型的公共组件：助手与 Excel 导入共用。
+ *
+ * <p>温度由模型配置决定（这里不传 options）；解析失败时重试 1 次，仍失败返回空、由调用方回退规则引擎。
+ */
+@Slf4j
+@Component
+public class ChannelLlmClient {
+
+    /** 失败重试次数（含首次） */
+    private static final int MAX_ATTEMPTS = 2;
+
+    @Resource
+    private AiModelService aiModelService;
+
+    /** 调用默认对话模型；失败返回 null（调用方回退规则引擎） */
+    public LlmResult call(String systemPrompt, String userPrompt) {
+        try {
+            AiModelDO model = aiModelService.getRequiredDefaultModel(AiModelTypeEnum.CHAT.getType());
+            if (model == null) {
+                return null;
+            }
+            ChatModel chatModel = aiModelService.getChatModel(model.getId());
+            List<Message> messages = new ArrayList<>();
+            if (StrUtil.isNotBlank(systemPrompt)) {
+                messages.add(new SystemMessage(systemPrompt));
+            }
+            messages.add(new UserMessage(userPrompt));
+            ChatResponse response = chatModel.call(new Prompt(messages));
+            String content = AiUtils.getChatResponseContent(response);
+            if (StrUtil.isNotBlank(content)) {
+                return new LlmResult(content, model.getId());
+            }
+        } catch (Exception error) {
+            log.warn("[ChannelLlmClient][调用大模型失败：{}]", error.getMessage());
+        }
+        return null;
+    }
+
+    /** 调用模型并解析 JSON；解析失败重试 1 次，仍失败返回 value=null */
+    public <T> JsonCall<T> callForJson(String systemPrompt, String userPrompt, Class<T> clazz) {
+        LlmResult llm = null;
+        for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+            llm = call(systemPrompt, userPrompt);
+            if (llm == null) {
+                return new JsonCall<>(null, null);
+            }
+            try {
+                return new JsonCall<>(JsonUtils.parseObject(extractJson(llm.content()), clazz), llm);
+            } catch (Exception error) {
+                log.warn("[ChannelLlmClient][解析模型 JSON 失败（第 {} 次）：{}]", attempt, error.getMessage());
+            }
+        }
+        return new JsonCall<>(null, null);
+    }
+
+    /** 调用模型并解析 JSON 数组（导入按批返回）；解析失败重试 1 次 */
+    public <T> JsonCall<List<T>> callForArray(String systemPrompt, String userPrompt, Class<T> clazz) {
+        LlmResult llm = null;
+        for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+            llm = call(systemPrompt, userPrompt);
+            if (llm == null) {
+                return new JsonCall<>(null, null);
+            }
+            try {
+                String json = extractJsonArray(llm.content());
+                return new JsonCall<>(JsonUtils.parseArray(json, clazz), llm);
+            } catch (Exception error) {
+                log.warn("[ChannelLlmClient][解析模型 JSON 数组失败（第 {} 次）：{}]", attempt, error.getMessage());
+            }
+        }
+        return new JsonCall<>(null, null);
+    }
+
+    /** 取第一个 [ 到最后一个 ] 之间的内容 */
+    public static String extractJsonArray(String content) {
+        int start = content.indexOf('[');
+        int end = content.lastIndexOf(']');
+        return (start >= 0 && end > start) ? content.substring(start, end + 1) : content;
+    }
+
+    /** 取第一个 { 到最后一个 } 之间的内容 */
+    public static String extractJson(String content) {
+        int start = content.indexOf('{');
+        int end = content.lastIndexOf('}');
+        return (start >= 0 && end > start) ? content.substring(start, end + 1) : content;
+    }
+
+    public record LlmResult(String content, Long modelId) {
+    }
+
+    public record JsonCall<T>(T value, LlmResult llm) {
+    }
+
+}

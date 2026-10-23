@@ -1,0 +1,378 @@
+<template>
+  <ContentWrap>
+    <!-- 汇总 -->
+    <div class="ledger-summary">
+      <div class="ledger-summary__item">
+        <span>合同额</span><b>{{ formatWan(summary?.contractAmount) }}</b>
+      </div>
+      <div class="ledger-summary__item">
+        <span>已收</span><b>{{ formatWan(summary?.received) }}</b>
+      </div>
+      <div class="ledger-summary__item is-warning">
+        <span>开票未收</span><b>{{ formatWan(summary?.invoicedUnreceived) }}</b>
+      </div>
+      <div class="ledger-summary__item is-danger">
+        <span>逾期</span><b>{{ formatWan(summary?.overdue) }}</b>
+      </div>
+    </div>
+
+    <!-- 快捷筛选 -->
+    <el-radio-group v-model="focus" class="ledger-focus" @change="handleQuery">
+      <el-radio-button v-for="item in FOCUS" :key="item.value" :value="item.value">
+        {{ item.label }}（{{ count(item.value) }}）
+      </el-radio-button>
+    </el-radio-group>
+
+    <div class="ledger-filter">
+      <PartySelect
+        v-model="channelPartyId"
+        placeholder="全部渠道"
+        clearable
+        class="!w-220px"
+        @change="handleQuery"
+      />
+      <el-input
+        v-model="keyword"
+        placeholder="商机名称 / 合同编号"
+        clearable
+        class="!w-240px"
+        @keyup.enter="handleQuery"
+      />
+      <el-button @click="handleQuery"><Icon icon="ep:search" class="mr-5px" /> 搜索</el-button>
+      <el-button @click="resetQuery"><Icon icon="ep:refresh" class="mr-5px" /> 重置</el-button>
+    </div>
+
+    <!-- 到账未核销 / 发票号待补：按记录列出 -->
+    <el-table v-if="focus === 'unallocated'" :data="unallocated" stripe>
+      <el-table-column label="项目" prop="opportunityName" min-width="200" />
+      <el-table-column label="到账金额" align="right" width="140">
+        <template #default="{ row }">{{ formatWan(row.amount) }}</template>
+      </el-table-column>
+      <el-table-column label="未核销" align="right" width="140">
+        <template #default="{ row }">
+          <span class="ledger-danger">{{ formatWan(row.unallocated) }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="到账时间" align="center" width="180" prop="receivedTime" />
+      <el-table-column label="操作" align="center" width="100">
+        <template #default="{ row }">
+          <el-button link type="primary" @click="allocate(row)">核销</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+
+    <el-table v-else-if="focus === 'invoice_no_missing'" :data="invoiceNoMissing" stripe>
+      <el-table-column label="项目" prop="opportunityName" min-width="200" />
+      <el-table-column label="金额" align="right" width="140">
+        <template #default="{ row }">{{ formatWan(row.amount) }}</template>
+      </el-table-column>
+      <el-table-column label="开票日期" align="center" width="140" prop="issuedDate" />
+      <el-table-column label="操作" align="center" width="120">
+        <template #default="{ row }">
+          <el-button link type="primary" @click="fillInvoiceNo(row)">填发票号</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+
+    <!-- 台账：每行一份已签本方合同 -->
+    <el-table v-else v-loading="loading" :data="list" stripe>
+      <el-table-column label="项目 / 渠道" min-width="220">
+        <template #default="{ row }">
+          <el-button link type="primary" @click="openOpportunity(row)">{{
+            row.opportunityName
+          }}</el-button>
+          <div class="ledger-muted">{{ row.channelName || '—' }}</div>
+        </template>
+      </el-table-column>
+      <el-table-column label="合同额" align="right" width="120">
+        <template #default="{ row }">{{ formatWan(row.contractAmount) }}</template>
+      </el-table-column>
+      <el-table-column label="已开票 / 已收" align="right" width="180">
+        <template #default="{ row }">
+          <div>{{ formatWan(row.invoiced) }} / {{ formatWan(row.received) }}</div>
+          <el-progress
+            :percentage="percent(row.received, row.contractAmount)"
+            :show-text="false"
+            :stroke-width="4"
+          />
+        </template>
+      </el-table-column>
+      <el-table-column label="未开票" align="right" width="110">
+        <template #default="{ row }">{{ formatWan(row.uninvoiced) }}</template>
+      </el-table-column>
+      <el-table-column label="开票未收" align="right" width="110">
+        <template #default="{ row }">{{ formatWan(row.invoicedUnreceived) }}</template>
+      </el-table-column>
+      <el-table-column label="逾期" align="right" width="110">
+        <template #default="{ row }">
+          <span v-if="Number(row.overdue) > 0" class="ledger-danger">{{
+            formatWan(row.overdue)
+          }}</span>
+          <span v-else class="ledger-muted">—</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="卡在哪" align="center" width="120">
+        <template #default="{ row }">
+          <el-tag size="small" :type="stuckTagType(row.stuckWhere)">{{
+            stuckLabel(row.stuckWhere)
+          }}</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="天数" align="center" width="90">
+        <template #default="{ row }">
+          <span
+            v-if="row.stuckDays"
+            :class="
+              row.stuckDays >= 60 ? 'ledger-danger' : row.stuckDays >= 30 ? 'ledger-warning' : ''
+            "
+          >
+            {{ row.stuckDays }} 天
+          </span>
+          <span v-else class="ledger-muted">—</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="操作" align="center" width="120" fixed="right">
+        <template #default="{ row }">
+          <el-button
+            v-if="row.nextAction === 'invoice'"
+            link
+            type="primary"
+            @click="openInvoice(row)"
+            >开票</el-button
+          >
+          <el-button
+            v-else-if="row.nextAction === 'receipt'"
+            link
+            type="primary"
+            @click="openReceipt(row)"
+            >登记到账</el-button
+          >
+          <el-button v-else link type="primary" @click="openOpportunity(row)">查看</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+
+    <Pagination
+      v-if="!['unallocated', 'invoice_no_missing'].includes(focus)"
+      :total="total"
+      v-model:page="queryParams.pageNo"
+      v-model:limit="queryParams.pageSize"
+      @pagination="getList"
+    />
+  </ContentWrap>
+
+  <InvoiceForm ref="invoiceFormRef" @success="refresh" />
+  <ReceiptForm ref="receiptFormRef" @success="refresh" />
+  <ReceiptAllocationAllocateDialog ref="allocateRef" @success="refresh" />
+  <OpportunityDetailDrawer ref="detailRef" @changed="refresh" />
+
+  <el-dialog v-model="invoiceNoVisible" title="补录发票号" width="420px">
+    <el-input v-model="invoiceNoValue" placeholder="请输入发票号" />
+    <template #footer>
+      <el-button @click="invoiceNoVisible = false">取消</el-button>
+      <el-button type="primary" @click="submitInvoiceNo">确定</el-button>
+    </template>
+  </el-dialog>
+</template>
+
+<script setup lang="ts">
+import { OpportunityApi } from '@/api/channel/opportunity'
+import { InvoiceApi } from '@/api/channel/invoice'
+import {
+  ReceivableLedgerApi,
+  ReceivableLedger,
+  ReceivableLedgerInvoiceNo,
+  ReceivableLedgerSummary,
+  ReceivableLedgerUnallocated
+} from '@/api/channel/receivableledger'
+import { formatWan } from '../components/useChannelFormat'
+import PartySelect from '../debt/PartySelect.vue'
+import InvoiceForm from '../invoice/InvoiceForm.vue'
+import ReceiptForm from '../receipt/ReceiptForm.vue'
+import ReceiptAllocationAllocateDialog from '../receiptallocation/ReceiptAllocationAllocateDialog.vue'
+import OpportunityDetailDrawer from '../opportunity/OpportunityDetailDrawer.vue'
+import { CHANNEL_DATA_CHANGED } from '../components/agent/useAgentContext'
+
+defineOptions({ name: 'ChannelReceivableLedger' })
+
+const FOCUS = [
+  { value: 'all', label: '全部未收齐' },
+  { value: 'signed_not_invoiced', label: '签了未开票' },
+  { value: 'invoiced_not_received', label: '开票未收' },
+  { value: 'overdue', label: '逾期' },
+  { value: 'unallocated', label: '到账未核销' },
+  { value: 'invoice_no_missing', label: '发票号待补' }
+]
+
+const message = useMessage()
+const loading = ref(false)
+const list = ref<ReceivableLedger[]>([])
+const total = ref(0)
+const summary = ref<ReceivableLedgerSummary>()
+const focus = ref('all')
+const channelPartyId = ref<number>()
+const keyword = ref('')
+const queryParams = reactive({ pageNo: 1, pageSize: 10 })
+const unallocated = ref<ReceivableLedgerUnallocated[]>([])
+const invoiceNoMissing = ref<ReceivableLedgerInvoiceNo[]>([])
+const invoiceFormRef = ref()
+const receiptFormRef = ref()
+const allocateRef = ref()
+const detailRef = ref()
+const invoiceNoVisible = ref(false)
+const invoiceNoValue = ref('')
+const invoiceNoRow = ref<ReceivableLedgerInvoiceNo>()
+
+const count = (value: string) => summary.value?.counts?.[value] ?? 0
+
+const getList = async () => {
+  loading.value = true
+  try {
+    if (focus.value === 'unallocated') {
+      unallocated.value = (await ReceivableLedgerApi.unallocated(channelPartyId.value)) ?? []
+      return
+    }
+    if (focus.value === 'invoice_no_missing') {
+      invoiceNoMissing.value =
+        (await ReceivableLedgerApi.invoiceNoMissing(channelPartyId.value)) ?? []
+      return
+    }
+    const data = await ReceivableLedgerApi.list({
+      ...queryParams,
+      focus: focus.value,
+      channelPartyId: channelPartyId.value,
+      keyword: keyword.value || undefined
+    })
+    list.value = data.list ?? []
+    total.value = data.total ?? 0
+  } finally {
+    loading.value = false
+  }
+}
+const getSummary = async () => {
+  summary.value = await ReceivableLedgerApi.summary()
+}
+const refresh = async () => {
+  await Promise.all([getList(), getSummary()])
+}
+const handleQuery = () => {
+  queryParams.pageNo = 1
+  refresh()
+}
+const resetQuery = () => {
+  channelPartyId.value = undefined
+  keyword.value = ''
+  focus.value = 'all'
+  handleQuery()
+}
+
+const percent = (value?: number | string | null, base?: number | string | null) => {
+  const total = Number(base ?? 0)
+  return total > 0 ? Math.min(100, Math.round((Number(value ?? 0) / total) * 100)) : 0
+}
+const stuckLabel = (where?: string | null) =>
+  (
+    ({
+      signed_not_invoiced: '签了未开票',
+      invoiced_not_received: '开票未收',
+      overdue: '逾期',
+      settled: '已收齐'
+    }) as Record<string, string>
+  )[where ?? ''] ?? '—'
+const stuckTagType = (where?: string | null) =>
+  where === 'overdue'
+    ? 'danger'
+    : where === 'invoiced_not_received'
+      ? 'warning'
+      : where === 'signed_not_invoiced'
+        ? 'primary'
+        : 'success'
+
+const openOpportunity = async (row: ReceivableLedger) => {
+  if (!row.opportunityId) return
+  const opportunity = await OpportunityApi.getOpportunity(row.opportunityId)
+  detailRef.value?.open(opportunity)
+}
+const openInvoice = async (row: ReceivableLedger) => {
+  if (!row.opportunityId) return
+  invoiceFormRef.value?.open('create', undefined, { opportunityId: row.opportunityId })
+}
+const openReceipt = async (row: ReceivableLedger) => {
+  if (!row.opportunityId) return
+  receiptFormRef.value?.open('create', undefined, { opportunityId: row.opportunityId })
+}
+const allocate = (row: ReceivableLedgerUnallocated) => {
+  allocateRef.value?.open({ receiptId: row.receiptId, amount: row.unallocated ?? undefined })
+}
+const fillInvoiceNo = (row: ReceivableLedgerInvoiceNo) => {
+  invoiceNoRow.value = row
+  invoiceNoValue.value = ''
+  invoiceNoVisible.value = true
+}
+const submitInvoiceNo = async () => {
+  const row = invoiceNoRow.value
+  if (!row || !invoiceNoValue.value.trim()) {
+    message.warning('请输入发票号')
+    return
+  }
+  await InvoiceApi.updateInvoiceNo(row.invoiceId, row.lockVersion ?? 0, invoiceNoValue.value.trim())
+  message.success('已补录发票号')
+  invoiceNoVisible.value = false
+  refresh()
+}
+
+const refreshOnChange = () => refresh()
+onMounted(async () => {
+  await refresh()
+  window.addEventListener(CHANNEL_DATA_CHANGED, refreshOnChange)
+})
+onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChange))
+</script>
+
+<style lang="scss" scoped>
+.ledger-summary {
+  display: flex;
+  gap: 24px;
+  margin-bottom: 16px;
+}
+
+.ledger-summary__item {
+  span {
+    display: block;
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+  }
+  b {
+    font-size: 20px;
+  }
+  &.is-warning b {
+    color: var(--el-color-warning);
+  }
+  &.is-danger b {
+    color: var(--el-color-danger);
+  }
+}
+
+.ledger-focus {
+  margin-bottom: 12px;
+}
+
+.ledger-filter {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.ledger-muted {
+  color: var(--el-text-color-placeholder);
+  font-size: 12px;
+}
+
+.ledger-danger {
+  color: var(--el-color-danger);
+}
+
+.ledger-warning {
+  color: var(--el-color-warning);
+}
+</style>

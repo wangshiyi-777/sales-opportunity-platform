@@ -38,6 +38,7 @@ public class ChannelReminderService {
     @Resource private ChannelBusinessGuard businessGuard;
     @Resource private JdbcTemplate jdbcTemplate;
     @Resource @org.springframework.context.annotation.Lazy private ChannelDebtLimitationService limitationService;
+    @Resource private ChannelRiskSnoozeService snoozeService;
 
     /** 系统自动关闭待办时写入的结果；只有这类待办在风险复现时会被重新激活 */
     static final String RESULT_AUTO_RESOLVED = "风险已解除或已生成新的提醒周期";
@@ -45,12 +46,12 @@ public class ChannelReminderService {
 
     public List<ChannelRiskRespVO> getRisks() {
         businessGuard.requirePermission("channel:task:query");
-        return collect(false, null);
+        return snoozeService.filter(collect(false, null));
     }
 
     /** 供经营看板使用：不做权限校验，由调用方（看板接口）校验自身权限 */
     public List<ChannelRiskRespVO> risksForDashboard() {
-        return collect(false, null);
+        return snoozeService.filter(collect(false, null));
     }
 
     /** 只计算单个商机的风险（AI 跟进建议使用），避免为一个商机扫描全部数据 */
