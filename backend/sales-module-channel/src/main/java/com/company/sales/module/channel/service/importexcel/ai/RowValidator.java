@@ -65,7 +65,8 @@ public class RowValidator {
             }
             String source = ai.getAmountSources() == null ? null : ai.getAmountSources().get(entry.getKey());
             BigDecimal parsed = parseSource(source);
-            if (parsed == null || parsed.subtract(value).abs().compareTo(BigDecimal.ONE) > 0) {
+            // 原表文本可能是「元」也可能是「万元」：原值、×10000、÷10000 任一对上即可
+            if (!matches(parsed, value)) {
                 add(flags, entry.getKey(), "error", "AI 给的" + entry.getValue() + "原表里没有（原表：" + (source == null ? "空" : source) + "）",
                         parsed, value);
             }
@@ -165,7 +166,21 @@ public class RowValidator {
         };
     }
 
-    /** 原表文本换算成元：「12」=12 万？不——amountSources 是单元格原文，带「万元」列时由 AI 已换算；这里按 万/w 再换算一次 */
+    /** 原表文本与 AI 值是否对得上（原值 / ×10000 / ÷10000，误差 ≤ 1 元） */
+    private static boolean matches(BigDecimal parsed, BigDecimal value) {
+        if (parsed == null || value == null) {
+            return false;
+        }
+        BigDecimal wan = new BigDecimal("10000");
+        return close(parsed, value) || close(parsed.multiply(wan), value)
+                || close(parsed.divide(wan, 2, java.math.RoundingMode.HALF_UP), value);
+    }
+
+    private static boolean close(BigDecimal left, BigDecimal right) {
+        return left.subtract(right).abs().compareTo(BigDecimal.ONE) <= 0;
+    }
+
+    /** 原表文本换算成数字：「12」=12，「3万」「3w」=30000 */
     private static BigDecimal parseSource(String source) {
         if (StrUtil.isBlank(source)) {
             return null;

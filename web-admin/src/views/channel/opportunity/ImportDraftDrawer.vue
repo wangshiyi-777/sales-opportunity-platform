@@ -1,0 +1,361 @@
+<template>
+  <el-drawer v-model="visible" title="导入确认" size="100%" :close-on-click-modal="false">
+    <div v-loading="loading" class="draft">
+      <!-- 解析中 -->
+      <div v-if="draft?.status === 'parsing'" class="draft__parsing">
+        <el-progress :percentage="percent" :stroke-width="12" />
+        <p
+          >AI 正在逐行理解：已完成 {{ draft.done_rows ?? 0 }}/{{
+            draft.total_rows ?? 0
+          }}
+          行，预计还需 {{ eta }} 分钟</p
+        >
+      </div>
+
+      <template v-else>
+        <!-- 顶部汇总 -->
+        <div class="draft__head">
+          <span
+            >共 {{ rows.length }} 行：待确认 {{ count('pending') }}、已接受
+            {{ count('accepted') + count('edited') }}、跳过 {{ count('skipped') }}、有标记
+            {{ flaggedCount }}</span
+          >
+          <el-radio-group v-model="filter" size="small" @change="loadRows">
+            <el-radio-button value="">全部</el-radio-button>
+            <el-radio-button value="flagged">有标记</el-radio-button>
+            <el-radio-button value="pending">待确认</el-radio-button>
+            <el-radio-button value="skipped">跳过</el-radio-button>
+          </el-radio-group>
+          <el-button size="small" @click="acceptClean">接受所有没有标记的行</el-button>
+          <el-button size="small" type="primary" :disabled="!!blockers.length" @click="submit"
+            >提交</el-button
+          >
+        </div>
+        <el-alert
+          v-if="blockers.length"
+          :title="blockers.join('；')"
+          type="warning"
+          :closable="false"
+          show-icon
+          class="mb-12px"
+        />
+
+        <!-- 行卡片 -->
+        <div v-for="row in rows" :key="row.id" class="draft-row">
+          <div class="draft-row__head" @click="toggle(row)">
+            <el-tag size="small" :type="statusTag(row.status)">{{
+              statusLabel(row.status)
+            }}</el-tag>
+            <span class="draft-row__name">{{
+              row.final_json?.project || row.final_json?.customer || '（空行）'
+            }}</span>
+            <span class="draft-row__meta"
+              >{{ (row.final_json?.channels || []).join('/') }} ·
+              {{ stageLabel(row.final_json?.stage) }}</span
+            >
+            <span class="draft-row__meta">
+              约定 {{ wan(row.final_json?.agreedPrice) }} / 合同
+              {{ wan(row.final_json?.contractAmount) }} / 开票 {{ wan(row.final_json?.invoiced) }} /
+              已收 {{ wan(row.final_json?.received) }}
+            </span>
+            <el-tag v-if="row.flags_json?.length" size="small" type="warning"
+              >{{ row.flags_json.length }} 个标记</el-tag
+            >
+            <span class="draft-row__source">{{ sourceLabel(row.source) }}</span>
+          </div>
+
+          <div v-if="expanded[row.id]" class="draft-row__body">
+            <el-alert
+              v-for="(flag, index) in row.flags_json || []"
+              :key="index"
+              :title="`${flag.field}：${flag.message}`"
+              :type="flag.level === 'error' ? 'error' : 'warning'"
+              :closable="false"
+              show-icon
+              class="mb-6px"
+            />
+            <el-form label-width="90px" class="draft-row__form">
+              <el-form-item label="阶段">
+                <el-select v-model="row.final_json!.stage" @change="save(row, 'stage')">
+                  <el-option
+                    v-for="item in STAGES"
+                    :key="item.value"
+                    :label="item.label"
+                    :value="item.value"
+                  />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="公司签约">
+                <el-switch
+                  v-model="row.final_json!.companySigned"
+                  @change="save(row, 'companySigned')"
+                />
+              </el-form-item>
+              <el-form-item label="约定价">
+                <el-input-number
+                  v-model="row.final_json!.agreedPrice"
+                  :controls="false"
+                  @change="save(row, 'agreedPrice')"
+                />
+              </el-form-item>
+              <el-form-item label="公司签约金额">
+                <el-input-number
+                  v-model="row.final_json!.contractAmount"
+                  :controls="false"
+                  @change="save(row, 'contractAmount')"
+                />
+              </el-form-item>
+            </el-form>
+            <div class="draft-row__sub">时间线（{{ row.final_json?.timeline?.length || 0 }}）</div>
+            <div
+              v-for="(item, index) in row.final_json?.timeline || []"
+              :key="index"
+              class="draft-row__line"
+            >
+              <el-tag size="small" effect="plain">{{ item.kind }}</el-tag>
+              <span>{{ item.date || item.dateText || '无日期' }}</span>
+              <span>{{ item.text }}</span>
+            </div>
+            <div class="draft-row__sub">线索（{{ row.final_json?.clues?.length || 0 }}）</div>
+            <div
+              v-for="(item, index) in row.final_json?.clues || []"
+              :key="index"
+              class="draft-row__line"
+            >
+              <el-tag size="small" type="warning" effect="plain">{{ item.type }}</el-tag>
+              <span>{{ item.text }}</span>
+            </div>
+            <div class="draft-row__actions">
+              <el-button size="small" type="primary" @click="setStatus(row, 'accepted')"
+                >接受</el-button
+              >
+              <el-button size="small" @click="setStatus(row, 'skipped')">跳过本行</el-button>
+              <el-button size="small" @click="revert(row)">恢复成 AI 结果</el-button>
+            </div>
+          </div>
+        </div>
+      </template>
+    </div>
+
+    <template #footer>
+      <el-button @click="cancel">取消草稿</el-button>
+      <el-button
+        type="primary"
+        :disabled="!!blockers.length || draft?.status !== 'ready'"
+        @click="submit"
+        >提交</el-button
+      >
+    </template>
+  </el-drawer>
+</template>
+
+<script setup lang="ts">
+import { ImportDraftApi, type DraftRow, type ImportDraft } from '@/api/channel/importdraft'
+import { ElMessageBox } from 'element-plus'
+import { CHANNEL_DATA_CHANGED } from '../components/agent/useAgentContext'
+
+defineOptions({ name: 'ImportDraftDrawer' })
+
+const emit = defineEmits(['success'])
+const message = useMessage()
+
+const STAGES = [
+  { value: 'new', label: '新建' },
+  { value: 'discovery', label: '需求沟通' },
+  { value: 'proposal', label: '方案' },
+  { value: 'quotation', label: '报价' },
+  { value: 'negotiation', label: '招标/谈判' },
+  { value: 'won', label: '赢单' },
+  { value: 'lost', label: '丢单' }
+]
+
+const visible = ref(false)
+const loading = ref(false)
+const draft = ref<ImportDraft>()
+const rows = ref<DraftRow[]>([])
+const filter = ref('')
+const expanded = reactive<Record<number, boolean>>({})
+const blockers = ref<string[]>([])
+let timer: number | undefined
+
+const percent = computed(() => {
+  const total = draft.value?.total_rows ?? 0
+  return total ? Math.round(((draft.value?.done_rows ?? 0) / total) * 100) : 0
+})
+const eta = computed(() => {
+  const total = draft.value?.total_rows ?? 0
+  const done = draft.value?.done_rows ?? 0
+  if (!done || !total) return '—'
+  return Math.max(1, Math.round((total - done) / (done / 1)))
+})
+const flaggedCount = computed(() => rows.value.filter((row) => row.flags_json?.length).length)
+const count = (status: string) => rows.value.filter((row) => row.status === status).length
+
+const statusLabel = (status: string) =>
+  (
+    ({ pending: '待确认', accepted: '已接受', edited: '已修改', skipped: '跳过' }) as Record<
+      string,
+      string
+    >
+  )[status] ?? status
+const statusTag = (status: string) =>
+  status === 'accepted' || status === 'edited'
+    ? 'success'
+    : status === 'skipped'
+      ? 'info'
+      : 'warning'
+const stageLabel = (stage?: string) => STAGES.find((item) => item.value === stage)?.label ?? '—'
+const sourceLabel = (source?: string) =>
+  (({ ai: 'AI', rule: '规则', cache: '缓存' }) as Record<string, string>)[source ?? ''] ?? ''
+const wan = (value?: number | null) =>
+  value == null ? '—' : `${(Number(value) / 10000).toFixed(2)} 万`
+
+const open = async (draftId: number) => {
+  visible.value = true
+  await load(draftId)
+}
+const load = async (draftId?: number) => {
+  const id = draftId ?? draft.value?.id
+  if (!id) return
+  loading.value = true
+  try {
+    draft.value = await ImportDraftApi.get(id)
+    if (draft.value.status === 'parsing') {
+      startPolling(id)
+      return
+    }
+    stopPolling()
+    await loadRows()
+    blockers.value = (await ImportDraftApi.submitBlockers(id)) ?? []
+  } finally {
+    loading.value = false
+  }
+}
+const startPolling = (id: number) => {
+  if (timer) return
+  timer = window.setInterval(() => load(id), 3000)
+}
+const stopPolling = () => {
+  if (timer) {
+    window.clearInterval(timer)
+    timer = undefined
+  }
+}
+const loadRows = async () => {
+  if (!draft.value) return
+  rows.value = (await ImportDraftApi.rows(draft.value.id, filter.value || undefined)) ?? []
+}
+const toggle = (row: DraftRow) => (expanded[row.id] = !expanded[row.id])
+const save = async (row: DraftRow, field: string) => {
+  await ImportDraftApi.updateRow({
+    rowId: row.id,
+    finalJson: row.final_json ?? {},
+    field,
+    finalValue: (row.final_json ?? {})[field],
+    rawText: JSON.stringify(row.raw_json ?? {})
+  })
+  row.status = 'edited'
+}
+const setStatus = async (row: DraftRow, status: string) => {
+  await ImportDraftApi.updateRowStatus([row.id], status)
+  row.status = status as DraftRow['status']
+  blockers.value = (await ImportDraftApi.submitBlockers(draft.value!.id)) ?? []
+}
+const revert = async (row: DraftRow) => {
+  if (row.ai_json) {
+    row.final_json = JSON.parse(JSON.stringify(row.ai_json))
+    await ImportDraftApi.updateRow({ rowId: row.id, finalJson: row.final_json ?? {} })
+  }
+  await setStatus(row, 'accepted')
+}
+const acceptClean = async () => {
+  await ImportDraftApi.acceptClean(draft.value!.id)
+  await loadRows()
+  blockers.value = (await ImportDraftApi.submitBlockers(draft.value!.id)) ?? []
+}
+const submit = async () => {
+  const preview = await ImportDraftApi.preview(draft.value!.id)
+  try {
+    await ElMessageBox.confirm(
+      `将新建 ${preview.created}、更新 ${preview.updated}、补登开票/到账若干；确认提交？`,
+      '提交前预演',
+      { type: 'warning' }
+    )
+  } catch {
+    return
+  }
+  const result = await ImportDraftApi.apply(draft.value!.id)
+  message.success(`已提交：新建 ${result.created}、更新 ${result.updated}`)
+  window.dispatchEvent(new CustomEvent(CHANNEL_DATA_CHANGED))
+  emit('success')
+  visible.value = false
+}
+const cancel = async () => {
+  await ImportDraftApi.cancel(draft.value!.id)
+  visible.value = false
+}
+
+onUnmounted(stopPolling)
+defineExpose({ open })
+</script>
+
+<style lang="scss" scoped>
+.draft__parsing {
+  padding: 60px 0;
+  text-align: center;
+  color: var(--el-text-color-secondary);
+}
+
+.draft__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.draft-row {
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+.draft-row__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  cursor: pointer;
+}
+
+.draft-row__name {
+  font-weight: 500;
+}
+
+.draft-row__meta,
+.draft-row__source {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.draft-row__body {
+  padding: 8px 0 16px 24px;
+}
+
+.draft-row__form {
+  max-width: 720px;
+}
+
+.draft-row__sub {
+  margin: 10px 0 4px;
+  font-weight: 500;
+}
+
+.draft-row__line {
+  display: flex;
+  gap: 8px;
+  font-size: 13px;
+  padding: 2px 0;
+}
+
+.draft-row__actions {
+  margin-top: 12px;
+}
+</style>

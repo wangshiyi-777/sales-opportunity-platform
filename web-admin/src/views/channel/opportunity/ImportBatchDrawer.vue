@@ -4,6 +4,24 @@
       <div class="batch-tip"
         >每次导入都会记下写了什么，最近一次导入可以整批撤回（新建的作废、改过的恢复原值）。</div
       >
+      <!-- 未提交的草稿：AI 逐行理解后等确认 -->
+      <div v-if="drafts.length" class="drafts">
+        <div class="drafts-title">未提交的草稿</div>
+        <div v-for="item in drafts" :key="item.id" class="drafts-item">
+          <span class="batch-file">{{ item.file_name }}</span>
+          <el-tag size="small" :type="item.status === 'parsing' ? 'warning' : 'primary'">
+            {{
+              item.status === 'parsing'
+                ? `解析中 ${item.done_rows ?? 0}/${item.total_rows ?? 0}`
+                : '待确认'
+            }}
+          </el-tag>
+          <span class="ml-auto"></span>
+          <el-button link type="primary" size="small" @click="emit('draft', item.id)"
+            >继续确认</el-button
+          >
+        </div>
+      </div>
       <el-empty v-if="!batches.length" description="还没有导入记录" :image-size="60" />
       <div v-for="item in batches" :key="item.id" class="batch">
         <div class="batch-head">
@@ -90,16 +108,17 @@
 
 <script setup lang="ts">
 import { ExcelImportApi, ImportBatch, RevertCheck } from '@/api/channel/import'
+import { ImportDraftApi } from '@/api/channel/importdraft'
 import { formatDate } from '@/utils/formatTime'
 import DebtChange from './DebtChange.vue'
 
 /** Excel 导入记录：查看每次导入写了什么、导入前后欠款，撤回最近一次 */
 defineOptions({ name: 'ChannelImportBatchDrawer' })
-
-const emit = defineEmits<{ changed: [] }>()
+const emit = defineEmits<{ changed: []; draft: [number] }>()
 const message = useMessage()
 const visible = ref(false)
 const loading = ref(false)
+const drafts = ref<any[]>([])
 const batches = ref<ImportBatch[]>([])
 const expanded = reactive<Record<number, boolean>>({})
 const details = reactive<Record<number, ImportBatch>>({})
@@ -123,6 +142,7 @@ const load = async () => {
   loading.value = true
   try {
     batches.value = await ExcelImportApi.batches()
+    drafts.value = await ImportDraftApi.list()
   } finally {
     loading.value = false
   }
@@ -185,6 +205,23 @@ const confirmRevert = async () => {
 </script>
 
 <style scoped>
+.drafts {
+  margin-bottom: 12px;
+}
+
+.drafts-title {
+  font-weight: 500;
+  margin-bottom: 6px;
+}
+
+.drafts-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
 .batch-tip {
   margin-bottom: 12px;
   font-size: 13px;

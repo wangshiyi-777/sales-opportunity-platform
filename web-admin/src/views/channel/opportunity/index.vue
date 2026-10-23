@@ -82,6 +82,16 @@
         >
           <Icon icon="ep:upload" class="mr-5px" /> 导入 Excel
         </el-button>
+        <el-button type="warning" @click="aiImport" v-hasPermi="['channel:opportunity:import']">
+          <Icon icon="ep:magic-stick" class="mr-5px" /> AI 导入
+        </el-button>
+        <input
+          ref="fileInputRef"
+          type="file"
+          accept=".xlsx,.xls"
+          style="display: none"
+          @change="onFilePicked"
+        />
         <el-button plain @click="batchRef.open()" v-hasPermi="['channel:opportunity:import']">
           <Icon icon="ep:clock" class="mr-5px" /> 导入记录
         </el-button>
@@ -377,7 +387,8 @@
   <OpportunityPartyLinkDialog ref="partyLinkRef" @success="getList" />
   <OpportunityDetailDrawer ref="detailRef" @changed="getList" />
   <ExcelImportDialog ref="importRef" @success="getList" @records="batchRef.open()" />
-  <ImportBatchDrawer ref="batchRef" @changed="getList" />
+  <ImportDraftDrawer ref="draftRef" @success="getList" />
+  <ImportBatchDrawer ref="batchRef" @changed="getList" @draft="openDraft" />
 </template>
 
 <script setup lang="ts">
@@ -404,6 +415,8 @@ import OpportunityShareDialog from './OpportunityShareDialog.vue'
 import OpportunityPartyLinkDialog from './OpportunityPartyLinkDialog.vue'
 import OpportunityDetailDrawer from './OpportunityDetailDrawer.vue'
 import ExcelImportDialog from './ExcelImportDialog.vue'
+import ImportDraftDrawer from './ImportDraftDrawer.vue'
+import { ImportDraftApi } from '@/api/channel/importdraft'
 import ImportBatchDrawer from './ImportBatchDrawer.vue'
 import FollowUpForm from '../followup/FollowUpForm.vue'
 import UserSelect from '../components/UserSelect.vue'
@@ -471,6 +484,20 @@ const shareRef = ref()
 const partyLinkRef = ref()
 const detailRef = ref()
 const importRef = ref()
+const draftRef = ref()
+const fileInputRef = ref<HTMLInputElement>()
+/** AI 导入：上传后建草稿，打开确认抽屉 */
+const aiImport = () => fileInputRef.value?.click()
+const onFilePicked = async (event: Event) => {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  const draftId = await ImportDraftApi.create(file)
+  input.value = ''
+  draftRef.value?.open(draftId)
+}
+/** 从导入记录继续确认未提交的草稿 */
+const openDraft = (draftId: number) => draftRef.value?.open(draftId)
 const batchRef = ref()
 
 /** 查询列表 */

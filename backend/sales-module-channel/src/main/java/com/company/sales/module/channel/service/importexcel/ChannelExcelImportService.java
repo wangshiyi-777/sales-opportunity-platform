@@ -16,6 +16,7 @@ import com.company.sales.module.channel.controller.admin.receipt.vo.ReceiptSaveR
 import com.company.sales.module.channel.controller.admin.receiptallocation.vo.ReceiptAllocationSaveReqVO;
 import com.company.sales.module.channel.controller.admin.receivableplan.vo.ReceivablePlanSaveReqVO;
 import com.company.sales.module.channel.dal.dataobject.importclue.ImportClueDO;
+import com.company.sales.module.channel.service.importexcel.ai.InterpretedRow;
 import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
 import com.company.sales.module.channel.service.ChannelBusinessGuard;
 import com.company.sales.module.channel.service.followup.FollowUpService;
@@ -495,6 +496,107 @@ public class ChannelExcelImportService {
         return result;
     }
 
+    /**
+     * 草稿提交 / 预演：把用户确认后的标准结构交给现有写入流程（不另写一套写入）。
+     */
+    public ExcelImportResultVO importInterpreted(List<InterpretedRow> interpreted, String fileName, String hash, boolean preview) {
+        businessGuard.requirePermission("channel:opportunity:import");
+        ExcelImportResultVO result = new ExcelImportResultVO();
+        result.setPreview(preview);
+        List<ExcelRow> rows = new ArrayList<>();
+        Map<String, RemarkTimeline.Result> timelines = new LinkedHashMap<>();
+        for (InterpretedRow item : interpreted) {
+            ExcelRow row = toExcelRow(item);
+            rows.add(row);
+            timelines.putIfAbsent(row.key(), toTimeline(item));
+        }
+        Map<String, Object> debtBefore = preview ? null : batchService.debtSnapshot();
+        ImportJournal journal = preview ? null : ImportJournal.start();
+        try {
+            importRows(rows, timelines, result, preview);
+        } finally {
+            if (journal != null) {
+                ImportJournal.stop();
+            }
+        }
+        result.setStats(stats(result));
+        if (!preview) {
+            Map<String, Object> debtAfter = batchService.debtSnapshot();
+            result.setDebtBefore(debtBefore);
+            result.setDebtAfter(debtAfter);
+            result.setBatchId(batchService.save(fileName, hash, result, journal.changes, debtBefore, debtAfter));
+            fillClueAdvice(result);
+        }
+        return result;
+    }
+
+    /** 标准结构 → ExcelRow（写入流程的入参） */
+    private static ExcelRow toExcelRow(InterpretedRow row) {
+        ExcelRow excel = new ExcelRow();
+        excel.sheet = row.getSheet();
+        excel.rowNo = row.getRowNo() == null ? 0 : row.getRowNo();
+        excel.customer = row.getCustomer();
+        excel.project = row.getProject();
+        List<String> channels = new ArrayList<>(row.getChannels() == null ? List.of() : row.getChannels());
+        if (StrUtil.isNotBlank(row.getCollectionAgent())) {
+            channels.add(row.getCollectionAgent());
+        }
+        excel.channel = String.join("/", channels);
+        excel.companySigned = Boolean.TRUE.equals(row.getCompanySigned()) ? "签约" : "未签约";
+        // 阶段回填：按现有 targetStage 的口径
+        excel.status = switch (StrUtil.blankToDefault(row.getStage(), "")) {
+            case "won" -> "签约";
+            case "negotiation" -> "开发完成";
+            case "lost" -> "作废";
+            default -> "";
+        };
+        excel.telecomAmount = row.getTelecomAmount();
+        excel.costPrice = row.getCostPrice();
+        excel.agreedPrice = row.getAgreedPrice();
+        excel.contractAmount = row.getContractAmount();
+        excel.invoiced = row.getInvoiced();
+        excel.received = row.getReceived();
+        excel.retained = row.getRetained();
+        excel.settlement = switch (StrUtil.blankToDefault(row.getSettlementMethod(), "")) {
+            case "bidding" -> "招投标";
+            case "cloud" -> "云公司";
+            case "selection" -> "甄选";
+            default -> "";
+        };
+        return excel;
+    }
+
+    /** 标准结构 → 时间线（供写入流程；日期解析失败按无日期处理） */
+    private static RemarkTimeline.Result toTimeline(InterpretedRow row) {
+        RemarkTimeline.Result result = new RemarkTimeline.Result();
+        for (InterpretedRow.Timeline item : row.getTimeline() == null ? List.<InterpretedRow.Timeline>of() : row.getTimeline()) {
+            RemarkTimeline.Entry entry = new RemarkTimeline.Entry();
+            entry.date = date(item.getDate());
+            entry.dateText = item.getDateText();
+            entry.text = item.getText();
+            entry.kind = item.getKind();
+            entry.amount = item.getAmount();
+            result.entries.add(entry);
+        }
+        for (InterpretedRow.Clue item : row.getClues() == null ? List.<InterpretedRow.Clue>of() : row.getClues()) {
+            RemarkTimeline.Clue clue = new RemarkTimeline.Clue();
+            clue.type = item.getType();
+            clue.text = item.getText();
+            clue.date = date(item.getDate());
+            clue.value = item.getPoints();
+            result.clues.add(clue);
+        }
+        return result;
+    }
+
+    private static LocalDate date(String text) {
+        try {
+            return StrUtil.isBlank(text) ? null : LocalDate.parse(text.trim());
+        } catch (RuntimeException error) {
+            return null;
+        }
+    }
+
     /** 整批导入完成后统一算一次「采纳后会做什么」（共用一份欠款明细） */
     private void fillClueAdvice(ExcelImportResultVO result) {
         List<ImportClueDO> clues = new ArrayList<>();
@@ -552,12 +654,32 @@ public class ChannelExcelImportService {
     }
 
     private void importRows(List<ExcelRow> rows, ExcelImportResultVO result, boolean preview) {
+        Map<String, RemarkTimeline.Result> timelines = new LinkedHashMap<>();
+        for (ExcelRow row : rows) {
+            timelines.putIfAbsent(row.key(), RemarkTimeline.parse(row.remark, LocalDate.now(), fixes(row.key())));
+        }
+        importRows(rows, timelines, result, preview);
+    }
+
+    /** 时间线由外部传入（规则解析或标准结构转换而来） */
+    private void importRows(List<ExcelRow> rows, Map<String, RemarkTimeline.Result> timelines, ExcelImportResultVO result, boolean preview) {
         Map<String, ExcelRow> seen = new LinkedHashMap<>();
         Context announced = new Context();
         announced.aliases = aliases();
         announced.parties = jdbcTemplate.queryForList("SELECT id, name FROM channel_party WHERE tenant_id=? AND deleted=0", tenant());
         for (ExcelRow row : rows) {
             row.canonicalize(announced.aliases);
+        }
+        // 时间线是按「套别名前的键」建的，套别名后行键可能变，这里按两种键都找一遍
+        Map<String, RemarkTimeline.Result> resolved = new LinkedHashMap<>();
+        for (ExcelRow row : rows) {
+            RemarkTimeline.Result timeline = timelines.get(row.key());
+            if (timeline == null && row.rawKey != null) {
+                timeline = timelines.get(row.rawKey);
+            }
+            if (timeline != null) {
+                resolved.put(row.key(), timeline);
+            }
         }
         for (ExcelRow row : rows) {
             ExcelImportResultVO.Row out = new ExcelImportResultVO.Row();
@@ -576,9 +698,9 @@ public class ChannelExcelImportService {
             int mark = ImportJournal.mark();
             try {
                 if (preview) {
-                    apply(row, out, true, announced);
+                    apply(row, resolved.get(row.key()), out, true, announced);
                 } else {
-                    new TransactionTemplate(transactionManager).executeWithoutResult(status -> apply(row, out, false, announced));
+                    new TransactionTemplate(transactionManager).executeWithoutResult(status -> apply(row, resolved.get(row.key()), out, false, announced));
                 }
             } catch (RuntimeException error) {
                 ImportJournal.rollbackTo(mark);
@@ -674,7 +796,7 @@ public class ChannelExcelImportService {
     }
 
     /** 把一行同步到系统；dryRun 时只计算会发生的变化，不写数据 */
-    void apply(ExcelRow row, ExcelImportResultVO.Row out, boolean dryRun, Context announced) {
+    void apply(ExcelRow row, RemarkTimeline.Result timeline, ExcelImportResultVO.Row out, boolean dryRun, Context announced) {
         List<String> changes = out.getChanges();
         Map<String, Object> existing = findByKey(row.key());
         if (existing == null && row.rawKey != null && !row.rawKey.equals(row.key())) {
@@ -693,7 +815,6 @@ public class ChannelExcelImportService {
         String stage = existing == null ? "new" : (String) existing.get("stage");
         out.setImportKey(row.key());
         ImportJournal.row(opportunityId, row.key());
-        RemarkTimeline.Result timeline = RemarkTimeline.parse(row.remark, LocalDate.now(), fixes(row.key()));
         Map<String, String> usedFor = new HashMap<>();
         if (row.voided()) {
             // 之前导入过、现在表中作废：只把商机改为丢单
