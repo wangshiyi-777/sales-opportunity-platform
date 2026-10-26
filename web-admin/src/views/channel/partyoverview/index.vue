@@ -18,8 +18,13 @@
       </el-table-column>
       <el-table-column label="项目数" align="center" width="180">
         <template #default="{ row }">
-          在谈 {{ row.projectCount ?? 0 }} / 赢单 {{ row.wonCount ?? 0 }} / 丢单
-          {{ row.lostCount ?? 0 }}
+          <span v-if="row.projectCount === null || row.projectCount === undefined" class="pv-muted"
+            >—</span
+          >
+          <template v-else
+            >在谈 {{ row.projectCount ?? 0 }} / 赢单 {{ row.wonCount ?? 0 }} / 丢单
+            {{ row.lostCount ?? 0 }}</template
+          >
         </template>
       </el-table-column>
       <el-table-column label="合同额 / 已收" align="right" width="200">
@@ -45,7 +50,12 @@
           <span v-else>{{ (Number(row.promiseFulfillRate) * 100).toFixed(0) }}%</span>
         </template>
       </el-table-column>
-      <el-table-column label="最近联系" align="center" width="120" prop="lastContactDate" />
+      <el-table-column label="最近联系" align="center" width="120">
+        <template #default="{ row }">
+          <span v-if="row.lastContactDate">{{ row.lastContactDate }}</span>
+          <span v-else class="pv-muted">—</span>
+        </template>
+      </el-table-column>
       <el-table-column label="主要联系人" min-width="160">
         <template #default="{ row }">
           <span v-if="row.mainContactName"

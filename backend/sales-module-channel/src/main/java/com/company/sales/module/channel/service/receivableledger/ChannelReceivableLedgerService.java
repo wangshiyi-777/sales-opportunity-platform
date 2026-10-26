@@ -3,15 +3,19 @@ package com.company.sales.module.channel.service.receivableledger;
 import cn.hutool.core.util.StrUtil;
 import com.company.sales.framework.common.pojo.PageResult;
 import com.company.sales.module.channel.controller.admin.receivableledger.vo.ReceivableLedgerInvoiceNoRespVO;
+import com.company.sales.module.channel.controller.admin.receivableledger.vo.ReceivableLedgerInvoicePlanRespVO;
 import com.company.sales.module.channel.controller.admin.receivableledger.vo.ReceivableLedgerPageReqVO;
 import com.company.sales.module.channel.controller.admin.receivableledger.vo.ReceivableLedgerRespVO;
 import com.company.sales.module.channel.controller.admin.receivableledger.vo.ReceivableLedgerSummaryRespVO;
 import com.company.sales.module.channel.controller.admin.receivableledger.vo.ReceivableLedgerUnallocatedRespVO;
+import com.company.sales.module.channel.controller.admin.receivableplan.vo.ReceivablePlanSaveReqVO;
 import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
 import com.company.sales.module.channel.service.ChannelBusinessGuard;
+import com.company.sales.module.channel.service.receivableplan.ReceivablePlanService;
 import jakarta.annotation.Resource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.sql.Date;
@@ -24,6 +28,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import static com.company.sales.framework.common.exception.util.ServiceExceptionUtil.exception;
+import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_AMOUNT;
 import static com.company.sales.module.channel.service.amount.ChannelAmountSql.*;
 
 /**
@@ -58,6 +64,7 @@ public class ChannelReceivableLedgerService {
 
     @Resource private JdbcTemplate jdbcTemplate;
     @Resource private ChannelBusinessGuard businessGuard;
+    @Resource private ReceivablePlanService planService;
 
     public PageResult<ReceivableLedgerRespVO> list(ReceivableLedgerPageReqVO request) {
         businessGuard.requirePermission("channel:receivable-plan:query");
@@ -171,6 +178,51 @@ public class ChannelReceivableLedgerService {
             result.add(vo);
         }
         return result;
+    }
+
+    /** 该合同生效中的应收计划（开票前用来决定锁定哪一期） */
+    public List<ReceivableLedgerInvoicePlanRespVO> invoicePlans(Long contractId) {
+        businessGuard.requirePermission("channel:receivable-plan:query");
+        return jdbcTemplate.query("SELECT id, installment_no, name, amount, due_date, status FROM channel_receivable_plan"
+                        + " WHERE contract_id=? AND tenant_id=? AND deleted=0 AND status='active' ORDER BY installment_no, id",
+                (rs, index) -> {
+                    ReceivableLedgerInvoicePlanRespVO vo = new ReceivableLedgerInvoicePlanRespVO();
+                    vo.setId(rs.getLong("id"));
+                    vo.setInstallmentNo(rs.getObject("installment_no") == null ? null : rs.getInt("installment_no"));
+                    vo.setName(rs.getString("name"));
+                    vo.setAmount(rs.getBigDecimal("amount"));
+                    Date due = rs.getDate("due_date");
+                    vo.setDueDate(due == null ? null : due.toLocalDate());
+                    vo.setStatus(rs.getString("status"));
+                    return vo;
+                }, contractId, ChannelTenantContext.tenantId());
+    }
+
+    /**
+     * 签了未开票但还没有应收计划时，按合同额补建一期全款应收计划，返回计划编号供开票表单锁定。
+     * 开票必须挂在某一期应收计划上，否则用户无从选择。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public Long createFullPlan(Long contractId) {
+        businessGuard.requirePermission("channel:receivable-plan:create");
+        Long tenantId = ChannelTenantContext.tenantId();
+        BigDecimal amount = jdbcTemplate.queryForObject("SELECT " + EFFECTIVE_AMOUNT
+                        + " FROM channel_contract c WHERE c.id=? AND c.tenant_id=? AND c.deleted=0",
+                BigDecimal.class, contractId, tenantId);
+        if (amount == null || amount.signum() <= 0) {
+            throw exception(INVALID_AMOUNT);
+        }
+        ReceivablePlanSaveReqVO request = new ReceivablePlanSaveReqVO();
+        request.setContractId(contractId);
+        request.setInstallmentNo(1);
+        request.setName("全款");
+        request.setAmount(amount);
+        request.setCurrency("CNY");
+        request.setTriggerType("date");
+        request.setDueDate(LocalDate.now());
+        request.setStatus("active");
+        request.setOwnerUserId(businessGuard.actor());
+        return planService.createReceivablePlan(request);
     }
 
     private static String focusWhere(String focus) {

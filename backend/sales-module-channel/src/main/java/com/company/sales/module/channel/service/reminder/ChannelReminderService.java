@@ -46,17 +46,23 @@ public class ChannelReminderService {
 
     public List<ChannelRiskRespVO> getRisks() {
         businessGuard.requirePermission("channel:task:query");
-        return snoozeService.filter(collect(false, null));
+        return snoozeService.filter(stampFingerprint(collect(false, null)));
     }
 
     /** 供经营看板使用：不做权限校验，由调用方（看板接口）校验自身权限 */
     public List<ChannelRiskRespVO> risksForDashboard() {
-        return snoozeService.filter(collect(false, null));
+        return snoozeService.filter(stampFingerprint(collect(false, null)));
     }
 
     /** 只计算单个商机的风险（AI 跟进建议使用），避免为一个商机扫描全部数据 */
     public List<ChannelRiskRespVO> risksForOpportunity(Long opportunityId) {
-        return collect(false, opportunityId);
+        return stampFingerprint(collect(false, opportunityId));
+    }
+
+    /** 指纹统一由后端生成，前端原样回传，避免两端拼法/时间格式不一致导致静默失效 */
+    private static List<ChannelRiskRespVO> stampFingerprint(List<ChannelRiskRespVO> risks) {
+        risks.forEach(risk -> risk.setFingerprint(ChannelRiskSnoozeService.fingerprint(risk)));
+        return risks;
     }
 
     @Transactional(rollbackFor = Exception.class, isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)

@@ -24,6 +24,12 @@ public class InterpretedRow {
     private List<String> channels;
     private String customer;
     private String project;
+    /** 原表「归属」列原文（识别项目用它，保证与规则解析一致，不受 AI 重排影响） */
+    private String channelText;
+    /** 原表「最新进展」原文（跟进用） */
+    private String latest;
+    /** 原表「备注」原文（跟进用） */
+    private String remark;
     /** new/discovery/proposal/quotation/negotiation/won/lost */
     private String stage;
     private Boolean companySigned;

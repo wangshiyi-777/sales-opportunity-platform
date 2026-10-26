@@ -17,4 +17,6 @@ public class ChannelRiskRespVO {
     private String title;
     private LocalDateTime dueTime;
     private String dedupKey;
+    /** 静默指纹（kind|targetType|targetId|dueTime），由后端生成，前端原样回传 */
+    private String fingerprint;
 }

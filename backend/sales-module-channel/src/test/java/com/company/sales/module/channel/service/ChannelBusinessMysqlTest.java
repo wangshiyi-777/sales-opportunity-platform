@@ -1595,6 +1595,9 @@ class ChannelBusinessMysqlTest {
         com.company.sales.module.channel.controller.admin.importexcel.vo.ExcelImportResultVO result = draftService.apply(draftId);
         assertEquals(0, result.getFailed(), () -> String.valueOf(result.getRows()));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_opportunity WHERE name = '草稿客户-草稿项目'", Integer.class).intValue());
+        // 归属取原表（太仓电信），不是 AI 重排后的（季总/太仓电信）
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_opportunity o JOIN channel_party p"
+                + " ON p.id=o.primary_channel_party_id WHERE o.name='草稿客户-草稿项目' AND p.name='太仓电信'", Integer.class).intValue());
     }
 
     @Configuration
@@ -1711,7 +1714,8 @@ class ChannelBusinessMysqlTest {
         row.setRowNo(2);
         row.setCustomer("草稿客户");
         row.setProject("草稿项目");
-        row.setChannels(List.of("太仓电信"));
+        // AI 把归属拆开重排（季总/太仓电信 → 太仓电信/季总）：识别项目必须用原表那一行，不能被 AI 带偏
+        row.setChannels(List.of("季总", "太仓电信"));
         row.setStage("won");
         row.setCompanySigned(true);
         row.setAgreedPrice(new java.math.BigDecimal("110000"));

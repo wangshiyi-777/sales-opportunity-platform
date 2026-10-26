@@ -46,6 +46,7 @@
             :min="0"
             :controls="false"
             class="w-full"
+            @change="onRateChange"
           />
         </el-form-item>
       </el-form>
@@ -94,6 +95,11 @@ const open = (item: ImportClue) => {
   form.targetDate = item.targetDate ?? null
   form.rate = item.rate ?? null
   visible.value = true
+}
+
+/** 改了费率就清空金额，让后端按「约定价 × 新费率」重算，避免沿用旧金额 */
+const onRateChange = () => {
+  form.amount = null
 }
 
 const handleConfirm = async () => {

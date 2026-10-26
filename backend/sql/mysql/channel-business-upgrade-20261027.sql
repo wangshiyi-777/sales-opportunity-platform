@@ -52,17 +52,31 @@ WHERE deleted = b'0' AND type = 1 AND parent_id = @channel_root_id AND path IN (
 UPDATE system_menu SET parent_id = @channel_root_id, sort = 25
 WHERE deleted = b'0' AND type = 2 AND component = 'channel/debt/index' AND @channel_root_id IS NOT NULL;
 
--- 3. 新增三个一级菜单
+-- 3. 新增三个一级菜单（排在「业务助手」前面：先给业务助手及其后的菜单腾位，用绝对值可重复执行）
+UPDATE system_menu SET sort = 18
+WHERE parent_id = @channel_root_id AND deleted = b'0' AND name = '业务助手';
+UPDATE system_menu SET sort = 19
+WHERE parent_id = @channel_root_id AND deleted = b'0' AND name IN ('工具与设置', '经营分析', '经营复盘');
+UPDATE system_menu SET sort = 20
+WHERE parent_id = @channel_root_id AND deleted = b'0' AND name = '接单谈判洞察';
+
 INSERT INTO system_menu (name, permission, type, sort, parent_id, path, icon, component, status, component_name)
-SELECT '回款台账', '', 2, 20, @channel_root_id, 'receivable-ledger', 'ep:money', 'channel/receivableledger/index', 0, 'ChannelReceivableLedger'
+SELECT '回款台账', '', 2, 8, @channel_root_id, 'receivable-ledger', 'ep:money', 'channel/receivableledger/index', 0, 'ChannelReceivableLedger'
 WHERE @channel_root_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM system_menu WHERE component = 'channel/receivableledger/index');
 INSERT INTO system_menu (name, permission, type, sort, parent_id, path, icon, component, status, component_name)
-SELECT '待办', '', 2, 30, @channel_root_id, 'todo', 'ep:alarm-clock', 'channel/todo/index', 0, 'ChannelTodo'
+SELECT '待办', '', 2, 9, @channel_root_id, 'todo', 'ep:alarm-clock', 'channel/todo/index', 0, 'ChannelTodo'
 WHERE @channel_root_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM system_menu WHERE component = 'channel/todo/index');
 INSERT INTO system_menu (name, permission, type, sort, parent_id, path, icon, component, status, component_name)
-SELECT '渠道与客户', '', 2, 40, @channel_root_id, 'party-overview', 'ep:user', 'channel/partyoverview/index', 0, 'ChannelPartyOverview'
+SELECT '渠道与客户', '', 2, 10, @channel_root_id, 'party-overview', 'ep:user', 'channel/partyoverview/index', 0, 'ChannelPartyOverview'
 WHERE @channel_root_id IS NOT NULL AND NOT EXISTS (
   SELECT 1 FROM system_menu WHERE name = '渠道与客户' AND parent_id = @channel_root_id AND deleted = b'0');
+-- 已建过的环境：把排序改到业务助手前面
+UPDATE system_menu SET sort = 8
+WHERE parent_id = @channel_root_id AND deleted = b'0' AND component = 'channel/receivableledger/index';
+UPDATE system_menu SET sort = 9
+WHERE parent_id = @channel_root_id AND deleted = b'0' AND component = 'channel/todo/index';
+UPDATE system_menu SET sort = 10
+WHERE parent_id = @channel_root_id AND deleted = b'0' AND component = 'channel/partyoverview/index';
 
 -- 4. 授权：有对应查询权限的角色自动获得新菜单
 INSERT INTO system_role_menu (role_id, menu_id, creator, updater, tenant_id)

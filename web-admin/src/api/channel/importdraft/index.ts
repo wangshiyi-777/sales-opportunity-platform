@@ -3,7 +3,7 @@ import request from '@/config/axios'
 export interface ImportDraft {
   id: number
   file_name: string
-  status: 'parsing' | 'ready' | 'applied' | 'cancelled' | 'failed'
+  status: 'parsing' | 'ready' | 'applying' | 'applied' | 'cancelled' | 'failed'
   total_rows?: number
   done_rows?: number
   model_id?: number

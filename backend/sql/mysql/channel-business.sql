@@ -996,7 +996,7 @@ CREATE TABLE channel_import_draft (
   id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
   file_name varchar(255) NOT NULL COMMENT '文件名',
   file_hash char(64) NOT NULL COMMENT '文件 SHA-256',
-  status varchar(16) NOT NULL DEFAULT 'parsing' COMMENT 'parsing 解析中、ready 待确认、applied 已提交、cancelled 已取消、failed 失败',
+  status varchar(16) NOT NULL DEFAULT 'parsing' COMMENT 'parsing 解析中、ready 待确认、applying 提交中、applied 已提交、cancelled 已取消、failed 失败',
   total_rows int NOT NULL DEFAULT 0 COMMENT '总行数',
   done_rows int NOT NULL DEFAULT 0 COMMENT '已完成行数',
   model_id bigint NOT NULL DEFAULT 0 COMMENT '用的模型；没有 AI 时为 0',
@@ -1011,7 +1011,7 @@ CREATE TABLE channel_import_draft (
   tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
   PRIMARY KEY (id),
   KEY idx_import_draft_status (tenant_id, deleted, status, creator),
-  CONSTRAINT ck_import_draft_status CHECK (status IN ('parsing','ready','applied','cancelled','failed'))
+  CONSTRAINT ck_import_draft_status CHECK (status IN ('parsing','ready','applying','applied','cancelled','failed'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Excel 导入草稿';
 
 CREATE TABLE channel_import_draft_row (

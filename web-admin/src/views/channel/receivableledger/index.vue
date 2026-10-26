@@ -176,6 +176,7 @@
 </template>
 
 <script setup lang="ts">
+import { ElMessageBox } from 'element-plus'
 import { OpportunityApi } from '@/api/channel/opportunity'
 import { InvoiceApi } from '@/api/channel/invoice'
 import {
@@ -294,12 +295,38 @@ const openOpportunity = async (row: ReceivableLedger) => {
   detailRef.value?.open(opportunity)
 }
 const openInvoice = async (row: ReceivableLedger) => {
-  if (!row.opportunityId) return
-  invoiceFormRef.value?.open('create', undefined, { opportunityId: row.opportunityId })
+  if (!row.contractId) return
+  const base = { opportunityId: row.opportunityId ?? undefined, contractId: row.contractId }
+  const plans = (await ReceivableLedgerApi.invoicePlans(row.contractId)) ?? []
+  // 只有一期计划时直接锁定它；多期时打开表单让用户在合同内选
+  if (plans.length === 1) {
+    invoiceFormRef.value?.open('create', undefined, { ...base, receivablePlanId: plans[0].id })
+    return
+  }
+  if (plans.length > 1) {
+    invoiceFormRef.value?.open('create', undefined, base)
+    return
+  }
+  // 没有计划：开票必须挂在某一期应收计划上，先按合同额补建一期全款
+  try {
+    await ElMessageBox.confirm(
+      '这份合同还没有应收计划。开票必须挂在某一期应收计划上，先按合同额建一期「全款」计划，再开票。',
+      '先建应收计划',
+      { confirmButtonText: '建计划并开票', cancelButtonText: '取消', type: 'warning' }
+    )
+  } catch {
+    return
+  }
+  const planId = await ReceivableLedgerApi.createFullPlan(row.contractId)
+  message.success('已建一期全款应收计划')
+  invoiceFormRef.value?.open('create', undefined, { ...base, receivablePlanId: planId })
 }
 const openReceipt = async (row: ReceivableLedger) => {
   if (!row.opportunityId) return
-  receiptFormRef.value?.open('create', undefined, { opportunityId: row.opportunityId })
+  receiptFormRef.value?.open('create', undefined, {
+    opportunityId: row.opportunityId,
+    contractId: row.contractId
+  })
 }
 const allocate = (row: ReceivableLedgerUnallocated) => {
   allocateRef.value?.open({ receiptId: row.receiptId, amount: row.unallocated ?? undefined })

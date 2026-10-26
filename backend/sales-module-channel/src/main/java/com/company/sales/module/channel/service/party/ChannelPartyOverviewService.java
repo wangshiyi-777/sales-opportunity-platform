@@ -58,6 +58,9 @@ public class ChannelPartyOverviewService {
             }
         }
         Long tenant = ChannelTenantContext.tenantId();
+        // 客户页签按「最终客户角色」列出主体，但合同额/已收/还欠/项目数都是按「主渠道」统计的，
+        // 对纯客户没有意义，这里留空让界面显示「—」，避免看起来像这个客户没有业务
+        boolean byChannel = !"customer".equals(value);
         List<PartyOverviewRespVO> result = new ArrayList<>();
         for (Map<String, Object> row : jdbcTemplate.queryForList(SQL, tenant, value, value, value, value)) {
             PartyOverviewRespVO vo = new PartyOverviewRespVO();
@@ -65,11 +68,15 @@ public class ChannelPartyOverviewService {
             vo.setName((String) row.get("name"));
             vo.setForm((String) row.get("kind"));
             vo.setAliasCount(intOf(row.get("alias_count")));
+            vo.setMainContactName((String) row.get("contact_name"));
+            vo.setMainContactPhone((String) row.get("contact_phone"));
+            if (!byChannel) {
+                result.add(vo);
+                continue;
+            }
             vo.setProjectCount(intOf(row.get("project_count")));
             vo.setWonCount(intOf(row.get("won_count")));
             vo.setLostCount(intOf(row.get("lost_count")));
-            vo.setMainContactName((String) row.get("contact_name"));
-            vo.setMainContactPhone((String) row.get("contact_phone"));
             vo.setLastContactDate(row.get("last_contact") == null ? null : ((Timestamp) row.get("last_contact")).toLocalDateTime().toLocalDate());
             if (money) {
                 vo.setContractAmount(decimal(row.get("contract_amount")));

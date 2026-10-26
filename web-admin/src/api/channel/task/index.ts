@@ -36,6 +36,8 @@ export interface ChannelRisk {
   title?: string
   dueTime?: string
   dedupKey?: string
+  /** 静默指纹，由后端生成，原样回传 */
+  fingerprint?: string
 }
 
 // 内部跟进与催办待办 API

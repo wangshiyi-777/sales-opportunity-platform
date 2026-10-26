@@ -79,13 +79,16 @@
       >
       <el-table :data="aliases" size="small">
         <el-table-column label="表里的写法" prop="alias" min-width="160" />
+        <el-table-column label="归到" prop="canonicalName" min-width="160" />
         <el-table-column label="操作" align="center" width="100">
           <template #default="{ row }">
             <el-button link type="danger" @click="removeAlias(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
-      <div class="pv-muted">删除后，下次导入这个写法会重新询问。</div>
+      <div class="pv-muted"
+        >删除后，下次导入用这个写法的行会被当成新的客户/新项目，可能重复建商机；请确认这些项目已用规范名称导过。</div
+      >
     </div>
   </el-drawer>
 
@@ -161,7 +164,13 @@ const removeContact = async (row: PartyContact) => {
 }
 
 const removeAlias = async (row: PartyAlias) => {
-  await ElMessageBox.confirm(`确认删除别名「${row.alias}」？`, '提示', { type: 'warning' })
+  await ElMessageBox.confirm(
+    `删除后，下次导入用「${row.alias}」这个写法的行会被当成新的客户/新项目，可能重复建商机` +
+      (row.canonicalName ? `（原本会归到「${row.canonicalName}」）` : '') +
+      `。确认删除别名「${row.alias}」？`,
+    '删除 Excel 别名',
+    { type: 'warning', confirmButtonText: '仍要删除', cancelButtonText: '取消' }
+  )
   await PartyOverviewApi.aliasDelete(row.id)
   await load()
   emit('changed')

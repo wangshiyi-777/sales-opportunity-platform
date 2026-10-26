@@ -3,6 +3,7 @@ package com.company.sales.module.channel.controller.admin.receivableledger;
 import com.company.sales.framework.common.pojo.CommonResult;
 import com.company.sales.framework.common.pojo.PageResult;
 import com.company.sales.module.channel.controller.admin.receivableledger.vo.ReceivableLedgerInvoiceNoRespVO;
+import com.company.sales.module.channel.controller.admin.receivableledger.vo.ReceivableLedgerInvoicePlanRespVO;
 import com.company.sales.module.channel.controller.admin.receivableledger.vo.ReceivableLedgerPageReqVO;
 import com.company.sales.module.channel.controller.admin.receivableledger.vo.ReceivableLedgerRespVO;
 import com.company.sales.module.channel.controller.admin.receivableledger.vo.ReceivableLedgerSummaryRespVO;
@@ -60,6 +61,22 @@ public class ReceivableLedgerController {
     public CommonResult<List<ReceivableLedgerInvoiceNoRespVO>> invoiceNoMissing(
             @RequestParam(value = "channelPartyId", required = false) Long channelPartyId) {
         return success(ledgerService.invoiceNoMissing(channelPartyId));
+    }
+
+    @GetMapping("/invoice-plans")
+    @Operation(summary = "开票前选择应收计划：该合同生效中的计划列表")
+    @Parameter(name = "contractId", description = "本方合同编号", required = true)
+    @PreAuthorize("@ss.hasPermission('channel:receivable-plan:query')")
+    public CommonResult<List<ReceivableLedgerInvoicePlanRespVO>> invoicePlans(@RequestParam("contractId") Long contractId) {
+        return success(ledgerService.invoicePlans(contractId));
+    }
+
+    @PostMapping("/full-plan")
+    @Operation(summary = "签了未开票但无计划时，按合同额补建一期全款应收计划，返回计划编号")
+    @Parameter(name = "contractId", description = "本方合同编号", required = true)
+    @PreAuthorize("@ss.hasPermission('channel:receivable-plan:create')")
+    public CommonResult<Long> createFullPlan(@RequestParam("contractId") Long contractId) {
+        return success(ledgerService.createFullPlan(contractId));
     }
 
 }

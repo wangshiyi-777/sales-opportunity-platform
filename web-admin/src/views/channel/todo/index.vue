@@ -113,9 +113,6 @@ const remainDays = (due?: string | null) => {
   return Number.isNaN(diff) ? null : diff
 }
 
-const fingerprint = (risk: ChannelRisk) =>
-  `${risk.kind}|${risk.targetType}|${risk.targetId}|${risk.dueTime}`
-
 const load = async () => {
   loading.value = true
   try {
@@ -156,7 +153,7 @@ const snooze = async (risk: ChannelRisk, command: string) => {
     kind: risk.kind,
     opportunityId: risk.opportunityId ?? undefined,
     channelPartyId: risk.channelPartyId ?? undefined,
-    fingerprint: fingerprint(risk),
+    fingerprint: risk.fingerprint ?? '',
     untilDate
   })
   message.success(command === 'never' ? '不再提醒这件事' : '已稍后提醒')

@@ -117,47 +117,106 @@ public class ChannelImportDraftService {
         jdbcTemplate.update("UPDATE channel_import_draft SET total_rows=? WHERE id=?", rawRows.size(), draftId);
 
         LocalDate importDate = LocalDate.now();
-        List<InterpretedRow> interpreted = new ArrayList<>();
+        Map<String, InterpretedRow> aiByKey = new HashMap<>();
         List<ChannelLlmClient.LlmResult> llmResults = new ArrayList<>();
+        StringBuilder aiWarning = new StringBuilder();
         for (int from = 0; from < rawRows.size(); from += BATCH_SIZE) {
-            List<Map<String, Object>> batch = new ArrayList<>();
-            for (int index = from; index < Math.min(rawRows.size(), from + BATCH_SIZE); index++) {
-                batch.add(new LinkedHashMap<>(rawRows.get(index).getCells()));
-            }
+            List<ImportRowSource.RawRow> batch = new ArrayList<>(rawRows.subList(from, Math.min(rawRows.size(), from + BATCH_SIZE)));
             AiRowInterpreter.BatchResult result = aiInterpreter.interpret(batch, importDate);
             llmResults.add(result.llm());
-            for (int index = 0; index < batch.size(); index++) {
-                InterpretedRow item = result.rows() != null && index < result.rows().size() ? result.rows().get(index) : null;
-                interpreted.add(item);
+            // 每行带工作表名与行号：按这两项对应，数量或行号对不上就整批退回规则解析
+            if (!align(batch, result.rows(), aiByKey) && aiWarning.length() == 0) {
+                aiWarning.append("AI 返回的行与工作表/行号对不上，相关行改用规则解析");
             }
             jdbcTemplate.update("UPDATE channel_import_draft SET done_rows=? WHERE id=?", Math.min(rawRows.size(), from + BATCH_SIZE), draftId);
         }
         Long modelId = llmResults.stream().filter(java.util.Objects::nonNull).map(ChannelLlmClient.LlmResult::modelId)
                 .filter(java.util.Objects::nonNull).findFirst().orElse(0L);
-        jdbcTemplate.update("UPDATE channel_import_draft SET model_id=? WHERE id=?", modelId, draftId);
+        jdbcTemplate.update("UPDATE channel_import_draft SET model_id=?, error=? WHERE id=?", modelId,
+                aiWarning.length() == 0 ? null : aiWarning.toString(), draftId);
 
-        for (int index = 0; index < rawRows.size(); index++) {
-            ImportRowSource.RawRow raw = rawRows.get(index);
-            ChannelExcelImportService.ExcelRow ruleRow = ruleByKey.get(raw.getSheet() + "#" + raw.getRowNo());
-            InterpretedRow aiRow = interpreted.get(index);
+        for (ImportRowSource.RawRow raw : rawRows) {
+            String key = raw.getSheet() + "#" + raw.getRowNo();
+            ChannelExcelImportService.ExcelRow ruleRow = ruleByKey.get(key);
             InterpretedRow ruleInterpreted = ruleRow == null ? null
                     : new RuleRowInterpreter().interpret(ruleRow, RemarkTimeline.parse(ruleRow.remark, importDate, Map.of()));
+            InterpretedRow aiRow = aiByKey.get(key);
             boolean aiProcessed = aiRow != null;
-            InterpretedRow finalRow = aiProcessed ? aiRow : ruleInterpreted;
-            List<RowValidator.Flag> flags = validator.validate(aiRow, ruleInterpreted, aiProcessed);
-            insertRow(tenantId, draftId, raw, ruleInterpreted, aiRow, finalRow, aiProcessed ? "ai" : "rule", flags);
+            // 识别项目用的渠道/客户/项目名与原文一律取规则行；AI 只覆盖理解出来的值
+            InterpretedRow finalRow = aiProcessed ? merge(ruleInterpreted, aiRow) : ruleInterpreted;
+            List<RowValidator.Flag> flags = validator.validate(aiRow, ruleInterpreted, raw.getCells(), aiProcessed);
+            boolean skip = finalRow != null && Boolean.TRUE.equals(finalRow.getSkip());
+            insertRow(tenantId, draftId, raw, ruleInterpreted, aiRow, finalRow, aiProcessed ? "ai" : "rule",
+                    skip ? "skipped" : "pending", flags);
         }
         jdbcTemplate.update("UPDATE channel_import_draft SET status='ready' WHERE id=?", draftId);
     }
 
+    /** 把 AI 结果按「工作表#行号」对到原始行；数量、行号对不上就整批丢弃（返回 false） */
+    private static boolean align(List<ImportRowSource.RawRow> batch, List<InterpretedRow> rows, Map<String, InterpretedRow> out) {
+        if (rows == null || rows.size() != batch.size()) {
+            return false;
+        }
+        Map<String, InterpretedRow> matched = new HashMap<>();
+        for (int index = 0; index < batch.size(); index++) {
+            ImportRowSource.RawRow raw = batch.get(index);
+            InterpretedRow item = rows.get(index);
+            if (item == null) {
+                return false;
+            }
+            String sheet = StrUtil.blankToDefault(item.getSheet(), raw.getSheet());
+            Integer rowNo = item.getRowNo() == null ? raw.getRowNo() : item.getRowNo();
+            if (!sheet.equals(raw.getSheet()) || rowNo != raw.getRowNo()) {
+                return false;
+            }
+            matched.put(raw.getSheet() + "#" + raw.getRowNo(), item);
+        }
+        out.putAll(matched);
+        return true;
+    }
+
+    /** 合并：识别与原文取规则行，理解出来的值取 AI */
+    private static InterpretedRow merge(InterpretedRow rule, InterpretedRow ai) {
+        if (rule == null) {
+            return ai;
+        }
+        InterpretedRow merged = new InterpretedRow();
+        merged.setSheet(rule.getSheet());
+        merged.setRowNo(rule.getRowNo());
+        merged.setChannels(rule.getChannels());
+        merged.setChannelText(rule.getChannelText());
+        merged.setCollectionAgent(rule.getCollectionAgent());
+        merged.setCustomer(rule.getCustomer());
+        merged.setProject(rule.getProject());
+        merged.setLatest(rule.getLatest());
+        merged.setRemark(rule.getRemark());
+        merged.setSkip(ai.getSkip());
+        merged.setSkipReason(ai.getSkipReason());
+        merged.setStage(ai.getStage());
+        merged.setCompanySigned(ai.getCompanySigned());
+        merged.setTelecomAmount(ai.getTelecomAmount());
+        merged.setCostPrice(ai.getCostPrice());
+        merged.setAgreedPrice(ai.getAgreedPrice());
+        merged.setContractAmount(ai.getContractAmount());
+        merged.setInvoiced(ai.getInvoiced());
+        merged.setRetained(ai.getRetained());
+        merged.setReceived(ai.getReceived());
+        merged.setSettlementMethod(ai.getSettlementMethod());
+        merged.setAmountSources(ai.getAmountSources());
+        merged.setTimeline(ai.getTimeline());
+        merged.setClues(ai.getClues());
+        merged.setDoubts(ai.getDoubts());
+        return merged;
+    }
+
     private void insertRow(Long tenantId, Long draftId, ImportRowSource.RawRow raw, InterpretedRow rule, InterpretedRow ai,
-                           InterpretedRow finalRow, String source, List<RowValidator.Flag> flags) {
+                           InterpretedRow finalRow, String source, String status, List<RowValidator.Flag> flags) {
         String rowHash = SecureUtil.md5(raw.getSheet() + "|" + JsonUtils.toJsonString(raw.getCells()));
         jdbcTemplate.update("INSERT INTO channel_import_draft_row(draft_id, sheet, row_no, raw_json, row_hash, rule_json, ai_json,"
-                        + " final_json, source, flags_json, status, creator, updater, tenant_id) VALUES(?,?,?,?,?,?,?,?,?,?, 'pending', ?, ?, ?)",
+                        + " final_json, source, flags_json, status, creator, updater, tenant_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 draftId, raw.getSheet(), raw.getRowNo(), JsonUtils.toJsonString(raw.getCells()), rowHash,
                 JsonUtils.toJsonString(rule), JsonUtils.toJsonString(ai), JsonUtils.toJsonString(finalRow), source,
-                JsonUtils.toJsonString(flags), String.valueOf(businessGuard.actor()), String.valueOf(businessGuard.actor()), tenantId);
+                JsonUtils.toJsonString(flags), status, String.valueOf(businessGuard.actor()), String.valueOf(businessGuard.actor()), tenantId);
     }
 
     public Map<String, Object> get(Long id) {
@@ -170,7 +229,7 @@ public class ChannelImportDraftService {
     public List<Map<String, Object>> list() {
         businessGuard.requirePermission("channel:opportunity:import");
         return jdbcTemplate.queryForList("SELECT id, file_name, status, total_rows, done_rows, model_id, create_time"
-                + " FROM channel_import_draft WHERE tenant_id=? AND deleted=0 AND status IN ('parsing','ready') AND creator=?"
+                + " FROM channel_import_draft WHERE tenant_id=? AND deleted=0 AND status IN ('parsing','ready','applying') AND creator=?"
                 + " ORDER BY id DESC", ChannelTenantContext.tenantId(), String.valueOf(businessGuard.actor()));
     }
 
@@ -183,7 +242,6 @@ public class ChannelImportDraftService {
     }
 
     /** 提交：检查通过后跑现有写入，草稿记下 batch_id；提交不再调用 AI */
-    @Transactional(rollbackFor = Exception.class)
     public ExcelImportResultVO apply(Long id) {
         businessGuard.requirePermission("channel:opportunity:import");
         List<String> blockers = submitBlockers(id);
@@ -191,12 +249,27 @@ public class ChannelImportDraftService {
             throw new com.company.sales.framework.common.exception.ServiceException(
                     com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_STATE.getCode(), String.join("；", blockers));
         }
-        Map<String, Object> draft = get(id);
-        ExcelImportResultVO result = excelImportService.importInterpreted(finalRows(id), (String) draft.get("file_name"),
-                (String) draft.get("file_hash"), false);
-        jdbcTemplate.update("UPDATE channel_import_draft SET status='applied', batch_id=? WHERE tenant_id=? AND id=?",
-                result.getBatchId(), ChannelTenantContext.tenantId(), id);
-        return result;
+        // 先把状态从「待确认」改成「提交中」：改不成功说明已在提交，直接拒绝（防重复点击导入两遍）
+        int claimed = jdbcTemplate.update("UPDATE channel_import_draft SET status='applying', updater=?"
+                        + " WHERE tenant_id=? AND deleted=0 AND id=? AND status='ready'",
+                String.valueOf(businessGuard.actor()), ChannelTenantContext.tenantId(), id);
+        if (claimed == 0) {
+            throw new com.company.sales.framework.common.exception.ServiceException(
+                    com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_STATE.getCode(), "这份草稿正在提交，请勿重复提交");
+        }
+        try {
+            Map<String, Object> draft = get(id);
+            ExcelImportResultVO result = excelImportService.importInterpreted(finalRows(id), (String) draft.get("file_name"),
+                    (String) draft.get("file_hash"), false);
+            jdbcTemplate.update("UPDATE channel_import_draft SET status='applied', batch_id=? WHERE tenant_id=? AND id=?",
+                    result.getBatchId(), ChannelTenantContext.tenantId(), id);
+            return result;
+        } catch (RuntimeException error) {
+            // 单行写入失败不影响其他行；这里只把草稿放回待确认，让用户改完再提交
+            jdbcTemplate.update("UPDATE channel_import_draft SET status='ready', error=? WHERE tenant_id=? AND id=?",
+                    StrUtil.maxLength(error.getMessage(), 990), ChannelTenantContext.tenantId(), id);
+            throw error;
+        }
     }
 
     /** 读最终结果（跳过的行不导入） */
@@ -236,8 +309,16 @@ public class ChannelImportDraftService {
     @Transactional(rollbackFor = Exception.class)
     public void updateRow(Long rowId, Map<String, Object> finalJson, String field, Object aiValue, Object finalValue, String rawText) {
         businessGuard.requirePermission("channel:opportunity:import");
-        jdbcTemplate.update("UPDATE channel_import_draft_row SET final_json=?, status='edited', updater=? WHERE tenant_id=? AND deleted=0 AND id=?",
-                JsonUtils.toJsonString(finalJson), String.valueOf(businessGuard.actor()), ChannelTenantContext.tenantId(), rowId);
+        Map<String, Object> existing = jdbcTemplate.queryForMap("SELECT raw_json, rule_json, ai_json"
+                + " FROM channel_import_draft_row WHERE tenant_id=? AND deleted=0 AND id=?", ChannelTenantContext.tenantId(), rowId);
+        // 改完立刻重新核对这一行，改对了标记就消失
+        InterpretedRow finalRow = JsonUtils.parseObject(JsonUtils.toJsonString(finalJson), InterpretedRow.class);
+        List<RowValidator.Flag> flags = validator.validate(finalRow, parseRow(existing.get("rule_json")),
+                parseCells(existing.get("raw_json")), existing.get("ai_json") != null);
+        jdbcTemplate.update("UPDATE channel_import_draft_row SET final_json=?, flags_json=?, status='edited', updater=?"
+                        + " WHERE tenant_id=? AND deleted=0 AND id=?",
+                JsonUtils.toJsonString(finalJson), JsonUtils.toJsonString(flags),
+                String.valueOf(businessGuard.actor()), ChannelTenantContext.tenantId(), rowId);
         if (StrUtil.isNotBlank(field)) {
             jdbcTemplate.update("INSERT INTO channel_import_feedback(field, raw_text, ai_value, final_value, creator, updater, tenant_id)"
                             + " VALUES(?,?,?,?,?,?,?)", field, StrUtil.maxLength(rawText, 490),
@@ -245,6 +326,24 @@ public class ChannelImportDraftService {
                     finalValue == null ? null : StrUtil.maxLength(String.valueOf(finalValue), 490),
                     String.valueOf(businessGuard.actor()), String.valueOf(businessGuard.actor()), ChannelTenantContext.tenantId());
         }
+    }
+
+    private static InterpretedRow parseRow(Object json) {
+        return json == null || StrUtil.isBlank(String.valueOf(json)) ? null
+                : JsonUtils.parseObject(String.valueOf(json), InterpretedRow.class);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, String> parseCells(Object json) {
+        Map<String, String> result = new LinkedHashMap<>();
+        if (json == null || StrUtil.isBlank(String.valueOf(json))) {
+            return result;
+        }
+        Map<String, Object> cells = JsonUtils.parseObject(String.valueOf(json), Map.class);
+        if (cells != null) {
+            cells.forEach((key, value) -> result.put(key, value == null ? null : String.valueOf(value)));
+        }
+        return result;
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -285,7 +384,7 @@ public class ChannelImportDraftService {
             blockers.add("还有 " + pending + " 行没确认");
         }
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT flags_json FROM channel_import_draft_row"
-                + " WHERE tenant_id=? AND deleted=0 AND draft_id=? AND flags_json IS NOT NULL", ChannelTenantContext.tenantId(), id);
+                + " WHERE tenant_id=? AND deleted=0 AND draft_id=? AND status<>'skipped' AND flags_json IS NOT NULL", ChannelTenantContext.tenantId(), id);
         long errors = rows.stream().filter(row -> String.valueOf(row.get("flags_json")).contains("\"level\":\"error\"")).count();
         if (errors > 0) {
             blockers.add("还有 " + errors + " 行有必须处理的错误标记");

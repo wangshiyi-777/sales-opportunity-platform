@@ -28,6 +28,8 @@ public class RowValidator {
     private static final Set<String> CLUE_TYPES = Set.of("fee_points", "annual_fee", "payment_terms", "debt_hint", "debt_promise");
     /** 金额字段 → 中文名 */
     private static final Map<String, String> AMOUNT_FIELDS = new LinkedHashMap<>();
+    /** 金额字段 → 原表列名（用于在原表里核对 AI 给的数字） */
+    private static final Map<String, String[]> AMOUNT_COLUMNS = new LinkedHashMap<>();
 
     static {
         AMOUNT_FIELDS.put("telecomAmount", "电信签约金额");
@@ -36,6 +38,12 @@ public class RowValidator {
         AMOUNT_FIELDS.put("contractAmount", "公司签约金额");
         AMOUNT_FIELDS.put("invoiced", "开票金额");
         AMOUNT_FIELDS.put("received", "收款金额");
+        AMOUNT_COLUMNS.put("telecomAmount", new String[]{"电信签约金额（万元）", "电信签约金额"});
+        AMOUNT_COLUMNS.put("costPrice", new String[]{"报价金额（万元）", "成本报价（万元）", "成本价"});
+        AMOUNT_COLUMNS.put("agreedPrice", new String[]{"约定金额（万元）", "约定价"});
+        AMOUNT_COLUMNS.put("contractAmount", new String[]{"公司签约金额（万元）", "公司签约金额"});
+        AMOUNT_COLUMNS.put("invoiced", new String[]{"开票金额"});
+        AMOUNT_COLUMNS.put("received", new String[]{"收款金额"});
     }
 
     @Data
@@ -48,7 +56,7 @@ public class RowValidator {
         private Object aiValue;
     }
 
-    public List<Flag> validate(InterpretedRow ai, InterpretedRow rule, boolean aiProcessed) {
+    public List<Flag> validate(InterpretedRow ai, InterpretedRow rule, Map<String, String> rawCells, boolean aiProcessed) {
         List<Flag> flags = new ArrayList<>();
         if (ai == null) {
             add(flags, "row", "warn", "AI 未处理，退回规则解析", null, null);
@@ -57,19 +65,32 @@ public class RowValidator {
         if (Boolean.TRUE.equals(ai.getSkip())) {
             return flags;
         }
-        // 1. 金额要能在原表对应单元格里找到（error）
+        // 1. 金额必须在原表对应列里找得到（error）：先与原表解析值比，再与原表单元格文本比
         for (Map.Entry<String, String> entry : AMOUNT_FIELDS.entrySet()) {
             BigDecimal value = amount(ai, entry.getKey());
             if (value == null) {
                 continue;
             }
             String source = ai.getAmountSources() == null ? null : ai.getAmountSources().get(entry.getKey());
-            BigDecimal parsed = parseSource(source);
-            // 原表文本可能是「元」也可能是「万元」：原值、×10000、÷10000 任一对上即可
-            if (!matches(parsed, value)) {
-                add(flags, entry.getKey(), "error", "AI 给的" + entry.getValue() + "原表里没有（原表：" + (source == null ? "空" : source) + "）",
-                        parsed, value);
+            String cellText = rawCell(rawCells, AMOUNT_COLUMNS.get(entry.getKey()));
+            BigDecimal fromTable = rule == null ? null : amount(rule, entry.getKey());
+            if (fromTable == null) {
+                fromTable = parseSource(cellText);
             }
+            if (fromTable == null) {
+                fromTable = parseSource(source);
+            }
+            // 原表文本可能是「元」也可能是「万元」：原值、×10000、÷10000 任一对上即可
+            if (!matches(fromTable, value)) {
+                add(flags, entry.getKey(), "error", "AI 给的" + entry.getValue() + "在原表对应列里找不到（原表："
+                                + (cellText == null ? "空" : cellText) + "）",
+                        fromTable, value);
+            }
+        }
+        // 1b. AI 给的项目名要和原表「项目名称」一致（error）
+        if (rule != null && StrUtil.isNotBlank(rule.getProject()) && StrUtil.isNotBlank(ai.getProject())
+                && !norm(rule.getProject()).equals(norm(ai.getProject()))) {
+            add(flags, "project", "error", "AI 改动了项目名，可能认错行", rule.getProject(), ai.getProject());
         }
         // 2. AI 与规则不一致（warn）
         mismatch(flags, "stage", "阶段", ai.getStage(), rule == null ? null : rule.getStage());
@@ -155,6 +176,9 @@ public class RowValidator {
     }
 
     private static BigDecimal amount(InterpretedRow row, String field) {
+        if (row == null) {
+            return null;
+        }
         return switch (field) {
             case "telecomAmount" -> row.getTelecomAmount();
             case "costPrice" -> row.getCostPrice();
@@ -178,6 +202,26 @@ public class RowValidator {
 
     private static boolean close(BigDecimal left, BigDecimal right) {
         return left.subtract(right).abs().compareTo(BigDecimal.ONE) <= 0;
+    }
+
+    /** 原表单元格文本（列名去掉空白、统一括号后匹配） */
+    private static String rawCell(Map<String, String> cells, String[] titles) {
+        if (cells == null || cells.isEmpty() || titles == null) {
+            return null;
+        }
+        Map<String, String> normalized = new LinkedHashMap<>();
+        cells.forEach((key, value) -> normalized.put(norm(key), value));
+        for (String title : titles) {
+            String value = normalized.get(norm(title));
+            if (StrUtil.isNotBlank(value)) {
+                return value;
+            }
+        }
+        return null;
+    }
+
+    private static String norm(String value) {
+        return value == null ? "" : value.replaceAll("\\s+", "").replace("(", "（").replace(")", "）").toLowerCase();
     }
 
     /** 原表文本换算成数字：「12」=12，「3万」「3w」=30000 */

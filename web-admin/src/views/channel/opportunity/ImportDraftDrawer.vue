@@ -74,7 +74,19 @@
               show-icon
               class="mb-6px"
             />
-            <el-form label-width="90px" class="draft-row__form">
+            <el-form label-width="110px" class="draft-row__form">
+              <el-form-item label="客户">
+                <el-input v-model="row.final_json!.customer" @change="save(row, 'customer')" />
+              </el-form-item>
+              <el-form-item label="项目名">
+                <el-input v-model="row.final_json!.project" @change="save(row, 'project')" />
+              </el-form-item>
+              <el-form-item label="归属">
+                <el-input
+                  v-model="row.final_json!.channelText"
+                  @change="save(row, 'channelText')"
+                />
+              </el-form-item>
               <el-form-item label="阶段">
                 <el-select v-model="row.final_json!.stage" @change="save(row, 'stage')">
                   <el-option
@@ -91,21 +103,36 @@
                   @change="save(row, 'companySigned')"
                 />
               </el-form-item>
-              <el-form-item label="约定价">
-                <el-input-number
-                  v-model="row.final_json!.agreedPrice"
-                  :controls="false"
-                  @change="save(row, 'agreedPrice')"
-                />
+              <el-form-item label="结算方式">
+                <el-select
+                  v-model="row.final_json!.settlementMethod"
+                  clearable
+                  @change="save(row, 'settlementMethod')"
+                >
+                  <el-option label="招投标" value="bidding" />
+                  <el-option label="云公司" value="cloud" />
+                  <el-option label="甄选" value="selection" />
+                </el-select>
               </el-form-item>
-              <el-form-item label="公司签约金额">
+              <el-form-item
+                v-for="item in AMOUNT_FIELDS"
+                :key="item.field"
+                :label="item.label"
+              >
                 <el-input-number
-                  v-model="row.final_json!.contractAmount"
+                  v-model="row.final_json![item.field]"
                   :controls="false"
-                  @change="save(row, 'contractAmount')"
+                  @change="save(row, item.field)"
                 />
               </el-form-item>
             </el-form>
+            <el-table :data="compare(row)" size="small" class="draft-row__compare">
+              <el-table-column prop="label" label="字段" width="120" />
+              <el-table-column prop="raw" label="原表" />
+              <el-table-column prop="rule" label="规则" />
+              <el-table-column prop="ai" label="AI" />
+              <el-table-column prop="final" label="最终值" />
+            </el-table>
             <div class="draft-row__sub">时间线（{{ row.final_json?.timeline?.length || 0 }}）</div>
             <div
               v-for="(item, index) in row.final_json?.timeline || []"
@@ -209,6 +236,57 @@ const sourceLabel = (source?: string) =>
   (({ ai: 'AI', rule: '规则', cache: '缓存' }) as Record<string, string>)[source ?? ''] ?? ''
 const wan = (value?: number | null) =>
   value == null ? '—' : `${(Number(value) / 10000).toFixed(2)} 万`
+
+/** 可改的金额字段 */
+const AMOUNT_FIELDS = [
+  { field: 'telecomAmount', label: '电信签约金额' },
+  { field: 'costPrice', label: '成本价' },
+  { field: 'agreedPrice', label: '约定价' },
+  { field: 'contractAmount', label: '公司签约金额' },
+  { field: 'invoiced', label: '开票金额' },
+  { field: 'received', label: '收款金额' },
+  { field: 'retained', label: '留存利润' }
+]
+/** 原表列名（用于对照表取原表值） */
+const RAW_COLUMNS: Record<string, string[]> = {
+  customer: ['客户名称'],
+  project: ['项目名称'],
+  stage: ['商机状态', '电信商机状态'],
+  telecomAmount: ['电信签约金额（万元）', '电信签约金额'],
+  costPrice: ['报价金额（万元）', '成本报价（万元）', '成本价'],
+  agreedPrice: ['约定金额（万元）', '约定价'],
+  contractAmount: ['公司签约金额（万元）', '公司签约金额'],
+  invoiced: ['开票金额'],
+  received: ['收款金额'],
+  retained: ['留存利润（万元）', '留存利润']
+}
+const COMPARE_FIELDS = [
+  { key: 'customer', label: '客户', amount: false },
+  { key: 'project', label: '项目名', amount: false },
+  { key: 'stage', label: '阶段', amount: false },
+  ...AMOUNT_FIELDS.map((item) => ({ key: item.field, label: item.label, amount: true }))
+]
+const rawOf = (row: DraftRow, field: string) => {
+  const cells = row.raw_json ?? {}
+  for (const name of RAW_COLUMNS[field] ?? []) {
+    if (cells[name] != null && cells[name] !== '') return cells[name]
+  }
+  return '—'
+}
+const compare = (row: DraftRow) =>
+  COMPARE_FIELDS.map((item) => {
+    const show = (value: any) => {
+      if (item.key === 'stage') return value ? stageLabel(String(value)) : '—'
+      return item.amount ? wan(value) : String(value ?? '—')
+    }
+    return {
+      label: item.label,
+      raw: rawOf(row, item.key),
+      rule: show(row.rule_json?.[item.key]),
+      ai: show(row.ai_json?.[item.key]),
+      final: show(row.final_json?.[item.key])
+    }
+  })
 
 const open = async (draftId: number) => {
   visible.value = true
@@ -346,6 +424,11 @@ defineExpose({ open })
 .draft-row__sub {
   margin: 10px 0 4px;
   font-weight: 500;
+}
+
+.draft-row__compare {
+  margin-top: 8px;
+  max-width: 900px;
 }
 
 .draft-row__line {

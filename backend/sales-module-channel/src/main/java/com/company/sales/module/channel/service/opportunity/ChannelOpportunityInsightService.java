@@ -123,9 +123,16 @@ public class ChannelOpportunityInsightService {
         return new PageResult<>(page, (long) rows.size());
     }
 
-    /** 符合条件的商机编号（按对应数值从大到小）；没有欠款权限时返回空 */
+    /** 符合条件的商机编号（按对应数值从大到小）；欠款类 focus 没有欠款权限时返回空 */
     public List<Long> focus(String focus) {
-        if (focus == null || focus.isBlank() || !businessGuard.hasPermission("channel:debt:query")) {
+        if (focus == null || focus.isBlank()) {
+            return List.of();
+        }
+        // 待确认线索不涉及欠款数据，不需要欠款权限
+        if ("clue".equals(focus)) {
+            return pendingClueFocus();
+        }
+        if (!businessGuard.hasPermission("channel:debt:query")) {
             return List.of();
         }
         return debtService.withProjectCache(() -> switch (focus) {
@@ -160,7 +167,6 @@ public class ChannelOpportunityInsightService {
                 items.sort(Map.Entry.<Long, BigDecimal>comparingByValue().reversed());
                 yield items.stream().map(Map.Entry::getKey).toList();
             }
-            case "clue" -> pendingClueFocus();
             default -> List.<Long>of();
         });
     }

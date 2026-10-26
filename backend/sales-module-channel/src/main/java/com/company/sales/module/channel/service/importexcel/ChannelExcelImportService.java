@@ -81,7 +81,7 @@ import static com.company.sales.module.channel.service.amount.ChannelAmountSql.*
 public class ChannelExcelImportService {
 
     /** 不导入的工作表 */
-    static final Set<String> EXCLUDED_SHEETS = Set.of("培育中心", "短信服务费");
+    public static final Set<String> EXCLUDED_SHEETS = Set.of("培育中心", "短信服务费");
     static final List<String> STAGE_ORDER = List.of("new", "discovery", "proposal", "quotation", "negotiation", "won");
     static final Map<String, String> STAGE_LABEL = Map.of("new", "新建", "discovery", "需求沟通", "proposal", "方案",
             "quotation", "报价", "negotiation", "招标/谈判", "won", "赢单", "lost", "丢单");
@@ -383,7 +383,7 @@ public class ChannelExcelImportService {
         }
     }
 
-    private static Map<String, Integer> headerIndex(Row header, DataFormatter formatter) {
+    public static Map<String, Integer> headerIndex(Row header, DataFormatter formatter) {
         Map<String, Integer> columns = new HashMap<>();
         for (Cell cell : header) {
             String title = formatter.formatCellValue(cell);
@@ -394,7 +394,7 @@ public class ChannelExcelImportService {
         return columns;
     }
 
-    private static Integer column(Map<String, Integer> columns, String... titles) {
+    public static Integer column(Map<String, Integer> columns, String... titles) {
         for (String title : titles) {
             Integer index = columns.get(title);
             if (index != null) {
@@ -404,7 +404,7 @@ public class ChannelExcelImportService {
         return null;
     }
 
-    private static String text(Row row, Integer column, DataFormatter formatter) {
+    public static String text(Row row, Integer column, DataFormatter formatter) {
         if (row == null || column == null) {
             return null;
         }
@@ -537,11 +537,18 @@ public class ChannelExcelImportService {
         excel.rowNo = row.getRowNo() == null ? 0 : row.getRowNo();
         excel.customer = row.getCustomer();
         excel.project = row.getProject();
-        List<String> channels = new ArrayList<>(row.getChannels() == null ? List.of() : row.getChannels());
-        if (StrUtil.isNotBlank(row.getCollectionAgent())) {
-            channels.add(row.getCollectionAgent());
+        // 归属优先用原表原文：识别项目的键按「归属|客户|项目名」，AI 重排过渠道顺序就对不上已有项目
+        if (StrUtil.isNotBlank(row.getChannelText())) {
+            excel.channel = row.getChannelText();
+        } else {
+            List<String> channels = new ArrayList<>(row.getChannels() == null ? List.of() : row.getChannels());
+            if (StrUtil.isNotBlank(row.getCollectionAgent())) {
+                channels.add(row.getCollectionAgent());
+            }
+            excel.channel = String.join("/", channels);
         }
-        excel.channel = String.join("/", channels);
+        excel.latest = row.getLatest();
+        excel.remark = row.getRemark();
         excel.companySigned = Boolean.TRUE.equals(row.getCompanySigned()) ? "签约" : "未签约";
         // 阶段回填：按现有 targetStage 的口径
         excel.status = switch (StrUtil.blankToDefault(row.getStage(), "")) {
@@ -569,6 +576,10 @@ public class ChannelExcelImportService {
     /** 标准结构 → 时间线（供写入流程；日期解析失败按无日期处理） */
     private static RemarkTimeline.Result toTimeline(InterpretedRow row) {
         RemarkTimeline.Result result = new RemarkTimeline.Result();
+        // 备注原文里没带日期的部分（如「已完结」）与整体说明照旧记成跟进，避免 AI 路径丢掉
+        RemarkTimeline.Result parsed = RemarkTimeline.parse(row.getRemark(), LocalDate.now(), Map.of());
+        result.undated = parsed.undated;
+        result.notes.addAll(parsed.notes);
         for (InterpretedRow.Timeline item : row.getTimeline() == null ? List.<InterpretedRow.Timeline>of() : row.getTimeline()) {
             RemarkTimeline.Entry entry = new RemarkTimeline.Entry();
             entry.date = date(item.getDate());

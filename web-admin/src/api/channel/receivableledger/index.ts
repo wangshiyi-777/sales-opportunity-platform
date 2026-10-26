@@ -46,6 +46,16 @@ export interface ReceivableLedgerInvoiceNo {
   lockVersion?: number | null
 }
 
+/** 合同的应收计划（开票前选择/锁定） */
+export interface ReceivableLedgerInvoicePlan {
+  id: number
+  installmentNo?: number | null
+  name?: string | null
+  amount?: number | string | null
+  dueDate?: string | null
+  status?: string | null
+}
+
 /** 回款台账 */
 export const ReceivableLedgerApi = {
   list: async (params: {
@@ -66,5 +76,17 @@ export const ReceivableLedgerApi = {
     await request.get({
       url: '/channel/receivable-ledger/invoice-no-missing',
       params: { channelPartyId }
+    }),
+  // 开票前：该合同生效中的应收计划
+  invoicePlans: async (contractId: number): Promise<ReceivableLedgerInvoicePlan[]> =>
+    await request.get({
+      url: '/channel/receivable-ledger/invoice-plans',
+      params: { contractId }
+    }),
+  // 无计划时按合同额补建一期全款应收计划，返回计划编号
+  createFullPlan: async (contractId: number): Promise<number> =>
+    await request.post({
+      url: '/channel/receivable-ledger/full-plan',
+      params: { contractId }
     })
 }

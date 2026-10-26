@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS channel_import_draft (
   id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
   file_name varchar(255) NOT NULL COMMENT '文件名',
   file_hash char(64) NOT NULL COMMENT '文件 SHA-256',
-  status varchar(16) NOT NULL DEFAULT 'parsing' COMMENT 'parsing 解析中、ready 待确认、applied 已提交、cancelled 已取消、failed 失败',
+  status varchar(16) NOT NULL DEFAULT 'parsing' COMMENT 'parsing 解析中、ready 待确认、applying 提交中、applied 已提交、cancelled 已取消、failed 失败',
   total_rows int NOT NULL DEFAULT 0 COMMENT '总行数',
   done_rows int NOT NULL DEFAULT 0 COMMENT '已完成行数',
   model_id bigint NOT NULL DEFAULT 0 COMMENT '用的模型；没有 AI 时为 0',
@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS channel_import_draft (
   tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
   PRIMARY KEY (id),
   KEY idx_import_draft_status (tenant_id, deleted, status, creator),
-  CONSTRAINT ck_import_draft_status CHECK (status IN ('parsing','ready','applied','cancelled','failed'))
+  CONSTRAINT ck_import_draft_status CHECK (status IN ('parsing','ready','applying','applied','cancelled','failed'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Excel 导入草稿';
 
 CREATE TABLE IF NOT EXISTS channel_import_draft_row (
@@ -80,6 +80,17 @@ CREATE TABLE IF NOT EXISTS channel_import_feedback (
 SET @col := (SELECT COUNT(*) FROM information_schema.COLUMNS
   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'channel_import_clue' AND COLUMN_NAME = 'clue_payload');
 SET @sql := IF(@col = 0, 'ALTER TABLE channel_import_clue ADD COLUMN clue_payload json NULL COMMENT ''AI 给出的结构化值''', 'SELECT 1');
+PREPARE stmt FROM @sql;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+-- 已建过表的环境：把 status 约束补上 applying（提交中，用来防止重复提交）
+SET @has := (SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS
+  WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'channel_import_draft'
+    AND CONSTRAINT_NAME = 'ck_import_draft_status');
+SET @sql := IF(@has > 0,
+  'ALTER TABLE channel_import_draft DROP CHECK ck_import_draft_status, ADD CONSTRAINT ck_import_draft_status CHECK (status IN (''parsing'',''ready'',''applying'',''applied'',''cancelled'',''failed''))',
+  'SELECT 1');
 PREPARE stmt FROM @sql;
 EXECUTE stmt;
 DEALLOCATE PREPARE stmt;
