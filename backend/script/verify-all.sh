@@ -36,7 +36,7 @@ run_step() {
 cd "${root_dir}/backend"
 run_step backend-package "$maven" -o -q -pl sales-server -am -DskipTests package
 CHANNEL_MAVEN_BIN="$maven" run_step backend-tests bash script/check-channel-services.sh
-run_step backend-rule-tests "$maven" -o -q -pl sales-module-channel -am -Dtest='ChannelBusinessRulesTest,ChannelMobileRulesTest,RemarkTimelineTest' \
+run_step backend-rule-tests "$maven" -o -q -pl sales-module-channel -am -Dtest='ChannelBusinessRulesTest,ChannelMobileRulesTest,RemarkTimelineTest,RowValidatorTest' \
   -Dsurefire.failIfNoSpecifiedTests=false test
 
 cd "${root_dir}/web-admin"

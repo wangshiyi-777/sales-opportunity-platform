@@ -63,28 +63,38 @@ public class RowValidator {
             return flags;
         }
         if (Boolean.TRUE.equals(ai.getSkip())) {
+            add(flags, "skip", "warn", "AI 认为这行不导入"
+                    + (StrUtil.isBlank(ai.getSkipReason()) ? "" : "：" + ai.getSkipReason())
+                    + "；如确认是真实项目，点「接受」按现有值导入，点「跳过」则不导入", null, null);
             return flags;
         }
-        // 1. 金额必须在原表对应列里找得到（error）：先与原表解析值比，再与原表单元格文本比
+        // 1. 金额核对（error）：有规则值就必须一元以内对上；没有规则值才拿原表单元格文本比（这里才允许万元换算）
         for (Map.Entry<String, String> entry : AMOUNT_FIELDS.entrySet()) {
             BigDecimal value = amount(ai, entry.getKey());
             if (value == null) {
                 continue;
             }
-            String source = ai.getAmountSources() == null ? null : ai.getAmountSources().get(entry.getKey());
+            BigDecimal ruleValue = rule == null ? null : amount(rule, entry.getKey());
             String cellText = rawCell(rawCells, AMOUNT_COLUMNS.get(entry.getKey()));
-            BigDecimal fromTable = rule == null ? null : amount(rule, entry.getKey());
-            if (fromTable == null) {
-                fromTable = parseSource(cellText);
-            }
-            if (fromTable == null) {
-                fromTable = parseSource(source);
-            }
-            // 原表文本可能是「元」也可能是「万元」：原值、×10000、÷10000 任一对上即可
-            if (!matches(fromTable, value)) {
-                add(flags, entry.getKey(), "error", "AI 给的" + entry.getValue() + "在原表对应列里找不到（原表："
-                                + (cellText == null ? "空" : cellText) + "）",
-                        fromTable, value);
+            if (ruleValue != null) {
+                // 规则值已经换算成元：只允许一元以内的差，不再套万元换算，否则 AI 忘换算（给 12 而不是 120000）也会通过
+                if (!close(ruleValue, value)) {
+                    add(flags, entry.getKey(), "error", "AI 给的" + entry.getValue() + "与表格不一致（表格："
+                            + ruleValue.stripTrailingZeros().toPlainString() + " 元）", ruleValue, value);
+                }
+            } else if (cellText != null) {
+                BigDecimal fromCell = parseSource(cellText);
+                if (fromCell == null) {
+                    // 单元格不是单个数字（如「19.89/15.13」「第一年4.7」）：没法自动核对，标黄由人判断
+                    add(flags, entry.getKey(), "warn", "原表这一列不是单个数字（" + cellText + "），没法自动核对 AI 给的"
+                            + entry.getValue(), null, value);
+                } else if (!matches(fromCell, value)) {
+                    add(flags, entry.getKey(), "error", "AI 给的" + entry.getValue() + "在原表对应列里找不到（原表："
+                            + cellText + "）", fromCell, value);
+                }
+            } else {
+                // 原表没有这一列：标黄由人判断，不能拿 AI 自己写的「来源文本」自证
+                add(flags, entry.getKey(), "warn", "原表没有这一列，没法核对 AI 给的" + entry.getValue(), null, value);
             }
         }
         // 1b. AI 给的项目名要和原表「项目名称」一致（error）

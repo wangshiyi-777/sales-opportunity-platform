@@ -23,17 +23,54 @@ class RowValidatorTest {
         return row;
     }
 
+    /** 规则值已换算成元：AI 忘了换算（给 12 而不是 120000）必须报错，不能被万元换算蒙混过去 */
     @Test
-    void amountMustMatchSourceCell() {
+    void aiForgotWanConversionIsError() {
+        InterpretedRow ai = row();
+        ai.setTelecomAmount(new BigDecimal("12"));
+        InterpretedRow rule = row();
+        rule.setTelecomAmount(new BigDecimal("120000"));
+        assertTrue(has(validator.validate(ai, rule, Map.of(), true), "telecomAmount", "error"));
+
         InterpretedRow ok = row();
-        ok.setAgreedPrice(new BigDecimal("100000"));
-        ok.setAmountSources(Map.of("agreedPrice", "10")); // 万元列：10 万 = 100000
-        assertFalse(has(validator.validate(ok, null, Map.of(), true), "agreedPrice", "error"));
+        ok.setTelecomAmount(new BigDecimal("120000"));
+        assertFalse(has(validator.validate(ok, rule, Map.of(), true), "telecomAmount", "error"));
+    }
+
+    /** 与规则值比只允许一元以内的差 */
+    @Test
+    void ruleValueComparedWithinOneYuan() {
+        InterpretedRow rule = row();
+        rule.setContractAmount(new BigDecimal("100000"));
+        InterpretedRow near = row();
+        near.setContractAmount(new BigDecimal("100000.5"));
+        assertFalse(has(validator.validate(near, rule, Map.of(), true), "contractAmount", "error"));
+        InterpretedRow off = row();
+        off.setContractAmount(new BigDecimal("100002"));
+        assertTrue(has(validator.validate(off, rule, Map.of(), true), "contractAmount", "error"));
+    }
+
+    /** 没有规则值时拿原表单元格文本比，这里才允许万元换算 */
+    @Test
+    void cellTextComparisonAllowsWanConversion() {
+        InterpretedRow ai = row();
+        ai.setAgreedPrice(new BigDecimal("120000"));
+        assertFalse(has(validator.validate(ai, null, Map.of("约定金额（万元）", "12"), true), "agreedPrice", "error"));
 
         InterpretedRow wrong = row();
-        wrong.setAgreedPrice(new BigDecimal("100000"));
-        wrong.setAmountSources(Map.of("agreedPrice", "8")); // 原表 8 万，AI 说 10 万
-        assertTrue(has(validator.validate(wrong, null, Map.of(), true), "agreedPrice", "error"));
+        wrong.setAgreedPrice(new BigDecimal("80000"));
+        assertTrue(has(validator.validate(wrong, null, Map.of("约定金额（万元）", "12"), true), "agreedPrice", "error"));
+    }
+
+    /** 原表没有这一列：标黄由人判断，不能拿 AI 自己写的「来源文本」自证 */
+    @Test
+    void missingColumnIsWarnNotError() {
+        InterpretedRow ai = row();
+        ai.setInvoiced(new BigDecimal("50000"));
+        ai.setAmountSources(Map.of("invoiced", "5"));
+        List<RowValidator.Flag> flags = validator.validate(ai, null, Map.of(), true);
+        assertTrue(has(flags, "invoiced", "warn"));
+        assertFalse(has(flags, "invoiced", "error"));
     }
 
     /** 编造的金额：原表里没有这个数，AI 自己写的来源也不算数 */
@@ -45,14 +82,14 @@ class RowValidatorTest {
         assertTrue(has(validator.validate(ai, null, Map.of("公司签约金额（万元）", "9.9"), true), "contractAmount", "error"));
     }
 
-    /** 金额核对以原表为准：AI 与规则（原表解析值）不一致就是 error */
+    /** AI 判定「不导入」的行标黄、不静默跳过 */
     @Test
-    void amountCheckedAgainstRuleParsedFromOriginalCell() {
+    void aiSkipBecomesWarn() {
         InterpretedRow ai = row();
-        ai.setInvoiced(new BigDecimal("50000"));
-        InterpretedRow rule = row();
-        rule.setInvoiced(new BigDecimal("80000"));
-        assertTrue(has(validator.validate(ai, rule, Map.of(), true), "invoiced", "error"));
+        ai.setSkip(true);
+        ai.setSkipReason("小计行");
+        List<RowValidator.Flag> flags = validator.validate(ai, null, Map.of(), true);
+        assertTrue(has(flags, "skip", "warn"));
     }
 
     /** AI 改了项目名：可能认错行 */
@@ -139,10 +176,12 @@ class RowValidatorTest {
     }
 
     @Test
-    void skippedRowHasNoFlags() {
+    void skippedRowOnlyHasSkipWarn() {
         InterpretedRow row = row();
         row.setSkip(true);
-        assertTrue(validator.validate(row, null, Map.of(), true).isEmpty());
+        row.setTelecomAmount(new BigDecimal("12")); // 跳过的行不再逐项核对
+        List<RowValidator.Flag> flags = validator.validate(row, null, Map.of(), true);
+        assertTrue(flags.stream().allMatch(flag -> "skip".equals(flag.getField())));
     }
 
 }

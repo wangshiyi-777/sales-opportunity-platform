@@ -15,6 +15,7 @@
         <ReceivablePlanSelect
           v-model="formData.receivablePlanId"
           :disabled="formType === 'update' || fixedPlan"
+          :contract-id="formData.contractId"
           placeholder="搜索应收计划"
         />
       </el-form-item>

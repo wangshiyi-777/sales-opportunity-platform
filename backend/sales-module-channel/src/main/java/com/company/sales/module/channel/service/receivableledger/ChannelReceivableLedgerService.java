@@ -224,8 +224,9 @@ public class ChannelReceivableLedgerService {
         request.setName("全款");
         request.setAmount(amount);
         request.setCurrency("CNY");
-        request.setTriggerType("date");
-        request.setDueDate(LocalDate.now());
+        // 不设到期日（按里程碑）：补建的当天就当到期日的话，第二天就会被算成逾期，虚增逾期金额
+        request.setTriggerType("milestone");
+        request.setTriggerDescription("签了未开票，按合同额补建全款计划");
         request.setStatus("active");
         request.setOwnerUserId(businessGuard.actor());
         return planService.createReceivablePlan(request);

@@ -61,6 +61,11 @@ public class ChannelImportDraftService {
     @Transactional(rollbackFor = Exception.class)
     public Long create(byte[] bytes, String fileName, Long userId) {
         businessGuard.requirePermission("channel:opportunity:import");
+        // 模型卡住或中途重启会留下永远「解析中」的草稿；超过 30 分钟自动标失败，否则再也建不了新草稿
+        jdbcTemplate.update("UPDATE channel_import_draft SET status='failed', error='解析超时（超过 30 分钟没完成），请重新导入'"
+                        + " WHERE tenant_id=? AND deleted=0 AND status='parsing' AND creator=?"
+                        + " AND create_time < DATE_SUB(NOW(), INTERVAL 30 MINUTE)",
+                ChannelTenantContext.tenantId(), String.valueOf(userId));
         Long parsing = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_import_draft WHERE tenant_id=? AND deleted=0"
                 + " AND status='parsing' AND creator=?", Long.class, ChannelTenantContext.tenantId(), String.valueOf(userId));
         if (parsing != null && parsing > 0) {
@@ -145,9 +150,8 @@ public class ChannelImportDraftService {
             // 识别项目用的渠道/客户/项目名与原文一律取规则行；AI 只覆盖理解出来的值
             InterpretedRow finalRow = aiProcessed ? merge(ruleInterpreted, aiRow) : ruleInterpreted;
             List<RowValidator.Flag> flags = validator.validate(aiRow, ruleInterpreted, raw.getCells(), aiProcessed);
-            boolean skip = finalRow != null && Boolean.TRUE.equals(finalRow.getSkip());
-            insertRow(tenantId, draftId, raw, ruleInterpreted, aiRow, finalRow, aiProcessed ? "ai" : "rule",
-                    skip ? "skipped" : "pending", flags);
+            // AI 判定「不导入」的行不直接跳过：标黄、保持待确认，由用户决定（判错就会漏导，且没人发现）
+            insertRow(tenantId, draftId, raw, ruleInterpreted, aiRow, finalRow, aiProcessed ? "ai" : "rule", "pending", flags);
         }
         jdbcTemplate.update("UPDATE channel_import_draft SET status='ready' WHERE id=?", draftId);
     }
@@ -313,7 +317,7 @@ public class ChannelImportDraftService {
                 + " FROM channel_import_draft_row WHERE tenant_id=? AND deleted=0 AND id=?", ChannelTenantContext.tenantId(), rowId);
         // 改完立刻重新核对这一行，改对了标记就消失
         InterpretedRow finalRow = JsonUtils.parseObject(JsonUtils.toJsonString(finalJson), InterpretedRow.class);
-        List<RowValidator.Flag> flags = validator.validate(finalRow, parseRow(existing.get("rule_json")),
+        List<RowValidator.Flag> flags = validator.validate(finalRow, withoutEditedAmount(parseRow(existing.get("rule_json")), field),
                 parseCells(existing.get("raw_json")), existing.get("ai_json") != null);
         jdbcTemplate.update("UPDATE channel_import_draft_row SET final_json=?, flags_json=?, status='edited', updater=?"
                         + " WHERE tenant_id=? AND deleted=0 AND id=?",
@@ -326,6 +330,30 @@ public class ChannelImportDraftService {
                     finalValue == null ? null : StrUtil.maxLength(String.valueOf(finalValue), 490),
                     String.valueOf(businessGuard.actor()), String.valueOf(businessGuard.actor()), ChannelTenantContext.tenantId());
         }
+    }
+
+    /**
+     * 用户改过的金额以用户为准：把规则值里这一项清掉，否则规则本身解析错（如「19.89/15.13」只取第一个数）时，
+     * 这一行会被规则值一直卡住、永远提交不了。
+     */
+    private static InterpretedRow withoutEditedAmount(InterpretedRow rule, String field) {
+        if (rule == null || field == null) {
+            return rule;
+        }
+        InterpretedRow copy = JsonUtils.parseObject(JsonUtils.toJsonString(rule), InterpretedRow.class);
+        if (copy == null) {
+            return rule;
+        }
+        switch (field) {
+            case "telecomAmount" -> copy.setTelecomAmount(null);
+            case "costPrice" -> copy.setCostPrice(null);
+            case "agreedPrice" -> copy.setAgreedPrice(null);
+            case "contractAmount" -> copy.setContractAmount(null);
+            case "invoiced" -> copy.setInvoiced(null);
+            case "received" -> copy.setReceived(null);
+            default -> { }
+        }
+        return copy;
     }
 
     private static InterpretedRow parseRow(Object json) {

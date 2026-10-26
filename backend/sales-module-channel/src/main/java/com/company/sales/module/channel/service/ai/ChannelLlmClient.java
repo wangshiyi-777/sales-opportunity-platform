@@ -18,11 +18,17 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * 渠道模块调用默认对话模型的公共组件：助手与 Excel 导入共用。
  *
  * <p>温度由模型配置决定（这里不传 options）；解析失败时重试 1 次，仍失败返回空、由调用方回退规则引擎。
+ * 单次调用有超时，避免模型卡住导致草稿一直停在「解析中」。
  */
 @Slf4j
 @Component
@@ -30,11 +36,20 @@ public class ChannelLlmClient {
 
     /** 失败重试次数（含首次） */
     private static final int MAX_ATTEMPTS = 2;
+    /** 单次调用超时（秒） */
+    private static final long TIMEOUT_SECONDS = 90;
 
     @Resource
     private AiModelService aiModelService;
 
-    /** 调用默认对话模型；失败返回 null（调用方回退规则引擎） */
+    /** 调模型放到独立线程里，好在超时后把控制权拿回来 */
+    private final ExecutorService caller = Executors.newCachedThreadPool(runnable -> {
+        Thread thread = new Thread(runnable, "channel-llm-call");
+        thread.setDaemon(true);
+        return thread;
+    });
+
+    /** 调用默认对话模型；失败或超时返回 null（调用方回退规则引擎） */
     public LlmResult call(String systemPrompt, String userPrompt) {
         try {
             AiModelDO model = aiModelService.getRequiredDefaultModel(AiModelTypeEnum.CHAT.getType());
@@ -47,7 +62,15 @@ public class ChannelLlmClient {
                 messages.add(new SystemMessage(systemPrompt));
             }
             messages.add(new UserMessage(userPrompt));
-            ChatResponse response = chatModel.call(new Prompt(messages));
+            Future<ChatResponse> future = caller.submit(() -> chatModel.call(new Prompt(messages)));
+            ChatResponse response;
+            try {
+                response = future.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            } catch (TimeoutException error) {
+                future.cancel(true);
+                log.warn("[ChannelLlmClient][调用大模型超时（{} 秒），放弃本次]", TIMEOUT_SECONDS);
+                return null;
+            }
             String content = AiUtils.getChatResponseContent(response);
             if (StrUtil.isNotBlank(content)) {
                 return new LlmResult(content, model.getId());

@@ -74,18 +74,22 @@
               show-icon
               class="mb-6px"
             />
+            <el-alert
+              type="info"
+              :closable="false"
+              show-icon
+              class="mb-6px"
+              title="客户 / 项目名 / 归属只读：系统靠这三项认出已有项目，改名请到商机里改，或用别名合并"
+            />
             <el-form label-width="110px" class="draft-row__form">
               <el-form-item label="客户">
-                <el-input v-model="row.final_json!.customer" @change="save(row, 'customer')" />
+                <el-input :model-value="row.final_json!.customer" disabled />
               </el-form-item>
               <el-form-item label="项目名">
-                <el-input v-model="row.final_json!.project" @change="save(row, 'project')" />
+                <el-input :model-value="row.final_json!.project" disabled />
               </el-form-item>
               <el-form-item label="归属">
-                <el-input
-                  v-model="row.final_json!.channelText"
-                  @change="save(row, 'channelText')"
-                />
+                <el-input :model-value="row.final_json!.channelText" disabled />
               </el-form-item>
               <el-form-item label="阶段">
                 <el-select v-model="row.final_json!.stage" @change="save(row, 'stage')">
