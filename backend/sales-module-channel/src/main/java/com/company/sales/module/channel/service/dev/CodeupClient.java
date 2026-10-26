@@ -65,6 +65,84 @@ public class CodeupClient {
         return new RepositoryPage(repositories, page, totalPages, total);
     }
 
+    /** 提交（只取用得到的字段） */
+    public record Commit(String sha, String message, String authorName, String authorEmail,
+                         LocalDateTime committedAt, String webUrl) {
+    }
+
+    /** 合并请求 */
+    public record ChangeRequest(Long crId, String title, String sourceBranch, String targetBranch, String state,
+                                String authorName, String authorEmail, String headSha, String webUrl,
+                                LocalDateTime createdAt, LocalDateTime updatedAt, LocalDateTime mergedAt) {
+    }
+
+    /** 列出提交；since 为空表示不限 */
+    public List<Commit> listCommits(Long repositoryId, String ref, String since, int limit) {
+        DevSettingDO setting = settingService.required();
+        String url = baseUrl(setting) + "/repositories/" + repositoryId + "/commits?perPage=" + limit
+                + (StrUtil.isBlank(ref) ? "" : "&refName=" + ref)
+                + (StrUtil.isBlank(since) ? "" : "&since=" + since);
+        List<Commit> commits = new ArrayList<>();
+        for (JsonNode node : arrayOf(send(url, setting, "GET"))) {
+            String sha = node.path("id").asString(null);
+            if (StrUtil.isBlank(sha)) {
+                continue;
+            }
+            String message = node.path("message").asString(null);
+            if (StrUtil.isBlank(message)) {
+                message = node.path("title").asString(null);
+            }
+            commits.add(new Commit(sha, StrUtil.maxLength(message, 1000),
+                    firstText(node, "authorName", "author_name"),
+                    firstText(node, "authorEmail", "author_email"),
+                    parseTime(firstText(node, "committedDate", "committed_date", "authoredDate", "createdAt")),
+                    firstText(node, "webUrl", "web_url")));
+            if (commits.size() >= limit) {
+                break;
+            }
+        }
+        return commits;
+    }
+
+    /** 列出合并请求 */
+    public List<ChangeRequest> listChangeRequests(Long repositoryId, int limit) {
+        DevSettingDO setting = settingService.required();
+        String url = baseUrl(setting) + "/repositories/" + repositoryId + "/changeRequests?state=all&perPage=" + limit;
+        List<ChangeRequest> requests = new ArrayList<>();
+        for (JsonNode node : arrayOf(send(url, setting, "GET"))) {
+            Long crId = node.path("localId").isMissingNode() || node.path("localId").isNull()
+                    ? node.path("iid").asLong(node.path("id").asLong()) : node.path("localId").asLong();
+            if (crId == null || crId == 0) {
+                continue;
+            }
+            JsonNode author = node.path("author");
+            requests.add(new ChangeRequest(crId, StrUtil.maxLength(firstText(node, "title"), 500),
+                    firstText(node, "sourceBranch", "source_branch"), firstText(node, "targetBranch", "target_branch"),
+                    firstText(node, "state"), firstText(author, "name"), firstText(author, "email"),
+                    firstText(node, "headSha", "head_sha"), firstText(node, "webUrl", "web_url"),
+                    parseTime(firstText(node, "createdAt", "created_at")),
+                    parseTime(firstText(node, "updatedAt", "updated_at")),
+                    parseTime(firstText(node, "mergedAt", "merged_at"))));
+            if (requests.size() >= limit) {
+                break;
+            }
+        }
+        return requests;
+    }
+
+    private static String firstText(JsonNode node, String... fields) {
+        for (String field : fields) {
+            JsonNode value = node.path(field);
+            if (value != null && !value.isMissingNode() && !value.isNull()) {
+                String text = value.asString(null);
+                if (StrUtil.isNotBlank(text)) {
+                    return text;
+                }
+            }
+        }
+        return null;
+    }
+
     /** 测试连接：列出第一页，返回能看到几个仓库 */
     public int testConnection() {
         return listRepositories(1, 1).total();

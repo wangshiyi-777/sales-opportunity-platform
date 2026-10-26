@@ -189,6 +189,16 @@
 - 接口：`/channel/dev-repository/{detail,analyze,analyze-pending,suggest,confirm,mark}`
 - 页面：代码仓库页加「详情」抽屉（分析报告按模块展开、依据文件可跳 Codeup、匹配推荐可确认匹配）与行内操作
 
+**第二期 2c（已实现）**
+- 表：`channel_dev_commit`（`uk_dev_commit(tenant_id, repository_id, sha)`）、`channel_dev_change_request`（`uk_dev_cr(tenant_id, repository_id, cr_id)`）、`channel_dev_member_map`（`uk_dev_member_map(tenant_id, author_email)`）
+- `CodeupClient` 补：列出提交（支持 since）、列出合并请求
+- `ChannelDevCommitService`：只同步 `matched`/`internal` 的仓库；提交按 sha 幂等，合并请求按 cr_id upsert；
+  提交人邮箱先查手工映射（`channel_dev_member_map`），再按系统用户邮箱自动匹配；同步完更新 `last_commit_synced_at` 并写同步日志
+- 接口：`/channel/dev-repository/{sync-commits,commits,change-requests,by-project}`
+- 提醒：新增 `dev_stale`（交付中的定开项目超过阈值天数没有提交，默认 14 天；没挂仓库或没有提交也算停滞），复用规则表/待办箱/静默
+- 页面：代码仓库页加「同步提交」按钮，详情抽屉加「提交与合并请求」区块
+- 说明：项目详情的「研发」页签后端接口（`by-project`）已就绪，前端页签待补
+
 ## 9.45 Excel 项目进展导入
 - 导入校验（路线图第 20 条）：金额单位与收款大于开票提示；疑似同名提示，确认后记入 `channel_name_alias`，导入时先换成规范名称再算识别键；列出表里已没有的项目，可批量标记丢单
 - 导入批次与撤回（路线图第 3 条）：真正导入时按执行顺序记下写入的每一项（`ImportJournal` → `channel_import_change`），并记导入前后欠款；`ChannelImportBatchService` 只允许撤回最近一次，导入后又改过的商机视为冲突可跳过；撤回作废的记录会改编码/幂等键（`~rv批次号`）避免再次导入撞唯一键
@@ -227,7 +237,7 @@
   - 前端容器 `channel-sales-web`（nginx，对外 9000，反代 `/admin-api`）
   - 复用 `projecthub-net` 网络与 mysql/redis 别名
 - 更新流程：本地 `bash backend/script/verify-all.sh` 校验通过 → `mvn -pl sales-server -am -DskipTests package` + `pnpm build:prod`（产物 `dist-prod`）→ 备份当前 jar/dist → **执行增量 SQL**（见下）→ scp 覆盖 → `docker compose up -d --force-recreate`
-- 增量 SQL：从旧版本升级，依次执行 `ai-business.sql`、`channel-business-upgrade-20261014.sql`、`channel-business-upgrade-20261015.sql`、`agent-module.sql`、`agent-model-seed.sql`、`channel-business-upgrade-20261016.sql`、`channel-business-upgrade-20261017.sql`、`channel-business-upgrade-20261018.sql`、`channel-business-upgrade-20261019.sql`、`channel-business-upgrade-20261020.sql`、`channel-business-upgrade-20261021.sql`、`channel-business-upgrade-20261022.sql`、`channel-business-upgrade-20261023.sql`、`channel-business-upgrade-20261024-a1.sql`、`channel-business-upgrade-20261024-a2.sql`、`channel-business-upgrade-20261024-a3.sql`、`channel-business-upgrade-20261024-a4.sql`、`channel-business-upgrade-20261024-a5.sql`、`channel-business-upgrade-20261024-a6.sql`、`channel-business-upgrade-20261024-a7.sql`、`channel-business-upgrade-20261025.sql`、`channel-business-upgrade-20261025-ai-provider.sql`、`channel-business-upgrade-20261026.sql`、`channel-business-upgrade-20261027.sql`、`channel-business-upgrade-20261028.sql`、`channel-business-upgrade-20261029.sql`、`channel-business-upgrade-20261030.sql`、`channel-business-upgrade-20261031.sql`，以及 `channel-business-job-a6.sql`（均可重复执行）- 安全：后端必须以 `SPRING_PROFILES_ACTIVE=local,server` 启动（`server` 关闭 mock 登录、Druid、接口文档）；首次登录后修改 admin 密码
+- 增量 SQL：从旧版本升级，依次执行 `ai-business.sql`、`channel-business-upgrade-20261014.sql`、`channel-business-upgrade-20261015.sql`、`agent-module.sql`、`agent-model-seed.sql`、`channel-business-upgrade-20261016.sql`、`channel-business-upgrade-20261017.sql`、`channel-business-upgrade-20261018.sql`、`channel-business-upgrade-20261019.sql`、`channel-business-upgrade-20261020.sql`、`channel-business-upgrade-20261021.sql`、`channel-business-upgrade-20261022.sql`、`channel-business-upgrade-20261023.sql`、`channel-business-upgrade-20261024-a1.sql`、`channel-business-upgrade-20261024-a2.sql`、`channel-business-upgrade-20261024-a3.sql`、`channel-business-upgrade-20261024-a4.sql`、`channel-business-upgrade-20261024-a5.sql`、`channel-business-upgrade-20261024-a6.sql`、`channel-business-upgrade-20261024-a7.sql`、`channel-business-upgrade-20261025.sql`、`channel-business-upgrade-20261025-ai-provider.sql`、`channel-business-upgrade-20261026.sql`、`channel-business-upgrade-20261027.sql`、`channel-business-upgrade-20261028.sql`、`channel-business-upgrade-20261029.sql`、`channel-business-upgrade-20261030.sql`、`channel-business-upgrade-20261031.sql`、`channel-business-upgrade-20261101.sql`，以及 `channel-business-job-a6.sql`（均可重复执行）- 安全：后端必须以 `SPRING_PROFILES_ACTIVE=local,server` 启动（`server` 关闭 mock 登录、Druid、接口文档）；首次登录后修改 admin 密码
 
 ## 11. 测试与验证
 

@@ -4,8 +4,11 @@ import com.company.sales.framework.common.pojo.CommonResult;
 import com.company.sales.framework.common.pojo.PageResult;
 import com.company.sales.module.channel.controller.admin.dev.vo.DevRepositoryDetailRespVO;
 import com.company.sales.module.channel.controller.admin.dev.vo.DevRepositoryPageReqVO;
+import com.company.sales.module.channel.dal.dataobject.dev.DevChangeRequestDO;
+import com.company.sales.module.channel.dal.dataobject.dev.DevCommitDO;
 import com.company.sales.module.channel.dal.dataobject.dev.DevRepoAnalysisDO;
 import com.company.sales.module.channel.dal.dataobject.dev.DevRepositoryDO;
+import com.company.sales.module.channel.service.dev.ChannelDevCommitService;
 import com.company.sales.module.channel.service.dev.ChannelDevRepoAnalysisService;
 import com.company.sales.module.channel.service.dev.ChannelDevRepoMatchService;
 import com.company.sales.module.channel.service.dev.ChannelDevRepositoryService;
@@ -21,6 +24,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.Map;
 
 import static com.company.sales.framework.common.pojo.CommonResult.success;
@@ -37,6 +41,8 @@ public class ChannelDevRepositoryController {
     private ChannelDevRepoAnalysisService analysisService;
     @Resource
     private ChannelDevRepoMatchService matchService;
+    @Resource
+    private ChannelDevCommitService commitService;
 
     @GetMapping("/page")
     @Operation(summary = "代码仓库分页")
@@ -111,6 +117,38 @@ public class ChannelDevRepositoryController {
                                      @RequestParam(value = "internalProjectId", required = false) Long internalProjectId) {
         matchService.mark(id, status, internalProjectId);
         return success(true);
+    }
+
+    @PostMapping("/sync-commits")
+    @Operation(summary = "同步已匹配仓库的提交与合并请求（轮询）")
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:update')")
+    public CommonResult<ChannelDevCommitService.SyncResult> syncCommits() {
+        return success(commitService.syncMatched());
+    }
+
+    @GetMapping("/commits")
+    @Operation(summary = "仓库的提交")
+    @Parameter(name = "id", description = "仓库编号", required = true)
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:query')")
+    public CommonResult<List<DevCommitDO>> commits(@RequestParam("id") Long id,
+                                                  @RequestParam(value = "limit", defaultValue = "30") Integer limit) {
+        return success(commitService.commits(id, limit));
+    }
+
+    @GetMapping("/change-requests")
+    @Operation(summary = "仓库的合并请求")
+    @Parameter(name = "id", description = "仓库编号", required = true)
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:query')")
+    public CommonResult<List<DevChangeRequestDO>> changeRequests(@RequestParam("id") Long id) {
+        return success(commitService.changeRequests(id));
+    }
+
+    @GetMapping("/by-project")
+    @Operation(summary = "项目已挂的仓库（项目「研发」页签）")
+    @Parameter(name = "projectId", description = "项目编号", required = true)
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:query')")
+    public CommonResult<List<DevRepositoryDO>> byProject(@RequestParam("projectId") Long projectId) {
+        return success(repositoryService.byProject(projectId));
     }
 
 }

@@ -106,12 +106,16 @@ class ChannelBusinessMysqlTest {
     @Resource private com.company.sales.module.channel.service.dev.ChannelDevRepositoryService devRepositoryService;
     @Resource private com.company.sales.module.channel.service.dev.ChannelDevRepoAnalysisService devRepoAnalysisService;
     @Resource private com.company.sales.module.channel.service.dev.ChannelDevRepoMatchService devRepoMatchService;
+    @Resource private com.company.sales.module.channel.service.dev.ChannelDevCommitService devCommitService;
     /** Codeup 模拟仓库列表，测试用例往里塞 */
     private static final List<com.company.sales.module.channel.service.dev.CodeupClient.Repository> stubRepos = new java.util.ArrayList<>();
     /** Codeup 模拟文件树 */
     private static final List<String> stubTree = new java.util.ArrayList<>();
     /** 模型返回内容（仓库分析用），测试用例往里塞 */
     private static String stubLlmContent = "[]";
+    /** Codeup 模拟提交与合并请求 */
+    private static final List<com.company.sales.module.channel.service.dev.CodeupClient.Commit> stubCommits = new java.util.ArrayList<>();
+    private static final List<com.company.sales.module.channel.service.dev.CodeupClient.ChangeRequest> stubChangeRequests = new java.util.ArrayList<>();
     @Resource private ChannelContractAdjustmentService adjustmentService;
     @Resource private ChannelReminderService reminderService;
     @Resource private ChannelBusinessGuard businessGuard;
@@ -483,6 +487,35 @@ class ChannelBusinessMysqlTest {
         } finally {
             stubLlmContent = "[]";
             stubTree.clear();
+        }
+    }
+
+    @Test
+    void devCommitSyncIsIdempotentAndMapsMember() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_dev_repository(id,codeup_repository_id,name,match_status,tenant_id)"
+                + " VALUES(601,9101,'tcdx-media','matched',1)");
+        stubCommits.clear();
+        stubChangeRequests.clear();
+        stubCommits.add(new com.company.sales.module.channel.service.dev.CodeupClient.Commit("sha1", "feat: 采编",
+                "张三", "zhangsan@example.com", java.time.LocalDateTime.now(), "https://codeup/x"));
+        stubChangeRequests.add(new com.company.sales.module.channel.service.dev.CodeupClient.ChangeRequest(7L, "内容管理",
+                "feature/content", "master", "opened", "张三", "zhangsan@example.com", "sha1", "https://codeup/mr/7",
+                java.time.LocalDateTime.now(), java.time.LocalDateTime.now(), null));
+        try {
+            var first = devCommitService.syncMatched();
+            assertEquals(1, first.commits());
+            assertEquals(1, first.changeRequests());
+            // 再同步一次不重复
+            var second = devCommitService.syncMatched();
+            assertEquals(0, second.commits());
+            assertEquals(0, second.changeRequests());
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_dev_commit WHERE repository_id=601", Integer.class));
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_dev_change_request WHERE repository_id=601", Integer.class));
+            assertEquals(1, devCommitService.commits(601L, 10).size());
+        } finally {
+            stubCommits.clear();
+            stubChangeRequests.clear();
         }
     }
 
@@ -1784,6 +1817,7 @@ class ChannelBusinessMysqlTest {
             com.company.sales.module.channel.service.dev.ChannelDevRepositoryService.class,
             com.company.sales.module.channel.service.dev.ChannelDevRepoAnalysisService.class,
             com.company.sales.module.channel.service.dev.ChannelDevRepoMatchService.class,
+            com.company.sales.module.channel.service.dev.ChannelDevCommitService.class,
             com.company.sales.module.channel.service.importexcel.ai.AiRowInterpreter.class,
             com.company.sales.module.channel.service.importexcel.ai.ImportRowSource.class,
             com.company.sales.module.channel.service.importexcel.ai.RowValidator.class,
@@ -1836,6 +1870,16 @@ class ChannelBusinessMysqlTest {
                 @Override
                 public String headSha(Long repositoryId, String ref) {
                     return "stub-sha";
+                }
+
+                @Override
+                public List<Commit> listCommits(Long repositoryId, String ref, String since, int limit) {
+                    return List.copyOf(stubCommits);
+                }
+
+                @Override
+                public List<ChangeRequest> listChangeRequests(Long repositoryId, int limit) {
+                    return List.copyOf(stubChangeRequests);
                 }
             };
         }

@@ -66,6 +66,35 @@
         >
       </template>
 
+      <el-divider content-position="left">提交与合并请求</el-divider>
+      <div v-if="!commits.length && !changeRequests.length" class="dev-detail__muted"
+        >还没有同步到提交；确认匹配后点「同步提交」。</div
+      >
+      <div v-else>
+        <div class="dev-detail__sub">最近提交（{{ commits.length }}）</div>
+        <div v-for="item in commits.slice(0, 8)" :key="item.id" class="dev-detail__line">
+          <el-link v-if="item.url" type="primary" :href="item.url" target="_blank">{{
+            item.sha.slice(0, 8)
+          }}</el-link>
+          <span v-else>{{ item.sha.slice(0, 8) }}</span>
+          <span class="ml-5px">{{ item.message }}</span>
+          <span class="dev-detail__muted ml-5px"
+            >{{ item.authorName || item.authorEmail }} · {{ formatDate(item.committedAt) }}</span
+          >
+        </div>
+        <div class="dev-detail__sub">合并请求（{{ changeRequests.length }}）</div>
+        <div v-for="item in changeRequests" :key="item.id" class="dev-detail__line">
+          <el-tag size="small" :type="item.state === 'merged' ? 'success' : 'info'">{{
+            item.state
+          }}</el-tag>
+          <el-link v-if="item.url" type="primary" :href="item.url" target="_blank"
+            >!{{ item.crId }}</el-link
+          >
+          <span>{{ item.title }}</span>
+          <span class="dev-detail__muted">{{ item.sourceBranch }} → {{ item.targetBranch }}</span>
+        </div>
+      </div>
+
       <el-divider content-position="left">匹配推荐（需人工确认）</el-divider>
       <el-table :data="suggestions" size="small">
         <el-table-column label="候选" min-width="200">
@@ -104,7 +133,14 @@
 </template>
 
 <script setup lang="ts">
-import { DevRepositoryApi, type DevRepoMatch, type DevRepository } from '@/api/channel/devrepository'
+import {
+  DevRepositoryApi,
+  type DevChangeRequest,
+  type DevCommit,
+  type DevRepoMatch,
+  type DevRepository
+} from '@/api/channel/devrepository'
+import { formatDate } from '@/utils/formatTime'
 
 defineOptions({ name: 'DevRepositoryDrawer' })
 
@@ -117,6 +153,8 @@ const suggesting = ref(false)
 const repository = ref<DevRepository>()
 const analysis = ref<any>()
 const suggestions = ref<DevRepoMatch[]>([])
+const commits = ref<DevCommit[]>([])
+const changeRequests = ref<DevChangeRequest[]>([])
 const report = computed(() => {
   const json = analysis.value?.report
   if (!json) return null
@@ -138,6 +176,12 @@ const load = async (id: number) => {
     repository.value = data.repository
     analysis.value = data.analysis
     suggestions.value = data.suggestions ?? []
+    const [commitList, crList] = await Promise.all([
+      DevRepositoryApi.commits(id, 20),
+      DevRepositoryApi.changeRequests(id)
+    ])
+    commits.value = commitList ?? []
+    changeRequests.value = crList ?? []
   } finally {
     loading.value = false
   }
@@ -229,6 +273,11 @@ defineExpose({ open })
 
 .dev-detail__feature-name {
   font-weight: 500;
+}
+
+.dev-detail__sub {
+  font-weight: 500;
+  margin: 8px 0 4px;
 }
 
 .dev-detail__evidence {

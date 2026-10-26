@@ -689,7 +689,7 @@ CREATE TABLE channel_reminder_rule (
   PRIMARY KEY (id),
   UNIQUE KEY uk_reminder_rule (tenant_id, code),
   CONSTRAINT ck_reminder_days CHECK (threshold_days >= 0 AND repeat_interval_days > 0),
-  CONSTRAINT ck_reminder_kind CHECK (kind IN ('stale_opportunity', 'solution_feedback', 'quote_feedback', 'own_contract_unsigned', 'overdue_receivable', 'unconfirmed_change', 'signed_not_invoiced', 'invoiced_not_received', 'annual_fee', 'debt_promise_due', 'debt_limitation', 'payable_due', 'accepted_not_invoiced'))
+  CONSTRAINT ck_reminder_kind CHECK (kind IN ('stale_opportunity', 'solution_feedback', 'quote_feedback', 'own_contract_unsigned', 'overdue_receivable', 'unconfirmed_change', 'signed_not_invoiced', 'invoiced_not_received', 'annual_fee', 'debt_promise_due', 'debt_limitation', 'payable_due', 'accepted_not_invoiced', 'dev_stale'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='租户业务提醒规则';
 
 CREATE TABLE channel_task (
@@ -1828,3 +1828,66 @@ CREATE TABLE channel_dev_repo_match (
   CONSTRAINT ck_dev_match_candidate CHECK (candidate_type IN ('project', 'opportunity')),
   CONSTRAINT ck_dev_match_status CHECK (status IN ('suggested', 'confirmed', 'rejected'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='仓库匹配推荐';
+
+CREATE TABLE channel_dev_commit (
+  id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  repository_id bigint NOT NULL COMMENT '仓库编号',
+  sha varchar(64) NOT NULL COMMENT '提交 sha',
+  branch varchar(200) NULL COMMENT '分支',
+  author_name varchar(200) NULL COMMENT '提交人原名',
+  author_email varchar(200) NULL COMMENT '提交人邮箱',
+  user_id bigint NULL COMMENT '映射到的系统用户',
+  message varchar(1000) NULL COMMENT '提交说明',
+  committed_at datetime NULL COMMENT '提交时间',
+  url varchar(500) NULL COMMENT 'Codeup 链接',
+  creator varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  create_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  updater varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  update_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  deleted bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_dev_commit (tenant_id, repository_id, sha),
+  KEY idx_dev_commit_time (tenant_id, deleted, repository_id, committed_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='仓库提交';
+
+CREATE TABLE channel_dev_change_request (
+  id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  repository_id bigint NOT NULL COMMENT '仓库编号',
+  cr_id bigint NOT NULL COMMENT 'Codeup 合并请求编号',
+  title varchar(500) NULL COMMENT '标题',
+  source_branch varchar(200) NULL COMMENT '源分支',
+  target_branch varchar(200) NULL COMMENT '目标分支',
+  state varchar(32) NULL COMMENT '状态：opened/merged/closed',
+  author_name varchar(200) NULL COMMENT '作者原名',
+  author_email varchar(200) NULL COMMENT '作者邮箱',
+  head_sha varchar(64) NULL COMMENT '最新提交 sha',
+  base_sha varchar(64) NULL COMMENT '目标分支 sha',
+  url varchar(500) NULL COMMENT 'Codeup 链接',
+  created_at datetime NULL COMMENT '创建时间',
+  updated_at datetime NULL COMMENT '更新时间',
+  merged_at datetime NULL COMMENT '合并时间',
+  creator varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  create_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  updater varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  update_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  deleted bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_dev_cr (tenant_id, repository_id, cr_id),
+  KEY idx_dev_cr_updated (tenant_id, deleted, repository_id, updated_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='仓库合并请求';
+
+CREATE TABLE channel_dev_member_map (
+  id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  author_email varchar(200) NOT NULL COMMENT 'Codeup 提交人邮箱',
+  user_id bigint NOT NULL COMMENT '系统用户',
+  creator varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  create_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  updater varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  update_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  deleted bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_dev_member_map (tenant_id, author_email)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Codeup 成员映射';

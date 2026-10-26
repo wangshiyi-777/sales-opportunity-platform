@@ -341,6 +341,18 @@ public class ChannelReminderService {
                             + " AND invoice.deleted=0 AND invoice.status='issued'),0)";
                     due = "COALESCE(plan.due_date, DATE(project.actual_end_date), DATE(project.update_time))";
                 }
+                case "dev_stale" -> {
+                    // 交付中的定开项目超过阈值天数没有提交（还没挂仓库、或一次提交都没有，也算停滞）
+                    resource = "project"; table = "project";
+                    select = "project.id,op.owner_user_id,project.name";
+                    joins = " JOIN channel_project project ON project.opportunity_id=op.id AND project.tenant_id=op.tenant_id";
+                    condition = "project.deleted=0 AND project.need_dev=b'1' AND project.status='delivering'";
+                    due = "DATE_ADD(COALESCE((SELECT MAX(commit.committed_at) FROM channel_dev_commit commit"
+                            + " JOIN channel_dev_repository repo ON repo.id=commit.repository_id AND repo.tenant_id=commit.tenant_id"
+                            + " WHERE repo.project_id=project.id AND repo.tenant_id=op.tenant_id AND repo.deleted=0"
+                            + " AND commit.tenant_id=op.tenant_id AND commit.deleted=0),"
+                            + " project.actual_start_date, DATE(project.update_time)), INTERVAL " + days + " DAY)";
+                }
                 case "annual_fee" -> {
                     // 18 按年合同临近到期（阈值=提前天数），提醒续签与开票
                     resource = "contract"; table = "contract";

@@ -1,0 +1,201 @@
+package com.company.sales.module.channel.service.dev;
+
+import cn.hutool.core.util.StrUtil;
+import com.company.sales.framework.mybatis.core.query.LambdaQueryWrapperX;
+import com.company.sales.module.channel.dal.dataobject.dev.DevChangeRequestDO;
+import com.company.sales.module.channel.dal.dataobject.dev.DevCommitDO;
+import com.company.sales.module.channel.dal.dataobject.dev.DevMemberMapDO;
+import com.company.sales.module.channel.dal.dataobject.dev.DevRepositoryDO;
+import com.company.sales.module.channel.dal.dataobject.dev.DevSyncLogDO;
+import com.company.sales.module.channel.dal.mysql.dev.DevChangeRequestMapper;
+import com.company.sales.module.channel.dal.mysql.dev.DevCommitMapper;
+import com.company.sales.module.channel.dal.mysql.dev.DevMemberMapMapper;
+import com.company.sales.module.channel.dal.mysql.dev.DevRepositoryMapper;
+import com.company.sales.module.channel.dal.mysql.dev.DevSyncLogMapper;
+import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
+import com.company.sales.module.channel.service.ChannelBusinessGuard;
+import jakarta.annotation.Resource;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+
+import static com.company.sales.framework.common.exception.util.ServiceExceptionUtil.exception;
+import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_REFERENCE;
+
+/**
+ * 已匹配仓库的提交与合并请求同步：轮询为主（只有活动时间变过的仓库才去拉），成员按邮箱映射到系统用户。
+ *
+ * <p>待匹配和已忽略的仓库只保留列表信息和分析报告，不同步提交。
+ */
+@Slf4j
+@Service
+public class ChannelDevCommitService {
+
+    private static final int FETCH_LIMIT = 100;
+
+    @Resource private DevRepositoryMapper repositoryMapper;
+    @Resource private DevCommitMapper commitMapper;
+    @Resource private DevChangeRequestMapper changeRequestMapper;
+    @Resource private DevMemberMapMapper memberMapMapper;
+    @Resource private DevSyncLogMapper syncLogMapper;
+    @Resource private CodeupClient codeupClient;
+    @Resource private ChannelBusinessGuard businessGuard;
+    @Resource private JdbcTemplate jdbcTemplate;
+
+    public record SyncResult(int repositories, int commits, int changeRequests) {
+    }
+
+    /** 同步所有已匹配（含内部项目）仓库 */
+    @Transactional(rollbackFor = Exception.class)
+    public SyncResult syncMatched() {
+        businessGuard.requirePermission("channel:project-dev:update");
+        List<DevRepositoryDO> repositories = repositoryMapper.selectList(new LambdaQueryWrapperX<DevRepositoryDO>()
+                .in(DevRepositoryDO::getMatchStatus, List.of("matched", "internal"))
+                .eq(DevRepositoryDO::getRemoteDeleted, false));
+        int commits = 0;
+        int requests = 0;
+        for (DevRepositoryDO repository : repositories) {
+            try {
+                SyncResult one = syncRepository(repository);
+                commits += one.commits();
+                requests += one.changeRequests();
+            } catch (RuntimeException error) {
+                log.warn("[syncMatched][仓库({}) 同步失败：{}]", repository.getId(), error.getMessage());
+            }
+        }
+        return new SyncResult(repositories.size(), commits, requests);
+    }
+
+    /** 同步一个仓库（轮询用：活动时间没变就不用拉） */
+    @Transactional(rollbackFor = Exception.class)
+    public SyncResult syncRepository(Long repositoryId) {
+        businessGuard.requirePermission("channel:project-dev:update");
+        DevRepositoryDO repository = repositoryMapper.selectById(repositoryId);
+        if (repository == null) {
+            throw exception(INVALID_REFERENCE);
+        }
+        return syncRepository(repository);
+    }
+
+    private SyncResult syncRepository(DevRepositoryDO repository) {
+        DevSyncLogDO syncLog = DevSyncLogDO.builder().scope("repository").repositoryId(repository.getId())
+                .triggerType("poll").status("running").fetched(0).startedTime(LocalDateTime.now()).build();
+        syncLogMapper.insert(syncLog);
+        String since = repository.getLastCommitSyncedAt() == null ? null
+                : repository.getLastCommitSyncedAt().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+        int commits = 0;
+        int requests = 0;
+        try {
+            for (CodeupClient.Commit remote : codeupClient.listCommits(repository.getCodeupRepositoryId(),
+                    repository.getDefaultBranch(), since, FETCH_LIMIT)) {
+                DevCommitDO existing = commitMapper.selectOne(new LambdaQueryWrapperX<DevCommitDO>()
+                        .eq(DevCommitDO::getRepositoryId, repository.getId()).eq(DevCommitDO::getSha, remote.sha()));
+                if (existing != null) {
+                    continue;
+                }
+                commitMapper.insert(DevCommitDO.builder().repositoryId(repository.getId()).sha(remote.sha())
+                        .branch(repository.getDefaultBranch()).authorName(StrUtil.maxLength(remote.authorName(), 200))
+                        .authorEmail(StrUtil.maxLength(remote.authorEmail(), 200))
+                        .userId(mappedUser(remote.authorEmail())).message(StrUtil.maxLength(remote.message(), 1000))
+                        .committedAt(remote.committedAt()).url(StrUtil.maxLength(remote.webUrl(), 500)).build());
+                commits++;
+            }
+            for (CodeupClient.ChangeRequest remote : codeupClient.listChangeRequests(repository.getCodeupRepositoryId(), FETCH_LIMIT)) {
+                DevChangeRequestDO existing = changeRequestMapper.selectOne(new LambdaQueryWrapperX<DevChangeRequestDO>()
+                        .eq(DevChangeRequestDO::getRepositoryId, repository.getId()).eq(DevChangeRequestDO::getCrId, remote.crId()));
+                DevChangeRequestDO value = DevChangeRequestDO.builder().repositoryId(repository.getId()).crId(remote.crId())
+                        .title(StrUtil.maxLength(remote.title(), 500))
+                        .sourceBranch(StrUtil.maxLength(remote.sourceBranch(), 200))
+                        .targetBranch(StrUtil.maxLength(remote.targetBranch(), 200))
+                        .state(StrUtil.maxLength(remote.state(), 32))
+                        .authorName(StrUtil.maxLength(remote.authorName(), 200))
+                        .authorEmail(StrUtil.maxLength(remote.authorEmail(), 200))
+                        .headSha(remote.headSha()).url(StrUtil.maxLength(remote.webUrl(), 500))
+                        .createdAt(remote.createdAt()).updatedAt(remote.updatedAt()).mergedAt(remote.mergedAt()).build();
+                if (existing == null) {
+                    changeRequestMapper.insert(value);
+                    requests++;
+                } else {
+                    value.setId(existing.getId());
+                    changeRequestMapper.updateById(value);
+                }
+            }
+            repositoryMapper.updateById(DevRepositoryDO.builder().id(repository.getId())
+                    .lastCommitSyncedAt(LocalDateTime.now()).build());
+            finishLog(syncLog.getId(), "success", commits, null);
+            return new SyncResult(1, commits, requests);
+        } catch (RuntimeException error) {
+            finishLog(syncLog.getId(), "failed", commits, StrUtil.maxLength(error.getMessage(), 990));
+            throw error;
+        }
+    }
+
+    /** 提交人邮箱 → 系统用户：先查手工映射，再按系统用户邮箱自动匹配 */
+    public Long mappedUser(String email) {
+        if (StrUtil.isBlank(email)) {
+            return null;
+        }
+        DevMemberMapDO mapped = memberMapMapper.selectOne(new LambdaQueryWrapperX<DevMemberMapDO>()
+                .eq(DevMemberMapDO::getAuthorEmail, email.trim()));
+        if (mapped != null) {
+            return mapped.getUserId();
+        }
+        try {
+            List<Long> users = jdbcTemplate.queryForList("SELECT id FROM system_users WHERE tenant_id=? AND deleted=0"
+                    + " AND email=? LIMIT 1", Long.class, ChannelTenantContext.tenantId(), email.trim());
+            return users.isEmpty() ? null : users.get(0);
+        } catch (RuntimeException error) {
+            return null;
+        }
+    }
+
+    /** 手工指定映射 */
+    @Transactional(rollbackFor = Exception.class)
+    public void saveMemberMap(String email, Long userId) {
+        businessGuard.requirePermission("channel:dev-setting:update");
+        DevMemberMapDO existing = memberMapMapper.selectOne(new LambdaQueryWrapperX<DevMemberMapDO>()
+                .eq(DevMemberMapDO::getAuthorEmail, email.trim()));
+        if (existing == null) {
+            memberMapMapper.insert(DevMemberMapDO.builder().authorEmail(StrUtil.maxLength(email.trim(), 200)).userId(userId).build());
+        } else {
+            memberMapMapper.updateById(DevMemberMapDO.builder().id(existing.getId()).userId(userId).build());
+        }
+    }
+
+    public List<DevMemberMapDO> memberMaps() {
+        businessGuard.requirePermission("channel:dev-setting:query");
+        return memberMapMapper.selectList(new LambdaQueryWrapperX<DevMemberMapDO>().orderByAsc(DevMemberMapDO::getAuthorEmail));
+    }
+
+    public List<DevCommitDO> commits(Long repositoryId, int limit) {
+        businessGuard.requirePermission("channel:project-dev:query");
+        List<DevCommitDO> commits = commitMapper.selectList(new LambdaQueryWrapperX<DevCommitDO>()
+                .eq(DevCommitDO::getRepositoryId, repositoryId)
+                .orderByDesc(DevCommitDO::getCommittedAt).orderByDesc(DevCommitDO::getId));
+        return commits.size() > limit ? new ArrayList<>(commits.subList(0, limit)) : commits;
+    }
+
+    public List<DevChangeRequestDO> changeRequests(Long repositoryId) {
+        businessGuard.requirePermission("channel:project-dev:query");
+        return changeRequestMapper.selectList(new LambdaQueryWrapperX<DevChangeRequestDO>()
+                .eq(DevChangeRequestDO::getRepositoryId, repositoryId)
+                .orderByDesc(DevChangeRequestDO::getUpdatedAt).orderByDesc(DevChangeRequestDO::getId));
+    }
+
+    private void finishLog(Long id, String status, int fetched, String error) {
+        DevSyncLogDO update = new DevSyncLogDO();
+        update.setId(id);
+        update.setStatus(status);
+        update.setFetched(fetched);
+        update.setError(error);
+        update.setEndedTime(LocalDateTime.now());
+        syncLogMapper.updateById(update);
+    }
+
+}

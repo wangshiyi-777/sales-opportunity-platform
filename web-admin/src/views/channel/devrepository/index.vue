@@ -23,6 +23,12 @@
         @click="syncAll"
         >同步全部仓库</el-button
       >
+      <el-button
+        :loading="syncingCommits"
+        v-hasPermi="['channel:project-dev:update']"
+        @click="syncCommits"
+        >同步提交</el-button
+      >
     </div>
 
     <el-table v-loading="loading" :data="list" stripe>
@@ -80,6 +86,7 @@ const message = useMessage()
 const drawerRef = ref()
 const loading = ref(false)
 const syncing = ref(false)
+const syncingCommits = ref(false)
 const list = ref<DevRepository[]>([])
 const total = ref(0)
 const counts = ref<Record<string, number>>({})
@@ -129,6 +136,19 @@ const syncAll = async () => {
     await Promise.all([getList(), loadCounts()])
   } finally {
     syncing.value = false
+  }
+}
+
+const syncCommits = async () => {
+  syncingCommits.value = true
+  try {
+    const result = await DevRepositoryApi.syncCommits()
+    message.success(
+      `已同步 ${result.repositories} 个仓库：提交 ${result.commits}，合并请求 ${result.changeRequests}`
+    )
+    await refresh()
+  } finally {
+    syncingCommits.value = false
   }
 }
 

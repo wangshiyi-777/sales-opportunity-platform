@@ -49,6 +49,31 @@ export interface DevRepoMatch {
   status: 'suggested' | 'confirmed' | 'rejected'
 }
 
+export interface DevCommit {
+  id: number
+  sha: string
+  branch?: string | null
+  authorName?: string | null
+  authorEmail?: string | null
+  userId?: number | null
+  message?: string | null
+  committedAt?: string | null
+  url?: string | null
+}
+
+export interface DevChangeRequest {
+  id: number
+  crId: number
+  title?: string | null
+  sourceBranch?: string | null
+  targetBranch?: string | null
+  state?: string | null
+  authorName?: string | null
+  headSha?: string | null
+  url?: string | null
+  updatedAt?: string | null
+}
+
 export interface DevRepositoryDetail {
   repository: DevRepository
   analysis?: DevRepoAnalysis | null
@@ -80,5 +105,11 @@ export const DevRepositoryApi = {
     await request.post({
       url: '/channel/dev-repository/mark',
       params: { id, status, internalProjectId }
-    })
+    }),
+  syncCommits: async (): Promise<{ repositories: number; commits: number; changeRequests: number }> =>
+    await request.post({ url: '/channel/dev-repository/sync-commits' }),
+  commits: async (id: number, limit = 30): Promise<DevCommit[]> =>
+    await request.get({ url: '/channel/dev-repository/commits', params: { id, limit } }),
+  changeRequests: async (id: number): Promise<DevChangeRequest[]> =>
+    await request.get({ url: '/channel/dev-repository/change-requests', params: { id } })
 }
