@@ -123,15 +123,16 @@ public class ChannelDevRepoAnalysisService {
             }
             Report report = verify(call.value(), tree, prompt);
             persist(task, report, call.llm() == null ? 0L : call.llm().modelId(), start);
-            // 新仓库分析完进入「待匹配」，并自动生成匹配推荐，省得几百个仓库一个个点
-            if ("unanalyzed".equals(repository.getMatchStatus())) {
+            // 只有「待分析 / 待匹配」的仓库才进「待匹配」并自动生成推荐；
+            // 已匹配的仓库重新分析只更新报告，不动状态、不动所属项目
+            if (List.of("unanalyzed", "pending").contains(repository.getMatchStatus())) {
                 repositoryMapper.updateById(DevRepositoryDO.builder().id(repositoryId).matchStatus("pending").build());
-            }
-            try {
-                // 定时任务没有登录用户：用系统身份入口，否则权限校验会失败（被吞掉后等于没推荐）
-                matchService.suggestAsSystem(repositoryId);
-            } catch (RuntimeException error) {
-                log.warn("[analyze][仓库({}) 自动推荐失败：{}]", repositoryId, error.getMessage());
+                try {
+                    // 定时任务没有登录用户：用系统身份入口，否则权限校验会失败（被吞掉后等于没推荐）
+                    matchService.suggestAsSystem(repositoryId);
+                } catch (RuntimeException error) {
+                    log.warn("[analyze][仓库({}) 自动推荐失败：{}]", repositoryId, error.getMessage());
+                }
             }
             return analysisMapper.selectById(task.getId());
         } catch (RuntimeException error) {

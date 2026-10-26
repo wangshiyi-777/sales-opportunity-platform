@@ -125,8 +125,12 @@ public class ChannelDevRepoMatchService {
             saved++;
         }
         // 记下「AI 已判定」：判定为「都不是」时也算，批量确认才不会退回按规则分挂错项目
-        DevRepositoryDO update = DevRepositoryDO.builder().id(repositoryId).matchStatus("pending")
-                .aiJudged(judgement != null).build();
+        DevRepositoryDO update = DevRepositoryDO.builder().id(repositoryId).aiJudged(judgement != null).build();
+        // 只有「待分析 / 待匹配」才改成「待匹配」；已匹配、已忽略、已搁置、内部项目一律不动，
+        // 否则对已匹配的仓库点「重新推荐」会把它打回待匹配、掉出提交同步与审查
+        if (List.of("unanalyzed", "pending").contains(repository.getMatchStatus())) {
+            update.setMatchStatus("pending");
+        }
         repositoryMapper.updateById(update);
         return saved;
     }

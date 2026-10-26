@@ -117,9 +117,10 @@ public class ChannelDevCommitService {
             for (CodeupClient.ChangeRequest remote : codeupClient.listChangeRequests(repository.getCodeupRepositoryId(), FETCH_LIMIT)) {
                 DevChangeRequestDO existing = changeRequestMapper.selectOne(new LambdaQueryWrapperX<DevChangeRequestDO>()
                         .eq(DevChangeRequestDO::getRepositoryId, repository.getId()).eq(DevChangeRequestDO::getCrId, remote.crId()));
-                // 列表里没有 head sha：取源分支最新一次提交
+                // 列表里没有 head sha：取源分支最新一次提交。
+                // 已合并/已关闭的源分支往往已删除，不必每 10 分钟白调一次、白记一条错误日志
                 String headSha = StrUtil.isNotBlank(remote.headSha()) ? remote.headSha()
-                        : safeHeadSha(repository.getCodeupRepositoryId(), remote.sourceBranch());
+                        : (isEnded(remote.state()) ? "" : safeHeadSha(repository.getCodeupRepositoryId(), remote.sourceBranch()));
                 DevChangeRequestDO value = DevChangeRequestDO.builder().repositoryId(repository.getId()).crId(remote.crId())
                         .title(StrUtil.maxLength(remote.title(), 500))
                         .sourceBranch(StrUtil.maxLength(remote.sourceBranch(), 200))
@@ -157,6 +158,15 @@ public class ChannelDevCommitService {
      * 要不要给这个合并请求建审查任务：总开关打开、只审打开状态、首次同步跳过 7 天没更新的。
      * 已合并/已关闭的历史合并请求不再送审，避免刚匹配上就把历史全部审一遍。
      */
+    /**
+     * 合并请求是否已结束。官方状态值：UNDER_DEV、UNDER_REVIEW、TO_BE_MERGED、CLOSED、MERGED。
+     * 精确匹配已结束——TO_BE_MERGED 是「待合并」，含 merged 但还没结束，不能跳过。
+     */
+    private static boolean isEnded(String state) {
+        String value = StrUtil.blankToDefault(state, "").trim().toUpperCase();
+        return "MERGED".equals(value) || "CLOSED".equals(value);
+    }
+
     private String safeHeadSha(Long codeupRepositoryId, String branch) {
         try {
             return codeupClient.branchHeadSha(codeupRepositoryId, branch);
@@ -170,10 +180,7 @@ public class ChannelDevCommitService {
         if (!Boolean.TRUE.equals(settingService.get().getReviewEnabled())) {
             return false;
         }
-        // 官方状态值：UNDER_DEV、UNDER_REVIEW、TO_BE_MERGED、CLOSED、MERGED
-        // 精确匹配已结束（TO_BE_MERGED 是「待合并」，含 merged 但是还没结束，不能跳过）
-        String state = StrUtil.blankToDefault(remote.state(), "").trim().toUpperCase();
-        if ("MERGED".equals(state) || "CLOSED".equals(state)) {
+        if (isEnded(remote.state())) {
             return false;
         }
         if (firstSync && remote.updatedAt() != null

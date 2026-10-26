@@ -698,6 +698,29 @@ class ChannelBusinessMysqlTest {
     }
 
     @Test
+    void reanalyzeMatchedRepositoryKeepsStatusAndProject() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_project(id,code,name,owner_user_id,status,internal,tenant_id)"
+                + " VALUES(9801,'P9801','已匹配项目',1,'planned',b'1',1)");
+        jdbc.update("INSERT INTO channel_dev_repository(id,codeup_repository_id,name,match_status,project_id,tenant_id)"
+                + " VALUES(904,9804,'matched-repo','matched',9801,1)");
+        stubTree.clear();
+        stubTree.add("README.md");
+        stubLlmContent = "{\"oneLine\":\"重新分析\",\"projectType\":\"管理后台\",\"customerHints\":[],"
+                + "\"features\":[],\"techStack\":[],\"relatedRepos\":[],\"maturity\":\"开发中\",\"confidence\":0.5,\"uncertain\":[]}";
+        try {
+            // 重新分析（内部会自动推荐）：已匹配的仓库状态与所属项目都不能变
+            devRepoAnalysisService.analyze(904L);
+            devRepoMatchService.suggest(904L);
+            assertEquals("matched", jdbc.queryForObject("SELECT match_status FROM channel_dev_repository WHERE id=904", String.class));
+            assertEquals(9801L, jdbc.queryForObject("SELECT project_id FROM channel_dev_repository WHERE id=904", Long.class));
+        } finally {
+            stubLlmContent = "[]";
+            stubTree.clear();
+        }
+    }
+
+    @Test
     void repoMatchConfirmAttachesRepositoryToProject() {
         login(1L, 1L);
         jdbc.update("INSERT INTO channel_dev_repository(id,codeup_repository_id,name,match_status,tenant_id)"
