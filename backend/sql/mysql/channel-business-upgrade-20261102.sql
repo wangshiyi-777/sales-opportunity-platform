@@ -110,3 +110,12 @@ PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
 UPDATE channel_dev_repo_analysis SET finished_time=update_time WHERE finished_time IS NULL AND status IN ('completed','failed','skipped');
 UPDATE channel_ai_review_task SET finished_time=update_time WHERE finished_time IS NULL AND status IN ('completed','failed','skipped');
+
+-- ---------------------------------------------------------------------------
+-- 补充：仓库记录「AI 是否已判定」（判定为「都不是」也算），批量确认据此只看 AI 结论
+-- ---------------------------------------------------------------------------
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_dev_repository ADD COLUMN ai_judged bit(1) NOT NULL DEFAULT b''0'' COMMENT ''AI 是否已判定过（判定为「都不是」也算）''',
+    'SELECT 1') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'channel_dev_repository' AND column_name = 'ai_judged');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;

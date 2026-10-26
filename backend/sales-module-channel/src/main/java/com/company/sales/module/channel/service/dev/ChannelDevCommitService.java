@@ -117,6 +117,9 @@ public class ChannelDevCommitService {
             for (CodeupClient.ChangeRequest remote : codeupClient.listChangeRequests(repository.getCodeupRepositoryId(), FETCH_LIMIT)) {
                 DevChangeRequestDO existing = changeRequestMapper.selectOne(new LambdaQueryWrapperX<DevChangeRequestDO>()
                         .eq(DevChangeRequestDO::getRepositoryId, repository.getId()).eq(DevChangeRequestDO::getCrId, remote.crId()));
+                // 列表里没有 head sha：取源分支最新一次提交
+                String headSha = StrUtil.isNotBlank(remote.headSha()) ? remote.headSha()
+                        : safeHeadSha(repository.getCodeupRepositoryId(), remote.sourceBranch());
                 DevChangeRequestDO value = DevChangeRequestDO.builder().repositoryId(repository.getId()).crId(remote.crId())
                         .title(StrUtil.maxLength(remote.title(), 500))
                         .sourceBranch(StrUtil.maxLength(remote.sourceBranch(), 200))
@@ -124,9 +127,10 @@ public class ChannelDevCommitService {
                         .state(StrUtil.maxLength(remote.state(), 32))
                         .authorName(StrUtil.maxLength(remote.authorName(), 200))
                         .authorEmail(StrUtil.maxLength(remote.authorEmail(), 200))
-                        .headSha(remote.headSha()).url(StrUtil.maxLength(remote.webUrl(), 500))
+                        .headSha(StrUtil.blankToDefault(headSha, null)).url(StrUtil.maxLength(remote.webUrl(), 500))
                         .createdAt(remote.createdAt()).updatedAt(remote.updatedAt()).mergedAt(remote.mergedAt()).build();
-                boolean headChanged = existing != null && !StrUtil.equals(existing.getHeadSha(), remote.headSha());
+                boolean headChanged = existing != null && StrUtil.isNotBlank(headSha)
+                        && !StrUtil.equals(existing.getHeadSha(), headSha);
                 if (existing == null) {
                     changeRequestMapper.insert(value);
                     requests++;
@@ -136,7 +140,7 @@ public class ChannelDevCommitService {
                 }
                 // 合并请求新建或 head 变了：自动建审查任务（同一 head_sha 只会建一次）
                 if (shouldReview(remote, existing == null, headChanged, firstSync)) {
-                    aiReviewService.createTask(repository.getId(), value.getId(), remote.headSha(), remote.baseSha());
+                    aiReviewService.createTask(repository.getId(), value.getId(), headSha, null);
                 }
             }
             repositoryMapper.updateById(DevRepositoryDO.builder().id(repository.getId())
@@ -153,13 +157,23 @@ public class ChannelDevCommitService {
      * 要不要给这个合并请求建审查任务：总开关打开、只审打开状态、首次同步跳过 7 天没更新的。
      * 已合并/已关闭的历史合并请求不再送审，避免刚匹配上就把历史全部审一遍。
      */
+    private String safeHeadSha(Long codeupRepositoryId, String branch) {
+        try {
+            return codeupClient.branchHeadSha(codeupRepositoryId, branch);
+        } catch (RuntimeException error) {
+            log.warn("[safeHeadSha][取源分支 {} 最新提交失败：{}]", branch, error.getMessage());
+            return "";
+        }
+    }
+
     private boolean shouldReview(CodeupClient.ChangeRequest remote, boolean isNew, boolean headChanged, boolean firstSync) {
         if (!Boolean.TRUE.equals(settingService.get().getReviewEnabled())) {
             return false;
         }
-        // 状态值各版本写法不一：不是已合并、也不是已关闭，就当成打开（比只认 opened 稳）
-        String state = StrUtil.blankToDefault(remote.state(), "").toLowerCase();
-        if (state.contains("merged") || state.contains("closed")) {
+        // 官方状态值：UNDER_DEV、UNDER_REVIEW、TO_BE_MERGED、CLOSED、MERGED
+        // 精确匹配已结束（TO_BE_MERGED 是「待合并」，含 merged 但是还没结束，不能跳过）
+        String state = StrUtil.blankToDefault(remote.state(), "").trim().toUpperCase();
+        if ("MERGED".equals(state) || "CLOSED".equals(state)) {
             return false;
         }
         if (firstSync && remote.updatedAt() != null

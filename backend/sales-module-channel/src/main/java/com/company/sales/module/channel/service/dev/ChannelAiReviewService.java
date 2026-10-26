@@ -214,23 +214,22 @@ public class ChannelAiReviewService {
 
     // ------------------------------------------------------------------
 
-    /** 取差异：优先用合并请求的 base/head，没有就退到默认分支上一次审过的版本 */
+    /** 取差异：合并请求用「目标分支 → 源分支」；直接推送才用 sha */
     private List<CodeupClient.DiffFile> loadDiff(AiReviewTaskDO task, DevRepositoryDO repository) {
         String from = task.getBaseSha();
         String to = task.getHeadSha();
-        if (StrUtil.isBlank(from) || StrUtil.isBlank(to)) {
-            DevChangeRequestDO changeRequest = task.getChangeRequestId() == null || task.getChangeRequestId() == 0
-                    ? null : changeRequestMapper.selectById(task.getChangeRequestId());
-            if (changeRequest != null) {
-                from = StrUtil.blankToDefault(changeRequest.getBaseSha(), from);
-                to = StrUtil.blankToDefault(changeRequest.getHeadSha(), to);
-            }
+        DevChangeRequestDO changeRequest = task.getChangeRequestId() == null || task.getChangeRequestId() == 0
+                ? null : changeRequestMapper.selectById(task.getChangeRequestId());
+        if (changeRequest != null && StrUtil.isNotBlank(changeRequest.getSourceBranch())) {
+            // 官方文档：比较差异用分支名，sha 可能取不到
+            from = StrUtil.blankToDefault(changeRequest.getTargetBranch(), from);
+            to = changeRequest.getSourceBranch();
         }
         if (StrUtil.isBlank(to)) {
             return List.of();
         }
         if (StrUtil.isBlank(from)) {
-            // 合并请求没给基线：退到默认分支当前 HEAD
+            // 没给基线：退到默认分支当前 HEAD
             from = StrUtil.blankToDefault(codeupClient.headSha(repository.getCodeupRepositoryId(),
                     repository.getDefaultBranch()), "");
             if (StrUtil.isBlank(from) || from.equals(to)) {

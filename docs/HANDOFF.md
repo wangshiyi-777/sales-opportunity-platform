@@ -270,6 +270,16 @@
 - 导入重推推荐改为整批结束后只跑一次（原先每建一个项目跑一遍，几十个项目重复几十遍）
 - 用量统计改用新增的 `finished_time`（完成时间）字段，避免清理旧记录时当天多算一次
 
+**研发闭环：第五轮评审修复（2026-11-03）**
+- 合并请求接口按官方文档改：列表用**组织级路径 + `projectIds` 过滤**（`/organizations/{org}/changeRequests`），不再传 `state=all`；
+  编号字段用 `localId`；状态**精确匹配** `MERGED`/`CLOSED` 才算结束（`TO_BE_MERGED` 是待合并，不能跳过）
+- head sha：列表/详情都没有，改为取**源分支最新一次提交**（`/commits?refName={源分支}&perPage=1`）；
+  差异比较改成「**目标分支 → 源分支**」，不再用空 sha
+- 合并请求返回样例在 debug 日志里打一次（`listChangeRequests`），冒烟时用来核对字段名
+- 批量确认：仓库记 `ai_judged`（AI 判定为「都不是」也算）——已判定的仓库**只看 AI 结论**，AI 说都不是就跳过；
+  规则分兜底只用在 AI 没跑过的仓库（额度用完、调用失败）
+- `channel_dev_repository` 加 `ai_judged`（见 `channel-business-upgrade-20261102.sql`）
+
 ## 9.45 Excel 项目进展导入
 - 导入校验（路线图第 20 条）：金额单位与收款大于开票提示；疑似同名提示，确认后记入 `channel_name_alias`，导入时先换成规范名称再算识别键；列出表里已没有的项目，可批量标记丢单
 - 导入批次与撤回（路线图第 3 条）：真正导入时按执行顺序记下写入的每一项（`ImportJournal` → `channel_import_change`），并记导入前后欠款；`ChannelImportBatchService` 只允许撤回最近一次，导入后又改过的商机视为冲突可跳过；撤回作废的记录会改编码/幂等键（`~rv批次号`）避免再次导入撞唯一键

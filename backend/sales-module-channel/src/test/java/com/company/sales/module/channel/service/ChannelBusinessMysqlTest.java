@@ -668,8 +668,9 @@ class ChannelBusinessMysqlTest {
         login(1L, 1L);
         jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,stage,tenant_id)"
                 + " VALUES(9601,'O9601','批量确认商机',1,10,'won',1)");
-        jdbc.update("INSERT INTO channel_dev_repository(id,codeup_repository_id,name,match_status,tenant_id)"
-                + " VALUES(902,9602,'batch-repo','pending',1)");
+        // ai_judged=1：AI 跑过，批量确认只看 AI 结论
+        jdbc.update("INSERT INTO channel_dev_repository(id,codeup_repository_id,name,match_status,ai_judged,tenant_id)"
+                + " VALUES(902,9602,'batch-repo','pending',b'1',1)");
         jdbc.update("INSERT INTO channel_dev_repo_match(repository_id,candidate_type,candidate_id,rule_score,ai_confidence,status,tenant_id)"
                 + " VALUES(902,'opportunity',9601,30,0.50,'suggested',1)");
         var skipped = devRepoMatchService.confirmTopBatch(List.of(902L));
@@ -679,6 +680,21 @@ class ChannelBusinessMysqlTest {
         var confirmed = devRepoMatchService.confirmTopBatch(List.of(902L));
         assertEquals(1, confirmed.confirmed(), "AI 置信度够高应确认");
         assertEquals(0, confirmed.skipped());
+    }
+
+    @Test
+    void batchConfirmRespectsAiJudgedNoMatch() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,stage,tenant_id)"
+                + " VALUES(9701,'O9701','AI 判定不是它',1,10,'won',1)");
+        jdbc.update("INSERT INTO channel_dev_repository(id,codeup_repository_id,name,match_status,ai_judged,tenant_id)"
+                + " VALUES(903,9703,'no-match-repo','pending',b'1',1)");
+        // 规则分很高（名字像），但 AI 判定「都不是」→ 一条都没记置信度
+        jdbc.update("INSERT INTO channel_dev_repo_match(repository_id,candidate_type,candidate_id,rule_score,status,tenant_id)"
+                + " VALUES(903,'opportunity',9701,95,'suggested',1)");
+        var result = devRepoMatchService.confirmTopBatch(List.of(903L));
+        assertEquals(0, result.confirmed(), "AI 已判定为「都不是」，不能退回按规则分确认");
+        assertEquals(1, result.skipped());
     }
 
     @Test

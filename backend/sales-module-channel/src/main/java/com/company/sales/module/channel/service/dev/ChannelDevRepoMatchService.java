@@ -124,9 +124,10 @@ public class ChannelDevRepoMatchService {
                     .status("suggested").build());
             saved++;
         }
-        if ("unanalyzed".equals(repository.getMatchStatus()) || "pending".equals(repository.getMatchStatus())) {
-            repositoryMapper.updateById(DevRepositoryDO.builder().id(repositoryId).matchStatus("pending").build());
-        }
+        // 记下「AI 已判定」：判定为「都不是」时也算，批量确认才不会退回按规则分挂错项目
+        DevRepositoryDO update = DevRepositoryDO.builder().id(repositoryId).matchStatus("pending")
+                .aiJudged(judgement != null).build();
+        repositoryMapper.updateById(update);
         return saved;
     }
 
@@ -187,14 +188,16 @@ public class ChannelDevRepoMatchService {
             List<DevRepoMatchDO> pending = matchMapper.selectByRepository(repositoryId).stream()
                     .filter(item -> !"confirmed".equals(item.getStatus())).toList();
             DevRepoMatchDO aiPick = pending.stream().filter(item -> item.getAiConfidence() != null).findFirst().orElse(null);
-            DevRepoMatchDO target = null;
-            if (aiPick != null) {
-                if (aiPick.getAiConfidence().compareTo(AI_BATCH_MIN_CONFIDENCE) >= 0) {
-                    target = aiPick;
-                }
-            } else if (!pending.isEmpty() && pending.get(0).getRuleScore() != null
-                    && pending.get(0).getRuleScore().compareTo(RULE_BATCH_MIN_SCORE) >= 0) {
-                target = pending.get(0);
+            DevRepositoryDO repository = repositoryMapper.selectById(repositoryId);
+            DevRepoMatchDO target;
+            if (repository != null && Boolean.TRUE.equals(repository.getAiJudged())) {
+                // AI 已经判定过（包括判定为「都不是」）：一律只看 AI 的结论，不再退回规则分
+                target = aiPick != null && aiPick.getAiConfidence() != null
+                        && aiPick.getAiConfidence().compareTo(AI_BATCH_MIN_CONFIDENCE) >= 0 ? aiPick : null;
+            } else {
+                // AI 没跑过（额度用完、调用失败）：才用规则分兜底
+                target = !pending.isEmpty() && pending.get(0).getRuleScore() != null
+                        && pending.get(0).getRuleScore().compareTo(RULE_BATCH_MIN_SCORE) >= 0 ? pending.get(0) : null;
             }
             if (target == null) {
                 skipped++;

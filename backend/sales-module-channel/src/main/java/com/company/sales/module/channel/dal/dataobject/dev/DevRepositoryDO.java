@@ -43,5 +43,7 @@ public class DevRepositoryDO extends TenantBaseDO {
     private Long opportunityId;
     private String webhookSecret;
     private LocalDateTime lastCommitSyncedAt;
+    /** AI 是否已判定过（判定为「都不是」也算） */
+    private Boolean aiJudged;
 
 }

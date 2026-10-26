@@ -1736,6 +1736,7 @@ CREATE TABLE channel_dev_repository (
   opportunity_id bigint NULL COMMENT '冗余的商机编号，用于可见范围',
   webhook_secret varchar(1000) NULL COMMENT 'webhook 密钥（加密，可空）',
   last_commit_synced_at datetime NULL COMMENT '最近一次同步提交的时间',
+  ai_judged bit(1) NOT NULL DEFAULT b'0' COMMENT 'AI 是否已判定过（判定为「都不是」也算），批量确认据此只看 AI 结论',
   creator varchar(64) NULL DEFAULT '' COMMENT '创建者',
   create_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   updater varchar(64) NULL DEFAULT '' COMMENT '更新者',

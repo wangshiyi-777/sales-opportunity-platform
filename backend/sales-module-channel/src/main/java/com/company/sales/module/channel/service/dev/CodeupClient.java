@@ -114,24 +114,32 @@ public class CodeupClient {
         return commits;
     }
 
-    /** 列出合并请求 */
+    /**
+     * 列出合并请求：官方是组织级路径 + projectIds 过滤（不是 /repositories/{id}/changeRequests），
+     * 且 state 只接受 opened/merged/closed，不传就是全部。
+     */
     public List<ChangeRequest> listChangeRequests(Long repositoryId, int limit) {
         DevSettingDO setting = settingService.required();
-        String url = baseUrl(setting) + "/repositories/" + repositoryId + "/changeRequests?state=all&perPage=" + limit;
+        String url = baseUrl(setting) + "/changeRequests?projectIds=" + repositoryId + "&perPage=" + limit;
+        HttpResponse<String> response = send(url, setting, "GET");
+        if (log.isDebugEnabled()) {
+            // 冒烟用：打一次真实返回，方便核对字段名（localId / state / sourceBranch 等）
+            log.debug("[listChangeRequests][{} 返回样例：{}]", url, StrUtil.maxLength(response.body(), 1500));
+        }
         List<ChangeRequest> requests = new ArrayList<>();
-        for (JsonNode node : arrayOf(send(url, setting, "GET"))) {
+        for (JsonNode node : arrayOf(response)) {
             Long crId = node.path("localId").isMissingNode() || node.path("localId").isNull()
                     ? node.path("iid").asLong(node.path("id").asLong()) : node.path("localId").asLong();
             if (crId == null || crId == 0) {
                 continue;
             }
             JsonNode author = node.path("author");
+            // 列表里没有 head sha（只有合并后才有 mergedRevision）：留空，由调用方按源分支取
             requests.add(new ChangeRequest(crId, StrUtil.maxLength(firstText(node, "title"), 500),
                     firstText(node, "sourceBranch", "source_branch"), firstText(node, "targetBranch", "target_branch"),
                     firstText(node, "state"), firstText(author, "name"), firstText(author, "email"),
-                    firstText(node, "headSha", "head_sha", "mergeRequestRevision"),
-                    firstText(node, "baseSha", "base_sha", "targetBranchRevision"),
-                    firstText(node, "webUrl", "web_url"),
+                    firstText(node, "mergedRevision", "merged_revision"), null,
+                    firstText(node, "webUrl", "web_url", "detailUrl"),
                     parseTime(firstText(node, "createdAt", "created_at")),
                     parseTime(firstText(node, "updatedAt", "updated_at")),
                     parseTime(firstText(node, "mergedAt", "merged_at"))));
@@ -159,7 +167,18 @@ public class CodeupClient {
     public record DiffFile(String path, String patch) {
     }
 
-    /** 取 base..head 的差异（合并请求或直接推送都用它） */
+    /** 某个分支最新一次提交的 sha（合并请求列表里没有 head sha，用它代替） */
+    public String branchHeadSha(Long repositoryId, String branch) {
+        if (StrUtil.isBlank(branch)) {
+            return "";
+        }
+        DevSettingDO setting = settingService.required();
+        String url = baseUrl(setting) + "/repositories/" + repositoryId + "/commits?refName=" + encode(branch) + "&perPage=1";
+        JsonNode array = arrayOf(send(url, setting, "GET"));
+        return array.isEmpty() ? "" : StrUtil.blankToDefault(array.get(0).path("id").asString(null), "");
+    }
+
+    /** 取 from..to 的差异（传分支名或 sha 都行） */
     public List<DiffFile> compare(Long repositoryId, String from, String to) {
         DevSettingDO setting = settingService.required();
         String url = baseUrl(setting) + "/repositories/" + repositoryId + "/compares?from=" + from + "&to=" + to;
