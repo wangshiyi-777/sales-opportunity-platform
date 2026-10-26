@@ -88,6 +88,8 @@ public class ChannelOpportunityInsightService {
                         vo.setRiskScore(item.getScore());
                         vo.setRiskLevel(item.getLevel());
                         vo.setRiskReason(item.getReason());
+                        vo.setDevStaleDays(item.getDevStaleDays());
+                        vo.setOpenBlockers(item.getOpenBlockers());
                     }
                 }
                 vo.setPendingClues(clues.getOrDefault(id, 0));

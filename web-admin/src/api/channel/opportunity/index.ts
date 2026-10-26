@@ -69,7 +69,11 @@ export interface OpportunityInsight {
   /** high / medium / low */
   riskLevel?: string | null
   riskReason?: string | null
-  pendingClues?: number | null
+  pendingClues?: number
+  /** 开发停滞天数（交付中的定开项目） */
+  devStaleDays?: number
+  /** 未关闭的 blocker 问题数 */
+  openBlockers?: number | null
 }
 
 export interface OpportunityStageRequest {

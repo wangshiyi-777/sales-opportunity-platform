@@ -45,6 +45,14 @@ export interface DashboardSummary {
   receivedAmount: number
   unpaidAmount: number
   overdueAmount: number
+  /** 交付中：按验收付款、项目还没验收的应收金额 */
+  deliveringAmount?: number
+  /** 研发：交付中的定开项目数 */
+  deliveringProjectCount?: number
+  /** 研发：本周提交数 */
+  weekCommitCount?: number
+  /** 研发：未处理的 blocker 问题数 */
+  openBlockerCount?: number
   unplannedAmount: number
   invoicedAmount: number
   uninvoicedAmount: number

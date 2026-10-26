@@ -936,6 +936,39 @@
         />
       </el-tab-pane>
 
+      <el-tab-pane :label="`研发(${devRepos.length})`" name="dev">
+        <div v-if="!devRepos.length" class="text-[var(--el-text-color-secondary)]">
+          这个商机还没有挂代码仓库。到「研发 → 代码仓库」里把仓库匹配过来。
+        </div>
+        <div v-else>
+          <div v-for="repo in devRepos" :key="repo.id" class="dev-repo">
+            <div class="dev-repo__head">
+              <el-link v-if="repo.webUrl" type="primary" :href="repo.webUrl" target="_blank">{{
+                repo.name
+              }}</el-link>
+              <span v-else>{{ repo.name }}</span>
+              <el-tag size="small" :type="repo.matchStatus === 'matched' ? 'success' : 'info'">{{
+                repo.matchStatus
+              }}</el-tag>
+              <span class="text-[var(--el-text-color-secondary)]">{{ repo.pathWithNamespace }}</span>
+            </div>
+            <div class="text-[var(--el-text-color-secondary)]">
+              最近活动 {{ formatDate(repo.lastActivityAt) || '—' }}
+            </div>
+            <div v-if="repo.commits?.length" class="dev-repo__commits">
+              <div v-for="commit in repo.commits.slice(0, 5)" :key="commit.id">
+                <span class="dev-repo__sha">{{ (commit.sha || '').slice(0, 8) }}</span>
+                {{ commit.message }}
+                <span class="text-[var(--el-text-color-secondary)]"
+                  >{{ commit.authorName || commit.authorEmail }} ·
+                  {{ formatDate(commit.committedAt) }}</span
+                >
+              </div>
+            </div>
+          </div>
+        </div>
+      </el-tab-pane>
+
       <el-tab-pane :label="`时间线(${events.length})`" name="timeline">
         <div v-if="!events.length" class="pt-40px">
           <el-empty :image-size="90" description="暂无业务事件" />
@@ -1135,6 +1168,8 @@ import {
   dateFormatter2
 } from '../components/useChannelFormat'
 import { OpportunityApi, Opportunity, OpportunityAmountSummary } from '@/api/channel/opportunity'
+import { DevRepositoryApi } from '@/api/channel/devrepository'
+import { formatDate } from '@/utils/formatTime'
 import PriceDialog from '../debt/PriceDialog.vue'
 import EvidenceDialog from '../debt/EvidenceDialog.vue'
 import { checkPermi } from '@/utils/permission'
@@ -1279,10 +1314,31 @@ const activeGroup = computed({
 })
 watch(activeTab, (tab) => {
   lastSub[currentGroup.value.key] = tab
+  if (tab === 'dev') {
+    loadDev()
+  }
 })
+/** 研发页签：该商机下项目挂的仓库与最近提交 */
+const devRepos = ref<any[]>([])
+const loadDev = async () => {
+  if (!opportunityId.value) return
+  try {
+    const repos = await DevRepositoryApi.byOpportunity(opportunityId.value)
+    devRepos.value = await Promise.all(
+      (repos ?? []).map(async (repo) => ({
+        ...repo,
+        commits: await DevRepositoryApi.commits(repo.id, 5).catch(() => [])
+      }))
+    )
+  } catch (error) {
+    console.warn('加载研发信息失败', error)
+    devRepos.value = []
+  }
+}
 /** 子页签的条数；没有列表的（概览、AI 建议）返回 null，不显示数字 */
 const subCount = (tab: string): number | null => {
   const lists: Record<string, { length: number }> = {
+    dev: devRepos.value,
     followup: followups.value,
     requirement: requirements.value,
     solution: solutions.value,

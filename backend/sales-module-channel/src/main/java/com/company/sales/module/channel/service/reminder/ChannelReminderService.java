@@ -359,6 +359,19 @@ public class ChannelReminderService {
                             + " AND cr.tenant_id=op.tenant_id AND cr.deleted=0), '1970-01-01')), '1970-01-01'),"
                             + " project.actual_start_date, DATE(project.update_time)), INTERVAL " + days + " DAY)";
                 }
+                case "review_blocker" -> {
+                    // 未关闭的 blocker 问题打开超过阈值天数（默认 3 天）
+                    resource = "issue"; table = "issue";
+                    select = "issue.id,op.owner_user_id,issue.title";
+                    joins = " JOIN channel_project project ON project.opportunity_id=op.id AND project.tenant_id=op.tenant_id"
+                            + " AND project.deleted=0"
+                            + " JOIN channel_dev_repository repo ON repo.project_id=project.id AND repo.tenant_id=op.tenant_id"
+                            + " AND repo.deleted=0"
+                            + " JOIN channel_ai_review_issue issue ON issue.repository_id=repo.id AND issue.tenant_id=op.tenant_id"
+                            + " AND issue.deleted=0";
+                    condition = "issue.severity='blocker' AND issue.status IN ('open','adopted')";
+                    due = "DATE_ADD(issue.create_time, INTERVAL " + days + " DAY)";
+                }
                 case "annual_fee" -> {
                     // 18 按年合同临近到期（阈值=提前天数），提醒续签与开票
                     resource = "contract"; table = "contract";

@@ -120,6 +120,17 @@ public class ChannelReceivableLedgerService {
         counts.put("signed_not_invoiced", intOf(row.get("c_signed_not_invoiced")));
         counts.put("invoiced_not_received", intOf(row.get("c_invoiced_not_received")));
         counts.put("overdue", intOf(row.get("c_overdue")));
+        Map<String, Object> delivering = jdbcTemplate.queryForMap("SELECT COALESCE(SUM(plan.amount),0) amount,"
+                + " COUNT(DISTINCT project.id) projects FROM channel_receivable_plan plan"
+                + " JOIN channel_project project ON project.own_contract_id=plan.contract_id"
+                + " AND project.tenant_id=plan.tenant_id AND project.deleted=0"
+                + " JOIN channel_opportunity op2 ON op2.id=project.opportunity_id AND op2.tenant_id=plan.tenant_id"
+                + " AND op2.deleted=0"
+                + " WHERE plan.tenant_id=? AND plan.deleted=0 AND plan.status='active' AND plan.trigger_type='acceptance'"
+                + " AND project.status NOT IN ('accepted','closed') AND " + businessGuard.visibility("op2", false),
+                ChannelTenantContext.tenantId());
+        vo.setDelivering(decimal(delivering.get("amount")));
+        vo.setDeliveringProjects(intOf(delivering.get("projects")));
         counts.put("unallocated", unallocated(null).size());
         counts.put("invoice_no_missing", invoiceNoMissing(null).size());
         vo.setCounts(counts);

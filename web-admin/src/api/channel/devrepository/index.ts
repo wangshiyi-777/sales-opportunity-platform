@@ -111,5 +111,7 @@ export const DevRepositoryApi = {
   commits: async (id: number, limit = 30): Promise<DevCommit[]> =>
     await request.get({ url: '/channel/dev-repository/commits', params: { id, limit } }),
   changeRequests: async (id: number): Promise<DevChangeRequest[]> =>
-    await request.get({ url: '/channel/dev-repository/change-requests', params: { id } })
+    await request.get({ url: '/channel/dev-repository/change-requests', params: { id } }),
+  byOpportunity: async (opportunityId: number): Promise<DevRepository[]> =>
+    await request.get({ url: '/channel/dev-repository/by-opportunity', params: { opportunityId } })
 }

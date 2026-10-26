@@ -195,6 +195,14 @@ public class ChannelDevRepositoryService {
         return repositoryMapper.selectById(id);
     }
 
+    /** 商机下的项目已挂的仓库（商机详情「研发」页签） */
+    public List<DevRepositoryDO> byOpportunity(Long opportunityId) {
+        businessGuard.requirePermission("channel:project-dev:query");
+        return repositoryMapper.selectList(new LambdaQueryWrapperX<DevRepositoryDO>()
+                .eq(DevRepositoryDO::getOpportunityId, opportunityId)
+                .orderByDesc(DevRepositoryDO::getLastActivityAt));
+    }
+
     /** 项目已挂的仓库（项目「研发」页签） */
     public List<DevRepositoryDO> byProject(Long projectId) {
         businessGuard.requirePermission("channel:project-dev:query");

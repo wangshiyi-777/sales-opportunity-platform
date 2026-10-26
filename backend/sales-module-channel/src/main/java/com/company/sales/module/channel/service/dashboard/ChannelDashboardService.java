@@ -96,6 +96,23 @@ public class ChannelDashboardService {
         vo.setInvoicedAmount(amounts.getInvoicedAmount());
         vo.setUninvoicedAmount(amounts.getUninvoicedAmount());
         vo.setInvoicedUnreceivedAmount(amounts.getInvoicedUnreceivedAmount());
+        // 研发小卡片：交付中的定开项目数、本周提交数、未处理的 blocker 数
+        Map<String, Object> dev = jdbcTemplate.queryForMap("SELECT"
+                + " (SELECT COUNT(*) FROM channel_project p WHERE p.tenant_id=? AND p.deleted=0 AND p.need_dev=b'1'"
+                + "   AND p.status='delivering') delivering,"
+                + " (SELECT COUNT(*) FROM channel_dev_commit commit WHERE commit.tenant_id=? AND commit.deleted=0"
+                + "   AND commit.committed_at>=DATE_SUB(CURDATE(), INTERVAL WEEKDAY(CURDATE()) DAY)) week_commits,"
+                + " (SELECT COUNT(*) FROM channel_ai_review_issue issue WHERE issue.tenant_id=? AND issue.deleted=0"
+                + "   AND issue.severity='blocker' AND issue.status IN ('open','adopted')) open_blockers",
+                ChannelTenantContext.tenantId(), ChannelTenantContext.tenantId(), ChannelTenantContext.tenantId());
+        vo.setDeliveringProjectCount(((Number) dev.get("delivering")).longValue());
+        vo.setWeekCommitCount(((Number) dev.get("week_commits")).longValue());
+        vo.setOpenBlockerCount(((Number) dev.get("open_blockers")).longValue());
+        vo.setDeliveringAmount(jdbcTemplate.queryForObject("SELECT COALESCE(SUM(plan.amount),0)"
+                + " FROM channel_receivable_plan plan JOIN channel_project project ON project.own_contract_id=plan.contract_id"
+                + " AND project.tenant_id=plan.tenant_id AND project.deleted=0"
+                + " WHERE plan.tenant_id=? AND plan.deleted=0 AND plan.status='active' AND plan.trigger_type='acceptance'"
+                + " AND project.status NOT IN ('accepted','closed')", BigDecimal.class, ChannelTenantContext.tenantId()));
         // 老板四个数中的两个计数：取统一指标（全公司口径），按负责人筛选时不显示，避免与周报对不上
         if (ownerUserId == null) {
             ChannelBossMetricsService.BossMetrics boss = metricsService.current();

@@ -143,6 +143,14 @@ public class ChannelDevRepositoryController {
         return success(commitService.changeRequests(id));
     }
 
+    @GetMapping("/by-opportunity")
+    @Operation(summary = "商机下项目已挂的仓库（商机详情「研发」页签）")
+    @Parameter(name = "opportunityId", description = "商机编号", required = true)
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:query')")
+    public CommonResult<List<DevRepositoryDO>> byOpportunity(@RequestParam("opportunityId") Long opportunityId) {
+        return success(repositoryService.byOpportunity(opportunityId));
+    }
+
     @GetMapping("/by-project")
     @Operation(summary = "项目已挂的仓库（项目「研发」页签）")
     @Parameter(name = "projectId", description = "项目编号", required = true)

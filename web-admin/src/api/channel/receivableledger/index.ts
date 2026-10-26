@@ -21,6 +21,9 @@ export interface ReceivableLedger {
 }
 
 export interface ReceivableLedgerSummary {
+  /** 交付中：按验收付款、项目还没验收的应收金额 */
+  delivering?: number | string | null
+  deliveringProjects?: number | null
   contractAmount?: number | string | null
   received?: number | string | null
   invoicedUnreceived?: number | string | null

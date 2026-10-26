@@ -50,6 +50,16 @@ public class ChannelDashboardRespVO {
     /** 逾期未收金额 */
     private BigDecimal overdueAmount;
 
+    /** 交付中：按验收付款、项目还没验收的应收金额 */
+    private BigDecimal deliveringAmount;
+
+    /** 研发：交付中的定开项目数 */
+    private Long deliveringProjectCount;
+    /** 研发：本周提交数 */
+    private Long weekCommitCount;
+    /** 研发：未处理的 blocker 问题数 */
+    private Long openBlockerCount;
+
     /** 各类风险数量：kind -> count */
     private Map<String, Long> riskCounts;
     /** 风险明细 */

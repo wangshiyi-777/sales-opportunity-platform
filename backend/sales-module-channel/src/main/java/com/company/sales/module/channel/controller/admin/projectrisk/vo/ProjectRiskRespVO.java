@@ -30,4 +30,9 @@ public class ProjectRiskRespVO {
     private BigDecimal promiseFulfillRate;
     private BigDecimal avgPriceCut;
     private Integer avgCollectionDays;
+
+    @Schema(description = "开发停滞天数：交付中的定开项目距最近一次提交/合并请求更新的天数")
+    private Integer devStaleDays;
+    @Schema(description = "未关闭的 blocker 问题数")
+    private Integer openBlockers;
 }

@@ -97,3 +97,26 @@ INSERT INTO channel_reminder_rule
   (code, name, kind, enabled, threshold_days, repeat_interval_days, notify_channels, creator, updater, tenant_id)
 SELECT 'dev_stale', '开发停滞', 'dev_stale', b'1', 14, 7, JSON_ARRAY('internal_task'), 'system', 'system', 0
 WHERE NOT EXISTS (SELECT 1 FROM channel_reminder_rule e WHERE e.tenant_id = 0 AND e.code = 'dev_stale');
+
+-- ---------------------------------------------------------------------------
+-- 补充：review_blocker（未关闭的 blocker 问题打开超过阈值天数）
+-- ---------------------------------------------------------------------------
+SET @ddl = (SELECT IF(COUNT(*) > 0,
+    'ALTER TABLE channel_reminder_rule DROP CONSTRAINT ck_reminder_kind',
+    'SELECT 1') FROM information_schema.table_constraints
+  WHERE table_schema = DATABASE() AND table_name = 'channel_reminder_rule' AND constraint_name = 'ck_reminder_kind');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_reminder_rule ADD CONSTRAINT ck_reminder_kind CHECK (kind IN ('
+    '''stale_opportunity'', ''solution_feedback'', ''quote_feedback'', ''own_contract_unsigned'', '
+    '''overdue_receivable'', ''unconfirmed_change'', ''signed_not_invoiced'', ''invoiced_not_received'', ''annual_fee'', '
+    '''debt_promise_due'', ''debt_limitation'', ''payable_due'', ''accepted_not_invoiced'', ''dev_stale'', ''review_blocker''))',
+    'SELECT 1') FROM information_schema.table_constraints
+  WHERE table_schema = DATABASE() AND table_name = 'channel_reminder_rule' AND constraint_name = 'ck_reminder_kind');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+INSERT INTO channel_reminder_rule
+  (code, name, kind, enabled, threshold_days, repeat_interval_days, notify_channels, creator, updater, tenant_id)
+SELECT 'review_blocker', '代码审查严重问题', 'review_blocker', b'1', 3, 3, JSON_ARRAY('internal_task'), 'system', 'system', 0
+WHERE NOT EXISTS (SELECT 1 FROM channel_reminder_rule e WHERE e.tenant_id = 0 AND e.code = 'review_blocker');

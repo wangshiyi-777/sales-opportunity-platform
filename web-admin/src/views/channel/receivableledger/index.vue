@@ -11,6 +11,11 @@
       <div class="ledger-summary__item is-warning">
         <span>开票未收</span><b>{{ formatWan(summary?.invoicedUnreceived) }}</b>
       </div>
+      <div class="ledger-summary__item">
+        <span>交付中</span>
+        <b>{{ formatWan(summary?.delivering) }}</b>
+        <i v-if="summary?.deliveringProjects">（{{ summary.deliveringProjects }} 个项目待验收）</i>
+      </div>
       <div class="ledger-summary__item is-danger">
         <span>逾期</span><b>{{ formatWan(summary?.overdue) }}</b>
       </div>

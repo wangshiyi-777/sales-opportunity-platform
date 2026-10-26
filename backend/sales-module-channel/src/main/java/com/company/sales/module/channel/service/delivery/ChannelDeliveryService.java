@@ -153,6 +153,19 @@ public class ChannelDeliveryService {
         if ("cancelled".equals(target) && (request.getReason() == null || request.getReason().isBlank())) {
             throw exception(CONFIRMATION_REQUIRED);
         }
+        if ("accepting".equals(target)) {
+            // 有未关闭的 blocker 问题只提醒不拦截，事件里记下来
+            Long blockers = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_ai_review_issue issue"
+                    + " JOIN channel_dev_repository repo ON repo.id=issue.repository_id AND repo.tenant_id=issue.tenant_id"
+                    + " WHERE issue.tenant_id=? AND issue.deleted=0 AND repo.deleted=0 AND repo.project_id=?"
+                    + " AND issue.severity='blocker' AND issue.status IN ('open','adopted')",
+                    Long.class, tenant(), current.getId());
+            if (blockers != null && blockers > 0) {
+                businessGuard.record(current.getOpportunityId(), "project", current.getId(), "accept_with_blockers", null,
+                        Map.of("openBlockers", blockers),
+                        "进入验收时还有 " + blockers + " 个未处理的 blocker 问题（不拦截）");
+            }
+        }
         boolean rollbackFromAccepting = "delivering".equals(target) && "accepting".equals(current.getStatus());
         ProjectDO update = new ProjectDO();
         update.setStatus(target);

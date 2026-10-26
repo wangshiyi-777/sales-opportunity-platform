@@ -51,6 +51,19 @@
       </div>
     </section>
 
+    <!-- 研发小卡片：交付中项目数、本周提交数、未处理的严重问题 -->
+    <section v-if="summary?.deliveringProjectCount || summary?.weekCommitCount || summary?.openBlockerCount" class="dev-card">
+      <div class="dev-card__item" @click="router.push({ name: 'ChannelDevRepository' })">
+        <span>交付中项目</span><b>{{ summary?.deliveringProjectCount ?? 0 }}</b>
+      </div>
+      <div class="dev-card__item">
+        <span>本周提交</span><b>{{ summary?.weekCommitCount ?? 0 }}</b>
+      </div>
+      <div class="dev-card__item" :class="{ 'is-bad': Number(summary?.openBlockerCount ?? 0) > 0 }">
+        <span>未处理严重问题</span><b>{{ summary?.openBlockerCount ?? 0 }}</b>
+      </div>
+    </section>
+
     <!-- 合同的钱走到了哪一步 -->
     <section v-if="flow.total > 0" class="flow">
       <div class="flow__head">
@@ -413,10 +426,13 @@ const flow = computed(() => {
   const received = Math.max(0, Number(data?.receivedAmount ?? 0))
   const invoicedUnreceived = Math.max(0, Number(data?.invoicedUnreceivedAmount ?? 0))
   const uninvoiced = Math.max(0, total - received - invoicedUnreceived)
+  // 签约与开票之间的「交付中」：按验收付款、项目还没验收的应收
+  const delivering = Math.max(0, Number(data?.deliveringAmount ?? 0))
   return {
     total,
     parts: [
       { key: 'received', label: '已收', value: received },
+      { key: 'delivering', label: '交付中（待验收）', value: Math.min(delivering, uninvoiced) },
       { key: 'invoiced', label: '开票未收', value: invoicedUnreceived },
       { key: 'uninvoiced', label: '还没开票', value: uninvoiced }
     ].filter((part) => part.value > 0)

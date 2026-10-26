@@ -38,6 +38,17 @@ public class ChannelProjectRiskService {
     private static final double STALE_CAP_DAYS = 90;
     private static final double CUT_CAP = 0.30;
     private static final double DAYS_CAP = 180;
+    /** 开发停滞封顶天数、未关闭 blocker 封顶个数 */
+    private static final double DEV_STALE_CAP_DAYS = 30;
+    private static final double BLOCKER_CAP = 5;
+
+    /** 权重（和 = 1）：停留天数、欠款、承诺兑现、渠道画像、开发停滞、未关闭 blocker */
+    private static final double W_STALE = 0.25;
+    private static final double W_AMOUNT = 0.30;
+    private static final double W_PROMISE = 0.10;
+    private static final double W_PROFILE = 0.10;
+    private static final double W_DEV_STALE = 0.15;
+    private static final double W_BLOCKER = 0.10;
 
     @Resource
     private JdbcTemplate jdbcTemplate;
@@ -77,7 +88,25 @@ public class ChannelProjectRiskService {
                 + " (SELECT MAX(f.occurred_time) FROM channel_follow_up f WHERE f.opportunity_id=op.id"
                 + "   AND f.tenant_id=op.tenant_id AND f.deleted=0) AS last_follow_up,"
                 + " (SELECT MAX(e.occurred_time) FROM channel_event e WHERE e.opportunity_id=op.id"
-                + "   AND e.tenant_id=op.tenant_id AND e.deleted=0) AS last_event"
+                + "   AND e.tenant_id=op.tenant_id AND e.deleted=0) AS last_event,"
+                // 开发停滞天数：交付中的定开项目，距最近一次提交或合并请求更新的天数
+                + " (SELECT DATEDIFF(CURRENT_DATE, COALESCE(NULLIF(GREATEST(COALESCE((SELECT MAX(commit.committed_at)"
+                + "     FROM channel_dev_commit commit JOIN channel_dev_repository repo ON repo.id=commit.repository_id"
+                + "       AND repo.tenant_id=commit.tenant_id WHERE repo.project_id=p.id AND repo.tenant_id=op.tenant_id"
+                + "       AND repo.deleted=0 AND commit.tenant_id=op.tenant_id AND commit.deleted=0), '1970-01-01'),"
+                + "     COALESCE((SELECT MAX(cr.updated_at) FROM channel_dev_change_request cr"
+                + "       JOIN channel_dev_repository repo2 ON repo2.id=cr.repository_id AND repo2.tenant_id=cr.tenant_id"
+                + "       WHERE repo2.project_id=p.id AND repo2.tenant_id=op.tenant_id AND repo2.deleted=0"
+                + "       AND cr.tenant_id=op.tenant_id AND cr.deleted=0), '1970-01-01')), '1970-01-01'),"
+                + "     p.actual_start_date, DATE(p.update_time)))"
+                + "   FROM channel_project p WHERE p.opportunity_id=op.id AND p.tenant_id=op.tenant_id AND p.deleted=0"
+                + "     AND p.need_dev=b'1' AND p.status='delivering' ORDER BY p.id LIMIT 1) AS dev_stale_days,"
+                // 未关闭的 blocker 问题数
+                + " (SELECT COUNT(*) FROM channel_ai_review_issue issue WHERE issue.tenant_id=op.tenant_id"
+                + "   AND issue.deleted=0 AND issue.severity='blocker' AND issue.status IN ('open','adopted')"
+                + "   AND issue.repository_id IN (SELECT repo3.id FROM channel_dev_repository repo3"
+                + "     JOIN channel_project p2 ON p2.id=repo3.project_id AND p2.tenant_id=repo3.tenant_id"
+                + "     WHERE p2.opportunity_id=op.id AND p2.tenant_id=op.tenant_id AND repo3.deleted=0)) AS open_blockers"
                 + " FROM channel_opportunity op WHERE op.tenant_id=? AND op.deleted=0 AND op.stage<>'lost'"
                 + " AND op.debt_exempt=0 AND " + businessGuard.visibility("op", false);
         List<Map<String, Object>> rows = jdbcTemplate.queryForList(sql, tenant);
@@ -117,7 +146,12 @@ public class ChannelProjectRiskService {
             double cutPart = avgCut == null ? 0.3 : clamp(avgCut.doubleValue() / CUT_CAP);
             double daysPart = collectionDays == null ? 0.3 : clamp(collectionDays / DAYS_CAP);
             double profileRisk = 0.5 * cutPart + 0.5 * daysPart;
-            double score = (0.35 * staleRisk + 0.35 * amountRisk + 0.15 * promiseRisk + 0.15 * profileRisk) * 100;
+            Integer devStaleDays = row.get("dev_stale_days") == null ? null : ((Number) row.get("dev_stale_days")).intValue();
+            Integer openBlockers = row.get("open_blockers") == null ? 0 : ((Number) row.get("open_blockers")).intValue();
+            double devStaleRisk = devStaleDays == null ? 0 : clamp(devStaleDays / DEV_STALE_CAP_DAYS);
+            double blockerRisk = clamp(openBlockers / BLOCKER_CAP);
+            double score = (W_STALE * staleRisk + W_AMOUNT * amountRisk + W_PROMISE * promiseRisk + W_PROFILE * profileRisk
+                    + W_DEV_STALE * devStaleRisk + W_BLOCKER * blockerRisk) * 100;
 
             ProjectRiskRespVO vo = new ProjectRiskRespVO();
             vo.setOpportunityId(opportunityId);
@@ -132,7 +166,9 @@ public class ChannelProjectRiskService {
             vo.setPromiseFulfillRate(fulfill);
             vo.setAvgPriceCut(avgCut);
             vo.setAvgCollectionDays(collectionDays);
-            vo.setReason(reason(staleDays, owed, fulfill, avgCut));
+            vo.setDevStaleDays(devStaleDays);
+            vo.setOpenBlockers(openBlockers);
+            vo.setReason(reason(staleDays, owed, fulfill, avgCut, devStaleDays, openBlockers));
             result.add(vo);
         }
         result.sort(Comparator.comparing(ProjectRiskRespVO::getScore, Comparator.nullsLast(Comparator.reverseOrder())));
@@ -149,6 +185,19 @@ public class ChannelProjectRiskService {
             profiles.putIfAbsent(((Number) row.get("channel_party_id")).longValue(), row);
         }
         return profiles;
+    }
+
+    /** 风险原因：把开发侧的两个新因素也写进去 */
+    private static String reason(int staleDays, BigDecimal owed, BigDecimal fulfill, BigDecimal avgCut,
+                                 Integer devStaleDays, Integer openBlockers) {
+        StringBuilder text = new StringBuilder(riskReason(staleDays, owed, fulfill, avgCut));
+        if (devStaleDays != null && devStaleDays >= 14) {
+            text.append("；开发停滞 ").append(devStaleDays).append(" 天");
+        }
+        if (openBlockers != null && openBlockers > 0) {
+            text.append("；未处理 blocker ").append(openBlockers).append(" 个");
+        }
+        return text.toString();
     }
 
     private static BigDecimal positive(BigDecimal value) {
@@ -175,7 +224,7 @@ public class ChannelProjectRiskService {
         return latest;
     }
 
-    private static String reason(int staleDays, BigDecimal owed, BigDecimal fulfill, BigDecimal avgCut) {
+    private static String riskReason(int staleDays, BigDecimal owed, BigDecimal fulfill, BigDecimal avgCut) {
         List<String> reasons = new ArrayList<>();
         if (staleDays > 0) {
             reasons.add("停留 " + staleDays + " 天");

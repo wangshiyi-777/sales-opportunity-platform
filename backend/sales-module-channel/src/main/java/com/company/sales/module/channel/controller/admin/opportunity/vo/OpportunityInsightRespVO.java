@@ -25,6 +25,11 @@ public class OpportunityInsightRespVO {
     private String riskLevel;
     private String riskReason;
 
+    @Schema(description = "开发停滞天数（交付中的定开项目）")
+    private Integer devStaleDays;
+    @Schema(description = "未关闭的 blocker 问题数")
+    private Integer openBlockers;
+
     @Schema(description = "待确认线索条数")
     private Integer pendingClues;
 
