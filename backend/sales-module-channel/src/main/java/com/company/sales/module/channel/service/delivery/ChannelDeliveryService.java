@@ -519,8 +519,36 @@ public class ChannelDeliveryService {
         return projectMapper.selectById(projectId).getStatus();
     }
 
+    /**
+     * 原表标记已完成/已上线，但系统里没有通过的终验时，按导入记录补一条终验并推到已验收。
+     * 由导入确认页的「补验收」调用（注明来源是 Excel）。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public Long acceptProjectFromImport(Long projectId, String evidence) {
+        businessGuard.requirePermission("channel:acceptance:create");
+        ProjectDO current = lockProject(projectId);
+        if (!Set.of("planned", "delivering", "accepting").contains(current.getStatus())) {
+            throw exception(INVALID_STATE);
+        }
+        advanceProjectStatus(projectId, "accepting", "Excel 导入补验收");
+        AcceptanceSaveReqVO request = new AcceptanceSaveReqVO();
+        request.setProjectId(projectId);
+        request.setKind("final");
+        request.setName("Excel 导入补验收");
+        Long acceptanceId = createAcceptance(request);
+        AcceptanceResultReqVO result = new AcceptanceResultReqVO();
+        result.setId(acceptanceId);
+        result.setStatus("passed");
+        result.setResult(StrUtil.maxLength(StrUtil.blankToDefault(evidence, "原表标记已完成/已上线，按 Excel 记录补验收"), 500));
+        businessGuard.requirePermission("channel:acceptance:confirm");
+        recordAcceptanceResult(result);
+        String status = advanceProjectStatus(projectId, "accepted", "Excel 导入补验收后推进");
+        log.info("[acceptProjectFromImport][项目({}) 补验收后状态 {}]", projectId, status);
+        return acceptanceId;
+    }
+
     /** 「公司进展」→ 项目状态；对不上的返回 null（只更新原文，不改状态） */
-    private static String mapDevStatus(String text) {
+    public static String mapDevStatus(String text) {
         String value = StrUtil.trimToEmpty(text);
         if (value.isEmpty()) {
             return null;

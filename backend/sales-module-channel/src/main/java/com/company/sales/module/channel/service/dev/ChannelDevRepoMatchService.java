@@ -61,8 +61,7 @@ public class ChannelDevRepoMatchService {
     public record Judgement(String candidateType, Long candidateId, Double confidence, String reason) {
     }
 
-    /** 重新推荐（规则 + AI），返回落库的推荐条数 */
-    @Transactional(rollbackFor = Exception.class)
+    /** 重新推荐（规则 + AI），返回落库的推荐条数；调模型不放在事务里 */
     public int suggest(Long repositoryId) {
         businessGuard.requirePermission("channel:project-dev:update");
         DevRepositoryDO repository = repositoryMapper.selectById(repositoryId);
@@ -92,6 +91,11 @@ public class ChannelDevRepoMatchService {
         }
         int saved = 0;
         for (Scored item : scored) {
+            // 已确认过的推荐不动
+            DevRepoMatchDO exists = matchMapper.selectOne(repositoryId, item.candidate().type(), item.candidate().id());
+            if (exists != null && "confirmed".equals(exists.getStatus())) {
+                continue;
+            }
             boolean picked = judgement != null && judgement.candidateId() != null
                     && judgement.candidateType() != null
                     && judgement.candidateType().equals(item.candidate().type())

@@ -50,6 +50,7 @@ public class ChannelImportDraftService {
 
     @Resource private JdbcTemplate jdbcTemplate;
     @Resource private ChannelBusinessGuard businessGuard;
+    @Resource private com.company.sales.module.channel.service.delivery.ChannelDeliveryService deliveryService;
     @Resource private ImportRowSource rowSource;
     @Resource private AiRowInterpreter aiInterpreter;
     @Resource private RowValidator validator;
@@ -245,6 +246,42 @@ public class ChannelImportDraftService {
         Map<String, Object> draft = get(id);
         return excelImportService.importInterpreted(finalRows(id), (String) draft.get("file_name"),
                 (String) draft.get("file_hash"), true);
+    }
+
+    /**
+     * 补验收：把本次导入建出来、原表标记已完成/已上线但停在「验收中」的项目补上终验并推到「已验收」。
+     * 只处理本次导入创建的项目（来自导入记录），返回补了几个。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public int supplementAcceptance(Long id) {
+        businessGuard.requirePermission("channel:opportunity:import");
+        Map<String, Object> draft = get(id);
+        Object batchId = draft.get("batch_id");
+        if (batchId == null) {
+            throw new com.company.sales.framework.common.exception.ServiceException(
+                    com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_STATE.getCode(), "草稿还没提交，先提交再补验收");
+        }
+        int done = 0;
+        List<Map<String, Object>> changes = jdbcTemplate.queryForList("SELECT target_id FROM channel_import_change"
+                + " WHERE tenant_id=? AND deleted=0 AND batch_id=? AND change_type='create_project'",
+                ChannelTenantContext.tenantId(), batchId);
+        for (Map<String, Object> change : changes) {
+            Long projectId = ((Number) change.get("target_id")).longValue();
+            List<Map<String, Object>> projects = jdbcTemplate.queryForList("SELECT status, dev_status_text FROM channel_project"
+                    + " WHERE tenant_id=? AND deleted=0 AND id=?", ChannelTenantContext.tenantId(), projectId);
+            if (projects.isEmpty()) {
+                continue;
+            }
+            String status = String.valueOf(projects.get(0).get("status"));
+            String devStatus = (String) projects.get(0).get("dev_status_text");
+            if (!"accepting".equals(status) || !"accepted".equals(
+                    com.company.sales.module.channel.service.delivery.ChannelDeliveryService.mapDevStatus(devStatus))) {
+                continue;
+            }
+            deliveryService.acceptProjectFromImport(projectId, "Excel 导入：原表标记「" + devStatus + "」");
+            done++;
+        }
+        return done;
     }
 
     /** 提交：检查通过后跑现有写入，草稿记下 batch_id；提交不再调用 AI */

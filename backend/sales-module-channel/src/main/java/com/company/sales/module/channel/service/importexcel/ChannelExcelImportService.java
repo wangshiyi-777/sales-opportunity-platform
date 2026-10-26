@@ -977,11 +977,23 @@ public class ChannelExcelImportService {
             return;
         }
         boolean needDev = StrUtil.contains(StrUtil.blankToDefault(row.devMode, ""), "定开");
+        String target = com.company.sales.module.channel.service.delivery.ChannelDeliveryService.mapDevStatus(row.devStatus);
         if (dryRun) {
-            Long exists = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_project WHERE opportunity_id=?"
-                    + " AND tenant_id=? AND deleted=0", Long.class, opportunityId, tenant());
-            changes.add((exists == null || exists == 0 ? "将新建项目" : "更新项目")
-                    + (needDev ? "（定开）" : "") + (StrUtil.isBlank(row.devStatus) ? "" : "，进展 " + row.devStatus));
+            List<Map<String, Object>> projects = jdbcTemplate.queryForList("SELECT status, need_dev, dev_status_text"
+                    + " FROM channel_project WHERE opportunity_id=? AND tenant_id=? AND deleted=0 ORDER BY id LIMIT 1",
+                    opportunityId, tenant());
+            if (projects.isEmpty()) {
+                changes.add("将新建项目" + (needDev ? "（定开）" : ""));
+                return;
+            }
+            Map<String, Object> project = projects.get(0);
+            boolean changed = (needDev && !Boolean.TRUE.equals(project.get("need_dev")))
+                    || !StrUtil.equals(StrUtil.blankToDefault(row.devStatus, ""),
+                            StrUtil.blankToDefault((String) project.get("dev_status_text"), ""))
+                    || (target != null && !target.equals(project.get("status")));
+            if (changed) {
+                changes.add("更新项目" + (needDev ? "（定开）" : ""));
+            }
             return;
         }
         Long owner = jdbcTemplate.queryForObject("SELECT owner_user_id FROM channel_opportunity"
@@ -990,12 +1002,18 @@ public class ChannelExcelImportService {
                 needDev, row.devStatus);
         if (result.created()) {
             changes.add("新建项目" + (needDev ? "（定开）" : ""));
+            ImportJournal.add("create_project", "project", result.projectId(), null,
+                    Map.of("name", StrUtil.blankToDefault(row.name(), "")), "新建交付项目");
         } else if (result.changed()) {
             changes.add("更新项目" + (needDev ? "（定开）" : ""));
         }
         if (!java.util.Objects.equals(result.statusFrom(), result.statusTo())) {
             changes.add("项目状态 " + PROJECT_STATUS_LABEL.getOrDefault(result.statusFrom(), result.statusFrom())
                     + " → " + PROJECT_STATUS_LABEL.getOrDefault(result.statusTo(), result.statusTo()));
+        }
+        // 原表标已完成/已上线，但状态机要求有通过的终验：停在验收中，提示补验收
+        if ("accepted".equals(target) && !"accepted".equals(result.statusTo())) {
+            changes.add("需补验收（原表标记" + row.devStatus + "，系统里还没有终验）");
         }
     }
 

@@ -347,10 +347,16 @@ public class ChannelReminderService {
                     select = "project.id,op.owner_user_id,project.name";
                     joins = " JOIN channel_project project ON project.opportunity_id=op.id AND project.tenant_id=op.tenant_id";
                     condition = "project.deleted=0 AND project.need_dev=b'1' AND project.status='delivering'";
-                    due = "DATE_ADD(COALESCE((SELECT MAX(commit.committed_at) FROM channel_dev_commit commit"
+                    // 最近活跃 = 最近一次提交 或 最近一次合并请求更新（功能分支还没合并也不算停滞）
+                    due = "DATE_ADD(COALESCE(NULLIF(GREATEST("
+                            + "COALESCE((SELECT MAX(commit.committed_at) FROM channel_dev_commit commit"
                             + " JOIN channel_dev_repository repo ON repo.id=commit.repository_id AND repo.tenant_id=commit.tenant_id"
                             + " WHERE repo.project_id=project.id AND repo.tenant_id=op.tenant_id AND repo.deleted=0"
-                            + " AND commit.tenant_id=op.tenant_id AND commit.deleted=0),"
+                            + " AND commit.tenant_id=op.tenant_id AND commit.deleted=0), '1970-01-01'),"
+                            + "COALESCE((SELECT MAX(cr.updated_at) FROM channel_dev_change_request cr"
+                            + " JOIN channel_dev_repository repo2 ON repo2.id=cr.repository_id AND repo2.tenant_id=cr.tenant_id"
+                            + " WHERE repo2.project_id=project.id AND repo2.tenant_id=op.tenant_id AND repo2.deleted=0"
+                            + " AND cr.tenant_id=op.tenant_id AND cr.deleted=0), '1970-01-01')), '1970-01-01'),"
                             + " project.actual_start_date, DATE(project.update_time)), INTERVAL " + days + " DAY)";
                 }
                 case "annual_fee" -> {

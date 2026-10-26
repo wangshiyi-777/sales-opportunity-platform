@@ -345,6 +345,11 @@ public class ChannelImportBatchService {
                 case "contract_date" -> jdbcTemplate.update("UPDATE channel_contract SET signed_date=?, remark=?, updater=? WHERE id=? AND tenant_id=?",
                         java.sql.Date.valueOf(before.getStr("signedDate").substring(0, 10)), before.getStr("remark"), actor, target, tenant());
                 case "create_plan" -> jdbcTemplate.update("DELETE FROM channel_receivable_plan WHERE id=? AND tenant_id=?", target, tenant());
+                case "create_project" -> {
+                    jdbcTemplate.update("UPDATE channel_project_scope SET deleted=1, updater=? WHERE project_id=? AND tenant_id=?", actor, target, tenant());
+                    jdbcTemplate.update("UPDATE channel_project SET deleted=1, code=CONCAT(LEFT(code, 50), ?), updater=?"
+                            + " WHERE id=? AND tenant_id=? AND deleted=0", suffix, actor, target, tenant());
+                }
                 case "invoice" -> jdbcTemplate.update("UPDATE channel_invoice SET deleted=1, code=CONCAT(LEFT(code, 50), ?),"
                         + " request_key=CONCAT(LEFT(request_key, 80), ?), updater=? WHERE id=? AND tenant_id=?", suffix, suffix, actor, target, tenant());
                 case "receipt" -> {

@@ -104,8 +104,12 @@ public class ChannelAiReviewService {
         return task.getId();
     }
 
-    /** 跑一个任务 */
-    @Transactional(rollbackFor = Exception.class)
+    /**
+     * 跑一个任务。
+     *
+     * <p>刻意不加事务：调模型最长 120 秒，包在事务里会长时间占着数据库连接；
+     * 状态用条件 UPDATE 先抢占，中间各步各自提交。
+     */
     public AiReviewTaskDO review(Long taskId) {
         businessGuard.requirePermission("channel:project-dev:update");
         AiReviewTaskDO task = aiReviewTaskMapper.selectById(taskId);

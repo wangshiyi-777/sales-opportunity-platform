@@ -65,6 +65,8 @@ export const ImportDraftApi = {
     await request.get({ url: '/channel/import/draft/submit-blockers', params: { id } }),
   preview: async (id: number) =>
     await request.post({ url: '/channel/import/draft/preview', params: { id } }),
+  supplementAcceptance: async (id: number): Promise<number> =>
+    await request.post({ url: '/channel/import/draft/supplement-acceptance', params: { id } }),
   apply: async (id: number) =>
     await request.post({ url: '/channel/import/draft/apply', params: { id } }),
   cancel: async (id: number): Promise<boolean> =>

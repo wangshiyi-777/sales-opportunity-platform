@@ -39,6 +39,10 @@ public class ChannelDevRepoAnalysisService {
     private static final int KEY_FILE_CHARS = 6000;
     private static final int COMMIT_LIMIT = 50;
     private static final int MAX_INPUT_CHARS = 80000;
+    /** 三段各自的预算，避免文件树把额度吃光、关键文件一个都塞不进去 */
+    private static final int TREE_BUDGET = 20000;
+    private static final int KEY_FILE_BUDGET = 40000;
+    private static final int COMMIT_BUDGET = 5000;
     private static final int HISTORY_KEEP = 3;
 
     /** 依赖与构建产物、二进制不进文件树 */
@@ -54,7 +58,12 @@ public class ChannelDevRepoAnalysisService {
             Pattern.compile("(^|/)(package\\.json|pom\\.xml|build\\.gradle|go\\.mod|requirements\\.txt|composer\\.json)$"),
             Pattern.compile("(^|/)src/(router|routes|menu|menus)[^/]*\\.(js|ts|vue|json)$", Pattern.CASE_INSENSITIVE),
             Pattern.compile("(^|/)(application|bootstrap)[^/]*\\.(yml|yaml|properties)$"),
-            Pattern.compile("(^|/)(docker-compose[^/]*\\.(yml|yaml)|\\.env\\.example)$"));
+            Pattern.compile("(^|/)(docker-compose[^/]*\\.(yml|yaml)|\\.env(\\.[a-z]+)?)$"),
+            // 后端接口清单（只取类名与映射路径，不取实现）、菜单初始化 SQL、页面标题/多语言
+            Pattern.compile("(^|/)src/main/java/.*Controller\\.java$"),
+            Pattern.compile("(^|/)[^/]*(menu|init|seed)[^/]*\\.sql$", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("(^|/)(i18n|locales?|lang)/[^/]+\\.(json|ts|js|yml)$", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("(^|/)src/(views|pages)/[^/]+/index\\.(vue|tsx|jsx)$", Pattern.CASE_INSENSITIVE));
 
     @Resource private DevRepositoryMapper repositoryMapper;
     @Resource private DevRepoAnalysisMapper analysisMapper;
@@ -186,16 +195,13 @@ public class ChannelDevRepoAnalysisService {
         text.append("描述：").append(StrUtil.blankToDefault(repository.getDescription(), "")).append("\n");
         text.append("默认分支：").append(StrUtil.blankToDefault(repository.getDefaultBranch(), "")).append("\n\n");
         text.append("文件树（已过滤依赖与二进制，最多 ").append(TREE_LIMIT).append(" 条）：\n");
-        for (String path : tree) {
-            if (!SKIP_PATH.matcher(path).find()) {
-                text.append(path).append("\n");
-            }
-        }
+        text.append(compressTree(tree, TREE_BUDGET)).append("\n");
         List<String> keyFiles = pickKeyFiles(tree);
         if (!keyFiles.isEmpty()) {
             text.append("\n关键文件内容：\n");
+            int used = 0;
             for (String path : keyFiles) {
-                if (text.length() > MAX_INPUT_CHARS) {
+                if (used >= KEY_FILE_BUDGET) {
                     break;
                 }
                 String content = safe(() -> codeupClient.getFile(repository.getCodeupRepositoryId(), path,
@@ -203,18 +209,67 @@ public class ChannelDevRepoAnalysisService {
                 if (StrUtil.isBlank(content)) {
                     continue;
                 }
-                text.append("--- ").append(path).append(" ---\n")
-                        .append(StrUtil.maxLength(content, KEY_FILE_CHARS)).append("\n\n");
+                String condensed = StrUtil.maxLength(condense(path, content), KEY_FILE_CHARS);
+                text.append("--- ").append(path).append(" ---\n").append(condensed).append("\n\n");
+                used += condensed.length();
             }
         }
         List<String> commits = safe(() -> codeupClient.recentCommits(repository.getCodeupRepositoryId(),
                 repository.getDefaultBranch(), COMMIT_LIMIT), List.of());
         if (!commits.isEmpty()) {
             text.append("\n最近提交说明：\n");
-            commits.forEach(message -> text.append("- ").append(message).append("\n"));
+            int used = 0;
+            for (String message : commits) {
+                if (used >= COMMIT_BUDGET) {
+                    break;
+                }
+                text.append("- ").append(message).append("\n");
+                used += message.length() + 3;
+            }
         }
-        String input = StrUtil.maxLength(text.toString(), MAX_INPUT_CHARS);
-        return sanitize(input);
+        return sanitize(StrUtil.maxLength(text.toString(), MAX_INPUT_CHARS));
+    }
+
+    /** 文件树超预算就按目录聚合，保证关键文件还有额度 */
+    static String compressTree(List<String> tree, int budget) {
+        List<String> paths = new ArrayList<>();
+        for (String path : tree) {
+            if (!SKIP_PATH.matcher(path).find()) {
+                paths.add(path);
+            }
+        }
+        String joined = String.join("\n", paths);
+        if (joined.length() <= budget) {
+            return joined;
+        }
+        Map<String, Integer> dirs = new LinkedHashMap<>();
+        for (String path : paths) {
+            String[] parts = path.split("/");
+            String dir = parts.length == 1 ? "(根目录)"
+                    : parts[0] + (parts.length > 2 ? "/" + parts[1] : "") + "/";
+            dirs.merge(dir, 1, Integer::sum);
+        }
+        StringBuilder compressed = new StringBuilder();
+        dirs.forEach((dir, count) -> compressed.append(dir).append("  (").append(count).append(" 个文件)\n"));
+        return StrUtil.maxLength(compressed.toString(), budget);
+    }
+
+    /** Controller 只留类名与映射路径，不把实现送出去 */
+    static String condense(String path, String content) {
+        if (!path.endsWith("Controller.java")) {
+            return content;
+        }
+        StringBuilder condensed = new StringBuilder();
+        for (String line : content.split("\n")) {
+            String trimmed = line.trim();
+            if (trimmed.startsWith("@RequestMapping") || trimmed.startsWith("@GetMapping")
+                    || trimmed.startsWith("@PostMapping") || trimmed.startsWith("@PutMapping")
+                    || trimmed.startsWith("@DeleteMapping") || trimmed.startsWith("public class")
+                    || trimmed.startsWith("class ") || trimmed.startsWith("public interface")) {
+                condensed.append(trimmed).append("\n");
+            }
+        }
+        return condensed.toString();
     }
 
     private List<String> pickKeyFiles(List<String> tree) {
@@ -237,6 +292,8 @@ public class ChannelDevRepoAnalysisService {
 
     /** 脱敏：密钥、令牌、密码、AccessKey、私钥块、连接串里的密码 */
     private static final Pattern[] SECRETS = {
+            // JSON 写法："password": "xxx"
+            Pattern.compile("(?i)\"(api[_-]?key|secret|token|password|passwd|pwd|access[_-]?key|private[_-]?key)\"\\s*:\\s*\"([^\"]{4,})\""),
             Pattern.compile("(?i)(api[_-]?key|secret|token|password|passwd|pwd|access[_-]?key|private[_-]?key)\\s*[:=]\\s*[\"']?([A-Za-z0-9_\\-/+.]{6,})"),
             Pattern.compile("-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----"),
             Pattern.compile("(?i)((?:jdbc|mysql|redis|mongodb)[^\\s\"']*://[^\\s\"']*:)([^\\s\"'@]+)(@)")};
@@ -245,11 +302,13 @@ public class ChannelDevRepoAnalysisService {
         String result = text;
         for (Pattern pattern : SECRETS) {
             result = pattern.matcher(result).replaceAll(match -> {
-                if (match.groupCount() >= 3 && match.group(3).equals("@")) {
+                if (match.groupCount() >= 3 && "@".equals(match.group(3))) {
                     return match.group(1) + "***" + match.group(3);
                 }
                 if (match.groupCount() >= 2) {
-                    return match.group(1) + "=***";
+                    // JSON 写法保留引号结构，值打码
+                    return match.group(0).contains(":\"") || match.group(0).contains(": \"")
+                            ? "\"" + match.group(1) + "\": \"***\"" : match.group(1) + "=***";
                 }
                 return "***";
             });

@@ -370,6 +370,27 @@ const submit = async () => {
   message.success(`已提交：新建 ${result.created}、更新 ${result.updated}`)
   window.dispatchEvent(new CustomEvent(CHANNEL_DATA_CHANGED))
   emit('success')
+  // 原表标已完成/已上线但系统里没有终验的项目：列出来，由用户确认后补验收
+  const needAcceptance = (result.rows ?? []).filter((row: any) =>
+    (row.changes ?? []).some((item: string) => item.startsWith('需补验收'))
+  )
+  if (needAcceptance.length) {
+    try {
+      await ElMessageBox.confirm(
+        `有 ${needAcceptance.length} 个项目原表标记已完成/已上线，但系统里还没有终验记录：\n` +
+          needAcceptance.map((row: any) => `· ${row.name}`).join('\n') +
+          '\n\n是否现在补验收记录（来源注明 Excel）并推到「已验收」？',
+        '这些项目需要补验收',
+        { type: 'warning', confirmButtonText: '补验收', cancelButtonText: '以后再说' }
+      )
+    } catch {
+      visible.value = false
+      return
+    }
+    const count = await ImportDraftApi.supplementAcceptance(draft.value!.id)
+    message.success(`已补验收 ${count} 个项目`)
+    window.dispatchEvent(new CustomEvent(CHANNEL_DATA_CHANGED))
+  }
   visible.value = false
 }
 const cancel = async () => {

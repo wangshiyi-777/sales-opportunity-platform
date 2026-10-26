@@ -50,7 +50,15 @@ public class ChannelDataPermissionRule implements DataPermissionRule {
             Map.entry("channel_ai_run", "{table}.opportunity_id"),
             Map.entry("channel_ai_tool_call", parent("ai_run", "ai_run_id", "opportunity_id")),
             Map.entry("channel_party", "{table}.id"),
-            Map.entry("channel_party_contact", parent("party", "party_id", "id")));
+            Map.entry("channel_party_contact", parent("party", "party_id", "id")),
+            // 研发：已匹配仓库按所属商机，未匹配仓库只对有「研发查看」权限的人可见
+            Map.entry("channel_dev_repository", "{table}.opportunity_id"),
+            Map.entry("channel_dev_repo_analysis", "{table}.repository_id"),
+            Map.entry("channel_dev_repo_match", "{table}.repository_id"),
+            Map.entry("channel_dev_commit", "{table}.repository_id"),
+            Map.entry("channel_dev_change_request", "{table}.repository_id"),
+            Map.entry("channel_ai_review_task", "{table}.repository_id"),
+            Map.entry("channel_ai_review_issue", "{table}.repository_id"));
 
     @Resource
     @Lazy
@@ -65,7 +73,9 @@ public class ChannelDataPermissionRule implements DataPermissionRule {
     public Expression getExpression(String tableName, Alias tableAlias) {
         String qualifier = tableAlias == null ? tableName : tableAlias.getName();
         String condition;
-        if ("channel_party".equals(tableName)) {
+        if (DEV_TABLES.contains(tableName)) {
+            condition = devVisibility(qualifier, tableName);
+        } else if ("channel_party".equals(tableName)) {
             condition = partyVisibility(qualifier);
         } else if ("channel_party_contact".equals(tableName)) {
             condition = "EXISTS (SELECT 1 FROM channel_party channel_scope_party WHERE channel_scope_party.id="
@@ -100,6 +110,31 @@ public class ChannelDataPermissionRule implements DataPermissionRule {
         } catch (Exception error) {
             throw new IllegalStateException("Cannot build channel data permission", error);
         }
+    }
+
+    /** 研发相关的表（都挂在仓库上） */
+    private static final java.util.Set<String> DEV_TABLES = java.util.Set.of(
+            "channel_dev_repository", "channel_dev_repo_analysis", "channel_dev_repo_match", "channel_dev_commit",
+            "channel_dev_change_request", "channel_ai_review_task", "channel_ai_review_issue");
+
+    /**
+     * 研发可见性：已匹配的仓库按所属商机套用数据权限；未匹配的仓库没有商机，只对有
+     * {@code channel:project-dev:query} 权限的人可见（不能因为没有商机就所有人可见/不可见）。
+     */
+    private String devVisibility(String qualifier, String tableName) {
+        boolean repository = "channel_dev_repository".equals(tableName);
+        String opportunityId = repository ? qualifier + ".opportunity_id"
+                : "(SELECT dev_scope_repo.opportunity_id FROM channel_dev_repository dev_scope_repo"
+                + " WHERE dev_scope_repo.id=" + qualifier + ".repository_id AND dev_scope_repo.tenant_id="
+                + qualifier + ".tenant_id AND dev_scope_repo.deleted=0)";
+        String visibility = businessGuard.visibility("dev_scope_op", false);
+        String byOpportunity = "EXISTS (SELECT 1 FROM channel_opportunity dev_scope_op WHERE dev_scope_op.id="
+                + opportunityId + " AND dev_scope_op.tenant_id=" + ChannelTenantContext.tenantId()
+                + " AND dev_scope_op.deleted=0 AND " + visibility + ")";
+        if (businessGuard.hasPermission("channel:project-dev:query")) {
+            return "(" + opportunityId + " IS NULL OR " + byOpportunity + ")";
+        }
+        return "(" + opportunityId + " IS NOT NULL AND " + byOpportunity + ")";
     }
 
     /**

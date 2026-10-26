@@ -101,6 +101,14 @@ public class ChannelImportDraftController {
         return success(draftService.preview(id));
     }
 
+    @PostMapping("/supplement-acceptance")
+    @Operation(summary = "补验收：把本次导入建出来、停在验收中的项目补上终验并推到已验收")
+    @Parameter(name = "id", description = "草稿编号", required = true)
+    @PreAuthorize("@ss.hasPermission('channel:opportunity:import')")
+    public CommonResult<Integer> supplementAcceptance(@RequestParam("id") Long id) {
+        return success(draftService.supplementAcceptance(id));
+    }
+
     @PostMapping("/apply")
     @Operation(summary = "提交：用最终结果跑现有写入，草稿记下 batch_id")
     @Parameter(name = "id", required = true)

@@ -80,8 +80,7 @@ public class ChannelDevCommitService {
         return new SyncResult(repositories.size(), commits, requests);
     }
 
-    /** 同步一个仓库（轮询用：活动时间没变就不用拉） */
-    @Transactional(rollbackFor = Exception.class)
+    /** 同步一个仓库（轮询用：活动时间没变就不用拉）；单仓库各自提交，不包大事务 */
     public SyncResult syncRepository(Long repositoryId) {
         businessGuard.requirePermission("channel:project-dev:update");
         DevRepositoryDO repository = repositoryMapper.selectById(repositoryId);

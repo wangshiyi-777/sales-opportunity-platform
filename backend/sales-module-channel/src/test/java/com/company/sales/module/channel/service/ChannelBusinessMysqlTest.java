@@ -580,6 +580,38 @@ class ChannelBusinessMysqlTest {
     }
 
     @Test
+    void repoSuggestNeverThrowsAndPersistsCandidates() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,stage,tenant_id)"
+                + " VALUES(9101,'O9101','太仓电信融媒体平台',1,10,'won',1)");
+        jdbc.update("INSERT INTO channel_dev_repository(id,codeup_repository_id,name,path_with_namespace,match_status,tenant_id)"
+                + " VALUES(801,9301,'tcdx-media','tcdx/tcdx-media','unanalyzed',1)");
+        stubLlmContent = "[]";
+        try {
+            int saved = devRepoMatchService.suggest(801L);
+            assertTrue(saved >= 1, () -> "应该至少落一条候选，实际 " + saved);
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_dev_repo_match WHERE repository_id=801"
+                    + " AND candidate_type='opportunity'", Integer.class));
+        } finally {
+            stubLlmContent = "[]";
+        }
+    }
+
+    @Test
+    void importSupplementAcceptancePushesProjectToAccepted() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,stage,tenant_id)"
+                + " VALUES(9201,'O9201','补验收商机',1,10,'won',1)");
+        var created = deliveryService.syncProjectFromImport(9201L, null, "补验收商机", 1L, true, "已上线");
+        // 状态机要求有通过的终验，导入只能推到「验收中」
+        assertEquals("accepting", created.statusTo());
+        deliveryService.acceptProjectFromImport(created.projectId(), "Excel 导入：原表标记已上线");
+        assertEquals("accepted", jdbc.queryForObject("SELECT status FROM channel_project WHERE id=?", String.class, created.projectId()));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_acceptance WHERE project_id=?"
+                + " AND kind='final' AND status='passed'", Integer.class, created.projectId()));
+    }
+
+    @Test
     void repoMatchConfirmAttachesRepositoryToProject() {
         login(1L, 1L);
         jdbc.update("INSERT INTO channel_dev_repository(id,codeup_repository_id,name,match_status,tenant_id)"
