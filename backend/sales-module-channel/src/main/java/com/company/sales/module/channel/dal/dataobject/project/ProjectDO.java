@@ -57,6 +57,22 @@ public class ProjectDO extends TenantBaseDO {
      */
     private String status;
     /**
+     * 是否定开（要写代码）
+     */
+    private Boolean needDev;
+    /**
+     * 是否内部项目（如本平台自身），不参与经营统计
+     */
+    private Boolean internal;
+    /**
+     * 原表「公司进展」原文
+     */
+    private String devStatusText;
+    /**
+     * excel 导入自动建、manual 手工建、convert 商机转项目
+     */
+    private String source;
+    /**
      * 计划开始日期
      */
     private LocalDate plannedStartDate;

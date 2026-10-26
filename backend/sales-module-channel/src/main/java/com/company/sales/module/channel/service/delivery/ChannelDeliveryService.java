@@ -1,6 +1,8 @@
 package com.company.sales.module.channel.service.delivery;
 
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import cn.hutool.core.util.StrUtil;
+import com.company.sales.framework.common.exception.ServiceException;
 import com.company.sales.framework.common.util.object.BeanUtils;
 import com.company.sales.framework.mybatis.core.query.LambdaQueryWrapperX;
 import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
@@ -115,6 +117,13 @@ public class ChannelDeliveryService {
     @Transactional(rollbackFor = Exception.class)
     public void changeProjectStatus(ChannelStatusReqVO request) {
         businessGuard.requirePermission("channel:project:change-status");
+        applyStatusChange(request);
+    }
+
+    /**
+     * 状态机本体：接口与内部流程（Excel 导入）共用。调用方负责权限与事务。
+     */
+    private void applyStatusChange(ChannelStatusReqVO request) {
         ProjectDO current = lockProject(request.getId());
         int expected = businessGuard.version(request.getLockVersion(), current.getLockVersion());
         String target = request.getStatus();
@@ -397,7 +406,9 @@ public class ChannelDeliveryService {
         if (observed == null) {
             throw exception(PROJECT_NOT_EXISTS);
         }
-        businessGuard.lockOpportunity(observed.getOpportunityId());
+        if (observed.getOpportunityId() != null) {
+            businessGuard.lockOpportunity(observed.getOpportunityId());
+        }
         if (observed.getOwnContractId() != null) {
             contractMapper.selectForUpdate(observed.getOwnContractId());
         }
@@ -406,6 +417,165 @@ public class ChannelDeliveryService {
             throw exception(PROJECT_NOT_EXISTS);
         }
         return current;
+    }
+
+    // ------------------------------------------------------------------
+    // 研发闭环第一期：商机转项目、Excel 自动建项目、内部项目
+    // ------------------------------------------------------------------
+
+    /** 一次导入里项目同步的结果 */
+    public record ProjectSyncResult(Long projectId, boolean created, boolean changed, String statusFrom, String statusTo) {
+    }
+
+    /** 项目状态推进顺序（只往前推） */
+    private static final List<String> PROJECT_STATUS_ORDER = List.of("planned", "delivering", "accepting", "accepted");
+
+    /** 商机转项目：幂等，已有项目直接返回；写一条 opportunity_converted_to_project 事件 */
+    @Transactional(rollbackFor = Exception.class)
+    public Long convertOpportunity(Long opportunityId) {
+        businessGuard.requirePermission("channel:project:create");
+        ProjectDO existing = findProject(opportunityId);
+        if (existing != null) {
+            return existing.getId();
+        }
+        businessGuard.lockOpportunity(opportunityId);
+        existing = findProject(opportunityId);
+        if (existing != null) {
+            return existing.getId();
+        }
+        Map<String, Object> opportunity = jdbcTemplate.queryForMap("SELECT name, owner_user_id, stage FROM channel_opportunity"
+                + " WHERE id=? AND tenant_id=? AND deleted=0", opportunityId, tenant());
+        ProjectDO project = insertProject(opportunityId, (String) opportunity.get("name"),
+                ((Number) opportunity.get("owner_user_id")).longValue(), null, false, "convert");
+        businessGuard.record(opportunityId, "opportunity", opportunityId, "opportunity_converted_to_project",
+                null, Map.of("projectId", project.getId()), "商机转为交付项目");
+        log.info("[convertOpportunity][商机({}) 转为项目({})]", opportunityId, project.getId());
+        return project.getId();
+    }
+
+    /** 内部项目（如本平台自身）：没有商机、合同与回款，只用于绑仓库和 AI Review */
+    @Transactional(rollbackFor = Exception.class)
+    public Long createInternalProject(String name, Long ownerUserId) {
+        businessGuard.requirePermission("channel:project:create");
+        basicDataGuard.validateOwner(ownerUserId);
+        ProjectDO project = insertProject(null, name, ownerUserId, null, false, "manual");
+        businessGuard.record(null, "project", project.getId(), "create_internal", null,
+                Map.of("name", project.getName()), "新建内部项目");
+        return project.getId();
+    }
+
+    /**
+     * Excel 导入：公司签约且有已签本方合同 → 建/更新项目，并按「公司进展」推进状态。
+     * 状态推进走同一套状态机；走不动（例如还没通过终验就标已完成）就停在当前状态，由人处理。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public ProjectSyncResult syncProjectFromImport(Long opportunityId, Long ownContractId, String projectName,
+                                                   Long ownerUserId, boolean needDev, String devStatusText) {
+        ProjectDO project = findProject(opportunityId);
+        boolean created = false;
+        if (project == null) {
+            project = insertProject(opportunityId, projectName, ownerUserId, ownContractId, needDev, "excel");
+            created = true;
+        }
+        String from = project.getStatus();
+        // 定开一旦标记就保持；本方合同只补空，不覆盖
+        boolean merged = needDev || Boolean.TRUE.equals(project.getNeedDev());
+        boolean changed = created || merged != Boolean.TRUE.equals(project.getNeedDev())
+                || !Objects.equals(StrUtil.blankToDefault(devStatusText, ""), StrUtil.blankToDefault(project.getDevStatusText(), ""))
+                || (ownContractId != null && project.getOwnContractId() == null);
+        if (changed) {
+            jdbcTemplate.update("UPDATE channel_project SET need_dev=?, dev_status_text=?, own_contract_id=COALESCE(own_contract_id,?),"
+                            + " lock_version=lock_version+1, updater=? WHERE tenant_id=? AND id=?",
+                    merged, StrUtil.maxLength(devStatusText, 100), ownContractId, actorText(), tenant(), project.getId());
+        }
+        String target = mapDevStatus(devStatusText);
+        String to = target == null ? from : advanceProjectStatus(project.getId(), target, "Excel 导入按「公司进展」推进");
+        return new ProjectSyncResult(project.getId(), created, changed || !Objects.equals(from, to), from, to);
+    }
+
+    /** 供内部流程推进项目状态：不校验接口权限，仍走同一套状态机、事件与副作用；只往前推，走不动就停 */
+    @Transactional(rollbackFor = Exception.class)
+    public String advanceProjectStatus(Long projectId, String target, String reason) {
+        ProjectDO current = lockProject(projectId);
+        int targetIndex = PROJECT_STATUS_ORDER.indexOf(target);
+        int currentIndex = PROJECT_STATUS_ORDER.indexOf(current.getStatus());
+        if (targetIndex < 0 || currentIndex < 0 || currentIndex >= targetIndex) {
+            return current.getStatus();
+        }
+        for (int index = currentIndex + 1; index <= targetIndex; index++) {
+            ChannelStatusReqVO step = new ChannelStatusReqVO();
+            step.setId(projectId);
+            step.setStatus(PROJECT_STATUS_ORDER.get(index));
+            step.setReason(reason);
+            step.setLockVersion(projectMapper.selectById(projectId).getLockVersion());
+            try {
+                applyStatusChange(step);
+            } catch (ServiceException error) {
+                // 例如还没通过终验：停在上一状态
+                log.info("[advanceProjectStatus][项目({}) 推进到 {} 失败：{}]", projectId, step.getStatus(), error.getMessage());
+                break;
+            }
+        }
+        return projectMapper.selectById(projectId).getStatus();
+    }
+
+    /** 「公司进展」→ 项目状态；对不上的返回 null（只更新原文，不改状态） */
+    private static String mapDevStatus(String text) {
+        String value = StrUtil.trimToEmpty(text);
+        if (value.isEmpty()) {
+            return null;
+        }
+        if (value.contains("已完成") || value.contains("已验收") || value.contains("已上线")) {
+            return "accepted";
+        }
+        if (value.contains("开发中") || value.contains("实施中") || value.contains("测试中")) {
+            return "delivering";
+        }
+        if (value.contains("未开始") || value.contains("待开发")) {
+            return "planned";
+        }
+        return null;
+    }
+
+    private ProjectDO findProject(Long opportunityId) {
+        if (opportunityId == null) {
+            return null;
+        }
+        List<ProjectDO> list = projectMapper.selectList(new LambdaQueryWrapperX<ProjectDO>()
+                .eq(ProjectDO::getOpportunityId, opportunityId).orderByAsc(ProjectDO::getId).last("LIMIT 1"));
+        return list.isEmpty() ? null : list.get(0);
+    }
+
+    private ProjectDO insertProject(Long opportunityId, String name, Long ownerUserId, Long ownContractId,
+                                    boolean needDev, String source) {
+        ProjectDO project = new ProjectDO();
+        project.setOpportunityId(opportunityId);
+        project.setOwnContractId(ownContractId);
+        project.setBaselineSolutionVersionId(null);
+        project.setCode(nextProjectCode(opportunityId));
+        project.setName(StrUtil.sub(StrUtil.blankToDefault(name, "未命名项目"), 0, 200));
+        project.setOwnerUserId(ownerUserId);
+        project.setStatus("planned");
+        project.setNeedDev(needDev);
+        project.setInternal(opportunityId == null);
+        project.setSource(source);
+        project.setLockVersion(0);
+        projectMapper.insert(project);
+        return project;
+    }
+
+    /** 项目编码：按商机生成，重复（含已删除的）就往后加序号 */
+    private String nextProjectCode(Long opportunityId) {
+        String base = opportunityId == null ? "INT" : "OPP" + opportunityId;
+        for (int suffix = 1; suffix <= 50; suffix++) {
+            String code = suffix == 1 ? base : base + "-" + suffix;
+            Long exists = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_project WHERE tenant_id=? AND code=?",
+                    Long.class, tenant(), code);
+            if (exists == null || exists == 0) {
+                return code;
+            }
+        }
+        throw exception(INVALID_CONFIGURATION);
     }
 
     private void validateProject(ProjectSaveReqVO request) {

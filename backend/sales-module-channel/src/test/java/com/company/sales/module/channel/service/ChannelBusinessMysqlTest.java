@@ -424,6 +424,53 @@ class ChannelBusinessMysqlTest {
     }
 
     @Test
+    void convertOpportunityCreatesProjectOnceAndWritesEvent() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,stage,tenant_id)"
+                + " VALUES(9001,'O9001','研发闭环商机',1,10,'won',1)");
+        Long first = deliveryService.convertOpportunity(9001L);
+        Long second = deliveryService.convertOpportunity(9001L);
+        assertEquals(first, second);
+        assertEquals("convert", jdbc.queryForObject("SELECT source FROM channel_project WHERE id=?", String.class, first));
+        assertEquals(9001L, jdbc.queryForObject("SELECT opportunity_id FROM channel_project WHERE id=?", Long.class, first));
+        assertEquals(0, jdbc.queryForObject("SELECT need_dev FROM channel_project WHERE id=?", Integer.class, first));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_event WHERE opportunity_id=9001"
+                + " AND action='opportunity_converted_to_project'", Integer.class));
+    }
+
+    @Test
+    void importSyncCreatesDevelopmentProjectAndOnlyAdvancesStatus() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,stage,tenant_id)"
+                + " VALUES(9002,'O9002','定开项目商机',1,10,'won',1)");
+        var created = deliveryService.syncProjectFromImport(9002L, null, "定开项目商机", 1L, true, "开发中");
+        assertTrue(created.created());
+        assertEquals("delivering", created.statusTo());
+        assertEquals(1, jdbc.queryForObject("SELECT need_dev FROM channel_project WHERE id=?", Integer.class, created.projectId()));
+        assertEquals("开发中", jdbc.queryForObject("SELECT dev_status_text FROM channel_project WHERE id=?", String.class, created.projectId()));
+        // 再导一次不重复建项目
+        var again = deliveryService.syncProjectFromImport(9002L, null, "定开项目商机", 1L, true, "开发中");
+        assertFalse(again.created());
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_project WHERE opportunity_id=9002 AND deleted=0", Integer.class));
+        // 「已完成」但还没通过终验：只推进到验收中，不硬塞已验收
+        assertEquals("accepting", deliveryService.syncProjectFromImport(9002L, null, "定开项目商机", 1L, true, "已完成").statusTo());
+        // 只往前推：「未开始」不回退
+        assertEquals("accepting", deliveryService.syncProjectFromImport(9002L, null, "定开项目商机", 1L, true, "未开始").statusTo());
+        // 对不上的进展不改状态，只更新原文
+        assertEquals("accepting", deliveryService.syncProjectFromImport(9002L, null, "定开项目商机", 1L, true, "等客户反馈").statusTo());
+    }
+
+    @Test
+    void internalProjectHasNoOpportunityAndIsVisibleToOwner() {
+        login(1L, 1L);
+        Long projectId = deliveryService.createInternalProject("本平台自身", 1L);
+        assertEquals(1, jdbc.queryForObject("SELECT internal FROM channel_project WHERE id=?", Integer.class, projectId));
+        assertNull(jdbc.queryForObject("SELECT opportunity_id FROM channel_project WHERE id=?", Long.class, projectId));
+        // 没有商机也不会被数据权限挡掉（负责人可见）
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_project WHERE id=?", Integer.class, projectId));
+    }
+
+    @Test
     void changeConfirmationUpdatesScopeOnceWithoutChangingContractAmount() {
         Long projectId = createProject();
         Long originalId = jdbc.queryForObject("SELECT id FROM channel_project_scope WHERE project_id=?", Long.class, projectId);

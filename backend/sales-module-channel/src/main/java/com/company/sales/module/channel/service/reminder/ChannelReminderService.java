@@ -327,6 +327,20 @@ public class ChannelReminderService {
                             + " AND allocation.deleted=0 AND allocation.status='active'),0)";
                     due = "DATE_ADD(invoice.issued_date,INTERVAL " + days + " DAY)";
                 }
+                case "accepted_not_invoiced" -> {
+                    // 项目已验收，但按验收付款的那一期还没开足票（什么时候该开票由应收计划的触发依据决定）
+                    resource = "receivable_plan"; table = "plan";
+                    select = "plan.id,plan.owner_user_id,plan.name";
+                    joins = " JOIN channel_project project ON project.opportunity_id=op.id AND project.tenant_id=op.tenant_id AND project.deleted=0"
+                            + " JOIN channel_contract contract ON contract.id=project.own_contract_id AND contract.tenant_id=op.tenant_id AND contract.deleted=0"
+                            + " JOIN channel_receivable_plan plan ON plan.contract_id=contract.id AND plan.tenant_id=op.tenant_id";
+                    condition = "project.status IN ('accepted','closed') AND plan.deleted=0 AND plan.status='active'"
+                            + " AND plan.trigger_type='acceptance'"
+                            + " AND plan.amount>COALESCE((SELECT SUM(invoice.amount) FROM channel_invoice invoice"
+                            + " WHERE invoice.receivable_plan_id=plan.id AND invoice.tenant_id=op.tenant_id"
+                            + " AND invoice.deleted=0 AND invoice.status='issued'),0)";
+                    due = "COALESCE(plan.due_date, DATE(project.actual_end_date), DATE(project.update_time))";
+                }
                 case "annual_fee" -> {
                     // 18 按年合同临近到期（阈值=提前天数），提醒续签与开票
                     resource = "contract"; table = "contract";

@@ -24,6 +24,8 @@ public class RuleRowInterpreter {
         result.setChannelText(row.channel);
         result.setLatest(row.latest);
         result.setRemark(row.remark);
+        result.setDevMode(row.devMode);
+        result.setDevStatus(row.devStatus);
         result.setStage(row.targetStage());
         result.setCompanySigned(row.companySigned());
         result.setTelecomAmount(row.telecomAmount);

@@ -194,6 +194,8 @@ public class ChannelImportDraftService {
         merged.setProject(rule.getProject());
         merged.setLatest(rule.getLatest());
         merged.setRemark(rule.getRemark());
+        merged.setDevMode(rule.getDevMode());
+        merged.setDevStatus(rule.getDevStatus());
         merged.setSkip(ai.getSkip());
         merged.setSkipReason(ai.getSkipReason());
         merged.setStage(ai.getStage());

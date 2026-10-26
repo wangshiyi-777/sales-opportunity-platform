@@ -30,6 +30,10 @@ public class InterpretedRow {
     private String latest;
     /** 原表「备注」原文（跟进用） */
     private String remark;
+    /** 原表「开发模式」原文（含「定开」即定开项目） */
+    private String devMode;
+    /** 原表「公司进展」原文（推进项目状态用） */
+    private String devStatus;
     /** new/discovery/proposal/quotation/negotiation/won/lost */
     private String stage;
     private Boolean companySigned;

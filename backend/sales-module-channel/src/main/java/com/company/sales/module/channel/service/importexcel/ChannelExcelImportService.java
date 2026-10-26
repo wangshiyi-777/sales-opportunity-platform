@@ -93,6 +93,10 @@ public class ChannelExcelImportService {
     static final Set<String> COLLECTION_AGENTS = Set.of("季总");
     /** 备注中的扣点说法，如「扣掉 6 个点」「扣6点」 */
     static final Pattern FEE_POINTS = Pattern.compile("扣(?:掉|除|了)?\\s*(\\d+(?:\\.\\d+)?)\\s*个?\\s*点");
+    /** 项目状态中文名（导入结果说明用） */
+    static final Map<String, String> PROJECT_STATUS_LABEL = Map.of(
+            "planned", "未开始", "delivering", "交付中", "accepting", "验收中", "accepted", "已验收",
+            "closed", "已关闭", "cancelled", "已取消");
 
     @Resource private JdbcTemplate jdbcTemplate;
     @Resource private PlatformTransactionManager transactionManager;
@@ -107,6 +111,7 @@ public class ChannelExcelImportService {
     @Resource private ReceiptAllocationService allocationService;
     @Resource private ChannelImportBatchService batchService;
     @Resource private ChannelImportClueService clueService;
+    @Resource private com.company.sales.module.channel.service.delivery.ChannelDeliveryService deliveryService;
 
     /** 一次导入的共享状态 */
     static class Context {
@@ -549,6 +554,8 @@ public class ChannelExcelImportService {
         }
         excel.latest = row.getLatest();
         excel.remark = row.getRemark();
+        excel.devMode = row.getDevMode();
+        excel.devStatus = row.getDevStatus();
         excel.companySigned = Boolean.TRUE.equals(row.getCompanySigned()) ? "签约" : "未签约";
         // 阶段回填：按现有 targetStage 的口径
         excel.status = switch (StrUtil.blankToDefault(row.getStage(), "")) {
@@ -949,6 +956,9 @@ public class ChannelExcelImportService {
                     dryRun, changes, out.getWarnings());
         }
 
+        // 6. 项目：公司签约且有已签本方合同 → 建/更新项目，并按「公司进展」推进状态
+        syncProject(row, opportunityId, ownContractId, dryRun, changes);
+
         out.setAction(existing == null ? "create" : changes.isEmpty() ? "unchanged" : "update");
         // 备注线索：真正导入时落库（与本行同一事务），已存在跳过、已采纳/已忽略保持原状态
         List<ImportClueDO> savedClues = null;
@@ -956,6 +966,37 @@ public class ChannelExcelImportService {
             savedClues = clueService.saveFromImport(opportunityId, timeline.clues);
         }
         describeTimeline(timeline, usedFor, savedClues, out);
+    }
+
+    /**
+     * Excel 导入：公司签约且有已签本方合同 → 商机下没有项目就新建，有就更新；
+     * 「开发模式」含「定开」标记为定开项目，「公司进展」推进项目状态（只往前推，走现有状态机）。
+     */
+    private void syncProject(ExcelRow row, Long opportunityId, Long ownContractId, boolean dryRun, List<String> changes) {
+        if (!row.companySigned() || ownContractId == null || opportunityId == null) {
+            return;
+        }
+        boolean needDev = StrUtil.contains(StrUtil.blankToDefault(row.devMode, ""), "定开");
+        if (dryRun) {
+            Long exists = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_project WHERE opportunity_id=?"
+                    + " AND tenant_id=? AND deleted=0", Long.class, opportunityId, tenant());
+            changes.add((exists == null || exists == 0 ? "将新建项目" : "更新项目")
+                    + (needDev ? "（定开）" : "") + (StrUtil.isBlank(row.devStatus) ? "" : "，进展 " + row.devStatus));
+            return;
+        }
+        Long owner = jdbcTemplate.queryForObject("SELECT owner_user_id FROM channel_opportunity"
+                + " WHERE id=? AND tenant_id=? AND deleted=0", Long.class, opportunityId, tenant());
+        var result = deliveryService.syncProjectFromImport(opportunityId, ownContractId, row.name(), owner,
+                needDev, row.devStatus);
+        if (result.created()) {
+            changes.add("新建项目" + (needDev ? "（定开）" : ""));
+        } else if (result.changed()) {
+            changes.add("更新项目" + (needDev ? "（定开）" : ""));
+        }
+        if (!java.util.Objects.equals(result.statusFrom(), result.statusTo())) {
+            changes.add("项目状态 " + PROJECT_STATUS_LABEL.getOrDefault(result.statusFrom(), result.statusFrom())
+                    + " → " + PROJECT_STATUS_LABEL.getOrDefault(result.statusTo(), result.statusTo()));
+        }
     }
 
     /** 时间线与线索写入结果（不含「暂无进展」） */

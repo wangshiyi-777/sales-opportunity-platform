@@ -61,6 +61,23 @@ public class ProjectController {
         return success(true);
     }
 
+    @PostMapping("/convert")
+    @Operation(summary = "商机转项目（幂等，已有项目直接返回）")
+    @Parameter(name = "opportunityId", description = "商机编号", required = true)
+    @PreAuthorize("@ss.hasPermission('channel:project:create')")
+    public CommonResult<Long> convert(@RequestParam("opportunityId") Long opportunityId) {
+        return success(workflowService.convertOpportunity(opportunityId));
+    }
+
+    @PostMapping("/create-internal")
+    @Operation(summary = "新建内部项目（没有商机、合同与回款，只用于绑仓库与 AI Review）")
+    @Parameter(name = "name", description = "项目名称", required = true)
+    @Parameter(name = "ownerUserId", description = "负责人", required = true)
+    @PreAuthorize("@ss.hasPermission('channel:project:create')")
+    public CommonResult<Long> createInternal(@RequestParam("name") String name, @RequestParam("ownerUserId") Long ownerUserId) {
+        return success(workflowService.createInternalProject(name, ownerUserId));
+    }
+
     @GetMapping("/get")
     @Operation(summary = "获得交付项目")
     @Parameter(name = "id", description = "编号", required = true, example = "1024")

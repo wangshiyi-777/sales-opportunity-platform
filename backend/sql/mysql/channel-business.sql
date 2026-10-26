@@ -396,13 +396,17 @@ CREATE TABLE channel_contract_adjustment (
 
 CREATE TABLE channel_project (
   id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
-  opportunity_id bigint NOT NULL COMMENT '来源商机编号',
+  opportunity_id bigint NULL COMMENT '来源商机编号；内部项目为空',
   own_contract_id bigint NULL COMMENT '本方合同，可先交付后签署',
-  baseline_solution_version_id bigint NOT NULL COMMENT '已确认的基线方案版本',
+  baseline_solution_version_id bigint NULL COMMENT '已确认的基线方案版本；手工/导入建的项目可为空',
   code varchar(64) NOT NULL COMMENT '项目编码',
   name varchar(200) NOT NULL COMMENT '项目名称',
   owner_user_id bigint NOT NULL COMMENT '交付负责人',
   status varchar(16) NOT NULL DEFAULT 'planned' COMMENT '状态：planned、delivering、accepting、accepted、closed、cancelled',
+  need_dev bit(1) NOT NULL DEFAULT b'0' COMMENT '是否定开（要写代码）',
+  internal bit(1) NOT NULL DEFAULT b'0' COMMENT '是否内部项目（如本平台自身），不参与经营统计',
+  dev_status_text varchar(100) NULL COMMENT '原表「公司进展」原文',
+  source varchar(16) NOT NULL DEFAULT 'manual' COMMENT 'excel 导入自动建、manual 手工建、convert 商机转项目',
   planned_start_date date NULL COMMENT '计划开始日期',
   planned_end_date date NULL COMMENT '计划结束日期',
   actual_start_date date NULL COMMENT '实际开始日期',
@@ -420,6 +424,8 @@ CREATE TABLE channel_project (
   KEY idx_project_opportunity (tenant_id, deleted, opportunity_id),
   KEY idx_project_owner (tenant_id, deleted, owner_user_id, status),
   CONSTRAINT ck_project_status CHECK (status IN ('planned', 'delivering', 'accepting', 'accepted', 'closed', 'cancelled')),
+  CONSTRAINT ck_project_source CHECK (source IN ('excel', 'manual', 'convert')),
+  CONSTRAINT ck_project_opportunity CHECK (opportunity_id IS NOT NULL OR internal = b'1'),
   CONSTRAINT ck_project_dates CHECK (planned_start_date IS NULL OR planned_end_date IS NULL OR planned_end_date >= planned_start_date)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='交付项目';
 
@@ -683,7 +689,7 @@ CREATE TABLE channel_reminder_rule (
   PRIMARY KEY (id),
   UNIQUE KEY uk_reminder_rule (tenant_id, code),
   CONSTRAINT ck_reminder_days CHECK (threshold_days >= 0 AND repeat_interval_days > 0),
-  CONSTRAINT ck_reminder_kind CHECK (kind IN ('stale_opportunity', 'solution_feedback', 'quote_feedback', 'own_contract_unsigned', 'overdue_receivable', 'unconfirmed_change', 'signed_not_invoiced', 'invoiced_not_received', 'annual_fee', 'debt_promise_due', 'debt_limitation', 'payable_due'))
+  CONSTRAINT ck_reminder_kind CHECK (kind IN ('stale_opportunity', 'solution_feedback', 'quote_feedback', 'own_contract_unsigned', 'overdue_receivable', 'unconfirmed_change', 'signed_not_invoiced', 'invoiced_not_received', 'annual_fee', 'debt_promise_due', 'debt_limitation', 'payable_due', 'accepted_not_invoiced'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='租户业务提醒规则';
 
 CREATE TABLE channel_task (
@@ -750,7 +756,7 @@ CREATE TABLE channel_notification_draft (
 
 CREATE TABLE channel_event (
   id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
-  opportunity_id bigint NOT NULL COMMENT '商机编号，用于统一时间线',
+  opportunity_id bigint NULL COMMENT '商机编号，用于统一时间线；内部项目为空',
   target_type varchar(32) NOT NULL COMMENT '事件所属业务资源类型',
   target_id bigint NOT NULL COMMENT '事件所属业务资源编号',
   action varchar(64) NOT NULL COMMENT '动作：create、confirm、sign、allocate等',

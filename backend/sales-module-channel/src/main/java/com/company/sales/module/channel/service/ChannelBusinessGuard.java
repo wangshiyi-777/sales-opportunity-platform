@@ -213,6 +213,18 @@ public class ChannelBusinessGuard {
                 + " AND channel_scope_link.deleted=0 AND party_scope_op.deleted=0 AND " + visibility + "))";
     }
 
+    /**
+     * 内部项目（没有商机）的可见范围：项目负责人本人，以及有「研发查看」权限的人。
+     * 内部项目不能因为没有商机就变成所有人可见或所有人不可见。
+     */
+    public String internalProjectVisibility(String alias) {
+        Long userId = SecurityFrameworkUtils.getLoginUserId();
+        if (userId == null || hasPermission("channel:project-dev:query")) {
+            return "1=1";
+        }
+        return "(" + alias + ".owner_user_id=" + userId + ")";
+    }
+
     public String visibility(String alias, boolean write) {
         Long userId = SecurityFrameworkUtils.getLoginUserId();
         if (userId == null) {

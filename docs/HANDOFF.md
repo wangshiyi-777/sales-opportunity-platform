@@ -149,8 +149,25 @@
 - 密钥加密：`PrefixedEncryptTypeHandler`（`enc:` 前缀，明文兼容）用于 `afv_api_config.api_key/proxy_password/app_secret` 与 `ai_api_key.api_key`；启动时 `ApiKeyEncryptionMigration` 加密现有明文；密钥 `MYBATIS_ENCRYPTOR_PASSWORD`，首次部署后不要再改
 - 备份：`backend/script/backup/backup-mysql.sh`、`restore-mysql.sh`，用法见 `deploy/server/README.md`
 
-## 9.45 Excel 项目进展导入
+## 9.44 研发闭环（商机 → 项目 → 开发 → Codeup → AI Review → 验收 → 开票 → 回款）
 
+方案见 `docs/product/研发闭环方案.md`，分三期，每期单独提交、单独评审，前一期通过后再开始下一期。
+
+**第一期（已实现，不依赖 Codeup）**
+- 项目加 `need_dev`（是否定开）、`internal`（内部项目，不参与经营统计）、`dev_status_text`（原表「公司进展」原文）、`source`（excel/manual/convert）；
+  `opportunity_id`、`baseline_solution_version_id` 允许为空，约束「只有 internal=1 才能没有商机」（`ck_project_opportunity`）
+- 内部项目可见范围：负责人本人、或有 `channel:project-dev:query` 权限的人（`ChannelBusinessGuard.internalProjectVisibility`，数据权限规则与 `channel_task` 同款处理）
+- Excel 导入自动建项目：公司签约且有已签本方合同时，商机下没有项目就新建、有就更新；「开发模式」含「定开」标记定开；
+  「公司进展」→ 项目状态（已完成/已验收/已上线 → accepted；开发中/实施中/测试中 → delivering；未开始/待开发 → planned），
+  走现有状态机只往前推，走不动（例如还没通过终验）就停在上一状态；「将新建项目 / 项目状态 A → B」写进导入结果与导入记录，可随导入撤回
+- 手工转项目：`POST /channel/project/convert?opportunityId=`（幂等，已有项目直接返回；写 `opportunity_converted_to_project` 事件）；
+  商机列表赢单行有「转项目」按钮（权限 `channel:project:create`）
+- 内部项目：`POST /channel/project/create-internal?name=&ownerUserId=`
+- 验收接上回款：验收通过时把该验收触发的、没填到期日的应收计划到期日填为「验收日 + 账期天数」（已有行为，见 `recordAcceptanceResult`）；
+  新增提醒类型 `accepted_not_invoiced`（项目已验收，但按验收付款的那一期还没开足票），复用现有规则表、待办箱与静默
+- AI 导入同样适用：标准结构加 `devMode`、`devStatus`（取原表原文，识别与写入都用规则行的值）
+
+## 9.45 Excel 项目进展导入
 - 导入校验（路线图第 20 条）：金额单位与收款大于开票提示；疑似同名提示，确认后记入 `channel_name_alias`，导入时先换成规范名称再算识别键；列出表里已没有的项目，可批量标记丢单
 - 导入批次与撤回（路线图第 3 条）：真正导入时按执行顺序记下写入的每一项（`ImportJournal` → `channel_import_change`），并记导入前后欠款；`ChannelImportBatchService` 只允许撤回最近一次，导入后又改过的商机视为冲突可跳过；撤回作废的记录会改编码/幂等键（`~rv批次号`）避免再次导入撞唯一键
 - 备注时间线（路线图第 63 条）：`RemarkTimeline` 把备注拆成「日期 + 内容」，签约/中标/开票/收款日期用于合同签署日、赢单时间、开票日期、到账日期；每条有内容的记为一次跟进；识别存疑的不用于日期和金额，可在导入结果中修正（`channel_import_remark_fix`），下次导入按修正处理；扣点、年费、付款条款、欠款说法作为线索列出，不自动入账
@@ -188,8 +205,7 @@
   - 前端容器 `channel-sales-web`（nginx，对外 9000，反代 `/admin-api`）
   - 复用 `projecthub-net` 网络与 mysql/redis 别名
 - 更新流程：本地 `bash backend/script/verify-all.sh` 校验通过 → `mvn -pl sales-server -am -DskipTests package` + `pnpm build:prod`（产物 `dist-prod`）→ 备份当前 jar/dist → **执行增量 SQL**（见下）→ scp 覆盖 → `docker compose up -d --force-recreate`
-- 增量 SQL：从旧版本升级，依次执行 `ai-business.sql`、`channel-business-upgrade-20261014.sql`、`channel-business-upgrade-20261015.sql`、`agent-module.sql`、`agent-model-seed.sql`、`channel-business-upgrade-20261016.sql`、`channel-business-upgrade-20261017.sql`、`channel-business-upgrade-20261018.sql`、`channel-business-upgrade-20261019.sql`、`channel-business-upgrade-20261020.sql`、`channel-business-upgrade-20261021.sql`、`channel-business-upgrade-20261022.sql`、`channel-business-upgrade-20261023.sql`、`channel-business-upgrade-20261024-a1.sql`、`channel-business-upgrade-20261024-a2.sql`、`channel-business-upgrade-20261024-a3.sql`、`channel-business-upgrade-20261024-a4.sql`、`channel-business-upgrade-20261024-a5.sql`、`channel-business-upgrade-20261024-a6.sql`、`channel-business-upgrade-20261024-a7.sql`、`channel-business-upgrade-20261025.sql`、`channel-business-upgrade-20261025-ai-provider.sql`、`channel-business-upgrade-20261026.sql`、`channel-business-upgrade-20261027.sql`、`channel-business-upgrade-20261028.sql`，以及 `channel-business-job-a6.sql`（均可重复执行）
-- 安全：后端必须以 `SPRING_PROFILES_ACTIVE=local,server` 启动（`server` 关闭 mock 登录、Druid、接口文档）；首次登录后修改 admin 密码
+- 增量 SQL：从旧版本升级，依次执行 `ai-business.sql`、`channel-business-upgrade-20261014.sql`、`channel-business-upgrade-20261015.sql`、`agent-module.sql`、`agent-model-seed.sql`、`channel-business-upgrade-20261016.sql`、`channel-business-upgrade-20261017.sql`、`channel-business-upgrade-20261018.sql`、`channel-business-upgrade-20261019.sql`、`channel-business-upgrade-20261020.sql`、`channel-business-upgrade-20261021.sql`、`channel-business-upgrade-20261022.sql`、`channel-business-upgrade-20261023.sql`、`channel-business-upgrade-20261024-a1.sql`、`channel-business-upgrade-20261024-a2.sql`、`channel-business-upgrade-20261024-a3.sql`、`channel-business-upgrade-20261024-a4.sql`、`channel-business-upgrade-20261024-a5.sql`、`channel-business-upgrade-20261024-a6.sql`、`channel-business-upgrade-20261024-a7.sql`、`channel-business-upgrade-20261025.sql`、`channel-business-upgrade-20261025-ai-provider.sql`、`channel-business-upgrade-20261026.sql`、`channel-business-upgrade-20261027.sql`、`channel-business-upgrade-20261028.sql`、`channel-business-upgrade-20261029.sql`，以及 `channel-business-job-a6.sql`（均可重复执行）- 安全：后端必须以 `SPRING_PROFILES_ACTIVE=local,server` 启动（`server` 关闭 mock 登录、Druid、接口文档）；首次登录后修改 admin 密码
 
 ## 11. 测试与验证
 

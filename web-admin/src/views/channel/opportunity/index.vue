@@ -308,6 +308,14 @@
         <template #default="scope">
           <el-button link type="primary" @click="detailRef.open(scope.row)">详情</el-button>
           <el-button
+            v-if="scope.row.stage === 'won'"
+            link
+            type="primary"
+            @click="convertToProject(scope.row)"
+            v-hasPermi="['channel:project:create']"
+            >转项目</el-button
+          >
+          <el-button
             v-if="!['won', 'lost'].includes(scope.row.stage)"
             link
             type="primary"
@@ -586,6 +594,13 @@ const resetQuery = () => {
 }
 
 const openForm = (type: 'create' | 'update', id?: number) => formRef.value.open(type, id)
+
+/** 商机转项目（幂等，已有项目直接返回） */
+const convertToProject = async (row: any) => {
+  const projectId = await OpportunityApi.convertToProject(row.id)
+  message.success(`已转为交付项目（编号 ${projectId}）`)
+  getList()
+}
 
 /** 行点击打开详情 */
 const handleRowClick = (row: Opportunity, column: any) => {

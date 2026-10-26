@@ -89,6 +89,11 @@ public class ChannelDataPermissionRule implements DataPermissionRule {
                 condition = "((" + qualifier + ".opportunity_id IS NULL AND " + qualifier + ".owner_user_id="
                         + SecurityFrameworkUtils.getLoginUserId() + ") OR " + condition + ")";
             }
+            if ("channel_project".equals(tableName)) {
+                // 内部项目（没有商机）没有可套用的商机范围：负责人本人、或有研发查看权限的人可见
+                condition = "((" + qualifier + ".opportunity_id IS NULL AND "
+                        + businessGuard.internalProjectVisibility(qualifier) + ") OR " + condition + ")";
+            }
         }
         try {
             return CCJSqlParserUtil.parseCondExpression(condition);
