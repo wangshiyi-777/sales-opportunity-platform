@@ -1,0 +1,417 @@
+package com.company.sales.module.channel.service.dev;
+
+import cn.hutool.core.util.StrUtil;
+import cn.hutool.crypto.SecureUtil;
+import com.company.sales.framework.common.util.json.JsonUtils;
+import com.company.sales.module.channel.dal.dataobject.dev.AiReviewIssueDO;
+import com.company.sales.module.channel.dal.dataobject.dev.AiReviewTaskDO;
+import com.company.sales.module.channel.dal.dataobject.dev.DevChangeRequestDO;
+import com.company.sales.module.channel.dal.dataobject.dev.DevRepositoryDO;
+import com.company.sales.module.channel.dal.mysql.dev.AiReviewIssueMapper;
+import com.company.sales.module.channel.dal.mysql.dev.AiReviewTaskMapper;
+import com.company.sales.module.channel.dal.mysql.dev.DevChangeRequestMapper;
+import com.company.sales.module.channel.dal.mysql.dev.DevRepositoryMapper;
+import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
+import com.company.sales.module.channel.service.ChannelBusinessGuard;
+import com.company.sales.module.channel.service.ai.ChannelLlmClient;
+import jakarta.annotation.Resource;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import static com.company.sales.framework.common.exception.util.ServiceExceptionUtil.exception;
+import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_REFERENCE;
+import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_STATE;
+
+/**
+ * AI Review：合并请求创建或 head_sha 变化时审一次，结论只在平台里看（不回写 Codeup）。
+ *
+ * <p>差异先过滤生成文件、脱敏、限大小；模型结论里文件不在差异里的直接丢掉，行号不在改动范围的降级。
+ */
+@Slf4j
+@Service
+public class ChannelAiReviewService {
+
+    public static final String PROMPT_VERSION = "code-review-v1";
+    private static final int MAX_DIFF_LINES = 2000;
+    private static final int MAX_BATCHES = 5;
+    private static final long TIMEOUT_SECONDS = 120;
+    private static final int MAX_ATTEMPTS = 3;
+    /** 同一份文件最多送给模型多少字符 */
+    private static final int FILE_PATCH_CHARS = 20000;
+
+    /** 生成文件、锁文件、二进制不送 */
+    private static final Pattern SKIP_PATH = Pattern.compile(
+            "(^|/)(node_modules|dist|build|target|out|vendor|coverage)(/|$)"
+                    + "|(package-lock\\.json|yarn\\.lock|pnpm-lock\\.yaml|go\\.sum|poetry\\.lock)$"
+                    + "|(^|/)(min|bundle)\\.(js|css)$|\\.min\\.(js|css)$"
+                    + "|\\.[a-z0-9]+\\.map$",
+            Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern HUNK = Pattern.compile("^@@ -\\d+(?:,\\d+)? \\+(\\d+)(?:,(\\d+))? @@");
+
+    @Resource private DevRepositoryMapper repositoryMapper;
+    @Resource private DevChangeRequestMapper changeRequestMapper;
+    @Resource private AiReviewTaskMapper aiReviewTaskMapper;
+    @Resource private AiReviewIssueMapper aiReviewIssueMapper;
+    @Resource private CodeupClient codeupClient;
+    @Resource private ChannelLlmClient llmClient;
+    @Resource private ChannelDevSettingService settingService;
+    @Resource private ChannelBusinessGuard businessGuard;
+    @Resource private JdbcTemplate jdbcTemplate;
+
+    public record Issue(String file, Integer lineStart, Integer lineEnd, String severity, String category,
+                        String title, String detail, String suggestion) {
+    }
+
+    public record Report(String summary, List<Issue> issues) {
+    }
+
+    /** 合并请求创建或有新提交时建任务；同一 head_sha 只审一次（唯一约束保证） */
+    @Transactional(rollbackFor = Exception.class)
+    public Long createTask(Long repositoryId, Long changeRequestId, String headSha, String baseSha) {
+        DevRepositoryDO repository = repositoryMapper.selectById(repositoryId);
+        if (repository == null) {
+            throw exception(INVALID_REFERENCE);
+        }
+        if (!List.of("matched", "internal").contains(repository.getMatchStatus())) {
+            return null;
+        }
+        Long crId = changeRequestId == null ? 0L : changeRequestId;
+        AiReviewTaskDO existing = aiReviewTaskMapper.selectOne(repositoryId, crId, StrUtil.blankToDefault(headSha, ""));
+        if (existing != null) {
+            return existing.getId();
+        }
+        AiReviewTaskDO task = AiReviewTaskDO.builder().repositoryId(repositoryId).changeRequestId(crId)
+                .headSha(StrUtil.blankToDefault(headSha, "")).baseSha(baseSha).status("pending").attempts(0)
+                .blockerCount(0).majorCount(0).minorCount(0).modelId(0L).promptVersion(PROMPT_VERSION)
+                .inputTokens(0).outputTokens(0).durationMs(0L).diffFiles(0).diffLines(0).redacted(0).build();
+        aiReviewTaskMapper.insert(task);
+        return task.getId();
+    }
+
+    /** 跑一个任务 */
+    @Transactional(rollbackFor = Exception.class)
+    public AiReviewTaskDO review(Long taskId) {
+        businessGuard.requirePermission("channel:project-dev:update");
+        AiReviewTaskDO task = aiReviewTaskMapper.selectById(taskId);
+        if (task == null) {
+            throw exception(INVALID_REFERENCE);
+        }
+        if (!List.of("pending", "failed", "running").contains(task.getStatus())) {
+            return task;
+        }
+        if (overBudget()) {
+            markSkipped(task, "今日额度已用完，顺延到明天再审");
+            return aiReviewTaskMapper.selectById(taskId);
+        }
+        DevRepositoryDO repository = repositoryMapper.selectById(task.getRepositoryId());
+        long start = System.currentTimeMillis();
+        jdbcTemplate.update("UPDATE channel_ai_review_task SET status='running', attempts=attempts+1, error=NULL, updater=?"
+                        + " WHERE tenant_id=? AND id=?",
+                String.valueOf(businessGuard.actor()), ChannelTenantContext.tenantId(), taskId);
+        try {
+            List<CodeupClient.DiffFile> diff = loadDiff(task, repository);
+            int lines = diff.stream().mapToInt(file -> countChangedLines(file.patch())).sum();
+            if (diff.isEmpty()) {
+                markSkipped(task, "没有可审的改动（差异为空或全是生成文件）");
+                return aiReviewTaskMapper.selectById(taskId);
+            }
+            if (lines > MAX_DIFF_LINES) {
+                markSkipped(task, "改动过大（" + lines + " 行 > " + MAX_DIFF_LINES + "），请拆分合并请求");
+                return aiReviewTaskMapper.selectById(taskId);
+            }
+            int[] redacted = new int[1];
+            String prompt = buildPrompt(diff, redacted);
+            ChannelLlmClient.JsonCall<Report> call = llmClient.callForJson(systemPrompt(repository), prompt,
+                    Report.class, TIMEOUT_SECONDS);
+            if (call.value() == null) {
+                fail(task, "模型未返回可解析的报告", start);
+                return aiReviewTaskMapper.selectById(taskId);
+            }
+            persist(task, call.value(), diff, lines, redacted[0], call.llm() == null ? 0L : call.llm().modelId(), start);
+            return aiReviewTaskMapper.selectById(taskId);
+        } catch (RuntimeException error) {
+            fail(task, StrUtil.maxLength(error.getMessage(), 990), start);
+            throw error;
+        }
+    }
+
+    /** 后台队列：跑待审任务 */
+    @Transactional(rollbackFor = Exception.class)
+    public int reviewPending(int limit) {
+        businessGuard.requirePermission("channel:project-dev:update");
+        int done = 0;
+        for (AiReviewTaskDO task : aiReviewTaskMapper.selectPending(limit)) {
+            if (overBudget()) {
+                break;
+            }
+            try {
+                review(task.getId());
+                done++;
+            } catch (RuntimeException error) {
+                log.warn("[reviewPending][任务({}) 失败：{}]", task.getId(), error.getMessage());
+            }
+        }
+        return done;
+    }
+
+    public List<AiReviewTaskDO> tasksByChangeRequest(Long repositoryId, Long changeRequestId) {
+        businessGuard.requirePermission("channel:project-dev:query");
+        return aiReviewTaskMapper.selectByChangeRequest(repositoryId, changeRequestId);
+    }
+
+    public List<AiReviewIssueDO> issues(Long taskId) {
+        businessGuard.requirePermission("channel:project-dev:query");
+        return aiReviewIssueMapper.selectByTask(taskId);
+    }
+
+    /** 采纳 / 驳回（要填原因）/ 标记已修复 */
+    @Transactional(rollbackFor = Exception.class)
+    public void handleIssue(Long issueId, String status, String feedback) {
+        businessGuard.requirePermission("channel:ai-review:feedback");
+        AiReviewIssueDO issue = aiReviewIssueMapper.selectById(issueId);
+        if (issue == null) {
+            throw exception(INVALID_REFERENCE);
+        }
+        if (!List.of("adopted", "dismissed", "fixed", "open").contains(status)) {
+            throw exception(INVALID_STATE);
+        }
+        if ("dismissed".equals(status) && StrUtil.isBlank(feedback)) {
+            throw exception(INVALID_STATE);
+        }
+        jdbcTemplate.update("UPDATE channel_ai_review_issue SET status=?, feedback=?, handled_by=?, handled_time=?, updater=?"
+                        + " WHERE tenant_id=? AND id=?",
+                status, StrUtil.maxLength(feedback, 1000), businessGuard.actor(), LocalDateTime.now(),
+                String.valueOf(businessGuard.actor()), ChannelTenantContext.tenantId(), issueId);
+    }
+
+    // ------------------------------------------------------------------
+
+    /** 取差异：优先用合并请求的 base/head，没有就退到默认分支上一次审过的版本 */
+    private List<CodeupClient.DiffFile> loadDiff(AiReviewTaskDO task, DevRepositoryDO repository) {
+        String from = task.getBaseSha();
+        String to = task.getHeadSha();
+        if (StrUtil.isBlank(from) || StrUtil.isBlank(to)) {
+            DevChangeRequestDO changeRequest = task.getChangeRequestId() == null || task.getChangeRequestId() == 0
+                    ? null : changeRequestMapper.selectById(task.getChangeRequestId());
+            if (changeRequest != null) {
+                from = StrUtil.blankToDefault(changeRequest.getBaseSha(), from);
+                to = StrUtil.blankToDefault(changeRequest.getHeadSha(), to);
+            }
+        }
+        if (StrUtil.isBlank(from) || StrUtil.isBlank(to)) {
+            return List.of();
+        }
+        List<CodeupClient.DiffFile> files = new ArrayList<>();
+        for (CodeupClient.DiffFile file : codeupClient.compare(repository.getCodeupRepositoryId(), from, to)) {
+            if (!SKIP_PATH.matcher(file.path()).find()) {
+                files.add(file);
+            }
+        }
+        return files;
+    }
+
+    private boolean overBudget() {
+        Long budget = settingService.get().getDailyTokenBudget();
+        if (budget == null || budget <= 0) {
+            return false;
+        }
+        Long used = jdbcTemplate.queryForObject("SELECT COALESCE(SUM(input_tokens+output_tokens),0) FROM channel_ai_review_task"
+                + " WHERE tenant_id=? AND deleted=0 AND create_time>=CURDATE()", Long.class, ChannelTenantContext.tenantId());
+        return used != null && used >= budget;
+    }
+
+    private String systemPrompt(DevRepositoryDO repository) {
+        String rules = projectReviewRules(repository);
+        return "你在审代码差异，只输出 JSON：{\"summary\":\"总体结论\",\"issues\":[{\"file\":\"路径\","
+                + "\"lineStart\":起始行,\"lineEnd\":结束行,\"severity\":\"blocker/major/minor/info\","
+                + "\"category\":\"security/permission/tenant/amount/state_machine/concurrency/consistency/test/performance/quality\","
+                + "\"title\":\"一句话问题\",\"detail\":\"说明\",\"suggestion\":\"怎么改\"}]}\n"
+                + "要求：\n"
+                + "1. file 必须是我给的差异里的文件；行号必须落在改动范围内。\n"
+                + "2. 只报真问题，不要复述代码；没把握的写 info。\n"
+                + "3. 审查要点：" + (StrUtil.isBlank(rules) ? defaultRules() : rules) + "\n";
+    }
+
+    private String projectReviewRules(DevRepositoryDO repository) {
+        if (repository.getProjectId() == null) {
+            return null;
+        }
+        List<String> rules = jdbcTemplate.queryForList("SELECT review_rules FROM channel_project WHERE tenant_id=? AND id=?"
+                + " AND deleted=0", String.class, ChannelTenantContext.tenantId(), repository.getProjectId());
+        return rules.isEmpty() ? null : rules.get(0);
+    }
+
+    private String defaultRules() {
+        String rules = settingService.get().getDefaultReviewRules();
+        if (StrUtil.isNotBlank(rules)) {
+            return rules;
+        }
+        return "金额一律 BigDecimal、单位为元、两位小数；所有查询必须带租户；状态变更走动作接口；"
+                + "权限与数据可见范围不能绕过；并发要有版本号；异常要有明确错误码。";
+    }
+
+    private String buildPrompt(List<CodeupClient.DiffFile> diff, int[] redacted) {
+        StringBuilder text = new StringBuilder("差异（最多 ").append(MAX_BATCHES).append(" 个文件）：\n");
+        int files = 0;
+        for (CodeupClient.DiffFile file : diff) {
+            if (files >= MAX_BATCHES) {
+                break;
+            }
+            String patch = StrUtil.maxLength(file.patch(), FILE_PATCH_CHARS);
+            String sanitized = ChannelDevRepoAnalysisService.sanitize(patch);
+            if (!sanitized.equals(patch)) {
+                redacted[0]++;
+            }
+            text.append("--- ").append(file.path()).append(" ---\n").append(sanitized).append("\n\n");
+            files++;
+        }
+        return text.toString();
+    }
+
+    private void persist(AiReviewTaskDO task, Report report, List<CodeupClient.DiffFile> diff, int lines,
+                         int redacted, Long modelId, long start) {
+        Map<String, Set<Integer>> changed = new HashMap<>();
+        for (CodeupClient.DiffFile file : diff) {
+            changed.put(file.path(), changedLines(file.patch()));
+        }
+        Set<String> diffPaths = changed.keySet();
+        int blocker = 0;
+        int major = 0;
+        int minor = 0;
+        Set<String> fingerprints = new LinkedHashSet<>();
+        for (Issue issue : report.issues() == null ? List.<Issue>of() : report.issues()) {
+            // 防编造：文件不在差异里的直接丢掉
+            if (issue.file() == null || !diffPaths.contains(issue.file())) {
+                continue;
+            }
+            String severity = StrUtil.blankToDefault(issue.severity(), "minor").toLowerCase();
+            Set<Integer> lines0 = changed.get(issue.file());
+            boolean located = issue.lineStart() != null && lines0 != null && lines0.contains(issue.lineStart());
+            if (!located) {
+                // 行号不在改动范围：降一级并标注位置不确定
+                severity = demote(severity);
+            }
+            String detail = StrUtil.maxLength(issue.detail(), 4000);
+            if (!located) {
+                detail = StrUtil.maxLength("位置不确定。" + StrUtil.blankToDefault(detail, ""), 4000);
+            }
+            String fingerprint = SecureUtil.md5(issue.file() + "|" + StrUtil.blankToDefault(issue.category(), "quality")
+                    + "|" + StrUtil.blankToDefault(issue.title(), ""));
+            if (!fingerprints.add(fingerprint)) {
+                continue;
+            }
+            aiReviewIssueMapper.insert(AiReviewIssueDO.builder().taskId(task.getId()).repositoryId(task.getRepositoryId())
+                    .changeRequestId(task.getChangeRequestId()).filePath(StrUtil.maxLength(issue.file(), 500))
+                    .lineStart(issue.lineStart()).lineEnd(issue.lineEnd()).severity(severity)
+                    .category(StrUtil.maxLength(StrUtil.blankToDefault(issue.category(), "quality"), 32))
+                    .title(StrUtil.maxLength(StrUtil.blankToDefault(issue.title(), "（无标题）"), 500))
+                    .detail(detail).suggestion(StrUtil.maxLength(issue.suggestion(), 4000))
+                    .fingerprint(fingerprint).status("open").build());
+            switch (severity) {
+                case "blocker" -> blocker++;
+                case "major" -> major++;
+                default -> minor++;
+            }
+        }
+        // 同一合并请求出新版本：上一版有、这一版没有的问题自动标已修复
+        int fixed = 0;
+        for (AiReviewIssueDO old : aiReviewIssueMapper.selectOpenByChangeRequest(task.getRepositoryId(), task.getChangeRequestId())) {
+            if (!fingerprints.contains(old.getFingerprint())) {
+                jdbcTemplate.update("UPDATE channel_ai_review_issue SET status='fixed', updater=? WHERE tenant_id=? AND id=?",
+                        String.valueOf(businessGuard.actor()), ChannelTenantContext.tenantId(), old.getId());
+                fixed++;
+            }
+        }
+        jdbcTemplate.update("UPDATE channel_ai_review_task SET status='completed', summary=?, blocker_count=?, major_count=?,"
+                        + " minor_count=?, model_id=?, duration_ms=?, diff_files=?, diff_lines=?, redacted=?, error=NULL, updater=?"
+                        + " WHERE tenant_id=? AND id=?",
+                StrUtil.maxLength(report.summary(), 2000), blocker, major, minor, modelId,
+                System.currentTimeMillis() - start, diff.size(), lines, redacted,
+                String.valueOf(businessGuard.actor()), ChannelTenantContext.tenantId(), task.getId());
+        log.info("[aiReview][任务({}) 完成：blocker {}，major {}，minor {}，自动标已修复 {}]", task.getId(), blocker, major, minor, fixed);
+    }
+
+    private void markSkipped(AiReviewTaskDO task, String reason) {
+        jdbcTemplate.update("UPDATE channel_ai_review_task SET status='skipped', error=?, updater=?"
+                        + " WHERE tenant_id=? AND id=?",
+                StrUtil.maxLength(reason, 990), String.valueOf(businessGuard.actor()),
+                ChannelTenantContext.tenantId(), task.getId());
+    }
+
+    private void fail(AiReviewTaskDO task, String error, long start) {
+        String status = task.getAttempts() != null && task.getAttempts() + 1 >= MAX_ATTEMPTS ? "failed" : "pending";
+        jdbcTemplate.update("UPDATE channel_ai_review_task SET status=?, error=?, duration_ms=?, updater=?"
+                        + " WHERE tenant_id=? AND id=?",
+                status, StrUtil.maxLength(error, 990), System.currentTimeMillis() - start,
+                String.valueOf(businessGuard.actor()), ChannelTenantContext.tenantId(), task.getId());
+    }
+
+    private static String demote(String severity) {
+        return switch (severity) {
+            case "blocker" -> "major";
+            case "major" -> "minor";
+            default -> "info";
+        };
+    }
+
+    /** 差异里新增/修改的行号集合（@@ -a,b +c,d @@ → c..c+d-1） */
+    static Set<Integer> changedLines(String patch) {
+        Set<Integer> lines = new HashSet<>();
+        if (StrUtil.isBlank(patch)) {
+            return lines;
+        }
+        int current = -1;
+        for (String line : patch.split("\n")) {
+            Matcher matcher = HUNK.matcher(line.trim());
+            if (matcher.find()) {
+                current = Integer.parseInt(matcher.group(1));
+                continue;
+            }
+            if (current < 0) {
+                continue;
+            }
+            if (line.startsWith("+") && !line.startsWith("+++")) {
+                lines.add(current);
+                current++;
+            } else if (line.startsWith("-") && !line.startsWith("---")) {
+                // 删除行不占新文件行号
+            } else {
+                current++;
+            }
+        }
+        return lines;
+    }
+
+    static int countChangedLines(String patch) {
+        if (StrUtil.isBlank(patch)) {
+            return 0;
+        }
+        int count = 0;
+        for (String line : patch.split("\n")) {
+            if ((line.startsWith("+") || line.startsWith("-")) && !line.startsWith("+++") && !line.startsWith("---")) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    static BigDecimal confidence(Integer value) {
+        return value == null ? null : BigDecimal.valueOf(value);
+    }
+
+}

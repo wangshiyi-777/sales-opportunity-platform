@@ -73,6 +73,10 @@ public class ProjectDO extends TenantBaseDO {
      */
     private String source;
     /**
+     * AI Review 审查要点，可覆盖默认
+     */
+    private String reviewRules;
+    /**
      * 计划开始日期
      */
     private LocalDate plannedStartDate;

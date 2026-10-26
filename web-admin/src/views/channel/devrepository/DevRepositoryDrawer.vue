@@ -92,7 +92,32 @@
           >
           <span>{{ item.title }}</span>
           <span class="dev-detail__muted">{{ item.sourceBranch }} → {{ item.targetBranch }}</span>
+          <el-button link type="primary" :loading="reviewing === item.id" @click="review(item)"
+            >AI 审查</el-button
+          >
         </div>
+        <template v-if="reviewTask">
+          <div class="dev-detail__sub">
+            AI Review：
+            <el-tag size="small" :type="reviewTask.status === 'completed' ? 'success' : 'info'">{{
+              reviewTask.status
+            }}</el-tag>
+            <span class="dev-detail__muted ml-8px"
+              >blocker {{ reviewTask.blockerCount }} / major {{ reviewTask.majorCount }} / minor
+              {{ reviewTask.minorCount }}</span
+            >
+          </div>
+          <div class="dev-detail__line">{{ reviewTask.summary || reviewTask.error }}</div>
+          <div v-for="issue in reviewIssues" :key="issue.id" class="dev-detail__line">
+            <el-tag size="small" :type="severityTag(issue.severity)">{{ issue.severity }}</el-tag>
+            <span class="ml-5px">{{ issue.filePath }}:{{ issue.lineStart ?? '?' }}</span>
+            <span class="ml-5px">{{ issue.title }}</span>
+            <el-tag size="small" type="info" class="ml-5px">{{ issue.status }}</el-tag>
+            <el-button link type="primary" @click="handle(issue, 'adopted')">采纳</el-button>
+            <el-button link type="danger" @click="dismiss(issue)">驳回</el-button>
+            <el-button link type="success" @click="handle(issue, 'fixed')">已修复</el-button>
+          </div>
+        </template>
       </div>
 
       <el-divider content-position="left">匹配推荐（需人工确认）</el-divider>
@@ -140,7 +165,9 @@ import {
   type DevRepoMatch,
   type DevRepository
 } from '@/api/channel/devrepository'
+import { AiReviewApi, type AiReviewIssue, type AiReviewTask } from '@/api/channel/aireview'
 import { formatDate } from '@/utils/formatTime'
+import { ElMessageBox } from 'element-plus'
 
 defineOptions({ name: 'DevRepositoryDrawer' })
 
@@ -155,6 +182,9 @@ const analysis = ref<any>()
 const suggestions = ref<DevRepoMatch[]>([])
 const commits = ref<DevCommit[]>([])
 const changeRequests = ref<DevChangeRequest[]>([])
+const reviewing = ref<number>()
+const reviewTask = ref<AiReviewTask>()
+const reviewIssues = ref<AiReviewIssue[]>([])
 const report = computed(() => {
   const json = analysis.value?.report
   if (!json) return null
@@ -186,6 +216,40 @@ const load = async (id: number) => {
     loading.value = false
   }
 }
+const severityTag = (severity: string): 'danger' | 'warning' | 'info' | undefined =>
+  severity === 'blocker' ? 'danger' : severity === 'major' ? 'warning' : 'info'
+
+/** 建任务（同一 head_sha 只审一次）并跑一次 */
+const review = async (row: DevChangeRequest) => {
+  reviewing.value = row.id
+  try {
+    const taskId = await AiReviewApi.create({
+      repositoryId: repository.value!.id,
+      changeRequestId: row.id,
+      headSha: row.headSha ?? undefined
+    })
+    if (!taskId) {
+      message.warning('这个仓库还没匹配到项目，不审')
+      return
+    }
+    reviewTask.value = await AiReviewApi.run(taskId)
+    reviewIssues.value = await AiReviewApi.issues(taskId)
+  } finally {
+    reviewing.value = undefined
+  }
+}
+const handle = async (issue: AiReviewIssue, status: string) => {
+  await AiReviewApi.handle(issue.id, status)
+  reviewIssues.value = await AiReviewApi.issues(reviewTask.value!.id)
+}
+const dismiss = async (issue: AiReviewIssue) => {
+  const { value } = await ElMessageBox.prompt('驳回要填原因，会作为后续提示词的例子', '驳回问题', {
+    inputPlaceholder: '为什么不是问题'
+  })
+  await AiReviewApi.handle(issue.id, 'dismissed', value)
+  reviewIssues.value = await AiReviewApi.issues(reviewTask.value!.id)
+}
+
 const fileUrl = (path: string) => {
   const base = repository.value?.webUrl
   if (!base) return '#'

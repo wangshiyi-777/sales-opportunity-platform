@@ -199,6 +199,22 @@
 - 页面：代码仓库页加「同步提交」按钮，详情抽屉加「提交与合并请求」区块
 - 说明：项目详情的「研发」页签后端接口（`by-project`）已就绪，前端页签待补
 
+**第三期（已实现）**
+- 表：`channel_ai_review_task`（任务与报告合一，`uk_ai_review(tenant_id, repository_id, change_request_id, head_sha)`）、
+  `channel_ai_review_issue`（`uk_ai_review_issue(tenant_id, task_id, fingerprint)`）；`channel_project` 加 `review_rules`（项目级审查要点，覆盖默认）
+- `CodeupClient` 补 `compare(from,to)` 取差异
+- `ChannelAiReviewService`：
+  - 建任务：合并请求创建或 head_sha 变化时，同一 head_sha 只审一次；只审已匹配（含内部项目）仓库
+  - 送模型前：过滤生成文件/锁文件/二进制 → 按行数限 2000 行（超出标 `skipped` 并说明）→ **脱敏**（复用仓库分析的脱敏规则，记录替换处数）
+  - 调用 `ChannelLlmClient` 的 **120 秒超时**重载；输出固定 JSON（summary + issues）
+  - **防编造**：文件不在差异里的问题直接丢掉；行号不在改动范围的降一级并标注「位置不确定」
+  - **已修复判定**：同一合并请求出新版本时按指纹比对，上一版有、这一版没有的自动标 `fixed`
+  - **费用上限**：当日 token 用量超过 `daily_token_budget` 时新任务顺延（标 `skipped`）
+  - 失败重试最多 3 次（未到 3 次回 `pending`）
+- 接口：`/channel/ai-review/{create,run,run-pending,tasks,issues,issue/handle}`；采纳/驳回（要填原因）/标记已修复用 `channel:ai-review:feedback`
+- 页面：仓库详情抽屉的合并请求行加「AI 审查」，展示结论与问题并可采纳/驳回/已修复
+- 说明：回写 Codeup 评论按方案不做；项目「研发」页签、经营侧联动（第 6 节其余项）与定时任务待补
+
 ## 9.45 Excel 项目进展导入
 - 导入校验（路线图第 20 条）：金额单位与收款大于开票提示；疑似同名提示，确认后记入 `channel_name_alias`，导入时先换成规范名称再算识别键；列出表里已没有的项目，可批量标记丢单
 - 导入批次与撤回（路线图第 3 条）：真正导入时按执行顺序记下写入的每一项（`ImportJournal` → `channel_import_change`），并记导入前后欠款；`ChannelImportBatchService` 只允许撤回最近一次，导入后又改过的商机视为冲突可跳过；撤回作废的记录会改编码/幂等键（`~rv批次号`）避免再次导入撞唯一键
@@ -237,7 +253,7 @@
   - 前端容器 `channel-sales-web`（nginx，对外 9000，反代 `/admin-api`）
   - 复用 `projecthub-net` 网络与 mysql/redis 别名
 - 更新流程：本地 `bash backend/script/verify-all.sh` 校验通过 → `mvn -pl sales-server -am -DskipTests package` + `pnpm build:prod`（产物 `dist-prod`）→ 备份当前 jar/dist → **执行增量 SQL**（见下）→ scp 覆盖 → `docker compose up -d --force-recreate`
-- 增量 SQL：从旧版本升级，依次执行 `ai-business.sql`、`channel-business-upgrade-20261014.sql`、`channel-business-upgrade-20261015.sql`、`agent-module.sql`、`agent-model-seed.sql`、`channel-business-upgrade-20261016.sql`、`channel-business-upgrade-20261017.sql`、`channel-business-upgrade-20261018.sql`、`channel-business-upgrade-20261019.sql`、`channel-business-upgrade-20261020.sql`、`channel-business-upgrade-20261021.sql`、`channel-business-upgrade-20261022.sql`、`channel-business-upgrade-20261023.sql`、`channel-business-upgrade-20261024-a1.sql`、`channel-business-upgrade-20261024-a2.sql`、`channel-business-upgrade-20261024-a3.sql`、`channel-business-upgrade-20261024-a4.sql`、`channel-business-upgrade-20261024-a5.sql`、`channel-business-upgrade-20261024-a6.sql`、`channel-business-upgrade-20261024-a7.sql`、`channel-business-upgrade-20261025.sql`、`channel-business-upgrade-20261025-ai-provider.sql`、`channel-business-upgrade-20261026.sql`、`channel-business-upgrade-20261027.sql`、`channel-business-upgrade-20261028.sql`、`channel-business-upgrade-20261029.sql`、`channel-business-upgrade-20261030.sql`、`channel-business-upgrade-20261031.sql`、`channel-business-upgrade-20261101.sql`，以及 `channel-business-job-a6.sql`（均可重复执行）- 安全：后端必须以 `SPRING_PROFILES_ACTIVE=local,server` 启动（`server` 关闭 mock 登录、Druid、接口文档）；首次登录后修改 admin 密码
+- 增量 SQL：从旧版本升级，依次执行 `ai-business.sql`、`channel-business-upgrade-20261014.sql`、`channel-business-upgrade-20261015.sql`、`agent-module.sql`、`agent-model-seed.sql`、`channel-business-upgrade-20261016.sql`、`channel-business-upgrade-20261017.sql`、`channel-business-upgrade-20261018.sql`、`channel-business-upgrade-20261019.sql`、`channel-business-upgrade-20261020.sql`、`channel-business-upgrade-20261021.sql`、`channel-business-upgrade-20261022.sql`、`channel-business-upgrade-20261023.sql`、`channel-business-upgrade-20261024-a1.sql`、`channel-business-upgrade-20261024-a2.sql`、`channel-business-upgrade-20261024-a3.sql`、`channel-business-upgrade-20261024-a4.sql`、`channel-business-upgrade-20261024-a5.sql`、`channel-business-upgrade-20261024-a6.sql`、`channel-business-upgrade-20261024-a7.sql`、`channel-business-upgrade-20261025.sql`、`channel-business-upgrade-20261025-ai-provider.sql`、`channel-business-upgrade-20261026.sql`、`channel-business-upgrade-20261027.sql`、`channel-business-upgrade-20261028.sql`、`channel-business-upgrade-20261029.sql`、`channel-business-upgrade-20261030.sql`、`channel-business-upgrade-20261031.sql`、`channel-business-upgrade-20261101.sql`、`channel-business-upgrade-20261102.sql`，以及 `channel-business-job-a6.sql`（均可重复执行）- 安全：后端必须以 `SPRING_PROFILES_ACTIVE=local,server` 启动（`server` 关闭 mock 登录、Druid、接口文档）；首次登录后修改 admin 密码
 
 ## 11. 测试与验证
 

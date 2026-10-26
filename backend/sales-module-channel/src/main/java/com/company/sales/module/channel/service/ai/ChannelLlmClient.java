@@ -51,6 +51,11 @@ public class ChannelLlmClient {
 
     /** 调用默认对话模型；失败或超时返回 null（调用方回退规则引擎） */
     public LlmResult call(String systemPrompt, String userPrompt) {
+        return call(systemPrompt, userPrompt, TIMEOUT_SECONDS);
+    }
+
+    /** 指定超时的调用（AI Review 用 120 秒） */
+    public LlmResult call(String systemPrompt, String userPrompt, long timeoutSeconds) {
         try {
             AiModelDO model = aiModelService.getRequiredDefaultModel(AiModelTypeEnum.CHAT.getType());
             if (model == null) {
@@ -65,10 +70,10 @@ public class ChannelLlmClient {
             Future<ChatResponse> future = caller.submit(() -> chatModel.call(new Prompt(messages)));
             ChatResponse response;
             try {
-                response = future.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+                response = future.get(timeoutSeconds, TimeUnit.SECONDS);
             } catch (TimeoutException error) {
                 future.cancel(true);
-                log.warn("[ChannelLlmClient][调用大模型超时（{} 秒），放弃本次]", TIMEOUT_SECONDS);
+                log.warn("[ChannelLlmClient][调用大模型超时（{} 秒），放弃本次]", timeoutSeconds);
                 return null;
             }
             String content = AiUtils.getChatResponseContent(response);
@@ -83,9 +88,14 @@ public class ChannelLlmClient {
 
     /** 调用模型并解析 JSON；解析失败重试 1 次，仍失败返回 value=null */
     public <T> JsonCall<T> callForJson(String systemPrompt, String userPrompt, Class<T> clazz) {
+        return callForJson(systemPrompt, userPrompt, clazz, TIMEOUT_SECONDS);
+    }
+
+    /** 指定超时的 JSON 调用 */
+    public <T> JsonCall<T> callForJson(String systemPrompt, String userPrompt, Class<T> clazz, long timeoutSeconds) {
         LlmResult llm = null;
         for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-            llm = call(systemPrompt, userPrompt);
+            llm = call(systemPrompt, userPrompt, timeoutSeconds);
             if (llm == null) {
                 return new JsonCall<>(null, null);
             }

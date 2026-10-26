@@ -107,6 +107,7 @@ class ChannelBusinessMysqlTest {
     @Resource private com.company.sales.module.channel.service.dev.ChannelDevRepoAnalysisService devRepoAnalysisService;
     @Resource private com.company.sales.module.channel.service.dev.ChannelDevRepoMatchService devRepoMatchService;
     @Resource private com.company.sales.module.channel.service.dev.ChannelDevCommitService devCommitService;
+    @Resource private com.company.sales.module.channel.service.dev.ChannelAiReviewService aiReviewService;
     /** Codeup 模拟仓库列表，测试用例往里塞 */
     private static final List<com.company.sales.module.channel.service.dev.CodeupClient.Repository> stubRepos = new java.util.ArrayList<>();
     /** Codeup 模拟文件树 */
@@ -116,6 +117,8 @@ class ChannelBusinessMysqlTest {
     /** Codeup 模拟提交与合并请求 */
     private static final List<com.company.sales.module.channel.service.dev.CodeupClient.Commit> stubCommits = new java.util.ArrayList<>();
     private static final List<com.company.sales.module.channel.service.dev.CodeupClient.ChangeRequest> stubChangeRequests = new java.util.ArrayList<>();
+    /** Codeup 模拟差异 */
+    private static final List<com.company.sales.module.channel.service.dev.CodeupClient.DiffFile> stubDiffs = new java.util.ArrayList<>();
     @Resource private ChannelContractAdjustmentService adjustmentService;
     @Resource private ChannelReminderService reminderService;
     @Resource private ChannelBusinessGuard businessGuard;
@@ -516,6 +519,63 @@ class ChannelBusinessMysqlTest {
         } finally {
             stubCommits.clear();
             stubChangeRequests.clear();
+        }
+    }
+
+    @Test
+    void aiReviewDropsIssuesOutsideDiffAndDemotesUnknownLines() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_dev_repository(id,codeup_repository_id,name,match_status,tenant_id)"
+                + " VALUES(701,9201,'tcdx-media','matched',1)");
+        stubDiffs.clear();
+        stubDiffs.add(new com.company.sales.module.channel.service.dev.CodeupClient.DiffFile("src/App.java",
+                "@@ -1,3 +1,4 @@\n context\n+added line\n context\n context\n"));
+        stubLlmContent = "{\"summary\":\"总体还行\",\"issues\":["
+                + "{\"file\":\"src/App.java\",\"lineStart\":2,\"lineEnd\":2,\"severity\":\"major\",\"category\":\"quality\",\"title\":\"改动行问题\",\"detail\":\"x\",\"suggestion\":\"y\"},"
+                + "{\"file\":\"src/Nope.java\",\"lineStart\":1,\"lineEnd\":1,\"severity\":\"blocker\",\"category\":\"security\",\"title\":\"不在差异里\",\"detail\":\"x\",\"suggestion\":\"y\"},"
+                + "{\"file\":\"src/App.java\",\"lineStart\":99,\"lineEnd\":99,\"severity\":\"blocker\",\"category\":\"security\",\"title\":\"行号不对\",\"detail\":\"x\",\"suggestion\":\"y\"}]}";
+        try {
+            Long taskId = aiReviewService.createTask(701L, 11L, "sha-a", "sha-base");
+            var task = aiReviewService.review(taskId);
+            assertEquals("completed", task.getStatus());
+            var issues = aiReviewService.issues(taskId);
+            assertEquals(2, issues.size(), () -> issues.toString());
+            assertTrue(issues.stream().noneMatch(item -> "src/Nope.java".equals(item.getFilePath())),
+                    () -> "不在差异里的问题应被丢掉：" + issues);
+            var demoted = issues.stream().filter(item -> "行号不对".equals(item.getTitle())).findFirst().orElseThrow();
+            assertEquals("major", demoted.getSeverity(), "行号不在改动范围应降一级");
+            assertTrue(demoted.getDetail().startsWith("位置不确定"));
+            assertEquals("major", issues.stream().filter(item -> "改动行问题".equals(item.getTitle()))
+                    .findFirst().orElseThrow().getSeverity());
+        } finally {
+            stubDiffs.clear();
+            stubLlmContent = "[]";
+        }
+    }
+
+    @Test
+    void aiReviewMarksIssueFixedOnNextVersion() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_dev_repository(id,codeup_repository_id,name,match_status,tenant_id)"
+                + " VALUES(702,9202,'tcdx-api','matched',1)");
+        stubDiffs.clear();
+        stubDiffs.add(new com.company.sales.module.channel.service.dev.CodeupClient.DiffFile("src/A.java",
+                "@@ -1,1 +1,2 @@\n context\n+line\n"));
+        stubLlmContent = "{\"summary\":\"s\",\"issues\":[{\"file\":\"src/A.java\",\"lineStart\":2,\"severity\":\"minor\","
+                + "\"category\":\"quality\",\"title\":\"问题甲\",\"detail\":\"d\",\"suggestion\":\"g\"}]}";
+        try {
+            Long first = aiReviewService.createTask(702L, 12L, "sha-1", "base");
+            aiReviewService.review(first);
+            assertEquals(1, aiReviewService.issues(first).size());
+            // 同一合并请求出新版本：上一版有、这一版没有的问题自动标已修复
+            stubLlmContent = "{\"summary\":\"s\",\"issues\":[]}";
+            Long second = aiReviewService.createTask(702L, 12L, "sha-2", "sha-1");
+            aiReviewService.review(second);
+            assertEquals("fixed", jdbc.queryForObject("SELECT status FROM channel_ai_review_issue"
+                    + " WHERE tenant_id=1 AND task_id=? AND title='问题甲'", String.class, first));
+        } finally {
+            stubDiffs.clear();
+            stubLlmContent = "[]";
         }
     }
 
@@ -1818,6 +1878,7 @@ class ChannelBusinessMysqlTest {
             com.company.sales.module.channel.service.dev.ChannelDevRepoAnalysisService.class,
             com.company.sales.module.channel.service.dev.ChannelDevRepoMatchService.class,
             com.company.sales.module.channel.service.dev.ChannelDevCommitService.class,
+            com.company.sales.module.channel.service.dev.ChannelAiReviewService.class,
             com.company.sales.module.channel.service.importexcel.ai.AiRowInterpreter.class,
             com.company.sales.module.channel.service.importexcel.ai.ImportRowSource.class,
             com.company.sales.module.channel.service.importexcel.ai.RowValidator.class,
@@ -1881,6 +1942,11 @@ class ChannelBusinessMysqlTest {
                 public List<ChangeRequest> listChangeRequests(Long repositoryId, int limit) {
                     return List.copyOf(stubChangeRequests);
                 }
+
+                @Override
+                public List<DiffFile> compare(Long repositoryId, String from, String to) {
+                    return List.copyOf(stubDiffs);
+                }
             };
         }
 
@@ -1893,7 +1959,7 @@ class ChannelBusinessMysqlTest {
                     return new JsonCall<>((List<T>) List.of(mockInterpretedRow()), new LlmResult("[]", 1L));
                 }
                 @Override
-                public LlmResult call(String system, String user) {
+                public LlmResult call(String system, String user, long timeoutSeconds) {
                     return new LlmResult(stubLlmContent, 1L);
                 }
             };

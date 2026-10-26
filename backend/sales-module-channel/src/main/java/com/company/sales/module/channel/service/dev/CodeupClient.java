@@ -143,6 +143,35 @@ public class CodeupClient {
         return null;
     }
 
+    /** 两个版本之间的文件差异 */
+    public record DiffFile(String path, String patch) {
+    }
+
+    /** 取 base..head 的差异（合并请求或直接推送都用它） */
+    public List<DiffFile> compare(Long repositoryId, String from, String to) {
+        DevSettingDO setting = settingService.required();
+        String url = baseUrl(setting) + "/repositories/" + repositoryId + "/compares?from=" + from + "&to=" + to;
+        JsonNode root = JsonUtils.parseTree(send(url, setting, "GET").body());
+        JsonNode array = root.path("diffs");
+        if (!array.isArray()) {
+            array = root.path("result").path("diffs");
+        }
+        if (!array.isArray()) {
+            array = root.path("value");
+        }
+        List<DiffFile> files = new ArrayList<>();
+        if (array.isArray()) {
+            for (JsonNode node : array) {
+                String path = firstText(node, "newPath", "new_path", "path");
+                String patch = firstText(node, "diff", "patch");
+                if (StrUtil.isNotBlank(path)) {
+                    files.add(new DiffFile(path, patch == null ? "" : patch));
+                }
+            }
+        }
+        return files;
+    }
+
     /** 测试连接：列出第一页，返回能看到几个仓库 */
     public int testConnection() {
         return listRepositories(1, 1).total();
