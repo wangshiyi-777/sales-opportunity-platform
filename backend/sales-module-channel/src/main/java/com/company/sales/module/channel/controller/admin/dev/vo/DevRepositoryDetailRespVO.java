@@ -1,0 +1,22 @@
+package com.company.sales.module.channel.controller.admin.dev.vo;
+
+import com.company.sales.module.channel.dal.dataobject.dev.DevRepoAnalysisDO;
+import com.company.sales.module.channel.dal.dataobject.dev.DevRepoMatchDO;
+import com.company.sales.module.channel.dal.dataobject.dev.DevRepositoryDO;
+import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Data;
+
+import java.util.List;
+
+@Schema(description = "管理后台 - 代码仓库详情（分析报告 + 匹配推荐）")
+@Data
+public class DevRepositoryDetailRespVO {
+
+    private DevRepositoryDO repository;
+
+    /** 最近一次分析；没分析过为空 */
+    private DevRepoAnalysisDO analysis;
+
+    private List<DevRepoMatchDO> suggestions;
+
+}

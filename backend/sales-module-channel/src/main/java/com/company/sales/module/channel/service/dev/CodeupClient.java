@@ -12,10 +12,12 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 
 /**
@@ -66,6 +68,104 @@ public class CodeupClient {
     /** 测试连接：列出第一页，返回能看到几个仓库 */
     public int testConnection() {
         return listRepositories(1, 1).total();
+    }
+
+    /** 文件树（递归）；返回最多 limit 条路径 */
+    public List<String> listTree(Long repositoryId, String ref, int limit) {
+        DevSettingDO setting = settingService.required();
+        String url = baseUrl(setting) + "/repositories/" + repositoryId + "/files/tree?type=RECURSIVE"
+                + (StrUtil.isBlank(ref) ? "" : "&ref=" + ref);
+        JsonNode array = arrayOf(send(url, setting, "GET"));
+        List<String> paths = new ArrayList<>();
+        for (JsonNode node : array) {
+            String path = node.isString() ? node.asString() : node.path("path").asString(null);
+            if (StrUtil.isNotBlank(path)) {
+                paths.add(path);
+            }
+            if (paths.size() >= limit) {
+                break;
+            }
+        }
+        return paths;
+    }
+
+    /** 文件内容；返回的内容通常是 base64，先解码 */
+    public String getFile(Long repositoryId, String filePath, String ref) {
+        DevSettingDO setting = settingService.required();
+        String url = baseUrl(setting) + "/repositories/" + repositoryId + "/files/" + filePath
+                + (StrUtil.isBlank(ref) ? "" : "?ref=" + ref);
+        String body = send(url, setting, "GET").body();
+        if (StrUtil.isBlank(body)) {
+            return null;
+        }
+        try {
+            JsonNode root = JsonUtils.parseTree(body);
+            String content = root.path("content").asString(null);
+            if (StrUtil.isBlank(content)) {
+                content = root.path("data").path("content").asString(null);
+            }
+            if (StrUtil.isNotBlank(content)) {
+                return new String(Base64.getMimeDecoder().decode(content), StandardCharsets.UTF_8);
+            }
+            if (root.isString()) {
+                return root.asString();
+            }
+        } catch (RuntimeException ignored) {
+            // 不是 JSON：直接当纯文本
+        }
+        return body;
+    }
+
+    /** 最近提交说明（只取说明，看活跃度和最近在做什么） */
+    public List<String> recentCommits(Long repositoryId, String ref, int limit) {
+        DevSettingDO setting = settingService.required();
+        String url = baseUrl(setting) + "/repositories/" + repositoryId + "/commits?perPage=" + limit
+                + (StrUtil.isBlank(ref) ? "" : "&refName=" + ref);
+        JsonNode array = arrayOf(send(url, setting, "GET"));
+        List<String> messages = new ArrayList<>();
+        for (JsonNode node : array) {
+            String message = node.path("message").asString(null);
+            if (StrUtil.isBlank(message)) {
+                message = node.path("title").asString(null);
+            }
+            if (StrUtil.isNotBlank(message)) {
+                messages.add(StrUtil.maxLength(message.replaceAll("\\s+", " ").trim(), 200));
+            }
+            if (messages.size() >= limit) {
+                break;
+            }
+        }
+        return messages;
+    }
+
+    /** 默认分支最近一次提交的 sha（分析版本用；取不到返回空串） */
+    public String headSha(Long repositoryId, String ref) {
+        DevSettingDO setting = settingService.required();
+        String url = baseUrl(setting) + "/repositories/" + repositoryId + "/commits?perPage=1"
+                + (StrUtil.isBlank(ref) ? "" : "&refName=" + ref);
+        JsonNode array = arrayOf(send(url, setting, "GET"));
+        if (array.isEmpty()) {
+            return "";
+        }
+        return StrUtil.blankToDefault(array.get(0).path("id").asString(null), "");
+    }
+
+    /** 兼容「直接是数组」和「{value:[...]} / {result:[...]}」两种返回 */
+    private JsonNode arrayOf(HttpResponse<String> response) {
+        if (response.statusCode() >= 400) {
+            throw new IllegalStateException("Codeup 返回 " + response.statusCode() + "：" + StrUtil.maxLength(response.body(), 200));
+        }
+        JsonNode root = JsonUtils.parseTree(response.body());
+        if (root.isArray()) {
+            return root;
+        }
+        for (String field : new String[]{"value", "result", "data"}) {
+            JsonNode node = root.path(field);
+            if (node.isArray()) {
+                return node;
+            }
+        }
+        return root.path("value");
     }
 
     private Repository toRepository(JsonNode node) {

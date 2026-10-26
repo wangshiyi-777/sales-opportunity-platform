@@ -185,4 +185,9 @@ public class ChannelDevRepositoryService {
         return repositoryMapper.selectActiveAfter(time);
     }
 
+    public DevRepositoryDO get(Long id) {
+        businessGuard.requirePermission("channel:project-dev:query");
+        return repositoryMapper.selectById(id);
+    }
+
 }

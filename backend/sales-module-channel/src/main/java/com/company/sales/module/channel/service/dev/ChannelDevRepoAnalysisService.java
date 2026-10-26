@@ -1,0 +1,303 @@
+package com.company.sales.module.channel.service.dev;
+
+import cn.hutool.core.util.StrUtil;
+import com.company.sales.framework.common.util.json.JsonUtils;
+import com.company.sales.module.channel.dal.dataobject.dev.DevRepoAnalysisDO;
+import com.company.sales.module.channel.dal.dataobject.dev.DevRepositoryDO;
+import com.company.sales.module.channel.dal.mysql.dev.DevRepoAnalysisMapper;
+import com.company.sales.module.channel.dal.mysql.dev.DevRepositoryMapper;
+import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
+import com.company.sales.module.channel.service.ChannelBusinessGuard;
+import com.company.sales.module.channel.service.ai.ChannelLlmClient;
+import jakarta.annotation.Resource;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
+
+import static com.company.sales.framework.common.exception.util.ServiceExceptionUtil.exception;
+import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_REFERENCE;
+
+/**
+ * 仓库 AI 深度分析：不克隆仓库，按需取文件树与关键文件，交模型得出「这个仓库做什么、大概属于哪个项目、哪个客户」。
+ *
+ * <p>防编造：功能必须给出依据文件，文件树里不存在的路径直接丢掉；客户名必须在送去的原文里出现过。
+ */
+@Slf4j
+@Service
+public class ChannelDevRepoAnalysisService {
+
+    public static final String PROMPT_VERSION = "repo-analysis-v1";
+    private static final int TREE_LIMIT = 3000;
+    private static final int KEY_FILE_LIMIT = 12;
+    private static final int KEY_FILE_CHARS = 6000;
+    private static final int COMMIT_LIMIT = 50;
+    private static final int MAX_INPUT_CHARS = 80000;
+    private static final int HISTORY_KEEP = 3;
+
+    /** 依赖与构建产物、二进制不进文件树 */
+    private static final Pattern SKIP_PATH = Pattern.compile(
+            "(^|/)(node_modules|dist|build|target|out|\\.git|\\.idea|vendor|coverage)(/|$)|\\."
+                    + "(png|jpe?g|gif|svg|ico|webp|woff2?|ttf|eot|mp4|zip|jar|war|class|so|dll|exe|pdf)$",
+            Pattern.CASE_INSENSITIVE);
+
+    /** 按优先级取的关键文件（正则，匹配完整路径） */
+    private static final List<Pattern> KEY_FILE_PATTERNS = List.of(
+            Pattern.compile("(^|/)(README|readme)\\.(md|txt)$", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("(^|/)docs?/[^/]+\\.(md|txt)$", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("(^|/)(package\\.json|pom\\.xml|build\\.gradle|go\\.mod|requirements\\.txt|composer\\.json)$"),
+            Pattern.compile("(^|/)src/(router|routes|menu|menus)[^/]*\\.(js|ts|vue|json)$", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("(^|/)(application|bootstrap)[^/]*\\.(yml|yaml|properties)$"),
+            Pattern.compile("(^|/)(docker-compose[^/]*\\.(yml|yaml)|\\.env\\.example)$"));
+
+    @Resource private DevRepositoryMapper repositoryMapper;
+    @Resource private DevRepoAnalysisMapper analysisMapper;
+    @Resource private CodeupClient codeupClient;
+    @Resource private ChannelLlmClient llmClient;
+    @Resource private ChannelBusinessGuard businessGuard;
+    @Resource private JdbcTemplate jdbcTemplate;
+
+    /** 报告（与提示词里的 JSON 结构一致） */
+    public record Report(String oneLine, String projectType, String businessDomain, List<String> customerHints,
+                         List<Feature> features, List<String> techStack, List<String> relatedRepos,
+                         String maturity, Double confidence, List<String> uncertain) {
+    }
+
+    public record Feature(String module, List<String> items, List<String> evidence) {
+    }
+
+    /** 分析一个仓库（同步执行，供手工「重新分析」用） */
+    @Transactional(rollbackFor = Exception.class)
+    public DevRepoAnalysisDO analyze(Long repositoryId) {
+        businessGuard.requirePermission("channel:project-dev:update");
+        DevRepositoryDO repository = repositoryMapper.selectById(repositoryId);
+        if (repository == null) {
+            throw exception(INVALID_REFERENCE);
+        }
+        String headSha = safe(() -> codeupClient.headSha(repository.getCodeupRepositoryId(), repository.getDefaultBranch()), "");
+        DevRepoAnalysisDO task = DevRepoAnalysisDO.builder().repositoryId(repositoryId).headSha(headSha)
+                .status("running").modelId(0L).promptVersion(PROMPT_VERSION)
+                .inputTokens(0).outputTokens(0).durationMs(0L).build();
+        analysisMapper.insert(task);
+        long start = System.currentTimeMillis();
+        try {
+            List<String> tree = safe(() -> codeupClient.listTree(repository.getCodeupRepositoryId(),
+                    repository.getDefaultBranch(), TREE_LIMIT), List.of());
+            String prompt = buildInput(repository, tree);
+            ChannelLlmClient.JsonCall<Report> call = llmClient.callForJson(systemPrompt(), prompt, Report.class);
+            if (call.value() == null) {
+                finish(task, "failed", null, call.llm() == null ? 0L : call.llm().modelId(), "模型未返回可解析的报告", start);
+                return analysisMapper.selectById(task.getId());
+            }
+            Report report = verify(call.value(), tree, prompt);
+            persist(task, report, call.llm() == null ? 0L : call.llm().modelId(), start);
+            // 新仓库分析完进入「待匹配」
+            if ("unanalyzed".equals(repository.getMatchStatus())) {
+                repositoryMapper.updateById(DevRepositoryDO.builder().id(repositoryId).matchStatus("pending").build());
+            }
+            return analysisMapper.selectById(task.getId());
+        } catch (RuntimeException error) {
+            finish(task, "failed", null, 0L, StrUtil.maxLength(error.getMessage(), 990), start);
+            throw error;
+        }
+    }
+
+    /** 后台队列：按最近活跃优先，分析待分析的仓库（受并发与额度约束由调用方控制） */
+    @Transactional(rollbackFor = Exception.class)
+    public int analyzePending(int limit) {
+        businessGuard.requirePermission("channel:project-dev:update");
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT id FROM channel_dev_repository"
+                + " WHERE tenant_id=? AND deleted=0 AND match_status='unanalyzed' AND archived=b'0' AND remote_deleted=b'0'"
+                + " ORDER BY last_activity_at DESC LIMIT ?", ChannelTenantContext.tenantId(), limit);
+        int done = 0;
+        for (Map<String, Object> row : rows) {
+            try {
+                analyze(((Number) row.get("id")).longValue());
+                done++;
+            } catch (RuntimeException error) {
+                log.warn("[analyzePending][仓库({}) 分析失败：{}]", row.get("id"), error.getMessage());
+            }
+        }
+        return done;
+    }
+
+    public DevRepoAnalysisDO latest(Long repositoryId) {
+        businessGuard.requirePermission("channel:project-dev:query");
+        return analysisMapper.selectLatest(repositoryId);
+    }
+
+    public List<DevRepoAnalysisDO> history(Long repositoryId) {
+        businessGuard.requirePermission("channel:project-dev:query");
+        return analysisMapper.selectByRepository(repositoryId);
+    }
+
+    // ------------------------------------------------------------------
+
+    private String systemPrompt() {
+        return "你在读一个代码仓库的文件树和若干关键文件，判断这个仓库是什么项目、大概属于哪个客户。只输出 JSON：\n"
+                + "{\"oneLine\":\"一句话说明\",\"projectType\":\"管理后台/小程序/H5/大屏/接口服务/数据采集/硬件对接/组件库/模板脚手架/其他\",\n"
+                + " \"businessDomain\":\"业务领域\",\"customerHints\":[\"代码里出现的客户或单位名称\"],\n"
+                + " \"features\":[{\"module\":\"模块\",\"items\":[\"功能点\"],\"evidence\":[\"依据文件路径\"]}],\n"
+                + " \"techStack\":[\"Vue3\"],\"relatedRepos\":[\"看起来是一套的仓库名\"],\"maturity\":\"模板/开发中/已上线维护/停止维护\",\n"
+                + " \"confidence\":0.0,\"uncertain\":[\"不确定的地方\"]}\n"
+                + "要求：\n"
+                + "1. 每条功能必须给依据文件，路径必须来自我给的文件树，否则不要写这一条。\n"
+                + "2. customerHints 必须是原文里出现过的名称，不要推测或编造。\n"
+                + "3. 认不出就留空，并在 uncertain 里说明。\n";
+    }
+
+    /** 组装输入：基本信息 + 文件树 + 关键文件 + 最近提交；控制在约 80KB */
+    private String buildInput(DevRepositoryDO repository, List<String> tree) {
+        StringBuilder text = new StringBuilder();
+        text.append("仓库名：").append(repository.getName()).append("\n");
+        text.append("完整路径：").append(StrUtil.blankToDefault(repository.getPathWithNamespace(), "")).append("\n");
+        text.append("描述：").append(StrUtil.blankToDefault(repository.getDescription(), "")).append("\n");
+        text.append("默认分支：").append(StrUtil.blankToDefault(repository.getDefaultBranch(), "")).append("\n\n");
+        text.append("文件树（已过滤依赖与二进制，最多 ").append(TREE_LIMIT).append(" 条）：\n");
+        for (String path : tree) {
+            if (!SKIP_PATH.matcher(path).find()) {
+                text.append(path).append("\n");
+            }
+        }
+        List<String> keyFiles = pickKeyFiles(tree);
+        if (!keyFiles.isEmpty()) {
+            text.append("\n关键文件内容：\n");
+            for (String path : keyFiles) {
+                if (text.length() > MAX_INPUT_CHARS) {
+                    break;
+                }
+                String content = safe(() -> codeupClient.getFile(repository.getCodeupRepositoryId(), path,
+                        repository.getDefaultBranch()), null);
+                if (StrUtil.isBlank(content)) {
+                    continue;
+                }
+                text.append("--- ").append(path).append(" ---\n")
+                        .append(StrUtil.maxLength(content, KEY_FILE_CHARS)).append("\n\n");
+            }
+        }
+        List<String> commits = safe(() -> codeupClient.recentCommits(repository.getCodeupRepositoryId(),
+                repository.getDefaultBranch(), COMMIT_LIMIT), List.of());
+        if (!commits.isEmpty()) {
+            text.append("\n最近提交说明：\n");
+            commits.forEach(message -> text.append("- ").append(message).append("\n"));
+        }
+        String input = StrUtil.maxLength(text.toString(), MAX_INPUT_CHARS);
+        return sanitize(input);
+    }
+
+    private List<String> pickKeyFiles(List<String> tree) {
+        List<String> picked = new ArrayList<>();
+        for (Pattern pattern : KEY_FILE_PATTERNS) {
+            for (String path : tree) {
+                if (SKIP_PATH.matcher(path).find()) {
+                    continue;
+                }
+                if (pattern.matcher(path).find() && !picked.contains(path)) {
+                    picked.add(path);
+                }
+                if (picked.size() >= KEY_FILE_LIMIT) {
+                    return picked;
+                }
+            }
+        }
+        return picked;
+    }
+
+    /** 脱敏：密钥、令牌、密码、AccessKey、私钥块、连接串里的密码 */
+    private static final Pattern[] SECRETS = {
+            Pattern.compile("(?i)(api[_-]?key|secret|token|password|passwd|pwd|access[_-]?key|private[_-]?key)\\s*[:=]\\s*[\"']?([A-Za-z0-9_\\-/+.]{6,})"),
+            Pattern.compile("-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----"),
+            Pattern.compile("(?i)((?:jdbc|mysql|redis|mongodb)[^\\s\"']*://[^\\s\"']*:)([^\\s\"'@]+)(@)")};
+
+    static String sanitize(String text) {
+        String result = text;
+        for (Pattern pattern : SECRETS) {
+            result = pattern.matcher(result).replaceAll(match -> {
+                if (match.groupCount() >= 3 && match.group(3).equals("@")) {
+                    return match.group(1) + "***" + match.group(3);
+                }
+                if (match.groupCount() >= 2) {
+                    return match.group(1) + "=***";
+                }
+                return "***";
+            });
+        }
+        return result;
+    }
+
+    /** 防编造：功能依据必须在文件树里；客户名必须在原文里出现过 */
+    private Report verify(Report report, List<String> tree, String input) {
+        List<Feature> features = new ArrayList<>();
+        for (Feature feature : report.features() == null ? List.<Feature>of() : report.features()) {
+            List<String> evidence = new ArrayList<>();
+            for (String path : feature.evidence() == null ? List.<String>of() : feature.evidence()) {
+                if (tree.contains(path)) {
+                    evidence.add(path);
+                }
+            }
+            if (!evidence.isEmpty()) {
+                features.add(new Feature(feature.module(), feature.items(), evidence));
+            }
+        }
+        List<String> hints = new ArrayList<>();
+        for (String hint : report.customerHints() == null ? List.<String>of() : report.customerHints()) {
+            if (StrUtil.isNotBlank(hint) && input.contains(hint.trim())) {
+                hints.add(hint.trim());
+            }
+        }
+        return new Report(report.oneLine(), report.projectType(), report.businessDomain(), hints, features,
+                report.techStack(), report.relatedRepos(), report.maturity(), report.confidence(), report.uncertain());
+    }
+
+    private void persist(DevRepoAnalysisDO task, Report report, Long modelId, long start) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put("status", "completed");
+        values.put("report", JsonUtils.toJsonString(report));
+        values.put("one_line", StrUtil.maxLength(report.oneLine(), 500));
+        values.put("project_type", StrUtil.maxLength(report.projectType(), 64));
+        values.put("business_domain", StrUtil.maxLength(report.businessDomain(), 200));
+        values.put("customer_hints", JsonUtils.toJsonString(report.customerHints()));
+        values.put("tech_stack", JsonUtils.toJsonString(report.techStack()));
+        values.put("model_id", modelId);
+        values.put("duration_ms", System.currentTimeMillis() - start);
+        jdbcTemplate.update("UPDATE channel_dev_repo_analysis SET status=?, report=?, one_line=?, project_type=?,"
+                        + " business_domain=?, customer_hints=?, tech_stack=?, model_id=?, duration_ms=?, error=NULL,"
+                        + " updater=? WHERE tenant_id=? AND id=?",
+                values.get("status"), values.get("report"), values.get("one_line"), values.get("project_type"),
+                values.get("business_domain"), values.get("customer_hints"), values.get("tech_stack"),
+                values.get("model_id"), values.get("duration_ms"), String.valueOf(businessGuard.actor()),
+                ChannelTenantContext.tenantId(), task.getId());
+        trimHistory(task.getRepositoryId());
+    }
+
+    private void finish(DevRepoAnalysisDO task, String status, Report report, Long modelId, String error, long start) {
+        jdbcTemplate.update("UPDATE channel_dev_repo_analysis SET status=?, model_id=?, duration_ms=?, error=?, updater=?"
+                        + " WHERE tenant_id=? AND id=?",
+                status, modelId, System.currentTimeMillis() - start, StrUtil.maxLength(error, 990),
+                String.valueOf(businessGuard.actor()), ChannelTenantContext.tenantId(), task.getId());
+    }
+
+    /** 每个仓库保留最近 3 份历史 */
+    private void trimHistory(Long repositoryId) {
+        List<DevRepoAnalysisDO> history = analysisMapper.selectByRepository(repositoryId);
+        for (int index = HISTORY_KEEP; index < history.size(); index++) {
+            jdbcTemplate.update("UPDATE channel_dev_repo_analysis SET deleted=b'1' WHERE tenant_id=? AND id=?",
+                    ChannelTenantContext.tenantId(), history.get(index).getId());
+        }
+    }
+
+    private static <T> T safe(java.util.function.Supplier<T> supplier, T fallback) {
+        try {
+            return supplier.get();
+        } catch (RuntimeException error) {
+            return fallback;
+        }
+    }
+
+}

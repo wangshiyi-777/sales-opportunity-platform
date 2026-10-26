@@ -2,10 +2,15 @@ package com.company.sales.module.channel.controller.admin.dev;
 
 import com.company.sales.framework.common.pojo.CommonResult;
 import com.company.sales.framework.common.pojo.PageResult;
+import com.company.sales.module.channel.controller.admin.dev.vo.DevRepositoryDetailRespVO;
 import com.company.sales.module.channel.controller.admin.dev.vo.DevRepositoryPageReqVO;
+import com.company.sales.module.channel.dal.dataobject.dev.DevRepoAnalysisDO;
 import com.company.sales.module.channel.dal.dataobject.dev.DevRepositoryDO;
+import com.company.sales.module.channel.service.dev.ChannelDevRepoAnalysisService;
+import com.company.sales.module.channel.service.dev.ChannelDevRepoMatchService;
 import com.company.sales.module.channel.service.dev.ChannelDevRepositoryService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -13,6 +18,7 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
@@ -27,6 +33,10 @@ public class ChannelDevRepositoryController {
 
     @Resource
     private ChannelDevRepositoryService repositoryService;
+    @Resource
+    private ChannelDevRepoAnalysisService analysisService;
+    @Resource
+    private ChannelDevRepoMatchService matchService;
 
     @GetMapping("/page")
     @Operation(summary = "代码仓库分页")
@@ -47,6 +57,60 @@ public class ChannelDevRepositoryController {
     @PreAuthorize("@ss.hasPermission('channel:project-dev:update')")
     public CommonResult<ChannelDevRepositoryService.SyncResult> sync() {
         return success(repositoryService.syncCatalog());
+    }
+
+    @GetMapping("/detail")
+    @Operation(summary = "仓库详情：分析报告 + 匹配推荐")
+    @Parameter(name = "id", description = "仓库编号", required = true)
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:query')")
+    public CommonResult<DevRepositoryDetailRespVO> detail(@RequestParam("id") Long id) {
+        DevRepositoryDetailRespVO vo = new DevRepositoryDetailRespVO();
+        vo.setRepository(repositoryService.get(id));
+        vo.setAnalysis(analysisService.latest(id));
+        vo.setSuggestions(matchService.suggestions(id));
+        return success(vo);
+    }
+
+    @PostMapping("/analyze")
+    @Operation(summary = "重新分析这个仓库")
+    @Parameter(name = "id", description = "仓库编号", required = true)
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:update')")
+    public CommonResult<DevRepoAnalysisDO> analyze(@RequestParam("id") Long id) {
+        return success(analysisService.analyze(id));
+    }
+
+    @PostMapping("/analyze-pending")
+    @Operation(summary = "分析待分析的仓库（后台队列，返回本次分析了几个）")
+    @Parameter(name = "limit", description = "本次最多分析几个")
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:update')")
+    public CommonResult<Integer> analyzePending(@RequestParam(value = "limit", defaultValue = "2") Integer limit) {
+        return success(analysisService.analyzePending(limit));
+    }
+
+    @PostMapping("/suggest")
+    @Operation(summary = "重新推荐要匹配的项目（规则 + AI）")
+    @Parameter(name = "id", description = "仓库编号", required = true)
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:update')")
+    public CommonResult<Integer> suggest(@RequestParam("id") Long id) {
+        return success(matchService.suggest(id));
+    }
+
+    @PostMapping("/confirm")
+    @Operation(summary = "确认匹配：把仓库挂到项目（候选是商机就先转项目）")
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:update')")
+    public CommonResult<Long> confirm(@RequestParam("id") Long id,
+                                     @RequestParam("candidateType") String candidateType,
+                                     @RequestParam("candidateId") Long candidateId) {
+        return success(matchService.confirm(id, candidateType, candidateId));
+    }
+
+    @PostMapping("/mark")
+    @Operation(summary = "搁置 / 忽略 / 设为内部项目")
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:update')")
+    public CommonResult<Boolean> mark(@RequestParam("id") Long id, @RequestParam("status") String status,
+                                     @RequestParam(value = "internalProjectId", required = false) Long internalProjectId) {
+        matchService.mark(id, status, internalProjectId);
+        return success(true);
     }
 
 }

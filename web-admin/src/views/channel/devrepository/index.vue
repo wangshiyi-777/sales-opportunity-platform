@@ -48,6 +48,11 @@
           <el-tag v-if="row.remoteDeleted" size="small" type="danger" class="ml-5px">已删除</el-tag>
         </template>
       </el-table-column>
+      <el-table-column label="操作" align="center" width="120">
+        <template #default="{ row }">
+          <el-button link type="primary" @click="drawerRef.open(row)">详情</el-button>
+        </template>
+      </el-table-column>
     </el-table>
 
     <el-pagination
@@ -60,15 +65,19 @@
       @size-change="handleQuery"
     />
   </ContentWrap>
+
+  <DevRepositoryDrawer ref="drawerRef" @changed="refresh" />
 </template>
 
 <script setup lang="ts">
 import { DevRepositoryApi, type DevRepository } from '@/api/channel/devrepository'
 import { formatDate } from '@/utils/formatTime'
+import DevRepositoryDrawer from './DevRepositoryDrawer.vue'
 
 defineOptions({ name: 'ChannelDevRepository' })
 
 const message = useMessage()
+const drawerRef = ref()
 const loading = ref(false)
 const syncing = ref(false)
 const list = ref<DevRepository[]>([])
@@ -106,6 +115,9 @@ const loadCounts = async () => {
 const handleQuery = () => {
   queryParams.pageNo = 1
   getList()
+}
+const refresh = async () => {
+  await Promise.all([getList(), loadCounts()])
 }
 const syncAll = async () => {
   syncing.value = true

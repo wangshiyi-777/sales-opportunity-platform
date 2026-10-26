@@ -25,6 +25,36 @@ export interface DevSyncResult {
   incremental: boolean
 }
 
+export interface DevRepoAnalysis {
+  id: number
+  status: string
+  oneLine?: string | null
+  projectType?: string | null
+  businessDomain?: string | null
+  customerHints?: string | null
+  techStack?: string | null
+  report?: string | null
+  modelId?: number
+  error?: string | null
+  createTime?: string
+}
+
+export interface DevRepoMatch {
+  id: number
+  candidateType: 'project' | 'opportunity'
+  candidateId: number
+  ruleScore?: number | string | null
+  aiConfidence?: number | string | null
+  reason?: string | null
+  status: 'suggested' | 'confirmed' | 'rejected'
+}
+
+export interface DevRepositoryDetail {
+  repository: DevRepository
+  analysis?: DevRepoAnalysis | null
+  suggestions?: DevRepoMatch[] | null
+}
+
 /** 代码仓库目录 */
 export const DevRepositoryApi = {
   page: async (params: any) =>
@@ -32,5 +62,23 @@ export const DevRepositoryApi = {
   counts: async (): Promise<Record<string, number>> =>
     await request.get({ url: '/channel/dev-repository/counts' }),
   sync: async (): Promise<DevSyncResult> =>
-    await request.post({ url: '/channel/dev-repository/sync' })
+    await request.post({ url: '/channel/dev-repository/sync' }),
+  detail: async (id: number): Promise<DevRepositoryDetail> =>
+    await request.get({ url: '/channel/dev-repository/detail', params: { id } }),
+  analyze: async (id: number): Promise<DevRepoAnalysis> =>
+    await request.post({ url: '/channel/dev-repository/analyze', params: { id } }),
+  analyzePending: async (limit = 2): Promise<number> =>
+    await request.post({ url: '/channel/dev-repository/analyze-pending', params: { limit } }),
+  suggest: async (id: number): Promise<number> =>
+    await request.post({ url: '/channel/dev-repository/suggest', params: { id } }),
+  confirm: async (id: number, candidateType: string, candidateId: number): Promise<number> =>
+    await request.post({
+      url: '/channel/dev-repository/confirm',
+      params: { id, candidateType, candidateId }
+    }),
+  mark: async (id: number, status: string, internalProjectId?: number): Promise<boolean> =>
+    await request.post({
+      url: '/channel/dev-repository/mark',
+      params: { id, status, internalProjectId }
+    })
 }

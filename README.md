@@ -70,6 +70,7 @@
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-upgrade-20261028.sql # 增量：AI 导入草稿表（可重复执行）
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-upgrade-20261029.sql # 增量：研发闭环第一期（项目字段/内部项目/验收未开票提醒，可重复执行）
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-upgrade-20261030.sql # 增量：研发闭环第二期 2a（研发设置/代码仓库目录/菜单，可重复执行）
+   mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-upgrade-20261031.sql # 增量：研发闭环第二期 2b（仓库 AI 分析/匹配推荐表，可重复执行）
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < ai-business.sql               # AI 模块基础表（14 张，业务助手/大模型所需）
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < quartz.sql                   # 定时任务表（Quartz JDBC JobStore）
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-job.sql      # 注册风险提醒定时任务

@@ -104,8 +104,14 @@ class ChannelBusinessMysqlTest {
     @Resource private ChannelDeliveryService deliveryService;
     @Resource private com.company.sales.module.channel.service.dev.ChannelDevSettingService devSettingService;
     @Resource private com.company.sales.module.channel.service.dev.ChannelDevRepositoryService devRepositoryService;
+    @Resource private com.company.sales.module.channel.service.dev.ChannelDevRepoAnalysisService devRepoAnalysisService;
+    @Resource private com.company.sales.module.channel.service.dev.ChannelDevRepoMatchService devRepoMatchService;
     /** Codeup 模拟仓库列表，测试用例往里塞 */
     private static final List<com.company.sales.module.channel.service.dev.CodeupClient.Repository> stubRepos = new java.util.ArrayList<>();
+    /** Codeup 模拟文件树 */
+    private static final List<String> stubTree = new java.util.ArrayList<>();
+    /** 模型返回内容（仓库分析用），测试用例往里塞 */
+    private static String stubLlmContent = "[]";
     @Resource private ChannelContractAdjustmentService adjustmentService;
     @Resource private ChannelReminderService reminderService;
     @Resource private ChannelBusinessGuard businessGuard;
@@ -451,8 +457,49 @@ class ChannelBusinessMysqlTest {
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_dev_repository WHERE remote_deleted=b'1'", Integer.class));
     }
 
-    private static com.company.sales.module.channel.service.dev.CodeupClient.Repository stubRepo(long id, String name, String activity) {
-        return new com.company.sales.module.channel.service.dev.CodeupClient.Repository(id, name, "group/" + name, "描述",
+    @Test
+    void repoAnalysisDropsFabricatedEvidenceAndHints() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_dev_repository(id,codeup_repository_id,name,path_with_namespace,description,"
+                + "match_status,tenant_id) VALUES(501,9001,'tcdx-media','group/tcdx-media','太仓电信融媒体平台','unanalyzed',1)");
+        stubTree.clear();
+        stubTree.add("README.md");
+        stubTree.add("src/views/content/index.vue");
+        stubLlmContent = "{\"oneLine\":\"太仓电信融媒体管理后台\",\"projectType\":\"管理后台\","
+                + "\"businessDomain\":\"融媒体\",\"customerHints\":[\"太仓电信\",\"不存在的公司\"],"
+                + "\"features\":[{\"module\":\"内容管理\",\"items\":[\"采编\"],\"evidence\":[\"src/views/content/index.vue\"]},"
+                + "{\"module\":\"编造模块\",\"items\":[\"x\"],\"evidence\":[\"src/nope/index.vue\"]}],"
+                + "\"techStack\":[\"Vue3\"],\"relatedRepos\":[],\"maturity\":\"开发中\",\"confidence\":0.8,\"uncertain\":[]}";
+        try {
+            var result = devRepoAnalysisService.analyze(501L);
+            assertEquals("completed", result.getStatus());
+            String report = result.getReport();
+            assertTrue(report.contains("内容管理"));
+            assertFalse(report.contains("编造模块"), () -> "文件树里没有依据的功能应被丢掉：" + report);
+            assertTrue(report.contains("太仓电信"));
+            assertFalse(report.contains("不存在的公司"), () -> "原文里没出现的客户名应被丢掉：" + report);
+            // 分析完进入待匹配
+            assertEquals("pending", jdbc.queryForObject("SELECT match_status FROM channel_dev_repository WHERE id=501", String.class));
+        } finally {
+            stubLlmContent = "[]";
+            stubTree.clear();
+        }
+    }
+
+    @Test
+    void repoMatchConfirmAttachesRepositoryToProject() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_dev_repository(id,codeup_repository_id,name,match_status,tenant_id)"
+                + " VALUES(502,9002,'huali-erp','pending',1)");
+        Long projectId = deliveryService.createInternalProject("华利安 ERP", 1L);
+        Long attached = devRepoMatchService.confirm(502L, "project", projectId);
+        assertEquals(projectId, attached);
+        assertEquals(projectId, jdbc.queryForObject("SELECT project_id FROM channel_dev_repository WHERE id=502", Long.class));
+        // 挂到内部项目时状态是 internal
+        assertEquals("internal", jdbc.queryForObject("SELECT match_status FROM channel_dev_repository WHERE id=502", String.class));
+    }
+
+    private static com.company.sales.module.channel.service.dev.CodeupClient.Repository stubRepo(long id, String name, String activity) {        return new com.company.sales.module.channel.service.dev.CodeupClient.Repository(id, name, "group/" + name, "描述",
                 "https://codeup.aliyun.com/group/" + name, "master", "private", false,
                 java.time.OffsetDateTime.parse(activity).toLocalDateTime());
     }
@@ -1735,6 +1782,8 @@ class ChannelBusinessMysqlTest {
             com.company.sales.module.channel.service.importexcel.ChannelImportDraftService.class,
             com.company.sales.module.channel.service.dev.ChannelDevSettingService.class,
             com.company.sales.module.channel.service.dev.ChannelDevRepositoryService.class,
+            com.company.sales.module.channel.service.dev.ChannelDevRepoAnalysisService.class,
+            com.company.sales.module.channel.service.dev.ChannelDevRepoMatchService.class,
             com.company.sales.module.channel.service.importexcel.ai.AiRowInterpreter.class,
             com.company.sales.module.channel.service.importexcel.ai.ImportRowSource.class,
             com.company.sales.module.channel.service.importexcel.ai.RowValidator.class,
@@ -1770,13 +1819,23 @@ class ChannelBusinessMysqlTest {
             return mock(com.company.sales.module.ai.service.model.AiModelService.class);
         }
 
-        /** 模拟 Codeup：仓库列表由测试用例设置，验证全量/增量同步与幂等 */
+        /** 模拟 Codeup：仓库列表 / 文件树由测试用例设置，验证同步与仓库分析 */
         @Bean
         com.company.sales.module.channel.service.dev.CodeupClient codeupClient() {
             return new com.company.sales.module.channel.service.dev.CodeupClient() {
                 @Override
                 public RepositoryPage listRepositories(int page, int perPage) {
                     return new RepositoryPage(page == 1 ? List.copyOf(stubRepos) : List.of(), page, 1, stubRepos.size());
+                }
+
+                @Override
+                public List<String> listTree(Long repositoryId, String ref, int limit) {
+                    return List.copyOf(stubTree);
+                }
+
+                @Override
+                public String headSha(Long repositoryId, String ref) {
+                    return "stub-sha";
                 }
             };
         }
@@ -1791,7 +1850,7 @@ class ChannelBusinessMysqlTest {
                 }
                 @Override
                 public LlmResult call(String system, String user) {
-                    return new LlmResult("[]", 1L);
+                    return new LlmResult(stubLlmContent, 1L);
                 }
             };
         }
