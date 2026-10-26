@@ -1,0 +1,29 @@
+package com.company.sales.module.channel.job.dev;
+
+import com.company.sales.framework.quartz.core.handler.JobHandler;
+import com.company.sales.framework.tenant.core.job.TenantJob;
+import com.company.sales.module.channel.service.dev.ChannelAiReviewService;
+import jakarta.annotation.Resource;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
+
+/**
+ * AI Review 队列 Job：每 5 分钟跑 2 个待审任务。
+ *
+ * <p>使用 {@link TenantJob} 由框架逐租户执行；以系统身份运行，不依赖登录用户。
+ */
+@Slf4j
+@Component
+public class ChannelAiReviewJob implements JobHandler {
+
+    @Resource
+    private ChannelAiReviewService aiReviewService;
+
+    @Override
+    @TenantJob
+    public String execute(String param) {
+        Object result = aiReviewService.reviewPendingAsSystem(2);
+        log.info("[execute][AI Review 队列完成：{}]", result);
+        return "AI Review 队列完成：" + result;
+    }
+}

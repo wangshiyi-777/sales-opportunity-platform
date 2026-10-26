@@ -43,9 +43,6 @@ public class ChannelDevRepoMatchService {
 
     /** 交给 AI 的候选数 */
     private static final int CANDIDATE_LIMIT = 20;
-    /** 落库的最低规则分 */
-    private static final BigDecimal MIN_RULE_SCORE = new BigDecimal("10");
-
     @Resource private DevRepositoryMapper repositoryMapper;
     @Resource private DevRepoMatchMapper matchMapper;
     @Resource private DevRepoAnalysisMapper analysisMapper;
@@ -73,17 +70,18 @@ public class ChannelDevRepoMatchService {
             throw exception(INVALID_REFERENCE);
         }
         List<Candidate> candidates = candidates();
+        // 客户线索查一次就够，不要每个候选都查库
+        DevRepoAnalysisDO analysis = analysisMapper.selectLatest(repositoryId);
+        String customerHints = analysis == null ? null : analysis.getCustomerHints();
         List<Scored> scored = new ArrayList<>();
         for (Candidate candidate : candidates) {
-            BigDecimal score = ruleScore(repository, candidate);
-            if (score.compareTo(MIN_RULE_SCORE) >= 0) {
-                scored.add(new Scored(candidate, score));
-            }
+            scored.add(new Scored(candidate, ruleScore(repository, candidate, customerHints)));
         }
         scored.sort(Comparator.comparing(Scored::score).reversed());
         if (scored.size() > CANDIDATE_LIMIT) {
             scored = new ArrayList<>(scored.subList(0, CANDIDATE_LIMIT));
         }
+        // 始终把规则分最高的 20 个交给 AI：名字对不上时恰恰需要 AI 按语义判断
         Judgement judgement = judge(repository, scored);
         // 重推：先清掉还没确认的旧推荐，保留已确认的
         for (DevRepoMatchDO old : matchMapper.selectByRepository(repositoryId)) {
@@ -95,11 +93,13 @@ public class ChannelDevRepoMatchService {
         int saved = 0;
         for (Scored item : scored) {
             boolean picked = judgement != null && judgement.candidateId() != null
+                    && judgement.candidateType() != null
                     && judgement.candidateType().equals(item.candidate().type())
                     && judgement.candidateId().equals(item.candidate().id());
             matchMapper.insert(DevRepoMatchDO.builder()
                     .repositoryId(repositoryId).candidateType(item.candidate().type()).candidateId(item.candidate().id())
-                    .ruleScore(item.score()).aiConfidence(picked ? BigDecimal.valueOf(judgement.confidence()) : null)
+                    .ruleScore(item.score())
+                    .aiConfidence(picked && judgement.confidence() != null ? BigDecimal.valueOf(judgement.confidence()) : null)
                     .reason(picked ? StrUtil.maxLength(judgement.reason(), 1000) : null)
                     .ruleDetail(JsonUtils.toJsonString(Map.of("name", item.candidate().name(),
                             "customer", StrUtil.blankToDefault(item.candidate().customer(), ""),
@@ -179,34 +179,41 @@ public class ChannelDevRepoMatchService {
     /** 候选：所有项目 + 公司签约但还没有项目的商机 */
     private List<Candidate> candidates() {
         List<Candidate> result = new ArrayList<>();
-        for (Map<String, Object> row : jdbcTemplate.queryForList("SELECT p.id, p.name, party.name customer,"
-                + " (SELECT GROUP_CONCAT(op.name) FROM channel_opportunity op WHERE op.id=p.opportunity_id) channel,"
-                + " p.status progress FROM channel_project p"
-                + " LEFT JOIN channel_opportunity o ON o.id=p.opportunity_id AND o.deleted=0"
-                + " LEFT JOIN channel_party party ON party.id=o.primary_channel_party_id AND party.deleted=0"
+        String customerSelect = "(SELECT party.name FROM channel_opportunity_party link"
+                + " JOIN channel_party party ON party.id=link.party_id AND party.deleted=0"
+                + " WHERE link.opportunity_id=o.id AND link.tenant_id=o.tenant_id AND link.deleted=0"
+                + " AND link.role='customer' ORDER BY link.id LIMIT 1)";
+        String channelJoin = " LEFT JOIN channel_party channel ON channel.id=o.primary_channel_party_id AND channel.deleted=0";
+        for (Map<String, Object> row : jdbcTemplate.queryForList("SELECT p.id, p.name, " + customerSelect + " customer,"
+                + " channel.name channel_name, p.status progress FROM channel_project p"
+                + " JOIN channel_opportunity o ON o.id=p.opportunity_id AND o.tenant_id=p.tenant_id AND o.deleted=0"
+                + channelJoin
                 + " WHERE p.tenant_id=? AND p.deleted=0 AND p.internal=b'0'", ChannelTenantContext.tenantId())) {
             result.add(new Candidate("project", ((Number) row.get("id")).longValue(), (String) row.get("name"),
-                    (String) row.get("customer"), (String) row.get("channel"), null, null,
+                    (String) row.get("customer"), (String) row.get("channel_name"), null, null,
                     String.valueOf(row.get("progress"))));
         }
-        for (Map<String, Object> row : jdbcTemplate.queryForList("SELECT o.id, o.name, party.name customer,"
-                + " o.expected_contract_amount amount, o.signed_date signed_date FROM channel_opportunity o"
-                + " LEFT JOIN channel_party party ON party.id=o.primary_channel_party_id AND party.deleted=0"
+        for (Map<String, Object> row : jdbcTemplate.queryForList("SELECT o.id, o.name, " + customerSelect + " customer,"
+                + " channel.name channel_name, o.expected_contract_amount amount,"
+                + " (SELECT MAX(c.signed_date) FROM channel_contract c WHERE c.opportunity_id=o.id AND c.tenant_id=o.tenant_id"
+                + "   AND c.deleted=0 AND c.kind='own' AND c.status IN ('signed','terminated')) signed_date"
+                + " FROM channel_opportunity o" + channelJoin
                 + " WHERE o.tenant_id=? AND o.deleted=0 AND o.stage='won'"
                 + " AND NOT EXISTS (SELECT 1 FROM channel_project p WHERE p.opportunity_id=o.id AND p.deleted=0)",
                 ChannelTenantContext.tenantId())) {
             result.add(new Candidate("opportunity", ((Number) row.get("id")).longValue(), (String) row.get("name"),
-                    (String) row.get("customer"), null, (BigDecimal) row.get("amount"),
+                    (String) row.get("customer"), (String) row.get("channel_name"), (BigDecimal) row.get("amount"),
                     row.get("signed_date") == null ? null : String.valueOf(row.get("signed_date")), "赢单待转项目"));
         }
         return result;
     }
 
     /** 规则分：仓库名/路径/描述 与 候选名称/客户/渠道 的相似度（中文与拼音首字母都算） */
-    private BigDecimal ruleScore(DevRepositoryDO repository, Candidate candidate) {
+    private BigDecimal ruleScore(DevRepositoryDO repository, Candidate candidate, String customerHints) {
         String text = (StrUtil.blankToDefault(repository.getName(), "") + " "
                 + StrUtil.blankToDefault(repository.getPathWithNamespace(), "") + " "
                 + StrUtil.blankToDefault(repository.getDescription(), "")).toLowerCase();
+        String compact = text.replaceAll("[^a-z0-9]", "");
         double score = 0;
         String name = StrUtil.blankToDefault(candidate.name(), "").toLowerCase();
         if (!name.isEmpty() && text.contains(name)) {
@@ -218,7 +225,7 @@ public class ChannelDevRepoMatchService {
             }
         }
         String initials = pinyinInitials(candidate.name());
-        if (initials.length() >= 2 && text.replaceAll("[^a-z0-9]", "").contains(initials)) {
+        if (initials.length() >= 2 && compact.contains(initials)) {
             score += 30;
         }
         for (String hint : new String[]{candidate.customer(), candidate.channel()}) {
@@ -228,17 +235,15 @@ public class ChannelDevRepoMatchService {
                     score += 20;
                 }
                 String hintInitials = pinyinInitials(hint);
-                if (hintInitials.length() >= 2 && text.replaceAll("[^a-z0-9]", "").contains(hintInitials)) {
+                if (hintInitials.length() >= 2 && compact.contains(hintInitials)) {
                     score += 15;
                 }
             }
         }
         // AI 分析出的客户线索与候选客户一致
-        DevRepoAnalysisDO analysis = analysisMapper.selectLatest(repository.getId());
-        if (analysis != null && StrUtil.isNotBlank(analysis.getCustomerHints()) && StrUtil.isNotBlank(candidate.customer())) {
-            if (analysis.getCustomerHints().contains(candidate.customer())) {
-                score += 20;
-            }
+        if (StrUtil.isNotBlank(customerHints) && StrUtil.isNotBlank(candidate.customer())
+                && customerHints.contains(candidate.customer())) {
+            score += 20;
         }
         return BigDecimal.valueOf(score).setScale(2, RoundingMode.HALF_UP);
     }

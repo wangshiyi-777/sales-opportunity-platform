@@ -1,0 +1,29 @@
+package com.company.sales.module.channel.job.dev;
+
+import com.company.sales.framework.quartz.core.handler.JobHandler;
+import com.company.sales.framework.tenant.core.job.TenantJob;
+import com.company.sales.module.channel.service.dev.ChannelDevRepoAnalysisService;
+import jakarta.annotation.Resource;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
+
+/**
+ * 仓库 AI 分析队列 Job：每 5 分钟分析 2 个待分析仓库。
+ *
+ * <p>使用 {@link TenantJob} 由框架逐租户执行；以系统身份运行，不依赖登录用户。
+ */
+@Slf4j
+@Component
+public class ChannelDevAnalyzeJob implements JobHandler {
+
+    @Resource
+    private ChannelDevRepoAnalysisService devRepoAnalysisService;
+
+    @Override
+    @TenantJob
+    public String execute(String param) {
+        Object result = devRepoAnalysisService.analyzePendingAsSystem(2);
+        log.info("[execute][仓库分析队列完成：{}]", result);
+        return "仓库分析队列完成：" + result;
+    }
+}

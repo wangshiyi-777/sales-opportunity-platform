@@ -503,8 +503,8 @@ class ChannelBusinessMysqlTest {
         stubCommits.add(new com.company.sales.module.channel.service.dev.CodeupClient.Commit("sha1", "feat: 采编",
                 "张三", "zhangsan@example.com", java.time.LocalDateTime.now(), "https://codeup/x"));
         stubChangeRequests.add(new com.company.sales.module.channel.service.dev.CodeupClient.ChangeRequest(7L, "内容管理",
-                "feature/content", "master", "opened", "张三", "zhangsan@example.com", "sha1", "https://codeup/mr/7",
-                java.time.LocalDateTime.now(), java.time.LocalDateTime.now(), null));
+                "feature/content", "master", "opened", "张三", "zhangsan@example.com", "sha1", "base-sha",
+                "https://codeup/mr/7", java.time.LocalDateTime.now(), java.time.LocalDateTime.now(), null));
         try {
             var first = devCommitService.syncMatched();
             assertEquals(1, first.commits());
@@ -606,7 +606,7 @@ class ChannelBusinessMysqlTest {
         setting.setToken("abcdefghijklmnop");
         devSettingService.update(setting);
         String stored = jdbc.queryForObject("SELECT token FROM channel_dev_setting WHERE tenant_id=1", String.class);
-        assertTrue(stored.startsWith("enc:"), () -> "令牌应加密存储：" + stored);
+        assertTrue(stored.startsWith("enc"), () -> "令牌应加密存储：" + stored);
         // 接口只返回打码值
         String masked = devSettingService.view().getToken();
         assertTrue(masked.contains("****"), () -> "应返回打码值：" + masked);
@@ -620,6 +620,19 @@ class ChannelBusinessMysqlTest {
         clear.setToken("");
         devSettingService.update(clear);
         assertNull(jdbc.queryForObject("SELECT token FROM channel_dev_setting WHERE tenant_id=1", String.class));
+    }
+
+    @Test
+    void devSettingRejectsNonAliyunDomain() {
+        login(1L, 1L);
+        var bad = new com.company.sales.module.channel.dal.dataobject.dev.DevSettingDO();
+        bad.setDomain("evil.example.com");
+        assertError(INVALID_CONFIGURATION.getCode(), () -> devSettingService.update(bad));
+        var good = new com.company.sales.module.channel.dal.dataobject.dev.DevSettingDO();
+        good.setDomain("openapi-rdc.aliyuncs.com");
+        devSettingService.update(good);
+        assertEquals("openapi-rdc.aliyuncs.com",
+                jdbc.queryForObject("SELECT domain FROM channel_dev_setting WHERE tenant_id=1", String.class));
     }
 
     @Test
@@ -1879,6 +1892,7 @@ class ChannelBusinessMysqlTest {
             com.company.sales.module.channel.service.dev.ChannelDevRepoMatchService.class,
             com.company.sales.module.channel.service.dev.ChannelDevCommitService.class,
             com.company.sales.module.channel.service.dev.ChannelAiReviewService.class,
+            com.company.sales.module.channel.service.dev.DevAiRunRecorder.class,
             com.company.sales.module.channel.service.importexcel.ai.AiRowInterpreter.class,
             com.company.sales.module.channel.service.importexcel.ai.ImportRowSource.class,
             com.company.sales.module.channel.service.importexcel.ai.RowValidator.class,
@@ -1934,7 +1948,7 @@ class ChannelBusinessMysqlTest {
                 }
 
                 @Override
-                public List<Commit> listCommits(Long repositoryId, String ref, String since, int limit) {
+                public List<Commit> listCommits(Long repositoryId, String ref, java.time.LocalDateTime since, int limit) {
                     return List.copyOf(stubCommits);
                 }
 

@@ -71,6 +71,7 @@ public class ChannelAiReviewService {
     @Resource private ChannelLlmClient llmClient;
     @Resource private ChannelDevSettingService settingService;
     @Resource private ChannelBusinessGuard businessGuard;
+    @Resource private DevAiRunRecorder aiRunRecorder;
     @Resource private JdbcTemplate jdbcTemplate;
 
     public record Issue(String file, Integer lineStart, Integer lineEnd, String severity, String category,
@@ -115,14 +116,14 @@ public class ChannelAiReviewService {
             return task;
         }
         if (overBudget()) {
-            markSkipped(task, "今日额度已用完，顺延到明天再审");
+            defer(task, "今日额度已用完，顺延到明天再审");
             return aiReviewTaskMapper.selectById(taskId);
         }
         DevRepositoryDO repository = repositoryMapper.selectById(task.getRepositoryId());
         long start = System.currentTimeMillis();
         jdbcTemplate.update("UPDATE channel_ai_review_task SET status='running', attempts=attempts+1, error=NULL, updater=?"
                         + " WHERE tenant_id=? AND id=?",
-                String.valueOf(businessGuard.actor()), ChannelTenantContext.tenantId(), taskId);
+                String.valueOf(businessGuard.actorOrSystem()), ChannelTenantContext.tenantId(), taskId);
         try {
             List<CodeupClient.DiffFile> diff = loadDiff(task, repository);
             int lines = diff.stream().mapToInt(file -> countChangedLines(file.patch())).sum();
@@ -142,7 +143,7 @@ public class ChannelAiReviewService {
                 fail(task, "模型未返回可解析的报告", start);
                 return aiReviewTaskMapper.selectById(taskId);
             }
-            persist(task, call.value(), diff, lines, redacted[0], call.llm() == null ? 0L : call.llm().modelId(), start);
+            persist(task, call.value(), diff, lines, redacted[0], call.llm(), start);
             return aiReviewTaskMapper.selectById(taskId);
         } catch (RuntimeException error) {
             fail(task, StrUtil.maxLength(error.getMessage(), 990), start);
@@ -151,9 +152,17 @@ public class ChannelAiReviewService {
     }
 
     /** 后台队列：跑待审任务 */
-    @Transactional(rollbackFor = Exception.class)
     public int reviewPending(int limit) {
         businessGuard.requirePermission("channel:project-dev:update");
+        return reviewPendingInternal(limit);
+    }
+
+    /** 定时任务用：不校验接口权限 */
+    public int reviewPendingAsSystem(int limit) {
+        return reviewPendingInternal(limit);
+    }
+
+    private int reviewPendingInternal(int limit) {
         int done = 0;
         for (AiReviewTaskDO task : aiReviewTaskMapper.selectPending(limit)) {
             if (overBudget()) {
@@ -196,7 +205,7 @@ public class ChannelAiReviewService {
         jdbcTemplate.update("UPDATE channel_ai_review_issue SET status=?, feedback=?, handled_by=?, handled_time=?, updater=?"
                         + " WHERE tenant_id=? AND id=?",
                 status, StrUtil.maxLength(feedback, 1000), businessGuard.actor(), LocalDateTime.now(),
-                String.valueOf(businessGuard.actor()), ChannelTenantContext.tenantId(), issueId);
+                String.valueOf(businessGuard.actorOrSystem()), ChannelTenantContext.tenantId(), issueId);
     }
 
     // ------------------------------------------------------------------
@@ -213,8 +222,16 @@ public class ChannelAiReviewService {
                 to = StrUtil.blankToDefault(changeRequest.getHeadSha(), to);
             }
         }
-        if (StrUtil.isBlank(from) || StrUtil.isBlank(to)) {
+        if (StrUtil.isBlank(to)) {
             return List.of();
+        }
+        if (StrUtil.isBlank(from)) {
+            // 合并请求没给基线：退到默认分支当前 HEAD
+            from = StrUtil.blankToDefault(codeupClient.headSha(repository.getCodeupRepositoryId(),
+                    repository.getDefaultBranch()), "");
+            if (StrUtil.isBlank(from) || from.equals(to)) {
+                return List.of();
+            }
         }
         List<CodeupClient.DiffFile> files = new ArrayList<>();
         for (CodeupClient.DiffFile file : codeupClient.compare(repository.getCodeupRepositoryId(), from, to)) {
@@ -284,7 +301,8 @@ public class ChannelAiReviewService {
     }
 
     private void persist(AiReviewTaskDO task, Report report, List<CodeupClient.DiffFile> diff, int lines,
-                         int redacted, Long modelId, long start) {
+                         int redacted, ChannelLlmClient.LlmResult llm, long start) {
+        Long modelId = llm == null || llm.modelId() == null ? 0L : llm.modelId();
         Map<String, Set<Integer>> changed = new HashMap<>();
         for (CodeupClient.DiffFile file : diff) {
             changed.put(file.path(), changedLines(file.patch()));
@@ -333,32 +351,49 @@ public class ChannelAiReviewService {
         for (AiReviewIssueDO old : aiReviewIssueMapper.selectOpenByChangeRequest(task.getRepositoryId(), task.getChangeRequestId())) {
             if (!fingerprints.contains(old.getFingerprint())) {
                 jdbcTemplate.update("UPDATE channel_ai_review_issue SET status='fixed', updater=? WHERE tenant_id=? AND id=?",
-                        String.valueOf(businessGuard.actor()), ChannelTenantContext.tenantId(), old.getId());
+                        String.valueOf(businessGuard.actorOrSystem()), ChannelTenantContext.tenantId(), old.getId());
                 fixed++;
             }
         }
+        Long aiRunId = aiRunRecorder.record("code_review", null, modelId, PROMPT_VERSION,
+                Map.of("repositoryId", task.getRepositoryId(), "changeRequestId", task.getChangeRequestId(),
+                        "headSha", StrUtil.blankToDefault(task.getHeadSha(), "")),
+                StrUtil.maxLength(report.summary(), 2000), "succeeded", null);
         jdbcTemplate.update("UPDATE channel_ai_review_task SET status='completed', summary=?, blocker_count=?, major_count=?,"
-                        + " minor_count=?, model_id=?, duration_ms=?, diff_files=?, diff_lines=?, redacted=?, error=NULL, updater=?"
-                        + " WHERE tenant_id=? AND id=?",
+                        + " minor_count=?, model_id=?, duration_ms=?, diff_files=?, diff_lines=?, redacted=?, ai_run_id=?,"
+                        + " input_tokens=?, output_tokens=?, error=NULL, updater=? WHERE tenant_id=? AND id=?",
                 StrUtil.maxLength(report.summary(), 2000), blocker, major, minor, modelId,
-                System.currentTimeMillis() - start, diff.size(), lines, redacted,
-                String.valueOf(businessGuard.actor()), ChannelTenantContext.tenantId(), task.getId());
+                System.currentTimeMillis() - start, diff.size(), lines, redacted, aiRunId,
+                llm == null || llm.inputTokens() == null ? 0 : llm.inputTokens(),
+                llm == null || llm.outputTokens() == null ? 0 : llm.outputTokens(),
+                String.valueOf(businessGuard.actorOrSystem()), ChannelTenantContext.tenantId(), task.getId());
         log.info("[aiReview][任务({}) 完成：blocker {}，major {}，minor {}，自动标已修复 {}]", task.getId(), blocker, major, minor, fixed);
+    }
+
+    /** 顺延：保持待审，明天额度恢复后继续跑（不消耗尝试次数） */
+    private void defer(AiReviewTaskDO task, String reason) {
+        jdbcTemplate.update("UPDATE channel_ai_review_task SET status='pending', attempts=GREATEST(attempts-1,0),"
+                        + " error=?, updater=? WHERE tenant_id=? AND id=?",
+                StrUtil.maxLength(reason, 990), String.valueOf(businessGuard.actorOrSystem()),
+                ChannelTenantContext.tenantId(), task.getId());
     }
 
     private void markSkipped(AiReviewTaskDO task, String reason) {
         jdbcTemplate.update("UPDATE channel_ai_review_task SET status='skipped', error=?, updater=?"
                         + " WHERE tenant_id=? AND id=?",
-                StrUtil.maxLength(reason, 990), String.valueOf(businessGuard.actor()),
+                StrUtil.maxLength(reason, 990), String.valueOf(businessGuard.actorOrSystem()),
                 ChannelTenantContext.tenantId(), task.getId());
     }
 
     private void fail(AiReviewTaskDO task, String error, long start) {
+        aiRunRecorder.record("code_review", null, 0L, PROMPT_VERSION,
+                Map.of("repositoryId", task.getRepositoryId(), "changeRequestId", task.getChangeRequestId()),
+                null, "failed", error);
         String status = task.getAttempts() != null && task.getAttempts() + 1 >= MAX_ATTEMPTS ? "failed" : "pending";
         jdbcTemplate.update("UPDATE channel_ai_review_task SET status=?, error=?, duration_ms=?, updater=?"
                         + " WHERE tenant_id=? AND id=?",
                 status, StrUtil.maxLength(error, 990), System.currentTimeMillis() - start,
-                String.valueOf(businessGuard.actor()), ChannelTenantContext.tenantId(), task.getId());
+                String.valueOf(businessGuard.actorOrSystem()), ChannelTenantContext.tenantId(), task.getId());
     }
 
     private static String demote(String severity) {

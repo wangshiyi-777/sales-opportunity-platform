@@ -1,0 +1,33 @@
+-- ============================================================================
+-- 渠道商机管理平台 定时任务注册（2026-11-03，研发闭环：仓库/提交/分析/审查队列）
+--
+-- 前置：先执行 quartz.sql 创建 QRTZ_* 表（Quartz JDBC JobStore 依赖）。
+-- 说明：本脚本仅登记 infra_job；启动后需调用「系统管理 → 定时任务 → 同步」，
+--       或执行 POST /admin-api/infra/job/sync 让 Quartz 加载调度。
+-- 幂等：可重复执行。
+-- ============================================================================
+SET NAMES utf8mb4;
+
+-- 研发：仓库目录增量同步，每 30 分钟
+INSERT INTO infra_job (name, status, handler_name, handler_param, cron_expression,
+                       retry_count, retry_interval, monitor_timeout, creator, updater)
+SELECT '仓库增量同步 Job', 1, 'channelDevRepoSyncJob', NULL, '0 0/30 * * * ?', 0, 0, 0, 'system', 'system'
+WHERE NOT EXISTS (SELECT 1 FROM infra_job WHERE handler_name = 'channelDevRepoSyncJob' AND deleted = b'0');
+
+-- 研发：已匹配仓库的提交与合并请求同步，每 10 分钟（head 变了会自动建审查任务）
+INSERT INTO infra_job (name, status, handler_name, handler_param, cron_expression,
+                       retry_count, retry_interval, monitor_timeout, creator, updater)
+SELECT '提交与合并请求同步 Job', 1, 'channelDevCommitSyncJob', NULL, '0 0/10 * * * ?', 0, 0, 0, 'system', 'system'
+WHERE NOT EXISTS (SELECT 1 FROM infra_job WHERE handler_name = 'channelDevCommitSyncJob' AND deleted = b'0');
+
+-- 研发：仓库 AI 分析队列，每 5 分钟跑 2 个
+INSERT INTO infra_job (name, status, handler_name, handler_param, cron_expression,
+                       retry_count, retry_interval, monitor_timeout, creator, updater)
+SELECT '仓库分析队列 Job', 1, 'channelDevAnalyzeJob', NULL, '0 0/5 * * * ?', 0, 0, 0, 'system', 'system'
+WHERE NOT EXISTS (SELECT 1 FROM infra_job WHERE handler_name = 'channelDevAnalyzeJob' AND deleted = b'0');
+
+-- 研发：AI Review 队列，每 5 分钟跑 2 个
+INSERT INTO infra_job (name, status, handler_name, handler_param, cron_expression,
+                       retry_count, retry_interval, monitor_timeout, creator, updater)
+SELECT 'AI Review 队列 Job', 1, 'channelAiReviewJob', NULL, '0 0/5 * * * ?', 0, 0, 0, 'system', 'system'
+WHERE NOT EXISTS (SELECT 1 FROM infra_job WHERE handler_name = 'channelAiReviewJob' AND deleted = b'0');

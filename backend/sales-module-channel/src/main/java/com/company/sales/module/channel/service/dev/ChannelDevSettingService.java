@@ -1,7 +1,11 @@
 package com.company.sales.module.channel.service.dev;
 
+import cn.hutool.core.util.RandomUtil;
 import cn.hutool.core.util.StrUtil;
-import cn.hutool.crypto.SecureUtil;
+import cn.hutool.core.codec.Base64;
+import cn.hutool.crypto.Mode;
+import cn.hutool.crypto.Padding;
+import cn.hutool.crypto.symmetric.AES;
 import com.company.sales.module.channel.dal.dataobject.dev.DevSettingDO;
 import com.company.sales.module.channel.dal.mysql.dev.DevSettingMapper;
 import com.company.sales.module.channel.service.ChannelBusinessGuard;
@@ -24,9 +28,14 @@ import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_
 public class ChannelDevSettingService {
 
     private static final String MASK = "****";
-    private static final String PREFIX = "enc:";
-    /** AES 密钥（32 字节）；生产如需轮换，改这里并重存令牌即可 */
-    private static final byte[] KEY = "channel-dev-token-key-20261030!!".getBytes(StandardCharsets.UTF_8);
+    private static final String PREFIX = "enc1:";
+    /** 只允许把令牌发到阿里云域名 */
+    private static final java.util.regex.Pattern DOMAIN = java.util.regex.Pattern.compile(
+            "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\\.aliyuncs\\.com$");
+
+    /** 密钥来自部署环境变量（32 字节），不写死在代码里；没配就不允许保存/读取令牌 */
+    @org.springframework.beans.factory.annotation.Value("${channel.dev.token-key:}")
+    private String tokenKey;
 
     @Resource private DevSettingMapper settingMapper;
     @Resource private JdbcTemplate jdbcTemplate;
@@ -72,6 +81,7 @@ public class ChannelDevSettingService {
     @Transactional(rollbackFor = Exception.class)
     public void update(DevSettingDO request) {
         businessGuard.requirePermission("channel:dev-setting:update");
+        validateDomain(request.getDomain());
         DevSettingDO current = settingMapper.selectOne();
         // 令牌：没提交或提交的是打码值 → 保留原值；提交空串 → 删除；提交新值 → 加密保存
         String submitted = request.getToken();
@@ -100,7 +110,19 @@ public class ChannelDevSettingService {
                 request.getDailyTokenBudget() == null ? current.getDailyTokenBudget() : request.getDailyTokenBudget(),
                 request.getDefaultReviewRules() == null ? current.getDefaultReviewRules() : request.getDefaultReviewRules(),
                 keepToken, encrypted,
-                String.valueOf(businessGuard.actor()), current.getTenantId(), current.getId());
+                String.valueOf(businessGuard.actorOrSystem()), current.getTenantId(), current.getId());
+    }
+
+    /** 只允许 *.aliyuncs.com：令牌不会被发到任意地址 */
+    private static void validateDomain(String domain) {
+        if (StrUtil.isBlank(domain)) {
+            return;
+        }
+        if (!DOMAIN.matcher(domain.trim().toLowerCase()).matches()) {
+            throw new com.company.sales.framework.common.exception.ServiceException(
+                    com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_CONFIGURATION.getCode(),
+                    "服务接入点域名只允许 *.aliyuncs.com");
+        }
     }
 
     public void touchFullSync() {
@@ -109,7 +131,7 @@ public class ChannelDevSettingService {
     }
 
     /** sk-abcdef123456 → sk-a****3456；过短的整段打码 */
-    static String mask(String secret) {
+    String mask(String secret) {
         if (secret == null || secret.isEmpty()) {
             return secret;
         }
@@ -120,12 +142,18 @@ public class ChannelDevSettingService {
         return plain.substring(0, 4) + MASK + plain.substring(plain.length() - 4);
     }
 
-    static String encrypt(String raw) {
-        return raw == null ? null : PREFIX + SecureUtil.aes(KEY).encryptBase64(raw);
+    /** AES-CBC，随机 IV 随密文一起存（enc1:base64(iv):base64(密文)） */
+    String encrypt(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        byte[] iv = RandomUtil.randomBytes(16);
+        AES aes = new AES(Mode.CBC, Padding.PKCS5Padding, key(), iv);
+        return PREFIX + Base64.encode(iv) + ":" + aes.encryptBase64(raw);
     }
 
     /** 兼容未加密的历史值：没有前缀就当作明文 */
-    static String decrypt(String stored) {
+    String decrypt(String stored) {
         if (stored == null) {
             return null;
         }
@@ -133,10 +161,25 @@ public class ChannelDevSettingService {
             return stored;
         }
         try {
-            return SecureUtil.aes(KEY).decryptStr(stored.substring(PREFIX.length()));
-        } catch (Exception error) {
+            String[] parts = stored.substring(PREFIX.length()).split(":", 2);
+            if (parts.length != 2) {
+                return null;
+            }
+            AES aes = new AES(Mode.CBC, Padding.PKCS5Padding, key(), Base64.decode(parts[0]));
+            return aes.decryptStr(parts[1]);
+        } catch (RuntimeException error) {
             return null;
         }
+    }
+
+    private byte[] key() {
+        byte[] key = StrUtil.isBlank(tokenKey) ? null : tokenKey.getBytes(StandardCharsets.UTF_8);
+        if (key == null || key.length != 32) {
+            throw new com.company.sales.framework.common.exception.ServiceException(
+                    com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_CONFIGURATION.getCode(),
+                    "未配置 CHANNEL_DEV_TOKEN_KEY（32 字节），不能保存或读取令牌");
+        }
+        return key;
     }
 
 }

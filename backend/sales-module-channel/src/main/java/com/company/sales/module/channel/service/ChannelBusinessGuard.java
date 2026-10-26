@@ -51,6 +51,12 @@ public class ChannelBusinessGuard {
         return actorId;
     }
 
+    /** 当前操作者；系统任务（无登录用户）返回 0，供定时任务写 updater/creator 用 */
+    public Long actorOrSystem() {
+        Long actorId = SecurityFrameworkUtils.getLoginUserId();
+        return actorId == null ? 0L : actorId;
+    }
+
     public void requirePermission(String permission) {
         if (!permissionApi.hasAnyPermissions(actor(), permission)) {
             throw exception(BUSINESS_ACCESS_DENIED);

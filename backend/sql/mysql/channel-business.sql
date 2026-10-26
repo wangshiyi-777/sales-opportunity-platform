@@ -782,7 +782,7 @@ CREATE TABLE channel_event (
 
 CREATE TABLE channel_ai_run (
   id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
-  opportunity_id bigint NOT NULL COMMENT '授权业务上下文商机编号',
+  opportunity_id bigint NULL COMMENT '授权业务上下文商机编号；研发侧调用为空',
   actor_user_id bigint NOT NULL COMMENT '发起用户，工具复用其身份',
   agent_code varchar(64) NOT NULL COMMENT '助手编码',
   model_id bigint NOT NULL COMMENT '渠道商机管理平台 AI模型编号',

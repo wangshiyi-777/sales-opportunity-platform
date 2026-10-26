@@ -78,7 +78,7 @@ public class ChannelLlmClient {
             }
             String content = AiUtils.getChatResponseContent(response);
             if (StrUtil.isNotBlank(content)) {
-                return new LlmResult(content, model.getId());
+                return new LlmResult(content, model.getId(), promptTokens(response), completionTokens(response));
             }
         } catch (Exception error) {
             log.warn("[ChannelLlmClient][调用大模型失败：{}]", error.getMessage());
@@ -126,6 +126,27 @@ public class ChannelLlmClient {
         return new JsonCall<>(null, null);
     }
 
+    /** 用量统计（拿不到就返回 null，不影响主流程） */
+    private static Integer promptTokens(ChatResponse response) {
+        return usage(response, true);
+    }
+
+    private static Integer completionTokens(ChatResponse response) {
+        return usage(response, false);
+    }
+
+    private static Integer usage(ChatResponse response, boolean prompt) {
+        try {
+            var usage = response.getMetadata() == null ? null : response.getMetadata().getUsage();
+            if (usage == null) {
+                return null;
+            }
+            return prompt ? usage.getPromptTokens() : usage.getCompletionTokens();
+        } catch (RuntimeException error) {
+            return null;
+        }
+    }
+
     /** 取第一个 [ 到最后一个 ] 之间的内容 */
     public static String extractJsonArray(String content) {
         int start = content.indexOf('[');
@@ -140,7 +161,11 @@ public class ChannelLlmClient {
         return (start >= 0 && end > start) ? content.substring(start, end + 1) : content;
     }
 
-    public record LlmResult(String content, Long modelId) {
+    public record LlmResult(String content, Long modelId, Integer inputTokens, Integer outputTokens) {
+
+        public LlmResult(String content, Long modelId) {
+            this(content, modelId, null, null);
+        }
     }
 
     public record JsonCall<T>(T value, LlmResult llm) {

@@ -12,10 +12,15 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
@@ -39,6 +44,10 @@ public class CodeupClient {
     public record RepositoryPage(List<Repository> repositories, int page, int totalPages, int total) {
     }
 
+    /** Codeup 返回的是 UTC，库里统一存东八区 */
+    private static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
+    private static final DateTimeFormatter UTC_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'");
+
     @Resource
     private ChannelDevSettingService settingService;
 
@@ -47,7 +56,8 @@ public class CodeupClient {
     /** 列出组织下的代码库（按最近活动时间倒序） */
     public RepositoryPage listRepositories(int page, int perPage) {
         DevSettingDO setting = settingService.required();
-        String url = baseUrl(setting) + "/repositories?page=" + page + "&perPage=" + perPage + "&orderBy=last_activity_at";
+        String url = baseUrl(setting) + "/repositories?page=" + page + "&perPage=" + perPage
+                + "&orderBy=last_activity_at&sort=desc";
         HttpResponse<String> response = send(url, setting, "GET");
         if (response.statusCode() >= 400) {
             throw new IllegalStateException("Codeup 返回 " + response.statusCode() + "：" + StrUtil.maxLength(response.body(), 200));
@@ -72,16 +82,16 @@ public class CodeupClient {
 
     /** 合并请求 */
     public record ChangeRequest(Long crId, String title, String sourceBranch, String targetBranch, String state,
-                                String authorName, String authorEmail, String headSha, String webUrl,
+                                String authorName, String authorEmail, String headSha, String baseSha, String webUrl,
                                 LocalDateTime createdAt, LocalDateTime updatedAt, LocalDateTime mergedAt) {
     }
 
-    /** 列出提交；since 为空表示不限 */
-    public List<Commit> listCommits(Long repositoryId, String ref, String since, int limit) {
+    /** 列出提交；since 为空表示不限（东八区本地时间，内部转成 Codeup 要的 UTC ISO8601） */
+    public List<Commit> listCommits(Long repositoryId, String ref, LocalDateTime since, int limit) {
         DevSettingDO setting = settingService.required();
         String url = baseUrl(setting) + "/repositories/" + repositoryId + "/commits?perPage=" + limit
-                + (StrUtil.isBlank(ref) ? "" : "&refName=" + ref)
-                + (StrUtil.isBlank(since) ? "" : "&since=" + since);
+                + (StrUtil.isBlank(ref) ? "" : "&refName=" + encode(ref))
+                + (since == null ? "" : "&since=" + encode(toUtcIso(since)));
         List<Commit> commits = new ArrayList<>();
         for (JsonNode node : arrayOf(send(url, setting, "GET"))) {
             String sha = node.path("id").asString(null);
@@ -119,7 +129,9 @@ public class CodeupClient {
             requests.add(new ChangeRequest(crId, StrUtil.maxLength(firstText(node, "title"), 500),
                     firstText(node, "sourceBranch", "source_branch"), firstText(node, "targetBranch", "target_branch"),
                     firstText(node, "state"), firstText(author, "name"), firstText(author, "email"),
-                    firstText(node, "headSha", "head_sha"), firstText(node, "webUrl", "web_url"),
+                    firstText(node, "headSha", "head_sha", "mergeRequestRevision"),
+                    firstText(node, "baseSha", "base_sha", "targetBranchRevision"),
+                    firstText(node, "webUrl", "web_url"),
                     parseTime(firstText(node, "createdAt", "created_at")),
                     parseTime(firstText(node, "updatedAt", "updated_at")),
                     parseTime(firstText(node, "mergedAt", "merged_at"))));
@@ -181,7 +193,7 @@ public class CodeupClient {
     public List<String> listTree(Long repositoryId, String ref, int limit) {
         DevSettingDO setting = settingService.required();
         String url = baseUrl(setting) + "/repositories/" + repositoryId + "/files/tree?type=RECURSIVE"
-                + (StrUtil.isBlank(ref) ? "" : "&ref=" + ref);
+                + (StrUtil.isBlank(ref) ? "" : "&ref=" + encode(ref));
         JsonNode array = arrayOf(send(url, setting, "GET"));
         List<String> paths = new ArrayList<>();
         for (JsonNode node : array) {
@@ -199,9 +211,15 @@ public class CodeupClient {
     /** 文件内容；返回的内容通常是 base64，先解码 */
     public String getFile(Long repositoryId, String filePath, String ref) {
         DevSettingDO setting = settingService.required();
-        String url = baseUrl(setting) + "/repositories/" + repositoryId + "/files/" + filePath
-                + (StrUtil.isBlank(ref) ? "" : "?ref=" + ref);
-        String body = send(url, setting, "GET").body();
+        String url = baseUrl(setting) + "/repositories/" + repositoryId + "/files/" + encodePath(filePath)
+                + (StrUtil.isBlank(ref) ? "" : "?ref=" + encode(ref));
+        HttpResponse<String> response = send(url, setting, "GET");
+        if (response.statusCode() >= 400) {
+            log.warn("[CodeupClient][读文件失败 {}：{} {}]", filePath, response.statusCode(),
+                    StrUtil.maxLength(response.body(), 120));
+            return null;
+        }
+        String body = response.body();
         if (StrUtil.isBlank(body)) {
             return null;
         }
@@ -317,19 +335,48 @@ public class CodeupClient {
         }).orElse(fallback);
     }
 
+    /** Codeup 返回 UTC（带 Z 或 +00:00）：统一转东八区；不带时区的按北京时间 */
     private static LocalDateTime parseTime(String text) {
         if (StrUtil.isBlank(text)) {
             return null;
         }
+        String value = text.trim();
         try {
-            return OffsetDateTime.parse(text).toLocalDateTime();
-        } catch (RuntimeException error) {
-            try {
-                return LocalDateTime.parse(text.replace(' ', 'T'));
-            } catch (RuntimeException ignored) {
-                return null;
-            }
+            return OffsetDateTime.parse(value).atZoneSameInstant(ZONE).toLocalDateTime();
+        } catch (RuntimeException ignored) {
+            // 继续尝试其他写法
         }
+        try {
+            return Instant.parse(value).atZone(ZONE).toLocalDateTime();
+        } catch (RuntimeException ignored) {
+            // 继续
+        }
+        try {
+            return LocalDateTime.parse(value.replace(' ', 'T'));
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    /** 东八区本地时间 → Codeup 要的 UTC ISO8601（2026-10-26T06:00:00Z） */
+    static String toUtcIso(LocalDateTime local) {
+        return local.atZone(ZONE).withZoneSameInstant(ZoneOffset.UTC).format(UTC_FORMAT);
+    }
+
+    /** 路径按段编码：中文、空格不会直接把请求打崩，斜杠保留 */
+    static String encodePath(String path) {
+        StringBuilder encoded = new StringBuilder();
+        for (String segment : StrUtil.blankToDefault(path, "").split("/", -1)) {
+            if (encoded.length() > 0) {
+                encoded.append('/');
+            }
+            encoded.append(encode(segment));
+        }
+        return encoded.toString();
+    }
+
+    private static String encode(String value) {
+        return URLEncoder.encode(StrUtil.blankToDefault(value, ""), StandardCharsets.UTF_8).replace("+", "%20");
     }
 
 }

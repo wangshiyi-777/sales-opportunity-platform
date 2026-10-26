@@ -17,6 +17,11 @@ SET @ddl = (SELECT IF(COUNT(*) = 0,
   WHERE table_schema = DATABASE() AND table_name = 'channel_project' AND column_name = 'review_rules');
 PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
+-- ---------------------------------------------------------------------------
+-- 0b. AI 运行记录允许没有商机（研发侧调用：仓库分析、AI Review）
+-- ---------------------------------------------------------------------------
+ALTER TABLE channel_ai_run MODIFY COLUMN opportunity_id bigint NULL COMMENT '授权业务上下文商机编号；研发侧调用为空';
+
 -- ============================================================================
 -- AI Review 任务与问题
 -- ============================================================================

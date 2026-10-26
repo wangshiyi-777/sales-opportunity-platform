@@ -49,17 +49,22 @@ public class ChannelDevRepositoryService {
 
     /** 全量同步（首次或手工点「同步全部仓库」） */
     public SyncResult syncCatalog() {
-        return sync(false);
+        businessGuard.requirePermission("channel:project-dev:update");
+        return syncInternal(false);
     }
 
     /** 增量同步：按最近活动时间倒序翻页，翻到活动时间早于上次同步就停 */
     public SyncResult syncIncremental() {
-        return sync(true);
+        businessGuard.requirePermission("channel:project-dev:update");
+        return syncInternal(true);
     }
 
-    @Transactional(rollbackFor = Exception.class)
-    public SyncResult sync(boolean incremental) {
-        businessGuard.requirePermission("channel:project-dev:update");
+    /** 定时任务用：不校验接口权限 */
+    public SyncResult syncIncrementalAsSystem() {
+        return syncInternal(true);
+    }
+
+    private SyncResult syncInternal(boolean incremental) {
         DevSyncLogDO syncLog = DevSyncLogDO.builder().scope("catalog").triggerType(incremental ? "poll" : "manual")
                 .status("running").fetched(0).startedTime(LocalDateTime.now()).build();
         syncLogMapper.insert(syncLog);

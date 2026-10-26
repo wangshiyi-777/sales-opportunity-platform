@@ -61,6 +61,8 @@ public class ChannelDevRepoAnalysisService {
     @Resource private CodeupClient codeupClient;
     @Resource private ChannelLlmClient llmClient;
     @Resource private ChannelBusinessGuard businessGuard;
+    @Resource private ChannelDevSettingService settingService;
+    @Resource private DevAiRunRecorder aiRunRecorder;
     @Resource private JdbcTemplate jdbcTemplate;
 
     /** 报告（与提示词里的 JSON 结构一致） */
@@ -73,9 +75,22 @@ public class ChannelDevRepoAnalysisService {
     }
 
     /** 分析一个仓库（同步执行，供手工「重新分析」用） */
-    @Transactional(rollbackFor = Exception.class)
     public DevRepoAnalysisDO analyze(Long repositoryId) {
         businessGuard.requirePermission("channel:project-dev:update");
+        return analyzeInternal(repositoryId);
+    }
+
+    /** 定时任务用：不校验接口权限 */
+    public DevRepoAnalysisDO analyzeAsSystem(Long repositoryId) {
+        return analyzeInternal(repositoryId);
+    }
+
+    private DevRepoAnalysisDO analyzeInternal(Long repositoryId) {
+        if (overBudget()) {
+            throw new com.company.sales.framework.common.exception.ServiceException(
+                    com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_STATE.getCode(),
+                    "今日 AI 额度已用完，顺延到明天再分析");
+        }
         DevRepositoryDO repository = repositoryMapper.selectById(repositoryId);
         if (repository == null) {
             throw exception(INVALID_REFERENCE);
@@ -109,16 +124,27 @@ public class ChannelDevRepoAnalysisService {
     }
 
     /** 后台队列：按最近活跃优先，分析待分析的仓库（受并发与额度约束由调用方控制） */
-    @Transactional(rollbackFor = Exception.class)
     public int analyzePending(int limit) {
         businessGuard.requirePermission("channel:project-dev:update");
+        return analyzePendingInternal(limit);
+    }
+
+    /** 定时任务用：不校验接口权限 */
+    public int analyzePendingAsSystem(int limit) {
+        return analyzePendingInternal(limit);
+    }
+
+    private int analyzePendingInternal(int limit) {
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT id FROM channel_dev_repository"
                 + " WHERE tenant_id=? AND deleted=0 AND match_status='unanalyzed' AND archived=b'0' AND remote_deleted=b'0'"
                 + " ORDER BY last_activity_at DESC LIMIT ?", ChannelTenantContext.tenantId(), limit);
         int done = 0;
         for (Map<String, Object> row : rows) {
+            if (overBudget()) {
+                break;
+            }
             try {
-                analyze(((Number) row.get("id")).longValue());
+                analyzeInternal(((Number) row.get("id")).longValue());
                 done++;
             } catch (RuntimeException error) {
                 log.warn("[analyzePending][仓库({}) 分析失败：{}]", row.get("id"), error.getMessage());
@@ -231,13 +257,13 @@ public class ChannelDevRepoAnalysisService {
         return result;
     }
 
-    /** 防编造：功能依据必须在文件树里；客户名必须在原文里出现过 */
+    /** 防编造：功能依据必须能在文件树里找到（AI 常给目录，按前缀算命中）；客户名必须在原文里出现过 */
     private Report verify(Report report, List<String> tree, String input) {
         List<Feature> features = new ArrayList<>();
         for (Feature feature : report.features() == null ? List.<Feature>of() : report.features()) {
             List<String> evidence = new ArrayList<>();
             for (String path : feature.evidence() == null ? List.<String>of() : feature.evidence()) {
-                if (tree.contains(path)) {
+                if (hitTree(tree, path)) {
                     evidence.add(path);
                 }
             }
@@ -255,6 +281,21 @@ public class ChannelDevRepoAnalysisService {
                 report.techStack(), report.relatedRepos(), report.maturity(), report.confidence(), report.uncertain());
     }
 
+    /** 依据命中文件树：完全相等，或 AI 给的是目录（前缀），或给了文件名（后缀） */
+    static boolean hitTree(List<String> tree, String path) {
+        if (StrUtil.isBlank(path)) {
+            return false;
+        }
+        String value = path.trim();
+        String prefix = value.endsWith("/") ? value : value + "/";
+        for (String item : tree) {
+            if (item.equals(value) || item.startsWith(prefix)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void persist(DevRepoAnalysisDO task, Report report, Long modelId, long start) {
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("status", "completed");
@@ -266,13 +307,16 @@ public class ChannelDevRepoAnalysisService {
         values.put("tech_stack", JsonUtils.toJsonString(report.techStack()));
         values.put("model_id", modelId);
         values.put("duration_ms", System.currentTimeMillis() - start);
+        Long aiRunId = aiRunRecorder.record("repo_analysis", null, modelId, PROMPT_VERSION,
+                Map.of("repositoryId", task.getRepositoryId(), "headSha", StrUtil.blankToDefault(task.getHeadSha(), "")),
+                StrUtil.maxLength(report.oneLine(), 2000), "succeeded", null);
         jdbcTemplate.update("UPDATE channel_dev_repo_analysis SET status=?, report=?, one_line=?, project_type=?,"
-                        + " business_domain=?, customer_hints=?, tech_stack=?, model_id=?, duration_ms=?, error=NULL,"
+                        + " business_domain=?, customer_hints=?, tech_stack=?, model_id=?, duration_ms=?, ai_run_id=?, error=NULL,"
                         + " updater=? WHERE tenant_id=? AND id=?",
                 values.get("status"), values.get("report"), values.get("one_line"), values.get("project_type"),
                 values.get("business_domain"), values.get("customer_hints"), values.get("tech_stack"),
-                values.get("model_id"), values.get("duration_ms"), String.valueOf(businessGuard.actor()),
-                ChannelTenantContext.tenantId(), task.getId());
+                values.get("model_id"), values.get("duration_ms"), aiRunId,
+                String.valueOf(businessGuard.actorOrSystem()), ChannelTenantContext.tenantId(), task.getId());
         trimHistory(task.getRepositoryId());
     }
 
@@ -280,7 +324,7 @@ public class ChannelDevRepoAnalysisService {
         jdbcTemplate.update("UPDATE channel_dev_repo_analysis SET status=?, model_id=?, duration_ms=?, error=?, updater=?"
                         + " WHERE tenant_id=? AND id=?",
                 status, modelId, System.currentTimeMillis() - start, StrUtil.maxLength(error, 990),
-                String.valueOf(businessGuard.actor()), ChannelTenantContext.tenantId(), task.getId());
+                String.valueOf(businessGuard.actorOrSystem()), ChannelTenantContext.tenantId(), task.getId());
     }
 
     /** 每个仓库保留最近 3 份历史 */
@@ -290,6 +334,20 @@ public class ChannelDevRepoAnalysisService {
             jdbcTemplate.update("UPDATE channel_dev_repo_analysis SET deleted=b'1' WHERE tenant_id=? AND id=?",
                     ChannelTenantContext.tenantId(), history.get(index).getId());
         }
+    }
+
+    /** 当日 AI 用量是否已超研发设置里的额度 */
+    private boolean overBudget() {
+        Long budget = settingService.get().getDailyTokenBudget();
+        if (budget == null || budget <= 0) {
+            return false;
+        }
+        Long used = jdbcTemplate.queryForObject("SELECT COALESCE(SUM(input_tokens+output_tokens),0) FROM ("
+                + " SELECT input_tokens, output_tokens FROM channel_dev_repo_analysis WHERE tenant_id=? AND deleted=0 AND create_time>=CURDATE()"
+                + " UNION ALL SELECT input_tokens, output_tokens FROM channel_ai_review_task WHERE tenant_id=? AND deleted=0"
+                + " AND create_time>=CURDATE()) t", Long.class, ChannelTenantContext.tenantId(),
+                ChannelTenantContext.tenantId());
+        return used != null && used >= budget;
     }
 
     private static <T> T safe(java.util.function.Supplier<T> supplier, T fallback) {

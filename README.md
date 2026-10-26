@@ -73,6 +73,8 @@
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-upgrade-20261031.sql # 增量：研发闭环第二期 2b（仓库 AI 分析/匹配推荐表，可重复执行）
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-upgrade-20261101.sql # 增量：研发闭环第二期 2c（提交/合并请求/成员映射表 + 开发停滞提醒，可重复执行）
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-upgrade-20261102.sql # 增量：研发闭环第三期（AI Review 任务与问题表 + 项目级审查要点，可重复执行）
+   mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-job-dev.sql # 增量：研发闭环定时任务注册（仓库/提交/分析/审查队列，可重复执行）
+   # 研发设置令牌加密密钥（32 字节，必配，否则不允许保存令牌）：CHANNEL_DEV_TOKEN_KEY=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < ai-business.sql               # AI 模块基础表（14 张，业务助手/大模型所需）
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < quartz.sql                   # 定时任务表（Quartz JDBC JobStore）
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-job.sql      # 注册风险提醒定时任务

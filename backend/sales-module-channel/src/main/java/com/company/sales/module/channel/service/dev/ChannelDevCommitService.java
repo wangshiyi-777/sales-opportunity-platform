@@ -21,7 +21,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -45,6 +44,7 @@ public class ChannelDevCommitService {
     @Resource private DevMemberMapMapper memberMapMapper;
     @Resource private DevSyncLogMapper syncLogMapper;
     @Resource private CodeupClient codeupClient;
+    @Resource private ChannelAiReviewService aiReviewService;
     @Resource private ChannelBusinessGuard businessGuard;
     @Resource private JdbcTemplate jdbcTemplate;
 
@@ -52,9 +52,17 @@ public class ChannelDevCommitService {
     }
 
     /** 同步所有已匹配（含内部项目）仓库 */
-    @Transactional(rollbackFor = Exception.class)
     public SyncResult syncMatched() {
         businessGuard.requirePermission("channel:project-dev:update");
+        return syncMatchedInternal();
+    }
+
+    /** 定时任务用：不校验接口权限 */
+    public SyncResult syncMatchedAsSystem() {
+        return syncMatchedInternal();
+    }
+
+    private SyncResult syncMatchedInternal() {
         List<DevRepositoryDO> repositories = repositoryMapper.selectList(new LambdaQueryWrapperX<DevRepositoryDO>()
                 .in(DevRepositoryDO::getMatchStatus, List.of("matched", "internal"))
                 .eq(DevRepositoryDO::getRemoteDeleted, false));
@@ -87,8 +95,7 @@ public class ChannelDevCommitService {
         DevSyncLogDO syncLog = DevSyncLogDO.builder().scope("repository").repositoryId(repository.getId())
                 .triggerType("poll").status("running").fetched(0).startedTime(LocalDateTime.now()).build();
         syncLogMapper.insert(syncLog);
-        String since = repository.getLastCommitSyncedAt() == null ? null
-                : repository.getLastCommitSyncedAt().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+        LocalDateTime since = repository.getLastCommitSyncedAt();
         int commits = 0;
         int requests = 0;
         try {
@@ -118,12 +125,17 @@ public class ChannelDevCommitService {
                         .authorEmail(StrUtil.maxLength(remote.authorEmail(), 200))
                         .headSha(remote.headSha()).url(StrUtil.maxLength(remote.webUrl(), 500))
                         .createdAt(remote.createdAt()).updatedAt(remote.updatedAt()).mergedAt(remote.mergedAt()).build();
+                boolean headChanged = existing != null && !StrUtil.equals(existing.getHeadSha(), remote.headSha());
                 if (existing == null) {
                     changeRequestMapper.insert(value);
                     requests++;
                 } else {
                     value.setId(existing.getId());
                     changeRequestMapper.updateById(value);
+                }
+                // 合并请求新建或 head 变了：自动建审查任务（同一 head_sha 只会建一次）
+                if ((existing == null || headChanged) && StrUtil.isNotBlank(remote.headSha())) {
+                    aiReviewService.createTask(repository.getId(), value.getId(), remote.headSha(), remote.baseSha());
                 }
             }
             repositoryMapper.updateById(DevRepositoryDO.builder().id(repository.getId())
