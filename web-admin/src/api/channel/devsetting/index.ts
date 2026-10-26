@@ -1,0 +1,24 @@
+import request from '@/config/axios'
+
+export interface DevSetting {
+  id?: number
+  domain?: string
+  organizationId?: string
+  /** 已保存时是打码值；提交打码值视为不修改，清空表示删除 */
+  token?: string
+  reviewEnabled?: boolean
+  reviewPushEnabled?: boolean
+  dailyTokenBudget?: number
+  defaultReviewRules?: string
+  lastFullSyncAt?: string
+}
+
+/** 研发设置（Codeup 连接 / AI Review / 成员映射） */
+export const DevSettingApi = {
+  get: async (): Promise<DevSetting> =>
+    await request.get({ url: '/channel/dev-setting/get' }),
+  update: async (data: DevSetting): Promise<boolean> =>
+    await request.put({ url: '/channel/dev-setting/update', data }),
+  testConnection: async (): Promise<number> =>
+    await request.post({ url: '/channel/dev-setting/test-connection' })
+}

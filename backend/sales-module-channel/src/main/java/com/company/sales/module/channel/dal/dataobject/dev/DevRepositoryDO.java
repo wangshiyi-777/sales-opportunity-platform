@@ -1,0 +1,47 @@
+package com.company.sales.module.channel.dal.dataobject.dev;
+
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+import com.company.sales.framework.tenant.core.db.TenantBaseDO;
+import lombok.*;
+
+import java.time.LocalDateTime;
+
+/**
+ * 代码仓库目录 DO：全量同步进来的仓库，独立于项目存在；匹配后才挂到项目。
+ *
+ * @author 渠道经营平台
+ */
+@TableName("channel_dev_repository")
+@Data
+@EqualsAndHashCode(callSuper = true)
+@ToString(callSuper = true)
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class DevRepositoryDO extends TenantBaseDO {
+
+    @TableId
+    private Long id;
+    /** Codeup 仓库编号 */
+    private Long codeupRepositoryId;
+    private String name;
+    /** 完整路径（代码组/仓库） */
+    private String pathWithNamespace;
+    private String description;
+    private String webUrl;
+    private String defaultBranch;
+    private Boolean archived;
+    private String visibility;
+    private LocalDateTime lastActivityAt;
+    /** Codeup 上已删除（本地保留） */
+    private Boolean remoteDeleted;
+    /** unanalyzed / pending / matched / shelved / ignored / internal */
+    private String matchStatus;
+    private Long projectId;
+    /** 冗余商机编号，用于可见范围 */
+    private Long opportunityId;
+    private String webhookSecret;
+    private LocalDateTime lastCommitSyncedAt;
+
+}

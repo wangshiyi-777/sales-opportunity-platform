@@ -1694,3 +1694,82 @@ CREATE TABLE channel_debt_claim_event (
   KEY idx_claim_party (tenant_id, deleted, channel_party_id, event_date),
   CONSTRAINT ck_claim_type CHECK (event_type IN ('letter', 'call', 'statement', 'promise', 'repayment'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='时效事件（诉讼时效参考）';
+
+CREATE TABLE channel_dev_setting (
+  id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  domain varchar(128) NOT NULL DEFAULT 'openapi-rdc.aliyuncs.com' COMMENT 'Codeup 服务接入点域名',
+  organization_id varchar(64) NOT NULL DEFAULT '' COMMENT '云效组织 ID（中心版必填）',
+  token varchar(1000) NULL COMMENT '个人访问令牌（加密存储，接口只返回打码值）',
+  review_enabled bit(1) NOT NULL DEFAULT b'1' COMMENT 'AI Review 总开关',
+  review_push_enabled bit(1) NOT NULL DEFAULT b'0' COMMENT '默认分支直接推送是否也审',
+  daily_token_budget bigint NOT NULL DEFAULT 2000000 COMMENT '每日 token 上限',
+  default_review_rules text NULL COMMENT '默认审查要点（可被项目级覆盖）',
+  last_full_sync_at datetime NULL COMMENT '最近一次全量同步仓库的时间',
+  creator varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  create_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  updater varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  update_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  deleted bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_dev_setting (tenant_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='研发设置';
+
+-- ---------------------------------------------------------------------------
+-- 2. 代码仓库目录
+-- ---------------------------------------------------------------------------
+CREATE TABLE channel_dev_repository (
+  id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  codeup_repository_id bigint NOT NULL COMMENT 'Codeup 仓库编号',
+  name varchar(200) NOT NULL COMMENT '仓库名',
+  path_with_namespace varchar(500) NULL COMMENT '完整路径（代码组/仓库）',
+  description varchar(1000) NULL COMMENT '描述',
+  web_url varchar(500) NULL COMMENT 'Codeup 网页地址',
+  default_branch varchar(128) NULL COMMENT '默认分支',
+  archived bit(1) NOT NULL DEFAULT b'0' COMMENT '是否已归档',
+  visibility varchar(32) NULL COMMENT '可见性',
+  last_activity_at datetime NULL COMMENT '最近活动时间',
+  remote_deleted bit(1) NOT NULL DEFAULT b'0' COMMENT 'Codeup 上已删除（本地保留）',
+  match_status varchar(16) NOT NULL DEFAULT 'unanalyzed' COMMENT 'unanalyzed 待分析、pending 待匹配、matched 已匹配、shelved 搁置、ignored 忽略、internal 内部项目',
+  project_id bigint NULL COMMENT '已匹配的项目',
+  opportunity_id bigint NULL COMMENT '冗余的商机编号，用于可见范围',
+  webhook_secret varchar(1000) NULL COMMENT 'webhook 密钥（加密，可空）',
+  last_commit_synced_at datetime NULL COMMENT '最近一次同步提交的时间',
+  creator varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  create_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  updater varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  update_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  deleted bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_dev_repository (tenant_id, codeup_repository_id),
+  KEY idx_dev_repository_status (tenant_id, deleted, match_status),
+  KEY idx_dev_repository_project (tenant_id, deleted, project_id),
+  CONSTRAINT ck_dev_repository_status CHECK (match_status IN ('unanalyzed', 'pending', 'matched', 'shelved', 'ignored', 'internal'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='代码仓库目录';
+
+-- ---------------------------------------------------------------------------
+-- 3. 同步日志
+-- ---------------------------------------------------------------------------
+CREATE TABLE channel_dev_sync_log (
+  id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  scope varchar(16) NOT NULL COMMENT 'catalog 仓库目录、repository 单个仓库',
+  repository_id bigint NULL COMMENT '仓库编号（scope=repository 时）',
+  trigger_type varchar(16) NOT NULL COMMENT 'manual / poll / webhook',
+  status varchar(16) NOT NULL COMMENT 'running / success / failed',
+  fetched int NOT NULL DEFAULT 0 COMMENT '本次同步条数',
+  error varchar(1000) NULL COMMENT '失败原因',
+  started_time datetime NOT NULL COMMENT '开始时间',
+  ended_time datetime NULL COMMENT '结束时间',
+  creator varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  create_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  updater varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  update_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  deleted bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (id),
+  KEY idx_dev_sync_log (tenant_id, deleted, scope, started_time),
+  CONSTRAINT ck_dev_sync_scope CHECK (scope IN ('catalog', 'repository')),
+  CONSTRAINT ck_dev_sync_trigger CHECK (trigger_type IN ('manual', 'poll', 'webhook')),
+  CONSTRAINT ck_dev_sync_status CHECK (status IN ('running', 'success', 'failed'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='研发同步日志';

@@ -102,6 +102,10 @@ class ChannelBusinessMysqlTest {
     @Resource private OpportunityMapper opportunityMapper;
     @Resource private ChannelProposalService proposalService;
     @Resource private ChannelDeliveryService deliveryService;
+    @Resource private com.company.sales.module.channel.service.dev.ChannelDevSettingService devSettingService;
+    @Resource private com.company.sales.module.channel.service.dev.ChannelDevRepositoryService devRepositoryService;
+    /** Codeup 模拟仓库列表，测试用例往里塞 */
+    private static final List<com.company.sales.module.channel.service.dev.CodeupClient.Repository> stubRepos = new java.util.ArrayList<>();
     @Resource private ChannelContractAdjustmentService adjustmentService;
     @Resource private ChannelReminderService reminderService;
     @Resource private ChannelBusinessGuard businessGuard;
@@ -421,6 +425,61 @@ class ChannelBusinessMysqlTest {
         deliveryService.changeProjectStatus(action(projectId, 2, "accepted"));
         deliveryService.changeProjectStatus(action(projectId, 3, "closed"));
         assertEquals("closed", jdbc.queryForObject("SELECT status FROM channel_project WHERE id=?", String.class, projectId));
+    }
+
+    @Test
+    void devRepositorySyncIsIdempotentAndMarksRemoved() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_dev_setting(id,domain,organization_id,token,tenant_id)"
+                + " VALUES(1,'openapi-rdc.aliyuncs.com','org-1','plain-token',1)");
+        stubRepos.clear();
+        stubRepos.add(stubRepo(101L, "tcdx-media", "2026-10-20T10:00:00+08:00"));
+        stubRepos.add(stubRepo(102L, "tcdx-api", "2026-10-21T10:00:00+08:00"));
+        var first = devRepositoryService.syncCatalog();
+        assertEquals(2, first.created());
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM channel_dev_repository WHERE deleted=0", Integer.class));
+        // 再同步一次：不重复建，只更新
+        var second = devRepositoryService.syncCatalog();
+        assertEquals(0, second.created());
+        assertEquals(2, second.updated());
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM channel_dev_repository WHERE deleted=0", Integer.class));
+        // Codeup 上删掉一个：标记已删除，本地记录保留
+        stubRepos.removeIf(item -> item.id() == 102L);
+        var third = devRepositoryService.syncCatalog();
+        assertEquals(1, third.removed());
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM channel_dev_repository WHERE deleted=0", Integer.class));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_dev_repository WHERE remote_deleted=b'1'", Integer.class));
+    }
+
+    private static com.company.sales.module.channel.service.dev.CodeupClient.Repository stubRepo(long id, String name, String activity) {
+        return new com.company.sales.module.channel.service.dev.CodeupClient.Repository(id, name, "group/" + name, "描述",
+                "https://codeup.aliyun.com/group/" + name, "master", "private", false,
+                java.time.OffsetDateTime.parse(activity).toLocalDateTime());
+    }
+
+    @Test
+    void devSettingTokenIsMaskedAndKeptWhenResubmitted() {
+        login(1L, 1L);
+        var setting = new com.company.sales.module.channel.dal.dataobject.dev.DevSettingDO();
+        setting.setDomain("openapi-rdc.aliyuncs.com");
+        setting.setOrganizationId("org-1");
+        setting.setToken("abcdefghijklmnop");
+        devSettingService.update(setting);
+        String stored = jdbc.queryForObject("SELECT token FROM channel_dev_setting WHERE tenant_id=1", String.class);
+        assertTrue(stored.startsWith("enc:"), () -> "令牌应加密存储：" + stored);
+        // 接口只返回打码值
+        String masked = devSettingService.view().getToken();
+        assertTrue(masked.contains("****"), () -> "应返回打码值：" + masked);
+        // 提交打码值不修改原令牌
+        var again = new com.company.sales.module.channel.dal.dataobject.dev.DevSettingDO();
+        again.setToken(masked);
+        devSettingService.update(again);
+        assertEquals(stored, jdbc.queryForObject("SELECT token FROM channel_dev_setting WHERE tenant_id=1", String.class));
+        // 清空表示删除
+        var clear = new com.company.sales.module.channel.dal.dataobject.dev.DevSettingDO();
+        clear.setToken("");
+        devSettingService.update(clear);
+        assertNull(jdbc.queryForObject("SELECT token FROM channel_dev_setting WHERE tenant_id=1", String.class));
     }
 
     @Test
@@ -1674,6 +1733,8 @@ class ChannelBusinessMysqlTest {
             com.company.sales.module.channel.service.party.ChannelPartyOverviewService.class,
             com.company.sales.module.channel.service.reminder.ChannelRiskSnoozeService.class,
             com.company.sales.module.channel.service.importexcel.ChannelImportDraftService.class,
+            com.company.sales.module.channel.service.dev.ChannelDevSettingService.class,
+            com.company.sales.module.channel.service.dev.ChannelDevRepositoryService.class,
             com.company.sales.module.channel.service.importexcel.ai.AiRowInterpreter.class,
             com.company.sales.module.channel.service.importexcel.ai.ImportRowSource.class,
             com.company.sales.module.channel.service.importexcel.ai.RowValidator.class,
@@ -1707,6 +1768,17 @@ class ChannelBusinessMysqlTest {
         @Bean
         com.company.sales.module.ai.service.model.AiModelService aiModelService() {
             return mock(com.company.sales.module.ai.service.model.AiModelService.class);
+        }
+
+        /** 模拟 Codeup：仓库列表由测试用例设置，验证全量/增量同步与幂等 */
+        @Bean
+        com.company.sales.module.channel.service.dev.CodeupClient codeupClient() {
+            return new com.company.sales.module.channel.service.dev.CodeupClient() {
+                @Override
+                public RepositoryPage listRepositories(int page, int perPage) {
+                    return new RepositoryPage(page == 1 ? List.copyOf(stubRepos) : List.of(), page, 1, stubRepos.size());
+                }
+            };
         }
 
         @Bean
