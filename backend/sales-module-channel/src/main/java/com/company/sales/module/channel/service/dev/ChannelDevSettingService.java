@@ -125,13 +125,13 @@ public class ChannelDevSettingService {
         }
     }
 
-    /** 当日研发侧 AI 用量：按任务完成时间（update_time）统计，包含被清理的历史记录，两处口径一致 */
+    /** 当日研发侧 AI 用量：按完成时间统计，包含被清理的历史记录，两处口径一致 */
     public long usedTokensToday() {
         Long used = jdbcTemplate.queryForObject("SELECT COALESCE(SUM(input_tokens+output_tokens),0) FROM ("
                         + " SELECT input_tokens, output_tokens FROM channel_dev_repo_analysis"
-                        + "   WHERE tenant_id=? AND update_time>=CURDATE()"
+                        + "   WHERE tenant_id=? AND finished_time>=CURDATE()"
                         + " UNION ALL SELECT input_tokens, output_tokens FROM channel_ai_review_task"
-                        + "   WHERE tenant_id=? AND update_time>=CURDATE()) t", Long.class,
+                        + "   WHERE tenant_id=? AND finished_time>=CURDATE()) t", Long.class,
                 com.company.sales.module.channel.framework.tenant.ChannelTenantContext.tenantId(),
                 com.company.sales.module.channel.framework.tenant.ChannelTenantContext.tenantId());
         return used == null ? 0L : used;

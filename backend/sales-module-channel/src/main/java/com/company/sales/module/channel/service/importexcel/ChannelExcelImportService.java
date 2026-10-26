@@ -737,6 +737,10 @@ public class ChannelExcelImportService {
                 default -> result.setFailed(result.getFailed() + 1);
             }
         }
+        // 整批导入结束后只重推一次（每行都跑会把待匹配仓库和候选反复打几十遍分）
+        if (!preview) {
+            deliveryService.resuggestDevRepositories();
+        }
         result.setTotal(result.getRows().size());
         for (ExcelImportResultVO.Row out : result.getRows()) {
             result.setDoubtfulCount(result.getDoubtfulCount() + (int) out.getTimeline().stream().filter(item -> Boolean.TRUE.equals(item.getDoubtful())).count());

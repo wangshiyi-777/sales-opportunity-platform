@@ -128,9 +128,9 @@ public class ChannelDevRepositoryController {
     }
 
     @PostMapping("/confirm-top-batch")
-    @Operation(summary = "批量确认：每个仓库取规则分最高的一条推荐直接确认")
+    @Operation(summary = "批量确认：优先 AI 选中的（置信度≥0.8），否则规则分≥60 才确认")
     @PreAuthorize("@ss.hasPermission('channel:project-dev:update')")
-    public CommonResult<Integer> confirmTopBatch(@RequestBody List<Long> repositoryIds) {
+    public CommonResult<ChannelDevRepoMatchService.BatchConfirmResult> confirmTopBatch(@RequestBody List<Long> repositoryIds) {
         return success(matchService.confirmTopBatch(repositoryIds));
     }
 

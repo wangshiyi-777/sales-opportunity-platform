@@ -112,7 +112,9 @@ export const DevRepositoryApi = {
     await request.get({ url: '/channel/dev-repository/commits', params: { id, limit } }),
   changeRequests: async (id: number): Promise<DevChangeRequest[]> =>
     await request.get({ url: '/channel/dev-repository/change-requests', params: { id } }),
-  confirmTopBatch: async (repositoryIds: number[]): Promise<number> =>
+  confirmTopBatch: async (
+    repositoryIds: number[]
+  ): Promise<{ confirmed: number; skipped: number }> =>
     await request.post({ url: '/channel/dev-repository/confirm-top-batch', data: repositoryIds }),
   byOpportunity: async (opportunityId: number): Promise<DevRepository[]> =>
     await request.get({ url: '/channel/dev-repository/by-opportunity', params: { opportunityId } })

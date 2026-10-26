@@ -355,7 +355,7 @@ public class ChannelAiReviewService {
                 StrUtil.maxLength(report.summary(), 2000), "succeeded", null);
         jdbcTemplate.update("UPDATE channel_ai_review_task SET status='completed', summary=?, blocker_count=?, major_count=?,"
                         + " minor_count=?, model_id=?, duration_ms=?, diff_files=?, diff_lines=?, redacted=?, ai_run_id=?,"
-                        + " input_tokens=?, output_tokens=?, error=NULL, updater=? WHERE tenant_id=? AND id=?",
+                        + " input_tokens=?, output_tokens=?, finished_time=NOW(), error=NULL, updater=? WHERE tenant_id=? AND id=?",
                 StrUtil.maxLength(report.summary(), 2000), blocker, major, minor, modelId,
                 System.currentTimeMillis() - start, diff.size(), lines, redacted, aiRunId,
                 llm == null || llm.inputTokens() == null ? 0 : llm.inputTokens(),
@@ -373,7 +373,7 @@ public class ChannelAiReviewService {
     }
 
     private void markSkipped(AiReviewTaskDO task, String reason) {
-        jdbcTemplate.update("UPDATE channel_ai_review_task SET status='skipped', error=?, updater=?"
+        jdbcTemplate.update("UPDATE channel_ai_review_task SET status='skipped', finished_time=NOW(), error=?, updater=?"
                         + " WHERE tenant_id=? AND id=?",
                 StrUtil.maxLength(reason, 990), String.valueOf(businessGuard.actorOrSystem()),
                 ChannelTenantContext.tenantId(), task.getId());
@@ -384,7 +384,7 @@ public class ChannelAiReviewService {
                 Map.of("repositoryId", task.getRepositoryId(), "changeRequestId", task.getChangeRequestId()),
                 null, "failed", error);
         String status = task.getAttempts() != null && task.getAttempts() + 1 >= MAX_ATTEMPTS ? "failed" : "pending";
-        jdbcTemplate.update("UPDATE channel_ai_review_task SET status=?, error=?, duration_ms=?, updater=?"
+        jdbcTemplate.update("UPDATE channel_ai_review_task SET status=?, finished_time=NOW(), error=?, duration_ms=?, updater=?"
                         + " WHERE tenant_id=? AND id=?",
                 status, StrUtil.maxLength(error, 990), System.currentTimeMillis() - start,
                 String.valueOf(businessGuard.actorOrSystem()), ChannelTenantContext.tenantId(), task.getId());

@@ -154,8 +154,14 @@ const syncAll = async () => {
 
 /** 批量确认：每个仓库取规则分最高的推荐 */
 const confirmTopBatch = async () => {
-  const count = await DevRepositoryApi.confirmTopBatch(selectedIds.value)
-  message.success(`已确认 ${count} 个仓库的匹配`)
+  const result = await DevRepositoryApi.confirmTopBatch(selectedIds.value)
+  if (result.skipped) {
+    message.warning(
+      `已确认 ${result.confirmed} 个，跳过 ${result.skipped} 个（AI 没把握或分数太低，需要逐个看）`
+    )
+  } else {
+    message.success(`已确认 ${result.confirmed} 个仓库的匹配`)
+  }
   selectedIds.value = []
   await refresh()
 }

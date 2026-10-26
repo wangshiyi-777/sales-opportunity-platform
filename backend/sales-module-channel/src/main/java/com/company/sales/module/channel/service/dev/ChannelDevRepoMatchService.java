@@ -43,6 +43,10 @@ public class ChannelDevRepoMatchService {
 
     /** 交给 AI 的候选数 */
     private static final int CANDIDATE_LIMIT = 20;
+    /** 批量确认：AI 置信度门槛 */
+    private static final BigDecimal AI_BATCH_MIN_CONFIDENCE = new BigDecimal("0.8");
+    /** 批量确认：没有 AI 判定时，规则分门槛（调高避免几分弱匹配被误确认） */
+    private static final BigDecimal RULE_BATCH_MIN_SCORE = new BigDecimal("60");
     @Resource private DevRepositoryMapper repositoryMapper;
     @Resource private DevRepoMatchMapper matchMapper;
     @Resource private DevRepoAnalysisMapper analysisMapper;
@@ -64,6 +68,15 @@ public class ChannelDevRepoMatchService {
     /** 重新推荐（规则 + AI），返回落库的推荐条数；调模型不放在事务里 */
     public int suggest(Long repositoryId) {
         businessGuard.requirePermission("channel:project-dev:update");
+        return suggestInternal(repositoryId);
+    }
+
+    /** 定时任务用：不校验接口权限（分析完成后自动推荐走这里） */
+    public int suggestAsSystem(Long repositoryId) {
+        return suggestInternal(repositoryId);
+    }
+
+    private int suggestInternal(Long repositoryId) {
         DevRepositoryDO repository = repositoryMapper.selectById(repositoryId);
         if (repository == null) {
             throw exception(INVALID_REFERENCE);
@@ -157,21 +170,40 @@ public class ChannelDevRepoMatchService {
         return added;
     }
 
-    /** 批量确认：每个仓库取规则分最高的一条推荐直接确认（高置信度批量用） */
+    /** 批量确认结果 */
+    public record BatchConfirmResult(int confirmed, int skipped) {
+    }
+
+    /**
+     * 批量确认：优先用 AI 选中的那条（置信度 ≥ 0.8）；没有 AI 判定时，规则分 ≥ 60 才确认。
+     * 其余跳过，交给用户逐个看，避免按「名字最像」把仓库挂错项目。
+     */
     @Transactional(rollbackFor = Exception.class)
-    public int confirmTopBatch(List<Long> repositoryIds) {
+    public BatchConfirmResult confirmTopBatch(List<Long> repositoryIds) {
         businessGuard.requirePermission("channel:project-dev:update");
-        int done = 0;
+        int confirmed = 0;
+        int skipped = 0;
         for (Long repositoryId : repositoryIds == null ? List.<Long>of() : repositoryIds) {
-            DevRepoMatchDO top = matchMapper.selectByRepository(repositoryId).stream()
-                    .filter(item -> !"confirmed".equals(item.getStatus())).findFirst().orElse(null);
-            if (top == null) {
+            List<DevRepoMatchDO> pending = matchMapper.selectByRepository(repositoryId).stream()
+                    .filter(item -> !"confirmed".equals(item.getStatus())).toList();
+            DevRepoMatchDO aiPick = pending.stream().filter(item -> item.getAiConfidence() != null).findFirst().orElse(null);
+            DevRepoMatchDO target = null;
+            if (aiPick != null) {
+                if (aiPick.getAiConfidence().compareTo(AI_BATCH_MIN_CONFIDENCE) >= 0) {
+                    target = aiPick;
+                }
+            } else if (!pending.isEmpty() && pending.get(0).getRuleScore() != null
+                    && pending.get(0).getRuleScore().compareTo(RULE_BATCH_MIN_SCORE) >= 0) {
+                target = pending.get(0);
+            }
+            if (target == null) {
+                skipped++;
                 continue;
             }
-            confirm(repositoryId, top.getCandidateType(), top.getCandidateId());
-            done++;
+            confirm(repositoryId, target.getCandidateType(), target.getCandidateId());
+            confirmed++;
         }
-        return done;
+        return new BatchConfirmResult(confirmed, skipped);
     }
 
     /** 批量确认：逐条走 confirm */

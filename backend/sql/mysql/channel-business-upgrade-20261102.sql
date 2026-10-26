@@ -92,3 +92,21 @@ CREATE TABLE IF NOT EXISTS channel_ai_review_issue (
   CONSTRAINT ck_ai_review_severity CHECK (severity IN ('blocker', 'major', 'minor', 'info')),
   CONSTRAINT ck_ai_review_issue_status CHECK (status IN ('open', 'adopted', 'dismissed', 'fixed'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI Review 问题清单';
+
+-- ---------------------------------------------------------------------------
+-- 补充：完成时间字段（用量按完成时间统计，避免清理旧记录时多算一次）
+-- ---------------------------------------------------------------------------
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_dev_repo_analysis ADD COLUMN finished_time datetime NULL COMMENT ''完成时间，用量统计按它算''',
+    'SELECT 1') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'channel_dev_repo_analysis' AND column_name = 'finished_time');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_ai_review_task ADD COLUMN finished_time datetime NULL COMMENT ''完成时间，用量统计按它算''',
+    'SELECT 1') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'channel_ai_review_task' AND column_name = 'finished_time');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+UPDATE channel_dev_repo_analysis SET finished_time=update_time WHERE finished_time IS NULL AND status IN ('completed','failed','skipped');
+UPDATE channel_ai_review_task SET finished_time=update_time WHERE finished_time IS NULL AND status IN ('completed','failed','skipped');

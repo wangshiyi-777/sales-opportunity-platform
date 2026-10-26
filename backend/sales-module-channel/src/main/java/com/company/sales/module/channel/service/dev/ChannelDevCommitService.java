@@ -157,7 +157,9 @@ public class ChannelDevCommitService {
         if (!Boolean.TRUE.equals(settingService.get().getReviewEnabled())) {
             return false;
         }
-        if (!"opened".equals(StrUtil.blankToDefault(remote.state(), "").toLowerCase())) {
+        // 状态值各版本写法不一：不是已合并、也不是已关闭，就当成打开（比只认 opened 稳）
+        String state = StrUtil.blankToDefault(remote.state(), "").toLowerCase();
+        if (state.contains("merged") || state.contains("closed")) {
             return false;
         }
         if (firstSync && remote.updatedAt() != null

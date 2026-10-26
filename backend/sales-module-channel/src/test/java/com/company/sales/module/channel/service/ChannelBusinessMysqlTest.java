@@ -109,6 +109,7 @@ class ChannelBusinessMysqlTest {
     @Resource private com.company.sales.module.channel.service.dev.ChannelDevCommitService devCommitService;
     @Resource private com.company.sales.module.channel.service.dev.ChannelAiReviewService aiReviewService;
     @Resource private com.company.sales.module.channel.service.projectrisk.ChannelProjectRiskService riskService;
+    @Resource private com.company.sales.module.channel.service.dashboard.ChannelDashboardService dashboardService;
     /** Codeup 模拟仓库列表，测试用例往里塞 */
     private static final List<com.company.sales.module.channel.service.dev.CodeupClient.Repository> stubRepos = new java.util.ArrayList<>();
     /** Codeup 模拟文件树 */
@@ -624,6 +625,60 @@ class ChannelBusinessMysqlTest {
         assertNull(risk.getDevStaleDays(), "没挂仓库不算开发停滞");
         assertTrue(Boolean.TRUE.equals(risk.getDevNeedRepo()), "应提示未挂仓库");
         assertNull(risk.getOpenBlockers(), "没挂仓库也没有审查数据");
+    }
+
+    @Test
+    void analyzePendingAsSystemSuggestsWithoutLogin() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,stage,tenant_id)"
+                + " VALUES(9401,'O9401','系统身份推荐商机',1,10,'won',1)");
+        jdbc.update("INSERT INTO channel_dev_repository(id,codeup_repository_id,name,path_with_namespace,match_status,tenant_id)"
+                + " VALUES(901,9401,'sys-media','g/sys-media','unanalyzed',1)");
+        stubTree.clear();
+        stubTree.add("README.md");
+        stubLlmContent = "{\"oneLine\":\"系统身份推荐\",\"projectType\":\"管理后台\",\"customerHints\":[],"
+                + "\"features\":[],\"techStack\":[],\"relatedRepos\":[],\"maturity\":\"开发中\",\"confidence\":0.5,\"uncertain\":[]}";
+        // 模拟定时任务：清掉登录态，用系统身份跑（分析完要能自动生成推荐）
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        try {
+            int done = devRepoAnalysisService.analyzePendingAsSystem(2);
+            assertEquals(1, done);
+            assertTrue(jdbc.queryForObject("SELECT COUNT(*) FROM channel_dev_repo_match WHERE repository_id=901",
+                    Integer.class) >= 1, "分析完应自动生成推荐");
+        } finally {
+            stubLlmContent = "[]";
+            stubTree.clear();
+            login(1L, 1L);
+        }
+    }
+
+    @Test
+    void dashboardSummaryWithOwnerFilterDoesNotFail() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_project(id,code,name,owner_user_id,status,need_dev,internal,tenant_id)"
+                + " VALUES(9501,'P9501','看板项目',1,'delivering',b'1',b'1',1)");
+        // 带负责人筛选时，研发卡片里的子查询也要能跑（别名曾是 p，会报找不到列）
+        var summary = dashboardService.summary(1L);
+        assertNotNull(summary);
+        assertNotNull(summary.getDeliveringProjectCount());
+    }
+
+    @Test
+    void batchConfirmSkipsLowConfidenceAndWeakRuleScore() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,stage,tenant_id)"
+                + " VALUES(9601,'O9601','批量确认商机',1,10,'won',1)");
+        jdbc.update("INSERT INTO channel_dev_repository(id,codeup_repository_id,name,match_status,tenant_id)"
+                + " VALUES(902,9602,'batch-repo','pending',1)");
+        jdbc.update("INSERT INTO channel_dev_repo_match(repository_id,candidate_type,candidate_id,rule_score,ai_confidence,status,tenant_id)"
+                + " VALUES(902,'opportunity',9601,30,0.50,'suggested',1)");
+        var skipped = devRepoMatchService.confirmTopBatch(List.of(902L));
+        assertEquals(0, skipped.confirmed(), "AI 置信度不够、规则分也低，应跳过");
+        assertEquals(1, skipped.skipped());
+        jdbc.update("UPDATE channel_dev_repo_match SET ai_confidence=0.90 WHERE repository_id=902");
+        var confirmed = devRepoMatchService.confirmTopBatch(List.of(902L));
+        assertEquals(1, confirmed.confirmed(), "AI 置信度够高应确认");
+        assertEquals(0, confirmed.skipped());
     }
 
     @Test
@@ -1929,6 +1984,7 @@ class ChannelBusinessMysqlTest {
             com.company.sales.module.channel.service.importexcel.ChannelImportClueService.class,
             com.company.sales.module.channel.service.opportunity.ChannelOpportunityInsightService.class,
             com.company.sales.module.channel.service.projectrisk.ChannelProjectRiskService.class,
+            com.company.sales.module.channel.service.dashboard.ChannelDashboardService.class,
             com.company.sales.module.channel.service.receivableledger.ChannelReceivableLedgerService.class,
             com.company.sales.module.channel.service.party.ChannelPartyOverviewService.class,
             com.company.sales.module.channel.service.reminder.ChannelRiskSnoozeService.class,

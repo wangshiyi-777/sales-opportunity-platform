@@ -128,7 +128,8 @@ public class ChannelDevRepoAnalysisService {
                 repositoryMapper.updateById(DevRepositoryDO.builder().id(repositoryId).matchStatus("pending").build());
             }
             try {
-                matchService.suggest(repositoryId);
+                // 定时任务没有登录用户：用系统身份入口，否则权限校验会失败（被吞掉后等于没推荐）
+                matchService.suggestAsSystem(repositoryId);
             } catch (RuntimeException error) {
                 log.warn("[analyze][仓库({}) 自动推荐失败：{}]", repositoryId, error.getMessage());
             }
@@ -377,8 +378,8 @@ public class ChannelDevRepoAnalysisService {
                 Map.of("repositoryId", task.getRepositoryId(), "headSha", StrUtil.blankToDefault(task.getHeadSha(), "")),
                 StrUtil.maxLength(report.oneLine(), 2000), "succeeded", null);
         jdbcTemplate.update("UPDATE channel_dev_repo_analysis SET status=?, report=?, one_line=?, project_type=?,"
-                        + " business_domain=?, customer_hints=?, tech_stack=?, model_id=?, duration_ms=?, ai_run_id=?, error=NULL,"
-                        + " updater=? WHERE tenant_id=? AND id=?",
+                        + " business_domain=?, customer_hints=?, tech_stack=?, model_id=?, duration_ms=?, finished_time=NOW(),"
+                        + " ai_run_id=?, error=NULL, updater=? WHERE tenant_id=? AND id=?",
                 values.get("status"), values.get("report"), values.get("one_line"), values.get("project_type"),
                 values.get("business_domain"), values.get("customer_hints"), values.get("tech_stack"),
                 values.get("model_id"), values.get("duration_ms"), aiRunId,
@@ -387,7 +388,8 @@ public class ChannelDevRepoAnalysisService {
     }
 
     private void finish(DevRepoAnalysisDO task, String status, Report report, Long modelId, String error, long start) {
-        jdbcTemplate.update("UPDATE channel_dev_repo_analysis SET status=?, model_id=?, duration_ms=?, error=?, updater=?"
+        jdbcTemplate.update("UPDATE channel_dev_repo_analysis SET status=?, model_id=?, duration_ms=?, finished_time=NOW(),"
+                        + " error=?, updater=?"
                         + " WHERE tenant_id=? AND id=?",
                 status, modelId, System.currentTimeMillis() - start, StrUtil.maxLength(error, 990),
                 String.valueOf(businessGuard.actorOrSystem()), ChannelTenantContext.tenantId(), task.getId());

@@ -99,6 +99,7 @@ public class ChannelDashboardService {
         // 研发小卡片：交付中的定开项目数、本周提交数、未处理的 blocker 数
         // 与看板其他数字同口径：套商机可见范围，并按「负责人」筛选
         String ownerFilter = ownerUserId == null ? "" : " AND p.owner_user_id=" + ownerUserId;
+        String blockerOwnerFilter = ownerUserId == null ? "" : " AND p2.owner_user_id=" + ownerUserId;
         String devOwnerFilter = ownerUserId == null ? "" : " AND project.owner_user_id=" + ownerUserId;
         Map<String, Object> dev = jdbcTemplate.queryForMap("SELECT"
                 + " (SELECT COUNT(*) FROM channel_project p"
@@ -118,7 +119,7 @@ public class ChannelDashboardService {
                 + "   LEFT JOIN channel_opportunity o3 ON o3.id=p2.opportunity_id AND o3.tenant_id=p2.tenant_id AND o3.deleted=0"
                 + "   WHERE issue.tenant_id=? AND issue.deleted=0 AND repo2.deleted=0 AND issue.severity='blocker'"
                 + "   AND issue.status IN ('open','adopted')"
-                + "   AND (p2.opportunity_id IS NULL OR " + businessGuard.visibility("o3", false) + ")" + ownerFilter + ") open_blockers",
+                + "   AND (p2.opportunity_id IS NULL OR " + businessGuard.visibility("o3", false) + ")" + blockerOwnerFilter + ") open_blockers",
                 ChannelTenantContext.tenantId(), ChannelTenantContext.tenantId(), ChannelTenantContext.tenantId());
         vo.setDeliveringProjectCount(((Number) dev.get("delivering")).longValue());
         vo.setWeekCommitCount(((Number) dev.get("week_commits")).longValue());

@@ -506,9 +506,6 @@ public class ChannelDeliveryService {
         }
         String target = mapDevStatus(devStatusText);
         String to = target == null ? from : advanceProjectStatus(project.getId(), target, "Excel 导入按「公司进展」推进");
-        if (created) {
-            resuggestDevRepositories();
-        }
         return new ProjectSyncResult(project.getId(), created, changed || !Objects.equals(from, to), from, to);
     }
 
@@ -670,7 +667,7 @@ public class ChannelDeliveryService {
     }
 
     /** 新建项目后，让待匹配的仓库重新跑一遍规则推荐；失败不影响主流程 */
-    private void resuggestDevRepositories() {
+    public void resuggestDevRepositories() {
         try {
             devMatchService.resuggestPendingRuleOnly();
         } catch (RuntimeException error) {
