@@ -111,7 +111,7 @@ public class ChannelExcelImportService {
     @Resource private ReceiptAllocationService allocationService;
     @Resource private ChannelImportBatchService batchService;
     @Resource private ChannelImportClueService clueService;
-    @Resource private com.company.sales.module.channel.service.delivery.ChannelDeliveryService deliveryService;
+    @Resource @org.springframework.context.annotation.Lazy private com.company.sales.module.channel.service.delivery.ChannelDeliveryService deliveryService;
 
     /** 一次导入的共享状态 */
     static class Context {

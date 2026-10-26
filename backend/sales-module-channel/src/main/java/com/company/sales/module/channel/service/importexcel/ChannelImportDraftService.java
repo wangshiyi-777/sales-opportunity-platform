@@ -50,7 +50,7 @@ public class ChannelImportDraftService {
 
     @Resource private JdbcTemplate jdbcTemplate;
     @Resource private ChannelBusinessGuard businessGuard;
-    @Resource private com.company.sales.module.channel.service.delivery.ChannelDeliveryService deliveryService;
+    @Resource @org.springframework.context.annotation.Lazy private com.company.sales.module.channel.service.delivery.ChannelDeliveryService deliveryService;
     @Resource private ImportRowSource rowSource;
     @Resource private AiRowInterpreter aiInterpreter;
     @Resource private RowValidator validator;

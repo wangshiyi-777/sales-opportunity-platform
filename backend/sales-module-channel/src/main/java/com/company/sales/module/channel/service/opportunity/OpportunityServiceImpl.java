@@ -39,7 +39,9 @@ public class OpportunityServiceImpl implements OpportunityService {
     @Resource private OpportunityMemberMapper opportunityMemberMapper;
     @Resource private ChannelBasicDataGuard basicDataGuard;
     @Resource private ChannelBusinessGuard businessGuard;
-    @Resource private ChannelOpportunityInsightService insightService;
+    // 延迟注入：洞察服务又依赖欠款/价格凭证等服务，而它们又反过来依赖本服务，
+    // 不延迟会在启动时形成「raw 引用 + 后续被代理」的循环依赖失败
+    @Resource @org.springframework.context.annotation.Lazy private ChannelOpportunityInsightService insightService;
 
     @Override
     @Transactional(rollbackFor = Exception.class)

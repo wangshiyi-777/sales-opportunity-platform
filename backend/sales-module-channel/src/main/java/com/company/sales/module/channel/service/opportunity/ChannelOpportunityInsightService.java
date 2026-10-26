@@ -40,7 +40,7 @@ public class ChannelOpportunityInsightService {
 
     @Resource private OpportunityMapper opportunityMapper;
     @Resource private ChannelBusinessGuard businessGuard;
-    @Resource private ChannelDebtService debtService;
+    @Resource @org.springframework.context.annotation.Lazy private ChannelDebtService debtService;
     @Resource private ChannelDebtCollectionService collectionService;
     @Resource private ChannelProjectRiskService riskService;
     @Resource private ChannelImportClueService clueService;

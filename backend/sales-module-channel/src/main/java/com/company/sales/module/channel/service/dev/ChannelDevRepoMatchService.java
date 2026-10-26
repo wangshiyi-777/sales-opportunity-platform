@@ -53,7 +53,7 @@ public class ChannelDevRepoMatchService {
     @Resource private ProjectMapper projectMapper;
     @Resource private ChannelLlmClient llmClient;
     @Resource private ChannelBusinessGuard businessGuard;
-    @Resource private ChannelDeliveryService deliveryService;
+    @Resource @org.springframework.context.annotation.Lazy private ChannelDeliveryService deliveryService;
     @Resource private JdbcTemplate jdbcTemplate;
 
     /** 一个候选（项目或商机） */
