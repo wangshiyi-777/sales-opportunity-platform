@@ -197,6 +197,9 @@
             {{ insightOf(scope.row.id)?.stuckDays }} 天
             <em class="opp-stuck-type">{{ stuckLabel(insightOf(scope.row.id)?.stuckType) }}</em>
           </span>
+          <span v-else-if="insightOf(scope.row.id)?.devNeedRepo" class="opp-stuck-type">
+            未挂仓库
+          </span>
           <span v-else-if="insightOf(scope.row.id)?.devStaleDays" class="opp-stuck-type">
             开发停滞 {{ insightOf(scope.row.id)?.devStaleDays }} 天
           </span>

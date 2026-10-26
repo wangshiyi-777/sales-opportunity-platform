@@ -120,3 +120,16 @@ INSERT INTO channel_reminder_rule
   (code, name, kind, enabled, threshold_days, repeat_interval_days, notify_channels, creator, updater, tenant_id)
 SELECT 'review_blocker', '代码审查严重问题', 'review_blocker', b'1', 3, 3, JSON_ARRAY('internal_task'), 'system', 'system', 0
 WHERE NOT EXISTS (SELECT 1 FROM channel_reminder_rule e WHERE e.tenant_id = 0 AND e.code = 'review_blocker');
+
+-- ---------------------------------------------------------------------------
+-- 补充：三类新提醒的字典数据（提醒设置里不再显示英文代码）
+-- ---------------------------------------------------------------------------
+INSERT INTO system_dict_data (sort, label, value, dict_type, status, color_type, creator, updater)
+SELECT 13, '验收了未开票', 'accepted_not_invoiced', 'channel_reminder_rule_kind', 0, '', 'system', 'system'
+WHERE NOT EXISTS (SELECT 1 FROM system_dict_data WHERE dict_type='channel_reminder_rule_kind' AND value='accepted_not_invoiced');
+INSERT INTO system_dict_data (sort, label, value, dict_type, status, color_type, creator, updater)
+SELECT 14, '开发停滞', 'dev_stale', 'channel_reminder_rule_kind', 0, '', 'system', 'system'
+WHERE NOT EXISTS (SELECT 1 FROM system_dict_data WHERE dict_type='channel_reminder_rule_kind' AND value='dev_stale');
+INSERT INTO system_dict_data (sort, label, value, dict_type, status, color_type, creator, updater)
+SELECT 15, '严重问题未处理', 'review_blocker', 'channel_reminder_rule_kind', 0, '', 'system', 'system'
+WHERE NOT EXISTS (SELECT 1 FROM system_dict_data WHERE dict_type='channel_reminder_rule_kind' AND value='review_blocker');

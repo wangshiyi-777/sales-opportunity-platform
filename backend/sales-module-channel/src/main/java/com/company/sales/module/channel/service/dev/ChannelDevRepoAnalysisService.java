@@ -72,6 +72,8 @@ public class ChannelDevRepoAnalysisService {
     @Resource private ChannelBusinessGuard businessGuard;
     @Resource private ChannelDevSettingService settingService;
     @Resource private DevAiRunRecorder aiRunRecorder;
+    @Resource @org.springframework.context.annotation.Lazy
+    private ChannelDevRepoMatchService matchService;
     @Resource private JdbcTemplate jdbcTemplate;
 
     /** 报告（与提示词里的 JSON 结构一致） */
@@ -95,7 +97,7 @@ public class ChannelDevRepoAnalysisService {
     }
 
     private DevRepoAnalysisDO analyzeInternal(Long repositoryId) {
-        if (overBudget()) {
+        if (settingService.overBudget()) {
             throw new com.company.sales.framework.common.exception.ServiceException(
                     com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_STATE.getCode(),
                     "今日 AI 额度已用完，顺延到明天再分析");
@@ -121,9 +123,14 @@ public class ChannelDevRepoAnalysisService {
             }
             Report report = verify(call.value(), tree, prompt);
             persist(task, report, call.llm() == null ? 0L : call.llm().modelId(), start);
-            // 新仓库分析完进入「待匹配」
+            // 新仓库分析完进入「待匹配」，并自动生成匹配推荐，省得几百个仓库一个个点
             if ("unanalyzed".equals(repository.getMatchStatus())) {
                 repositoryMapper.updateById(DevRepositoryDO.builder().id(repositoryId).matchStatus("pending").build());
+            }
+            try {
+                matchService.suggest(repositoryId);
+            } catch (RuntimeException error) {
+                log.warn("[analyze][仓库({}) 自动推荐失败：{}]", repositoryId, error.getMessage());
             }
             return analysisMapper.selectById(task.getId());
         } catch (RuntimeException error) {
@@ -149,7 +156,7 @@ public class ChannelDevRepoAnalysisService {
                 + " ORDER BY last_activity_at DESC LIMIT ?", ChannelTenantContext.tenantId(), limit);
         int done = 0;
         for (Map<String, Object> row : rows) {
-            if (overBudget()) {
+            if (settingService.overBudget()) {
                 break;
             }
             try {
@@ -393,20 +400,6 @@ public class ChannelDevRepoAnalysisService {
             jdbcTemplate.update("UPDATE channel_dev_repo_analysis SET deleted=b'1' WHERE tenant_id=? AND id=?",
                     ChannelTenantContext.tenantId(), history.get(index).getId());
         }
-    }
-
-    /** 当日 AI 用量是否已超研发设置里的额度 */
-    private boolean overBudget() {
-        Long budget = settingService.get().getDailyTokenBudget();
-        if (budget == null || budget <= 0) {
-            return false;
-        }
-        Long used = jdbcTemplate.queryForObject("SELECT COALESCE(SUM(input_tokens+output_tokens),0) FROM ("
-                + " SELECT input_tokens, output_tokens FROM channel_dev_repo_analysis WHERE tenant_id=? AND deleted=0 AND create_time>=CURDATE()"
-                + " UNION ALL SELECT input_tokens, output_tokens FROM channel_ai_review_task WHERE tenant_id=? AND deleted=0"
-                + " AND create_time>=CURDATE()) t", Long.class, ChannelTenantContext.tenantId(),
-                ChannelTenantContext.tenantId());
-        return used != null && used >= budget;
     }
 
     private static <T> T safe(java.util.function.Supplier<T> supplier, T fallback) {

@@ -78,7 +78,16 @@ public class ChannelLlmClient {
             }
             String content = AiUtils.getChatResponseContent(response);
             if (StrUtil.isNotBlank(content)) {
-                return new LlmResult(content, model.getId(), promptTokens(response), completionTokens(response));
+                // 模型不返回用量时按字符数估算（中文约 2 字符 1 token），保证额度统计能生效
+                Integer inputTokens = promptTokens(response);
+                if (inputTokens == null) {
+                    inputTokens = estimateTokens(systemPrompt) + estimateTokens(userPrompt);
+                }
+                Integer outputTokens = completionTokens(response);
+                if (outputTokens == null) {
+                    outputTokens = estimateTokens(content);
+                }
+                return new LlmResult(content, model.getId(), inputTokens, outputTokens);
             }
         } catch (Exception error) {
             log.warn("[ChannelLlmClient][调用大模型失败：{}]", error.getMessage());
@@ -124,6 +133,11 @@ public class ChannelLlmClient {
             }
         }
         return new JsonCall<>(null, null);
+    }
+
+    /** 按字符数估算 token（估算值，仅用于额度统计） */
+    private static int estimateTokens(String text) {
+        return StrUtil.isBlank(text) ? 0 : Math.max(1, text.length() / 2);
     }
 
     /** 用量统计（拿不到就返回 null，不影响主流程） */

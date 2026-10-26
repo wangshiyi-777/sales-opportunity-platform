@@ -117,6 +117,81 @@ public class ChannelDevRepoMatchService {
         return saved;
     }
 
+    /**
+     * 新建项目后，对「待匹配」的仓库重跑一遍**仅规则**推荐（不调模型），把新项目补进候选。
+     * 每次最多处理 200 个仓库，避免一次性扫太多。
+     */
+    public int resuggestPendingRuleOnly() {
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT id FROM channel_dev_repository"
+                + " WHERE tenant_id=? AND deleted=0 AND match_status='pending' AND remote_deleted=b'0'"
+                + " ORDER BY last_activity_at DESC LIMIT 200", ChannelTenantContext.tenantId());
+        if (rows.isEmpty()) {
+            return 0;
+        }
+        List<Candidate> candidates = candidates();
+        int added = 0;
+        for (Map<String, Object> row : rows) {
+            Long repositoryId = ((Number) row.get("id")).longValue();
+            DevRepositoryDO repository = repositoryMapper.selectById(repositoryId);
+            if (repository == null) {
+                continue;
+            }
+            DevRepoAnalysisDO analysis = analysisMapper.selectLatest(repositoryId);
+            String hints = analysis == null ? null : analysis.getCustomerHints();
+            for (Candidate candidate : candidates) {
+                BigDecimal score = ruleScore(repository, candidate, hints);
+                if (score.signum() <= 0) {
+                    continue;
+                }
+                if (matchMapper.selectOne(repositoryId, candidate.type(), candidate.id()) != null) {
+                    continue;
+                }
+                matchMapper.insert(DevRepoMatchDO.builder().repositoryId(repositoryId).candidateType(candidate.type())
+                        .candidateId(candidate.id()).ruleScore(score).status("suggested")
+                        .ruleDetail(JsonUtils.toJsonString(Map.of("name", candidate.name(),
+                                "customer", StrUtil.blankToDefault(candidate.customer(), ""),
+                                "channel", StrUtil.blankToDefault(candidate.channel(), "")))).build());
+                added++;
+            }
+        }
+        return added;
+    }
+
+    /** 批量确认：每个仓库取规则分最高的一条推荐直接确认（高置信度批量用） */
+    @Transactional(rollbackFor = Exception.class)
+    public int confirmTopBatch(List<Long> repositoryIds) {
+        businessGuard.requirePermission("channel:project-dev:update");
+        int done = 0;
+        for (Long repositoryId : repositoryIds == null ? List.<Long>of() : repositoryIds) {
+            DevRepoMatchDO top = matchMapper.selectByRepository(repositoryId).stream()
+                    .filter(item -> !"confirmed".equals(item.getStatus())).findFirst().orElse(null);
+            if (top == null) {
+                continue;
+            }
+            confirm(repositoryId, top.getCandidateType(), top.getCandidateId());
+            done++;
+        }
+        return done;
+    }
+
+    /** 批量确认：逐条走 confirm */
+    @Transactional(rollbackFor = Exception.class)
+    public int confirmBatch(List<Map<String, Object>> items) {
+        businessGuard.requirePermission("channel:project-dev:update");
+        int done = 0;
+        for (Map<String, Object> item : items) {
+            Long repositoryId = item.get("repositoryId") == null ? null : ((Number) item.get("repositoryId")).longValue();
+            Long candidateId = item.get("candidateId") == null ? null : ((Number) item.get("candidateId")).longValue();
+            String candidateType = String.valueOf(item.get("candidateType"));
+            if (repositoryId == null || candidateId == null) {
+                continue;
+            }
+            confirm(repositoryId, candidateType, candidateId);
+            done++;
+        }
+        return done;
+    }
+
     /** 人工确认：挂到项目；候选是商机就先转项目 */
     @Transactional(rollbackFor = Exception.class)
     public Long confirm(Long repositoryId, String candidateType, Long candidateId) {
@@ -186,7 +261,7 @@ public class ChannelDevRepoMatchService {
         String customerSelect = "(SELECT party.name FROM channel_opportunity_party link"
                 + " JOIN channel_party party ON party.id=link.party_id AND party.deleted=0"
                 + " WHERE link.opportunity_id=o.id AND link.tenant_id=o.tenant_id AND link.deleted=0"
-                + " AND link.role='customer' ORDER BY link.id LIMIT 1)";
+                + " AND link.role='end_customer' ORDER BY link.id LIMIT 1)";
         String channelJoin = " LEFT JOIN channel_party channel ON channel.id=o.primary_channel_party_id AND channel.deleted=0";
         for (Map<String, Object> row : jdbcTemplate.queryForList("SELECT p.id, p.name, " + customerSelect + " customer,"
                 + " channel.name channel_name, p.status progress FROM channel_project p"

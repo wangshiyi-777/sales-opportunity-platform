@@ -122,6 +122,10 @@ public class ChannelDataPermissionRule implements DataPermissionRule {
      * {@code channel:project-dev:query} 权限的人可见（不能因为没有商机就所有人可见/不可见）。
      */
     private String devVisibility(String qualifier, String tableName) {
+        if (SecurityFrameworkUtils.getLoginUserId() == null) {
+            // 定时任务没有登录用户：不按用户范围过滤（与 visibility() 一致），否则未匹配/内部项目的仓库会被挡掉
+            return "1=1";
+        }
         boolean repository = "channel_dev_repository".equals(tableName);
         String opportunityId = repository ? qualifier + ".opportunity_id"
                 : "(SELECT dev_scope_repo.opportunity_id FROM channel_dev_repository dev_scope_repo"

@@ -97,22 +97,43 @@ public class ChannelDashboardService {
         vo.setUninvoicedAmount(amounts.getUninvoicedAmount());
         vo.setInvoicedUnreceivedAmount(amounts.getInvoicedUnreceivedAmount());
         // 研发小卡片：交付中的定开项目数、本周提交数、未处理的 blocker 数
+        // 与看板其他数字同口径：套商机可见范围，并按「负责人」筛选
+        String ownerFilter = ownerUserId == null ? "" : " AND p.owner_user_id=" + ownerUserId;
+        String devOwnerFilter = ownerUserId == null ? "" : " AND project.owner_user_id=" + ownerUserId;
         Map<String, Object> dev = jdbcTemplate.queryForMap("SELECT"
-                + " (SELECT COUNT(*) FROM channel_project p WHERE p.tenant_id=? AND p.deleted=0 AND p.need_dev=b'1'"
-                + "   AND p.status='delivering') delivering,"
-                + " (SELECT COUNT(*) FROM channel_dev_commit commit WHERE commit.tenant_id=? AND commit.deleted=0"
-                + "   AND commit.committed_at>=DATE_SUB(CURDATE(), INTERVAL WEEKDAY(CURDATE()) DAY)) week_commits,"
-                + " (SELECT COUNT(*) FROM channel_ai_review_issue issue WHERE issue.tenant_id=? AND issue.deleted=0"
-                + "   AND issue.severity='blocker' AND issue.status IN ('open','adopted')) open_blockers",
+                + " (SELECT COUNT(*) FROM channel_project p"
+                + "   LEFT JOIN channel_opportunity o ON o.id=p.opportunity_id AND o.tenant_id=p.tenant_id AND o.deleted=0"
+                + "   WHERE p.tenant_id=? AND p.deleted=0 AND p.need_dev=b'1' AND p.status='delivering'"
+                + "   AND (p.opportunity_id IS NULL OR " + businessGuard.visibility("o", false) + ")" + ownerFilter + ") delivering,"
+                + " (SELECT COUNT(*) FROM channel_dev_commit commit"
+                + "   JOIN channel_dev_repository repo ON repo.id=commit.repository_id AND repo.tenant_id=commit.tenant_id"
+                + "   JOIN channel_project p ON p.id=repo.project_id AND p.tenant_id=repo.tenant_id AND p.deleted=0"
+                + "   LEFT JOIN channel_opportunity o2 ON o2.id=p.opportunity_id AND o2.tenant_id=p.tenant_id AND o2.deleted=0"
+                + "   WHERE commit.tenant_id=? AND commit.deleted=0 AND repo.deleted=0"
+                + "   AND commit.committed_at>=DATE_SUB(CURDATE(), INTERVAL WEEKDAY(CURDATE()) DAY)"
+                + "   AND (p.opportunity_id IS NULL OR " + businessGuard.visibility("o2", false) + ")" + ownerFilter + ") week_commits,"
+                + " (SELECT COUNT(*) FROM channel_ai_review_issue issue"
+                + "   JOIN channel_dev_repository repo2 ON repo2.id=issue.repository_id AND repo2.tenant_id=issue.tenant_id"
+                + "   JOIN channel_project p2 ON p2.id=repo2.project_id AND p2.tenant_id=repo2.tenant_id AND p2.deleted=0"
+                + "   LEFT JOIN channel_opportunity o3 ON o3.id=p2.opportunity_id AND o3.tenant_id=p2.tenant_id AND o3.deleted=0"
+                + "   WHERE issue.tenant_id=? AND issue.deleted=0 AND repo2.deleted=0 AND issue.severity='blocker'"
+                + "   AND issue.status IN ('open','adopted')"
+                + "   AND (p2.opportunity_id IS NULL OR " + businessGuard.visibility("o3", false) + ")" + ownerFilter + ") open_blockers",
                 ChannelTenantContext.tenantId(), ChannelTenantContext.tenantId(), ChannelTenantContext.tenantId());
         vo.setDeliveringProjectCount(((Number) dev.get("delivering")).longValue());
         vo.setWeekCommitCount(((Number) dev.get("week_commits")).longValue());
         vo.setOpenBlockerCount(((Number) dev.get("open_blockers")).longValue());
+        // 交付中金额：同样套可见范围与负责人筛选，与回款台账口径一致
         vo.setDeliveringAmount(jdbcTemplate.queryForObject("SELECT COALESCE(SUM(plan.amount),0)"
-                + " FROM channel_receivable_plan plan JOIN channel_project project ON project.own_contract_id=plan.contract_id"
-                + " AND project.tenant_id=plan.tenant_id AND project.deleted=0"
+                + " FROM channel_receivable_plan plan"
+                + " JOIN channel_project project ON project.own_contract_id=plan.contract_id"
+                + "   AND project.tenant_id=plan.tenant_id AND project.deleted=0"
+                + " LEFT JOIN channel_opportunity o4 ON o4.id=project.opportunity_id AND o4.tenant_id=plan.tenant_id"
+                + "   AND o4.deleted=0"
                 + " WHERE plan.tenant_id=? AND plan.deleted=0 AND plan.status='active' AND plan.trigger_type='acceptance'"
-                + " AND project.status NOT IN ('accepted','closed')", BigDecimal.class, ChannelTenantContext.tenantId()));
+                + " AND project.status NOT IN ('accepted','closed')"
+                + " AND (project.opportunity_id IS NULL OR " + businessGuard.visibility("o4", false) + ")" + devOwnerFilter,
+                BigDecimal.class, ChannelTenantContext.tenantId()));
         // 老板四个数中的两个计数：取统一指标（全公司口径），按负责人筛选时不显示，避免与周报对不上
         if (ownerUserId == null) {
             ChannelBossMetricsService.BossMetrics boss = metricsService.current();

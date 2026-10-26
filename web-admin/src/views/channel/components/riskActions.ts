@@ -14,7 +14,11 @@ export const RISK_ACTIONS: Record<
   annual_fee: { label: '看合同', tab: 'contract' },
   payable_due: { label: '看应付', tab: 'receipt' },
   debt_promise_due: { label: '记催款', collection: true },
-  debt_limitation: { label: '记催款', collection: true }
+  debt_limitation: { label: '记催款', collection: true },
+  // 研发闭环新增三类
+  accepted_not_invoiced: { label: '去开票', tab: 'invoice' },
+  dev_stale: { label: '看研发', tab: 'dev' },
+  review_blocker: { label: '看问题', tab: 'dev' }
 }
 
 /** 提醒类型中文名（看板与待办页共用） */
@@ -30,5 +34,9 @@ export const RISK_META: Record<string, { label: string; tagType: string }> = {
   annual_fee: { label: '年费续签', tagType: 'warning' },
   payable_due: { label: '应付可付款', tagType: 'info' },
   debt_promise_due: { label: '还款承诺到期', tagType: 'warning' },
-  debt_limitation: { label: '诉讼时效', tagType: 'danger' }
+  debt_limitation: { label: '诉讼时效', tagType: 'danger' },
+  // 研发闭环新增三类
+  accepted_not_invoiced: { label: '验收了未开票', tagType: 'warning' },
+  dev_stale: { label: '开发停滞', tagType: 'warning' },
+  review_blocker: { label: '严重问题未处理', tagType: 'danger' }
 }

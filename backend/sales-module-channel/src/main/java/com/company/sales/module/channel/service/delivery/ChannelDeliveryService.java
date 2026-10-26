@@ -62,6 +62,8 @@ public class ChannelDeliveryService {
     @Resource private ChannelBasicDataGuard basicDataGuard;
     @Resource private ChannelBusinessGuard businessGuard;
     @Resource private JdbcTemplate jdbcTemplate;
+    @Resource @org.springframework.context.annotation.Lazy
+    private com.company.sales.module.channel.service.dev.ChannelDevRepoMatchService devMatchService;
 
     @Transactional(rollbackFor = Exception.class)
     public Long createProject(ProjectSaveReqVO request) {
@@ -462,6 +464,7 @@ public class ChannelDeliveryService {
                 ((Number) opportunity.get("owner_user_id")).longValue(), null, false, "convert");
         businessGuard.record(opportunityId, "opportunity", opportunityId, "opportunity_converted_to_project",
                 null, Map.of("projectId", project.getId()), "商机转为交付项目");
+        resuggestDevRepositories();
         log.info("[convertOpportunity][商机({}) 转为项目({})]", opportunityId, project.getId());
         return project.getId();
     }
@@ -503,6 +506,9 @@ public class ChannelDeliveryService {
         }
         String target = mapDevStatus(devStatusText);
         String to = target == null ? from : advanceProjectStatus(project.getId(), target, "Excel 导入按「公司进展」推进");
+        if (created) {
+            resuggestDevRepositories();
+        }
         return new ProjectSyncResult(project.getId(), created, changed || !Objects.equals(from, to), from, to);
     }
 
@@ -661,6 +667,15 @@ public class ChannelDeliveryService {
         scope.setConfirmedBy(businessGuard.actor());
         scope.setConfirmedTime(LocalDateTime.now());
         scopeMapper.insert(scope);
+    }
+
+    /** 新建项目后，让待匹配的仓库重新跑一遍规则推荐；失败不影响主流程 */
+    private void resuggestDevRepositories() {
+        try {
+            devMatchService.resuggestPendingRuleOnly();
+        } catch (RuntimeException error) {
+            log.warn("[resuggestDevRepositories][重推仓库推荐失败：{}]", error.getMessage());
+        }
     }
 
     private Long tenant() { return ChannelTenantContext.tenantId(); }

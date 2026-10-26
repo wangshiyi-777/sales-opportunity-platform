@@ -106,7 +106,13 @@ public class ChannelProjectRiskService {
                 + "   AND issue.deleted=0 AND issue.severity='blocker' AND issue.status IN ('open','adopted')"
                 + "   AND issue.repository_id IN (SELECT repo3.id FROM channel_dev_repository repo3"
                 + "     JOIN channel_project p2 ON p2.id=repo3.project_id AND p2.tenant_id=repo3.tenant_id"
-                + "     WHERE p2.opportunity_id=op.id AND p2.tenant_id=op.tenant_id AND repo3.deleted=0)) AS open_blockers"
+                + "     WHERE p2.opportunity_id=op.id AND p2.tenant_id=op.tenant_id AND repo3.deleted=0)) AS open_blockers,"
+                // 研发因素是否适用：挂了仓库、且是交付中的定开项目
+                + " (SELECT COUNT(*) FROM channel_project p3 JOIN channel_dev_repository repo4 ON repo4.project_id=p3.id"
+                + "     AND repo4.tenant_id=p3.tenant_id AND repo4.deleted=0"
+                + "   WHERE p3.opportunity_id=op.id AND p3.tenant_id=op.tenant_id AND p3.deleted=0) AS repo_count,"
+                + " (SELECT COUNT(*) FROM channel_project p5 WHERE p5.opportunity_id=op.id AND p5.tenant_id=op.tenant_id"
+                + "     AND p5.deleted=0 AND p5.need_dev=b'1' AND p5.status='delivering') AS delivering_dev_count"
                 + " FROM channel_opportunity op WHERE op.tenant_id=? AND op.deleted=0 AND op.stage<>'lost'"
                 + " AND op.debt_exempt=0 AND " + businessGuard.visibility("op", false);
         List<Map<String, Object>> rows = jdbcTemplate.queryForList(sql, tenant);
@@ -146,12 +152,27 @@ public class ChannelProjectRiskService {
             double cutPart = avgCut == null ? 0.3 : clamp(avgCut.doubleValue() / CUT_CAP);
             double daysPart = collectionDays == null ? 0.3 : clamp(collectionDays / DAYS_CAP);
             double profileRisk = 0.5 * cutPart + 0.5 * daysPart;
-            Integer devStaleDays = row.get("dev_stale_days") == null ? null : ((Number) row.get("dev_stale_days")).intValue();
-            Integer openBlockers = row.get("open_blockers") == null ? 0 : ((Number) row.get("open_blockers")).intValue();
-            double devStaleRisk = devStaleDays == null ? 0 : clamp(devStaleDays / DEV_STALE_CAP_DAYS);
-            double blockerRisk = clamp(openBlockers / BLOCKER_CAP);
-            double score = (W_STALE * staleRisk + W_AMOUNT * amountRisk + W_PROMISE * promiseRisk + W_PROFILE * profileRisk
-                    + W_DEV_STALE * devStaleRisk + W_BLOCKER * blockerRisk) * 100;
+            // 研发因素只对「挂了仓库」的项目适用：没挂仓库不算停滞，也不是「没审出问题」
+            int repoCount = row.get("repo_count") == null ? 0 : ((Number) row.get("repo_count")).intValue();
+            int deliveringDevCount = row.get("delivering_dev_count") == null ? 0
+                    : ((Number) row.get("delivering_dev_count")).intValue();
+            boolean devApplicable = repoCount > 0;
+            Integer devStaleDays = !devApplicable || deliveringDevCount == 0 || row.get("dev_stale_days") == null ? null
+                    : ((Number) row.get("dev_stale_days")).intValue();
+            Integer openBlockers = !devApplicable || row.get("open_blockers") == null ? null
+                    : ((Number) row.get("open_blockers")).intValue();
+            // 不适用的因素不参与计算，按适用因素的权重之和重新归一化，避免非定开项目整体降分
+            double weightSum = W_STALE + W_AMOUNT + W_PROMISE + W_PROFILE;
+            double weighted = W_STALE * staleRisk + W_AMOUNT * amountRisk + W_PROMISE * promiseRisk + W_PROFILE * profileRisk;
+            if (devStaleDays != null) {
+                weightSum += W_DEV_STALE;
+                weighted += W_DEV_STALE * clamp(devStaleDays / DEV_STALE_CAP_DAYS);
+            }
+            if (openBlockers != null) {
+                weightSum += W_BLOCKER;
+                weighted += W_BLOCKER * clamp(openBlockers / BLOCKER_CAP);
+            }
+            double score = weightSum <= 0 ? 0 : (weighted / weightSum) * 100;
 
             ProjectRiskRespVO vo = new ProjectRiskRespVO();
             vo.setOpportunityId(opportunityId);
@@ -168,6 +189,8 @@ public class ChannelProjectRiskService {
             vo.setAvgCollectionDays(collectionDays);
             vo.setDevStaleDays(devStaleDays);
             vo.setOpenBlockers(openBlockers);
+            // 交付中的定开项目还没挂仓库：提示去匹配，而不是当成开发停滞
+            vo.setDevNeedRepo(deliveringDevCount > 0 && !devApplicable);
             vo.setReason(reason(staleDays, owed, fulfill, avgCut, devStaleDays, openBlockers));
             result.add(vo);
         }

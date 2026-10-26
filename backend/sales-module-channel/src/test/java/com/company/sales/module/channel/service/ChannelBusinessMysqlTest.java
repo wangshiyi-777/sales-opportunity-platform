@@ -108,6 +108,7 @@ class ChannelBusinessMysqlTest {
     @Resource private com.company.sales.module.channel.service.dev.ChannelDevRepoMatchService devRepoMatchService;
     @Resource private com.company.sales.module.channel.service.dev.ChannelDevCommitService devCommitService;
     @Resource private com.company.sales.module.channel.service.dev.ChannelAiReviewService aiReviewService;
+    @Resource private com.company.sales.module.channel.service.projectrisk.ChannelProjectRiskService riskService;
     /** Codeup 模拟仓库列表，测试用例往里塞 */
     private static final List<com.company.sales.module.channel.service.dev.CodeupClient.Repository> stubRepos = new java.util.ArrayList<>();
     /** Codeup 模拟文件树 */
@@ -609,6 +610,20 @@ class ChannelBusinessMysqlTest {
         assertEquals("accepted", jdbc.queryForObject("SELECT status FROM channel_project WHERE id=?", String.class, created.projectId()));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_acceptance WHERE project_id=?"
                 + " AND kind='final' AND status='passed'", Integer.class, created.projectId()));
+    }
+
+    @Test
+    void riskScoreIgnoresDevFactorsWhenNoRepository() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,stage,tenant_id)"
+                + " VALUES(9301,'O9301','无仓库定开商机',1,10,'won',1)");
+        deliveryService.syncProjectFromImport(9301L, null, "无仓库定开商机", 1L, true, "开发中");
+        var risk = riskService.get(9301L);
+        assertNotNull(risk);
+        // 交付中的定开项目、但还没挂仓库：不算开发停滞，提示去匹配
+        assertNull(risk.getDevStaleDays(), "没挂仓库不算开发停滞");
+        assertTrue(Boolean.TRUE.equals(risk.getDevNeedRepo()), "应提示未挂仓库");
+        assertNull(risk.getOpenBlockers(), "没挂仓库也没有审查数据");
     }
 
     @Test

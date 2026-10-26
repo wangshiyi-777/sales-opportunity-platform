@@ -45,6 +45,7 @@ public class ChannelDevCommitService {
     @Resource private DevSyncLogMapper syncLogMapper;
     @Resource private CodeupClient codeupClient;
     @Resource private ChannelAiReviewService aiReviewService;
+    @Resource private ChannelDevSettingService settingService;
     @Resource private ChannelBusinessGuard businessGuard;
     @Resource private JdbcTemplate jdbcTemplate;
 
@@ -95,6 +96,7 @@ public class ChannelDevCommitService {
                 .triggerType("poll").status("running").fetched(0).startedTime(LocalDateTime.now()).build();
         syncLogMapper.insert(syncLog);
         LocalDateTime since = repository.getLastCommitSyncedAt();
+        boolean firstSync = since == null;
         int commits = 0;
         int requests = 0;
         try {
@@ -133,7 +135,7 @@ public class ChannelDevCommitService {
                     changeRequestMapper.updateById(value);
                 }
                 // 合并请求新建或 head 变了：自动建审查任务（同一 head_sha 只会建一次）
-                if ((existing == null || headChanged) && StrUtil.isNotBlank(remote.headSha())) {
+                if (shouldReview(remote, existing == null, headChanged, firstSync)) {
                     aiReviewService.createTask(repository.getId(), value.getId(), remote.headSha(), remote.baseSha());
                 }
             }
@@ -145,6 +147,24 @@ public class ChannelDevCommitService {
             finishLog(syncLog.getId(), "failed", commits, StrUtil.maxLength(error.getMessage(), 990));
             throw error;
         }
+    }
+
+    /**
+     * 要不要给这个合并请求建审查任务：总开关打开、只审打开状态、首次同步跳过 7 天没更新的。
+     * 已合并/已关闭的历史合并请求不再送审，避免刚匹配上就把历史全部审一遍。
+     */
+    private boolean shouldReview(CodeupClient.ChangeRequest remote, boolean isNew, boolean headChanged, boolean firstSync) {
+        if (!Boolean.TRUE.equals(settingService.get().getReviewEnabled())) {
+            return false;
+        }
+        if (!"opened".equals(StrUtil.blankToDefault(remote.state(), "").toLowerCase())) {
+            return false;
+        }
+        if (firstSync && remote.updatedAt() != null
+                && remote.updatedAt().isBefore(LocalDateTime.now().minusDays(7))) {
+            return false;
+        }
+        return isNew || headChanged;
     }
 
     /** 提交人邮箱 → 系统用户：先查手工映射，再按系统用户邮箱自动匹配 */

@@ -125,6 +125,24 @@ public class ChannelDevSettingService {
         }
     }
 
+    /** 当日研发侧 AI 用量：按任务完成时间（update_time）统计，包含被清理的历史记录，两处口径一致 */
+    public long usedTokensToday() {
+        Long used = jdbcTemplate.queryForObject("SELECT COALESCE(SUM(input_tokens+output_tokens),0) FROM ("
+                        + " SELECT input_tokens, output_tokens FROM channel_dev_repo_analysis"
+                        + "   WHERE tenant_id=? AND update_time>=CURDATE()"
+                        + " UNION ALL SELECT input_tokens, output_tokens FROM channel_ai_review_task"
+                        + "   WHERE tenant_id=? AND update_time>=CURDATE()) t", Long.class,
+                com.company.sales.module.channel.framework.tenant.ChannelTenantContext.tenantId(),
+                com.company.sales.module.channel.framework.tenant.ChannelTenantContext.tenantId());
+        return used == null ? 0L : used;
+    }
+
+    /** 当日用量是否已超额度 */
+    public boolean overBudget() {
+        Long budget = get().getDailyTokenBudget();
+        return budget != null && budget > 0 && usedTokensToday() >= budget;
+    }
+
     public void touchFullSync() {
         jdbcTemplate.update("UPDATE channel_dev_setting SET last_full_sync_at=NOW() WHERE tenant_id=?",
                 com.company.sales.module.channel.framework.tenant.ChannelTenantContext.tenantId());

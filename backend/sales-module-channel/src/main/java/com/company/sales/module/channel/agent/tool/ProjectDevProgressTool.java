@@ -2,7 +2,9 @@ package com.company.sales.module.channel.agent.tool;
 
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONObject;
+import com.company.sales.framework.security.core.util.SecurityFrameworkUtils;
 import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
+import com.company.sales.module.channel.service.ChannelBusinessGuard;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -19,8 +21,9 @@ import java.util.Map;
 public class ProjectDevProgressTool extends AbstractChannelTool {
 
     private final JdbcTemplate jdbcTemplate;
+    private final ChannelBusinessGuard businessGuard;
 
-    public ProjectDevProgressTool(JdbcTemplate jdbcTemplate) {
+    public ProjectDevProgressTool(JdbcTemplate jdbcTemplate, ChannelBusinessGuard businessGuard) {
         super("project_dev_progress", "项目研发进展",
                 "查询某个项目的研发进展：项目状态、是否定开、挂的代码仓库、最近提交、未处理的 blocker 问题。"
                         + "用户问「XX 项目开发到哪了」「还有什么严重问题」「开发停了吗」时调用。",
@@ -28,21 +31,27 @@ public class ProjectDevProgressTool extends AbstractChannelTool {
                         + "\"projectName\":{\"type\":\"string\",\"description\":\"项目名或商机名，支持模糊匹配\"}}}",
                 true);
         this.jdbcTemplate = jdbcTemplate;
+        this.businessGuard = businessGuard;
     }
 
     @Override
     protected Object doExecute(JSONObject input) {
+        // 与手工查看一致：要有研发查看权限，并按商机可见范围过滤
+        businessGuard.requirePermission("channel:project-dev:query");
         String keyword = input.getStr("projectName");
         if (StrUtil.isBlank(keyword)) {
             return ok("请告诉我项目名", Map.of("items", List.of()));
         }
         Long tenant = ChannelTenantContext.tenantId();
         String like = "%" + keyword.trim() + "%";
+        Long userId = SecurityFrameworkUtils.getLoginUserId();
         List<Map<String, Object>> projects = jdbcTemplate.queryForList("SELECT p.id, p.name, p.status, p.need_dev,"
                 + " p.dev_status_text, p.source FROM channel_project p"
-                + " WHERE p.tenant_id=? AND p.deleted=0 AND (p.name LIKE ? OR p.opportunity_id IN ("
-                + "   SELECT o.id FROM channel_opportunity o WHERE o.tenant_id=? AND o.deleted=0 AND o.name LIKE ?))"
-                + " ORDER BY p.id DESC LIMIT 5", tenant, like, tenant, like);
+                + " LEFT JOIN channel_opportunity o ON o.id=p.opportunity_id AND o.tenant_id=p.tenant_id AND o.deleted=0"
+                + " WHERE p.tenant_id=? AND p.deleted=0 AND (p.name LIKE ? OR o.name LIKE ?)"
+                + " AND ((p.opportunity_id IS NOT NULL AND " + businessGuard.visibility("o", false) + ")"
+                + "   OR (p.opportunity_id IS NULL AND p.owner_user_id=" + userId + "))"
+                + " ORDER BY p.id DESC LIMIT 5", tenant, like, like);
         if (projects.isEmpty()) {
             return ok("没找到匹配「" + keyword + "」的项目", Map.of("items", List.of()));
         }

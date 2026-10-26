@@ -79,10 +79,12 @@ import TodoSettingsDrawer from './TodoSettingsDrawer.vue'
 import OpportunityDetailDrawer from '../opportunity/OpportunityDetailDrawer.vue'
 import CollectionLogDialog from '../debt/CollectionLogDialog.vue'
 import { CHANNEL_DATA_CHANGED } from '../components/agent/useAgentContext'
+import { useRouter } from 'vue-router'
 
 defineOptions({ name: 'ChannelTodo' })
 
 const message = useMessage()
+const router = useRouter()
 const loading = ref(false)
 const risks = ref<ChannelRisk[]>([])
 const snoozed = ref<{ id: number; kind: string; untilDate?: string | null }[]>([])
@@ -136,7 +138,13 @@ const handleRisk = async (risk: ChannelRisk) => {
     })
     return
   }
-  if (!risk.opportunityId) return
+  if (!risk.opportunityId) {
+    // 内部项目（没有商机）的研发类提醒：去代码仓库页看问题
+    if (item.tab === 'dev') {
+      router.push({ name: 'ChannelDevRepository' })
+    }
+    return
+  }
   const opportunity = await OpportunityApi.getOpportunity(risk.opportunityId)
   detailRef.value?.open(opportunity, item.tab, item.action)
 }

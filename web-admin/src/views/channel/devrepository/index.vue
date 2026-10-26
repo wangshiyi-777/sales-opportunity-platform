@@ -29,9 +29,18 @@
         @click="syncCommits"
         >同步提交</el-button
       >
+      <el-button
+        type="primary"
+        plain
+        :disabled="!selectedIds.length"
+        v-hasPermi="['channel:project-dev:update']"
+        @click="confirmTopBatch"
+        >批量确认匹配（{{ selectedIds.length }}）</el-button
+      >
     </div>
 
-    <el-table v-loading="loading" :data="list" stripe>
+    <el-table v-loading="loading" :data="list" stripe @selection-change="onSelect">
+      <el-table-column type="selection" width="44" />
       <el-table-column label="仓库" min-width="260">
         <template #default="{ row }">
           <el-link v-if="row.webUrl" type="primary" :href="row.webUrl" target="_blank">{{
@@ -90,6 +99,10 @@ const syncingCommits = ref(false)
 const list = ref<DevRepository[]>([])
 const total = ref(0)
 const counts = ref<Record<string, number>>({})
+const selectedIds = ref<number[]>([])
+const onSelect = (rows: DevRepository[]) => {
+  selectedIds.value = rows.map((row) => row.id)
+}
 const queryParams = reactive({ pageNo: 1, pageSize: 20, keyword: '', matchStatus: '' })
 
 const statusLabel = (status: string) =>
@@ -137,6 +150,14 @@ const syncAll = async () => {
   } finally {
     syncing.value = false
   }
+}
+
+/** 批量确认：每个仓库取规则分最高的推荐 */
+const confirmTopBatch = async () => {
+  const count = await DevRepositoryApi.confirmTopBatch(selectedIds.value)
+  message.success(`已确认 ${count} 个仓库的匹配`)
+  selectedIds.value = []
+  await refresh()
 }
 
 const syncCommits = async () => {

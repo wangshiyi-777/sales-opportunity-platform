@@ -73,7 +73,9 @@ export interface OpportunityInsight {
   /** 开发停滞天数（交付中的定开项目） */
   devStaleDays?: number
   /** 未关闭的 blocker 问题数 */
-  openBlockers?: number | null
+  openBlockers?: number
+  /** 交付中的定开项目还没挂仓库 */
+  devNeedRepo?: boolean | null
 }
 
 export interface OpportunityStageRequest {

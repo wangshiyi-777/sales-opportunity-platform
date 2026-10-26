@@ -301,7 +301,10 @@ const RISK_META: {
   { kind: 'annual_fee', label: '年费与续签', tagType: 'primary' },
   { kind: 'debt_promise_due', label: '还款承诺到期', tagType: 'danger' },
   { kind: 'debt_limitation', label: '诉讼时效', tagType: 'danger' },
-  { kind: 'payable_due', label: '应付可付款', tagType: 'success' }
+  { kind: 'payable_due', label: '应付可付款', tagType: 'success' },
+  { kind: 'accepted_not_invoiced', label: '验收了未开票', tagType: 'warning' },
+  { kind: 'dev_stale', label: '开发停滞', tagType: 'warning' },
+  { kind: 'review_blocker', label: '严重问题未处理', tagType: 'danger' }
 ]
 
 const router = useRouter()
@@ -480,6 +483,8 @@ const riskAction = (row: DashboardRisk) => {
   const action = RISK_ACTIONS[row.kind]
   if (!action) return undefined
   if (action.collection) return checkPermi(['channel:debt:create']) ? action : undefined
+  // 研发类提醒：内部项目没有商机也允许点（去代码仓库页）
+  if (action.tab === 'dev') return action
   return row.opportunityId ? action : undefined
 }
 const collectionRef = ref()

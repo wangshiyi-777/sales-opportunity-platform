@@ -361,6 +361,10 @@ public class ChannelReminderService {
                 }
                 case "review_blocker" -> {
                     // 未关闭的 blocker 问题打开超过阈值天数（默认 3 天）
+                    // 内部项目没有商机，单独按项目负责人提醒
+                    if (opportunityId == null) {
+                        risks.addAll(internalBlockerRisks(rule, now));
+                    }
                     resource = "issue"; table = "issue";
                     select = "issue.id,op.owner_user_id,issue.title";
                     joins = " JOIN channel_project project ON project.opportunity_id=op.id AND project.tenant_id=op.tenant_id"
@@ -423,6 +427,24 @@ public class ChannelReminderService {
                     return channelRisk(rule, now, "debt_promise", row.getLong("id"), row.getLong("channel_party_id"),
                             row.getLong("owner_user_id"), title, row.getTimestamp("risk_due").toLocalDateTime());
                 }, ChannelTenantContext.tenantId(), now);
+    }
+
+    /** 内部项目（没有商机）的 blocker 问题：发给项目负责人 */
+    private List<ChannelRiskRespVO> internalBlockerRisks(ReminderRuleDO rule, LocalDateTime now) {
+        String due = "DATE_ADD(issue.create_time, INTERVAL " + rule.getThresholdDays() + " DAY)";
+        return jdbcTemplate.query("SELECT issue.id, issue.title, project.owner_user_id, project.name, " + due + " risk_due"
+                        + " FROM channel_ai_review_issue issue"
+                        + " JOIN channel_dev_repository repo ON repo.id=issue.repository_id AND repo.tenant_id=issue.tenant_id"
+                        + "   AND repo.deleted=0"
+                        + " JOIN channel_project project ON project.id=repo.project_id AND project.tenant_id=issue.tenant_id"
+                        + "   AND project.deleted=0"
+                        + " WHERE issue.tenant_id=? AND issue.deleted=0 AND project.internal=b'1'"
+                        + " AND issue.severity='blocker' AND issue.status IN ('open','adopted') AND " + due + "<=?"
+                        + " ORDER BY issue.id",
+                (row, index) -> channelRisk(rule, now, "issue", row.getLong("id"), null, row.getLong("owner_user_id"),
+                        rule.getName() + "：" + row.getString("name") + " " + row.getString("title"),
+                        row.getTimestamp("risk_due").toLocalDateTime()),
+                ChannelTenantContext.tenantId(), now);
     }
 
     private List<ChannelRiskRespVO> limitationRisks(ReminderRuleDO rule, LocalDateTime now) {

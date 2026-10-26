@@ -20,6 +20,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -117,6 +118,20 @@ public class ChannelDevRepositoryController {
                                      @RequestParam(value = "internalProjectId", required = false) Long internalProjectId) {
         matchService.mark(id, status, internalProjectId);
         return success(true);
+    }
+
+    @PostMapping("/confirm-batch")
+    @Operation(summary = "批量确认匹配")
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:update')")
+    public CommonResult<Integer> confirmBatch(@RequestBody List<Map<String, Object>> items) {
+        return success(matchService.confirmBatch(items));
+    }
+
+    @PostMapping("/confirm-top-batch")
+    @Operation(summary = "批量确认：每个仓库取规则分最高的一条推荐直接确认")
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:update')")
+    public CommonResult<Integer> confirmTopBatch(@RequestBody List<Long> repositoryIds) {
+        return success(matchService.confirmTopBatch(repositoryIds));
     }
 
     @PostMapping("/sync-commits")

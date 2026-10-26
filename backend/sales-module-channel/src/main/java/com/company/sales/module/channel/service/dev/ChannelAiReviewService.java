@@ -119,7 +119,7 @@ public class ChannelAiReviewService {
         if (!List.of("pending", "failed", "running").contains(task.getStatus())) {
             return task;
         }
-        if (overBudget()) {
+        if (settingService.overBudget()) {
             defer(task, "今日额度已用完，顺延到明天再审");
             return aiReviewTaskMapper.selectById(taskId);
         }
@@ -169,7 +169,7 @@ public class ChannelAiReviewService {
     private int reviewPendingInternal(int limit) {
         int done = 0;
         for (AiReviewTaskDO task : aiReviewTaskMapper.selectPending(limit)) {
-            if (overBudget()) {
+            if (settingService.overBudget()) {
                 break;
             }
             try {
@@ -244,16 +244,6 @@ public class ChannelAiReviewService {
             }
         }
         return files;
-    }
-
-    private boolean overBudget() {
-        Long budget = settingService.get().getDailyTokenBudget();
-        if (budget == null || budget <= 0) {
-            return false;
-        }
-        Long used = jdbcTemplate.queryForObject("SELECT COALESCE(SUM(input_tokens+output_tokens),0) FROM channel_ai_review_task"
-                + " WHERE tenant_id=? AND deleted=0 AND create_time>=CURDATE()", Long.class, ChannelTenantContext.tenantId());
-        return used != null && used >= budget;
     }
 
     private String systemPrompt(DevRepositoryDO repository) {
