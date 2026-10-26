@@ -62,7 +62,8 @@ public class ChannelPartyOverviewService {
         // 对纯客户没有意义，这里留空让界面显示「—」，避免看起来像这个客户没有业务
         boolean byChannel = !"customer".equals(value);
         List<PartyOverviewRespVO> result = new ArrayList<>();
-        for (Map<String, Object> row : jdbcTemplate.queryForList(SQL, tenant, value, value, value, value)) {
+        for (Map<String, Object> row : jdbcTemplate.queryForList(SQL + " AND " + businessGuard.partyVisibility("p"),
+                tenant, value, value, value, value)) {
             PartyOverviewRespVO vo = new PartyOverviewRespVO();
             vo.setPartyId(((Number) row.get("id")).longValue());
             vo.setName((String) row.get("name"));
@@ -113,7 +114,8 @@ public class ChannelPartyOverviewService {
                 + " FROM channel_opportunity o"
                 + " WHERE o.tenant_id=? AND o.deleted=0 AND (o.primary_channel_party_id=? OR o.collection_party_id=?"
                 + "   OR EXISTS (SELECT 1 FROM channel_opportunity_party op WHERE op.opportunity_id=o.id AND op.party_id=?"
-                + "     AND op.tenant_id=o.tenant_id AND op.deleted=0)) ORDER BY o.id DESC",
+                + "     AND op.tenant_id=o.tenant_id AND op.deleted=0)) AND " + businessGuard.visibility("o", false)
+                + " ORDER BY o.id DESC",
                 ChannelTenantContext.tenantId(), partyId, partyId, partyId)) {
             PartyOpportunityRespVO vo = new PartyOpportunityRespVO();
             vo.setOpportunityId(((Number) row.get("id")).longValue());

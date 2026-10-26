@@ -66,11 +66,16 @@ public class ChannelReceivableLedgerService {
     @Resource private ChannelBusinessGuard businessGuard;
     @Resource private ReceivablePlanService planService;
 
+    /** 台账口径 + 数据可见范围（按商机负责人/部门/协作成员），避免直连 SQL 绕过数据权限 */
+    private String inner() {
+        return INNER + " AND " + businessGuard.visibility("op", false);
+    }
+
     public PageResult<ReceivableLedgerRespVO> list(ReceivableLedgerPageReqVO request) {
         businessGuard.requirePermission("channel:receivable-plan:query");
         List<Object> args = new ArrayList<>();
         args.add(ChannelTenantContext.tenantId()); // INNER 的第一个 ? 是 tenant
-        StringBuilder inner = new StringBuilder(INNER);
+        StringBuilder inner = new StringBuilder(inner());
         if (request.getChannelPartyId() != null) {
             inner.append(" AND op.primary_channel_party_id=?");
             args.add(request.getChannelPartyId());
@@ -104,7 +109,7 @@ public class ChannelReceivableLedgerService {
                 + " SUM(CASE WHEN t.invoiced = 0 THEN 1 ELSE 0 END) c_signed_not_invoiced,"
                 + " SUM(CASE WHEN t.invoiced > t.received THEN 1 ELSE 0 END) c_invoiced_not_received,"
                 + " SUM(CASE WHEN t.overdue > 0 THEN 1 ELSE 0 END) c_overdue"
-                + " FROM (" + INNER + ") t", ChannelTenantContext.tenantId());
+                + " FROM (" + inner() + ") t", ChannelTenantContext.tenantId());
         ReceivableLedgerSummaryRespVO vo = new ReceivableLedgerSummaryRespVO();
         vo.setContractAmount(decimal(row.get("contract_amount")));
         vo.setReceived(decimal(row.get("received")));
@@ -131,7 +136,7 @@ public class ChannelReceivableLedgerService {
                 + " AND a.tenant_id=r.tenant_id AND a.deleted=0 AND a.status='active'),0)) unallocated"
                 + " FROM channel_receipt r"
                 + " LEFT JOIN channel_opportunity op ON op.id=r.opportunity_id AND op.tenant_id=r.tenant_id AND op.deleted=0"
-                + " WHERE r.tenant_id=? AND r.deleted=0 AND r.status='confirmed'");
+                + " WHERE r.tenant_id=? AND r.deleted=0 AND r.status='confirmed' AND " + businessGuard.visibility("op", false));
         if (channelPartyId != null) {
             sql.append(" AND op.primary_channel_party_id=?");
             args.add(channelPartyId);
@@ -160,7 +165,8 @@ public class ChannelReceivableLedgerService {
         StringBuilder sql = new StringBuilder("SELECT i.id, i.opportunity_id, op.name opportunity_name, i.amount, i.issued_date, i.lock_version"
                 + " FROM channel_invoice i"
                 + " LEFT JOIN channel_opportunity op ON op.id=i.opportunity_id AND op.tenant_id=i.tenant_id AND op.deleted=0"
-                + " WHERE i.tenant_id=? AND i.deleted=0 AND i.status='issued' AND i.invoice_no=?");
+                + " WHERE i.tenant_id=? AND i.deleted=0 AND i.status='issued' AND i.invoice_no=?"
+                + " AND " + businessGuard.visibility("op", false));
         if (channelPartyId != null) {
             sql.append(" AND op.primary_channel_party_id=?");
             args.add(channelPartyId);

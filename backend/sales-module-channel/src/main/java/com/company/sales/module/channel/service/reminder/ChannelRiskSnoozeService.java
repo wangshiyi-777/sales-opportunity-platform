@@ -41,7 +41,8 @@ public class ChannelRiskSnoozeService {
 
     @Transactional(rollbackFor = Exception.class)
     public void snooze(String kind, Long opportunityId, Long channelPartyId, String fingerprint, LocalDate untilDate) {
-        businessGuard.requirePermission("channel:task:query");
+        // 静默是写操作，用写权限而不是「查询待办」
+        businessGuard.requirePermission("channel:task:update");
         if (StrUtil.isBlank(fingerprint)) {
             throw exception(INVALID_CONFIGURATION);
         }
@@ -62,7 +63,7 @@ public class ChannelRiskSnoozeService {
 
     @Transactional(rollbackFor = Exception.class)
     public void resume(Long id) {
-        businessGuard.requirePermission("channel:task:query");
+        businessGuard.requirePermission("channel:task:update");
         // 物理删除：逻辑删除会让 (tenant_id, fingerprint) 继续占位，导致再静默同一件事时报唯一键冲突
         jdbcTemplate.update("DELETE FROM channel_risk_snooze WHERE id=? AND tenant_id=?",
                 id, ChannelTenantContext.tenantId());

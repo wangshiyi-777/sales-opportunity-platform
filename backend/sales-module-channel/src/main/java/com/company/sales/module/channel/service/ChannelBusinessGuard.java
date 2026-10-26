@@ -194,6 +194,25 @@ public class ChannelBusinessGuard {
         return scope;
     }
 
+    /**
+     * 主体可见性：本人负责的，或本人能在某个可见商机里看到的主体（与数据权限规则同一口径）。
+     * 供直连 SQL 的列表（渠道与客户）复用，避免绕过数据权限。
+     */
+    public String partyVisibility(String alias) {
+        Long userId = SecurityFrameworkUtils.getLoginUserId();
+        if (userId == null) {
+            return "1=1";
+        }
+        String visibility = visibility("party_scope_op", false);
+        return "(" + alias + ".owner_user_id=" + userId
+                + " OR EXISTS (SELECT 1 FROM channel_opportunity_party channel_scope_link"
+                + " JOIN channel_opportunity party_scope_op ON party_scope_op.id=channel_scope_link.opportunity_id"
+                + " AND party_scope_op.tenant_id=channel_scope_link.tenant_id"
+                + " WHERE channel_scope_link.party_id=" + alias + ".id AND channel_scope_link.tenant_id="
+                + ChannelTenantContext.tenantId()
+                + " AND channel_scope_link.deleted=0 AND party_scope_op.deleted=0 AND " + visibility + "))";
+    }
+
     public String visibility(String alias, boolean write) {
         Long userId = SecurityFrameworkUtils.getLoginUserId();
         if (userId == null) {

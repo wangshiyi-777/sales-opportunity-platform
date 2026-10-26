@@ -101,15 +101,7 @@ public class ChannelDataPermissionRule implements DataPermissionRule {
      * 参与主体可见性：维护负责人本人可见，或该主体参与了当前用户可见的商机。
      */
     private String partyVisibility(String alias) {
-        Long userId = SecurityFrameworkUtils.getLoginUserId();
-        Long tenantId = ChannelTenantContext.tenantId();
-        String visibility = businessGuard.visibility("party_scope_op", false);
-        return "(" + alias + ".owner_user_id=" + userId
-                + " OR EXISTS (SELECT 1 FROM channel_opportunity_party channel_scope_link"
-                + " JOIN channel_opportunity party_scope_op ON party_scope_op.id=channel_scope_link.opportunity_id"
-                + " AND party_scope_op.tenant_id=channel_scope_link.tenant_id"
-                + " WHERE channel_scope_link.party_id=" + alias + ".id AND channel_scope_link.tenant_id=" + tenantId
-                + " AND channel_scope_link.deleted=0 AND party_scope_op.deleted=0 AND " + visibility + "))";
+        return businessGuard.partyVisibility(alias);
     }
 
     private static String parent(String resource, String foreignKey, String opportunityColumn) {

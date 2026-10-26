@@ -52,7 +52,7 @@ public class TaskController {
 
     @PostMapping("/snooze")
     @Operation(summary = "稍后提醒 / 不再提醒这件事")
-    @PreAuthorize("@ss.hasPermission('channel:task:query')")
+    @PreAuthorize("@ss.hasPermission('channel:task:update')")
     public CommonResult<Boolean> snooze(@Valid @RequestBody com.company.sales.module.channel.controller.admin.task.vo.RiskSnoozeReqVO request) {
         snoozeService.snooze(request.getKind(), request.getOpportunityId(), request.getChannelPartyId(),
                 request.getFingerprint(), request.getUntilDate());
@@ -68,7 +68,7 @@ public class TaskController {
 
     @DeleteMapping("/snooze/delete")
     @Operation(summary = "恢复（取消静默）")
-    @PreAuthorize("@ss.hasPermission('channel:task:query')")
+    @PreAuthorize("@ss.hasPermission('channel:task:update')")
     public CommonResult<Boolean> snoozeDelete(@RequestParam("id") Long id) {
         snoozeService.resume(id);
         return success(true);
