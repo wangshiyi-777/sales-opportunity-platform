@@ -20,6 +20,7 @@ import java.math.BigDecimal;
 import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -78,7 +79,7 @@ public class ChannelPartyOverviewService {
             vo.setProjectCount(intOf(row.get("project_count")));
             vo.setWonCount(intOf(row.get("won_count")));
             vo.setLostCount(intOf(row.get("lost_count")));
-            vo.setLastContactDate(row.get("last_contact") == null ? null : ((Timestamp) row.get("last_contact")).toLocalDateTime().toLocalDate());
+            vo.setLastContactDate(toLocalDate(row.get("last_contact")));
             if (money) {
                 vo.setContractAmount(decimal(row.get("contract_amount")));
                 vo.setReceived(decimal(row.get("received")));
@@ -152,6 +153,29 @@ public class ChannelPartyOverviewService {
         businessGuard.requirePermission("channel:party:update");
         jdbcTemplate.update("UPDATE channel_name_alias SET deleted=b'1', updater=? WHERE tenant_id=? AND id=?",
                 String.valueOf(businessGuard.actor()), ChannelTenantContext.tenantId(), id);
+    }
+
+    /**
+     * JDBC 取 DATETIME 列的类型不确定：MySQL 驱动 8+ 返回 LocalDateTime，旧版返回 Timestamp，
+     * 直接强转会抛 ClassCastException（渠道页签 500 就是这里）。
+     */
+    private static LocalDate toLocalDate(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof LocalDateTime dateTime) {
+            return dateTime.toLocalDate();
+        }
+        if (value instanceof Timestamp timestamp) {
+            return timestamp.toLocalDateTime().toLocalDate();
+        }
+        if (value instanceof LocalDate date) {
+            return date;
+        }
+        if (value instanceof java.sql.Date date) {
+            return date.toLocalDate();
+        }
+        return null;
     }
 
     private static final String SQL = "SELECT p.id, p.name, p.kind,"

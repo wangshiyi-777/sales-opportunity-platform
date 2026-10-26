@@ -109,11 +109,10 @@ INSERT INTO system_menu (name, permission, type, sort, parent_id, path, icon, co
 SELECT '代码仓库', '', 2, 1, @dev_root_id, 'dev-repository', 'ep:folder', 'channel/devrepository/index', 0, 'ChannelDevRepository'
 WHERE @dev_root_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM system_menu WHERE component = 'channel/devrepository/index');
 
--- 研发设置：优先挂在系统设置下，没有就挂在渠道根下
-SET @system_root_id = (SELECT id FROM system_menu WHERE parent_id = 0 AND path = '/system' AND deleted = b'0' LIMIT 1);
-SET @setting_parent_id = COALESCE(@system_root_id, @channel_root_id);
+-- 研发设置：挂在「研发」目录下（和代码仓库相邻，比藏在系统设置里好找）
+SET @setting_parent_id = COALESCE(@dev_root_id, @channel_root_id);
 INSERT INTO system_menu (name, permission, type, sort, parent_id, path, icon, component, status, component_name)
-SELECT '研发设置', '', 2, 90, @setting_parent_id, 'dev-setting', 'ep:setting', 'channel/devsetting/index', 0, 'ChannelDevSetting'
+SELECT '研发设置', '', 2, 2, @setting_parent_id, 'dev-setting', 'ep:setting', 'channel/devsetting/index', 0, 'ChannelDevSetting'
 WHERE @setting_parent_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM system_menu WHERE component = 'channel/devsetting/index');
 
 -- 权限点（type=3）：研发设置只给管理员（超管不受限，不自动授权）
