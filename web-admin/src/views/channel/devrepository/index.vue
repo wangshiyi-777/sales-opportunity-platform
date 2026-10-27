@@ -45,7 +45,7 @@
         @click="confirmTopBatch"
         >批量确认匹配（{{ selectedIds.length }}）</el-button
       >
-      <el-switch v-model="collapseGroups" active-text="按组折叠" />
+      <el-switch v-model="collapseGroups" active-text="按组折叠" @change="handleQuery" />
     </div>
 
     <!-- 状态栏：同步 / 分析 / 审查 / 今日用量 -->
@@ -84,11 +84,11 @@
           }}</el-link>
           <span v-else>{{ row.name }}</span>
           <el-tag
-            v-if="collapseGroups && row.groupSize > 1"
+            v-if="row.groupSize > 1 && !expandedGroups.includes(row.groupKey!)"
             size="small"
             type="info"
             class="ml-5px"
-            @click="expandedGroups.push(row.groupKey!)"
+            @click="expandGroup(row)"
             >同组 {{ row.groupSize }} 个（展开）</el-tag
           >
           <div class="dev-repo__path">{{ row.pathWithNamespace }}</div>
@@ -240,17 +240,8 @@ const counts = ref<Record<string, number>>({})
 const selectedIds = ref<number[]>([])
 const collapseGroups = ref(true)
 const expandedGroups = ref<string[]>([])
-/** 按组折叠：同组只显示第一个（点「展开」显示全部） */
-const displayList = computed(() => {
-  if (!collapseGroups.value) return list.value
-  const seen = new Set<string>()
-  return list.value.filter((row) => {
-    if (!row.groupKey || expandedGroups.value.includes(row.groupKey)) return true
-    if (seen.has(row.groupKey)) return false
-    seen.add(row.groupKey)
-    return true
-  })
-})
+/** 折叠时后端一组只返回一行，这里直接用；展开的组把成员插到该行后面 */
+const displayList = computed(() => list.value)
 const statusBar = ref<DevStatusBar>()
 const syncProgress = ref('')
 const analysisFilter = ref('')
@@ -290,12 +281,26 @@ const statusTag = (status: string): 'success' | 'info' | 'warning' | 'primary' |
 const getList = async () => {
   loading.value = true
   try {
-    const data = await DevRepositoryApi.page(queryParams)
+    // 折叠时后端一组只算一行，分页也在后端按组切
+    const params = { ...queryParams, groupCollapse: collapseGroups.value }
+    const data = await DevRepositoryApi.page(params)
     list.value = data.list ?? []
     total.value = data.total ?? 0
+    expandedGroups.value = []
   } finally {
     loading.value = false
   }
+}
+/** 展开一组：把同组的其余仓库拉到这一行后面（后端按组分页，被折起来的也能看到） */
+const expandGroup = async (row: DevRepository) => {
+  if (!row.groupKey) return
+  const data = await DevRepositoryApi.page({ pageNo: 1, pageSize: 100, groupKey: row.groupKey })
+  const members = (data.list ?? []).filter((item) => item.id !== row.id)
+  const index = list.value.findIndex((item) => item.id === row.id)
+  if (index >= 0) {
+    list.value.splice(index + 1, 0, ...members)
+  }
+  expandedGroups.value.push(row.groupKey)
 }
 const loadCounts = async () => {
   counts.value = (await DevRepositoryApi.counts()) ?? {}
@@ -375,17 +380,22 @@ const submitBatch = async () => {
     return
   }
   let confirmed = 0
+  const failed: string[] = []
   for (const row of rows) {
-    await DevRepositoryApi.attach({
-      repositoryIds: [row.repositoryId],
-      candidateType: row.candidateType!,
-      candidateId: row.candidateId!
-    })
-    confirmed++
+    try {
+      await DevRepositoryApi.attach({
+        repositoryIds: [row.repositoryId],
+        candidateType: row.candidateType!,
+        candidateId: row.candidateId!
+      })
+      confirmed++
+    } catch (error: any) {
+      // 一条失败不影响后面的
+      failed.push(`${row.repositoryName}：${error?.msg ?? error?.message ?? '挂载失败'}`)
+    }
   }
-  const skipped = previewRows.value.length - confirmed
-  if (skipped > 0) {
-    message.warning(`已确认 ${confirmed} 个，跳过 ${skipped} 个`)
+  if (failed.length) {
+    message.warning(`已确认 ${confirmed} 个，失败 ${failed.length} 个：${failed.join('；')}`)
   } else {
     message.success(`已确认 ${confirmed} 个仓库的匹配`)
   }

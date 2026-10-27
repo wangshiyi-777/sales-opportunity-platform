@@ -70,19 +70,33 @@ public class ChannelDevCommitService {
         List<DevRepositoryDO> repositories = repositoryMapper.selectList(new LambdaQueryWrapperX<DevRepositoryDO>()
                 .in(DevRepositoryDO::getMatchStatus, List.of("matched", "internal"))
                 .eq(DevRepositoryDO::getRemoteDeleted, false));
+        if (repositories.isEmpty()) {
+            runLogService.finish(runId, "skipped", "没有已挂项目的仓库", startedMs);
+            return new SyncResult(0, 0, 0);
+        }
         int commits = 0;
         int requests = 0;
+        int failedCount = 0;
         for (DevRepositoryDO repository : repositories) {
+            // 每个仓库一条子记录：单个失败能看出来是哪个
+            Long childRun = runLogService.start("commit_sync", "job", repository.getId(), null, 0, runId);
+            long childStart = System.currentTimeMillis();
             try {
                 SyncResult one = syncRepository(repository);
                 commits += one.commits();
                 requests += one.changeRequests();
+                runLogService.finish(childRun, "success",
+                        String.format("提交 %d，合并请求 %d", one.commits(), one.changeRequests()), childStart);
             } catch (RuntimeException error) {
+                failedCount++;
+                runLogService.finish(childRun, "failed", "同步失败", null,
+                        StrUtil.maxLength(error.getMessage(), 990), null, 0, 0, childStart);
                 log.warn("[syncMatched][仓库({}) 同步失败：{}]", repository.getId(), error.getMessage());
             }
         }
-        runLogService.finish(runId, "success",
-                String.format("同步 %d 个仓库：提交 %d，合并请求 %d", repositories.size(), commits, requests), startedMs);
+        runLogService.finish(runId, failedCount > 0 ? "partial" : "success",
+                String.format("同步 %d 个仓库：提交 %d，合并请求 %d%s", repositories.size(), commits, requests,
+                        failedCount > 0 ? "，失败 " + failedCount + " 个" : ""), startedMs);
         return new SyncResult(repositories.size(), commits, requests);
     }
 

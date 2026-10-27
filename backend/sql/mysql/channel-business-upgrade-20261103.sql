@@ -172,15 +172,6 @@ UPDATE channel_dev_run_log SET status='failed', ended_time=IFNULL(ended_time, NO
 WHERE deleted=b'0' AND type='analysis' AND status='running'
   AND started_time < DATE_SUB(NOW(), INTERVAL 30 MINUTE);
 
--- ---------------------------------------------------------------------------
--- 7. AI 判定「都不是」的理由、问题的「可能已修复」状态
--- ---------------------------------------------------------------------------
-SET @ddl = (SELECT IF(COUNT(*) = 0,
-    'ALTER TABLE channel_dev_repository ADD COLUMN ai_judge_reason varchar(1000) NULL COMMENT ''AI 判定「都不是」时的理由''',
-    'SELECT 1') FROM information_schema.columns
-  WHERE table_schema = DATABASE() AND table_name = 'channel_dev_repository' AND column_name = 'ai_judge_reason');
-PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
-
 SET @ddl = (SELECT IF(COUNT(*) > 0,
     'ALTER TABLE channel_ai_review_issue DROP CONSTRAINT ck_ai_review_issue_status',
     'SELECT 1') FROM information_schema.table_constraints
@@ -210,4 +201,23 @@ SET @ddl = (SELECT IF(COUNT(*) = 0,
     'ALTER TABLE channel_ai_review_issue ADD CONSTRAINT ck_ai_review_issue_status CHECK (status IN (''open'', ''adopted'', ''dismissed'', ''maybe_fixed'', ''fixed''))',
     'SELECT 1') FROM information_schema.table_constraints
   WHERE table_schema = DATABASE() AND table_name = 'channel_ai_review_issue' AND constraint_name = 'ck_ai_review_issue_status');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- ---------------------------------------------------------------------------
+-- 9. 工具调用表补用量与耗时（基础 schema 有、升级脚本漏了，导致新旧库结构不一致）
+-- ---------------------------------------------------------------------------
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_ai_tool_call ADD COLUMN input_tokens int NOT NULL DEFAULT 0 COMMENT ''输入 token''',
+    'SELECT 1') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'channel_ai_tool_call' AND column_name = 'input_tokens');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_ai_tool_call ADD COLUMN output_tokens int NOT NULL DEFAULT 0 COMMENT ''输出 token''',
+    'SELECT 1') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'channel_ai_tool_call' AND column_name = 'output_tokens');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_ai_tool_call ADD COLUMN duration_ms bigint NOT NULL DEFAULT 0 COMMENT ''耗时毫秒''',
+    'SELECT 1') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'channel_ai_tool_call' AND column_name = 'duration_ms');
 PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;

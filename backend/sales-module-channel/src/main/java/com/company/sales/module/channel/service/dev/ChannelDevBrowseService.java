@@ -85,8 +85,18 @@ public class ChannelDevBrowseService {
         validatePath(path);
         DevRepositoryDO repository = requireVisible(repositoryId);
         String key = "file|" + repositoryId + "|" + ref + "|" + path;
-        // 按字节读：图片等二进制不会被 UTF-8 破坏
-        byte[] bytes = (byte[]) cached(key, () -> codeupClient.getFileBytes(repository.getCodeupRepositoryId(), ref, path));
+        // 按字节读：图片等二进制不会被 UTF-8 破坏。
+        // 超过预览上限的不缓存（大文件整份留在内存里会占爆）
+        Cached hit = cache.get(key);
+        byte[] bytes;
+        if (hit != null && hit.expireAt() > System.currentTimeMillis() && hit.value() instanceof byte[] cachedBytes) {
+            bytes = cachedBytes;
+        } else {
+            bytes = codeupClient.getFileBytes(repository.getCodeupRepositoryId(), ref, path);
+            if (bytes != null && bytes.length <= MAX_PREVIEW_BYTES) {
+                putCache(key, bytes);
+            }
+        }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("path", path);
         result.put("ref", ref);
@@ -208,6 +218,12 @@ public class ChannelDevBrowseService {
             return hit.value();
         }
         Object value = loader.get();
+        putCache(key, value);
+        return value;
+    }
+
+    /** 写入缓存（带上限与过期清理） */
+    private void putCache(String key, Object value) {
         if (cache.size() >= CACHE_MAX) {
             // 清掉过期项；还满就整个清空（简单可靠，缓存只是加速）
             long now = System.currentTimeMillis();
@@ -217,7 +233,6 @@ public class ChannelDevBrowseService {
             }
         }
         cache.put(key, new Cached(value, System.currentTimeMillis() + CACHE_TTL_MS));
-        return value;
     }
 
     /** 路径不能穿越：禁止 . 和 ..，避免拼出别的仓库 */

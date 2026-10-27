@@ -190,17 +190,41 @@ public class ChannelAiReviewService {
         jdbcTemplate.update("UPDATE channel_ai_review_task SET status='pending' WHERE tenant_id=? AND deleted=0"
                         + " AND status='running' AND update_time < DATE_SUB(NOW(), INTERVAL 30 MINUTE)",
                 ChannelTenantContext.tenantId());
+        List<AiReviewTaskDO> tasks = aiReviewTaskMapper.selectPending(limit);
+        if (tasks.isEmpty()) {
+            // 没活干就不开记录（每 5 分钟一条会刷屏）
+            return 0;
+        }
+        long startedMs = System.currentTimeMillis();
+        Long runId = runLogService.startBatch("review");
         int done = 0;
-        for (AiReviewTaskDO task : aiReviewTaskMapper.selectPending(limit)) {
+        int failedCount = 0;
+        for (AiReviewTaskDO task : tasks) {
             if (settingService.overBudget()) {
                 break;
             }
+            Long childRun = runLogService.start("review", "job", task.getRepositoryId(),
+                    task.getChangeRequestId(), 0, runId);
+            long childStart = System.currentTimeMillis();
             try {
-                reviewInternal(task.getId());
+                AiReviewTaskDO result = reviewInternal(task.getId());
+                runLogService.finish(childRun, "success", StrUtil.blankToDefault(result.getSummary(), "审查完成"),
+                        null, result.getError(),
+                        result.getAiRunId() == null ? null : List.of(result.getAiRunId()),
+                        result.getInputTokens(), result.getOutputTokens(), childStart);
                 done++;
             } catch (RuntimeException error) {
+                failedCount++;
+                runLogService.finish(childRun, "failed", "审查失败", null, StrUtil.maxLength(error.getMessage(), 990),
+                        null, 0, 0, childStart);
                 log.warn("[reviewPending][任务({}) 失败：{}]", task.getId(), error.getMessage());
             }
+        }
+        if (done + failedCount == 0) {
+            runLogService.finish(runId, "deferred", "今日额度已用完，待审 " + tasks.size() + " 个顺延", startedMs);
+        } else {
+            runLogService.finish(runId, failedCount > 0 ? "partial" : "success",
+                    "审查完成 " + done + " 个" + (failedCount > 0 ? "，失败 " + failedCount + " 个" : ""), startedMs);
         }
         return done;
     }

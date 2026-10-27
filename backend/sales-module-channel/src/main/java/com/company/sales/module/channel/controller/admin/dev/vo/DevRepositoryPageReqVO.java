@@ -28,4 +28,10 @@ public class DevRepositoryPageReqVO extends PageParam {
     @Schema(description = "角色：前端/后端/小程序/管理后台/接口服务/组件库/脚手架")
     private String role;
 
+    @Schema(description = "按同组折叠：一组算一行（分页在后端按组算，避免被分页切开）")
+    private Boolean groupCollapse;
+
+    @Schema(description = "只看某个同组（点「展开」时用）")
+    private String groupKey;
+
 }

@@ -99,16 +99,16 @@ public class ChannelDevRunLogService {
                 .orderByDesc(DevRunLogDO::getId));
     }
 
-    /** 详情：含子记录与这次运行里的 AI 调用（AI 输出可能带代码片段，要求源码查看权限） */
+    /** 详情：含子记录与这次运行里的 AI 调用。AI 输出可能带代码片段，只有那部分要求源码查看权限 */
     public Map<String, Object> detail(Long id) {
         businessGuard.requirePermission("channel:project-dev:query");
-        businessGuard.requirePermission("channel:dev-code:view");
         DevRunLogDO log = runLogMapper.selectById(id);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("log", log);
         result.put("children", runLogMapper.selectList(new LambdaQueryWrapperX<DevRunLogDO>()
                 .eq(DevRunLogDO::getParentId, id).orderByAsc(DevRunLogDO::getId)));
-        if (log != null && StrUtil.isNotBlank(log.getAiRunIds())) {
+        // AI 输出可能带代码片段：有源码查看权限才返回
+        if (log != null && StrUtil.isNotBlank(log.getAiRunIds()) && businessGuard.hasPermission("channel:dev-code:view")) {
             result.put("aiRuns", jdbcTemplate.queryForList("SELECT id, agent_code, model_id, status, input_tokens,"
                     + " output_tokens, duration_ms, error_summary, LEFT(output_content, 20000) AS output_content"
                     + " FROM channel_ai_run WHERE tenant_id=? AND id IN (" + idsOf(log.getAiRunIds()) + ")",

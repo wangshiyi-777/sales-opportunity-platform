@@ -33,16 +33,34 @@ public class DevAiRunRecorder {
                        Integer inputTokens, Integer outputTokens, long durationMs) {
         try {
             Long actor = businessGuard.actorOrSystem();
-            jdbcTemplate.update("INSERT INTO channel_ai_run(opportunity_id, actor_user_id, agent_code, model_id,"
-                            + " prompt_version, input_references, output_content, status, started_time, ended_time,"
-                            + " error_summary, input_tokens, output_tokens, duration_ms, creator, updater, tenant_id)"
-                            + " VALUES(?,?,?,?,?,?,?,?,NOW(),NOW(),?,?,?,?,?,?,?)",
-                    opportunityId, actor, agentCode, modelId == null ? 0L : modelId, promptVersion,
-                    JsonUtils.toJsonString(inputReferences == null ? Map.of() : inputReferences),
-                    StrUtil.maxLength(output, 20000), status, StrUtil.maxLength(error, 2000),
-                    inputTokens == null ? 0 : inputTokens, outputTokens == null ? 0 : outputTokens, durationMs,
-                    String.valueOf(actor), String.valueOf(actor), ChannelTenantContext.tenantId());
-            return jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+            // 用 KeyHolder 直接取回主键：再查一次 LAST_INSERT_ID() 不保证是同一个连接，并发时会拿错
+            org.springframework.jdbc.support.KeyHolder keyHolder = new org.springframework.jdbc.support.GeneratedKeyHolder();
+            jdbcTemplate.update(connection -> {
+                java.sql.PreparedStatement statement = connection.prepareStatement(
+                        "INSERT INTO channel_ai_run(opportunity_id, actor_user_id, agent_code, model_id,"
+                                + " prompt_version, input_references, output_content, status, started_time, ended_time,"
+                                + " error_summary, input_tokens, output_tokens, duration_ms, creator, updater, tenant_id)"
+                                + " VALUES(?,?,?,?,?,?,?,?,NOW(),NOW(),?,?,?,?,?,?,?)",
+                        java.sql.Statement.RETURN_GENERATED_KEYS);
+                statement.setObject(1, opportunityId);
+                statement.setObject(2, actor);
+                statement.setString(3, agentCode);
+                statement.setLong(4, modelId == null ? 0L : modelId);
+                statement.setString(5, promptVersion);
+                statement.setString(6, JsonUtils.toJsonString(inputReferences == null ? Map.of() : inputReferences));
+                statement.setString(7, StrUtil.maxLength(output, 20000));
+                statement.setString(8, status);
+                statement.setString(9, StrUtil.maxLength(error, 2000));
+                statement.setInt(10, inputTokens == null ? 0 : inputTokens);
+                statement.setInt(11, outputTokens == null ? 0 : outputTokens);
+                statement.setLong(12, durationMs);
+                statement.setString(13, String.valueOf(actor));
+                statement.setString(14, String.valueOf(actor));
+                statement.setLong(15, ChannelTenantContext.tenantId());
+                return statement;
+            }, keyHolder);
+            Number key = keyHolder.getKey();
+            return key == null ? null : key.longValue();
         } catch (RuntimeException error2) {
             return null;
         }

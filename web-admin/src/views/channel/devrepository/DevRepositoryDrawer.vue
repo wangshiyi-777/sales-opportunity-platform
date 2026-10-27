@@ -350,6 +350,19 @@
         </el-tab-pane>
       </el-tabs>
     </div>
+    <el-dialog v-model="projectDetail" title="项目详情" width="520px" append-to-body>
+      <el-descriptions v-if="projectDetail" :column="1" border>
+        <el-descriptions-item label="项目名称">{{ projectDetail.name }}</el-descriptions-item>
+        <el-descriptions-item label="阶段">{{ projectStageText }}</el-descriptions-item>
+        <el-descriptions-item label="合同额">{{ projectDetail.contractAmount ?? '-' }}</el-descriptions-item>
+        <el-descriptions-item label="签约日">{{ projectDetail.signDate ?? '-' }}</el-descriptions-item>
+        <el-descriptions-item label="负责人">{{ projectDetail.ownerUserName ?? '-' }}</el-descriptions-item>
+      </el-descriptions>
+      <template #footer>
+        <el-button @click="projectDetail = undefined">关闭</el-button>
+        <el-button type="primary" @click="goProjectList">去项目列表</el-button>
+      </template>
+    </el-dialog>
   </el-drawer>
 </template>
 
@@ -366,6 +379,8 @@ import DevCodeTabs from './DevCodeTabs.vue'
 import { DevRunLogApi } from '@/api/channel/devrunlog'
 import { OpportunityApi } from '@/api/channel/opportunity'
 import { ProjectApi } from '@/api/channel/project'
+import { useUserStore } from '@/store/modules/user'
+import { useRouter } from 'vue-router'
 import { formatDate } from '@/utils/formatTime'
 import { formatWan } from '../components/useChannelFormat'
 import { ElMessageBox } from 'element-plus'
@@ -373,6 +388,16 @@ import { ElMessageBox } from 'element-plus'
 defineOptions({ name: 'DevRepositoryDrawer' })
 
 const emit = defineEmits(['changed', 'openOpportunity'])
+const router = useRouter()
+const projectStageMap: Record<string, string> = {
+  won: '已签约',
+  delivering: '交付中',
+  delivered: '已交付',
+  accepted: '已验收',
+  invoiced: '已开票',
+  paid: '已回款',
+  internal: '内部项目'
+}
 const message = useMessage()
 const visible = ref(false)
 const tab = ref('overview')
@@ -512,11 +537,21 @@ const suggest = async () => {
 }
 /** 打开候选（商机/项目）详情 */
 const openCandidate = async (row: DevRepoMatch) => {
-  if (row.candidateType !== 'opportunity') return
-  const opportunity = await OpportunityApi.getOpportunity(row.candidateId)
-  visible.value = false
-  emit('openOpportunity', opportunity)
+  if (row.candidateType === 'opportunity') {
+    const opportunity = await OpportunityApi.getOpportunity(row.candidateId)
+    visible.value = false
+    emit('openOpportunity', opportunity)
+    return
+  }
+  // 项目候选：弹出项目详情（原来点了没反应）
+  projectDetail.value = await ProjectApi.getProject(row.candidateId)
 }
+const projectDetail = ref<any>()
+const goProjectList = () => router.push({ name: 'ChannelProject', query: { keyword: projectDetail.value?.name } })
+const projectStageText = computed(() => {
+  const stage = projectDetail.value?.stage
+  return projectStageMap[stage as string] ?? stage ?? '-'
+})
 /** 同组仓库一起挂到当前项目 */
 const attachGroup = async (item: DevRepository) => {
   if (!repository.value?.projectId) {
@@ -617,7 +652,8 @@ const openInternal = async () => {
 }
 const newInternalName = ref('')
 const createInternal = async () => {
-  await ProjectApi.createInternalProject(newInternalName.value, 1)
+  const userStore = useUserStore()
+  await ProjectApi.createInternalProject(newInternalName.value, Number(userStore.getUser.id))
   message.success('已新建内部项目')
   newInternalName.value = ''
   await openInternal()

@@ -3,6 +3,7 @@ package com.company.sales.module.channel.service.dev;
 import cn.hutool.core.util.StrUtil;
 import com.company.sales.framework.common.util.json.JsonUtils;
 import com.company.sales.framework.common.util.string.StrUtils;
+import com.company.sales.framework.mybatis.core.query.LambdaQueryWrapperX;
 import com.company.sales.module.channel.controller.admin.dev.vo.DevRepoMatchRespVO;
 import com.company.sales.module.channel.dal.dataobject.dev.DevRepoAnalysisDO;
 import com.company.sales.module.channel.dal.dataobject.dev.DevRepoMatchDO;
@@ -107,6 +108,9 @@ public class ChannelDevRepoMatchService {
         if (scored.size() > CANDIDATE_LIMIT) {
             scored = new ArrayList<>(scored.subList(0, CANDIDATE_LIMIT));
         }
+        // 记录在 AI 判定之前就开，判定这一步也在记录里
+        long suggestStart = System.currentTimeMillis();
+        Long suggestRun = runLogService.start("suggest", "auto", repositoryId, null, 0);
         // 始终把规则分最高的 20 个交给 AI：名字对不上时恰恰需要 AI 按语义判断
         Judgement judgement = judge(repository, scored);
         // 重推：先清掉还没确认的旧推荐，保留已确认的
@@ -116,8 +120,6 @@ public class ChannelDevRepoMatchService {
                         ChannelTenantContext.tenantId(), old.getId());
             }
         }
-        long suggestStart = System.currentTimeMillis();
-        Long suggestRun = runLogService.start("suggest", "auto", repositoryId, null, 0);
         int saved = 0;
         for (Scored item : scored) {
             // 已确认过的推荐不动
@@ -149,9 +151,16 @@ public class ChannelDevRepoMatchService {
             update.setMatchStatus("pending");
         }
         repositoryMapper.updateById(update);
+        String pickedName = judgement != null && judgement.candidateId() != null
+                ? jdbcTemplate.queryForList("SELECT name FROM channel_project WHERE tenant_id=? AND id=? UNION ALL"
+                        + " SELECT name FROM channel_opportunity WHERE tenant_id=? AND id=? LIMIT 1", String.class,
+                        ChannelTenantContext.tenantId(), judgement.candidateId(),
+                        ChannelTenantContext.tenantId(), judgement.candidateId()).stream().findFirst()
+                        .orElse(String.valueOf(judgement.candidateId()))
+                : null;
         runLogService.finish(suggestRun, "success",
-                "推荐 " + saved + " 个候选" + (judgement != null && judgement.candidateId() != null
-                        ? "，AI 选中 " + judgement.candidateId() : judgement == null ? "（未做 AI 判定）" : "（AI 认为都不对）"),
+                "推荐 " + saved + " 个候选" + (pickedName != null ? "，AI 选中「" + pickedName + "」"
+                        : judgement == null ? "（未做 AI 判定）" : "（AI 认为都不对）"),
                 suggestStart);
         return saved;
     }
@@ -264,7 +273,22 @@ public class ChannelDevRepoMatchService {
         Long projectId;
         Long opportunityId = null;
         if ("opportunity".equals(candidateType)) {
-            projectId = deliveryService.convertOpportunity(candidateId);
+            // 先找这个商机已有的项目：有就直接挂，不要顺手新建一个交付项目
+            List<ProjectDO> existing = projectMapper.selectList(new LambdaQueryWrapperX<ProjectDO>()
+                    .eq(ProjectDO::getOpportunityId, candidateId).orderByAsc(ProjectDO::getId).last("LIMIT 1"));
+            if (!existing.isEmpty()) {
+                projectId = existing.get(0).getId();
+            } else {
+                // 没有项目：只有赢单才能挂（原来直接 convertOpportunity，方案/谈判阶段也会建项目，且要求建项目权限）
+                List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT stage FROM channel_opportunity"
+                        + " WHERE id=? AND tenant_id=? AND deleted=0", candidateId, ChannelTenantContext.tenantId());
+                if (rows.isEmpty() || !"won".equals(String.valueOf(rows.get(0).get("stage")))) {
+                    throw new com.company.sales.framework.common.exception.ServiceException(
+                            com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_STATE.getCode(),
+                            "商机还没赢单，不能挂仓库");
+                }
+                projectId = deliveryService.convertOpportunity(candidateId);
+            }
             opportunityId = candidateId;
         } else if ("project".equals(candidateType)) {
             ProjectDO project = projectMapper.selectById(candidateId);
@@ -285,8 +309,10 @@ public class ChannelDevRepoMatchService {
         repositoryMapper.updateById(update);
         Long attachRun = runLogService.start("attach", "manual", repositoryId, null, 0);
         long attachStart = System.currentTimeMillis();
+        String projectName = jdbcTemplate.queryForList("SELECT name FROM channel_project WHERE tenant_id=? AND id=?",
+                String.class, ChannelTenantContext.tenantId(), projectId).stream().findFirst().orElse(String.valueOf(projectId));
         runLogService.finish(attachRun, "success",
-                "挂到项目 " + projectId + "（" + StrUtil.blankToDefault(repository.getName(), "") + "）", attachStart);
+                "把「" + StrUtil.blankToDefault(repository.getName(), "") + "」挂到项目「" + projectName + "」", attachStart);
         businessGuard.record(opportunityId, "dev_repository", repositoryId, "attach_project", null,
                 Map.of("repositoryName", StrUtil.blankToDefault(repository.getName(), ""), "projectId", projectId),
                 "仓库挂到项目");

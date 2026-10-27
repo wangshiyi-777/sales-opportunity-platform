@@ -49,42 +49,64 @@ public class ChannelDevRepoGroupService {
         for (DevRepositoryDO repository : repositories) {
             count += rebuild(repository);
         }
-        // 第二条规则：分析报告里的 relatedRepos 互相指向也算同组
+        // 第二条规则：分析报告里的 relatedRepos 必须**互相**指向才算同组（单向提到容易误归）
         Map<String, DevRepositoryDO> byName = new HashMap<>();
         for (DevRepositoryDO repository : repositories) {
             byName.put(repository.getName(), repository);
         }
+        Map<Long, java.util.Set<String>> relatedOf = new HashMap<>();
         for (DevRepositoryDO repository : repositories) {
-            List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT report FROM channel_dev_repo_analysis"
-                    + " WHERE tenant_id=? AND repository_id=? AND deleted=0 AND status='completed'"
-                    + " ORDER BY id DESC LIMIT 1", ChannelTenantContext.tenantId(), repository.getId());
-            if (rows.isEmpty() || rows.get(0).get("report") == null) {
-                continue;
-            }
-            try {
-                var report = com.company.sales.framework.common.util.json.JsonUtils.parseObject(
-                        String.valueOf(rows.get(0).get("report")), ChannelDevRepoAnalysisService.Report.class);
-                for (String name : report.relatedRepos() == null ? List.<String>of() : report.relatedRepos()) {
-                    DevRepositoryDO other = byName.get(name);
-                    if (other == null || other.getId().equals(repository.getId())) {
-                        continue;
-                    }
-                    String otherKey = groupKeyOf(other);
-                    String mineKey = groupKeyOf(repository);
-                    if (otherKey != null && !otherKey.equals(mineKey)) {
+            relatedOf.put(repository.getId(), relatedNamesOf(repository.getId()));
+        }
+        for (DevRepositoryDO repository : repositories) {
+            for (String name : relatedOf.get(repository.getId())) {
+                DevRepositoryDO other = byName.get(name);
+                // 对方也要提到我，才算一套
+                if (other == null || other.getId().equals(repository.getId())
+                        || !relatedOf.getOrDefault(other.getId(), java.util.Set.of()).contains(repository.getName())) {
+                    continue;
+                }
+                // 用较小的仓库编号做统一标识，避免每次同步来回改
+                Long base = Math.min(repository.getId(), other.getId());
+                DevRepositoryDO anchor = repository.getId().equals(base) ? repository : other;
+                String baseKey = groupKeyOf(anchor);
+                if (baseKey == null) {
+                    continue;
+                }
+                for (DevRepositoryDO member : List.of(repository, other)) {
+                    String mine = groupKeyOf(member);
+                    if (!baseKey.equals(mine)) {
                         jdbcTemplate.update("DELETE FROM channel_dev_repo_group WHERE tenant_id=? AND repository_id=?",
-                                ChannelTenantContext.tenantId(), repository.getId());
-                        groupMapper.insert(DevRepoGroupDO.builder().repositoryId(repository.getId())
-                                .groupKey(otherKey).reason("AI 分析认为与 " + other.getName() + " 是一套").build());
+                                ChannelTenantContext.tenantId(), member.getId());
+                        groupMapper.insert(DevRepoGroupDO.builder().repositoryId(member.getId())
+                                .groupKey(baseKey).reason("AI 分析互相认为是一套").build());
                         count++;
-                        break;
                     }
                 }
-            } catch (RuntimeException error) {
-                log.warn("[rebuildAll][解析 relatedRepos 失败：{}]", error.getMessage());
             }
         }
         return count;
+    }
+
+    /** 这个仓库分析报告里的 relatedRepos */
+    private java.util.Set<String> relatedNamesOf(Long repositoryId) {
+        java.util.Set<String> names = new java.util.LinkedHashSet<>();
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT report FROM channel_dev_repo_analysis"
+                + " WHERE tenant_id=? AND repository_id=? AND deleted=0 AND status='completed'"
+                + " ORDER BY id DESC LIMIT 1", ChannelTenantContext.tenantId(), repositoryId);
+        if (rows.isEmpty() || rows.get(0).get("report") == null) {
+            return names;
+        }
+        try {
+            var report = com.company.sales.framework.common.util.json.JsonUtils.parseObject(
+                    String.valueOf(rows.get(0).get("report")), ChannelDevRepoAnalysisService.Report.class);
+            if (report.relatedRepos() != null) {
+                names.addAll(report.relatedRepos());
+            }
+        } catch (RuntimeException error) {
+            log.warn("[relatedNamesOf][解析 relatedRepos 失败：{}]", error.getMessage());
+        }
+        return names;
     }
 
     /** 重算单个仓库的同组关系 */

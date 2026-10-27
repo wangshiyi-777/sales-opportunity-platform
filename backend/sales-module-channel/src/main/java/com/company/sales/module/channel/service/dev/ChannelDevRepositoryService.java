@@ -19,7 +19,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 import java.util.Set;
 
@@ -226,6 +229,11 @@ public class ChannelDevRepositoryService {
                 .eqIfPresent(DevRepositoryDO::getArchived, request.getArchived())
                 .eqIfPresent(DevRepositoryDO::getRemoteDeleted, request.getRemoteDeleted())
                 .orderByDesc(DevRepositoryDO::getLastActivityAt);
+        if (StrUtil.isNotBlank(request.getGroupKey())) {
+            wrapper.apply("EXISTS (SELECT 1 FROM channel_dev_repo_group g WHERE g.repository_id = channel_dev_repository.id"
+                    + " AND g.tenant_id = channel_dev_repository.tenant_id AND g.deleted = b'0' AND g.group_key = {0})",
+                    request.getGroupKey());
+        }
         if (StrUtil.isNotBlank(request.getKeyword())) {
             wrapper.and(w -> w
                     .like(DevRepositoryDO::getName, request.getKeyword())
@@ -236,6 +244,22 @@ public class ChannelDevRepositoryService {
                     .or().apply("EXISTS (SELECT 1 FROM channel_project p WHERE p.id = channel_dev_repository.project_id"
                             + " AND p.tenant_id = channel_dev_repository.tenant_id AND p.deleted = b'0'"
                             + " AND p.name LIKE CONCAT('%', {0}, '%'))", request.getKeyword()));
+        }
+        if (Boolean.TRUE.equals(request.getGroupCollapse())) {
+            // 按组折叠：一组算一行，分页在后端按组切，避免一组被分页切开
+            List<DevRepositoryDO> all = repositoryMapper.selectList(wrapper);
+            enrich(all);
+            List<DevRepositoryDO> heads = new ArrayList<>();
+            Set<String> seen = new HashSet<>();
+            for (DevRepositoryDO row : all) {
+                String key = StrUtil.blankToDefault(row.getGroupKey(), "r" + row.getId());
+                if (seen.add(key)) {
+                    heads.add(row);
+                }
+            }
+            int from = Math.min((request.getPageNo() - 1) * request.getPageSize(), heads.size());
+            int to = Math.min(from + request.getPageSize(), heads.size());
+            return new PageResult<>(heads.subList(from, to), (long) heads.size());
         }
         PageResult<DevRepositoryDO> page = repositoryMapper.selectPage(request, wrapper);
         enrich(page.getList());

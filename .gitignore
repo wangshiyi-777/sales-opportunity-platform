@@ -15,3 +15,6 @@
 
 # AgentScope 运行层本地工作区
 **/.agentscope/
+
+# 评审临时文件
+.rvtmp/

@@ -224,10 +224,15 @@ public class ChannelDevRepoAnalysisService {
                 + " FROM channel_dev_repository WHERE tenant_id=? AND deleted=0 AND analysis_status='queued'"
                 + " AND archived=b'0' AND remote_deleted=b'0'"
                 + " ORDER BY manual_queued DESC, last_activity_at DESC LIMIT ?", ChannelTenantContext.tenantId(), limit);
+        if (rows.isEmpty()) {
+            // 没活干就不开记录（每 5 分钟一条会刷屏）
+            return 0;
+        }
         long startedMs = System.currentTimeMillis();
         Long runId = runLogService.startBatch("analysis");
         int done = 0;
         int failedCount = 0;
+        int skippedByAttempts = 0;
         for (Map<String, Object> row : rows) {
             if (settingService.overBudget()) {
                 // 额度用完：保持排队，第二天继续，不消耗尝试次数
@@ -241,6 +246,7 @@ public class ChannelDevRepoAnalysisService {
             if (!manual && attempts >= 2) {
                 jdbcTemplate.update("UPDATE channel_dev_repository SET analysis_status='failed' WHERE tenant_id=? AND id=?",
                         ChannelTenantContext.tenantId(), id);
+                skippedByAttempts++;
                 continue;
             }
             jdbcTemplate.update("UPDATE channel_dev_repository SET analysis_status='running',"
@@ -254,7 +260,8 @@ public class ChannelDevRepoAnalysisService {
                     jdbcTemplate.update("UPDATE channel_dev_repository SET analysis_status='done' WHERE tenant_id=? AND id=?",
                             ChannelTenantContext.tenantId(), id);
                     runLogService.finish(childRun, "success", StrUtil.blankToDefault(analysis.getOneLine(), "分析完成"),
-                            null, null, null, analysis.getInputTokens(), analysis.getOutputTokens(), childStart);
+                            null, null, analysis.getAiRunId() == null ? null : List.of(analysis.getAiRunId()),
+                            analysis.getInputTokens(), analysis.getOutputTokens(), childStart);
                     done++;
                 } catch (RuntimeException error) {
                     // 子记录也要收尾，否则永远停在「进行中」且看不到失败原因
@@ -269,9 +276,9 @@ public class ChannelDevRepoAnalysisService {
                 log.warn("[analyzePending][仓库({}) 分析失败：{}]", id, error.getMessage());
             }
         }
-        // 空跑不记（每 5 分钟一条会刷屏）；额度用完记「顺延」
-        if (done + failedCount == 0 && rows.isEmpty()) {
-            runLogService.finish(runId, "skipped", "没有排队的仓库", startedMs);
+        // 额度用完记「顺延」；只因尝试次数用完而跳过的，说明不是额度问题
+        if (done + failedCount == 0 && skippedByAttempts > 0) {
+            runLogService.finish(runId, "skipped", "跳过 " + skippedByAttempts + " 个（自动分析已达上限）", startedMs);
         } else if (done + failedCount == 0) {
             runLogService.finish(runId, "deferred", "今日额度已用完，剩余 " + rows.size() + " 个顺延到明天", startedMs);
         } else {
