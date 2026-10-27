@@ -352,11 +352,14 @@
     </div>
     <el-dialog v-model="projectDetail" title="项目详情" width="520px" append-to-body>
       <el-descriptions v-if="projectDetail" :column="1" border>
-        <el-descriptions-item label="项目名称">{{ projectDetail.name }}</el-descriptions-item>
-        <el-descriptions-item label="阶段">{{ projectStageText }}</el-descriptions-item>
-        <el-descriptions-item label="合同额">{{ projectDetail.contractAmount ?? '-' }}</el-descriptions-item>
-        <el-descriptions-item label="签约日">{{ projectDetail.signDate ?? '-' }}</el-descriptions-item>
-        <el-descriptions-item label="负责人">{{ projectDetail.ownerUserName ?? '-' }}</el-descriptions-item>
+        <el-descriptions-item label="项目名称">{{ projectDetail.candidateName || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="客户">{{ projectDetail.customer || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="渠道">{{ projectDetail.channel || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="阶段">{{ projectDetail.stage || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="合同额">{{
+          projectDetail.amount == null ? '—' : formatWan(projectDetail.amount)
+        }}</el-descriptions-item>
+        <el-descriptions-item label="签约日">{{ projectDetail.signedDate || '—' }}</el-descriptions-item>
       </el-descriptions>
       <template #footer>
         <el-button @click="projectDetail = undefined">关闭</el-button>
@@ -389,15 +392,6 @@ defineOptions({ name: 'DevRepositoryDrawer' })
 
 const emit = defineEmits(['changed', 'openOpportunity'])
 const router = useRouter()
-const projectStageMap: Record<string, string> = {
-  won: '已签约',
-  delivering: '交付中',
-  delivered: '已交付',
-  accepted: '已验收',
-  invoiced: '已开票',
-  paid: '已回款',
-  internal: '内部项目'
-}
 const message = useMessage()
 const visible = ref(false)
 const tab = ref('overview')
@@ -543,15 +537,12 @@ const openCandidate = async (row: DevRepoMatch) => {
     emit('openOpportunity', opportunity)
     return
   }
-  // 项目候选：弹出项目详情（原来点了没反应）
-  projectDetail.value = await ProjectApi.getProject(row.candidateId)
+  // 项目候选：直接用推荐行里已有的客户/阶段/合同额/签约日（阶段后端已转中文，不再调接口）
+  projectDetail.value = row
 }
 const projectDetail = ref<any>()
-const goProjectList = () => router.push({ name: 'ChannelProject', query: { keyword: projectDetail.value?.name } })
-const projectStageText = computed(() => {
-  const stage = projectDetail.value?.stage
-  return projectStageMap[stage as string] ?? stage ?? '-'
-})
+const goProjectList = () =>
+  router.push({ path: '/channel/project', query: { name: projectDetail.value?.candidateName } })
 /** 同组仓库一起挂到当前项目 */
 const attachGroup = async (item: DevRepository) => {
   if (!repository.value?.projectId) {

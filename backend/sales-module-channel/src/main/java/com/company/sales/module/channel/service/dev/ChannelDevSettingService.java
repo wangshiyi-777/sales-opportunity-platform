@@ -163,7 +163,9 @@ public class ChannelDevSettingService {
      */
     public long usedTokensToday() {
         Long used = jdbcTemplate.queryForObject("SELECT COALESCE(SUM(input_tokens+output_tokens),0)"
-                        + " FROM channel_ai_run WHERE tenant_id=? AND create_time>=CURDATE()", Long.class,
+                        + " FROM channel_ai_run WHERE tenant_id=? AND create_time>=CURDATE()"
+                        // 只算研发这三类调用：以后业务侧 AI 助手也记用量，不能挤占研发额度
+                        + " AND agent_code IN ('repo_analysis','repo_match_judge','code_review')", Long.class,
                 com.company.sales.module.channel.framework.tenant.ChannelTenantContext.tenantId());
         return used == null ? 0L : used;
     }

@@ -109,36 +109,50 @@ public class ChannelLlmClient {
     /** 指定超时的 JSON 调用 */
     public <T> JsonCall<T> callForJson(String systemPrompt, String userPrompt, Class<T> clazz, long timeoutSeconds) {
         LlmResult llm = null;
+        int inputTokens = 0;
+        int outputTokens = 0;
         for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
             llm = call(systemPrompt, userPrompt, timeoutSeconds);
             if (llm == null) {
                 return new JsonCall<>(null, null);
             }
+            // 重试时累加：第一次花的 token 不能因为第二次成功而被覆盖掉
+            inputTokens += llm.inputTokens() == null ? 0 : llm.inputTokens();
+            outputTokens += llm.outputTokens() == null ? 0 : llm.outputTokens();
             try {
-                return new JsonCall<>(JsonUtils.parseObject(extractJson(llm.content()), clazz), llm);
+                return new JsonCall<>(JsonUtils.parseObject(extractJson(llm.content()), clazz),
+                        new LlmResult(llm.content(), llm.modelId(), inputTokens, outputTokens));
             } catch (Exception error) {
                 log.warn("[ChannelLlmClient][解析模型 JSON 失败（第 {} 次）：{}]", attempt, error.getMessage());
             }
         }
-        return new JsonCall<>(null, null);
+        // 解析最终失败：也要把用量带回去（这次是真花了 token 的）
+        return new JsonCall<>(null, llm == null ? null
+                : new LlmResult(llm.content(), llm.modelId(), inputTokens, outputTokens));
     }
 
     /** 调用模型并解析 JSON 数组（导入按批返回）；解析失败重试 1 次 */
     public <T> JsonCall<List<T>> callForArray(String systemPrompt, String userPrompt, Class<T> clazz) {
         LlmResult llm = null;
+        int inputTokens = 0;
+        int outputTokens = 0;
         for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
             llm = call(systemPrompt, userPrompt);
             if (llm == null) {
                 return new JsonCall<>(null, null);
             }
+            inputTokens += llm.inputTokens() == null ? 0 : llm.inputTokens();
+            outputTokens += llm.outputTokens() == null ? 0 : llm.outputTokens();
             try {
                 String json = extractJsonArray(llm.content());
-                return new JsonCall<>(JsonUtils.parseArray(json, clazz), llm);
+                return new JsonCall<>(JsonUtils.parseArray(json, clazz),
+                        new LlmResult(llm.content(), llm.modelId(), inputTokens, outputTokens));
             } catch (Exception error) {
                 log.warn("[ChannelLlmClient][解析模型 JSON 数组失败（第 {} 次）：{}]", attempt, error.getMessage());
             }
         }
-        return new JsonCall<>(null, null);
+        return new JsonCall<>(null, llm == null ? null
+                : new LlmResult(llm.content(), llm.modelId(), inputTokens, outputTokens));
     }
 
     /** 按字符数估算 token（估算值，仅用于额度统计） */

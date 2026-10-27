@@ -113,7 +113,24 @@ public class ChannelAiReviewService {
      */
     public AiReviewTaskDO review(Long taskId) {
         businessGuard.requirePermission("channel:project-dev:update");
-        return reviewInternal(taskId);
+        // 手动点「AI 审查」也要写运行记录（原来只有定时队列写）
+        AiReviewTaskDO task = aiReviewTaskMapper.selectById(taskId);
+        long startedMs = System.currentTimeMillis();
+        Long runId = runLogService.start("review", "manual", task == null ? null : task.getRepositoryId(),
+                task == null ? null : task.getChangeRequestId(), 0);
+        try {
+            AiReviewTaskDO result = reviewInternal(taskId);
+            boolean skipped = "skipped".equals(result.getStatus());
+            runLogService.finish(runId, skipped ? "skipped" : "success",
+                    StrUtil.blankToDefault(result.getError(), skipped ? "已跳过" : "审查完成"),
+                    null, result.getError(), result.getAiRunId() == null ? null : List.of(result.getAiRunId()),
+                    result.getInputTokens(), result.getOutputTokens(), startedMs);
+            return result;
+        } catch (RuntimeException error) {
+            runLogService.finish(runId, "failed", "审查失败", null, StrUtil.maxLength(error.getMessage(), 990),
+                    null, 0, 0, startedMs);
+            throw error;
+        }
     }
 
     /** 定时任务用：不校验接口权限（队列里没有登录用户） */
@@ -144,6 +161,7 @@ public class ChannelAiReviewService {
         }
         DevRepositoryDO repository = repositoryMapper.selectById(task.getRepositoryId());
         long start = System.currentTimeMillis();
+        ChannelLlmClient.LlmResult[] llmHolder = new ChannelLlmClient.LlmResult[1];
         jdbcTemplate.update("UPDATE channel_ai_review_task SET status='running', attempts=attempts+1, error=NULL, updater=?"
                         + " WHERE tenant_id=? AND id=?",
                 String.valueOf(businessGuard.actorOrSystem()), ChannelTenantContext.tenantId(), taskId);
@@ -162,14 +180,15 @@ public class ChannelAiReviewService {
             String prompt = buildPrompt(diff, redacted);
             ChannelLlmClient.JsonCall<Report> call = llmClient.callForJson(systemPrompt(repository), prompt,
                     Report.class, TIMEOUT_SECONDS);
+            llmHolder[0] = call.llm();
             if (call.value() == null) {
-                fail(task, "模型未返回可解析的报告", start);
+                fail(task, "模型未返回可解析的报告", call.llm(), start);
                 return aiReviewTaskMapper.selectById(taskId);
             }
             persist(task, call.value(), diff, lines, redacted[0], call.llm(), start);
             return aiReviewTaskMapper.selectById(taskId);
         } catch (RuntimeException error) {
-            fail(task, StrUtil.maxLength(error.getMessage(), 990), start);
+            fail(task, StrUtil.maxLength(error.getMessage(), 990), llmHolder[0], start);
             throw error;
         }
     }
@@ -208,7 +227,9 @@ public class ChannelAiReviewService {
             long childStart = System.currentTimeMillis();
             try {
                 AiReviewTaskDO result = reviewInternal(task.getId());
-                runLogService.finish(childRun, "success", StrUtil.blankToDefault(result.getSummary(), "审查完成"),
+                boolean skipped = "skipped".equals(result.getStatus());
+                runLogService.finish(childRun, skipped ? "skipped" : "success",
+                        StrUtil.blankToDefault(result.getError(), skipped ? "已跳过" : "审查完成"),
                         null, result.getError(),
                         result.getAiRunId() == null ? null : List.of(result.getAiRunId()),
                         result.getInputTokens(), result.getOutputTokens(), childStart);
@@ -443,10 +464,14 @@ public class ChannelAiReviewService {
                 ChannelTenantContext.tenantId(), task.getId());
     }
 
-    private void fail(AiReviewTaskDO task, String error, long start) {
-        aiRunRecorder.record("code_review", null, 0L, PROMPT_VERSION,
+    private void fail(AiReviewTaskDO task, String error, ChannelLlmClient.LlmResult llm, long start) {
+        Long modelId = llm == null || llm.modelId() == null ? 0L : llm.modelId();
+        aiRunRecorder.record("code_review", null, modelId, PROMPT_VERSION,
                 Map.of("repositoryId", task.getRepositoryId(), "changeRequestId", task.getChangeRequestId()),
-                null, "failed", error);
+                null, "failed", error,
+                llm == null || llm.inputTokens() == null ? 0 : llm.inputTokens(),
+                llm == null || llm.outputTokens() == null ? 0 : llm.outputTokens(),
+                System.currentTimeMillis() - start);
         String status = task.getAttempts() != null && task.getAttempts() + 1 >= MAX_ATTEMPTS ? "failed" : "pending";
         jdbcTemplate.update("UPDATE channel_ai_review_task SET status=?, finished_time=NOW(), error=?, duration_ms=?, updater=?"
                         + " WHERE tenant_id=? AND id=?",

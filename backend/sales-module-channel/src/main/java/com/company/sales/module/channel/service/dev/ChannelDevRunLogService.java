@@ -58,6 +58,15 @@ public class ChannelDevRunLogService {
         return start(type, "job", null, null, 0);
     }
 
+    /** 这一轮没有活干：把批次记录删掉（不写「空跑」记录，避免刷屏） */
+    public void drop(Long id) {
+        if (id == null) {
+            return;
+        }
+        jdbcTemplate.update("DELETE FROM channel_dev_run_log WHERE tenant_id=? AND (id=? OR parent_id=?)",
+                ChannelTenantContext.tenantId(), id, id);
+    }
+
     public void progress(Long id, int done, Integer total) {
         if (id == null) {
             return;

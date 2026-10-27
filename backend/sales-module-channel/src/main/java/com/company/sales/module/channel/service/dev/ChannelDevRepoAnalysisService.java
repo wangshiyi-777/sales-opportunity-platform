@@ -170,17 +170,19 @@ public class ChannelDevRepoAnalysisService {
                     String.valueOf(businessGuard.actorOrSystem()), ChannelTenantContext.tenantId(), task.getId());
         }
         long start = System.currentTimeMillis();
+        // 记下这次的模型调用结果（含用量）：解析失败时也要把 token 算进去
+        ChannelLlmClient.LlmResult[] llmHolder = new ChannelLlmClient.LlmResult[1];
         try {
             List<String> tree = safe(() -> codeupClient.listTree(repository.getCodeupRepositoryId(),
                     repository.getDefaultBranch(), TREE_LIMIT), List.of());
             String prompt = buildInput(repository, tree, manual);
             ChannelLlmClient.JsonCall<Report> call = llmClient.callForJson(systemPrompt(), prompt, Report.class);
+            llmHolder[0] = call.llm();
             if (call.value() == null) {
-                String reason = "模型返回的内容不是合法 JSON（已重试 1 次）";
-                finish(task, "failed", null, call.llm() == null ? 0L : call.llm().modelId(), reason, start);
                 // 必须抛错：否则队列会把仓库标成 done、运行记录写「分析完成」，也不会重试
                 throw new com.company.sales.framework.common.exception.ServiceException(
-                        com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_STATE.getCode(), reason);
+                        com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_STATE.getCode(),
+                        "模型返回的内容不是合法 JSON（已重试 1 次）");
             }
             Report report = verify(call.value(), tree, prompt);
             persist(task, report, call.llm(), start);
@@ -197,7 +199,7 @@ public class ChannelDevRepoAnalysisService {
             }
             return analysisMapper.selectById(task.getId());
         } catch (RuntimeException error) {
-            finish(task, "failed", null, 0L, StrUtil.maxLength(error.getMessage(), 990), start);
+            finish(task, "failed", llmHolder[0], StrUtil.maxLength(error.getMessage(), 990), start);
             throw error;
         }
     }
@@ -542,12 +544,16 @@ public class ChannelDevRepoAnalysisService {
         trimHistory(task.getRepositoryId());
     }
 
-    private void finish(DevRepoAnalysisDO task, String status, Report report, Long modelId, String error, long start) {
-        // 失败也要留 AI 调用记录（方案 2A.3）：方便判断是模型的问题还是解析的问题
+    private void finish(DevRepoAnalysisDO task, String status, ChannelLlmClient.LlmResult llm, String error, long start) {
+        Long modelId = llm == null || llm.modelId() == null ? 0L : llm.modelId();
+        int inputTokens = llm == null || llm.inputTokens() == null ? 0 : llm.inputTokens();
+        int outputTokens = llm == null || llm.outputTokens() == null ? 0 : llm.outputTokens();
+        // 失败也要留 AI 调用记录（方案 2A.3）：方便判断是模型的问题还是解析的问题。
+        // 解析失败那次是已经花了 token 的，必须把用量记下来
         if (!"completed".equals(status)) {
             aiRunRecorder.record("repo_analysis", null, modelId, PROMPT_VERSION,
                     Map.of("repositoryId", task.getRepositoryId(), "headSha", StrUtil.blankToDefault(task.getHeadSha(), "")),
-                    null, "failed", error);
+                    null, "failed", error, inputTokens, outputTokens, System.currentTimeMillis() - start);
         }
         jdbcTemplate.update("UPDATE channel_dev_repo_analysis SET status=?, model_id=?, duration_ms=?, finished_time=NOW(),"
                         + " error=?, updater=?"

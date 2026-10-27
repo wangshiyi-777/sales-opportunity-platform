@@ -367,6 +367,11 @@ const handleExport = async () => {
 
 /** 初始化 **/
 onMounted(() => {
+  // 从别处跳过来时带项目名筛选（如研发页「去项目列表」）
+  const route = useRoute()
+  if (route.query.name) {
+    queryParams.name = String(route.query.name)
+  }
   loadOpportunities()
   loadContracts()
   loadSolutions()

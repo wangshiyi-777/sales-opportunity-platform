@@ -809,6 +809,7 @@ CREATE TABLE channel_ai_run (
   tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
   PRIMARY KEY (id),
   KEY idx_ai_run_opportunity (tenant_id, deleted, opportunity_id, started_time),
+  KEY idx_ai_run_tenant_create (tenant_id, create_time),
   CONSTRAINT ck_ai_run_status CHECK (status IN ('running', 'succeeded', 'failed', 'cancelled')),
   CONSTRAINT ck_ai_adoption_status CHECK (adoption_status IN ('pending', 'accepted', 'rejected')),
   CONSTRAINT ck_ai_adopted CHECK (adoption_status <> 'accepted' OR (status = 'succeeded' AND adopted_by IS NOT NULL AND adopted_time IS NOT NULL))

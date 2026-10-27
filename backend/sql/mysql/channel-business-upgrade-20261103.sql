@@ -221,3 +221,12 @@ SET @ddl = (SELECT IF(COUNT(*) = 0,
     'SELECT 1') FROM information_schema.columns
   WHERE table_schema = DATABASE() AND table_name = 'channel_ai_tool_call' AND column_name = 'duration_ms');
 PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- ---------------------------------------------------------------------------
+-- 10. 额度统计要按（租户, 创建时间）扫 channel_ai_run：加索引，避免每处理一个仓库全表扫一次
+-- ---------------------------------------------------------------------------
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_ai_run ADD INDEX idx_ai_run_tenant_create (tenant_id, create_time)',
+    'SELECT 1') FROM information_schema.statistics
+  WHERE table_schema = DATABASE() AND table_name = 'channel_ai_run' AND index_name = 'idx_ai_run_tenant_create');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;

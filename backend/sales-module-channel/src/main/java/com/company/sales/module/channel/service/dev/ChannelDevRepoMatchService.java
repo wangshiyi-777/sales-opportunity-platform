@@ -111,8 +111,10 @@ public class ChannelDevRepoMatchService {
         // 记录在 AI 判定之前就开，判定这一步也在记录里
         long suggestStart = System.currentTimeMillis();
         Long suggestRun = runLogService.start("suggest", "auto", repositoryId, null, 0);
+        try {
         // 始终把规则分最高的 20 个交给 AI：名字对不上时恰恰需要 AI 按语义判断
-        Judgement judgement = judge(repository, scored);
+        JudgeOutcome outcome = judge(repository, scored);
+        Judgement judgement = outcome.judgement();
         // 重推：先清掉还没确认的旧推荐，保留已确认的
         for (DevRepoMatchDO old : matchMapper.selectByRepository(repositoryId)) {
             if (!"confirmed".equals(old.getStatus())) {
@@ -152,17 +154,51 @@ public class ChannelDevRepoMatchService {
         }
         repositoryMapper.updateById(update);
         String pickedName = judgement != null && judgement.candidateId() != null
-                ? jdbcTemplate.queryForList("SELECT name FROM channel_project WHERE tenant_id=? AND id=? UNION ALL"
-                        + " SELECT name FROM channel_opportunity WHERE tenant_id=? AND id=? LIMIT 1", String.class,
-                        ChannelTenantContext.tenantId(), judgement.candidateId(),
-                        ChannelTenantContext.tenantId(), judgement.candidateId()).stream().findFirst()
-                        .orElse(String.valueOf(judgement.candidateId()))
+                ? candidateName(judgement.candidateType(), judgement.candidateId())
                 : null;
         runLogService.finish(suggestRun, "success",
                 "推荐 " + saved + " 个候选" + (pickedName != null ? "，AI 选中「" + pickedName + "」"
                         : judgement == null ? "（未做 AI 判定）" : "（AI 认为都不对）"),
-                suggestStart);
+                null, null, outcome.aiRunId() == null ? null : List.of(outcome.aiRunId()),
+                outcome.inputTokens(), outcome.outputTokens(), suggestStart);
         return saved;
+        } catch (RuntimeException error) {
+            // 中途出错不能让记录一直停在「进行中」
+            runLogService.finish(suggestRun, "failed", "推荐失败", null,
+                    StrUtil.maxLength(error.getMessage(), 990), null, 0, 0, suggestStart);
+            throw error;
+        }
+    }
+
+    /** 按候选类型只查对应的那张表：项目和商机编号会撞，混查会显示成另一个的名字 */
+    /** 把选中的仓库展开成「含同组成员」的编号列表（一组算一行时勾组头就能整组挂） */
+    private List<Long> expandToGroupMembers(List<Long> repositoryIds) {
+        if (repositoryIds == null || repositoryIds.isEmpty()) {
+            return List.of();
+        }
+        List<Long> result = new ArrayList<>();
+        for (Long repositoryId : repositoryIds) {
+            if (!result.contains(repositoryId)) {
+                result.add(repositoryId);
+            }
+            for (DevRepositoryDO member : groupService.members(repositoryId)) {
+                if (!result.contains(member.getId())) {
+                    result.add(member.getId());
+                }
+            }
+        }
+        return result;
+    }
+
+    private String candidateName(String candidateType, Long candidateId) {
+        String table = "project".equals(candidateType) ? "channel_project"
+                : "opportunity".equals(candidateType) ? "channel_opportunity" : null;
+        if (table == null) {
+            return String.valueOf(candidateId);
+        }
+        return jdbcTemplate.queryForList("SELECT name FROM " + table + " WHERE tenant_id=? AND id=? AND deleted=0",
+                String.class, ChannelTenantContext.tenantId(), candidateId).stream().findFirst()
+                .orElse(String.valueOf(candidateId));
     }
 
     /**
@@ -440,7 +476,8 @@ public class ChannelDevRepoMatchService {
     public List<Map<String, Object>> confirmBatchPreview(List<Long> repositoryIds) {
         businessGuard.requirePermission("channel:project-dev:update");
         List<Map<String, Object>> result = new ArrayList<>();
-        for (Long repositoryId : repositoryIds == null ? List.<Long>of() : repositoryIds) {
+        // 折叠时勾的是「组头」：一组算一行，要把同组的仓库一起带上，否则只挂组头那一个
+        for (Long repositoryId : expandToGroupMembers(repositoryIds)) {
             DevRepositoryDO repository = repositoryMapper.selectById(repositoryId);
             Map<String, Object> row = new java.util.LinkedHashMap<>();
             row.put("repositoryId", repositoryId);
@@ -633,9 +670,13 @@ public class ChannelDevRepoMatchService {
     }
 
     /** AI 判定：把分析报告和前 20 个候选一起交给模型，返回最可能的一个（也可以是「都不是」） */
-    private Judgement judge(DevRepositoryDO repository, List<Scored> scored) {
+    /** AI 判定的结果，连同这次的 AI 记录编号与用量（要记进运行记录、要计入额度） */
+    private record JudgeOutcome(Judgement judgement, Long aiRunId, int inputTokens, int outputTokens) {
+    }
+
+    private JudgeOutcome judge(DevRepositoryDO repository, List<Scored> scored) {
         if (scored.isEmpty()) {
-            return null;
+            return new JudgeOutcome(null, null, 0, 0);
         }
         DevRepoAnalysisDO analysis = analysisMapper.selectLatest(repository.getId());
         StringBuilder text = new StringBuilder("仓库：").append(repository.getName()).append("（")
@@ -655,21 +696,25 @@ public class ChannelDevRepoMatchService {
         }
         if (settingService.overBudget()) {
             log.info("[judge][今日额度已用完，跳过 AI 判定，只用规则分]");
-            return null;
+            return new JudgeOutcome(null, null, 0, 0);
         }
         ChannelLlmClient.JsonCall<Judgement> call = llmClient.callForJson(
                 "你在判断一个代码仓库最可能属于哪个项目。只输出 JSON："
                         + "{\"candidateType\":\"project 或 opportunity 或 null\",\"candidateId\":编号或null,"
                         + "\"confidence\":0.0,\"reason\":\"一句话理由\"}。都不像就都填 null。",
                 text.toString(), Judgement.class);
+        Long aiRunId = null;
+        int inputTokens = 0;
+        int outputTokens = 0;
         if (call.llm() != null) {
-            aiRunRecorder.record("repo_match_judge", null, call.llm().modelId(), "repo-match-v1",
+            inputTokens = call.llm().inputTokens() == null ? 0 : call.llm().inputTokens();
+            outputTokens = call.llm().outputTokens() == null ? 0 : call.llm().outputTokens();
+            aiRunId = aiRunRecorder.record("repo_match_judge", null, call.llm().modelId(), "repo-match-v1",
                     Map.of("repositoryId", repository.getId(), "candidates", scored.size()),
                     StrUtil.maxLength(JsonUtils.toJsonString(call.value()), 20000), "succeeded", null,
-                    call.llm().inputTokens() == null ? 0 : call.llm().inputTokens(),
-                    call.llm().outputTokens() == null ? 0 : call.llm().outputTokens(), 0L);
+                    inputTokens, outputTokens, 0L);
         }
-        return call.value();
+        return new JudgeOutcome(call.value(), aiRunId, inputTokens, outputTokens);
     }
 
     private record Scored(Candidate candidate, BigDecimal score, String attachedMemberName) {

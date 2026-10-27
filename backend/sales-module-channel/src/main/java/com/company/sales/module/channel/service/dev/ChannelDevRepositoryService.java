@@ -246,24 +246,37 @@ public class ChannelDevRepositoryService {
                             + " AND p.name LIKE CONCAT('%', {0}, '%'))", request.getKeyword()));
         }
         if (Boolean.TRUE.equals(request.getGroupCollapse())) {
-            // 按组折叠：一组算一行，分页在后端按组切，避免一组被分页切开
+            // 按组折叠：一组算一行，分页在后端按组切，避免一组被分页切开。
+            // 先用一次查询拿到「编号 -> 组标识」算出当页组头，只给当页这 20 行补信息（原来是把 300 个仓库全补一遍，上千次查询）
             List<DevRepositoryDO> all = repositoryMapper.selectList(wrapper);
-            enrich(all);
+            Map<Long, String> groupOf = groupKeyMap();
             List<DevRepositoryDO> heads = new ArrayList<>();
             Set<String> seen = new HashSet<>();
             for (DevRepositoryDO row : all) {
-                String key = StrUtil.blankToDefault(row.getGroupKey(), "r" + row.getId());
+                String key = StrUtil.blankToDefault(groupOf.get(row.getId()), "r" + row.getId());
                 if (seen.add(key)) {
                     heads.add(row);
                 }
             }
             int from = Math.min((request.getPageNo() - 1) * request.getPageSize(), heads.size());
             int to = Math.min(from + request.getPageSize(), heads.size());
-            return new PageResult<>(heads.subList(from, to), (long) heads.size());
+            List<DevRepositoryDO> pageList = new ArrayList<>(heads.subList(from, to));
+            enrich(pageList);
+            return new PageResult<>(pageList, (long) heads.size());
         }
         PageResult<DevRepositoryDO> page = repositoryMapper.selectPage(request, wrapper);
         enrich(page.getList());
         return page;
+    }
+
+    /** 编号 -> 组标识（一次查询） */
+    private Map<Long, String> groupKeyMap() {
+        Map<Long, String> groupOf = new java.util.HashMap<>();
+        for (Map<String, Object> item : jdbcTemplate.queryForList("SELECT repository_id, group_key"
+                + " FROM channel_dev_repo_group WHERE tenant_id=? AND deleted=0", ChannelTenantContext.tenantId())) {
+            groupOf.put(((Number) item.get("repository_id")).longValue(), String.valueOf(item.get("group_key")));
+        }
+        return groupOf;
     }
 
     /** 列表补充：AI 一句话、已挂项目名 */
@@ -278,11 +291,7 @@ public class ChannelDevRepositoryService {
                 + " WHERE tenant_id=? AND deleted=0 GROUP BY group_key", tenant)) {
             groupSizes.put(String.valueOf(item.get("group_key")), ((Number) item.get("c")).intValue());
         }
-        Map<Long, String> groupOf = new java.util.HashMap<>();
-        for (Map<String, Object> item : jdbcTemplate.queryForList("SELECT repository_id, group_key"
-                + " FROM channel_dev_repo_group WHERE tenant_id=? AND deleted=0", tenant)) {
-            groupOf.put(((Number) item.get("repository_id")).longValue(), String.valueOf(item.get("group_key")));
-        }
+        Map<Long, String> groupOf = groupKeyMap();
         for (DevRepositoryDO row : rows) {
             String key = groupOf.get(row.getId());
             row.setGroupKey(key);
