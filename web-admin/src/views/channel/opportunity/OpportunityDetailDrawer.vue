@@ -937,11 +937,20 @@
       </el-tab-pane>
 
       <el-tab-pane :label="`研发(${devRepos.length})`" name="dev">
-        <div v-if="!devRepos.length" class="text-[var(--el-text-color-secondary)]">
-          这个商机还没有挂代码仓库。到「研发 → 代码仓库」里把仓库匹配过来。
+        <div class="dev-tab__actions">
+          <el-button size="small" type="primary" plain @click="openAttachRepos"
+            >挂仓库</el-button
+          >
         </div>
-        <div v-else>
-          <div v-for="repo in devRepos" :key="repo.id" class="dev-repo">
+        <div v-if="!devRepos.length" class="text-[var(--el-text-color-secondary)]">
+          这个商机还没有挂代码仓库。点「挂仓库」把「未挂项目」的仓库挂上来。
+        </div>
+        <div v-for="group in devRepoGroups" :key="group.role" class="dev-group">
+          <div class="dev-group__title">
+            {{ group.role }}
+            <el-tag size="small" type="info">{{ group.items.length }}</el-tag>
+          </div>
+          <div v-for="repo in group.items" :key="repo.id" class="dev-repo">
             <div class="dev-repo__head">
               <el-link v-if="repo.webUrl" type="primary" :href="repo.webUrl" target="_blank">{{
                 repo.name
@@ -967,6 +976,32 @@
             </div>
           </div>
         </div>
+
+        <el-dialog v-model="attachReposVisible" title="挂仓库到本项目" width="560px" append-to-body>
+          <el-input v-model="attachReposKeyword" placeholder="搜未挂项目的仓库" @keyup.enter="searchUnattachedRepos" />
+          <el-table
+            :data="unattachedRepos"
+            size="small"
+            max-height="320"
+            class="mt-8px"
+            @selection-change="onUnattachedSelect"
+          >
+            <el-table-column type="selection" width="44" />
+            <el-table-column label="仓库" min-width="180">
+              <template #default="{ row }">
+                <span>{{ row.name }}</span>
+                <el-tag v-if="row.role" size="small" class="ml-5px">{{ row.role }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="路径" min-width="200" prop="pathWithNamespace" />
+          </el-table>
+          <template #footer>
+            <el-button @click="attachReposVisible = false">取消</el-button>
+            <el-button type="primary" :disabled="!attachReposSelected.length" @click="doAttachRepos"
+              >挂上（{{ attachReposSelected.length }}）</el-button
+            >
+          </template>
+        </el-dialog>
       </el-tab-pane>
 
       <el-tab-pane :label="`时间线(${events.length})`" name="timeline">
@@ -1318,6 +1353,59 @@ watch(activeTab, (tab) => {
     loadDev()
   }
 })
+/** 研发页签按角色分组 */
+const devRepoGroups = computed(() => {
+  const groups = new Map<string, any[]>()
+  for (const repo of devRepos.value) {
+    const role = repo.role || '未分类'
+    if (!groups.has(role)) {
+      groups.set(role, [])
+    }
+    groups.get(role)!.push(repo)
+  }
+  return Array.from(groups.entries()).map(([role, items]) => ({ role, items }))
+})
+
+/** 挂仓库：搜「未挂项目」的仓库，多选一起挂 */
+const attachReposVisible = ref(false)
+const attachReposKeyword = ref('')
+const unattachedRepos = ref<any[]>([])
+const attachReposSelected = ref<any[]>([])
+const openAttachRepos = async () => {
+  attachReposVisible.value = true
+  attachReposKeyword.value = ''
+  attachReposSelected.value = []
+  await searchUnattachedRepos()
+}
+const searchUnattachedRepos = async () => {
+  const page = await DevRepositoryApi.page({
+    pageNo: 1,
+    pageSize: 20,
+    keyword: attachReposKeyword.value,
+    matchStatus: 'pending'
+  })
+  unattachedRepos.value = page?.list ?? []
+}
+const onUnattachedSelect = (rows: any[]) => {
+  attachReposSelected.value = rows
+}
+const doAttachRepos = async () => {
+  if (!devRepos.value.length) {
+    message.warning('这个商机还没有项目，先转项目再挂仓库')
+    return
+  }
+  const projectId = devRepos.value[0].projectId
+  await DevRepositoryApi.attach({
+    repositoryIds: attachReposSelected.value.map((row) => row.id),
+    candidateType: 'project',
+    candidateId: projectId
+  })
+  message.success('已挂上')
+  attachReposVisible.value = false
+  await loadDev()
+  window.dispatchEvent(new CustomEvent(CHANNEL_DATA_CHANGED))
+}
+
 /** 研发页签：该商机下项目挂的仓库与最近提交 */
 const devRepos = ref<any[]>([])
 const loadDev = async () => {
