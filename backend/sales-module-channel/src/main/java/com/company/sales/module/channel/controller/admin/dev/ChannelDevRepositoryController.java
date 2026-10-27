@@ -79,11 +79,20 @@ public class ChannelDevRepositoryController {
     }
 
     @PostMapping("/analyze")
-    @Operation(summary = "重新分析这个仓库")
+    @Operation(summary = "分析 / 重新分析这个仓库：只入队立即返回，后台队列处理（前端轮询 analysis-status）")
     @Parameter(name = "id", description = "仓库编号", required = true)
     @PreAuthorize("@ss.hasPermission('channel:project-dev:update')")
-    public CommonResult<DevRepoAnalysisDO> analyze(@RequestParam("id") Long id) {
-        return success(analysisService.analyze(id));
+    public CommonResult<Boolean> analyze(@RequestParam("id") Long id) {
+        analysisService.queueManualAnalysis(id);
+        return success(true);
+    }
+
+    @GetMapping("/analysis-status")
+    @Operation(summary = "分析状态（前端轮询用）")
+    @Parameter(name = "id", description = "仓库编号", required = true)
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:query')")
+    public CommonResult<Map<String, Object>> analysisStatus(@RequestParam("id") Long id) {
+        return success(analysisService.analysisStatus(id));
     }
 
     @PostMapping("/analyze-pending")

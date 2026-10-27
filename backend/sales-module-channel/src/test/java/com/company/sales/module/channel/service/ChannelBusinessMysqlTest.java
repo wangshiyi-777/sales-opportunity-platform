@@ -632,8 +632,8 @@ class ChannelBusinessMysqlTest {
         login(1L, 1L);
         jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,stage,tenant_id)"
                 + " VALUES(9401,'O9401','系统身份推荐商机',1,10,'won',1)");
-        jdbc.update("INSERT INTO channel_dev_repository(id,codeup_repository_id,name,path_with_namespace,match_status,tenant_id)"
-                + " VALUES(901,9401,'sys-media','g/sys-media','unanalyzed',1)");
+        jdbc.update("INSERT INTO channel_dev_repository(id,codeup_repository_id,name,path_with_namespace,match_status,"
+                + "analysis_status,tenant_id) VALUES(901,9401,'sys-media','g/sys-media','unanalyzed','queued',1)");
         stubTree.clear();
         stubTree.add("README.md");
         stubLlmContent = "{\"oneLine\":\"系统身份推荐\",\"projectType\":\"管理后台\",\"customerHints\":[],"

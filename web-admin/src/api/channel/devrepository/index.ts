@@ -90,8 +90,13 @@ export const DevRepositoryApi = {
     await request.post({ url: '/channel/dev-repository/sync' }),
   detail: async (id: number): Promise<DevRepositoryDetail> =>
     await request.get({ url: '/channel/dev-repository/detail', params: { id } }),
-  analyze: async (id: number): Promise<DevRepoAnalysis> =>
+  // 只入队，立即返回；用 analysisStatus 轮询
+  analyze: async (id: number): Promise<boolean> =>
     await request.post({ url: '/channel/dev-repository/analyze', params: { id } }),
+  analysisStatus: async (
+    id: number
+  ): Promise<{ status: string; attempts?: number; error?: string | null }> =>
+    await request.get({ url: '/channel/dev-repository/analysis-status', params: { id } }),
   analyzePending: async (limit = 2): Promise<number> =>
     await request.post({ url: '/channel/dev-repository/analyze-pending', params: { limit } }),
   suggest: async (id: number): Promise<number> =>

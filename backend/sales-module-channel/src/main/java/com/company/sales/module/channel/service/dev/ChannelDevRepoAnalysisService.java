@@ -39,6 +39,8 @@ public class ChannelDevRepoAnalysisService {
     private static final int KEY_FILE_CHARS = 8000;
     private static final int COMMIT_LIMIT = 50;
     private static final int MAX_INPUT_CHARS = 120000;
+    /** 首次自动分析用 8 万字符（省额度），手动分析用满 12 万 */
+    private static final int AUTO_INPUT_CHARS = 80000;
     /** 三段各自的预算，避免文件树把额度吃光、关键文件一个都塞不进去 */
     private static final int TREE_BUDGET = 30000;
     private static final int KEY_FILE_BUDGET = 60000;
@@ -90,18 +92,56 @@ public class ChannelDevRepoAnalysisService {
     public record Feature(String module, List<String> items, List<String> evidence) {
     }
 
-    /** 分析一个仓库（同步执行，供手工「重新分析」用） */
+    /**
+     * 手动点「分析 / 重新分析」：只入队并立即返回，后台队列优先处理。
+     * 不在这里同步等模型（最长 2 分钟，前端会超时）。
+     */
+    public void queueManualAnalysis(Long repositoryId) {
+        businessGuard.requirePermission("channel:project-dev:update");
+        if (settingService.overBudget()) {
+            throw new com.company.sales.framework.common.exception.ServiceException(
+                    com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_STATE.getCode(),
+                    "今日额度已用完，请明天再试");
+        }
+        DevRepositoryDO repository = repositoryMapper.selectById(repositoryId);
+        if (repository == null) {
+            throw exception(INVALID_REFERENCE);
+        }
+        if ("running".equals(repository.getAnalysisStatus())) {
+            throw new com.company.sales.framework.common.exception.ServiceException(
+                    com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_STATE.getCode(),
+                    "这个仓库正在分析中，请稍候");
+        }
+        jdbcTemplate.update("UPDATE channel_dev_repository SET analysis_status='queued', manual_queued=b'1', updater=?"
+                + " WHERE tenant_id=? AND id=?", String.valueOf(businessGuard.actorOrSystem()),
+                ChannelTenantContext.tenantId(), repositoryId);
+    }
+
+    /** 分析状态（前端每 3 秒轮询） */
+    public Map<String, Object> analysisStatus(Long repositoryId) {
+        businessGuard.requirePermission("channel:project-dev:query");
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT analysis_status, analysis_attempts"
+                + " FROM channel_dev_repository WHERE tenant_id=? AND id=?", ChannelTenantContext.tenantId(), repositoryId);
+        Map<String, Object> result = new java.util.LinkedHashMap<>();
+        result.put("status", rows.isEmpty() ? "none" : rows.get(0).get("analysis_status"));
+        result.put("attempts", rows.isEmpty() ? 0 : rows.get(0).get("analysis_attempts"));
+        DevRepoAnalysisDO latest = analysisMapper.selectLatest(repositoryId);
+        result.put("error", latest == null ? null : latest.getError());
+        return result;
+    }
+
+    /** 同步执行一次分析（供手动「立即分析」/ 测试用） */
     public DevRepoAnalysisDO analyze(Long repositoryId) {
         businessGuard.requirePermission("channel:project-dev:update");
-        return analyzeInternal(repositoryId);
+        return analyzeInternal(repositoryId, true);
     }
 
     /** 定时任务用：不校验接口权限 */
     public DevRepoAnalysisDO analyzeAsSystem(Long repositoryId) {
-        return analyzeInternal(repositoryId);
+        return analyzeInternal(repositoryId, false);
     }
 
-    private DevRepoAnalysisDO analyzeInternal(Long repositoryId) {
+    private DevRepoAnalysisDO analyzeInternal(Long repositoryId, boolean manual) {
         if (settingService.overBudget()) {
             throw new com.company.sales.framework.common.exception.ServiceException(
                     com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_STATE.getCode(),
@@ -131,7 +171,7 @@ public class ChannelDevRepoAnalysisService {
         try {
             List<String> tree = safe(() -> codeupClient.listTree(repository.getCodeupRepositoryId(),
                     repository.getDefaultBranch(), TREE_LIMIT), List.of());
-            String prompt = buildInput(repository, tree);
+            String prompt = buildInput(repository, tree, manual);
             ChannelLlmClient.JsonCall<Report> call = llmClient.callForJson(systemPrompt(), prompt, Report.class);
             if (call.value() == null) {
                 finish(task, "failed", null, call.llm() == null ? 0L : call.llm().modelId(), "模型未返回可解析的报告", start);
@@ -174,19 +214,40 @@ public class ChannelDevRepoAnalysisService {
                         + " WHERE tenant_id=? AND deleted=0 AND analysis_status='running'"
                         + " AND update_time < DATE_SUB(NOW(), INTERVAL 30 MINUTE)",
                 ChannelTenantContext.tenantId());
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT id FROM channel_dev_repository"
-                + " WHERE tenant_id=? AND deleted=0 AND match_status='unanalyzed' AND archived=b'0' AND remote_deleted=b'0'"
-                + " ORDER BY last_activity_at DESC LIMIT ?", ChannelTenantContext.tenantId(), limit);
+        // 只处理「排队中」的仓库；手动点的优先，其次按最近活动倒序
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT id, manual_queued, analysis_attempts"
+                + " FROM channel_dev_repository WHERE tenant_id=? AND deleted=0 AND analysis_status='queued'"
+                + " AND archived=b'0' AND remote_deleted=b'0'"
+                + " ORDER BY manual_queued DESC, last_activity_at DESC LIMIT ?", ChannelTenantContext.tenantId(), limit);
         int done = 0;
         for (Map<String, Object> row : rows) {
             if (settingService.overBudget()) {
+                // 额度用完：保持排队，第二天继续，不消耗尝试次数
+                log.info("[analyzePending][额度用完，剩余 {} 个排队顺延]", rows.size() - done);
                 break;
             }
+            Long id = ((Number) row.get("id")).longValue();
+            boolean manual = Boolean.TRUE.equals(row.get("manual_queued"));
+            int attempts = row.get("analysis_attempts") == null ? 0 : ((Number) row.get("analysis_attempts")).intValue();
+            // 自动分析最多 2 次；手动不受限
+            if (!manual && attempts >= 2) {
+                jdbcTemplate.update("UPDATE channel_dev_repository SET analysis_status='failed' WHERE tenant_id=? AND id=?",
+                        ChannelTenantContext.tenantId(), id);
+                continue;
+            }
+            jdbcTemplate.update("UPDATE channel_dev_repository SET analysis_status='running',"
+                            + " analysis_attempts=analysis_attempts+1, manual_queued=b'0' WHERE tenant_id=? AND id=?",
+                    ChannelTenantContext.tenantId(), id);
             try {
-                analyzeInternal(((Number) row.get("id")).longValue());
+                analyzeInternal(id, manual);
+                jdbcTemplate.update("UPDATE channel_dev_repository SET analysis_status='done' WHERE tenant_id=? AND id=?",
+                        ChannelTenantContext.tenantId(), id);
                 done++;
             } catch (RuntimeException error) {
-                log.warn("[analyzePending][仓库({}) 分析失败：{}]", row.get("id"), error.getMessage());
+                boolean failed = !manual && attempts + 1 >= 2;
+                jdbcTemplate.update("UPDATE channel_dev_repository SET analysis_status=? WHERE tenant_id=? AND id=?",
+                        failed ? "failed" : "queued", ChannelTenantContext.tenantId(), id);
+                log.warn("[analyzePending][仓库({}) 分析失败：{}]", id, error.getMessage());
             }
         }
         return done;
@@ -218,7 +279,7 @@ public class ChannelDevRepoAnalysisService {
     }
 
     /** 组装输入：基本信息 + 文件树 + 关键文件 + 最近提交；控制在约 80KB */
-    private String buildInput(DevRepositoryDO repository, List<String> tree) {
+    private String buildInput(DevRepositoryDO repository, List<String> tree, boolean manual) {
         StringBuilder text = new StringBuilder();
         text.append("仓库名：").append(repository.getName()).append("\n");
         text.append("完整路径：").append(StrUtil.blankToDefault(repository.getPathWithNamespace(), "")).append("\n");
@@ -257,7 +318,35 @@ public class ChannelDevRepoAnalysisService {
                 used += message.length() + 3;
             }
         }
-        return sanitize(StrUtil.maxLength(text.toString(), MAX_INPUT_CHARS));
+        return sanitize(StrUtil.maxLength(text.toString(), manual ? MAX_INPUT_CHARS : AUTO_INPUT_CHARS));
+    }
+
+    /** 分析报告的项目类型 → 仓库角色 */
+    static String mapRole(String projectType) {
+        String value = StrUtil.blankToDefault(projectType, "");
+        if (value.contains("小程序")) {
+            return "小程序";
+        }
+        if (value.contains("管理后台")) {
+            return "管理后台";
+        }
+        if (value.contains("接口") || value.contains("服务")) {
+            return "接口服务";
+        }
+        if (value.contains("组件")) {
+            return "组件库";
+        }
+        if (value.contains("脚手架") || value.contains("模板")) {
+            return "脚手架";
+        }
+        if (value.contains("后端")) {
+            return "后端";
+        }
+        if (value.contains("H5") || value.contains("h5") || value.contains("移动") || value.contains("前端")
+                || value.contains("大屏")) {
+            return "前端";
+        }
+        return null;
     }
 
     /** 文件树超预算就按目录聚合，保证关键文件还有额度 */
@@ -406,6 +495,9 @@ public class ChannelDevRepoAnalysisService {
                 values.get("business_domain"), values.get("customer_hints"), values.get("tech_stack"),
                 values.get("model_id"), values.get("duration_ms"), aiRunId,
                 String.valueOf(businessGuard.actorOrSystem()), ChannelTenantContext.tenantId(), task.getId());
+        // 把「项目类型」落成仓库的角色（前端/后端/小程序/管理后台/接口服务/组件库/脚手架），供列表与分组用
+        jdbcTemplate.update("UPDATE channel_dev_repository SET role=? WHERE tenant_id=? AND id=?",
+                mapRole(report.projectType()), ChannelTenantContext.tenantId(), task.getRepositoryId());
         trimHistory(task.getRepositoryId());
     }
 

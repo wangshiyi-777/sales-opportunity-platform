@@ -122,7 +122,10 @@ public class ChannelDevRepositoryService {
                     .defaultBranch(StrUtil.maxLength(remote.defaultBranch(), 128))
                     .visibility(StrUtil.maxLength(remote.visibility(), 32)).archived(remote.archived())
                     .lastActivityAt(remote.lastActivityAt()).remoteDeleted(false)
-                    .matchStatus("unanalyzed").build());
+                    .matchStatus("unanalyzed")
+                    // 只有新插入的仓库才自动分析；已归档的先不入队
+                    .analysisStatus(Boolean.TRUE.equals(remote.archived()) ? "none" : "queued")
+                    .analysisAttempts(0).manualQueued(false).build());
             return true;
         }
         DevRepositoryDO update = new DevRepositoryDO();
@@ -145,7 +148,9 @@ public class ChannelDevRepositoryService {
         for (DevRepositoryDO local : repositoryMapper.selectList(new LambdaQueryWrapperX<DevRepositoryDO>()
                 .eq(DevRepositoryDO::getRemoteDeleted, false))) {
             if (!seen.contains(local.getCodeupRepositoryId())) {
-                repositoryMapper.updateById(DevRepositoryDO.builder().id(local.getId()).remoteDeleted(true).build());
+                // Codeup 上已删除：标记并取消排队（不再自动分析）
+                repositoryMapper.updateById(DevRepositoryDO.builder().id(local.getId()).remoteDeleted(true)
+                        .analysisStatus("none").build());
                 removed++;
             }
         }

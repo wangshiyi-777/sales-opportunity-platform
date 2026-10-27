@@ -255,13 +255,29 @@ const fileUrl = (path: string) => {
   if (!base) return '#'
   return `${base}/blob/${repository.value?.defaultBranch ?? 'master'}/${path}`
 }
+/** 分析是异步的：入队后轮询状态，完成后刷新报告 */
 const analyze = async () => {
   analyzing.value = true
   try {
     await DevRepositoryApi.analyze(repository.value!.id)
-    message.success('分析完成')
-    await load(repository.value!.id)
-    emit('changed')
+    message.success('已加入分析队列，稍候…')
+    const started = Date.now()
+    // 最多等 5 分钟
+    while (Date.now() - started < 300000) {
+      await new Promise((resolve) => setTimeout(resolve, 3000))
+      const state = await DevRepositoryApi.analysisStatus(repository.value!.id)
+      if (state.status === 'done' || state.status === 'failed') {
+        if (state.status === 'failed') {
+          message.warning(`分析失败：${state.error ?? '未知原因'}`)
+        } else {
+          message.success('分析完成')
+        }
+        await load(repository.value!.id)
+        emit('changed')
+        return
+      }
+    }
+    message.warning('分析还在进行，稍后回来看结果')
   } finally {
     analyzing.value = false
   }

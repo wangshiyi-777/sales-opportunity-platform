@@ -45,5 +45,13 @@ public class DevRepositoryDO extends TenantBaseDO {
     private LocalDateTime lastCommitSyncedAt;
     /** AI 是否已判定过（判定为「都不是」也算） */
     private Boolean aiJudged;
+    /** none 未分析 / queued 排队 / running 分析中 / done 已分析 / failed 失败 */
+    private String analysisStatus;
+    /** 自动分析尝试次数，最多 2 次 */
+    private Integer analysisAttempts;
+    /** 手动点了分析，队列优先处理 */
+    private Boolean manualQueued;
+    /** 角色：前端/后端/小程序/管理后台/接口服务/组件库/脚手架 */
+    private String role;
 
 }
