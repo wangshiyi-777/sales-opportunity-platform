@@ -33,6 +33,10 @@ public class DevSettingDO extends TenantBaseDO {
     private Boolean reviewPushEnabled;
     private Long dailyTokenBudget;
     private String defaultReviewRules;
+    /** 本地副本根目录 */
+    private String mirrorRoot;
+    /** 副本总上限（MB） */
+    private Long mirrorQuotaMb;
     private LocalDateTime lastFullSyncAt;
 
 }

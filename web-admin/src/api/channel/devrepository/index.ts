@@ -50,6 +50,11 @@ export interface DevRepository {
   /** 列表用：组内角色 / 组内已挂成员 */
   groupRoles?: string[] | null
   groupAttached?: string[] | null
+  /** 本地代码副本 */
+  mirrorStatus?: 'none' | 'cloning' | 'ready' | 'failed' | 'too_large' | 'evicted' | 'archived' | null
+  mirrorSize?: number | null
+  mirrorSyncedAt?: string | null
+  mirrorError?: string | null
 }
 
 export interface DevSyncResult {
@@ -283,5 +288,10 @@ export const DevRepositoryApi = {
     await request.get({ url: '/channel/dev-repository/internal-projects' }),
   // 发给模型的完整输入（已打码，需要源码查看权限）
   aiInput: async (aiRunId: number): Promise<{ content?: string | null; agentCode?: string; modelId?: number }> =>
-    await request.get({ url: '/channel/dev-repository/ai-input', params: { aiRunId } })
+    await request.get({ url: '/channel/dev-repository/ai-input', params: { aiRunId } }),
+  // 本地代码副本
+  mirrorStatus: async (): Promise<any> =>
+    await request.get({ url: '/channel/dev-repository/mirror-status' }),
+  mirrorClone: async (id: number): Promise<boolean> =>
+    await request.post({ url: '/channel/dev-repository/mirror/clone', params: { id } })
 }

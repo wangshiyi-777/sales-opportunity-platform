@@ -55,6 +55,12 @@ public class DevRepositoryDO extends TenantBaseDO {
     private Boolean manualQueued;
     /** 角色：前端/后端/小程序/管理后台/接口服务/组件库/脚手架 */
     private String role;
+    /** 本地副本状态：none/cloning/ready/failed/too_large/evicted/archived */
+    private String mirrorStatus;
+    /** 本地副本大小（字节） */
+    private Long mirrorSize;
+    private LocalDateTime mirrorSyncedAt;
+    private String mirrorError;
 
     /** 列表用：AI 一句话（联表查出来，不落库） */
     @com.baomidou.mybatisplus.annotation.TableField(exist = false)

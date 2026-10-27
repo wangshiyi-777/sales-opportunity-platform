@@ -47,6 +47,39 @@
       </el-form>
     </el-card>
 
+    <!-- 本地代码副本 -->
+    <el-card shadow="never" class="dev-setting__card">
+      <template #header><b>本地代码副本</b></template>
+      <div class="dev-setting__status">
+        <el-tag :type="mirror.diskLow ? 'danger' : 'success'">
+          {{ mirror.diskLow ? '磁盘不足 5GB，已暂停克隆' : '正常' }}
+        </el-tag>
+        <span>已放下 <b>{{ mirror.readyCount ?? 0 }}</b> 个 · 还有 <b>{{ mirror.pendingCount ?? 0 }}</b> 个放不下、走接口</span>
+        <span>占用 <b>{{ ((mirror.usedMb ?? 0) / 1024).toFixed(1) }} GB</b> / {{ ((mirror.quotaMb ?? 0) / 1024).toFixed(0) }} GB</span>
+        <span>磁盘剩余 <b>{{ ((mirror.freeMb ?? 0) / 1024).toFixed(1) }} GB</b></span>
+      </div>
+      <el-form :model="form" label-width="140px" class="dev-setting">
+        <el-form-item label="副本根目录">
+          <el-input v-model="form.mirrorRoot" placeholder="/opt/channel-sales/repos" class="!w-420px" />
+        </el-form-item>
+        <el-form-item label="副本总上限(MB)">
+          <el-input-number v-model="form.mirrorQuotaMb" :min="0" :max="18432" :controls="false" class="!w-220px" />
+          <span class="dev-setting__hint">硬上限 18432MB（18GB），调不上去</span>
+        </el-form-item>
+        <el-form-item>
+          <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+        </el-form-item>
+      </el-form>
+      <div v-if="mirror.top?.length" class="dev-setting__hint">最大的 10 个：</div>
+      <div v-for="item in mirror.top ?? []" :key="item.name" class="dev-setting__hint">
+        {{ item.name }} · {{ ((item.mirror_size ?? 0) / 1024 / 1024).toFixed(1) }} MB
+      </div>
+      <div v-if="mirror.failed?.length" class="dev-setting__hint mt-8px">克隆失败：</div>
+      <div v-for="item in mirror.failed ?? []" :key="item.name" class="dev-setting__hint">
+        <span style="color: #b42b2b">{{ item.name }}：{{ item.mirror_error }}</span>
+      </div>
+    </el-card>
+
     <!-- AI 分析与审查 -->
     <el-card shadow="never" class="dev-setting__card">
       <template #header><b>AI 分析与审查</b></template>
@@ -84,6 +117,7 @@
 <script setup lang="ts">
 import { DevSettingApi, type DevSetting } from '@/api/channel/devsetting'
 import { DevRunLogApi, type DevStatusBar } from '@/api/channel/devrunlog'
+import { DevRepositoryApi } from '@/api/channel/devrepository'
 import { ElMessageBox } from 'element-plus'
 
 defineOptions({ name: 'ChannelDevSetting' })
@@ -97,6 +131,7 @@ const form = ref<DevSetting>({})
 const lastFullSyncAt = ref('')
 const statusBar = ref<DevStatusBar>()
 const status = reactive<{ connected: boolean; total?: number; testedAt?: string }>({ connected: false })
+const mirror = ref<Record<string, any>>({})
 
 const load = async () => {
   loading.value = true
@@ -105,6 +140,7 @@ const load = async () => {
     form.value = data ?? {}
     lastFullSyncAt.value = data?.lastFullSyncAt ?? ''
     statusBar.value = await DevRunLogApi.statusBar().catch(() => undefined)
+    mirror.value = (await DevRepositoryApi.mirrorStatus().catch(() => ({}))) ?? {}
     if (data?.organizationId && data?.token) {
       status.connected = true
     }

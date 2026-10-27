@@ -44,6 +44,7 @@ public class ChannelDevBrowseService {
     @Resource private DevRepositoryMapper repositoryMapper;
     @Resource private CodeupClient codeupClient;
     @Resource private ChannelBusinessGuard businessGuard;
+    @Resource private ChannelDevMirrorService mirrorService;
     @Resource private ChannelDevRunLogService runLogService;
     @Resource private JdbcTemplate jdbcTemplate;
 
@@ -63,6 +64,50 @@ public class ChannelDevBrowseService {
         return repository;
     }
 
+    /** 从本地副本列出某目录下的一层（git ls-tree 结果按路径前缀切一层） */
+    private List<CodeupClient.TreeEntry> treeFromMirror(DevRepositoryDO repository, String ref, String path) {
+        List<String> all = mirrorService.listTree(repository, ref);
+        if (all.isEmpty()) {
+            return List.of();
+        }
+        String prefix = StrUtil.isBlank(path) ? "" : (path.endsWith("/") ? path : path + "/");
+        Map<String, Boolean> entries = new java.util.LinkedHashMap<>();
+        for (String item : all) {
+            if (!item.startsWith(prefix)) {
+                continue;
+            }
+            String rest = item.substring(prefix.length());
+            if (rest.isEmpty()) {
+                continue;
+            }
+            int slash = rest.indexOf('/');
+            String name = slash < 0 ? rest : rest.substring(0, slash);
+            entries.putIfAbsent(name, slash >= 0);
+        }
+        List<CodeupClient.TreeEntry> result = new ArrayList<>();
+        entries.forEach((name, directory) -> result.add(new CodeupClient.TreeEntry(
+                name, prefix + name, Boolean.TRUE.equals(directory))));
+        return result;
+    }
+
+    /** 从本地副本读文件内容（git show） */
+    private Map<String, Object> fileFromMirror(DevRepositoryDO repository, String ref, String path) {
+        String content = mirrorService.fileContent(repository, ref, path);
+        if (content == null) {
+            return null;
+        }
+        Map<String, Object> result = new java.util.LinkedHashMap<>();
+        result.put("path", path);
+        result.put("size", content.length());
+        result.put("binary", false);
+        result.put("tooLarge", false);
+        boolean sensitive = SECRET_FILE.matcher(path).find()
+                || !ChannelDevRepoAnalysisService.sanitize(content).equals(content);
+        result.put("sensitive", sensitive);
+        result.put("content", sensitive ? ChannelDevRepoAnalysisService.sanitize(content) : content);
+        return result;
+    }
+
     public List<CodeupClient.Branch> branches(Long repositoryId, int page, String search) {
         businessGuard.requirePermission("channel:project-dev:query");
         DevRepositoryDO repository = requireVisible(repositoryId);
@@ -75,6 +120,13 @@ public class ChannelDevBrowseService {
         businessGuard.requirePermission("channel:dev-code:view");
         validatePath(path);
         DevRepositoryDO repository = requireVisible(repositoryId);
+        // 有本地副本就先读副本（一次 git ls-tree 比一次接口快），没有或失败再退回 Codeup
+        if (mirrorService.hasMirror(repository)) {
+            List<CodeupClient.TreeEntry> fromMirror = treeFromMirror(repository, ref, path);
+            if (!fromMirror.isEmpty()) {
+                return fromMirror;
+            }
+        }
         String key = "tree|" + repositoryId + "|" + ref + "|" + path;
         return (List<CodeupClient.TreeEntry>) cached(key,
                 () -> codeupClient.listTreeDirect(repository.getCodeupRepositoryId(), ref, path));
@@ -85,6 +137,13 @@ public class ChannelDevBrowseService {
         businessGuard.requirePermission(raw ? "channel:dev-code:secret" : "channel:dev-code:view");
         validatePath(path);
         DevRepositoryDO repository = requireVisible(repositoryId);
+        // 有副本先读副本（git show），大文件/二进制仍走接口判断
+        if (mirrorService.hasMirror(repository) && !raw) {
+            Map<String, Object> fromMirror = fileFromMirror(repository, ref, path);
+            if (fromMirror != null) {
+                return fromMirror;
+            }
+        }
         String key = "file|" + repositoryId + "|" + ref + "|" + path;
         // 按字节读：图片等二进制不会被 UTF-8 破坏。
         // 超过预览上限的不缓存（大文件整份留在内存里会占爆）

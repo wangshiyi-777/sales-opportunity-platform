@@ -107,8 +107,12 @@ public class ChannelDevSettingService {
                     .success("保存研发设置");
             return;
         }
+        // 副本上限硬顶 18GB，调不上去
+        long quotaMb = request.getMirrorQuotaMb() == null ? current.getMirrorQuotaMb() == null
+                ? 15 * 1024L : current.getMirrorQuotaMb() : Math.min(request.getMirrorQuotaMb(), 18 * 1024L);
         jdbcTemplate.update("UPDATE channel_dev_setting SET domain=?, organization_id=?, review_enabled=?,"
                         + " review_push_enabled=?, daily_token_budget=?, default_review_rules=?,"
+                        + " mirror_root=?, mirror_quota_mb=?,"
                         + " token=CASE WHEN ? THEN token ELSE ? END, updater=?"
                         + " WHERE tenant_id=? AND id=?",
                 StrUtil.blankToDefault(request.getDomain(), current.getDomain()),
@@ -117,6 +121,7 @@ public class ChannelDevSettingService {
                 request.getReviewPushEnabled() == null ? current.getReviewPushEnabled() : request.getReviewPushEnabled(),
                 request.getDailyTokenBudget() == null ? current.getDailyTokenBudget() : request.getDailyTokenBudget(),
                 request.getDefaultReviewRules() == null ? current.getDefaultReviewRules() : request.getDefaultReviewRules(),
+                StrUtil.blankToDefault(request.getMirrorRoot(), current.getMirrorRoot()), quotaMb,
                 keepToken, encrypted,
                 String.valueOf(businessGuard.actorOrSystem()), current.getTenantId(), current.getId());
         // 研发日志：改了哪几项（令牌只写「已更换」）

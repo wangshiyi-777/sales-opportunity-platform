@@ -1720,6 +1720,8 @@ CREATE TABLE channel_dev_setting (
   update_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   deleted bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
   tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  mirror_root varchar(300) NULL COMMENT '本地副本根目录，默认 /opt/channel-sales/repos',
+  mirror_quota_mb bigint NULL COMMENT '副本总上限（MB），默认 15360，硬上限 18432',
   PRIMARY KEY (id),
   UNIQUE KEY uk_dev_setting (tenant_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='研发设置';
@@ -1756,6 +1758,10 @@ CREATE TABLE channel_dev_repository (
   update_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   deleted bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
   tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  mirror_status varchar(16) NOT NULL DEFAULT 'none' COMMENT 'none/cloning/ready/failed/too_large/evicted/archived',
+  mirror_size bigint NOT NULL DEFAULT 0 COMMENT '本地副本大小（字节）',
+  mirror_synced_at datetime NULL COMMENT '本地副本上次更新时间',
+  mirror_error varchar(500) NULL COMMENT '副本失败原因',
   PRIMARY KEY (id),
   UNIQUE KEY uk_dev_repository (tenant_id, codeup_repository_id),
   KEY idx_dev_repository_status (tenant_id, deleted, match_status),

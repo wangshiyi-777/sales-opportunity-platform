@@ -323,3 +323,42 @@ SET @ddl = (SELECT IF(COUNT(*) = 0,
   WHERE table_schema = DATABASE() AND table_name = 'channel_dev_run_log'
     AND constraint_name = 'ck_dev_run_log_type');
 PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- ---------------------------------------------------------------------------
+-- 14. 本地代码副本：仓库镜像状态 + 副本目录与上限
+-- ---------------------------------------------------------------------------
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_dev_repository ADD COLUMN mirror_status varchar(16) NOT NULL DEFAULT ''none'' COMMENT ''none/cloning/ready/failed/too_large/evicted/archived''',
+    'SELECT 1') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'channel_dev_repository' AND column_name = 'mirror_status');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_dev_repository ADD COLUMN mirror_size bigint NOT NULL DEFAULT 0 COMMENT ''本地副本大小（字节）''',
+    'SELECT 1') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'channel_dev_repository' AND column_name = 'mirror_size');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_dev_repository ADD COLUMN mirror_synced_at datetime NULL COMMENT ''本地副本上次更新时间''',
+    'SELECT 1') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'channel_dev_repository' AND column_name = 'mirror_synced_at');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_dev_repository ADD COLUMN mirror_error varchar(500) NULL COMMENT ''副本失败原因''',
+    'SELECT 1') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'channel_dev_repository' AND column_name = 'mirror_error');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_dev_setting ADD COLUMN mirror_root varchar(300) NULL COMMENT ''本地副本根目录''',
+    'SELECT 1') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'channel_dev_setting' AND column_name = 'mirror_root');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_dev_setting ADD COLUMN mirror_quota_mb bigint NULL COMMENT ''副本总上限（MB）''',
+    'SELECT 1') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'channel_dev_setting' AND column_name = 'mirror_quota_mb');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;

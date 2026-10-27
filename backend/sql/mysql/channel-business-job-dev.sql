@@ -31,3 +31,9 @@ INSERT INTO infra_job (name, status, handler_name, handler_param, cron_expressio
                        retry_count, retry_interval, monitor_timeout, creator, updater)
 SELECT 'AI Review 队列 Job', 1, 'channelAiReviewJob', NULL, '0 0/5 * * * ?', 0, 0, 0, 'system', 'system'
 WHERE NOT EXISTS (SELECT 1 FROM infra_job WHERE handler_name = 'channelAiReviewJob' AND deleted = b'0');
+
+-- 研发：本地代码副本克隆与清理，每 15 分钟（每轮最多 2 个，磁盘低于 5GB 自动暂停）
+INSERT INTO infra_job (name, status, handler_name, handler_param, cron_expression,
+                       retry_count, retry_interval, monitor_timeout, creator, updater)
+SELECT '本地代码副本 Job', 1, 'channelDevMirrorJob', NULL, '0 0/15 * * * ?', 0, 0, 0, 'system', 'system'
+WHERE NOT EXISTS (SELECT 1 FROM infra_job WHERE handler_name = 'channelDevMirrorJob' AND deleted = b'0');

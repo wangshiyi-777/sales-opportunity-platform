@@ -234,3 +234,17 @@ export const AGENT_LABEL: Record<string, string> = {
   scope_check: '范围对照'
 }
 export const agentLabel = (v?: string | null) => (v ? AGENT_LABEL[v] ?? v : '—')
+
+/** 本地代码副本状态 */
+export const MIRROR_STATUS_LABEL: Record<string, string> = {
+  none: '未克隆',
+  cloning: '克隆中',
+  ready: '已就绪',
+  failed: '克隆失败',
+  too_large: '过大，只走接口',
+  evicted: '已删除，用时再拉',
+  archived: '已归档'
+}
+export const mirrorStatusLabel = (v?: string | null) => (v ? MIRROR_STATUS_LABEL[v] ?? v : '未克隆')
+export const mirrorStatusTag = (v?: string | null): TagType =>
+  v === 'ready' ? 'success' : v === 'cloning' ? 'primary' : v === 'failed' ? 'danger' : 'info'

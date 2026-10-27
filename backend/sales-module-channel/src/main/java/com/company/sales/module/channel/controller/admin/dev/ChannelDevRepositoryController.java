@@ -42,6 +42,8 @@ public class ChannelDevRepositoryController {
     @Resource
     private ChannelDevRepositoryService repositoryService;
     @Resource
+    private com.company.sales.module.channel.service.dev.ChannelDevMirrorService mirrorService;
+    @Resource
     private ChannelDevRepoAnalysisService analysisService;
     @Resource
     private ChannelDevRepoMatchService matchService;
@@ -297,6 +299,21 @@ public class ChannelDevRepositoryController {
     @PreAuthorize("@ss.hasPermission('channel:project-dev:query')")
     public CommonResult<List<Map<String, Object>>> internalProjects() {
         return success(repositoryService.internalProjects());
+    }
+
+    @GetMapping("/mirror-status")
+    @Operation(summary = "本地代码副本：占用、个数、最大的 10 个、失败的仓库")
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:query')")
+    public CommonResult<Map<String, Object>> mirrorStatus() {
+        return success(mirrorService.status());
+    }
+
+    @PostMapping("/mirror/clone")
+    @Operation(summary = "重新克隆本地副本（管理员）")
+    @PreAuthorize("@ss.hasPermission('channel:dev-setting:update')")
+    public CommonResult<Boolean> mirrorClone(@RequestParam("id") Long id) {
+        mirrorService.clone(repositoryService.get(id));
+        return success(true);
     }
 
     @GetMapping("/ai-input")

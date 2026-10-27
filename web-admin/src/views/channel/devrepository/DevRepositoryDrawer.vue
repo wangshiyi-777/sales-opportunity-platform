@@ -27,6 +27,22 @@
           <el-link v-if="repository.webUrl" type="primary" :href="repository.webUrl" target="_blank" class="ml-5px"
             >在 Codeup 打开 ↗</el-link
           >
+          <span class="ml-8px">
+            本地副本：<el-tag size="small" :type="mirrorStatusTag(repository.mirrorStatus)">{{
+              mirrorStatusLabel(repository.mirrorStatus)
+            }}</el-tag>
+            <span v-if="repository.mirrorStatus === 'ready'" class="dev-detail__muted">
+              · {{ formatBytes(repository.mirrorSize) }} · {{ relativeTime(repository.mirrorSyncedAt) }}更新</span
+            >
+            <span v-else-if="repository.mirrorError" class="dev-detail__muted"> · {{ repository.mirrorError }}</span>
+            <el-button
+              v-if="canSetting"
+              link
+              type="primary"
+              @click="reclone"
+              >重新克隆</el-button
+            >
+          </span>
         </div>
         <!-- 归属 -->
         <div class="dev-detail__own">
@@ -517,7 +533,10 @@ import {
   relativeTime,
   runStatusTag,
   runTriggerLabel,
-  runTypeLabel
+  runTypeLabel,
+  mirrorStatusLabel,
+  mirrorStatusTag,
+  formatBytes
 } from '../dev/devLabels'
 import DevCodeTabs from './DevCodeTabs.vue'
 import DevChangeReview from './DevChangeReview.vue'
@@ -554,6 +573,7 @@ const internalNewName = ref('')
 const drawerSize = 'min(1200px, 85vw)'
 const canWrite = computed(() => checkPermi(['channel:project-dev:update']))
 const canViewCode = computed(() => checkPermi(['channel:dev-code:view']))
+const canSetting = computed(() => checkPermi(['channel:dev-setting:update']))
 
 const report = computed(() => {
   if (!analysis.value?.report) return {}
@@ -769,6 +789,12 @@ const openIssueFile = async (issue: any) => {
     await setRef(issue.sourceBranch)
   }
   openFile(issue.filePath)
+}
+const reclone = async () => {
+  await message.confirm('重新克隆会先删掉现有副本，确认继续？')
+  await DevRepositoryApi.mirrorClone(repository.value!.id)
+  message.success('已开始克隆，稍后刷新查看')
+  await open(repository.value!)
 }
 const openRunLogPage = () => {
   visible.value = false
