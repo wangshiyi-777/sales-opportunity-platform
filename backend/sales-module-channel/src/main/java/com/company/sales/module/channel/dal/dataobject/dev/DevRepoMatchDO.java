@@ -31,6 +31,8 @@ public class DevRepoMatchDO extends TenantBaseDO {
     private BigDecimal ruleScore;
     private BigDecimal aiConfidence;
     private String reason;
+    /** AI 看法：picked/rejected */
+    private String aiVerdict;
     private String ruleDetail;
     /** suggested / confirmed / rejected */
     private String status;

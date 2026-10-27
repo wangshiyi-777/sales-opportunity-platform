@@ -1,35 +1,34 @@
 <template>
-  <ContentWrap>
-    <!-- 概况条：只在有运行中的任务时每 5 秒刷新 -->
+  <ContentWrap class="dev-page">
+    <!-- 概况：4 张数字卡 + 1 张运行状态卡 -->
     <div class="dev-overview">
-      <div class="dev-overview__row">
-        <span class="dev-overview__item" v-for="tab in tabs" :key="tab.value">
-          {{ tab.label }} <b>{{ tab.count }}</b>
-        </span>
+      <div class="dev-card dev-stat">
+        <span class="dev-stat__label">待确认归属</span>
+        <span class="dev-stat__value">{{ counts.pending ?? 0 }}</span>
+        <span class="dev-stat__extra">其中 {{ statusBar?.confidentCount ?? 0 }} 个 AI 有把握，可批量确认</span>
       </div>
-      <div class="dev-overview__row dev-overview__muted">
-        <span>
-          分析队列：排队 <b>{{ statusBar?.queued ?? 0 }}</b> · 进行中
-          <b>{{ statusBar?.analyzing ?? 0 }}</b>
-          <template v-if="statusBar?.queueEta"> · 预计 {{ statusBar.queueEta }} 分析完</template>
-        </span>
-        <span>
-          今日 AI 用量
-          <el-progress
-            :percentage="tokenPercent"
-            :stroke-width="8"
-            :status="tokenPercent >= 90 ? 'exception' : undefined"
-            class="dev-overview__bar"
-          />
-          {{ statusBar?.tokensUsed ?? 0 }} / {{ statusBar?.tokensBudget ?? 0 }}
-        </span>
+      <div class="dev-card dev-stat">
+        <span class="dev-stat__label">已挂项目</span>
+        <span class="dev-stat__value">{{ counts.matched ?? 0 }}</span>
+        <span class="dev-stat__extra">仓库总数 {{ counts.total ?? 0 }}</span>
       </div>
-      <div class="dev-overview__row dev-overview__muted">
-        <span v-if="statusBar?.runningSync">
-          ● 正在同步 第 {{ statusBar.runningSync.done }}/{{ statusBar.runningSync.total }} 页（
-          <el-link type="primary" @click="openRunLog">查看记录</el-link>）
+      <div class="dev-card dev-stat">
+        <span class="dev-stat__label">分析队列</span>
+        <span class="dev-stat__value">{{ statusBar?.queued ?? 0 }}<small>排队</small>{{ statusBar?.analyzing ?? 0 }}<small>进行中</small></span>
+        <span class="dev-stat__extra">{{ statusBar?.queueEta ? `预计 ${statusBar.queueEta} 分析完` : '队列空闲' }}</span>
+      </div>
+      <div class="dev-card dev-stat">
+        <span class="dev-stat__label">今日 AI 用量</span>
+        <span class="dev-stat__value">{{ ((statusBar?.tokensUsed ?? 0) / 10000).toFixed(1) }}<small>万 / {{ ((statusBar?.tokensBudget ?? 0) / 10000).toFixed(0) }} 万 token</small></span>
+        <el-progress :percentage="tokenPercent" :stroke-width="4" :show-text="false" />
+      </div>
+      <div class="dev-card dev-stat">
+        <span class="dev-stat__label">仓库同步</span>
+        <span class="dev-stat__value" style="font-size: 14px">
+          <template v-if="statusBar?.runningSync">同步中 {{ statusBar.runningSync.done }} / {{ statusBar.runningSync.total }} 页</template>
+          <template v-else>{{ statusBar?.lastSync?.summary || '还没同步过' }}</template>
         </span>
-        <span v-else>✓ {{ statusBar?.lastSync?.summary || '还没同步过' }}</span>
+        <span class="dev-stat__extra"><span class="dev-link" @click="openRunLog">查看运行记录</span></span>
       </div>
     </div>
 
@@ -555,34 +554,14 @@ defineExpose({ confirmTopBatch, selectedIds })
 
 <style lang="scss" scoped>
 .dev-overview {
-  padding: 8px 12px;
-  margin-bottom: 12px;
-  font-size: 13px;
-  background: var(--el-fill-color-light);
-  border-radius: 4px;
-}
-
-.dev-overview__row {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
   gap: 16px;
-  align-items: center;
-  margin-bottom: 4px;
+  margin-bottom: 16px;
 }
 
-.dev-overview__item b {
-  color: var(--el-color-primary);
-}
-
-.dev-overview__muted {
-  color: var(--el-text-color-secondary);
-}
-
-.dev-overview__bar {
-  display: inline-block;
-  width: 80px;
-  vertical-align: middle;
-  margin: 0 6px;
+.dev-overview .dev-card {
+  min-height: 88px;
 }
 
 .dev-repo__head {
@@ -594,16 +573,16 @@ defineExpose({ confirmTopBatch, selectedIds })
 }
 
 .dev-repo__muted {
-  color: var(--el-text-color-placeholder);
+  color: #5c6066;
 }
 
 .dev-repo__warn {
-  color: var(--el-color-warning);
+  color: #8a5300;
 }
 
 .dev-repo__path {
   font-size: 12px;
-  color: var(--el-text-color-secondary);
+  color: #5c6066;
 }
 
 .dev-swap__list {

@@ -812,7 +812,8 @@ CREATE TABLE channel_ai_run (
   KEY idx_ai_run_tenant_create (tenant_id, create_time),
   CONSTRAINT ck_ai_run_status CHECK (status IN ('running', 'succeeded', 'failed', 'cancelled')),
   CONSTRAINT ck_ai_adoption_status CHECK (adoption_status IN ('pending', 'accepted', 'rejected')),
-  CONSTRAINT ck_ai_adopted CHECK (adoption_status <> 'accepted' OR (status = 'succeeded' AND adopted_by IS NOT NULL AND adopted_time IS NOT NULL))
+  CONSTRAINT ck_ai_adopted CHECK (adoption_status <> 'accepted' OR (status = 'succeeded' AND adopted_by IS NOT NULL AND adopted_time IS NOT NULL)),
+  input_content mediumtext NULL COMMENT '发给模型的完整输入（已打码，保留 30 天）'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI业务运行与人工采纳';
 
 CREATE TABLE channel_ai_tool_call (
@@ -1816,7 +1817,8 @@ CREATE TABLE channel_dev_repo_analysis (
   PRIMARY KEY (id),
   UNIQUE KEY uk_dev_analysis (tenant_id, repository_id, head_sha),
   KEY idx_dev_analysis_status (tenant_id, deleted, status),
-  CONSTRAINT ck_dev_analysis_status CHECK (status IN ('pending', 'running', 'completed', 'failed', 'skipped'))
+  CONSTRAINT ck_dev_analysis_status CHECK (status IN ('pending', 'running', 'completed', 'failed', 'skipped')),
+  trace_json json NULL COMMENT '分析过程（读了什么、丢了什么）'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='仓库 AI 深度分析';
 
 CREATE TABLE channel_dev_repo_match (
@@ -1841,7 +1843,8 @@ CREATE TABLE channel_dev_repo_match (
   UNIQUE KEY uk_dev_match (tenant_id, repository_id, candidate_type, candidate_id),
   KEY idx_dev_match_repo (tenant_id, deleted, repository_id, status),
   CONSTRAINT ck_dev_match_candidate CHECK (candidate_type IN ('project', 'opportunity')),
-  CONSTRAINT ck_dev_match_status CHECK (status IN ('suggested', 'confirmed', 'rejected'))
+  CONSTRAINT ck_dev_match_status CHECK (status IN ('suggested', 'confirmed', 'rejected')),
+  ai_verdict varchar(16) NULL COMMENT 'AI 看法：picked/rejected'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='仓库匹配推荐';
 
 CREATE TABLE channel_dev_commit (

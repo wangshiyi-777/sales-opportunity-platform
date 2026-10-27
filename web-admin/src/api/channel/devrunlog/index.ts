@@ -37,6 +37,8 @@ export interface DevStatusBar {
   unanalyzed?: number
   shelvedIgnored?: number
   internalCount?: number
+  confidentCount?: number
+  todaySummary?: Record<string, { total: number; success: number; failed: number }>
 }
 
 /** 研发运行记录 */

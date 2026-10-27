@@ -1,0 +1,273 @@
+/**
+ * 研发页面样式规范（代码仓库 / 运行记录 / 商机研发页签 / 研发设置统一用这一份）。
+ * 颜色、字号、间距、卡片、标签都从这里取，页面里不要再写零散的 muted 类。
+ */
+.dev-page {
+  // 颜色
+  --dev-text-title: #1d2129;
+  --dev-text-body: #303133;
+  --dev-text-muted: #5c6066; // 次要文字（对比度 6:1，替换 placeholder 灰）
+  --dev-bg: #f5f7fa; // 页面底色
+  --dev-card-bg: #ffffff;
+  --dev-border: #e4e7ed;
+  --dev-split: #ebeef5; // 表格内分隔
+  --dev-primary: #2f6bde; // 唯一强调色
+  --dev-success: #1f7a45;
+  --dev-success-bg: #e8f5ee;
+  --dev-warning: #8a5300;
+  --dev-warning-bg: #fdf3e4;
+  --dev-danger: #b42b2b;
+  --dev-danger-bg: #fdecec;
+
+  // 字号（只用这 5 档）
+  --dev-font-title: 20px;
+  --dev-font-card: 16px;
+  --dev-font-body: 14px;
+  --dev-font-sub: 13px;
+  --dev-font-mini: 12px;
+
+  // 间距（只用 4 / 8 / 12 / 16 / 20 / 24）
+  --dev-gap: 16px;
+  --dev-pad: 16px;
+  --dev-page-pad: 24px;
+
+  color: var(--dev-text-body);
+  font-size: var(--dev-font-body);
+}
+
+/** 卡片：白底、1px 边框、圆角 8、不加阴影 */
+.dev-card {
+  background: var(--dev-card-bg);
+  border: 1px solid var(--dev-border);
+  border-radius: 8px;
+  padding: var(--dev-pad);
+}
+
+.dev-card__title {
+  font-size: var(--dev-font-card);
+  font-weight: 600;
+  color: var(--dev-text-title);
+  margin-bottom: 12px;
+}
+
+.dev-card__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.dev-card__head .dev-card__title {
+  margin-bottom: 0;
+}
+
+/** 数字卡 */
+.dev-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.dev-stat__label {
+  font-size: var(--dev-font-sub);
+  color: var(--dev-text-muted);
+}
+
+.dev-stat__value {
+  font-size: 26px;
+  font-weight: 600;
+  color: var(--dev-text-title);
+  line-height: 1.2;
+}
+
+.dev-stat__value small {
+  font-size: var(--dev-font-sub);
+  font-weight: 400;
+  color: var(--dev-text-muted);
+  margin-left: 4px;
+}
+
+.dev-stat__extra {
+  font-size: var(--dev-font-mini);
+  color: var(--dev-text-muted);
+}
+
+/** 标题层级 */
+.dev-title {
+  font-size: var(--dev-font-title);
+  font-weight: 600;
+  color: var(--dev-text-title);
+}
+
+.dev-subtitle {
+  font-size: var(--dev-font-sub);
+  color: var(--dev-text-muted);
+}
+
+.dev-muted {
+  font-size: var(--dev-font-mini);
+  color: var(--dev-text-muted);
+}
+
+/** 标签：浅底深字，一个单元格最多 2 个 */
+.dev-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 4px;
+  font-size: var(--dev-font-mini);
+  line-height: 1;
+  white-space: nowrap;
+  background: var(--dev-bg);
+  color: var(--dev-text-muted);
+}
+
+.dev-tag--primary {
+  background: #eef3fd;
+  color: var(--dev-primary);
+}
+
+.dev-tag--success {
+  background: var(--dev-success-bg);
+  color: var(--dev-success);
+}
+
+.dev-tag--warning {
+  background: var(--dev-warning-bg);
+  color: var(--dev-warning);
+}
+
+.dev-tag--danger {
+  background: var(--dev-danger-bg);
+  color: var(--dev-danger);
+}
+
+/** 状态：圆点 + 文字 */
+.dev-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--dev-font-sub);
+  color: var(--dev-text-body);
+}
+
+.dev-dot::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--dev-text-muted);
+}
+
+.dev-dot--success::before {
+  background: var(--dev-success);
+}
+
+.dev-dot--warning::before {
+  background: var(--dev-warning);
+}
+
+.dev-dot--danger::before {
+  background: var(--dev-danger);
+}
+
+.dev-dot--primary::before {
+  background: var(--dev-primary);
+}
+
+/** 把握度细进度条 */
+.dev-conf {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--dev-font-mini);
+  color: var(--dev-text-muted);
+}
+
+.dev-conf__bar {
+  width: 48px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--dev-bg);
+  overflow: hidden;
+}
+
+.dev-conf__bar i {
+  display: block;
+  height: 100%;
+  background: var(--dev-primary);
+}
+
+/** 抽屉：头部白底固定，内容区灰底放白卡片，左主栏 + 右侧栏 300px */
+.dev-drawer {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--dev-bg);
+}
+
+.dev-drawer__header {
+  background: var(--dev-card-bg);
+  border-bottom: 1px solid var(--dev-border);
+  padding: 16px 20px 12px;
+  flex-shrink: 0;
+}
+
+.dev-drawer__body {
+  flex: 1;
+  overflow: auto;
+  padding: var(--dev-gap);
+}
+
+.dev-drawer__cols {
+  display: flex;
+  gap: var(--dev-gap);
+  align-items: flex-start;
+}
+
+.dev-drawer__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--dev-gap);
+}
+
+.dev-drawer__side {
+  width: 300px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--dev-gap);
+}
+
+/** 表格行：主信息两行，不要三行以上 */
+.dev-row-main {
+  color: var(--dev-text-body);
+}
+
+.dev-row-sub {
+  font-size: var(--dev-font-mini);
+  color: var(--dev-text-muted);
+}
+
+.dev-right {
+  text-align: right;
+}
+
+.dev-ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dev-link {
+  color: var(--dev-primary);
+  cursor: pointer;
+}
+
+.dev-link:hover {
+  text-decoration: underline;
+}

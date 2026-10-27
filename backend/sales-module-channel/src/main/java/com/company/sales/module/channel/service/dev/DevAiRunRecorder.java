@@ -31,6 +31,14 @@ public class DevAiRunRecorder {
     public Long record(String agentCode, Long opportunityId, Long modelId, String promptVersion,
                        Map<String, Object> inputReferences, String output, String status, String error,
                        Integer inputTokens, Integer outputTokens, long durationMs) {
+        return record(agentCode, opportunityId, modelId, promptVersion, inputReferences, output, status, error,
+                inputTokens, outputTokens, durationMs, null);
+    }
+
+    /** 带用量、耗时与「发给模型的完整输入」（已打码，保留 30 天） */
+    public Long record(String agentCode, Long opportunityId, Long modelId, String promptVersion,
+                       Map<String, Object> inputReferences, String output, String status, String error,
+                       Integer inputTokens, Integer outputTokens, long durationMs, String inputContent) {
         try {
             Long actor = businessGuard.actorOrSystem();
             // 用 KeyHolder 直接取回主键：再查一次 LAST_INSERT_ID() 不保证是同一个连接，并发时会拿错
@@ -39,8 +47,9 @@ public class DevAiRunRecorder {
                 java.sql.PreparedStatement statement = connection.prepareStatement(
                         "INSERT INTO channel_ai_run(opportunity_id, actor_user_id, agent_code, model_id,"
                                 + " prompt_version, input_references, output_content, status, started_time, ended_time,"
-                                + " error_summary, input_tokens, output_tokens, duration_ms, creator, updater, tenant_id)"
-                                + " VALUES(?,?,?,?,?,?,?,?,NOW(),NOW(),?,?,?,?,?,?,?)",
+                                + " error_summary, input_tokens, output_tokens, duration_ms, input_content,"
+                                + " creator, updater, tenant_id)"
+                                + " VALUES(?,?,?,?,?,?,?,?,NOW(),NOW(),?,?,?,?,?,?,?,?)",
                         java.sql.Statement.RETURN_GENERATED_KEYS);
                 statement.setObject(1, opportunityId);
                 statement.setObject(2, actor);
@@ -54,9 +63,10 @@ public class DevAiRunRecorder {
                 statement.setInt(10, inputTokens == null ? 0 : inputTokens);
                 statement.setInt(11, outputTokens == null ? 0 : outputTokens);
                 statement.setLong(12, durationMs);
-                statement.setString(13, String.valueOf(actor));
+                statement.setString(13, inputContent);
                 statement.setString(14, String.valueOf(actor));
-                statement.setLong(15, ChannelTenantContext.tenantId());
+                statement.setString(15, String.valueOf(actor));
+                statement.setLong(16, ChannelTenantContext.tenantId());
                 return statement;
             }, keyHolder);
             Number key = keyHolder.getKey();

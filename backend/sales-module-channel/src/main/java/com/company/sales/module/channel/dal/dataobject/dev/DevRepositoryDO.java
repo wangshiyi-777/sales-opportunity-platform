@@ -94,5 +94,20 @@ public class DevRepositoryDO extends TenantBaseDO {
     /** 列表用：最后提交人（不落库） */
     @com.baomidou.mybatisplus.annotation.TableField(exist = false)
     private String lastCommitter;
+    /** 列表用：打分依据明细里分最高的两条（不落库） */
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private java.util.List<java.util.Map<String, Object>> recommendBreakdownTop;
+    /** 列表用：能不能批量确认（不落库） */
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private Boolean autoConfirmable;
+    /** 列表用：分析进度「已读/计划读」（不落库） */
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String analysisProgress;
+    /** 列表用：组内角色（不落库） */
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private java.util.List<String> groupRoles;
+    /** 列表用：组内已挂成员名 + 项目名（不落库） */
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private java.util.List<String> groupAttached;
 
 }

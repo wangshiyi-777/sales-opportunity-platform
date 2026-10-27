@@ -298,6 +298,13 @@ public class ChannelDevRepositoryController {
         return success(repositoryService.internalProjects());
     }
 
+    @GetMapping("/ai-input")
+    @Operation(summary = "发给模型的完整输入（已打码）；需要源码查看权限")
+    @PreAuthorize("@ss.hasPermission('channel:dev-code:view')")
+    public CommonResult<Map<String, Object>> aiInput(@RequestParam("aiRunId") Long aiRunId) {
+        return success(repositoryService.aiInput(aiRunId));
+    }
+
     @GetMapping("/candidate-search")
     @Operation(summary = "候选搜索：项目 + 赢单商机（手动挂 / 换一个）")
     @PreAuthorize("@ss.hasPermission('channel:project-dev:query')")

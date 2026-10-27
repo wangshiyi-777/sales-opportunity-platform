@@ -368,6 +368,18 @@ public class ChannelDevRepositoryService {
                 Object hits = detail == null ? null : detail.get("hits");
                 row.setRecommendHits(hits == null ? null
                         : StrUtil.join(" · ", (java.util.List<?>) hits));
+                Object breakdown = detail == null ? null : detail.get("breakdown");
+                if (breakdown instanceof java.util.List<?> list) {
+                    row.setRecommendBreakdownTop(list.stream().limit(2)
+                            .map((item) -> (Map<String, Object>) item).toList());
+                }
+                // 能不能批量确认
+                Object confidence = match.get("ai_confidence");
+                Object ruleScore = match.get("rule_score");
+                row.setAutoConfirmable(confidence != null
+                        ? new java.math.BigDecimal(String.valueOf(confidence)).compareTo(new java.math.BigDecimal("0.8")) >= 0
+                        : ruleScore != null && new java.math.BigDecimal(String.valueOf(ruleScore))
+                                .compareTo(new java.math.BigDecimal("60")) >= 0);
             }
             if (row.getProjectId() != null) {
                 List<String> name = jdbcTemplate.queryForList("SELECT name FROM channel_project"
@@ -503,6 +515,13 @@ public class ChannelDevRepositoryService {
                 + " WHERE tenant_id=? AND deleted=0 AND match_status IN ('shelved','ignored')", Long.class, tenant));
         result.put("internalCount", jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_dev_repository"
                 + " WHERE tenant_id=? AND deleted=0 AND match_status='internal'", Long.class, tenant));
+        // 待确认里「AI 有把握」的数量（可批量确认）
+        result.put("confidentCount", jdbcTemplate.queryForObject("SELECT COUNT(DISTINCT r.id)"
+                + " FROM channel_dev_repository r JOIN channel_dev_repo_match m ON m.repository_id = r.id"
+                + "   AND m.tenant_id = r.tenant_id AND m.deleted=b'0' AND m.status<>'confirmed'"
+                + " WHERE r.tenant_id=? AND r.deleted=0 AND r.match_status='pending'"
+                + " AND ((m.ai_confidence IS NOT NULL AND m.ai_confidence >= 0.8) OR m.rule_score >= 60)",
+                Long.class, tenant));
         return result;
     }
 
@@ -543,6 +562,24 @@ public class ChannelDevRepositoryService {
                             + " WHERE tenant_id=? AND deleted=0 AND repository_id=? AND committed_at > ?",
                             Long.class, tenant, repositoryId, finished));
         }
+        return result;
+    }
+
+    /** 发给模型的完整输入（已打码）；需要源码查看权限 */
+    public Map<String, Object> aiInput(Long aiRunId) {
+        businessGuard.requirePermission("channel:dev-code:view");
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT agent_code, model_id, input_content"
+                + " FROM channel_ai_run WHERE tenant_id=? AND id=?", ChannelTenantContext.tenantId(), aiRunId);
+        Map<String, Object> result = new java.util.LinkedHashMap<>();
+        if (rows.isEmpty()) {
+            return result;
+        }
+        result.put("agentCode", rows.get(0).get("agent_code"));
+        result.put("modelId", rows.get(0).get("model_id"));
+        Object content = rows.get(0).get("input_content");
+        // 显示与复制的都是打码后的内容
+        result.put("content", content == null ? null
+                : ChannelDevRepoAnalysisService.sanitize(String.valueOf(content)));
         return result;
     }
 

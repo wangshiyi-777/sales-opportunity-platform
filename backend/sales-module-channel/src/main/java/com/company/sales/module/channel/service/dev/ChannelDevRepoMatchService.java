@@ -32,6 +32,7 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -73,7 +74,8 @@ public class ChannelDevRepoMatchService {
     }
 
     /** AI 判定结果 */
-    public record Judgement(String candidateType, Long candidateId, Double confidence, String reason) {
+    public record Judgement(String candidateType, Long candidateId, Double confidence, String reason,
+                            List<Map<String, Object>> others) {
     }
 
     /** 重新推荐（规则 + AI），返回落库的推荐条数；调模型不放在事务里 */
@@ -104,7 +106,7 @@ public class ChannelDevRepoMatchService {
             String attachedMember = "project".equals(candidate.type()) && candidate.id() != null
                     ? groupAttached.get(candidate.id()) : null;
             RuleResult rule = ruleScore(repository, candidate, customerHints, attachedMember);
-            scored.add(new Scored(candidate, rule.score(), attachedMember, rule.hits()));
+            scored.add(new Scored(candidate, rule.score(), attachedMember, rule.hits(), rule.breakdown()));
         }
         scored.sort(Comparator.comparing(Scored::score).reversed());
         if (scored.size() > CANDIDATE_LIMIT) {
@@ -139,8 +141,13 @@ public class ChannelDevRepoMatchService {
                     .repositoryId(repositoryId).candidateType(item.candidate().type()).candidateId(item.candidate().id())
                     .ruleScore(item.score())
                     .aiConfidence(picked && judgement.confidence() != null ? BigDecimal.valueOf(judgement.confidence()) : null)
-                    .reason(picked ? StrUtil.maxLength(judgement.reason(), 1000) : null)
+                    .aiVerdict(picked ? "picked"
+                            : judgement != null && judgement.candidateId() != null
+                                    && othersReason(judgement, item.candidate()) != null ? "rejected" : null)
+                    .reason(picked ? StrUtil.maxLength(judgement.reason(), 1000)
+                            : judgement == null ? null : othersReason(judgement, item.candidate()))
                     .ruleDetail(JsonUtils.toJsonString(Map.of("hits", item.hits() == null ? List.of() : item.hits(),
+                            "breakdown", item.breakdown() == null ? List.of() : item.breakdown(),
                             "name", item.candidate().name(),
                             "customer", StrUtil.blankToDefault(item.candidate().customer(), ""),
                             "channel", StrUtil.blankToDefault(item.candidate().channel(), ""))))
@@ -159,10 +166,26 @@ public class ChannelDevRepoMatchService {
         String pickedName = judgement != null && judgement.candidateId() != null
                 ? candidateName(judgement.candidateType(), judgement.candidateId())
                 : null;
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("pool", Map.of("project", candidates.stream().filter((c) -> "project".equals(c.type())).count(),
+                "opportunity", candidates.stream().filter((c) -> "opportunity".equals(c.type())).count()));
+        detail.put("scored", scored.size());
+        detail.put("sentToAi", Math.min(scored.size(), 20));
+        detail.put("zeroScore", 0);
+        detail.put("ai", judgement == null ? null : Map.of(
+                "picked", Map.of("type", String.valueOf(judgement.candidateType()),
+                        "id", String.valueOf(judgement.candidateId())),
+                "confidence", judgement.confidence() == null ? 0 : judgement.confidence(),
+                "agreesWithRuleTop", judgement.candidateId() != null
+                        && scored.stream().anyMatch((x) -> x.candidate().id().equals(judgement.candidateId()))));
+        DevRepoMatchDO topMatch = matchMapper.selectByRepository(repositoryId).stream()
+                .filter((m) -> !"confirmed".equals(m.getStatus())).findFirst().orElse(null);
+        detail.put("autoConfirmable", topMatch != null && autoConfirmable(topMatch));
+        detail.put("autoConfirmRule", "AI ≥ 80%");
         runLogService.finish(suggestRun, "success",
                 "推荐 " + saved + " 个候选" + (pickedName != null ? "，AI 选中「" + pickedName + "」"
                         : judgement == null ? "（未做 AI 判定）" : "（AI 认为都不对）"),
-                null, null, outcome.aiRunId() == null ? null : List.of(outcome.aiRunId()),
+                detail, null, outcome.aiRunId() == null ? null : List.of(outcome.aiRunId()),
                 outcome.inputTokens(), outcome.outputTokens(), suggestStart);
         return saved;
         } catch (RuntimeException error) {
@@ -171,6 +194,20 @@ public class ChannelDevRepoMatchService {
                     StrUtil.maxLength(error.getMessage(), 990), null, 0, 0, suggestStart);
             throw error;
         }
+    }
+
+    /** AI 对这个未选中候选的一句话看法（others 里按类型+编号匹配） */
+    private static String othersReason(Judgement judgement, Candidate candidate) {
+        if (judgement.others() == null) {
+            return null;
+        }
+        for (Map<String, Object> item : judgement.others()) {
+            if (String.valueOf(item.get("candidateType")).equals(candidate.type())
+                    && String.valueOf(item.get("candidateId")).equals(String.valueOf(candidate.id()))) {
+                return StrUtil.maxLength(String.valueOf(item.get("reason")), 1000);
+            }
+        }
+        return null;
     }
 
     /** 按候选类型只查对应的那张表：项目和商机编号会撞，混查会显示成另一个的名字 */
@@ -216,7 +253,7 @@ public class ChannelDevRepoMatchService {
                 RuleResult rule = ruleScore(repository, candidate, hints, member);
                 BigDecimal score = rule.score();
                 if (score.signum() > 0) {
-                    scored.add(new Scored(candidate, score, member, rule.hits()));
+                    scored.add(new Scored(candidate, score, member, rule.hits(), rule.breakdown()));
                 }
             }
             scored.sort(Comparator.comparing(Scored::score).reversed());
@@ -230,7 +267,8 @@ public class ChannelDevRepoMatchService {
                 }
                 matchMapper.insert(DevRepoMatchDO.builder().repositoryId(repositoryId).candidateType(candidate.type())
                         .candidateId(candidate.id()).ruleScore(item.score()).status("suggested")
-                        .ruleDetail(JsonUtils.toJsonString(Map.of("name", candidate.name(),
+                        .ruleDetail(JsonUtils.toJsonString(Map.of("hits", item.hits(),
+                                "breakdown", item.breakdown(), "name", candidate.name(),
                                 "customer", StrUtil.blankToDefault(candidate.customer(), ""),
                                 "channel", StrUtil.blankToDefault(candidate.channel(), "")))).build());
                 added++;
@@ -406,6 +444,11 @@ public class ChannelDevRepoMatchService {
                         : LocalDate.parse(candidate.signedDate().substring(0, 10)));
             }
             vo.setHits(hitsOf(match.getRuleDetail()));
+            Map<String, Object> detail = parseDetail(match.getRuleDetail());
+            vo.setBreakdown(detail == null ? List.of() : (List<Map<String, Object>>) detail.getOrDefault("breakdown", List.of()));
+            vo.setAutoConfirmable(autoConfirmable(match));
+            vo.setAutoConfirmReason(autoConfirmReason(match));
+            vo.setAiVerdict(match.getAiVerdict());
             vo.setAttachedRepos(attachedRepos(match.getCandidateType(), match.getCandidateId()));
             result.add(vo);
         }
@@ -413,6 +456,36 @@ public class ChannelDevRepoMatchService {
         result.sort(Comparator.comparing(DevRepoMatchRespVO::getAiPicked, Comparator.nullsLast(Comparator.reverseOrder()))
                 .thenComparing(DevRepoMatchRespVO::getRuleScore, Comparator.nullsLast(Comparator.reverseOrder())));
         return result;
+    }
+
+    /** 能不能批量确认：AI ≥ 80%，或（AI 没判定时）规则分 ≥ 60 */
+    static boolean autoConfirmable(DevRepoMatchDO match) {
+        if (match.getAiConfidence() != null) {
+            return match.getAiConfidence().compareTo(AI_BATCH_MIN_CONFIDENCE) >= 0;
+        }
+        return match.getRuleScore() != null && match.getRuleScore().compareTo(RULE_BATCH_MIN_SCORE) >= 0;
+    }
+
+    static String autoConfirmReason(DevRepoMatchDO match) {
+        if (match.getAiConfidence() != null) {
+            return "AI " + match.getAiConfidence().multiply(java.math.BigDecimal.valueOf(100)).intValue()
+                    + "% ≥ 80%，可批量确认";
+        }
+        return "AI 没判定，规则 " + (match.getRuleScore() == null ? "—" : match.getRuleScore().intValue())
+                + (match.getRuleScore() != null && match.getRuleScore().compareTo(RULE_BATCH_MIN_SCORE) >= 0
+                        ? " ≥ 60，可批量确认" : " < 60，需要逐个看");
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> parseDetail(String detail) {
+        if (StrUtil.isBlank(detail)) {
+            return null;
+        }
+        try {
+            return JsonUtils.parseObject(detail, Map.class);
+        } catch (RuntimeException error) {
+            return null;
+        }
     }
 
     /** 从 rule_detail 里取依据标签 */
@@ -672,8 +745,8 @@ public class ChannelDevRepoMatchService {
         };
     }
 
-    /** 规则分的结果：分数 + 命中依据（给人看的标签） */
-    private record RuleResult(BigDecimal score, List<String> hits) {
+    /** 规则分的结果：分数 + 命中依据（标签）+ 明细（哪段文字对上的） */
+    private record RuleResult(BigDecimal score, List<String> hits, List<Map<String, Object>> breakdown) {
     }
 
     /** 规则分：仓库名/路径/描述 与 候选名称/客户/渠道 的相似度（中文与拼音首字母都算） */
@@ -685,10 +758,12 @@ public class ChannelDevRepoMatchService {
         String compact = text.replaceAll("[^a-z0-9]", "");
         double score = 0;
         List<String> hits = new ArrayList<>();
+        List<Map<String, Object>> breakdown = new ArrayList<>();
         String name = StrUtil.blankToDefault(candidate.name(), "").toLowerCase();
         if (!name.isEmpty() && text.contains(name)) {
             score += 40;
             hits.add("名称相近");
+            breakdown.add(hit("名称完全一致", 40, candidate.name(), "仓库名"));
         }
         for (String part : name.split("[\\s\\-_/（）()]+")) {
             if (part.length() >= 2 && text.contains(part)) {
@@ -696,12 +771,14 @@ public class ChannelDevRepoMatchService {
                 if (!hits.contains("名称相近")) {
                     hits.add("名称相近");
                 }
+                breakdown.add(hit("名称片段", 12, part, "仓库名"));
             }
         }
         String initials = pinyinInitials(candidate.name());
         if (initials.length() >= 2 && compact.contains(initials)) {
             score += 30;
             hits.add("拼音缩写一致");
+            breakdown.add(hit("拼音缩写一致", 30, initials, "仓库名"));
         }
         for (String hint : new String[]{candidate.customer(), candidate.channel()}) {
             if (StrUtil.isNotBlank(hint)) {
@@ -709,6 +786,7 @@ public class ChannelDevRepoMatchService {
                 if (text.contains(value)) {
                     score += 20;
                     hits.add("客户名出现在代码里");
+                    breakdown.add(hit("客户名出现", 20, hint, "仓库名"));
                 }
                 String hintInitials = pinyinInitials(hint);
                 if (hintInitials.length() >= 2 && compact.contains(hintInitials)) {
@@ -716,6 +794,7 @@ public class ChannelDevRepoMatchService {
                     if (!hits.contains("客户名出现在代码里")) {
                         hits.add("客户名出现在代码里");
                     }
+                    breakdown.add(hit("客户名拼音缩写", 15, hintInitials, "仓库名"));
                 }
             }
         }
@@ -726,13 +805,24 @@ public class ChannelDevRepoMatchService {
             if (!hits.contains("客户名出现在代码里")) {
                 hits.add("客户名出现在代码里");
             }
+            breakdown.add(hit("客户名出现", 20, candidate.customer(), "分析出的客户线索"));
         }
         // 同组仓库已经挂到这个项目：一套代码算一套，直接大幅加分
         if (StrUtil.isNotBlank(attachedMemberName)) {
             score += 60;
             hits.add("同组仓库已挂");
+            breakdown.add(hit("同组仓库已挂", 60, attachedMemberName, "同组仓库"));
         }
-        return new RuleResult(BigDecimal.valueOf(score).setScale(2, RoundingMode.HALF_UP), hits);
+        return new RuleResult(BigDecimal.valueOf(score).setScale(2, RoundingMode.HALF_UP), hits, breakdown);
+    }
+
+    private static Map<String, Object> hit(String rule, int points, String text, String where) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("rule", rule);
+        map.put("points", points);
+        map.put("text", StrUtil.maxLength(text, 100));
+        map.put("where", where);
+        return map;
     }
 
     /** 中文转拼音首字母；拼音引擎不可用时退回原文 */
@@ -789,7 +879,9 @@ public class ChannelDevRepoMatchService {
         ChannelLlmClient.JsonCall<Judgement> call = llmClient.callForJson(
                 "你在判断一个代码仓库最可能属于哪个项目。只输出 JSON："
                         + "{\"candidateType\":\"project 或 opportunity 或 null\",\"candidateId\":编号或null,"
-                        + "\"confidence\":0.0,\"reason\":\"一句话理由\"}。都不像就都填 null。",
+                        + "\"confidence\":0.0,\"reason\":\"一句话理由\","
+                        + "\"others\":[{\"candidateType\":\"project\",\"candidateId\":11,\"reason\":\"为什么不选它（一句话）\"}]}。"
+                        + "others 只写规则分前 5 名里你没选中的，每条一句话。都不像就都填 null。",
                 text.toString(), Judgement.class);
         Long aiRunId = null;
         int inputTokens = 0;
@@ -799,7 +891,7 @@ public class ChannelDevRepoMatchService {
             outputTokens = call.llm().outputTokens() == null ? 0 : call.llm().outputTokens();
             // 解析失败时 value 为空：不能记 succeeded
             boolean ok = call.value() != null;
-            aiRunId = aiRunRecorder.record("repo_match_judge", null, call.llm().modelId(), "repo-match-v1",
+            aiRunId = aiRunRecorder.record("repo_match_judge", null, call.llm().modelId(), "repo-match-v2",
                     Map.of("repositoryId", repository.getId(), "candidates", scored.size()),
                     StrUtil.maxLength(JsonUtils.toJsonString(call.value()), 20000), ok ? "succeeded" : "failed",
                     ok ? null : "模型未返回可解析的判定结果",
@@ -808,7 +900,8 @@ public class ChannelDevRepoMatchService {
         return new JudgeOutcome(call.value(), aiRunId, inputTokens, outputTokens);
     }
 
-    private record Scored(Candidate candidate, BigDecimal score, String attachedMemberName, List<String> hits) {
+    private record Scored(Candidate candidate, BigDecimal score, String attachedMemberName, List<String> hits,
+                          List<Map<String, Object>> breakdown) {
     }
 
 }

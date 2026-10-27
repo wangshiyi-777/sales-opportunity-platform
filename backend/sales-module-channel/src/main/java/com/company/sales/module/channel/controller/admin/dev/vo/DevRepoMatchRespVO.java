@@ -32,6 +32,14 @@ public class DevRepoMatchRespVO {
     private String attachedRepos;
     @Schema(description = "依据标签：名称相近 / 拼音缩写一致 / 客户名出现在代码里 / 渠道名出现 / 同组仓库已挂")
     private java.util.List<String> hits;
+    @Schema(description = "打分依据明细：哪段文字对上的")
+    private java.util.List<java.util.Map<String, Object>> breakdown;
+    @Schema(description = "能不能批量确认")
+    private Boolean autoConfirmable;
+    @Schema(description = "能不能批量确认的原因")
+    private String autoConfirmReason;
+    @Schema(description = "AI 看法：picked/rejected")
+    private String aiVerdict;
 
     private BigDecimal ruleScore;
     private BigDecimal aiConfidence;

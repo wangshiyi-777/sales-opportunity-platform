@@ -41,6 +41,15 @@ export interface DevRepository {
   recommendHits?: string | null
   /** 列表用：最后提交人 */
   lastCommitter?: string | null
+  /** 列表用：打分依据明细前两条 */
+  recommendBreakdownTop?: { rule: string; points: number; text: string; where: string }[] | null
+  /** 列表用：能不能批量确认 */
+  autoConfirmable?: boolean | null
+  /** 列表用：分析进度「已读/计划读」 */
+  analysisProgress?: string | null
+  /** 列表用：组内角色 / 组内已挂成员 */
+  groupRoles?: string[] | null
+  groupAttached?: string[] | null
 }
 
 export interface DevSyncResult {
@@ -60,6 +69,8 @@ export interface DevRepoAnalysis {
   customerHints?: string | null
   techStack?: string | null
   report?: string | null
+  traceJson?: string | null
+  aiRunId?: number | null
   modelId?: number
   error?: string | null
   createTime?: string
@@ -83,6 +94,13 @@ export interface DevRepoMatch {
   confirmed?: boolean | null
   /** 依据标签 */
   hits?: string[] | null
+  /** 打分依据明细：哪段文字对上的 */
+  breakdown?: { rule: string; points: number; text: string; where: string }[] | null
+  /** 能不能批量确认 + 原因 */
+  autoConfirmable?: boolean | null
+  autoConfirmReason?: string | null
+  /** AI 看法：picked/rejected */
+  aiVerdict?: string | null
 }
 
 export interface DevAttachOption {
@@ -138,6 +156,16 @@ export interface DevChangeRequest {
   reviewTaskId?: number | null
   issueCount?: number | null
   blockerCount?: number | null
+}
+
+export interface DevAnalysisTrace {
+  tree?: Record<string, any>
+  keyFiles?: { path: string; reason?: string; chars?: number; status?: string; redacted?: number; error?: string }[]
+  commits?: Record<string, any>
+  input?: Record<string, any>
+  model?: Record<string, any>
+  verify?: Record<string, any>
+  after?: Record<string, any>
 }
 
 export interface DevRepositoryDetail {
@@ -251,5 +279,8 @@ export const DevRepositoryApi = {
     await request.get({ url: '/channel/dev-repository/suggested-for', params: { opportunityId } }),
   // 已有的内部项目（设为内部项目时先选）
   internalProjects: async (): Promise<{ id: number; name: string }[]> =>
-    await request.get({ url: '/channel/dev-repository/internal-projects' })
+    await request.get({ url: '/channel/dev-repository/internal-projects' }),
+  // 发给模型的完整输入（已打码，需要源码查看权限）
+  aiInput: async (aiRunId: number): Promise<{ content?: string | null; agentCode?: string; modelId?: number }> =>
+    await request.get({ url: '/channel/dev-repository/ai-input', params: { aiRunId } })
 }

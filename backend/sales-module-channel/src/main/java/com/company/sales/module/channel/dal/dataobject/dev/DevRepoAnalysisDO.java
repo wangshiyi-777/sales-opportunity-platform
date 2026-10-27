@@ -27,6 +27,8 @@ public class DevRepoAnalysisDO extends TenantBaseDO {
     /** pending/running/completed/failed/skipped */
     private String status;
     private String report;
+    /** 分析过程（读了什么、丢了什么） */
+    private String traceJson;
     private String oneLine;
     private String projectType;
     private String businessDomain;

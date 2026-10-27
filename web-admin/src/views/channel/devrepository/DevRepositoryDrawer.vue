@@ -123,6 +123,106 @@
                 <div class="dev-detail__block-title">不确定的地方</div>
                 <div v-for="(item, index) in report.uncertain" :key="index">{{ item }}</div>
               </div>
+
+              <!-- AI 是怎么分析的 -->
+              <div class="dev-card">
+                <div class="dev-card__head">
+                  <span class="dev-card__title">AI 是怎么分析的</span>
+                  <span class="dev-subtitle">每一步读了什么、丢了什么，都在这里</span>
+                  <span class="dev-detail__spacer" />
+                  <el-button
+                    v-if="canViewCode && analysis?.aiRunId"
+                    link
+                    type="primary"
+                    @click="showAiInput"
+                    >查看发给模型的完整内容（已打码）</el-button
+                  >
+                </div>
+                <template v-if="trace">
+                  <div class="dev-step">
+                    <div class="dev-step__no">1</div>
+                    <div>
+                      <div class="dev-step__title">拉取文件树</div>
+                      <div class="dev-subtitle">
+                        共 {{ trace.tree?.total ?? 0 }} 个文件，过滤后保留 {{ trace.tree?.kept ?? 0 }} 个
+                        （{{ trace.tree?.chars ?? 0 }} 字）
+                      </div>
+                    </div>
+                  </div>
+                  <div class="dev-step">
+                    <div class="dev-step__no">2</div>
+                    <div class="dev-step__full">
+                      <div class="dev-step__title">挑关键文件读内容</div>
+                      <div class="dev-subtitle">
+                        读了 {{ readCount }} 个 · 篇幅满了没读 {{ skippedCount }} 个 · 读失败 {{ failedCount }} 个
+                      </div>
+                      <el-table :data="trace.keyFiles ?? []" size="small" max-height="240" class="mt-8px">
+                        <el-table-column label="文件" min-width="220" prop="path" show-overflow-tooltip />
+                        <el-table-column label="为什么读它" width="130" prop="reason" />
+                        <el-table-column label="送了多少" width="100" align="right">
+                          <template #default="{ row }">{{ row.chars ? row.chars + ' 字' : '—' }}</template>
+                        </el-table-column>
+                        <el-table-column label="状态" width="120">
+                          <template #default="{ row }">
+                            <span v-if="row.status === 'read'" class="dev-dot dev-dot--success">已读<template v-if="row.redacted">（打码 {{ row.redacted }} 处）</template></span>
+                            <span v-else-if="row.status === 'skipped_budget'" class="dev-dot dev-dot--warning">篇幅满了没读</span>
+                            <span v-else class="dev-dot dev-dot--danger">读失败</span>
+                          </template>
+                        </el-table-column>
+                      </el-table>
+                    </div>
+                  </div>
+                  <div class="dev-step">
+                    <div class="dev-step__no">3</div>
+                    <div>
+                      <div class="dev-step__title">最近提交说明</div>
+                      <div class="dev-subtitle">
+                        最近 {{ trace.commits?.count ?? 0 }} 条提交的说明（{{ trace.commits?.chars ?? 0 }} 字），用来判断还在不在开发
+                      </div>
+                    </div>
+                  </div>
+                  <div class="dev-step">
+                    <div class="dev-step__no">4</div>
+                    <div>
+                      <div class="dev-step__title">打码后发给模型</div>
+                      <div class="dev-subtitle">
+                        隐藏 {{ trace.input?.redacted ?? 0 }} 处疑似密码 / 密钥后，共 {{ trace.input?.chars ?? 0 }} 字发给模型
+                        <template v-if="trace.input?.cut">（超出上限已截断）</template>
+                      </div>
+                      <div class="dev-subtitle">
+                        输入 {{ trace.model?.inputTokens ?? 0 }} token · 输出 {{ trace.model?.outputTokens ?? 0 }} token ·
+                        用时 {{ Math.round((trace.model?.durationMs ?? 0) / 1000) }} 秒
+                      </div>
+                    </div>
+                  </div>
+                  <div class="dev-step">
+                    <div class="dev-step__no">5</div>
+                    <div class="dev-step__full">
+                      <div class="dev-step__title">防编造校验</div>
+                      <div class="dev-subtitle">模型说的每一条都对照原文核一遍</div>
+                      <div class="dev-subtitle">保留 {{ trace.verify?.keptFeatures ?? 0 }} 条功能（依据文件都在文件树里）</div>
+                      <div v-for="(item, index) in trace.verify?.droppedFeatures ?? []" :key="'df' + index" class="dev-subtitle">
+                        <span class="dev-detail__bad">删掉功能：</span>{{ item.module }} —— {{ item.reason }}
+                      </div>
+                      <div v-for="(item, index) in trace.verify?.droppedCustomers ?? []" :key="'dc' + index" class="dev-subtitle">
+                        <span class="dev-detail__bad">删掉客户名：</span>{{ item.name }} —— {{ item.reason }}
+                      </div>
+                    </div>
+                  </div>
+                  <div class="dev-step">
+                    <div class="dev-step__no">6</div>
+                    <div>
+                      <div class="dev-step__title">得出结论</div>
+                      <div class="dev-subtitle">写入上面的报告，角色定为「{{ trace.after?.role || repository.role || '—' }}」</div>
+                    </div>
+                  </div>
+                </template>
+                <el-empty
+                  v-else
+                  description="这次分析在过程记录上线前完成 · 重新分析可查看过程"
+                  :image-size="60"
+                />
+              </div>
             </div>
             <div class="dev-detail__side">
               <div class="dev-detail__block">
@@ -182,8 +282,11 @@
             </div>
             <div class="dev-detail__muted">已挂仓库：{{ topSuggestion.attachedRepos || '无' }}</div>
             <div v-if="topSuggestion.reason" class="dev-suggest__reason">AI 理由：{{ topSuggestion.reason }}</div>
-            <div v-if="topSuggestion.hits?.length" class="dev-suggest__hits">
-              依据：<el-tag v-for="hit in topSuggestion.hits" :key="hit" size="small" class="mr-5px">{{ hit }}</el-tag>
+            <div v-if="topSuggestion.breakdown?.length" class="dev-suggest__hits">
+              <div class="dev-subtitle">每个分数都写明是哪段文字对上的：</div>
+              <div v-for="(item, index) in topSuggestion.breakdown" :key="index" class="dev-subtitle">
+                +{{ item.points }} {{ item.rule }}：<b>{{ item.text }}</b>（{{ item.where }}）
+              </div>
             </div>
             <div class="mt-8px">
               <el-button v-if="canWrite" type="primary" @click="confirmSuggestion(topSuggestion)">确认挂到这里</el-button>
@@ -208,8 +311,13 @@
                 {{ item.customer || '—' }} · {{ item.stage || '—' }}
                 <template v-if="item.attachedRepos"> · {{ item.attachedRepos }}</template>
               </div>
-              <div v-if="item.hits?.length" class="dev-suggest__hits">
-                依据：<el-tag v-for="hit in item.hits" :key="hit" size="small" class="mr-5px">{{ hit }}</el-tag>
+              <div v-if="item.aiVerdict === 'rejected' && item.reason" class="dev-subtitle">
+                AI 没选它：{{ item.reason }}
+              </div>
+              <div v-if="item.breakdown?.length" class="dev-subtitle">
+                <span v-for="(hit, index) in item.breakdown" :key="index" class="mr-8px"
+                  >+{{ hit.points }} {{ hit.rule }}：{{ hit.text }}（{{ hit.where }}）</span
+                >
               </div>
             </div>
             <el-button v-if="canWrite" size="small" @click="confirmSuggestion(item)">挂到这里</el-button>
@@ -314,6 +422,12 @@
 
   <DevAttachConfirm ref="attachConfirmRef" @confirmed="onAttachConfirmed" />
 
+  <!-- 发给模型的完整内容（已打码） -->
+  <el-dialog v-model="aiInputVisible" title="发给模型的完整内容（已打码）" width="820px" append-to-body>
+    <div class="dev-detail__muted mb-8px">显示与复制的都是打码后的内容；保留 30 天。</div>
+    <el-input v-model="aiInputContent" type="textarea" :rows="22" readonly />
+  </el-dialog>
+
   <!-- 设为内部项目：先选已有的，没有合适的再新建 -->
   <el-dialog v-model="internalVisible" title="设为内部项目" width="480px" append-to-body>
     <el-radio-group v-model="internalSelected" class="dev-internal__list">
@@ -390,6 +504,24 @@ const report = computed(() => {
     return {}
   }
 })
+const trace = computed(() => {
+  if (!analysis.value?.traceJson) return undefined
+  try {
+    return JSON.parse(analysis.value.traceJson)
+  } catch {
+    return undefined
+  }
+})
+const readCount = computed(() => (trace.value?.keyFiles ?? []).filter((f: any) => f.status === 'read').length)
+const skippedCount = computed(() => (trace.value?.keyFiles ?? []).filter((f: any) => f.status === 'skipped_budget').length)
+const failedCount = computed(() => (trace.value?.keyFiles ?? []).filter((f: any) => f.status === 'failed').length)
+const aiInputVisible = ref(false)
+const aiInputContent = ref('')
+const showAiInput = async () => {
+  const result = await DevRepositoryApi.aiInput(analysis.value.aiRunId!)
+  aiInputContent.value = result?.content ?? '（没有记录）'
+  aiInputVisible.value = true
+}
 const techStack = computed(() => report.value.techStack ?? [])
 const customerHints = computed(() => report.value.customerHints ?? [])
 const pendingSuggestions = computed(() => suggestions.value.filter((item) => !item.confirmed))
@@ -585,6 +717,36 @@ defineExpose({ open, close: () => (visible.value = false) })
 </script>
 
 <style lang="scss" scoped>
+.dev-step {
+  display: flex;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px dashed var(--dev-split, #ebeef5);
+}
+
+.dev-step__no {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--dev-primary, #2f6bde);
+  color: #fff;
+  font-size: 12px;
+  line-height: 20px;
+  text-align: center;
+}
+
+.dev-step__full {
+  flex: 1;
+  min-width: 0;
+}
+
+.dev-step__title {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--dev-text-title, #1d2129);
+}
+
 .dev-internal__list {
   display: flex;
   flex-direction: column;

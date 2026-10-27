@@ -230,3 +230,24 @@ SET @ddl = (SELECT IF(COUNT(*) = 0,
     'SELECT 1') FROM information_schema.statistics
   WHERE table_schema = DATABASE() AND table_name = 'channel_ai_run' AND index_name = 'idx_ai_run_tenant_create');
 PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- ---------------------------------------------------------------------------
+-- 11. AI 分析与推荐透明化：分析过程、发给模型的完整输入、AI 对每个候选的看法
+-- ---------------------------------------------------------------------------
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_dev_repo_analysis ADD COLUMN trace_json json NULL COMMENT ''分析过程（读了什么、丢了什么）''',
+    'SELECT 1') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'channel_dev_repo_analysis' AND column_name = 'trace_json');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_ai_run ADD COLUMN input_content mediumtext NULL COMMENT ''发给模型的完整输入（已打码，保留 30 天）''',
+    'SELECT 1') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'channel_ai_run' AND column_name = 'input_content');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_dev_repo_match ADD COLUMN ai_verdict varchar(16) NULL COMMENT ''AI 看法：picked/rejected''',
+    'SELECT 1') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'channel_dev_repo_match' AND column_name = 'ai_verdict');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
