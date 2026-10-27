@@ -350,7 +350,7 @@ public class CodeupClient {
 
     private String baseUrl(DevSettingDO setting) {
         String domain = StrUtil.blankToDefault(setting.getDomain(), "openapi-rdc.aliyuncs.com");
-        return "https://" + domain + "/oapi/v1/codeup/organizations/" + setting.getOrganizationId();
+        return "https://" + domain + "/oapi/v1/codeup/organizations/" + encode(setting.getOrganizationId());
     }
 
     private HttpResponse<String> send(String url, DevSettingDO setting, String method) {

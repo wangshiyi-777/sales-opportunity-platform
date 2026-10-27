@@ -95,7 +95,11 @@ public class ChannelDevCommitService {
         DevSyncLogDO syncLog = DevSyncLogDO.builder().scope("repository").repositoryId(repository.getId())
                 .triggerType("poll").status("running").fetched(0).startedTime(LocalDateTime.now()).build();
         syncLogMapper.insert(syncLog);
-        LocalDateTime since = repository.getLastCommitSyncedAt();
+        // 起点取「库里最新一条提交时间往前推 7 天」：只按上次同步时间会漏掉「后推送的旧提交」
+        LocalDateTime since = latestCommitTime(repository);
+        if (since == null) {
+            since = repository.getLastCommitSyncedAt();
+        }
         boolean firstSync = since == null;
         int commits = 0;
         int requests = 0;
@@ -152,6 +156,15 @@ public class ChannelDevCommitService {
             finishLog(syncLog.getId(), "failed", commits, StrUtil.maxLength(error.getMessage(), 990));
             throw error;
         }
+    }
+
+    /** 库里这个仓库最新一条提交的时间往前推 7 天；没有提交就返回 null */
+    private LocalDateTime latestCommitTime(DevRepositoryDO repository) {
+        java.sql.Timestamp latest = jdbcTemplate.query(
+                "SELECT MAX(committed_at) FROM channel_dev_commit WHERE tenant_id=? AND repository_id=? AND deleted=0",
+                rs -> rs.next() ? rs.getTimestamp(1) : null,
+                ChannelTenantContext.tenantId(), repository.getId());
+        return latest == null ? null : latest.toLocalDateTime().minusDays(7);
     }
 
     /**

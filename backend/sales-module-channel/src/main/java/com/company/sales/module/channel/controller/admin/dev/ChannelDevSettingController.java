@@ -1,6 +1,7 @@
 package com.company.sales.module.channel.controller.admin.dev;
 
 import com.company.sales.framework.common.pojo.CommonResult;
+import com.company.sales.module.channel.controller.admin.dev.vo.DevSettingTestReqVO;
 import com.company.sales.module.channel.dal.dataobject.dev.DevSettingDO;
 import com.company.sales.module.channel.service.dev.ChannelDevSettingService;
 import com.company.sales.module.channel.service.dev.CodeupClient;
@@ -46,16 +47,10 @@ public class ChannelDevSettingController {
     }
 
     @PostMapping("/test-connection")
-    @Operation(summary = "测试 Codeup 连接：返回能看到几个仓库；带参数就用页面上刚填的值（不必先保存）")
+    @Operation(summary = "测试 Codeup 连接：参数放请求体，不必先保存；令牌是打码值时用已保存的")
     @PreAuthorize("@ss.hasPermission('channel:dev-setting:update')")
-    public CommonResult<Integer> testConnection(
-            @RequestParam(value = "domain", required = false) String domain,
-            @RequestParam(value = "organizationId", required = false) String organizationId,
-            @RequestParam(value = "token", required = false) String token) {
-        if (org.apache.commons.lang3.StringUtils.isNotBlank(organizationId) && org.apache.commons.lang3.StringUtils.isNotBlank(token)) {
-            return success(codeupClient.testConnection(domain, organizationId, token));
-        }
-        return success(codeupClient.testConnection());
+    public CommonResult<Integer> testConnection(@RequestBody(required = false) DevSettingTestReqVO request) {
+        return success(settingService.testConnection(request));
     }
 
 }

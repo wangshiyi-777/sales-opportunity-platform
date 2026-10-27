@@ -721,6 +721,33 @@ class ChannelBusinessMysqlTest {
     }
 
     @Test
+    void reviewQueueRunsWithoutLogin() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_dev_repository(id,codeup_repository_id,name,match_status,tenant_id)"
+                + " VALUES(1001,9901,'q-repo','matched',1)");
+        jdbc.update("INSERT INTO channel_ai_review_task(id,repository_id,change_request_id,head_sha,status,attempts,"
+                + "blocker_count,major_count,minor_count,model_id,prompt_version,input_tokens,output_tokens,duration_ms,"
+                + "diff_files,diff_lines,redacted,tenant_id)"
+                + " VALUES(1001,1001,0,'sha-x','pending',0,0,0,0,0,'code-review-v1',0,0,0,0,0,0,1)");
+        stubDiffs.clear();
+        stubDiffs.add(new com.company.sales.module.channel.service.dev.CodeupClient.DiffFile("src/A.java",
+                "@@ -1,1 +1,2 @@\n context\n+line\n"));
+        stubLlmContent = "{\"summary\":\"s\",\"issues\":[]}";
+        // 定时任务没有登录用户：审查队列也必须能跑完（之前第一行权限校验就失败）
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        try {
+            int done = aiReviewService.reviewPendingAsSystem(5);
+            assertTrue(done >= 1, "审查队列应该处理了至少 1 个任务");
+            assertEquals("completed", jdbc.queryForObject(
+                    "SELECT status FROM channel_ai_review_task WHERE id=1001", String.class));
+        } finally {
+            stubDiffs.clear();
+            stubLlmContent = "[]";
+            login(1L, 1L);
+        }
+    }
+
+    @Test
     void repoMatchConfirmAttachesRepositoryToProject() {
         login(1L, 1L);
         jdbc.update("INSERT INTO channel_dev_repository(id,codeup_repository_id,name,match_status,tenant_id)"

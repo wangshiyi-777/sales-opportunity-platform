@@ -1,0 +1,125 @@
+-- ============================================================================
+-- 渠道商机管理平台 增量升级脚本（2026-11-03，代码仓库调整）
+--
+-- 适用：已执行过 channel-business-upgrade-20261102.sql 的环境。可重复执行。
+--
+-- 内容：
+--   1. channel_dev_run_log        统一的运行记录（同步/分析/推荐/审查/挂项目）
+--   2. channel_dev_repository     补 analysis_status / analysis_attempts / manual_queued / role
+--   3. channel_dev_repo_group     同组仓库（一套前端+后端）
+--   4. 权限：channel:dev-code:view（看文件/提交/差异）、channel:dev-code:secret（看未打码原文）
+-- ============================================================================
+SET NAMES utf8mb4;
+
+-- ---------------------------------------------------------------------------
+-- 1. 运行记录
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS channel_dev_run_log (
+  id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  type varchar(24) NOT NULL COMMENT 'catalog_sync/commit_sync/analysis/suggest/review/attach',
+  trigger_type varchar(16) NOT NULL COMMENT 'manual 手动、job 定时任务、auto 由其他操作触发',
+  operator bigint NOT NULL DEFAULT 0 COMMENT '操作人；定时任务为 0（显示为系统）',
+  parent_id bigint NULL COMMENT '批次记录编号（定时任务每轮的批次）',
+  repository_id bigint NULL COMMENT '仓库编号（单仓库操作）',
+  change_request_id bigint NULL COMMENT '合并请求编号',
+  status varchar(16) NOT NULL COMMENT 'running/success/partial/failed/skipped/deferred',
+  progress_done int NOT NULL DEFAULT 0 COMMENT '已完成进度',
+  progress_total int NOT NULL DEFAULT 0 COMMENT '总进度；0 表示不确定',
+  summary varchar(2000) NULL COMMENT '一句话结果',
+  detail_json json NULL COMMENT '明细（失败原因、新增名单等）',
+  error varchar(1000) NULL COMMENT '失败原因：中文说明 + 根因',
+  ai_run_ids json NULL COMMENT '这次运行里的 AI 调用记录编号',
+  input_tokens int NOT NULL DEFAULT 0 COMMENT '输入 token',
+  output_tokens int NOT NULL DEFAULT 0 COMMENT '输出 token',
+  started_time datetime NOT NULL COMMENT '开始时间',
+  ended_time datetime NULL COMMENT '结束时间',
+  duration_ms bigint NOT NULL DEFAULT 0 COMMENT '耗时毫秒',
+  creator varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  create_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  updater varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  update_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  deleted bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (id),
+  KEY idx_dev_run_log (tenant_id, deleted, type, started_time),
+  KEY idx_dev_run_log_repo (tenant_id, deleted, repository_id, started_time),
+  KEY idx_dev_run_log_parent (tenant_id, deleted, parent_id),
+  CONSTRAINT ck_dev_run_log_type CHECK (type IN ('catalog_sync', 'commit_sync', 'analysis', 'suggest', 'review', 'attach')),
+  CONSTRAINT ck_dev_run_log_trigger CHECK (trigger_type IN ('manual', 'job', 'auto')),
+  CONSTRAINT ck_dev_run_log_status CHECK (status IN ('running', 'success', 'partial', 'failed', 'skipped', 'deferred'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='研发运行记录';
+
+-- 把旧的同步日志迁过来（老表保留但不再写）
+INSERT INTO channel_dev_run_log (type, trigger_type, operator, repository_id, status, progress_done, summary, error,
+                                 started_time, ended_time, duration_ms, creator, updater, tenant_id, deleted)
+SELECT 'catalog_sync', IF(trigger_type = 'manual', 'manual', 'job'), 0, repository_id, status, fetched,
+       CONCAT('同步 ', fetched, ' 个仓库'), error, started_time, ended_time,
+       TIMESTAMPDIFF(MICROSECOND, started_time, IFNULL(ended_time, started_time)) DIV 1000,
+       creator, updater, tenant_id, deleted
+FROM channel_dev_sync_log s
+WHERE NOT EXISTS (SELECT 1 FROM channel_dev_run_log r WHERE r.tenant_id = s.tenant_id AND r.summary LIKE CONCAT('%同步 ', s.fetched, ' 个仓库%')
+                  AND r.started_time = s.started_time);
+
+-- ---------------------------------------------------------------------------
+-- 2. 仓库补字段：分析状态独立出来
+-- ---------------------------------------------------------------------------
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_dev_repository ADD COLUMN analysis_status varchar(16) NOT NULL DEFAULT ''none'' COMMENT ''none 未分析 / queued 排队 / running 分析中 / done 已分析 / failed 失败''',
+    'SELECT 1') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'channel_dev_repository' AND column_name = 'analysis_status');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_dev_repository ADD COLUMN analysis_attempts int NOT NULL DEFAULT 0 COMMENT ''自动分析尝试次数，最多 2 次''',
+    'SELECT 1') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'channel_dev_repository' AND column_name = 'analysis_attempts');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_dev_repository ADD COLUMN manual_queued bit(1) NOT NULL DEFAULT b''0'' COMMENT ''手动点了分析，队列优先处理''',
+    'SELECT 1') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'channel_dev_repository' AND column_name = 'manual_queued');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_dev_repository ADD COLUMN role varchar(32) NULL COMMENT ''角色：前端/后端/小程序/管理后台/接口服务/组件库/脚手架''',
+    'SELECT 1') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'channel_dev_repository' AND column_name = 'role');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- 已分析过的仓库回填
+UPDATE channel_dev_repository r SET analysis_status = 'done'
+WHERE r.analysis_status = 'none' AND EXISTS (
+  SELECT 1 FROM channel_dev_repo_analysis a WHERE a.repository_id = r.id AND a.tenant_id = r.tenant_id
+    AND a.deleted = b'0' AND a.status = 'completed');
+
+-- ---------------------------------------------------------------------------
+-- 3. 同组仓库
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS channel_dev_repo_group (
+  id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  repository_id bigint NOT NULL COMMENT '仓库编号',
+  group_key varchar(200) NOT NULL COMMENT '组标识（同组相同）',
+  reason varchar(200) NULL COMMENT '为什么算同组',
+  creator varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  create_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  updater varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  update_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  deleted bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_dev_repo_group (tenant_id, repository_id, group_key),
+  KEY idx_dev_repo_group_key (tenant_id, deleted, group_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='同组仓库';
+
+-- ---------------------------------------------------------------------------
+-- 4. 权限：文件/提交/差异查看，未打码原文
+-- ---------------------------------------------------------------------------
+INSERT INTO system_menu (name, permission, type, sort, parent_id, path, icon, component, status)
+SELECT '源码查看', 'channel:dev-code:view', 3, 5, s.id, '', '', '', 0 FROM system_menu s
+WHERE s.component = 'channel/devrepository/index' AND s.deleted = b'0'
+  AND NOT EXISTS (SELECT 1 FROM system_menu e WHERE e.permission = 'channel:dev-code:view' AND e.deleted = b'0');
+INSERT INTO system_menu (name, permission, type, sort, parent_id, path, icon, component, status)
+SELECT '查看未打码原文', 'channel:dev-code:secret', 3, 6, s.id, '', '', '', 0 FROM system_menu s
+WHERE s.component = 'channel/devrepository/index' AND s.deleted = b'0'
+  AND NOT EXISTS (SELECT 1 FROM system_menu e WHERE e.permission = 'channel:dev-code:secret' AND e.deleted = b'0');

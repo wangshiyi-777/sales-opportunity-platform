@@ -112,12 +112,30 @@ public class ChannelAiReviewService {
      */
     public AiReviewTaskDO review(Long taskId) {
         businessGuard.requirePermission("channel:project-dev:update");
+        return reviewInternal(taskId);
+    }
+
+    /** 定时任务用：不校验接口权限（队列里没有登录用户） */
+    public AiReviewTaskDO reviewAsSystem(Long taskId) {
+        return reviewInternal(taskId);
+    }
+
+    private AiReviewTaskDO reviewInternal(Long taskId) {
         AiReviewTaskDO task = aiReviewTaskMapper.selectById(taskId);
         if (task == null) {
             throw exception(INVALID_REFERENCE);
         }
         if (!List.of("pending", "failed", "running").contains(task.getStatus())) {
             return task;
+        }
+        // 合并请求已经有更新的提交：这次不用审了（不花额度）
+        if (task.getChangeRequestId() != null && task.getChangeRequestId() != 0) {
+            DevChangeRequestDO changeRequest = changeRequestMapper.selectById(task.getChangeRequestId());
+            if (changeRequest != null && StrUtil.isNotBlank(changeRequest.getHeadSha())
+                    && !StrUtil.equals(changeRequest.getHeadSha(), task.getHeadSha())) {
+                markSkipped(task, "合并请求已有更新的提交，这次不用审");
+                return aiReviewTaskMapper.selectById(taskId);
+            }
         }
         if (settingService.overBudget()) {
             defer(task, "今日额度已用完，顺延到明天再审");
@@ -167,13 +185,17 @@ public class ChannelAiReviewService {
     }
 
     private int reviewPendingInternal(int limit) {
+        // 卡在 running 超过 30 分钟的任务（服务重启、线程中断）恢复成待审
+        jdbcTemplate.update("UPDATE channel_ai_review_task SET status='pending' WHERE tenant_id=? AND deleted=0"
+                        + " AND status='running' AND update_time < DATE_SUB(NOW(), INTERVAL 30 MINUTE)",
+                ChannelTenantContext.tenantId());
         int done = 0;
         for (AiReviewTaskDO task : aiReviewTaskMapper.selectPending(limit)) {
             if (settingService.overBudget()) {
                 break;
             }
             try {
-                review(task.getId());
+                reviewInternal(task.getId());
                 done++;
             } catch (RuntimeException error) {
                 log.warn("[reviewPending][任务({}) 失败：{}]", task.getId(), error.getMessage());
@@ -321,8 +343,9 @@ public class ChannelAiReviewService {
             if (!located) {
                 detail = StrUtil.maxLength("位置不确定。" + StrUtil.blankToDefault(detail, ""), 4000);
             }
+            // 指纹不用模型写的标题（标题每次可能不同），改用「文件 + 类别 + 行号所在 20 行区间」
             String fingerprint = SecureUtil.md5(issue.file() + "|" + StrUtil.blankToDefault(issue.category(), "quality")
-                    + "|" + StrUtil.blankToDefault(issue.title(), ""));
+                    + "|" + lineBucket(issue.lineStart()));
             if (!fingerprints.add(fingerprint)) {
                 continue;
             }
@@ -339,15 +362,28 @@ public class ChannelAiReviewService {
                 default -> minor++;
             }
         }
-        // 同一合并请求出新版本：上一版有、这一版没有的问题自动标已修复
-        int fixed = 0;
-        for (AiReviewIssueDO old : aiReviewIssueMapper.selectOpenByChangeRequest(task.getRepositoryId(), task.getChangeRequestId())) {
-            if (!fingerprints.contains(old.getFingerprint())) {
-                jdbcTemplate.update("UPDATE channel_ai_review_issue SET status='fixed', updater=? WHERE tenant_id=? AND id=?",
-                        String.valueOf(businessGuard.actorOrSystem()), ChannelTenantContext.tenantId(), old.getId());
-                fixed++;
+        // 同一合并请求出新版本：上一版有、这一版没有的问题，且所在行这次确实被改动过 → 标「可能已修复」等人确认。
+        // 已采纳（adopted）的不自动关闭；行没动过的不动（可能只是这次没报）。
+        int maybeFixed = 0;
+        Set<String> touchedBuckets = new HashSet<>();
+        for (Map.Entry<String, Set<Integer>> entry : changed.entrySet()) {
+            for (Integer line : entry.getValue()) {
+                touchedBuckets.add(entry.getKey() + "|" + lineBucket(line));
             }
         }
+        for (AiReviewIssueDO old : aiReviewIssueMapper.selectOpenByChangeRequest(task.getRepositoryId(), task.getChangeRequestId())) {
+            if (fingerprints.contains(old.getFingerprint()) || "adopted".equals(old.getStatus())) {
+                continue;
+            }
+            if (touchedBuckets.contains(old.getFilePath() + "|" + lineBucket(old.getLineStart()))) {
+                jdbcTemplate.update("UPDATE channel_ai_review_issue SET status='fixed', feedback=?, updater=?"
+                                + " WHERE tenant_id=? AND id=?",
+                        "所在代码已改动，可能已修复（请确认）", String.valueOf(businessGuard.actorOrSystem()),
+                        ChannelTenantContext.tenantId(), old.getId());
+                maybeFixed++;
+            }
+        }
+        int fixed = maybeFixed;
         Long aiRunId = aiRunRecorder.record("code_review", null, modelId, PROMPT_VERSION,
                 Map.of("repositoryId", task.getRepositoryId(), "changeRequestId", task.getChangeRequestId(),
                         "headSha", StrUtil.blankToDefault(task.getHeadSha(), "")),
@@ -387,6 +423,11 @@ public class ChannelAiReviewService {
                         + " WHERE tenant_id=? AND id=?",
                 status, StrUtil.maxLength(error, 990), System.currentTimeMillis() - start,
                 String.valueOf(businessGuard.actorOrSystem()), ChannelTenantContext.tenantId(), task.getId());
+    }
+
+    /** 行号落在哪个 20 行区间（行号为空时用 -1） */
+    static int lineBucket(Integer line) {
+        return line == null || line <= 0 ? -1 : (line - 1) / 20;
     }
 
     private static String demote(String severity) {

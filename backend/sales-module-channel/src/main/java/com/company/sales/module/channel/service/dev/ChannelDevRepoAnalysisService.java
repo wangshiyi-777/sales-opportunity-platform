@@ -169,6 +169,11 @@ public class ChannelDevRepoAnalysisService {
     }
 
     private int analyzePendingInternal(int limit) {
+        // 卡在 running 超过 30 分钟的（服务重启、线程中断）恢复成排队
+        jdbcTemplate.update("UPDATE channel_dev_repository SET analysis_status='queued', updater='0'"
+                        + " WHERE tenant_id=? AND deleted=0 AND analysis_status='running'"
+                        + " AND update_time < DATE_SUB(NOW(), INTERVAL 30 MINUTE)",
+                ChannelTenantContext.tenantId());
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT id FROM channel_dev_repository"
                 + " WHERE tenant_id=? AND deleted=0 AND match_status='unanalyzed' AND archived=b'0' AND remote_deleted=b'0'"
                 + " ORDER BY last_activity_at DESC LIMIT ?", ChannelTenantContext.tenantId(), limit);

@@ -6,6 +6,7 @@ import cn.hutool.core.codec.Base64;
 import cn.hutool.crypto.Mode;
 import cn.hutool.crypto.Padding;
 import cn.hutool.crypto.symmetric.AES;
+import com.company.sales.module.channel.controller.admin.dev.vo.DevSettingTestReqVO;
 import com.company.sales.module.channel.dal.dataobject.dev.DevSettingDO;
 import com.company.sales.module.channel.dal.mysql.dev.DevSettingMapper;
 import com.company.sales.module.channel.service.ChannelBusinessGuard;
@@ -40,6 +41,7 @@ public class ChannelDevSettingService {
     @Resource private DevSettingMapper settingMapper;
     @Resource private JdbcTemplate jdbcTemplate;
     @Resource private ChannelBusinessGuard businessGuard;
+    @Resource private CodeupClient codeupClient;
 
     /** 当前设置（没有则给一份默认值，不落库） */
     public DevSettingDO get() {
@@ -111,6 +113,36 @@ public class ChannelDevSettingService {
                 request.getDefaultReviewRules() == null ? current.getDefaultReviewRules() : request.getDefaultReviewRules(),
                 keepToken, encrypted,
                 String.valueOf(businessGuard.actorOrSystem()), current.getTenantId(), current.getId());
+    }
+
+    /**
+     * 测试连接：优先用页面上刚填的值（不必先保存）；令牌是打码值就用已保存的。
+     * 域名同样只允许 *.aliyuncs.com。
+     */
+    public int testConnection(DevSettingTestReqVO request) {
+        DevSettingDO saved = settingMapper.selectOne();
+        String domain = request == null ? null : request.getDomain();
+        String organizationId = request == null ? null : request.getOrganizationId();
+        String token = request == null ? null : request.getToken();
+        if (token != null && token.contains(MASK)) {
+            token = null; // 打码值 → 用已保存的
+        }
+        if (StrUtil.isBlank(organizationId)) {
+            organizationId = saved == null ? null : saved.getOrganizationId();
+        }
+        if (StrUtil.isBlank(token)) {
+            token = saved == null ? null : decrypt(saved.getToken());
+        }
+        if (StrUtil.isBlank(domain)) {
+            domain = saved == null ? null : saved.getDomain();
+        }
+        validateDomain(domain);
+        if (StrUtil.isBlank(organizationId) || StrUtil.isBlank(token)) {
+            throw new com.company.sales.framework.common.exception.ServiceException(
+                    com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_CONFIGURATION.getCode(),
+                    "请先填写组织 ID 和个人访问令牌");
+        }
+        return codeupClient.testConnection(domain, organizationId, token);
     }
 
     /** 只允许 *.aliyuncs.com：令牌不会被发到任意地址 */
