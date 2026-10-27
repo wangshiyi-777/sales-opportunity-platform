@@ -465,6 +465,80 @@
           </div>
         </el-tab-pane>
 
+        <!-- 业务：深度分析结果 -->
+        <el-tab-pane name="business">
+          <template #label>
+            业务
+            <el-badge v-if="deepConcerns.length" :value="deepConcerns.length" class="ml-5px" />
+          </template>
+          <div class="dev-detail__deep-head">
+            <span class="dev-subtitle">深度分析：分模块读业务代码，每条结论核到代码行</span>
+            <span class="dev-detail__spacer" />
+            <el-button v-if="canWrite" size="small" :loading="deepRunning" @click="runDeep(true)">估算成本</el-button>
+            <el-button v-if="canWrite" size="small" type="primary" :loading="deepRunning" @click="runDeep(false)">深度分析</el-button>
+            <el-button size="small" @click="loadDeep">刷新</el-button>
+          </div>
+          <el-empty v-if="!deepReport.report && !(deepReport.modules ?? []).length" description="还没有深度分析结果" :image-size="60" />
+          <template v-else>
+            <div v-if="deepSummary.positioning" class="dev-card mb-12px">
+              <div class="dev-card__title">系统定位</div>
+              <div>{{ deepSummary.positioning }}</div>
+              <div v-if="deepSummary.completeness" class="dev-subtitle mt-5px">
+                完成度：有页面又有接口 {{ deepSummary.completeness.both ?? 0 }} · 只有页面 {{ deepSummary.completeness.pageOnly ?? 0 }}
+                · 只有接口 {{ deepSummary.completeness.apiOnly ?? 0 }} · 被注释 {{ deepSummary.completeness.commented ?? 0 }}
+                <template v-if="deepSummary.completeness.maturity"> · 成熟度：{{ deepSummary.completeness.maturity }}（{{ deepSummary.completeness.reason }}）</template>
+              </div>
+            </div>
+            <div v-if="deepSummary.landscape" class="dev-card mb-12px">
+              <div class="dev-card__title">业务全景</div>
+              <div>{{ deepSummary.landscape }}</div>
+            </div>
+            <div v-if="(deepSummary.flows ?? []).length" class="dev-card mb-12px">
+              <div class="dev-card__title">核心流程</div>
+              <div v-for="flow in deepSummary.flows" :key="flow.name" class="dev-subtitle">
+                <b>{{ flow.name }}</b>：{{ (flow.steps ?? []).join(' → ') }}
+              </div>
+            </div>
+            <div v-for="module in deepReport.modules ?? []" :key="module.id" class="dev-card mb-12px">
+              <div class="dev-card__head">
+                <span class="dev-card__title">{{ module.module_name }}</span>
+                <el-tag size="small" :type="module.status === 'completed' ? 'success' : 'danger'">{{ module.status === 'completed' ? '已分析' : '失败' }}</el-tag>
+                <span class="dev-subtitle">{{ module.file_count }} 个文件 · 送去 {{ module.input_chars }} 字</span>
+              </div>
+              <template v-if="moduleParsed(module)">
+                <div v-if="(moduleParsed(module).flows ?? []).length" class="dev-subtitle">
+                  <b>流程</b>：<span v-for="flow in moduleParsed(module).flows" :key="flow.name">{{ flow.name }}（{{ (flow.steps ?? []).join(' → ') }}） </span>
+                </div>
+                <div v-if="(moduleParsed(module).rules ?? []).length" class="dev-subtitle">
+                  <b>业务规则</b>：<div v-for="(rule, index) in moduleParsed(module).rules" :key="index">{{ rule.rule }} <span class="dev-link">{{ rule.evidence }}</span></div>
+                </div>
+                <div v-if="(moduleParsed(module).operations ?? []).length" class="dev-subtitle">
+                  <b>操作</b>：<span v-for="op in moduleParsed(module).operations" :key="op.action">{{ op.action }}（{{ op.api }}） </span>
+                </div>
+                <div v-if="(moduleParsed(module).completeness ?? []).length" class="dev-subtitle">
+                  <b>完成度</b>：<span v-for="(item, index) in moduleParsed(module).completeness" :key="index">{{ item.item }}：{{ item.status }} </span>
+                </div>
+              </template>
+            </div>
+            <div v-if="deepConcerns.length" class="dev-card">
+              <div class="dev-card__title">疑点（{{ deepConcerns.length }}）</div>
+              <div v-for="concern in deepConcerns" :key="concern.id" class="dev-concern">
+                <div>
+                  <el-tag size="small" :type="concern.level === '高' ? 'danger' : concern.level === '中' ? 'warning' : 'info'">{{ concern.level }}</el-tag>
+                  <span class="ml-5px">{{ concern.title }}</span>
+                  <span class="dev-subtitle ml-5px">{{ concern.evidence }}</span>
+                  <el-tag size="small" class="ml-5px" type="info">{{ concernStatusLabel(concern.status) }}</el-tag>
+                </div>
+                <pre v-if="concern.snippet" class="dev-concern__code">{{ concern.snippet }}</pre>
+                <div v-if="canWrite" class="mt-5px">
+                  <el-button size="small" @click="handleConcern(concern, 'confirmed')">确认是问题</el-button>
+                  <el-button size="small" @click="handleConcern(concern, 'dismissed')">不是问题</el-button>
+                </div>
+              </div>
+            </div>
+          </template>
+        </el-tab-pane>
+
         <!-- 文件 / 提交 / 分支 -->
         <el-tab-pane label="文件" name="file">
           <DevCodeTabs
@@ -673,6 +747,53 @@ const runScan = async () => {
     scanning.value = false
   }
 }
+const deepReport = ref<Record<string, any>>({})
+const deepRunning = ref(false)
+const deepSummary = computed(() => {
+  if (!deepReport.value.report) return {}
+  try {
+    return JSON.parse(deepReport.value.report)
+  } catch {
+    return {}
+  }
+})
+const deepConcerns = computed(() => deepReport.value.concerns ?? [])
+const moduleParsed = (module: any) => {
+  if (!module.report) return null
+  try {
+    return JSON.parse(module.report)
+  } catch {
+    return null
+  }
+}
+const concernStatusLabel = (status: string) =>
+  ({ open: '待处理', confirmed: '确认是问题', dismissed: '不是问题', converted: '已转待办' })[status] ?? status
+const loadDeep = async () => {
+  if (!repository.value) return
+  deepReport.value = (await DevRepositoryApi.deepReport(repository.value.id).catch(() => ({}))) ?? {}
+}
+const runDeep = async (dryRun: boolean) => {
+  if (!repository.value) return
+  deepRunning.value = true
+  try {
+    if (dryRun) {
+      const estimate = await DevRepositoryApi.deepEstimate(repository.value.id)
+      await message.alert(
+        `约 ${estimate.modules} 个模块、${estimate.estimatedTokens} token、${estimate.estimatedMinutes} 分钟（上限 ${estimate.tokenLimit}）\n模块：${(estimate.moduleNames ?? []).join('、')}`
+      )
+    } else {
+      await DevRepositoryApi.deepAnalyze(repository.value.id)
+      message.success('已入队，深度分析同一时间只跑一个，完成后点刷新查看')
+    }
+  } finally {
+    deepRunning.value = false
+  }
+}
+const handleConcern = async (concern: any, status: string) => {
+  await DevRepositoryApi.handleConcern(concern.id, status)
+  message.success('已处理')
+  await loadDeep()
+}
 const techStack = computed(() => report.value.techStack ?? [])
 const customerHints = computed(() => report.value.customerHints ?? [])
 const pendingSuggestions = computed(() => suggestions.value.filter((item) => !item.confirmed))
@@ -732,6 +853,7 @@ const open = async (row: DevRepository) => {
   groupList.value = (group ?? []).filter((item) => item.id !== id)
   runLogs.value = logs?.list ?? []
   await loadRefs(id)
+  loadDeep()
   pollAnalysis(id)
 }
 
@@ -877,6 +999,29 @@ defineExpose({ open, close: () => (visible.value = false) })
 </script>
 
 <style lang="scss" scoped>
+.dev-detail__deep-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.dev-concern {
+  padding: 8px 0;
+  border-top: 1px dashed var(--dev-split, #ebeef5);
+}
+
+.dev-concern__code {
+  background: var(--dev-bg, #f5f7fa);
+  padding: 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  max-height: 220px;
+  overflow: auto;
+  margin-top: 4px;
+  white-space: pre-wrap;
+}
+
 .dev-scan__grid {
   display: flex;
   gap: 24px;

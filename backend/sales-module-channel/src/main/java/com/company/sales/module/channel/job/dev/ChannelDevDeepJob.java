@@ -1,0 +1,46 @@
+package com.company.sales.module.channel.job.dev;
+
+import com.company.sales.framework.quartz.core.handler.JobHandler;
+import com.company.sales.framework.tenant.core.job.TenantJob;
+import com.company.sales.module.channel.service.dev.ChannelDevDeepService;
+import jakarta.annotation.Resource;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+
+/**
+ * 深度分析 Job：已挂项目 / 内部项目的仓库，副本就绪且还没深度分析的，自动跑一个（同一时间只跑 1 个）。
+ */
+@Slf4j
+@Component
+public class ChannelDevDeepJob implements JobHandler {
+
+    @Resource
+    private JdbcTemplate jdbcTemplate;
+    @Resource
+    private ChannelDevDeepService deepService;
+
+    @Override
+    @TenantJob
+    public String execute(String param) {
+        Long tenant = com.company.sales.framework.tenant.core.context.TenantContextHolder.getTenantId();
+        List<Long> queue = jdbcTemplate.queryForList("SELECT r.id FROM channel_dev_repository r"
+                + " WHERE r.tenant_id=? AND r.deleted=0 AND r.mirror_status='ready'"
+                + " AND r.match_status IN ('matched','internal')"
+                + " AND NOT EXISTS (SELECT 1 FROM channel_dev_repo_analysis a WHERE a.tenant_id=r.tenant_id"
+                + "   AND a.repository_id=r.id AND a.deleted=0 AND a.level='deep' AND a.status IN ('running','completed'))"
+                + " ORDER BY r.last_activity_at DESC LIMIT 1", Long.class, tenant);
+        if (queue.isEmpty()) {
+            return "没有需要深度分析的仓库";
+        }
+        try {
+            deepService.analyzeAsSystem(queue.get(0));
+            return "深度分析仓库 " + queue.get(0) + " 完成";
+        } catch (RuntimeException error) {
+            log.warn("[execute][深度分析失败：{}]", error.getMessage());
+            return "深度分析失败：" + error.getMessage();
+        }
+    }
+}

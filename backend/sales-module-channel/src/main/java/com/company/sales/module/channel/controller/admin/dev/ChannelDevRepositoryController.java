@@ -27,12 +27,14 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import lombok.extern.slf4j.Slf4j;
 
 import java.util.List;
 import java.util.Map;
 
 import static com.company.sales.framework.common.pojo.CommonResult.success;
 
+@Slf4j
 @Tag(name = "管理后台 - 代码仓库")
 @RestController
 @RequestMapping("/channel/dev-repository")
@@ -45,6 +47,15 @@ public class ChannelDevRepositoryController {
     private com.company.sales.module.channel.service.dev.ChannelDevMirrorService mirrorService;
     @Resource
     private com.company.sales.module.channel.service.dev.ChannelDevScanService scanService;
+    @Resource
+    private com.company.sales.module.channel.service.dev.ChannelDevDeepService deepService;
+    /** 深度分析单独排队，同一时间只跑 1 个 */
+    private final java.util.concurrent.ExecutorService deepPool =
+            java.util.concurrent.Executors.newSingleThreadExecutor(runnable -> {
+                Thread thread = new Thread(runnable, "dev-deep-analysis");
+                thread.setDaemon(true);
+                return thread;
+            });
     @Resource
     private ChannelDevRepoAnalysisService analysisService;
     @Resource
@@ -301,6 +312,46 @@ public class ChannelDevRepositoryController {
     @PreAuthorize("@ss.hasPermission('channel:project-dev:query')")
     public CommonResult<List<Map<String, Object>>> internalProjects() {
         return success(repositoryService.internalProjects());
+    }
+
+    @PostMapping("/deep-analyze")
+    @Operation(summary = "深度分析：dryRun=true 只估成本，否则入队执行")
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:update')")
+    public CommonResult<Map<String, Object>> deepAnalyze(@RequestParam("id") Long id,
+                                                         @RequestParam(value = "dryRun", defaultValue = "false")
+                                                         Boolean dryRun) {
+        if (Boolean.TRUE.equals(dryRun)) {
+            return success(deepService.estimate(repositoryService.get(id)));
+        }
+        deepPool.submit(() -> {
+            com.company.sales.framework.tenant.core.context.TenantContextHolder
+                    .setTenantId(com.company.sales.module.channel.framework.tenant.ChannelTenantContext.tenantId());
+            try {
+                deepService.analyzeAsSystem(id);
+            } catch (RuntimeException error) {
+                log.warn("[deepAnalyze][失败：{}]", error.getMessage());
+            } finally {
+                com.company.sales.framework.tenant.core.context.TenantContextHolder.clear();
+            }
+        });
+        return success(Map.of("queued", true));
+    }
+
+    @GetMapping("/deep-report")
+    @Operation(summary = "深度报告：模块 + 系统报告 + 疑点")
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:query')")
+    public CommonResult<Map<String, Object>> deepReport(@RequestParam("id") Long id) {
+        return success(deepService.report(id));
+    }
+
+    @PostMapping("/concern/handle")
+    @Operation(summary = "处理疑点：确认是问题 / 不是问题")
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:update')")
+    public CommonResult<Boolean> handleConcern(@RequestParam("concernId") Long concernId,
+                                               @RequestParam("status") String status,
+                                               @RequestParam(value = "feedback", required = false) String feedback) {
+        deepService.handleConcern(concernId, status, feedback);
+        return success(true);
     }
 
     @PostMapping("/scan")

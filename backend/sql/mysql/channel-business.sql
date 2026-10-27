@@ -2053,3 +2053,56 @@ CREATE TABLE channel_dev_repo_group (
   UNIQUE KEY uk_dev_repo_group (tenant_id, repository_id, group_key),
   KEY idx_dev_repo_group_key (tenant_id, deleted, group_key)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='同组仓库';
+
+-- ----------------------------
+-- 仓库深度分析：分模块结果（用于增量与分模块进度）
+-- ----------------------------
+CREATE TABLE channel_dev_repo_module_analysis (
+  id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  repository_id bigint NOT NULL COMMENT '仓库编号',
+  analysis_id bigint NOT NULL COMMENT '所属深度分析记录（channel_dev_repo_analysis.id）',
+  module_key varchar(200) NOT NULL COMMENT '模块标识',
+  module_name varchar(200) NOT NULL COMMENT '模块名称',
+  based_sha varchar(64) NULL COMMENT '基于的提交',
+  file_count int NOT NULL DEFAULT 0 COMMENT '涉及文件数',
+  input_chars int NOT NULL DEFAULT 0 COMMENT '送去的字数',
+  report json NULL COMMENT '模块报告（json）',
+  input_tokens int NOT NULL DEFAULT 0 COMMENT '输入 token',
+  output_tokens int NOT NULL DEFAULT 0 COMMENT '输出 token',
+  status varchar(16) NOT NULL DEFAULT 'pending' COMMENT 'pending/running/completed/failed/skipped',
+  error varchar(1000) NULL COMMENT '失败原因',
+  creator varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  create_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  updater varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  update_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  deleted bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (id),
+  KEY idx_dev_module_analysis (tenant_id, deleted, repository_id, analysis_id),
+  UNIQUE KEY uk_dev_module_analysis (tenant_id, analysis_id, module_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='仓库深度分析：分模块结果';
+
+-- ----------------------------
+-- 仓库深度分析：疑点（业务逻辑问题，可标「确认是问题 / 不是问题」）
+-- ----------------------------
+CREATE TABLE channel_dev_repo_concern (
+  id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  repository_id bigint NOT NULL COMMENT '仓库编号',
+  analysis_id bigint NULL COMMENT '所属深度分析记录',
+  module_key varchar(200) NULL COMMENT '所属模块',
+  level varchar(16) NOT NULL COMMENT '高/中/低',
+  title varchar(500) NOT NULL COMMENT '疑点',
+  evidence varchar(500) NULL COMMENT '文件:行',
+  snippet text NULL COMMENT '代码片段原文',
+  status varchar(16) NOT NULL DEFAULT 'open' COMMENT 'open/confirmed/dismissed/converted',
+  task_id bigint NULL COMMENT '转成的待办编号',
+  feedback varchar(1000) NULL COMMENT '处理说明',
+  creator varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  create_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  updater varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  update_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  deleted bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (id),
+  KEY idx_dev_concern (tenant_id, deleted, repository_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='仓库深度分析：疑点';

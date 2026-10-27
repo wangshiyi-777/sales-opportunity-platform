@@ -298,5 +298,14 @@ export const DevRepositoryApi = {
     await request.post({ url: '/channel/dev-repository/mirror/clone', params: { id } }),
   // 侦察（纯程序扫硬事实）
   scan: async (id: number): Promise<Record<string, any>> =>
-    await request.post({ url: '/channel/dev-repository/scan', params: { id } })
+    await request.post({ url: '/channel/dev-repository/scan', params: { id } }),
+  // 深度分析
+  deepEstimate: async (id: number): Promise<Record<string, any>> =>
+    await request.post({ url: '/channel/dev-repository/deep-analyze', params: { id, dryRun: true } }),
+  deepAnalyze: async (id: number): Promise<Record<string, any>> =>
+    await request.post({ url: '/channel/dev-repository/deep-analyze', params: { id, dryRun: false } }),
+  deepReport: async (id: number): Promise<Record<string, any>> =>
+    await request.get({ url: '/channel/dev-repository/deep-report', params: { id } }),
+  handleConcern: async (concernId: number, status: string, feedback?: string): Promise<boolean> =>
+    await request.post({ url: '/channel/dev-repository/concern/handle', params: { concernId, status, feedback } })
 }
