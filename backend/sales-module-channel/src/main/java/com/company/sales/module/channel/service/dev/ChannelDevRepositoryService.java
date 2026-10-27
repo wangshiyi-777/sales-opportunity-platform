@@ -389,6 +389,45 @@ public class ChannelDevRepositoryService {
                 }
             }
         }
+        // 组内角色 / 组内已挂成员（组行用）
+        Map<String, List<String>> groupRoles = new java.util.HashMap<>();
+        Map<String, List<String>> groupAttached = new java.util.HashMap<>();
+        if (!groupSizes.isEmpty()) {
+            for (Map<String, Object> item : jdbcTemplate.queryForList("SELECT g.group_key, r.role, r.name,"
+                    + " p.name project_name FROM channel_dev_repo_group g"
+                    + " JOIN channel_dev_repository r ON r.id = g.repository_id AND r.tenant_id = g.tenant_id"
+                    + "   AND r.deleted=b'0'"
+                    + " LEFT JOIN channel_project p ON p.id = r.project_id AND p.deleted=b'0'"
+                    + " WHERE g.tenant_id=? AND g.deleted=0", tenant)) {
+                String key = String.valueOf(item.get("group_key"));
+                if (item.get("role") != null) {
+                    groupRoles.computeIfAbsent(key, k -> new ArrayList<>()).add(String.valueOf(item.get("role")));
+                }
+                if (item.get("project_name") != null) {
+                    groupAttached.computeIfAbsent(key, k -> new ArrayList<>())
+                            .add(item.get("name") + " → " + item.get("project_name"));
+                }
+            }
+        }
+        // 分析进度（进行中的子运行记录）
+        Map<Long, String> progress = new java.util.HashMap<>();
+        List<Long> runningIds = rows.stream().filter((row) -> "running".equals(row.getAnalysisStatus()))
+                .map(DevRepositoryDO::getId).toList();
+        if (!runningIds.isEmpty()) {
+            String in = runningIds.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(","));
+            for (Map<String, Object> item : jdbcTemplate.queryForList("SELECT repository_id, progress_done,"
+                    + " progress_total FROM channel_dev_run_log WHERE tenant_id=? AND deleted=0"
+                    + " AND status='running' AND progress_total > 0 AND repository_id IN (" + in + ")"
+                    + " ORDER BY id DESC", tenant)) {
+                progress.putIfAbsent(((Number) item.get("repository_id")).longValue(),
+                        item.get("progress_done") + " / " + item.get("progress_total"));
+            }
+        }
+        for (DevRepositoryDO row : rows) {
+            row.setGroupRoles(groupRoles.get(row.getGroupKey()));
+            row.setGroupAttached(groupAttached.get(row.getGroupKey()));
+            row.setAnalysisProgress(progress.get(row.getId()));
+        }
         // 最后提交人：当页一次查完，别每行一条
         List<Long> ids = rows.stream().map(DevRepositoryDO::getId).filter(java.util.Objects::nonNull).toList();
         if (!ids.isEmpty()) {
@@ -515,13 +554,13 @@ public class ChannelDevRepositoryService {
                 + " WHERE tenant_id=? AND deleted=0 AND match_status IN ('shelved','ignored')", Long.class, tenant));
         result.put("internalCount", jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_dev_repository"
                 + " WHERE tenant_id=? AND deleted=0 AND match_status='internal'", Long.class, tenant));
-        // 待确认里「AI 有把握」的数量（可批量确认）
-        result.put("confidentCount", jdbcTemplate.queryForObject("SELECT COUNT(DISTINCT r.id)"
-                + " FROM channel_dev_repository r JOIN channel_dev_repo_match m ON m.repository_id = r.id"
-                + "   AND m.tenant_id = r.tenant_id AND m.deleted=b'0' AND m.status<>'confirmed'"
+        // 待确认里「AI 有把握」的数量：和实际批量确认（pickBatchTarget）同一套规则
+        result.put("confidentCount", jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_dev_repository r"
                 + " WHERE r.tenant_id=? AND r.deleted=0 AND r.match_status='pending'"
-                + " AND ((m.ai_confidence IS NOT NULL AND m.ai_confidence >= 0.8) OR m.rule_score >= 60)",
-                Long.class, tenant));
+                + " AND EXISTS (SELECT 1 FROM channel_dev_repo_match m WHERE m.repository_id=r.id"
+                + "   AND m.tenant_id=r.tenant_id AND m.deleted=b'0' AND m.status<>'confirmed'"
+                + "   AND ((r.ai_judged=b'1' AND m.ai_confidence >= 0.8)"
+                + "     OR (COALESCE(r.ai_judged,b'0')=b'0' AND m.rule_score >= 60)))", Long.class, tenant));
         return result;
     }
 
@@ -568,11 +607,22 @@ public class ChannelDevRepositoryService {
     /** 发给模型的完整输入（已打码）；需要源码查看权限 */
     public Map<String, Object> aiInput(Long aiRunId) {
         businessGuard.requirePermission("channel:dev-code:view");
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT agent_code, model_id, input_content"
-                + " FROM channel_ai_run WHERE tenant_id=? AND id=?", ChannelTenantContext.tenantId(), aiRunId);
+        // 只允许研发的三类调用；并按仓库可见范围校验
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT agent_code, model_id, input_content,"
+                + " input_references FROM channel_ai_run WHERE tenant_id=? AND id=? AND agent_code IN"
+                + " ('repo_analysis','repo_match_judge','code_review')",
+                ChannelTenantContext.tenantId(), aiRunId);
         Map<String, Object> result = new java.util.LinkedHashMap<>();
         if (rows.isEmpty()) {
             return result;
+        }
+        Long repositoryId = repositoryIdOf(rows.get(0).get("input_references"));
+        if (repositoryId != null) {
+            // 仓库挂了商机就按商机可见范围校验，没挂也要能查到（研发目录本身要 project-dev 权限）
+            DevRepositoryDO repository = repositoryMapper.selectById(repositoryId);
+            if (repository != null && repository.getOpportunityId() != null) {
+                businessGuard.requireOpportunity(repository.getOpportunityId(), false);
+            }
         }
         result.put("agentCode", rows.get(0).get("agent_code"));
         result.put("modelId", rows.get(0).get("model_id"));
@@ -581,6 +631,44 @@ public class ChannelDevRepositoryService {
         result.put("content", content == null ? null
                 : ChannelDevRepoAnalysisService.sanitize(String.valueOf(content)));
         return result;
+    }
+
+    /** 清理 30 天前「发给模型的完整输入」（保留记录本身）；挂在每天的清理任务上 */
+    public int cleanExpiredAiInput() {
+        return jdbcTemplate.update("UPDATE channel_ai_run SET input_content=NULL WHERE tenant_id=?"
+                + " AND input_content IS NOT NULL AND create_time < DATE_SUB(NOW(), INTERVAL 30 DAY)",
+                ChannelTenantContext.tenantId());
+    }
+
+    /** 最近一次推荐的流程数字（推荐流程条用） */
+    public Map<String, Object> suggestTrace(Long repositoryId) {
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT detail_json FROM channel_dev_run_log"
+                + " WHERE tenant_id=? AND deleted=0 AND type='suggest' AND repository_id=?"
+                + " ORDER BY id DESC LIMIT 1", ChannelTenantContext.tenantId(), repositoryId);
+        if (rows.isEmpty() || rows.get(0).get("detail_json") == null) {
+            return null;
+        }
+        try {
+            return com.company.sales.framework.common.util.json.JsonUtils.parseObject(
+                    String.valueOf(rows.get(0).get("detail_json")), Map.class);
+        } catch (RuntimeException error) {
+            return null;
+        }
+    }
+
+    /** 从 input_references JSON 里取仓库编号 */
+    private Long repositoryIdOf(Object references) {
+        if (references == null) {
+            return null;
+        }
+        try {
+            Map<String, Object> map = com.company.sales.framework.common.util.json.JsonUtils.parseObject(
+                    String.valueOf(references), Map.class);
+            Object value = map == null ? null : map.get("repositoryId");
+            return value == null ? null : Long.valueOf(String.valueOf(value));
+        } catch (RuntimeException error) {
+            return null;
+        }
     }
 
     public DevRepositoryDO get(Long id) {

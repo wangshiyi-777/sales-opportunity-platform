@@ -121,14 +121,14 @@ public class ChannelLlmClient {
             outputTokens += llm.outputTokens() == null ? 0 : llm.outputTokens();
             try {
                 return new JsonCall<>(JsonUtils.parseObject(extractJson(llm.content()), clazz),
-                        new LlmResult(llm.content(), llm.modelId(), inputTokens, outputTokens));
+                        new LlmResult(llm.content(), llm.modelId(), inputTokens, outputTokens, attempt));
             } catch (Exception error) {
                 log.warn("[ChannelLlmClient][解析模型 JSON 失败（第 {} 次）：{}]", attempt, error.getMessage());
             }
         }
         // 解析最终失败：也要把用量带回去（这次是真花了 token 的）
         return new JsonCall<>(null, llm == null ? null
-                : new LlmResult(llm.content(), llm.modelId(), inputTokens, outputTokens));
+                : new LlmResult(llm.content(), llm.modelId(), inputTokens, outputTokens, MAX_ATTEMPTS));
     }
 
     /** 调用模型并解析 JSON 数组（导入按批返回）；解析失败重试 1 次 */
@@ -146,13 +146,13 @@ public class ChannelLlmClient {
             try {
                 String json = extractJsonArray(llm.content());
                 return new JsonCall<>(JsonUtils.parseArray(json, clazz),
-                        new LlmResult(llm.content(), llm.modelId(), inputTokens, outputTokens));
+                        new LlmResult(llm.content(), llm.modelId(), inputTokens, outputTokens, attempt));
             } catch (Exception error) {
                 log.warn("[ChannelLlmClient][解析模型 JSON 数组失败（第 {} 次）：{}]", attempt, error.getMessage());
             }
         }
         return new JsonCall<>(null, llm == null ? null
-                : new LlmResult(llm.content(), llm.modelId(), inputTokens, outputTokens));
+                : new LlmResult(llm.content(), llm.modelId(), inputTokens, outputTokens, MAX_ATTEMPTS));
     }
 
     /** 按字符数估算 token（估算值，仅用于额度统计） */
@@ -195,10 +195,15 @@ public class ChannelLlmClient {
         return (start >= 0 && end > start) ? content.substring(start, end + 1) : content;
     }
 
-    public record LlmResult(String content, Long modelId, Integer inputTokens, Integer outputTokens) {
+    public record LlmResult(String content, Long modelId, Integer inputTokens, Integer outputTokens,
+                            Integer attempts) {
 
         public LlmResult(String content, Long modelId) {
-            this(content, modelId, null, null);
+            this(content, modelId, null, null, 1);
+        }
+
+        public LlmResult(String content, Long modelId, Integer inputTokens, Integer outputTokens) {
+            this(content, modelId, inputTokens, outputTokens, 1);
         }
     }
 

@@ -22,4 +22,7 @@ public class DevRepositoryDetailRespVO {
     /** 活跃度：本周提交、最后提交人、打开的合并请求、待处理问题、分析是否过时 */
     private java.util.Map<String, Object> activity;
 
+    /** 最近一次推荐的流程数字（候选池 → 打分 → 交给 AI → 选中 → 能否批量确认） */
+    private java.util.Map<String, Object> suggestTrace;
+
 }

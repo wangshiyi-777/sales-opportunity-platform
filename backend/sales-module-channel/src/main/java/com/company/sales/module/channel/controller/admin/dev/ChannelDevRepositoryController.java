@@ -83,6 +83,7 @@ public class ChannelDevRepositoryController {
         vo.setAnalysis(analysisService.latest(id));
         vo.setSuggestions(matchService.suggestions(id));
         vo.setActivity(repositoryService.activity(id));
+        vo.setSuggestTrace(repositoryService.suggestTrace(id));
         return success(vo);
     }
 

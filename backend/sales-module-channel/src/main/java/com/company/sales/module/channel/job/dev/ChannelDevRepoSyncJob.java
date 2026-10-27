@@ -20,6 +20,8 @@ public class ChannelDevRepoSyncJob implements JobHandler {
     private com.company.sales.module.channel.service.dev.ChannelDevSettingService settingService;
     @Resource
     private com.company.sales.module.channel.service.dev.ChannelDevRunLogService runLogService;
+    @jakarta.annotation.Resource
+    private com.company.sales.module.channel.service.dev.ChannelDevRepositoryService repositoryService;
     @Resource
     private ChannelDevRepositoryService devRepositoryService;
 
@@ -34,6 +36,8 @@ public class ChannelDevRepoSyncJob implements JobHandler {
         // 顺带清理 90 天前的运行记录
         try {
             runLogService.cleanExpired();
+            // 发给模型的完整输入只留 30 天（记录本身保留）
+            repositoryService.cleanExpiredAiInput();
         } catch (RuntimeException error) {
             log.warn("[execute][清理运行记录失败：{}]", error.getMessage());
         }

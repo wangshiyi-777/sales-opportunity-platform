@@ -199,10 +199,15 @@ public class ChannelDevRepoAnalysisService {
         long start = System.currentTimeMillis();
         // 记下这次的模型调用结果（含用量）：解析失败时也要把 token 算进去
         ChannelLlmClient.LlmResult[] llmHolder = new ChannelLlmClient.LlmResult[1];
+        Map<String, Object> partialTrace = new LinkedHashMap<>();
+        String failureStep = "拉取文件树";
         try {
             List<String> tree = safe(() -> codeupClient.listTree(repository.getCodeupRepositoryId(),
                     repository.getDefaultBranch(), TREE_LIMIT), List.of());
+            failureStep = "读关键文件";
             InputResult input = buildInput(repository, tree, manual, childRunId);
+            partialTrace = input.trace();
+            failureStep = "调用模型";
             ChannelLlmClient.JsonCall<Report> call = llmClient.callForJson(systemPrompt(), input.text(), Report.class);
             llmHolder[0] = call.llm();
             if (call.value() == null) {
@@ -211,12 +216,14 @@ public class ChannelDevRepoAnalysisService {
                         com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_STATE.getCode(),
                         "模型返回的内容不是合法 JSON（已重试 1 次）");
             }
+            failureStep = "防编造校验";
             VerifyResult verifyResult = verify(call.value(), tree, input.text());
             Report report = verifyResult.report();
             Map<String, Object> trace = new LinkedHashMap<>(input.trace());
             trace.put("verify", verifyResult.trace());
             trace.put("model", Map.of("modelId", call.llm() == null ? 0 : call.llm().modelId(),
-                    "name", "配置的模型", "attempts", 1,
+                    "name", modelName(call.llm() == null ? null : call.llm().modelId()),
+                    "attempts", call.llm() == null || call.llm().attempts() == null ? 1 : call.llm().attempts(),
                     "inputTokens", call.llm() == null || call.llm().inputTokens() == null ? 0 : call.llm().inputTokens(),
                     "outputTokens", call.llm() == null || call.llm().outputTokens() == null ? 0 : call.llm().outputTokens(),
                     "durationMs", System.currentTimeMillis() - start));
@@ -235,6 +242,12 @@ public class ChannelDevRepoAnalysisService {
             }
             return analysisMapper.selectById(task.getId());
         } catch (RuntimeException error) {
+            // 失败也要把过程写下来，才看得到卡在哪一步
+            Map<String, Object> trace = new LinkedHashMap<>(partialTrace);
+            trace.put("failedAt", failureStep);
+            trace.put("error", StrUtil.maxLength(error.getMessage(), 500));
+            jdbcTemplate.update("UPDATE channel_dev_repo_analysis SET trace_json=? WHERE tenant_id=? AND id=?",
+                    JsonUtils.toJsonString(trace), ChannelTenantContext.tenantId(), task.getId());
             finish(task, "failed", llmHolder[0], StrUtil.maxLength(error.getMessage(), 990), start);
             throw error;
         }
@@ -370,11 +383,11 @@ public class ChannelDevRepoAnalysisService {
         text.append("完整路径：").append(StrUtil.blankToDefault(repository.getPathWithNamespace(), "")).append("\n");
         text.append("描述：").append(StrUtil.blankToDefault(repository.getDescription(), "")).append("\n");
         text.append("默认分支：").append(StrUtil.blankToDefault(repository.getDefaultBranch(), "")).append("\n\n");
-        String treeText = compressTree(tree, TREE_BUDGET);
-        trace.put("tree", Map.of("total", tree.size(), "filtered", TREE_LIMIT - tree.size(),
-                "kept", tree.size(), "aggregated", true, "chars", treeText.length()));
+        TreeText treeText = compressTree(tree, TREE_BUDGET);
+        trace.put("tree", Map.of("total", treeText.total(), "filtered", treeText.filtered(),
+                "kept", treeText.kept(), "aggregated", treeText.aggregated(), "chars", treeText.text().length()));
         text.append("文件树（已过滤依赖与二进制，最多 ").append(TREE_LIMIT).append(" 条）：\n");
-        text.append(treeText).append("\n");
+        text.append(treeText.text()).append("\n");
         List<KeyFile> keyFiles = pickKeyFiles(tree);
         List<Map<String, Object>> keyFileTrace = new ArrayList<>();
         int totalRedacted = 0;
@@ -436,18 +449,50 @@ public class ChannelDevRepoAnalysisService {
         int limit = manual ? MAX_INPUT_CHARS : AUTO_INPUT_CHARS;
         boolean cut = raw.length() > limit;
         String finalText = sanitize(StrUtil.maxLength(raw, limit));
+        if (cut) {
+            // 整体截断：排在后面、实际没送出去的关键文件不能显示成「已读」
+            int cutAt = limit;
+            for (Map<String, Object> item : keyFileTrace) {
+                if ("read".equals(item.get("status"))) {
+                    String marker = "--- " + item.get("path") + " ---";
+                    if (raw.indexOf(marker) >= cutAt) {
+                        item.put("status", "skipped_budget");
+                        item.remove("chars");
+                        item.remove("redacted");
+                    }
+                }
+            }
+        }
         trace.put("input", Map.of("chars", finalText.length(), "cut", cut, "redacted", totalRedacted,
                 "limit", limit, "mode", manual ? "manual" : "auto"));
         return new InputResult(finalText, trace);
     }
 
-    /** 打码了几处：比较打码前后长度差（每处替换成 ***） */
-    private static int redactedCount(String text) {
-        String masked = sanitize(text);
-        if (masked.equals(text)) {
-            return 0;
+    /** 模型名：从 ai_model 表取 */
+    private String modelName(Long modelId) {
+        if (modelId == null || modelId <= 0) {
+            return "未配置";
         }
-        return Math.max(1, (text.length() - masked.length()) / 4);
+        try {
+            List<String> names = jdbcTemplate.queryForList("SELECT name FROM ai_model WHERE id=? AND deleted=0",
+                    String.class, modelId);
+            return names.isEmpty() || StrUtil.isBlank(names.get(0)) ? "模型 " + modelId : names.get(0);
+        } catch (RuntimeException error) {
+            // 单测库没有 ai_model 表；拿不到名字不影响主流程
+            return "模型 " + modelId;
+        }
+    }
+
+    /** 打码了几处：直接数正则命中次数，不用长度差估 */
+    static int redactedCount(String text) {
+        int count = 0;
+        for (Pattern pattern : SECRETS) {
+            java.util.regex.Matcher matcher = pattern.matcher(text);
+            while (matcher.find()) {
+                count++;
+            }
+        }
+        return count;
     }
 
     /** 分析报告的项目类型 → 仓库角色 */
@@ -479,16 +524,23 @@ public class ChannelDevRepoAnalysisService {
     }
 
     /** 文件树超预算就按目录聚合，保证关键文件还有额度 */
-    static String compressTree(List<String> tree, int budget) {
+    /** 文件树压缩结果：文本 + 实际统计（过滤了多少、保留多少、有没有按目录汇总） */
+    record TreeText(String text, int total, int filtered, int kept, boolean aggregated) {
+    }
+
+    static TreeText compressTree(List<String> tree, int budget) {
         List<String> paths = new ArrayList<>();
+        int filtered = 0;
         for (String path : tree) {
-            if (!SKIP_PATH.matcher(path).find()) {
+            if (SKIP_PATH.matcher(path).find()) {
+                filtered++;
+            } else {
                 paths.add(path);
             }
         }
         String joined = String.join("\n", paths);
         if (joined.length() <= budget) {
-            return joined;
+            return new TreeText(joined, tree.size(), filtered, paths.size(), false);
         }
         Map<String, Integer> dirs = new LinkedHashMap<>();
         for (String path : paths) {
@@ -499,7 +551,8 @@ public class ChannelDevRepoAnalysisService {
         }
         StringBuilder compressed = new StringBuilder();
         dirs.forEach((dir, count) -> compressed.append(dir).append("  (").append(count).append(" 个文件)\n"));
-        return StrUtil.maxLength(compressed.toString(), budget);
+        return new TreeText(StrUtil.maxLength(compressed.toString(), budget), tree.size(), filtered,
+                paths.size(), true);
     }
 
     /** Controller 只留类名与映射路径，不把实现送出去 */

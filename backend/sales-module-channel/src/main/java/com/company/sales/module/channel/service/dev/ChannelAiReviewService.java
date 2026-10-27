@@ -162,6 +162,7 @@ public class ChannelAiReviewService {
         DevRepositoryDO repository = repositoryMapper.selectById(task.getRepositoryId());
         long start = System.currentTimeMillis();
         ChannelLlmClient.LlmResult[] llmHolder = new ChannelLlmClient.LlmResult[1];
+        String[] inputHolder = new String[1];
         jdbcTemplate.update("UPDATE channel_ai_review_task SET status='running', attempts=attempts+1, error=NULL, updater=?"
                         + " WHERE tenant_id=? AND id=?",
                 String.valueOf(businessGuard.actorOrSystem()), ChannelTenantContext.tenantId(), taskId);
@@ -178,17 +179,18 @@ public class ChannelAiReviewService {
             }
             int[] redacted = new int[1];
             String prompt = buildPrompt(diff, redacted);
+            inputHolder[0] = prompt;
             ChannelLlmClient.JsonCall<Report> call = llmClient.callForJson(systemPrompt(repository), prompt,
                     Report.class, TIMEOUT_SECONDS);
             llmHolder[0] = call.llm();
             if (call.value() == null) {
-                fail(task, "模型未返回可解析的报告", call.llm(), start);
+                fail(task, "模型未返回可解析的报告", call.llm(), start, prompt);
                 return aiReviewTaskMapper.selectById(taskId);
             }
-            persist(task, call.value(), diff, lines, redacted[0], call.llm(), start);
+            persist(task, call.value(), diff, lines, redacted[0], call.llm(), start, inputHolder[0]);
             return aiReviewTaskMapper.selectById(taskId);
         } catch (RuntimeException error) {
-            fail(task, StrUtil.maxLength(error.getMessage(), 990), llmHolder[0], start);
+            fail(task, StrUtil.maxLength(error.getMessage(), 990), llmHolder[0], start, inputHolder[0]);
             throw error;
         }
     }
@@ -362,7 +364,7 @@ public class ChannelAiReviewService {
     }
 
     private void persist(AiReviewTaskDO task, Report report, List<CodeupClient.DiffFile> diff, int lines,
-                         int redacted, ChannelLlmClient.LlmResult llm, long start) {
+                         int redacted, ChannelLlmClient.LlmResult llm, long start, String inputContent) {
         Long modelId = llm == null || llm.modelId() == null ? 0L : llm.modelId();
         Map<String, Set<Integer>> changed = new HashMap<>();
         for (CodeupClient.DiffFile file : diff) {
@@ -437,7 +439,7 @@ public class ChannelAiReviewService {
                 JsonUtils.toJsonString(report), "succeeded", null,
                 llm == null ? 0 : (llm.inputTokens() == null ? 0 : llm.inputTokens()),
                 llm == null ? 0 : (llm.outputTokens() == null ? 0 : llm.outputTokens()),
-                System.currentTimeMillis() - start);
+                System.currentTimeMillis() - start, inputContent);
         jdbcTemplate.update("UPDATE channel_ai_review_task SET status='completed', summary=?, blocker_count=?, major_count=?,"
                         + " minor_count=?, model_id=?, duration_ms=?, diff_files=?, diff_lines=?, redacted=?, ai_run_id=?,"
                         + " input_tokens=?, output_tokens=?, finished_time=NOW(), error=NULL, updater=? WHERE tenant_id=? AND id=?",
@@ -483,6 +485,11 @@ public class ChannelAiReviewService {
     }
 
     private void fail(AiReviewTaskDO task, String error, ChannelLlmClient.LlmResult llm, long start) {
+        fail(task, error, llm, start, null);
+    }
+
+    private void fail(AiReviewTaskDO task, String error, ChannelLlmClient.LlmResult llm, long start,
+                      String inputContent) {
         Long modelId = llm == null || llm.modelId() == null ? 0L : llm.modelId();
         aiRunRecorder.record("code_review", null, modelId, PROMPT_VERSION,
                 Map.of("repositoryId", task.getRepositoryId(), "changeRequestId", task.getChangeRequestId()),

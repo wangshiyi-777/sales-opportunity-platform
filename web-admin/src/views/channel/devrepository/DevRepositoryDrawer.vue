@@ -70,7 +70,10 @@
             <div class="dev-detail__main">
               <div class="dev-detail__status">
                 <template v-if="repository.analysisStatus === 'queued'">排队中，稍后自动分析</template>
-                <template v-else-if="repository.analysisStatus === 'running'">分析中 ◌</template>
+                <template v-else-if="repository.analysisStatus === 'running'">
+                  正在读代码<template v-if="analysisProgress"> · 已读 {{ analysisProgress }}</template>
+                  <template v-else> ◌</template>
+                </template>
                 <template v-else-if="repository.analysisStatus === 'failed'">
                   <span class="dev-detail__bad">分析失败</span>：{{ analysis?.error || '未知原因' }}
                   <el-button v-if="canWrite" size="small" @click="onMore('analyze')">重试</el-button>
@@ -259,6 +262,50 @@
             归属与推荐
             <el-badge v-if="pendingSuggestions.length" :value="pendingSuggestions.length" class="ml-5px" />
           </template>
+          <!-- 这条推荐是怎么来的 -->
+          <div v-if="suggestTrace" class="dev-card mb-12px">
+            <div class="dev-card__head">
+              <span class="dev-card__title">这条推荐是怎么来的</span>
+              <span class="dev-subtitle">分析完成后自动推荐</span>
+            </div>
+            <div class="dev-flow">
+              <div class="dev-flow__item">
+                <div class="dev-flow__label">候选池</div>
+                <div class="dev-flow__value">{{ (suggestTrace.pool?.project ?? 0) + (suggestTrace.pool?.opportunity ?? 0) }} 个</div>
+                <div class="dev-subtitle">项目 {{ suggestTrace.pool?.project ?? 0 }} · 赢单待转项目 {{ suggestTrace.pool?.opportunity ?? 0 }}</div>
+              </div>
+              <div class="dev-flow__arrow">→</div>
+              <div class="dev-flow__item">
+                <div class="dev-flow__label">规则打分</div>
+                <div class="dev-flow__value">{{ suggestTrace.scored ?? 0 }} 个得分</div>
+                <div class="dev-subtitle">名称、拼音、客户、同组</div>
+              </div>
+              <div class="dev-flow__arrow">→</div>
+              <div class="dev-flow__item">
+                <div class="dev-flow__label">交给 AI</div>
+                <div class="dev-flow__value">前 {{ suggestTrace.sentToAi ?? 0 }} 个</div>
+                <div class="dev-subtitle">另有 {{ suggestTrace.zeroScore ?? 0 }} 个得 0 分，没交给 AI</div>
+              </div>
+              <div class="dev-flow__arrow">→</div>
+              <div class="dev-flow__item">
+                <div class="dev-flow__label">判定</div>
+                <div class="dev-flow__value">
+                  <template v-if="suggestTrace.ai">选中 1 个 · {{ Math.round((suggestTrace.ai.confidence ?? 0) * 100) }}%</template>
+                  <template v-else>AI 认为都不对</template>
+                </div>
+                <div v-if="suggestTrace.ai" class="dev-subtitle">
+                  {{ suggestTrace.ai.agreesWithRuleTop ? '规则第 1 名，AI 同意' : 'AI 选了规则第 1 名以外的候选' }}
+                </div>
+              </div>
+              <div class="dev-flow__arrow">→</div>
+              <div class="dev-flow__item">
+                <div class="dev-flow__label">等你确认</div>
+                <div class="dev-flow__value">{{ suggestTrace.autoConfirmable ? '可批量确认' : '需逐个看' }}</div>
+                <div class="dev-subtitle">{{ suggestTrace.autoConfirmRule }}</div>
+              </div>
+            </div>
+          </div>
+
           <el-alert
             v-if="repository.aiJudgeReason && !pendingSuggestions.some((s) => s.aiPicked)"
             type="warning"
@@ -479,6 +526,8 @@ const repository = ref<DevRepository>()
 const analysis = ref<any>()
 const suggestions = ref<DevRepoMatch[]>([])
 const activity = ref<Record<string, any>>()
+const suggestTrace = ref<Record<string, any>>()
+const analysisProgress = ref('')
 const groupList = ref<DevRepository[]>([])
 const runLogs = ref<DevRunLog[]>([])
 const tab = ref('overview')
@@ -575,7 +624,9 @@ const open = async (row: DevRepository) => {
     analysis.value = detail.analysis
     suggestions.value = detail.suggestions ?? []
     activity.value = detail.activity
+    suggestTrace.value = detail.suggestTrace ?? undefined
   }
+  analysisProgress.value = (row as any).analysisProgress ?? ''
   groupList.value = (group ?? []).filter((item) => item.id !== id)
   runLogs.value = logs?.list ?? []
   await loadRefs(id)
@@ -717,6 +768,33 @@ defineExpose({ open, close: () => (visible.value = false) })
 </script>
 
 <style lang="scss" scoped>
+.dev-flow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dev-flow__item {
+  flex: 1;
+  min-width: 120px;
+}
+
+.dev-flow__label {
+  font-size: 12px;
+  color: var(--dev-text-muted, #5c6066);
+}
+
+.dev-flow__value {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--dev-text-title, #1d2129);
+}
+
+.dev-flow__arrow {
+  color: var(--dev-text-muted, #5c6066);
+}
+
 .dev-step {
   display: flex;
   gap: 10px;

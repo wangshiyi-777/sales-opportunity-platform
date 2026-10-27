@@ -173,6 +173,7 @@ export interface DevRepositoryDetail {
   analysis?: DevRepoAnalysis | null
   suggestions?: DevRepoMatch[] | null
   activity?: Record<string, any> | null
+  suggestTrace?: Record<string, any> | null
 }
 
 export interface DevCandidate {

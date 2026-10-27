@@ -98,6 +98,7 @@
             @click="expandGroup(row)"
             >{{ groupTitle(row) }}（展开）</el-tag
           >
+          <div v-if="row.groupAttached?.length" class="dev-repo__path">{{ row.groupAttached.join(' · ') }}</div>
           <div class="dev-repo__path">{{ row.pathWithNamespace }}</div>
         </template>
       </el-table-column>
@@ -105,7 +106,10 @@
         <template #default="{ row }">
           <span v-if="row.oneLine">{{ row.oneLine }}</span>
           <span v-else-if="row.analysisStatus === 'queued'" class="dev-repo__muted">排队中</span>
-          <span v-else-if="row.analysisStatus === 'running'" class="dev-repo__muted">分析中 ◌</span>
+          <span v-else-if="row.analysisStatus === 'running'" class="dev-repo__muted">
+            正在读代码<template v-if="row.analysisProgress"> · 已读 {{ row.analysisProgress }}</template>
+            <template v-else> ◌</template>
+          </span>
           <el-link
             v-else-if="row.analysisStatus === 'failed'"
             type="danger"
@@ -130,6 +134,12 @@
             <span v-if="row.recommendConfidence != null" class="dev-repo__muted">
               {{ (Number(row.recommendConfidence) * 100).toFixed(0) }}%</span
             >
+            <el-tag v-if="row.autoConfirmable" size="small" type="success" class="ml-5px">可批量</el-tag>
+            <div v-if="row.recommendBreakdownTop?.length" class="dev-repo__path">
+              <span v-for="(item, index) in row.recommendBreakdownTop" :key="index" class="mr-8px"
+                >+{{ item.points }} {{ item.rule }}：{{ item.text }}</span
+              >
+            </div>
           </template>
           <span v-else class="dev-repo__muted">没有把握的候选</span>
         </template>
@@ -318,7 +328,8 @@ const tabs = computed(() => [
 const onSelect = (rows: DevRepository[]) => {
   selectedIds.value = rows.map((row) => row.id)
 }
-const groupTitle = (row: DevRepository) => `同组 ${row.groupSize} 个`
+const groupTitle = (row: DevRepository) =>
+  `同组 ${row.groupSize} 个${row.groupRoles?.length ? '：' + [...new Set(row.groupRoles)].join(' · ') : ''}`
 
 const getList = async () => {
   loading.value = true
