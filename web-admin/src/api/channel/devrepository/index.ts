@@ -248,5 +248,8 @@ export const DevRepositoryApi = {
     await request.get({ url: '/channel/dev-repository/candidate-search', params: { keyword } }),
   // 挂仓库弹窗顶部：推荐里候选是这个商机或其项目的仓库
   suggestedFor: async (opportunityId: number): Promise<any[]> =>
-    await request.get({ url: '/channel/dev-repository/suggested-for', params: { opportunityId } })
+    await request.get({ url: '/channel/dev-repository/suggested-for', params: { opportunityId } }),
+  // 已有的内部项目（设为内部项目时先选）
+  internalProjects: async (): Promise<{ id: number; name: string }[]> =>
+    await request.get({ url: '/channel/dev-repository/internal-projects' })
 }

@@ -490,12 +490,10 @@ public class ChannelDevRepositoryService {
                     "done", item.get("progress_done") == null ? 0 : item.get("progress_done"),
                     "total", item.get("progress_total") == null ? 0 : item.get("progress_total")));
         }
-        // 分析队列预计完成时间：近 50 次平均耗时 × 排队数
+        // 分析队列预计完成时间：队列每 5 分钟处理 2 个（见 channelDevAnalyzeJob），
+        // 不是「平均耗时 × 排队数」——那样会乐观两三倍
         Long queued = (Long) result.get("queued");
-        Double avgMs = jdbcTemplate.queryForObject("SELECT AVG(duration_ms) FROM (SELECT duration_ms"
-                + " FROM channel_dev_repo_analysis WHERE tenant_id=? AND status='completed' AND duration_ms>0"
-                + " ORDER BY id DESC LIMIT 50) t", Double.class, tenant);
-        long etaMs = avgMs == null || queued == null ? 0 : (long) (avgMs * queued);
+        long etaMs = queued == null || queued <= 0 ? 0 : (queued + 1) / 2 * 5 * 60 * 1000L;
         result.put("queueEta", etaMs <= 0 ? null
                 : java.time.LocalDateTime.now().plusSeconds(etaMs / 1000).toString().replace('T', ' ').substring(0, 16));
         // 各页签数量
@@ -564,6 +562,8 @@ public class ChannelDevRepositoryService {
     /** 商机研发页签：仓库分组 + 汇总 + 跨仓库最近提交 + 待处理问题 */
     public Map<String, Object> opportunityDev(Long opportunityId) {
         businessGuard.requirePermission("channel:project-dev:query");
+        // 知道商机编号也不能看别人的：按商机可见范围校验
+        businessGuard.requireOpportunity(opportunityId, false);
         Long tenant = ChannelTenantContext.tenantId();
         List<DevRepositoryDO> repositories = byOpportunity(opportunityId);
         enrich(repositories);
@@ -620,12 +620,30 @@ public class ChannelDevRepositoryService {
             members.add(self);
         }
         members.addAll(groupService.members(repositoryId));
+        // 不补的话前端一律显示「未挂」
+        enrich(members);
         return members;
+    }
+
+    /** 已有的内部项目（「设为内部项目」先让人从里面选） */
+    public List<Map<String, Object>> internalProjects() {
+        businessGuard.requirePermission("channel:project-dev:query");
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (Map<String, Object> row : jdbcTemplate.queryForList("SELECT id, name FROM channel_project"
+                + " WHERE tenant_id=? AND deleted=0 AND internal=b'1' ORDER BY id DESC LIMIT 200",
+                ChannelTenantContext.tenantId())) {
+            Map<String, Object> item = new java.util.LinkedHashMap<>();
+            item.put("id", row.get("id"));
+            item.put("name", row.get("name"));
+            result.add(item);
+        }
+        return result;
     }
 
     /** 挂仓库弹窗顶部：推荐里候选是这个商机或其项目的仓库（按把握度排序） */
     public List<Map<String, Object>> suggestedFor(Long opportunityId) {
         businessGuard.requirePermission("channel:project-dev:query");
+        businessGuard.requireOpportunity(opportunityId, false);
         Long tenant = ChannelTenantContext.tenantId();
         List<Map<String, Object>> result = new ArrayList<>();
         for (Map<String, Object> row : jdbcTemplate.queryForList(

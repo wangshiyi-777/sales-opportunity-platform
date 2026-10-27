@@ -291,6 +291,13 @@ public class ChannelDevRepositoryController {
         return success(commitService.changeRequests(id));
     }
 
+    @GetMapping("/internal-projects")
+    @Operation(summary = "已有的内部项目（设为内部项目时先选）")
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:query')")
+    public CommonResult<List<Map<String, Object>>> internalProjects() {
+        return success(repositoryService.internalProjects());
+    }
+
     @GetMapping("/candidate-search")
     @Operation(summary = "候选搜索：项目 + 赢单商机（手动挂 / 换一个）")
     @PreAuthorize("@ss.hasPermission('channel:project-dev:query')")

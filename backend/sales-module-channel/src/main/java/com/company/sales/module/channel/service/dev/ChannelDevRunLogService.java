@@ -155,10 +155,19 @@ public class ChannelDevRunLogService {
                 .eq(DevRunLogDO::getParentId, id).orderByAsc(DevRunLogDO::getId)));
         // AI 输出可能带代码片段：有源码查看权限才返回
         if (log != null && StrUtil.isNotBlank(log.getAiRunIds()) && businessGuard.hasPermission("channel:dev-code:view")) {
-            result.put("aiRuns", jdbcTemplate.queryForList("SELECT id, agent_code, model_id, status, input_tokens,"
-                    + " output_tokens, duration_ms, error_summary, LEFT(output_content, 20000) AS output_content"
+            List<Map<String, Object>> aiRuns = new java.util.ArrayList<>();
+            for (Map<String, Object> run : jdbcTemplate.queryForList("SELECT id, agent_code, model_id, status,"
+                    + " input_tokens, output_tokens, duration_ms, error_summary, LEFT(output_content, 20000) AS output_content"
                     + " FROM channel_ai_run WHERE tenant_id=? AND id IN (" + idsOf(log.getAiRunIds()) + ")",
-                    ChannelTenantContext.tenantId()));
+                    ChannelTenantContext.tenantId())) {
+                Map<String, Object> item = new java.util.LinkedHashMap<>(run);
+                // AI 输出可能带代码片段：显示与复制前先打码
+                Object output = run.get("output_content");
+                item.put("output_content", output == null ? null
+                        : ChannelDevRepoAnalysisService.sanitize(String.valueOf(output)));
+                aiRuns.add(item);
+            }
+            result.put("aiRuns", aiRuns);
         }
         return result;
     }

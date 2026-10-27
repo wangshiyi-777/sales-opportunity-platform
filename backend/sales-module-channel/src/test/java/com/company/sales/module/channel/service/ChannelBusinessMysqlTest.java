@@ -688,6 +688,26 @@ class ChannelBusinessMysqlTest {
     }
 
     @Test
+    void groupMembersCarryProjectNameAndInternalProjectsListed() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_project(id,code,name,owner_user_id,status,internal,tenant_id)"
+                + " VALUES(9961,'P9961','组内已挂项目',1,'planned',b'1',1)");
+        jdbc.update("INSERT INTO channel_project(id,code,name,owner_user_id,status,internal,tenant_id)"
+                + " VALUES(9962,'P9962','已有内部项目',1,'planned',b'1',1)");
+        jdbc.update("INSERT INTO channel_dev_repository(id,codeup_repository_id,name,match_status,project_id,tenant_id)"
+                + " VALUES(940,9940,'group-a','matched',9961,1)");
+        jdbc.update("INSERT INTO channel_dev_repository(id,codeup_repository_id,name,match_status,tenant_id)"
+                + " VALUES(941,9941,'group-b','pending',1)");
+        jdbc.update("INSERT INTO channel_dev_repo_group(repository_id,group_key,tenant_id)"
+                + " VALUES(940,'grp-940',1),(941,'grp-940',1)");
+        var members = devRepositoryService.groupMembers(941L);
+        assertTrue(members.stream().anyMatch((item) -> "group-a".equals(item.getName())
+                && "组内已挂项目".equals(item.getProjectName())), "同组成员要补上项目名，否则前端显示「未挂」");
+        var internals = devRepositoryService.internalProjects();
+        assertTrue(internals.stream().anyMatch((item) -> "已有内部项目".equals(item.get("name"))));
+    }
+
+    @Test
     void devOverviewQueriesRunAgainstRealSchema() {
         login(1L, 1L);
         jdbc.update("INSERT INTO channel_project(id,code,name,owner_user_id,status,internal,tenant_id)"

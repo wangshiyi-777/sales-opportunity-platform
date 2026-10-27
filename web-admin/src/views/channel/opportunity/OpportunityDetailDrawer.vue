@@ -1006,9 +1006,11 @@
             <template #append><el-button @click="searchUnattachedRepos">搜索</el-button></template>
           </el-input>
           <el-table
+            ref="unattachedTableRef"
             :data="unattachedRepos"
             size="small"
             max-height="320"
+            row-key="id"
             class="mt-8px"
             @selection-change="onUnattachedSelect"
           >
@@ -1034,7 +1036,7 @@
           </template>
         </el-dialog>
 
-        <DevRepositoryDrawer ref="repoDrawerRef" @changed="loadDev" />
+        <DevRepositoryDrawer ref="repoDrawerRef" @changed="loadDev" @open-opportunity="onRepoOpenOpportunity" />
       </el-tab-pane>
 
       <el-tab-pane :label="`时间线(${events.length})`" name="timeline">
@@ -1414,15 +1416,19 @@ const openAttachRepos = async () => {
   suggestedRepos.value = (await DevRepositoryApi.suggestedFor(opportunityId.value!).catch(() => [])) ?? []
   await searchUnattachedRepos()
 }
+const unattachedTableRef = ref()
 const searchUnattachedRepos = async () => {
   const page = await DevRepositoryApi.page({
     pageNo: 1,
     pageSize: 20,
     keyword: attachReposKeyword.value
   })
-  unattachedRepos.value = (page?.list ?? []).filter((row: any) => !row.projectName)
+  // 只列没挂项目、且还能挂的（待匹配 / 未分析）；已忽略、已搁置、内部项目不要混进来
+  unattachedRepos.value = (page?.list ?? []).filter(
+    (row: any) => !row.projectName && (row.matchStatus === 'pending' || row.matchStatus === 'unanalyzed')
+  )
 }
-/** 勾一个仓库时，把它的同组仓库也勾上 */
+/** 勾一个仓库时，把它的同组仓库也勾上（表格里也要打上勾，否则用户看不出） */
 const onUnattachedSelect = async (rows: any[]) => {
   const map = new Map<number, any>()
   for (const row of rows) {
@@ -1431,8 +1437,15 @@ const onUnattachedSelect = async (rows: any[]) => {
   const last = rows[rows.length - 1]
   if (last && last.groupSize > 1 && last.groupKey) {
     const data = await DevRepositoryApi.page({ pageNo: 1, pageSize: 100, groupKey: last.groupKey })
-    for (const member of data?.list ?? []) {
-      if (!member.projectName) map.set(member.id, member)
+    const members = (data?.list ?? []).filter(
+      (row: any) => !row.projectName && (row.matchStatus === 'pending' || row.matchStatus === 'unanalyzed')
+    )
+    for (const member of members) {
+      map.set(member.id, member)
+    }
+    await nextTick()
+    for (const member of members) {
+      unattachedTableRef.value?.toggleRowSelection(member, true)
     }
   }
   attachReposSelected.value = Array.from(map.values())
@@ -1468,6 +1481,10 @@ const devRecentCommits = ref<any[]>([])
 const devIssues = ref<any[]>([])
 const repoDrawerRef = ref()
 const openRepoDetail = (repo: any) => repoDrawerRef.value?.open(repo)
+const onRepoOpenOpportunity = () => {
+  // 已经在商机详情里：关掉仓库抽屉，不再打开一个同样的商机
+  repoDrawerRef.value?.close?.()
+}
 const loadDev = async () => {
   if (!opportunityId.value) return
   try {

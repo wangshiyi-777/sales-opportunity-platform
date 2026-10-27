@@ -175,7 +175,8 @@ const handle = async (issue: AiReviewIssue, status: string) => {
   message.success('已处理')
   if (current.value) await select(current.value)
 }
-const openIssueFile = (issue: AiReviewIssue) => emit('open-file', issue)
+const openIssueFile = (issue: AiReviewIssue) =>
+  emit('open-file', { ...issue, sourceBranch: current.value?.sourceBranch })
 
 watch(() => props.repositoryId, load, { immediate: true })
 defineExpose({ load })

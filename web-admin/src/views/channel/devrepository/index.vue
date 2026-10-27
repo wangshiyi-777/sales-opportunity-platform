@@ -190,6 +190,7 @@
     @next="goNext"
   />
   <OpportunityDetailDrawer ref="opportunityRef" @changed="refresh" />
+  <DevAttachConfirm ref="attachConfirmRef" @confirmed="onAttachConfirmed" />
 
   <!-- 批量确认预览：先看每个仓库将挂到哪，再提交 -->
   <el-dialog v-model="previewVisible" title="批量确认预览（可逐行改目标或取消勾选）" width="860px">
@@ -264,6 +265,7 @@ import { DevRepositoryApi, type DevRepository } from '@/api/channel/devrepositor
 import { DevRunLogApi, type DevStatusBar } from '@/api/channel/devrunlog'
 import OpportunityDetailDrawer from '../opportunity/OpportunityDetailDrawer.vue'
 import DevRepositoryDrawer from './DevRepositoryDrawer.vue'
+import DevAttachConfirm from './DevAttachConfirm.vue'
 import { checkPermi } from '@/utils/permission'
 import { fullTime, relativeTime, matchStatusLabel, matchStatusTag, ROLE_LABEL } from '../dev/devLabels'
 import { usePoll } from '../dev/usePoll'
@@ -285,6 +287,7 @@ const collapseGroups = ref(true)
 const expandedGroups = ref<string[]>([])
 const statusBar = ref<DevStatusBar>()
 const opportunityRef = ref()
+const attachConfirmRef = ref()
 const canWrite = computed(() => checkPermi(['channel:project-dev:update']))
 const tokenPercent = computed(() => {
   const used = Number(statusBar.value?.tokensUsed ?? 0)
@@ -298,8 +301,8 @@ const queryParams = reactive({
   keyword: (route.query.keyword as string) ?? '',
   matchStatus: (route.query.matchStatus as string) ?? '',
   analysisStatus: '',
-  role: '',
-  suggestion: '',
+  role: (route.query.role as string) ?? '',
+  suggestion: (route.query.suggestion as string) ?? '',
   groupCollapse: true
 })
 
@@ -309,8 +312,8 @@ const tabs = computed(() => [
   { label: '已挂项目', value: 'matched', count: counts.value.matched ?? 0 },
   { label: '待确认', value: 'pending', count: counts.value.pending ?? 0 },
   { label: '未分析', value: 'unanalyzed', count: counts.value.unanalyzed ?? 0 },
-  { label: '分析失败', value: 'analysisFailed', count: counts.value.analysisFailed ?? 0 },
-  { label: '搁置/忽略', value: 'shelvedIgnored', count: counts.value.shelvedIgnored ?? 0 }
+  { label: '分析失败', value: 'analysisFailed', count: statusBar.value?.analysisFailed ?? 0 },
+  { label: '搁置/忽略', value: 'shelvedIgnored', count: statusBar.value?.shelvedIgnored ?? 0 }
 ])
 
 const onSelect = (rows: DevRepository[]) => {
@@ -356,7 +359,9 @@ const syncUrl = () => {
     query: {
       pageNo: queryParams.pageNo > 1 ? String(queryParams.pageNo) : undefined,
       matchStatus: queryParams.matchStatus || undefined,
-      keyword: queryParams.keyword || undefined
+      keyword: queryParams.keyword || undefined,
+      role: queryParams.role || undefined,
+      suggestion: queryParams.suggestion || undefined
     }
   })
 }
@@ -430,23 +435,21 @@ const restore = async (row: DevRepository) => {
   await refresh()
 }
 
-/** 行内确认：挂到推荐的项目/商机 */
-const confirmRow = async (row: DevRepository) => {
+/** 行内确认：先列出同组里待匹配/未分析的成员，默认勾上，一起提交 */
+const confirmRow = (row: DevRepository) => {
   if (!row.recommendType || !row.recommendId) return
-  const label = row.recommendType === 'opportunity' ? '（商机，会自动转项目）' : ''
-  await message.confirm(`确认把「${row.name}」挂到「${row.recommendName}」${label}？`)
-  try {
-    await DevRepositoryApi.attach({
-      repositoryIds: [row.id],
-      candidateType: row.recommendType,
-      candidateId: row.recommendId
-    })
-    message.success('已挂上')
-    await refresh()
-    goNext(row.id)
-  } catch (error: any) {
-    message.warning(error?.msg ?? '挂载失败')
-  }
+  attachConfirmRef.value?.open(row, {
+    type: row.recommendType,
+    id: row.recommendId,
+    name: row.recommendName ?? '',
+    desc: row.recommendCustomer ? `客户 ${row.recommendCustomer}` : undefined
+  })
+}
+const onAttachConfirmed = async (rows: DevRepository[]) => {
+  message.success(`已挂上 ${rows.length} 个仓库`)
+  await refresh()
+  const first = rows[0]
+  if (first) goNext(first.id)
 }
 
 /** 换一个 / 手动挂 */
@@ -463,21 +466,14 @@ const openSwap = async (row: DevRepository) => {
 const searchCandidates = async () => {
   swapCandidates.value = (await DevRepositoryApi.candidateSearch(swapKeyword.value)) ?? []
 }
-const confirmSwap = async (item: any) => {
-  const label = item.candidateType === 'opportunity' ? '（商机，会自动转项目）' : ''
-  await message.confirm(`确认把「${swapRepository.value?.name}」挂到「${item.candidateName}」${label}？`)
-  try {
-    await DevRepositoryApi.attach({
-      repositoryIds: [swapRepository.value!.id],
-      candidateType: item.candidateType,
-      candidateId: item.candidateId
-    })
-    message.success('已挂上')
-    swapVisible.value = false
-    await refresh()
-  } catch (error: any) {
-    message.warning(error?.msg ?? '挂载失败')
-  }
+const confirmSwap = (item: any) => {
+  swapVisible.value = false
+  attachConfirmRef.value?.open(swapRepository.value, {
+    type: item.candidateType,
+    id: item.candidateId,
+    name: item.candidateName ?? '',
+    desc: item.customer ? `客户 ${item.customer}` : undefined
+  })
 }
 
 /** 批量确认：先出预览，确认后才提交 */

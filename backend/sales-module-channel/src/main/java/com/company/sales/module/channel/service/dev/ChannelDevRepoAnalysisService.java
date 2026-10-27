@@ -272,9 +272,15 @@ public class ChannelDevRepoAnalysisService {
                 skippedByAttempts++;
                 continue;
             }
-            jdbcTemplate.update("UPDATE channel_dev_repository SET analysis_status='running',"
-                            + " analysis_attempts=analysis_attempts+1, manual_queued=b'0' WHERE tenant_id=? AND id=?",
+            // 领取要带条件：只有「排队中」才领得到，手动与定时同时跑时不会领到同一个仓库
+            int claimed = jdbcTemplate.update("UPDATE channel_dev_repository SET analysis_status='running',"
+                            + " analysis_attempts=analysis_attempts+1, manual_queued=b'0'"
+                            + " WHERE tenant_id=? AND id=? AND analysis_status='queued'",
                     ChannelTenantContext.tenantId(), id);
+            if (claimed == 0) {
+                log.info("[analyzePending][仓库({}) 已被其它任务领走，跳过]", id);
+                continue;
+            }
             try {
                 Long childRun = runLogService.start("analysis", manual ? "manual" : "job", id, null, 0, runId);
                 long childStart = System.currentTimeMillis();

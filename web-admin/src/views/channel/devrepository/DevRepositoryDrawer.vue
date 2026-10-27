@@ -311,6 +311,25 @@
       </el-tabs>
     </div>
   </el-drawer>
+
+  <DevAttachConfirm ref="attachConfirmRef" @confirmed="onAttachConfirmed" />
+
+  <!-- 设为内部项目：先选已有的，没有合适的再新建 -->
+  <el-dialog v-model="internalVisible" title="设为内部项目" width="480px" append-to-body>
+    <el-radio-group v-model="internalSelected" class="dev-internal__list">
+      <el-radio v-for="item in internalProjects" :key="item.id" :value="item.id" class="dev-internal__item">{{
+        item.name
+      }}</el-radio>
+    </el-radio-group>
+    <el-empty v-if="!internalProjects.length" description="还没有内部项目，下面直接新建" :image-size="60" />
+    <div class="dev-internal__new">
+      <el-input v-model="internalNewName" placeholder="新建内部项目（选了上面的就不填）" clearable />
+    </div>
+    <template #footer>
+      <el-button @click="internalVisible = false">取消</el-button>
+      <el-button type="primary" @click="submitInternal">确定</el-button>
+    </template>
+  </el-dialog>
 </template>
 
 <script setup lang="ts">
@@ -331,6 +350,8 @@ import {
 } from '../dev/devLabels'
 import DevCodeTabs from './DevCodeTabs.vue'
 import DevChangeReview from './DevChangeReview.vue'
+import DevAttachConfirm from './DevAttachConfirm.vue'
+import { usePoll } from '../dev/usePoll'
 
 defineOptions({ name: 'DevRepositoryDrawer' })
 
@@ -350,6 +371,12 @@ const tab = ref('overview')
 const candidates = ref<DevCandidate[]>([])
 const searchKeyword = ref('')
 const codeRef = ref()
+const attachConfirmRef = ref()
+const analysisPoll = usePoll()
+const internalVisible = ref(false)
+const internalProjects = ref<{ id: number; name: string }[]>([])
+const internalSelected = ref<number>()
+const internalNewName = ref('')
 
 const drawerSize = 'min(1200px, 85vw)'
 const canWrite = computed(() => checkPermi(['channel:project-dev:update']))
@@ -420,9 +447,58 @@ const open = async (row: DevRepository) => {
   groupList.value = (group ?? []).filter((item) => item.id !== id)
   runLogs.value = logs?.list ?? []
   await loadRefs(id)
+  pollAnalysis(id)
+}
+
+/** 分析排队/进行中时轮询状态，完成后自动刷新（不用关了再开） */
+const pollAnalysis = (id: number) => {
+  const status = repository.value?.analysisStatus
+  if (status !== 'queued' && status !== 'running') {
+    analysisPoll.stop()
+    return
+  }
+  analysisPoll.start({
+    interval: 3000,
+    run: async () => {
+      const state = await DevRepositoryApi.analysisStatus(id).catch(() => undefined)
+      if (!state) return false
+      if (state.status === 'done' || state.status === 'failed') {
+        const detail = await DevRepositoryApi.detail(id).catch(() => undefined)
+        if (detail) {
+          repository.value = detail.repository
+          analysis.value = detail.analysis
+          activity.value = detail.activity
+        }
+        emit('changed')
+        return false
+      }
+      return true
+    }
+  })
+}
+
+/** 设为内部项目：选已有的，或就地新建 */
+const submitInternal = async () => {
+  const id = repository.value?.id
+  if (!id) return
+  let projectId = internalSelected.value
+  if (!projectId) {
+    if (!internalNewName.value) {
+      message.warning('请选择已有内部项目，或填写新名称')
+      return
+    }
+    const userStore = useUserStore()
+    projectId = await ProjectApi.createInternalProject(internalNewName.value, Number(userStore.getUser.id))
+  }
+  await DevRepositoryApi.mark(id, 'internal', projectId)
+  message.success('已设为内部项目')
+  internalVisible.value = false
+  emit('changed')
+  await open(repository.value!)
 }
 const onClosed = () => {
   repository.value = undefined
+  analysisPoll.stop()
 }
 
 const onMore = async (command: string) => {
@@ -439,48 +515,36 @@ const onMore = async (command: string) => {
     message.success(command === 'shelved' ? '已搁置' : '已忽略')
     visible.value = false
   } else if (command === 'internal') {
-    const name = await message.prompt('内部项目名称').then((res: any) => res?.value)
-    if (!name) return
-    const userStore = useUserStore()
-    const projectId = await ProjectApi.createInternalProject(name, Number(userStore.getUser.id))
-    await DevRepositoryApi.mark(id, 'internal', projectId)
-    message.success('已设为内部项目')
+    internalProjects.value = (await DevRepositoryApi.internalProjects().catch(() => [])) ?? []
+    internalSelected.value = undefined
+    internalNewName.value = ''
+    internalVisible.value = true
+    return
   }
   emit('changed')
   await open(repository.value!)
 }
 
-const confirmSuggestion = async (item: DevRepoMatch) => {
-  const label = item.candidateType === 'opportunity' ? '（商机，会自动转项目）' : ''
-  await message.confirm(`确认把「${repository.value?.name}」挂到「${item.candidateName}」${label}？`)
-  try {
-    await DevRepositoryApi.attach({
-      repositoryIds: [repository.value!.id],
-      candidateType: item.candidateType,
-      candidateId: item.candidateId
-    })
-    message.success('已挂上')
-    emit('changed')
-    goNext()
-  } catch (error: any) {
-    message.warning(error?.msg ?? '挂载失败')
-  }
+const confirmSuggestion = (item: DevRepoMatch) => {
+  attachConfirmRef.value?.open(repository.value, {
+    type: item.candidateType,
+    id: item.candidateId,
+    name: item.candidateName ?? '',
+    desc: item.customer ? `客户 ${item.customer}` : undefined
+  })
 }
-const confirmCandidate = async (item: DevCandidate) => {
-  const label = item.candidateType === 'opportunity' ? '（商机，会自动转项目）' : ''
-  await message.confirm(`确认把「${repository.value?.name}」挂到「${item.candidateName}」${label}？`)
-  try {
-    await DevRepositoryApi.attach({
-      repositoryIds: [repository.value!.id],
-      candidateType: item.candidateType,
-      candidateId: item.candidateId
-    })
-    message.success('已挂上')
-    emit('changed')
-    goNext()
-  } catch (error: any) {
-    message.warning(error?.msg ?? '挂载失败')
-  }
+const confirmCandidate = (item: DevCandidate) => {
+  attachConfirmRef.value?.open(repository.value, {
+    type: item.candidateType,
+    id: item.candidateId,
+    name: item.candidateName ?? '',
+    desc: item.customer ? `客户 ${item.customer}` : undefined
+  })
+}
+const onAttachConfirmed = async () => {
+  message.success('已挂上')
+  emit('changed')
+  goNext()
 }
 const searchCandidates = async () => {
   candidates.value = (await DevRepositoryApi.candidateSearch(searchKeyword.value)) ?? []
@@ -505,16 +569,38 @@ const openFile = (path: string) => {
     pendingFile.value = path
   })
 }
-const openIssueFile = (issue: any) => openFile(issue.filePath)
+const openIssueFile = async (issue: any) => {
+  // 用合并请求的源分支，否则行号可能对不上
+  if (issue.sourceBranch) {
+    await setRef(issue.sourceBranch)
+  }
+  openFile(issue.filePath)
+}
 const openRunLogPage = () => {
   visible.value = false
   router.push({ path: '/channel/dev/dev-run-log', query: { repositoryId: String(repository.value?.id) } })
 }
 
-defineExpose({ open })
+defineExpose({ open, close: () => (visible.value = false) })
 </script>
 
 <style lang="scss" scoped>
+.dev-internal__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 300px;
+  overflow: auto;
+}
+
+.dev-internal__item {
+  margin-right: 0;
+}
+
+.dev-internal__new {
+  margin-top: 12px;
+}
+
 .dev-detail {
   display: flex;
   flex-direction: column;
