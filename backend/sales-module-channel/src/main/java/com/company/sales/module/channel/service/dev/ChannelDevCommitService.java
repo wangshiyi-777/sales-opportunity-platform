@@ -50,6 +50,7 @@ public class ChannelDevCommitService {
     @Resource private ChannelDevRunLogService runLogService;
     @Resource private ChannelBusinessGuard businessGuard;
     @Resource private JdbcTemplate jdbcTemplate;
+    @Resource private ChannelDevMirrorService mirrorService;
 
     public record SyncResult(int repositories, int commits, int changeRequests) {
     }
@@ -134,8 +135,14 @@ public class ChannelDevCommitService {
         int commits = 0;
         int requests = 0;
         try {
-            for (CodeupClient.Commit remote : codeupClient.listCommits(repository.getCodeupRepositoryId(),
-                    repository.getDefaultBranch(), since, FETCH_LIMIT)) {
+            // 有本地副本就读 git（先拉增量再 git log），没有才退回 Codeup 接口
+            List<CodeupClient.Commit> remoteCommits = mirrorService.gitLog(repository,
+                    repository.getDefaultBranch(), since, FETCH_LIMIT);
+            if (remoteCommits == null) {
+                remoteCommits = codeupClient.listCommits(repository.getCodeupRepositoryId(),
+                        repository.getDefaultBranch(), since, FETCH_LIMIT);
+            }
+            for (CodeupClient.Commit remote : remoteCommits) {
                 DevCommitDO existing = commitMapper.selectOne(new LambdaQueryWrapperX<DevCommitDO>()
                         .eq(DevCommitDO::getRepositoryId, repository.getId()).eq(DevCommitDO::getSha, remote.sha()));
                 if (existing != null) {

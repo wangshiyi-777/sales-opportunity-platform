@@ -29,6 +29,10 @@ public class DevRepoAnalysisDO extends TenantBaseDO {
     private String report;
     /** 分析过程（读了什么、丢了什么） */
     private String traceJson;
+    /** quick 速览 / deep 深度分析 */
+    private String level;
+    /** 侦察结果（纯程序扫出的硬事实） */
+    private String scanJson;
     private String oneLine;
     private String projectType;
     private String businessDomain;

@@ -2229,6 +2229,7 @@ class ChannelBusinessMysqlTest {
             com.company.sales.module.channel.service.dev.ChannelDevRunLogService.class,
             com.company.sales.module.channel.service.dev.ChannelDevBrowseService.class,
             com.company.sales.module.channel.service.dev.ChannelDevMirrorService.class,
+            com.company.sales.module.channel.service.dev.ChannelDevScanService.class,
             com.company.sales.module.channel.service.importexcel.ai.AiRowInterpreter.class,
             com.company.sales.module.channel.service.importexcel.ai.ImportRowSource.class,
             com.company.sales.module.channel.service.importexcel.ai.RowValidator.class,

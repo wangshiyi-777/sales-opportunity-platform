@@ -44,6 +44,8 @@ public class ChannelDevRepositoryController {
     @Resource
     private com.company.sales.module.channel.service.dev.ChannelDevMirrorService mirrorService;
     @Resource
+    private com.company.sales.module.channel.service.dev.ChannelDevScanService scanService;
+    @Resource
     private ChannelDevRepoAnalysisService analysisService;
     @Resource
     private ChannelDevRepoMatchService matchService;
@@ -299,6 +301,13 @@ public class ChannelDevRepositoryController {
     @PreAuthorize("@ss.hasPermission('channel:project-dev:query')")
     public CommonResult<List<Map<String, Object>>> internalProjects() {
         return success(repositoryService.internalProjects());
+    }
+
+    @PostMapping("/scan")
+    @Operation(summary = "仓库侦察（纯程序扫硬事实：模块/接口/实体/权限/工程信号）")
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:update')")
+    public CommonResult<Map<String, Object>> scan(@RequestParam("id") Long id) {
+        return success(scanService.runScan(repositoryService.get(id)));
     }
 
     @GetMapping("/mirror-status")

@@ -348,6 +348,42 @@ public class ChannelDevMirrorService {
         return list;
     }
 
+    /** 提交列表（读 git）：先拉增量再 git log，彻底避免「后推送的旧提交会漏掉」 */
+    public List<CodeupClient.Commit> gitLog(DevRepositoryDO repository, String ref, java.time.LocalDateTime since,
+                                            int limit) {
+        if (!hasMirror(repository)) {
+            return null;
+        }
+        // 先拉增量；拉不到也用现有副本继续读
+        fetch(repository);
+        List<String> args = new ArrayList<>(List.of("--git-dir=" + pathOf(repository), "log",
+                "--format=%H%x1f%an%x1f%ae%x1f%aI%x1f%s", "-n", String.valueOf(limit)));
+        if (since != null) {
+            args.add("--since=" + since.atZone(java.time.ZoneId.systemDefault()).toOffsetDateTime());
+        }
+        args.add(resolveRef(repository, ref));
+        GitResult result;
+        try {
+            result = git(new File(pathOf(repository)), 60, args.toArray(new String[0]));
+        } catch (Exception error) {
+            return null;
+        }
+        if (result.exit() != 0) {
+            return null;
+        }
+        List<CodeupClient.Commit> list = new ArrayList<>();
+        for (String line : result.stdout().split("\n")) {
+            String[] parts = line.split("\u001f");
+            if (parts.length >= 5) {
+                list.add(new CodeupClient.Commit(parts[0], parts[4], parts[1], parts[2],
+                        java.time.OffsetDateTime.parse(parts[3]).atZoneSameInstant(java.time.ZoneId.systemDefault())
+                                .toLocalDateTime(),
+                        repository.getWebUrl() == null ? null : repository.getWebUrl() + "/commit/" + parts[0]));
+            }
+        }
+        return list;
+    }
+
     private String resolveRef(DevRepositoryDO repository, String ref) {
         return StrUtil.isBlank(ref) ? "HEAD" : ref;
     }

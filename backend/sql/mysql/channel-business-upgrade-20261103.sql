@@ -362,3 +362,18 @@ SET @ddl = (SELECT IF(COUNT(*) = 0,
     'SELECT 1') FROM information_schema.columns
   WHERE table_schema = DATABASE() AND table_name = 'channel_dev_setting' AND column_name = 'mirror_quota_mb');
 PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- ---------------------------------------------------------------------------
+-- 15. 仓库深度分析：分析层级 + 侦察结果（纯程序扫出的硬事实）
+-- ---------------------------------------------------------------------------
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_dev_repo_analysis ADD COLUMN level varchar(16) NOT NULL DEFAULT ''quick'' COMMENT ''quick 速览 / deep 深度分析''',
+    'SELECT 1') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'channel_dev_repo_analysis' AND column_name = 'level');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_dev_repo_analysis ADD COLUMN scan_json json NULL COMMENT ''侦察结果（纯程序扫出的硬事实）''',
+    'SELECT 1') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'channel_dev_repo_analysis' AND column_name = 'scan_json');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;

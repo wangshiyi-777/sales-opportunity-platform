@@ -75,6 +75,8 @@ export interface DevRepoAnalysis {
   techStack?: string | null
   report?: string | null
   traceJson?: string | null
+  scanJson?: string | null
+  level?: string | null
   aiRunId?: number | null
   modelId?: number
   error?: string | null
@@ -293,5 +295,8 @@ export const DevRepositoryApi = {
   mirrorStatus: async (): Promise<any> =>
     await request.get({ url: '/channel/dev-repository/mirror-status' }),
   mirrorClone: async (id: number): Promise<boolean> =>
-    await request.post({ url: '/channel/dev-repository/mirror/clone', params: { id } })
+    await request.post({ url: '/channel/dev-repository/mirror/clone', params: { id } }),
+  // 侦察（纯程序扫硬事实）
+  scan: async (id: number): Promise<Record<string, any>> =>
+    await request.post({ url: '/channel/dev-repository/scan', params: { id } })
 }

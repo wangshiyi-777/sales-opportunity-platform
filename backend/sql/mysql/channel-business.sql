@@ -1820,6 +1820,8 @@ CREATE TABLE channel_dev_repo_analysis (
   update_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   deleted bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
   tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  level varchar(16) NOT NULL DEFAULT 'quick' COMMENT 'quick 速览 / deep 深度分析',
+  scan_json json NULL COMMENT '侦察结果（纯程序扫出的硬事实）',
   PRIMARY KEY (id),
   UNIQUE KEY uk_dev_analysis (tenant_id, repository_id, head_sha),
   KEY idx_dev_analysis_status (tenant_id, deleted, status),

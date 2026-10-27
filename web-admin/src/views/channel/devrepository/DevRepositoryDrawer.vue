@@ -145,6 +145,55 @@
                 <div v-for="(item, index) in report.uncertain" :key="index">{{ item }}</div>
               </div>
 
+              <!-- 硬事实：侦察结果（纯程序扫出来的） -->
+              <div class="dev-card">
+                <div class="dev-card__head">
+                  <span class="dev-card__title">硬事实（侦察）</span>
+                  <span class="dev-subtitle">程序扫出来的，不经过模型</span>
+                  <span class="dev-detail__spacer" />
+                  <el-button v-if="canWrite" link type="primary" :loading="scanning" @click="runScan">重新侦察</el-button>
+                </div>
+                <template v-if="scan">
+                  <div class="dev-subtitle">
+                    {{ scan.fileCount }} 个文件 · {{ scan.apiCount }} 个接口 · {{ scan.permissionCount }} 个权限点 ·
+                    {{ scan.testFiles }} 个测试文件 · {{ scan.todoCount }} 处 TODO
+                  </div>
+                  <div class="dev-scan__grid">
+                    <div>
+                      <div class="dev-scan__title">模块</div>
+                      <div v-for="item in scan.modules ?? []" :key="item.name" class="dev-subtitle">
+                        {{ item.name }} · {{ item.files }} 个文件
+                      </div>
+                    </div>
+                    <div>
+                      <div class="dev-scan__title">外部依赖</div>
+                      <div v-for="item in (scan.externalDomains ?? []).slice(0, 8)" :key="item" class="dev-subtitle">{{ item }}</div>
+                      <div v-if="!(scan.externalDomains ?? []).length" class="dev-subtitle">—</div>
+                    </div>
+                  </div>
+                  <el-collapse class="mt-8px">
+                    <el-collapse-item :title="`接口清单（${scan.apiCount}）`">
+                      <el-table :data="scan.apis ?? []" size="small" max-height="240">
+                        <el-table-column label="方法" width="70" prop="method" />
+                        <el-table-column label="路径" min-width="200" prop="path" show-overflow-tooltip />
+                        <el-table-column label="权限" min-width="160" prop="permission" show-overflow-tooltip />
+                        <el-table-column label="依据" min-width="200" prop="evidence" show-overflow-tooltip />
+                      </el-table>
+                    </el-collapse-item>
+                    <el-collapse-item :title="`数据模型（${(scan.entities ?? []).length}）`">
+                      <div v-for="item in scan.entities ?? []" :key="item.file" class="dev-subtitle">
+                        <b>{{ item.file }}</b>：{{ (item.fields ?? []).join('、') }}
+                      </div>
+                    </el-collapse-item>
+                    <el-collapse-item :title="`前端调了、后端没找到的接口（${(scan.frontendOnlyApis ?? []).length}）`">
+                      <div v-for="item in scan.frontendOnlyApis ?? []" :key="item" class="dev-subtitle">{{ item }}</div>
+                      <div v-if="!(scan.frontendOnlyApis ?? []).length" class="dev-subtitle">—</div>
+                    </el-collapse-item>
+                  </el-collapse>
+                </template>
+                <el-empty v-else description="还没有侦察结果 · 需要有本地副本，点「重新侦察」" :image-size="60" />
+              </div>
+
               <!-- AI 是怎么分析的 -->
               <div class="dev-card">
                 <div class="dev-card__head">
@@ -601,6 +650,29 @@ const showAiInput = async () => {
   aiInputContent.value = result?.content ?? '（没有记录）'
   aiInputVisible.value = true
 }
+const scanning = ref(false)
+const scan = computed(() => {
+  if (!analysis.value?.scanJson) return undefined
+  try {
+    return JSON.parse(analysis.value.scanJson)
+  } catch {
+    return undefined
+  }
+})
+const runScan = async () => {
+  scanning.value = true
+  try {
+    const result = await DevRepositoryApi.scan(repository.value!.id)
+    if (result) {
+      message.success('侦察完成')
+      await open(repository.value!)
+    } else {
+      message.warning('还没有本地副本，先等副本克隆完成')
+    }
+  } finally {
+    scanning.value = false
+  }
+}
 const techStack = computed(() => report.value.techStack ?? [])
 const customerHints = computed(() => report.value.customerHints ?? [])
 const pendingSuggestions = computed(() => suggestions.value.filter((item) => !item.confirmed))
@@ -805,6 +877,22 @@ defineExpose({ open, close: () => (visible.value = false) })
 </script>
 
 <style lang="scss" scoped>
+.dev-scan__grid {
+  display: flex;
+  gap: 24px;
+  margin-top: 8px;
+}
+
+.dev-scan__grid > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.dev-scan__title {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
 .dev-flow {
   display: flex;
   align-items: center;
