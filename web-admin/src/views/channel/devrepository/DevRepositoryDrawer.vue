@@ -75,7 +75,9 @@
                   <template v-else> ◌</template>
                 </template>
                 <template v-else-if="repository.analysisStatus === 'failed'">
-                  <span class="dev-detail__bad">分析失败</span>：{{ analysis?.error || '未知原因' }}
+                  <span class="dev-detail__bad">分析失败</span>
+                  <template v-if="trace?.failedAt"> · 卡在「{{ trace.failedAt }}」</template>
+                  ：{{ analysis?.error || trace?.error || '未知原因' }}
                   <el-button v-if="canWrite" size="small" @click="onMore('analyze')">重试</el-button>
                 </template>
                 <template v-else-if="analysis">
@@ -290,11 +292,15 @@
               <div class="dev-flow__item">
                 <div class="dev-flow__label">判定</div>
                 <div class="dev-flow__value">
-                  <template v-if="suggestTrace.ai">选中 1 个 · {{ Math.round((suggestTrace.ai.confidence ?? 0) * 100) }}%</template>
-                  <template v-else>AI 认为都不对</template>
+                  <template v-if="suggestTrace.ai?.verdict === 'picked'">选中 1 个 · {{ Math.round((suggestTrace.ai.confidence ?? 0) * 100) }}%</template>
+                  <template v-else-if="suggestTrace.ai?.verdict === 'none'">AI 认为都不对</template>
+                  <template v-else>没让 AI 判定</template>
                 </div>
-                <div v-if="suggestTrace.ai" class="dev-subtitle">
-                  {{ suggestTrace.ai.agreesWithRuleTop ? '规则第 1 名，AI 同意' : 'AI 选了规则第 1 名以外的候选' }}
+                <div class="dev-subtitle">
+                  <template v-if="suggestTrace.ai?.verdict === 'picked'">
+                    {{ suggestTrace.ai.agreesWithRuleTop ? '规则第 1 名，AI 同意' : 'AI 选了规则第 1 名以外的候选' }}
+                  </template>
+                  <template v-else>{{ suggestTrace.ai?.reason }}</template>
                 </div>
               </div>
               <div class="dev-flow__arrow">→</div>
@@ -335,6 +341,9 @@
                 +{{ item.points }} {{ item.rule }}：<b>{{ item.text }}</b>（{{ item.where }}）
               </div>
             </div>
+            <div v-if="topSuggestion.autoConfirmReason" class="dev-subtitle mt-5px">
+              能否批量确认：{{ topSuggestion.autoConfirmReason }}
+            </div>
             <div class="mt-8px">
               <el-button v-if="canWrite" type="primary" @click="confirmSuggestion(topSuggestion)">确认挂到这里</el-button>
               <el-button
@@ -361,6 +370,7 @@
               <div v-if="item.aiVerdict === 'rejected' && item.reason" class="dev-subtitle">
                 AI 没选它：{{ item.reason }}
               </div>
+              <div v-if="item.autoConfirmReason" class="dev-subtitle">{{ item.autoConfirmReason }}</div>
               <div v-if="item.breakdown?.length" class="dev-subtitle">
                 <span v-for="(hit, index) in item.breakdown" :key="index" class="mr-8px"
                   >+{{ hit.points }} {{ hit.rule }}：{{ hit.text }}（{{ hit.where }}）</span
@@ -645,6 +655,7 @@ const pollAnalysis = (id: number) => {
     run: async () => {
       const state = await DevRepositoryApi.analysisStatus(id).catch(() => undefined)
       if (!state) return false
+      analysisProgress.value = state.progress ?? ''
       if (state.status === 'done' || state.status === 'failed') {
         const detail = await DevRepositoryApi.detail(id).catch(() => undefined)
         if (detail) {

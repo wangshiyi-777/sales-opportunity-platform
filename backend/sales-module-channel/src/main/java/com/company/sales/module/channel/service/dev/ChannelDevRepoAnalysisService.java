@@ -152,6 +152,13 @@ public class ChannelDevRepoAnalysisService {
         result.put("attempts", rows.isEmpty() ? 0 : rows.get(0).get("analysis_attempts"));
         DevRepoAnalysisDO latest = analysisMapper.selectLatest(repositoryId);
         result.put("error", latest == null ? null : latest.getError());
+        // 分析进度「已读 x / y 个关键文件」，抽屉轮询时跟着更新
+        List<Map<String, Object>> progress = jdbcTemplate.queryForList("SELECT progress_done, progress_total"
+                + " FROM channel_dev_run_log WHERE tenant_id=? AND deleted=0 AND repository_id=?"
+                + " AND type='analysis' AND status='running' AND progress_total > 0 ORDER BY id DESC LIMIT 1",
+                ChannelTenantContext.tenantId(), repositoryId);
+        result.put("progress", progress.isEmpty() ? null
+                : progress.get(0).get("progress_done") + " / " + progress.get(0).get("progress_total"));
         return result;
     }
 

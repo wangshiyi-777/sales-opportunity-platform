@@ -209,7 +209,7 @@ export const DevRepositoryApi = {
     await request.post({ url: '/channel/dev-repository/analyze', params: { id } }),
   analysisStatus: async (
     id: number
-  ): Promise<{ status: string; attempts?: number; error?: string | null }> =>
+  ): Promise<{ status: string; attempts?: number; error?: string | null; progress?: string | null }> =>
     await request.get({ url: '/channel/dev-repository/analysis-status', params: { id } }),
   analyzePending: async (limit = 2): Promise<number> =>
     await request.post({ url: '/channel/dev-repository/analyze-pending', params: { limit } }),

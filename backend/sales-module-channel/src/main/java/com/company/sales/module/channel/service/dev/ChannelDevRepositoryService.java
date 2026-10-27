@@ -616,13 +616,17 @@ public class ChannelDevRepositoryService {
         if (rows.isEmpty()) {
             return result;
         }
+        // 拿不到仓库编号、或仓库不存在（对当前用户不可见）一律拒绝，否则按编号就能读别人仓库的内容
         Long repositoryId = repositoryIdOf(rows.get(0).get("input_references"));
-        if (repositoryId != null) {
-            // 仓库挂了商机就按商机可见范围校验，没挂也要能查到（研发目录本身要 project-dev 权限）
-            DevRepositoryDO repository = repositoryMapper.selectById(repositoryId);
-            if (repository != null && repository.getOpportunityId() != null) {
-                businessGuard.requireOpportunity(repository.getOpportunityId(), false);
-            }
+        DevRepositoryDO repository = repositoryId == null ? null : repositoryMapper.selectById(repositoryId);
+        if (repository == null) {
+            throw new com.company.sales.framework.common.exception.ServiceException(
+                    com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_STATE.getCode(),
+                    "无权查看这个仓库发给模型的内容");
+        }
+        // 仓库挂了商机就按商机可见范围校验
+        if (repository.getOpportunityId() != null) {
+            businessGuard.requireOpportunity(repository.getOpportunityId(), false);
         }
         result.put("agentCode", rows.get(0).get("agent_code"));
         result.put("modelId", rows.get(0).get("model_id"));

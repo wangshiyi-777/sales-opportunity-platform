@@ -176,12 +176,22 @@ public class ChannelDevRepoMatchService {
         detail.put("scored", scoredAll);
         detail.put("sentToAi", Math.min(scoredAll, CANDIDATE_LIMIT));
         detail.put("zeroScore", zeroScore);
-        detail.put("ai", judgement == null || judgement.candidateId() == null ? null : Map.of(
-                "picked", Map.of("type", String.valueOf(judgement.candidateType()),
-                        "id", String.valueOf(judgement.candidateId())),
-                "confidence", judgement.confidence() == null ? 0 : judgement.confidence(),
-                // 和规则第一名比，而不是「在不在前 20 里」
-                "agreesWithRuleTop", (judgement.candidateType() + "#" + judgement.candidateId()).equals(ruleTopKey)));
+        // AI 判定结果写清楚：「都不对」和「没判定」要分得出来
+        Map<String, Object> aiTrace = new LinkedHashMap<>();
+        aiTrace.put("verdict", judgement == null ? "skipped"
+                : judgement.candidateId() == null ? "none" : "picked");
+        aiTrace.put("reason", judgement == null ? "今日额度已用完，没让 AI 判定"
+                : StrUtil.blankToDefault(judgement.reason(), judgement.candidateId() == null
+                        ? "AI 认为候选都不对" : ""));
+        if (judgement != null && judgement.candidateId() != null) {
+            aiTrace.put("picked", Map.of("type", String.valueOf(judgement.candidateType()),
+                    "id", String.valueOf(judgement.candidateId())));
+            aiTrace.put("confidence", judgement.confidence() == null ? 0 : judgement.confidence());
+            // 和规则第一名比，而不是「在不在前 20 里」
+            aiTrace.put("agreesWithRuleTop",
+                    (judgement.candidateType() + "#" + judgement.candidateId()).equals(ruleTopKey));
+        }
+        detail.put("ai", aiTrace);
         detail.put("autoConfirmable", pickBatchTarget(repositoryId, repository) != null);
         detail.put("autoConfirmRule", "AI ≥ 80% 或规则 ≥ 60（AI 判「都不对」时需逐个看）");
         runLogService.finish(suggestRun, "success",
@@ -423,6 +433,12 @@ public class ChannelDevRepoMatchService {
         for (Candidate candidate : candidates()) {
             byKey.put(candidate.type() + "#" + candidate.id(), candidate);
         }
+        // 批量目标只算一次（原来每条推荐都要查 3~4 次仓库、算两遍）
+        DevRepositoryDO repository = repositoryMapper.selectById(repositoryId);
+        boolean aiJudged = repository != null && Boolean.TRUE.equals(repository.getAiJudged());
+        DevRepoMatchDO batchTarget = pickBatchTarget(repositoryId, repository);
+        String batchKey = batchTarget == null ? null
+                : batchTarget.getCandidateType() + "#" + batchTarget.getCandidateId();
         List<DevRepoMatchRespVO> result = new ArrayList<>();
         for (DevRepoMatchDO match : matchMapper.selectByRepository(repositoryId)) {
             Candidate candidate = byKey.get(match.getCandidateType() + "#" + match.getCandidateId());
@@ -448,14 +464,10 @@ public class ChannelDevRepoMatchService {
             vo.setHits(hitsOf(match.getRuleDetail()));
             Map<String, Object> detail = parseDetail(match.getRuleDetail());
             vo.setBreakdown(detail == null ? List.of() : (List<Map<String, Object>>) detail.getOrDefault("breakdown", List.of()));
-            boolean confirmable = pickBatchTarget(match.getRepositoryId(),
-                    repositoryMapper.selectById(match.getRepositoryId())) != null
-                    && pickBatchTarget(match.getRepositoryId(), repositoryMapper.selectById(match.getRepositoryId()))
-                            .getCandidateId().equals(match.getCandidateId());
-            vo.setAutoConfirmable(confirmable);
-            vo.setAutoConfirmReason(autoConfirmReason(match,
-                    repositoryMapper.selectById(match.getRepositoryId()) != null
-                            && Boolean.TRUE.equals(repositoryMapper.selectById(match.getRepositoryId()).getAiJudged())));
+            // 编号会撞：必须类型 + 编号一起比
+            vo.setAutoConfirmable(batchKey != null
+                    && batchKey.equals(match.getCandidateType() + "#" + match.getCandidateId()));
+            vo.setAutoConfirmReason(autoConfirmReason(match, aiJudged));
             vo.setAiVerdict(match.getAiVerdict());
             vo.setAttachedRepos(attachedRepos(match.getCandidateType(), match.getCandidateId()));
             result.add(vo);

@@ -708,6 +708,21 @@ class ChannelBusinessMysqlTest {
     }
 
     @Test
+    void aiInputRejectsWhenRepositoryUnknownOrMissing() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_ai_run(id,actor_user_id,agent_code,model_id,prompt_version,status,"
+                + " input_content,input_references,started_time,tenant_id)"
+                + " VALUES(8801,1,'repo_analysis',0,'v1','succeeded','secret input','{}',NOW(),1)");
+        // 记录里没有仓库编号：必须拒绝（否则按编号就能读别人仓库的内容）
+        assertThrows(RuntimeException.class, () -> devRepositoryService.aiInput(8801L));
+        jdbc.update("UPDATE channel_ai_run SET input_references='{\"repositoryId\":999999}' WHERE id=8801");
+        assertThrows(RuntimeException.class, () -> devRepositoryService.aiInput(8801L));
+        // 非研发三类调用拿不到内容（查不到就不返回）
+        jdbc.update("UPDATE channel_ai_run SET agent_code='meeting_minutes', input_references='{\"repositoryId\":1}' WHERE id=8801");
+        assertNull(devRepositoryService.aiInput(8801L).get("content"));
+    }
+
+    @Test
     void devOverviewQueriesRunAgainstRealSchema() {
         login(1L, 1L);
         jdbc.update("INSERT INTO channel_project(id,code,name,owner_user_id,status,internal,tenant_id)"
