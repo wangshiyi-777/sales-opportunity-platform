@@ -67,10 +67,10 @@ public class ChannelDevRepositoryController {
     }
 
     @PostMapping("/sync")
-    @Operation(summary = "同步全部仓库（首次全量，之后可增量）")
+    @Operation(summary = "同步全部仓库：异步执行，立即返回运行记录编号（用 /run-log/get 看进度）")
     @PreAuthorize("@ss.hasPermission('channel:project-dev:update')")
-    public CommonResult<ChannelDevRepositoryService.SyncResult> sync() {
-        return success(repositoryService.syncCatalog());
+    public CommonResult<Long> sync() {
+        return success(repositoryService.syncCatalogAsync());
     }
 
     @GetMapping("/detail")

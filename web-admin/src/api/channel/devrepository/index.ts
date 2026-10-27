@@ -117,8 +117,8 @@ export const DevRepositoryApi = {
     await request.get({ url: '/channel/dev-repository/page', params }),
   counts: async (): Promise<Record<string, number>> =>
     await request.get({ url: '/channel/dev-repository/counts' }),
-  sync: async (): Promise<DevSyncResult> =>
-    await request.post({ url: '/channel/dev-repository/sync' }),
+  // 异步同步：返回运行记录编号，用 DevRunLogApi.get 轮询进度
+  sync: async (): Promise<number> => await request.post({ url: '/channel/dev-repository/sync' }),
   detail: async (id: number): Promise<DevRepositoryDetail> =>
     await request.get({ url: '/channel/dev-repository/detail', params: { id } }),
   // 只入队，立即返回；用 analysisStatus 轮询

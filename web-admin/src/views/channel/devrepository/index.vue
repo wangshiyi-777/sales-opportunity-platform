@@ -25,6 +25,7 @@
         @click="syncAll"
         >同步全部仓库</el-button
       >
+      <span v-if="syncProgress" class="dev-repo__muted">{{ syncProgress }}</span>
       <el-button
         :loading="syncingCommits"
         v-hasPermi="['channel:project-dev:update']"
@@ -47,13 +48,21 @@
         最近同步：
         <b>{{ statusBar.lastSync?.summary || '还没同步过' }}</b>
       </span>
-      <span>排队分析 <b>{{ statusBar.queued ?? 0 }}</b></span>
-      <span>分析中 <b>{{ statusBar.analyzing ?? 0 }}</b></span>
-      <span>今日已分析 <b>{{ statusBar.analyzedToday ?? 0 }}</b></span>
+      <span
+        >排队分析 <b>{{ statusBar.queued ?? 0 }}</b></span
+      >
+      <span
+        >分析中 <b>{{ statusBar.analyzing ?? 0 }}</b></span
+      >
+      <span
+        >今日已分析 <b>{{ statusBar.analyzedToday ?? 0 }}</b></span
+      >
       <span :class="{ 'dev-status__bad': (statusBar.analysisFailed ?? 0) > 0 }"
         >分析失败 <b>{{ statusBar.analysisFailed ?? 0 }}</b></span
       >
-      <span>待审 <b>{{ statusBar.reviewPending ?? 0 }}</b></span>
+      <span
+        >待审 <b>{{ statusBar.reviewPending ?? 0 }}</b></span
+      >
       <span
         >今日 AI 用量 <b>{{ statusBar.tokensUsed ?? 0 }}</b> /
         {{ statusBar.tokensBudget ?? 0 }}</span
@@ -182,6 +191,7 @@ const total = ref(0)
 const counts = ref<Record<string, number>>({})
 const selectedIds = ref<number[]>([])
 const statusBar = ref<DevStatusBar>()
+const syncProgress = ref('')
 const onSelect = (rows: DevRepository[]) => {
   selectedIds.value = rows.map((row) => row.id)
 }
@@ -199,7 +209,13 @@ const statusLabel = (status: string) =>
     }) as Record<string, string>
   )[status] ?? status
 const statusTag = (status: string): 'success' | 'info' | 'warning' | 'primary' | undefined =>
-  status === 'matched' ? 'success' : status === 'ignored' ? 'info' : status === 'pending' ? 'warning' : undefined
+  status === 'matched'
+    ? 'success'
+    : status === 'ignored'
+      ? 'info'
+      : status === 'pending'
+        ? 'warning'
+        : undefined
 
 const getList = async () => {
   loading.value = true
@@ -222,16 +238,35 @@ const handleQuery = () => {
 const refresh = async () => {
   await Promise.all([getList(), loadCounts()])
 }
+/** 同步是异步的：拿到运行记录编号后轮询进度 */
 const syncAll = async () => {
   syncing.value = true
+  syncProgress.value = ''
   try {
-    const result = await DevRepositoryApi.sync()
-    message.success(
-      `同步完成：拉取 ${result.fetched}，新增 ${result.created}，更新 ${result.updated}，标记已删除 ${result.removed}`
-    )
-    await Promise.all([getList(), loadCounts()])
+    const runId = await DevRepositoryApi.sync()
+    const started = Date.now()
+    while (Date.now() - started < 600000) {
+      await new Promise((resolve) => setTimeout(resolve, 2000))
+      const detail = await DevRunLogApi.get(runId)
+      const log = detail?.log
+      if (!log) break
+      if (log.progressTotal) {
+        syncProgress.value = `同步中 ${log.progressDone} / ${log.progressTotal} 页`
+      }
+      if (log.status !== 'running') {
+        if (log.status === 'success') {
+          message.success(log.summary ?? '同步完成')
+        } else {
+          message.warning(log.error || log.summary || '同步未完成')
+        }
+        await refresh()
+        return
+      }
+    }
+    message.warning('同步还在进行，稍后回来看进度')
   } finally {
     syncing.value = false
+    syncProgress.value = ''
   }
 }
 

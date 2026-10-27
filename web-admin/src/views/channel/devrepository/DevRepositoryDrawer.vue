@@ -23,7 +23,7 @@
             <el-button size="small" :loading="suggesting" @click="suggest">重新推荐项目</el-button>
             <el-button size="small" @click="mark('shelved')">搁置</el-button>
             <el-button size="small" @click="mark('ignored')">忽略</el-button>
-            <el-button size="small" @click="setInternal">设为内部项目</el-button>
+            <el-button size="small" @click="openInternal">设为内部项目</el-button>
           </div>
 
           <el-alert
@@ -237,6 +237,58 @@
               >解除关联</el-button
             >
           </div>
+
+          <el-dialog v-model="confirmVisible" title="确认匹配" width="520px" append-to-body>
+            <div>
+              挂到
+              <b>{{ confirmTarget?.candidateName || confirmTarget?.candidateId }}</b>
+              <el-tag
+                size="small"
+                :type="confirmTarget?.candidateType === 'opportunity' ? 'warning' : 'info'"
+                >{{
+                  confirmTarget?.candidateType === 'opportunity' ? '商机（会自动转项目）' : '项目'
+                }}</el-tag
+              >
+            </div>
+            <div v-if="confirmGroupIds.length" class="mt-8px">
+              <div class="dev-detail__muted">同组仓库默认一起挂（取消勾选可排除）：</div>
+              <el-checkbox-group v-model="confirmGroupIds">
+                <el-checkbox
+                  v-for="item in groupMembers"
+                  :key="item.id"
+                  :value="item.id"
+                  :disabled="!!item.projectId"
+                >
+                  {{ item.name
+                  }}<span v-if="item.projectId" class="dev-detail__muted">（已挂到别的项目）</span>
+                </el-checkbox>
+              </el-checkbox-group>
+            </div>
+            <template #footer>
+              <el-button @click="confirmVisible = false">取消</el-button>
+              <el-button type="primary" @click="doConfirm">确认</el-button>
+            </template>
+          </el-dialog>
+
+          <el-dialog v-model="internalVisible" title="设为内部项目" width="480px" append-to-body>
+            <div class="dev-detail__muted"
+              >内部项目不参与经营统计，需要先建好（如本平台自身）。</div
+            >
+            <el-table :data="internalOptions" size="small" max-height="300" class="mt-8px">
+              <el-table-column label="项目" min-width="200" prop="name" />
+              <el-table-column label="操作" align="center" width="90">
+                <template #default="{ row }">
+                  <el-button link type="primary" @click="doSetInternal(row)">设为内部</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+            <div v-if="!internalOptions.length" class="dev-detail__muted">
+              还没有内部项目，先到「交付项目」里新建一个（勾选内部项目）。
+            </div>
+            <template #footer>
+              <el-button @click="internalVisible = false">关闭</el-button>
+            </template>
+          </el-dialog>
 
           <el-dialog v-model="attachVisible" title="挂到项目" width="520px" append-to-body>
             <el-input
@@ -509,9 +561,26 @@ const detach = async () => {
   await load(repository.value!.id)
   emit('changed')
 }
+const confirmVisible = ref(false)
+const confirmTarget = ref<DevRepoMatch>()
+const confirmGroupIds = ref<number[]>([])
 const confirm = async (row: DevRepoMatch) => {
-  await DevRepositoryApi.confirm(repository.value!.id, row.candidateType, row.candidateId)
-  message.success('已确认匹配')
+  confirmTarget.value = row
+  // 同组里还没挂项目的，默认一起挂
+  confirmGroupIds.value = groupMembers.value
+    .filter((item) => !item.projectId)
+    .map((item) => item.id)
+  confirmVisible.value = true
+}
+const doConfirm = async () => {
+  const ids = [repository.value!.id, ...confirmGroupIds.value]
+  await DevRepositoryApi.attach({
+    repositoryIds: ids,
+    candidateType: confirmTarget.value!.candidateType,
+    candidateId: confirmTarget.value!.candidateId
+  })
+  message.success(`已确认匹配（一起挂了 ${ids.length} 个仓库）`)
+  confirmVisible.value = false
   await load(repository.value!.id)
   emit('changed')
 }
@@ -521,8 +590,20 @@ const mark = async (status: string) => {
   emit('changed')
   visible.value = false
 }
-const setInternal = async () => {
-  await mark('internal')
+/** 设为内部项目：必须挂到一个具体的内部项目上 */
+const internalVisible = ref(false)
+const internalOptions = ref<any[]>([])
+const openInternal = async () => {
+  const page = await ProjectApi.getProjectPage({ pageNo: 1, pageSize: 50 })
+  internalOptions.value = (page?.list ?? []).filter((item: any) => item.internal)
+  internalVisible.value = true
+}
+const doSetInternal = async (row: any) => {
+  await DevRepositoryApi.mark(repository.value!.id, 'internal', row.id)
+  message.success(`已设为内部项目（${row.name}）`)
+  internalVisible.value = false
+  emit('changed')
+  visible.value = false
 }
 
 defineExpose({ open })

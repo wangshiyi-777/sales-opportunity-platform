@@ -46,6 +46,13 @@ public class ChannelDevRepositoryService {
     @Resource private ChannelDevRunLogService runLogService;
     @Resource private ChannelDevBrowseService browseService;
 
+    /** 异步同步用的线程池（4 个足够，同步很少并发） */
+    private final java.util.concurrent.ExecutorService syncPool = java.util.concurrent.Executors.newFixedThreadPool(2, runnable -> {
+        Thread thread = new Thread(runnable, "dev-catalog-sync");
+        thread.setDaemon(true);
+        return thread;
+    });
+
     /** 一次同步的结果 */
     public record SyncResult(int fetched, int created, int updated, int removed, boolean incremental) {
     }
@@ -54,6 +61,26 @@ public class ChannelDevRepositoryService {
     public SyncResult syncCatalog() {
         businessGuard.requirePermission("channel:project-dev:update");
         return syncInternal(false);
+    }
+
+    /**
+     * 异步全量同步：立即返回运行记录编号，页面轮询 /run-log/get 看进度；关掉页面也会继续跑。
+     */
+    public Long syncCatalogAsync() {
+        businessGuard.requirePermission("channel:project-dev:update");
+        Long tenantId = ChannelTenantContext.tenantId();
+        Long runId = runLogService.start("catalog_sync", "manual", null, null, 0);
+        syncPool.submit(() -> {
+            com.company.sales.framework.tenant.core.context.TenantContextHolder.setTenantId(tenantId);
+            try {
+                syncInternal(false, runId);
+            } catch (RuntimeException error) {
+                log.warn("[syncCatalogAsync][同步失败：{}]", error.getMessage());
+            } finally {
+                com.company.sales.framework.tenant.core.context.TenantContextHolder.clear();
+            }
+        });
+        return runId;
     }
 
     /** 增量同步：按最近活动时间倒序翻页，翻到活动时间早于上次同步就停 */
@@ -68,8 +95,13 @@ public class ChannelDevRepositoryService {
     }
 
     private SyncResult syncInternal(boolean incremental) {
+        return syncInternal(incremental, null);
+    }
+
+    private SyncResult syncInternal(boolean incremental, Long existingRunId) {
         long startedMs = System.currentTimeMillis();
-        Long runId = runLogService.start("catalog_sync", incremental ? "job" : "manual", null, null, 0);
+        Long runId = existingRunId != null ? existingRunId
+                : runLogService.start("catalog_sync", incremental ? "job" : "manual", null, null, 0);
         DevSyncLogDO syncLog = DevSyncLogDO.builder().scope("catalog").triggerType(incremental ? "poll" : "manual")
                 .status("running").fetched(0).startedTime(LocalDateTime.now()).build();
         syncLogMapper.insert(syncLog);
