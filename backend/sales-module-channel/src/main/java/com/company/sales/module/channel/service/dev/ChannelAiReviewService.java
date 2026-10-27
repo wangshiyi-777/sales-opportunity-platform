@@ -223,7 +223,7 @@ public class ChannelAiReviewService {
         if (issue == null) {
             throw exception(INVALID_REFERENCE);
         }
-        if (!List.of("adopted", "dismissed", "fixed", "open").contains(status)) {
+        if (!List.of("adopted", "dismissed", "fixed", "maybe_fixed", "open").contains(status)) {
             throw exception(INVALID_STATE);
         }
         if ("dismissed".equals(status) && StrUtil.isBlank(feedback)) {
@@ -377,7 +377,8 @@ public class ChannelAiReviewService {
                 continue;
             }
             if (touchedBuckets.contains(old.getFilePath() + "|" + lineBucket(old.getLineStart()))) {
-                jdbcTemplate.update("UPDATE channel_ai_review_issue SET status='fixed', feedback=?, updater=?"
+                // 单独状态「可能已修复」，由人确认后才变 fixed
+                jdbcTemplate.update("UPDATE channel_ai_review_issue SET status='maybe_fixed', feedback=?, updater=?"
                                 + " WHERE tenant_id=? AND id=?",
                         "所在代码已改动，可能已修复（请确认）", String.valueOf(businessGuard.actorOrSystem()),
                         ChannelTenantContext.tenantId(), old.getId());

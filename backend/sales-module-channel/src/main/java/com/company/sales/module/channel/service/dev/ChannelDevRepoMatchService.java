@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 
 import static com.company.sales.framework.common.exception.util.ServiceExceptionUtil.exception;
+import static com.company.sales.module.channel.service.amount.ChannelAmountSql.EFFECTIVE_AMOUNT;
 import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_REFERENCE;
 
 /**
@@ -140,7 +141,8 @@ public class ChannelDevRepoMatchService {
             saved++;
         }
         // 记下「AI 已判定」：判定为「都不是」时也算，批量确认才不会退回按规则分挂错项目
-        DevRepositoryDO update = DevRepositoryDO.builder().id(repositoryId).aiJudged(judgement != null).build();
+        DevRepositoryDO update = DevRepositoryDO.builder().id(repositoryId).aiJudged(judgement != null)
+                .aiJudgeReason(judgement == null ? null : StrUtil.maxLength(judgement.reason(), 1000)).build();
         // 只有「待分析 / 待匹配」才改成「待匹配」；已匹配、已忽略、已搁置、内部项目一律不动，
         // 否则对已匹配的仓库点「重新推荐」会把它打回待匹配、掉出提交同步与审查
         if (List.of("unanalyzed", "pending").contains(repository.getMatchStatus())) {
@@ -432,6 +434,19 @@ public class ChannelDevRepoMatchService {
             row.put("ruleScore", target.getRuleScore());
             Candidate candidate = candidateOf(target.getCandidateType(), target.getCandidateId());
             row.put("candidateName", candidate == null ? null : candidate.name());
+            // 可选目标：这个仓库的候选列表，预览里可以逐行改
+            List<Map<String, Object>> options = new ArrayList<>();
+            for (DevRepoMatchDO item : matchMapper.selectByRepository(repositoryId)) {
+                if ("confirmed".equals(item.getStatus())) {
+                    continue;
+                }
+                Candidate option = candidateOf(item.getCandidateType(), item.getCandidateId());
+                options.add(Map.of("candidateType", item.getCandidateType(), "candidateId", item.getCandidateId(),
+                        "candidateName", option == null ? "" : StrUtil.blankToDefault(option.name(), ""),
+                        "aiConfidence", item.getAiConfidence() == null ? "" : item.getAiConfidence(),
+                        "ruleScore", item.getRuleScore() == null ? "" : item.getRuleScore()));
+            }
+            row.put("options", options);
             result.add(row);
         }
         return result;
@@ -468,15 +483,21 @@ public class ChannelDevRepoMatchService {
                 + " AND link.role='end_customer' ORDER BY link.id LIMIT 1)";
         String channelJoin = " LEFT JOIN channel_party channel ON channel.id=o.primary_channel_party_id AND channel.deleted=0";
         for (Map<String, Object> row : jdbcTemplate.queryForList("SELECT p.id, p.name, " + customerSelect + " customer,"
-                + " channel.name channel_name, p.status progress FROM channel_project p"
+                + " channel.name channel_name, p.status progress,"
+                + " (SELECT COALESCE(SUM(" + EFFECTIVE_AMOUNT + "),0) FROM channel_contract c WHERE c.id=p.own_contract_id"
+                + "   AND c.tenant_id=p.tenant_id AND c.deleted=0) amount,"
+                + " (SELECT MAX(c.signed_date) FROM channel_contract c WHERE c.id=p.own_contract_id"
+                + "   AND c.tenant_id=p.tenant_id AND c.deleted=0) signed_date"
+                + " FROM channel_project p"
                 + " JOIN channel_opportunity o ON o.id=p.opportunity_id AND o.tenant_id=p.tenant_id AND o.deleted=0"
                 + channelJoin
                 + " WHERE p.tenant_id=? AND p.deleted=0 AND p.internal=b'0'", ChannelTenantContext.tenantId())) {
             result.add(new Candidate("project", ((Number) row.get("id")).longValue(), (String) row.get("name"),
-                    (String) row.get("customer"), (String) row.get("channel_name"), null, null,
-                    String.valueOf(row.get("progress"))));
+                    (String) row.get("customer"), (String) row.get("channel_name"), (BigDecimal) row.get("amount"),
+                    row.get("signed_date") == null ? null : String.valueOf(row.get("signed_date")),
+                    projectStatusLabel(String.valueOf(row.get("progress")))));
         }
-        for (Map<String, Object> row : jdbcTemplate.queryForList("SELECT o.id, o.name, " + customerSelect + " customer,"
+        for (Map<String, Object> row : jdbcTemplate.queryForList("SELECT o.id, o.name, o.stage, " + customerSelect + " customer,"
                 + " channel.name channel_name, o.expected_contract_amount amount,"
                 + " (SELECT MAX(c.signed_date) FROM channel_contract c WHERE c.opportunity_id=o.id AND c.tenant_id=o.tenant_id"
                 + "   AND c.deleted=0 AND c.kind='own' AND c.status IN ('signed','terminated')) signed_date"
@@ -489,6 +510,33 @@ public class ChannelDevRepoMatchService {
                     row.get("signed_date") == null ? null : String.valueOf(row.get("signed_date")), "赢单待转项目"));
         }
         return result;
+    }
+
+    /** 项目状态 → 中文 */
+    static String projectStatusLabel(String status) {
+        return switch (StrUtil.blankToDefault(status, "")) {
+            case "planned" -> "未开始";
+            case "delivering" -> "交付中";
+            case "accepting" -> "验收中";
+            case "accepted" -> "已验收";
+            case "closed" -> "已关闭";
+            case "cancelled" -> "已取消";
+            default -> status;
+        };
+    }
+
+    /** 商机阶段 → 中文 */
+    static String opportunityStageLabel(String stage) {
+        return switch (StrUtil.blankToDefault(stage, "")) {
+            case "new" -> "新线索";
+            case "discovery" -> "需求调研";
+            case "proposal" -> "方案";
+            case "quotation" -> "报价";
+            case "negotiation" -> "谈判";
+            case "won" -> "赢单待转项目";
+            case "lost" -> "丢单";
+            default -> stage;
+        };
     }
 
     /** 规则分：仓库名/路径/描述 与 候选名称/客户/渠道 的相似度（中文与拼音首字母都算） */

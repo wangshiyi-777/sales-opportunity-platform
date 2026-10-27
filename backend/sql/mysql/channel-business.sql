@@ -1743,6 +1743,7 @@ CREATE TABLE channel_dev_repository (
   webhook_secret varchar(1000) NULL COMMENT 'webhook 密钥（加密，可空）',
   last_commit_synced_at datetime NULL COMMENT '最近一次同步提交的时间',
   ai_judged bit(1) NOT NULL DEFAULT b'0' COMMENT 'AI 是否已判定过（判定为「都不是」也算），批量确认据此只看 AI 结论',
+  ai_judge_reason varchar(1000) NULL COMMENT 'AI 判定的理由（判定为「都不是」时也有）',
   analysis_status varchar(16) NOT NULL DEFAULT 'none' COMMENT 'none 未分析 / queued 排队 / running 分析中 / done 已分析 / failed 失败',
   analysis_attempts int NOT NULL DEFAULT 0 COMMENT '自动分析尝试次数，最多 2 次',
   manual_queued bit(1) NOT NULL DEFAULT b'0' COMMENT '手动点了分析，队列优先处理',
@@ -1969,7 +1970,7 @@ CREATE TABLE channel_ai_review_issue (
   UNIQUE KEY uk_ai_review_issue (tenant_id, task_id, fingerprint),
   KEY idx_ai_review_issue_cr (tenant_id, deleted, repository_id, change_request_id, status),
   CONSTRAINT ck_ai_review_severity CHECK (severity IN ('blocker', 'major', 'minor', 'info')),
-  CONSTRAINT ck_ai_review_issue_status CHECK (status IN ('open', 'adopted', 'dismissed', 'fixed'))
+  CONSTRAINT ck_ai_review_issue_status CHECK (status IN ('open', 'adopted', 'dismissed', 'fixed', 'maybe_fixed'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI Review 问题清单';
 
 CREATE TABLE channel_dev_run_log (

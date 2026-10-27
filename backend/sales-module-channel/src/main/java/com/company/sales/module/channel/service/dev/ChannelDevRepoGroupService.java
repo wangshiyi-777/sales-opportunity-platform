@@ -49,6 +49,41 @@ public class ChannelDevRepoGroupService {
         for (DevRepositoryDO repository : repositories) {
             count += rebuild(repository);
         }
+        // 第二条规则：分析报告里的 relatedRepos 互相指向也算同组
+        Map<String, DevRepositoryDO> byName = new HashMap<>();
+        for (DevRepositoryDO repository : repositories) {
+            byName.put(repository.getName(), repository);
+        }
+        for (DevRepositoryDO repository : repositories) {
+            List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT report FROM channel_dev_repo_analysis"
+                    + " WHERE tenant_id=? AND repository_id=? AND deleted=0 AND status='completed'"
+                    + " ORDER BY id DESC LIMIT 1", ChannelTenantContext.tenantId(), repository.getId());
+            if (rows.isEmpty() || rows.get(0).get("report") == null) {
+                continue;
+            }
+            try {
+                var report = com.company.sales.framework.common.util.json.JsonUtils.parseObject(
+                        String.valueOf(rows.get(0).get("report")), ChannelDevRepoAnalysisService.Report.class);
+                for (String name : report.relatedRepos() == null ? List.<String>of() : report.relatedRepos()) {
+                    DevRepositoryDO other = byName.get(name);
+                    if (other == null || other.getId().equals(repository.getId())) {
+                        continue;
+                    }
+                    String otherKey = groupKeyOf(other);
+                    String mineKey = groupKeyOf(repository);
+                    if (otherKey != null && !otherKey.equals(mineKey)) {
+                        jdbcTemplate.update("DELETE FROM channel_dev_repo_group WHERE tenant_id=? AND repository_id=?",
+                                ChannelTenantContext.tenantId(), repository.getId());
+                        groupMapper.insert(DevRepoGroupDO.builder().repositoryId(repository.getId())
+                                .groupKey(otherKey).reason("AI 分析认为与 " + other.getName() + " 是一套").build());
+                        count++;
+                        break;
+                    }
+                }
+            } catch (RuntimeException error) {
+                log.warn("[rebuildAll][解析 relatedRepos 失败：{}]", error.getMessage());
+            }
+        }
         return count;
     }
 

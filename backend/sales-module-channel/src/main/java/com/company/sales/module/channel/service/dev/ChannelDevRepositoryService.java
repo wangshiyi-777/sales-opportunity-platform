@@ -248,7 +248,21 @@ public class ChannelDevRepositoryService {
             return;
         }
         Long tenant = ChannelTenantContext.tenantId();
+        // 同组信息一次算完
+        Map<String, Integer> groupSizes = new java.util.HashMap<>();
+        for (Map<String, Object> item : jdbcTemplate.queryForList("SELECT group_key, COUNT(*) c FROM channel_dev_repo_group"
+                + " WHERE tenant_id=? AND deleted=0 GROUP BY group_key", tenant)) {
+            groupSizes.put(String.valueOf(item.get("group_key")), ((Number) item.get("c")).intValue());
+        }
+        Map<Long, String> groupOf = new java.util.HashMap<>();
+        for (Map<String, Object> item : jdbcTemplate.queryForList("SELECT repository_id, group_key"
+                + " FROM channel_dev_repo_group WHERE tenant_id=? AND deleted=0", tenant)) {
+            groupOf.put(((Number) item.get("repository_id")).longValue(), String.valueOf(item.get("group_key")));
+        }
         for (DevRepositoryDO row : rows) {
+            String key = groupOf.get(row.getId());
+            row.setGroupKey(key);
+            row.setGroupSize(key == null ? null : groupSizes.getOrDefault(key, 1));
             List<String> oneLine = jdbcTemplate.queryForList("SELECT one_line FROM channel_dev_repo_analysis"
                     + " WHERE tenant_id=? AND repository_id=? AND deleted=0 ORDER BY id DESC LIMIT 1",
                     String.class, tenant, row.getId());

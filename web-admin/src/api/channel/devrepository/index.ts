@@ -25,6 +25,15 @@ export interface DevRepository {
   oneLine?: string | null
   /** 列表用：已挂项目名 */
   projectName?: string | null
+  /** 列表用：推荐项目 */
+  recommendName?: string | null
+  recommendByAi?: boolean | null
+  recommendConfidence?: number | string | null
+  /** 列表用：同组 */
+  groupKey?: string | null
+  groupSize?: number | null
+  /** AI 判定「都不是」时的理由 */
+  aiJudgeReason?: string | null
 }
 
 export interface DevSyncResult {
@@ -67,6 +76,14 @@ export interface DevRepoMatch {
   confirmed?: boolean | null
 }
 
+export interface DevAttachOption {
+  candidateType: string
+  candidateId: number
+  candidateName: string
+  aiConfidence?: number | string | null
+  ruleScore?: number | string | null
+}
+
 export interface DevAttachPreviewRow {
   repositoryId: number
   repositoryName?: string | null
@@ -78,6 +95,10 @@ export interface DevAttachPreviewRow {
   by?: string
   confidence?: number | string | null
   ruleScore?: number | string | null
+  options?: DevAttachOption[] | null
+  /** 预览里：是否勾选、以及逐行改后的目标 */
+  included?: boolean
+  picked?: string
 }
 
 export interface DevCommit {

@@ -22,6 +22,13 @@ export interface Project {
 
 // 交付项目 API
 export const ProjectApi = {
+  // 新建内部项目（不参与经营统计，只用于绑仓库与 AI Review）
+  createInternalProject: async (name: string, ownerUserId: number): Promise<number> =>
+    await request.post({
+      url: '/channel/project/create-internal',
+      params: { name, ownerUserId }
+    }),
+
   // 查询交付项目分页
   getProjectPage: async (params: any) => {
     return await request.get({ url: `/channel/project/page`, params })

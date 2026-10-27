@@ -577,7 +577,8 @@ class ChannelBusinessMysqlTest {
             stubLlmContent = "{\"summary\":\"s\",\"issues\":[]}";
             Long second = aiReviewService.createTask(702L, 12L, "sha-2", "sha-1");
             aiReviewService.review(second);
-            assertEquals("fixed", jdbc.queryForObject("SELECT status FROM channel_ai_review_issue"
+            // 所在行被改动过 → 标「可能已修复」，等人确认后才变 fixed
+            assertEquals("maybe_fixed", jdbc.queryForObject("SELECT status FROM channel_ai_review_issue"
                     + " WHERE tenant_id=1 AND task_id=? AND title='问题甲'", String.class, first));
         } finally {
             stubDiffs.clear();

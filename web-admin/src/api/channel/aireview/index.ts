@@ -28,7 +28,7 @@ export interface AiReviewIssue {
   title: string
   detail?: string | null
   suggestion?: string | null
-  status: 'open' | 'adopted' | 'dismissed' | 'fixed'
+  status: 'open' | 'adopted' | 'dismissed' | 'maybe_fixed' | 'fixed'
   feedback?: string | null
 }
 

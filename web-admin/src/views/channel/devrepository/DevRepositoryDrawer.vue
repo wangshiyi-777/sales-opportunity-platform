@@ -146,10 +146,20 @@
                 }}</el-tag>
                 <span class="ml-5px">{{ issue.filePath }}:{{ issue.lineStart ?? '?' }}</span>
                 <span class="ml-5px">{{ issue.title }}</span>
-                <el-tag size="small" type="info" class="ml-5px">{{ issue.status }}</el-tag>
+                <el-tag
+                  size="small"
+                  :type="issue.status === 'maybe_fixed' ? 'warning' : 'info'"
+                  class="ml-5px"
+                  >{{ issue.status === 'maybe_fixed' ? '可能已修复' : issue.status }}</el-tag
+                >
                 <el-button link type="primary" @click="handle(issue, 'adopted')">采纳</el-button>
                 <el-button link type="danger" @click="dismiss(issue)">驳回</el-button>
-                <el-button link type="success" @click="handle(issue, 'fixed')">已修复</el-button>
+                <el-button
+                  link
+                  type="success"
+                  @click="handle(issue, issue.status === 'maybe_fixed' ? 'fixed' : 'fixed')"
+                  >确认已修复</el-button
+                >
               </div>
             </template>
           </div>
@@ -282,8 +292,15 @@
                 </template>
               </el-table-column>
             </el-table>
+            <div class="mt-8px">
+              <el-input v-model="newInternalName" placeholder="新建内部项目名称，如「本平台自身」">
+                <template #append>
+                  <el-button :disabled="!newInternalName" @click="createInternal">新建</el-button>
+                </template>
+              </el-input>
+            </div>
             <div v-if="!internalOptions.length" class="dev-detail__muted">
-              还没有内部项目，先到「交付项目」里新建一个（勾选内部项目）。
+              还没有内部项目，可以直接在上面新建一个。
             </div>
             <template #footer>
               <el-button @click="internalVisible = false">关闭</el-button>
@@ -597,6 +614,13 @@ const openInternal = async () => {
   const page = await ProjectApi.getProjectPage({ pageNo: 1, pageSize: 50 })
   internalOptions.value = (page?.list ?? []).filter((item: any) => item.internal)
   internalVisible.value = true
+}
+const newInternalName = ref('')
+const createInternal = async () => {
+  await ProjectApi.createInternalProject(newInternalName.value, 1)
+  message.success('已新建内部项目')
+  newInternalName.value = ''
+  await openInternal()
 }
 const doSetInternal = async (row: any) => {
   await DevRepositoryApi.mark(repository.value!.id, 'internal', row.id)

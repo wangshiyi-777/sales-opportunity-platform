@@ -45,6 +45,8 @@ public class DevRepositoryDO extends TenantBaseDO {
     private LocalDateTime lastCommitSyncedAt;
     /** AI 是否已判定过（判定为「都不是」也算） */
     private Boolean aiJudged;
+    /** AI 判定的理由（判定为「都不是」时也有） */
+    private String aiJudgeReason;
     /** none 未分析 / queued 排队 / running 分析中 / done 已分析 / failed 失败 */
     private String analysisStatus;
     /** 自动分析尝试次数，最多 2 次 */
@@ -69,5 +71,10 @@ public class DevRepositoryDO extends TenantBaseDO {
     /** 列表用：AI 置信度（不落库） */
     @com.baomidou.mybatisplus.annotation.TableField(exist = false)
     private java.math.BigDecimal recommendConfidence;
+    /** 列表用：同组标识与同组数量（不落库） */
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String groupKey;
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private Integer groupSize;
 
 }

@@ -45,6 +45,7 @@
         @click="confirmTopBatch"
         >批量确认匹配（{{ selectedIds.length }}）</el-button
       >
+      <el-switch v-model="collapseGroups" active-text="按组折叠" />
     </div>
 
     <!-- 状态栏：同步 / 分析 / 审查 / 今日用量 -->
@@ -74,7 +75,7 @@
       >
     </div>
 
-    <el-table v-loading="loading" :data="list" stripe @selection-change="onSelect">
+    <el-table v-loading="loading" :data="displayList" stripe @selection-change="onSelect">
       <el-table-column type="selection" width="44" />
       <el-table-column label="仓库" min-width="260">
         <template #default="{ row }">
@@ -82,6 +83,14 @@
             row.name
           }}</el-link>
           <span v-else>{{ row.name }}</span>
+          <el-tag
+            v-if="collapseGroups && row.groupSize > 1"
+            size="small"
+            type="info"
+            class="ml-5px"
+            @click="expandedGroups.push(row.groupKey!)"
+            >同组 {{ row.groupSize }} 个（展开）</el-tag
+          >
           <div class="dev-repo__path">{{ row.pathWithNamespace }}</div>
         </template>
       </el-table-column>
@@ -158,13 +167,31 @@
   <OpportunityDetailDrawer ref="opportunityRef" @changed="refresh" />
 
   <!-- 批量确认预览：先看每个仓库将挂到哪，再提交 -->
-  <el-dialog v-model="previewVisible" title="批量确认预览" width="720px">
+  <el-dialog v-model="previewVisible" title="批量确认预览（可逐行改目标或取消勾选）" width="820px">
     <el-table :data="previewRows" size="small" max-height="420">
+      <el-table-column label="确认" width="60">
+        <template #default="{ row }">
+          <el-checkbox v-model="row.included" :disabled="row.skip" />
+        </template>
+      </el-table-column>
       <el-table-column label="仓库" min-width="180" prop="repositoryName" />
-      <el-table-column label="将挂到" min-width="180">
+      <el-table-column label="将挂到" min-width="240">
         <template #default="{ row }">
           <span v-if="row.skip" class="dev-repo__muted">跳过</span>
-          <span v-else>{{ row.candidateName || row.candidateId }}</span>
+          <el-select
+            v-else
+            v-model="row.picked"
+            size="small"
+            class="!w-220px"
+            @change="onPickChange(row)"
+          >
+            <el-option
+              v-for="option in row.options || []"
+              :key="option.candidateType + '#' + option.candidateId"
+              :label="`${option.candidateName}（${option.aiConfidence !== '' && option.aiConfidence != null ? 'AI ' + (Number(option.aiConfidence) * 100).toFixed(0) + '%' : '规则分 ' + option.ruleScore}）`"
+              :value="option.candidateType + '#' + option.candidateId"
+            />
+          </el-select>
         </template>
       </el-table-column>
       <el-table-column label="依据" align="center" width="100">
@@ -211,6 +238,19 @@ const list = ref<DevRepository[]>([])
 const total = ref(0)
 const counts = ref<Record<string, number>>({})
 const selectedIds = ref<number[]>([])
+const collapseGroups = ref(true)
+const expandedGroups = ref<string[]>([])
+/** 按组折叠：同组只显示第一个（点「展开」显示全部） */
+const displayList = computed(() => {
+  if (!collapseGroups.value) return list.value
+  const seen = new Set<string>()
+  return list.value.filter((row) => {
+    if (!row.groupKey || expandedGroups.value.includes(row.groupKey)) return true
+    if (seen.has(row.groupKey)) return false
+    seen.add(row.groupKey)
+    return true
+  })
+})
 const statusBar = ref<DevStatusBar>()
 const syncProgress = ref('')
 const analysisFilter = ref('')
@@ -312,22 +352,42 @@ const restore = async (row: DevRepository) => {
 const previewRows = ref<DevAttachPreviewRow[]>([])
 const previewVisible = ref(false)
 const confirmTopBatch = async () => {
-  previewRows.value = (await DevRepositoryApi.confirmBatchPreview(selectedIds.value)) ?? []
+  previewRows.value = ((await DevRepositoryApi.confirmBatchPreview(selectedIds.value)) ?? []).map(
+    (row) => ({
+      ...row,
+      included: !row.skip,
+      picked: row.skip ? undefined : `${row.candidateType}#${row.candidateId}`
+    })
+  )
   previewVisible.value = true
 }
+const onPickChange = (row: DevAttachPreviewRow) => {
+  const [candidateType, candidateId] = String(row.picked).split('#')
+  row.candidateType = candidateType
+  row.candidateId = Number(candidateId)
+}
+/** 逐行提交（预览里改过的目标按改后的走） */
 const submitBatch = async () => {
-  const ids = previewRows.value.filter((row) => !row.skip).map((row) => row.repositoryId)
+  const rows = previewRows.value.filter((row) => !row.skip && row.included !== false)
   previewVisible.value = false
-  if (!ids.length) {
+  if (!rows.length) {
     message.warning('没有可确认的仓库')
     return
   }
-  const result = await DevRepositoryApi.confirmTopBatch(ids)
-  const skipped = previewRows.value.filter((row) => row.skip).length + (result.skipped ?? 0)
-  if (skipped) {
-    message.warning(`已确认 ${result.confirmed} 个，跳过 ${skipped} 个（需要逐个看）`)
+  let confirmed = 0
+  for (const row of rows) {
+    await DevRepositoryApi.attach({
+      repositoryIds: [row.repositoryId],
+      candidateType: row.candidateType!,
+      candidateId: row.candidateId!
+    })
+    confirmed++
+  }
+  const skipped = previewRows.value.length - confirmed
+  if (skipped > 0) {
+    message.warning(`已确认 ${confirmed} 个，跳过 ${skipped} 个`)
   } else {
-    message.success(`已确认 ${result.confirmed} 个仓库的匹配`)
+    message.success(`已确认 ${confirmed} 个仓库的匹配`)
   }
   selectedIds.value = []
   await refresh()

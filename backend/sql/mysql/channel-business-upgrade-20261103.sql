@@ -171,3 +171,43 @@ UPDATE channel_dev_run_log SET status='failed', ended_time=IFNULL(ended_time, NO
   error=IFNULL(error, '历史记录：执行中断，已补为失败')
 WHERE deleted=b'0' AND type='analysis' AND status='running'
   AND started_time < DATE_SUB(NOW(), INTERVAL 30 MINUTE);
+
+-- ---------------------------------------------------------------------------
+-- 7. AI 判定「都不是」的理由、问题的「可能已修复」状态
+-- ---------------------------------------------------------------------------
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_dev_repository ADD COLUMN ai_judge_reason varchar(1000) NULL COMMENT ''AI 判定「都不是」时的理由''',
+    'SELECT 1') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'channel_dev_repository' AND column_name = 'ai_judge_reason');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = (SELECT IF(COUNT(*) > 0,
+    'ALTER TABLE channel_ai_review_issue DROP CONSTRAINT ck_ai_review_issue_status',
+    'SELECT 1') FROM information_schema.table_constraints
+  WHERE table_schema = DATABASE() AND table_name = 'channel_ai_review_issue' AND constraint_name = 'ck_ai_review_issue_status');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+ALTER TABLE channel_ai_review_issue ADD CONSTRAINT ck_ai_review_issue_status
+  CHECK (status IN ('open', 'adopted', 'dismissed', 'fixed', 'maybe_fixed'));
+
+-- ---------------------------------------------------------------------------
+-- 7. AI 判定「都不是」的理由要能显示出来
+-- ---------------------------------------------------------------------------
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_dev_repository ADD COLUMN ai_judge_reason varchar(1000) NULL COMMENT ''AI 判定的理由（判定为「都不是」时也有）''',
+    'SELECT 1') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'channel_dev_repository' AND column_name = 'ai_judge_reason');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- ---------------------------------------------------------------------------
+-- 8. 审查问题加「可能已修复」状态（原来是直接写 fixed，没有中间态）
+-- ---------------------------------------------------------------------------
+SET @ddl = (SELECT IF(COUNT(*) > 0,
+    'ALTER TABLE channel_ai_review_issue DROP CONSTRAINT ck_ai_review_issue_status',
+    'SELECT 1') FROM information_schema.table_constraints
+  WHERE table_schema = DATABASE() AND table_name = 'channel_ai_review_issue' AND constraint_name = 'ck_ai_review_issue_status');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_ai_review_issue ADD CONSTRAINT ck_ai_review_issue_status CHECK (status IN (''open'', ''adopted'', ''dismissed'', ''maybe_fixed'', ''fixed''))',
+    'SELECT 1') FROM information_schema.table_constraints
+  WHERE table_schema = DATABASE() AND table_name = 'channel_ai_review_issue' AND constraint_name = 'ck_ai_review_issue_status');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
