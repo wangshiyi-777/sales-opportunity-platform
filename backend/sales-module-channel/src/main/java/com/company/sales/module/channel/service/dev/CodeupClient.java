@@ -308,8 +308,8 @@ public class CodeupClient {
     /** 默认分支最近一次提交的 sha（分析版本用；取不到返回空串） */
     public String headSha(Long repositoryId, String ref) {
         DevSettingDO setting = settingService.required();
-        String url = baseUrl(setting) + "/repositories/" + repositoryId + "/commits?perPage=1"
-                + (StrUtil.isBlank(ref) ? "" : "&refName=" + ref);
+        String url = baseUrl(setting) + "/repositories/" + repositoryId + "/commits?perPage=1&refName="
+                + encode(defaultRef(ref));
         JsonNode array = arrayOf(send(url, setting, "GET"));
         if (array.isEmpty()) {
             return "";

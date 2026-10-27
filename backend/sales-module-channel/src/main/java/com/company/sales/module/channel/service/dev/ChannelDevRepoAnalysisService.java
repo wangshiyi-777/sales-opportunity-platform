@@ -34,15 +34,15 @@ import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_
 public class ChannelDevRepoAnalysisService {
 
     public static final String PROMPT_VERSION = "repo-analysis-v1";
-    private static final int TREE_LIMIT = 3000;
-    private static final int KEY_FILE_LIMIT = 12;
-    private static final int KEY_FILE_CHARS = 6000;
+    private static final int TREE_LIMIT = 5000;
+    private static final int KEY_FILE_LIMIT = 20;
+    private static final int KEY_FILE_CHARS = 8000;
     private static final int COMMIT_LIMIT = 50;
-    private static final int MAX_INPUT_CHARS = 80000;
+    private static final int MAX_INPUT_CHARS = 120000;
     /** 三段各自的预算，避免文件树把额度吃光、关键文件一个都塞不进去 */
-    private static final int TREE_BUDGET = 20000;
-    private static final int KEY_FILE_BUDGET = 40000;
-    private static final int COMMIT_BUDGET = 5000;
+    private static final int TREE_BUDGET = 30000;
+    private static final int KEY_FILE_BUDGET = 60000;
+    private static final int COMMIT_BUDGET = 8000;
     private static final int HISTORY_KEEP = 3;
 
     /** 依赖与构建产物、二进制不进文件树 */
@@ -63,7 +63,12 @@ public class ChannelDevRepoAnalysisService {
             Pattern.compile("(^|/)src/main/java/.*Controller\\.java$"),
             Pattern.compile("(^|/)[^/]*(menu|init|seed)[^/]*\\.sql$", Pattern.CASE_INSENSITIVE),
             Pattern.compile("(^|/)(i18n|locales?|lang)/[^/]+\\.(json|ts|js|yml)$", Pattern.CASE_INSENSITIVE),
-            Pattern.compile("(^|/)src/(views|pages)/[^/]+/index\\.(vue|tsx|jsx)$", Pattern.CASE_INSENSITIVE));
+            Pattern.compile("(^|/)src/(views|pages)/[^/]+/index\\.(vue|tsx|jsx)$", Pattern.CASE_INSENSITIVE),
+            // uni-app / 小程序页面（页面路径本身就是功能清单）
+            Pattern.compile("(^|/)pages/[^/]+/[^/]+\\.(vue|nvue|json)$", Pattern.CASE_INSENSITIVE),
+            // 前端路由 / 菜单配置（路径与标题能直接反映功能）
+            Pattern.compile("(^|/)src/router/[^/]+\\.(ts|js)$", Pattern.CASE_INSENSITIVE),
+            Pattern.compile("(^|/)src/(api|services)/[^/]+\\.(ts|js)$", Pattern.CASE_INSENSITIVE));
 
     @Resource private DevRepositoryMapper repositoryMapper;
     @Resource private DevRepoAnalysisMapper analysisMapper;
