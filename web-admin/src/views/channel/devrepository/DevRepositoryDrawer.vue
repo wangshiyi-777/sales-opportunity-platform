@@ -121,17 +121,41 @@
       </div>
 
       <el-divider content-position="left">匹配推荐（需人工确认）</el-divider>
+      <el-alert
+        v-if="aiSaidNo"
+        type="warning"
+        :closable="false"
+        show-icon
+        :title="`AI 认为这些候选都不对${aiNoReason ? '：' + aiNoReason : ''}`"
+        class="mb-8px"
+      />
       <el-table :data="suggestions" size="small">
-        <el-table-column label="候选" min-width="200">
+        <el-table-column label="候选" min-width="220">
           <template #default="{ row }">
+            <el-tag v-if="row.aiPicked" size="small" type="success" class="mr-5px">AI 推荐</el-tag>
             <el-tag size="small" :type="row.candidateType === 'opportunity' ? 'warning' : 'info'">{{
               row.candidateType === 'opportunity' ? '商机' : '项目'
             }}</el-tag>
-            <span class="ml-5px">{{ row.candidateId }}</span>
+            <el-button link type="primary" class="ml-5px" @click="openCandidate(row)">{{
+              row.candidateName || row.candidateId
+            }}</el-button>
           </template>
         </el-table-column>
-        <el-table-column label="规则分" align="right" width="90" prop="ruleScore" />
-        <el-table-column label="AI 置信度" align="right" width="110">
+        <el-table-column label="客户 / 渠道" min-width="150">
+          <template #default="{ row }">
+            <span>{{ row.customer || '—' }}</span>
+            <span v-if="row.channel" class="dev-detail__muted"> / {{ row.channel }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="阶段" align="center" width="100" prop="stage" />
+        <el-table-column label="合同额" align="right" width="110">
+          <template #default="{ row }">
+            {{ row.amount == null ? '—' : formatWan(row.amount) }}
+          </template>
+        </el-table-column>
+        <el-table-column label="已挂仓库" min-width="150" show-overflow-tooltip prop="attachedRepos" />
+        <el-table-column label="规则分" align="right" width="80" prop="ruleScore" />
+        <el-table-column label="AI 置信度" align="right" width="100">
           <template #default="{ row }">
             <span v-if="row.aiConfidence != null"
               >{{ (Number(row.aiConfidence) * 100).toFixed(0) }}%</span
@@ -140,19 +164,60 @@
           </template>
         </el-table-column>
         <el-table-column label="理由" min-width="200" show-overflow-tooltip prop="reason" />
-        <el-table-column label="操作" align="center" width="160">
+        <el-table-column label="操作" align="center" width="150">
           <template #default="{ row }">
-            <el-button
-              link
-              type="primary"
-              :disabled="row.status === 'confirmed'"
-              @click="confirm(row)"
-              >{{ row.status === 'confirmed' ? '已确认' : '确认匹配' }}</el-button
-            >
+            <el-button link type="primary" :disabled="row.confirmed" @click="confirm(row)">{{
+              row.confirmed ? '已确认' : '确认匹配'
+            }}</el-button>
           </template>
         </el-table-column>
       </el-table>
       <div v-if="!suggestions.length" class="dev-detail__muted">还没有推荐，点「重新推荐项目」。</div>
+
+      <el-divider content-position="left">同组仓库（一套前端 + 后端）</el-divider>
+      <div v-if="!groupMembers.length" class="dev-detail__muted">没有识别到同组仓库。</div>
+      <div v-for="item in groupMembers" :key="item.id" class="dev-detail__line">
+        <span>{{ item.name }}</span>
+        <el-tag size="small" type="info" class="ml-5px">{{ item.pathWithNamespace }}</el-tag>
+        <el-tag v-if="item.role" size="small" class="ml-5px">{{ item.role }}</el-tag>
+        <span v-if="item.projectId" class="dev-detail__muted ml-5px">已挂项目</span>
+        <el-button v-else link type="primary" @click="attachGroup(item)">一起挂到同一项目</el-button>
+      </div>
+
+      <div class="dev-detail__actions">
+        <el-button size="small" type="primary" plain @click="openAttach">挂到项目…</el-button>
+        <el-button
+          v-if="repository?.projectId"
+          size="small"
+          type="danger"
+          plain
+          @click="detach"
+          >解除关联</el-button
+        >
+      </div>
+
+      <el-dialog v-model="attachVisible" title="挂到项目" width="520px" append-to-body>
+        <el-input v-model="attachKeyword" placeholder="搜项目名 / 商机名" @keyup.enter="searchAttach" />
+        <el-table :data="attachOptions" size="small" max-height="300" class="mt-8px">
+          <el-table-column label="候选" min-width="200">
+            <template #default="{ row }">
+              <el-tag size="small" :type="row.candidateType === 'opportunity' ? 'warning' : 'info'">{{
+                row.candidateType === 'opportunity' ? '商机（会自动转项目）' : '项目'
+              }}</el-tag>
+              <span class="ml-5px">{{ row.candidateName }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" align="center" width="90">
+            <template #default="{ row }">
+              <el-button link type="primary" @click="doAttach(row)">挂上</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+        <div v-if="!attachOptions.length" class="dev-detail__muted">没搜到，换个关键词试试。</div>
+        <template #footer>
+          <el-button @click="attachVisible = false">关闭</el-button>
+        </template>
+      </el-dialog>
     </div>
   </el-drawer>
 </template>
@@ -166,12 +231,15 @@ import {
   type DevRepository
 } from '@/api/channel/devrepository'
 import { AiReviewApi, type AiReviewIssue, type AiReviewTask } from '@/api/channel/aireview'
+import { OpportunityApi } from '@/api/channel/opportunity'
+import { ProjectApi } from '@/api/channel/project'
 import { formatDate } from '@/utils/formatTime'
+import { formatWan } from '../components/useChannelFormat'
 import { ElMessageBox } from 'element-plus'
 
 defineOptions({ name: 'DevRepositoryDrawer' })
 
-const emit = defineEmits(['changed'])
+const emit = defineEmits(['changed', 'openOpportunity'])
 const message = useMessage()
 const visible = ref(false)
 const loading = ref(false)
@@ -180,6 +248,16 @@ const suggesting = ref(false)
 const repository = ref<DevRepository>()
 const analysis = ref<any>()
 const suggestions = ref<DevRepoMatch[]>([])
+const groupMembers = ref<DevRepository[]>([])
+const attachVisible = ref(false)
+const attachKeyword = ref('')
+const attachOptions = ref<any[]>([])
+const aiSaidNo = computed(
+  () => repository.value?.aiJudged === true && !suggestions.value.some((item) => item.aiPicked)
+)
+const aiNoReason = computed(
+  () => suggestions.value.find((item) => item.reason)?.reason ?? ''
+)
 const commits = ref<DevCommit[]>([])
 const changeRequests = ref<DevChangeRequest[]>([])
 const reviewing = ref<number>()
@@ -206,6 +284,8 @@ const load = async (id: number) => {
     repository.value = data.repository
     analysis.value = data.analysis
     suggestions.value = data.suggestions ?? []
+    const groupList = await DevRepositoryApi.group(id).catch(() => [])
+    groupMembers.value = (groupList ?? []).filter((item) => item.id !== id)
     const [commitList, crList] = await Promise.all([
       DevRepositoryApi.commits(id, 20),
       DevRepositoryApi.changeRequests(id)
@@ -292,6 +372,70 @@ const suggest = async () => {
   } finally {
     suggesting.value = false
   }
+}
+/** 打开候选（商机/项目）详情 */
+const openCandidate = async (row: DevRepoMatch) => {
+  if (row.candidateType !== 'opportunity') return
+  const opportunity = await OpportunityApi.getOpportunity(row.candidateId)
+  visible.value = false
+  emit('openOpportunity', opportunity)
+}
+/** 同组仓库一起挂到当前项目 */
+const attachGroup = async (item: DevRepository) => {
+  if (!repository.value?.projectId) {
+    message.warning('先把这个仓库挂到项目，再一起挂同组仓库')
+    return
+  }
+  await DevRepositoryApi.attach({
+    repositoryIds: [item.id],
+    candidateType: 'project',
+    candidateId: repository.value.projectId
+  })
+  message.success('已挂上')
+  await load(repository.value!.id)
+  emit('changed')
+}
+const openAttach = () => {
+  attachVisible.value = true
+  attachKeyword.value = ''
+  attachOptions.value = []
+}
+const searchAttach = async () => {
+  const page = await ProjectApi.getProjectPage({ pageNo: 1, pageSize: 20, name: attachKeyword.value })
+  const projects = (page?.list ?? []).map((item: any) => ({
+    candidateType: 'project',
+    candidateId: item.id,
+    candidateName: item.name
+  }))
+  const opportunities = await OpportunityApi.getOpportunityPage({
+    pageNo: 1,
+    pageSize: 20,
+    name: attachKeyword.value,
+    stage: 'won'
+  })
+  const opps = (opportunities?.list ?? []).map((item: any) => ({
+    candidateType: 'opportunity',
+    candidateId: item.id,
+    candidateName: item.name
+  }))
+  attachOptions.value = [...projects, ...opps]
+}
+const doAttach = async (row: any) => {
+  await DevRepositoryApi.attach({
+    repositoryIds: [repository.value!.id],
+    candidateType: row.candidateType,
+    candidateId: row.candidateId
+  })
+  message.success('已挂上')
+  attachVisible.value = false
+  await load(repository.value!.id)
+  emit('changed')
+}
+const detach = async () => {
+  await DevRepositoryApi.detach(repository.value!.id)
+  message.success('已解除')
+  await load(repository.value!.id)
+  emit('changed')
 }
 const confirm = async (row: DevRepoMatch) => {
   await DevRepositoryApi.confirm(repository.value!.id, row.candidateType, row.candidateId)

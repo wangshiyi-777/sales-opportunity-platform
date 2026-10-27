@@ -22,4 +22,10 @@ public class DevRepositoryPageReqVO extends PageParam {
     @Schema(description = "Codeup 上是否已删除")
     private Boolean remoteDeleted;
 
+    @Schema(description = "分析状态：none/queued/running/done/failed")
+    private String analysisStatus;
+
+    @Schema(description = "角色：前端/后端/小程序/管理后台/接口服务/组件库/脚手架")
+    private String role;
+
 }

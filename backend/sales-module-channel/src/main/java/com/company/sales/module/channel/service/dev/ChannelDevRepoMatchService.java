@@ -3,6 +3,7 @@ package com.company.sales.module.channel.service.dev;
 import cn.hutool.core.util.StrUtil;
 import com.company.sales.framework.common.util.json.JsonUtils;
 import com.company.sales.framework.common.util.string.StrUtils;
+import com.company.sales.module.channel.controller.admin.dev.vo.DevRepoMatchRespVO;
 import com.company.sales.module.channel.dal.dataobject.dev.DevRepoAnalysisDO;
 import com.company.sales.module.channel.dal.dataobject.dev.DevRepoMatchDO;
 import com.company.sales.module.channel.dal.dataobject.dev.DevRepositoryDO;
@@ -23,9 +24,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -54,6 +57,9 @@ public class ChannelDevRepoMatchService {
     @Resource private ChannelLlmClient llmClient;
     @Resource private ChannelBusinessGuard businessGuard;
     @Resource @org.springframework.context.annotation.Lazy private ChannelDeliveryService deliveryService;
+    @Resource private ChannelDevRepoGroupService groupService;
+    @Resource private DevAiRunRecorder aiRunRecorder;
+    @Resource private ChannelDevSettingService settingService;
     @Resource private JdbcTemplate jdbcTemplate;
 
     /** 一个候选（项目或商机） */
@@ -87,7 +93,10 @@ public class ChannelDevRepoMatchService {
         String customerHints = analysis == null ? null : analysis.getCustomerHints();
         List<Scored> scored = new ArrayList<>();
         for (Candidate candidate : candidates) {
-            scored.add(new Scored(candidate, ruleScore(repository, candidate, customerHints)));
+            String attachedMember = candidate.id() == null ? null
+                    : groupService.attachedMemberName(repositoryId, candidate.id());
+            scored.add(new Scored(candidate, ruleScore(repository, candidate, customerHints, attachedMember),
+                    attachedMember));
         }
         scored.sort(Comparator.comparing(Scored::score).reversed());
         if (scored.size() > CANDIDATE_LIMIT) {
@@ -156,16 +165,26 @@ public class ChannelDevRepoMatchService {
             }
             DevRepoAnalysisDO analysis = analysisMapper.selectLatest(repositoryId);
             String hints = analysis == null ? null : analysis.getCustomerHints();
+            // 只保留规则分最高的 20 条，避免推荐表越堆越多
+            List<Scored> scored = new ArrayList<>();
             for (Candidate candidate : candidates) {
-                BigDecimal score = ruleScore(repository, candidate, hints);
-                if (score.signum() <= 0) {
-                    continue;
+                BigDecimal score = ruleScore(repository, candidate, hints,
+                        groupService.attachedMemberName(repositoryId, candidate.id()));
+                if (score.signum() > 0) {
+                    scored.add(new Scored(candidate, score, null));
                 }
+            }
+            scored.sort(Comparator.comparing(Scored::score).reversed());
+            if (scored.size() > CANDIDATE_LIMIT) {
+                scored = new ArrayList<>(scored.subList(0, CANDIDATE_LIMIT));
+            }
+            for (Scored item : scored) {
+                Candidate candidate = item.candidate();
                 if (matchMapper.selectOne(repositoryId, candidate.type(), candidate.id()) != null) {
                     continue;
                 }
                 matchMapper.insert(DevRepoMatchDO.builder().repositoryId(repositoryId).candidateType(candidate.type())
-                        .candidateId(candidate.id()).ruleScore(score).status("suggested")
+                        .candidateId(candidate.id()).ruleScore(item.score()).status("suggested")
                         .ruleDetail(JsonUtils.toJsonString(Map.of("name", candidate.name(),
                                 "customer", StrUtil.blankToDefault(candidate.customer(), ""),
                                 "channel", StrUtil.blankToDefault(candidate.channel(), "")))).build());
@@ -189,20 +208,8 @@ public class ChannelDevRepoMatchService {
         int confirmed = 0;
         int skipped = 0;
         for (Long repositoryId : repositoryIds == null ? List.<Long>of() : repositoryIds) {
-            List<DevRepoMatchDO> pending = matchMapper.selectByRepository(repositoryId).stream()
-                    .filter(item -> !"confirmed".equals(item.getStatus())).toList();
-            DevRepoMatchDO aiPick = pending.stream().filter(item -> item.getAiConfidence() != null).findFirst().orElse(null);
             DevRepositoryDO repository = repositoryMapper.selectById(repositoryId);
-            DevRepoMatchDO target;
-            if (repository != null && Boolean.TRUE.equals(repository.getAiJudged())) {
-                // AI 已经判定过（包括判定为「都不是」）：一律只看 AI 的结论，不再退回规则分
-                target = aiPick != null && aiPick.getAiConfidence() != null
-                        && aiPick.getAiConfidence().compareTo(AI_BATCH_MIN_CONFIDENCE) >= 0 ? aiPick : null;
-            } else {
-                // AI 没跑过（额度用完、调用失败）：才用规则分兜底
-                target = !pending.isEmpty() && pending.get(0).getRuleScore() != null
-                        && pending.get(0).getRuleScore().compareTo(RULE_BATCH_MIN_SCORE) >= 0 ? pending.get(0) : null;
-            }
+            DevRepoMatchDO target = pickBatchTarget(repositoryId, repository);
             if (target == null) {
                 skipped++;
                 continue;
@@ -261,6 +268,9 @@ public class ChannelDevRepoMatchService {
             update.setOpportunityId(opportunityId);
         }
         repositoryMapper.updateById(update);
+        businessGuard.record(opportunityId, "dev_repository", repositoryId, "attach_project", null,
+                Map.of("repositoryName", StrUtil.blankToDefault(repository.getName(), ""), "projectId", projectId),
+                "仓库挂到项目");
         DevRepoMatchDO match = matchMapper.selectOne(repositoryId, candidateType, candidateId);
         if (match != null) {
             matchMapper.updateById(DevRepoMatchDO.builder().id(match.getId()).status("confirmed")
@@ -287,9 +297,134 @@ public class ChannelDevRepoMatchService {
         repositoryMapper.updateById(update);
     }
 
-    public List<DevRepoMatchDO> suggestions(Long repositoryId) {
+    /** 推荐列表：带候选名称、客户、渠道、阶段、金额、签约日、已挂仓库；AI 选中的置顶 */
+    public List<DevRepoMatchRespVO> suggestions(Long repositoryId) {
         businessGuard.requirePermission("channel:project-dev:query");
-        return matchMapper.selectByRepository(repositoryId);
+        Map<String, Candidate> byKey = new HashMap<>();
+        for (Candidate candidate : candidates()) {
+            byKey.put(candidate.type() + "#" + candidate.id(), candidate);
+        }
+        List<DevRepoMatchRespVO> result = new ArrayList<>();
+        for (DevRepoMatchDO match : matchMapper.selectByRepository(repositoryId)) {
+            Candidate candidate = byKey.get(match.getCandidateType() + "#" + match.getCandidateId());
+            DevRepoMatchRespVO vo = new DevRepoMatchRespVO();
+            vo.setId(match.getId());
+            vo.setRepositoryId(repositoryId);
+            vo.setCandidateType(match.getCandidateType());
+            vo.setCandidateId(match.getCandidateId());
+            vo.setRuleScore(match.getRuleScore());
+            vo.setAiConfidence(match.getAiConfidence());
+            vo.setReason(match.getReason());
+            vo.setAiPicked(match.getAiConfidence() != null);
+            vo.setConfirmed("confirmed".equals(match.getStatus()));
+            if (candidate != null) {
+                vo.setCandidateName(candidate.name());
+                vo.setCustomer(candidate.customer());
+                vo.setChannel(candidate.channel());
+                vo.setStage(candidate.progress());
+                vo.setAmount(candidate.amount());
+                vo.setSignedDate(StrUtil.isBlank(candidate.signedDate()) ? null
+                        : LocalDate.parse(candidate.signedDate().substring(0, 10)));
+            }
+            vo.setAttachedRepos(attachedRepos(match.getCandidateType(), match.getCandidateId()));
+            result.add(vo);
+        }
+        // AI 选中的置顶，其余按规则分
+        result.sort(Comparator.comparing(DevRepoMatchRespVO::getAiPicked, Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(DevRepoMatchRespVO::getRuleScore, Comparator.nullsLast(Comparator.reverseOrder())));
+        return result;
+    }
+
+    /** 这个候选已挂的仓库（如「已挂 1 个：xxx-web」） */
+    private String attachedRepos(String candidateType, Long candidateId) {
+        if (!"project".equals(candidateType)) {
+            return null;
+        }
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT name FROM channel_dev_repository"
+                + " WHERE tenant_id=? AND deleted=0 AND project_id=? ORDER BY id LIMIT 5",
+                ChannelTenantContext.tenantId(), candidateId);
+        if (rows.isEmpty()) {
+            return null;
+        }
+        List<String> names = rows.stream().map(row -> String.valueOf(row.get("name"))).toList();
+        return "已挂 " + names.size() + " 个：" + String.join("、", names);
+    }
+
+    /** 手动挂：可一次传多个仓库（同组一起挂）；候选是商机就先转项目 */
+    public List<Long> attach(List<Long> repositoryIds, String candidateType, Long candidateId) {
+        businessGuard.requirePermission("channel:project-dev:update");
+        if (repositoryIds == null || repositoryIds.isEmpty()) {
+            throw exception(INVALID_REFERENCE);
+        }
+        List<Long> projectIds = new ArrayList<>();
+        for (Long repositoryId : repositoryIds) {
+            projectIds.add(confirm(repositoryId, candidateType, candidateId));
+        }
+        return projectIds;
+    }
+
+    /** 解除：仓库回到待匹配，写事件 */
+    @Transactional(rollbackFor = Exception.class)
+    public void detach(Long repositoryId) {
+        businessGuard.requirePermission("channel:project-dev:update");
+        DevRepositoryDO repository = repositoryMapper.selectById(repositoryId);
+        if (repository == null || repository.getProjectId() == null) {
+            throw exception(INVALID_REFERENCE);
+        }
+        jdbcTemplate.update("UPDATE channel_dev_repository SET project_id=NULL, match_status='pending', updater=?"
+                + " WHERE tenant_id=? AND id=?", String.valueOf(businessGuard.actorOrSystem()),
+                ChannelTenantContext.tenantId(), repositoryId);
+        businessGuard.record(repository.getOpportunityId(), "dev_repository", repositoryId, "detach_project",
+                null, Map.of("repositoryName", StrUtil.blankToDefault(repository.getName(), "")), "解除仓库与项目的关联");
+    }
+
+    /** 批量确认预览：返回每行将挂到哪、依据、跳过的原因（不写数据） */
+    public List<Map<String, Object>> confirmBatchPreview(List<Long> repositoryIds) {
+        businessGuard.requirePermission("channel:project-dev:update");
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (Long repositoryId : repositoryIds == null ? List.<Long>of() : repositoryIds) {
+            DevRepositoryDO repository = repositoryMapper.selectById(repositoryId);
+            Map<String, Object> row = new java.util.LinkedHashMap<>();
+            row.put("repositoryId", repositoryId);
+            row.put("repositoryName", repository == null ? null : repository.getName());
+            DevRepoMatchDO target = pickBatchTarget(repositoryId, repository);
+            if (target == null) {
+                row.put("skip", true);
+                row.put("reason", "AI 没把握或规则分太低，需要逐个看");
+                result.add(row);
+                continue;
+            }
+            row.put("skip", false);
+            row.put("candidateType", target.getCandidateType());
+            row.put("candidateId", target.getCandidateId());
+            row.put("by", target.getAiConfidence() != null ? "AI" : "规则");
+            row.put("confidence", target.getAiConfidence());
+            row.put("ruleScore", target.getRuleScore());
+            Candidate candidate = candidateOf(target.getCandidateType(), target.getCandidateId());
+            row.put("candidateName", candidate == null ? null : candidate.name());
+            result.add(row);
+        }
+        return result;
+    }
+
+    private DevRepoMatchDO pickBatchTarget(Long repositoryId, DevRepositoryDO repository) {
+        List<DevRepoMatchDO> pending = matchMapper.selectByRepository(repositoryId).stream()
+                .filter(item -> !"confirmed".equals(item.getStatus())).toList();
+        DevRepoMatchDO aiPick = pending.stream().filter(item -> item.getAiConfidence() != null).findFirst().orElse(null);
+        if (repository != null && Boolean.TRUE.equals(repository.getAiJudged())) {
+            return aiPick != null && aiPick.getAiConfidence().compareTo(AI_BATCH_MIN_CONFIDENCE) >= 0 ? aiPick : null;
+        }
+        return !pending.isEmpty() && pending.get(0).getRuleScore() != null
+                && pending.get(0).getRuleScore().compareTo(RULE_BATCH_MIN_SCORE) >= 0 ? pending.get(0) : null;
+    }
+
+    private Candidate candidateOf(String type, Long id) {
+        for (Candidate candidate : candidates()) {
+            if (candidate.type().equals(type) && candidate.id().equals(id)) {
+                return candidate;
+            }
+        }
+        return null;
     }
 
     // ------------------------------------------------------------------
@@ -327,7 +462,8 @@ public class ChannelDevRepoMatchService {
     }
 
     /** 规则分：仓库名/路径/描述 与 候选名称/客户/渠道 的相似度（中文与拼音首字母都算） */
-    private BigDecimal ruleScore(DevRepositoryDO repository, Candidate candidate, String customerHints) {
+    private BigDecimal ruleScore(DevRepositoryDO repository, Candidate candidate, String customerHints,
+                                 String attachedMemberName) {
         String text = (StrUtil.blankToDefault(repository.getName(), "") + " "
                 + StrUtil.blankToDefault(repository.getPathWithNamespace(), "") + " "
                 + StrUtil.blankToDefault(repository.getDescription(), "")).toLowerCase();
@@ -362,6 +498,10 @@ public class ChannelDevRepoMatchService {
         if (StrUtil.isNotBlank(customerHints) && StrUtil.isNotBlank(candidate.customer())
                 && customerHints.contains(candidate.customer())) {
             score += 20;
+        }
+        // 同组仓库已经挂到这个项目：一套代码算一套，直接大幅加分
+        if (StrUtil.isNotBlank(attachedMemberName)) {
+            score += 60;
         }
         return BigDecimal.valueOf(score).setScale(2, RoundingMode.HALF_UP);
     }
@@ -409,15 +549,24 @@ public class ChannelDevRepoMatchService {
                     .append(StrUtil.blankToDefault(candidate.signedDate(), "")).append("|")
                     .append(StrUtil.blankToDefault(candidate.progress(), "")).append("\n");
         }
+        if (settingService.overBudget()) {
+            log.info("[judge][今日额度已用完，跳过 AI 判定，只用规则分]");
+            return null;
+        }
         ChannelLlmClient.JsonCall<Judgement> call = llmClient.callForJson(
                 "你在判断一个代码仓库最可能属于哪个项目。只输出 JSON："
                         + "{\"candidateType\":\"project 或 opportunity 或 null\",\"candidateId\":编号或null,"
                         + "\"confidence\":0.0,\"reason\":\"一句话理由\"}。都不像就都填 null。",
                 text.toString(), Judgement.class);
+        if (call.llm() != null) {
+            aiRunRecorder.record("repo_match_judge", null, call.llm().modelId(), "repo-match-v1",
+                    Map.of("repositoryId", repository.getId(), "candidates", scored.size()),
+                    StrUtil.maxLength(JsonUtils.toJsonString(call.value()), 20000), "succeeded", null);
+        }
         return call.value();
     }
 
-    private record Scored(Candidate candidate, BigDecimal score) {
+    private record Scored(Candidate candidate, BigDecimal score, String attachedMemberName) {
     }
 
 }

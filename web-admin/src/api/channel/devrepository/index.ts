@@ -15,6 +15,16 @@ export interface DevRepository {
   matchStatus: 'unanalyzed' | 'pending' | 'matched' | 'shelved' | 'ignored' | 'internal'
   projectId?: number | null
   opportunityId?: number | null
+  /** none/queued/running/done/failed */
+  analysisStatus?: string | null
+  /** AI 是否已判定过 */
+  aiJudged?: boolean | null
+  /** 角色：前端/后端/小程序/管理后台/接口服务/组件库/脚手架 */
+  role?: string | null
+  /** 列表用：AI 一句话 */
+  oneLine?: string | null
+  /** 列表用：已挂项目名 */
+  projectName?: string | null
 }
 
 export interface DevSyncResult {
@@ -43,10 +53,31 @@ export interface DevRepoMatch {
   id: number
   candidateType: 'project' | 'opportunity'
   candidateId: number
+  candidateName?: string | null
+  customer?: string | null
+  channel?: string | null
+  stage?: string | null
+  amount?: number | string | null
+  signedDate?: string | null
+  attachedRepos?: string | null
   ruleScore?: number | string | null
   aiConfidence?: number | string | null
   reason?: string | null
-  status: 'suggested' | 'confirmed' | 'rejected'
+  aiPicked?: boolean | null
+  confirmed?: boolean | null
+}
+
+export interface DevAttachPreviewRow {
+  repositoryId: number
+  repositoryName?: string | null
+  skip: boolean
+  reason?: string
+  candidateType?: string
+  candidateId?: number
+  candidateName?: string | null
+  by?: string
+  confidence?: number | string | null
+  ruleScore?: number | string | null
 }
 
 export interface DevCommit {
@@ -117,6 +148,20 @@ export const DevRepositoryApi = {
     await request.get({ url: '/channel/dev-repository/commits', params: { id, limit } }),
   changeRequests: async (id: number): Promise<DevChangeRequest[]> =>
     await request.get({ url: '/channel/dev-repository/change-requests', params: { id } }),
+  // 同组仓库（含自己）
+  group: async (id: number): Promise<DevRepository[]> =>
+    await request.get({ url: '/channel/dev-repository/group', params: { id } }),
+  // 手动挂（可多个仓库一起挂）
+  attach: async (params: {
+    repositoryIds: number[]
+    candidateType: string
+    candidateId: number
+  }): Promise<number[]> => await request.post({ url: '/channel/dev-repository/attach', data: params }),
+  detach: async (id: number): Promise<boolean> =>
+    await request.post({ url: '/channel/dev-repository/detach', params: { id } }),
+  // 批量确认预览（不写数据）
+  confirmBatchPreview: async (repositoryIds: number[]): Promise<DevAttachPreviewRow[]> =>
+    await request.post({ url: '/channel/dev-repository/confirm-batch/preview', data: repositoryIds }),
   confirmTopBatch: async (
     repositoryIds: number[]
   ): Promise<{ confirmed: number; skipped: number }> =>

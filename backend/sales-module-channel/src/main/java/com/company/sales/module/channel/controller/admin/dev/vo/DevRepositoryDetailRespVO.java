@@ -1,7 +1,7 @@
 package com.company.sales.module.channel.controller.admin.dev.vo;
 
 import com.company.sales.module.channel.dal.dataobject.dev.DevRepoAnalysisDO;
-import com.company.sales.module.channel.dal.dataobject.dev.DevRepoMatchDO;
+
 import com.company.sales.module.channel.dal.dataobject.dev.DevRepositoryDO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
@@ -17,6 +17,6 @@ public class DevRepositoryDetailRespVO {
     /** 最近一次分析；没分析过为空 */
     private DevRepoAnalysisDO analysis;
 
-    private List<DevRepoMatchDO> suggestions;
+    private List<DevRepoMatchRespVO> suggestions;
 
 }

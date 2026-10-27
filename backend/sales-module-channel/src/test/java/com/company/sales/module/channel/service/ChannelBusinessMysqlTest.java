@@ -106,6 +106,7 @@ class ChannelBusinessMysqlTest {
     @Resource private com.company.sales.module.channel.service.dev.ChannelDevRepositoryService devRepositoryService;
     @Resource private com.company.sales.module.channel.service.dev.ChannelDevRepoAnalysisService devRepoAnalysisService;
     @Resource private com.company.sales.module.channel.service.dev.ChannelDevRepoMatchService devRepoMatchService;
+    @Resource private com.company.sales.module.channel.service.dev.ChannelDevRepoGroupService devRepoGroupService;
     @Resource private com.company.sales.module.channel.service.dev.ChannelDevCommitService devCommitService;
     @Resource private com.company.sales.module.channel.service.dev.ChannelAiReviewService aiReviewService;
     @Resource private com.company.sales.module.channel.service.projectrisk.ChannelProjectRiskService riskService;
@@ -745,6 +746,25 @@ class ChannelBusinessMysqlTest {
             stubLlmContent = "[]";
             login(1L, 1L);
         }
+    }
+
+    @Test
+    void sameCodeGroupReposAreGroupedAndLinked() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_project(id,code,name,owner_user_id,status,internal,tenant_id)"
+                + " VALUES(2001,'P2001','同组项目',1,'planned',b'1',1)");
+        jdbc.update("INSERT INTO channel_dev_repository(id,codeup_repository_id,name,path_with_namespace,"
+                + "match_status,project_id,tenant_id) VALUES(2001,99001,'huali-web','grp/huali-web','matched',2001,1)");
+        jdbc.update("INSERT INTO channel_dev_repository(id,codeup_repository_id,name,path_with_namespace,"
+                + "match_status,tenant_id) VALUES(2002,99002,'huali-api','grp/huali-api','unanalyzed',1)");
+        // 同代码组 + 名称去掉 -web/-api 后相同 → 认成同组
+        int grouped = devRepoGroupService.rebuildAll();
+        assertTrue(grouped >= 2, () -> "应识别出同组，实际 " + grouped);
+        var members = devRepoGroupService.members(2002L);
+        assertEquals(1, members.size());
+        assertEquals("huali-web", members.get(0).getName());
+        // 同组里已挂到项目 2001 的仓库名（推荐理由用）
+        assertEquals("huali-web", devRepoGroupService.attachedMemberName(2002L, 2001L));
     }
 
     @Test
@@ -2062,6 +2082,7 @@ class ChannelBusinessMysqlTest {
             com.company.sales.module.channel.service.dev.ChannelDevCommitService.class,
             com.company.sales.module.channel.service.dev.ChannelAiReviewService.class,
             com.company.sales.module.channel.service.dev.DevAiRunRecorder.class,
+            com.company.sales.module.channel.service.dev.ChannelDevRepoGroupService.class,
             com.company.sales.module.channel.service.importexcel.ai.AiRowInterpreter.class,
             com.company.sales.module.channel.service.importexcel.ai.ImportRowSource.class,
             com.company.sales.module.channel.service.importexcel.ai.RowValidator.class,

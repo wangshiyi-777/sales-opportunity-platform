@@ -6,6 +6,8 @@
         <el-radio-button value="unanalyzed">待分析（{{ counts.unanalyzed ?? 0 }}）</el-radio-button>
         <el-radio-button value="pending">待匹配（{{ counts.pending ?? 0 }}）</el-radio-button>
         <el-radio-button value="matched">已匹配（{{ counts.matched ?? 0 }}）</el-radio-button>
+        <el-radio-button value="shelved">已搁置（{{ counts.shelved ?? 0 }}）</el-radio-button>
+        <el-radio-button value="internal">内部项目（{{ counts.internal ?? 0 }}）</el-radio-button>
         <el-radio-button value="ignored">已忽略（{{ counts.ignored ?? 0 }}）</el-radio-button>
       </el-radio-group>
       <el-input
@@ -50,7 +52,24 @@
           <div class="dev-repo__path">{{ row.pathWithNamespace }}</div>
         </template>
       </el-table-column>
-      <el-table-column label="描述" min-width="220" show-overflow-tooltip prop="description" />
+      <el-table-column label="AI 一句话" min-width="220" show-overflow-tooltip prop="oneLine">
+        <template #default="{ row }">
+          <span v-if="row.oneLine">{{ row.oneLine }}</span>
+          <span v-else class="dev-repo__muted">—</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="角色" align="center" width="110">
+        <template #default="{ row }">
+          <el-tag v-if="row.role" size="small">{{ row.role }}</el-tag>
+          <span v-else class="dev-repo__muted">—</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="已挂项目" min-width="160">
+        <template #default="{ row }">
+          <span v-if="row.projectName">{{ row.projectName }}</span>
+          <span v-else class="dev-repo__muted">—</span>
+        </template>
+      </el-table-column>
       <el-table-column label="最近活动" align="center" width="170">
         <template #default="{ row }">{{ formatDate(row.lastActivityAt) || '—' }}</template>
       </el-table-column>
@@ -63,9 +82,16 @@
           <el-tag v-if="row.remoteDeleted" size="small" type="danger" class="ml-5px">已删除</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="操作" align="center" width="120">
+      <el-table-column label="操作" align="center" width="150">
         <template #default="{ row }">
           <el-button link type="primary" @click="drawerRef.open(row)">详情</el-button>
+          <el-button
+            v-if="row.matchStatus === 'shelved' || row.matchStatus === 'ignored'"
+            link
+            type="primary"
+            @click="restore(row)"
+            >恢复</el-button
+          >
         </template>
       </el-table-column>
     </el-table>
@@ -82,10 +108,45 @@
   </ContentWrap>
 
   <DevRepositoryDrawer ref="drawerRef" @changed="refresh" />
+
+  <!-- 批量确认预览：先看每个仓库将挂到哪，再提交 -->
+  <el-dialog v-model="previewVisible" title="批量确认预览" width="720px">
+    <el-table :data="previewRows" size="small" max-height="420">
+      <el-table-column label="仓库" min-width="180" prop="repositoryName" />
+      <el-table-column label="将挂到" min-width="180">
+        <template #default="{ row }">
+          <span v-if="row.skip" class="dev-repo__muted">跳过</span>
+          <span v-else>{{ row.candidateName || row.candidateId }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="依据" align="center" width="100">
+        <template #default="{ row }">
+          <el-tag v-if="!row.skip" size="small" :type="row.by === 'AI' ? 'success' : 'info'">{{
+            row.by
+          }}</el-tag>
+          <span v-else class="dev-repo__muted">—</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="说明" min-width="200">
+        <template #default="{ row }">
+          <span v-if="row.skip" class="dev-repo__warn">{{ row.reason }}</span>
+          <span v-else>置信度 {{ row.confidence ?? '—' }} / 规则分 {{ row.ruleScore }}</span>
+        </template>
+      </el-table-column>
+    </el-table>
+    <template #footer>
+      <el-button @click="previewVisible = false">取消</el-button>
+      <el-button type="primary" @click="submitBatch">确认提交</el-button>
+    </template>
+  </el-dialog>
 </template>
 
 <script setup lang="ts">
-import { DevRepositoryApi, type DevRepository } from '@/api/channel/devrepository'
+import {
+  DevRepositoryApi,
+  type DevAttachPreviewRow,
+  type DevRepository
+} from '@/api/channel/devrepository'
 import { formatDate } from '@/utils/formatTime'
 import DevRepositoryDrawer from './DevRepositoryDrawer.vue'
 
@@ -152,13 +213,31 @@ const syncAll = async () => {
   }
 }
 
-/** 批量确认：每个仓库取规则分最高的推荐 */
+/** 恢复：已搁置/已忽略 → 待匹配 */
+const restore = async (row: DevRepository) => {
+  await DevRepositoryApi.mark(row.id, 'pending')
+  message.success('已恢复为待匹配')
+  await refresh()
+}
+
+/** 批量确认：先出预览，确认后才提交 */
+const previewRows = ref<DevAttachPreviewRow[]>([])
+const previewVisible = ref(false)
 const confirmTopBatch = async () => {
-  const result = await DevRepositoryApi.confirmTopBatch(selectedIds.value)
-  if (result.skipped) {
-    message.warning(
-      `已确认 ${result.confirmed} 个，跳过 ${result.skipped} 个（AI 没把握或分数太低，需要逐个看）`
-    )
+  previewRows.value = (await DevRepositoryApi.confirmBatchPreview(selectedIds.value)) ?? []
+  previewVisible.value = true
+}
+const submitBatch = async () => {
+  const ids = previewRows.value.filter((row) => !row.skip).map((row) => row.repositoryId)
+  previewVisible.value = false
+  if (!ids.length) {
+    message.warning('没有可确认的仓库')
+    return
+  }
+  const result = await DevRepositoryApi.confirmTopBatch(ids)
+  const skipped = previewRows.value.filter((row) => row.skip).length + (result.skipped ?? 0)
+  if (skipped) {
+    message.warning(`已确认 ${result.confirmed} 个，跳过 ${skipped} 个（需要逐个看）`)
   } else {
     message.success(`已确认 ${result.confirmed} 个仓库的匹配`)
   }
@@ -192,6 +271,14 @@ onMounted(() => {
   gap: 12px;
   margin-bottom: 12px;
   flex-wrap: wrap;
+}
+
+.dev-repo__muted {
+  color: var(--el-text-color-placeholder);
+}
+
+.dev-repo__warn {
+  color: var(--el-color-warning);
 }
 
 .dev-repo__path {

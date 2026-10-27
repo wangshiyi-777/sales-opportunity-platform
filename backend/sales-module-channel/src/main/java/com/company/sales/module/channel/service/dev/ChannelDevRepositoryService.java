@@ -42,6 +42,7 @@ public class ChannelDevRepositoryService {
     @Resource private ChannelDevSettingService settingService;
     @Resource private ChannelBusinessGuard businessGuard;
     @Resource private JdbcTemplate jdbcTemplate;
+    @Resource private ChannelDevRepoGroupService groupService;
 
     /** 一次同步的结果 */
     public record SyncResult(int fetched, int created, int updated, int removed, boolean incremental) {
@@ -100,6 +101,8 @@ public class ChannelDevRepositoryService {
             }
             // 全量同步：这次没出现的仓库标记为 Codeup 上已删除，本地保留
             int removed = incremental ? 0 : markRemoved(seen);
+            // 同步完重算同组关系（一套前端+后端）
+            groupService.rebuildAll();
             settingService.touchFullSync();
             finishLog(syncLog.getId(), "success", fetched, null);
             log.info("[syncCatalog][同步仓库：拉取 {}，新增 {}，更新 {}，标记已删除 {}]", fetched, created, updated, removed);
@@ -169,12 +172,51 @@ public class ChannelDevRepositoryService {
 
     public PageResult<DevRepositoryDO> page(DevRepositoryPageReqVO request) {
         businessGuard.requirePermission("channel:project-dev:query");
-        return repositoryMapper.selectPage(request, new LambdaQueryWrapperX<DevRepositoryDO>()
-                .likeIfPresent(DevRepositoryDO::getName, request.getKeyword())
+        // 关键词：仓库名 / 代码组路径 / AI 一句话 / 已挂项目名 模糊匹配
+        LambdaQueryWrapperX<DevRepositoryDO> wrapper = new LambdaQueryWrapperX<DevRepositoryDO>()
                 .eqIfPresent(DevRepositoryDO::getMatchStatus, request.getMatchStatus())
+                .eqIfPresent(DevRepositoryDO::getAnalysisStatus, request.getAnalysisStatus())
+                .eqIfPresent(DevRepositoryDO::getRole, request.getRole())
                 .eqIfPresent(DevRepositoryDO::getArchived, request.getArchived())
                 .eqIfPresent(DevRepositoryDO::getRemoteDeleted, request.getRemoteDeleted())
-                .orderByDesc(DevRepositoryDO::getLastActivityAt));
+                .orderByDesc(DevRepositoryDO::getLastActivityAt);
+        if (StrUtil.isNotBlank(request.getKeyword())) {
+            wrapper.and(w -> w
+                    .like(DevRepositoryDO::getName, request.getKeyword())
+                    .or().like(DevRepositoryDO::getPathWithNamespace, request.getKeyword())
+                    .or().apply("EXISTS (SELECT 1 FROM channel_dev_repo_analysis a WHERE a.repository_id = channel_dev_repository.id"
+                            + " AND a.tenant_id = channel_dev_repository.tenant_id AND a.deleted = b'0'"
+                            + " AND a.one_line LIKE CONCAT('%', {0}, '%'))", request.getKeyword())
+                    .or().apply("EXISTS (SELECT 1 FROM channel_project p WHERE p.id = channel_dev_repository.project_id"
+                            + " AND p.tenant_id = channel_dev_repository.tenant_id AND p.deleted = b'0'"
+                            + " AND p.name LIKE CONCAT('%', {0}, '%'))", request.getKeyword()));
+        }
+        PageResult<DevRepositoryDO> page = repositoryMapper.selectPage(request, wrapper);
+        enrich(page.getList());
+        return page;
+    }
+
+    /** 列表补充：AI 一句话、已挂项目名 */
+    private void enrich(List<DevRepositoryDO> rows) {
+        if (rows == null || rows.isEmpty()) {
+            return;
+        }
+        Long tenant = ChannelTenantContext.tenantId();
+        for (DevRepositoryDO row : rows) {
+            List<String> oneLine = jdbcTemplate.queryForList("SELECT one_line FROM channel_dev_repo_analysis"
+                    + " WHERE tenant_id=? AND repository_id=? AND deleted=0 ORDER BY id DESC LIMIT 1",
+                    String.class, tenant, row.getId());
+            if (!oneLine.isEmpty()) {
+                row.setOneLine(oneLine.get(0));
+            }
+            if (row.getProjectId() != null) {
+                List<String> name = jdbcTemplate.queryForList("SELECT name FROM channel_project"
+                        + " WHERE tenant_id=? AND id=? AND deleted=0", String.class, tenant, row.getProjectId());
+                if (!name.isEmpty()) {
+                    row.setProjectName(name.get(0));
+                }
+            }
+        }
     }
 
     /** 各匹配状态的数量（页面顶部） */
@@ -206,6 +248,18 @@ public class ChannelDevRepositoryService {
         return repositoryMapper.selectList(new LambdaQueryWrapperX<DevRepositoryDO>()
                 .eq(DevRepositoryDO::getOpportunityId, opportunityId)
                 .orderByDesc(DevRepositoryDO::getLastActivityAt));
+    }
+
+    /** 同组仓库（含自己） */
+    public List<DevRepositoryDO> groupMembers(Long repositoryId) {
+        businessGuard.requirePermission("channel:project-dev:query");
+        List<DevRepositoryDO> members = new java.util.ArrayList<>();
+        DevRepositoryDO self = repositoryMapper.selectById(repositoryId);
+        if (self != null) {
+            members.add(self);
+        }
+        members.addAll(groupService.members(repositoryId));
+        return members;
     }
 
     /** 项目已挂的仓库（项目「研发」页签） */

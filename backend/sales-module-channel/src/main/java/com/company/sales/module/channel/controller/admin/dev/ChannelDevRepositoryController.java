@@ -7,6 +7,8 @@ import com.company.sales.module.channel.controller.admin.dev.vo.DevRepositoryPag
 import com.company.sales.module.channel.dal.dataobject.dev.DevChangeRequestDO;
 import com.company.sales.module.channel.dal.dataobject.dev.DevCommitDO;
 import com.company.sales.module.channel.dal.dataobject.dev.DevRepoAnalysisDO;
+import com.company.sales.module.channel.controller.admin.dev.vo.DevAttachReqVO;
+import com.company.sales.module.channel.controller.admin.dev.vo.DevRepoMatchRespVO;
 import com.company.sales.module.channel.dal.dataobject.dev.DevRepositoryDO;
 import com.company.sales.module.channel.service.dev.ChannelDevCommitService;
 import com.company.sales.module.channel.service.dev.ChannelDevRepoAnalysisService;
@@ -127,6 +129,37 @@ public class ChannelDevRepositoryController {
                                      @RequestParam(value = "internalProjectId", required = false) Long internalProjectId) {
         matchService.mark(id, status, internalProjectId);
         return success(true);
+    }
+
+    @PostMapping("/attach")
+    @Operation(summary = "手动挂到项目（可多个仓库一起挂；候选是商机就先转项目）")
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:update')")
+    public CommonResult<List<Long>> attach(@RequestBody DevAttachReqVO request) {
+        return success(matchService.attach(request.getRepositoryIds(), request.getCandidateType(), request.getCandidateId()));
+    }
+
+    @PostMapping("/detach")
+    @Operation(summary = "解除仓库与项目的关联")
+    @Parameter(name = "id", description = "仓库编号", required = true)
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:update')")
+    public CommonResult<Boolean> detach(@RequestParam("id") Long id) {
+        matchService.detach(id);
+        return success(true);
+    }
+
+    @PostMapping("/confirm-batch/preview")
+    @Operation(summary = "批量确认预览（不写数据）：每行将挂到哪、依据、跳过的原因")
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:update')")
+    public CommonResult<List<Map<String, Object>>> confirmBatchPreview(@RequestBody List<Long> repositoryIds) {
+        return success(matchService.confirmBatchPreview(repositoryIds));
+    }
+
+    @GetMapping("/group")
+    @Operation(summary = "同组仓库（一套前端+后端）")
+    @Parameter(name = "id", description = "仓库编号", required = true)
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:query')")
+    public CommonResult<List<DevRepositoryDO>> group(@RequestParam("id") Long id) {
+        return success(repositoryService.groupMembers(id));
     }
 
     @PostMapping("/confirm-batch")

@@ -54,4 +54,11 @@ public class DevRepositoryDO extends TenantBaseDO {
     /** 角色：前端/后端/小程序/管理后台/接口服务/组件库/脚手架 */
     private String role;
 
+    /** 列表用：AI 一句话（联表查出来，不落库） */
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String oneLine;
+    /** 列表用：已挂项目名（联表查出来，不落库） */
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String projectName;
+
 }

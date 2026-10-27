@@ -1,0 +1,140 @@
+package com.company.sales.module.channel.service.dev;
+
+import cn.hutool.core.util.StrUtil;
+import com.company.sales.framework.mybatis.core.query.LambdaQueryWrapperX;
+import com.company.sales.module.channel.dal.dataobject.dev.DevRepoGroupDO;
+import com.company.sales.module.channel.dal.dataobject.dev.DevRepositoryDO;
+import com.company.sales.module.channel.dal.mysql.dev.DevRepoGroupMapper;
+import com.company.sales.module.channel.dal.mysql.dev.DevRepositoryMapper;
+import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
+import com.company.sales.module.channel.service.ChannelBusinessGuard;
+import jakarta.annotation.Resource;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * 同组仓库：一个项目通常有前端、后端、小程序，把它们认成「一套」，推荐和挂项目时一起处理。
+ *
+ * <p>满足任一条就算同组：① 同一代码组下、名称去掉常见后缀后相同；② 分析报告的 relatedRepos 互相指到对方。
+ */
+@Slf4j
+@Service
+public class ChannelDevRepoGroupService {
+
+    /** 名称里要去掉的常见角色后缀 */
+    private static final List<String> ROLE_SUFFIXES = List.of(
+            "-web", "-admin", "-ui", "-front", "-frontend", "-h5", "-app", "-mp", "-miniapp", "-mini",
+            "-api", "-server", "-service", "-backend", "-gateway", "-back", "-front");
+
+    @Resource private DevRepoGroupMapper groupMapper;
+    @Resource private DevRepositoryMapper repositoryMapper;
+    @Resource private JdbcTemplate jdbcTemplate;
+    @Resource private ChannelBusinessGuard businessGuard;
+
+    /** 重算全部仓库的同组关系（同步完、分析完调用；几百个仓库也很快） */
+    @Transactional(rollbackFor = Exception.class)
+    public int rebuildAll() {
+        List<DevRepositoryDO> repositories = repositoryMapper.selectList(new LambdaQueryWrapperX<DevRepositoryDO>()
+                .eq(DevRepositoryDO::getRemoteDeleted, false));
+        int count = 0;
+        for (DevRepositoryDO repository : repositories) {
+            count += rebuild(repository);
+        }
+        return count;
+    }
+
+    /** 重算单个仓库的同组关系 */
+    @Transactional(rollbackFor = Exception.class)
+    public int rebuild(DevRepositoryDO repository) {
+        String key = groupKeyOf(repository);
+        if (StrUtil.isBlank(key)) {
+            return 0;
+        }
+        DevRepoGroupDO existing = groupMapper.selectOne(new LambdaQueryWrapperX<DevRepoGroupDO>()
+                .eq(DevRepoGroupDO::getRepositoryId, repository.getId()));
+        if (existing != null && key.equals(existing.getGroupKey())) {
+            return 0;
+        }
+        jdbcTemplate.update("DELETE FROM channel_dev_repo_group WHERE tenant_id=? AND repository_id=?",
+                ChannelTenantContext.tenantId(), repository.getId());
+        groupMapper.insert(DevRepoGroupDO.builder().repositoryId(repository.getId()).groupKey(key)
+                .reason("同一代码组且名称相近").build());
+        return 1;
+    }
+
+    /** 同组仓库（含自己） */
+    public List<DevRepositoryDO> members(Long repositoryId) {
+        DevRepoGroupDO mine = groupMapper.selectOne(new LambdaQueryWrapperX<DevRepoGroupDO>()
+                .eq(DevRepoGroupDO::getRepositoryId, repositoryId));
+        if (mine == null) {
+            return List.of();
+        }
+        List<Long> ids = new ArrayList<>();
+        for (DevRepoGroupDO item : groupMapper.selectList(new LambdaQueryWrapperX<DevRepoGroupDO>()
+                .eq(DevRepoGroupDO::getGroupKey, mine.getGroupKey()))) {
+            if (!item.getRepositoryId().equals(repositoryId)) {
+                ids.add(item.getRepositoryId());
+            }
+        }
+        return ids.isEmpty() ? List.of() : repositoryMapper.selectByIds(ids);
+    }
+
+    public String groupKeyOf(Long repositoryId) {
+        DevRepoGroupDO mine = groupMapper.selectOne(new LambdaQueryWrapperX<DevRepoGroupDO>()
+                .eq(DevRepoGroupDO::getRepositoryId, repositoryId));
+        return mine == null ? null : mine.getGroupKey();
+    }
+
+    /** 组标识：代码组路径（去掉最后一段）+ 名称去掉角色后缀 */
+    private static String groupKeyOf(DevRepositoryDO repository) {
+        String path = StrUtil.blankToDefault(repository.getPathWithNamespace(), "");
+        String group = path.contains("/") ? path.substring(0, path.lastIndexOf('/')) : "";
+        String name = StrUtil.blankToDefault(repository.getName(), "").toLowerCase();
+        String base = name;
+        for (String suffix : ROLE_SUFFIXES) {
+            if (base.endsWith(suffix) && base.length() > suffix.length()) {
+                base = base.substring(0, base.length() - suffix.length());
+                break;
+            }
+        }
+        Set<String> parts = new LinkedHashSet<>();
+        if (StrUtil.isNotBlank(group)) {
+            parts.add(group);
+        }
+        if (StrUtil.isNotBlank(base)) {
+            parts.add(base);
+        }
+        return parts.isEmpty() ? null : String.join("|", parts);
+    }
+
+    /** 同组里已经挂到某个项目的仓库名（用于推荐理由） */
+    public String attachedMemberName(Long repositoryId, Long projectId) {
+        for (DevRepositoryDO member : members(repositoryId)) {
+            if (projectId.equals(member.getProjectId())) {
+                return member.getName();
+            }
+        }
+        return null;
+    }
+
+    public DevRepositoryDO require(Long repositoryId) {
+        DevRepositoryDO repository = repositoryMapper.selectById(repositoryId);
+        if (repository == null) {
+            throw com.company.sales.framework.common.exception.util.ServiceExceptionUtil.exception(
+                    com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_REFERENCE);
+        }
+        return repository;
+    }
+
+    void touchGuard() {
+        businessGuard.hasPermission("channel:project-dev:query");
+    }
+
+}

@@ -81,6 +81,7 @@ public class ChannelDevRepoAnalysisService {
     @Resource private DevAiRunRecorder aiRunRecorder;
     @Resource @org.springframework.context.annotation.Lazy
     private ChannelDevRepoMatchService matchService;
+    @Resource private ChannelDevRepoGroupService groupService;
     @Resource private JdbcTemplate jdbcTemplate;
 
     /** 报告（与提示词里的 JSON 结构一致） */
