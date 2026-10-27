@@ -98,12 +98,17 @@ const testConnection = async () => {
     return
   }
   if (!form.value.token) {
-    message.warning('请先填写个人访问令牌并保存')
+    message.warning('请先填写个人访问令牌')
     return
   }
   testing.value = true
   try {
-    const total = await DevSettingApi.testConnection()
+    // 用页面上刚填的值直接测，不必先保存
+    const total = await DevSettingApi.testConnection({
+      domain: form.value.domain,
+      organizationId: form.value.organizationId,
+      token: form.value.token
+    })
     await ElMessageBox.alert(`连接成功，能看到 ${total} 个仓库。`, '测试连接', { type: 'success' })
   } catch (error: any) {
     await ElMessageBox.alert(

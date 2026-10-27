@@ -90,7 +90,13 @@ public class ChannelLlmClient {
                 return new LlmResult(content, model.getId(), inputTokens, outputTokens);
             }
         } catch (Exception error) {
-            log.warn("[ChannelLlmClient][调用大模型失败：{}]", error.getMessage());
+            // 把根因也打出来：只打 message 经常看不出是密钥、额度还是响应解析问题
+            Throwable root = error;
+            while (root.getCause() != null && root.getCause() != root) {
+                root = root.getCause();
+            }
+            log.warn("[ChannelLlmClient][调用大模型失败：{}；根因：{} - {}]", error.getMessage(),
+                    root.getClass().getSimpleName(), StrUtil.maxLength(root.getMessage(), 300));
         }
         return null;
     }

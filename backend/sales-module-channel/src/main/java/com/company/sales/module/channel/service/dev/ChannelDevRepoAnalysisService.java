@@ -107,10 +107,21 @@ public class ChannelDevRepoAnalysisService {
             throw exception(INVALID_REFERENCE);
         }
         String headSha = safe(() -> codeupClient.headSha(repository.getCodeupRepositoryId(), repository.getDefaultBranch()), "");
-        DevRepoAnalysisDO task = DevRepoAnalysisDO.builder().repositoryId(repositoryId).headSha(headSha)
-                .status("running").modelId(0L).promptVersion(PROMPT_VERSION)
-                .inputTokens(0).outputTokens(0).durationMs(0L).build();
-        analysisMapper.insert(task);
+        // 同一仓库同一版本只留一条（uk_dev_analysis）：重新分析时更新原来那条，不再插新行
+        DevRepoAnalysisDO task = analysisMapper.selectOne(
+                new com.company.sales.framework.mybatis.core.query.LambdaQueryWrapperX<DevRepoAnalysisDO>()
+                        .eq(DevRepoAnalysisDO::getRepositoryId, repositoryId)
+                        .eq(DevRepoAnalysisDO::getHeadSha, headSha));
+        if (task == null) {
+            task = DevRepoAnalysisDO.builder().repositoryId(repositoryId).headSha(headSha)
+                    .status("running").modelId(0L).promptVersion(PROMPT_VERSION)
+                    .inputTokens(0).outputTokens(0).durationMs(0L).build();
+            analysisMapper.insert(task);
+        } else {
+            jdbcTemplate.update("UPDATE channel_dev_repo_analysis SET status='running', error=NULL,"
+                            + " finished_time=NULL, updater=? WHERE tenant_id=? AND id=?",
+                    String.valueOf(businessGuard.actorOrSystem()), ChannelTenantContext.tenantId(), task.getId());
+        }
         long start = System.currentTimeMillis();
         try {
             List<String> tree = safe(() -> codeupClient.listTree(repository.getCodeupRepositoryId(),

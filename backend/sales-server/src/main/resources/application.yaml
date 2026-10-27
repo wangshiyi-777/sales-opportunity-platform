@@ -8,6 +8,12 @@ spring:
   main:
     allow-circular-references: true # 允许循环依赖，因为项目是三层架构，无法避免这个情况。
 
+  # Jackson：Jackson 3 默认遇到未知字段会直接报错，而 AI 模型（如 DeepSeek 推理模型）会返回
+  # reasoning_content、prompt_cache_hit_tokens 等额外字段，导致 Spring AI 反序列化失败（调用大模型报错）。
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: false
+
   # Servlet 配置
   servlet:
     # 文件上传相关配置项

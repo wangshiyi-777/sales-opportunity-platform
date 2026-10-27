@@ -19,6 +19,10 @@ export const DevSettingApi = {
     await request.get({ url: '/channel/dev-setting/get' }),
   update: async (data: DevSetting): Promise<boolean> =>
     await request.put({ url: '/channel/dev-setting/update', data }),
-  testConnection: async (): Promise<number> =>
-    await request.post({ url: '/channel/dev-setting/test-connection' })
+  testConnection: async (params?: {
+    domain?: string
+    organizationId?: string
+    token?: string
+  }): Promise<number> =>
+    await request.post({ url: '/channel/dev-setting/test-connection', params })
 }

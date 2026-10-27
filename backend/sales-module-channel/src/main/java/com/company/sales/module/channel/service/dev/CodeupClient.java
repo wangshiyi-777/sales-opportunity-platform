@@ -90,7 +90,7 @@ public class CodeupClient {
     public List<Commit> listCommits(Long repositoryId, String ref, LocalDateTime since, int limit) {
         DevSettingDO setting = settingService.required();
         String url = baseUrl(setting) + "/repositories/" + repositoryId + "/commits?perPage=" + limit
-                + (StrUtil.isBlank(ref) ? "" : "&refName=" + encode(ref))
+                + "&refName=" + encode(defaultRef(ref))
                 + (since == null ? "" : "&since=" + encode(toUtcIso(since)));
         List<Commit> commits = new ArrayList<>();
         for (JsonNode node : arrayOf(send(url, setting, "GET"))) {
@@ -173,7 +173,8 @@ public class CodeupClient {
             return "";
         }
         DevSettingDO setting = settingService.required();
-        String url = baseUrl(setting) + "/repositories/" + repositoryId + "/commits?refName=" + encode(branch) + "&perPage=1";
+        String url = baseUrl(setting) + "/repositories/" + repositoryId + "/commits?refName=" + encode(defaultRef(branch))
+                + "&perPage=1";
         JsonNode array = arrayOf(send(url, setting, "GET"));
         return array.isEmpty() ? "" : StrUtil.blankToDefault(array.get(0).path("id").asString(null), "");
     }
@@ -203,16 +204,38 @@ public class CodeupClient {
         return files;
     }
 
-    /** 测试连接：列出第一页，返回能看到几个仓库 */
+    /** 测试连接：列出第一页，返回能看到几个仓库（用已保存的配置） */
     public int testConnection() {
         return listRepositories(1, 1).total();
+    }
+
+    /**
+     * 测试连接（用页面上刚填的值，不必先保存）：把填的值临时组一份配置去调一次。
+     */
+    public int testConnection(String domain, String organizationId, String token) {
+        DevSettingDO setting = DevSettingDO.builder()
+                .domain(StrUtil.blankToDefault(domain, "openapi-rdc.aliyuncs.com"))
+                .organizationId(organizationId).token(token).build();
+        if (StrUtil.isBlank(setting.getOrganizationId()) || StrUtil.isBlank(setting.getToken())) {
+            throw new IllegalStateException("请先填写组织 ID 和个人访问令牌");
+        }
+        String url = baseUrl(setting) + "/repositories?page=1&perPage=1&orderBy=last_activity_at&sort=desc";
+        HttpResponse<String> response = send(url, setting, "GET");
+        if (response.statusCode() == 401 || response.statusCode() == 403) {
+            throw new IllegalStateException("令牌无效或没有代码库读取权限（HTTP " + response.statusCode() + "）");
+        }
+        if (response.statusCode() >= 400) {
+            throw new IllegalStateException("Codeup 返回 HTTP " + response.statusCode() + "："
+                    + StrUtil.maxLength(response.body(), 200));
+        }
+        return headerInt(response, "x-total", 0);
     }
 
     /** 文件树（递归）；返回最多 limit 条路径 */
     public List<String> listTree(Long repositoryId, String ref, int limit) {
         DevSettingDO setting = settingService.required();
         String url = baseUrl(setting) + "/repositories/" + repositoryId + "/files/tree?type=RECURSIVE"
-                + (StrUtil.isBlank(ref) ? "" : "&ref=" + encode(ref));
+                + "&ref=" + encode(defaultRef(ref));
         JsonNode array = arrayOf(send(url, setting, "GET"));
         List<String> paths = new ArrayList<>();
         for (JsonNode node : array) {
@@ -231,7 +254,7 @@ public class CodeupClient {
     public String getFile(Long repositoryId, String filePath, String ref) {
         DevSettingDO setting = settingService.required();
         String url = baseUrl(setting) + "/repositories/" + repositoryId + "/files/" + encodePath(filePath)
-                + (StrUtil.isBlank(ref) ? "" : "?ref=" + encode(ref));
+                + "?ref=" + encode(defaultRef(ref));
         HttpResponse<String> response = send(url, setting, "GET");
         if (response.statusCode() >= 400) {
             log.warn("[CodeupClient][读文件失败 {}：{} {}]", filePath, response.statusCode(),
@@ -375,6 +398,14 @@ public class CodeupClient {
         } catch (RuntimeException ignored) {
             return null;
         }
+    }
+
+    /**
+     * Codeup 的 refName 是必填的，而仓库列表接口不返回 defaultBranch：
+     * 不知道分支时用 HEAD（实测等价于默认分支最新提交）。
+     */
+    private static String defaultRef(String ref) {
+        return StrUtil.isBlank(ref) ? "HEAD" : ref;
     }
 
     /** 东八区本地时间 → Codeup 要的 UTC ISO8601（2026-10-26T06:00:00Z） */

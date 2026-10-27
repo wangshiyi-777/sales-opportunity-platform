@@ -339,7 +339,14 @@ public class AiModelFactoryImpl implements AiModelFactory {
      * 可参考 {@link DeepSeekChatAutoConfiguration} 的 deepSeekChatModel 方法
      */
     private static DeepSeekChatModel buildDeepSeekChatModel(String apiKey) {
-        DeepSeekApi deepSeekApi = DeepSeekApi.builder().apiKey(apiKey).build();
+        // DeepSeek 网关（openresty）会返回 gzip 压缩响应；若客户端不解压，Jackson 看到的是压缩字节，
+        // 报 "Unexpected end-of-input"（模型调用全失败、助手走兜底）。用 HttpURLConnection 的请求工厂，
+        // 它自己声明 Accept-Encoding 并透明解压 gzip。
+        org.springframework.web.client.RestClient.Builder restClientBuilder = org.springframework.web.client.RestClient.builder()
+                .requestFactory(new org.springframework.http.client.SimpleClientHttpRequestFactory());
+        DeepSeekApi deepSeekApi = DeepSeekApi.builder().apiKey(apiKey)
+                .restClientBuilder(restClientBuilder)
+                .build();
         DeepSeekChatOptions options = DeepSeekChatOptions.builder().model(DeepSeekApi.DEFAULT_CHAT_MODEL)
                 .temperature(0.7).build();
         return DeepSeekChatModel.builder()

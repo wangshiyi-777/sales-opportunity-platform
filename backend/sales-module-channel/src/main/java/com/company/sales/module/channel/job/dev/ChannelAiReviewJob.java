@@ -17,13 +17,28 @@ import org.springframework.stereotype.Component;
 public class ChannelAiReviewJob implements JobHandler {
 
     @Resource
+    private com.company.sales.module.channel.service.dev.ChannelDevSettingService settingService;
+    @Resource
     private ChannelAiReviewService aiReviewService;
 
     @Override
     @TenantJob
     public String execute(String param) {
+        // 还没在「研发设置」里配 Codeup 时安静跳过，避免每 5/10/30 分钟打一堆异常堆栈
+        if (!configured()) {
+            log.info("[execute][未配置 Codeup，跳过]");
+            return "未配置 Codeup，跳过";
+        }
         Object result = aiReviewService.reviewPendingAsSystem(2);
         log.info("[execute][AI Review 队列完成：{}]", result);
         return "AI Review 队列完成：" + result;
+    }
+
+    /** 是否已在「研发设置」里配好 Codeup 组织与令牌 */
+    private boolean configured() {
+        var setting = settingService.get();
+        return setting != null
+                && org.apache.commons.lang3.StringUtils.isNotBlank(setting.getOrganizationId())
+                && org.apache.commons.lang3.StringUtils.isNotBlank(setting.getToken());
     }
 }
