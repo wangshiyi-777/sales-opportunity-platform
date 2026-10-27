@@ -1,36 +1,72 @@
 <template>
   <ContentWrap>
+    <!-- 概况条：只在有运行中的任务时每 5 秒刷新 -->
+    <div class="dev-overview">
+      <div class="dev-overview__row">
+        <span class="dev-overview__item" v-for="tab in tabs" :key="tab.value">
+          {{ tab.label }} <b>{{ tab.count }}</b>
+        </span>
+      </div>
+      <div class="dev-overview__row dev-overview__muted">
+        <span>
+          分析队列：排队 <b>{{ statusBar?.queued ?? 0 }}</b> · 进行中
+          <b>{{ statusBar?.analyzing ?? 0 }}</b>
+          <template v-if="statusBar?.queueEta"> · 预计 {{ statusBar.queueEta }} 分析完</template>
+        </span>
+        <span>
+          今日 AI 用量
+          <el-progress
+            :percentage="tokenPercent"
+            :stroke-width="8"
+            :status="tokenPercent >= 90 ? 'exception' : undefined"
+            class="dev-overview__bar"
+          />
+          {{ statusBar?.tokensUsed ?? 0 }} / {{ statusBar?.tokensBudget ?? 0 }}
+        </span>
+      </div>
+      <div class="dev-overview__row dev-overview__muted">
+        <span v-if="statusBar?.runningSync">
+          ● 正在同步 第 {{ statusBar.runningSync.done }}/{{ statusBar.runningSync.total }} 页（
+          <el-link type="primary" @click="openRunLog">查看记录</el-link>）
+        </span>
+        <span v-else>✓ {{ statusBar?.lastSync?.summary || '还没同步过' }}</span>
+      </div>
+    </div>
+
     <div class="dev-repo__head">
       <el-radio-group v-model="queryParams.matchStatus" @change="handleQuery">
         <el-radio-button value="">全部</el-radio-button>
-        <el-radio-button value="unanalyzed">待分析（{{ counts.unanalyzed ?? 0 }}）</el-radio-button>
-        <el-radio-button value="pending">待匹配（{{ counts.pending ?? 0 }}）</el-radio-button>
-        <el-radio-button value="matched">已匹配（{{ counts.matched ?? 0 }}）</el-radio-button>
-        <el-radio-button value="shelved">已搁置（{{ counts.shelved ?? 0 }}）</el-radio-button>
+        <el-radio-button value="pending">待确认（{{ counts.pending ?? 0 }}）</el-radio-button>
+        <el-radio-button value="matched">已挂项目（{{ counts.matched ?? 0 }}）</el-radio-button>
         <el-radio-button value="internal">内部项目（{{ counts.internal ?? 0 }}）</el-radio-button>
-        <el-radio-button value="ignored">已忽略（{{ counts.ignored ?? 0 }}）</el-radio-button>
+        <el-radio-button value="unanalyzed">未分析（{{ counts.unanalyzed ?? 0 }}）</el-radio-button>
+        <el-radio-button value="analysisFailed">分析失败（{{ counts.analysisFailed ?? 0 }}）</el-radio-button>
+        <el-radio-button value="shelvedIgnored">搁置·忽略（{{ counts.shelvedIgnored ?? 0 }}）</el-radio-button>
       </el-radio-group>
-      <el-radio-group v-model="analysisFilter" @change="handleQuery">
-        <el-radio-button value="">全部分析状态</el-radio-button>
-        <el-radio-button value="running">分析中</el-radio-button>
-        <el-radio-button value="failed">分析失败</el-radio-button>
-      </el-radio-group>
+      <el-select v-model="queryParams.role" placeholder="角色" clearable class="!w-140px" @change="handleQuery">
+        <el-option v-for="(_, key) in ROLE_LABEL" :key="key" :label="key" :value="key" />
+      </el-select>
+      <el-select v-model="queryParams.suggestion" placeholder="推荐" clearable class="!w-140px" @change="handleQuery">
+        <el-option label="有把握" value="confident" />
+        <el-option label="没把握" value="weak" />
+        <el-option label="无推荐" value="none" />
+      </el-select>
       <el-input
         v-model="queryParams.keyword"
-        placeholder="仓库名 / 代码组路径"
+        placeholder="仓库名 / 路径 / AI 说明 / 项目名 / 客户"
         clearable
-        class="!w-260px"
+        class="!w-280px"
         @keyup.enter="handleQuery"
         @clear="handleQuery"
       />
       <el-button
         type="primary"
         :loading="syncing"
+        :disabled="!!statusBar?.runningSync"
         v-hasPermi="['channel:project-dev:update']"
         @click="syncAll"
-        >同步全部仓库</el-button
+        >{{ statusBar?.runningSync ? `同步中 ${statusBar.runningSync.done}/${statusBar.runningSync.total}` : '同步全部仓库' }}</el-button
       >
-      <span v-if="syncProgress" class="dev-repo__muted">{{ syncProgress }}</span>
       <el-button
         :loading="syncingCommits"
         v-hasPermi="['channel:project-dev:update']"
@@ -43,111 +79,94 @@
         :disabled="!selectedIds.length"
         v-hasPermi="['channel:project-dev:update']"
         @click="confirmTopBatch"
-        >批量确认匹配（{{ selectedIds.length }}）</el-button
+        >批量确认（{{ selectedIds.length }}）</el-button
       >
       <el-switch v-model="collapseGroups" active-text="按组折叠" @change="handleQuery" />
     </div>
 
-    <!-- 状态栏：同步 / 分析 / 审查 / 今日用量 -->
-    <div v-if="statusBar" class="dev-status">
-      <span>
-        最近同步：
-        <b>{{ statusBar.lastSync?.summary || '还没同步过' }}</b>
-      </span>
-      <span
-        >排队分析 <b>{{ statusBar.queued ?? 0 }}</b></span
-      >
-      <span
-        >分析中 <b>{{ statusBar.analyzing ?? 0 }}</b></span
-      >
-      <span
-        >今日已分析 <b>{{ statusBar.analyzedToday ?? 0 }}</b></span
-      >
-      <span :class="{ 'dev-status__bad': (statusBar.analysisFailed ?? 0) > 0 }"
-        >分析失败 <b>{{ statusBar.analysisFailed ?? 0 }}</b></span
-      >
-      <span
-        >待审 <b>{{ statusBar.reviewPending ?? 0 }}</b></span
-      >
-      <span
-        >今日 AI 用量 <b>{{ statusBar.tokensUsed ?? 0 }}</b> /
-        {{ statusBar.tokensBudget ?? 0 }}</span
-      >
-    </div>
-
-    <el-table v-loading="loading" :data="displayList" stripe @selection-change="onSelect">
+    <el-table v-loading="loading" :data="list" stripe @selection-change="onSelect" row-key="id">
       <el-table-column type="selection" width="44" />
-      <el-table-column label="仓库" min-width="260">
+      <el-table-column label="仓库" min-width="240">
         <template #default="{ row }">
-          <el-link v-if="row.webUrl" type="primary" :href="row.webUrl" target="_blank">{{
-            row.name
-          }}</el-link>
-          <span v-else>{{ row.name }}</span>
+          <el-link type="primary" @click="openDetail(row)">{{ row.name }}</el-link>
+          <el-link v-if="row.webUrl" :href="row.webUrl" target="_blank" class="ml-5px">↗</el-link>
+          <el-tag v-if="row.role" size="small" class="ml-5px">{{ row.role }}</el-tag>
           <el-tag
             v-if="row.groupSize > 1 && !expandedGroups.includes(row.groupKey!)"
             size="small"
             type="info"
             class="ml-5px"
             @click="expandGroup(row)"
-            >同组 {{ row.groupSize }} 个（展开）</el-tag
+            >{{ groupTitle(row) }}（展开）</el-tag
           >
           <div class="dev-repo__path">{{ row.pathWithNamespace }}</div>
         </template>
       </el-table-column>
-      <el-table-column label="AI 一句话" min-width="220" show-overflow-tooltip prop="oneLine">
+      <el-table-column label="是做什么的" min-width="220" show-overflow-tooltip>
         <template #default="{ row }">
           <span v-if="row.oneLine">{{ row.oneLine }}</span>
-          <span v-else class="dev-repo__muted">—</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="角色" align="center" width="110">
-        <template #default="{ row }">
-          <el-tag v-if="row.role" size="small">{{ row.role }}</el-tag>
-          <span v-else class="dev-repo__muted">—</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="推荐项目（置信度）" min-width="180">
-        <template #default="{ row }">
-          <span v-if="row.recommendName">
-            <el-tag v-if="row.recommendByAi" size="small" type="success" class="mr-5px"
-              >AI 推荐</el-tag
-            >
-            {{ row.recommendName }}
-            <span v-if="row.recommendConfidence != null" class="dev-repo__muted"
-              >{{ (Number(row.recommendConfidence) * 100).toFixed(0) }}%</span
-            >
-          </span>
-          <span v-else class="dev-repo__muted">—</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="已挂项目" min-width="160">
-        <template #default="{ row }">
-          <span v-if="row.projectName">{{ row.projectName }}</span>
-          <span v-else class="dev-repo__muted">—</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="最近活动" align="center" width="170">
-        <template #default="{ row }">{{ formatDate(row.lastActivityAt) || '—' }}</template>
-      </el-table-column>
-      <el-table-column label="状态" align="center" width="120">
-        <template #default="{ row }">
-          <el-tag size="small" :type="statusTag(row.matchStatus)">{{
-            statusLabel(row.matchStatus)
-          }}</el-tag>
-          <el-tag v-if="row.archived" size="small" type="info" class="ml-5px">已归档</el-tag>
-          <el-tag v-if="row.remoteDeleted" size="small" type="danger" class="ml-5px">已删除</el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column label="操作" align="center" width="150">
-        <template #default="{ row }">
-          <el-button link type="primary" @click="drawerRef.open(row)">详情</el-button>
-          <el-button
-            v-if="row.matchStatus === 'shelved' || row.matchStatus === 'ignored'"
-            link
-            type="primary"
-            @click="restore(row)"
-            >恢复</el-button
+          <span v-else-if="row.analysisStatus === 'queued'" class="dev-repo__muted">排队中</span>
+          <span v-else-if="row.analysisStatus === 'running'" class="dev-repo__muted">分析中 ◌</span>
+          <el-link
+            v-else-if="row.analysisStatus === 'failed'"
+            type="danger"
+            @click="analyze(row)"
+            >分析失败 · 重试</el-link
           >
+          <el-link v-else type="primary" @click="analyze(row)">立即分析</el-link>
+        </template>
+      </el-table-column>
+      <el-table-column label="归属 / 推荐" min-width="240">
+        <template #default="{ row }">
+          <span v-if="row.projectName">
+            <el-tag size="small" type="success" class="mr-5px">已挂</el-tag>{{ row.projectName }}
+          </span>
+          <template v-else-if="row.recommendName">
+            <el-tag v-if="row.recommendByAi" size="small" type="success" class="mr-5px">AI</el-tag>
+            <el-tag v-else size="small" type="info" class="mr-5px">规则</el-tag>
+            <el-tooltip :content="row.recommendHits || '按名称/客户相似度推荐'" placement="top">
+              <span>{{ row.recommendName }}</span>
+            </el-tooltip>
+            <span v-if="row.recommendCustomer" class="dev-repo__muted"> · {{ row.recommendCustomer }}</span>
+            <span v-if="row.recommendConfidence != null" class="dev-repo__muted">
+              {{ (Number(row.recommendConfidence) * 100).toFixed(0) }}%</span
+            >
+          </template>
+          <span v-else class="dev-repo__muted">没有把握的候选</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="最近活动" align="center" width="150">
+        <template #default="{ row }">
+          <el-tooltip v-if="row.lastActivityAt" :content="fullTime(row.lastActivityAt)" placement="top">
+            <span>{{ relativeTime(row.lastActivityAt) }}<template v-if="row.lastCommitter"> · {{ row.lastCommitter }}</template></span>
+          </el-tooltip>
+          <span v-else class="dev-repo__muted">—</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="状态" align="center" width="110">
+        <template #default="{ row }">
+          <el-tag size="small" :type="matchStatusTag(row.matchStatus)">{{ matchStatusLabel(row.matchStatus) }}</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="操作" align="center" width="180" fixed="right">
+        <template #default="{ row }">
+          <template v-if="canWrite && row.matchStatus === 'pending' && row.recommendName">
+            <el-button link type="primary" @click="confirmRow(row)">确认挂上</el-button>
+            <el-button link type="primary" @click="openSwap(row)">换一个</el-button>
+          </template>
+          <template v-else>
+            <el-button link type="primary" @click="openDetail(row)">详情</el-button>
+            <el-button
+              v-if="canWrite && (row.matchStatus === 'shelved' || row.matchStatus === 'ignored')"
+              link
+              type="primary"
+              @click="restore(row)"
+              >恢复</el-button
+            >
+            <el-button v-if="canWrite && !row.projectName" link type="primary" @click="openSwap(row)"
+              >手动挂…</el-button
+            >
+          </template>
         </template>
       </el-table-column>
     </el-table>
@@ -163,11 +182,17 @@
     />
   </ContentWrap>
 
-  <DevRepositoryDrawer ref="drawerRef" @changed="refresh" @open-opportunity="openOpportunity" />
+  <DevRepositoryDrawer
+    ref="drawerRef"
+    :nav-list="list"
+    @changed="refresh"
+    @open-opportunity="openOpportunity"
+    @next="goNext"
+  />
   <OpportunityDetailDrawer ref="opportunityRef" @changed="refresh" />
 
   <!-- 批量确认预览：先看每个仓库将挂到哪，再提交 -->
-  <el-dialog v-model="previewVisible" title="批量确认预览（可逐行改目标或取消勾选）" width="820px">
+  <el-dialog v-model="previewVisible" title="批量确认预览（可逐行改目标或取消勾选）" width="860px">
     <el-table :data="previewRows" size="small" max-height="420">
       <el-table-column label="确认" width="60">
         <template #default="{ row }">
@@ -175,16 +200,10 @@
         </template>
       </el-table-column>
       <el-table-column label="仓库" min-width="180" prop="repositoryName" />
-      <el-table-column label="将挂到" min-width="240">
+      <el-table-column label="将挂到" min-width="260">
         <template #default="{ row }">
           <span v-if="row.skip" class="dev-repo__muted">跳过</span>
-          <el-select
-            v-else
-            v-model="row.picked"
-            size="small"
-            class="!w-220px"
-            @change="onPickChange(row)"
-          >
+          <el-select v-else v-model="row.picked" size="small" class="!w-240px" @change="onPickChange(row)">
             <el-option
               v-for="option in row.options || []"
               :key="option.candidateType + '#' + option.candidateId"
@@ -194,42 +213,66 @@
           </el-select>
         </template>
       </el-table-column>
-      <el-table-column label="依据" align="center" width="100">
+      <el-table-column label="依据" align="center" width="90">
         <template #default="{ row }">
-          <el-tag v-if="!row.skip" size="small" :type="row.by === 'AI' ? 'success' : 'info'">{{
-            row.by
-          }}</el-tag>
+          <el-tag v-if="!row.skip" size="small" :type="row.by === 'AI' ? 'success' : 'info'">{{ row.by }}</el-tag>
           <span v-else class="dev-repo__muted">—</span>
         </template>
       </el-table-column>
-      <el-table-column label="说明" min-width="200">
+      <el-table-column label="说明" min-width="180">
         <template #default="{ row }">
           <span v-if="row.skip" class="dev-repo__warn">{{ row.reason }}</span>
-          <span v-else>置信度 {{ row.confidence ?? '—' }} / 规则分 {{ row.ruleScore }}</span>
+          <span v-else>{{ row.candidateName }}</span>
         </template>
       </el-table-column>
     </el-table>
     <template #footer>
+      <span class="dev-repo__muted mr-12px"
+        >将挂 {{ includedCount }} 个，跳过 {{ previewRows.length - includedCount }} 个</span
+      >
       <el-button @click="previewVisible = false">取消</el-button>
       <el-button type="primary" @click="submitBatch">确认提交</el-button>
     </template>
   </el-dialog>
+
+  <!-- 换一个 / 手动挂：搜索项目或赢单商机 -->
+  <el-dialog v-model="swapVisible" title="挂到项目或商机" width="560px">
+    <el-input v-model="swapKeyword" placeholder="搜索项目 / 商机名称、客户" clearable @keyup.enter="searchCandidates">
+      <template #append><el-button @click="searchCandidates">搜索</el-button></template>
+    </el-input>
+    <div class="dev-swap__list">
+      <div v-for="item in swapCandidates" :key="item.candidateType + '#' + item.candidateId" class="dev-swap__item">
+        <div>
+          <b>{{ item.candidateName }}</b>
+          <el-tag size="small" class="ml-5px" :type="item.candidateType === 'opportunity' ? 'warning' : 'info'">{{
+            item.candidateType === 'opportunity' ? '商机' : '项目'
+          }}</el-tag>
+          <div class="dev-repo__muted">
+            {{ item.customer || '—' }} · {{ item.stage || '—' }}
+            <template v-if="item.amount"> · 合同额 {{ item.amount }}</template>
+          </div>
+        </div>
+        <el-button size="small" type="primary" @click="confirmSwap(item)">挂到这里</el-button>
+      </div>
+      <el-empty v-if="!swapCandidates.length" description="没有匹配的候选" />
+    </div>
+  </el-dialog>
 </template>
 
 <script setup lang="ts">
-import {
-  DevRepositoryApi,
-  type DevAttachPreviewRow,
-  type DevRepository
-} from '@/api/channel/devrepository'
+import { DevRepositoryApi, type DevRepository } from '@/api/channel/devrepository'
 import { DevRunLogApi, type DevStatusBar } from '@/api/channel/devrunlog'
 import OpportunityDetailDrawer from '../opportunity/OpportunityDetailDrawer.vue'
-import { formatDate } from '@/utils/formatTime'
 import DevRepositoryDrawer from './DevRepositoryDrawer.vue'
+import { checkPermi } from '@/utils/permission'
+import { fullTime, relativeTime, matchStatusLabel, matchStatusTag, ROLE_LABEL } from '../dev/devLabels'
+import { usePoll } from '../dev/usePoll'
 
 defineOptions({ name: 'ChannelDevRepository' })
 
 const message = useMessage()
+const route = useRoute()
+const router = useRouter()
 const drawerRef = ref()
 const loading = ref(false)
 const syncing = ref(false)
@@ -240,58 +283,85 @@ const counts = ref<Record<string, number>>({})
 const selectedIds = ref<number[]>([])
 const collapseGroups = ref(true)
 const expandedGroups = ref<string[]>([])
-/** 折叠时后端一组只返回一行，这里直接用；展开的组把成员插到该行后面 */
-const displayList = computed(() => list.value)
 const statusBar = ref<DevStatusBar>()
-const syncProgress = ref('')
-const analysisFilter = ref('')
 const opportunityRef = ref()
-const openOpportunity = (opportunity: any) => opportunityRef.value?.open(opportunity)
+const canWrite = computed(() => checkPermi(['channel:project-dev:update']))
+const tokenPercent = computed(() => {
+  const used = Number(statusBar.value?.tokensUsed ?? 0)
+  const budget = Number(statusBar.value?.tokensBudget ?? 0)
+  return budget > 0 ? Math.min(100, Math.round((used / budget) * 100)) : 0
+})
+
+const queryParams = reactive({
+  pageNo: Number(route.query.pageNo ?? 1),
+  pageSize: 20,
+  keyword: (route.query.keyword as string) ?? '',
+  matchStatus: (route.query.matchStatus as string) ?? '',
+  analysisStatus: '',
+  role: '',
+  suggestion: '',
+  groupCollapse: true
+})
+
+/** 页签：状态 + 数量 */
+const tabs = computed(() => [
+  { label: '仓库', value: '', count: counts.value.total ?? 0 },
+  { label: '已挂项目', value: 'matched', count: counts.value.matched ?? 0 },
+  { label: '待确认', value: 'pending', count: counts.value.pending ?? 0 },
+  { label: '未分析', value: 'unanalyzed', count: counts.value.unanalyzed ?? 0 },
+  { label: '分析失败', value: 'analysisFailed', count: counts.value.analysisFailed ?? 0 },
+  { label: '搁置/忽略', value: 'shelvedIgnored', count: counts.value.shelvedIgnored ?? 0 }
+])
+
 const onSelect = (rows: DevRepository[]) => {
   selectedIds.value = rows.map((row) => row.id)
 }
-const queryParams = reactive({
-  pageNo: 1,
-  pageSize: 20,
-  keyword: '',
-  matchStatus: '',
-  analysisStatus: ''
-})
-
-const statusLabel = (status: string) =>
-  (
-    ({
-      unanalyzed: '待分析',
-      pending: '待匹配',
-      matched: '已匹配',
-      shelved: '已搁置',
-      ignored: '已忽略',
-      internal: '内部项目'
-    }) as Record<string, string>
-  )[status] ?? status
-const statusTag = (status: string): 'success' | 'info' | 'warning' | 'primary' | undefined =>
-  status === 'matched'
-    ? 'success'
-    : status === 'ignored'
-      ? 'info'
-      : status === 'pending'
-        ? 'warning'
-        : undefined
+const groupTitle = (row: DevRepository) => `同组 ${row.groupSize} 个`
 
 const getList = async () => {
   loading.value = true
   try {
-    // 折叠时后端一组只算一行，分页也在后端按组切
-    const params = { ...queryParams, groupCollapse: collapseGroups.value }
+    const params: any = {
+      pageNo: queryParams.pageNo,
+      pageSize: queryParams.pageSize,
+      keyword: queryParams.keyword,
+      role: queryParams.role,
+      suggestion: queryParams.suggestion,
+      groupCollapse: collapseGroups.value
+    }
+    // 特殊页签
+    if (queryParams.matchStatus === 'shelvedIgnored') {
+      params.matchStatus = undefined
+      params.matchStatusList = ['shelved', 'ignored']
+    } else if (queryParams.matchStatus === 'analysisFailed') {
+      params.analysisStatus = 'failed'
+    } else {
+      params.matchStatus = queryParams.matchStatus || undefined
+    }
+    if (queryParams.matchStatus === 'unanalyzed') {
+      params.analysisStatus = undefined
+    }
     const data = await DevRepositoryApi.page(params)
     list.value = data.list ?? []
     total.value = data.total ?? 0
     expandedGroups.value = []
+    syncUrl()
   } finally {
     loading.value = false
   }
 }
-/** 展开一组：把同组的其余仓库拉到这一行后面（后端按组分页，被折起来的也能看到） */
+
+const syncUrl = () => {
+  router.replace({
+    query: {
+      pageNo: queryParams.pageNo > 1 ? String(queryParams.pageNo) : undefined,
+      matchStatus: queryParams.matchStatus || undefined,
+      keyword: queryParams.keyword || undefined
+    }
+  })
+}
+
+/** 展开一组：把同组的其余仓库拉到这一行后面 */
 const expandGroup = async (row: DevRepository) => {
   if (!row.groupKey) return
   const data = await DevRepositoryApi.page({ pageNo: 1, pageSize: 100, groupKey: row.groupKey })
@@ -302,76 +372,131 @@ const expandGroup = async (row: DevRepository) => {
   }
   expandedGroups.value.push(row.groupKey)
 }
+
 const loadCounts = async () => {
   counts.value = (await DevRepositoryApi.counts()) ?? {}
   statusBar.value = await DevRunLogApi.statusBar().catch(() => undefined)
 }
 const handleQuery = () => {
   queryParams.pageNo = 1
-  queryParams.analysisStatus = analysisFilter.value
   getList()
 }
 const refresh = async () => {
   await Promise.all([getList(), loadCounts()])
 }
-/** 同步是异步的：拿到运行记录编号后轮询进度 */
+const openDetail = (row: DevRepository) => drawerRef.value?.open(row)
+const openOpportunity = (opportunity: any) => opportunityRef.value?.open(opportunity)
+const openRunLog = () => router.push({ path: '/channel/dev/dev-run-log' })
+
+/** 「下一个」：按当前列表顺序走 */
+const goNext = (currentId: number) => {
+  const index = list.value.findIndex((item) => item.id === currentId)
+  if (index >= 0 && index < list.value.length - 1) {
+    drawerRef.value?.open(list.value[index + 1])
+    return true
+  }
+  if ((queryParams.pageNo ?? 1) * (queryParams.pageSize ?? 20) < total.value) {
+    queryParams.pageNo = (queryParams.pageNo ?? 1) + 1
+    getList().then(() => {
+      if (list.value.length) drawerRef.value?.open(list.value[0])
+    })
+    return true
+  }
+  return false
+}
+
+/** 分析：入队后立即轮询状态 */
+const analyze = async (row: DevRepository) => {
+  if (!canWrite.value) return
+  await DevRepositoryApi.analyze(row.id)
+  message.success('已加入分析队列')
+  await refresh()
+}
+
 const syncAll = async () => {
   syncing.value = true
-  syncProgress.value = ''
   try {
-    const runId = await DevRepositoryApi.sync()
-    const started = Date.now()
-    while (Date.now() - started < 600000) {
-      await new Promise((resolve) => setTimeout(resolve, 2000))
-      const detail = await DevRunLogApi.get(runId)
-      const log = detail?.log
-      if (!log) break
-      if (log.progressTotal) {
-        syncProgress.value = `同步中 ${log.progressDone} / ${log.progressTotal} 页`
-      }
-      if (log.status !== 'running') {
-        if (log.status === 'success') {
-          message.success(log.summary ?? '同步完成')
-        } else {
-          message.warning(log.error || log.summary || '同步未完成')
-        }
-        await refresh()
-        return
-      }
-    }
-    message.warning('同步还在进行，稍后回来看进度')
+    await DevRepositoryApi.sync()
+    message.success('已开始同步，进度见上方概况条')
+    await loadCounts()
   } finally {
     syncing.value = false
-    syncProgress.value = ''
   }
 }
 
-/** 恢复：已搁置/已忽略 → 待匹配 */
 const restore = async (row: DevRepository) => {
   await DevRepositoryApi.mark(row.id, 'pending')
   message.success('已恢复为待匹配')
   await refresh()
 }
 
-/** 批量确认：先出预览，确认后才提交 */
-const previewRows = ref<DevAttachPreviewRow[]>([])
-const previewVisible = ref(false)
-const confirmTopBatch = async () => {
-  previewRows.value = ((await DevRepositoryApi.confirmBatchPreview(selectedIds.value)) ?? []).map(
-    (row) => ({
-      ...row,
-      included: !row.skip,
-      picked: row.skip ? undefined : `${row.candidateType}#${row.candidateId}`
+/** 行内确认：挂到推荐的项目/商机 */
+const confirmRow = async (row: DevRepository) => {
+  if (!row.recommendType || !row.recommendId) return
+  const label = row.recommendType === 'opportunity' ? '（商机，会自动转项目）' : ''
+  await message.confirm(`确认把「${row.name}」挂到「${row.recommendName}」${label}？`)
+  try {
+    await DevRepositoryApi.attach({
+      repositoryIds: [row.id],
+      candidateType: row.recommendType,
+      candidateId: row.recommendId
     })
-  )
+    message.success('已挂上')
+    await refresh()
+    goNext(row.id)
+  } catch (error: any) {
+    message.warning(error?.msg ?? '挂载失败')
+  }
+}
+
+/** 换一个 / 手动挂 */
+const swapVisible = ref(false)
+const swapKeyword = ref('')
+const swapCandidates = ref<any[]>([])
+const swapRepository = ref<DevRepository>()
+const openSwap = async (row: DevRepository) => {
+  swapRepository.value = row
+  swapKeyword.value = ''
+  swapVisible.value = true
+  await searchCandidates()
+}
+const searchCandidates = async () => {
+  swapCandidates.value = (await DevRepositoryApi.candidateSearch(swapKeyword.value)) ?? []
+}
+const confirmSwap = async (item: any) => {
+  const label = item.candidateType === 'opportunity' ? '（商机，会自动转项目）' : ''
+  await message.confirm(`确认把「${swapRepository.value?.name}」挂到「${item.candidateName}」${label}？`)
+  try {
+    await DevRepositoryApi.attach({
+      repositoryIds: [swapRepository.value!.id],
+      candidateType: item.candidateType,
+      candidateId: item.candidateId
+    })
+    message.success('已挂上')
+    swapVisible.value = false
+    await refresh()
+  } catch (error: any) {
+    message.warning(error?.msg ?? '挂载失败')
+  }
+}
+
+/** 批量确认：先出预览，确认后才提交 */
+const previewRows = ref<any[]>([])
+const previewVisible = ref(false)
+const includedCount = computed(() => previewRows.value.filter((row) => !row.skip && row.included !== false).length)
+const confirmTopBatch = async () => {
+  previewRows.value = ((await DevRepositoryApi.confirmBatchPreview(selectedIds.value)) ?? []).map((row) => ({
+    ...row,
+    included: !row.skip,
+    picked: row.skip ? undefined : `${row.candidateType}#${row.candidateId}`
+  }))
   previewVisible.value = true
 }
-const onPickChange = (row: DevAttachPreviewRow) => {
+const onPickChange = (row: any) => {
   const [candidateType, candidateId] = String(row.picked).split('#')
   row.candidateType = candidateType
   row.candidateId = Number(candidateId)
 }
-/** 逐行提交（预览里改过的目标按改后的走） */
 const submitBatch = async () => {
   const rows = previewRows.value.filter((row) => !row.skip && row.included !== false)
   previewVisible.value = false
@@ -390,7 +515,6 @@ const submitBatch = async () => {
       })
       confirmed++
     } catch (error: any) {
-      // 一条失败不影响后面的
       failed.push(`${row.repositoryName}：${error?.msg ?? error?.message ?? '挂载失败'}`)
     }
   }
@@ -416,25 +540,25 @@ const syncCommits = async () => {
   }
 }
 
-onMounted(() => {
-  getList()
-  loadCounts()
+/** 概况条：只在有进行中的同步/分析时每 5 秒刷新 */
+const overviewPoll = usePoll()
+onMounted(async () => {
+  await getList()
+  await loadCounts()
+  overviewPoll.start({
+    interval: 5000,
+    run: async () => {
+      await loadCounts()
+      return Boolean(statusBar.value?.runningSync) || (statusBar.value?.queued ?? 0) > 0 || (statusBar.value?.analyzing ?? 0) > 0
+    }
+  })
 })
+
+defineExpose({ confirmTopBatch, selectedIds })
 </script>
 
 <style lang="scss" scoped>
-.dev-repo__head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 12px;
-  flex-wrap: wrap;
-}
-
-.dev-status {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
+.dev-overview {
   padding: 8px 12px;
   margin-bottom: 12px;
   font-size: 13px;
@@ -442,8 +566,35 @@ onMounted(() => {
   border-radius: 4px;
 }
 
-.dev-status__bad b {
-  color: var(--el-color-danger);
+.dev-overview__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.dev-overview__item b {
+  color: var(--el-color-primary);
+}
+
+.dev-overview__muted {
+  color: var(--el-text-color-secondary);
+}
+
+.dev-overview__bar {
+  display: inline-block;
+  width: 80px;
+  vertical-align: middle;
+  margin: 0 6px;
+}
+
+.dev-repo__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
 }
 
 .dev-repo__muted {
@@ -457,5 +608,19 @@ onMounted(() => {
 .dev-repo__path {
   font-size: 12px;
   color: var(--el-text-color-secondary);
+}
+
+.dev-swap__list {
+  margin-top: 8px;
+  max-height: 360px;
+  overflow: auto;
+}
+
+.dev-swap__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--el-border-color-lighter);
 }
 </style>

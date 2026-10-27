@@ -76,5 +76,23 @@ public class DevRepositoryDO extends TenantBaseDO {
     private String groupKey;
     @com.baomidou.mybatisplus.annotation.TableField(exist = false)
     private Integer groupSize;
+    /** 列表用：推荐候选类型 project/opportunity（不落库） */
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String recommendType;
+    /** 列表用：推荐候选编号（不落库） */
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private Long recommendId;
+    /** 列表用：推荐候选的客户（不落库） */
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String recommendCustomer;
+    /** 列表用：推荐的依据标签（不落库） */
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String recommendHits;
+    /** 列表用：分析排队位次，1 表示下一个（不落库） */
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private Integer analysisQueuePos;
+    /** 列表用：最后提交人（不落库） */
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String lastCommitter;
 
 }

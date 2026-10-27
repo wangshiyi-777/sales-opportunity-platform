@@ -937,12 +937,16 @@
       </el-tab-pane>
 
       <el-tab-pane :label="`研发(${devRepos.length})`" name="dev">
-        <div class="dev-tab__actions">
+        <div class="dev-tab__summary">
+          <span>{{ devRepos.length }} 个仓库</span>
+          <span>本周提交 <b>{{ devSummary.weekCommits ?? 0 }}</b> 次</span>
+          <span>打开的合并请求 <b>{{ devSummary.openChangeRequests ?? 0 }}</b></span>
+          <span>待处理问题 <b>{{ devSummary.openIssues ?? 0 }}</b><template v-if="devSummary.blockerIssues">（严重 {{ devSummary.blockerIssues }}）</template></span>
+          <span class="dev-tab__spacer" />
           <el-button size="small" type="primary" plain @click="openAttachRepos">挂仓库</el-button>
         </div>
-        <div v-if="!devRepos.length" class="text-[var(--el-text-color-secondary)]">
-          这个商机还没有挂代码仓库。点「挂仓库」把「未挂项目」的仓库挂上来。
-        </div>
+        <el-empty v-if="!devRepos.length" description="这个商机还没有挂代码仓库" :image-size="60" />
+
         <div v-for="group in devRepoGroups" :key="group.role" class="dev-group">
           <div class="dev-group__title">
             {{ group.role }}
@@ -950,39 +954,57 @@
           </div>
           <div v-for="repo in group.items" :key="repo.id" class="dev-repo">
             <div class="dev-repo__head">
-              <el-link v-if="repo.webUrl" type="primary" :href="repo.webUrl" target="_blank">{{
-                repo.name
-              }}</el-link>
-              <span v-else>{{ repo.name }}</span>
-              <el-tag size="small" :type="repo.matchStatus === 'matched' ? 'success' : 'info'">{{
-                repo.matchStatus
-              }}</el-tag>
-              <span class="text-[var(--el-text-color-secondary)]">{{
-                repo.pathWithNamespace
-              }}</span>
+              <el-link type="primary" @click="openRepoDetail(repo)">{{ repo.name }}</el-link>
+              <el-tag v-if="repo.role" size="small">{{ repo.role }}</el-tag>
+              <el-tag size="small" :type="matchStatusTag(repo.matchStatus)">{{ matchStatusLabel(repo.matchStatus) }}</el-tag>
+              <span class="text-[var(--el-text-color-secondary)]">{{ repo.oneLine || repo.pathWithNamespace }}</span>
+              <span class="dev-tab__spacer" />
+              <el-button size="small" link type="primary" @click="openRepoDetail(repo)">详情</el-button>
             </div>
             <div class="text-[var(--el-text-color-secondary)]">
-              最近活动 {{ formatDate(repo.lastActivityAt) || '—' }}
-            </div>
-            <div v-if="repo.commits?.length" class="dev-repo__commits">
-              <div v-for="commit in repo.commits.slice(0, 5)" :key="commit.id">
-                <span class="dev-repo__sha">{{ (commit.sha || '').slice(0, 8) }}</span>
-                {{ commit.message }}
-                <span class="text-[var(--el-text-color-secondary)]"
-                  >{{ commit.authorName || commit.authorEmail }} ·
-                  {{ formatDate(commit.committedAt) }}</span
-                >
-              </div>
+              最近活动 {{ relativeTime(repo.lastActivityAt) }}
+              <template v-if="repo.lastCommitter"> · {{ repo.lastCommitter }}</template>
             </div>
           </div>
         </div>
 
-        <el-dialog v-model="attachReposVisible" title="挂仓库到本项目" width="560px" append-to-body>
-          <el-input
-            v-model="attachReposKeyword"
-            placeholder="搜未挂项目的仓库"
-            @keyup.enter="searchUnattachedRepos"
-          />
+        <div v-if="devRecentCommits.length" class="dev-tab__block">
+          <div class="dev-tab__block-title">最近提交</div>
+          <div v-for="commit in devRecentCommits" :key="commit.sha" class="dev-tab__commit">
+            <el-tag size="small" type="info">{{ commit.repositoryName }}</el-tag>
+            <span class="dev-repo__sha">{{ (commit.sha || '').slice(0, 8) }}</span>
+            {{ commit.message }}
+            <span class="text-[var(--el-text-color-secondary)]">{{ commit.author_name }} · {{ relativeTime(commit.committed_at) }}</span>
+          </div>
+        </div>
+
+        <div v-if="devIssues.length" class="dev-tab__block">
+          <div class="dev-tab__block-title">待处理问题</div>
+          <div v-for="issue in devIssues" :key="issue.id" class="dev-tab__issue">
+            <el-tag size="small" :type="severityTag(issue.severity)">{{ severityLabel(issue.severity) }}</el-tag>
+            <el-tag size="small" type="info">{{ issue.repositoryName }}</el-tag>
+            <span>{{ issue.title }}</span>
+            <el-link type="primary" @click="openRepoDetail({ id: issue.repository_id, name: issue.repositoryName })">{{
+              issue.file_path
+            }}<template v-if="issue.line_start">:{{ issue.line_start }}</template></el-link>
+          </div>
+        </div>
+
+        <el-dialog v-model="attachReposVisible" title="挂仓库到这个商机" width="640px" append-to-body>
+          <div v-if="suggestedRepos.length" class="mb-12px">
+            <div class="dev-tab__block-title">可能属于这个商机的仓库</div>
+            <div v-for="item in suggestedRepos" :key="item.repositoryId" class="dev-attach__suggest">
+              <span>{{ item.repositoryName }}</span>
+              <el-tag v-if="item.role" size="small">{{ item.role }}</el-tag>
+              <span class="text-[var(--el-text-color-secondary)]">
+                把握度 {{ item.confidence != null ? (Number(item.confidence) * 100).toFixed(0) + '%' : '规则' }}
+              </span>
+              <el-button size="small" type="primary" @click="attachSuggested(item)">一键挂</el-button>
+            </div>
+          </div>
+          <el-input v-model="attachReposKeyword" placeholder="搜未挂项目的仓库" @keyup.enter="searchUnattachedRepos">
+            <template #append><el-button @click="searchUnattachedRepos">搜索</el-button></template>
+          </el-input>
           <el-table
             :data="unattachedRepos"
             size="small"
@@ -991,13 +1013,18 @@
             @selection-change="onUnattachedSelect"
           >
             <el-table-column type="selection" width="44" />
-            <el-table-column label="仓库" min-width="180">
+            <el-table-column label="仓库" min-width="200">
               <template #default="{ row }">
                 <span>{{ row.name }}</span>
                 <el-tag v-if="row.role" size="small" class="ml-5px">{{ row.role }}</el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="路径" min-width="200" prop="pathWithNamespace" />
+            <el-table-column label="AI 一句话" min-width="200" prop="oneLine" show-overflow-tooltip />
+            <el-table-column label="同组" width="70" align="center">
+              <template #default="{ row }">
+                <span v-if="row.groupSize > 1">{{ row.groupSize }}</span>
+              </template>
+            </el-table-column>
           </el-table>
           <template #footer>
             <el-button @click="attachReposVisible = false">取消</el-button>
@@ -1006,6 +1033,8 @@
             >
           </template>
         </el-dialog>
+
+        <DevRepositoryDrawer ref="repoDrawerRef" @changed="loadDev" />
       </el-tab-pane>
 
       <el-tab-pane :label="`时间线(${events.length})`" name="timeline">
@@ -1208,6 +1237,8 @@ import {
 } from '../components/useChannelFormat'
 import { OpportunityApi, Opportunity, OpportunityAmountSummary } from '@/api/channel/opportunity'
 import { DevRepositoryApi } from '@/api/channel/devrepository'
+import DevRepositoryDrawer from '../devrepository/DevRepositoryDrawer.vue'
+import { matchStatusLabel, matchStatusTag, relativeTime, severityLabel, severityTag } from '../dev/devLabels'
 import { formatDate } from '@/utils/formatTime'
 import PriceDialog from '../debt/PriceDialog.vue'
 import EvidenceDialog from '../debt/EvidenceDialog.vue'
@@ -1370,28 +1401,41 @@ const devRepoGroups = computed(() => {
   return Array.from(groups.entries()).map(([role, items]) => ({ role, items }))
 })
 
-/** 挂仓库：搜「未挂项目」的仓库，多选一起挂 */
+/** 挂仓库：顶部推荐 + 搜「未挂项目」的仓库，多选一起挂 */
 const attachReposVisible = ref(false)
 const attachReposKeyword = ref('')
 const unattachedRepos = ref<any[]>([])
 const attachReposSelected = ref<any[]>([])
+const suggestedRepos = ref<any[]>([])
 const openAttachRepos = async () => {
   attachReposVisible.value = true
   attachReposKeyword.value = ''
   attachReposSelected.value = []
+  suggestedRepos.value = (await DevRepositoryApi.suggestedFor(opportunityId.value!).catch(() => [])) ?? []
   await searchUnattachedRepos()
 }
 const searchUnattachedRepos = async () => {
   const page = await DevRepositoryApi.page({
     pageNo: 1,
     pageSize: 20,
-    keyword: attachReposKeyword.value,
-    matchStatus: 'pending'
+    keyword: attachReposKeyword.value
   })
-  unattachedRepos.value = page?.list ?? []
+  unattachedRepos.value = (page?.list ?? []).filter((row: any) => !row.projectName)
 }
-const onUnattachedSelect = (rows: any[]) => {
-  attachReposSelected.value = rows
+/** 勾一个仓库时，把它的同组仓库也勾上 */
+const onUnattachedSelect = async (rows: any[]) => {
+  const map = new Map<number, any>()
+  for (const row of rows) {
+    map.set(row.id, row)
+  }
+  const last = rows[rows.length - 1]
+  if (last && last.groupSize > 1 && last.groupKey) {
+    const data = await DevRepositoryApi.page({ pageNo: 1, pageSize: 100, groupKey: last.groupKey })
+    for (const member of data?.list ?? []) {
+      if (!member.projectName) map.set(member.id, member)
+    }
+  }
+  attachReposSelected.value = Array.from(map.values())
 }
 const doAttachRepos = async () => {
   // 商机可能已经转了项目但还没挂过仓库（最常见的第一次）：直接用商机挂，后端会自动转项目
@@ -1405,19 +1449,33 @@ const doAttachRepos = async () => {
   await loadDev()
   window.dispatchEvent(new CustomEvent(CHANNEL_DATA_CHANGED))
 }
+const attachSuggested = async (item: any) => {
+  await DevRepositoryApi.attach({
+    repositoryIds: [item.repositoryId],
+    candidateType: 'opportunity',
+    candidateId: opportunityId.value!
+  })
+  message.success('已挂上')
+  suggestedRepos.value = suggestedRepos.value.filter((row) => row.repositoryId !== item.repositoryId)
+  await loadDev()
+  window.dispatchEvent(new CustomEvent(CHANNEL_DATA_CHANGED))
+}
 
-/** 研发页签：该商机下项目挂的仓库与最近提交 */
+/** 研发页签：该商机下项目挂的仓库 + 汇总 + 跨仓库最近提交 + 待处理问题 */
 const devRepos = ref<any[]>([])
+const devSummary = ref<Record<string, any>>({})
+const devRecentCommits = ref<any[]>([])
+const devIssues = ref<any[]>([])
+const repoDrawerRef = ref()
+const openRepoDetail = (repo: any) => repoDrawerRef.value?.open(repo)
 const loadDev = async () => {
   if (!opportunityId.value) return
   try {
-    const repos = await DevRepositoryApi.byOpportunity(opportunityId.value)
-    devRepos.value = await Promise.all(
-      (repos ?? []).map(async (repo) => ({
-        ...repo,
-        commits: await DevRepositoryApi.commits(repo.id, 5).catch(() => [])
-      }))
-    )
+    const data = await DevRepositoryApi.opportunityDev(opportunityId.value)
+    devRepos.value = data?.repositories ?? []
+    devSummary.value = data?.summary ?? {}
+    devRecentCommits.value = data?.recentCommits ?? []
+    devIssues.value = data?.issues ?? []
   } catch (error) {
     console.warn('加载研发信息失败', error)
     devRepos.value = []

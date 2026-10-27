@@ -30,6 +30,8 @@ public class DevRepoMatchRespVO {
     private LocalDate signedDate;
     @Schema(description = "这个候选已挂的仓库，如「已挂 1 个：xxx-web」")
     private String attachedRepos;
+    @Schema(description = "依据标签：名称相近 / 拼音缩写一致 / 客户名出现在代码里 / 渠道名出现 / 同组仓库已挂")
+    private java.util.List<String> hits;
 
     private BigDecimal ruleScore;
     private BigDecimal aiConfidence;

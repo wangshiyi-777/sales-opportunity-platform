@@ -117,7 +117,28 @@ public class ChannelDevRepoAnalysisService {
         jdbcTemplate.update("UPDATE channel_dev_repository SET analysis_status='queued', manual_queued=b'1', updater=?"
                 + " WHERE tenant_id=? AND id=?", String.valueOf(businessGuard.actorOrSystem()),
                 ChannelTenantContext.tenantId(), repositoryId);
+        // 入队后立即在后台跑一次，不用等下一轮定时任务（最长 5 分钟）；
+        // 仍然走队列本身，所以额度、并发、尝试次数三道闸都还在
+        Long tenantId = ChannelTenantContext.tenantId();
+        manualPool.submit(() -> {
+            com.company.sales.framework.tenant.core.context.TenantContextHolder.setTenantId(tenantId);
+            try {
+                analyzePendingInternal(2);
+            } catch (RuntimeException error) {
+                log.warn("[queueManualAnalysis][立即分析失败：{}]", error.getMessage());
+            } finally {
+                com.company.sales.framework.tenant.core.context.TenantContextHolder.clear();
+            }
+        });
     }
+
+    /** 手动分析入队后立即跑一次用的线程池（单线程即可，避免手动连点把并发打爆） */
+    private final java.util.concurrent.ExecutorService manualPool =
+            java.util.concurrent.Executors.newSingleThreadExecutor(runnable -> {
+                Thread thread = new Thread(runnable, "dev-manual-analysis");
+                thread.setDaemon(true);
+                return thread;
+            });
 
     /** 分析状态（前端每 3 秒轮询） */
     public Map<String, Object> analysisStatus(Long repositoryId) {

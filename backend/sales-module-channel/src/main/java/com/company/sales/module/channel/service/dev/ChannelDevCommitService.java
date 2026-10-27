@@ -23,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import static com.company.sales.framework.common.exception.util.ServiceExceptionUtil.exception;
 import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_REFERENCE;
@@ -279,9 +280,25 @@ public class ChannelDevCommitService {
 
     public List<DevChangeRequestDO> changeRequests(Long repositoryId) {
         businessGuard.requirePermission("channel:project-dev:query");
-        return changeRequestMapper.selectList(new LambdaQueryWrapperX<DevChangeRequestDO>()
+        List<DevChangeRequestDO> list = changeRequestMapper.selectList(new LambdaQueryWrapperX<DevChangeRequestDO>()
                 .eq(DevChangeRequestDO::getRepositoryId, repositoryId)
                 .orderByDesc(DevChangeRequestDO::getUpdatedAt).orderByDesc(DevChangeRequestDO::getId));
+        // 每条带最新审查任务的状态和问题统计（列表徽标用）
+        for (DevChangeRequestDO item : list) {
+            List<Map<String, Object>> task = jdbcTemplate.queryForList("SELECT id, status,"
+                    + " (blocker_count + major_count + minor_count) issue_count, blocker_count"
+                    + " FROM channel_ai_review_task WHERE tenant_id=? AND deleted=0 AND repository_id=?"
+                    + " AND change_request_id=? ORDER BY id DESC LIMIT 1",
+                    ChannelTenantContext.tenantId(), repositoryId, item.getId());
+            if (!task.isEmpty()) {
+                Map<String, Object> row = task.get(0);
+                item.setReviewTaskId(((Number) row.get("id")).longValue());
+                item.setReviewStatus(String.valueOf(row.get("status")));
+                item.setIssueCount(((Number) row.get("issue_count")).intValue());
+                item.setBlockerCount(((Number) row.get("blocker_count")).intValue());
+            }
+        }
+        return list;
     }
 
     private void finishLog(Long id, String status, int fetched, String error) {

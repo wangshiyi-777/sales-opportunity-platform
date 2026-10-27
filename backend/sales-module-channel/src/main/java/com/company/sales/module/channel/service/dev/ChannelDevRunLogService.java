@@ -100,12 +100,49 @@ public class ChannelDevRunLogService {
     /** 运行记录分页 */
     public PageResult<DevRunLogDO> page(DevRunLogPageReqVO request) {
         businessGuard.requirePermission("channel:project-dev:query");
-        return runLogMapper.selectPage(request, new LambdaQueryWrapperX<DevRunLogDO>()
+        LambdaQueryWrapperX<DevRunLogDO> wrapper = new LambdaQueryWrapperX<DevRunLogDO>()
                 .eqIfPresent(DevRunLogDO::getType, request.getType())
                 .eqIfPresent(DevRunLogDO::getStatus, request.getStatus())
                 .eqIfPresent(DevRunLogDO::getTriggerType, request.getTriggerType())
                 .eqIfPresent(DevRunLogDO::getRepositoryId, request.getRepositoryId())
-                .orderByDesc(DevRunLogDO::getId));
+                .geIfPresent(DevRunLogDO::getStartedTime, request.getStartTime())
+                .leIfPresent(DevRunLogDO::getStartedTime, request.getEndTime())
+                .orderByDesc(DevRunLogDO::getId);
+        if (Boolean.TRUE.equals(request.getParentOnly())) {
+            // 只看批次和单独的运行（没有父记录的）
+            wrapper.and(w -> w.isNull(DevRunLogDO::getParentId).or().eq(DevRunLogDO::getParentId, 0));
+        }
+        PageResult<DevRunLogDO> page = runLogMapper.selectPage(request, wrapper);
+        fillNames(page.getList());
+        return page;
+    }
+
+    /** 列表补仓库名与子记录数（子记录显示仓库名，不显示编号） */
+    private void fillNames(List<DevRunLogDO> rows) {
+        if (rows == null || rows.isEmpty()) {
+            return;
+        }
+        List<Long> ids = new java.util.ArrayList<>();
+        for (DevRunLogDO row : rows) {
+            if (row.getRepositoryId() != null) {
+                ids.add(row.getRepositoryId());
+            }
+        }
+        Map<Long, String> names = new java.util.HashMap<>();
+        if (!ids.isEmpty()) {
+            String in = ids.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(","));
+            for (Map<String, Object> item : jdbcTemplate.queryForList("SELECT id, name FROM channel_dev_repository"
+                    + " WHERE tenant_id=? AND id IN (" + in + ")", ChannelTenantContext.tenantId())) {
+                names.put(((Number) item.get("id")).longValue(), item.get("name") == null ? null
+                        : String.valueOf(item.get("name")));
+            }
+        }
+        for (DevRunLogDO row : rows) {
+            row.setRepositoryName(row.getRepositoryId() == null ? null : names.get(row.getRepositoryId()));
+            row.setChildCount(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_dev_run_log"
+                    + " WHERE tenant_id=? AND deleted=0 AND parent_id=?", Long.class,
+                    ChannelTenantContext.tenantId(), row.getId()));
+        }
     }
 
     /** 详情：含子记录与这次运行里的 AI 调用。AI 输出可能带代码片段，只有那部分要求源码查看权限 */

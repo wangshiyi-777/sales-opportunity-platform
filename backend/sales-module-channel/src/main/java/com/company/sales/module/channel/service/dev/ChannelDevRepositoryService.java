@@ -17,12 +17,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Set;
 import java.util.Map;
 import java.util.Set;
 
@@ -224,11 +222,33 @@ public class ChannelDevRepositoryService {
         // 关键词：仓库名 / 代码组路径 / AI 一句话 / 已挂项目名 模糊匹配
         LambdaQueryWrapperX<DevRepositoryDO> wrapper = new LambdaQueryWrapperX<DevRepositoryDO>()
                 .eqIfPresent(DevRepositoryDO::getMatchStatus, request.getMatchStatus())
+                .inIfPresent(DevRepositoryDO::getMatchStatus, request.getMatchStatusList())
                 .eqIfPresent(DevRepositoryDO::getAnalysisStatus, request.getAnalysisStatus())
                 .eqIfPresent(DevRepositoryDO::getRole, request.getRole())
                 .eqIfPresent(DevRepositoryDO::getArchived, request.getArchived())
                 .eqIfPresent(DevRepositoryDO::getRemoteDeleted, request.getRemoteDeleted())
-                .orderByDesc(DevRepositoryDO::getLastActivityAt);
+                // 排序要稳定：「上一个/下一个」和翻页都依赖它
+                .orderByDesc(DevRepositoryDO::getLastActivityAt)
+                .orderByDesc(DevRepositoryDO::getId);
+        if (StrUtil.isNotBlank(request.getCodeGroup())) {
+            wrapper.likeRight(DevRepositoryDO::getPathWithNamespace, request.getCodeGroup());
+        }
+        // 推荐把握度：有把握 / 没把握 / 无推荐
+        if ("confident".equals(request.getSuggestion())) {
+            wrapper.apply("EXISTS (SELECT 1 FROM channel_dev_repo_match m WHERE m.repository_id = channel_dev_repository.id"
+                    + " AND m.tenant_id = channel_dev_repository.tenant_id AND m.deleted = b'0'"
+                    + " AND m.status <> 'confirmed'"
+                    + " AND ((m.ai_confidence IS NOT NULL AND m.ai_confidence >= 0.8) OR m.rule_score >= 60))");
+        } else if ("weak".equals(request.getSuggestion())) {
+            wrapper.apply("EXISTS (SELECT 1 FROM channel_dev_repo_match m WHERE m.repository_id = channel_dev_repository.id"
+                    + " AND m.tenant_id = channel_dev_repository.tenant_id AND m.deleted = b'0'"
+                    + " AND m.status <> 'confirmed'"
+                    + " AND NOT ((m.ai_confidence IS NOT NULL AND m.ai_confidence >= 0.8) OR m.rule_score >= 60))");
+        } else if ("none".equals(request.getSuggestion())) {
+            wrapper.apply("NOT EXISTS (SELECT 1 FROM channel_dev_repo_match m WHERE m.repository_id = channel_dev_repository.id"
+                    + " AND m.tenant_id = channel_dev_repository.tenant_id AND m.deleted = b'0'"
+                    + " AND m.status <> 'confirmed')");
+        }
         if (StrUtil.isNotBlank(request.getGroupKey())) {
             wrapper.apply("EXISTS (SELECT 1 FROM channel_dev_repo_group g WHERE g.repository_id = channel_dev_repository.id"
                     + " AND g.tenant_id = channel_dev_repository.tenant_id AND g.deleted = b'0' AND g.group_key = {0})",
@@ -243,7 +263,28 @@ public class ChannelDevRepositoryService {
                             + " AND a.one_line LIKE CONCAT('%', {0}, '%'))", request.getKeyword())
                     .or().apply("EXISTS (SELECT 1 FROM channel_project p WHERE p.id = channel_dev_repository.project_id"
                             + " AND p.tenant_id = channel_dev_repository.tenant_id AND p.deleted = b'0'"
-                            + " AND p.name LIKE CONCAT('%', {0}, '%'))", request.getKeyword()));
+                            + " AND p.name LIKE CONCAT('%', {0}, '%'))", request.getKeyword())
+                    // 也搜客户名：仓库的推荐候选客户 / 已挂项目的客户
+                    .or().apply("EXISTS (SELECT 1 FROM channel_dev_repo_match m"
+                            + " JOIN channel_opportunity o ON o.id = m.candidate_id AND o.tenant_id = m.tenant_id"
+                            + "   AND o.deleted = b'0' AND m.candidate_type = 'opportunity'"
+                            + " JOIN channel_opportunity_party l ON l.opportunity_id = o.id AND l.tenant_id = o.tenant_id"
+                            + "   AND l.deleted = b'0' AND l.role = 'end_customer'"
+                            + " JOIN channel_party pa ON pa.id = l.party_id AND pa.deleted = b'0'"
+                            + " WHERE m.repository_id = channel_dev_repository.id"
+                            + "   AND m.tenant_id = channel_dev_repository.tenant_id AND m.deleted = b'0'"
+                            + "   AND pa.name LIKE CONCAT('%', {0}, '%'))", request.getKeyword())
+                    .or().apply("EXISTS (SELECT 1 FROM channel_dev_repo_match m"
+                            + " JOIN channel_project p2 ON p2.id = m.candidate_id AND p2.tenant_id = m.tenant_id"
+                            + "   AND p2.deleted = b'0' AND m.candidate_type = 'project'"
+                            + " JOIN channel_opportunity o2 ON o2.id = p2.opportunity_id AND o2.tenant_id = p2.tenant_id"
+                            + "   AND o2.deleted = b'0'"
+                            + " JOIN channel_opportunity_party l2 ON l2.opportunity_id = o2.id AND l2.tenant_id = o2.tenant_id"
+                            + "   AND l2.deleted = b'0' AND l2.role = 'end_customer'"
+                            + " JOIN channel_party pa2 ON pa2.id = l2.party_id AND pa2.deleted = b'0'"
+                            + " WHERE m.repository_id = channel_dev_repository.id"
+                            + "   AND m.tenant_id = channel_dev_repository.tenant_id AND m.deleted = b'0'"
+                            + "   AND pa2.name LIKE CONCAT('%', {0}, '%'))", request.getKeyword()));
         }
         if (Boolean.TRUE.equals(request.getGroupCollapse())) {
             // 按组折叠：一组算一行，分页在后端按组切，避免一组被分页切开。
@@ -304,21 +345,29 @@ public class ChannelDevRepositoryService {
             }
             // 推荐项目：AI 选中的优先，否则规则分最高的
             List<Map<String, Object>> top = jdbcTemplate.queryForList("SELECT m.candidate_type, m.candidate_id,"
-                    + " m.ai_confidence, m.rule_score FROM channel_dev_repo_match m WHERE m.tenant_id=?"
+                    + " m.ai_confidence, m.rule_score, m.rule_detail FROM channel_dev_repo_match m WHERE m.tenant_id=?"
                     + " AND m.deleted=0 AND m.repository_id=? AND m.status<>'confirmed'"
                     + " ORDER BY (m.ai_confidence IS NOT NULL) DESC, m.rule_score DESC LIMIT 1", tenant, row.getId());
             if (!top.isEmpty()) {
                 Map<String, Object> match = top.get(0);
                 Long candidateId = ((Number) match.get("candidate_id")).longValue();
-                String name = "project".equals(match.get("candidate_type"))
+                String candidateType = String.valueOf(match.get("candidate_type"));
+                String name = "project".equals(candidateType)
                         ? jdbcTemplate.queryForList("SELECT name FROM channel_project WHERE tenant_id=? AND id=?"
                                 + " AND deleted=0", String.class, tenant, candidateId).stream().findFirst().orElse(null)
                         : jdbcTemplate.queryForList("SELECT name FROM channel_opportunity WHERE tenant_id=? AND id=?"
                                 + " AND deleted=0", String.class, tenant, candidateId).stream().findFirst().orElse(null);
                 row.setRecommendName(name);
+                row.setRecommendType(candidateType);
+                row.setRecommendId(candidateId);
                 row.setRecommendByAi(match.get("ai_confidence") != null);
                 row.setRecommendConfidence(match.get("ai_confidence") == null ? null
                         : new java.math.BigDecimal(String.valueOf(match.get("ai_confidence"))));
+                Map<String, Object> detail = parseDetail(match.get("rule_detail"));
+                row.setRecommendCustomer(detail == null ? null : (String) detail.get("customer"));
+                Object hits = detail == null ? null : detail.get("hits");
+                row.setRecommendHits(hits == null ? null
+                        : StrUtil.join(" · ", (java.util.List<?>) hits));
             }
             if (row.getProjectId() != null) {
                 List<String> name = jdbcTemplate.queryForList("SELECT name FROM channel_project"
@@ -327,6 +376,38 @@ public class ChannelDevRepositoryService {
                     row.setProjectName(name.get(0));
                 }
             }
+        }
+        // 最后提交人：当页一次查完，别每行一条
+        List<Long> ids = rows.stream().map(DevRepositoryDO::getId).filter(java.util.Objects::nonNull).toList();
+        if (!ids.isEmpty()) {
+            String in = ids.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(","));
+            Map<Long, String> committer = new java.util.HashMap<>();
+            for (Map<String, Object> item : jdbcTemplate.queryForList(
+                    "SELECT c.repository_id, c.author_name FROM channel_dev_commit c"
+                            + " JOIN (SELECT repository_id, MAX(committed_at) mx FROM channel_dev_commit"
+                            + "   WHERE tenant_id=? AND deleted=0 AND repository_id IN (" + in + ")"
+                            + "   GROUP BY repository_id) t"
+                            + "  ON t.repository_id=c.repository_id AND t.mx=c.committed_at"
+                            + " WHERE c.tenant_id=? AND c.deleted=0", tenant, tenant)) {
+                committer.putIfAbsent(((Number) item.get("repository_id")).longValue(),
+                        item.get("author_name") == null ? null : String.valueOf(item.get("author_name")));
+            }
+            for (DevRepositoryDO row : rows) {
+                row.setLastCommitter(committer.get(row.getId()));
+            }
+        }
+    }
+
+    /** 解析 rule_detail（拿依据标签和候选客户） */
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> parseDetail(Object detail) {
+        if (detail == null || StrUtil.isBlank(String.valueOf(detail))) {
+            return null;
+        }
+        try {
+            return com.company.sales.framework.common.util.json.JsonUtils.parseObject(String.valueOf(detail), Map.class);
+        } catch (RuntimeException error) {
+            return null;
         }
     }
 
@@ -380,7 +461,90 @@ public class ChannelDevRepositoryService {
                 + " WHERE tenant_id=? AND deleted=0 AND status='completed' AND finished_time>=CURDATE()",
                 Long.class, tenant));
         result.put("tokensUsed", settingService.usedTokensToday());
+        // 近 7 天日均用量，方便定上限
+        Long weekTotal = jdbcTemplate.queryForObject("SELECT COALESCE(SUM(input_tokens+output_tokens),0) FROM channel_ai_run"
+                + " WHERE tenant_id=? AND create_time >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)"
+                + " AND agent_code IN ('repo_analysis','repo_match_judge','code_review')", Long.class, tenant);
+        result.put("tokensWeekAvg", weekTotal == null ? 0 : weekTotal / 7);
+        // 今日各类型汇总（运行记录页顶部）
+        Map<String, Map<String, Object>> todaySummary = new java.util.LinkedHashMap<>();
+        for (Map<String, Object> row : jdbcTemplate.queryForList("SELECT type, COUNT(*) total,"
+                + " SUM(CASE WHEN status='success' THEN 1 ELSE 0 END) success,"
+                + " SUM(CASE WHEN status='failed' THEN 1 ELSE 0 END) failed"
+                + " FROM channel_dev_run_log WHERE tenant_id=? AND deleted=0 AND parent_id IS NULL"
+                + " AND started_time >= CURDATE() GROUP BY type", tenant)) {
+            todaySummary.put(String.valueOf(row.get("type")), row);
+        }
+        result.put("todaySummary", todaySummary);
         result.put("tokensBudget", settingService.get().getDailyTokenBudget());
+        // 正在跑的同步（概况条读这个显示「3/12」）
+        List<Map<String, Object>> running = jdbcTemplate.queryForList(
+                "SELECT id, progress_done, progress_total FROM channel_dev_run_log"
+                        + " WHERE tenant_id=? AND deleted=0 AND type='catalog_sync' AND status='running'"
+                        + " ORDER BY id DESC LIMIT 1", tenant);
+        if (running.isEmpty()) {
+            result.put("runningSync", null);
+        } else {
+            Map<String, Object> item = running.get(0);
+            result.put("runningSync", Map.of("runId", item.get("id"),
+                    "done", item.get("progress_done") == null ? 0 : item.get("progress_done"),
+                    "total", item.get("progress_total") == null ? 0 : item.get("progress_total")));
+        }
+        // 分析队列预计完成时间：近 50 次平均耗时 × 排队数
+        Long queued = (Long) result.get("queued");
+        Double avgMs = jdbcTemplate.queryForObject("SELECT AVG(duration_ms) FROM (SELECT duration_ms"
+                + " FROM channel_dev_repo_analysis WHERE tenant_id=? AND status='completed' AND duration_ms>0"
+                + " ORDER BY id DESC LIMIT 50) t", Double.class, tenant);
+        long etaMs = avgMs == null || queued == null ? 0 : (long) (avgMs * queued);
+        result.put("queueEta", etaMs <= 0 ? null
+                : java.time.LocalDateTime.now().plusSeconds(etaMs / 1000).toString().replace('T', ' ').substring(0, 16));
+        // 各页签数量
+        result.put("unanalyzed", jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_dev_repository"
+                + " WHERE tenant_id=? AND deleted=0 AND match_status='unanalyzed'", Long.class, tenant));
+        result.put("shelvedIgnored", jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_dev_repository"
+                + " WHERE tenant_id=? AND deleted=0 AND match_status IN ('shelved','ignored')", Long.class, tenant));
+        result.put("internalCount", jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_dev_repository"
+                + " WHERE tenant_id=? AND deleted=0 AND match_status='internal'", Long.class, tenant));
+        return result;
+    }
+
+    /** 概览右栏：活跃度 + 分析是否过时 */
+    public Map<String, Object> activity(Long repositoryId) {
+        businessGuard.requirePermission("channel:project-dev:query");
+        Long tenant = ChannelTenantContext.tenantId();
+        Map<String, Object> result = new java.util.LinkedHashMap<>();
+        result.put("weekCommits", jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_dev_commit"
+                + " WHERE tenant_id=? AND deleted=0 AND repository_id=?"
+                + " AND committed_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)", Long.class, tenant, repositoryId));
+        List<Map<String, Object>> last = jdbcTemplate.queryForList("SELECT author_name, committed_at FROM channel_dev_commit"
+                + " WHERE tenant_id=? AND deleted=0 AND repository_id=? ORDER BY committed_at DESC LIMIT 1",
+                tenant, repositoryId);
+        result.put("lastCommitter", last.isEmpty() ? null : last.get(0).get("author_name"));
+        result.put("lastCommitAt", last.isEmpty() ? null : last.get(0).get("committed_at"));
+        result.put("openChangeRequests", jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_dev_change_request"
+                + " WHERE tenant_id=? AND deleted=0 AND repository_id=? AND UPPER(state) NOT IN ('MERGED','CLOSED')",
+                Long.class, tenant, repositoryId));
+        result.put("openIssues", jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_ai_review_issue"
+                + " WHERE tenant_id=? AND deleted=0 AND repository_id=? AND status='open'", Long.class, tenant, repositoryId));
+        result.put("blockerIssues", jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_ai_review_issue"
+                + " WHERE tenant_id=? AND deleted=0 AND repository_id=? AND status='open' AND severity='blocker'",
+                Long.class, tenant, repositoryId));
+        // 分析之后又有多少提交（结果可能过时）
+        List<Map<String, Object>> analysis = jdbcTemplate.queryForList("SELECT head_sha, finished_time"
+                + " FROM channel_dev_repo_analysis WHERE tenant_id=? AND deleted=0 AND repository_id=?"
+                + " AND status='completed' ORDER BY id DESC LIMIT 1", tenant, repositoryId);
+        if (analysis.isEmpty()) {
+            result.put("headSha", null);
+            result.put("commitsSince", 0L);
+        } else {
+            String headSha = analysis.get(0).get("head_sha") == null ? null : String.valueOf(analysis.get(0).get("head_sha"));
+            result.put("headSha", headSha);
+            Object finished = analysis.get(0).get("finished_time");
+            result.put("commitsSince", finished == null ? 0L
+                    : jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_dev_commit"
+                            + " WHERE tenant_id=? AND deleted=0 AND repository_id=? AND committed_at > ?",
+                            Long.class, tenant, repositoryId, finished));
+        }
         return result;
     }
 
@@ -397,6 +561,56 @@ public class ChannelDevRepositoryService {
                 .orderByDesc(DevRepositoryDO::getLastActivityAt));
     }
 
+    /** 商机研发页签：仓库分组 + 汇总 + 跨仓库最近提交 + 待处理问题 */
+    public Map<String, Object> opportunityDev(Long opportunityId) {
+        businessGuard.requirePermission("channel:project-dev:query");
+        Long tenant = ChannelTenantContext.tenantId();
+        List<DevRepositoryDO> repositories = byOpportunity(opportunityId);
+        enrich(repositories);
+        Map<String, Object> result = new java.util.LinkedHashMap<>();
+        result.put("repositories", repositories);
+        // 汇总
+        Map<String, Object> summary = new java.util.LinkedHashMap<>();
+        summary.put("repositoryCount", repositories.size());
+        summary.put("weekCommits", jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_dev_commit c"
+                + " JOIN channel_dev_repository r ON r.id = c.repository_id AND r.tenant_id = c.tenant_id"
+                + "   AND r.deleted = b'0'"
+                + " WHERE c.tenant_id=? AND c.deleted=0 AND r.opportunity_id=?"
+                + " AND c.committed_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)", Long.class, tenant, opportunityId));
+        summary.put("openChangeRequests", jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_dev_change_request cr"
+                + " JOIN channel_dev_repository r ON r.id = cr.repository_id AND r.tenant_id = cr.tenant_id"
+                + "   AND r.deleted = b'0'"
+                + " WHERE cr.tenant_id=? AND cr.deleted=0 AND r.opportunity_id=?"
+                + " AND UPPER(cr.state) NOT IN ('MERGED','CLOSED')", Long.class, tenant, opportunityId));
+        summary.put("openIssues", jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_ai_review_issue i"
+                + " JOIN channel_dev_repository r ON r.id = i.repository_id AND r.tenant_id = i.tenant_id"
+                + "   AND r.deleted = b'0'"
+                + " WHERE i.tenant_id=? AND i.deleted=0 AND i.status='open' AND r.opportunity_id=?",
+                Long.class, tenant, opportunityId));
+        summary.put("blockerIssues", jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_ai_review_issue i"
+                + " JOIN channel_dev_repository r ON r.id = i.repository_id AND r.tenant_id = i.tenant_id"
+                + "   AND r.deleted = b'0'"
+                + " WHERE i.tenant_id=? AND i.deleted=0 AND i.status='open' AND i.severity='blocker'"
+                + " AND r.opportunity_id=?", Long.class, tenant, opportunityId));
+        result.put("summary", summary);
+        // 跨仓库最近提交（带仓库名）
+        result.put("recentCommits", jdbcTemplate.queryForList("SELECT c.sha, c.message, c.author_name, c.committed_at,"
+                + " r.name repository_name FROM channel_dev_commit c"
+                + " JOIN channel_dev_repository r ON r.id = c.repository_id AND r.tenant_id = c.tenant_id"
+                + "   AND r.deleted = b'0'"
+                + " WHERE c.tenant_id=? AND c.deleted=0 AND r.opportunity_id=?"
+                + " ORDER BY c.committed_at DESC LIMIT 10", tenant, opportunityId));
+        // 待处理问题前 5（带仓库名）
+        result.put("issues", jdbcTemplate.queryForList("SELECT i.id, i.title, i.severity, i.file_path, i.line_start,"
+                + " i.status, i.task_id, r.name repository_name FROM channel_ai_review_issue i"
+                + " JOIN channel_dev_repository r ON r.id = i.repository_id AND r.tenant_id = i.tenant_id"
+                + "   AND r.deleted = b'0'"
+                + " WHERE i.tenant_id=? AND i.deleted=0 AND i.status='open' AND r.opportunity_id=?"
+                + " ORDER BY FIELD(i.severity,'blocker','major','minor','info'), i.id DESC LIMIT 5",
+                tenant, opportunityId));
+        return result;
+    }
+
     /** 同组仓库（含自己） */
     public List<DevRepositoryDO> groupMembers(Long repositoryId) {
         businessGuard.requirePermission("channel:project-dev:query");
@@ -407,6 +621,38 @@ public class ChannelDevRepositoryService {
         }
         members.addAll(groupService.members(repositoryId));
         return members;
+    }
+
+    /** 挂仓库弹窗顶部：推荐里候选是这个商机或其项目的仓库（按把握度排序） */
+    public List<Map<String, Object>> suggestedFor(Long opportunityId) {
+        businessGuard.requirePermission("channel:project-dev:query");
+        Long tenant = ChannelTenantContext.tenantId();
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (Map<String, Object> row : jdbcTemplate.queryForList(
+                "SELECT m.repository_id, m.candidate_type, m.candidate_id, m.ai_confidence, m.rule_score,"
+                        + " r.name repository_name, r.role, r.match_status"
+                        + " FROM channel_dev_repo_match m"
+                        + " JOIN channel_dev_repository r ON r.id = m.repository_id AND r.tenant_id = m.tenant_id"
+                        + "   AND r.deleted = b'0'"
+                        + " WHERE m.tenant_id=? AND m.deleted=0 AND m.status <> 'confirmed'"
+                        + "   AND r.match_status IN ('pending','unanalyzed')"
+                        + "   AND ((m.candidate_type = 'opportunity' AND m.candidate_id = ?)"
+                        + "     OR (m.candidate_type = 'project' AND m.candidate_id IN"
+                        + "        (SELECT p.id FROM channel_project p WHERE p.tenant_id=? AND p.deleted=b'0'"
+                        + "          AND p.opportunity_id = ?)))"
+                        + " ORDER BY (m.ai_confidence IS NOT NULL) DESC, m.ai_confidence DESC, m.rule_score DESC"
+                        + " LIMIT 50", tenant, opportunityId, tenant, opportunityId)) {
+            Map<String, Object> item = new java.util.LinkedHashMap<>();
+            item.put("repositoryId", row.get("repository_id"));
+            item.put("repositoryName", row.get("repository_name"));
+            item.put("role", row.get("role"));
+            item.put("candidateType", row.get("candidate_type"));
+            item.put("candidateId", row.get("candidate_id"));
+            item.put("confidence", row.get("ai_confidence"));
+            item.put("ruleScore", row.get("rule_score"));
+            result.add(item);
+        }
+        return result;
     }
 
     /** 项目已挂的仓库（项目「研发」页签） */

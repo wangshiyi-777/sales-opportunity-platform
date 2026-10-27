@@ -19,4 +19,7 @@ public class DevRepositoryDetailRespVO {
 
     private List<DevRepoMatchRespVO> suggestions;
 
+    /** 活跃度：本周提交、最后提交人、打开的合并请求、待处理问题、分析是否过时 */
+    private java.util.Map<String, Object> activity;
+
 }

@@ -22,4 +22,13 @@ public class DevRunLogPageReqVO extends PageParam {
     @Schema(description = "仓库编号")
     private Long repositoryId;
 
+    @Schema(description = "只看批次和单独运行（没有父记录的）")
+    private Boolean parentOnly;
+
+    @Schema(description = "开始时间")
+    private java.time.LocalDateTime startTime;
+
+    @Schema(description = "结束时间")
+    private java.time.LocalDateTime endTime;
+
 }

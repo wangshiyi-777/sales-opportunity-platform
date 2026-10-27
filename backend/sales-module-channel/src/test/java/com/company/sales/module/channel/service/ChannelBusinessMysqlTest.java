@@ -688,6 +688,31 @@ class ChannelBusinessMysqlTest {
     }
 
     @Test
+    void devOverviewQueriesRunAgainstRealSchema() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_project(id,code,name,owner_user_id,status,internal,tenant_id)"
+                + " VALUES(9951,'P9951','概览项目',1,'planned',b'1',1)");
+        jdbc.update("INSERT INTO channel_dev_repository(id,codeup_repository_id,name,match_status,project_id,role,tenant_id)"
+                + " VALUES(930,9930,'overview-repo','matched',9951,'前端',1)");
+        jdbc.update("INSERT INTO channel_dev_commit(repository_id,sha,author_name,message,committed_at,tenant_id)"
+                + " VALUES(930,'abc1234','张三','feat: x',NOW(),1)");
+        jdbc.update("INSERT INTO channel_dev_change_request(repository_id,cr_id,title,state,tenant_id)"
+                + " VALUES(930,11,'!11 加权限','UNDER_REVIEW',1)");
+        // 活跃度 / 状态栏 / 机会研发页签的 SQL 都要能跑
+        var activity = devRepositoryService.activity(930L);
+        assertNotNull(activity.get("weekCommits"));
+        assertEquals(1L, activity.get("openChangeRequests"));
+        assertNotNull(devRepositoryService.statusBar().get("todaySummary"));
+        var opportunityDev = devRepositoryService.opportunityDev(1L);
+        assertNotNull(opportunityDev.get("summary"));
+        // 候选搜索不报错
+        assertNotNull(devRepoMatchService.candidateSearch("概览"));
+        // 分页返回新字段
+        var page = devRepositoryService.page(new com.company.sales.module.channel.controller.admin.dev.vo.DevRepositoryPageReqVO());
+        assertNotNull(page.getList());
+    }
+
+    @Test
     void batchConfirmPreviewFollowsGroupHeadAndSkipsAttachedMembers() {
         login(1L, 1L);
         jdbc.update("INSERT INTO channel_project(id,code,name,owner_user_id,status,internal,tenant_id)"

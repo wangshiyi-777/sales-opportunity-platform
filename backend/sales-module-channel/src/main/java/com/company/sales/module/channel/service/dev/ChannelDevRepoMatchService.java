@@ -103,8 +103,8 @@ public class ChannelDevRepoMatchService {
         for (Candidate candidate : candidates) {
             String attachedMember = "project".equals(candidate.type()) && candidate.id() != null
                     ? groupAttached.get(candidate.id()) : null;
-            scored.add(new Scored(candidate, ruleScore(repository, candidate, customerHints, attachedMember),
-                    attachedMember));
+            RuleResult rule = ruleScore(repository, candidate, customerHints, attachedMember);
+            scored.add(new Scored(candidate, rule.score(), attachedMember, rule.hits()));
         }
         scored.sort(Comparator.comparing(Scored::score).reversed());
         if (scored.size() > CANDIDATE_LIMIT) {
@@ -140,7 +140,8 @@ public class ChannelDevRepoMatchService {
                     .ruleScore(item.score())
                     .aiConfidence(picked && judgement.confidence() != null ? BigDecimal.valueOf(judgement.confidence()) : null)
                     .reason(picked ? StrUtil.maxLength(judgement.reason(), 1000) : null)
-                    .ruleDetail(JsonUtils.toJsonString(Map.of("name", item.candidate().name(),
+                    .ruleDetail(JsonUtils.toJsonString(Map.of("hits", item.hits() == null ? List.of() : item.hits(),
+                            "name", item.candidate().name(),
                             "customer", StrUtil.blankToDefault(item.candidate().customer(), ""),
                             "channel", StrUtil.blankToDefault(item.candidate().channel(), ""))))
                     .status("suggested").build());
@@ -212,9 +213,10 @@ public class ChannelDevRepoMatchService {
             for (Candidate candidate : candidates) {
                 String member = "project".equals(candidate.type()) && candidate.id() != null
                         ? attached.get(candidate.id()) : null;
-                BigDecimal score = ruleScore(repository, candidate, hints, member);
+                RuleResult rule = ruleScore(repository, candidate, hints, member);
+                BigDecimal score = rule.score();
                 if (score.signum() > 0) {
-                    scored.add(new Scored(candidate, score, member));
+                    scored.add(new Scored(candidate, score, member, rule.hits()));
                 }
             }
             scored.sort(Comparator.comparing(Scored::score).reversed());
@@ -403,12 +405,63 @@ public class ChannelDevRepoMatchService {
                 vo.setSignedDate(StrUtil.isBlank(candidate.signedDate()) ? null
                         : LocalDate.parse(candidate.signedDate().substring(0, 10)));
             }
+            vo.setHits(hitsOf(match.getRuleDetail()));
             vo.setAttachedRepos(attachedRepos(match.getCandidateType(), match.getCandidateId()));
             result.add(vo);
         }
         // AI 选中的置顶，其余按规则分
         result.sort(Comparator.comparing(DevRepoMatchRespVO::getAiPicked, Comparator.nullsLast(Comparator.reverseOrder()))
                 .thenComparing(DevRepoMatchRespVO::getRuleScore, Comparator.nullsLast(Comparator.reverseOrder())));
+        return result;
+    }
+
+    /** 从 rule_detail 里取依据标签 */
+    private List<String> hitsOf(String ruleDetail) {
+        if (StrUtil.isBlank(ruleDetail)) {
+            return List.of();
+        }
+        try {
+            Map<String, Object> map = JsonUtils.parseObject(ruleDetail, Map.class);
+            Object hits = map == null ? null : map.get("hits");
+            if (hits instanceof List<?> list) {
+                List<String> result = new ArrayList<>();
+                for (Object item : list) {
+                    result.add(String.valueOf(item));
+                }
+                return result;
+            }
+        } catch (RuntimeException error) {
+            log.warn("[hitsOf][解析 rule_detail 失败：{}]", error.getMessage());
+        }
+        return List.of();
+    }
+
+    /** 候选搜索：项目 + 赢单商机合并（手动挂 / 换一个用）；只返回能直接挂的（赢单商机或已有项目） */
+    public List<Map<String, Object>> candidateSearch(String keyword) {
+        businessGuard.requirePermission("channel:project-dev:query");
+        List<Map<String, Object>> result = new ArrayList<>();
+        String like = "%" + StrUtil.blankToDefault(keyword, "") + "%";
+        for (Candidate candidate : candidates()) {
+            if (StrUtil.isNotBlank(keyword)
+                    && !StrUtil.contains(StrUtil.blankToDefault(candidate.name(), ""), keyword)
+                    && !StrUtil.contains(StrUtil.blankToDefault(candidate.customer(), ""), keyword)
+                    && !StrUtil.contains(StrUtil.blankToDefault(candidate.channel(), ""), keyword)) {
+                continue;
+            }
+            Map<String, Object> row = new java.util.LinkedHashMap<>();
+            row.put("candidateType", candidate.type());
+            row.put("candidateId", candidate.id());
+            row.put("candidateName", candidate.name());
+            row.put("customer", candidate.customer());
+            row.put("channel", candidate.channel());
+            row.put("stage", candidate.progress());
+            row.put("amount", candidate.amount());
+            row.put("signedDate", candidate.signedDate());
+            result.add(row);
+            if (result.size() >= 50) {
+                break;
+            }
+        }
         return result;
     }
 
@@ -619,36 +672,50 @@ public class ChannelDevRepoMatchService {
         };
     }
 
+    /** 规则分的结果：分数 + 命中依据（给人看的标签） */
+    private record RuleResult(BigDecimal score, List<String> hits) {
+    }
+
     /** 规则分：仓库名/路径/描述 与 候选名称/客户/渠道 的相似度（中文与拼音首字母都算） */
-    private BigDecimal ruleScore(DevRepositoryDO repository, Candidate candidate, String customerHints,
+    private RuleResult ruleScore(DevRepositoryDO repository, Candidate candidate, String customerHints,
                                  String attachedMemberName) {
         String text = (StrUtil.blankToDefault(repository.getName(), "") + " "
                 + StrUtil.blankToDefault(repository.getPathWithNamespace(), "") + " "
                 + StrUtil.blankToDefault(repository.getDescription(), "")).toLowerCase();
         String compact = text.replaceAll("[^a-z0-9]", "");
         double score = 0;
+        List<String> hits = new ArrayList<>();
         String name = StrUtil.blankToDefault(candidate.name(), "").toLowerCase();
         if (!name.isEmpty() && text.contains(name)) {
             score += 40;
+            hits.add("名称相近");
         }
         for (String part : name.split("[\\s\\-_/（）()]+")) {
             if (part.length() >= 2 && text.contains(part)) {
                 score += 12;
+                if (!hits.contains("名称相近")) {
+                    hits.add("名称相近");
+                }
             }
         }
         String initials = pinyinInitials(candidate.name());
         if (initials.length() >= 2 && compact.contains(initials)) {
             score += 30;
+            hits.add("拼音缩写一致");
         }
         for (String hint : new String[]{candidate.customer(), candidate.channel()}) {
             if (StrUtil.isNotBlank(hint)) {
                 String value = hint.toLowerCase();
                 if (text.contains(value)) {
                     score += 20;
+                    hits.add("客户名出现在代码里");
                 }
                 String hintInitials = pinyinInitials(hint);
                 if (hintInitials.length() >= 2 && compact.contains(hintInitials)) {
                     score += 15;
+                    if (!hits.contains("客户名出现在代码里")) {
+                        hits.add("客户名出现在代码里");
+                    }
                 }
             }
         }
@@ -656,12 +723,16 @@ public class ChannelDevRepoMatchService {
         if (StrUtil.isNotBlank(customerHints) && StrUtil.isNotBlank(candidate.customer())
                 && customerHints.contains(candidate.customer())) {
             score += 20;
+            if (!hits.contains("客户名出现在代码里")) {
+                hits.add("客户名出现在代码里");
+            }
         }
         // 同组仓库已经挂到这个项目：一套代码算一套，直接大幅加分
         if (StrUtil.isNotBlank(attachedMemberName)) {
             score += 60;
+            hits.add("同组仓库已挂");
         }
-        return BigDecimal.valueOf(score).setScale(2, RoundingMode.HALF_UP);
+        return new RuleResult(BigDecimal.valueOf(score).setScale(2, RoundingMode.HALF_UP), hits);
     }
 
     /** 中文转拼音首字母；拼音引擎不可用时退回原文 */
@@ -737,7 +808,7 @@ public class ChannelDevRepoMatchService {
         return new JudgeOutcome(call.value(), aiRunId, inputTokens, outputTokens);
     }
 
-    private record Scored(Candidate candidate, BigDecimal score, String attachedMemberName) {
+    private record Scored(Candidate candidate, BigDecimal score, String attachedMemberName, List<String> hits) {
     }
 
 }

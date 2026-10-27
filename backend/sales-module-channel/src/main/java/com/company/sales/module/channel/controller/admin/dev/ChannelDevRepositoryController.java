@@ -82,6 +82,7 @@ public class ChannelDevRepositoryController {
         vo.setRepository(repositoryService.get(id));
         vo.setAnalysis(analysisService.latest(id));
         vo.setSuggestions(matchService.suggestions(id));
+        vo.setActivity(repositoryService.activity(id));
         return success(vo);
     }
 
@@ -290,12 +291,34 @@ public class ChannelDevRepositoryController {
         return success(commitService.changeRequests(id));
     }
 
+    @GetMapping("/candidate-search")
+    @Operation(summary = "候选搜索：项目 + 赢单商机（手动挂 / 换一个）")
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:query')")
+    public CommonResult<List<Map<String, Object>>> candidateSearch(
+            @RequestParam(value = "keyword", required = false) String keyword) {
+        return success(matchService.candidateSearch(keyword));
+    }
+
+    @GetMapping("/suggested-for")
+    @Operation(summary = "挂仓库弹窗顶部：推荐里候选是这个商机或其项目的仓库")
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:query')")
+    public CommonResult<List<Map<String, Object>>> suggestedFor(@RequestParam("opportunityId") Long opportunityId) {
+        return success(repositoryService.suggestedFor(opportunityId));
+    }
+
     @GetMapping("/by-opportunity")
     @Operation(summary = "商机下项目已挂的仓库（商机详情「研发」页签）")
     @Parameter(name = "opportunityId", description = "商机编号", required = true)
     @PreAuthorize("@ss.hasPermission('channel:project-dev:query')")
     public CommonResult<List<DevRepositoryDO>> byOpportunity(@RequestParam("opportunityId") Long opportunityId) {
         return success(repositoryService.byOpportunity(opportunityId));
+    }
+
+    @GetMapping("/opportunity-dev")
+    @Operation(summary = "商机研发页签：仓库分组 + 汇总 + 跨仓库最近提交 + 待处理问题")
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:query')")
+    public CommonResult<Map<String, Object>> opportunityDev(@RequestParam("opportunityId") Long opportunityId) {
+        return success(repositoryService.opportunityDev(opportunityId));
     }
 
     @GetMapping("/by-project")

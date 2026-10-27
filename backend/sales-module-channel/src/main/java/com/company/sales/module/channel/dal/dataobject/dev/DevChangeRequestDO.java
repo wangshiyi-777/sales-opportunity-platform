@@ -39,4 +39,16 @@ public class DevChangeRequestDO extends TenantBaseDO {
     private LocalDateTime updatedAt;
     private LocalDateTime mergedAt;
 
+    /** 列表用：最新审查任务状态 pending/running/completed/failed/skipped（不落库） */
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String reviewStatus;
+    /** 列表用：问题总数 / 严重数（不落库） */
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private Integer issueCount;
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private Integer blockerCount;
+    /** 列表用：最新审查任务的编号（不落库） */
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private Long reviewTaskId;
+
 }

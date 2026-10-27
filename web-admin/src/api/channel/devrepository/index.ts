@@ -34,6 +34,13 @@ export interface DevRepository {
   groupSize?: number | null
   /** AI 判定「都不是」时的理由 */
   aiJudgeReason?: string | null
+  /** 列表用：推荐候选类型 / 编号 / 客户 / 依据标签 */
+  recommendType?: string | null
+  recommendId?: number | null
+  recommendCustomer?: string | null
+  recommendHits?: string | null
+  /** 列表用：最后提交人 */
+  lastCommitter?: string | null
 }
 
 export interface DevSyncResult {
@@ -74,6 +81,8 @@ export interface DevRepoMatch {
   reason?: string | null
   aiPicked?: boolean | null
   confirmed?: boolean | null
+  /** 依据标签 */
+  hits?: string[] | null
 }
 
 export interface DevAttachOption {
@@ -124,12 +133,36 @@ export interface DevChangeRequest {
   headSha?: string | null
   url?: string | null
   updatedAt?: string | null
+  /** 最新审查任务 */
+  reviewStatus?: string | null
+  reviewTaskId?: number | null
+  issueCount?: number | null
+  blockerCount?: number | null
 }
 
 export interface DevRepositoryDetail {
   repository: DevRepository
   analysis?: DevRepoAnalysis | null
   suggestions?: DevRepoMatch[] | null
+  activity?: Record<string, any> | null
+}
+
+export interface DevCandidate {
+  candidateType: string
+  candidateId: number
+  candidateName?: string | null
+  customer?: string | null
+  channel?: string | null
+  stage?: string | null
+  amount?: number | string | null
+  signedDate?: string | null
+}
+
+export interface DevOpportunityDev {
+  repositories: DevRepository[]
+  summary: Record<string, any>
+  recentCommits: any[]
+  issues: any[]
 }
 
 /** 代码仓库目录 */
@@ -206,5 +239,14 @@ export const DevRepositoryApi = {
   commitDiff: async (id: number, sha: string, path: string) =>
     await request.get({ url: '/channel/dev-repository/commit-diff', params: { id, sha, path } }),
   byOpportunity: async (opportunityId: number): Promise<DevRepository[]> =>
-    await request.get({ url: '/channel/dev-repository/by-opportunity', params: { opportunityId } })
+    await request.get({ url: '/channel/dev-repository/by-opportunity', params: { opportunityId } }),
+  // 商机研发页签：汇总 + 跨仓库最近提交 + 待处理问题
+  opportunityDev: async (opportunityId: number): Promise<DevOpportunityDev> =>
+    await request.get({ url: '/channel/dev-repository/opportunity-dev', params: { opportunityId } }),
+  // 候选搜索：项目 + 赢单商机
+  candidateSearch: async (keyword?: string): Promise<DevCandidate[]> =>
+    await request.get({ url: '/channel/dev-repository/candidate-search', params: { keyword } }),
+  // 挂仓库弹窗顶部：推荐里候选是这个商机或其项目的仓库
+  suggestedFor: async (opportunityId: number): Promise<any[]> =>
+    await request.get({ url: '/channel/dev-repository/suggested-for', params: { opportunityId } })
 }

@@ -47,4 +47,11 @@ public class DevRunLogDO extends TenantBaseDO {
     private LocalDateTime endedTime;
     private Long durationMs;
 
+    /** 列表用：仓库名（不落库） */
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String repositoryName;
+    /** 列表用：子记录条数（不落库） */
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private Long childCount;
+
 }

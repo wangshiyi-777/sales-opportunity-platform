@@ -17,6 +17,9 @@ export interface DevRunLog {
   startedTime?: string
   endedTime?: string | null
   durationMs?: number
+  /** 列表用：仓库名、子记录数 */
+  repositoryName?: string | null
+  childCount?: number | null
 }
 
 export interface DevStatusBar {
@@ -29,6 +32,11 @@ export interface DevStatusBar {
   reviewedToday?: number
   tokensUsed?: number
   tokensBudget?: number
+  runningSync?: { runId: number; done: number; total: number } | null
+  queueEta?: string | null
+  unanalyzed?: number
+  shelvedIgnored?: number
+  internalCount?: number
 }
 
 /** 研发运行记录 */

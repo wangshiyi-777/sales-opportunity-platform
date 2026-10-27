@@ -34,4 +34,13 @@ public class DevRepositoryPageReqVO extends PageParam {
     @Schema(description = "只看某个同组（点「展开」时用）")
     private String groupKey;
 
+    @Schema(description = "推荐把握度：confident 有把握 / weak 没把握 / none 无推荐")
+    private String suggestion;
+
+    @Schema(description = "代码组路径（path_with_namespace 的前缀）")
+    private String codeGroup;
+
+    @Schema(description = "匹配状态（多个，搁置·忽略页签用）")
+    private java.util.List<String> matchStatusList;
+
 }
