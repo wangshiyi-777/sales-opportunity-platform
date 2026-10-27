@@ -28,6 +28,8 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -457,11 +459,15 @@ public class ChannelDevRepoMatchService {
     public List<Map<String, Object>> confirmBatchPreview(List<Long> repositoryIds) {
         businessGuard.requirePermission("channel:project-dev:update");
         List<Map<String, Object>> result = new ArrayList<>();
+        // 去重：不折叠时若同时勾了同组的 A 和 B，A 会把 B 当成员带进来，B 自己又单独一行
+        Set<Long> added = new HashSet<>();
         for (Long repositoryId : repositoryIds == null ? List.<Long>of() : repositoryIds) {
             DevRepositoryDO head = repositoryMapper.selectById(repositoryId);
             // 组头的目标
             DevRepoMatchDO headTarget = pickBatchTarget(repositoryId, head);
-            result.add(previewRow(repositoryId, head, headTarget, headTarget));
+            if (added.add(repositoryId)) {
+                result.add(previewRow(repositoryId, head, headTarget, headTarget));
+            }
             // 折叠时勾的是「组头」：一组算一行，把同组里**待匹配 / 未分析**的成员一起带上。
             // 已挂项目、已忽略、已设为内部项目的成员不动（否则一点提交就被改挂到别的项目）；
             // 成员的目标默认跟随组头，避免一套仓库被分到不同项目
@@ -469,7 +475,9 @@ public class ChannelDevRepoMatchService {
                 if (!List.of("pending", "unanalyzed").contains(member.getMatchStatus())) {
                     continue;
                 }
-                result.add(previewRow(member.getId(), member, headTarget, headTarget));
+                if (added.add(member.getId())) {
+                    result.add(previewRow(member.getId(), member, headTarget, headTarget));
+                }
             }
         }
         return result;

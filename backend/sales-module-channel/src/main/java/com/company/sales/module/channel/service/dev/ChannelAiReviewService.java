@@ -462,8 +462,17 @@ public class ChannelAiReviewService {
         if (task == null) {
             return "failed";
         }
-        return "completed".equals(task.getStatus()) ? "success"
-                : "skipped".equals(task.getStatus()) ? "skipped" : "failed";
+        if ("completed".equals(task.getStatus())) {
+            return "success";
+        }
+        if ("skipped".equals(task.getStatus())) {
+            return "skipped";
+        }
+        // 额度用完是「顺延」不是失败：任务状态仍是 pending，靠 error 里的说明区分
+        if ("pending".equals(task.getStatus()) && StrUtil.contains(task.getError(), "顺延")) {
+            return "deferred";
+        }
+        return "failed";
     }
 
     private void markSkipped(AiReviewTaskDO task, String reason) {

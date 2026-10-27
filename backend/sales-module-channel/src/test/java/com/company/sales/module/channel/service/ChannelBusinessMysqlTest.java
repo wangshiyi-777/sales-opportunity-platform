@@ -720,6 +720,12 @@ class ChannelBusinessMysqlTest {
                 assertEquals(9901L, ((Number) row.get("candidateId")).longValue(), "成员目标要跟随组头，不能用自己的旧推荐");
             }
         }
+
+        // 不折叠时同时勾了同组的 A 和 B：B 会被 A 当成员带进来，自己又单独一行 → 必须去重
+        var both = devRepoMatchService.confirmBatchPreview(List.of(910L, 911L));
+        var bothIds = both.stream().map(r -> ((Number) r.get("repositoryId")).longValue()).toList();
+        assertEquals(bothIds.size(), bothIds.stream().distinct().count(), "预览里不能出现重复行");
+        assertEquals(2, bothIds.size());
     }
 
     @Test
