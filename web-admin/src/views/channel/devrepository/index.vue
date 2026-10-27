@@ -10,6 +10,11 @@
         <el-radio-button value="internal">内部项目（{{ counts.internal ?? 0 }}）</el-radio-button>
         <el-radio-button value="ignored">已忽略（{{ counts.ignored ?? 0 }}）</el-radio-button>
       </el-radio-group>
+      <el-radio-group v-model="analysisFilter" @change="handleQuery">
+        <el-radio-button value="">全部分析状态</el-radio-button>
+        <el-radio-button value="running">分析中</el-radio-button>
+        <el-radio-button value="failed">分析失败</el-radio-button>
+      </el-radio-group>
       <el-input
         v-model="queryParams.keyword"
         placeholder="仓库名 / 代码组路径"
@@ -92,6 +97,20 @@
           <span v-else class="dev-repo__muted">—</span>
         </template>
       </el-table-column>
+      <el-table-column label="推荐项目（置信度）" min-width="180">
+        <template #default="{ row }">
+          <span v-if="row.recommendName">
+            <el-tag v-if="row.recommendByAi" size="small" type="success" class="mr-5px"
+              >AI 推荐</el-tag
+            >
+            {{ row.recommendName }}
+            <span v-if="row.recommendConfidence != null" class="dev-repo__muted"
+              >{{ (Number(row.recommendConfidence) * 100).toFixed(0) }}%</span
+            >
+          </span>
+          <span v-else class="dev-repo__muted">—</span>
+        </template>
+      </el-table-column>
       <el-table-column label="已挂项目" min-width="160">
         <template #default="{ row }">
           <span v-if="row.projectName">{{ row.projectName }}</span>
@@ -135,7 +154,8 @@
     />
   </ContentWrap>
 
-  <DevRepositoryDrawer ref="drawerRef" @changed="refresh" />
+  <DevRepositoryDrawer ref="drawerRef" @changed="refresh" @open-opportunity="openOpportunity" />
+  <OpportunityDetailDrawer ref="opportunityRef" @changed="refresh" />
 
   <!-- 批量确认预览：先看每个仓库将挂到哪，再提交 -->
   <el-dialog v-model="previewVisible" title="批量确认预览" width="720px">
@@ -176,6 +196,7 @@ import {
   type DevRepository
 } from '@/api/channel/devrepository'
 import { DevRunLogApi, type DevStatusBar } from '@/api/channel/devrunlog'
+import OpportunityDetailDrawer from '../opportunity/OpportunityDetailDrawer.vue'
 import { formatDate } from '@/utils/formatTime'
 import DevRepositoryDrawer from './DevRepositoryDrawer.vue'
 
@@ -192,10 +213,19 @@ const counts = ref<Record<string, number>>({})
 const selectedIds = ref<number[]>([])
 const statusBar = ref<DevStatusBar>()
 const syncProgress = ref('')
+const analysisFilter = ref('')
+const opportunityRef = ref()
+const openOpportunity = (opportunity: any) => opportunityRef.value?.open(opportunity)
 const onSelect = (rows: DevRepository[]) => {
   selectedIds.value = rows.map((row) => row.id)
 }
-const queryParams = reactive({ pageNo: 1, pageSize: 20, keyword: '', matchStatus: '' })
+const queryParams = reactive({
+  pageNo: 1,
+  pageSize: 20,
+  keyword: '',
+  matchStatus: '',
+  analysisStatus: ''
+})
 
 const statusLabel = (status: string) =>
   (
@@ -233,6 +263,7 @@ const loadCounts = async () => {
 }
 const handleQuery = () => {
   queryParams.pageNo = 1
+  queryParams.analysisStatus = analysisFilter.value
   getList()
 }
 const refresh = async () => {

@@ -388,7 +388,10 @@ public class ChannelAiReviewService {
         Long aiRunId = aiRunRecorder.record("code_review", null, modelId, PROMPT_VERSION,
                 Map.of("repositoryId", task.getRepositoryId(), "changeRequestId", task.getChangeRequestId(),
                         "headSha", StrUtil.blankToDefault(task.getHeadSha(), "")),
-                StrUtil.maxLength(report.summary(), 2000), "succeeded", null);
+                JsonUtils.toJsonString(report), "succeeded", null,
+                llm == null ? 0 : (llm.inputTokens() == null ? 0 : llm.inputTokens()),
+                llm == null ? 0 : (llm.outputTokens() == null ? 0 : llm.outputTokens()),
+                System.currentTimeMillis() - start);
         jdbcTemplate.update("UPDATE channel_ai_review_task SET status='completed', summary=?, blocker_count=?, major_count=?,"
                         + " minor_count=?, model_id=?, duration_ms=?, diff_files=?, diff_lines=?, redacted=?, ai_run_id=?,"
                         + " input_tokens=?, output_tokens=?, finished_time=NOW(), error=NULL, updater=? WHERE tenant_id=? AND id=?",

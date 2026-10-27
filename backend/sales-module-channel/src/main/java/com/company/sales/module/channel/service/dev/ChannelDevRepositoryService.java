@@ -142,6 +142,10 @@ public class ChannelDevRepositoryService {
             groupService.rebuildAll();
             settingService.touchFullSync();
             finishLog(syncLog.getId(), "success", fetched, null);
+            // 成功也要收尾运行记录，否则永远停在「进行中」
+            runLogService.finish(runId, "success",
+                    String.format("拉取 %d 个，新增 %d，更新 %d，标记已删除 %d", fetched, created, updated, removed),
+                    Map.of("created", created, "updated", updated, "removed", removed), null, null, 0, 0, startedMs);
             log.info("[syncCatalog][同步仓库：拉取 {}，新增 {}，更新 {}，标记已删除 {}]", fetched, created, updated, removed);
             return new SyncResult(fetched, created, updated, removed, incremental);
         } catch (RuntimeException error) {
@@ -251,6 +255,24 @@ public class ChannelDevRepositoryService {
             if (!oneLine.isEmpty()) {
                 row.setOneLine(oneLine.get(0));
             }
+            // 推荐项目：AI 选中的优先，否则规则分最高的
+            List<Map<String, Object>> top = jdbcTemplate.queryForList("SELECT m.candidate_type, m.candidate_id,"
+                    + " m.ai_confidence, m.rule_score FROM channel_dev_repo_match m WHERE m.tenant_id=?"
+                    + " AND m.deleted=0 AND m.repository_id=? AND m.status<>'confirmed'"
+                    + " ORDER BY (m.ai_confidence IS NOT NULL) DESC, m.rule_score DESC LIMIT 1", tenant, row.getId());
+            if (!top.isEmpty()) {
+                Map<String, Object> match = top.get(0);
+                Long candidateId = ((Number) match.get("candidate_id")).longValue();
+                String name = "project".equals(match.get("candidate_type"))
+                        ? jdbcTemplate.queryForList("SELECT name FROM channel_project WHERE tenant_id=? AND id=?"
+                                + " AND deleted=0", String.class, tenant, candidateId).stream().findFirst().orElse(null)
+                        : jdbcTemplate.queryForList("SELECT name FROM channel_opportunity WHERE tenant_id=? AND id=?"
+                                + " AND deleted=0", String.class, tenant, candidateId).stream().findFirst().orElse(null);
+                row.setRecommendName(name);
+                row.setRecommendByAi(match.get("ai_confidence") != null);
+                row.setRecommendConfidence(match.get("ai_confidence") == null ? null
+                        : new java.math.BigDecimal(String.valueOf(match.get("ai_confidence"))));
+            }
             if (row.getProjectId() != null) {
                 List<String> name = jdbcTemplate.queryForList("SELECT name FROM channel_project"
                         + " WHERE tenant_id=? AND id=? AND deleted=0", String.class, tenant, row.getProjectId());
@@ -292,9 +314,11 @@ public class ChannelDevRepositoryService {
         businessGuard.requirePermission("channel:project-dev:query");
         Long tenant = ChannelTenantContext.tenantId();
         Map<String, Object> result = new java.util.LinkedHashMap<>();
-        result.put("lastSync", jdbcTemplate.queryForMap("SELECT status, summary, started_time FROM channel_dev_run_log"
-                + " WHERE tenant_id=? AND deleted=0 AND type='catalog_sync' ORDER BY id DESC LIMIT 1", tenant)
-                .entrySet().stream().collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)));
+        // summary 可能为空：不要 toMap（遇到 null 值会 NPE）；一条记录都没有时也不能报错
+        List<Map<String, Object>> lastSync = jdbcTemplate.queryForList(
+                "SELECT status, summary, started_time FROM channel_dev_run_log"
+                        + " WHERE tenant_id=? AND deleted=0 AND type='catalog_sync' ORDER BY id DESC LIMIT 1", tenant);
+        result.put("lastSync", lastSync.isEmpty() ? null : lastSync.get(0));
         result.put("queued", jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_dev_repository"
                 + " WHERE tenant_id=? AND deleted=0 AND analysis_status='queued'", Long.class, tenant));
         result.put("analyzing", jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_dev_repository"

@@ -176,11 +176,14 @@ public class ChannelDevRepoAnalysisService {
             String prompt = buildInput(repository, tree, manual);
             ChannelLlmClient.JsonCall<Report> call = llmClient.callForJson(systemPrompt(), prompt, Report.class);
             if (call.value() == null) {
-                finish(task, "failed", null, call.llm() == null ? 0L : call.llm().modelId(), "模型未返回可解析的报告", start);
-                return analysisMapper.selectById(task.getId());
+                String reason = "模型返回的内容不是合法 JSON（已重试 1 次）";
+                finish(task, "failed", null, call.llm() == null ? 0L : call.llm().modelId(), reason, start);
+                // 必须抛错：否则队列会把仓库标成 done、运行记录写「分析完成」，也不会重试
+                throw new com.company.sales.framework.common.exception.ServiceException(
+                        com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_STATE.getCode(), reason);
             }
             Report report = verify(call.value(), tree, prompt);
-            persist(task, report, call.llm() == null ? 0L : call.llm().modelId(), start);
+            persist(task, report, call.llm(), start);
             // 只有「待分析 / 待匹配」的仓库才进「待匹配」并自动生成推荐；
             // 已匹配的仓库重新分析只更新报告，不动状态、不动所属项目
             if (List.of("unanalyzed", "pending").contains(repository.getMatchStatus())) {
@@ -244,14 +247,20 @@ public class ChannelDevRepoAnalysisService {
                             + " analysis_attempts=analysis_attempts+1, manual_queued=b'0' WHERE tenant_id=? AND id=?",
                     ChannelTenantContext.tenantId(), id);
             try {
-                Long childRun = runLogService.start("analysis", manual ? "manual" : "job", id, null, 0);
+                Long childRun = runLogService.start("analysis", manual ? "manual" : "job", id, null, 0, runId);
                 long childStart = System.currentTimeMillis();
-                DevRepoAnalysisDO analysis = analyzeInternal(id, manual);
-                jdbcTemplate.update("UPDATE channel_dev_repository SET analysis_status='done' WHERE tenant_id=? AND id=?",
-                        ChannelTenantContext.tenantId(), id);
-                runLogService.finish(childRun, "success", StrUtil.blankToDefault(analysis.getOneLine(), "分析完成"),
-                        null, null, null, analysis.getInputTokens(), analysis.getOutputTokens(), childStart);
-                done++;
+                try {
+                    DevRepoAnalysisDO analysis = analyzeInternal(id, manual);
+                    jdbcTemplate.update("UPDATE channel_dev_repository SET analysis_status='done' WHERE tenant_id=? AND id=?",
+                            ChannelTenantContext.tenantId(), id);
+                    runLogService.finish(childRun, "success", StrUtil.blankToDefault(analysis.getOneLine(), "分析完成"),
+                            null, null, null, analysis.getInputTokens(), analysis.getOutputTokens(), childStart);
+                    done++;
+                } catch (RuntimeException error) {
+                    // 子记录也要收尾，否则永远停在「进行中」且看不到失败原因
+                    runLogService.finish(childRun, "failed", "分析失败", null, rootMessage(error), null, 0, 0, childStart);
+                    throw error;
+                }
             } catch (RuntimeException error) {
                 boolean failed = !manual && attempts + 1 >= 2;
                 jdbcTemplate.update("UPDATE channel_dev_repository SET analysis_status=? WHERE tenant_id=? AND id=?",
@@ -260,11 +269,14 @@ public class ChannelDevRepoAnalysisService {
                 log.warn("[analyzePending][仓库({}) 分析失败：{}]", id, error.getMessage());
             }
         }
-        if (done + failedCount > 0) {
+        // 空跑不记（每 5 分钟一条会刷屏）；额度用完记「顺延」
+        if (done + failedCount == 0 && rows.isEmpty()) {
+            runLogService.finish(runId, "skipped", "没有排队的仓库", startedMs);
+        } else if (done + failedCount == 0) {
+            runLogService.finish(runId, "deferred", "今日额度已用完，剩余 " + rows.size() + " 个顺延到明天", startedMs);
+        } else {
             runLogService.finish(runId, failedCount > 0 ? "partial" : "success",
                     "分析完成 " + done + " 个" + (failedCount > 0 ? "，失败 " + failedCount + " 个" : ""), startedMs);
-        } else {
-            runLogService.finish(runId, "skipped", "没有排队的仓库", startedMs);
         }
         return done;
     }
@@ -490,7 +502,8 @@ public class ChannelDevRepoAnalysisService {
         return false;
     }
 
-    private void persist(DevRepoAnalysisDO task, Report report, Long modelId, long start) {
+    private void persist(DevRepoAnalysisDO task, Report report, ChannelLlmClient.LlmResult llm, long start) {
+        Long modelId = llm == null || llm.modelId() == null ? 0L : llm.modelId();
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("status", "completed");
         values.put("report", JsonUtils.toJsonString(report));
@@ -501,16 +514,21 @@ public class ChannelDevRepoAnalysisService {
         values.put("tech_stack", JsonUtils.toJsonString(report.techStack()));
         values.put("model_id", modelId);
         values.put("duration_ms", System.currentTimeMillis() - start);
+        values.put("input_tokens", llm == null || llm.inputTokens() == null ? 0 : llm.inputTokens());
+        values.put("output_tokens", llm == null || llm.outputTokens() == null ? 0 : llm.outputTokens());
         Long aiRunId = aiRunRecorder.record("repo_analysis", null, modelId, PROMPT_VERSION,
                 Map.of("repositoryId", task.getRepositoryId(), "headSha", StrUtil.blankToDefault(task.getHeadSha(), "")),
-                StrUtil.maxLength(report.oneLine(), 2000), "succeeded", null);
+                JsonUtils.toJsonString(report), "succeeded", null,
+                llm == null ? 0 : (llm.inputTokens() == null ? 0 : llm.inputTokens()),
+                llm == null ? 0 : (llm.outputTokens() == null ? 0 : llm.outputTokens()),
+                System.currentTimeMillis() - start);
         jdbcTemplate.update("UPDATE channel_dev_repo_analysis SET status=?, report=?, one_line=?, project_type=?,"
                         + " business_domain=?, customer_hints=?, tech_stack=?, model_id=?, duration_ms=?, finished_time=NOW(),"
-                        + " ai_run_id=?, error=NULL, updater=? WHERE tenant_id=? AND id=?",
+                        + " input_tokens=?, output_tokens=?, ai_run_id=?, error=NULL, updater=? WHERE tenant_id=? AND id=?",
                 values.get("status"), values.get("report"), values.get("one_line"), values.get("project_type"),
                 values.get("business_domain"), values.get("customer_hints"), values.get("tech_stack"),
-                values.get("model_id"), values.get("duration_ms"), aiRunId,
-                String.valueOf(businessGuard.actorOrSystem()), ChannelTenantContext.tenantId(), task.getId());
+                values.get("model_id"), values.get("duration_ms"), values.get("input_tokens"), values.get("output_tokens"),
+                aiRunId, String.valueOf(businessGuard.actorOrSystem()), ChannelTenantContext.tenantId(), task.getId());
         // 把「项目类型」落成仓库的角色（前端/后端/小程序/管理后台/接口服务/组件库/脚手架），供列表与分组用
         jdbcTemplate.update("UPDATE channel_dev_repository SET role=? WHERE tenant_id=? AND id=?",
                 mapRole(report.projectType()), ChannelTenantContext.tenantId(), task.getRepositoryId());

@@ -46,6 +46,7 @@ public class ChannelDevCommitService {
     @Resource private CodeupClient codeupClient;
     @Resource private ChannelAiReviewService aiReviewService;
     @Resource private ChannelDevSettingService settingService;
+    @Resource private ChannelDevRunLogService runLogService;
     @Resource private ChannelBusinessGuard businessGuard;
     @Resource private JdbcTemplate jdbcTemplate;
 
@@ -64,6 +65,8 @@ public class ChannelDevCommitService {
     }
 
     private SyncResult syncMatchedInternal() {
+        long startedMs = System.currentTimeMillis();
+        Long runId = runLogService.start("commit_sync", "job", null, null, 0);
         List<DevRepositoryDO> repositories = repositoryMapper.selectList(new LambdaQueryWrapperX<DevRepositoryDO>()
                 .in(DevRepositoryDO::getMatchStatus, List.of("matched", "internal"))
                 .eq(DevRepositoryDO::getRemoteDeleted, false));
@@ -78,6 +81,8 @@ public class ChannelDevCommitService {
                 log.warn("[syncMatched][仓库({}) 同步失败：{}]", repository.getId(), error.getMessage());
             }
         }
+        runLogService.finish(runId, "success",
+                String.format("同步 %d 个仓库：提交 %d，合并请求 %d", repositories.size(), commits, requests), startedMs);
         return new SyncResult(repositories.size(), commits, requests);
     }
 

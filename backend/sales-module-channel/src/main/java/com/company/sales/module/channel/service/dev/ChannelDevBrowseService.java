@@ -46,6 +46,8 @@ public class ChannelDevBrowseService {
     @Resource private ChannelBusinessGuard businessGuard;
     @Resource private JdbcTemplate jdbcTemplate;
 
+    /** 最多缓存 500 条，写入时顺手清过期项（否则大文件一直占内存） */
+    private static final int CACHE_MAX = 500;
     private final Map<String, Cached> cache = new java.util.concurrent.ConcurrentHashMap<>();
 
     private record Cached(Object value, long expireAt) {
@@ -70,6 +72,7 @@ public class ChannelDevBrowseService {
     @SuppressWarnings("unchecked")
     public List<CodeupClient.TreeEntry> tree(Long repositoryId, String ref, String path) {
         businessGuard.requirePermission("channel:dev-code:view");
+        validatePath(path);
         DevRepositoryDO repository = requireVisible(repositoryId);
         String key = "tree|" + repositoryId + "|" + ref + "|" + path;
         return (List<CodeupClient.TreeEntry>) cached(key,
@@ -79,26 +82,28 @@ public class ChannelDevBrowseService {
     /** 文件内容（已解码；含是否二进制、是否超限、是否打码） */
     public Map<String, Object> file(Long repositoryId, String ref, String path, boolean raw) {
         businessGuard.requirePermission(raw ? "channel:dev-code:secret" : "channel:dev-code:view");
+        validatePath(path);
         DevRepositoryDO repository = requireVisible(repositoryId);
         String key = "file|" + repositoryId + "|" + ref + "|" + path;
-        String content = (String) cached(key, () -> codeupClient.getFile(repository.getCodeupRepositoryId(), ref, path));
+        // 按字节读：图片等二进制不会被 UTF-8 破坏
+        byte[] bytes = (byte[]) cached(key, () -> codeupClient.getFileBytes(repository.getCodeupRepositoryId(), ref, path));
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("path", path);
         result.put("ref", ref);
-        if (content == null) {
+        if (bytes == null) {
             result.put("exists", false);
             result.put("message", "文件不存在或读取失败（Codeup 返回 404）");
             return result;
         }
-        byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
+        String content = new String(bytes, StandardCharsets.UTF_8);
         result.put("exists", true);
         result.put("size", bytes.length);
         result.put("binary", isBinary(path, bytes));
         result.put("tooLarge", bytes.length > MAX_PREVIEW_BYTES);
         result.put("image", IMAGE_SUFFIX.contains(suffixOf(path)) && bytes.length <= MAX_IMAGE_BYTES);
         if (Boolean.TRUE.equals(result.get("image")) && !raw) {
-            result.put("dataUrl", "data:image/" + suffixOf(path) + ";base64,"
-                    + Base64.getEncoder().encodeToString(bytes));
+            String mime = "svg".equals(suffixOf(path)) ? "image/svg+xml" : "image/" + suffixOf(path);
+            result.put("dataUrl", "data:" + mime + ";base64," + Base64.getEncoder().encodeToString(bytes));
         }
         boolean sensitive = SECRET_FILE.matcher(path).find()
                 || !ChannelDevRepoAnalysisService.sanitize(content).equals(content);
@@ -108,6 +113,9 @@ public class ChannelDevBrowseService {
             businessGuard.record(repository.getOpportunityId(), "dev_repository", repositoryId, "view_raw_file",
                     null, Map.of("path", StrUtil.maxLength(path, 300)), "查看未打码原文");
             result.put("content", content);
+        } else if (Boolean.TRUE.equals(result.get("tooLarge")) || Boolean.TRUE.equals(result.get("binary"))) {
+            // 大文件/二进制不返回内容（避免整份传回前端）
+            result.put("content", null);
         } else {
             result.put("content", sensitive ? ChannelDevRepoAnalysisService.sanitize(content) : content);
         }
@@ -125,6 +133,7 @@ public class ChannelDevBrowseService {
     /** 提交详情 + 改了哪些文件（合并提交取第一个父提交；首次提交不展示差异） */
     public Map<String, Object> commit(Long repositoryId, String sha) {
         businessGuard.requirePermission("channel:dev-code:view");
+        validateSha(sha);
         DevRepositoryDO repository = requireVisible(repositoryId);
         CodeupClient.CommitDetail detail = codeupClient.getCommit(repository.getCodeupRepositoryId(), sha);
         Map<String, Object> result = new LinkedHashMap<>();
@@ -151,6 +160,8 @@ public class ChannelDevBrowseService {
     /** 单个文件的差异（同样打码） */
     public Map<String, Object> commitDiff(Long repositoryId, String sha, String path) {
         businessGuard.requirePermission("channel:dev-code:view");
+        validateSha(sha);
+        validatePath(path);
         DevRepositoryDO repository = requireVisible(repositoryId);
         CodeupClient.CommitDetail detail = codeupClient.getCommit(repository.getCodeupRepositoryId(), sha);
         String parent = detail.parentIds() == null || detail.parentIds().isEmpty() ? null : detail.parentIds().get(0);
@@ -163,9 +174,11 @@ public class ChannelDevBrowseService {
         }
         for (CodeupClient.DiffFile file : codeupClient.compare(repository.getCodeupRepositoryId(), parent, sha)) {
             if (file.path().equals(path)) {
-                boolean sensitive = SECRET_FILE.matcher(path).find();
+                // 差异也按内容打码：application.yml 里改的密码不能在差异里露出来
+                String sanitized = ChannelDevRepoAnalysisService.sanitize(file.patch());
+                boolean sensitive = SECRET_FILE.matcher(path).find() || !sanitized.equals(file.patch());
                 result.put("sensitive", sensitive);
-                result.put("patch", sensitive ? ChannelDevRepoAnalysisService.sanitize(file.patch()) : file.patch());
+                result.put("patch", sanitized);
                 return result;
             }
         }
@@ -195,8 +208,39 @@ public class ChannelDevBrowseService {
             return hit.value();
         }
         Object value = loader.get();
+        if (cache.size() >= CACHE_MAX) {
+            // 清掉过期项；还满就整个清空（简单可靠，缓存只是加速）
+            long now = System.currentTimeMillis();
+            cache.entrySet().removeIf(entry -> entry.getValue().expireAt() <= now);
+            if (cache.size() >= CACHE_MAX) {
+                cache.clear();
+            }
+        }
         cache.put(key, new Cached(value, System.currentTimeMillis() + CACHE_TTL_MS));
         return value;
+    }
+
+    /** 路径不能穿越：禁止 . 和 ..，避免拼出别的仓库 */
+    private static void validatePath(String path) {
+        if (StrUtil.isBlank(path)) {
+            return;
+        }
+        for (String segment : path.split("/")) {
+            if (".".equals(segment) || "..".equals(segment)) {
+                throw new com.company.sales.framework.common.exception.ServiceException(
+                        com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_REFERENCE.getCode(),
+                        "非法的文件路径");
+            }
+        }
+    }
+
+    /** 提交 sha 只允许十六进制 */
+    private static void validateSha(String sha) {
+        if (StrUtil.isBlank(sha) || !sha.matches("^[0-9a-fA-F]{7,40}$")) {
+            throw new com.company.sales.framework.common.exception.ServiceException(
+                    com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_REFERENCE.getCode(),
+                    "非法的提交编号");
+        }
     }
 
     private static String suffixOf(String path) {

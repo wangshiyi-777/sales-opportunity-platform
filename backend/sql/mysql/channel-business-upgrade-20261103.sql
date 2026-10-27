@@ -139,3 +139,35 @@ FROM system_role_menu granted
 JOIN system_menu perm ON perm.id = granted.menu_id AND perm.permission = 'channel:project-dev:query' AND perm.deleted = b'0'
 JOIN system_menu added ON added.component = 'channel/devrunlog/index' AND added.deleted = b'0'
 WHERE NOT EXISTS (SELECT 1 FROM system_role_menu x WHERE x.role_id = granted.role_id AND x.menu_id = added.id AND x.deleted = b'0');
+
+-- ---------------------------------------------------------------------------
+-- 6. AI 运行记录补用量与耗时（之前明细查询查了不存在的列）
+-- ---------------------------------------------------------------------------
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_ai_run ADD COLUMN input_tokens int NOT NULL DEFAULT 0 COMMENT ''输入 token''',
+    'SELECT 1') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'channel_ai_run' AND column_name = 'input_tokens');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_ai_run ADD COLUMN output_tokens int NOT NULL DEFAULT 0 COMMENT ''输出 token''',
+    'SELECT 1') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'channel_ai_run' AND column_name = 'output_tokens');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_ai_run ADD COLUMN duration_ms bigint NOT NULL DEFAULT 0 COMMENT ''耗时毫秒''',
+    'SELECT 1') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'channel_ai_run' AND column_name = 'duration_ms');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- 之前卡在「进行中」的同步记录补成完成
+UPDATE channel_dev_run_log SET status='success', ended_time=IFNULL(ended_time, NOW()),
+  summary=IFNULL(NULLIF(summary, ''), CONCAT('同步完成（历史记录补全）')),
+  duration_ms=IFNULL(duration_ms, TIMESTAMPDIFF(MICROSECOND, started_time, NOW()) DIV 1000)
+WHERE deleted=b'0' AND type='catalog_sync' AND status='running'
+  AND started_time < DATE_SUB(NOW(), INTERVAL 10 MINUTE);
+
+-- 仓库分析里卡在「进行中」的记录也收尾
+UPDATE channel_dev_run_log SET status='failed', ended_time=IFNULL(ended_time, NOW()),
+  error=IFNULL(error, '历史记录：执行中断，已补为失败')
+WHERE deleted=b'0' AND type='analysis' AND status='running'
+  AND started_time < DATE_SUB(NOW(), INTERVAL 30 MINUTE);

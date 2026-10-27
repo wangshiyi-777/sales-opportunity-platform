@@ -16,7 +16,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -112,6 +114,29 @@ public class ChannelDevRepoGroupService {
             parts.add(base);
         }
         return parts.isEmpty() ? null : String.join("|", parts);
+    }
+
+    /**
+     * 一次性算出「每个仓库所在组里已挂的项目 → 同组仓库名」：2 次查询搞定，供批量推荐用。
+     * 逐个仓库调 members() 会查几万次库。
+     */
+    public Map<Long, Map<Long, String>> attachedProjectsByRepository() {
+        Map<Long, String> groupOf = new HashMap<>();
+        for (DevRepoGroupDO item : groupMapper.selectList(null)) {
+            groupOf.put(item.getRepositoryId(), item.getGroupKey());
+        }
+        Map<String, Map<Long, String>> byGroup = new HashMap<>();
+        for (DevRepositoryDO repo : repositoryMapper.selectList(new LambdaQueryWrapperX<DevRepositoryDO>()
+                .eq(DevRepositoryDO::getRemoteDeleted, false))) {
+            String key = groupOf.get(repo.getId());
+            if (key == null || repo.getProjectId() == null) {
+                continue;
+            }
+            byGroup.computeIfAbsent(key, item -> new HashMap<>()).putIfAbsent(repo.getProjectId(), repo.getName());
+        }
+        Map<Long, Map<Long, String>> result = new HashMap<>();
+        groupOf.forEach((repositoryId, key) -> result.put(repositoryId, byGroup.getOrDefault(key, Map.of())));
+        return result;
     }
 
     /** 同组里已经挂到某个项目的仓库名（用于推荐理由） */

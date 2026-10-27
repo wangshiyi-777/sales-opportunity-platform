@@ -60,5 +60,14 @@ public class DevRepositoryDO extends TenantBaseDO {
     /** 列表用：已挂项目名（联表查出来，不落库） */
     @com.baomidou.mybatisplus.annotation.TableField(exist = false)
     private String projectName;
+    /** 列表用：推荐项目名（不落库） */
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String recommendName;
+    /** 列表用：推荐是否来自 AI（不落库） */
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private Boolean recommendByAi;
+    /** 列表用：AI 置信度（不落库） */
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private java.math.BigDecimal recommendConfidence;
 
 }

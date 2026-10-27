@@ -24,14 +24,23 @@ public class DevAiRunRecorder {
     /** @return ai_run_id；记录失败不影响主流程 */
     public Long record(String agentCode, Long opportunityId, Long modelId, String promptVersion,
                        Map<String, Object> inputReferences, String output, String status, String error) {
+        return record(agentCode, opportunityId, modelId, promptVersion, inputReferences, output, status, error, 0, 0, 0L);
+    }
+
+    /** 带用量与耗时的记录 */
+    public Long record(String agentCode, Long opportunityId, Long modelId, String promptVersion,
+                       Map<String, Object> inputReferences, String output, String status, String error,
+                       Integer inputTokens, Integer outputTokens, long durationMs) {
         try {
             Long actor = businessGuard.actorOrSystem();
             jdbcTemplate.update("INSERT INTO channel_ai_run(opportunity_id, actor_user_id, agent_code, model_id,"
                             + " prompt_version, input_references, output_content, status, started_time, ended_time,"
-                            + " error_summary, creator, updater, tenant_id) VALUES(?,?,?,?,?,?,?,?,NOW(),NOW(),?,?,?,?)",
+                            + " error_summary, input_tokens, output_tokens, duration_ms, creator, updater, tenant_id)"
+                            + " VALUES(?,?,?,?,?,?,?,?,NOW(),NOW(),?,?,?,?,?,?,?)",
                     opportunityId, actor, agentCode, modelId == null ? 0L : modelId, promptVersion,
                     JsonUtils.toJsonString(inputReferences == null ? Map.of() : inputReferences),
-                    StrUtil.maxLength(output, 60000), status, StrUtil.maxLength(error, 2000),
+                    StrUtil.maxLength(output, 20000), status, StrUtil.maxLength(error, 2000),
+                    inputTokens == null ? 0 : inputTokens, outputTokens == null ? 0 : outputTokens, durationMs,
                     String.valueOf(actor), String.valueOf(actor), ChannelTenantContext.tenantId());
             return jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
         } catch (RuntimeException error2) {

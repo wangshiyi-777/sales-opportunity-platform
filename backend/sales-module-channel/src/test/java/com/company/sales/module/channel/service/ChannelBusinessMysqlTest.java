@@ -2178,6 +2178,11 @@ class ChannelBusinessMysqlTest {
                 public String getFile(Long repositoryId, String filePath, String ref) {
                     return stubFileContent;
                 }
+
+                @Override
+                public byte[] getFileBytes(Long repositoryId, String filePath, String ref) {
+                    return stubFileContent == null ? null : stubFileContent.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                }
             };
         }
 

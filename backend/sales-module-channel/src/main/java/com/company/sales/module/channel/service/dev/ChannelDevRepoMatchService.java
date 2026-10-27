@@ -60,6 +60,7 @@ public class ChannelDevRepoMatchService {
     @Resource private ChannelDevRepoGroupService groupService;
     @Resource private DevAiRunRecorder aiRunRecorder;
     @Resource private ChannelDevSettingService settingService;
+    @Resource private ChannelDevRunLogService runLogService;
     @Resource private JdbcTemplate jdbcTemplate;
 
     /** 一个候选（项目或商机） */
@@ -91,10 +92,13 @@ public class ChannelDevRepoMatchService {
         // 客户线索查一次就够，不要每个候选都查库
         DevRepoAnalysisDO analysis = analysisMapper.selectLatest(repositoryId);
         String customerHints = analysis == null ? null : analysis.getCustomerHints();
+        // 同组已挂的项目一次算出来（注意：商机编号和项目编号是两套序号，只有项目候选才比）
+        Map<Long, String> groupAttached = groupService.attachedProjectsByRepository()
+                .getOrDefault(repositoryId, Map.of());
         List<Scored> scored = new ArrayList<>();
         for (Candidate candidate : candidates) {
-            String attachedMember = candidate.id() == null ? null
-                    : groupService.attachedMemberName(repositoryId, candidate.id());
+            String attachedMember = "project".equals(candidate.type()) && candidate.id() != null
+                    ? groupAttached.get(candidate.id()) : null;
             scored.add(new Scored(candidate, ruleScore(repository, candidate, customerHints, attachedMember),
                     attachedMember));
         }
@@ -111,6 +115,8 @@ public class ChannelDevRepoMatchService {
                         ChannelTenantContext.tenantId(), old.getId());
             }
         }
+        long suggestStart = System.currentTimeMillis();
+        Long suggestRun = runLogService.start("suggest", "auto", repositoryId, null, 0);
         int saved = 0;
         for (Scored item : scored) {
             // 已确认过的推荐不动
@@ -141,6 +147,10 @@ public class ChannelDevRepoMatchService {
             update.setMatchStatus("pending");
         }
         repositoryMapper.updateById(update);
+        runLogService.finish(suggestRun, "success",
+                "推荐 " + saved + " 个候选" + (judgement != null && judgement.candidateId() != null
+                        ? "，AI 选中 " + judgement.candidateId() : judgement == null ? "（未做 AI 判定）" : "（AI 认为都不对）"),
+                suggestStart);
         return saved;
     }
 
@@ -156,6 +166,7 @@ public class ChannelDevRepoMatchService {
             return 0;
         }
         List<Candidate> candidates = candidates();
+        Map<Long, Map<Long, String>> groupAttached = groupService.attachedProjectsByRepository();
         int added = 0;
         for (Map<String, Object> row : rows) {
             Long repositoryId = ((Number) row.get("id")).longValue();
@@ -166,12 +177,14 @@ public class ChannelDevRepoMatchService {
             DevRepoAnalysisDO analysis = analysisMapper.selectLatest(repositoryId);
             String hints = analysis == null ? null : analysis.getCustomerHints();
             // 只保留规则分最高的 20 条，避免推荐表越堆越多
+            Map<Long, String> attached = groupAttached.getOrDefault(repositoryId, Map.of());
             List<Scored> scored = new ArrayList<>();
             for (Candidate candidate : candidates) {
-                BigDecimal score = ruleScore(repository, candidate, hints,
-                        groupService.attachedMemberName(repositoryId, candidate.id()));
+                String member = "project".equals(candidate.type()) && candidate.id() != null
+                        ? attached.get(candidate.id()) : null;
+                BigDecimal score = ruleScore(repository, candidate, hints, member);
                 if (score.signum() > 0) {
-                    scored.add(new Scored(candidate, score, null));
+                    scored.add(new Scored(candidate, score, member));
                 }
             }
             scored.sort(Comparator.comparing(Scored::score).reversed());
@@ -268,6 +281,10 @@ public class ChannelDevRepoMatchService {
             update.setOpportunityId(opportunityId);
         }
         repositoryMapper.updateById(update);
+        Long attachRun = runLogService.start("attach", "manual", repositoryId, null, 0);
+        long attachStart = System.currentTimeMillis();
+        runLogService.finish(attachRun, "success",
+                "挂到项目 " + projectId + "（" + StrUtil.blankToDefault(repository.getName(), "") + "）", attachStart);
         businessGuard.record(opportunityId, "dev_repository", repositoryId, "attach_project", null,
                 Map.of("repositoryName", StrUtil.blankToDefault(repository.getName(), ""), "projectId", projectId),
                 "仓库挂到项目");
@@ -287,12 +304,25 @@ public class ChannelDevRepoMatchService {
         if (repository == null) {
             throw exception(INVALID_REFERENCE);
         }
-        if (!List.of("shelved", "ignored", "unanalyzed", "internal").contains(status)) {
+        // pending 用于「恢复」（已搁置/已忽略 → 待匹配）
+        if (!List.of("shelved", "ignored", "unanalyzed", "internal", "pending").contains(status)) {
             throw exception(INVALID_REFERENCE);
         }
         DevRepositoryDO update = DevRepositoryDO.builder().id(repositoryId).matchStatus(status).build();
-        if ("internal".equals(status) && internalProjectId != null) {
+        if ("internal".equals(status)) {
+            // 内部项目必须挂到一个具体的内部项目上
+            if (internalProjectId == null) {
+                throw exception(INVALID_REFERENCE);
+            }
+            ProjectDO project = projectMapper.selectById(internalProjectId);
+            if (project == null || !Boolean.TRUE.equals(project.getInternal())) {
+                throw exception(INVALID_REFERENCE);
+            }
             update.setProjectId(internalProjectId);
+            update.setOpportunityId(project.getOpportunityId());
+        }
+        if ("pending".equals(status)) {
+            update.setProjectId(null);
         }
         repositoryMapper.updateById(update);
     }
@@ -561,7 +591,9 @@ public class ChannelDevRepoMatchService {
         if (call.llm() != null) {
             aiRunRecorder.record("repo_match_judge", null, call.llm().modelId(), "repo-match-v1",
                     Map.of("repositoryId", repository.getId(), "candidates", scored.size()),
-                    StrUtil.maxLength(JsonUtils.toJsonString(call.value()), 20000), "succeeded", null);
+                    StrUtil.maxLength(JsonUtils.toJsonString(call.value()), 20000), "succeeded", null,
+                    call.llm().inputTokens() == null ? 0 : call.llm().inputTokens(),
+                    call.llm().outputTokens() == null ? 0 : call.llm().outputTokens(), 0L);
         }
         return call.value();
     }

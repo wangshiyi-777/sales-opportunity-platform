@@ -938,9 +938,7 @@
 
       <el-tab-pane :label="`研发(${devRepos.length})`" name="dev">
         <div class="dev-tab__actions">
-          <el-button size="small" type="primary" plain @click="openAttachRepos"
-            >挂仓库</el-button
-          >
+          <el-button size="small" type="primary" plain @click="openAttachRepos">挂仓库</el-button>
         </div>
         <div v-if="!devRepos.length" class="text-[var(--el-text-color-secondary)]">
           这个商机还没有挂代码仓库。点「挂仓库」把「未挂项目」的仓库挂上来。
@@ -959,7 +957,9 @@
               <el-tag size="small" :type="repo.matchStatus === 'matched' ? 'success' : 'info'">{{
                 repo.matchStatus
               }}</el-tag>
-              <span class="text-[var(--el-text-color-secondary)]">{{ repo.pathWithNamespace }}</span>
+              <span class="text-[var(--el-text-color-secondary)]">{{
+                repo.pathWithNamespace
+              }}</span>
             </div>
             <div class="text-[var(--el-text-color-secondary)]">
               最近活动 {{ formatDate(repo.lastActivityAt) || '—' }}
@@ -978,7 +978,11 @@
         </div>
 
         <el-dialog v-model="attachReposVisible" title="挂仓库到本项目" width="560px" append-to-body>
-          <el-input v-model="attachReposKeyword" placeholder="搜未挂项目的仓库" @keyup.enter="searchUnattachedRepos" />
+          <el-input
+            v-model="attachReposKeyword"
+            placeholder="搜未挂项目的仓库"
+            @keyup.enter="searchUnattachedRepos"
+          />
           <el-table
             :data="unattachedRepos"
             size="small"
@@ -1390,15 +1394,11 @@ const onUnattachedSelect = (rows: any[]) => {
   attachReposSelected.value = rows
 }
 const doAttachRepos = async () => {
-  if (!devRepos.value.length) {
-    message.warning('这个商机还没有项目，先转项目再挂仓库')
-    return
-  }
-  const projectId = devRepos.value[0].projectId
+  // 商机可能已经转了项目但还没挂过仓库（最常见的第一次）：直接用商机挂，后端会自动转项目
   await DevRepositoryApi.attach({
     repositoryIds: attachReposSelected.value.map((row) => row.id),
-    candidateType: 'project',
-    candidateId: projectId
+    candidateType: 'opportunity',
+    candidateId: opportunityId.value!
   })
   message.success('已挂上')
   attachReposVisible.value = false

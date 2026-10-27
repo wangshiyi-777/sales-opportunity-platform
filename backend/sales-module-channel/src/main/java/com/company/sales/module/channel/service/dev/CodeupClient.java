@@ -334,6 +334,38 @@ public class CodeupClient {
         return paths;
     }
 
+    /** 文件原始字节（图片等二进制不能被 UTF-8 转换破坏） */
+    public byte[] getFileBytes(Long repositoryId, String filePath, String ref) {
+        DevSettingDO setting = settingService.required();
+        String url = baseUrl(setting) + "/repositories/" + repositoryId + "/files/" + encodePath(filePath)
+                + "?ref=" + encode(defaultRef(ref));
+        HttpResponse<String> response = send(url, setting, "GET");
+        if (response.statusCode() >= 400) {
+            log.warn("[CodeupClient][读文件失败 {}：{}]", filePath, response.statusCode());
+            return null;
+        }
+        String body = response.body();
+        if (StrUtil.isBlank(body)) {
+            return null;
+        }
+        try {
+            JsonNode root = JsonUtils.parseTree(body);
+            String content = root.path("content").asString(null);
+            if (StrUtil.isBlank(content)) {
+                content = root.path("data").path("content").asString(null);
+            }
+            if (StrUtil.isNotBlank(content)) {
+                return Base64.getMimeDecoder().decode(content);
+            }
+            if (root.isString()) {
+                return root.asString().getBytes(StandardCharsets.UTF_8);
+            }
+        } catch (RuntimeException ignored) {
+            // 不是 JSON：当纯文本
+        }
+        return body.getBytes(StandardCharsets.UTF_8);
+    }
+
     /** 文件内容；返回的内容通常是 base64，先解码 */
     public String getFile(Long repositoryId, String filePath, String ref) {
         DevSettingDO setting = settingService.required();

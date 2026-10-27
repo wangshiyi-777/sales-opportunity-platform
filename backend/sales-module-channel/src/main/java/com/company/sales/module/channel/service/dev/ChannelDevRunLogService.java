@@ -31,6 +31,18 @@ public class ChannelDevRunLogService {
     @Resource private JdbcTemplate jdbcTemplate;
     @Resource private ChannelBusinessGuard businessGuard;
 
+    /** 开始一次运行（子记录：带上批次编号，明细页才能看到这一轮做了哪些） */
+    public Long start(String type, String triggerType, Long repositoryId, Long changeRequestId, Integer total,
+                      Long parentId) {
+        DevRunLogDO log = DevRunLogDO.builder().type(type).triggerType(triggerType)
+                .operator(businessGuard.actorOrSystem()).repositoryId(repositoryId).changeRequestId(changeRequestId)
+                .parentId(parentId)
+                .status("running").progressDone(0).progressTotal(total == null ? 0 : total)
+                .inputTokens(0).outputTokens(0).startedTime(LocalDateTime.now()).durationMs(0L).build();
+        runLogMapper.insert(log);
+        return log.getId();
+    }
+
     /** 开始一次运行 */
     public Long start(String type, String triggerType, Long repositoryId, Long changeRequestId, Integer total) {
         DevRunLogDO log = DevRunLogDO.builder().type(type).triggerType(triggerType)
@@ -87,9 +99,10 @@ public class ChannelDevRunLogService {
                 .orderByDesc(DevRunLogDO::getId));
     }
 
-    /** 详情：含子记录与这次运行里的 AI 调用 */
+    /** 详情：含子记录与这次运行里的 AI 调用（AI 输出可能带代码片段，要求源码查看权限） */
     public Map<String, Object> detail(Long id) {
         businessGuard.requirePermission("channel:project-dev:query");
+        businessGuard.requirePermission("channel:dev-code:view");
         DevRunLogDO log = runLogMapper.selectById(id);
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("log", log);
@@ -97,7 +110,7 @@ public class ChannelDevRunLogService {
                 .eq(DevRunLogDO::getParentId, id).orderByAsc(DevRunLogDO::getId)));
         if (log != null && StrUtil.isNotBlank(log.getAiRunIds())) {
             result.put("aiRuns", jdbcTemplate.queryForList("SELECT id, agent_code, model_id, status, input_tokens,"
-                    + " output_tokens, duration_ms, error_summary, LEFT(output_content, 4000) AS output_content"
+                    + " output_tokens, duration_ms, error_summary, LEFT(output_content, 20000) AS output_content"
                     + " FROM channel_ai_run WHERE tenant_id=? AND id IN (" + idsOf(log.getAiRunIds()) + ")",
                     ChannelTenantContext.tenantId()));
         }
