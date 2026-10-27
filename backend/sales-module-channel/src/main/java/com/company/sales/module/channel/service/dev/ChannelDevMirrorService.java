@@ -43,8 +43,6 @@ public class ChannelDevMirrorService {
     private static final long MIN_FREE_MB = 5 * 1024L;
     /** 单个仓库超过这个大小就不保留副本 */
     private static final long MAX_REPO_MB = 500L;
-    /** 单个文件超过 512KB 不下载 */
-    private static final String BLOB_LIMIT = "512k";
     /** 只保留最近 6 个月历史 */
     private static final String SHALLOW_SINCE = "6.months";
 
@@ -125,11 +123,12 @@ public class ChannelDevMirrorService {
         ChannelDevRunLogService.DevLog log = runLogService.op("pull_code")
                 .target("repository", repository.getId(), repository.getName())
                 .content("方式", "首次克隆")
-                .content("范围", "最近 6 个月历史 · 跳过 512KB 以上文件");
+                .content("范围", "最近 6 个月历史");
         try {
             String url = cloneUrl(repository);
+            // Codeup 不支持部分克隆的 filter（会报 filter not supported），只用 shallow-since 控体积
             GitResult result = git(dir.getParentFile(), 600, "clone", "--bare",
-                    "--filter=blob:limit=" + BLOB_LIMIT, "--shallow-since=" + SHALLOW_SINCE, url, path);
+                    "--shallow-since=" + SHALLOW_SINCE, url, path);
             if (result.exit() != 0) {
                 String error = StrUtil.maxLength(lastLine(result.stderr()), 480);
                 fail(repository, error);
@@ -177,7 +176,7 @@ public class ChannelDevMirrorService {
                 .content("方式", "增量拉取");
         try {
             GitResult result = git(new File(path), 180, "--git-dir=" + path, "fetch", "--prune",
-                    "--filter=blob:limit=" + BLOB_LIMIT, "origin", "+refs/heads/*:refs/heads/*");
+                    "origin", "+refs/heads/*:refs/heads/*");
             if (result.exit() != 0) {
                 log.fail(StrUtil.maxLength(lastLine(result.stderr()), 480));
                 return false;
