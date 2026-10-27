@@ -41,6 +41,25 @@
       >
     </div>
 
+    <!-- 状态栏：同步 / 分析 / 审查 / 今日用量 -->
+    <div v-if="statusBar" class="dev-status">
+      <span>
+        最近同步：
+        <b>{{ statusBar.lastSync?.summary || '还没同步过' }}</b>
+      </span>
+      <span>排队分析 <b>{{ statusBar.queued ?? 0 }}</b></span>
+      <span>分析中 <b>{{ statusBar.analyzing ?? 0 }}</b></span>
+      <span>今日已分析 <b>{{ statusBar.analyzedToday ?? 0 }}</b></span>
+      <span :class="{ 'dev-status__bad': (statusBar.analysisFailed ?? 0) > 0 }"
+        >分析失败 <b>{{ statusBar.analysisFailed ?? 0 }}</b></span
+      >
+      <span>待审 <b>{{ statusBar.reviewPending ?? 0 }}</b></span>
+      <span
+        >今日 AI 用量 <b>{{ statusBar.tokensUsed ?? 0 }}</b> /
+        {{ statusBar.tokensBudget ?? 0 }}</span
+      >
+    </div>
+
     <el-table v-loading="loading" :data="list" stripe @selection-change="onSelect">
       <el-table-column type="selection" width="44" />
       <el-table-column label="仓库" min-width="260">
@@ -147,6 +166,7 @@ import {
   type DevAttachPreviewRow,
   type DevRepository
 } from '@/api/channel/devrepository'
+import { DevRunLogApi, type DevStatusBar } from '@/api/channel/devrunlog'
 import { formatDate } from '@/utils/formatTime'
 import DevRepositoryDrawer from './DevRepositoryDrawer.vue'
 
@@ -161,6 +181,7 @@ const list = ref<DevRepository[]>([])
 const total = ref(0)
 const counts = ref<Record<string, number>>({})
 const selectedIds = ref<number[]>([])
+const statusBar = ref<DevStatusBar>()
 const onSelect = (rows: DevRepository[]) => {
   selectedIds.value = rows.map((row) => row.id)
 }
@@ -192,6 +213,7 @@ const getList = async () => {
 }
 const loadCounts = async () => {
   counts.value = (await DevRepositoryApi.counts()) ?? {}
+  statusBar.value = await DevRunLogApi.statusBar().catch(() => undefined)
 }
 const handleQuery = () => {
   queryParams.pageNo = 1
@@ -271,6 +293,21 @@ onMounted(() => {
   gap: 12px;
   margin-bottom: 12px;
   flex-wrap: wrap;
+}
+
+.dev-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  background: var(--el-fill-color-light);
+  border-radius: 4px;
+}
+
+.dev-status__bad b {
+  color: var(--el-color-danger);
 }
 
 .dev-repo__muted {

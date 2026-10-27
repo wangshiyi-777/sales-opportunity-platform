@@ -1,0 +1,25 @@
+package com.company.sales.module.channel.controller.admin.dev.vo;
+
+import com.company.sales.framework.common.pojo.PageParam;
+import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Data;
+import lombok.EqualsAndHashCode;
+
+@Schema(description = "管理后台 - 研发运行记录分页")
+@Data
+@EqualsAndHashCode(callSuper = true)
+public class DevRunLogPageReqVO extends PageParam {
+
+    @Schema(description = "类型：catalog_sync/commit_sync/analysis/suggest/review/attach")
+    private String type;
+
+    @Schema(description = "状态：running/success/partial/failed/skipped/deferred")
+    private String status;
+
+    @Schema(description = "触发方式：manual/job/auto")
+    private String triggerType;
+
+    @Schema(description = "仓库编号")
+    private Long repositoryId;
+
+}

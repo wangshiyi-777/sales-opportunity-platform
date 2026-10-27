@@ -123,3 +123,19 @@ INSERT INTO system_menu (name, permission, type, sort, parent_id, path, icon, co
 SELECT '查看未打码原文', 'channel:dev-code:secret', 3, 6, s.id, '', '', '', 0 FROM system_menu s
 WHERE s.component = 'channel/devrepository/index' AND s.deleted = b'0'
   AND NOT EXISTS (SELECT 1 FROM system_menu e WHERE e.permission = 'channel:dev-code:secret' AND e.deleted = b'0');
+
+-- ---------------------------------------------------------------------------
+-- 5. 菜单：研发 → 运行记录
+-- ---------------------------------------------------------------------------
+SET @dev_root_id = (SELECT id FROM system_menu WHERE parent_id = 6735 AND path = 'dev' AND deleted = b'0' LIMIT 1);
+INSERT INTO system_menu (name, permission, type, sort, parent_id, path, icon, component, status, component_name)
+SELECT '运行记录', '', 2, 3, @dev_root_id, 'dev-run-log', 'ep:document', 'channel/devrunlog/index', 0, 'ChannelDevRunLog'
+WHERE @dev_root_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM system_menu WHERE component = 'channel/devrunlog/index');
+
+-- 授权：有研发查看权限的角色自动获得运行记录菜单
+INSERT INTO system_role_menu (role_id, menu_id, creator, updater, tenant_id)
+SELECT DISTINCT granted.role_id, added.id, 'system', 'system', granted.tenant_id
+FROM system_role_menu granted
+JOIN system_menu perm ON perm.id = granted.menu_id AND perm.permission = 'channel:project-dev:query' AND perm.deleted = b'0'
+JOIN system_menu added ON added.component = 'channel/devrunlog/index' AND added.deleted = b'0'
+WHERE NOT EXISTS (SELECT 1 FROM system_role_menu x WHERE x.role_id = granted.role_id AND x.menu_id = added.id AND x.deleted = b'0');

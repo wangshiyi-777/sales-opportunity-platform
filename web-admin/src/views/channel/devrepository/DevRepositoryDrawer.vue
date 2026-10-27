@@ -66,6 +66,19 @@
         >
       </template>
 
+      <el-divider content-position="left">运行记录</el-divider>
+      <div v-if="!runLogs.length" class="dev-detail__muted">还没有运行记录。</div>
+      <el-table v-else :data="runLogs" size="small" max-height="240">
+        <el-table-column label="时间" width="150">
+          <template #default="{ row }">{{ formatDate(row.startedTime) }}</template>
+        </el-table-column>
+        <el-table-column label="类型" align="center" width="100" prop="type" />
+        <el-table-column label="状态" align="center" width="90" prop="status" />
+        <el-table-column label="结果" min-width="220" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.error || row.summary || '—' }}</template>
+        </el-table-column>
+      </el-table>
+
       <el-divider content-position="left">提交与合并请求</el-divider>
       <div v-if="!commits.length && !changeRequests.length" class="dev-detail__muted"
         >还没有同步到提交；确认匹配后点「同步提交」。</div
@@ -231,6 +244,7 @@ import {
   type DevRepository
 } from '@/api/channel/devrepository'
 import { AiReviewApi, type AiReviewIssue, type AiReviewTask } from '@/api/channel/aireview'
+import { DevRunLogApi } from '@/api/channel/devrunlog'
 import { OpportunityApi } from '@/api/channel/opportunity'
 import { ProjectApi } from '@/api/channel/project'
 import { formatDate } from '@/utils/formatTime'
@@ -249,6 +263,7 @@ const repository = ref<DevRepository>()
 const analysis = ref<any>()
 const suggestions = ref<DevRepoMatch[]>([])
 const groupMembers = ref<DevRepository[]>([])
+const runLogs = ref<any[]>([])
 const attachVisible = ref(false)
 const attachKeyword = ref('')
 const attachOptions = ref<any[]>([])
@@ -284,7 +299,9 @@ const load = async (id: number) => {
     repository.value = data.repository
     analysis.value = data.analysis
     suggestions.value = data.suggestions ?? []
-    const groupList = await DevRepositoryApi.group(id).catch(() => [])
+    const runLogPage = await DevRunLogApi.page({ pageNo: 1, pageSize: 10, repositoryId: id }).catch(() => null)
+    runLogs.value = runLogPage?.list ?? []
+    const groupList = await DevRepositoryApi.group(id).catch((): DevRepository[] => [])
     groupMembers.value = (groupList ?? []).filter((item) => item.id !== id)
     const [commitList, crList] = await Promise.all([
       DevRepositoryApi.commits(id, 20),

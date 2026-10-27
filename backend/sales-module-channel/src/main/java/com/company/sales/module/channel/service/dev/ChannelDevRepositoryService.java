@@ -43,6 +43,7 @@ public class ChannelDevRepositoryService {
     @Resource private ChannelBusinessGuard businessGuard;
     @Resource private JdbcTemplate jdbcTemplate;
     @Resource private ChannelDevRepoGroupService groupService;
+    @Resource private ChannelDevRunLogService runLogService;
 
     /** 一次同步的结果 */
     public record SyncResult(int fetched, int created, int updated, int removed, boolean incremental) {
@@ -66,6 +67,8 @@ public class ChannelDevRepositoryService {
     }
 
     private SyncResult syncInternal(boolean incremental) {
+        long startedMs = System.currentTimeMillis();
+        Long runId = runLogService.start("catalog_sync", incremental ? "job" : "manual", null, null, 0);
         DevSyncLogDO syncLog = DevSyncLogDO.builder().scope("catalog").triggerType(incremental ? "poll" : "manual")
                 .status("running").fetched(0).startedTime(LocalDateTime.now()).build();
         syncLogMapper.insert(syncLog);
@@ -95,6 +98,7 @@ public class ChannelDevRepositoryService {
                         updated++;
                     }
                 }
+                runLogService.progress(runId, page, result.totalPages());
                 if (result.totalPages() > 0 && page >= result.totalPages()) {
                     break;
                 }
@@ -109,6 +113,7 @@ public class ChannelDevRepositoryService {
             return new SyncResult(fetched, created, updated, removed, incremental);
         } catch (RuntimeException error) {
             finishLog(syncLog.getId(), "failed", fetched, StrUtil.maxLength(error.getMessage(), 990));
+            runLogService.finish(runId, "failed", "同步失败", null, rootMessage(error), null, 0, 0, startedMs);
             throw error;
         }
     }
@@ -219,6 +224,14 @@ public class ChannelDevRepositoryService {
         }
     }
 
+    private static String rootMessage(RuntimeException error) {
+        Throwable root = error;
+        while (root.getCause() != null && root.getCause() != root) {
+            root = root.getCause();
+        }
+        return StrUtil.maxLength(error.getMessage() + "（根因：" + root.getMessage() + "）", 990);
+    }
+
     /** 各匹配状态的数量（页面顶部） */
     public Map<String, Long> counts() {
         businessGuard.requirePermission("channel:project-dev:query");
@@ -235,6 +248,32 @@ public class ChannelDevRepositoryService {
     /** 增量同步任务用：已匹配仓库的最近活动时间是否变了（变了才去拉提交） */
     public List<DevRepositoryDO> activeAfter(LocalDateTime time) {
         return repositoryMapper.selectActiveAfter(time);
+    }
+
+    /** 状态栏：同步/分析/审查/额度 */
+    public Map<String, Object> statusBar() {
+        businessGuard.requirePermission("channel:project-dev:query");
+        Long tenant = ChannelTenantContext.tenantId();
+        Map<String, Object> result = new java.util.LinkedHashMap<>();
+        result.put("lastSync", jdbcTemplate.queryForMap("SELECT status, summary, started_time FROM channel_dev_run_log"
+                + " WHERE tenant_id=? AND deleted=0 AND type='catalog_sync' ORDER BY id DESC LIMIT 1", tenant)
+                .entrySet().stream().collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)));
+        result.put("queued", jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_dev_repository"
+                + " WHERE tenant_id=? AND deleted=0 AND analysis_status='queued'", Long.class, tenant));
+        result.put("analyzing", jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_dev_repository"
+                + " WHERE tenant_id=? AND deleted=0 AND analysis_status='running'", Long.class, tenant));
+        result.put("analyzedToday", jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_dev_repo_analysis"
+                + " WHERE tenant_id=? AND status='completed' AND finished_time>=CURDATE()", Long.class, tenant));
+        result.put("analysisFailed", jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_dev_repository"
+                + " WHERE tenant_id=? AND deleted=0 AND analysis_status='failed'", Long.class, tenant));
+        result.put("reviewPending", jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_ai_review_task"
+                + " WHERE tenant_id=? AND deleted=0 AND status='pending'", Long.class, tenant));
+        result.put("reviewedToday", jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_ai_review_task"
+                + " WHERE tenant_id=? AND deleted=0 AND status='completed' AND finished_time>=CURDATE()",
+                Long.class, tenant));
+        result.put("tokensUsed", settingService.usedTokensToday());
+        result.put("tokensBudget", settingService.get().getDailyTokenBudget());
+        return result;
     }
 
     public DevRepositoryDO get(Long id) {

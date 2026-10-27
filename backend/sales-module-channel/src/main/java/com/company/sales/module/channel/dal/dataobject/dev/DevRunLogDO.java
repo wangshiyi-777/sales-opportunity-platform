@@ -1,0 +1,50 @@
+package com.company.sales.module.channel.dal.dataobject.dev;
+
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+import com.company.sales.framework.tenant.core.db.TenantBaseDO;
+import lombok.*;
+
+import java.time.LocalDateTime;
+
+/**
+ * 研发运行记录 DO：同步 / 分析 / 推荐 / 审查 / 挂项目 各一次运行一条。
+ *
+ * @author 渠道经营平台
+ */
+@TableName("channel_dev_run_log")
+@Data
+@EqualsAndHashCode(callSuper = true)
+@ToString(callSuper = true)
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class DevRunLogDO extends TenantBaseDO {
+
+    @TableId
+    private Long id;
+    /** catalog_sync/commit_sync/analysis/suggest/review/attach */
+    private String type;
+    /** manual/job/auto */
+    private String triggerType;
+    /** 操作人；定时任务为 0 */
+    private Long operator;
+    /** 批次记录编号 */
+    private Long parentId;
+    private Long repositoryId;
+    private Long changeRequestId;
+    /** running/success/partial/failed/skipped/deferred */
+    private String status;
+    private Integer progressDone;
+    private Integer progressTotal;
+    private String summary;
+    private String detailJson;
+    private String error;
+    private String aiRunIds;
+    private Integer inputTokens;
+    private Integer outputTokens;
+    private LocalDateTime startedTime;
+    private LocalDateTime endedTime;
+    private Long durationMs;
+
+}

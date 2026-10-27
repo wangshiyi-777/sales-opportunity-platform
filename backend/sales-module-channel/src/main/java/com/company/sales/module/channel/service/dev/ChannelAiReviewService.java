@@ -72,6 +72,7 @@ public class ChannelAiReviewService {
     @Resource private ChannelDevSettingService settingService;
     @Resource private ChannelBusinessGuard businessGuard;
     @Resource private DevAiRunRecorder aiRunRecorder;
+    @Resource private ChannelDevRunLogService runLogService;
     @Resource private JdbcTemplate jdbcTemplate;
 
     public record Issue(String file, Integer lineStart, Integer lineEnd, String severity, String category,

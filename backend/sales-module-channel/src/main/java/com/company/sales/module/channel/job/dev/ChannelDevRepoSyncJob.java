@@ -19,6 +19,8 @@ public class ChannelDevRepoSyncJob implements JobHandler {
     @Resource
     private com.company.sales.module.channel.service.dev.ChannelDevSettingService settingService;
     @Resource
+    private com.company.sales.module.channel.service.dev.ChannelDevRunLogService runLogService;
+    @Resource
     private ChannelDevRepositoryService devRepositoryService;
 
     @Override
@@ -28,6 +30,12 @@ public class ChannelDevRepoSyncJob implements JobHandler {
         if (!configured()) {
             log.info("[execute][未配置 Codeup，跳过]");
             return "未配置 Codeup，跳过";
+        }
+        // 顺带清理 90 天前的运行记录
+        try {
+            runLogService.cleanExpired();
+        } catch (RuntimeException error) {
+            log.warn("[execute][清理运行记录失败：{}]", error.getMessage());
         }
         Object result = devRepositoryService.syncIncrementalAsSystem();
         log.info("[execute][仓库增量同步完成：{}]", result);

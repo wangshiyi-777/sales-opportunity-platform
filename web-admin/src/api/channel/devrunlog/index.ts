@@ -1,0 +1,42 @@
+import request from '@/config/axios'
+
+export interface DevRunLog {
+  id: number
+  type: 'catalog_sync' | 'commit_sync' | 'analysis' | 'suggest' | 'review' | 'attach'
+  triggerType: 'manual' | 'job' | 'auto'
+  operator: number
+  parentId?: number | null
+  repositoryId?: number | null
+  status: 'running' | 'success' | 'partial' | 'failed' | 'skipped' | 'deferred'
+  progressDone?: number
+  progressTotal?: number
+  summary?: string | null
+  error?: string | null
+  inputTokens?: number
+  outputTokens?: number
+  startedTime?: string
+  endedTime?: string | null
+  durationMs?: number
+}
+
+export interface DevStatusBar {
+  lastSync?: Record<string, any> | null
+  queued?: number
+  analyzing?: number
+  analyzedToday?: number
+  analysisFailed?: number
+  reviewPending?: number
+  reviewedToday?: number
+  tokensUsed?: number
+  tokensBudget?: number
+}
+
+/** 研发运行记录 */
+export const DevRunLogApi = {
+  page: async (params: any) =>
+    await request.get({ url: '/channel/dev-repository/run-log/page', params }),
+  get: async (id: number) =>
+    await request.get({ url: '/channel/dev-repository/run-log/get', params: { id } }),
+  statusBar: async (): Promise<DevStatusBar> =>
+    await request.get({ url: '/channel/dev-repository/status-bar' })
+}

@@ -1,0 +1,119 @@
+package com.company.sales.module.channel.service.dev;
+
+import cn.hutool.core.util.StrUtil;
+import com.company.sales.framework.common.pojo.PageResult;
+import com.company.sales.framework.mybatis.core.query.LambdaQueryWrapperX;
+import com.company.sales.module.channel.controller.admin.dev.vo.DevRunLogPageReqVO;
+import com.company.sales.module.channel.dal.dataobject.dev.DevRunLogDO;
+import com.company.sales.module.channel.dal.mysql.dev.DevRunLogMapper;
+import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
+import com.company.sales.module.channel.service.ChannelBusinessGuard;
+import jakarta.annotation.Resource;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+
+import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 研发运行记录：每一次运行（同步 / 分析 / 推荐 / 审查 / 挂项目）都留一条，长任务有进度。
+ *
+ * @author 渠道经营平台
+ */
+@Slf4j
+@Service
+public class ChannelDevRunLogService {
+
+    @Resource private DevRunLogMapper runLogMapper;
+    @Resource private JdbcTemplate jdbcTemplate;
+    @Resource private ChannelBusinessGuard businessGuard;
+
+    /** 开始一次运行 */
+    public Long start(String type, String triggerType, Long repositoryId, Long changeRequestId, Integer total) {
+        DevRunLogDO log = DevRunLogDO.builder().type(type).triggerType(triggerType)
+                .operator(businessGuard.actorOrSystem()).repositoryId(repositoryId).changeRequestId(changeRequestId)
+                .status("running").progressDone(0).progressTotal(total == null ? 0 : total)
+                .inputTokens(0).outputTokens(0).startedTime(LocalDateTime.now()).durationMs(0L).build();
+        runLogMapper.insert(log);
+        return log.getId();
+    }
+
+    /** 定时任务的批次记录 */
+    public Long startBatch(String type) {
+        return start(type, "job", null, null, 0);
+    }
+
+    public void progress(Long id, int done, Integer total) {
+        if (id == null) {
+            return;
+        }
+        jdbcTemplate.update("UPDATE channel_dev_run_log SET progress_done=?"
+                + (total == null ? "" : ", progress_total=?") + " WHERE tenant_id=? AND id=?",
+                total == null ? new Object[]{done, ChannelTenantContext.tenantId(), id}
+                        : new Object[]{done, total, ChannelTenantContext.tenantId(), id});
+    }
+
+    public void finish(Long id, String status, String summary, Object detail, String error,
+                       List<Long> aiRunIds, Integer inputTokens, Integer outputTokens, long startedMs) {
+        if (id == null) {
+            return;
+        }
+        jdbcTemplate.update("UPDATE channel_dev_run_log SET status=?, summary=?, detail_json=?, error=?,"
+                        + " ai_run_ids=?, input_tokens=?, output_tokens=?, ended_time=NOW(), duration_ms=?"
+                        + " WHERE tenant_id=? AND id=?",
+                status, StrUtil.maxLength(summary, 2000),
+                detail == null ? null : com.company.sales.framework.common.util.json.JsonUtils.toJsonString(detail),
+                StrUtil.maxLength(error, 990),
+                aiRunIds == null ? null : com.company.sales.framework.common.util.json.JsonUtils.toJsonString(aiRunIds),
+                inputTokens == null ? 0 : inputTokens, outputTokens == null ? 0 : outputTokens,
+                System.currentTimeMillis() - startedMs, ChannelTenantContext.tenantId(), id);
+    }
+
+    public void finish(Long id, String status, String summary, long startedMs) {
+        finish(id, status, summary, null, null, null, null, null, startedMs);
+    }
+
+    /** 运行记录分页 */
+    public PageResult<DevRunLogDO> page(DevRunLogPageReqVO request) {
+        businessGuard.requirePermission("channel:project-dev:query");
+        return runLogMapper.selectPage(request, new LambdaQueryWrapperX<DevRunLogDO>()
+                .eqIfPresent(DevRunLogDO::getType, request.getType())
+                .eqIfPresent(DevRunLogDO::getStatus, request.getStatus())
+                .eqIfPresent(DevRunLogDO::getTriggerType, request.getTriggerType())
+                .eqIfPresent(DevRunLogDO::getRepositoryId, request.getRepositoryId())
+                .orderByDesc(DevRunLogDO::getId));
+    }
+
+    /** 详情：含子记录与这次运行里的 AI 调用 */
+    public Map<String, Object> detail(Long id) {
+        businessGuard.requirePermission("channel:project-dev:query");
+        DevRunLogDO log = runLogMapper.selectById(id);
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("log", log);
+        result.put("children", runLogMapper.selectList(new LambdaQueryWrapperX<DevRunLogDO>()
+                .eq(DevRunLogDO::getParentId, id).orderByAsc(DevRunLogDO::getId)));
+        if (log != null && StrUtil.isNotBlank(log.getAiRunIds())) {
+            result.put("aiRuns", jdbcTemplate.queryForList("SELECT id, agent_code, model_id, status, input_tokens,"
+                    + " output_tokens, duration_ms, error_summary, LEFT(output_content, 4000) AS output_content"
+                    + " FROM channel_ai_run WHERE tenant_id=? AND id IN (" + idsOf(log.getAiRunIds()) + ")",
+                    ChannelTenantContext.tenantId()));
+        }
+        return result;
+    }
+
+    private static String idsOf(String json) {
+        String value = json.replaceAll("[^0-9,]", "");
+        return StrUtil.isBlank(value) ? "0" : value;
+    }
+
+    /** 清理 90 天前的运行记录（挂在定时任务上） */
+    public int cleanExpired() {
+        return jdbcTemplate.update("UPDATE channel_dev_run_log SET deleted=b'1' WHERE tenant_id=?"
+                + " AND deleted=b'0' AND started_time < DATE_SUB(NOW(), INTERVAL 90 DAY)",
+                ChannelTenantContext.tenantId());
+    }
+
+}

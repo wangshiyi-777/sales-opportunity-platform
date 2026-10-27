@@ -82,6 +82,7 @@ public class ChannelDevRepoAnalysisService {
     @Resource @org.springframework.context.annotation.Lazy
     private ChannelDevRepoMatchService matchService;
     @Resource private ChannelDevRepoGroupService groupService;
+    @Resource private ChannelDevRunLogService runLogService;
     @Resource private JdbcTemplate jdbcTemplate;
 
     /** 报告（与提示词里的 JSON 结构一致） */
@@ -220,7 +221,10 @@ public class ChannelDevRepoAnalysisService {
                 + " FROM channel_dev_repository WHERE tenant_id=? AND deleted=0 AND analysis_status='queued'"
                 + " AND archived=b'0' AND remote_deleted=b'0'"
                 + " ORDER BY manual_queued DESC, last_activity_at DESC LIMIT ?", ChannelTenantContext.tenantId(), limit);
+        long startedMs = System.currentTimeMillis();
+        Long runId = runLogService.startBatch("analysis");
         int done = 0;
+        int failedCount = 0;
         for (Map<String, Object> row : rows) {
             if (settingService.overBudget()) {
                 // 额度用完：保持排队，第二天继续，不消耗尝试次数
@@ -240,16 +244,27 @@ public class ChannelDevRepoAnalysisService {
                             + " analysis_attempts=analysis_attempts+1, manual_queued=b'0' WHERE tenant_id=? AND id=?",
                     ChannelTenantContext.tenantId(), id);
             try {
-                analyzeInternal(id, manual);
+                Long childRun = runLogService.start("analysis", manual ? "manual" : "job", id, null, 0);
+                long childStart = System.currentTimeMillis();
+                DevRepoAnalysisDO analysis = analyzeInternal(id, manual);
                 jdbcTemplate.update("UPDATE channel_dev_repository SET analysis_status='done' WHERE tenant_id=? AND id=?",
                         ChannelTenantContext.tenantId(), id);
+                runLogService.finish(childRun, "success", StrUtil.blankToDefault(analysis.getOneLine(), "分析完成"),
+                        null, null, null, analysis.getInputTokens(), analysis.getOutputTokens(), childStart);
                 done++;
             } catch (RuntimeException error) {
                 boolean failed = !manual && attempts + 1 >= 2;
                 jdbcTemplate.update("UPDATE channel_dev_repository SET analysis_status=? WHERE tenant_id=? AND id=?",
                         failed ? "failed" : "queued", ChannelTenantContext.tenantId(), id);
+                failedCount++;
                 log.warn("[analyzePending][仓库({}) 分析失败：{}]", id, error.getMessage());
             }
+        }
+        if (done + failedCount > 0) {
+            runLogService.finish(runId, failedCount > 0 ? "partial" : "success",
+                    "分析完成 " + done + " 个" + (failedCount > 0 ? "，失败 " + failedCount + " 个" : ""), startedMs);
+        } else {
+            runLogService.finish(runId, "skipped", "没有排队的仓库", startedMs);
         }
         return done;
     }
@@ -503,6 +518,12 @@ public class ChannelDevRepoAnalysisService {
     }
 
     private void finish(DevRepoAnalysisDO task, String status, Report report, Long modelId, String error, long start) {
+        // 失败也要留 AI 调用记录（方案 2A.3）：方便判断是模型的问题还是解析的问题
+        if (!"completed".equals(status)) {
+            aiRunRecorder.record("repo_analysis", null, modelId, PROMPT_VERSION,
+                    Map.of("repositoryId", task.getRepositoryId(), "headSha", StrUtil.blankToDefault(task.getHeadSha(), "")),
+                    null, "failed", error);
+        }
         jdbcTemplate.update("UPDATE channel_dev_repo_analysis SET status=?, model_id=?, duration_ms=?, finished_time=NOW(),"
                         + " error=?, updater=?"
                         + " WHERE tenant_id=? AND id=?",
@@ -517,6 +538,15 @@ public class ChannelDevRepoAnalysisService {
             jdbcTemplate.update("UPDATE channel_dev_repo_analysis SET deleted=b'1' WHERE tenant_id=? AND id=?",
                     ChannelTenantContext.tenantId(), history.get(index).getId());
         }
+    }
+
+    /** 根因信息（失败原因写中文说明 + 根因） */
+    private static String rootMessage(RuntimeException error) {
+        Throwable root = error;
+        while (root.getCause() != null && root.getCause() != root) {
+            root = root.getCause();
+        }
+        return StrUtil.maxLength(error.getMessage() + "（根因：" + root.getMessage() + "）", 990);
     }
 
     private static <T> T safe(java.util.function.Supplier<T> supplier, T fallback) {

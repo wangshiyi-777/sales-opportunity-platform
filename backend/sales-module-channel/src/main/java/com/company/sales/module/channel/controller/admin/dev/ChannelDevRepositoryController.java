@@ -4,6 +4,7 @@ import com.company.sales.framework.common.pojo.CommonResult;
 import com.company.sales.framework.common.pojo.PageResult;
 import com.company.sales.module.channel.controller.admin.dev.vo.DevRepositoryDetailRespVO;
 import com.company.sales.module.channel.controller.admin.dev.vo.DevRepositoryPageReqVO;
+import com.company.sales.module.channel.controller.admin.dev.vo.DevRunLogPageReqVO;
 import com.company.sales.module.channel.dal.dataobject.dev.DevChangeRequestDO;
 import com.company.sales.module.channel.dal.dataobject.dev.DevCommitDO;
 import com.company.sales.module.channel.dal.dataobject.dev.DevRepoAnalysisDO;
@@ -46,6 +47,8 @@ public class ChannelDevRepositoryController {
     private ChannelDevRepoMatchService matchService;
     @Resource
     private ChannelDevCommitService commitService;
+    @Resource
+    private com.company.sales.module.channel.service.dev.ChannelDevRunLogService runLogService;
 
     @GetMapping("/page")
     @Operation(summary = "代码仓库分页")
@@ -129,6 +132,29 @@ public class ChannelDevRepositoryController {
                                      @RequestParam(value = "internalProjectId", required = false) Long internalProjectId) {
         matchService.mark(id, status, internalProjectId);
         return success(true);
+    }
+
+    @GetMapping("/run-log/page")
+    @Operation(summary = "研发运行记录分页")
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:query')")
+    public CommonResult<PageResult<com.company.sales.module.channel.dal.dataobject.dev.DevRunLogDO>> runLogPage(
+            @Validated DevRunLogPageReqVO request) {
+        return success(runLogService.page(request));
+    }
+
+    @GetMapping("/run-log/get")
+    @Operation(summary = "研发运行记录详情（含子记录与 AI 调用）")
+    @Parameter(name = "id", description = "记录编号", required = true)
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:query')")
+    public CommonResult<Map<String, Object>> runLogGet(@RequestParam("id") Long id) {
+        return success(runLogService.detail(id));
+    }
+
+    @GetMapping("/status-bar")
+    @Operation(summary = "代码仓库页状态栏：同步/分析/审查/今日用量")
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:query')")
+    public CommonResult<Map<String, Object>> statusBar() {
+        return success(repositoryService.statusBar());
     }
 
     @PostMapping("/attach")
