@@ -20,6 +20,14 @@ export interface DevRunLog {
   /** 列表用：仓库名、子记录数 */
   repositoryName?: string | null
   childCount?: number | null
+  /** 研发日志：谁、做了什么、对谁、内容、结果 */
+  category?: 'operation' | 'task' | string
+  action?: string | null
+  targetsJson?: string | null
+  contentJson?: string | null
+  changesJson?: string | null
+  errorHint?: string | null
+  triggerRunId?: number | null
 }
 
 export interface DevStatusBar {

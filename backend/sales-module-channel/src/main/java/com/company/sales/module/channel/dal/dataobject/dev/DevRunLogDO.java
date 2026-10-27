@@ -47,6 +47,21 @@ public class DevRunLogDO extends TenantBaseDO {
     private LocalDateTime endedTime;
     private Long durationMs;
 
+    /** operation 人工操作 / task 系统任务 */
+    private String category;
+    /** 动作编码，见研发日志动作表 */
+    private String action;
+    /** 对象列表：[{type,id,name}] */
+    private String targetsJson;
+    /** 内容键值：[{label,value}] */
+    private String contentJson;
+    /** 变化明细：[{target,field,before,after}] */
+    private String changesJson;
+    /** 怎么办（中文） */
+    private String errorHint;
+    /** 由哪条记录触发 */
+    private Long triggerRunId;
+
     /** 列表用：仓库名（不落库） */
     @com.baomidou.mybatisplus.annotation.TableField(exist = false)
     private String repositoryName;

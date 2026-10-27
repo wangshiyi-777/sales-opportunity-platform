@@ -251,3 +251,75 @@ SET @ddl = (SELECT IF(COUNT(*) = 0,
     'SELECT 1') FROM information_schema.columns
   WHERE table_schema = DATABASE() AND table_name = 'channel_dev_repo_match' AND column_name = 'ai_verdict');
 PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- ---------------------------------------------------------------------------
+-- 12. 研发日志：谁、做了什么、对谁、内容、结果（人工操作与系统任务共用）
+-- ---------------------------------------------------------------------------
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_dev_run_log ADD COLUMN category varchar(16) NOT NULL DEFAULT ''task'' COMMENT ''operation 人工操作 / task 系统任务''',
+    'SELECT 1') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'channel_dev_run_log' AND column_name = 'category');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_dev_run_log ADD COLUMN action varchar(48) NULL COMMENT ''动作编码，见研发日志动作表''',
+    'SELECT 1') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'channel_dev_run_log' AND column_name = 'action');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_dev_run_log ADD COLUMN targets_json json NULL COMMENT ''对象列表：[{type,id,name}]''',
+    'SELECT 1') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'channel_dev_run_log' AND column_name = 'targets_json');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_dev_run_log ADD COLUMN content_json json NULL COMMENT ''内容键值：[{label,value}]''',
+    'SELECT 1') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'channel_dev_run_log' AND column_name = 'content_json');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_dev_run_log ADD COLUMN changes_json json NULL COMMENT ''变化明细：[{target,field,before,after}]''',
+    'SELECT 1') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'channel_dev_run_log' AND column_name = 'changes_json');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_dev_run_log ADD COLUMN error_hint varchar(500) NULL COMMENT ''怎么办（中文）''',
+    'SELECT 1') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'channel_dev_run_log' AND column_name = 'error_hint');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_dev_run_log ADD COLUMN trigger_run_id bigint NULL COMMENT ''由哪条记录触发''',
+    'SELECT 1') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'channel_dev_run_log' AND column_name = 'trigger_run_id');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_dev_run_log ADD INDEX idx_dev_run_log_category (tenant_id, category, started_time)',
+    'SELECT 1') FROM information_schema.statistics
+  WHERE table_schema = DATABASE() AND table_name = 'channel_dev_run_log' AND index_name = 'idx_dev_run_log_category');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- ---------------------------------------------------------------------------
+-- 13. 菜单「运行记录」改名「研发日志」
+-- ---------------------------------------------------------------------------
+UPDATE system_menu SET name='研发日志', updater='1', update_time=NOW()
+ WHERE component='channel/devrunlog/index' AND name<>'研发日志' AND deleted=b'0';
+
+-- 人工操作日志用 type='operation'：放宽原有的 type 约束
+SET @ddl = (SELECT IF(COUNT(*) > 0,
+    'ALTER TABLE channel_dev_run_log DROP CHECK ck_dev_run_log_type',
+    'SELECT 1') FROM information_schema.table_constraints
+  WHERE table_schema = DATABASE() AND table_name = 'channel_dev_run_log'
+    AND constraint_name = 'ck_dev_run_log_type');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_dev_run_log ADD CONSTRAINT ck_dev_run_log_type CHECK (type IN (''catalog_sync'', ''commit_sync'', ''analysis'', ''suggest'', ''review'', ''attach'', ''operation''))',
+    'SELECT 1') FROM information_schema.table_constraints
+  WHERE table_schema = DATABASE() AND table_name = 'channel_dev_run_log'
+    AND constraint_name = 'ck_dev_run_log_type');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;

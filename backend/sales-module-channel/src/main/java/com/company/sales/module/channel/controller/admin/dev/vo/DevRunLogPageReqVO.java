@@ -22,6 +22,15 @@ public class DevRunLogPageReqVO extends PageParam {
     @Schema(description = "仓库编号")
     private Long repositoryId;
 
+    @Schema(description = "类别：operation 人工操作 / task 系统任务")
+    private String category;
+
+    @Schema(description = "动作编码")
+    private String action;
+
+    @Schema(description = "动作编码（多个，AI 调用筛选用）")
+    private java.util.List<String> actionIn;
+
     @Schema(description = "只看批次和单独运行（没有父记录的）")
     private Boolean parentOnly;
 

@@ -41,6 +41,7 @@ public class ChannelDevSettingService {
     @Resource private DevSettingMapper settingMapper;
     @Resource private JdbcTemplate jdbcTemplate;
     @Resource private ChannelBusinessGuard businessGuard;
+    @Resource private ChannelDevRunLogService runLogService;
     @Resource private CodeupClient codeupClient;
 
     /** 当前设置（没有则给一份默认值，不落库） */
@@ -85,6 +86,7 @@ public class ChannelDevSettingService {
         businessGuard.requirePermission("channel:dev-setting:update");
         validateDomain(request.getDomain());
         DevSettingDO current = settingMapper.selectOne();
+        ChannelDevRunLogService.DevLog log = runLogService.op("update_setting");
         // 令牌：没提交或提交的是打码值 → 保留原值；提交空串 → 删除；提交新值 → 加密保存
         String submitted = request.getToken();
         boolean keepToken = submitted == null || submitted.contains(MASK);
@@ -99,6 +101,10 @@ public class ChannelDevSettingService {
                     .dailyTokenBudget(request.getDailyTokenBudget() == null ? 2000000L : request.getDailyTokenBudget())
                     .defaultReviewRules(request.getDefaultReviewRules()).build();
             settingMapper.insert(setting);
+            log.content("域名", setting.getDomain())
+                    .content("组织", setting.getOrganizationId())
+                    .content("令牌", "已更换")
+                    .success("保存研发设置");
             return;
         }
         jdbcTemplate.update("UPDATE channel_dev_setting SET domain=?, organization_id=?, review_enabled=?,"
@@ -113,6 +119,23 @@ public class ChannelDevSettingService {
                 request.getDefaultReviewRules() == null ? current.getDefaultReviewRules() : request.getDefaultReviewRules(),
                 keepToken, encrypted,
                 String.valueOf(businessGuard.actorOrSystem()), current.getTenantId(), current.getId());
+        // 研发日志：改了哪几项（令牌只写「已更换」）
+        log.content("令牌", keepToken ? "未修改" : "已更换");
+        if (!StrUtil.equals(request.getDomain(), current.getDomain())) {
+            log.change("研发设置", "域名", current.getDomain(), request.getDomain());
+        }
+        if (request.getDailyTokenBudget() != null
+                && !request.getDailyTokenBudget().equals(current.getDailyTokenBudget())) {
+            log.change("研发设置", "每日 token 上限", current.getDailyTokenBudget(), request.getDailyTokenBudget());
+        }
+        if (request.getReviewEnabled() != null && !request.getReviewEnabled().equals(current.getReviewEnabled())) {
+            log.change("研发设置", "审查总开关", current.getReviewEnabled(), request.getReviewEnabled());
+        }
+        if (request.getReviewPushEnabled() != null
+                && !request.getReviewPushEnabled().equals(current.getReviewPushEnabled())) {
+            log.change("研发设置", "默认分支直接推送也审", current.getReviewPushEnabled(), request.getReviewPushEnabled());
+        }
+        log.success("保存研发设置");
     }
 
     /**

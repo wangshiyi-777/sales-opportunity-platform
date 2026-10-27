@@ -424,6 +424,34 @@ public class ChannelDevRepoMatchService {
             update.setProjectId(null);
         }
         repositoryMapper.updateById(update);
+        // 研发日志：搁置 / 忽略 / 恢复 / 设为内部项目
+        String action = "pending".equals(status) ? "restore"
+                : "internal".equals(status) ? "set_internal"
+                : "shelved".equals(status) ? "shelve" : "ignore";
+        ChannelDevRunLogService.DevLog log = runLogService.op(action)
+                .target("repository", repositoryId, repository.getName())
+                .change(repository.getName(), "状态", matchStatusLabel(repository.getMatchStatus()),
+                        matchStatusLabel(status));
+        if ("internal".equals(status) && internalProjectId != null) {
+            List<String> name = jdbcTemplate.queryForList("SELECT name FROM channel_project WHERE tenant_id=? AND id=?",
+                    String.class, ChannelTenantContext.tenantId(), internalProjectId);
+            log.content("内部项目", name.isEmpty() ? String.valueOf(internalProjectId) : name.get(0));
+            log.target("project", internalProjectId, name.isEmpty() ? null : name.get(0));
+        }
+        log.success(matchStatusLabel(status) + "「" + StrUtil.blankToDefault(repository.getName(), "") + "」");
+    }
+
+    /** 匹配状态中文 */
+    static String matchStatusLabel(String status) {
+        return switch (StrUtil.blankToDefault(status, "")) {
+            case "unanalyzed" -> "待分析";
+            case "pending" -> "待确认";
+            case "matched" -> "已挂项目";
+            case "shelved" -> "已搁置";
+            case "ignored" -> "已忽略";
+            case "internal" -> "内部项目";
+            default -> status;
+        };
     }
 
     /** 推荐列表：带候选名称、客户、渠道、阶段、金额、签约日、已挂仓库；AI 选中的置顶 */
@@ -579,9 +607,22 @@ public class ChannelDevRepoMatchService {
             throw exception(INVALID_REFERENCE);
         }
         List<Long> projectIds = new ArrayList<>();
+        String targetName = candidateName(candidateType, candidateId);
         for (Long repositoryId : repositoryIds) {
             projectIds.add(confirm(repositoryId, candidateType, candidateId));
         }
+        // 研发日志：谁把哪些仓库挂到了哪个项目
+        ChannelDevRunLogService.DevLog log = runLogService.op("attach")
+                .content("目标", targetName)
+                .content("一起挂", repositoryIds.size() + " 个仓库");
+        for (Long repositoryId : repositoryIds) {
+            DevRepositoryDO repository = repositoryMapper.selectById(repositoryId);
+            log.target("repository", repositoryId, repository == null ? null : repository.getName());
+            log.change(repository == null ? String.valueOf(repositoryId) : repository.getName(), "状态",
+                    "待确认", "已挂项目");
+        }
+        log.target("project", projectIds.isEmpty() ? null : projectIds.get(0), targetName);
+        log.success("挂上 " + repositoryIds.size() + " 个仓库 → " + targetName);
         return projectIds;
     }
 
@@ -598,6 +639,14 @@ public class ChannelDevRepoMatchService {
                 ChannelTenantContext.tenantId(), repositoryId);
         businessGuard.record(repository.getOpportunityId(), "dev_repository", repositoryId, "detach_project",
                 null, Map.of("repositoryName", StrUtil.blankToDefault(repository.getName(), "")), "解除仓库与项目的关联");
+        List<String> oldProject = jdbcTemplate.queryForList("SELECT name FROM channel_project WHERE tenant_id=? AND id=?",
+                String.class, ChannelTenantContext.tenantId(), repository.getProjectId());
+        runLogService.op("detach")
+                .target("repository", repositoryId, repository.getName())
+                .content("原项目", oldProject.isEmpty() ? "—" : oldProject.get(0))
+                .change(repository.getName(), "状态", "已挂项目", "待确认")
+                .change(repository.getName(), "项目", oldProject.isEmpty() ? "—" : oldProject.get(0), "空")
+                .success("已解除「" + StrUtil.blankToDefault(repository.getName(), "") + "」与项目的关联");
     }
 
     /** 批量确认预览：返回每行将挂到哪、依据、跳过的原因（不写数据） */

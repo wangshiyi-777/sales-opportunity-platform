@@ -44,6 +44,7 @@ public class ChannelDevBrowseService {
     @Resource private DevRepositoryMapper repositoryMapper;
     @Resource private CodeupClient codeupClient;
     @Resource private ChannelBusinessGuard businessGuard;
+    @Resource private ChannelDevRunLogService runLogService;
     @Resource private JdbcTemplate jdbcTemplate;
 
     /** 最多缓存 500 条，写入时顺手清过期项（否则大文件一直占内存） */
@@ -122,6 +123,12 @@ public class ChannelDevBrowseService {
             // 看原文留事件
             businessGuard.record(repository.getOpportunityId(), "dev_repository", repositoryId, "view_raw_file",
                     null, Map.of("path", StrUtil.maxLength(path, 300)), "查看未打码原文");
+            runLogService.op("view_raw")
+                    .target("repository", repositoryId, repository.getName())
+                    .target("file", null, path)
+                    .content("分支", StrUtil.blankToDefault(ref, "默认分支"))
+                    .content("路径", path)
+                    .success("查看未打码原文（已留痕）");
             result.put("content", content);
         } else if (Boolean.TRUE.equals(result.get("tooLarge")) || Boolean.TRUE.equals(result.get("binary"))) {
             // 大文件/二进制不返回内容（避免整份传回前端）

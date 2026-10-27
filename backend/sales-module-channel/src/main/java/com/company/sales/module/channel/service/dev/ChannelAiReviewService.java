@@ -265,6 +265,7 @@ public class ChannelAiReviewService {
     /** 采纳 / 驳回（要填原因）/ 标记已修复 */
     @Transactional(rollbackFor = Exception.class)
     public void handleIssue(Long issueId, String status, String feedback) {
+        AiReviewIssueDO before = aiReviewIssueMapper.selectById(issueId);
         businessGuard.requirePermission("channel:ai-review:feedback");
         AiReviewIssueDO issue = aiReviewIssueMapper.selectById(issueId);
         if (issue == null) {
@@ -280,6 +281,29 @@ public class ChannelAiReviewService {
                         + " WHERE tenant_id=? AND id=?",
                 status, StrUtil.maxLength(feedback, 1000), businessGuard.actor(), LocalDateTime.now(),
                 String.valueOf(businessGuard.actorOrSystem()), ChannelTenantContext.tenantId(), issueId);
+        // 研发日志：谁处理了哪个审查问题
+        ChannelDevRunLogService.DevLog log = runLogService.op("handle_issue")
+                .target("repository", issue.getRepositoryId(), null)
+                .target("issue", issueId, issue.getTitle())
+                .content("文件", StrUtil.blankToDefault(issue.getFilePath(), "")
+                        + (issue.getLineStart() == null ? "" : ":" + issue.getLineStart()))
+                .change(StrUtil.blankToDefault(issue.getTitle(), "问题"), "状态",
+                        issueStatusLabel(before == null ? null : before.getStatus()), issueStatusLabel(status));
+        if (StrUtil.isNotBlank(feedback)) {
+            log.content("原因", feedback);
+        }
+        log.success("处理审查问题：" + issueStatusLabel(status));
+    }
+
+    private static String issueStatusLabel(String status) {
+        return switch (StrUtil.blankToDefault(status, "")) {
+            case "open" -> "待处理";
+            case "adopted" -> "已采纳";
+            case "dismissed" -> "已驳回";
+            case "fixed" -> "已修复";
+            case "maybe_fixed" -> "可能已修复";
+            default -> status;
+        };
     }
 
     // ------------------------------------------------------------------

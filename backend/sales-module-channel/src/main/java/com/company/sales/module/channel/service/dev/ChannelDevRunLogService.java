@@ -82,12 +82,13 @@ public class ChannelDevRunLogService {
         if (id == null) {
             return;
         }
-        jdbcTemplate.update("UPDATE channel_dev_run_log SET status=?, summary=?, detail_json=?, error=?,"
+        String hint = "failed".equals(status) && StrUtil.isNotBlank(error) ? DevErrorHint.of(error).hint() : null;
+        jdbcTemplate.update("UPDATE channel_dev_run_log SET status=?, summary=?, detail_json=?, error=?, error_hint=?,"
                         + " ai_run_ids=?, input_tokens=?, output_tokens=?, ended_time=NOW(), duration_ms=?"
                         + " WHERE tenant_id=? AND id=?",
                 status, StrUtil.maxLength(summary, 2000),
                 detail == null ? null : com.company.sales.framework.common.util.json.JsonUtils.toJsonString(detail),
-                StrUtil.maxLength(error, 990),
+                StrUtil.maxLength(error, 990), StrUtil.maxLength(hint, 500),
                 aiRunIds == null ? null : com.company.sales.framework.common.util.json.JsonUtils.toJsonString(aiRunIds),
                 inputTokens == null ? 0 : inputTokens, outputTokens == null ? 0 : outputTokens,
                 System.currentTimeMillis() - startedMs, ChannelTenantContext.tenantId(), id);
@@ -97,6 +98,91 @@ public class ChannelDevRunLogService {
         finish(id, status, summary, null, null, null, null, null, startedMs);
     }
 
+    /** 人工操作日志入口：devLog.op("attach").target(...).content(...).success("...") */
+    public DevLog op(String action) {
+        return new DevLog(action);
+    }
+
+    /** 人工操作日志：谁、动作、对象、内容、变化、结果 */
+    public class DevLog {
+        private final String action;
+        private final List<Map<String, Object>> targets = new java.util.ArrayList<>();
+        private final List<Map<String, Object>> content = new java.util.ArrayList<>();
+        private final List<Map<String, Object>> changes = new java.util.ArrayList<>();
+        private Long repositoryId;
+        private Long changeRequestId;
+        private Long triggerRunId;
+        private final long startedMs = System.currentTimeMillis();
+
+        DevLog(String action) {
+            this.action = action;
+        }
+
+        public DevLog target(String type, Long id, String name) {
+            targets.add(Map.of("type", type, "id", id == null ? 0 : id, "name", StrUtil.blankToDefault(name, "")));
+            if ("repository".equals(type) && id != null) {
+                repositoryId = id;
+            }
+            if ("change_request".equals(type) && id != null) {
+                changeRequestId = id;
+            }
+            return this;
+        }
+
+        public DevLog content(String label, Object value) {
+            content.add(Map.of("label", label, "value", value == null ? "" : String.valueOf(value)));
+            return this;
+        }
+
+        public DevLog change(String target, String field, Object before, Object after) {
+            changes.add(Map.of("target", StrUtil.blankToDefault(target, ""), "field", field,
+                    "before", before == null ? "" : String.valueOf(before),
+                    "after", after == null ? "" : String.valueOf(after)));
+            return this;
+        }
+
+        public DevLog trigger(Long runId) {
+            this.triggerRunId = runId;
+            return this;
+        }
+
+        public void success(String summary) {
+            write("success", summary, null);
+        }
+
+        public void partial(String summary, String error) {
+            write("partial", summary, error);
+        }
+
+        public void skipped(String summary) {
+            write("skipped", summary, null);
+        }
+
+        public void fail(String error) {
+            write("failed", DevErrorHint.of(error).reason(), error);
+        }
+
+        private void write(String status, String summary, String error) {
+            jdbcTemplate.update("INSERT INTO channel_dev_run_log(type, category, action, trigger_type, operator,"
+                            + " repository_id, change_request_id, status, summary, targets_json, content_json,"
+                            + " changes_json, error, error_hint, trigger_run_id, started_time, ended_time, duration_ms,"
+                            + " tenant_id, creator, updater)"
+                            + " VALUES('operation', 'operation', ?, 'manual', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW(), ?,"
+                            + " ?, ?, ?)",
+                    action, businessGuard.actorOrSystem(), repositoryId, changeRequestId, status,
+                    StrUtil.maxLength(summary, 2000),
+                    com.company.sales.framework.common.util.json.JsonUtils.toJsonString(targets),
+                    content.isEmpty() ? null
+                            : com.company.sales.framework.common.util.json.JsonUtils.toJsonString(content),
+                    changes.isEmpty() ? null
+                            : com.company.sales.framework.common.util.json.JsonUtils.toJsonString(changes),
+                    StrUtil.maxLength(error, 990),
+                    error == null ? null : StrUtil.maxLength(DevErrorHint.of(error).hint(), 500),
+                    triggerRunId, System.currentTimeMillis() - startedMs, ChannelTenantContext.tenantId(),
+                    String.valueOf(businessGuard.actorOrSystem()), String.valueOf(businessGuard.actorOrSystem()));
+        }
+    }
+
     /** 运行记录分页 */
     public PageResult<DevRunLogDO> page(DevRunLogPageReqVO request) {
         businessGuard.requirePermission("channel:project-dev:query");
@@ -104,6 +190,9 @@ public class ChannelDevRunLogService {
                 .eqIfPresent(DevRunLogDO::getType, request.getType())
                 .eqIfPresent(DevRunLogDO::getStatus, request.getStatus())
                 .eqIfPresent(DevRunLogDO::getTriggerType, request.getTriggerType())
+                .eqIfPresent(DevRunLogDO::getCategory, request.getCategory())
+                .eqIfPresent(DevRunLogDO::getAction, request.getAction())
+                .inIfPresent(DevRunLogDO::getAction, request.getActionIn())
                 .eqIfPresent(DevRunLogDO::getRepositoryId, request.getRepositoryId())
                 .geIfPresent(DevRunLogDO::getStartedTime, request.getStartTime())
                 .leIfPresent(DevRunLogDO::getStartedTime, request.getEndTime())

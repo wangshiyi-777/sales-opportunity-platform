@@ -180,3 +180,57 @@ export const formatBytes = (bytes?: number | null) => {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
+
+/** 研发日志：动作（1.3 动作表） */
+export const ACTION_LABEL: Record<string, string> = {
+  catalog_sync: '同步仓库目录',
+  pull_code: '拉取代码',
+  commit_sync: '同步提交',
+  analysis: 'AI 分析',
+  deep_analysis: '深度分析',
+  scope_check: '对照合同范围',
+  suggest: '匹配推荐',
+  attach: '挂到项目',
+  detach: '解除挂载',
+  shelve: '搁置',
+  ignore: '忽略',
+  restore: '恢复',
+  set_internal: '设为内部项目',
+  batch_confirm: '批量确认',
+  review: 'AI 审查',
+  handle_issue: '处理审查问题',
+  view_raw: '查看未打码原文',
+  update_setting: '修改研发设置',
+  test_connection: '测试连接',
+  clean: '清理'
+}
+export const actionLabel = (v?: string | null) => (v ? ACTION_LABEL[v] ?? v : '—')
+
+/** 研发日志：对象类型 */
+export const TARGET_TYPE_LABEL: Record<string, string> = {
+  repository: '仓库',
+  change_request: '合并请求',
+  project: '项目',
+  opportunity: '商机',
+  file: '文件',
+  issue: '问题',
+  setting: '研发设置'
+}
+export const targetTypeLabel = (v?: string | null) => (v ? TARGET_TYPE_LABEL[v] ?? v : '')
+
+/** 研发日志：类别 */
+export const CATEGORY_LABEL: Record<string, string> = {
+  operation: '人工操作',
+  task: '系统任务'
+}
+export const categoryLabel = (v?: string | null) => (v ? CATEGORY_LABEL[v] ?? v : '—')
+
+/** AI 调用（channel_ai_run.agent_code）的中文名 */
+export const AGENT_LABEL: Record<string, string> = {
+  repo_analysis: '仓库分析',
+  deep_analysis: '深度分析',
+  repo_match_judge: '推荐判定',
+  code_review: '代码审查',
+  scope_check: '范围对照'
+}
+export const agentLabel = (v?: string | null) => (v ? AGENT_LABEL[v] ?? v : '—')

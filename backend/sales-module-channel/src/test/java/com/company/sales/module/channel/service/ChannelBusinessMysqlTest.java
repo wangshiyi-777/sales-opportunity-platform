@@ -723,6 +723,27 @@ class ChannelBusinessMysqlTest {
     }
 
     @Test
+    void manualOperationsWriteDevLog() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_project(id,code,name,owner_user_id,status,internal,tenant_id)"
+                + " VALUES(9971,'P9971','日志项目',1,'planned',b'1',1)");
+        jdbc.update("INSERT INTO channel_dev_repository(id,codeup_repository_id,name,match_status,tenant_id)"
+                + " VALUES(950,9950,'log-repo','pending',1)");
+        // 挂到项目：写一条人工操作日志（谁、动作、对象、内容、变化）
+        devRepoMatchService.attach(List.of(950L), "project", 9971L);
+        var row = jdbc.queryForMap("SELECT action, category, status, targets_json, changes_json FROM channel_dev_run_log"
+                + " WHERE tenant_id=1 AND category='operation' AND action='attach' ORDER BY id DESC LIMIT 1");
+        assertEquals("operation", row.get("category"));
+        assertEquals("success", row.get("status"));
+        assertTrue(String.valueOf(row.get("targets_json")).contains("log-repo"));
+        assertTrue(String.valueOf(row.get("changes_json")).contains("待确认"));
+        // 搁置：也写一条
+        devRepoMatchService.mark(950L, "shelved", null);
+        assertEquals(1L, jdbc.queryForObject("SELECT COUNT(*) FROM channel_dev_run_log WHERE tenant_id=1"
+                + " AND category='operation' AND action='shelve'", Long.class));
+    }
+
+    @Test
     void devOverviewQueriesRunAgainstRealSchema() {
         login(1L, 1L);
         jdbc.update("INSERT INTO channel_project(id,code,name,owner_user_id,status,internal,tenant_id)"
