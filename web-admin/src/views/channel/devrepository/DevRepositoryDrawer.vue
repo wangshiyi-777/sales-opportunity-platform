@@ -542,7 +542,7 @@ const openCandidate = async (row: DevRepoMatch) => {
 }
 const projectDetail = ref<any>()
 const goProjectList = () =>
-  router.push({ path: '/channel/project', query: { name: projectDetail.value?.candidateName } })
+  router.push({ path: '/channel/delivery/project', query: { name: projectDetail.value?.candidateName } })
 /** 同组仓库一起挂到当前项目 */
 const attachGroup = async (item: DevRepository) => {
   if (!repository.value?.projectId) {

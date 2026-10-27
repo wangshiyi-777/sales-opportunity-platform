@@ -120,9 +120,9 @@ public class ChannelAiReviewService {
                 task == null ? null : task.getChangeRequestId(), 0);
         try {
             AiReviewTaskDO result = reviewInternal(taskId);
-            boolean skipped = "skipped".equals(result.getStatus());
-            runLogService.finish(runId, skipped ? "skipped" : "success",
-                    StrUtil.blankToDefault(result.getError(), skipped ? "已跳过" : "审查完成"),
+            runLogService.finish(runId, runStatusOf(result),
+                    StrUtil.blankToDefault(result.getError(), "completed".equals(result.getStatus())
+                            ? "审查完成" : "skipped".equals(result.getStatus()) ? "已跳过" : "审查失败"),
                     null, result.getError(), result.getAiRunId() == null ? null : List.of(result.getAiRunId()),
                     result.getInputTokens(), result.getOutputTokens(), startedMs);
             return result;
@@ -227,9 +227,9 @@ public class ChannelAiReviewService {
             long childStart = System.currentTimeMillis();
             try {
                 AiReviewTaskDO result = reviewInternal(task.getId());
-                boolean skipped = "skipped".equals(result.getStatus());
-                runLogService.finish(childRun, skipped ? "skipped" : "success",
-                        StrUtil.blankToDefault(result.getError(), skipped ? "已跳过" : "审查完成"),
+                runLogService.finish(childRun, runStatusOf(result),
+                        StrUtil.blankToDefault(result.getError(), "completed".equals(result.getStatus())
+                                ? "审查完成" : "skipped".equals(result.getStatus()) ? "已跳过" : "审查失败"),
                         null, result.getError(),
                         result.getAiRunId() == null ? null : List.of(result.getAiRunId()),
                         result.getInputTokens(), result.getOutputTokens(), childStart);
@@ -455,6 +455,15 @@ public class ChannelAiReviewService {
                         + " error=?, updater=? WHERE tenant_id=? AND id=?",
                 StrUtil.maxLength(reason, 990), String.valueOf(businessGuard.actorOrSystem()),
                 ChannelTenantContext.tenantId(), task.getId());
+    }
+
+    /** 任务状态 → 运行记录状态：不是 completed 就不能记成功（解析失败只调 fail 不抛错） */
+    private static String runStatusOf(AiReviewTaskDO task) {
+        if (task == null) {
+            return "failed";
+        }
+        return "completed".equals(task.getStatus()) ? "success"
+                : "skipped".equals(task.getStatus()) ? "skipped" : "failed";
     }
 
     private void markSkipped(AiReviewTaskDO task, String reason) {

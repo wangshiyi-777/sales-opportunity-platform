@@ -171,25 +171,6 @@ public class ChannelDevRepoMatchService {
     }
 
     /** 按候选类型只查对应的那张表：项目和商机编号会撞，混查会显示成另一个的名字 */
-    /** 把选中的仓库展开成「含同组成员」的编号列表（一组算一行时勾组头就能整组挂） */
-    private List<Long> expandToGroupMembers(List<Long> repositoryIds) {
-        if (repositoryIds == null || repositoryIds.isEmpty()) {
-            return List.of();
-        }
-        List<Long> result = new ArrayList<>();
-        for (Long repositoryId : repositoryIds) {
-            if (!result.contains(repositoryId)) {
-                result.add(repositoryId);
-            }
-            for (DevRepositoryDO member : groupService.members(repositoryId)) {
-                if (!result.contains(member.getId())) {
-                    result.add(member.getId());
-                }
-            }
-        }
-        return result;
-    }
-
     private String candidateName(String candidateType, Long candidateId) {
         String table = "project".equals(candidateType) ? "channel_project"
                 : "opportunity".equals(candidateType) ? "channel_opportunity" : null;
@@ -476,43 +457,71 @@ public class ChannelDevRepoMatchService {
     public List<Map<String, Object>> confirmBatchPreview(List<Long> repositoryIds) {
         businessGuard.requirePermission("channel:project-dev:update");
         List<Map<String, Object>> result = new ArrayList<>();
-        // 折叠时勾的是「组头」：一组算一行，要把同组的仓库一起带上，否则只挂组头那一个
-        for (Long repositoryId : expandToGroupMembers(repositoryIds)) {
-            DevRepositoryDO repository = repositoryMapper.selectById(repositoryId);
-            Map<String, Object> row = new java.util.LinkedHashMap<>();
-            row.put("repositoryId", repositoryId);
-            row.put("repositoryName", repository == null ? null : repository.getName());
-            DevRepoMatchDO target = pickBatchTarget(repositoryId, repository);
-            if (target == null) {
-                row.put("skip", true);
-                row.put("reason", "AI 没把握或规则分太低，需要逐个看");
-                result.add(row);
-                continue;
-            }
-            row.put("skip", false);
-            row.put("candidateType", target.getCandidateType());
-            row.put("candidateId", target.getCandidateId());
-            row.put("by", target.getAiConfidence() != null ? "AI" : "规则");
-            row.put("confidence", target.getAiConfidence());
-            row.put("ruleScore", target.getRuleScore());
-            Candidate candidate = candidateOf(target.getCandidateType(), target.getCandidateId());
-            row.put("candidateName", candidate == null ? null : candidate.name());
-            // 可选目标：这个仓库的候选列表，预览里可以逐行改
-            List<Map<String, Object>> options = new ArrayList<>();
-            for (DevRepoMatchDO item : matchMapper.selectByRepository(repositoryId)) {
-                if ("confirmed".equals(item.getStatus())) {
+        for (Long repositoryId : repositoryIds == null ? List.<Long>of() : repositoryIds) {
+            DevRepositoryDO head = repositoryMapper.selectById(repositoryId);
+            // 组头的目标
+            DevRepoMatchDO headTarget = pickBatchTarget(repositoryId, head);
+            result.add(previewRow(repositoryId, head, headTarget, headTarget));
+            // 折叠时勾的是「组头」：一组算一行，把同组里**待匹配 / 未分析**的成员一起带上。
+            // 已挂项目、已忽略、已设为内部项目的成员不动（否则一点提交就被改挂到别的项目）；
+            // 成员的目标默认跟随组头，避免一套仓库被分到不同项目
+            for (DevRepositoryDO member : groupService.members(repositoryId)) {
+                if (!List.of("pending", "unanalyzed").contains(member.getMatchStatus())) {
                     continue;
                 }
-                Candidate option = candidateOf(item.getCandidateType(), item.getCandidateId());
-                options.add(Map.of("candidateType", item.getCandidateType(), "candidateId", item.getCandidateId(),
-                        "candidateName", option == null ? "" : StrUtil.blankToDefault(option.name(), ""),
-                        "aiConfidence", item.getAiConfidence() == null ? "" : item.getAiConfidence(),
-                        "ruleScore", item.getRuleScore() == null ? "" : item.getRuleScore()));
+                result.add(previewRow(member.getId(), member, headTarget, headTarget));
             }
-            row.put("options", options);
-            result.add(row);
         }
         return result;
+    }
+
+    /** 预览的一行；target 为 null 表示跳过 */
+    private Map<String, Object> previewRow(Long repositoryId, DevRepositoryDO repository,
+                                           DevRepoMatchDO target, DevRepoMatchDO fallback) {
+        Map<String, Object> row = new java.util.LinkedHashMap<>();
+        row.put("repositoryId", repositoryId);
+        row.put("repositoryName", repository == null ? null : repository.getName());
+        DevRepoMatchDO effective = target != null ? target : fallback;
+        if (effective == null) {
+            row.put("skip", true);
+            row.put("reason", "AI 没把握或规则分太低，需要逐个看");
+            return row;
+        }
+        row.put("skip", false);
+        row.put("candidateType", effective.getCandidateType());
+        row.put("candidateId", effective.getCandidateId());
+        row.put("by", effective.getAiConfidence() != null ? "AI" : "规则");
+        row.put("confidence", effective.getAiConfidence());
+        row.put("ruleScore", effective.getRuleScore());
+        Candidate candidate = candidateOf(effective.getCandidateType(), effective.getCandidateId());
+        row.put("candidateName", candidate == null ? null : candidate.name());
+        // 可选目标：这个仓库的候选列表，预览里可以逐行改；组头的目标一定要在选项里
+        List<Map<String, Object>> options = new ArrayList<>();
+        options.add(optionOf(effective.getCandidateType(), effective.getCandidateId(), effective.getAiConfidence(),
+                effective.getRuleScore()));
+        for (DevRepoMatchDO item : matchMapper.selectByRepository(repositoryId)) {
+            if ("confirmed".equals(item.getStatus())
+                    || (item.getCandidateType().equals(effective.getCandidateType())
+                        && item.getCandidateId().equals(effective.getCandidateId()))) {
+                continue;
+            }
+            options.add(optionOf(item.getCandidateType(), item.getCandidateId(), item.getAiConfidence(),
+                    item.getRuleScore()));
+        }
+        row.put("options", options);
+        return row;
+    }
+
+    private Map<String, Object> optionOf(String candidateType, Long candidateId, java.math.BigDecimal confidence,
+                                         java.math.BigDecimal ruleScore) {
+        Candidate option = candidateOf(candidateType, candidateId);
+        Map<String, Object> map = new java.util.LinkedHashMap<>();
+        map.put("candidateType", candidateType);
+        map.put("candidateId", candidateId);
+        map.put("candidateName", option == null ? "" : StrUtil.blankToDefault(option.name(), ""));
+        map.put("aiConfidence", confidence == null ? "" : confidence);
+        map.put("ruleScore", ruleScore == null ? "" : ruleScore);
+        return map;
     }
 
     private DevRepoMatchDO pickBatchTarget(Long repositoryId, DevRepositoryDO repository) {
@@ -709,9 +718,12 @@ public class ChannelDevRepoMatchService {
         if (call.llm() != null) {
             inputTokens = call.llm().inputTokens() == null ? 0 : call.llm().inputTokens();
             outputTokens = call.llm().outputTokens() == null ? 0 : call.llm().outputTokens();
+            // 解析失败时 value 为空：不能记 succeeded
+            boolean ok = call.value() != null;
             aiRunId = aiRunRecorder.record("repo_match_judge", null, call.llm().modelId(), "repo-match-v1",
                     Map.of("repositoryId", repository.getId(), "candidates", scored.size()),
-                    StrUtil.maxLength(JsonUtils.toJsonString(call.value()), 20000), "succeeded", null,
+                    StrUtil.maxLength(JsonUtils.toJsonString(call.value()), 20000), ok ? "succeeded" : "failed",
+                    ok ? null : "模型未返回可解析的判定结果",
                     inputTokens, outputTokens, 0L);
         }
         return new JudgeOutcome(call.value(), aiRunId, inputTokens, outputTokens);

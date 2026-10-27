@@ -688,6 +688,41 @@ class ChannelBusinessMysqlTest {
     }
 
     @Test
+    void batchConfirmPreviewFollowsGroupHeadAndSkipsAttachedMembers() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_project(id,code,name,owner_user_id,status,internal,tenant_id)"
+                + " VALUES(9901,'P9901','组头目标项目',1,'planned',b'1',1)");
+        jdbc.update("INSERT INTO channel_project(id,code,name,owner_user_id,status,internal,tenant_id)"
+                + " VALUES(9902,'P9902','旧推荐项目',1,'planned',b'1',1)");
+        // 组头：待匹配，推荐挂 9901
+        jdbc.update("INSERT INTO channel_dev_repository(id,codeup_repository_id,name,match_status,tenant_id)"
+                + " VALUES(910,9910,'group-head','pending',1)");
+        jdbc.update("INSERT INTO channel_dev_repo_match(repository_id,candidate_type,candidate_id,rule_score,status,tenant_id)"
+                + " VALUES(910,'project',9901,90,'suggested',1)");
+        // 同组成员 A：待匹配，但推荐表里还留着旧推荐 9902 —— 目标应跟随组头 9901，不能挂 9902
+        jdbc.update("INSERT INTO channel_dev_repository(id,codeup_repository_id,name,match_status,tenant_id)"
+                + " VALUES(911,9911,'group-member-a','pending',1)");
+        jdbc.update("INSERT INTO channel_dev_repo_match(repository_id,candidate_type,candidate_id,rule_score,status,tenant_id)"
+                + " VALUES(911,'project',9902,95,'suggested',1)");
+        // 同组成员 B：已挂到 9902 —— 不能被带进预览、不能被改挂
+        jdbc.update("INSERT INTO channel_dev_repository(id,codeup_repository_id,name,match_status,project_id,tenant_id)"
+                + " VALUES(912,9912,'group-member-b','matched',9902,1)");
+        jdbc.update("INSERT INTO channel_dev_repo_group(repository_id,group_key,tenant_id)"
+                + " VALUES(910,'grp-910',1),(911,'grp-910',1),(912,'grp-910',1)");
+
+        var preview = devRepoMatchService.confirmBatchPreview(List.of(910L));
+        var ids = preview.stream().map(r -> ((Number) r.get("repositoryId")).longValue()).toList();
+        assertTrue(ids.contains(910L), "组头要在预览里");
+        assertTrue(ids.contains(911L), "待匹配的成员要一起带进来");
+        assertFalse(ids.contains(912L), "已挂项目的成员不能被带进预览");
+        for (var row : preview) {
+            if (((Number) row.get("repositoryId")).longValue() == 911L) {
+                assertEquals(9901L, ((Number) row.get("candidateId")).longValue(), "成员目标要跟随组头，不能用自己的旧推荐");
+            }
+        }
+    }
+
+    @Test
     void batchConfirmRespectsAiJudgedNoMatch() {
         login(1L, 1L);
         jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,stage,tenant_id)"

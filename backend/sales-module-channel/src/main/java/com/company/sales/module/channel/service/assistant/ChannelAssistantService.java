@@ -332,6 +332,11 @@ public class ChannelAssistantService {
     private <T> JsonCall<T> callModelForJson(String systemPrompt, String userPrompt, Class<T> clazz) {
         ChannelLlmClient.JsonCall<T> call = llmClient.callForJson(systemPrompt, userPrompt, clazz);
         ChannelLlmClient.LlmResult result = call.llm();
+        // 解析失败时模型信息必须置空：调用方靠「模型信息为空」判断走了规则兜底，
+        // 否则用规则生成的内容会被记成「模型生成」（带上模型编号与提示词版本）
+        if (call.value() == null) {
+            return new JsonCall<>(null, null);
+        }
         return new JsonCall<>(call.value(), result == null ? null : new LlmResult(result.content(), result.modelId()));
     }
 

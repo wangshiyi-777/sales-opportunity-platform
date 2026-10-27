@@ -365,17 +365,28 @@ const handleExport = async () => {
   }
 }
 
+/** 从别处跳过来时带项目名筛选（如研发页「去项目列表」） */
+const applyRouteFilter = (fetch = true) => {
+  const name = useRoute().query.name
+  if (name && String(name) !== queryParams.name) {
+    queryParams.name = String(name)
+    queryParams.pageNo = 1
+    if (fetch) {
+      getList()
+    }
+  }
+}
+
 /** 初始化 **/
 onMounted(() => {
-  // 从别处跳过来时带项目名筛选（如研发页「去项目列表」）
-  const route = useRoute()
-  if (route.query.name) {
-    queryParams.name = String(route.query.name)
-  }
+  applyRouteFilter(false)
   loadOpportunities()
   loadContracts()
   loadSolutions()
   loadUsers()
   getList()
 })
+
+// 页面开了缓存：第二次跳过来不会再走 onMounted，这里补一次，否则名称筛选不生效
+onActivated(() => applyRouteFilter())
 </script>
