@@ -1,236 +1,285 @@
 <template>
   <el-drawer v-model="visible" :title="repository?.name || '仓库详情'" size="60%">
     <div v-loading="loading" class="dev-detail">
-      <div class="dev-detail__meta">
-        <el-link v-if="repository?.webUrl" type="primary" :href="repository.webUrl" target="_blank">{{
-          repository?.pathWithNamespace
-        }}</el-link>
-        <el-tag v-if="repository?.archived" size="small" type="info">已归档</el-tag>
-        <el-tag v-if="repository?.remoteDeleted" size="small" type="danger">Codeup 已删除</el-tag>
-      </div>
-      <div class="dev-detail__desc">{{ repository?.description || '（无描述）' }}</div>
-
-      <div class="dev-detail__actions">
-        <el-button size="small" :loading="analyzing" @click="analyze">重新分析</el-button>
-        <el-button size="small" :loading="suggesting" @click="suggest">重新推荐项目</el-button>
-        <el-button size="small" @click="mark('shelved')">搁置</el-button>
-        <el-button size="small" @click="mark('ignored')">忽略</el-button>
-        <el-button size="small" @click="setInternal">设为内部项目</el-button>
-      </div>
-
-      <el-alert
-        v-if="analysis?.status === 'failed'"
-        type="error"
-        :closable="false"
-        show-icon
-        :title="`分析失败：${analysis.error ?? '未知原因'}`"
-        class="mb-12px"
-      />
-      <template v-if="report">
-        <el-divider content-position="left">AI 分析</el-divider>
-        <div class="dev-detail__one-line">{{ report.oneLine }}</div>
-        <div class="dev-detail__tags">
-          <el-tag v-if="report.projectType" size="small">{{ report.projectType }}</el-tag>
-          <el-tag v-if="report.businessDomain" size="small" type="info">{{
-            report.businessDomain
-          }}</el-tag>
-          <el-tag v-if="report.maturity" size="small" type="warning">{{ report.maturity }}</el-tag>
-          <el-tag v-if="report.confidence != null" size="small" type="success"
-            >置信度 {{ (report.confidence * 100).toFixed(0) }}%</el-tag
-          >
-        </div>
-        <div v-if="report.customerHints?.length" class="dev-detail__line"
-          >客户线索：{{ report.customerHints.join('、') }}</div
-        >
-        <div v-if="report.techStack?.length" class="dev-detail__line"
-          >技术栈：{{ report.techStack.join('、') }}</div
-        >
-        <div v-for="(feature, index) in report.features || []" :key="index" class="dev-detail__feature">
-          <div class="dev-detail__feature-name">{{ feature.module }}</div>
-          <div class="dev-detail__line">{{ (feature.items || []).join('、') }}</div>
-          <div class="dev-detail__evidence">
-            依据：
+      <el-tabs v-model="tab">
+        <el-tab-pane label="概览" name="overview">
+          <div class="dev-detail__meta">
             <el-link
-              v-for="path in feature.evidence || []"
-              :key="path"
+              v-if="repository?.webUrl"
               type="primary"
-              :href="fileUrl(path)"
+              :href="repository.webUrl"
               target="_blank"
-              class="mr-8px"
-              >{{ path }}</el-link
+              >{{ repository?.pathWithNamespace }}</el-link
+            >
+            <el-tag v-if="repository?.archived" size="small" type="info">已归档</el-tag>
+            <el-tag v-if="repository?.remoteDeleted" size="small" type="danger"
+              >Codeup 已删除</el-tag
             >
           </div>
-        </div>
-        <div v-if="report.uncertain?.length" class="dev-detail__line dev-detail__muted"
-          >不确定：{{ report.uncertain.join('；') }}</div
-        >
-      </template>
+          <div class="dev-detail__desc">{{ repository?.description || '（无描述）' }}</div>
 
-      <el-divider content-position="left">运行记录</el-divider>
-      <div v-if="!runLogs.length" class="dev-detail__muted">还没有运行记录。</div>
-      <el-table v-else :data="runLogs" size="small" max-height="240">
-        <el-table-column label="时间" width="150">
-          <template #default="{ row }">{{ formatDate(row.startedTime) }}</template>
-        </el-table-column>
-        <el-table-column label="类型" align="center" width="100" prop="type" />
-        <el-table-column label="状态" align="center" width="90" prop="status" />
-        <el-table-column label="结果" min-width="220" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.error || row.summary || '—' }}</template>
-        </el-table-column>
-      </el-table>
-
-      <el-divider content-position="left">提交与合并请求</el-divider>
-      <div v-if="!commits.length && !changeRequests.length" class="dev-detail__muted"
-        >还没有同步到提交；确认匹配后点「同步提交」。</div
-      >
-      <div v-else>
-        <div class="dev-detail__sub">最近提交（{{ commits.length }}）</div>
-        <div v-for="item in commits.slice(0, 8)" :key="item.id" class="dev-detail__line">
-          <el-link v-if="item.url" type="primary" :href="item.url" target="_blank">{{
-            item.sha.slice(0, 8)
-          }}</el-link>
-          <span v-else>{{ item.sha.slice(0, 8) }}</span>
-          <span class="ml-5px">{{ item.message }}</span>
-          <span class="dev-detail__muted ml-5px"
-            >{{ item.authorName || item.authorEmail }} · {{ formatDate(item.committedAt) }}</span
-          >
-        </div>
-        <div class="dev-detail__sub">合并请求（{{ changeRequests.length }}）</div>
-        <div v-for="item in changeRequests" :key="item.id" class="dev-detail__line">
-          <el-tag size="small" :type="item.state === 'merged' ? 'success' : 'info'">{{
-            item.state
-          }}</el-tag>
-          <el-link v-if="item.url" type="primary" :href="item.url" target="_blank"
-            >!{{ item.crId }}</el-link
-          >
-          <span>{{ item.title }}</span>
-          <span class="dev-detail__muted">{{ item.sourceBranch }} → {{ item.targetBranch }}</span>
-          <el-button link type="primary" :loading="reviewing === item.id" @click="review(item)"
-            >AI 审查</el-button
-          >
-        </div>
-        <template v-if="reviewTask">
-          <div class="dev-detail__sub">
-            AI Review：
-            <el-tag size="small" :type="reviewTask.status === 'completed' ? 'success' : 'info'">{{
-              reviewTask.status
-            }}</el-tag>
-            <span class="dev-detail__muted ml-8px"
-              >blocker {{ reviewTask.blockerCount }} / major {{ reviewTask.majorCount }} / minor
-              {{ reviewTask.minorCount }}</span
-            >
+          <div class="dev-detail__actions">
+            <el-button size="small" :loading="analyzing" @click="analyze">重新分析</el-button>
+            <el-button size="small" :loading="suggesting" @click="suggest">重新推荐项目</el-button>
+            <el-button size="small" @click="mark('shelved')">搁置</el-button>
+            <el-button size="small" @click="mark('ignored')">忽略</el-button>
+            <el-button size="small" @click="setInternal">设为内部项目</el-button>
           </div>
-          <div class="dev-detail__line">{{ reviewTask.summary || reviewTask.error }}</div>
-          <div v-for="issue in reviewIssues" :key="issue.id" class="dev-detail__line">
-            <el-tag size="small" :type="severityTag(issue.severity)">{{ issue.severity }}</el-tag>
-            <span class="ml-5px">{{ issue.filePath }}:{{ issue.lineStart ?? '?' }}</span>
-            <span class="ml-5px">{{ issue.title }}</span>
-            <el-tag size="small" type="info" class="ml-5px">{{ issue.status }}</el-tag>
-            <el-button link type="primary" @click="handle(issue, 'adopted')">采纳</el-button>
-            <el-button link type="danger" @click="dismiss(issue)">驳回</el-button>
-            <el-button link type="success" @click="handle(issue, 'fixed')">已修复</el-button>
-          </div>
-        </template>
-      </div>
 
-      <el-divider content-position="left">匹配推荐（需人工确认）</el-divider>
-      <el-alert
-        v-if="aiSaidNo"
-        type="warning"
-        :closable="false"
-        show-icon
-        :title="`AI 认为这些候选都不对${aiNoReason ? '：' + aiNoReason : ''}`"
-        class="mb-8px"
-      />
-      <el-table :data="suggestions" size="small">
-        <el-table-column label="候选" min-width="220">
-          <template #default="{ row }">
-            <el-tag v-if="row.aiPicked" size="small" type="success" class="mr-5px">AI 推荐</el-tag>
-            <el-tag size="small" :type="row.candidateType === 'opportunity' ? 'warning' : 'info'">{{
-              row.candidateType === 'opportunity' ? '商机' : '项目'
-            }}</el-tag>
-            <el-button link type="primary" class="ml-5px" @click="openCandidate(row)">{{
-              row.candidateName || row.candidateId
-            }}</el-button>
-          </template>
-        </el-table-column>
-        <el-table-column label="客户 / 渠道" min-width="150">
-          <template #default="{ row }">
-            <span>{{ row.customer || '—' }}</span>
-            <span v-if="row.channel" class="dev-detail__muted"> / {{ row.channel }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="阶段" align="center" width="100" prop="stage" />
-        <el-table-column label="合同额" align="right" width="110">
-          <template #default="{ row }">
-            {{ row.amount == null ? '—' : formatWan(row.amount) }}
-          </template>
-        </el-table-column>
-        <el-table-column label="已挂仓库" min-width="150" show-overflow-tooltip prop="attachedRepos" />
-        <el-table-column label="规则分" align="right" width="80" prop="ruleScore" />
-        <el-table-column label="AI 置信度" align="right" width="100">
-          <template #default="{ row }">
-            <span v-if="row.aiConfidence != null"
-              >{{ (Number(row.aiConfidence) * 100).toFixed(0) }}%</span
-            >
-            <span v-else class="dev-detail__muted">—</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="理由" min-width="200" show-overflow-tooltip prop="reason" />
-        <el-table-column label="操作" align="center" width="150">
-          <template #default="{ row }">
-            <el-button link type="primary" :disabled="row.confirmed" @click="confirm(row)">{{
-              row.confirmed ? '已确认' : '确认匹配'
-            }}</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-      <div v-if="!suggestions.length" class="dev-detail__muted">还没有推荐，点「重新推荐项目」。</div>
-
-      <el-divider content-position="left">同组仓库（一套前端 + 后端）</el-divider>
-      <div v-if="!groupMembers.length" class="dev-detail__muted">没有识别到同组仓库。</div>
-      <div v-for="item in groupMembers" :key="item.id" class="dev-detail__line">
-        <span>{{ item.name }}</span>
-        <el-tag size="small" type="info" class="ml-5px">{{ item.pathWithNamespace }}</el-tag>
-        <el-tag v-if="item.role" size="small" class="ml-5px">{{ item.role }}</el-tag>
-        <span v-if="item.projectId" class="dev-detail__muted ml-5px">已挂项目</span>
-        <el-button v-else link type="primary" @click="attachGroup(item)">一起挂到同一项目</el-button>
-      </div>
-
-      <div class="dev-detail__actions">
-        <el-button size="small" type="primary" plain @click="openAttach">挂到项目…</el-button>
-        <el-button
-          v-if="repository?.projectId"
-          size="small"
-          type="danger"
-          plain
-          @click="detach"
-          >解除关联</el-button
-        >
-      </div>
-
-      <el-dialog v-model="attachVisible" title="挂到项目" width="520px" append-to-body>
-        <el-input v-model="attachKeyword" placeholder="搜项目名 / 商机名" @keyup.enter="searchAttach" />
-        <el-table :data="attachOptions" size="small" max-height="300" class="mt-8px">
-          <el-table-column label="候选" min-width="200">
-            <template #default="{ row }">
-              <el-tag size="small" :type="row.candidateType === 'opportunity' ? 'warning' : 'info'">{{
-                row.candidateType === 'opportunity' ? '商机（会自动转项目）' : '项目'
+          <el-alert
+            v-if="analysis?.status === 'failed'"
+            type="error"
+            :closable="false"
+            show-icon
+            :title="`分析失败：${analysis.error ?? '未知原因'}`"
+            class="mb-12px"
+          />
+          <template v-if="report">
+            <el-divider content-position="left">AI 分析</el-divider>
+            <div class="dev-detail__one-line">{{ report.oneLine }}</div>
+            <div class="dev-detail__tags">
+              <el-tag v-if="report.projectType" size="small">{{ report.projectType }}</el-tag>
+              <el-tag v-if="report.businessDomain" size="small" type="info">{{
+                report.businessDomain
               }}</el-tag>
-              <span class="ml-5px">{{ row.candidateName }}</span>
+              <el-tag v-if="report.maturity" size="small" type="warning">{{
+                report.maturity
+              }}</el-tag>
+              <el-tag v-if="report.confidence != null" size="small" type="success"
+                >置信度 {{ (report.confidence * 100).toFixed(0) }}%</el-tag
+              >
+            </div>
+            <div v-if="report.customerHints?.length" class="dev-detail__line"
+              >客户线索：{{ report.customerHints.join('、') }}</div
+            >
+            <div v-if="report.techStack?.length" class="dev-detail__line"
+              >技术栈：{{ report.techStack.join('、') }}</div
+            >
+            <div
+              v-for="(feature, index) in report.features || []"
+              :key="index"
+              class="dev-detail__feature"
+            >
+              <div class="dev-detail__feature-name">{{ feature.module }}</div>
+              <div class="dev-detail__line">{{ (feature.items || []).join('、') }}</div>
+              <div class="dev-detail__evidence">
+                依据：
+                <el-link
+                  v-for="path in feature.evidence || []"
+                  :key="path"
+                  type="primary"
+                  :href="fileUrl(path)"
+                  target="_blank"
+                  class="mr-8px"
+                  >{{ path }}</el-link
+                >
+              </div>
+            </div>
+            <div v-if="report.uncertain?.length" class="dev-detail__line dev-detail__muted"
+              >不确定：{{ report.uncertain.join('；') }}</div
+            >
+          </template>
+
+          <el-divider content-position="left">运行记录</el-divider>
+          <div v-if="!runLogs.length" class="dev-detail__muted">还没有运行记录。</div>
+          <el-table v-else :data="runLogs" size="small" max-height="240">
+            <el-table-column label="时间" width="150">
+              <template #default="{ row }">{{ formatDate(row.startedTime) }}</template>
+            </el-table-column>
+            <el-table-column label="类型" align="center" width="100" prop="type" />
+            <el-table-column label="状态" align="center" width="90" prop="status" />
+            <el-table-column label="结果" min-width="220" show-overflow-tooltip>
+              <template #default="{ row }">{{ row.error || row.summary || '—' }}</template>
+            </el-table-column>
+          </el-table>
+
+          <el-divider content-position="left">提交与合并请求</el-divider>
+          <div v-if="!commits.length && !changeRequests.length" class="dev-detail__muted"
+            >还没有同步到提交；确认匹配后点「同步提交」。</div
+          >
+          <div v-else>
+            <div class="dev-detail__sub">最近提交（{{ commits.length }}）</div>
+            <div v-for="item in commits.slice(0, 8)" :key="item.id" class="dev-detail__line">
+              <el-link v-if="item.url" type="primary" :href="item.url" target="_blank">{{
+                item.sha.slice(0, 8)
+              }}</el-link>
+              <span v-else>{{ item.sha.slice(0, 8) }}</span>
+              <span class="ml-5px">{{ item.message }}</span>
+              <span class="dev-detail__muted ml-5px"
+                >{{ item.authorName || item.authorEmail }} ·
+                {{ formatDate(item.committedAt) }}</span
+              >
+            </div>
+            <div class="dev-detail__sub">合并请求（{{ changeRequests.length }}）</div>
+            <div v-for="item in changeRequests" :key="item.id" class="dev-detail__line">
+              <el-tag size="small" :type="item.state === 'merged' ? 'success' : 'info'">{{
+                item.state
+              }}</el-tag>
+              <el-link v-if="item.url" type="primary" :href="item.url" target="_blank"
+                >!{{ item.crId }}</el-link
+              >
+              <span>{{ item.title }}</span>
+              <span class="dev-detail__muted"
+                >{{ item.sourceBranch }} → {{ item.targetBranch }}</span
+              >
+              <el-button link type="primary" :loading="reviewing === item.id" @click="review(item)"
+                >AI 审查</el-button
+              >
+            </div>
+            <template v-if="reviewTask">
+              <div class="dev-detail__sub">
+                AI Review：
+                <el-tag
+                  size="small"
+                  :type="reviewTask.status === 'completed' ? 'success' : 'info'"
+                  >{{ reviewTask.status }}</el-tag
+                >
+                <span class="dev-detail__muted ml-8px"
+                  >blocker {{ reviewTask.blockerCount }} / major {{ reviewTask.majorCount }} / minor
+                  {{ reviewTask.minorCount }}</span
+                >
+              </div>
+              <div class="dev-detail__line">{{ reviewTask.summary || reviewTask.error }}</div>
+              <div v-for="issue in reviewIssues" :key="issue.id" class="dev-detail__line">
+                <el-tag size="small" :type="severityTag(issue.severity)">{{
+                  issue.severity
+                }}</el-tag>
+                <span class="ml-5px">{{ issue.filePath }}:{{ issue.lineStart ?? '?' }}</span>
+                <span class="ml-5px">{{ issue.title }}</span>
+                <el-tag size="small" type="info" class="ml-5px">{{ issue.status }}</el-tag>
+                <el-button link type="primary" @click="handle(issue, 'adopted')">采纳</el-button>
+                <el-button link type="danger" @click="dismiss(issue)">驳回</el-button>
+                <el-button link type="success" @click="handle(issue, 'fixed')">已修复</el-button>
+              </div>
             </template>
-          </el-table-column>
-          <el-table-column label="操作" align="center" width="90">
-            <template #default="{ row }">
-              <el-button link type="primary" @click="doAttach(row)">挂上</el-button>
+          </div>
+
+          <el-divider content-position="left">匹配推荐（需人工确认）</el-divider>
+          <el-alert
+            v-if="aiSaidNo"
+            type="warning"
+            :closable="false"
+            show-icon
+            :title="`AI 认为这些候选都不对${aiNoReason ? '：' + aiNoReason : ''}`"
+            class="mb-8px"
+          />
+          <el-table :data="suggestions" size="small">
+            <el-table-column label="候选" min-width="220">
+              <template #default="{ row }">
+                <el-tag v-if="row.aiPicked" size="small" type="success" class="mr-5px"
+                  >AI 推荐</el-tag
+                >
+                <el-tag
+                  size="small"
+                  :type="row.candidateType === 'opportunity' ? 'warning' : 'info'"
+                  >{{ row.candidateType === 'opportunity' ? '商机' : '项目' }}</el-tag
+                >
+                <el-button link type="primary" class="ml-5px" @click="openCandidate(row)">{{
+                  row.candidateName || row.candidateId
+                }}</el-button>
+              </template>
+            </el-table-column>
+            <el-table-column label="客户 / 渠道" min-width="150">
+              <template #default="{ row }">
+                <span>{{ row.customer || '—' }}</span>
+                <span v-if="row.channel" class="dev-detail__muted"> / {{ row.channel }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="阶段" align="center" width="100" prop="stage" />
+            <el-table-column label="合同额" align="right" width="110">
+              <template #default="{ row }">
+                {{ row.amount == null ? '—' : formatWan(row.amount) }}
+              </template>
+            </el-table-column>
+            <el-table-column
+              label="已挂仓库"
+              min-width="150"
+              show-overflow-tooltip
+              prop="attachedRepos"
+            />
+            <el-table-column label="规则分" align="right" width="80" prop="ruleScore" />
+            <el-table-column label="AI 置信度" align="right" width="100">
+              <template #default="{ row }">
+                <span v-if="row.aiConfidence != null"
+                  >{{ (Number(row.aiConfidence) * 100).toFixed(0) }}%</span
+                >
+                <span v-else class="dev-detail__muted">—</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="理由" min-width="200" show-overflow-tooltip prop="reason" />
+            <el-table-column label="操作" align="center" width="150">
+              <template #default="{ row }">
+                <el-button link type="primary" :disabled="row.confirmed" @click="confirm(row)">{{
+                  row.confirmed ? '已确认' : '确认匹配'
+                }}</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+          <div v-if="!suggestions.length" class="dev-detail__muted"
+            >还没有推荐，点「重新推荐项目」。</div
+          >
+
+          <el-divider content-position="left">同组仓库（一套前端 + 后端）</el-divider>
+          <div v-if="!groupMembers.length" class="dev-detail__muted">没有识别到同组仓库。</div>
+          <div v-for="item in groupMembers" :key="item.id" class="dev-detail__line">
+            <span>{{ item.name }}</span>
+            <el-tag size="small" type="info" class="ml-5px">{{ item.pathWithNamespace }}</el-tag>
+            <el-tag v-if="item.role" size="small" class="ml-5px">{{ item.role }}</el-tag>
+            <span v-if="item.projectId" class="dev-detail__muted ml-5px">已挂项目</span>
+            <el-button v-else link type="primary" @click="attachGroup(item)"
+              >一起挂到同一项目</el-button
+            >
+          </div>
+
+          <div class="dev-detail__actions">
+            <el-button size="small" type="primary" plain @click="openAttach">挂到项目…</el-button>
+            <el-button v-if="repository?.projectId" size="small" type="danger" plain @click="detach"
+              >解除关联</el-button
+            >
+          </div>
+
+          <el-dialog v-model="attachVisible" title="挂到项目" width="520px" append-to-body>
+            <el-input
+              v-model="attachKeyword"
+              placeholder="搜项目名 / 商机名"
+              @keyup.enter="searchAttach"
+            />
+            <el-table :data="attachOptions" size="small" max-height="300" class="mt-8px">
+              <el-table-column label="候选" min-width="200">
+                <template #default="{ row }">
+                  <el-tag
+                    size="small"
+                    :type="row.candidateType === 'opportunity' ? 'warning' : 'info'"
+                    >{{
+                      row.candidateType === 'opportunity' ? '商机（会自动转项目）' : '项目'
+                    }}</el-tag
+                  >
+                  <span class="ml-5px">{{ row.candidateName }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="操作" align="center" width="90">
+                <template #default="{ row }">
+                  <el-button link type="primary" @click="doAttach(row)">挂上</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+            <div v-if="!attachOptions.length" class="dev-detail__muted"
+              >没搜到，换个关键词试试。</div
+            >
+            <template #footer>
+              <el-button @click="attachVisible = false">关闭</el-button>
             </template>
-          </el-table-column>
-        </el-table>
-        <div v-if="!attachOptions.length" class="dev-detail__muted">没搜到，换个关键词试试。</div>
-        <template #footer>
-          <el-button @click="attachVisible = false">关闭</el-button>
-        </template>
-      </el-dialog>
+          </el-dialog>
+        </el-tab-pane>
+        <el-tab-pane label="代码（文件/提交/分支）" name="code">
+          <DevCodeTabs
+            v-if="visible && repository"
+            :repository-id="repository.id"
+            :default-ref="repository.defaultBranch"
+            :web-url="repository.webUrl"
+          />
+        </el-tab-pane>
+      </el-tabs>
     </div>
   </el-drawer>
 </template>
@@ -244,6 +293,7 @@ import {
   type DevRepository
 } from '@/api/channel/devrepository'
 import { AiReviewApi, type AiReviewIssue, type AiReviewTask } from '@/api/channel/aireview'
+import DevCodeTabs from './DevCodeTabs.vue'
 import { DevRunLogApi } from '@/api/channel/devrunlog'
 import { OpportunityApi } from '@/api/channel/opportunity'
 import { ProjectApi } from '@/api/channel/project'
@@ -256,6 +306,7 @@ defineOptions({ name: 'DevRepositoryDrawer' })
 const emit = defineEmits(['changed', 'openOpportunity'])
 const message = useMessage()
 const visible = ref(false)
+const tab = ref('overview')
 const loading = ref(false)
 const analyzing = ref(false)
 const suggesting = ref(false)
@@ -270,9 +321,7 @@ const attachOptions = ref<any[]>([])
 const aiSaidNo = computed(
   () => repository.value?.aiJudged === true && !suggestions.value.some((item) => item.aiPicked)
 )
-const aiNoReason = computed(
-  () => suggestions.value.find((item) => item.reason)?.reason ?? ''
-)
+const aiNoReason = computed(() => suggestions.value.find((item) => item.reason)?.reason ?? '')
 const commits = ref<DevCommit[]>([])
 const changeRequests = ref<DevChangeRequest[]>([])
 const reviewing = ref<number>()
@@ -299,7 +348,9 @@ const load = async (id: number) => {
     repository.value = data.repository
     analysis.value = data.analysis
     suggestions.value = data.suggestions ?? []
-    const runLogPage = await DevRunLogApi.page({ pageNo: 1, pageSize: 10, repositoryId: id }).catch(() => null)
+    const runLogPage = await DevRunLogApi.page({ pageNo: 1, pageSize: 10, repositoryId: id }).catch(
+      () => null
+    )
     runLogs.value = runLogPage?.list ?? []
     const groupList = await DevRepositoryApi.group(id).catch((): DevRepository[] => [])
     groupMembers.value = (groupList ?? []).filter((item) => item.id !== id)
@@ -418,7 +469,11 @@ const openAttach = () => {
   attachOptions.value = []
 }
 const searchAttach = async () => {
-  const page = await ProjectApi.getProjectPage({ pageNo: 1, pageSize: 20, name: attachKeyword.value })
+  const page = await ProjectApi.getProjectPage({
+    pageNo: 1,
+    pageSize: 20,
+    name: attachKeyword.value
+  })
   const projects = (page?.list ?? []).map((item: any) => ({
     candidateType: 'project',
     candidateId: item.id,

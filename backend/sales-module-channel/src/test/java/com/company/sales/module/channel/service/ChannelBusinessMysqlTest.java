@@ -107,6 +107,7 @@ class ChannelBusinessMysqlTest {
     @Resource private com.company.sales.module.channel.service.dev.ChannelDevRepoAnalysisService devRepoAnalysisService;
     @Resource private com.company.sales.module.channel.service.dev.ChannelDevRepoMatchService devRepoMatchService;
     @Resource private com.company.sales.module.channel.service.dev.ChannelDevRepoGroupService devRepoGroupService;
+    @Resource private com.company.sales.module.channel.service.dev.ChannelDevBrowseService devBrowseService;
     @Resource private com.company.sales.module.channel.service.dev.ChannelDevCommitService devCommitService;
     @Resource private com.company.sales.module.channel.service.dev.ChannelAiReviewService aiReviewService;
     @Resource private com.company.sales.module.channel.service.projectrisk.ChannelProjectRiskService riskService;
@@ -120,6 +121,8 @@ class ChannelBusinessMysqlTest {
     /** Codeup 模拟提交与合并请求 */
     private static final List<com.company.sales.module.channel.service.dev.CodeupClient.Commit> stubCommits = new java.util.ArrayList<>();
     private static final List<com.company.sales.module.channel.service.dev.CodeupClient.ChangeRequest> stubChangeRequests = new java.util.ArrayList<>();
+    /** Codeup 模拟文件内容 */
+    private static String stubFileContent = null;
     /** Codeup 模拟差异 */
     private static final List<com.company.sales.module.channel.service.dev.CodeupClient.DiffFile> stubDiffs = new java.util.ArrayList<>();
     @Resource private ChannelContractAdjustmentService adjustmentService;
@@ -765,6 +768,23 @@ class ChannelBusinessMysqlTest {
         assertEquals("huali-web", members.get(0).getName());
         // 同组里已挂到项目 2001 的仓库名（推荐理由用）
         assertEquals("huali-web", devRepoGroupService.attachedMemberName(2002L, 2001L));
+    }
+
+    @Test
+    void browseMasksSecretFilesAndRejectsUnknownRepository() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_dev_repository(id,codeup_repository_id,name,match_status,tenant_id)"
+                + " VALUES(3001,99011,'sec-repo','matched',1)");
+        stubFileContent = "password=abcdef123456\nnormal=1";
+        try {
+            var file = devBrowseService.file(3001L, "HEAD", ".env", false);
+            assertEquals(Boolean.TRUE, file.get("sensitive"));
+            assertFalse(String.valueOf(file.get("content")).contains("abcdef123456"), "敏感值应被打码");
+            // 看不到的仓库（不存在）直接拒绝，不能拿任意 Codeup 编号直通
+            assertError(INVALID_REFERENCE.getCode(), () -> devBrowseService.file(999999L, "HEAD", "a.txt", false));
+        } finally {
+            stubFileContent = null;
+        }
     }
 
     @Test
@@ -2084,6 +2104,7 @@ class ChannelBusinessMysqlTest {
             com.company.sales.module.channel.service.dev.DevAiRunRecorder.class,
             com.company.sales.module.channel.service.dev.ChannelDevRepoGroupService.class,
             com.company.sales.module.channel.service.dev.ChannelDevRunLogService.class,
+            com.company.sales.module.channel.service.dev.ChannelDevBrowseService.class,
             com.company.sales.module.channel.service.importexcel.ai.AiRowInterpreter.class,
             com.company.sales.module.channel.service.importexcel.ai.ImportRowSource.class,
             com.company.sales.module.channel.service.importexcel.ai.RowValidator.class,
@@ -2151,6 +2172,11 @@ class ChannelBusinessMysqlTest {
                 @Override
                 public List<DiffFile> compare(Long repositoryId, String from, String to) {
                     return List.copyOf(stubDiffs);
+                }
+
+                @Override
+                public String getFile(Long repositoryId, String filePath, String ref) {
+                    return stubFileContent;
                 }
             };
         }

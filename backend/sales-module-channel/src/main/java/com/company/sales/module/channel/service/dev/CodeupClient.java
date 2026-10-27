@@ -88,10 +88,17 @@ public class CodeupClient {
 
     /** 列出提交；since 为空表示不限（东八区本地时间，内部转成 Codeup 要的 UTC ISO8601） */
     public List<Commit> listCommits(Long repositoryId, String ref, LocalDateTime since, int limit) {
+        return listCommits(repositoryId, ref, since, null, 1, limit);
+    }
+
+    /** 列出提交（支持分页与时间范围，实时从 Codeup 取） */
+    public List<Commit> listCommits(Long repositoryId, String ref, LocalDateTime since, LocalDateTime until,
+                                    int page, int limit) {
         DevSettingDO setting = settingService.required();
         String url = baseUrl(setting) + "/repositories/" + repositoryId + "/commits?perPage=" + limit
-                + "&refName=" + encode(defaultRef(ref))
-                + (since == null ? "" : "&since=" + encode(toUtcIso(since)));
+                + "&page=" + page + "&refName=" + encode(defaultRef(ref))
+                + (since == null ? "" : "&since=" + encode(toUtcIso(since)))
+                + (until == null ? "" : "&until=" + encode(toUtcIso(until)));
         List<Commit> commits = new ArrayList<>();
         for (JsonNode node : arrayOf(send(url, setting, "GET"))) {
             String sha = node.path("id").asString(null);
@@ -177,6 +184,83 @@ public class CodeupClient {
                 + "&perPage=1";
         JsonNode array = arrayOf(send(url, setting, "GET"));
         return array.isEmpty() ? "" : StrUtil.blankToDefault(array.get(0).path("id").asString(null), "");
+    }
+
+    /** 分支（只取用得到的字段） */
+    public record Branch(String name, Boolean defaultBranch, Boolean protect, String commitId,
+                         String commitMessage, String commitAuthor, LocalDateTime committedDate) {
+    }
+
+    /** 目录项 */
+    public record TreeEntry(String path, String name, boolean directory) {
+    }
+
+    /** 提交详情 */
+    public record CommitDetail(String sha, String message, String authorName, String authorEmail,
+                               String committerName, LocalDateTime committedAt, Integer additions,
+                               Integer deletions, List<String> parentIds) {
+    }
+
+    /** 分支列表 */
+    public List<Branch> listBranches(Long repositoryId, int page, int perPage, String search) {
+        DevSettingDO setting = settingService.required();
+        String url = baseUrl(setting) + "/repositories/" + repositoryId + "/branches?page=" + page
+                + "&perPage=" + perPage + "&sort=updated_desc"
+                + (StrUtil.isBlank(search) ? "" : "&search=" + encode(search));
+        JsonNode array = arrayOf(send(url, setting, "GET"));
+        List<Branch> branches = new ArrayList<>();
+        for (JsonNode node : array) {
+            JsonNode commit = node.path("commit");
+            branches.add(new Branch(node.path("name").asString(null),
+                    node.path("defaultBranch").asBoolean(false), node.path("protected").asBoolean(false),
+                    commit.path("id").asString(null), commit.path("message").asString(null),
+                    commit.path("authorName").asString(null),
+                    parseTime(commit.path("committedDate").asString(null))));
+            if (branches.size() >= perPage) {
+                break;
+            }
+        }
+        return branches;
+    }
+
+    /** 一级目录（逐级懒加载，不递归） */
+    public List<TreeEntry> listTreeDirect(Long repositoryId, String ref, String path) {
+        DevSettingDO setting = settingService.required();
+        String url = baseUrl(setting) + "/repositories/" + repositoryId + "/files/tree?ref=" + encode(defaultRef(ref))
+                + "&type=DIRECT" + (StrUtil.isBlank(path) ? "" : "&path=" + encodePath(path));
+        JsonNode array = arrayOf(send(url, setting, "GET"));
+        List<TreeEntry> entries = new ArrayList<>();
+        for (JsonNode node : array) {
+            String entryPath = node.isString() ? node.asString() : node.path("path").asString(null);
+            if (StrUtil.isBlank(entryPath)) {
+                continue;
+            }
+            String name = entryPath.endsWith("/") ? entryPath.substring(0, entryPath.length() - 1) : entryPath;
+            name = name.contains("/") ? name.substring(name.lastIndexOf('/') + 1) : name;
+            entries.add(new TreeEntry(entryPath, name, entryPath.endsWith("/") || node.path("type").asString("")
+                    .equalsIgnoreCase("tree")));
+        }
+        return entries;
+    }
+
+    /** 提交详情（含增删行数、父提交） */
+    public CommitDetail getCommit(Long repositoryId, String sha) {
+        DevSettingDO setting = settingService.required();
+        String url = baseUrl(setting) + "/repositories/" + repositoryId + "/commits/" + encode(sha);
+        JsonNode node = JsonUtils.parseTree(send(url, setting, "GET").body());
+        if (!node.isObject()) {
+            throw new IllegalStateException("提交不存在：" + sha);
+        }
+        List<String> parents = new ArrayList<>();
+        for (JsonNode parent : node.path("parentIds")) {
+            parents.add(parent.asString(null));
+        }
+        JsonNode stats = node.path("stats");
+        return new CommitDetail(node.path("id").asString(sha), node.path("message").asString(null),
+                firstText(node, "authorName", "author_name"), firstText(node, "authorEmail", "author_email"),
+                firstText(node, "committerName", "committer_name"),
+                parseTime(firstText(node, "committedDate", "committed_date")),
+                stats.path("additions").asInt(0), stats.path("deletions").asInt(0), parents);
     }
 
     /** 取 from..to 的差异（传分支名或 sha 都行） */

@@ -49,6 +49,8 @@ public class ChannelDevRepositoryController {
     private ChannelDevCommitService commitService;
     @Resource
     private com.company.sales.module.channel.service.dev.ChannelDevRunLogService runLogService;
+    @Resource
+    private com.company.sales.module.channel.service.dev.ChannelDevBrowseService browseService;
 
     @GetMapping("/page")
     @Operation(summary = "代码仓库分页")
@@ -132,6 +134,68 @@ public class ChannelDevRepositoryController {
                                      @RequestParam(value = "internalProjectId", required = false) Long internalProjectId) {
         matchService.mark(id, status, internalProjectId);
         return success(true);
+    }
+
+    @GetMapping("/branches")
+    @Operation(summary = "分支列表")
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:query')")
+    public CommonResult<List<com.company.sales.module.channel.service.dev.CodeupClient.Branch>> branches(
+            @RequestParam("id") Long id, @RequestParam(value = "page", defaultValue = "1") Integer page,
+            @RequestParam(value = "search", required = false) String search) {
+        return success(browseService.branches(id, page, search));
+    }
+
+    @GetMapping("/tree")
+    @Operation(summary = "一级目录（逐级懒加载）")
+    @PreAuthorize("@ss.hasPermission('channel:dev-code:view')")
+    public CommonResult<List<com.company.sales.module.channel.service.dev.CodeupClient.TreeEntry>> tree(
+            @RequestParam("id") Long id, @RequestParam(value = "ref", required = false) String ref,
+            @RequestParam(value = "path", required = false) String path) {
+        return success(browseService.tree(id, ref, path));
+    }
+
+    @GetMapping("/file")
+    @Operation(summary = "文件内容（默认打码）")
+    @PreAuthorize("@ss.hasPermission('channel:dev-code:view')")
+    public CommonResult<Map<String, Object>> file(@RequestParam("id") Long id,
+                                                 @RequestParam(value = "ref", required = false) String ref,
+                                                 @RequestParam("path") String path) {
+        return success(browseService.file(id, ref, path, false));
+    }
+
+    @GetMapping("/file-raw")
+    @Operation(summary = "文件未打码原文（需要单独权限，会留事件）")
+    @PreAuthorize("@ss.hasPermission('channel:dev-code:secret')")
+    public CommonResult<Map<String, Object>> fileRaw(@RequestParam("id") Long id,
+                                                    @RequestParam(value = "ref", required = false) String ref,
+                                                    @RequestParam("path") String path) {
+        return success(browseService.file(id, ref, path, true));
+    }
+
+    @GetMapping("/commit-page")
+    @Operation(summary = "提交列表（实时分页）")
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:query')")
+    public CommonResult<List<com.company.sales.module.channel.service.dev.CodeupClient.Commit>> commitPage(
+            @RequestParam("id") Long id, @RequestParam(value = "ref", required = false) String ref,
+            @RequestParam(value = "since", required = false) String since,
+            @RequestParam(value = "until", required = false) String until,
+            @RequestParam(value = "page", defaultValue = "1") Integer page) {
+        return success(browseService.commitPage(id, ref, since, until, page));
+    }
+
+    @GetMapping("/commit")
+    @Operation(summary = "提交详情与改动文件")
+    @PreAuthorize("@ss.hasPermission('channel:dev-code:view')")
+    public CommonResult<Map<String, Object>> commit(@RequestParam("id") Long id, @RequestParam("sha") String sha) {
+        return success(browseService.commit(id, sha));
+    }
+
+    @GetMapping("/commit-diff")
+    @Operation(summary = "单个文件的差异")
+    @PreAuthorize("@ss.hasPermission('channel:dev-code:view')")
+    public CommonResult<Map<String, Object>> commitDiff(@RequestParam("id") Long id, @RequestParam("sha") String sha,
+                                                       @RequestParam("path") String path) {
+        return success(browseService.commitDiff(id, sha, path));
     }
 
     @GetMapping("/run-log/page")

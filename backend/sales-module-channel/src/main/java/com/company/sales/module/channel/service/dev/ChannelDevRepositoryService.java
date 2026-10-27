@@ -44,6 +44,7 @@ public class ChannelDevRepositoryService {
     @Resource private JdbcTemplate jdbcTemplate;
     @Resource private ChannelDevRepoGroupService groupService;
     @Resource private ChannelDevRunLogService runLogService;
+    @Resource private ChannelDevBrowseService browseService;
 
     /** 一次同步的结果 */
     public record SyncResult(int fetched, int created, int updated, int removed, boolean incremental) {
@@ -134,6 +135,10 @@ public class ChannelDevRepositoryService {
                     // 只有新插入的仓库才自动分析；已归档的先不入队
                     .analysisStatus(Boolean.TRUE.equals(remote.archived()) ? "none" : "queued")
                     .analysisAttempts(0).manualQueued(false).build());
+            // 列表接口不返回 defaultBranch：新仓库用分支列表回填一次
+            if (remote.id() != null) {
+                browseService.fillDefaultBranch(repositoryMapper.selectByCodeupId(remote.id()));
+            }
             return true;
         }
         DevRepositoryDO update = new DevRepositoryDO();

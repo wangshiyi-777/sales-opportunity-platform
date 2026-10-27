@@ -166,6 +166,24 @@ export const DevRepositoryApi = {
     repositoryIds: number[]
   ): Promise<{ confirmed: number; skipped: number }> =>
     await request.post({ url: '/channel/dev-repository/confirm-top-batch', data: repositoryIds }),
+  // 浏览：分支 / 目录 / 文件 / 提交 / 差异（实时从 Codeup 读）
+  branches: async (id: number, page = 1, search?: string) =>
+    await request.get({ url: '/channel/dev-repository/branches', params: { id, page, search } }),
+  tree: async (id: number, ref?: string, path?: string) =>
+    await request.get({ url: '/channel/dev-repository/tree', params: { id, ref, path } }),
+  file: async (id: number, ref: string | undefined, path: string) =>
+    await request.get({ url: '/channel/dev-repository/file', params: { id, ref, path } }),
+  fileRaw: async (id: number, ref: string | undefined, path: string) =>
+    await request.get({ url: '/channel/dev-repository/file-raw', params: { id, ref, path } }),
+  commitPage: async (id: number, ref?: string, page = 1, since?: string, until?: string) =>
+    await request.get({
+      url: '/channel/dev-repository/commit-page',
+      params: { id, ref, page, since, until }
+    }),
+  commitDetail: async (id: number, sha: string) =>
+    await request.get({ url: '/channel/dev-repository/commit', params: { id, sha } }),
+  commitDiff: async (id: number, sha: string, path: string) =>
+    await request.get({ url: '/channel/dev-repository/commit-diff', params: { id, sha, path } }),
   byOpportunity: async (opportunityId: number): Promise<DevRepository[]> =>
     await request.get({ url: '/channel/dev-repository/by-opportunity', params: { opportunityId } })
 }
