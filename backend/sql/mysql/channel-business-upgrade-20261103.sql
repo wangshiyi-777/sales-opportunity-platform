@@ -510,3 +510,22 @@ CREATE TABLE IF NOT EXISTS channel_ai_breaker (
   PRIMARY KEY (id),
   UNIQUE KEY uk_ai_breaker (tenant_id, model_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI 熔断状态';
+
+-- ---------------------------------------------------------------------------
+-- 20. 深度分析排队表
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS channel_dev_deep_queue (
+  id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  repository_id bigint NOT NULL COMMENT '仓库编号',
+  batch_id varchar(40) NULL COMMENT '批次编号',
+  status varchar(16) NOT NULL DEFAULT 'queued' COMMENT 'queued/running/done/failed/cancelled',
+  attempts int NOT NULL DEFAULT 0 COMMENT '已尝试次数',
+  error varchar(500) NULL COMMENT '失败原因',
+  started_time datetime NULL COMMENT '开始时间',
+  finished_time datetime NULL COMMENT '结束时间',
+  create_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  update_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (id),
+  KEY idx_deep_queue (tenant_id, status, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='深度分析排队';

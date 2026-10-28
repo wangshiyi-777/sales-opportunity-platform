@@ -327,18 +327,8 @@ public class ChannelDevRepositoryController {
         if (Boolean.TRUE.equals(dryRun)) {
             return success(deepService.estimate(repositoryService.get(id)));
         }
-        deepPool.submit(() -> {
-            com.company.sales.framework.tenant.core.context.TenantContextHolder
-                    .setTenantId(com.company.sales.module.channel.framework.tenant.ChannelTenantContext.tenantId());
-            try {
-                deepService.analyzeAsSystem(id);
-            } catch (RuntimeException error) {
-                log.warn("[deepAnalyze][失败：{}]", error.getMessage());
-            } finally {
-                com.company.sales.framework.tenant.core.context.TenantContextHolder.clear();
-            }
-        });
-        return success(Map.of("queued", true));
+        // 统一走排队表（重启不丢、不会和回填/Job 撞车）
+        return success(deepService.enqueueOne(id));
     }
 
     @GetMapping("/ai-calls")
@@ -379,14 +369,35 @@ public class ChannelDevRepositoryController {
     @Operation(summary = "全量回填：把所有还没深度分析的仓库排进并发池（4 并发）")
     @PreAuthorize("@ss.hasPermission('channel:dev-setting:update')")
     public CommonResult<Map<String, Object>> deepAnalyzeAll() {
-        return success(deepService.analyzeAll());
+        return success(deepService.enqueueAll());
     }
 
     @GetMapping("/deep-analyze-all")
     @Operation(summary = "全量回填进度")
     @PreAuthorize("@ss.hasPermission('channel:project-dev:query')")
     public CommonResult<Map<String, Object>> deepBackfillProgress() {
-        return success(deepService.backfillProgress());
+        return success(deepService.queueProgress());
+    }
+
+    @PostMapping("/deep-queue/pause")
+    @Operation(summary = "暂停深度分析队列")
+    @PreAuthorize("@ss.hasPermission('channel:dev-setting:update')")
+    public CommonResult<Integer> pauseDeepQueue() {
+        return success(deepService.pauseQueue());
+    }
+
+    @PostMapping("/deep-queue/resume")
+    @Operation(summary = "继续深度分析队列")
+    @PreAuthorize("@ss.hasPermission('channel:dev-setting:update')")
+    public CommonResult<Integer> resumeDeepQueue() {
+        return success(deepService.resumeQueue());
+    }
+
+    @PostMapping("/deep-queue/cancel")
+    @Operation(summary = "取消深度分析队列")
+    @PreAuthorize("@ss.hasPermission('channel:dev-setting:update')")
+    public CommonResult<Integer> cancelDeepQueue() {
+        return success(deepService.cancelQueue());
     }
 
     @GetMapping("/deep-report")

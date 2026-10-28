@@ -82,8 +82,11 @@
         :loading="deepAllRunning"
         v-hasPermi="['channel:dev-setting:update']"
         @click="deepAnalyzeAll"
-        >全量深度分析<template v-if="deepProgress">（已 {{ deepProgress.deepDone ?? 0 }} / 剩 {{ deepProgress.running ?? 0 }} 在跑）</template></el-button
+        >全量深度分析<template v-if="deepProgress">（待 {{ deepProgress.queued ?? 0 }} / 跑 {{ deepProgress.running ?? 0 }} / 已 {{ deepProgress.done ?? 0 }} / 败 {{ deepProgress.failed ?? 0 }}）</template></el-button
       >
+      <el-button v-hasPermi="['channel:dev-setting:update']" @click="deepPause">暂停</el-button>
+      <el-button v-hasPermi="['channel:dev-setting:update']" @click="deepResume">继续</el-button>
+      <el-button v-hasPermi="['channel:dev-setting:update']" @click="deepCancel">取消</el-button>
       <el-button
         type="primary"
         plain
@@ -469,6 +472,22 @@ const deepAnalyzeAll = async () => {
 const refreshProgress = async () => {
   analyzeProgress.value = await DevRepositoryApi.analyzeAllProgress().catch(() => undefined)
   deepProgress.value = await DevRepositoryApi.deepBackfillProgress().catch(() => undefined)
+}
+const deepPause = async () => {
+  const n = await DevRepositoryApi.deepQueuePause()
+  message.success(`已暂停 ${n} 个待跑任务`)
+  await refreshProgress()
+}
+const deepResume = async () => {
+  const n = await DevRepositoryApi.deepQueueResume()
+  message.success(`已继续 ${n} 个任务`)
+  await refreshProgress()
+}
+const deepCancel = async () => {
+  await message.confirm('取消所有还没跑的深度分析任务？')
+  const n = await DevRepositoryApi.deepQueueCancel()
+  message.success(`已取消 ${n} 个任务`)
+  await refreshProgress()
 }
 
 const syncAll = async () => {

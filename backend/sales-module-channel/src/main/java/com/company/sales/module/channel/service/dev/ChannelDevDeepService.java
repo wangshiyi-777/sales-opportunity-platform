@@ -58,24 +58,6 @@ public class ChannelDevDeepService {
     @Resource
     private ChannelDevScopeService scopeService;
 
-    /** 回填用的并发池（大小固定 8，实际并发由研发设置里的「深度分析并发数」控制） */
-    private final java.util.concurrent.ExecutorService backfillPool =
-            java.util.concurrent.Executors.newFixedThreadPool(8, runnable -> {
-                Thread thread = new Thread(runnable, "dev-deep-backfill");
-                thread.setDaemon(true);
-                return thread;
-            });
-    /** 实际并发闸门：配置改了下一批生效 */
-    private java.util.concurrent.Semaphore backfillGate = new java.util.concurrent.Semaphore(2);
-    private volatile int gatePermits = 2;
-
-    private void ensureGate() {
-        int want = settingService.deepConcurrency();
-        if (want != gatePermits) {
-            backfillGate = new java.util.concurrent.Semaphore(want);
-            gatePermits = want;
-        }
-    }
     /** 同一个仓库同一时间只允许一个分析（三个入口共用） */
     private final java.util.Set<Long> analyzing = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final java.util.concurrent.atomic.AtomicInteger backfillRunning =
@@ -548,8 +530,8 @@ public class ChannelDevDeepService {
 
     // ------------------------------------------------------------------ 读取与处理
 
-    /** 全量回填：把所有还没深度分析的仓库一次性排进并发池（4 并发） */
-    public Map<String, Object> analyzeAll() {
+    /** 入队：把所有还没深度分析的仓库写进排队表（重启不丢） */
+    public Map<String, Object> enqueueAll() {
         businessGuard.requirePermission("channel:project-dev:update");
         Long tenant = ChannelTenantContext.tenantId();
         List<Long> ids = jdbcTemplate.queryForList("SELECT r.id FROM channel_dev_repository r"
@@ -557,44 +539,151 @@ public class ChannelDevDeepService {
                 + " AND r.match_status NOT IN ('ignored','shelved')"
                 + " AND NOT EXISTS (SELECT 1 FROM channel_dev_repo_analysis a WHERE a.tenant_id=r.tenant_id"
                 + "   AND a.repository_id=r.id AND a.deleted=0 AND a.level='deep' AND a.status IN ('running','completed'))"
+                + " AND NOT EXISTS (SELECT 1 FROM channel_dev_deep_queue q WHERE q.tenant_id=r.tenant_id"
+                + "   AND q.repository_id=r.id AND q.status IN ('queued','running','paused'))"
                 + " ORDER BY r.last_activity_at DESC", Long.class, tenant);
-        backfillTotal = ids.size();
-        backfillDone.set(0);
-        ensureGate();
-        for (Long id : ids) {
-            backfillPool.submit(() -> {
-                com.company.sales.framework.tenant.core.context.TenantContextHolder.setTenantId(tenant);
-                try {
-                    backfillGate.acquire();
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    return;
-                }
-                backfillRunning.incrementAndGet();
-                try {
-                    analyzeAsSystem(id);
-                } catch (RuntimeException error) {
-                    log.warn("[analyzeAll][仓库 {} 深度分析失败：{}]", id, error.getMessage());
-                } finally {
-                    backfillRunning.decrementAndGet();
-                    backfillDone.incrementAndGet();
-                    backfillGate.release();
-                    com.company.sales.framework.tenant.core.context.TenantContextHolder.clear();
-                }
-            });
-        }
-        return Map.of("queued", ids.size(), "concurrency", gatePermits);
+        return enqueue(ids, "batch-" + System.currentTimeMillis());
     }
 
-    /** 回填进度 */
-    public Map<String, Object> backfillProgress() {
-        Long tenant = ChannelTenantContext.tenantId();
-        Long done = jdbcTemplate.queryForObject("SELECT COUNT(DISTINCT repository_id) FROM channel_dev_repo_analysis"
-                + " WHERE tenant_id=? AND deleted=0 AND level='deep' AND status='completed'", Long.class, tenant);
-        return Map.of("total", backfillTotal, "finished", backfillDone.get(),
-                "running", backfillRunning.get(), "deepDone", done == null ? 0 : done,
-                "concurrency", settingService.deepConcurrency());
+    /** 单个入队 */
+    public Map<String, Object> enqueueOne(Long repositoryId) {
+        businessGuard.requirePermission("channel:project-dev:update");
+        return enqueue(List.of(repositoryId), "one-" + System.currentTimeMillis());
     }
+
+    private Map<String, Object> enqueue(List<Long> ids, String batchId) {
+        int queued = 0;
+        for (Long id : ids) {
+            jdbcTemplate.update("INSERT INTO channel_dev_deep_queue(repository_id, batch_id, status, tenant_id)"
+                    + " VALUES(?,?, 'queued', ?)", id, batchId, ChannelTenantContext.tenantId());
+            queued++;
+        }
+        runLogService.op("deep_analysis")
+                .content("方式", "入队深度分析")
+                .content("入队", queued + " 个仓库")
+                .success("已入队 " + queued + " 个仓库");
+        kickQueue();
+        return Map.of("queued", queued, "batchId", batchId);
+    }
+
+    /** 队列进度 */
+    public Map<String, Object> queueProgress() {
+        Long tenant = ChannelTenantContext.tenantId();
+        Map<String, Object> result = new java.util.LinkedHashMap<>();
+        for (String status : List.of("queued", "running", "done", "failed", "cancelled", "paused")) {
+            result.put(status, jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_dev_deep_queue"
+                    + " WHERE tenant_id=? AND status=?", Long.class, tenant, status));
+        }
+        result.put("concurrency", settingService.deepConcurrency());
+        result.put("breakerOpen", breakerOpen());
+        result.put("deepDone", jdbcTemplate.queryForObject("SELECT COUNT(DISTINCT repository_id)"
+                + " FROM channel_dev_repo_analysis WHERE tenant_id=? AND deleted=0 AND level='deep'"
+                + " AND status='completed'", Long.class, tenant));
+        return result;
+    }
+
+    /** 暂停：还没领的标成 paused，不再领取 */
+    public int pauseQueue() {
+        businessGuard.requirePermission("channel:project-dev:update");
+        int n = jdbcTemplate.update("UPDATE channel_dev_deep_queue SET status='paused' WHERE tenant_id=?"
+                + " AND status='queued'", ChannelTenantContext.tenantId());
+        runLogService.op("deep_analysis").content("方式", "暂停深度分析队列")
+                .content("暂停", n + " 个").success("已暂停队列");
+        return n;
+    }
+
+    /** 继续：paused 改回 queued */
+    public int resumeQueue() {
+        businessGuard.requirePermission("channel:project-dev:update");
+        int n = jdbcTemplate.update("UPDATE channel_dev_deep_queue SET status='queued' WHERE tenant_id=?"
+                + " AND status='paused'", ChannelTenantContext.tenantId());
+        runLogService.op("deep_analysis").content("方式", "继续深度分析队列")
+                .content("恢复", n + " 个").success("已继续队列");
+        kickQueue();
+        return n;
+    }
+
+    /** 取消：还没跑的都不要了 */
+    public int cancelQueue() {
+        businessGuard.requirePermission("channel:project-dev:update");
+        int n = jdbcTemplate.update("UPDATE channel_dev_deep_queue SET status='cancelled' WHERE tenant_id=?"
+                + " AND status IN ('queued','paused')", ChannelTenantContext.tenantId());
+        runLogService.op("deep_analysis").content("方式", "取消深度分析队列")
+                .content("取消", n + " 个").success("已取消队列");
+        return n;
+    }
+
+    /** 是否处于熔断（熔断时整轮跳过，不再领取新任务） */
+    private boolean breakerOpen() {
+        return !jdbcTemplate.queryForList("SELECT id FROM channel_ai_breaker WHERE tenant_id=? AND state='open'",
+                ChannelTenantContext.tenantId()).isEmpty();
+    }
+
+    /**
+     * 工作线程：从排队表领取 up to 并发数 的任务执行（条件更新抢占，天然不会撞车）。
+     * 由 Job 每 2 分钟调用一次；入队时也会踢一下。
+     */
+    public int processQueue() {
+        Long tenant = ChannelTenantContext.tenantId();
+        if (breakerOpen()) {
+            return 0;
+        }
+        jdbcTemplate.update("UPDATE channel_dev_deep_queue SET status='queued' WHERE tenant_id=?"
+                + " AND status='running' AND started_time < DATE_SUB(NOW(), INTERVAL 30 MINUTE)", tenant);
+        int concurrency = settingService.deepConcurrency();
+        int done = 0;
+        for (int i = 0; i < concurrency; i++) {
+            List<Map<String, Object>> next = jdbcTemplate.queryForList("SELECT id, repository_id FROM"
+                    + " channel_dev_deep_queue WHERE tenant_id=? AND status='queued' ORDER BY id LIMIT 1", tenant);
+            if (next.isEmpty()) {
+                break;
+            }
+            Long queueId = ((Number) next.get(0).get("id")).longValue();
+            Long repositoryId = ((Number) next.get(0).get("repository_id")).longValue();
+            int claimed = jdbcTemplate.update("UPDATE channel_dev_deep_queue SET status='running',"
+                            + " attempts=attempts+1, started_time=NOW() WHERE tenant_id=? AND id=? AND status='queued'",
+                    tenant, queueId);
+            if (claimed == 0) {
+                continue;
+            }
+            try {
+                Long analysisId = analyzeInternal(repositoryId, false);
+                jdbcTemplate.update("UPDATE channel_dev_deep_queue SET status=?, error=?, finished_time=NOW()"
+                                + " WHERE tenant_id=? AND id=?",
+                        analysisId == null ? "failed" : "done",
+                        analysisId == null ? "分析未产出结果" : null, tenant, queueId);
+                done++;
+            } catch (RuntimeException error) {
+                jdbcTemplate.update("UPDATE channel_dev_deep_queue SET status='failed', error=?, finished_time=NOW()"
+                                + " WHERE tenant_id=? AND id=?",
+                        StrUtil.maxLength(error.getMessage(), 480), tenant, queueId);
+                log.warn("[processQueue][仓库 {} 失败：{}]", repositoryId, error.getMessage());
+            }
+        }
+        return done;
+    }
+
+    /** 入队后立刻踢一下（单线程异步，避免阻塞接口；真正的兜底是 Job） */
+    private void kickQueue() {
+        Long tenant = ChannelTenantContext.tenantId();
+        kickPool.submit(() -> {
+            com.company.sales.framework.tenant.core.context.TenantContextHolder.setTenantId(tenant);
+            try {
+                processQueue();
+            } catch (RuntimeException error) {
+                log.warn("[kickQueue][失败：{}]", error.getMessage());
+            } finally {
+                com.company.sales.framework.tenant.core.context.TenantContextHolder.clear();
+            }
+        });
+    }
+
+    private final java.util.concurrent.ExecutorService kickPool =
+            java.util.concurrent.Executors.newSingleThreadExecutor(runnable -> {
+                Thread thread = new Thread(runnable, "dev-deep-kick");
+                thread.setDaemon(true);
+                return thread;
+            });
 
     /** 深度报告：模块 + 系统报告 + 疑点 */
     public Map<String, Object> report(Long repositoryId) {

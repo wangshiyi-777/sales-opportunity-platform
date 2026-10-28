@@ -314,6 +314,12 @@ export const DevRepositoryApi = {
     await request.post({ url: '/channel/dev-repository/deep-analyze-all' }),
   deepBackfillProgress: async (): Promise<Record<string, number>> =>
     await request.get({ url: '/channel/dev-repository/deep-analyze-all' }),
+  deepQueuePause: async (): Promise<number> =>
+    await request.post({ url: '/channel/dev-repository/deep-queue/pause' }),
+  deepQueueResume: async (): Promise<number> =>
+    await request.post({ url: '/channel/dev-repository/deep-queue/resume' }),
+  deepQueueCancel: async (): Promise<number> =>
+    await request.post({ url: '/channel/dev-repository/deep-queue/cancel' }),
   // 深度分析
   deepEstimate: async (id: number): Promise<Record<string, any>> =>
     await request.post({ url: '/channel/dev-repository/deep-analyze', params: { id, dryRun: true } }),

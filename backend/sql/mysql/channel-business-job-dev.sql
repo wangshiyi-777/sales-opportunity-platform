@@ -41,5 +41,9 @@ WHERE NOT EXISTS (SELECT 1 FROM infra_job WHERE handler_name = 'channelDevMirror
 -- 研发：深度分析（已挂项目且副本就绪、还没深度分析的，每 30 分钟跑 1 个）
 INSERT INTO infra_job (name, status, handler_name, handler_param, cron_expression,
                        retry_count, retry_interval, monitor_timeout, creator, updater)
-SELECT '深度分析 Job', 1, 'channelDevDeepJob', NULL, '0 0/30 * * * ?', 0, 0, 0, 'system', 'system'
+SELECT '深度分析 Job', 1, 'channelDevDeepJob', NULL, '0 0/2 * * * ?', 0, 0, 0, 'system', 'system'
 WHERE NOT EXISTS (SELECT 1 FROM infra_job WHERE handler_name = 'channelDevDeepJob' AND deleted = b'0');
+
+-- 深度分析 Job：改为每 2 分钟从排队表领取任务（重启不丢）
+UPDATE infra_job SET cron_expression='0 0/2 * * * ?', name='深度分析队列 Job', updater='system', update_time=NOW()
+ WHERE handler_name='channelDevDeepJob' AND deleted=b'0' AND cron_expression<>'0 0/2 * * * ?';
