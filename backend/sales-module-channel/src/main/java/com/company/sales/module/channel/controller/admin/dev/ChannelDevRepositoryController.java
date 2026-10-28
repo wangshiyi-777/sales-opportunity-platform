@@ -49,6 +49,8 @@ public class ChannelDevRepositoryController {
     private com.company.sales.module.channel.service.dev.ChannelDevScanService scanService;
     @Resource
     private com.company.sales.module.channel.service.dev.ChannelDevDeepService deepService;
+    @Resource
+    private com.company.sales.module.channel.service.dev.ChannelDevScopeService scopeService;
     /** 深度分析单独排队，同一时间只跑 1 个 */
     private final java.util.concurrent.ExecutorService deepPool =
             java.util.concurrent.Executors.newSingleThreadExecutor(runnable -> {
@@ -352,6 +354,20 @@ public class ChannelDevRepositoryController {
                                                @RequestParam(value = "feedback", required = false) String feedback) {
         deepService.handleConcern(concernId, status, feedback);
         return success(true);
+    }
+
+    @GetMapping("/scope-check")
+    @Operation(summary = "对照合同范围：某个项目的逐条结果与汇总")
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:query')")
+    public CommonResult<Map<String, Object>> scopeCheck(@RequestParam("projectId") Long projectId) {
+        return success(scopeService.report(projectId));
+    }
+
+    @PostMapping("/scope-check")
+    @Operation(summary = "跑一次对照合同范围")
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:update')")
+    public CommonResult<Integer> runScopeCheck(@RequestParam("projectId") Long projectId) {
+        return success(scopeService.run(projectId));
     }
 
     @PostMapping("/scan")

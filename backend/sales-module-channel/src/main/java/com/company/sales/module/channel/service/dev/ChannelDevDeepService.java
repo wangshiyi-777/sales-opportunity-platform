@@ -56,6 +56,8 @@ public class ChannelDevDeepService {
     private DevAiRunRecorder aiRunRecorder;
     @Resource
     private ChannelDevRunLogService runLogService;
+    @Resource
+    private ChannelDevScopeService scopeService;
 
     // ------------------------------------------------------------------ 估算
 
@@ -109,18 +111,18 @@ public class ChannelDevDeepService {
         }
         try {
         long startedMs = System.currentTimeMillis();
-        ChannelDevRunLogService.DevLog log = runLogService.op("deep_analysis")
+        ChannelDevRunLogService.DevLog devLog = runLogService.op("deep_analysis")
                 .target("repository", repositoryId, repository.getName())
                 .content("基于提交", StrUtil.blankToDefault(repository.getDefaultBranch(), "master"));
         // 侦察（没有就先跑一次）
         Map<String, Object> scan = scanService.runScan(repository);
         if (scan == null) {
-            log.fail("侦察失败：读不到本地副本");
+            devLog.fail("侦察失败：读不到本地副本");
             return null;
         }
         Long analysisId = ensureDeepAnalysis(repository);
         List<String> modules = pickModules(repository);
-        log.content("模块", modules.size() + " 个");
+        devLog.content("模块", modules.size() + " 个");
 
         long tokens = 0;
         int done = 0;
@@ -133,7 +135,7 @@ public class ChannelDevDeepService {
         for (String module : modules) {
             if (tokens >= MAX_TOKENS) {
                 skipped = modules.size() - done;
-                log.content("只分析了前几个模块", done + " / " + modules.size());
+                devLog.content("只分析了前几个模块", done + " / " + modules.size());
                 break;
             }
             if (changed != null && !moduleChanged(module, changed) && reuseModule(analysisId, module)) {
@@ -174,9 +176,15 @@ public class ChannelDevDeepService {
                 JsonUtils.toJsonString(summary), StrUtil.maxLength(String.valueOf(summary.get("positioning")), 500),
                 0, 0, System.currentTimeMillis() - startedMs, ChannelTenantContext.tenantId(), analysisId);
         if (reused > 0) {
-            log.content("增量", "沿用上次结果 " + reused + " 个模块（文件没改）");
+            devLog.content("增量", "沿用上次结果 " + reused + " 个模块（文件没改）");
         }
-        log.content("token", tokens)
+        // 挂了项目、且商机有方案功能清单：自动跑一次对照合同范围
+        try {
+            scopeService.runForRepository(repository);
+        } catch (RuntimeException error) {
+            log.warn("[analyzeInternal][对照合同范围失败：{}]", error.getMessage());
+        }
+        devLog.content("token", tokens)
                 .content("耗时", (System.currentTimeMillis() - startedMs) / 1000 + " 秒")
                 .success("深度分析完成：" + done + " 个模块" + (skipped > 0 ? "，因 token 上限跳过 " + skipped + " 个" : ""));
         return analysisId;

@@ -307,5 +307,8 @@ export const DevRepositoryApi = {
   deepReport: async (id: number): Promise<Record<string, any>> =>
     await request.get({ url: '/channel/dev-repository/deep-report', params: { id } }),
   handleConcern: async (concernId: number, status: string, feedback?: string): Promise<boolean> =>
-    await request.post({ url: '/channel/dev-repository/concern/handle', params: { concernId, status, feedback } })
+    await request.post({ url: '/channel/dev-repository/concern/handle', params: { concernId, status, feedback } }),
+  // 对照合同范围
+  scopeCheck: async (projectId: number): Promise<{ items: any[]; summary: Record<string, number> }> =>
+    await request.get({ url: '/channel/dev-repository/scope-check', params: { projectId } })
 }

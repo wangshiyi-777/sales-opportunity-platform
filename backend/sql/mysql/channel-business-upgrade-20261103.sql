@@ -427,3 +427,28 @@ CREATE TABLE IF NOT EXISTS channel_dev_repo_concern (
   PRIMARY KEY (id),
   KEY idx_dev_concern (tenant_id, deleted, repository_id, status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='仓库深度分析：疑点';
+
+-- ---------------------------------------------------------------------------
+-- 17. 对照合同范围
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS channel_dev_scope_check (
+  id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  repository_id bigint NOT NULL COMMENT '仓库编号',
+  project_id bigint NOT NULL COMMENT '项目编号',
+  analysis_id bigint NULL COMMENT '所属深度分析记录',
+  solution_version_id bigint NULL COMMENT '方案版本编号',
+  item_no int NULL COMMENT '清单项序号',
+  module_name varchar(200) NULL COMMENT '模块',
+  item_name varchar(500) NOT NULL COMMENT '清单项名称',
+  status varchar(16) NOT NULL COMMENT 'implemented/partial/missing/extra',
+  evidence varchar(500) NULL COMMENT '依据',
+  note varchar(1000) NULL COMMENT '说明',
+  creator varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  create_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  updater varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  update_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  deleted bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (id),
+  KEY idx_dev_scope_check (tenant_id, deleted, project_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='对照合同范围';

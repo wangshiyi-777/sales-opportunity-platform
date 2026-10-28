@@ -978,6 +978,15 @@
           </div>
         </div>
 
+        <div v-if="scopeSummary" class="dev-tab__block">
+          <div class="dev-tab__block-title">交付对照（对照合同范围）</div>
+          <div>
+            已实现 <b>{{ scopeSummary.implemented ?? 0 }}</b> / 部分 <b>{{ scopeSummary.partial ?? 0 }}</b> /
+            没看到 <b>{{ scopeSummary.missing ?? 0 }}</b> / 超范围 <b>{{ scopeSummary.extra ?? 0 }}</b>
+            <el-link type="primary" class="ml-8px" @click="scopeVisible = true">逐条看</el-link>
+          </div>
+        </div>
+
         <div v-if="devIssues.length" class="dev-tab__block">
           <div class="dev-tab__block-title">待处理问题</div>
           <div v-for="issue in devIssues" :key="issue.id" class="dev-tab__issue">
@@ -1037,6 +1046,25 @@
         </el-dialog>
 
         <DevRepositoryDrawer ref="repoDrawerRef" @changed="loadDev" @open-opportunity="onRepoOpenOpportunity" />
+
+        <el-dialog v-model="scopeVisible" title="对照合同范围" width="760px" append-to-body>
+          <el-table :data="scopeItems" size="small" max-height="420">
+            <el-table-column label="清单项" min-width="200">
+              <template #default="{ row }">
+                <span v-if="row.module_name" class="dev-tab__muted">[{{ row.module_name }}] </span>{{ row.item_name }}
+              </template>
+            </el-table-column>
+            <el-table-column label="状态" width="90">
+              <template #default="{ row }">
+                <el-tag size="small" :type="scopeStatusTag(row.status)">{{ scopeStatusLabel(row.status) }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="依据 / 说明" min-width="260">
+              <template #default="{ row }">{{ row.evidence || row.note || '—' }}</template>
+            </el-table-column>
+          </el-table>
+          <el-empty v-if="!scopeItems.length" description="还没有对照结果（需要有方案功能清单 + 深度分析）" :image-size="60" />
+        </el-dialog>
       </el-tab-pane>
 
       <el-tab-pane :label="`时间线(${events.length})`" name="timeline">
@@ -1480,6 +1508,23 @@ const devSummary = ref<Record<string, any>>({})
 const devRecentCommits = ref<any[]>([])
 const devIssues = ref<any[]>([])
 const repoDrawerRef = ref()
+const scopeVisible = ref(false)
+const scopeItems = ref<any[]>([])
+const scopeSummary = ref<Record<string, number>>()
+const scopeStatusLabel = (status: string) =>
+  ({ implemented: '已实现', partial: '部分', missing: '没看到', extra: '超范围' })[status] ?? status
+const scopeStatusTag = (status: string) =>
+  status === 'implemented' ? 'success' : status === 'partial' ? 'warning' : status === 'extra' ? 'primary' : 'info'
+const loadScope = async () => {
+  // 用第一个仓库所属项目查对照结果
+  const projectId = devRepos.value.find((item: any) => item.projectId)?.projectId
+  if (!projectId) return
+  const result = await DevRepositoryApi.scopeCheck(projectId).catch(() => undefined)
+  if (result) {
+    scopeSummary.value = result.summary
+    scopeItems.value = result.items ?? []
+  }
+}
 const openRepoDetail = (repo: any) => repoDrawerRef.value?.open(repo)
 const onRepoOpenOpportunity = () => {
   // 已经在商机详情里：关掉仓库抽屉，不再打开一个同样的商机
@@ -1493,6 +1538,7 @@ const loadDev = async () => {
     devSummary.value = data?.summary ?? {}
     devRecentCommits.value = data?.recentCommits ?? []
     devIssues.value = data?.issues ?? []
+    await loadScope()
   } catch (error) {
     console.warn('加载研发信息失败', error)
     devRepos.value = []
