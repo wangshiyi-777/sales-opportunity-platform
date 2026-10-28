@@ -1,186 +1,192 @@
-# 腾讯云 CVM + CloudBase 部署说明
+# 腾讯云 CVM 部署说明（实际架构）
 
-后端与数据库跑在**自有腾讯云服务器（CVM）**，前端（含移动端 H5）放在 **CloudBase 静态托管**，附件与备份走 **CloudBase 对象存储**。
+> 本文档描述**线上实际在跑的架构**。早期方案里的「前端放 CloudBase 静态托管 + 本机 nginx 网关」没有采用，
+> 改为：**1Panel 的 openresty 直接服务前端并反代后端**，一台 CVM 全包。
 
-## 为什么这样分工
+## 一、实际架构
 
-| 部分 | 位置 | 理由 |
+| 部分 | 位置 | 说明 |
 |---|---|---|
-| 前端 + H5 | CloudBase 静态托管 | 自带 HTTPS 与 CDN，免运维；默认域名 `*.tcloudbaseapp.com` 平台已备案 |
-| 附件 / 图片 | CloudBase 对象存储（COS） | CVM 与 COS 同属腾讯云，同地域可走内网，省流量且更快 |
-| 数据库备份副本 | CloudBase 对象存储 | `backup-mysql.sh` 支持 `BACKUP_COPY_DIR`，异地留存 |
-| 后端 + MySQL + Redis | 自有 CVM | 数据不出内网；`channel-sales-mysql` / `-redis` 不映射宿主机端口 |
+| 前端（含移动端 H5） | CVM 上的 1Panel openresty | 静态目录 `/opt/1panel/www/channel-sales`（容器内 `/www/channel-sales`），站点配置在 `/opt/1panel/www/conf.d/` |
+| 后端 | Docker 容器 `channel-sales-server` | 镜像 `channel-sales-server:with-git`（带 git，深度分析要用），只监听 `127.0.0.1:48080` |
+| MySQL / Redis | 容器 `channel-sales-mysql` / `channel-sales-redis` | **不映射宿主机端口**，只在 `backend` 网络内可达 |
+| 数据库 | 库 `sales_platform`，用户 `root` | 密码在 `.env` 的 `DB_ROOT_PASSWORD` |
+| 入口 | 1Panel openresty（宿主机进程/容器） | 承担 80 / 443 / 8443 / 13712，见下方端口表 |
+| 证书 | 1Panel 证书库（Let's Encrypt，DNS 验证，自动续期） | 由 `sync-cert.sh` 同步到 openresty 的 ssl 目录 |
 
-后端不支持直接跑在 CloudBase：该环境只提供 PostgreSQL（CloudBase 的 MySQL 开通能力已下线），且不提供 Redis 托管，而本项目依赖 MySQL 专用 SQL 与 Redis。
+compose 里还有一个 `gateway` 服务，**默认不启动**（加了 `profiles: ["gateway"]`）——它会抢 80/443，和 1Panel 冲突。需要时用 `docker compose --profile gateway up -d`。
 
-## 前置条件
+## 二、访问地址与端口
 
-1. **ICP 备案（中国大陆 CVM 必做）**：CVM 在大陆地域时，域名通过 80/443 对外提供服务必须先完成备案，否则访问被拦截。路径：腾讯云控制台 → 备案 → 提交（需域名实名认证、CVM 购买时长 ≥3 个月且有公网 IP）。周期通常 1～20 个工作日。
-   - 想跳过备案：把 CVM 换到中国香港或海外地域，或后端也不做公网暴露（本方案不采用）。
-2. **域名解析**：把后端域名（如 `api.example.com`）A 记录指向 CVM 公网 IP。若还要给前端绑自定义域名，另配 `www.example.com` 指向 CloudBase。
-3. **SSL 证书**：腾讯云 → SSL 证书 → 申请免费 DV 证书 → 下载 **Nginx** 格式，得到 `fullchain.pem` 与 `privkey.pem`。
-4. **安全组**：放行 `22` / `80` / `443`。**不要**放行 3306、6379。
-5. **CloudBase 环境**：`akku-d7g0qwexh26c9791a`（静态托管已开通）。
+| 地址 | 说明 |
+|---|---|
+| **`https://sj.letoak.top:8443`** | 正式入口（域名 + Let's Encrypt 证书） |
+| `http://110.40.203.68:13712` | IP 直连兜底（HTTP） |
+| `https://sj.letoak.top`（443） | 配置已监听，**等 ICP 备案通过后自动可用**，不用改配置 |
+| `http://sj.letoak.top`（80） | 被腾讯云备案拦截页拦掉，**备案前不可用** |
 
-## 一、服务器准备
+安全组需要放行：`22`（SSH）、`80`、`13712`、`8443`。**不要**放行 3306 / 6379。
 
-```bash
-# 目录结构
-mkdir -p /opt/channel-sales/{app,certs,certbot-webroot,sql,backup}
-cd /opt/channel-sales
+> 大陆 CVM 未备案时，**按域名访问 80/443 会被腾讯云拦截**（返回 `dnspod.qcloud.com/static/webblock.html`），
+> 所以临时用 8443。直接用 IP 访问 80 不受影响。
 
-# 上传：docker-compose.yml、nginx.conf、.env
-# 上传证书：certs/fullchain.pem、certs/privkey.pem
-# 上传 SQL：backend/sql/mysql/ 下的 *.sql 全部放到 sql/
-# 上传后端：本地构建产物 backend/sales-server/target/sales-server.jar → app/sales-server.jar
+## 三、目录结构
 
-cp .env.example .env
-vi .env            # 填 DB_ROOT_PASSWORD、MYBATIS_ENCRYPTOR_PASSWORD
-vi nginx.conf      # 把两处 api.example.com 换成实际后端域名
+```
+/opt/channel-sales/
+├── app/sales-server.jar          后端产物（挂进容器）
+├── repos/                        代码仓库本地副本（深度分析用，容器内 /opt/channel-sales/repos）
+├── sql/                          全部 SQL（含 channel-business-upgrade-*.sql）
+├── backup/                       数据库备份 + 部署备份
+├── certs/ certbot-webroot/       早期网关方案残留，现在没用到
+├── docker-compose.yml
+├── docker-compose.override.yml   只给 server 加 127.0.0.1:48080 映射
+├── Dockerfile.server             构建 channel-sales-server:with-git
+├── backup-mysql.sh / restore-mysql.sh
+└── sync-cert.sh                  从 1Panel 证书库同步证书 + reload openresty
 
-# 生成加密密钥串
-openssl rand -base64 24 | head -c 16
+/opt/1panel/www/
+├── channel-sales/                前端产物（挂进 openresty 容器为 /www/channel-sales）
+└── conf.d/
+    ├── sj-letoak.conf            域名站点：80 跳转 + 443/8443 静态前端 + /admin-api 反代
+    └── channel-sales-test.conf   IP:13712 兜底站点
+
+/opt/1panel/apps/openresty/openresty/conf/
+├── http.d/00-limit-req.conf      limit_req_zone（只能放 http 级）
+└── ssl/sj.letoak.top/            证书文件（由 sync-cert.sh 写入）
 ```
 
-本地构建后端产物：
+## 四、部署流程
+
+### 1. 构建产物（本地）
 
 ```bash
 cd backend
 JAVA_HOME=$(/usr/libexec/java_home -v 25) mvn -pl sales-server -am -DskipTests package
-```
 
-## 二、部署后端栈
-
-```bash
-cd /opt/channel-sales
-docker compose up -d
-
-# 看启动状态（mysql 健康检查通过后 server 才会起）
-docker compose ps
-docker compose logs -f server
-```
-
-启动顺序：`mysql` → 健康检查通过 → `redis` → `server` → `gateway`。
-
-## 三、初始化数据库
-
-在 `server` 启动**之前**或之后都可以（登录前必须完成）。`mysql` 容器起来后执行，注意必须带 `--default-character-set=utf8mb4`，否则菜单/字典中文乱码：
-
-```bash
-cd /opt/channel-sales
-source .env
-
-FILES="channel-sales.sql \
-channel-business.sql channel-business-status-width.sql channel-business-init.sql \
-channel-business-menu.sql channel-business-actions.sql channel-business-dict.sql \
-channel-business-upgrade-20261014.sql channel-business-upgrade-20261015.sql \
-channel-business-upgrade-20261016.sql channel-business-upgrade-20261017.sql \
-channel-business-upgrade-20261018.sql channel-business-upgrade-20261019.sql \
-channel-business-upgrade-20261020.sql channel-business-upgrade-20261021.sql \
-channel-business-upgrade-20261022.sql channel-business-upgrade-20261023.sql \
-channel-business-upgrade-20261024-a1.sql channel-business-upgrade-20261024-a2.sql \
-channel-business-upgrade-20261024-a3.sql channel-business-upgrade-20261024-a4.sql \
-channel-business-upgrade-20261024-a5.sql channel-business-upgrade-20261024-a6.sql \
-channel-business-upgrade-20261024-a7.sql \
-ai-business.sql quartz.sql channel-business-job.sql channel-business-job-a6.sql \
-agent-module.sql agent-model-seed.sql"
-
-for f in $FILES; do
-  echo "==> $f"
-  docker exec -i channel-sales-mysql \
-    mysql --default-character-set=utf8mb4 -uroot -p"$DB_ROOT_PASSWORD" "$DB_NAME" < "sql/$f" || break
-done
-```
-
-`channel-business-init.sql` 顶部有租户编号，单租户部署保持默认即可。
-
-导入完成后同步定时任务（首次必须做一次）：
-
-```bash
-curl -X POST https://api.example.com/admin-api/infra/job/sync
-```
-
-## 四、构建并上传前端到 CloudBase
-
-前端 `.env.tencent` 已建好，只需把 `VITE_BASE_URL` 换成实际后端域名：
-
-```bash
-cd web-admin
-vi .env.tencent            # VITE_BASE_URL='https://api.example.com'
+cd ../web-admin
 corepack pnpm@10.6.2 install --frozen-lockfile
-corepack pnpm@10.6.2 run build:tencent   # 产物在 dist-prod
+corepack pnpm@10.6.2 run build:prod          # 产物 dist-prod
 ```
 
-上传到 CloudBase 静态托管（二选一）：
-
-- **控制台**：云开发 → 静态网站托管 → 上传 `web-admin/dist-prod` 目录全部文件到根目录。
-- **命令行**：`npx @cloudbase/cli hosting deploy ./dist-prod / --envId akku-d7g0qwexh26c9791a`
-
-上传后配置 SPA 路由回退（否则刷新子路由 404）：静态托管 → 设置 → 错误文档填 `index.html`，或加一条「404 → index.html」的路由规则。`/m/` 已随产物一起上传，无需单独配置。
-
-访问 `https://akku-d7g0qwexh26c9791a-1322228310.tcloudbaseapp.com` 即可；绑自定义域名则额外在静态托管里绑定并上传证书。
-
-## 五、把附件存储接到 CloudBase 对象存储
-
-当前 `infra` 文件存储的云存储密钥是清空的，附件上传不可用。用 CloudBase 环境的 COS 桶接上：
-
-1. 腾讯云访问管理（CAM）→ 新建子用户 → 只授权该 COS 桶的读写，拿到 `SecretId` / `SecretKey`（不要用主账号密钥）。
-2. 系统管理 → 文件配置 → 新建，配置类型选「腾讯云 COS」：
-   - `secretId` / `secretKey`：上一步的子用户密钥
-   - `region`：`ap-shanghai`
-   - `bucket`：`616b-akku-d7g0qwexh26c9791a-1322228310`
-   - `domain`：`https://616b-akku-d7g0qwexh26c9791a-1322228310.tcb.qcloud.la`
-3. 保存后点「测试」，再在「主配置」里把这一项设为默认。
-4. 前端 `VITE_UPLOAD_TYPE=server`（走后端上传），无需改动。
-
-## 六、数据库备份
+### 2. 先备份（重要）
 
 ```bash
-cp backend/script/backup/backup-mysql.sh backend/script/backup/restore-mysql.sh /opt/channel-sales/
-chmod +x /opt/channel-sales/*.sh
+TS=$(date +%Y%m%d-%H%M%S)
+sudo mkdir -p /opt/channel-sales/backup/deploy-$TS
+sudo docker exec channel-sales-mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqldump -uroot \
+  --single-transaction --default-character-set=utf8mb4 sales_platform' \
+  | sudo tee /opt/channel-sales/backup/deploy-$TS/sales_platform-$TS.sql >/dev/null
+sudo gzip -f /opt/channel-sales/backup/deploy-$TS/sales_platform-$TS.sql
+sudo cp -a /opt/channel-sales/app/sales-server.jar /opt/channel-sales/backup/deploy-$TS/
+sudo cp -a /opt/1panel/www/channel-sales /opt/channel-sales/backup/deploy-$TS/www.bak
 ```
 
-`.env` 里补两项（`backup-mysql.sh` 读取）：
+### 3. 上传并切换
 
 ```bash
-MYSQL_CONTAINER=channel-sales-mysql
-MYSQL_CONTAINER_PASSWORD=<与 DB_ROOT_PASSWORD 相同>
-BACKUP_COPY_DIR=/opt/channel-sales/backup-offsite   # 再同步一份到 CloudBase COS
+# 后端
+rsync -e ssh backend/sales-server/target/sales-server.jar root@<host>:/tmp/new.jar
+sudo mv /tmp/new.jar /opt/channel-sales/app/sales-server.jar
+sudo chown root:root /opt/channel-sales/app/sales-server.jar && sudo chmod 644 /opt/channel-sales/app/sales-server.jar
+
+# 前端（原子替换，避免半截目录）
+rsync -a --delete -e ssh web-admin/dist-prod/ root@<host>:/tmp/www-new/
+sudo mv /opt/1panel/www/channel-sales /opt/1panel/www/channel-sales.prev
+sudo mv /tmp/www-new /opt/1panel/www/channel-sales
+sudo chmod -R a+rX /opt/1panel/www/channel-sales
+
+# 重启后端（只重建 server，不动数据库）
+cd /opt/channel-sales && sudo docker compose up -d server
 ```
 
-加定时任务：
+### 4. 增量 SQL
+
+`backend/sql/mysql/` 下的 `channel-business-upgrade-*.sql` 按日期顺序执行，**可重复执行**：
+
+```bash
+sudo docker exec -i channel-sales-mysql sh -c \
+  'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot sales_platform' \
+  < /opt/channel-sales/sql/channel-business-upgrade-20261104.sql
+```
+
+### 5. 新增了 Job 时同步定时任务
+
+`infra_job` 里有记录但 Quartz 里没有触发器时，Job 永远不会跑。补一次：
+
+```bash
+curl -X POST https://sj.letoak.top:8443/admin-api/infra/job/sync -H "Authorization: Bearer <token>"
+```
+
+## 五、HTTPS 与证书
+
+证书由 **1Panel 管理**（网站 → 证书，Let's Encrypt DNS 验证，自动续期）。但 1Panel 只把证书部署到
+「1Panel 创建的网站」，而本站点是**手工 conf**，所以用 `sync-cert.sh` 把证书从 1Panel 的库里
+同步到 openresty 的 ssl 目录：
+
+```bash
+sudo /opt/channel-sales/sync-cert.sh sj.letoak.top
+```
+
+cron 每天 03:30 跑一次，**续期后自动生效**（不会 90 天后过期）。
+
+站点配置里 8443 和 443 是**同一个 server 块**的两个 listen：8443 现在可用，443 等备案下来自动可用。
+
+## 六、备份
+
+| 内容 | 保留 | 位置 |
+|---|---|---|
+| 数据库全量备份 | **7 天** | `backup/sales_platform-YYYYMMDD-HHMMSS.sql.gz` |
+| 部署备份（jar + 前端 + 库） | **最近 2 份** | `backup/deploy-YYYYMMDD-HHMMSS/` |
+
+cron（root）：
 
 ```cron
-0 3 * * * /opt/channel-sales/backup-mysql.sh >> /opt/channel-sales/backup/backup.log 2>&1
+0 3 * * *  /opt/channel-sales/backup-mysql.sh >> /opt/channel-sales/backup/backup.log 2>&1
+30 3 * * * /opt/channel-sales/sync-cert.sh    >> /opt/channel-sales/backup/cert-sync.log 2>&1
 ```
 
-再把 `BACKUP_COPY_DIR` 定期同步到 COS（`coscmd` 或 `rclone`），保证备份不在同一台机器上。
+`backup-mysql.sh` 的参数都可用环境变量覆盖：`KEEP_DAYS`（默认 7）、`KEEP_WEEKS`（默认 0，不做周日特殊保留）、
+`KEEP_DEPLOY_VERSIONS`（默认 2）、`BACKUP_COPY_DIR`（配了就每周日复制一份到异地）。
 
-## 验证清单
+恢复演练：
 
-- [ ] `curl -I https://api.example.com/healthz` 返回 200
-- [ ] 浏览器打开前端域名，Network 里 `/admin-api/...` 全部 200，无 mixed content 报错
-- [ ] 登录页能出验证码（生产开启）；用 `admin` 登录后**立即改密码**
-- [ ] 商机列表、看板、电信欠款页面数据正常
-- [ ] 业务助手能流式输出（验证 SSE 未被缓冲）
-- [ ] 上传一个附件，能在 COS 桶里看到对象
-- [ ] `docker compose ps` 四个容器都是 healthy / running
-- [ ] 手动跑一次备份脚本，`backup/` 下生成 `.sql.gz`
+```bash
+sudo /opt/channel-sales/restore-mysql.sh backup/sales_platform-<时间>.sql.gz   # 默认恢复到新库核对
+```
 
-## 安全注意
+## 七、Docker 日志限制
 
-- `SPRING_PROFILES_ACTIVE` 必须是 `local,server`。只用 `local` 会开启 mock 登录，任何人可用 `Authorization: Bearer test1` 冒充 1 号用户。
-- `MYBATIS_ENCRYPTOR_PASSWORD` 首次部署前定好，之后改动会导致已加密的 AI 密钥无法解密。
-- 仓库里含上游示例密钥（短信 key、RSA 私钥），上线前清理。
-- nginx 只放行 `/admin-api/`，`/actuator`、`/druid` 不会从公网暴露。
+三个容器都设了 `max-size=20m`、`max-file=3`（单容器最多 60MB），`/etc/docker/daemon.json` 也加了同样的
+全局默认值（对以后新建的容器生效）。改 `daemon.json` 后**没有重启 docker 守护进程**，所以已有的
+1Panel 容器仍是旧设置（它的日志量很小，nginx 日志走 bind mount，不占 docker 日志）。
 
-## 回滚
+## 八、已知问题
+
+1. **附件上传不可用**：`infra_file_config` 里 `master=1` 的那条（id=35）是占位配置
+   （`endpoint=http://www.baidu.com`、bucket `1`、密钥为空）。要接真实存储（腾讯云 COS / MinIO / 本地盘）后
+   在「系统管理 → 文件配置」里改并设为默认。
+2. **管理员密码仍是默认 `admin123`**，站点已对公网开放，建议尽快修改。
+3. **未备案**：按域名访问 80/443 被拦截，临时用 8443。
+4. `deploy/tencent/nginx.conf` 是早期网关方案的配置，**当前没有用到**（gateway 服务默认不启动）。
+
+## 九、回滚
 
 ```bash
 cd /opt/channel-sales
-docker compose down                 # 停栈（数据卷保留）
-# 换回上一版 app/sales-server.jar
-docker compose up -d
+sudo docker compose down                    # 停栈（数据卷保留）
+sudo cp backup/deploy-<时间>/sales-server.jar.bak app/sales-server.jar
+sudo docker compose up -d
+# 前端同理：把 backup/deploy-<时间>/www.bak 换回 /opt/1panel/www/channel-sales
 ```
 
-数据库回滚用 `restore-mysql.sh`，先恢复到新库核对，确认无误再覆盖正式库。
+数据库回滚用 `restore-mysql.sh`，**先恢复到新库核对**，确认无误再覆盖正式库。
+
+## 十、安全注意
+
+- `SPRING_PROFILES_ACTIVE` 必须是 `local,server`。只用 `local` 会开启 mock 登录，任何人可用
+  `Authorization: Bearer test1` 冒充 1 号用户。
+- `MYBATIS_ENCRYPTOR_PASSWORD` 首次部署前定好，之后**不要改**，否则已加密的 AI 密钥无法解密。
+- AI 密钥（`afv_api_config.api_key`）是加密存储的，读取要用同一个 `MYBATIS_ENCRYPTOR_PASSWORD` 解密。
+- 登录接口有每 IP 每分钟 10 次的限流（`http.d/00-limit-req.conf`）。
+- openresty 只放行 `/admin-api/` 反代与前端静态文件，`/actuator`、`/druid` 不从公网暴露。

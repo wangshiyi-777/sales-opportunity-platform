@@ -21,6 +21,11 @@ services:
     image: mysql:8.4
     container_name: channel-sales-mysql
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
@@ -43,6 +48,11 @@ services:
     image: redis:7-alpine
     container_name: channel-sales-redis
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
       - redis-data:/data
@@ -55,12 +65,18 @@ services:
       - backend
 
   server:
-    image: eclipse-temurin:25-jre
+    image: channel-sales-server:with-git
     container_name: channel-sales-server
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
     working_dir: /app
     volumes:
       - ./app/sales-server.jar:/app/app.jar:ro
+      - ./repos:/opt/channel-sales/repos
     environment:
       # server 叠加配置关闭 mock 登录、Druid 控制台与接口文档，务必保留
       SPRING_PROFILES_ACTIVE: "local,server"
@@ -80,6 +96,7 @@ services:
       SPRING_AI_MODEL_MODERATION: "none"
       # AI 密钥加密用的 16 位随机串：首次部署前设定，之后不要再改
       MYBATIS_ENCRYPTOR_PASSWORD: ${MYBATIS_ENCRYPTOR_PASSWORD:?必须在 .env 中设置}
+      CHANNEL_DEV_TOKEN_KEY: ${CHANNEL_DEV_TOKEN_KEY}
     command:
       - java
       - -Xms512m
@@ -106,10 +123,18 @@ services:
     networks:
       - backend
 
+  # 入口由 1Panel 的 openresty 承担（80/443/8443/13712），这个网关默认不启动：
+  # 一旦启动会和 1Panel 抢 80/443。需要时用 docker compose --profile gateway up -d
   gateway:
+    profiles: ["gateway"]
     image: nginx:1.27-alpine
     container_name: channel-sales-gateway
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
     volumes:
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - ./certs:/etc/nginx/certs:ro

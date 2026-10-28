@@ -1,7 +1,7 @@
 <template>
   <Dialog v-model="visible" :title="'分享 · ' + name" width="560px">
     <div class="share-tip">
-      对方打开链接不需要登录，只能看到项目名称、阶段、约定价和水印；可设过期时间，随时撤销。
+      对方打开链接不需要登录，只能看到项目名称、阶段、约定价和水印。有效期默认 7 天、最长 90 天，随时可撤销。
     </div>
     <el-form :model="form" inline class="share-form">
       <el-form-item label="过期">
@@ -9,7 +9,8 @@
           v-model="form.expiresTime"
           type="datetime"
           value-format="YYYY-MM-DD HH:mm:ss"
-          placeholder="留空即长期有效"
+          placeholder="默认 7 天，最多 90 天"
+          :disabled-date="disabledDate"
           class="!w-190px"
         />
       </el-form-item>
@@ -45,7 +46,7 @@
       </el-table-column>
       <el-table-column label="过期" min-width="130">
         <template #default="{ row }">{{
-          row.expiresTime ? String(row.expiresTime).replace('T', ' ').slice(0, 16) : '长期'
+          row.expiresTime ? String(row.expiresTime).replace('T', ' ').slice(0, 16) : '—'
         }}</template>
       </el-table-column>
       <el-table-column label="查看" prop="viewCount" width="60" align="center" />
@@ -82,6 +83,25 @@ const name = ref('')
 const list = ref<ShareLink[]>([])
 const form = reactive({ expiresTime: '', watermark: '' })
 
+/** 过期时间默认给 7 天；只能选今天到 90 天以内 */
+const MAX_VALID_DAYS = 90
+const pad = (n: number) => String(n).padStart(2, '0')
+const toText = (d: Date) =>
+  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:00`
+const defaultExpires = () => {
+  const d = new Date()
+  d.setDate(d.getDate() + 7)
+  return toText(d)
+}
+const disabledDate = (date: Date) => {
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const max = new Date()
+  max.setDate(max.getDate() + MAX_VALID_DAYS)
+  max.setHours(23, 59, 59, 999)
+  return date.getTime() < today.getTime() || date.getTime() > max.getTime()
+}
+
 const load = async () => {
   loading.value = true
   try {
@@ -94,7 +114,7 @@ const load = async () => {
 const open = async (id: number, projectName?: string) => {
   opportunityId.value = id
   name.value = projectName || ''
-  Object.assign(form, { expiresTime: '', watermark: '' })
+  Object.assign(form, { expiresTime: defaultExpires(), watermark: '' })
   visible.value = true
   await load()
 }

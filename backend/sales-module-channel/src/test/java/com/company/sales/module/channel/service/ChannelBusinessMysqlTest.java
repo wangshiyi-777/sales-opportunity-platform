@@ -2039,6 +2039,38 @@ class ChannelBusinessMysqlTest {
         assertThrows(ServiceException.class, () -> shareLinkService.view(created.getToken()));
     }
 
+    /** 分享链接不允许永久有效：不填兜底 7 天，超过 90 天或已过时间直接拒绝 */
+    @Test
+    void shareLinkAlwaysHasAnExpiryWithinNinetyDays() {
+        login(1L, 1L);
+        var vo = new com.company.sales.module.channel.controller.admin.sharelink.vo.ShareLinkCreateReqVO();
+
+        // 不填过期时间 → 兜底 7 天，且链接能打开
+        vo.setOpportunityId(1L);
+        vo.setRequestKey("share-default");
+        var byDefault = shareLinkService.create(vo);
+        assertNotNull(byDefault.getExpiresTime(), "不填也必须有过期时间");
+        assertTrue(byDefault.getExpiresTime().isAfter(LocalDateTime.now().plusDays(6)), "默认应给 7 天");
+        assertTrue(byDefault.getExpiresTime().isBefore(LocalDateTime.now().plusDays(8)));
+        assertEquals(1L, shareLinkService.view(byDefault.getToken()).getOpportunityId());
+
+        // 超过 90 天 → 拒绝
+        vo.setExpiresTime(LocalDateTime.now().plusDays(91));
+        vo.setRequestKey("share-too-long");
+        assertThrows(ServiceException.class, () -> shareLinkService.create(vo), "不允许创建长期有效的链接");
+
+        // 已经过去的时间 → 拒绝
+        vo.setExpiresTime(LocalDateTime.now().minusDays(1));
+        vo.setRequestKey("share-past");
+        assertThrows(ServiceException.class, () -> shareLinkService.create(vo));
+
+        // 历史遗留的空过期时间：一律当已过期，杜绝永久链接
+        jdbc.update("INSERT INTO channel_share_link(opportunity_id, token, expires_time, watermark, view_count,"
+                + " status, request_key, creator, updater, tenant_id)"
+                + " VALUES(1, 'legacy-no-expiry', NULL, '旧链接', 0, 'active', 'legacy', '1', '1', 1)");
+        assertThrows(ServiceException.class, () -> shareLinkService.view("legacy-no-expiry"));
+    }
+
     /**
      * 老板四个数只有一套算法：周报、看板金额、只读视图、月度复盘、年终总结、清单查询、欠款页必须一致。
      * 构造了以前会算岔的情况：合同有已确认调整（+50），到账 100 只核销了 40，还有一个赢单未签的商机。

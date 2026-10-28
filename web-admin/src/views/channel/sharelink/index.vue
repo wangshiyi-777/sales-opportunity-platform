@@ -22,7 +22,7 @@
       </el-table-column>
       <el-table-column label="水印" prop="watermark" min-width="180" show-overflow-tooltip />
       <el-table-column label="过期时间" min-width="170">
-        <template #default="{ row }">{{ row.expiresTime || '长期有效' }}</template>
+        <template #default="{ row }">{{ row.expiresTime || '—' }}</template>
       </el-table-column>
       <el-table-column label="查看次数" prop="viewCount" width="100" align="center" />
       <el-table-column label="最近查看" prop="lastViewTime" min-width="170">
@@ -64,7 +64,8 @@
           v-model="form.expiresTime"
           type="datetime"
           value-format="YYYY-MM-DD HH:mm:ss"
-          placeholder="留空即长期有效"
+          placeholder="默认 7 天，最多 90 天"
+          :disabled-date="disabledDate"
           class="!w-full"
         />
       </el-form-item>
@@ -91,11 +92,31 @@ const saving = ref(false)
 const list = ref<ShareLink[]>([])
 const opportunityId = ref<number>()
 const visible = ref(false)
+
+/** 过期时间默认 7 天；只能选今天到 90 天以内（后端也会再校验一次） */
+const MAX_VALID_DAYS = 90
+const pad = (n: number) => String(n).padStart(2, '0')
+const toText = (d: Date) =>
+  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:00`
+const defaultExpires = () => {
+  const d = new Date()
+  d.setDate(d.getDate() + 7)
+  return toText(d)
+}
+const disabledDate = (date: Date) => {
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const max = new Date()
+  max.setDate(max.getDate() + MAX_VALID_DAYS)
+  max.setHours(23, 59, 59, 999)
+  return date.getTime() < today.getTime() || date.getTime() > max.getTime()
+}
+
 const form = reactive<{
   opportunityId?: number
   expiresTime: string
   watermark: string
-}>({ opportunityId: undefined, expiresTime: '', watermark: '' })
+}>({ opportunityId: undefined, expiresTime: defaultExpires(), watermark: '' })
 
 const getList = async () => {
   loading.value = true
@@ -107,7 +128,7 @@ const getList = async () => {
 }
 
 const openForm = () => {
-  Object.assign(form, { opportunityId: opportunityId.value, expiresTime: '', watermark: '' })
+  Object.assign(form, { opportunityId: opportunityId.value, expiresTime: defaultExpires(), watermark: '' })
   visible.value = true
 }
 

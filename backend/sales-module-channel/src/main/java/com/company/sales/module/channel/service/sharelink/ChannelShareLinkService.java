@@ -32,10 +32,31 @@ public class ChannelShareLinkService {
 
     private static final String URL_PREFIX = "/share/";
 
+    /** 不填过期时间时默认给 7 天 */
+    private static final int DEFAULT_VALID_DAYS = 7;
+    /** 最长有效期：不允许永久有效的链接（对外免登录，越久越危险） */
+    private static final int MAX_VALID_DAYS = 90;
+
     @Resource
     private JdbcTemplate jdbcTemplate;
     @Resource
     private ChannelBusinessGuard businessGuard;
+
+    /** 过期时间：不填按默认天数，必须晚于当前、且不超过上限 */
+    private LocalDateTime resolveExpiresTime(LocalDateTime requested) {
+        LocalDateTime now = LocalDateTime.now();
+        if (requested == null) {
+            return now.plusDays(DEFAULT_VALID_DAYS);
+        }
+        if (!requested.isAfter(now)) {
+            throw new ServiceException(INVALID_CONFIGURATION.getCode(), "过期时间必须晚于当前时间");
+        }
+        if (requested.isAfter(now.plusDays(MAX_VALID_DAYS))) {
+            throw new ServiceException(INVALID_CONFIGURATION.getCode(),
+                    "分享链接有效期最多 " + MAX_VALID_DAYS + " 天，不能永久有效");
+        }
+        return requested;
+    }
 
     @Transactional(rollbackFor = Exception.class)
     public ShareLinkRespVO create(ShareLinkCreateReqVO request) {
@@ -51,16 +72,17 @@ public class ChannelShareLinkService {
         String token = UUID.randomUUID().toString().replace("-", "");
         String watermark = StrUtil.blankToDefault(StrUtil.trimToNull(request.getWatermark()),
                 "仅供查看 · 生成于 " + LocalDate.now());
+        LocalDateTime expiresTime = resolveExpiresTime(request.getExpiresTime());
         String actor = businessGuard.actor().toString();
         jdbcTemplate.update("INSERT INTO channel_share_link(opportunity_id, token, expires_time, watermark, view_count,"
                         + " status, request_key, creator, updater, tenant_id) VALUES(?,?,?,?,?,?,?,?,?,?)",
                 request.getOpportunityId(), token,
-                request.getExpiresTime() == null ? null : Timestamp.valueOf(request.getExpiresTime()),
+                Timestamp.valueOf(expiresTime),
                 StrUtil.maxLength(watermark, 190), 0, "active", key, actor, actor, tenant);
         Long id = jdbcTemplate.queryForObject("SELECT id FROM channel_share_link WHERE tenant_id=? AND request_key=?",
                 Long.class, tenant, key);
         businessGuard.record(request.getOpportunityId(), "share_link", id, "create", null,
-                Map.of("token", token, "expiresTime", StrUtil.nullToEmpty(String.valueOf(request.getExpiresTime()))),
+                Map.of("token", token, "expiresTime", expiresTime.toString()),
                 "创建分享链接");
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT l.*, op.name AS opportunity_name"
                 + " FROM channel_share_link l LEFT JOIN channel_opportunity op ON op.id=l.opportunity_id AND op.tenant_id=l.tenant_id"
@@ -113,7 +135,8 @@ public class ChannelShareLinkService {
             throw new ServiceException(INVALID_CONFIGURATION.getCode(), "分享链接已撤销");
         }
         Timestamp expires = row.get("expires_time") instanceof java.time.LocalDateTime ldt ? Timestamp.valueOf(ldt) : (Timestamp) row.get("expires_time");
-        if (expires != null && expires.toLocalDateTime().isBefore(LocalDateTime.now())) {
+        // 过期时间必填（创建时兜底成 7 天）；历史遗留的空值一律当已过期，杜绝永久有效的链接
+        if (expires == null || expires.toLocalDateTime().isBefore(LocalDateTime.now())) {
             throw new ServiceException(INVALID_CONFIGURATION.getCode(), "分享链接已过期");
         }
         Long id = ((Number) row.get("id")).longValue();

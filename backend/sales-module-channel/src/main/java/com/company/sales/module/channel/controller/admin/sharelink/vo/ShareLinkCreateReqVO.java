@@ -15,7 +15,7 @@ public class ShareLinkCreateReqVO {
     @NotNull(message = "商机不能为空")
     private Long opportunityId;
 
-    @Schema(description = "过期时间，为空表示长期有效")
+    @Schema(description = "过期时间；不填默认 7 天，最长 90 天（不允许永久有效）")
     private LocalDateTime expiresTime;
 
     @Schema(description = "水印文字，为空时自动生成")
