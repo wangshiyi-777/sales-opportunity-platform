@@ -15,10 +15,12 @@ import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.stereotype.Component;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -44,6 +46,8 @@ public class ChannelLlmClient {
     private AiModelService aiModelService;
     @Resource
     private ChannelAiGuard aiGuard;
+    @Resource
+    private JdbcTemplate jdbcTemplate;
 
     /** 调模型放到独立线程里，好在超时后把控制权拿回来。
      *  用固定上限（评审：大批超时时 newCachedThreadPool 会越积越多） */
@@ -64,20 +68,22 @@ public class ChannelLlmClient {
         long startedMs = System.currentTimeMillis();
         Long modelId = null;
         try {
-            AiModelDO model = aiModelService.getRequiredDefaultModel(AiModelTypeEnum.CHAT.getType());
-            if (model == null) {
+            // 优先用「AI 供应商 / 供应商与模型」页面配的那套（afv_ai_model + afv_api_config）；
+            // 没有才退回 yudao 的 ai_model（两套配置是分开的，页面配的是前者）
+            Resolved resolved = resolveChatModel();
+            if (resolved == null) {
                 aiGuard.record(caller(), null, "failed", ChannelAiGuard.FailKind.NO_MODEL, null,
-                        "没有配置默认对话模型", null, null, null, false, 0, started);
+                        "没有可用的对话模型（请在「AI 供应商 / 供应商与模型」里配置并启用）", null, null, null, false, 0, started);
                 return null;
             }
-            modelId = model.getId();
+            modelId = resolved.modelId();
             // 已熔断：不发请求，直接返回
-            if (aiGuard.blocked(model.getId())) {
-                aiGuard.record(caller(), model.getId(), "blocked", ChannelAiGuard.FailKind.BLOCKED, null,
-                        "已熔断：" + aiGuard.blockReason(model.getId()), null, null, null, false, 0, started);
+            if (aiGuard.blocked(modelId)) {
+                aiGuard.record(caller(), modelId, "blocked", ChannelAiGuard.FailKind.BLOCKED, null,
+                        "已熔断：" + aiGuard.blockReason(modelId), null, null, null, false, 0, started);
                 return null;
             }
-            ChatModel chatModel = aiModelService.getChatModel(model.getId());
+            ChatModel chatModel = resolved.model();
             List<Message> messages = new ArrayList<>();
             if (StrUtil.isNotBlank(systemPrompt)) {
                 messages.add(new SystemMessage(systemPrompt));
@@ -117,14 +123,14 @@ public class ChannelLlmClient {
                 }
                 boolean estimated = promptTokens(response) == null || completionTokens(response) == null;
                 aiGuard.onSuccess();
-                aiGuard.record(caller(), model.getId(), "succeeded", null, null, null, null,
+                aiGuard.record(caller(), modelId, "succeeded", null, null, null, null,
                         inputTokens, outputTokens, estimated, System.currentTimeMillis() - startedMs, started);
-                return new LlmResult(content, model.getId(), inputTokens, outputTokens);
+                return new LlmResult(content, modelId, inputTokens, outputTokens);
             }
             // 走到这里说明模型返回了，但 content 和 reasoning_content 都是空的
             String raw = StrUtil.maxLength(String.valueOf(response), 400);
             log.warn("[ChannelLlmClient][模型返回内容为空；响应前 400 字：{}]", raw);
-            aiGuard.record(caller(), model.getId(), "failed", ChannelAiGuard.FailKind.EMPTY, null,
+            aiGuard.record(caller(), modelId, "failed", ChannelAiGuard.FailKind.EMPTY, null,
                     "模型返回内容为空；响应前 400 字：" + raw, null, null, null, false,
                     System.currentTimeMillis() - startedMs, started);
             return null;
@@ -143,6 +149,63 @@ public class ChannelLlmClient {
             aiGuard.onFailure(modelId, kind, ChannelAiGuard.rootMessage(error));
         }
         return null;
+    }
+
+    /** 解析结果：用哪个模型、它的编号 */
+    private record Resolved(ChatModel model, Long modelId) {
+    }
+
+    /** 模型缓存：key = 配置来源 + 模型标识 */
+    private final Map<String, ChatModel> modelCache = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * 优先「AI 供应商 / 供应商与模型」页面配置的模型（afv_ai_model + afv_api_config），
+     * 取第一个「启用 + 对话」的；取不到再退回 yudao 的 ai_model。
+     */
+    private Resolved resolveChatModel() {
+        try {
+            List<Map<String, Object>> models = jdbcTemplate.queryForList(
+                    "SELECT id, code, api_config_id FROM afv_ai_model"
+                            + " WHERE deleted = b'0' AND status = 1 AND model_type = 1 ORDER BY id LIMIT 1");
+            if (!models.isEmpty()) {
+                Map<String, Object> model = models.get(0);
+                Long modelId = ((Number) model.get("id")).longValue();
+                String code = String.valueOf(model.get("code"));
+                Long configId = model.get("api_config_id") == null ? null
+                        : ((Number) model.get("api_config_id")).longValue();
+                List<Map<String, Object>> configs = configId == null ? List.of()
+                        : jdbcTemplate.queryForList("SELECT api_url, api_key, auto_append_v1_path FROM afv_api_config"
+                                + " WHERE deleted = b'0' AND id = ?", configId);
+                if (!configs.isEmpty()) {
+                    Map<String, Object> config = configs.get(0);
+                    String url = String.valueOf(config.get("api_url"));
+                    String key = com.company.sales.framework.mybatis.core.type.PrefixedEncryptTypeHandler
+                            .decrypt(String.valueOf(config.get("api_key")));
+                    boolean appendV1 = !Boolean.FALSE.equals(config.get("auto_append_v1_path"));
+                    if (appendV1 && !url.endsWith("/v1")) {
+                        url = url.endsWith("/") ? url + "v1" : url + "/v1";
+                    }
+                    String cacheKey = "afv|" + configId + "|" + code + "|" + url;
+                    ChatModel cached = modelCache.get(cacheKey);
+                    if (cached == null) {
+                        cached = org.springframework.ai.openai.OpenAiChatModel.builder()
+                                .options(org.springframework.ai.openai.OpenAiChatOptions.builder()
+                                        .apiKey(key).baseUrl(url).model(code).build())
+                                .build();
+                        modelCache.put(cacheKey, cached);
+                    }
+                    return new Resolved(cached, modelId);
+                }
+            }
+        } catch (RuntimeException error) {
+            log.warn("[ChannelLlmClient][读「供应商与模型」配置失败，退回 yudao 配置：{}]", error.getMessage());
+        }
+        // 退回 yudao 的 ai_model
+        AiModelDO legacy = aiModelService.getRequiredDefaultModel(AiModelTypeEnum.CHAT.getType());
+        if (legacy == null) {
+            return null;
+        }
+        return new Resolved(aiModelService.getChatModel(legacy.getId()), legacy.getId());
     }
 
     private static String caller() {
