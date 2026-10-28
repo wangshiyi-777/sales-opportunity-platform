@@ -51,7 +51,6 @@
     <el-card shadow="never" class="dev-setting__card">
       <template #header>
         <b>AI 调用监控</b>
-        <el-button link type="primary" class="ml-8px" @click="loadCalls">刷新</el-button>
       </template>
       <div class="dev-setting__status">
         <el-tag :type="aiCalls.breakers?.length ? 'danger' : 'success'">
@@ -63,7 +62,35 @@
         <span style="color: #b42b2b">已熔断：{{ breaker.fail_kind }} —— {{ breaker.reason }}</span>
         <el-button link type="primary" @click="resumeBreaker(breaker.model_id)">恢复</el-button>
       </div>
-      <el-table :data="aiCalls.list ?? []" size="small" max-height="320" class="mt-8px">
+      <div class="dev-setting__status">
+        <el-select v-model="filterCaller" placeholder="调用方" clearable size="small" style="width: 180px" @change="loadCalls">
+          <el-option v-for="item in callerOptions" :key="item.value" :label="item.label" :value="item.value" />
+        </el-select>
+        <el-select v-model="filterStatus" placeholder="结果" clearable size="small" style="width: 160px" @change="loadCalls">
+          <el-option v-for="item in statusOptions" :key="item.value" :label="item.label" :value="item.value" />
+        </el-select>
+        <el-button size="small" @click="loadCalls">刷新</el-button>
+      </div>
+      <div class="dev-setting__chart">
+        <div v-for="bar in hourBars" :key="bar.hour" class="dev-setting__col">
+          <div
+            class="dev-setting__bar"
+            :style="{ height: bar.height + '%' }"
+            :title="`${bar.hour} 时：成功 ${bar.ok} · 失败 ${bar.fail}`"
+          >
+            <div v-if="bar.fail" class="dev-setting__bar-fail" :style="{ flexGrow: bar.fail }" />
+            <div v-if="bar.ok" class="dev-setting__bar-ok" :style="{ flexGrow: bar.ok }" />
+          </div>
+        </div>
+      </div>
+      <div class="dev-setting__hours">
+        <span v-for="bar in hourBars" :key="bar.hour">{{ bar.hour }}</span>
+      </div>
+      <div v-for="group in failSummary" :key="group.kind" class="dev-setting__hint">
+        <span style="color: #b42b2b">{{ failKindLabel(group.kind) }} × {{ group.count }} 次</span>
+        <template v-if="group.first">（最近 {{ group.first }}～{{ group.last }}）</template>
+      </div>
+      <el-table :data="aiCallList" size="small" max-height="320" class="mt-8px">
         <el-table-column label="时间" width="150">
           <template #default="{ row }">{{ row.started_time?.replace('T', ' ').slice(5, 16) }}</template>
         </el-table-column>
@@ -180,9 +207,124 @@ const statusBar = ref<DevStatusBar>()
 const status = reactive<{ connected: boolean; total?: number; testedAt?: string }>({ connected: false })
 const mirror = ref<Record<string, any>>({})
 const aiCalls = ref<Record<string, any>>({})
-const loadCalls = async () => {
-  aiCalls.value = (await DevRepositoryApi.aiCalls({ pageNo: 1, pageSize: 20 }).catch(() => ({}))) ?? {}
+
+interface AiCall {
+  caller?: string
+  ref_name?: string
+  status?: string
+  fail_kind?: string
+  error_message?: string
+  input_tokens?: number
+  output_tokens?: number
+  duration_ms?: number
+  started_time?: string
 }
+interface HourBar {
+  hour: number
+  ok: number
+  fail: number
+  height: number
+}
+interface FailGroup {
+  kind: string
+  count: number
+  first: string
+  last: string
+}
+
+const callerOptions: { value: string; label: string }[] = [
+  { value: 'repo_analysis', label: '仓库分析' },
+  { value: 'repo_match', label: '推荐判定' },
+  { value: 'deep_module', label: '深度分析·模块' },
+  { value: 'deep_summary', label: '深度分析·汇总' },
+  { value: 'ai_review', label: '代码审查' },
+  { value: 'scope_check', label: '范围对照' },
+  { value: 'assistant', label: '助手' },
+  { value: 'unknown', label: '未知' }
+]
+const statusOptions: { value: string; label: string }[] = [
+  { value: 'succeeded', label: '成功' },
+  { value: 'failed', label: '失败' },
+  { value: 'blocked', label: '未调用·已熔断' }
+]
+const failKindLabels: Record<string, string> = {
+  NO_MODEL: '没配模型',
+  NO_BALANCE: '余额不足',
+  AUTH: '密钥失效',
+  RATE_LIMIT: '模型限流',
+  TIMEOUT: '请求超时',
+  NETWORK: '网络不通',
+  SERVER: '服务端错误',
+  EMPTY: '空响应',
+  PARSE: '输出格式不对',
+  BLOCKED: '未调用·已熔断'
+}
+const failKindLabel = (kind?: string): string => (kind ? failKindLabels[kind] ?? kind : '未知')
+
+const filterCaller = ref<string>()
+const filterStatus = ref<string>()
+
+const aiCallList = computed<AiCall[]>(() => (aiCalls.value.list ?? []) as AiCall[])
+const loadCalls = async () => {
+  aiCalls.value =
+    (await DevRepositoryApi.aiCalls({
+      caller: filterCaller.value || undefined,
+      status: filterStatus.value || undefined,
+      pageNo: 1,
+      pageSize: 20
+    }).catch(() => ({}))) ?? {}
+}
+
+const normalizeTime = (value?: string): string => (value ?? '').replace('T', ' ')
+const hourOf = (value?: string): number => {
+  const text = normalizeTime(value)
+  if (text.length < 13) return -1
+  const hour = Number(text.slice(11, 13))
+  return Number.isFinite(hour) && hour >= 0 && hour <= 23 ? hour : -1
+}
+const hhmm = (value?: string): string => {
+  const text = normalizeTime(value)
+  return text.length >= 16 ? text.slice(11, 16) : text
+}
+
+const hourBars = computed<HourBar[]>(() => {
+  const buckets = Array.from({ length: 24 }, () => ({ ok: 0, fail: 0 }))
+  for (const row of aiCallList.value) {
+    const hour = hourOf(row.started_time)
+    if (hour < 0) continue
+    if (row.status === 'succeeded') {
+      buckets[hour].ok += 1
+    } else {
+      buckets[hour].fail += 1
+    }
+  }
+  const max = Math.max(1, ...buckets.map((item) => item.ok + item.fail))
+  return buckets.map((item, hour) => ({
+    hour,
+    ok: item.ok,
+    fail: item.fail,
+    height: Math.round(((item.ok + item.fail) / max) * 100)
+  }))
+})
+
+const failSummary = computed<FailGroup[]>(() => {
+  const groups = new Map<string, { count: number; times: string[] }>()
+  for (const row of aiCallList.value) {
+    if (row.status === 'succeeded' || !row.fail_kind) continue
+    const group = groups.get(row.fail_kind) ?? { count: 0, times: [] }
+    group.count += 1
+    if (row.started_time) group.times.push(hhmm(row.started_time))
+    groups.set(row.fail_kind, group)
+  }
+  return [...groups.entries()]
+    .filter(([, group]) => group.count >= 3)
+    .map(([kind, group]) => ({
+      kind,
+      count: group.count,
+      first: group.times.length ? group.times[group.times.length - 1] : '',
+      last: group.times.length ? group.times[0] : ''
+    }))
+})
 const resumeBreaker = async (modelId: number) => {
   await DevRepositoryApi.resumeBreaker(modelId)
   message.success('已恢复')
@@ -280,5 +422,54 @@ onMounted(load)
   margin-right: 12px;
   font-family: monospace;
   color: var(--el-text-color-secondary);
+}
+
+.dev-setting__chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 100px;
+  margin-top: 8px;
+}
+
+.dev-setting__col {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.dev-setting__bar {
+  width: 70%;
+  display: flex;
+  flex-direction: column-reverse;
+  border-radius: 2px 2px 0 0;
+  overflow: hidden;
+  background: var(--el-fill-color-light);
+}
+
+.dev-setting__bar-ok {
+  background: var(--el-color-success);
+}
+
+.dev-setting__bar-fail {
+  background: var(--el-color-danger);
+}
+
+.dev-setting__hours {
+  display: flex;
+  gap: 2px;
+  margin-top: 2px;
+}
+
+.dev-setting__hours > span {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  font-size: 9px;
+  color: var(--el-text-color-secondary);
+  transform: scale(0.85);
 }
 </style>

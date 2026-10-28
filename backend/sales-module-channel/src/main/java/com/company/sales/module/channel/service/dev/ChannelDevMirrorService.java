@@ -242,8 +242,11 @@ public class ChannelDevMirrorService {
                 .target("repository", repository.getId(), repository.getName())
                 .content("方式", "增量拉取");
         try {
-            GitResult result = git(new File(path), 180, "--git-dir=" + path, "fetch", "--prune",
-                    "--shallow-since=" + SHALLOW_SINCE, "origin", "+refs/heads/*:refs/heads/*");
+            // 只拉默认分支和最近 90 天有提交的分支，避免全量分支把副本撑大
+            List<String> args = new ArrayList<>(List.of("--git-dir=" + path, "fetch", "--prune",
+                    "--shallow-since=" + SHALLOW_SINCE, "origin"));
+            args.addAll(fetchRefspecs(repository, path));
+            GitResult result = git(new File(path), 180, args.toArray(new String[0]));
             if (result.exit() != 0) {
                 log.fail(StrUtil.maxLength(lastLine(result.stderr()), 480));
                 return false;
@@ -259,6 +262,71 @@ public class ChannelDevMirrorService {
             log.fail(StrUtil.maxLength(error.getMessage(), 480));
             return false;
         }
+    }
+
+    /**
+     * 计算 fetch 的 refspec：默认分支 + 最近 90 天有提交的分支，逐个拼 {@code +refs/heads/<b>:refs/heads/<b>}。
+     * 取不到分支列表时返回空列表，交给 git 用 remote 默认 refspec 兜底。
+     */
+    private List<String> fetchRefspecs(DevRepositoryDO repository, String path) {
+        Set<String> branches = new java.util.LinkedHashSet<>();
+        String defaultBranch = repository.getDefaultBranch();
+        if (StrUtil.isBlank(defaultBranch)) {
+            // 仓库列表接口不返回默认分支时用本地 HEAD 兜底
+            defaultBranch = resolveHeadBranch(path);
+        }
+        if (StrUtil.isNotBlank(defaultBranch) && !"HEAD".equals(defaultBranch)) {
+            branches.add(defaultBranch);
+        }
+        try {
+            GitResult result = git(new File(path), 60, "--git-dir=" + path,
+                    "for-each-ref", "--format=%(refname:short)%09%(committerdate:unix)", "--sort=-committerdate",
+                    "refs/heads");
+            if (result.exit() == 0) {
+                long cutoff = java.time.Instant.now()
+                        .minus(90, java.time.temporal.ChronoUnit.DAYS).getEpochSecond();
+                for (String line : result.stdout().split("\n")) {
+                    if (StrUtil.isBlank(line)) {
+                        continue;
+                    }
+                    String[] parts = line.split("\t");
+                    if (parts.length < 2) {
+                        continue;
+                    }
+                    try {
+                        if (Long.parseLong(parts[1].trim()) >= cutoff) {
+                            branches.add(parts[0].trim());
+                        }
+                    } catch (NumberFormatException ignore) {
+                        // 拿不到提交时间就不拉这条分支
+                    }
+                }
+            }
+        } catch (Exception error) {
+            log.warn("[mirror][读取分支列表失败：{}]", error.getMessage());
+        }
+        List<String> refspecs = new ArrayList<>();
+        for (String branch : branches) {
+            // 防注入：分支名只允许安全字符
+            if (StrUtil.isBlank(branch) || !branch.matches("[A-Za-z0-9._/\\-]{1,200}")) {
+                continue;
+            }
+            refspecs.add("+refs/heads/" + branch + ":refs/heads/" + branch);
+        }
+        return refspecs;
+    }
+
+    /** 裸仓库当前 HEAD 指向的分支名（取不到返回 HEAD） */
+    private String resolveHeadBranch(String path) {
+        try {
+            GitResult result = git(new File(path), 30, "--git-dir=" + path, "symbolic-ref", "--short", "HEAD");
+            if (result.exit() == 0) {
+                return result.stdout().trim();
+            }
+        } catch (Exception error) {
+            log.warn("[mirror][读取 HEAD 失败：{}]", error.getMessage());
+        }
+        return "HEAD";
     }
 
     /** 删掉副本（忽略、搁置、归档、解除挂载、Codeup 已删除、磁盘不足时） */
@@ -377,15 +445,47 @@ public class ChannelDevMirrorService {
         return paths;
     }
 
-    /** 单个文件内容：git show <ref>:<path> */
+    /** 单个文件内容：内部走批量读取，读不到返回 null */
     public String fileContent(DevRepositoryDO repository, String ref, String path) {
-        String resolved = resolveRef(repository, ref);
-        try {
-            GitResult result = git(new File(pathOf(repository)), 60, "--git-dir=" + pathOf(repository),
-                    "show", resolved + ":" + path);
-            return result.exit() == 0 ? result.stdout() : null;
-        } catch (Exception error) {
+        if (path == null) {
             return null;
+        }
+        return fileContents(repository, ref, List.of(path)).get(path);
+    }
+
+    /**
+     * 批量读文件内容：一次 {@code git cat-file --batch} 进程读多个文件，避免每个文件起一个进程。
+     * 请求逐行写进 stdin（{@code <ref>:<path>}），按 git 的 batch 输出协议读 stdout：
+     * 命中为 {@code <sha> <type> <size>\n} + 内容 + {@code \n}，未命中为 {@code <input> missing\n}。
+     *
+     * @return path -> 内容（读不到的不会出现在结果里）
+     */
+    public Map<String, String> fileContents(DevRepositoryDO repository, String ref, List<String> paths) {
+        Map<String, String> result = new LinkedHashMap<>();
+        if (paths == null || paths.isEmpty()) {
+            return result;
+        }
+        String resolved = resolveRef(repository, ref);
+        List<String> requests = new ArrayList<>();
+        for (String path : paths) {
+            if (StrUtil.isNotBlank(path)) {
+                requests.add(resolved + ":" + path);
+            }
+        }
+        if (requests.isEmpty()) {
+            return result;
+        }
+        try {
+            return gitCatFileBatch(pathOf(repository), requests, 120);
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+            throw new com.company.sales.framework.common.exception.ServiceException(
+                    com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_STATE.getCode(),
+                    "读取文件内容失败：" + error.getMessage());
+        } catch (IOException error) {
+            throw new com.company.sales.framework.common.exception.ServiceException(
+                    com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_STATE.getCode(),
+                    "读取文件内容失败：" + error.getMessage());
         }
     }
 
@@ -552,6 +652,106 @@ public class ChannelDevMirrorService {
             Files.deleteIfExists(askpass);
         }
         return new GitResult(process.exitValue(), out.toString(), err.toString());
+    }
+
+    /**
+     * 执行 {@code git cat-file --batch}：请求逐行写进 stdin，按 batch 协议读 stdout。
+     * 不拼命令行（只写 stdin），设超时；返回 path -> 内容（读不到的不会出现在结果里）。
+     */
+    private Map<String, String> gitCatFileBatch(String gitDir, List<String> requests, int timeoutSeconds)
+            throws IOException, InterruptedException {
+        List<String> command = new ArrayList<>();
+        command.add("git");
+        command.add("--git-dir=" + gitDir);
+        command.add("cat-file");
+        command.add("--batch");
+        ProcessBuilder builder = new ProcessBuilder(command);
+        builder.directory(new File(gitDir));
+        builder.redirectErrorStream(false);
+        builder.environment().put("GIT_TERMINAL_PROMPT", "0");
+        builder.environment().put("GIT_CONFIG_NOSYSTEM", "1");
+        Process process = builder.start();
+
+        Map<String, String> result = new LinkedHashMap<>();
+        Thread outReader = new Thread(() -> {
+            try (java.io.InputStream in = process.getInputStream()) {
+                int index = 0;
+                while (index < requests.size()) {
+                    String header = readLineBytes(in);
+                    if (header == null) {
+                        break;
+                    }
+                    String[] parts = header.split(" ");
+                    // 命中：<sha> <type> <size>；未命中：<input> missing / ambiguous
+                    if (parts.length == 3 && parts[2].matches("\\d+")) {
+                        long size = Long.parseLong(parts[2]);
+                        byte[] content = readNBytes(in, size);
+                        readNBytes(in, 1);
+                        String request = requests.get(index);
+                        result.put(request.substring(request.indexOf(':') + 1),
+                                new String(content, StandardCharsets.UTF_8));
+                    }
+                    index++;
+                }
+            } catch (IOException error) {
+                // 进程被强杀时读流会报错，忽略
+            }
+        });
+        StringBuilder err = new StringBuilder();
+        Thread errReader = new Thread(() -> readAll(process.getErrorStream(), err));
+        Thread writer = new Thread(() -> {
+            try (java.io.OutputStream stdin = process.getOutputStream()) {
+                for (String request : requests) {
+                    stdin.write((request + "\n").getBytes(StandardCharsets.UTF_8));
+                }
+                stdin.flush();
+            } catch (IOException error) {
+                // 进程提前退出时写流会报错，忽略
+            }
+        });
+        outReader.start();
+        errReader.start();
+        writer.start();
+        boolean finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS);
+        if (!finished) {
+            process.descendants().forEach(java.lang.ProcessHandle::destroyForcibly);
+            process.destroyForcibly();
+            outReader.join(2000);
+            errReader.join(2000);
+            writer.join(2000);
+            throw new IOException("git 超时（" + timeoutSeconds + " 秒）");
+        }
+        outReader.join(2000);
+        errReader.join(2000);
+        writer.join(2000);
+        return result;
+    }
+
+    /** 按 \n 读一行（不含换行），到 EOF 且没读到内容返回 null */
+    private static String readLineBytes(java.io.InputStream in) throws IOException {
+        java.io.ByteArrayOutputStream buffer = new java.io.ByteArrayOutputStream();
+        int b;
+        while ((b = in.read()) != -1) {
+            if (b == '\n') {
+                return buffer.toString(StandardCharsets.UTF_8);
+            }
+            buffer.write(b);
+        }
+        return buffer.size() == 0 ? null : buffer.toString(StandardCharsets.UTF_8);
+    }
+
+    /** 精确读 n 个字节（到 EOF 提前结束则返回已读到的部分） */
+    private static byte[] readNBytes(java.io.InputStream in, long n) throws IOException {
+        byte[] data = new byte[(int) n];
+        int read = 0;
+        while (read < n) {
+            int count = in.read(data, read, (int) (n - read));
+            if (count == -1) {
+                break;
+            }
+            read += count;
+        }
+        return java.util.Arrays.copyOf(data, read);
     }
 
     private static void readAll(java.io.InputStream stream, StringBuilder sink) {

@@ -47,3 +47,9 @@ WHERE NOT EXISTS (SELECT 1 FROM infra_job WHERE handler_name = 'channelDevDeepJo
 -- 深度分析 Job：改为每 2 分钟从排队表领取任务（重启不丢）
 UPDATE infra_job SET cron_expression='0 0/2 * * * ?', name='深度分析队列 Job', updater='system', update_time=NOW()
  WHERE handler_name='channelDevDeepJob' AND deleted=b'0' AND cron_expression<>'0 0/2 * * * ?';
+
+-- 研发：本地代码副本每周整理（git gc 重新打包 + 清理临时副本），每周一 04:00
+INSERT INTO infra_job (name, status, handler_name, handler_param, cron_expression,
+                       retry_count, retry_interval, monitor_timeout, creator, updater)
+SELECT '本地代码副本整理 Job', 1, 'channelDevMirrorMaintainJob', NULL, '0 0 4 ? * MON', 0, 0, 0, 'system', 'system'
+WHERE NOT EXISTS (SELECT 1 FROM infra_job WHERE handler_name = 'channelDevMirrorMaintainJob' AND deleted = b'0');

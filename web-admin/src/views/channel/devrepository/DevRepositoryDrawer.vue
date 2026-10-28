@@ -489,8 +489,37 @@
             </div>
             <div v-if="(deepSummary.flows ?? []).length" class="dev-card mb-12px">
               <div class="dev-card__title">核心流程</div>
-              <div v-for="flow in deepSummary.flows" :key="flow.name" class="dev-subtitle">
-                <b>{{ flow.name }}</b>：{{ (flow.steps ?? []).join(' → ') }}
+              <el-collapse>
+                <el-collapse-item v-for="flow in deepSummary.flows" :key="flow.name" :title="flow.name">
+                  <el-steps v-if="(flow.steps ?? []).length" :active="(flow.steps ?? []).length" simple>
+                    <el-step v-for="(step, stepIndex) in flow.steps ?? []" :key="stepIndex" :title="String(step)" />
+                  </el-steps>
+                  <div v-else class="dev-subtitle">没有步骤</div>
+                </el-collapse-item>
+              </el-collapse>
+            </div>
+            <div v-if="scanEntities.length || scanTables.length" class="dev-card mb-12px">
+              <div class="dev-card__title">数据模型</div>
+              <div v-for="entity in scanEntities" :key="entity.file" class="dev-subtitle">
+                <b>{{ entity.file }}</b>：
+                <template v-if="entity.fields.length <= ENTITY_FIELD_LIMIT">{{ entity.fields.join('、') }}</template>
+                <template v-else>
+                  {{ (expandedEntities.has(entity.file) ? entity.fields : entity.fields.slice(0, ENTITY_FIELD_LIMIT)).join('、') }}
+                  <el-link type="primary" class="ml-5px" @click="toggleEntity(entity.file)">
+                    {{ expandedEntities.has(entity.file) ? '收起' : `展开全部（${entity.fields.length}）` }}
+                  </el-link>
+                </template>
+              </div>
+              <div v-if="scanTables.length" class="dev-subtitle mt-5px">
+                <b>数据表</b>：{{ scanTables.join('、') }}
+              </div>
+            </div>
+            <div v-if="noPermissionApis.length" class="dev-card mb-12px">
+              <div class="dev-card__title">权限（没加权限的接口 {{ noPermissionApis.length }}）</div>
+              <div v-for="api in noPermissionApis" :key="api.method + ' ' + api.path" class="dev-subtitle">
+                <span class="dev-detail__bad">{{ api.method }} {{ api.path }}</span>
+                <template v-if="api.name">（{{ api.name }}）</template>
+                <span class="dev-detail__muted ml-5px">· {{ api.evidence }}</span>
               </div>
             </div>
             <div v-for="module in deepReport.modules ?? []" :key="module.id" class="dev-card mb-12px">
@@ -504,7 +533,7 @@
                   <b>流程</b>：<span v-for="flow in moduleParsed(module).flows" :key="flow.name">{{ flow.name }}（{{ (flow.steps ?? []).join(' → ') }}） </span>
                 </div>
                 <div v-if="(moduleParsed(module).rules ?? []).length" class="dev-subtitle">
-                  <b>业务规则</b>：<div v-for="(rule, index) in moduleParsed(module).rules" :key="index">{{ rule.rule }} <span class="dev-link">{{ rule.evidence }}</span></div>
+                  <b>业务规则</b>：<div v-for="(rule, index) in moduleParsed(module).rules" :key="index">{{ rule.rule }} <el-link v-if="rule.evidence" type="primary" @click="openEvidence(rule.evidence)">{{ rule.evidence }}</el-link></div>
                 </div>
                 <div v-if="(moduleParsed(module).operations ?? []).length" class="dev-subtitle">
                   <b>操作</b>：<span v-for="op in moduleParsed(module).operations" :key="op.action">{{ op.action }}（{{ op.api }}） </span>
@@ -520,13 +549,14 @@
                 <div>
                   <el-tag size="small" :type="concern.level === '高' ? 'danger' : concern.level === '中' ? 'warning' : 'info'">{{ concern.level }}</el-tag>
                   <span class="ml-5px">{{ concern.title }}</span>
-                  <span class="dev-subtitle ml-5px">{{ concern.evidence }}</span>
+                  <el-link v-if="concern.evidence" type="primary" class="ml-5px" @click="openEvidence(concern.evidence)">{{ concern.evidence }}</el-link>
                   <el-tag size="small" class="ml-5px" type="info">{{ concernStatusLabel(concern.status) }}</el-tag>
                 </div>
                 <pre v-if="concern.snippet" class="dev-concern__code">{{ concern.snippet }}</pre>
                 <div v-if="canWrite" class="mt-5px">
                   <el-button size="small" @click="handleConcern(concern, 'confirmed')">确认是问题</el-button>
                   <el-button size="small" @click="handleConcern(concern, 'dismissed')">不是问题</el-button>
+                  <el-button size="small" @click="handleConcern(concern, 'converted')">转待办</el-button>
                 </div>
               </div>
             </div>
@@ -671,15 +701,14 @@ const visible = ref(false)
 const repository = ref<DevRepository>()
 const analysis = ref<any>()
 const suggestions = ref<DevRepoMatch[]>([])
-const activity = ref<Record<string, any>>()
-const suggestTrace = ref<Record<string, any>>()
+const activity = ref<Record<string, any> | undefined>()
+const suggestTrace = ref<Record<string, any> | undefined>()
 const analysisProgress = ref('')
 const groupList = ref<DevRepository[]>([])
 const runLogs = ref<DevRunLog[]>([])
 const tab = ref('overview')
 const candidates = ref<DevCandidate[]>([])
 const searchKeyword = ref('')
-const codeRef = ref()
 const attachConfirmRef = ref()
 const analysisPoll = usePoll()
 const internalVisible = ref(false)
@@ -708,9 +737,6 @@ const trace = computed(() => {
     return undefined
   }
 })
-const readCount = computed(() => (trace.value?.keyFiles ?? []).filter((f: any) => f.status === 'read').length)
-const skippedCount = computed(() => (trace.value?.keyFiles ?? []).filter((f: any) => f.status === 'skipped_budget').length)
-const failedCount = computed(() => (trace.value?.keyFiles ?? []).filter((f: any) => f.status === 'failed').length)
 const aiInputVisible = ref(false)
 const aiInputContent = ref('')
 const showAiInput = async () => {
@@ -752,6 +778,46 @@ const deepSummary = computed(() => {
   }
 })
 const deepConcerns = computed(() => deepReport.value.concerns ?? [])
+
+interface ScanEntity {
+  file: string
+  fields: string[]
+}
+interface ScanApi {
+  method: string
+  path: string
+  name: string
+  permission: string
+  evidence: string
+}
+
+const ENTITY_FIELD_LIMIT = 8
+const expandedEntities = ref<Set<string>>(new Set())
+const toggleEntity = (file: string) => {
+  const next = new Set(expandedEntities.value)
+  if (next.has(file)) {
+    next.delete(file)
+  } else {
+    next.add(file)
+  }
+  expandedEntities.value = next
+}
+const scanEntities = computed<ScanEntity[]>(() => (scan.value?.entities ?? []) as ScanEntity[])
+const scanTables = computed<string[]>(() => (scan.value?.tableDdl ?? []) as string[])
+const noPermissionApis = computed<ScanApi[]>(() =>
+  ((scan.value?.apis ?? []) as ScanApi[]).filter((api) => !api.permission)
+)
+/** evidence 形如「文件:行号」，取最后一个冒号前的路径 */
+const evidencePath = (evidence?: string): string => {
+  const value = evidence ?? ''
+  const index = value.lastIndexOf(':')
+  return index > 0 ? value.slice(0, index) : value
+}
+const openEvidence = (evidence?: string) => {
+  const path = evidencePath(evidence)
+  if (path) openFile(path)
+}
+
 const moduleParsed = (module: any) => {
   if (!module.report) return null
   try {
@@ -840,11 +906,11 @@ const open = async (row: DevRepository) => {
     repository.value = detail.repository ?? row
     analysis.value = detail.analysis
     suggestions.value = detail.suggestions ?? []
-    activity.value = detail.activity
+    activity.value = detail.activity ?? undefined
     suggestTrace.value = detail.suggestTrace ?? undefined
   }
   analysisProgress.value = (row as any).analysisProgress ?? ''
-  groupList.value = (group ?? []).filter((item) => item.id !== id)
+  groupList.value = ((group ?? []) as DevRepository[]).filter((item) => item.id !== id)
   runLogs.value = logs?.list ?? []
   await loadRefs(id)
   loadDeep()
@@ -869,7 +935,7 @@ const pollAnalysis = (id: number) => {
         if (detail) {
           repository.value = detail.repository
           analysis.value = detail.analysis
-          activity.value = detail.activity
+          activity.value = detail.activity ?? undefined
         }
         emit('changed')
         return false

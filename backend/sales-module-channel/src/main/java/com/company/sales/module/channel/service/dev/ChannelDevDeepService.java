@@ -722,7 +722,7 @@ public class ChannelDevDeepService {
     /** 处理疑点：确认是问题 / 不是问题 */
     public void handleConcern(Long concernId, String status, String feedback) {
         businessGuard.requirePermission("channel:project-dev:update");
-        if (!List.of("confirmed", "dismissed", "open").contains(status)) {
+        if (!List.of("confirmed", "dismissed", "open", "converted").contains(status)) {
             throw new com.company.sales.framework.common.exception.ServiceException(
                     com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_STATE.getCode(), "状态不支持");
         }

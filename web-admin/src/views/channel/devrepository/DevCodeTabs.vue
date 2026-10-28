@@ -26,7 +26,7 @@
                 :key="part.path"
                 type="primary"
                 class="mr-5px"
-                @click="openFile({ path: part.path, directory: index < breadcrumb.length - 1 })"
+                @click="openFile({ path: part.path, directory: Number(index) < breadcrumb.length - 1 })"
                 >{{ part.name }}</el-link
               >
               <span v-if="breadcrumb.length" class="dev-code__muted">/</span>

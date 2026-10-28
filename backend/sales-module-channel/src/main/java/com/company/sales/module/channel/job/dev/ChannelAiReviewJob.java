@@ -6,6 +6,7 @@ import com.company.sales.module.channel.service.dev.ChannelAiReviewService;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * AI Review 队列 Job：每 5 分钟跑 2 个待审任务。
@@ -21,9 +22,17 @@ public class ChannelAiReviewJob implements JobHandler {
     @Resource
     private ChannelAiReviewService aiReviewService;
 
+    @jakarta.annotation.Resource
+    private JdbcTemplate jdbcTemplate;
+
     @Override
     @TenantJob
     public String execute(String param) {
+        // AI 已熔断时整轮跳过
+        if (!jdbcTemplate.queryForList("SELECT id FROM channel_ai_breaker WHERE tenant_id=? AND state='open'",
+                com.company.sales.framework.tenant.core.context.TenantContextHolder.getTenantId()).isEmpty()) {
+            return "AI 已熔断，本轮跳过";
+        }
         // 还没在「研发设置」里配 Codeup 时安静跳过，避免每 5/10/30 分钟打一堆异常堆栈
         if (!configured()) {
             log.info("[execute][未配置 Codeup，跳过]");

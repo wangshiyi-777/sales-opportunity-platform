@@ -330,15 +330,6 @@ const queryParams = reactive({
   groupCollapse: true
 })
 
-/** 页签：状态 + 数量 */
-const tabs = computed(() => [
-  { label: '仓库', value: '', count: counts.value.total ?? 0 },
-  { label: '已挂项目', value: 'matched', count: counts.value.matched ?? 0 },
-  { label: '待确认', value: 'pending', count: counts.value.pending ?? 0 },
-  { label: '未分析', value: 'unanalyzed', count: counts.value.unanalyzed ?? 0 },
-  { label: '分析失败', value: 'analysisFailed', count: statusBar.value?.analysisFailed ?? 0 },
-  { label: '搁置/忽略', value: 'shelvedIgnored', count: statusBar.value?.shelvedIgnored ?? 0 }
-])
 
 const onSelect = (rows: DevRepository[]) => {
   selectedIds.value = rows.map((row) => row.id)

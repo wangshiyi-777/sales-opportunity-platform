@@ -288,7 +288,7 @@ const queryParams = reactive({
   pageSize: 10,
   opportunityId: undefined,
   code: undefined,
-  name: undefined,
+  name: undefined as string | undefined,
   ownerUserId: undefined,
   status: undefined,
   createTime: []

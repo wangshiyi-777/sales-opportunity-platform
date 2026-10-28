@@ -94,6 +94,7 @@
 import { AiReviewApi, type AiReviewIssue, type AiReviewTask } from '@/api/channel/aireview'
 import { DevRepositoryApi, type DevChangeRequest } from '@/api/channel/devrepository'
 import { checkPermi } from '@/utils/permission'
+import { ElMessageBox } from 'element-plus'
 import {
   changeRequestStateLabel,
   changeRequestStateTag,
@@ -168,7 +169,8 @@ const runReview = async () => {
 const handle = async (issue: AiReviewIssue, status: string) => {
   let feedback: string | undefined
   if (status === 'dismissed') {
-    feedback = await message.prompt('请填写驳回原因').then((res: any) => res?.value)
+    const res = await ElMessageBox.prompt('请填写驳回原因', '驳回', { inputPlaceholder: '原因' }).catch(() => null)
+    feedback = res?.value
     if (!feedback) return
   }
   await AiReviewApi.handle(issue.id, status, feedback)

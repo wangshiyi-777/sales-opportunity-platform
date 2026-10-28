@@ -250,7 +250,7 @@
         <div class="hint">支持视觉由是否选「图片」决定，不用单独设。</div>
       </el-form-item>
       <el-form-item v-for="type in modelForm.multimodalInputTypes" :key="type" :label="`${typeLabel(type)}传输方式`">
-        <el-checkbox-group v-model="modelForm.multimodalInputTransports[type]">
+        <el-checkbox-group v-model="(modelForm.multimodalInputTransports || {})[type]">
           <el-checkbox label="url">URL</el-checkbox>
           <el-checkbox label="base64">Base64</el-checkbox>
         </el-checkbox-group>

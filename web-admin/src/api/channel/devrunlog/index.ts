@@ -40,6 +40,7 @@ export interface DevStatusBar {
   reviewedToday?: number
   tokensUsed?: number
   tokensBudget?: number
+  tokensWeekAvg?: number
   runningSync?: { runId: number; done: number; total: number } | null
   queueEta?: string | null
   unanalyzed?: number

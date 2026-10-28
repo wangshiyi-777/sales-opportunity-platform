@@ -174,7 +174,7 @@
         </div>
         <div v-if="detail.log?.triggerRunId" class="dev-log__block">
           <div class="dev-log__block-title">关联</div>
-          <el-link type="primary" @click="openDetail({ id: detail.log.triggerRunId })">由记录 #{{ detail.log.triggerRunId }} 触发</el-link>
+          <el-link type="primary" @click="openDetail({ id: detail.log.triggerRunId } as DevRunLog)">由记录 #{{ detail.log.triggerRunId }} 触发</el-link>
         </div>
       </template>
     </el-drawer>
@@ -312,7 +312,7 @@ const getList = async () => {
     list.value = await Promise.all(
       (data.list ?? []).map(async (row: DevRunLog) => {
         if (row.childCount && row.childCount > 0) {
-          const detailData = await DevRunLogApi.get(row.id)
+          const detailData = await DevRunLogApi.get(row.id as number)
           return { ...row, children: detailData.children ?? [] }
         }
         return row
@@ -333,7 +333,7 @@ const handleQuery = () => {
   getList()
 }
 const openDetail = async (row: DevRunLog) => {
-  detail.value = await DevRunLogApi.get(row.id)
+  detail.value = await DevRunLogApi.get(row.id as number)
   detailVisible.value = true
 }
 

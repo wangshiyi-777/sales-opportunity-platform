@@ -46,6 +46,29 @@ public class ChannelDevScanService {
             "path\\s*:\\s*[\"'`]([^\"'`]+)[\"'`]\\s*,\\s*component");
     private static final Pattern EXTERNAL = Pattern.compile("https?://([a-z0-9.\\-]+\\.[a-z]{2,})", Pattern.CASE_INSENSITIVE);
     private static final Pattern TODO = Pattern.compile("(?i)//\\s*(TODO|FIXME|XXX)");
+    /** 被注释掉的 Java 路由注解 */
+    private static final Pattern COMMENTED_MAPPING = Pattern.compile("//\\s*@(?:Get|Post|Request)Mapping");
+    /** 被注释掉的前端路由：// path: 或块注释里的 path: */
+    private static final Pattern COMMENTED_ROUTE = Pattern.compile("(?://|/\\*)\\s*path\\s*:");
+    /** 空方法体：签名后紧跟 { 可选 return null;/return; } */
+    private static final Pattern EMPTY_METHOD = Pattern.compile(
+            "public\\s+[\\w<>,.\\[\\]\\s]+\\s+(\\w+)\\s*\\([^)]*\\)\\s*(?:throws\\s+[\\w,.\\s]+)?\\{\\s*(?:return\\s+null\\s*;|return\\s*;)?\\s*\\}");
+    /** 枚举声明 */
+    private static final Pattern ENUM_DECL = Pattern.compile("enum\\s+(\\w+)\\s*\\{([^}]*)\\}");
+    /** 静态常量 */
+    private static final Pattern STATIC_FINAL = Pattern.compile("static\\s+final\\s+[\\w<>\\[\\]]+\\s+(\\w+)\\s*=");
+    /** 建表语句 */
+    private static final Pattern CREATE_TABLE = Pattern.compile(
+            "CREATE\\s+TABLE\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?[`\"']?([\\w.]+)", Pattern.CASE_INSENSITIVE);
+    /** 消息队列 / 定时任务 / 第三方 SDK 线索关键词 */
+    private static final Map<String, Pattern> MESSAGING_KEYWORDS = new LinkedHashMap<>();
+    static {
+        for (String keyword : new String[]{"@RabbitListener", "@KafkaListener", "@RocketMQMessageListener",
+                "@Scheduled", "@XxlJob", "com.aliyun.", "com.tencentcloudapi.", "com.alipay", "weixin",
+                "wx.", "aliyun-", "amqp", "rocketmq", "kafka"}) {
+            MESSAGING_KEYWORDS.put(keyword, Pattern.compile(Pattern.quote(keyword)));
+        }
+    }
 
     @Resource
     private ChannelDevMirrorService mirrorService;
@@ -86,6 +109,10 @@ public class ChannelDevScanService {
         int todo = 0;
         int testFiles = 0;
         Set<String> domains = new LinkedHashSet<>();
+        List<String> commentedRoutes = new ArrayList<>();
+        List<String> emptyMethods = new ArrayList<>();
+        Set<String> messaging = new LinkedHashSet<>();
+        List<Map<String, Object>> enums = new ArrayList<>();
         int scanned = 0;
         for (String path : tree) {
             if (scanned >= MAX_FILES) {
@@ -120,6 +147,14 @@ public class ChannelDevScanService {
             if (path.endsWith("DO.java") || path.endsWith("Entity.java")) {
                 collectEntity(path, content, entities);
             }
+            collectCommented(path, content, commentedRoutes);
+            collectMessaging(path, content, messaging);
+            if (path.endsWith(".java")) {
+                collectEmptyMethods(path, content, emptyMethods);
+                if (path.endsWith("Enum.java") || path.endsWith("Status.java") || path.endsWith("Constant.java")) {
+                    collectEnum(path, content, enums);
+                }
+            }
         }
         scan.put("apis", apis);
         scan.put("apiCount", apis.size());
@@ -129,6 +164,10 @@ public class ChannelDevScanService {
         scan.put("testFiles", testFiles);
         scan.put("todoCount", todo);
         scan.put("externalDomains", new ArrayList<>(domains));
+        scan.put("commentedRoutes", commentedRoutes.stream().limit(100).toList());
+        scan.put("emptyMethods", emptyMethods.stream().limit(100).toList());
+        scan.put("messaging", new ArrayList<>(messaging));
+        scan.put("enums", enums.stream().limit(50).toList());
 
         // 3) 前端路由与接口调用，以及与后端的对应关系
         List<Map<String, Object>> frontendApis = new ArrayList<>();
@@ -166,6 +205,34 @@ public class ChannelDevScanService {
             }
         }
         scan.put("frontendOnlyApis", unmatched.stream().distinct().limit(100).toList());
+        // 后端有、前端没调的接口（复用 similar 反向比对）
+        List<String> backendUnmatched = new ArrayList<>();
+        for (String bePath : apiPaths) {
+            boolean hit = frontendApis.stream().anyMatch(item -> similar(String.valueOf(item.get("path")), bePath));
+            if (!hit) {
+                backendUnmatched.add(bePath);
+            }
+        }
+        scan.put("backendOnlyApis", backendUnmatched.stream().distinct().limit(100).toList());
+
+        // 4) 建表语句：扫 .sql 文件里的 CREATE TABLE
+        Set<String> tables = new LinkedHashSet<>();
+        int sqlScanned = 0;
+        for (String path : tree) {
+            if (sqlScanned >= MAX_FILES || tables.size() >= 100) {
+                break;
+            }
+            if (!path.toLowerCase().endsWith(".sql")) {
+                continue;
+            }
+            String content = mirrorService.fileContent(repository, ref, path);
+            if (content == null || content.length() > MAX_FILE_CHARS) {
+                continue;
+            }
+            sqlScanned++;
+            collectDdl(content, tables);
+        }
+        scan.put("tableDdl", new ArrayList<>(tables));
         return scan;
     }
 
@@ -226,6 +293,97 @@ public class ChannelDevScanService {
         }
         if (!fields.isEmpty()) {
             entities.add(Map.of("file", path, "fields", fields.stream().limit(60).toList()));
+        }
+    }
+
+    /** 被注释掉的路由 / 接口：Java 的 @XxxMapping 与前端 path:，格式 文件:行号 内容前80字 */
+    private void collectCommented(String path, String content, List<String> out) {
+        if (out.size() >= 100) {
+            return;
+        }
+        String[] lines = content.split("\n");
+        for (int index = 0; index < lines.length && out.size() < 100; index++) {
+            String line = lines[index];
+            if (COMMENTED_MAPPING.matcher(line).find() || COMMENTED_ROUTE.matcher(line).find()) {
+                String text = line.trim();
+                if (text.length() > 80) {
+                    text = text.substring(0, 80);
+                }
+                out.add(path + ":" + (index + 1) + " " + text);
+            }
+        }
+    }
+
+    /** 空方法体：格式 文件:方法名 */
+    private void collectEmptyMethods(String path, String content, List<String> out) {
+        if (out.size() >= 100) {
+            return;
+        }
+        Matcher matcher = EMPTY_METHOD.matcher(content);
+        while (matcher.find() && out.size() < 100) {
+            out.add(path + ":" + matcher.group(1));
+        }
+    }
+
+    /** 消息队列 / 定时任务 / 第三方 SDK 线索：格式 文件:命中关键词 */
+    private void collectMessaging(String path, String content, Set<String> out) {
+        if (out.size() >= 100) {
+            return;
+        }
+        for (Map.Entry<String, Pattern> entry : MESSAGING_KEYWORDS.entrySet()) {
+            if (out.size() >= 100) {
+                return;
+            }
+            if (entry.getValue().matcher(content).find()) {
+                out.add(path + ":" + entry.getKey());
+            }
+        }
+    }
+
+    /** 枚举与状态常量 */
+    private void collectEnum(String path, String content, List<Map<String, Object>> out) {
+        if (out.size() >= 50) {
+            return;
+        }
+        List<String> values = new ArrayList<>();
+        String name = null;
+        Matcher decl = ENUM_DECL.matcher(content);
+        if (decl.find()) {
+            name = decl.group(1);
+            String body = decl.group(2);
+            int semi = body.indexOf(';');
+            if (semi >= 0) {
+                body = body.substring(0, semi);
+            }
+            for (String part : body.split(",")) {
+                String value = part.trim();
+                int paren = value.indexOf('(');
+                if (paren >= 0) {
+                    value = value.substring(0, paren).trim();
+                }
+                if (value.matches("\\w+")) {
+                    values.add(value);
+                }
+            }
+        }
+        Matcher constant = STATIC_FINAL.matcher(content);
+        while (constant.find()) {
+            values.add(constant.group(1));
+        }
+        if (values.isEmpty()) {
+            return;
+        }
+        List<String> distinct = values.stream().distinct().limit(40).toList();
+        String entryName = name != null ? name
+                : StrUtil.subBefore(StrUtil.subAfter(path, "/", true), ".", false);
+        out.add(Map.of("file", path, "name", entryName, "values", distinct));
+    }
+
+    /** 建表语句：收集表名 */
+    private void collectDdl(String content, Set<String> tables) {
+        Matcher matcher = CREATE_TABLE.matcher(content);
+        while (matcher.find() && tables.size() < 100) {
+            tables.add(matcher.group(1));
         }
     }
 
