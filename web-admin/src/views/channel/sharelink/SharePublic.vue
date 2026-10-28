@@ -11,7 +11,7 @@
           <span>约定价</span><b>{{ formatAmount(data.agreedPrice, '-') }}</b>
         </div>
         <div v-if="data.expiresTime" class="share-row">
-          <span>链接有效期至</span><b>{{ data.expiresTime.replace('T', ' ').slice(0, 16) }}</b>
+          <span>链接有效期至</span><b>{{ formatDate(data.expiresTime, 'YYYY-MM-DD HH:mm') }}</b>
         </div>
         <div v-if="data.watermark" class="share-mark">{{ data.watermark }}</div>
       </template>
@@ -23,6 +23,7 @@
 <script setup lang="ts">
 import { ShareLinkApi, ShareLinkView } from '@/api/channel/sharelink'
 import { formatAmount } from '../components/useChannelFormat'
+import { formatDate } from '@/utils/formatTime'
 
 /** 对外分享页：不需要登录，凭链接里的 token 查看生成时的商机摘要 */
 defineOptions({ name: 'ChannelSharePublic' })

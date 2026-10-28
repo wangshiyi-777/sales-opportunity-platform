@@ -6,7 +6,8 @@ export interface ShareLink {
   opportunityName?: string | null
   token: string
   url: string
-  expiresTime?: string | null
+  /** 毫秒时间戳（后端 LocalDateTime 用时间戳序列化） */
+  expiresTime?: number | null
   watermark?: string | null
   viewCount: number
   lastViewTime?: string | null
@@ -23,13 +24,15 @@ export interface ShareLinkView {
   agreedPrice?: number | null
   watermark?: string | null
   viewCount: number
-  expiresTime?: string | null
+  /** 毫秒时间戳（后端 LocalDateTime 用时间戳序列化） */
+  expiresTime?: number | null
 }
 
 export const ShareLinkApi = {
   create: async (data: {
     opportunityId: number
-    expiresTime?: string | null
+    /** 毫秒时间戳（后端 LocalDateTime 用时间戳序列化） */
+    expiresTime?: number | null
     watermark?: string
     requestKey?: string
   }): Promise<ShareLink> => await request.post({ url: `/channel/share-link/create`, data }),

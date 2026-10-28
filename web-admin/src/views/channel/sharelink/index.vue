@@ -22,7 +22,7 @@
       </el-table-column>
       <el-table-column label="水印" prop="watermark" min-width="180" show-overflow-tooltip />
       <el-table-column label="过期时间" min-width="170">
-        <template #default="{ row }">{{ row.expiresTime || '—' }}</template>
+        <template #default="{ row }">{{ row.expiresTime ? formatDate(row.expiresTime, 'YYYY-MM-DD HH:mm') : '—' }}</template>
       </el-table-column>
       <el-table-column label="查看次数" prop="viewCount" width="100" align="center" />
       <el-table-column label="最近查看" prop="lastViewTime" min-width="170">
@@ -63,7 +63,7 @@
         <el-date-picker
           v-model="form.expiresTime"
           type="datetime"
-          value-format="YYYY-MM-DD HH:mm:ss"
+          value-format="x"
           placeholder="默认 7 天，最多 90 天"
           :disabled-date="disabledDate"
           class="!w-full"
@@ -82,6 +82,7 @@
 
 <script setup lang="ts">
 import { ShareLink, ShareLinkApi } from '@/api/channel/sharelink'
+import { formatDate } from '@/utils/formatTime'
 import ChannelOpportunitySelect from '../components/OpportunitySelect.vue'
 
 defineOptions({ name: 'ChannelShareLink' })
@@ -93,28 +94,23 @@ const list = ref<ShareLink[]>([])
 const opportunityId = ref<number>()
 const visible = ref(false)
 
-/** 过期时间默认 7 天；只能选今天到 90 天以内（后端也会再校验一次） */
+/**
+ * 过期时间默认 7 天；只能选今天到 90 天以内（后端也会再校验一次）。
+ * value-format 用 "x"（毫秒时间戳）：后端的 LocalDateTime 反序列化只认时间戳。
+ */
 const MAX_VALID_DAYS = 90
-const pad = (n: number) => String(n).padStart(2, '0')
-const toText = (d: Date) =>
-  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:00`
-const defaultExpires = () => {
-  const d = new Date()
-  d.setDate(d.getDate() + 7)
-  return toText(d)
-}
+const DAY_MS = 86400000
+const defaultExpires = () => Date.now() + 7 * DAY_MS
 const disabledDate = (date: Date) => {
   const today = new Date()
   today.setHours(0, 0, 0, 0)
-  const max = new Date()
-  max.setDate(max.getDate() + MAX_VALID_DAYS)
-  max.setHours(23, 59, 59, 999)
-  return date.getTime() < today.getTime() || date.getTime() > max.getTime()
+  return date.getTime() < today.getTime() || date.getTime() > Date.now() + MAX_VALID_DAYS * DAY_MS
 }
 
 const form = reactive<{
   opportunityId?: number
-  expiresTime: string
+  /** 毫秒时间戳（value-format="x"），后端 LocalDateTime 只认时间戳 */
+  expiresTime?: number
   watermark: string
 }>({ opportunityId: undefined, expiresTime: defaultExpires(), watermark: '' })
 

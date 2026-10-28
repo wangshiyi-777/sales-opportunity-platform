@@ -8,7 +8,7 @@
         <el-date-picker
           v-model="form.expiresTime"
           type="datetime"
-          value-format="YYYY-MM-DD HH:mm:ss"
+          value-format="x"
           placeholder="默认 7 天，最多 90 天"
           :disabled-date="disabledDate"
           class="!w-190px"
@@ -45,9 +45,7 @@
         </template>
       </el-table-column>
       <el-table-column label="过期" min-width="130">
-        <template #default="{ row }">{{
-          row.expiresTime ? String(row.expiresTime).replace('T', ' ').slice(0, 16) : '—'
-        }}</template>
+        <template #default="{ row }">{{ row.expiresTime ? formatDate(row.expiresTime, 'YYYY-MM-DD HH:mm') : '—' }}</template>
       </el-table-column>
       <el-table-column label="查看" prop="viewCount" width="60" align="center" />
       <el-table-column label="" width="80" align="center">
@@ -70,6 +68,7 @@
 
 <script setup lang="ts">
 import { ShareLink, ShareLinkApi } from '@/api/channel/sharelink'
+import { formatDate } from '@/utils/formatTime'
 
 /** 商机详情里的「分享」：为这个项目生成对外链接，看谁看过，随时撤销 */
 defineOptions({ name: 'ChannelShareLinkDialog' })
@@ -81,25 +80,20 @@ const saving = ref(false)
 const opportunityId = ref<number>()
 const name = ref('')
 const list = ref<ShareLink[]>([])
-const form = reactive({ expiresTime: '', watermark: '' })
+const form = reactive<{ expiresTime?: number; watermark: string }>({ expiresTime: undefined, watermark: '' })
 
-/** 过期时间默认给 7 天；只能选今天到 90 天以内 */
+/**
+ * 过期时间默认给 7 天；只能选今天到 90 天以内。
+ * 注意 value-format 用 "x"（毫秒时间戳）：后端的 LocalDateTime 反序列化只认时间戳，
+ * 传 "YYYY-MM-DD HH:mm:ss" 字符串会被解析成 1970-01-01。
+ */
 const MAX_VALID_DAYS = 90
-const pad = (n: number) => String(n).padStart(2, '0')
-const toText = (d: Date) =>
-  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:00`
-const defaultExpires = () => {
-  const d = new Date()
-  d.setDate(d.getDate() + 7)
-  return toText(d)
-}
+const DAY_MS = 86400000
+const defaultExpires = () => Date.now() + 7 * DAY_MS
 const disabledDate = (date: Date) => {
   const today = new Date()
   today.setHours(0, 0, 0, 0)
-  const max = new Date()
-  max.setDate(max.getDate() + MAX_VALID_DAYS)
-  max.setHours(23, 59, 59, 999)
-  return date.getTime() < today.getTime() || date.getTime() > max.getTime()
+  return date.getTime() < today.getTime() || date.getTime() > Date.now() + MAX_VALID_DAYS * DAY_MS
 }
 
 const load = async () => {
