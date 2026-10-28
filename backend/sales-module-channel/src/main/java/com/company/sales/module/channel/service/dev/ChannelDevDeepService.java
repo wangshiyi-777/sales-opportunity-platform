@@ -173,7 +173,8 @@ public class ChannelDevDeepService {
                             "deep_module", "repository", repositoryId, repository.getName()));
             ChannelLlmClient.JsonCall<ModuleReport> call;
             try {
-                call = llmClient.callForJson(modulePrompt(), input.text(), ModuleReport.class);
+                call = llmClient.callForJson(modulePrompt(), input.text(), ModuleReport.class,
+                        ChannelLlmClient.BACKGROUND_TIMEOUT_SECONDS);
             } finally {
                 com.company.sales.module.agent.service.ai.guard.AfvAiGuard.clearContext();
             }
@@ -475,7 +476,8 @@ public class ChannelDevDeepService {
         ChannelLlmClient.JsonCall<Map<String, Object>> call;
         try {
             call = llmClient.callForJson(summaryPrompt(), text.toString(),
-                    (Class<Map<String, Object>>) (Class<?>) Map.class);
+                    (Class<Map<String, Object>>) (Class<?>) Map.class,
+                    ChannelLlmClient.BACKGROUND_TIMEOUT_SECONDS);
         } finally {
             com.company.sales.module.agent.service.ai.guard.AfvAiGuard.clearContext();
         }

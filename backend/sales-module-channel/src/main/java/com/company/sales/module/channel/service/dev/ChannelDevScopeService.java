@@ -125,7 +125,8 @@ public class ChannelDevScopeService {
                             String.valueOf(repository.get("name"))));
             ChannelLlmClient.JsonCall<ScopeResult> call;
             try {
-                call = llmClient.callForJson(prompt(), text.toString(), ScopeResult.class);
+                call = llmClient.callForJson(prompt(), text.toString(), ScopeResult.class,
+                        ChannelLlmClient.BACKGROUND_TIMEOUT_SECONDS);
             } finally {
                 com.company.sales.module.agent.service.ai.guard.AfvAiGuard.clearContext();
             }

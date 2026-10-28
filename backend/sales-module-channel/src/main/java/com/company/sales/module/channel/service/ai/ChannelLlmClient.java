@@ -43,6 +43,25 @@ public class ChannelLlmClient {
     private static final int MAX_ATTEMPTS = 2;
     /** 单次调用超时（秒） */
     private static final long TIMEOUT_SECONDS = 90;
+    /**
+     * 后台任务（仓库速览 / 范围识别 / 深度分析 / 匹配判定）的超时（秒）。
+     *
+     * <p>这些不是用户盯着界面等的交互调用，而是一次性的后台任务，大仓库跑一两分钟很正常
+     * （实测速览有 68 秒的），按 90 秒掐会白白失败。交互调用（助手、移动端意图）仍用 90 秒。
+     */
+    public static final long BACKGROUND_TIMEOUT_SECONDS = 180;
+    /**
+     * HTTP 层超时（秒）。
+     *
+     * <p>必须显式设置：Spring AI 的 {@code OpenAiChatOptions} 默认只给 <b>60 秒</b>
+     * （{@code AbstractOpenAiOptions.DEFAULT_TIMEOUT}），它会被塞进 OkHttp 的 {@code callTimeout}。
+     * 带思考的模型（如 deepseek-v4.1-flash）经常跑 60 秒以上，超时后 OkHttp 自己取消请求，
+     * 抛出来的却是「stream was reset: CANCEL」——看起来像网关掐连接，其实是客户端超时。
+     *
+     * <p>这里放宽到 5 分钟，让真正的上限由上面的 {@link #TIMEOUT_SECONDS} 兜着：
+     * 超时时能报出「调用超时（90 秒）」，而不是这句查不出原因的 CANCEL。
+     */
+    private static final long HTTP_TIMEOUT_SECONDS = 300;
     /** 模型连接缓存上限：键里带了密钥摘要，换 key 会生成新键，靠上限淘汰旧的 */
     private static final int MODEL_CACHE_LIMIT = 16;
 
@@ -201,7 +220,10 @@ public class ChannelLlmClient {
         if (cached == null) {
             cached = org.springframework.ai.openai.OpenAiChatModel.builder()
                     .options(org.springframework.ai.openai.OpenAiChatOptions.builder()
-                            .apiKey(key).baseUrl(url).model(code).streamUsage(true).build())
+                            .apiKey(key).baseUrl(url).model(code).streamUsage(true)
+                            // 不设的话 Spring AI 默认 60 秒就掐，见 HTTP_TIMEOUT_SECONDS
+                            .timeout(java.time.Duration.ofSeconds(HTTP_TIMEOUT_SECONDS))
+                            .build())
                     .build();
             if (modelCache.size() >= MODEL_CACHE_LIMIT) {
                 modelCache.clear();

@@ -1018,7 +1018,7 @@ public class ChannelDevRepoMatchService {
                         + "\"confidence\":0.0,\"reason\":\"一句话理由\","
                         + "\"others\":[{\"candidateType\":\"project\",\"candidateId\":11,\"reason\":\"为什么不选它（一句话）\"}]}。"
                         + "others 只写规则分前 5 名里你没选中的，每条一句话。都不像就都填 null。",
-                text.toString(), Judgement.class);
+                text.toString(), Judgement.class, ChannelLlmClient.BACKGROUND_TIMEOUT_SECONDS);
         Long aiRunId = null;
         int inputTokens = 0;
         int outputTokens = 0;

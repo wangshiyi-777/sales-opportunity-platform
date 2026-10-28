@@ -48,7 +48,7 @@ public class ChannelAiReviewService {
     public static final String PROMPT_VERSION = "code-review-v1";
     private static final int MAX_DIFF_LINES = 2000;
     private static final int MAX_BATCHES = 5;
-    private static final long TIMEOUT_SECONDS = 120;
+    private static final long TIMEOUT_SECONDS = ChannelLlmClient.BACKGROUND_TIMEOUT_SECONDS;
     private static final int MAX_ATTEMPTS = 3;
     /** 同一份文件最多送给模型多少字符 */
     private static final int FILE_PATCH_CHARS = 20000;

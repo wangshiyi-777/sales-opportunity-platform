@@ -269,7 +269,8 @@ public class ChannelDevRepoAnalysisService {
                             "repo_analysis", "repository", repositoryId, repository.getName()));
             ChannelLlmClient.JsonCall<Report> call;
             try {
-                call = llmClient.callForJson(systemPrompt(), input.text(), Report.class);
+                call = llmClient.callForJson(systemPrompt(), input.text(), Report.class,
+                        ChannelLlmClient.BACKGROUND_TIMEOUT_SECONDS);
             } finally {
                 com.company.sales.module.agent.service.ai.guard.AfvAiGuard.clearContext();
             }
