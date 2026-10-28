@@ -26,11 +26,12 @@ public class ChannelSearchService {
     /** 每类最多返回几条（前端按类型分组展示） */
     private static final int PER_TYPE_LIMIT = 5;
 
-    // 菜单是两层路径（/channel/<分组>/<页面>），落地路由要写全，否则前端匹配不到路由、内容区是空的
-    private static final String ROUTE_OPPORTUNITY = "/channel/opportunity/opportunity";
+    // 菜单是「/channel/<分组>/<页面>」的完整路径，落地路由要写全，否则前端匹配不到路由、内容区是空的。
+    // 分组在 channel-business-upgrade-20261105.sql 里重组过（商机 / 合同与交付 / 关系 …）。
+    private static final String ROUTE_OPPORTUNITY = "/channel/deal/opportunity";
     private static final String ROUTE_PARTY = "/channel/party/party";
-    private static final String ROUTE_CONTRACT = "/channel/contract/contract";
-    private static final String ROUTE_PROJECT = "/channel/delivery/project";
+    private static final String ROUTE_CONTRACT = "/channel/contract-delivery/contract";
+    private static final String ROUTE_PROJECT = "/channel/contract-delivery/project";
 
     @Resource
     private JdbcTemplate jdbcTemplate;

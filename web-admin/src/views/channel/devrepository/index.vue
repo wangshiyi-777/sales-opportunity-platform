@@ -414,7 +414,7 @@ const refresh = async () => {
 }
 const openDetail = (row: DevRepository) => drawerRef.value?.open(row)
 const openOpportunity = (opportunity: any) => opportunityRef.value?.open(opportunity)
-const openRunLog = () => router.push({ path: '/channel/dev/dev-run-log' })
+const openRunLog = () => router.push({ path: '/channel/dev-center/dev-run-log' })
 
 /** 「下一个」：按当前列表顺序走 */
 const goNext = (currentId: number) => {

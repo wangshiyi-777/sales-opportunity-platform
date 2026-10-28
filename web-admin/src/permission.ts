@@ -9,6 +9,7 @@ import { useDictStoreWithOut } from '@/store/modules/dict'
 import { useUserStoreWithOut } from '@/store/modules/user'
 import { usePermissionStoreWithOut } from '@/store/modules/permission'
 import { parseRouteLocation } from '@/utils/routeParams'
+import { resolveLegacyChannelRoute } from '@/router/legacyChannelRoutes'
 
 const { start, done } = useNProgress()
 
@@ -28,6 +29,12 @@ const whiteList = [
 router.beforeEach(async (to, from, next) => {
   start()
   loadStart()
+  // 菜单分组重组后，旧网址跳到新网址（收藏夹/历史链接还能用）
+  const legacy = resolveLegacyChannelRoute(to.path)
+  if (legacy) {
+    next({ path: legacy, query: to.query, replace: true })
+    return
+  }
   if (getAccessToken()) {
     if (to.path === '/login') {
       next({ path: '/' })

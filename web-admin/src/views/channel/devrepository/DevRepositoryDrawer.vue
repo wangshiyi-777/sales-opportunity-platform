@@ -1052,7 +1052,7 @@ const reclone = async () => {
 }
 const openRunLogPage = () => {
   visible.value = false
-  router.push({ path: '/channel/dev/dev-run-log', query: { repositoryId: String(repository.value?.id) } })
+  router.push({ path: '/channel/dev-center/dev-run-log', query: { repositoryId: String(repository.value?.id) } })
 }
 
 defineExpose({ open, close: () => (visible.value = false) })
