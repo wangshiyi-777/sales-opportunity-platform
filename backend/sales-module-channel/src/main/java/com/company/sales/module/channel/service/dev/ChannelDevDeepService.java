@@ -613,10 +613,9 @@ public class ChannelDevDeepService {
         return n;
     }
 
-    /** 是否处于熔断（熔断时整轮跳过，不再领取新任务） */
+    /** 当前在用的模型是否熔断（只看在用的那个：历史熔断不该把整轮卡住） */
     private boolean breakerOpen() {
-        return !jdbcTemplate.queryForList("SELECT id FROM channel_ai_breaker WHERE tenant_id=? AND state='open'",
-                ChannelTenantContext.tenantId()).isEmpty();
+        return llmClient.currentModelBlocked();
     }
 
     /**

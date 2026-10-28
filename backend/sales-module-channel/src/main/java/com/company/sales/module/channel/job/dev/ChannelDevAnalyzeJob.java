@@ -6,7 +6,6 @@ import com.company.sales.module.channel.service.dev.ChannelDevRepoAnalysisServic
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * 仓库 AI 分析队列 Job：每 5 分钟分析 2 个待分析仓库。
@@ -22,16 +21,16 @@ public class ChannelDevAnalyzeJob implements JobHandler {
     @Resource
     private ChannelDevRepoAnalysisService devRepoAnalysisService;
 
-    @jakarta.annotation.Resource
-    private JdbcTemplate jdbcTemplate;
+    @Resource
+    private com.company.sales.module.channel.service.ai.ChannelLlmClient llmClient;
 
     @Override
     @TenantJob
     public String execute(String param) {
         // AI 已熔断（余额不足/密钥失效）时整轮跳过，别白等超时
-        if (!jdbcTemplate.queryForList("SELECT id FROM channel_ai_breaker WHERE tenant_id=? AND state='open'",
-                com.company.sales.framework.tenant.core.context.TenantContextHolder.getTenantId()).isEmpty()) {
-            return "AI 已熔断，本轮跳过";
+        // 只看当前在用的模型：历史熔断（比如换掉的旧模型）不该把队列永久卡住
+        if (llmClient.currentModelBlocked()) {
+            return "AI 已熔断（当前模型），本轮跳过";
         }
         // 还没在「研发设置」里配 Codeup 时安静跳过，避免每 5/10/30 分钟打一堆异常堆栈
         if (!configured()) {

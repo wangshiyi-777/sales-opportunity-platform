@@ -253,6 +253,21 @@ public class ChannelLlmClient {
         }
     }
 
+    /**
+     * 正在使用的模型是否处于熔断。
+     *
+     * <p>给「熔断就整轮跳过」的队列用：必须只看<b>当前在用的那个模型</b>。
+     * 只看「有没有任何一条熔断记录」会被历史熔断（比如换掉的旧模型）永久卡住队列。
+     */
+    public boolean currentModelBlocked() {
+        try {
+            Resolved resolved = resolveChatModel();
+            return resolved != null && aiGuard.blocked(resolved.modelId());
+        } catch (RuntimeException error) {
+            return false;
+        }
+    }
+
     /** 流式回答的汇总结果 */
     private record StreamedAnswer(String content, String reasoning, Integer promptTokens, Integer completionTokens) {
     }

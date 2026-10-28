@@ -985,6 +985,31 @@ class ChannelBusinessMysqlTest {
                 + " WHERE trigger_type='job' AND category='task' AND summary='系统任务自检'", Integer.class));
     }
 
+    /**
+     * 「熔断就跳过队列」必须只看当前在用的模型。
+     * 线上真实踩过：换掉的旧模型（DeepSeek Chat）留了一条 open 的熔断记录，
+     * 深度队列因此整轮跳过、永远不跑。
+     */
+    @Test
+    void currentModelBlockedIgnoresBreakersOfOtherModels() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO afv_api_config(id,name,platform,api_type,api_url,api_key,status,deleted)"
+                + " VALUES(31,'cline','openai_compatible',1,'https://api.cline.bot/api/v1','sk-plain',1,0)");
+        jdbc.update("INSERT INTO afv_ai_model(id,name,code,model_type,status,default_model,sort,api_config_id,deleted,"
+                + " multimodal_input_types,multimodal_input_transports,reasoning_effort_levels)"
+                + " VALUES(31,'在用模型','deepseek/deepseek-v4.1-flash',1,1,1,0,31,0,'[]','{}','[]')");
+
+        // 别的模型（历史遗留）熔断着，不该影响当前模型
+        jdbc.update("INSERT INTO channel_ai_breaker(model_id, state, fail_kind, reason, started_time, tenant_id)"
+                + " VALUES(99, 'open', 'NO_BALANCE', '旧模型没额度', NOW(), 1)");
+        assertFalse(llmClient.currentModelBlocked(), "别的模型熔断不该把队列卡住");
+
+        // 当前模型自己熔断了才算
+        jdbc.update("INSERT INTO channel_ai_breaker(model_id, state, fail_kind, reason, started_time, tenant_id)"
+                + " VALUES(31, 'open', 'NO_BALANCE', '没额度', NOW(), 1)");
+        assertTrue(llmClient.currentModelBlocked(), "当前模型熔断就该跳过");
+    }
+
     @Test
     void browseMasksSecretFilesAndRejectsUnknownRepository() {
         login(1L, 1L);
