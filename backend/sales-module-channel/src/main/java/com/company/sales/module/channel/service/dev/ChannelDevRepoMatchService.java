@@ -80,16 +80,25 @@ public class ChannelDevRepoMatchService {
 
     /** 重新推荐（规则 + AI），返回落库的推荐条数；调模型不放在事务里 */
     public int suggest(Long repositoryId) {
+        return suggest(repositoryId, null);
+    }
+
+    public int suggest(Long repositoryId, Long triggerRunId) {
         businessGuard.requirePermission("channel:project-dev:update");
-        return suggestInternal(repositoryId);
+        return suggestInternal(repositoryId, triggerRunId);
     }
 
     /** 定时任务用：不校验接口权限（分析完成后自动推荐走这里） */
     public int suggestAsSystem(Long repositoryId) {
-        return suggestInternal(repositoryId);
+        return suggestAsSystem(repositoryId, null);
     }
 
-    private int suggestInternal(Long repositoryId) {
+    /** 由分析触发的推荐：带上触发记录编号，方便从分析跳到推荐 */
+    public int suggestAsSystem(Long repositoryId, Long triggerRunId) {
+        return suggestInternal(repositoryId, triggerRunId);
+    }
+
+    private int suggestInternal(Long repositoryId, Long triggerRunId) {
         DevRepositoryDO repository = repositoryMapper.selectById(repositoryId);
         if (repository == null) {
             throw exception(INVALID_REFERENCE);
@@ -120,6 +129,9 @@ public class ChannelDevRepoMatchService {
         // 记录在 AI 判定之前就开，判定这一步也在记录里
         long suggestStart = System.currentTimeMillis();
         Long suggestRun = runLogService.start("suggest", "auto", repositoryId, null, 0);
+        if (triggerRunId != null) {
+            runLogService.linkTrigger(suggestRun, triggerRunId);
+        }
         try {
         // 始终把规则分最高的 20 个交给 AI：名字对不上时恰恰需要 AI 按语义判断
         JudgeOutcome outcome = judge(repository, scored);

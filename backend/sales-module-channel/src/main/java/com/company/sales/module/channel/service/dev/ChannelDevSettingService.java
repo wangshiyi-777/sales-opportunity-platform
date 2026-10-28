@@ -148,6 +148,22 @@ public class ChannelDevSettingService {
      * 域名同样只允许 *.aliyuncs.com。
      */
     public int testConnection(DevSettingTestReqVO request) {
+        try {
+            int total = testConnectionInternal(request);
+            runLogService.op("test_connection")
+                    .content("域名", request == null ? null : request.getDomain())
+                    .content("组织", request == null ? null : request.getOrganizationId())
+                    .success("连接成功，能看到 " + total + " 个仓库");
+            return total;
+        } catch (RuntimeException error) {
+            runLogService.op("test_connection")
+                    .content("域名", request == null ? null : request.getDomain())
+                    .fail(error.getMessage());
+            throw error;
+        }
+    }
+
+    private int testConnectionInternal(DevSettingTestReqVO request) {
         DevSettingDO saved = settingMapper.selectOne();
         String domain = request == null ? null : request.getDomain();
         String organizationId = request == null ? null : request.getOrganizationId();

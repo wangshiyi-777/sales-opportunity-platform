@@ -21,17 +21,28 @@ public class ChannelDevDeepJob implements JobHandler {
     private JdbcTemplate jdbcTemplate;
     @Resource
     private ChannelDevDeepService deepService;
+    @Resource
+    private com.company.sales.module.channel.service.dev.ChannelDevMirrorService mirrorService;
 
     @Override
     @TenantJob
     public String execute(String param) {
         Long tenant = com.company.sales.framework.tenant.core.context.TenantContextHolder.getTenantId();
+        // P1-5：卡在 running 超过 2 小时的（服务重启中断）重置成 failed，否则永远不再跑
+        jdbcTemplate.update("UPDATE channel_dev_repo_analysis SET status='failed', error='服务重启中断'"
+                + " WHERE tenant_id=? AND deleted=0 AND level='deep' AND status='running'"
+                + " AND update_time < DATE_SUB(NOW(), INTERVAL 2 HOUR)", tenant);
+        // 清残留的临时副本
+        mirrorService.clearAllTemp();
         // 全部仓库（已忽略/已搁置/归档/已删除的除外）；没有长期副本的会在分析时临时拉一版
         List<Long> queue = jdbcTemplate.queryForList("SELECT r.id FROM channel_dev_repository r"
                 + " WHERE r.tenant_id=? AND r.deleted=0 AND r.archived=b'0' AND r.remote_deleted=b'0'"
                 + " AND r.match_status NOT IN ('ignored','shelved')"
                 + " AND NOT EXISTS (SELECT 1 FROM channel_dev_repo_analysis a WHERE a.tenant_id=r.tenant_id"
                 + "   AND a.repository_id=r.id AND a.deleted=0 AND a.level='deep' AND a.status IN ('running','completed'))"
+                // P1-6：自动重试最多 2 次，之后只能手动点
+                + " AND (SELECT COUNT(*) FROM channel_dev_repo_analysis f WHERE f.tenant_id=r.tenant_id"
+                + "   AND f.repository_id=r.id AND f.deleted=0 AND f.level='deep' AND f.status='failed') < 2"
                 + " ORDER BY r.last_activity_at DESC LIMIT 4", Long.class, tenant);
         if (queue.isEmpty()) {
             return "没有需要深度分析的仓库";

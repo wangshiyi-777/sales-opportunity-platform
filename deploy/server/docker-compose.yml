@@ -1,11 +1,15 @@
 services:
   server:
-    image: eclipse-temurin:25-jre
+    # 需要容器内有 git：用 deploy/server/Dockerfile.server 构建
+    #   docker build -t channel-sales-server:with-git -f deploy/server/Dockerfile.server .
+    image: channel-sales-server:with-git
     container_name: channel-sales-server
     restart: unless-stopped
     working_dir: /app
     volumes:
       - ./app/sales-server.jar:/app/app.jar:ro
+      # 本地代码副本（丢了会自动重新克隆，不需要备份）
+      - ./repos:/opt/channel-sales/repos
     environment:
       SPRING_PROFILES_ACTIVE: "local,server" # server 叠加配置关闭 mock 登录等调试能力，见 application-server.yaml
       # 微信 / AI 模型未配置时的占位，避免 starter 启动校验失败

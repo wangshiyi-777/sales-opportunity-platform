@@ -62,6 +62,11 @@ public class ChannelDevScopeService {
     /** 跑一次对照（项目维度）：把所有挂了项目的仓库深度报告与方案清单比一遍 */
     public int run(Long projectId) {
         businessGuard.requirePermission("channel:project-dev:update");
+        return runInternal(projectId);
+    }
+
+    /** 后台调用（Job / 深度分析完成后自动跑）：不做权限检查 */
+    public int runInternal(Long projectId) {
         Long tenant = ChannelTenantContext.tenantId();
         // 项目 → 商机 → 最新方案版本 → 功能清单
         List<Map<String, Object>> project = jdbcTemplate.queryForList("SELECT opportunity_id FROM channel_project"
@@ -70,9 +75,10 @@ public class ChannelDevScopeService {
             return 0;
         }
         Long opportunityId = ((Number) project.get(0).get("opportunity_id")).longValue();
+        // 只用「已确认」的方案版本：草稿不拿来对照
         List<Map<String, Object>> versions = jdbcTemplate.queryForList("SELECT id, title FROM channel_solution_version"
-                + " WHERE tenant_id=? AND opportunity_id=? AND deleted=0 ORDER BY version_no DESC LIMIT 1",
-                tenant, opportunityId);
+                + " WHERE tenant_id=? AND opportunity_id=? AND deleted=0 AND status='confirmed'"
+                + " ORDER BY version_no DESC LIMIT 1", tenant, opportunityId);
         if (versions.isEmpty()) {
             return 0;
         }
@@ -96,9 +102,6 @@ public class ChannelDevScopeService {
         if (repositories.isEmpty()) {
             return 0;
         }
-        // 先清掉这个项目旧的对照结果
-        jdbcTemplate.update("UPDATE channel_dev_scope_check SET deleted=b'1' WHERE tenant_id=? AND project_id=?",
-                tenant, projectId);
         ChannelDevRunLogService.DevLog log = runLogService.op("scope_check")
                 .target("project", projectId, null)
                 .content("清单项", items.size() + " 条")
@@ -126,8 +129,13 @@ public class ChannelDevScopeService {
                         0L, StrUtil.maxLength(text.toString(), 120000));
             }
             if (call.value() == null || call.value().items() == null) {
+                // 失败就保留上次结果，只记一条
+                log.content("对照失败（保留上次结果）", repository.get("name"));
                 continue;
             }
+            // 成功才清这个仓库的旧结果，避免模型失败时把上次结果删空
+            jdbcTemplate.update("UPDATE channel_dev_scope_check SET deleted=b'1' WHERE tenant_id=? AND project_id=?"
+                    + " AND repository_id=?", tenant, projectId, repository.get("id"));
             for (Map<String, Object> row : call.value().items()) {
                 jdbcTemplate.update("INSERT INTO channel_dev_scope_check(repository_id, project_id, analysis_id,"
                                 + " solution_version_id, item_no, module_name, item_name, status, evidence, note, tenant_id)"

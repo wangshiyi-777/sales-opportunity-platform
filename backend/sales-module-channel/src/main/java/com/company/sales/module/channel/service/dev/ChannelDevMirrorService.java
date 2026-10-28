@@ -86,6 +86,11 @@ public class ChannelDevMirrorService {
         if (hasMirror(repository) || freeMb() < MIN_FREE_MB) {
             return hasMirror(repository);
         }
+        // 临时目录也限总量（方案 2.4：临时克隆 2GB）
+        if (tempUsedMb() > 2 * 1024L) {
+            log.warn("[prepareTemp][临时副本已超 2GB，暂不克隆]");
+            return false;
+        }
         String path = root() + "/tmp/" + repository.getId() + ".git";
         FileUtil.del(new File(path));
         FileUtil.mkParentDirs(new File(path));
@@ -102,6 +107,24 @@ public class ChannelDevMirrorService {
             FileUtil.del(new File(path));
             return false;
         }
+    }
+
+    /** 临时副本总占用（MB） */
+    public long tempUsedMb() {
+        File dir = new File(root() + "/tmp");
+        return dir.exists() ? FileUtil.size(dir) / 1024 / 1024 : 0;
+    }
+
+    /** 清掉残留的临时副本（服务启动/兜底 Job 调用） */
+    public int clearAllTemp() {
+        File dir = new File(root() + "/tmp");
+        if (!dir.exists()) {
+            return 0;
+        }
+        int count = tempPaths.size();
+        FileUtil.del(dir);
+        tempPaths.clear();
+        return count;
     }
 
     /** 删掉临时副本 */
@@ -220,7 +243,7 @@ public class ChannelDevMirrorService {
                 .content("方式", "增量拉取");
         try {
             GitResult result = git(new File(path), 180, "--git-dir=" + path, "fetch", "--prune",
-                    "origin", "+refs/heads/*:refs/heads/*");
+                    "--shallow-since=" + SHALLOW_SINCE, "origin", "+refs/heads/*:refs/heads/*");
             if (result.exit() != 0) {
                 log.fail(StrUtil.maxLength(lastLine(result.stderr()), 480));
                 return false;
@@ -334,10 +357,11 @@ public class ChannelDevMirrorService {
 
     /** 文件树：git ls-tree -r --name-only <ref> */
     public List<String> listTree(DevRepositoryDO repository, String ref) {
+        String resolved = resolveRef(repository, ref);
         GitResult result;
         try {
             result = git(new File(pathOf(repository)), 60, "--git-dir=" + pathOf(repository),
-                    "ls-tree", "-r", "--name-only", resolveRef(repository, ref));
+                    "ls-tree", "-r", "--name-only", resolved);
         } catch (Exception error) {
             return List.of();
         }
@@ -355,9 +379,10 @@ public class ChannelDevMirrorService {
 
     /** 单个文件内容：git show <ref>:<path> */
     public String fileContent(DevRepositoryDO repository, String ref, String path) {
+        String resolved = resolveRef(repository, ref);
         try {
             GitResult result = git(new File(pathOf(repository)), 60, "--git-dir=" + pathOf(repository),
-                    "show", resolveRef(repository, ref) + ":" + path);
+                    "show", resolved + ":" + path);
             return result.exit() == 0 ? result.stdout() : null;
         } catch (Exception error) {
             return null;
@@ -367,11 +392,12 @@ public class ChannelDevMirrorService {
     /** 提交列表：git log --format=... */
     public List<Map<String, Object>> commits(DevRepositoryDO repository, String ref, int limit, int skip) {
         List<Map<String, Object>> list = new ArrayList<>();
+        String resolved = resolveRef(repository, ref);
         GitResult result;
         try {
             result = git(new File(pathOf(repository)), 60, "--git-dir=" + pathOf(repository),
                     "log", "--format=%H%x1f%an%x1f%aI%x1f%s", "-n", String.valueOf(limit),
-                    "--skip=" + skip, resolveRef(repository, ref));
+                    "--skip=" + skip, resolved);
         } catch (Exception error) {
             return list;
         }
@@ -398,6 +424,7 @@ public class ChannelDevMirrorService {
         if (!hasMirror(repository)) {
             return null;
         }
+        String resolved = resolveRef(repository, ref);
         // 先拉增量；拉不到也用现有副本继续读
         fetch(repository);
         List<String> args = new ArrayList<>(List.of("--git-dir=" + pathOf(repository), "log",
@@ -405,7 +432,7 @@ public class ChannelDevMirrorService {
         if (since != null) {
             args.add("--since=" + since.atZone(java.time.ZoneId.systemDefault()).toOffsetDateTime());
         }
-        args.add(resolveRef(repository, ref));
+        args.add(resolved);
         GitResult result;
         try {
             result = git(new File(pathOf(repository)), 60, args.toArray(new String[0]));
@@ -452,7 +479,13 @@ public class ChannelDevMirrorService {
     }
 
     private String resolveRef(DevRepositoryDO repository, String ref) {
-        return StrUtil.isBlank(ref) ? "HEAD" : ref;
+        String value = StrUtil.blankToDefault(ref, "HEAD").trim();
+        // 防注入：git 会把 --xxx 当成参数（如 --output=/path 可写任意文件），必须校验
+        if (value.startsWith("-") || !value.matches("[A-Za-z0-9._/\\-]{1,200}")) {
+            throw new com.company.sales.framework.common.exception.ServiceException(
+                    com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_STATE.getCode(), "分支名不合法");
+        }
+        return value;
     }
 
     // ------------------------------------------------------------------ git 执行
@@ -503,6 +536,8 @@ public class ChannelDevMirrorService {
         errReader.start();
         boolean finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS);
         if (!finished) {
+            // 只杀主进程不够：git-remote-https 这类子进程可能还在占网络和磁盘
+            process.descendants().forEach(java.lang.ProcessHandle::destroyForcibly);
             process.destroyForcibly();
             outReader.join(2000);
             errReader.join(2000);

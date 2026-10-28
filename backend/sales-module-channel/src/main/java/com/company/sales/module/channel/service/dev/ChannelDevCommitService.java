@@ -81,28 +81,31 @@ public class ChannelDevCommitService {
         int failedCount = 0;
         int changedRepos = 0;
         for (DevRepositoryDO repository : repositories) {
+            // 先建子记录（送审要挂触发关系），没变化就删掉，避免刷屏
+            Long childRun = runLogService.start("commit_sync", "job", repository.getId(), null, 0, runId);
             try {
-                SyncResult one = syncRepository(repository);
+                SyncResult one = syncRepository(repository, childRun);
                 commits += one.commits();
                 requests += one.changeRequests();
-                // 只有真有新提交/新合并请求的仓库才写子记录：10 分钟一次，否则一天就是「仓库数×144」条
                 if (one.commits() > 0 || one.changeRequests() > 0) {
                     changedRepos++;
-                    runLogService.finish(runLogService.start("commit_sync", "job", repository.getId(), null, 0, runId),
-                            "success", String.format("提交 %d，合并请求 %d", one.commits(), one.changeRequests()),
+                    runLogService.finish(childRun, "success",
+                            String.format("提交 %d，合并请求 %d", one.commits(), one.changeRequests()),
                             null, null, null, 0, 0, System.currentTimeMillis(),
                             List.of(ChannelDevRunLogService.target("repository", repository.getId(), repository.getName())),
                             List.of(ChannelDevRunLogService.kv("本轮新提交", one.commits()),
                                     ChannelDevRunLogService.kv("新合并请求", one.changeRequests())),
                             List.of(ChannelDevRunLogService.change(repository.getName(), "提交",
                                     "—", "新提交 " + one.commits() + " 条")));
+                } else {
+                    runLogService.drop(childRun);
                 }
             } catch (RuntimeException error) {
                 failedCount++;
-                // 失败一定要看得见，所以写子记录
-                runLogService.finish(runLogService.start("commit_sync", "job", repository.getId(), null, 0, runId),
-                        "failed", "同步失败", null, StrUtil.maxLength(error.getMessage(), 990), null, 0, 0,
-                        System.currentTimeMillis());
+                runLogService.finish(childRun, "failed", "同步失败", null,
+                        StrUtil.maxLength(error.getMessage(), 990), null, 0, 0, System.currentTimeMillis(),
+                        List.of(ChannelDevRunLogService.target("repository", repository.getId(), repository.getName())),
+                        null, null);
                 log.warn("[syncMatched][仓库({}) 同步失败：{}]", repository.getId(), error.getMessage());
             }
         }
@@ -124,10 +127,10 @@ public class ChannelDevCommitService {
         if (repository == null) {
             throw exception(INVALID_REFERENCE);
         }
-        return syncRepository(repository);
+        return syncRepository(repository, null);
     }
 
-    private SyncResult syncRepository(DevRepositoryDO repository) {
+    private SyncResult syncRepository(DevRepositoryDO repository, Long childRun) {
         DevSyncLogDO syncLog = DevSyncLogDO.builder().scope("repository").repositoryId(repository.getId())
                 .triggerType("poll").status("running").fetched(0).startedTime(LocalDateTime.now()).build();
         syncLogMapper.insert(syncLog);
@@ -187,7 +190,7 @@ public class ChannelDevCommitService {
                 }
                 // 合并请求新建或 head 变了：自动建审查任务（同一 head_sha 只会建一次）
                 if (shouldReview(remote, existing == null, headChanged, firstSync)) {
-                    aiReviewService.createTask(repository.getId(), value.getId(), headSha, null);
+                    aiReviewService.createTask(repository.getId(), value.getId(), headSha, null, childRun);
                 }
             }
             repositoryMapper.updateById(DevRepositoryDO.builder().id(repository.getId())

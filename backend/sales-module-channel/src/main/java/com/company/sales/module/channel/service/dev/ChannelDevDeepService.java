@@ -66,6 +66,8 @@ public class ChannelDevDeepService {
                 thread.setDaemon(true);
                 return thread;
             });
+    /** 同一个仓库同一时间只允许一个分析（三个入口共用） */
+    private final java.util.Set<Long> analyzing = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final java.util.concurrent.atomic.AtomicInteger backfillRunning =
             new java.util.concurrent.atomic.AtomicInteger();
     private volatile int backfillTotal;
@@ -98,6 +100,18 @@ public class ChannelDevDeepService {
     }
 
     private Long analyzeInternal(Long repositoryId, boolean manual) {
+        if (!analyzing.add(repositoryId)) {
+            log.info("[analyzeInternal][仓库 {} 正在分析中，跳过]", repositoryId);
+            return null;
+        }
+        try {
+        return analyzeLocked(repositoryId, manual);
+        } finally {
+            analyzing.remove(repositoryId);
+        }
+    }
+
+    private Long analyzeLocked(Long repositoryId, boolean manual) {
         DevRepositoryDO repository = jdbcTemplate.queryForObject("SELECT * FROM channel_dev_repository"
                         + " WHERE tenant_id=? AND id=? AND deleted=0",
                 new org.springframework.jdbc.core.BeanPropertyRowMapper<>(DevRepositoryDO.class),
@@ -140,6 +154,9 @@ public class ChannelDevDeepService {
         int done = 0;
         int skipped = 0;
         int reused = 0;
+        int failedModules = 0;
+        int consecutiveFailures = 0;
+        String abortReason = null;
         String ref = StrUtil.blankToDefault(repository.getDefaultBranch(), "master");
         // 增量：上次深度分析基于的提交之后，哪些文件改了；没改的模块沿用上次结果
         String basedSha = lastDeepSha(repository.getId());
@@ -166,8 +183,20 @@ public class ChannelDevDeepService {
             tokens += used;
             if (call.value() == null) {
                 saveModule(analysisId, module, input, null, used, "failed", "模型未返回可解析的结果");
+                failedModules++;
+                // 模型整条调用失败（余额不足 / 密钥失效 / 网络）：连续 3 个就中止整个仓库，别继续烧
+                if (call.llm() == null) {
+                    consecutiveFailures++;
+                    if (consecutiveFailures >= 3) {
+                        abortReason = "模型调用连续失败（可能是余额不足或密钥失效），已中止本仓库";
+                        break;
+                    }
+                } else {
+                    consecutiveFailures = 0;
+                }
                 continue;
             }
+            consecutiveFailures = 0;
             ModuleReport verified = verifyModule(call.value(), repository, ref, input);
             saveModule(analysisId, module, input, verified, used, "completed", null);
             saveConcerns(repository, analysisId, module, verified, ref);
@@ -179,14 +208,33 @@ public class ChannelDevDeepService {
                     System.currentTimeMillis() - startedMs, input.text());
             done++;
         }
+        // 一个模块都没成功：写 failed，绝不写 completed（否则余额不足时会留下空结果）
+        if (done == 0 && reused == 0) {
+            String error = abortReason != null ? abortReason : "所有模块都没分析成功（模型调用失败）";
+            jdbcTemplate.update("UPDATE channel_dev_repo_analysis SET level='deep', status='failed', error=?,"
+                            + " duration_ms=?, finished_time=NOW() WHERE tenant_id=? AND id=?",
+                    StrUtil.maxLength(error, 990), System.currentTimeMillis() - startedMs,
+                    ChannelTenantContext.tenantId(), analysisId);
+            devLog.fail(error);
+            return analysisId;
+        }
         // 汇总
         Map<String, Object> summary = summarize(repository, analysisId, scan);
-        tokens += summary == null ? 0 : 1;
+        int totalIn = 0;
+        int totalOut = 0;
+        for (Map<String, Object> row : jdbcTemplate.queryForList("SELECT input_tokens, output_tokens FROM"
+                + " channel_dev_repo_module_analysis WHERE tenant_id=? AND analysis_id=?",
+                ChannelTenantContext.tenantId(), analysisId)) {
+            totalIn += row.get("input_tokens") == null ? 0 : ((Number) row.get("input_tokens")).intValue();
+            totalOut += row.get("output_tokens") == null ? 0 : ((Number) row.get("output_tokens")).intValue();
+        }
         jdbcTemplate.update("UPDATE channel_dev_repo_analysis SET level='deep', report=?, one_line=?,"
                         + " input_tokens=?, output_tokens=?, duration_ms=?, finished_time=NOW(), status='completed',"
-                        + " error=NULL WHERE tenant_id=? AND id=?",
+                        + " error=? WHERE tenant_id=? AND id=?",
                 JsonUtils.toJsonString(summary), StrUtil.maxLength(String.valueOf(summary.get("positioning")), 500),
-                0, 0, System.currentTimeMillis() - startedMs, ChannelTenantContext.tenantId(), analysisId);
+                totalIn, totalOut, System.currentTimeMillis() - startedMs,
+                failedModules > 0 ? (failedModules + " 个模块失败") : null,
+                ChannelTenantContext.tenantId(), analysisId);
         if (reused > 0) {
             devLog.content("增量", "沿用上次结果 " + reused + " 个模块（文件没改）");
         }
@@ -484,9 +532,19 @@ public class ChannelDevDeepService {
         result.put("modules", jdbcTemplate.queryForList("SELECT id, module_key, module_name, file_count, input_chars,"
                 + " report, status, error FROM channel_dev_repo_module_analysis WHERE tenant_id=? AND analysis_id=?"
                 + " ORDER BY id", ChannelTenantContext.tenantId(), analysisId));
-        result.put("concerns", jdbcTemplate.queryForList("SELECT id, module_key, level, title, evidence, snippet,"
-                + " status, feedback FROM channel_dev_repo_concern WHERE tenant_id=? AND analysis_id=?"
-                + " ORDER BY FIELD(level,'高','中','低'), id", ChannelTenantContext.tenantId(), analysisId));
+        // 代码片段（snippet）和疑点原文只有源码查看权限才能看
+        boolean canViewCode = businessGuard.hasPermission("channel:dev-code:view");
+        List<Map<String, Object>> concerns = new java.util.ArrayList<>();
+        for (Map<String, Object> row : jdbcTemplate.queryForList("SELECT id, module_key, level, title, evidence,"
+                + " snippet, status, feedback FROM channel_dev_repo_concern WHERE tenant_id=? AND analysis_id=?"
+                + " ORDER BY FIELD(level,'高','中','低'), id", ChannelTenantContext.tenantId(), analysisId)) {
+            Map<String, Object> item = new java.util.LinkedHashMap<>(row);
+            if (!canViewCode) {
+                item.put("snippet", null);
+            }
+            concerns.add(item);
+        }
+        result.put("concerns", concerns);
         return result;
     }
 
@@ -497,9 +555,23 @@ public class ChannelDevDeepService {
             throw new com.company.sales.framework.common.exception.ServiceException(
                     com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_STATE.getCode(), "状态不支持");
         }
+        List<Map<String, Object>> before = jdbcTemplate.queryForList("SELECT repository_id, level, title, evidence,"
+                + " status FROM channel_dev_repo_concern WHERE tenant_id=? AND id=?", ChannelTenantContext.tenantId(), concernId);
         jdbcTemplate.update("UPDATE channel_dev_repo_concern SET status=?, feedback=?, updater=? WHERE tenant_id=? AND id=?",
                 status, StrUtil.maxLength(feedback, 1000), String.valueOf(businessGuard.actorOrSystem()),
                 ChannelTenantContext.tenantId(), concernId);
+        if (!before.isEmpty()) {
+            Map<String, Object> row = before.get(0);
+            runLogService.op("handle_concern")
+                    .target("repository", row.get("repository_id") == null ? null
+                            : ((Number) row.get("repository_id")).longValue(), null)
+                    .target("concern", concernId, String.valueOf(row.get("title")))
+                    .content("依据", String.valueOf(row.get("evidence")))
+                    .change(String.valueOf(row.get("title")), "疑点状态",
+                            "confirmed".equals(status) ? "确认是问题" : "不是问题",
+                            "confirmed".equals(row.get("status")) ? "确认是问题" : "待处理")
+                    .success("处理疑点：" + ("confirmed".equals(status) ? "确认是问题" : "不是问题"));
+        }
     }
 
     /** 上次深度分析基于的提交 */

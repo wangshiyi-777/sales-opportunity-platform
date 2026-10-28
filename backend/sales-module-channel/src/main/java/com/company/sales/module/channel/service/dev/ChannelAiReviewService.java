@@ -73,6 +73,8 @@ public class ChannelAiReviewService {
     @Resource private ChannelBusinessGuard businessGuard;
     @Resource private DevAiRunRecorder aiRunRecorder;
     @Resource private ChannelDevRunLogService runLogService;
+    /** 由提交同步触发的送审：记录触发来源（线程内传递） */
+    private final ThreadLocal<Long> lastTriggerRunId = new ThreadLocal<>();
     @Resource private JdbcTemplate jdbcTemplate;
 
     public record Issue(String file, Integer lineStart, Integer lineEnd, String severity, String category,
@@ -85,6 +87,23 @@ public class ChannelAiReviewService {
     /** 合并请求创建或有新提交时建任务；同一 head_sha 只审一次（唯一约束保证） */
     @Transactional(rollbackFor = Exception.class)
     public Long createTask(Long repositoryId, Long changeRequestId, String headSha, String baseSha) {
+        return createTask(repositoryId, changeRequestId, headSha, baseSha, null);
+    }
+
+    /** 由提交同步触发的送审：带上触发记录编号 */
+    public Long createTask(Long repositoryId, Long changeRequestId, String headSha, String baseSha,
+                           Long triggerRunId) {
+        if (triggerRunId != null) {
+            lastTriggerRunId.set(triggerRunId);
+        }
+        try {
+            return createTaskInternal(repositoryId, changeRequestId, headSha, baseSha);
+        } finally {
+            lastTriggerRunId.remove();
+        }
+    }
+
+    private Long createTaskInternal(Long repositoryId, Long changeRequestId, String headSha, String baseSha) {
         DevRepositoryDO repository = repositoryMapper.selectById(repositoryId);
         if (repository == null) {
             throw exception(INVALID_REFERENCE);
@@ -226,6 +245,9 @@ public class ChannelAiReviewService {
             }
             Long childRun = runLogService.start("review", "job", task.getRepositoryId(),
                     task.getChangeRequestId(), 0, runId);
+            if (lastTriggerRunId.get() != null) {
+                runLogService.linkTrigger(childRun, lastTriggerRunId.get());
+            }
             long childStart = System.currentTimeMillis();
             try {
                 AiReviewTaskDO result = reviewInternal(task.getId());

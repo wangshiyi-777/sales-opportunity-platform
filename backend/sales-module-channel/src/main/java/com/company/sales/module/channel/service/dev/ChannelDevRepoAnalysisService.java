@@ -291,7 +291,8 @@ public class ChannelDevRepoAnalysisService {
                 repositoryMapper.updateById(DevRepositoryDO.builder().id(repositoryId).matchStatus("pending").build());
                 try {
                     // 定时任务没有登录用户：用系统身份入口，否则权限校验会失败（被吞掉后等于没推荐）
-                    matchService.suggestAsSystem(repositoryId);
+                    // 记下「分析 → 推荐」的触发关系
+                    matchService.suggestAsSystem(repositoryId, childRunId);
                 } catch (RuntimeException error) {
                     log.warn("[analyze][仓库({}) 自动推荐失败：{}]", repositoryId, error.getMessage());
                 }

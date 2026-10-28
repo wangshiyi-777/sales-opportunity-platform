@@ -58,6 +58,15 @@ public class ChannelDevRunLogService {
         return start(type, "job", null, null, 0);
     }
 
+    /** 记下触发关系：这条记录是由哪条记录触发的 */
+    public void linkTrigger(Long id, Long triggerRunId) {
+        if (id == null || triggerRunId == null) {
+            return;
+        }
+        jdbcTemplate.update("UPDATE channel_dev_run_log SET trigger_run_id=? WHERE tenant_id=? AND id=?",
+                triggerRunId, ChannelTenantContext.tenantId(), id);
+    }
+
     /** 这一轮没有活干：把批次记录删掉（不写「空跑」记录，避免刷屏） */
     public void drop(Long id) {
         if (id == null) {
@@ -195,13 +204,17 @@ public class ChannelDevRunLogService {
         }
 
         private void write(String status, String summary, String error) {
+            // 没有登录用户（Job / 后台线程）就是系统任务，不能记成「人工操作」
+            Long actor = businessGuard.actorOrSystem();
+            boolean system = actor == null || actor == 0L;
+            String category = system ? "task" : "operation";
+            String trigger = system ? "schedule" : "manual";
             jdbcTemplate.update("INSERT INTO channel_dev_run_log(type, category, action, trigger_type, operator,"
                             + " repository_id, change_request_id, status, summary, targets_json, content_json,"
                             + " changes_json, error, error_hint, trigger_run_id, started_time, ended_time, duration_ms,"
                             + " tenant_id, creator, updater)"
-                            + " VALUES('operation', 'operation', ?, 'manual', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW(), ?,"
-                            + " ?, ?, ?)",
-                    action, businessGuard.actorOrSystem(), repositoryId, changeRequestId, status,
+                            + " VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW(), ?, ?, ?, ?)",
+                    category, category, action, trigger, actor, repositoryId, changeRequestId, status,
                     StrUtil.maxLength(summary, 2000),
                     com.company.sales.framework.common.util.json.JsonUtils.toJsonString(targets),
                     content.isEmpty() ? null
@@ -211,7 +224,7 @@ public class ChannelDevRunLogService {
                     StrUtil.maxLength(error, 990),
                     error == null ? null : StrUtil.maxLength(DevErrorHint.of(error).hint(), 500),
                     triggerRunId, System.currentTimeMillis() - startedMs, ChannelTenantContext.tenantId(),
-                    String.valueOf(businessGuard.actorOrSystem()), String.valueOf(businessGuard.actorOrSystem()));
+                    String.valueOf(actor), String.valueOf(actor));
         }
     }
 
@@ -308,9 +321,14 @@ public class ChannelDevRunLogService {
 
     /** 清理 90 天前的运行记录（挂在定时任务上） */
     public int cleanExpired() {
-        return jdbcTemplate.update("UPDATE channel_dev_run_log SET deleted=b'1' WHERE tenant_id=?"
-                + " AND deleted=b'0' AND started_time < DATE_SUB(NOW(), INTERVAL 90 DAY)",
+        // 人工操作保留 1 年，系统任务保留 90 天（方案 1.5）
+        int a = jdbcTemplate.update("UPDATE channel_dev_run_log SET deleted=b'1' WHERE tenant_id=?"
+                + " AND deleted=b'0' AND category='operation' AND started_time < DATE_SUB(NOW(), INTERVAL 1 YEAR)",
                 ChannelTenantContext.tenantId());
+        int b = jdbcTemplate.update("UPDATE channel_dev_run_log SET deleted=b'1' WHERE tenant_id=?"
+                + " AND deleted=b'0' AND category<>'operation' AND started_time < DATE_SUB(NOW(), INTERVAL 90 DAY)",
+                ChannelTenantContext.tenantId());
+        return a + b;
     }
 
 }

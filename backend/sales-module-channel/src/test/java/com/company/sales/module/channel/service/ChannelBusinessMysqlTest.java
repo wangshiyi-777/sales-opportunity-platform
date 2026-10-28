@@ -104,6 +104,7 @@ class ChannelBusinessMysqlTest {
     @Resource private ChannelDeliveryService deliveryService;
     @Resource private com.company.sales.module.channel.service.dev.ChannelDevSettingService devSettingService;
     @Resource private com.company.sales.module.channel.service.dev.ChannelDevRepositoryService devRepositoryService;
+    @Resource private com.company.sales.module.channel.service.dev.ChannelDevMirrorService devRepositoryMirrorService;
     @Resource private com.company.sales.module.channel.service.dev.ChannelDevRepoAnalysisService devRepoAnalysisService;
     @Resource private com.company.sales.module.channel.service.dev.ChannelDevRepoMatchService devRepoMatchService;
     @Resource private com.company.sales.module.channel.service.dev.ChannelDevRepoGroupService devRepoGroupService;
@@ -720,6 +721,19 @@ class ChannelBusinessMysqlTest {
         // 非研发三类调用拿不到内容（查不到就不返回）
         jdbc.update("UPDATE channel_ai_run SET agent_code='meeting_minutes', input_references='{\"repositoryId\":1}' WHERE id=8801");
         assertNull(devRepositoryService.aiInput(8801L).get("content"));
+    }
+
+    @Test
+    void mirrorRejectsRefThatLooksLikeGitOption() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_dev_repository(id,codeup_repository_id,name,match_status,mirror_status,tenant_id)"
+                + " VALUES(970,9970,'inject-repo','pending','ready',1)");
+        var repository = jdbc.queryForObject("SELECT * FROM channel_dev_repository WHERE id=970",
+                new org.springframework.jdbc.core.BeanPropertyRowMapper<>(
+                        com.company.sales.module.channel.dal.dataobject.dev.DevRepositoryDO.class));
+        // ref 以 - 开头会被 git 当成参数（--output=/path 可写任意文件），必须拒绝
+        assertThrows(RuntimeException.class, () -> devRepositoryMirrorService.listTree(repository, "--output=/tmp/pwned"));
+        assertFalse(new java.io.File("/tmp/pwned").exists());
     }
 
     @Test
@@ -2232,6 +2246,7 @@ class ChannelBusinessMysqlTest {
             com.company.sales.module.channel.service.dev.ChannelDevScanService.class,
             com.company.sales.module.channel.service.dev.ChannelDevDeepService.class,
             com.company.sales.module.channel.service.dev.ChannelDevScopeService.class,
+            com.company.sales.module.channel.service.dev.ChannelDevMirrorService.class,
             com.company.sales.module.channel.service.importexcel.ai.AiRowInterpreter.class,
             com.company.sales.module.channel.service.importexcel.ai.ImportRowSource.class,
             com.company.sales.module.channel.service.importexcel.ai.RowValidator.class,

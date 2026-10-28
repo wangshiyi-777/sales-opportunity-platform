@@ -1,0 +1,7 @@
+# 研发「本地代码副本」需要容器里有 git 与 CA 证书（HTTPS 克隆 Codeup）
+# 用法：docker build -t channel-sales-server:with-git -f deploy/server/Dockerfile.server .
+#       然后 docker-compose.yml 里 server 的 image 用 channel-sales-server:with-git
+FROM eclipse-temurin:25-jre
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends git ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
