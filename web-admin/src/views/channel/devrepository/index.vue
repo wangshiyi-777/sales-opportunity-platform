@@ -78,6 +78,13 @@
         @click="backfillBranch"
         >回填默认分支</el-button
       >
+      <!-- 研发设置不单独占菜单，从代码仓库右上角进来 -->
+      <el-button
+        plain
+        v-hasPermi="['channel:dev-setting:query']"
+        @click="router.push({ path: '/channel/dev-center/dev-setting' })"
+        >研发设置</el-button
+      >
       <el-button
         :loading="analyzingAll"
         v-hasPermi="['channel:project-dev:update']"

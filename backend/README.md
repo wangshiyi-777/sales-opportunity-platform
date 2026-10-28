@@ -22,6 +22,11 @@ bash script/check-channel-services.sh
 
 脚本会在本机已运行的 MySQL 容器（默认 `local-mysql8`，可用 `CHANNEL_TEST_MYSQL_CONTAINER` 指定）内创建临时库 `channel_service_test_*`，导入建表 SQL 后运行 `ChannelBusinessRulesTest` 与 `ChannelBusinessMysqlTest`，结束后自动删除临时库，不会写入现有开发库。Maven 自动探测：优先 `CHANNEL_MAVEN_BIN`，其次 PATH 中的 `mvn`，最后 IDEA 内置 Maven；未设置 `JAVA_HOME` 时自动使用 JDK 25。
 
+> **测试容器的时区必须是 +08:00**（和线上一致）。默认镜像跑在 UTC，而应用里的日期用 Java 本地时间，
+> 于是每天 00:00–08:00 这段，MySQL 的 `CURRENT_DATE` 会比 Java 的 `LocalDate.now()` 早一天，
+> 涉及日期的用例会莫名差一天。容器起来后执行一次即可（或用 `TZ=Asia/Shanghai` 建容器）：
+> `docker exec -i local-mysql8 sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -e "SET GLOBAL time_zone = \"+08:00\";"'`
+
 ## 定时提醒任务
 
 渠道风险提醒由 `ChannelReminderJob`（`@TenantJob`，逐租户扫描）定时执行，替代原先仅能手动触发的 `/channel/task/scan`。启用步骤：

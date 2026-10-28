@@ -669,13 +669,19 @@ const handleExport = async () => {
 
 /** 从全局搜索跳过来时带名称筛选 */
 const applyRouteFilter = (fetch = true) => {
-  const name = useRoute().query.name
+  const route = useRoute()
+  const name = route.query.name
   if (name && String(name) !== queryParams.name) {
     queryParams.name = String(name)
     queryParams.pageNo = 1
     if (fetch) {
       getList()
     }
+  }
+  // 侧边栏「导入 Excel」是同一个页面挂在不同路由上（/channel/deal/import），
+  // 进来就把导入抽屉打开，不用再点一次
+  if (route.path.endsWith('/import') && !route.query.name) {
+    nextTick(() => importRef.value?.open())
   }
 }
 
