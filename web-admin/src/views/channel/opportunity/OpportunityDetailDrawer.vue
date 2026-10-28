@@ -942,7 +942,7 @@
           <span>本周提交 <b>{{ devSummary.weekCommits ?? 0 }}</b> 次</span>
           <span>打开的合并请求 <b>{{ devSummary.openChangeRequests ?? 0 }}</b></span>
           <span>待处理问题 <b>{{ devSummary.openIssues ?? 0 }}</b><template v-if="devSummary.blockerIssues">（严重 {{ devSummary.blockerIssues }}）</template></span>
-          <span class="dev-tab__spacer" />
+          <span class="dev-tab__spacer"></span>
           <el-button size="small" type="primary" plain @click="openAttachRepos">挂仓库</el-button>
         </div>
         <el-empty v-if="!devRepos.length" description="这个商机还没有挂代码仓库" :image-size="60" />
@@ -958,7 +958,7 @@
               <el-tag v-if="repo.role" size="small">{{ repo.role }}</el-tag>
               <el-tag size="small" :type="matchStatusTag(repo.matchStatus)">{{ matchStatusLabel(repo.matchStatus) }}</el-tag>
               <span class="text-[var(--el-text-color-secondary)]">{{ repo.oneLine || repo.pathWithNamespace }}</span>
-              <span class="dev-tab__spacer" />
+              <span class="dev-tab__spacer"></span>
               <el-button size="small" link type="primary" @click="openRepoDetail(repo)">详情</el-button>
             </div>
             <div class="text-[var(--el-text-color-secondary)]">

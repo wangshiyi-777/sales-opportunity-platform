@@ -89,8 +89,8 @@
             :style="{ height: bar.height + '%' }"
             :title="`${bar.hour} 时：成功 ${bar.ok} · 失败 ${bar.fail}`"
           >
-            <div v-if="bar.fail" class="dev-setting__bar-fail" :style="{ flexGrow: bar.fail }" />
-            <div v-if="bar.ok" class="dev-setting__bar-ok" :style="{ flexGrow: bar.ok }" />
+            <div v-if="bar.fail" class="dev-setting__bar-fail" :style="{ flexGrow: bar.fail }"></div>
+            <div v-if="bar.ok" class="dev-setting__bar-ok" :style="{ flexGrow: bar.ok }"></div>
           </div>
         </div>
       </div>

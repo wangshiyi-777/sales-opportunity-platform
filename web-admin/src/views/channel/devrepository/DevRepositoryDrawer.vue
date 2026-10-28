@@ -13,7 +13,7 @@
           <span class="dev-detail__name">{{ repository.name }}</span>
           <el-tag v-if="repository.role" size="small">{{ repository.role }}</el-tag>
           <el-tag size="small" :type="matchStatusTag(repository.matchStatus)">{{ matchStatusLabel(repository.matchStatus) }}</el-tag>
-          <span class="dev-detail__spacer" />
+          <span class="dev-detail__spacer"></span>
           <el-button-group v-if="navList && navList.length">
             <el-button size="small" :disabled="!hasPrev" @click="goPrev">‹ 上一个</el-button>
             <span class="dev-detail__nav-idx">{{ navIndex + 1 }}/{{ navList.length }}</span>
@@ -63,7 +63,7 @@
             <b>归属：</b>未挂项目
             <el-button link type="primary" @click="tab = 'suggest'">去挂项目</el-button>
           </template>
-          <span class="dev-detail__spacer" />
+          <span class="dev-detail__spacer"></span>
           <el-dropdown v-if="canWrite" @command="onMore">
             <el-button size="small">更多 ▾</el-button>
             <template #dropdown>
@@ -150,7 +150,7 @@
                 <div class="dev-card__head">
                   <span class="dev-card__title">硬事实（侦察）</span>
                   <span class="dev-subtitle">程序扫出来的，不经过模型</span>
-                  <span class="dev-detail__spacer" />
+                  <span class="dev-detail__spacer"></span>
                   <el-button v-if="canWrite" link type="primary" :loading="scanning" @click="runScan">重新侦察</el-button>
                 </div>
                 <template v-if="scan">
@@ -199,7 +199,7 @@
                 <div class="dev-card__head">
                   <span class="dev-card__title">AI 是怎么分析的</span>
                   <span class="dev-subtitle">每一步读了什么、丢了什么，都在这里</span>
-                  <span class="dev-detail__spacer" />
+                  <span class="dev-detail__spacer"></span>
                   <el-button
                     v-if="canViewCode && analysis?.aiRunId"
                     link
@@ -384,7 +384,7 @@
               <el-tag size="small" :type="topSuggestion.candidateType === 'opportunity' ? 'warning' : 'info'">{{
                 topSuggestion.candidateType === 'opportunity' ? '商机 · 确认后自动转项目' : '项目'
               }}</el-tag>
-              <span class="dev-detail__spacer" />
+              <span class="dev-detail__spacer"></span>
               <span>把握度 {{ topSuggestion.aiConfidence != null ? (Number(topSuggestion.aiConfidence) * 100).toFixed(0) + '%' : confidenceLabel(topSuggestion.ruleScore) }}</span>
             </div>
             <div class="dev-detail__muted">
@@ -467,7 +467,7 @@
           </template>
           <div class="dev-detail__deep-head">
             <span class="dev-subtitle">深度分析：分模块读业务代码，每条结论核到代码行</span>
-            <span class="dev-detail__spacer" />
+            <span class="dev-detail__spacer"></span>
             <el-button v-if="canWrite" size="small" :loading="deepRunning" @click="runDeep(true)">估算成本</el-button>
             <el-button v-if="canWrite" size="small" type="primary" :loading="deepRunning" @click="runDeep(false)">深度分析</el-button>
             <el-button size="small" @click="loadDeep">刷新</el-button>
