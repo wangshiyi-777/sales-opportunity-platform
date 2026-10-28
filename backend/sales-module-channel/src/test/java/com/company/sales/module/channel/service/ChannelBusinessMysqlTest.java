@@ -109,6 +109,7 @@ class ChannelBusinessMysqlTest {
     @Resource private com.company.sales.module.channel.service.dev.ChannelDevRepoMatchService devRepoMatchService;
     @Resource private com.company.sales.module.channel.service.dev.ChannelDevRepoGroupService devRepoGroupService;
     @Resource private com.company.sales.module.channel.service.dev.ChannelDevRunLogService devRunLogService;
+    @Resource private com.company.sales.module.channel.service.ai.ChannelLlmClient llmClient;
     @Resource private com.company.sales.module.channel.service.dev.ChannelDevBrowseService devBrowseService;
     @Resource private com.company.sales.module.channel.service.dev.ChannelDevCommitService devCommitService;
     @Resource private com.company.sales.module.channel.service.dev.ChannelAiReviewService aiReviewService;
@@ -168,7 +169,7 @@ class ChannelBusinessMysqlTest {
         String schema = jdbc.queryForObject("SELECT DATABASE()", String.class);
         assertTrue(schema != null && schema.matches("channel_service_test_[a-z0-9_]+"));
         for (String table : jdbc.queryForList("SELECT table_name FROM information_schema.tables WHERE table_schema=DATABASE()", String.class)) {
-            assertTrue(table.startsWith("channel_") || table.equals("infra_file"));
+            assertTrue(table.startsWith("channel_") || table.startsWith("afv_") || table.equals("infra_file"));
             jdbc.execute("TRUNCATE TABLE " + table);
         }
         permissionApi.denied = null;
@@ -935,6 +936,40 @@ class ChannelBusinessMysqlTest {
         assertEquals(1, jdbc.queryForObject(
                 "SELECT COUNT(*) FROM channel_dev_run_log WHERE id=" + runId + " AND type='default_branch_backfill'",
                 Integer.class));
+    }
+
+    /**
+     * 选模型：页面上同时开着多个对话模型时，必须用标了「默认」的那个，不能按 id 取第一个。
+     * （线上真实踩过：DeepSeek 官方 id=1 没额度，Cline id=2 才是默认，按 id 取会用错账号）
+     */
+    @Test
+    void picksTheModelFlaggedAsDefaultNotTheLowestId() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO afv_api_config(id,name,platform,api_type,api_url,api_key,status,deleted)"
+                + " VALUES(11,'DeepSeek','openai_compatible',1,'https://api.deepseek.com','sk-plain',1,0)");
+        jdbc.update("INSERT INTO afv_api_config(id,name,platform,api_type,api_url,api_key,status,deleted)"
+                + " VALUES(12,'cline','openai_compatible',1,'https://api.cline.bot/api/v1','sk-plain',1,0)");
+        jdbc.update("INSERT INTO afv_ai_model(id,name,code,model_type,status,default_model,sort,api_config_id,deleted,"
+                + " multimodal_input_types,multimodal_input_transports,reasoning_effort_levels)"
+                + " VALUES(11,'DeepSeek Chat','deepseek-chat',1,1,0,1,11,0,'[]','{}','[]')");
+        jdbc.update("INSERT INTO afv_ai_model(id,name,code,model_type,status,default_model,sort,api_config_id,deleted,"
+                + " multimodal_input_types,multimodal_input_transports,reasoning_effort_levels)"
+                + " VALUES(12,'deepseek-v4.1-flash','cline-pass/deepseek-v4.1-flash',1,1,1,0,12,0,'[]','{}','[]')");
+
+        assertEquals("deepseek-v4.1-flash", llmClient.currentModelName());
+    }
+
+    /** 没有标「默认」时退而取第一个启用的，不能因此返回空 */
+    @Test
+    void fallsBackToFirstEnabledModelWhenNothingIsDefault() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO afv_api_config(id,name,platform,api_type,api_url,api_key,status,deleted)"
+                + " VALUES(21,'DeepSeek','openai_compatible',1,'https://api.deepseek.com','sk-plain',1,0)");
+        jdbc.update("INSERT INTO afv_ai_model(id,name,code,model_type,status,default_model,sort,api_config_id,deleted,"
+                + " multimodal_input_types,multimodal_input_transports,reasoning_effort_levels)"
+                + " VALUES(21,'DeepSeek Chat','deepseek-chat',1,1,0,1,21,0,'[]','{}','[]')");
+
+        assertEquals("DeepSeek Chat", llmClient.currentModelName());
     }
 
     @Test

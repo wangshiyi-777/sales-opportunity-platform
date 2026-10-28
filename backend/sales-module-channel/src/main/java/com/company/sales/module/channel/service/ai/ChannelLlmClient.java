@@ -162,18 +162,16 @@ public class ChannelLlmClient {
     private final Map<String, ChatModel> modelCache = new java.util.concurrent.ConcurrentHashMap<>();
 
     /**
-     * 取「AI 供应商 / 供应商与模型」页面配置的模型（{@code afv_ai_model} + {@code afv_api_config}），
-     * 取第一个「启用 + 对话」的；没有就返回 null（由调用方回退规则引擎）。
+     * 取「AI 供应商 / 供应商与模型」页面配置的对话模型（{@code afv_ai_model} + {@code afv_api_config}）。
+     *
+     * <p>选法和 agent 模块的 {@code AiModelService.getDefaultByType} 一致：先看标了「默认」的那条，
+     * 没有默认再退而取第一个启用的（按 sort、id）。<b>不能只按 id 取第一个</b>——页面上常常同时开着
+     * 好几个模型（比如 DeepSeek 官方 + Cline），按 id 取会静默用错那一个。
      */
     private Resolved resolveChatModel() {
-        List<Map<String, Object>> models;
-        try {
-            models = jdbcTemplate.queryForList(
-                    "SELECT id, name, code, api_config_id FROM afv_ai_model"
-                            + " WHERE deleted = b'0' AND status = 1 AND model_type = 1 ORDER BY id LIMIT 1");
-        } catch (RuntimeException error) {
-            log.warn("[ChannelLlmClient][读「供应商与模型」配置失败：{}]", error.getMessage());
-            return null;
+        List<Map<String, Object>> models = queryChatModels(true);
+        if (models.isEmpty()) {
+            models = queryChatModels(false);
         }
         if (models.isEmpty()) {
             return null;
@@ -212,6 +210,20 @@ public class ChannelLlmClient {
             modelCache.put(cacheKey, cached);
         }
         return new Resolved(cached, modelId, modelName);
+    }
+
+    /** 查启用的对话模型；onlyDefault=true 时只取标了「默认」的 */
+    private List<Map<String, Object>> queryChatModels(boolean onlyDefault) {
+        try {
+            return jdbcTemplate.queryForList(
+                    "SELECT id, name, code, api_config_id FROM afv_ai_model"
+                            + " WHERE deleted = b'0' AND status = 1 AND model_type = 1"
+                            + (onlyDefault ? " AND default_model = 1" : "")
+                            + " ORDER BY sort, id LIMIT 1");
+        } catch (RuntimeException error) {
+            log.warn("[ChannelLlmClient][读「供应商与模型」配置失败：{}]", error.getMessage());
+            return List.of();
+        }
     }
 
     /** 密钥摘要：只进缓存键，明文不进内存里的键（换了 key 缓存键就变，不必重启） */

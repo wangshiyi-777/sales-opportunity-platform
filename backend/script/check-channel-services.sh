@@ -48,6 +48,9 @@ trap 'task_mysql -e "DROP DATABASE IF EXISTS ${task_database}" >/dev/null' EXIT
 task_mysql -e "CREATE DATABASE ${task_database} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
 task_mysql "$task_database" < "${task_backend_dir}/sql/mysql/channel-business.sql"
 sed -n '/^CREATE TABLE `infra_file`/,/^).*;/p' "${task_backend_dir}/sql/mysql/channel-sales.sql" | task_mysql "$task_database"
+# afv_ 表（AI 模型 / API 配置等）：业务现在只认这套配置，测试要覆盖「选标了默认的那个模型」。
+# 整份导入而不是只挑建表语句：后面的 ALTER 会补 auto_append_v1_path 等列，少了它查询会直接报错。
+task_mysql "$task_database" < "${task_backend_dir}/sql/mysql/agent-module.sql"
 cd "$task_backend_dir"
 CHANNEL_TEST_JDBC_URL="jdbc:mysql://127.0.0.1:${task_port}/${task_database}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai" \
 CHANNEL_TEST_DB_PASSWORD="$task_password" \
