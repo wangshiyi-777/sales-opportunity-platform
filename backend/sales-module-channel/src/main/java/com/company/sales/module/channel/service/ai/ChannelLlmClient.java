@@ -96,6 +96,15 @@ public class ChannelLlmClient {
                 return null;
             }
             String content = AiUtils.getChatResponseContent(response);
+            // 思考类模型常把内容放在 reasoning_content、content 为空：兜底取一次，
+            // 否则会「静默返回 null」，上层只会看到「不是合法 JSON」，查不出原因
+            if (StrUtil.isBlank(content)) {
+                String reasoning = AiUtils.getChatResponseReasoningContent(response);
+                if (StrUtil.isNotBlank(reasoning)) {
+                    log.info("[ChannelLlmClient][content 为空，改用 reasoning_content（{} 字）]", reasoning.length());
+                    content = reasoning;
+                }
+            }
             if (StrUtil.isNotBlank(content)) {
                 // 模型不返回用量时按字符数估算（中文约 2 字符 1 token），保证额度统计能生效
                 Integer inputTokens = promptTokens(response);
@@ -112,6 +121,13 @@ public class ChannelLlmClient {
                         inputTokens, outputTokens, estimated, System.currentTimeMillis() - startedMs, started);
                 return new LlmResult(content, model.getId(), inputTokens, outputTokens);
             }
+            // 走到这里说明模型返回了，但 content 和 reasoning_content 都是空的
+            String raw = StrUtil.maxLength(String.valueOf(response), 400);
+            log.warn("[ChannelLlmClient][模型返回内容为空；响应前 400 字：{}]", raw);
+            aiGuard.record(caller(), model.getId(), "failed", ChannelAiGuard.FailKind.EMPTY, null,
+                    "模型返回内容为空；响应前 400 字：" + raw, null, null, null, false,
+                    System.currentTimeMillis() - startedMs, started);
+            return null;
         } catch (Exception error) {
             // 把根因也打出来：只打 message 经常看不出是密钥、额度还是响应解析问题
             Throwable root = error;
