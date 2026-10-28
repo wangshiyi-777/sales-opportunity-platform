@@ -156,7 +156,12 @@ public class ChannelLlmClient {
                 return new JsonCall<>(JsonUtils.parseObject(extractJson(llm.content()), clazz),
                         new LlmResult(llm.content(), llm.modelId(), inputTokens, outputTokens, attempt));
             } catch (Exception error) {
-                log.warn("[ChannelLlmClient][解析模型 JSON 失败（第 {} 次）：{}]", attempt, error.getMessage());
+                String raw = StrUtil.maxLength(llm.content(), 400);
+                log.warn("[ChannelLlmClient][解析模型 JSON 失败（第 {} 次）：{}；原始内容前 400 字：{}]",
+                        attempt, error.getMessage(), raw);
+                aiGuard.record(caller(), llm.modelId(), "failed", ChannelAiGuard.FailKind.PARSE, null,
+                        "模型返回的不是合法 JSON；原始内容前 400 字：" + raw, attempt,
+                        inputTokens, outputTokens, false, 0, LocalDateTime.now());
             }
         }
         // 解析最终失败：也要把用量带回去（这次是真花了 token 的）
@@ -181,7 +186,12 @@ public class ChannelLlmClient {
                 return new JsonCall<>(JsonUtils.parseArray(json, clazz),
                         new LlmResult(llm.content(), llm.modelId(), inputTokens, outputTokens, attempt));
             } catch (Exception error) {
-                log.warn("[ChannelLlmClient][解析模型 JSON 数组失败（第 {} 次）：{}]", attempt, error.getMessage());
+                String raw = StrUtil.maxLength(llm.content(), 400);
+                log.warn("[ChannelLlmClient][解析模型 JSON 数组失败（第 {} 次）：{}；原始内容前 400 字：{}]",
+                        attempt, error.getMessage(), raw);
+                aiGuard.record(caller(), llm.modelId(), "failed", ChannelAiGuard.FailKind.PARSE, null,
+                        "模型返回的不是合法 JSON 数组；原始内容前 400 字：" + raw, attempt,
+                        inputTokens, outputTokens, false, 0, LocalDateTime.now());
             }
         }
         return new JsonCall<>(null, llm == null ? null
@@ -216,16 +226,56 @@ public class ChannelLlmClient {
 
     /** 取第一个 [ 到最后一个 ] 之间的内容 */
     public static String extractJsonArray(String content) {
-        int start = content.indexOf('[');
-        int end = content.lastIndexOf(']');
-        return (start >= 0 && end > start) ? content.substring(start, end + 1) : content;
+        String balanced = balancedBlock(content, '[', ']');
+        return balanced != null ? balanced : content;
     }
 
     /** 取第一个 { 到最后一个 } 之间的内容 */
     public static String extractJson(String content) {
-        int start = content.indexOf('{');
-        int end = content.lastIndexOf('}');
-        return (start >= 0 && end > start) ? content.substring(start, end + 1) : content;
+        String balanced = balancedBlock(content, '{', '}');
+        return balanced != null ? balanced : content;
+    }
+
+    /**
+     * 取第一个「括号配对」的块（忽略字符串里的括号）。
+     * 比「第一个 { 到最后一个 }」稳：能跳过模型前面的思考文字，也不会把后面的废话一起截进来。
+     */
+    static String balancedBlock(String content, char open, char close) {
+        if (StrUtil.isBlank(content)) {
+            return null;
+        }
+        int start = content.indexOf(open);
+        if (start < 0) {
+            return null;
+        }
+        int depth = 0;
+        boolean inString = false;
+        boolean escaped = false;
+        for (int index = start; index < content.length(); index++) {
+            char current = content.charAt(index);
+            if (inString) {
+                if (escaped) {
+                    escaped = false;
+                } else if (current == '\\') {
+                    escaped = true;
+                } else if (current == '"') {
+                    inString = false;
+                }
+                continue;
+            }
+            if (current == '"') {
+                inString = true;
+            } else if (current == open) {
+                depth++;
+            } else if (current == close) {
+                depth--;
+                if (depth == 0) {
+                    return content.substring(start, index + 1);
+                }
+            }
+        }
+        // 没闭合（多半是被 max_tokens 截断了）：返回剩下的部分，让调用方看到真实原因
+        return content.substring(start);
     }
 
     public record LlmResult(String content, Long modelId, Integer inputTokens, Integer outputTokens,
