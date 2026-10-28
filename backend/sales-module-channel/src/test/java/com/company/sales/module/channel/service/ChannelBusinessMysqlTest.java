@@ -2052,6 +2052,9 @@ class ChannelBusinessMysqlTest {
         var hits = channelSearchService.search("全局搜索");
         assertTrue(hits.stream().anyMatch(h -> "party".equals(h.get("type"))), "应搜到客户：" + hits);
         assertTrue(hits.stream().anyMatch(h -> "project".equals(h.get("type"))), "应搜到项目：" + hits);
+        // 落地路由必须是完整的两层路径（/channel/<分组>/<页面>），否则前端匹配不到路由、内容区空白
+        hits.forEach(h -> assertTrue(String.valueOf(h.get("route")).matches("/channel/[a-z-]+/[a-z-]+"),
+                "路由要是完整两层路径：" + h));
 
         // 空关键词 / 纯空格：不返回
         assertTrue(channelSearchService.search("   ").isEmpty());

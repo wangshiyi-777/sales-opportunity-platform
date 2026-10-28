@@ -26,6 +26,12 @@ public class ChannelSearchService {
     /** 每类最多返回几条（前端按类型分组展示） */
     private static final int PER_TYPE_LIMIT = 5;
 
+    // 菜单是两层路径（/channel/<分组>/<页面>），落地路由要写全，否则前端匹配不到路由、内容区是空的
+    private static final String ROUTE_OPPORTUNITY = "/channel/opportunity/opportunity";
+    private static final String ROUTE_PARTY = "/channel/party/party";
+    private static final String ROUTE_CONTRACT = "/channel/contract/contract";
+    private static final String ROUTE_PROJECT = "/channel/delivery/project";
+
     @Resource
     private JdbcTemplate jdbcTemplate;
     @Resource
@@ -42,7 +48,7 @@ public class ChannelSearchService {
         Long tenant = ChannelTenantContext.tenantId();
 
         // 商机：副标题给「客户 · 渠道」，和列表页第一列保持一致
-        result.addAll(rows("opportunity", "商机", "/channel/opportunity",
+        result.addAll(rows("opportunity", "商机", ROUTE_OPPORTUNITY,
                 jdbcTemplate.queryForList("SELECT o.id, o.name, o.code, o.stage,"
                         + " cp.name AS customer_name, ch.name AS channel_name FROM channel_opportunity o"
                         + " LEFT JOIN channel_party cp ON cp.id = o.collection_party_id AND cp.tenant_id = o.tenant_id"
@@ -52,14 +58,14 @@ public class ChannelSearchService {
                 row -> StrUtil.join(" · ", nonBlank(row.get("customer_name"), row.get("channel_name")))));
 
         // 客户 / 渠道
-        result.addAll(rows("party", "客户与渠道", "/channel/party",
+        result.addAll(rows("party", "客户与渠道", ROUTE_PARTY,
                 jdbcTemplate.queryForList("SELECT id, name, code, kind FROM channel_party"
                         + " WHERE tenant_id=? AND deleted=0 AND (name LIKE ? OR code LIKE ?)"
                         + " ORDER BY id DESC LIMIT ?", tenant, like, like, PER_TYPE_LIMIT),
                 row -> "organization".equals(String.valueOf(row.get("kind"))) ? "组织" : "个人"));
 
         // 合同
-        result.addAll(rows("contract", "合同", "/channel/contract",
+        result.addAll(rows("contract", "合同", ROUTE_CONTRACT,
                 jdbcTemplate.queryForList("SELECT c.id, c.name, c.code, c.external_no, c.status FROM channel_contract c"
                         + " WHERE c.tenant_id=? AND c.deleted=0 AND (c.name LIKE ? OR c.code LIKE ? OR c.external_no LIKE ?)"
                         + " ORDER BY c.id DESC LIMIT ?", tenant, like, like, like, PER_TYPE_LIMIT),
@@ -67,7 +73,7 @@ public class ChannelSearchService {
                         ? null : "对方编号 " + row.get("external_no")));
 
         // 交付项目
-        result.addAll(rows("project", "交付项目", "/channel/project",
+        result.addAll(rows("project", "交付项目", ROUTE_PROJECT,
                 jdbcTemplate.queryForList("SELECT id, name, code, status FROM channel_project"
                         + " WHERE tenant_id=? AND deleted=0 AND (name LIKE ? OR code LIKE ?)"
                         + " ORDER BY id DESC LIMIT ?", tenant, like, like, PER_TYPE_LIMIT),
