@@ -9,6 +9,8 @@ import { Breadcrumb } from '@/layout/components/Breadcrumb'
 import { SizeDropdown } from '@/layout/components/SizeDropdown'
 import { LocaleDropdown } from '@/layout/components/LocaleDropdown'
 import RouterSearch from '@/components/RouterSearch/index.vue'
+import ChannelGlobalSearch from '@/views/channel/components/GlobalSearch.vue'
+import { useRoute } from 'vue-router'
 import TenantVisit from '@/layout/components/TenantVisit/index.vue'
 import { useSetting } from '@/layout/components/Setting'
 import { useAppStore } from '@/store/modules/app'
@@ -68,6 +70,9 @@ export default defineComponent({
   setup() {
     const { t } = useI18n()
     const { openSetting } = useSetting()
+    const route = useRoute()
+    // 渠道业务页面用「业务数据搜索」（搜商机/客户/渠道/合同），其它页面仍是菜单搜索
+    const isChannelRoute = computed(() => route.path.startsWith('/channel'))
     const showSidebarControl = computed(
       () => !isHorizontalMenuLayout(layout.value) || isMixedNavLayout(layout.value)
     )
@@ -104,7 +109,9 @@ export default defineComponent({
           {screenfull.value ? (
             <Screenfull class="custom-hover" color="var(--top-header-text-color)"></Screenfull>
           ) : undefined}
-          {search.value ? (
+          {isChannelRoute.value ? (
+            <ChannelGlobalSearch color="var(--top-header-text-color)" />
+          ) : search.value ? (
             <RouterSearch isModal={false} color="var(--top-header-text-color)" />
           ) : undefined}
           {size.value ? (

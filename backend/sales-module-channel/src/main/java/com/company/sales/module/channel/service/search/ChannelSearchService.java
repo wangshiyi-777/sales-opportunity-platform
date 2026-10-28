@@ -1,0 +1,110 @@
+package com.company.sales.module.channel.service.search;
+
+import cn.hutool.core.util.StrUtil;
+import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
+import com.company.sales.module.channel.service.ChannelBusinessGuard;
+import jakarta.annotation.Resource;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 全局搜索（Ctrl+K）：商机、客户/渠道、合同、交付项目一处搜。
+ *
+ * <p>只返回够定位的一行信息（名称 + 一句上下文），点进去落到对应列表页并按名称筛选。
+ * 不做全文检索，就是四个 LIKE，单机单人用足够了。
+ */
+@Slf4j
+@Service
+public class ChannelSearchService {
+
+    /** 每类最多返回几条（前端按类型分组展示） */
+    private static final int PER_TYPE_LIMIT = 5;
+
+    @Resource
+    private JdbcTemplate jdbcTemplate;
+    @Resource
+    private ChannelBusinessGuard businessGuard;
+
+    public List<Map<String, Object>> search(String keyword) {
+        businessGuard.requirePermission("channel:opportunity:query");
+        List<Map<String, Object>> result = new ArrayList<>();
+        String trimmed = StrUtil.trimToNull(keyword);
+        if (trimmed == null) {
+            return result;
+        }
+        String like = "%" + escapeLike(trimmed) + "%";
+        Long tenant = ChannelTenantContext.tenantId();
+
+        // 商机：副标题给「客户 · 渠道」，和列表页第一列保持一致
+        result.addAll(rows("opportunity", "商机", "/channel/opportunity",
+                jdbcTemplate.queryForList("SELECT o.id, o.name, o.code, o.stage,"
+                        + " cp.name AS customer_name, ch.name AS channel_name FROM channel_opportunity o"
+                        + " LEFT JOIN channel_party cp ON cp.id = o.collection_party_id AND cp.tenant_id = o.tenant_id"
+                        + " LEFT JOIN channel_party ch ON ch.id = o.primary_channel_party_id AND ch.tenant_id = o.tenant_id"
+                        + " WHERE o.tenant_id=? AND o.deleted=0 AND (o.name LIKE ? OR o.code LIKE ?)"
+                        + " ORDER BY o.id DESC LIMIT ?", tenant, like, like, PER_TYPE_LIMIT),
+                row -> StrUtil.join(" · ", nonBlank(row.get("customer_name"), row.get("channel_name")))));
+
+        // 客户 / 渠道
+        result.addAll(rows("party", "客户与渠道", "/channel/party",
+                jdbcTemplate.queryForList("SELECT id, name, code, kind FROM channel_party"
+                        + " WHERE tenant_id=? AND deleted=0 AND (name LIKE ? OR code LIKE ?)"
+                        + " ORDER BY id DESC LIMIT ?", tenant, like, like, PER_TYPE_LIMIT),
+                row -> "organization".equals(String.valueOf(row.get("kind"))) ? "组织" : "个人"));
+
+        // 合同
+        result.addAll(rows("contract", "合同", "/channel/contract",
+                jdbcTemplate.queryForList("SELECT c.id, c.name, c.code, c.external_no, c.status FROM channel_contract c"
+                        + " WHERE c.tenant_id=? AND c.deleted=0 AND (c.name LIKE ? OR c.code LIKE ? OR c.external_no LIKE ?)"
+                        + " ORDER BY c.id DESC LIMIT ?", tenant, like, like, like, PER_TYPE_LIMIT),
+                row -> StrUtil.isBlank(String.valueOf(row.get("external_no")))
+                        ? null : "对方编号 " + row.get("external_no")));
+
+        // 交付项目
+        result.addAll(rows("project", "交付项目", "/channel/project",
+                jdbcTemplate.queryForList("SELECT id, name, code, status FROM channel_project"
+                        + " WHERE tenant_id=? AND deleted=0 AND (name LIKE ? OR code LIKE ?)"
+                        + " ORDER BY id DESC LIMIT ?", tenant, like, like, PER_TYPE_LIMIT),
+                row -> null));
+
+        return result;
+    }
+
+    private List<Map<String, Object>> rows(String type, String typeLabel, String route,
+                                           List<Map<String, Object>> found,
+                                           java.util.function.Function<Map<String, Object>, String> subtitle) {
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (Map<String, Object> row : found) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("type", type);
+            item.put("typeLabel", typeLabel);
+            item.put("id", ((Number) row.get("id")).longValue());
+            item.put("title", row.get("name"));
+            item.put("subtitle", subtitle.apply(row));
+            item.put("route", route);
+            list.add(item);
+        }
+        return list;
+    }
+
+    private static List<String> nonBlank(Object... values) {
+        List<String> list = new ArrayList<>();
+        for (Object value : values) {
+            if (value != null && StrUtil.isNotBlank(String.valueOf(value))) {
+                list.add(String.valueOf(value));
+            }
+        }
+        return list;
+    }
+
+    /** LIKE 里的 % 和 _ 要转义，否则用户输入 % 会匹配全部 */
+    private static String escapeLike(String value) {
+        return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+    }
+}

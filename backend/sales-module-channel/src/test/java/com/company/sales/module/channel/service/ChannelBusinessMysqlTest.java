@@ -157,6 +157,7 @@ class ChannelBusinessMysqlTest {
     @Resource private com.company.sales.module.channel.service.projectcost.ChannelProjectCostService projectCostService;
     @Resource private com.company.sales.module.channel.service.endcustomer.ChannelEndCustomerPaymentService endCustomerPaymentService;
     @Resource private com.company.sales.module.channel.service.sharelink.ChannelShareLinkService shareLinkService;
+    @Resource private com.company.sales.module.channel.service.search.ChannelSearchService channelSearchService;
     @Resource private com.company.sales.module.channel.service.metrics.ChannelBossMetricsService bossMetricsService;
     @Resource private com.company.sales.module.channel.service.readonly.ChannelReadonlyViewService readonlyViewService;
     @Resource private com.company.sales.module.channel.service.monthlyreview.ChannelMonthlyReviewService monthlyReviewService;
@@ -2039,6 +2040,25 @@ class ChannelBusinessMysqlTest {
         assertThrows(ServiceException.class, () -> shareLinkService.view(created.getToken()));
     }
 
+    /** 全局搜索：跨商机/客户/合同/项目；空关键词和纯通配符都不能返回全部 */
+    @Test
+    void globalSearchFindsAcrossEntitiesAndEscapesWildcards() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_party(id,code,name,kind,owner_user_id,tenant_id)"
+                + " VALUES(8801,'PT8801','全局搜索客户','organization',1,1)");
+        jdbc.update("INSERT INTO channel_project(id,opportunity_id,code,name,status,owner_user_id,tenant_id)"
+                + " VALUES(8801,1,'PJ8801','全局搜索项目','planned',1,1)");
+
+        var hits = channelSearchService.search("全局搜索");
+        assertTrue(hits.stream().anyMatch(h -> "party".equals(h.get("type"))), "应搜到客户：" + hits);
+        assertTrue(hits.stream().anyMatch(h -> "project".equals(h.get("type"))), "应搜到项目：" + hits);
+
+        // 空关键词 / 纯空格：不返回
+        assertTrue(channelSearchService.search("   ").isEmpty());
+        // LIKE 通配符要转义，否则 % 会匹配全部
+        assertTrue(channelSearchService.search("%").isEmpty());
+    }
+
     /** 分享链接不允许永久有效：不填兜底 7 天，超过 90 天或已过时间直接拒绝 */
     @Test
     void shareLinkAlwaysHasAnExpiryWithinNinetyDays() {
@@ -2381,6 +2401,7 @@ class ChannelBusinessMysqlTest {
             com.company.sales.module.channel.service.dev.ChannelDevScanService.class,
             com.company.sales.module.channel.service.dev.ChannelDevDeepService.class,
             com.company.sales.module.channel.service.dev.ChannelDevScopeService.class,
+            com.company.sales.module.channel.service.search.ChannelSearchService.class,
             com.company.sales.module.agent.service.ai.guard.AfvAiGuard.class,
             com.company.sales.module.channel.service.dev.ChannelDevMirrorService.class,
             com.company.sales.module.channel.service.importexcel.ai.AiRowInterpreter.class,
