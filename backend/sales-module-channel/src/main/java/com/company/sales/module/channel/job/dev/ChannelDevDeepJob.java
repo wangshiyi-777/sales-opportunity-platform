@@ -26,9 +26,10 @@ public class ChannelDevDeepJob implements JobHandler {
     @TenantJob
     public String execute(String param) {
         Long tenant = com.company.sales.framework.tenant.core.context.TenantContextHolder.getTenantId();
+        // 全部仓库（已忽略/已搁置/归档/已删除的除外）；没有长期副本的会在分析时临时拉一版
         List<Long> queue = jdbcTemplate.queryForList("SELECT r.id FROM channel_dev_repository r"
-                + " WHERE r.tenant_id=? AND r.deleted=0 AND r.mirror_status='ready'"
-                + " AND r.match_status IN ('matched','internal')"
+                + " WHERE r.tenant_id=? AND r.deleted=0 AND r.archived=b'0' AND r.remote_deleted=b'0'"
+                + " AND r.match_status NOT IN ('ignored','shelved')"
                 + " AND NOT EXISTS (SELECT 1 FROM channel_dev_repo_analysis a WHERE a.tenant_id=r.tenant_id"
                 + "   AND a.repository_id=r.id AND a.deleted=0 AND a.level='deep' AND a.status IN ('running','completed'))"
                 + " ORDER BY r.last_activity_at DESC LIMIT 1", Long.class, tenant);

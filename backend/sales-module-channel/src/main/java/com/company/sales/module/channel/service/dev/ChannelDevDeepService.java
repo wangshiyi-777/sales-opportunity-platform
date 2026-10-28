@@ -88,16 +88,26 @@ public class ChannelDevDeepService {
                         + " WHERE tenant_id=? AND id=? AND deleted=0",
                 new org.springframework.jdbc.core.BeanPropertyRowMapper<>(DevRepositoryDO.class),
                 ChannelTenantContext.tenantId(), repositoryId);
-        if (repository == null || !mirrorService.hasMirror(repository)) {
+        if (repository == null) {
             throw new com.company.sales.framework.common.exception.ServiceException(
-                    com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_STATE.getCode(),
-                    "还没有本地副本，先等副本克隆完成");
+                    com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_STATE.getCode(), "仓库不存在");
+        }
+        // 长期副本没有就临时拉一版（--depth 1），分析完立刻删除，不占长期磁盘
+        boolean temp = false;
+        if (!mirrorService.hasMirror(repository)) {
+            if (!mirrorService.prepareTemp(repository)) {
+                throw new com.company.sales.framework.common.exception.ServiceException(
+                        com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_STATE.getCode(),
+                        "拉取代码失败（临时副本），稍后重试");
+            }
+            temp = true;
         }
         if (settingService.overBudget()) {
             throw new com.company.sales.framework.common.exception.ServiceException(
                     com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_STATE.getCode(),
                     "今日 AI 额度已用完，顺延到明天");
         }
+        try {
         long startedMs = System.currentTimeMillis();
         ChannelDevRunLogService.DevLog log = runLogService.op("deep_analysis")
                 .target("repository", repositoryId, repository.getName())
@@ -115,12 +125,20 @@ public class ChannelDevDeepService {
         long tokens = 0;
         int done = 0;
         int skipped = 0;
+        int reused = 0;
         String ref = StrUtil.blankToDefault(repository.getDefaultBranch(), "master");
+        // 增量：上次深度分析基于的提交之后，哪些文件改了；没改的模块沿用上次结果
+        String basedSha = lastDeepSha(repository.getId());
+        java.util.Set<String> changed = mirrorService.changedFiles(repository, basedSha, ref);
         for (String module : modules) {
             if (tokens >= MAX_TOKENS) {
                 skipped = modules.size() - done;
                 log.content("只分析了前几个模块", done + " / " + modules.size());
                 break;
+            }
+            if (changed != null && !moduleChanged(module, changed) && reuseModule(analysisId, module)) {
+                reused++;
+                continue;
             }
             ModuleInput input = buildModuleInput(repository, ref, module);
             if (input == null || StrUtil.isBlank(input.text())) {
@@ -155,10 +173,18 @@ public class ChannelDevDeepService {
                         + " error=NULL WHERE tenant_id=? AND id=?",
                 JsonUtils.toJsonString(summary), StrUtil.maxLength(String.valueOf(summary.get("positioning")), 500),
                 0, 0, System.currentTimeMillis() - startedMs, ChannelTenantContext.tenantId(), analysisId);
+        if (reused > 0) {
+            log.content("增量", "沿用上次结果 " + reused + " 个模块（文件没改）");
+        }
         log.content("token", tokens)
                 .content("耗时", (System.currentTimeMillis() - startedMs) / 1000 + " 秒")
                 .success("深度分析完成：" + done + " 个模块" + (skipped > 0 ? "，因 token 上限跳过 " + skipped + " 个" : ""));
         return analysisId;
+        } finally {
+            if (temp) {
+                mirrorService.clearTemp(repository);
+            }
+        }
     }
 
     // ------------------------------------------------------------------ 模块输入
@@ -417,17 +443,72 @@ public class ChannelDevDeepService {
                 ChannelTenantContext.tenantId(), concernId);
     }
 
+    /** 上次深度分析基于的提交 */
+    private String lastDeepSha(Long repositoryId) {
+        List<String> shas = jdbcTemplate.queryForList("SELECT head_sha FROM channel_dev_repo_analysis WHERE tenant_id=?"
+                + " AND repository_id=? AND deleted=0 AND level='deep' AND status='completed'"
+                + " AND head_sha IS NOT NULL AND head_sha<>'' ORDER BY id DESC LIMIT 1", String.class,
+                ChannelTenantContext.tenantId(), repositoryId);
+        return shas.isEmpty() ? null : shas.get(0);
+    }
+
+    /** 这个模块有没有文件改过 */
+    private boolean moduleChanged(String module, java.util.Set<String> changed) {
+        if ("其他".equals(module)) {
+            return true;
+        }
+        for (String path : changed) {
+            if (path.startsWith(module + "/") || path.contains("/" + module + "/")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 沿用上次的模块结果（复制到这次的分析记录里） */
+    private boolean reuseModule(Long analysisId, String module) {
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT repository_id, report, file_count,"
+                + " input_chars, input_tokens FROM channel_dev_repo_module_analysis WHERE tenant_id=?"
+                + " AND analysis_id<>? AND module_key=? AND status='completed' ORDER BY id DESC LIMIT 1",
+                ChannelTenantContext.tenantId(), analysisId, module);
+        if (rows.isEmpty()) {
+            return false;
+        }
+        Map<String, Object> row = rows.get(0);
+        jdbcTemplate.update("INSERT INTO channel_dev_repo_module_analysis(repository_id, analysis_id, module_key,"
+                        + " module_name, file_count, input_chars, report, input_tokens, status, tenant_id)"
+                        + " VALUES(?,?,?,?,?,?,?,?, 'completed', ?)"
+                        + " ON DUPLICATE KEY UPDATE report=VALUES(report), status='completed'",
+                row.get("repository_id"), analysisId, module, module, row.get("file_count"),
+                row.get("input_chars"), row.get("report"), row.get("input_tokens"),
+                ChannelTenantContext.tenantId());
+        return true;
+    }
+
     private Long ensureDeepAnalysis(DevRepositoryDO repository) {
-        List<Long> ids = jdbcTemplate.queryForList("SELECT id FROM channel_dev_repo_analysis WHERE tenant_id=?"
-                + " AND repository_id=? AND deleted=0 AND level='deep' AND status='running' ORDER BY id DESC LIMIT 1",
-                Long.class, ChannelTenantContext.tenantId(), repository.getId());
-        if (!ids.isEmpty()) {
-            return ids.get(0);
+        Long tenant = ChannelTenantContext.tenantId();
+        // 复用已有的深度分析记录（唯一键是 租户+仓库+head_sha，不能重复插空 sha）
+        List<Long> deep = jdbcTemplate.queryForList("SELECT id FROM channel_dev_repo_analysis WHERE tenant_id=?"
+                + " AND repository_id=? AND deleted=0 AND level='deep' ORDER BY id DESC LIMIT 1",
+                Long.class, tenant, repository.getId());
+        if (!deep.isEmpty()) {
+            jdbcTemplate.update("UPDATE channel_dev_repo_analysis SET status='running', report='{}', error=NULL"
+                    + " WHERE tenant_id=? AND id=?", tenant, deep.get(0));
+            return deep.get(0);
+        }
+        // 没有就复用一条空 head_sha 的记录，避免撞 uk_dev_analysis
+        List<Long> empty = jdbcTemplate.queryForList("SELECT id FROM channel_dev_repo_analysis WHERE tenant_id=?"
+                + " AND repository_id=? AND deleted=0 AND (head_sha IS NULL OR head_sha='') ORDER BY id DESC LIMIT 1",
+                Long.class, tenant, repository.getId());
+        if (!empty.isEmpty()) {
+            jdbcTemplate.update("UPDATE channel_dev_repo_analysis SET level='deep', status='running', report='{}'"
+                    + " WHERE tenant_id=? AND id=?", tenant, empty.get(0));
+            return empty.get(0);
         }
         jdbcTemplate.update("INSERT INTO channel_dev_repo_analysis(repository_id, head_sha, status, level, report,"
                         + " model_id, prompt_version, input_tokens, output_tokens, duration_ms, tenant_id)"
                         + " VALUES(?, '', 'running', 'deep', '{}', 0, ?, 0, 0, 0, ?)",
-                repository.getId(), PROMPT_VERSION, ChannelTenantContext.tenantId());
+                repository.getId(), PROMPT_VERSION, tenant);
         return jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
     }
 

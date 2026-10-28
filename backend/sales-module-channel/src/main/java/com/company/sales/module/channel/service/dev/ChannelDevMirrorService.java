@@ -70,8 +70,46 @@ public class ChannelDevMirrorService {
         return Math.min(mb, MAX_QUOTA_MB);
     }
 
+    /** 临时副本路径（深度分析待匹配仓库用，用完即删） */
+    private final java.util.Map<Long, String> tempPaths = new java.util.concurrent.ConcurrentHashMap<>();
+
     public String pathOf(DevRepositoryDO repository) {
+        String temp = tempPaths.get(repository.getId());
+        if (temp != null) {
+            return temp;
+        }
         return root() + "/" + ChannelTenantContext.tenantId() + "/" + repository.getCodeupRepositoryId() + ".git";
+    }
+
+    /** 临时克隆最新一版（--depth 1），分析完立刻删除；不占长期磁盘 */
+    public boolean prepareTemp(DevRepositoryDO repository) {
+        if (hasMirror(repository) || freeMb() < MIN_FREE_MB) {
+            return hasMirror(repository);
+        }
+        String path = root() + "/tmp/" + repository.getId() + ".git";
+        FileUtil.del(new File(path));
+        FileUtil.mkParentDirs(new File(path));
+        try {
+            GitResult result = git(new File(root() + "/tmp"), 600, "clone", "--bare", "--depth", "1",
+                    cloneUrl(repository), path);
+            if (result.exit() != 0) {
+                FileUtil.del(new File(path));
+                return false;
+            }
+            tempPaths.put(repository.getId(), path);
+            return true;
+        } catch (Exception error) {
+            FileUtil.del(new File(path));
+            return false;
+        }
+    }
+
+    /** 删掉临时副本 */
+    public void clearTemp(DevRepositoryDO repository) {
+        String path = tempPaths.remove(repository.getId());
+        if (path != null) {
+            FileUtil.del(new File(path));
+        }
     }
 
     /** 磁盘剩余（MB） */
@@ -93,7 +131,13 @@ public class ChannelDevMirrorService {
 
     /** 有副本且可用 */
     public boolean hasMirror(DevRepositoryDO repository) {
-        if (repository == null || !"ready".equals(repository.getMirrorStatus())) {
+        if (repository == null) {
+            return false;
+        }
+        if (tempPaths.containsKey(repository.getId())) {
+            return new File(pathOf(repository), "HEAD").exists();
+        }
+        if (!"ready".equals(repository.getMirrorStatus())) {
             return false;
         }
         return new File(pathOf(repository), "HEAD").exists();
@@ -382,6 +426,29 @@ public class ChannelDevMirrorService {
             }
         }
         return list;
+    }
+
+    /** 增量分析用：两个提交之间改了哪些文件（based_sha 为空则全量） */
+    public java.util.Set<String> changedFiles(DevRepositoryDO repository, String fromSha, String toRef) {
+        if (StrUtil.isBlank(fromSha)) {
+            return null;
+        }
+        try {
+            GitResult result = git(new File(pathOf(repository)), 60, "--git-dir=" + pathOf(repository),
+                    "diff", "--name-only", fromSha, resolveRef(repository, toRef));
+            if (result.exit() != 0) {
+                return null;
+            }
+            java.util.Set<String> changed = new java.util.LinkedHashSet<>();
+            for (String line : result.stdout().split("\n")) {
+                if (StrUtil.isNotBlank(line)) {
+                    changed.add(line.trim());
+                }
+            }
+            return changed;
+        } catch (Exception error) {
+            return null;
+        }
     }
 
     private String resolveRef(DevRepositoryDO repository, String ref) {
