@@ -142,6 +142,55 @@ public class ChannelDevRepoAnalysisService {
                 return thread;
             });
 
+    /** 批量分析：把所有还没分析/分析失败的仓库一次性入队，并立刻跑起来 */
+    public int queueAllManual() {
+        businessGuard.requirePermission("channel:project-dev:update");
+        Long tenant = ChannelTenantContext.tenantId();
+        int queued = jdbcTemplate.update("UPDATE channel_dev_repository SET analysis_status='queued',"
+                        + " manual_queued=b'1', updater=? WHERE tenant_id=? AND deleted=0"
+                        + " AND archived=b'0' AND remote_deleted=b'0'"
+                        + " AND match_status NOT IN ('ignored','shelved')"
+                        + " AND analysis_status IN ('none','failed')",
+                String.valueOf(businessGuard.actorOrSystem()), tenant);
+        runLogService.op("analysis")
+                .content("方式", "批量手动分析")
+                .content("入队", queued + " 个仓库")
+                .success("批量分析已入队 " + queued + " 个仓库");
+        // 立刻在后台跑，不用等定时任务
+        manualPool.submit(() -> {
+            com.company.sales.framework.tenant.core.context.TenantContextHolder.setTenantId(tenant);
+            try {
+                // 分批跑，直到队列空或额度/异常打断
+                for (int round = 0; round < 200; round++) {
+                    int done = analyzePendingInternal(4);
+                    if (done == 0) {
+                        break;
+                    }
+                }
+            } catch (RuntimeException error) {
+                log.warn("[queueAllManual][批量分析中断：{}]", error.getMessage());
+            } finally {
+                com.company.sales.framework.tenant.core.context.TenantContextHolder.clear();
+            }
+        });
+        return queued;
+    }
+
+    /** 批量分析的排队情况 */
+    public Map<String, Object> analyzeAllProgress() {
+        Long tenant = ChannelTenantContext.tenantId();
+        Map<String, Object> result = new java.util.LinkedHashMap<>();
+        result.put("queued", jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_dev_repository"
+                + " WHERE tenant_id=? AND deleted=0 AND analysis_status='queued'", Long.class, tenant));
+        result.put("running", jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_dev_repository"
+                + " WHERE tenant_id=? AND deleted=0 AND analysis_status='running'", Long.class, tenant));
+        result.put("done", jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_dev_repository"
+                + " WHERE tenant_id=? AND deleted=0 AND analysis_status='done'", Long.class, tenant));
+        result.put("none", jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_dev_repository"
+                + " WHERE tenant_id=? AND deleted=0 AND analysis_status='none'", Long.class, tenant));
+        return result;
+    }
+
     /** 分析状态（前端每 3 秒轮询） */
     public Map<String, Object> analysisStatus(Long repositoryId) {
         businessGuard.requirePermission("channel:project-dev:query");

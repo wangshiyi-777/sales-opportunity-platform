@@ -73,6 +73,18 @@
         >同步提交</el-button
       >
       <el-button
+        :loading="analyzingAll"
+        v-hasPermi="['channel:project-dev:update']"
+        @click="analyzeAll"
+        >批量分析<template v-if="analyzeProgress">（待 {{ analyzeProgress.queued ?? 0 }} / 进行中 {{ analyzeProgress.running ?? 0 }}）</template></el-button
+      >
+      <el-button
+        :loading="deepAllRunning"
+        v-hasPermi="['channel:dev-setting:update']"
+        @click="deepAnalyzeAll"
+        >全量深度分析<template v-if="deepProgress">（已 {{ deepProgress.deepDone ?? 0 }} / 剩 {{ deepProgress.running ?? 0 }} 在跑）</template></el-button
+      >
+      <el-button
         type="primary"
         plain
         :disabled="!selectedIds.length"
@@ -428,6 +440,37 @@ const analyze = async (row: DevRepository) => {
   await refresh()
 }
 
+/** 批量分析（速览）：所有未分析/分析失败的仓库一次性入队 */
+const analyzingAll = ref(false)
+const analyzeProgress = ref<Record<string, number>>()
+const analyzeAll = async () => {
+  analyzingAll.value = true
+  try {
+    const queued = await DevRepositoryApi.analyzeAll()
+    message.success(`已入队 ${queued} 个仓库，后台正在跑`)
+    await refreshProgress()
+  } finally {
+    analyzingAll.value = false
+  }
+}
+/** 全量深度分析 */
+const deepAllRunning = ref(false)
+const deepProgress = ref<Record<string, number>>()
+const deepAnalyzeAll = async () => {
+  deepAllRunning.value = true
+  try {
+    const result = await DevRepositoryApi.deepAnalyzeAll()
+    message.success(`已排入 ${result.queued} 个仓库（4 并发），可在「业务」页签看结果`)
+    await refreshProgress()
+  } finally {
+    deepAllRunning.value = false
+  }
+}
+const refreshProgress = async () => {
+  analyzeProgress.value = await DevRepositoryApi.analyzeAllProgress().catch(() => undefined)
+  deepProgress.value = await DevRepositoryApi.deepBackfillProgress().catch(() => undefined)
+}
+
 const syncAll = async () => {
   syncing.value = true
   try {
@@ -551,10 +594,12 @@ const overviewPoll = usePoll()
 onMounted(async () => {
   await getList()
   await loadCounts()
+  await refreshProgress()
   overviewPoll.start({
     interval: 5000,
     run: async () => {
       await loadCounts()
+      await refreshProgress()
       return Boolean(statusBar.value?.runningSync) || (statusBar.value?.queued ?? 0) > 0 || (statusBar.value?.analyzing ?? 0) > 0
     }
   })

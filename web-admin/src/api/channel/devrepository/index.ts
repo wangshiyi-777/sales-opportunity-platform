@@ -299,6 +299,16 @@ export const DevRepositoryApi = {
   // 侦察（纯程序扫硬事实）
   scan: async (id: number): Promise<Record<string, any>> =>
     await request.post({ url: '/channel/dev-repository/scan', params: { id } }),
+  // 批量分析（速览）
+  analyzeAll: async (): Promise<number> =>
+    await request.post({ url: '/channel/dev-repository/analyze-all' }),
+  analyzeAllProgress: async (): Promise<Record<string, number>> =>
+    await request.get({ url: '/channel/dev-repository/analyze-all' }),
+  // 全量深度分析
+  deepAnalyzeAll: async (): Promise<{ queued: number }> =>
+    await request.post({ url: '/channel/dev-repository/deep-analyze-all' }),
+  deepBackfillProgress: async (): Promise<Record<string, number>> =>
+    await request.get({ url: '/channel/dev-repository/deep-analyze-all' }),
   // 深度分析
   deepEstimate: async (id: number): Promise<Record<string, any>> =>
     await request.post({ url: '/channel/dev-repository/deep-analyze', params: { id, dryRun: true } }),

@@ -339,6 +339,20 @@ public class ChannelDevRepositoryController {
         return success(Map.of("queued", true));
     }
 
+    @PostMapping("/analyze-all")
+    @Operation(summary = "批量分析：所有未分析/分析失败的仓库一次性入队并立刻跑")
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:update')")
+    public CommonResult<Integer> analyzeAll() {
+        return success(analysisService.queueAllManual());
+    }
+
+    @GetMapping("/analyze-all")
+    @Operation(summary = "批量分析进度")
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:query')")
+    public CommonResult<Map<String, Object>> analyzeAllProgress() {
+        return success(analysisService.analyzeAllProgress());
+    }
+
     @PostMapping("/deep-analyze-all")
     @Operation(summary = "全量回填：把所有还没深度分析的仓库排进并发池（4 并发）")
     @PreAuthorize("@ss.hasPermission('channel:dev-setting:update')")
