@@ -208,7 +208,9 @@ public class ChannelDevRunLogService {
             Long actor = businessGuard.actorOrSystem();
             boolean system = actor == null || actor == 0L;
             String category = system ? "task" : "operation";
-            String trigger = system ? "schedule" : "manual";
+            // 取值必须落在 ck_dev_run_log_trigger 允许的集合里（manual/job/auto）：
+            // 原来系统任务写的是 "schedule"，不在集合内，导致后台任务写日志整条失败
+            String trigger = system ? "job" : "manual";
             jdbcTemplate.update("INSERT INTO channel_dev_run_log(type, category, action, trigger_type, operator,"
                             + " repository_id, change_request_id, status, summary, targets_json, content_json,"
                             + " changes_json, error, error_hint, trigger_run_id, started_time, ended_time, duration_ms,"

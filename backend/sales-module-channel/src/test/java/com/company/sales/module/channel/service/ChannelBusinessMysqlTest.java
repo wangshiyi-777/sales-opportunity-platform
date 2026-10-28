@@ -972,6 +972,19 @@ class ChannelBusinessMysqlTest {
         assertEquals("DeepSeek Chat", llmClient.currentModelName());
     }
 
+    /** 系统任务（定时任务 / 后台线程）写日志必须用允许的 trigger_type，否则整条记录写不进去 */
+    @Test
+    void systemTaskRunLogUsesAllowedTriggerType() {
+        login(1L, 1L);
+        // 抹掉登录用户 = 系统任务（定时任务、后台线程都是这个状态）
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
+
+        devRunLogService.op("commit_sync").target("repository", 4001L, "sys-repo").success("系统任务自检");
+
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_dev_run_log"
+                + " WHERE trigger_type='job' AND category='task' AND summary='系统任务自检'", Integer.class));
+    }
+
     @Test
     void browseMasksSecretFilesAndRejectsUnknownRepository() {
         login(1L, 1L);

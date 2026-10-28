@@ -11,7 +11,6 @@ import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatModel;
-import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.deepseek.DeepSeekAssistantMessage;
 import org.springframework.stereotype.Component;
@@ -92,10 +91,10 @@ public class ChannelLlmClient {
                 messages.add(new SystemMessage(systemPrompt));
             }
             messages.add(new UserMessage(userPrompt));
-            Future<ChatResponse> future = pool.submit(() -> chatModel.call(new Prompt(messages)));
-            ChatResponse response;
+            Future<StreamedAnswer> future = pool.submit(() -> streamAnswer(chatModel, new Prompt(messages)));
+            StreamedAnswer answer;
             try {
-                response = future.get(timeoutSeconds, TimeUnit.SECONDS);
+                answer = future.get(timeoutSeconds, TimeUnit.SECONDS);
             } catch (TimeoutException error) {
                 future.cancel(true);
                 log.warn("[ChannelLlmClient][调用大模型超时（{} 秒），放弃本次]", timeoutSeconds);
@@ -104,34 +103,34 @@ public class ChannelLlmClient {
                         System.currentTimeMillis() - startedMs, started);
                 return null;
             }
-            String content = responseContent(response);
+            String content = answer.content();
             // 思考类模型常把内容放在 reasoning_content、content 为空：兜底取一次，
             // 否则会「静默返回 null」，上层只会看到「不是合法 JSON」，查不出原因
             if (StrUtil.isBlank(content)) {
-                String reasoning = responseReasoning(response);
-                if (StrUtil.isNotBlank(reasoning)) {
-                    log.info("[ChannelLlmClient][content 为空，改用 reasoning_content（{} 字）]", reasoning.length());
-                    content = reasoning;
+                if (StrUtil.isNotBlank(answer.reasoning())) {
+                    log.info("[ChannelLlmClient][content 为空，改用 reasoning_content（{} 字）]",
+                            answer.reasoning().length());
+                    content = answer.reasoning();
                 }
             }
             if (StrUtil.isNotBlank(content)) {
                 // 模型不返回用量时按字符数估算（中文约 2 字符 1 token），保证额度统计能生效
-                Integer inputTokens = promptTokens(response);
+                Integer inputTokens = answer.promptTokens();
                 if (inputTokens == null) {
                     inputTokens = estimateTokens(systemPrompt) + estimateTokens(userPrompt);
                 }
-                Integer outputTokens = completionTokens(response);
+                Integer outputTokens = answer.completionTokens();
                 if (outputTokens == null) {
                     outputTokens = estimateTokens(content);
                 }
-                boolean estimated = promptTokens(response) == null || completionTokens(response) == null;
+                boolean estimated = answer.promptTokens() == null || answer.completionTokens() == null;
                 aiGuard.onSuccess();
                 aiGuard.record(caller(), modelId, "succeeded", null, null, null, null,
                         inputTokens, outputTokens, estimated, System.currentTimeMillis() - startedMs, started);
                 return new LlmResult(content, modelId, inputTokens, outputTokens);
             }
             // 走到这里说明模型返回了，但 content 和 reasoning_content 都是空的
-            String raw = StrUtil.maxLength(String.valueOf(response), 400);
+            String raw = StrUtil.maxLength(String.valueOf(answer), 400);
             log.warn("[ChannelLlmClient][模型返回内容为空；响应前 400 字：{}]", raw);
             aiGuard.record(caller(), modelId, "failed", AfvAiGuard.FailKind.EMPTY, null,
                     "模型返回内容为空；响应前 400 字：" + raw, null, null, null, false,
@@ -202,7 +201,7 @@ public class ChannelLlmClient {
         if (cached == null) {
             cached = org.springframework.ai.openai.OpenAiChatModel.builder()
                     .options(org.springframework.ai.openai.OpenAiChatOptions.builder()
-                            .apiKey(key).baseUrl(url).model(code).build())
+                            .apiKey(key).baseUrl(url).model(code).streamUsage(true).build())
                     .build();
             if (modelCache.size() >= MODEL_CACHE_LIMIT) {
                 modelCache.clear();
@@ -254,20 +253,50 @@ public class ChannelLlmClient {
         }
     }
 
-    /** 取模型返回的正文 */
-    private static String responseContent(ChatResponse response) {
-        if (response == null || response.getResult() == null || response.getResult().getOutput() == null) {
-            return null;
-        }
-        return response.getResult().getOutput().getText();
+    /** 流式回答的汇总结果 */
+    private record StreamedAnswer(String content, String reasoning, Integer promptTokens, Integer completionTokens) {
     }
 
-    /** 取思考类模型的 reasoning_content（content 常为空） */
-    private static String responseReasoning(ChatResponse response) {
-        if (response == null || response.getResult() == null || response.getResult().getOutput() == null) {
-            return null;
-        }
-        AssistantMessage output = response.getResult().getOutput();
+    /**
+     * 统一走流式，再把分片拼成完整回答。
+     *
+     * <p>为什么不直接 {@code chatModel.call()}：像 Cline 这类网关只在流式下返回标准格式，
+     * 非流式会把响应套一层 {@code {"data":{...}}}，Spring AI 在顶层找不到 {@code choices}，
+     * 只会报「choices is not set」——看起来像模型坏了，其实是响应被包了一层。
+     */
+    private static StreamedAnswer streamAnswer(ChatModel chatModel, Prompt prompt) {
+        StringBuilder content = new StringBuilder();
+        StringBuilder reasoning = new StringBuilder();
+        Integer[] usage = new Integer[2];
+        chatModel.stream(prompt).toStream().forEach(chunk -> {
+            if (chunk == null) {
+                return;
+            }
+            if (chunk.getResult() != null && chunk.getResult().getOutput() != null) {
+                AssistantMessage output = chunk.getResult().getOutput();
+                if (StrUtil.isNotBlank(output.getText())) {
+                    content.append(output.getText());
+                }
+                String delta = reasoningOf(output);
+                if (StrUtil.isNotBlank(delta)) {
+                    reasoning.append(delta);
+                }
+            }
+            if (chunk.getMetadata() != null && chunk.getMetadata().getUsage() != null) {
+                var used = chunk.getMetadata().getUsage();
+                if (used.getPromptTokens() != null) {
+                    usage[0] = used.getPromptTokens();
+                }
+                if (used.getCompletionTokens() != null) {
+                    usage[1] = used.getCompletionTokens();
+                }
+            }
+        });
+        return new StreamedAnswer(content.toString(), reasoning.toString(), usage[0], usage[1]);
+    }
+
+    /** 取思考类模型的分片 reasoning_content（content 常为空） */
+    private static String reasoningOf(AssistantMessage output) {
         if (output instanceof DeepSeekAssistantMessage deepSeek) {
             return deepSeek.getReasoningContent();
         }
@@ -346,27 +375,6 @@ public class ChannelLlmClient {
     /** 按字符数估算 token（估算值，仅用于额度统计） */
     private static int estimateTokens(String text) {
         return StrUtil.isBlank(text) ? 0 : Math.max(1, text.length() / 2);
-    }
-
-    /** 用量统计（拿不到就返回 null，不影响主流程） */
-    private static Integer promptTokens(ChatResponse response) {
-        return usage(response, true);
-    }
-
-    private static Integer completionTokens(ChatResponse response) {
-        return usage(response, false);
-    }
-
-    private static Integer usage(ChatResponse response, boolean prompt) {
-        try {
-            var usage = response.getMetadata() == null ? null : response.getMetadata().getUsage();
-            if (usage == null) {
-                return null;
-            }
-            return prompt ? usage.getPromptTokens() : usage.getCompletionTokens();
-        } catch (RuntimeException error) {
-            return null;
-        }
     }
 
     /** 取第一个 [ 到最后一个 ] 之间的内容 */
