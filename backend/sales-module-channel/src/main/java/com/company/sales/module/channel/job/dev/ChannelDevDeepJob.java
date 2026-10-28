@@ -32,16 +32,20 @@ public class ChannelDevDeepJob implements JobHandler {
                 + " AND r.match_status NOT IN ('ignored','shelved')"
                 + " AND NOT EXISTS (SELECT 1 FROM channel_dev_repo_analysis a WHERE a.tenant_id=r.tenant_id"
                 + "   AND a.repository_id=r.id AND a.deleted=0 AND a.level='deep' AND a.status IN ('running','completed'))"
-                + " ORDER BY r.last_activity_at DESC LIMIT 1", Long.class, tenant);
+                + " ORDER BY r.last_activity_at DESC LIMIT 4", Long.class, tenant);
         if (queue.isEmpty()) {
             return "没有需要深度分析的仓库";
         }
-        try {
-            deepService.analyzeAsSystem(queue.get(0));
-            return "深度分析仓库 " + queue.get(0) + " 完成";
-        } catch (RuntimeException error) {
-            log.warn("[execute][深度分析失败：{}]", error.getMessage());
-            return "深度分析失败：" + error.getMessage();
+        // 服务重启会丢掉内存里的回填任务，这里每轮兜底跑 4 个，保证最终能跑完
+        int done = 0;
+        for (Long id : queue) {
+            try {
+                deepService.analyzeAsSystem(id);
+                done++;
+            } catch (RuntimeException error) {
+                log.warn("[execute][仓库 {} 深度分析失败：{}]", id, error.getMessage());
+            }
         }
+        return "深度分析完成 " + done + " / " + queue.size() + " 个";
     }
 }

@@ -339,6 +339,20 @@ public class ChannelDevRepositoryController {
         return success(Map.of("queued", true));
     }
 
+    @PostMapping("/deep-analyze-all")
+    @Operation(summary = "全量回填：把所有还没深度分析的仓库排进并发池（4 并发）")
+    @PreAuthorize("@ss.hasPermission('channel:dev-setting:update')")
+    public CommonResult<Map<String, Object>> deepAnalyzeAll() {
+        return success(deepService.analyzeAll());
+    }
+
+    @GetMapping("/deep-analyze-all")
+    @Operation(summary = "全量回填进度")
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:query')")
+    public CommonResult<Map<String, Object>> deepBackfillProgress() {
+        return success(deepService.backfillProgress());
+    }
+
     @GetMapping("/deep-report")
     @Operation(summary = "深度报告：模块 + 系统报告 + 疑点")
     @PreAuthorize("@ss.hasPermission('channel:project-dev:query')")

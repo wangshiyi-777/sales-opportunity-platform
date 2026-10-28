@@ -31,6 +31,12 @@ public class DevRunLogPageReqVO extends PageParam {
     @Schema(description = "动作编码（多个，AI 调用筛选用）")
     private java.util.List<String> actionIn;
 
+    @Schema(description = "操作人编号（谁）")
+    private Long operator;
+
+    @Schema(description = "对象关键词（搜仓库 / 项目 / 合并请求名）")
+    private String targetKeyword;
+
     @Schema(description = "只看批次和单独运行（没有父记录的）")
     private Boolean parentOnly;
 

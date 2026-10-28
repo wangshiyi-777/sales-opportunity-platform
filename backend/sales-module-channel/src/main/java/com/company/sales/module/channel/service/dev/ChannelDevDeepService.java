@@ -59,6 +59,18 @@ public class ChannelDevDeepService {
     @Resource
     private ChannelDevScopeService scopeService;
 
+    /** 全量回填用的并发池（最快速度跑完全部仓库） */
+    private final java.util.concurrent.ExecutorService backfillPool =
+            java.util.concurrent.Executors.newFixedThreadPool(4, runnable -> {
+                Thread thread = new Thread(runnable, "dev-deep-backfill");
+                thread.setDaemon(true);
+                return thread;
+            });
+    private final java.util.concurrent.atomic.AtomicInteger backfillRunning =
+            new java.util.concurrent.atomic.AtomicInteger();
+    private volatile int backfillTotal;
+    private volatile int backfillDone;
+
     // ------------------------------------------------------------------ 估算
 
     /** 成本预估（不跑）：按侦察结果估出模块数与 token */
@@ -414,6 +426,45 @@ public class ChannelDevDeepService {
     }
 
     // ------------------------------------------------------------------ 读取与处理
+
+    /** 全量回填：把所有还没深度分析的仓库一次性排进并发池（4 并发） */
+    public Map<String, Object> analyzeAll() {
+        businessGuard.requirePermission("channel:project-dev:update");
+        Long tenant = ChannelTenantContext.tenantId();
+        List<Long> ids = jdbcTemplate.queryForList("SELECT r.id FROM channel_dev_repository r"
+                + " WHERE r.tenant_id=? AND r.deleted=0 AND r.archived=b'0' AND r.remote_deleted=b'0'"
+                + " AND r.match_status NOT IN ('ignored','shelved')"
+                + " AND NOT EXISTS (SELECT 1 FROM channel_dev_repo_analysis a WHERE a.tenant_id=r.tenant_id"
+                + "   AND a.repository_id=r.id AND a.deleted=0 AND a.level='deep' AND a.status IN ('running','completed'))"
+                + " ORDER BY r.last_activity_at DESC", Long.class, tenant);
+        backfillTotal = ids.size();
+        backfillDone = 0;
+        for (Long id : ids) {
+            backfillPool.submit(() -> {
+                com.company.sales.framework.tenant.core.context.TenantContextHolder.setTenantId(tenant);
+                backfillRunning.incrementAndGet();
+                try {
+                    analyzeAsSystem(id);
+                } catch (RuntimeException error) {
+                    log.warn("[analyzeAll][仓库 {} 深度分析失败：{}]", id, error.getMessage());
+                } finally {
+                    backfillRunning.decrementAndGet();
+                    backfillDone++;
+                    com.company.sales.framework.tenant.core.context.TenantContextHolder.clear();
+                }
+            });
+        }
+        return Map.of("queued", ids.size());
+    }
+
+    /** 回填进度 */
+    public Map<String, Object> backfillProgress() {
+        Long tenant = ChannelTenantContext.tenantId();
+        Long done = jdbcTemplate.queryForObject("SELECT COUNT(DISTINCT repository_id) FROM channel_dev_repo_analysis"
+                + " WHERE tenant_id=? AND deleted=0 AND level='deep' AND status='completed'", Long.class, tenant);
+        return Map.of("total", backfillTotal, "finished", backfillDone,
+                "running", backfillRunning.get(), "deepDone", done == null ? 0 : done);
+    }
 
     /** 深度报告：模块 + 系统报告 + 疑点 */
     public Map<String, Object> report(Long repositoryId) {

@@ -25,6 +25,8 @@
       <el-select v-model="queryParams.triggerType" placeholder="触发方式" clearable class="!w-120px" @change="handleQuery">
         <el-option v-for="(label, key) in RUN_TRIGGER_LABEL" :key="key" :label="label" :value="key" />
       </el-select>
+      <el-input-number v-model="queryParams.operator" placeholder="操作人编号" :controls="false" class="!w-130px" @change="handleQuery" />
+      <el-input v-model="queryParams.targetKeyword" placeholder="搜仓库 / 项目 / 合并请求" clearable class="!w-220px" @keyup.enter="handleQuery" @clear="handleQuery" />
       <el-date-picker
         v-model="timeRange"
         type="datetimerange"
@@ -161,7 +163,12 @@
               :title="`${agentLabel(run.agent_code)} · ${run.status} · 用量 ${(run.input_tokens ?? 0) + (run.output_tokens ?? 0)}`"
             >
               <div class="dev-log__muted">模型 {{ run.model_id }} · 耗时 {{ run.duration_ms }}ms</div>
-              <pre class="dev-log__output">{{ run.output_content }}</pre>
+              <div v-for="(line, index) in renderAiOutput(run.output_content)" :key="index" class="dev-log__muted">· {{ line }}</div>
+              <el-collapse class="mt-5px">
+                <el-collapse-item title="原始输出">
+                  <pre class="dev-log__output">{{ run.output_content }}</pre>
+                </el-collapse-item>
+              </el-collapse>
             </el-collapse-item>
           </el-collapse>
         </div>
@@ -206,6 +213,8 @@ const queryParams = reactive({
   pageSize: 20,
   action: '',
   triggerType: '',
+  operator: undefined as number | undefined,
+  targetKeyword: '',
   repositoryId: route.query.repositoryId ? Number(route.query.repositoryId) : undefined,
   parentOnly: true
 })
@@ -256,6 +265,27 @@ const errorReason = (error: string) => {
   return '未知错误'
 }
 
+/** AI 输出按要点渲染（不直接甩原始 JSON） */
+const renderAiOutput = (content?: string | null): string[] => {
+  if (!content) return []
+  try {
+    const parsed = JSON.parse(content)
+    const lines: string[] = []
+    if (parsed.oneLine) lines.push(`结论：${parsed.oneLine}`)
+    if (parsed.projectType) lines.push(`类型：${parsed.projectType}`)
+    if (parsed.summary) lines.push(`结论：${parsed.summary}`)
+    if (parsed.positioning) lines.push(`定位：${parsed.positioning}`)
+    if (Array.isArray(parsed.features)) lines.push(`功能：${parsed.features.length} 条`)
+    if (Array.isArray(parsed.rules)) lines.push(`业务规则：${parsed.rules.length} 条`)
+    if (Array.isArray(parsed.concerns)) lines.push(`疑点：${parsed.concerns.length} 条`)
+    if (parsed.candidateName) lines.push(`选中：${parsed.candidateName}`)
+    if (parsed.reason) lines.push(`理由：${parsed.reason}`)
+    if (parsed.blockerCount !== undefined) lines.push(`问题：${(parsed.blockerCount ?? 0) + (parsed.majorCount ?? 0) + (parsed.minorCount ?? 0)} 个`)
+    return lines.length ? lines : [String(content).slice(0, 200)]
+  } catch {
+    return [String(content).slice(0, 200)]
+  }
+}
 const getList = async () => {
   loading.value = true
   try {
@@ -264,6 +294,8 @@ const getList = async () => {
       pageSize: queryParams.pageSize,
       action: queryParams.action || undefined,
       triggerType: queryParams.triggerType || undefined,
+      operator: queryParams.operator,
+      targetKeyword: queryParams.targetKeyword || undefined,
       repositoryId: queryParams.repositoryId,
       parentOnly: true,
       startTime: timeRange.value?.[0],

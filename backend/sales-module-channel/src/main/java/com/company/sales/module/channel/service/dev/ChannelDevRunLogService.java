@@ -225,6 +225,8 @@ public class ChannelDevRunLogService {
                 .eqIfPresent(DevRunLogDO::getCategory, request.getCategory())
                 .eqIfPresent(DevRunLogDO::getAction, request.getAction())
                 .inIfPresent(DevRunLogDO::getAction, request.getActionIn())
+                .eqIfPresent(DevRunLogDO::getOperator, request.getOperator())
+                .likeIfPresent(DevRunLogDO::getTargetsJson, request.getTargetKeyword())
                 .eqIfPresent(DevRunLogDO::getRepositoryId, request.getRepositoryId())
                 .geIfPresent(DevRunLogDO::getStartedTime, request.getStartTime())
                 .leIfPresent(DevRunLogDO::getStartedTime, request.getEndTime())
