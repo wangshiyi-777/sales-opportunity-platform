@@ -214,7 +214,7 @@ public class ChannelDevRunLogService {
                             + " changes_json, error, error_hint, trigger_run_id, started_time, ended_time, duration_ms,"
                             + " tenant_id, creator, updater)"
                             + " VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW(), ?, ?, ?, ?)",
-                    category, category, action, trigger, actor, repositoryId, changeRequestId, status,
+                    action, category, action, trigger, actor, repositoryId, changeRequestId, status,
                     StrUtil.maxLength(summary, 2000),
                     com.company.sales.framework.common.util.json.JsonUtils.toJsonString(targets),
                     content.isEmpty() ? null

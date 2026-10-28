@@ -305,6 +305,8 @@ export const DevRepositoryApi = {
   // AI 调用流水 + 熔断
   aiCalls: async (params: any): Promise<any> =>
     await request.get({ url: '/channel/dev-repository/ai-calls', params }),
+  aiBalance: async (): Promise<{ totalBalance?: string; currency?: string; queriedAt?: string } | null> =>
+    await request.get({ url: '/channel/dev-repository/ai-balance' }),
   resumeBreaker: async (modelId: number): Promise<boolean> =>
     await request.post({ url: '/channel/dev-repository/ai-breaker/resume', params: { modelId } }),
   // 批量分析（速览）

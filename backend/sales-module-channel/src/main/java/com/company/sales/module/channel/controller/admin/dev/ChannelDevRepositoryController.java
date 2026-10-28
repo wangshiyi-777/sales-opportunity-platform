@@ -343,6 +343,13 @@ public class ChannelDevRepositoryController {
         return success(result);
     }
 
+    @GetMapping("/ai-balance")
+    @Operation(summary = "模型余额（只对有 /user/balance 的平台查，查不到返回空）")
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:query')")
+    public CommonResult<Map<String, Object>> aiBalance() {
+        return success(aiGuard.queryBalance());
+    }
+
     @PostMapping("/ai-breaker/resume")
     @Operation(summary = "恢复熔断（充值或换密钥后）")
     @PreAuthorize("@ss.hasPermission('channel:dev-setting:update')")

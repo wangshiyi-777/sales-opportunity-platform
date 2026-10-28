@@ -95,8 +95,10 @@ public class ChannelDevMirrorService {
         FileUtil.del(new File(path));
         FileUtil.mkParentDirs(new File(path));
         try {
-            GitResult result = git(new File(root() + "/tmp"), 600, "clone", "--bare", "--depth", "1",
-                    cloneUrl(repository), path);
+            // 用 --shallow-since 而不是 --depth 1：这样带上最近 6 个月历史，
+            // 下次深度分析才能用 git diff 判断哪些模块改过（评审 P2-10）
+            GitResult result = git(new File(root() + "/tmp"), 600, "clone", "--bare",
+                    "--shallow-since=" + SHALLOW_SINCE, cloneUrl(repository), path);
             if (result.exit() != 0) {
                 FileUtil.del(new File(path));
                 return false;

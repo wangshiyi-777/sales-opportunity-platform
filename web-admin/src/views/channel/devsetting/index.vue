@@ -57,6 +57,11 @@
           {{ aiCalls.breakers?.length ? '已暂停（熔断）' : '正常' }}
         </el-tag>
         <span>今天调用 <b>{{ aiCalls.todayCalls ?? 0 }}</b> 次 · 失败 <b>{{ aiCalls.todayFailed ?? 0 }}</b> 次</span>
+        <span>
+          余额：<b>{{ balance ? `${balance.totalBalance} ${balance.currency ?? ''}` : '—' }}</b>
+          <template v-if="balance?.queriedAt"> · {{ balance.queriedAt }} 查询</template>
+          <template v-else> （该平台不支持查询）</template>
+        </span>
       </div>
       <div v-for="breaker in aiCalls.breakers ?? []" :key="breaker.model_id" class="dev-setting__hint">
         <span style="color: #b42b2b">已熔断：{{ breaker.fail_kind }} —— {{ breaker.reason }}</span>
@@ -207,6 +212,7 @@ const statusBar = ref<DevStatusBar>()
 const status = reactive<{ connected: boolean; total?: number; testedAt?: string }>({ connected: false })
 const mirror = ref<Record<string, any>>({})
 const aiCalls = ref<Record<string, any>>({})
+const balance = ref<{ totalBalance?: string; currency?: string; queriedAt?: string } | null>(null)
 
 interface AiCall {
   caller?: string
@@ -266,6 +272,7 @@ const filterStatus = ref<string>()
 
 const aiCallList = computed<AiCall[]>(() => (aiCalls.value.list ?? []) as AiCall[])
 const loadCalls = async () => {
+  balance.value = (await DevRepositoryApi.aiBalance().catch(() => null)) ?? null
   aiCalls.value =
     (await DevRepositoryApi.aiCalls({
       caller: filterCaller.value || undefined,

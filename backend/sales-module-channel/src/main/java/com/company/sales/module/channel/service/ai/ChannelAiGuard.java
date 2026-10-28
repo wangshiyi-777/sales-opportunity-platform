@@ -204,6 +204,69 @@ public class ChannelAiGuard {
                 + " AND create_time < DATE_SUB(NOW(), INTERVAL 90 DAY)", ChannelTenantContext.tenantId());
     }
 
+    /** 余额（只对 DeepSeek 这类有 /user/balance 的平台查；查不到返回 null，页面显示「—」） */
+    public Map<String, Object> queryBalance() {
+        try {
+            List<Map<String, Object>> rows = jdbcTemplate.queryForList(
+                    "SELECT k.url, k.api_key, m.platform, m.name FROM ai_model m"
+                            + " JOIN ai_api_key k ON k.id = m.key_id AND k.deleted = b'0'"
+                            // 不禁用状态：模型被停用时余额照样要看得到
+                            + " WHERE m.deleted = b'0' AND m.type = 1"
+                            + " ORDER BY m.status DESC, m.sort, m.id LIMIT 1");
+            if (rows.isEmpty()) {
+                return null;
+            }
+            Map<String, Object> row = rows.get(0);
+            String platform = String.valueOf(row.get("platform")).toLowerCase();
+            String url = String.valueOf(row.get("url"));
+            // ai_api_key.api_key 是 MyBatis 加密列（enc: 前缀），要解密后再用
+            String apiKey = com.company.sales.framework.mybatis.core.type.PrefixedEncryptTypeHandler
+                    .decrypt(String.valueOf(row.get("api_key")));
+            if (StrUtil.isBlank(url) || StrUtil.isBlank(apiKey) || !platform.contains("deepseek")) {
+                // 其他平台没有统一的余额接口
+                return null;
+            }
+            String base = url.trim();
+            if (base.endsWith("/chat/completions")) {
+                base = base.substring(0, base.length() - "/chat/completions".length());
+            }
+            if (base.endsWith("/")) {
+                base = base.substring(0, base.length() - 1);
+            }
+            if (base.endsWith("/v1")) {
+                base = base.substring(0, base.length() - 3);
+            }
+            org.springframework.http.client.SimpleClientHttpRequestFactory factory =
+                    new org.springframework.http.client.SimpleClientHttpRequestFactory();
+            factory.setConnectTimeout(5000);
+            factory.setReadTimeout(8000);
+            Map<String, Object> body = org.springframework.web.client.RestClient.builder()
+                    .requestFactory(factory)
+                    .build()
+                    .get()
+                    .uri(base + "/user/balance")
+                    .header("Authorization", "Bearer " + apiKey)
+                    .retrieve()
+                    .body(Map.class);
+            if (body == null) {
+                return null;
+            }
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("available", body.get("is_available"));
+            List<?> infos = body.get("balance_infos") instanceof List<?> list ? list : List.of();
+            if (!infos.isEmpty() && infos.get(0) instanceof Map<?, ?> info) {
+                result.put("currency", info.get("currency"));
+                result.put("totalBalance", info.get("total_balance"));
+            }
+            result.put("queriedAt", java.time.LocalDateTime.now().toString().replace('T', ' ').substring(0, 16));
+            return result;
+        } catch (RuntimeException error) {
+            // 查不到就当不支持，页面显示「—」，不报错
+            log.warn("[aiGuard][余额查询失败：{}]", error.getMessage());
+            return null;
+        }
+    }
+
     /** 从异常里识别失败类型与 HTTP 状态码 */
     public static FailKind classify(Throwable error) {
         Integer status = httpStatus(error);

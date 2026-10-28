@@ -529,3 +529,16 @@ CREATE TABLE IF NOT EXISTS channel_dev_deep_queue (
   PRIMARY KEY (id),
   KEY idx_deep_queue (tenant_id, status, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='深度分析排队';
+
+-- 21. 运行记录的 type 按动作映射（原来统一写 operation）
+SET @ddl = (SELECT IF(COUNT(*) > 0,
+    'ALTER TABLE channel_dev_run_log DROP CHECK ck_dev_run_log_type', 'SELECT 1')
+  FROM information_schema.table_constraints WHERE table_schema=DATABASE()
+    AND table_name='channel_dev_run_log' AND constraint_name='ck_dev_run_log_type');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_dev_run_log ADD CONSTRAINT ck_dev_run_log_type CHECK (type IN (''catalog_sync'',''commit_sync'',''analysis'',''deep_analysis'',''suggest'',''review'',''scope_check'',''attach'',''detach'',''shelve'',''ignore'',''restore'',''set_internal'',''batch_confirm'',''handle_issue'',''handle_concern'',''view_raw'',''update_setting'',''test_connection'',''pull_code'',''clean'',''operation''))',
+    'SELECT 1') FROM information_schema.table_constraints WHERE table_schema=DATABASE()
+    AND table_name='channel_dev_run_log' AND constraint_name='ck_dev_run_log_type');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
