@@ -233,7 +233,28 @@
       <el-form-item label="最大并发">
         <el-input v-model.number="modelForm.maxConcurrency" />
       </el-form-item>
-      <el-form-item label="支持视觉"><el-switch v-model="modelForm.supportVision" /></el-form-item>
+      <el-form-item label="多模态输入">
+        <el-select
+          v-model="modelForm.multimodalInputTypes"
+          multiple
+          clearable
+          class="!w-full"
+          placeholder="可留空；对话模型才可配置。选 image 即视为支持视觉"
+          @change="onMultimodalTypesChange"
+        >
+          <el-option label="图片 image" value="image" />
+          <el-option label="视频 video" value="video" />
+          <el-option label="音频 audio" value="audio" />
+          <el-option label="文件 file" value="file" />
+        </el-select>
+        <div class="hint">支持视觉由是否选「图片」决定，不用单独设。</div>
+      </el-form-item>
+      <el-form-item v-for="type in modelForm.multimodalInputTypes" :key="type" :label="`${typeLabel(type)}传输方式`">
+        <el-checkbox-group v-model="modelForm.multimodalInputTransports[type]">
+          <el-checkbox label="url">URL</el-checkbox>
+          <el-checkbox label="base64">Base64</el-checkbox>
+        </el-checkbox-group>
+      </el-form-item>
       <el-form-item label="支持思考"
         ><el-switch v-model="modelForm.supportReasoning"
       /></el-form-item>
@@ -417,13 +438,43 @@ const openModel = (row?: AiModel) => {
     contextWindow: row?.contextWindow ?? undefined,
     maxConcurrency: row?.maxConcurrency ?? 5,
     supportVision: row?.supportVision ?? false,
+    multimodalInputTypes: row?.multimodalInputTypes ?? [],
+    multimodalInputTransports: { ...(row?.multimodalInputTransports ?? {}) },
     supportReasoning: row?.supportReasoning ?? false,
     reasoningEffortLevels: row?.reasoningEffortLevels ?? [],
     defaultModel: row?.defaultModel ?? false,
     status: row?.status ?? 1,
     description: row?.description ?? ''
   })
+  // 后端要求这两个字段必须是数组/对象，不能为 null
+  if (!Array.isArray(modelForm.multimodalInputTypes)) modelForm.multimodalInputTypes = []
+  if (!modelForm.multimodalInputTransports || typeof modelForm.multimodalInputTransports !== 'object') {
+    modelForm.multimodalInputTransports = {}
+  }
+  // transports 的 key 必须恰好等于已启用类型：清掉多余的、补上缺的
+  const types = modelForm.multimodalInputTypes
+  const transports: Record<string, string[]> = {}
+  for (const type of types) {
+    transports[type] = modelForm.multimodalInputTransports[type]?.length
+      ? modelForm.multimodalInputTransports[type]
+      : ['url']
+  }
+  modelForm.multimodalInputTransports = transports
   modelVisible.value = true
+}
+
+const typeLabel = (type: string) =>
+  ({ image: '图片', video: '视频', audio: '音频', file: '文件' })[type] ?? type
+const onMultimodalTypesChange = () => {
+  const types: string[] = modelForm.multimodalInputTypes ?? []
+  const transports: Record<string, string[]> = {}
+  for (const type of types) {
+    transports[type] = modelForm.multimodalInputTransports?.[type]?.length
+      ? modelForm.multimodalInputTransports[type]
+      : ['url']
+  }
+  modelForm.multimodalInputTransports = transports
+  modelForm.supportVision = types.includes('image')
 }
 
 const useRemote = (row: RemoteModel) => {
@@ -445,7 +496,19 @@ const saveModel = async () => {
   }
   saving.value = true
   try {
-    const data = { ...modelForm }
+    const types: string[] = modelForm.multimodalInputTypes ?? []
+    const transports: Record<string, string[]> = {}
+    for (const type of types) {
+      transports[type] = modelForm.multimodalInputTransports?.[type]?.length
+        ? modelForm.multimodalInputTransports[type]
+        : ['url']
+    }
+    const data = {
+      ...modelForm,
+      multimodalInputTypes: types,
+      multimodalInputTransports: transports,
+      supportVision: types.includes('image')
+    }
     if (modelForm.id) await AiProviderApi.modelUpdate(data)
     else await AiProviderApi.modelCreate(data)
     message.success('已保存')
