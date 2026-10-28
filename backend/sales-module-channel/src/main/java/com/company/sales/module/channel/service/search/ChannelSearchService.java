@@ -29,7 +29,7 @@ public class ChannelSearchService {
     // 菜单是「/channel/<分组>/<页面>」的完整路径，落地路由要写全，否则前端匹配不到路由、内容区是空的。
     // 分组在 channel-business-upgrade-20261105.sql 里重组过（商机 / 合同与交付 / 关系 …）。
     private static final String ROUTE_OPPORTUNITY = "/channel/deal/opportunity";
-    private static final String ROUTE_PARTY = "/channel/party/party";
+    private static final String ROUTE_PARTY = "/channel/relation?tab=party";
     private static final String ROUTE_CONTRACT = "/channel/contract-delivery/contract";
     private static final String ROUTE_PROJECT = "/channel/contract-delivery/project";
 

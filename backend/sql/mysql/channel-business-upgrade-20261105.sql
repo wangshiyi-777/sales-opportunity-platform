@@ -10,7 +10,7 @@
 -- 说明：
 --   * 只搬「显示」的页面，隐藏页面原地不动（它们是页面内部跳转用的，改路径容易断链）。
 --   * 老的、搬空的分组统一置为不可见。
---   * 复盘 / 工具箱 两个分组先建出来留空，等「目标与复盘」「工具箱」两批合并页做好再填。
+--   * 复盘 / 工具箱 / 钱 / 关系 这 4 个分组本身就是合并页（一个路由一层页签装若干原独立页面）。
 --   * 菜单没有角色绑定（超管看全部），所以不用动 system_role_menu。
 -- ============================================================================
 SET NAMES utf8mb4;
@@ -57,12 +57,7 @@ UPDATE system_menu SET parent_id = 6988, sort = 3 WHERE id = 6806;
 UPDATE system_menu SET parent_id = 6988, sort = 4 WHERE id = 6800;
 UPDATE system_menu SET parent_id = 6988, sort = 5 WHERE id = 6797;
 
--- 钱：回款台账、电信欠款（含它下面那批还款/催款/时效的子项）
-UPDATE system_menu SET parent_id = 6989, sort = 1 WHERE id = 6973;
-UPDATE system_menu SET parent_id = 6989, sort = 2 WHERE id = 6899;
-
--- 关系：渠道与客户
-UPDATE system_menu SET parent_id = 6992, sort = 1 WHERE id = 6975;
+-- 钱 / 关系：不搬子页面了，这两个分组本身就是合并页（见第 5 节）
 
 -- 研发：代码仓库、研发设置、研发日志
 UPDATE system_menu SET parent_id = 6993, sort = 1 WHERE id = 6977;
@@ -74,13 +69,20 @@ UPDATE system_menu SET parent_id = 6994, sort = 1 WHERE id = 6970;
 UPDATE system_menu SET parent_id = 6994, sort = 2 WHERE id = 6823;
 
 -- ---------------------------------------------------------------------------
--- 3. 搬空的老分组置为不可见
---    （6736 经营看板 / 6899 电信欠款 / 6970 AI 供应商 是整块搬走的，仍然可见；
---      6973/6974/6975 是叶子页，直接改父节点）
+-- 3. 搬空的老分组 / 被合并掉的页面置为不可见
+--    （6736 经营看板 / 6970 AI 供应商 是整块搬走的，仍然可见）
+--    6973 回款台账、6975 渠道与客户：合进了「回款与欠款」「渠道与客户」合并页
+--    6899 电信欠款：整块（含下面那批还款/催款/时效的子项）合进了「回款与欠款」的页签
 -- ---------------------------------------------------------------------------
 UPDATE system_menu SET visible = b'0'
 WHERE id IN (6751, 6770, 6783, 6796, 6812, 6822, 6738, 6837, 6935, 6949, 6921, 6914,
-             6962, 6911, 6912, 6913, 6908, 6909, 6910, 6976);
+             6962, 6911, 6912, 6913, 6908, 6909, 6910, 6976,
+             6973, 6899, 6975);
+
+-- 「钱」「关系」要当合并页用，就<b>不能有子节点</b>：前端生成路由时，有子节点的节点会被
+-- 当成目录（渲染 router-view），挂在它身上的 component 会被忽略，内容区就是空白。
+-- 上一次迁移把这三个页面挂到了「钱」「关系」下面，这里退回到渠道经营根节点（仍然是隐藏的）。
+UPDATE system_menu SET parent_id = 6735 WHERE id IN (6973, 6899, 6975);
 
 -- ---------------------------------------------------------------------------
 -- 4. 复盘 / 工具箱 两个分组本身就是合并页（一层页签装若干原独立页面）
@@ -95,3 +97,18 @@ UPDATE system_menu
 SET type = 2, path = 'toolbox', icon = 'ep:tools',
     component = 'channel/toolbox/index', component_name = 'ChannelToolbox'
 WHERE id = 6991;
+
+-- ---------------------------------------------------------------------------
+-- 5. 钱 / 关系 也是合并页（改版样稿「② 回款与欠款」「⑤ 渠道与客户」）
+--    钱：电信欠款 / 应收计划 / 到账流水 / 核销记录 / 还款承诺 / 回款台账 / 诉讼时效（7 合 1）
+--    关系：渠道与客户 / 参与主体 / 主体联系人 / 渠道健康度 / 渠道上级汇总 / 合作底线规则（6 合 1）
+-- ---------------------------------------------------------------------------
+UPDATE system_menu
+SET type = 2, path = 'money', icon = 'ep:money',
+    component = 'channel/money/index', component_name = 'ChannelMoney'
+WHERE id = 6989;
+
+UPDATE system_menu
+SET type = 2, path = 'relation', icon = 'ep:user',
+    component = 'channel/relation/index', component_name = 'ChannelRelation'
+WHERE id = 6992;

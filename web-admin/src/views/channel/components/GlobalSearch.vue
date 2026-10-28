@@ -117,7 +117,19 @@ const close = () => {
 /** 点结果：跳到对应列表页，并把名称作为筛选条件带过去 */
 const go = (item: ChannelSearchItem) => {
   close()
-  router.push({ path: item.route, query: { name: item.title } })
+  // 合并页的路由会带 ?tab=xxx（比如 /channel/relation?tab=party），
+  // router.push 的 path 不解析查询串，得自己拆开
+  const [path, search] = item.route.split('?')
+  const query: Record<string, string> = { name: item.title }
+  if (search) {
+    for (const pair of search.split('&')) {
+      const [key, value] = pair.split('=')
+      if (key) {
+        query[key] = decodeURIComponent(value ?? '')
+      }
+    }
+  }
+  router.push({ path, query })
 }
 
 const goFirst = () => {

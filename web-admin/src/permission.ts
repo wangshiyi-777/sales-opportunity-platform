@@ -29,10 +29,11 @@ const whiteList = [
 router.beforeEach(async (to, from, next) => {
   start()
   loadStart()
-  // 菜单分组重组后，旧网址跳到新网址（收藏夹/历史链接还能用）
+  // 菜单分组重组后，旧网址跳到新网址（收藏夹/历史链接还能用）；
+  // 合并页的旧网址会带上 ?tab=xxx，直接落到对应页签
   const legacy = resolveLegacyChannelRoute(to.path)
   if (legacy) {
-    next({ path: legacy, query: to.query, replace: true })
+    next({ path: legacy.path, query: { ...to.query, ...legacy.query }, replace: true })
     return
   }
   if (getAccessToken()) {
