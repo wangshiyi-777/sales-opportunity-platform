@@ -110,9 +110,18 @@ public class ChannelDevSettingService {
         // 副本上限硬顶 18GB，调不上去
         long quotaMb = request.getMirrorQuotaMb() == null ? current.getMirrorQuotaMb() == null
                 ? 15 * 1024L : current.getMirrorQuotaMb() : Math.min(request.getMirrorQuotaMb(), 18 * 1024L);
+        // 注意：不要写成三元表达式，Integer 与 int 混用会自动拆箱，null 会 NPE
+        Integer deepConcurrency = current.getDeepConcurrency() == null ? 2 : current.getDeepConcurrency();
+        if (request.getDeepConcurrency() != null) {
+            deepConcurrency = Math.max(1, Math.min(request.getDeepConcurrency(), 8));
+        }
+        Long deepTokenLimit = current.getDeepTokenLimit() == null ? 300_000L : current.getDeepTokenLimit();
+        if (request.getDeepTokenLimit() != null) {
+            deepTokenLimit = Math.max(10_000L, request.getDeepTokenLimit());
+        }
         jdbcTemplate.update("UPDATE channel_dev_setting SET domain=?, organization_id=?, review_enabled=?,"
                         + " review_push_enabled=?, daily_token_budget=?, default_review_rules=?,"
-                        + " mirror_root=?, mirror_quota_mb=?,"
+                        + " mirror_root=?, mirror_quota_mb=?, deep_concurrency=?, deep_token_limit=?,"
                         + " token=CASE WHEN ? THEN token ELSE ? END, updater=?"
                         + " WHERE tenant_id=? AND id=?",
                 StrUtil.blankToDefault(request.getDomain(), current.getDomain()),
@@ -122,6 +131,7 @@ public class ChannelDevSettingService {
                 request.getDailyTokenBudget() == null ? current.getDailyTokenBudget() : request.getDailyTokenBudget(),
                 request.getDefaultReviewRules() == null ? current.getDefaultReviewRules() : request.getDefaultReviewRules(),
                 StrUtil.blankToDefault(request.getMirrorRoot(), current.getMirrorRoot()), quotaMb,
+                deepConcurrency, deepTokenLimit,
                 keepToken, encrypted,
                 String.valueOf(businessGuard.actorOrSystem()), current.getTenantId(), current.getId());
         // 研发日志：改了哪几项（令牌只写「已更换」）
@@ -215,6 +225,18 @@ public class ChannelDevSettingService {
     }
 
     /** 当日用量是否已超额度 */
+    /** 深度分析并发数（默认 2，最大 8） */
+    public int deepConcurrency() {
+        Integer value = get().getDeepConcurrency();
+        return value == null || value <= 0 ? 2 : Math.min(value, 8);
+    }
+
+    /** 单仓库深度分析 token 上限（默认 30 万） */
+    public long deepTokenLimit() {
+        Long value = get().getDeepTokenLimit();
+        return value == null || value <= 0 ? 300_000L : value;
+    }
+
     public boolean overBudget() {
         Long budget = get().getDailyTokenBudget();
         return budget != null && budget > 0 && usedTokensToday() >= budget;

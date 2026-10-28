@@ -27,8 +27,7 @@ import java.util.regex.Pattern;
 @Service
 public class ChannelDevDeepService {
 
-    /** 单仓库深度分析 token 上限（方案 3.7，默认 30 万） */
-    private static final long MAX_TOKENS = 300_000L;
+
     /** 每个仓库最多分析多少个模块 */
     private static final int MAX_MODULES = 12;
     /** 每个模块送去模型的内容上限（3 万字） */
@@ -59,19 +58,31 @@ public class ChannelDevDeepService {
     @Resource
     private ChannelDevScopeService scopeService;
 
-    /** 全量回填用的并发池（最快速度跑完全部仓库） */
+    /** 回填用的并发池（大小固定 8，实际并发由研发设置里的「深度分析并发数」控制） */
     private final java.util.concurrent.ExecutorService backfillPool =
-            java.util.concurrent.Executors.newFixedThreadPool(4, runnable -> {
+            java.util.concurrent.Executors.newFixedThreadPool(8, runnable -> {
                 Thread thread = new Thread(runnable, "dev-deep-backfill");
                 thread.setDaemon(true);
                 return thread;
             });
+    /** 实际并发闸门：配置改了下一批生效 */
+    private java.util.concurrent.Semaphore backfillGate = new java.util.concurrent.Semaphore(2);
+    private volatile int gatePermits = 2;
+
+    private void ensureGate() {
+        int want = settingService.deepConcurrency();
+        if (want != gatePermits) {
+            backfillGate = new java.util.concurrent.Semaphore(want);
+            gatePermits = want;
+        }
+    }
     /** 同一个仓库同一时间只允许一个分析（三个入口共用） */
     private final java.util.Set<Long> analyzing = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final java.util.concurrent.atomic.AtomicInteger backfillRunning =
             new java.util.concurrent.atomic.AtomicInteger();
     private volatile int backfillTotal;
-    private volatile int backfillDone;
+    private final java.util.concurrent.atomic.AtomicInteger backfillDone =
+            new java.util.concurrent.atomic.AtomicInteger();
 
     // ------------------------------------------------------------------ 估算
 
@@ -82,7 +93,7 @@ public class ChannelDevDeepService {
         result.put("modules", modules.size());
         result.put("estimatedTokens", modules.size() * 20_000L + 30_000L);
         result.put("estimatedMinutes", Math.max(1, modules.size() * 2));
-        result.put("tokenLimit", MAX_TOKENS);
+        result.put("tokenLimit", settingService.deepTokenLimit());
         result.put("moduleNames", modules);
         return result;
     }
@@ -162,7 +173,7 @@ public class ChannelDevDeepService {
         String basedSha = lastDeepSha(repository.getId());
         java.util.Set<String> changed = mirrorService.changedFiles(repository, basedSha, ref);
         for (String module : modules) {
-            if (tokens >= MAX_TOKENS) {
+            if (tokens >= settingService.deepTokenLimit()) {
                 skipped = modules.size() - done;
                 devLog.content("只分析了前几个模块", done + " / " + modules.size());
                 break;
@@ -260,24 +271,28 @@ public class ChannelDevDeepService {
     private record ModuleInput(String text, List<String> files) {
     }
 
-    /** 按一级目录挑模块（Java 按包名、前端按目录），太小的合并成「其他」 */
+    /** 分层关键字：取它后面一段作为业务模块名（评审 P2-7：不能按代码分层切） */
+    private static final java.util.Set<String> LAYER_KEYWORDS = java.util.Set.of(
+            "controller", "service", "dal", "dataobject", "mapper", "convert", "job", "api", "vo",
+            "repository", "entity", "model", "handler", "listener", "task", "impl");
+    /** 分层关键字后面这些段落要跳过（不是业务名） */
+    private static final java.util.Set<String> SKIP_SEGMENTS = java.util.Set.of(
+            "admin", "app", "web", "api", "vo", "dto", "impl", "dev", "common", "config", "internal");
+
+    /**
+     * 按业务模块切（不是按代码分层）。
+     * Java：`…/service/dev/X.java` → dev；`…/controller/admin/dev/X.java` → dev（跳过 admin）。
+     * 前端：`views/<模块>`、`api/<模块>`。
+     */
     private List<String> pickModules(DevRepositoryDO repository) {
         String ref = StrUtil.blankToDefault(repository.getDefaultBranch(), "master");
         List<String> tree = mirrorService.listTree(repository, ref);
         Map<String, Integer> counts = new LinkedHashMap<>();
         for (String path : tree) {
-            String[] parts = path.split("/");
-            // Java 按 src/main/java/... 的包名，其它按一级目录
-            String module;
-            int javaIndex = path.indexOf("/java/");
-            if (path.endsWith(".java") && javaIndex > 0) {
-                String rest = path.substring(javaIndex + 6);
-                String[] seg = rest.split("/");
-                module = seg.length >= 4 ? seg[seg.length - 3] : seg[0];
-            } else {
-                module = parts.length > 1 ? parts[0] : "(根目录)";
+            String module = moduleOf(path);
+            if (module != null) {
+                counts.merge(module, 1, Integer::sum);
             }
-            counts.merge(module, 1, Integer::sum);
         }
         List<String> modules = new ArrayList<>();
         List<String> small = new ArrayList<>();
@@ -296,6 +311,46 @@ public class ChannelDevDeepService {
             modules.add("其他");
         }
         return modules;
+    }
+
+    /** 一个文件属于哪个业务模块；返回 null 表示不参与 */
+    private static String moduleOf(String path) {
+        String lower = path.toLowerCase();
+        if (lower.contains("/test/") || lower.startsWith("test/")) {
+            return null;
+        }
+        String[] parts = path.split("/");
+        // 前端：views/<模块>/… 或 api/<模块>/…
+        for (int i = 0; i < parts.length - 1; i++) {
+            if ("views".equals(parts[i]) || "api".equals(parts[i])) {
+                String candidate = i + 1 < parts.length ? parts[i + 1] : null;
+                if (candidate != null && !candidate.contains(".") && !SKIP_SEGMENTS.contains(candidate.toLowerCase())) {
+                    return candidate;
+                }
+            }
+        }
+        // Java：找分层关键字，取它后面第一个不是分层的段
+        for (int i = 0; i < parts.length - 1; i++) {
+            if (LAYER_KEYWORDS.contains(parts[i].toLowerCase())) {
+                for (int j = i + 1; j < parts.length - 1; j++) {
+                    String candidate = parts[j];
+                    if (candidate.contains(".")) {
+                        break;
+                    }
+                    if (!LAYER_KEYWORDS.contains(candidate.toLowerCase())
+                            && !SKIP_SEGMENTS.contains(candidate.toLowerCase())) {
+                        return candidate;
+                    }
+                }
+                break;
+            }
+        }
+        // 兜底：按包名倒数第三段
+        if (path.endsWith(".java") && parts.length >= 4) {
+            return parts[parts.length - 3];
+        }
+        // 其他：一级目录
+        return parts.length > 1 ? parts[0] : "(根目录)";
     }
 
     /** 组装一个模块的输入：Controller/Service/实体 + 对应前端，控制在 3 万字 */
@@ -347,7 +402,10 @@ public class ChannelDevDeepService {
     }
 
     private static boolean moduleMatches(String path, String module) {
-        return path.startsWith(module + "/") || path.contains("/" + module + "/");
+        if ("其他".equals(module)) {
+            return false;
+        }
+        return module.equals(moduleOf(path)) || path.startsWith(module + "/") || path.contains("/" + module + "/");
     }
 
     /** 只保留签名 + 状态/金额/校验相关的实现，其余省略 */
@@ -486,10 +544,17 @@ public class ChannelDevDeepService {
                 + "   AND a.repository_id=r.id AND a.deleted=0 AND a.level='deep' AND a.status IN ('running','completed'))"
                 + " ORDER BY r.last_activity_at DESC", Long.class, tenant);
         backfillTotal = ids.size();
-        backfillDone = 0;
+        backfillDone.set(0);
+        ensureGate();
         for (Long id : ids) {
             backfillPool.submit(() -> {
                 com.company.sales.framework.tenant.core.context.TenantContextHolder.setTenantId(tenant);
+                try {
+                    backfillGate.acquire();
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
                 backfillRunning.incrementAndGet();
                 try {
                     analyzeAsSystem(id);
@@ -497,12 +562,13 @@ public class ChannelDevDeepService {
                     log.warn("[analyzeAll][仓库 {} 深度分析失败：{}]", id, error.getMessage());
                 } finally {
                     backfillRunning.decrementAndGet();
-                    backfillDone++;
+                    backfillDone.incrementAndGet();
+                    backfillGate.release();
                     com.company.sales.framework.tenant.core.context.TenantContextHolder.clear();
                 }
             });
         }
-        return Map.of("queued", ids.size());
+        return Map.of("queued", ids.size(), "concurrency", gatePermits);
     }
 
     /** 回填进度 */
@@ -510,8 +576,9 @@ public class ChannelDevDeepService {
         Long tenant = ChannelTenantContext.tenantId();
         Long done = jdbcTemplate.queryForObject("SELECT COUNT(DISTINCT repository_id) FROM channel_dev_repo_analysis"
                 + " WHERE tenant_id=? AND deleted=0 AND level='deep' AND status='completed'", Long.class, tenant);
-        return Map.of("total", backfillTotal, "finished", backfillDone,
-                "running", backfillRunning.get(), "deepDone", done == null ? 0 : done);
+        return Map.of("total", backfillTotal, "finished", backfillDone.get(),
+                "running", backfillRunning.get(), "deepDone", done == null ? 0 : done,
+                "concurrency", settingService.deepConcurrency());
     }
 
     /** 深度报告：模块 + 系统报告 + 疑点 */

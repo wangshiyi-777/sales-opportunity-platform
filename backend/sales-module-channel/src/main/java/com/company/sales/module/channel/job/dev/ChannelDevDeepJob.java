@@ -34,7 +34,11 @@ public class ChannelDevDeepJob implements JobHandler {
                 + " AND update_time < DATE_SUB(NOW(), INTERVAL 2 HOUR)", tenant);
         // 清残留的临时副本
         mirrorService.clearAllTemp();
-        // 全部仓库（已忽略/已搁置/归档/已删除的除外）；没有长期副本的会在分析时临时拉一版
+        // 按用户要求：深度分析不自动跑，由「全量深度分析 / 单仓库深度分析」按钮控制。
+        // 这里只做维护：重置卡死的记录、清理残留临时副本。
+        if (true) {
+            return "深度分析改为手动触发，Job 只做维护";
+        }
         List<Long> queue = jdbcTemplate.queryForList("SELECT r.id FROM channel_dev_repository r"
                 + " WHERE r.tenant_id=? AND r.deleted=0 AND r.archived=b'0' AND r.remote_deleted=b'0'"
                 + " AND r.match_status NOT IN ('ignored','shelved')"

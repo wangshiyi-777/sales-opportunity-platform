@@ -97,6 +97,14 @@
             <b>{{ statusBar?.tokensWeekAvg ?? 0 }}</b> · <b>0 表示不设上限</b>
           </span>
         </el-form-item>
+        <el-form-item label="深度分析并发数">
+          <el-input-number v-model="form.deepConcurrency" :min="1" :max="8" :controls="false" class="!w-220px" />
+          <span class="dev-setting__hint">同时分析几个仓库，默认 2，最大 8。并发越高越容易撞限流</span>
+        </el-form-item>
+        <el-form-item label="单仓库 token 上限">
+          <el-input-number v-model="form.deepTokenLimit" :min="10000" :step="10000" :controls="false" class="!w-220px" />
+          <span class="dev-setting__hint">超过就停止剩余模块，默认 300000</span>
+        </el-form-item>
         <el-form-item label="默认审查要点">
           <el-input
             v-model="form.defaultReviewRules"

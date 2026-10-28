@@ -452,3 +452,18 @@ CREATE TABLE IF NOT EXISTS channel_dev_scope_check (
   PRIMARY KEY (id),
   KEY idx_dev_scope_check (tenant_id, deleted, project_id, status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='对照合同范围';
+
+-- ---------------------------------------------------------------------------
+-- 18. 深度分析可配：并发数、单仓库 token 上限
+-- ---------------------------------------------------------------------------
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_dev_setting ADD COLUMN deep_concurrency int NULL COMMENT ''深度分析并发数，默认 2''',
+    'SELECT 1') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'channel_dev_setting' AND column_name = 'deep_concurrency');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @ddl = (SELECT IF(COUNT(*) = 0,
+    'ALTER TABLE channel_dev_setting ADD COLUMN deep_token_limit bigint NULL COMMENT ''单仓库深度分析 token 上限，默认 300000''',
+    'SELECT 1') FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'channel_dev_setting' AND column_name = 'deep_token_limit');
+PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;

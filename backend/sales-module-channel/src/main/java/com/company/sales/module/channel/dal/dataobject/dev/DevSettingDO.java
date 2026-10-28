@@ -37,6 +37,10 @@ public class DevSettingDO extends TenantBaseDO {
     private String mirrorRoot;
     /** 副本总上限（MB） */
     private Long mirrorQuotaMb;
+    /** 深度分析并发数 */
+    private Integer deepConcurrency;
+    /** 单仓库深度分析 token 上限 */
+    private Long deepTokenLimit;
     private LocalDateTime lastFullSyncAt;
 
 }

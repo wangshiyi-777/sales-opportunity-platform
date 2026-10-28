@@ -1722,6 +1722,8 @@ CREATE TABLE channel_dev_setting (
   tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
   mirror_root varchar(300) NULL COMMENT '本地副本根目录，默认 /opt/channel-sales/repos',
   mirror_quota_mb bigint NULL COMMENT '副本总上限（MB），默认 15360，硬上限 18432',
+  deep_concurrency int NULL COMMENT '深度分析并发数，默认 2',
+  deep_token_limit bigint NULL COMMENT '单仓库深度分析 token 上限，默认 300000',
   PRIMARY KEY (id),
   UNIQUE KEY uk_dev_setting (tenant_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='研发设置';
