@@ -98,6 +98,38 @@ public class ChannelDevRunLogService {
         finish(id, status, summary, null, null, null, null, null, startedMs);
     }
 
+    /** 系统任务收尾：除了状态与结论，还要写 对象 / 内容 / 变化（研发日志五块） */
+    public void finish(Long id, String status, String summary, Object detail, String error, List<Long> aiRunIds,
+                       Integer inputTokens, Integer outputTokens, long startedMs,
+                       List<Map<String, Object>> targets, List<Map<String, Object>> content,
+                       List<Map<String, Object>> changes) {
+        finish(id, status, summary, detail, error, aiRunIds, inputTokens, outputTokens, startedMs);
+        jdbcTemplate.update("UPDATE channel_dev_run_log SET targets_json=?, content_json=?, changes_json=?"
+                        + " WHERE tenant_id=? AND id=?",
+                targets == null || targets.isEmpty() ? null
+                        : com.company.sales.framework.common.util.json.JsonUtils.toJsonString(targets),
+                content == null || content.isEmpty() ? null
+                        : com.company.sales.framework.common.util.json.JsonUtils.toJsonString(content),
+                changes == null || changes.isEmpty() ? null
+                        : com.company.sales.framework.common.util.json.JsonUtils.toJsonString(changes),
+                ChannelTenantContext.tenantId(), id);
+    }
+
+    /** 对象 / 内容 / 变化 的小工具 */
+    public static Map<String, Object> target(String type, Long id, String name) {
+        return Map.of("type", type, "id", id == null ? 0 : id, "name", StrUtil.blankToDefault(name, ""));
+    }
+
+    public static Map<String, Object> kv(String label, Object value) {
+        return Map.of("label", label, "value", value == null ? "" : String.valueOf(value));
+    }
+
+    public static Map<String, Object> change(String target, String field, Object before, Object after) {
+        return Map.of("target", StrUtil.blankToDefault(target, ""), "field", field,
+                "before", before == null ? "" : String.valueOf(before),
+                "after", after == null ? "" : String.valueOf(after));
+    }
+
     /** 人工操作日志入口：devLog.op("attach").target(...).content(...).success("...") */
     public DevLog op(String action) {
         return new DevLog(action);

@@ -323,9 +323,19 @@ public class ChannelDevRepoAnalysisService {
                     DevRepoAnalysisDO analysis = analyzeInternal(id, manual, childRun);
                     jdbcTemplate.update("UPDATE channel_dev_repository SET analysis_status='done' WHERE tenant_id=? AND id=?",
                             ChannelTenantContext.tenantId(), id);
+                    Map<String, Object> traceForLog = safeTrace(analysis.getTraceJson());
+                    String repoName = StrUtil.blankToDefault(repositoryMapper.selectById(id) == null ? null
+                            : repositoryMapper.selectById(id).getName(), String.valueOf(id));
                     runLogService.finish(childRun, "success", StrUtil.blankToDefault(analysis.getOneLine(), "分析完成"),
                             null, null, analysis.getAiRunId() == null ? null : List.of(analysis.getAiRunId()),
-                            analysis.getInputTokens(), analysis.getOutputTokens(), childStart);
+                            analysis.getInputTokens(), analysis.getOutputTokens(), childStart,
+                            List.of(ChannelDevRunLogService.target("repository", id, repoName)),
+                            List.of(ChannelDevRunLogService.kv("分支", "默认分支"),
+                                    ChannelDevRunLogService.kv("读了文件", traceForLog.getOrDefault("keyFiles", "") == null ? "" : String.valueOf(((java.util.List<?>) traceForLog.get("keyFiles")).size()) + " 个"),
+                                    ChannelDevRunLogService.kv("送了多少", (traceForLog.get("input") == null ? "" : String.valueOf(((Map<?, ?>) traceForLog.get("input")).get("chars"))) + " 字"),
+                                    ChannelDevRunLogService.kv("模型", traceForLog.get("model") == null ? "" : String.valueOf(((Map<?, ?>) traceForLog.get("model")).get("name")))),
+                            List.of(ChannelDevRunLogService.change(repoName, "角色",
+                                    "—", StrUtil.blankToDefault(analysis.getProjectType(), "—"))));
                     done++;
                 } catch (RuntimeException error) {
                     // 子记录也要收尾，否则永远停在「进行中」且看不到失败原因
@@ -487,6 +497,19 @@ public class ChannelDevRepoAnalysisService {
         } catch (RuntimeException error) {
             // 单测库没有 ai_model 表；拿不到名字不影响主流程
             return "模型 " + modelId;
+        }
+    }
+
+    /** 解析 trace_json（日志用） */
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> safeTrace(String traceJson) {
+        if (StrUtil.isBlank(traceJson)) {
+            return Map.of();
+        }
+        try {
+            return JsonUtils.parseObject(traceJson, Map.class);
+        } catch (RuntimeException error) {
+            return Map.of();
         }
     }
 

@@ -194,7 +194,7 @@
                 <el-empty v-else description="还没有侦察结果 · 需要有本地副本，点「重新侦察」" :image-size="60" />
               </div>
 
-              <!-- AI 是怎么分析的 -->
+              <!-- AI 是怎么分析的：四步（侦察 / 模块分析 / 汇总 / 校验） -->
               <div class="dev-card">
                 <div class="dev-card__head">
                   <span class="dev-card__title">AI 是怎么分析的</span>
@@ -208,90 +208,84 @@
                     >查看发给模型的完整内容（已打码）</el-button
                   >
                 </div>
-                <template v-if="trace">
-                  <div class="dev-step">
-                    <div class="dev-step__no">1</div>
-                    <div>
-                      <div class="dev-step__title">拉取文件树</div>
-                      <div class="dev-subtitle">
-                        共 {{ trace.tree?.total ?? 0 }} 个文件，过滤后保留 {{ trace.tree?.kept ?? 0 }} 个
-                        （{{ trace.tree?.chars ?? 0 }} 字）
-                      </div>
+
+                <!-- 步骤 1 侦察 -->
+                <div class="dev-step">
+                  <div class="dev-step__no">1</div>
+                  <div class="dev-step__full">
+                    <div class="dev-step__title">侦察（纯程序，不花 token）</div>
+                    <div v-if="scan" class="dev-subtitle">
+                      {{ scan.fileCount }} 个文件 · {{ scan.apiCount }} 个接口 · {{ scan.permissionCount }} 个权限点 ·
+                      {{ scan.testFiles }} 个测试文件 · {{ scan.todoCount }} 处 TODO · {{ (scan.modules ?? []).length }} 个模块
                     </div>
+                    <div v-else class="dev-subtitle">还没侦察（需要有本地副本）</div>
                   </div>
-                  <div class="dev-step">
-                    <div class="dev-step__no">2</div>
-                    <div class="dev-step__full">
-                      <div class="dev-step__title">挑关键文件读内容</div>
+                </div>
+
+                <!-- 步骤 2 模块分析 -->
+                <div class="dev-step">
+                  <div class="dev-step__no">2</div>
+                  <div class="dev-step__full">
+                    <div class="dev-step__title">按模块读业务代码</div>
+                    <template v-if="(deepReport.modules ?? []).length">
                       <div class="dev-subtitle">
-                        读了 {{ readCount }} 个 · 篇幅满了没读 {{ skippedCount }} 个 · 读失败 {{ failedCount }} 个
+                        共 {{ (deepReport.modules ?? []).length }} 个模块
+                        <template v-if="trace?.input?.redacted"> · 打码 {{ trace.input.redacted }} 处</template>
                       </div>
-                      <el-table :data="trace.keyFiles ?? []" size="small" max-height="240" class="mt-8px">
-                        <el-table-column label="文件" min-width="220" prop="path" show-overflow-tooltip />
-                        <el-table-column label="为什么读它" width="130" prop="reason" />
+                      <el-table :data="deepReport.modules" size="small" max-height="220" class="mt-5px">
+                        <el-table-column label="模块" min-width="140" prop="module_name" />
+                        <el-table-column label="涉及文件" width="90" align="right" prop="file_count" />
                         <el-table-column label="送了多少" width="100" align="right">
-                          <template #default="{ row }">{{ row.chars ? row.chars + ' 字' : '—' }}</template>
+                          <template #default="{ row }">{{ row.input_chars }} 字</template>
                         </el-table-column>
-                        <el-table-column label="状态" width="120">
+                        <el-table-column label="用量" width="90" align="right">
+                          <template #default="{ row }">{{ row.input_tokens }}</template>
+                        </el-table-column>
+                        <el-table-column label="状态" width="100">
                           <template #default="{ row }">
-                            <span v-if="row.status === 'read'" class="dev-dot dev-dot--success">已读<template v-if="row.redacted">（打码 {{ row.redacted }} 处）</template></span>
-                            <span v-else-if="row.status === 'skipped_budget'" class="dev-dot dev-dot--warning">篇幅满了没读</span>
-                            <span v-else class="dev-dot dev-dot--danger">读失败</span>
+                            <span :class="row.status === 'completed' ? 'dev-dot dev-dot--success' : 'dev-dot dev-dot--danger'">
+                              {{ row.status === 'completed' ? '已分析' : '失败' }}
+                            </span>
                           </template>
                         </el-table-column>
                       </el-table>
-                    </div>
+                    </template>
+                    <div v-else class="dev-subtitle">还没做深度分析 · 点「业务」页签里的「深度分析」</div>
                   </div>
-                  <div class="dev-step">
-                    <div class="dev-step__no">3</div>
-                    <div>
-                      <div class="dev-step__title">最近提交说明</div>
-                      <div class="dev-subtitle">
-                        最近 {{ trace.commits?.count ?? 0 }} 条提交的说明（{{ trace.commits?.chars ?? 0 }} 字），用来判断还在不在开发
-                      </div>
-                    </div>
+                </div>
+
+                <!-- 步骤 3 汇总 -->
+                <div class="dev-step">
+                  <div class="dev-step__no">3</div>
+                  <div class="dev-step__full">
+                    <div class="dev-step__title">汇总成系统报告</div>
+                    <div v-if="deepSummary.positioning" class="dev-subtitle">{{ deepSummary.positioning }}</div>
+                    <div v-else class="dev-subtitle">还没汇总</div>
                   </div>
-                  <div class="dev-step">
-                    <div class="dev-step__no">4</div>
-                    <div>
-                      <div class="dev-step__title">打码后发给模型</div>
+                </div>
+
+                <!-- 步骤 4 校验 -->
+                <div class="dev-step">
+                  <div class="dev-step__no">4</div>
+                  <div class="dev-step__full">
+                    <div class="dev-step__title">防编造校验</div>
+                    <template v-if="trace?.verify">
                       <div class="dev-subtitle">
-                        隐藏 {{ trace.input?.redacted ?? 0 }} 处疑似密码 / 密钥后，共 {{ trace.input?.chars ?? 0 }} 字发给模型
-                        <template v-if="trace.input?.cut">（超出上限已截断）</template>
+                        保留 {{ trace.verify.keptFeatures ?? 0 }} 条功能（依据文件都在文件树里）
                       </div>
-                      <div class="dev-subtitle">
-                        输入 {{ trace.model?.inputTokens ?? 0 }} token · 输出 {{ trace.model?.outputTokens ?? 0 }} token ·
-                        用时 {{ Math.round((trace.model?.durationMs ?? 0) / 1000) }} 秒
-                      </div>
-                    </div>
-                  </div>
-                  <div class="dev-step">
-                    <div class="dev-step__no">5</div>
-                    <div class="dev-step__full">
-                      <div class="dev-step__title">防编造校验</div>
-                      <div class="dev-subtitle">模型说的每一条都对照原文核一遍</div>
-                      <div class="dev-subtitle">保留 {{ trace.verify?.keptFeatures ?? 0 }} 条功能（依据文件都在文件树里）</div>
-                      <div v-for="(item, index) in trace.verify?.droppedFeatures ?? []" :key="'df' + index" class="dev-subtitle">
+                      <div v-for="(item, index) in trace.verify.droppedFeatures ?? []" :key="'df' + index" class="dev-subtitle">
                         <span class="dev-detail__bad">删掉功能：</span>{{ item.module }} —— {{ item.reason }}
                       </div>
-                      <div v-for="(item, index) in trace.verify?.droppedCustomers ?? []" :key="'dc' + index" class="dev-subtitle">
+                      <div v-for="(item, index) in trace.verify.droppedCustomers ?? []" :key="'dc' + index" class="dev-subtitle">
                         <span class="dev-detail__bad">删掉客户名：</span>{{ item.name }} —— {{ item.reason }}
                       </div>
+                    </template>
+                    <div v-else-if="deepConcerns.length" class="dev-subtitle">
+                      深度分析已核到代码行：{{ deepConcerns.length }} 条疑点都带文件:行
                     </div>
+                    <div v-else class="dev-subtitle">还没校验</div>
                   </div>
-                  <div class="dev-step">
-                    <div class="dev-step__no">6</div>
-                    <div>
-                      <div class="dev-step__title">得出结论</div>
-                      <div class="dev-subtitle">写入上面的报告，角色定为「{{ trace.after?.role || repository.role || '—' }}」</div>
-                    </div>
-                  </div>
-                </template>
-                <el-empty
-                  v-else
-                  description="这次分析在过程记录上线前完成 · 重新分析可查看过程"
-                  :image-size="60"
-                />
+                </div>
               </div>
             </div>
             <div class="dev-detail__side">

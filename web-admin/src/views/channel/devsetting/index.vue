@@ -94,7 +94,7 @@
           <el-input-number v-model="form.dailyTokenBudget" :min="0" :controls="false" class="!w-220px" />
           <span class="dev-setting__hint">
             今日已用 <b>{{ statusBar?.tokensUsed ?? 0 }}</b> · 近 7 天日均
-            <b>{{ statusBar?.tokensWeekAvg ?? 0 }}</b>
+            <b>{{ statusBar?.tokensWeekAvg ?? 0 }}</b> · <b>0 表示不设上限</b>
           </span>
         </el-form-item>
         <el-form-item label="默认审查要点">
