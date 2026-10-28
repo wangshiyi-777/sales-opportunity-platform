@@ -563,6 +563,13 @@ public class ChannelDevRepositoryService {
         result.put("internalCount", jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_dev_repository"
                 + " WHERE tenant_id=? AND deleted=0 AND match_status='internal'", Long.class, tenant));
         // 待确认里「AI 有把握」的数量：和实际批量确认（pickBatchTarget）同一套规则
+        // 还没深度分析的仓库数（全量深度分析前弹确认用）
+        result.put("deepPending", jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_dev_repository r"
+                + " WHERE r.tenant_id=? AND r.deleted=0 AND r.archived=b'0' AND r.remote_deleted=b'0'"
+                + " AND r.match_status NOT IN ('ignored','shelved')"
+                + " AND NOT EXISTS (SELECT 1 FROM channel_dev_repo_analysis a WHERE a.tenant_id=r.tenant_id"
+                + "   AND a.repository_id=r.id AND a.deleted=0 AND a.level='deep'"
+                + "   AND a.status IN ('running','completed'))", Long.class, tenant));
         result.put("confidentCount", jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_dev_repository r"
                 + " WHERE r.tenant_id=? AND r.deleted=0 AND r.match_status='pending'"
                 + " AND EXISTS (SELECT 1 FROM channel_dev_repo_match m WHERE m.repository_id=r.id"

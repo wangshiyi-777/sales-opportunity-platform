@@ -299,6 +299,9 @@ export const DevRepositoryApi = {
   // 侦察（纯程序扫硬事实）
   scan: async (id: number): Promise<Record<string, any>> =>
     await request.post({ url: '/channel/dev-repository/scan', params: { id } }),
+  // 批量确认（一次提交写一条汇总日志）
+  batchConfirm: async (items: any[]): Promise<{ success: number; failed: string[] }> =>
+    await request.post({ url: '/channel/dev-repository/batch-confirm', data: { items } }),
   // AI 调用流水 + 熔断
   aiCalls: async (params: any): Promise<any> =>
     await request.get({ url: '/channel/dev-repository/ai-calls', params }),

@@ -638,6 +638,54 @@ public class ChannelDevRepoMatchService {
         return projectIds;
     }
 
+    /** 批量确认：一次提交写一条汇总日志（勾选 N 个、成功 N、失败名单） */
+    public Map<String, Object> batchConfirm(List<Map<String, Object>> items) {
+        businessGuard.requirePermission("channel:project-dev:update");
+        if (items == null || items.isEmpty()) {
+            throw exception(INVALID_REFERENCE);
+        }
+        int success = 0;
+        List<String> failed = new ArrayList<>();
+        List<String> targets = new ArrayList<>();
+        ChannelDevRunLogService.DevLog log = runLogService.op("batch_confirm")
+                .content("勾选", items.size() + " 个仓库");
+        for (Map<String, Object> item : items) {
+            Long repositoryId = item.get("repositoryId") == null ? null
+                    : Long.valueOf(String.valueOf(item.get("repositoryId")));
+            String candidateType = item.get("candidateType") == null ? null
+                    : String.valueOf(item.get("candidateType"));
+            Long candidateId = item.get("candidateId") == null ? null
+                    : Long.valueOf(String.valueOf(item.get("candidateId")));
+            if (repositoryId == null || candidateType == null || candidateId == null) {
+                continue;
+            }
+            DevRepositoryDO repository = repositoryMapper.selectById(repositoryId);
+            String name = repository == null ? String.valueOf(repositoryId) : repository.getName();
+            String target = candidateName(candidateType, candidateId);
+            try {
+                confirm(repositoryId, candidateType, candidateId);
+                success++;
+                log.target("repository", repositoryId, name);
+                log.change(name, "状态", "待确认", "已挂项目");
+                targets.add(name + " → " + target);
+            } catch (RuntimeException error) {
+                failed.add(name + "：" + StrUtil.maxLength(error.getMessage(), 100));
+            }
+        }
+        log.content("成功", success + " 个");
+        if (!failed.isEmpty()) {
+            log.content("失败", String.join("；", failed));
+            log.partial("批量确认：成功 " + success + " 个，失败 " + failed.size() + " 个", String.join("；", failed));
+        } else {
+            log.success("批量确认：成功 " + success + " 个");
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("success", success);
+        result.put("failed", failed);
+        result.put("targets", targets);
+        return result;
+    }
+
     /** 解除：仓库回到待匹配，写事件 */
     @Transactional(rollbackFor = Exception.class)
     public void detach(Long repositoryId) {

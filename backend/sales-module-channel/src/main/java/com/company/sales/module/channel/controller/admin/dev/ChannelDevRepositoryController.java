@@ -351,6 +351,15 @@ public class ChannelDevRepositoryController {
         return success(true);
     }
 
+    @PostMapping("/batch-confirm")
+    @Operation(summary = "批量确认：一次提交写一条汇总日志")
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:update')")
+    @SuppressWarnings("unchecked")
+    public CommonResult<Map<String, Object>> batchConfirm(@RequestBody Map<String, Object> body) {
+        List<Map<String, Object>> items = (List<Map<String, Object>>) body.getOrDefault("items", List.of());
+        return success(matchService.batchConfirm(items));
+    }
+
     @PostMapping("/analyze-all")
     @Operation(summary = "批量分析：所有未分析/分析失败的仓库一次性入队并立刻跑")
     @PreAuthorize("@ss.hasPermission('channel:project-dev:update')")

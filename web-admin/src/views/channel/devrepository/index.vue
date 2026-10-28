@@ -453,6 +453,13 @@ const deepProgress = ref<Record<string, number>>()
 const deepAnalyzeAll = async () => {
   deepAllRunning.value = true
   try {
+    // 先给预估，确认后再排（评审 P3：别一上来就烧钱）
+    const pending = (statusBar.value as any)?.deepPending ?? null
+    if (pending) {
+      await message.confirm(
+        `将把 ${pending} 个还没深度分析的仓库排进队列。\n单仓库上限 ${(await DevRepositoryApi.deepEstimate(1).then((e) => e.tokenLimit).catch(() => 300000)) / 10000} 万 token，并发 ${(await DevRepositoryApi.deepBackfillProgress().then((p: any) => p.concurrency).catch(() => 2))}。\n确认开始？`
+      )
+    }
     const result = await DevRepositoryApi.deepAnalyzeAll()
     message.success(`已排入 ${result.queued} 个仓库（4 并发），可在「业务」页签看结果`)
     await refreshProgress()
@@ -563,24 +570,18 @@ const submitBatch = async () => {
     message.warning('没有可确认的仓库')
     return
   }
-  let confirmed = 0
-  const failed: string[] = []
-  for (const row of rows) {
-    try {
-      await DevRepositoryApi.attach({
-        repositoryIds: [row.repositoryId],
-        candidateType: row.candidateType!,
-        candidateId: row.candidateId!
-      })
-      confirmed++
-    } catch (error: any) {
-      failed.push(`${row.repositoryName}：${error?.msg ?? error?.message ?? '挂载失败'}`)
-    }
-  }
-  if (failed.length) {
-    message.warning(`已确认 ${confirmed} 个，失败 ${failed.length} 个：${failed.join('；')}`)
+  // 一次提交：后端写一条汇总日志，前端一次请求
+  const result = await DevRepositoryApi.batchConfirm(
+    rows.map((row) => ({
+      repositoryId: row.repositoryId,
+      candidateType: row.candidateType,
+      candidateId: row.candidateId
+    }))
+  )
+  if (result.failed?.length) {
+    message.warning(`已确认 ${result.success} 个，失败 ${result.failed.length} 个：${result.failed.join('；')}`)
   } else {
-    message.success(`已确认 ${confirmed} 个仓库的匹配`)
+    message.success(`已确认 ${result.success} 个仓库的匹配`)
   }
   selectedIds.value = []
   await refresh()

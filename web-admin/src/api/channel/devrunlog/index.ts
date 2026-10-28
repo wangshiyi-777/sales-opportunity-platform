@@ -47,6 +47,7 @@ export interface DevStatusBar {
   shelvedIgnored?: number
   internalCount?: number
   confidentCount?: number
+  deepPending?: number
   todaySummary?: Record<string, { total: number; success: number; failed: number }>
 }
 
