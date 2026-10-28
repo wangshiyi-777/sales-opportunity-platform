@@ -199,14 +199,14 @@ public class ChannelAiReviewService {
             int[] redacted = new int[1];
             String prompt = buildPrompt(diff, redacted);
             inputHolder[0] = prompt;
-            com.company.sales.module.channel.service.ai.ChannelAiGuard.setContext(
-                    new com.company.sales.module.channel.service.ai.ChannelAiGuard.CallContext(
+            com.company.sales.module.agent.service.ai.guard.AfvAiGuard.setContext(
+                    new com.company.sales.module.agent.service.ai.guard.AfvAiGuard.CallContext(
                             "ai_review", "repository", task.getRepositoryId(), repository.getName()));
             ChannelLlmClient.JsonCall<Report> call;
             try {
                 call = llmClient.callForJson(systemPrompt(repository), prompt, Report.class, TIMEOUT_SECONDS);
             } finally {
-                com.company.sales.module.channel.service.ai.ChannelAiGuard.clearContext();
+                com.company.sales.module.agent.service.ai.guard.AfvAiGuard.clearContext();
             }
             llmHolder[0] = call.llm();
             if (call.value() == null) {

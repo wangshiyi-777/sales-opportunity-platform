@@ -4,10 +4,8 @@ import cn.hutool.core.util.RandomUtil;
 import cn.hutool.core.util.StrUtil;
 import com.company.sales.framework.common.exception.ServiceException;
 import com.company.sales.framework.common.util.json.JsonUtils;
-import com.company.sales.module.ai.dal.dataobject.model.AiModelDO;
-import com.company.sales.module.ai.enums.model.AiModelTypeEnum;
-import com.company.sales.module.ai.service.model.AiModelService;
-import com.company.sales.module.ai.util.AiUtils;
+import com.company.sales.module.agent.service.ai.guard.AfvAiGuard;
+import com.company.sales.module.channel.service.ai.ChannelLlmClient;
 import com.company.sales.module.channel.controller.admin.common.vo.ChannelStatusReqVO;
 import com.company.sales.module.channel.controller.admin.common.vo.ChannelAmountSummaryVO;
 import com.company.sales.module.channel.controller.admin.mobile.vo.ChannelMobileChatRespVO;
@@ -28,12 +26,6 @@ import com.company.sales.module.channel.service.proposal.ChannelProposalService;
 import jakarta.annotation.Resource;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.ai.chat.messages.Message;
-import org.springframework.ai.chat.messages.SystemMessage;
-import org.springframework.ai.chat.messages.UserMessage;
-import org.springframework.ai.chat.model.ChatModel;
-import org.springframework.ai.chat.model.ChatResponse;
-import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -114,7 +106,7 @@ public class ChannelMobileService {
     @Resource
     private AiToolCallMapper aiToolCallMapper;
     @Resource
-    private AiModelService aiModelService;
+    private ChannelLlmClient llmClient;
 
     // ============================== 对话入口 ==============================
 
@@ -512,31 +504,24 @@ public class ChannelMobileService {
     }
 
     private IntentDecision callModelForIntent(String message) {
+        String systemPrompt = "你是移动端助手，负责把用户中文指令分类为意图，不执行任何操作。只输出 JSON："
+                + "{\"intent\":\"CREATE_OPPORTUNITY|QUERY_ALL_PROJECTS|QUERY_PROJECT_PROGRESS|QUERY_RECEIVABLES|ADJUST_VERSION|ADD_ATTACHMENT|RECORD_FOLLOW_UP|UNKNOWN\"}。"
+                + "RECORD_FOLLOW_UP 表示用户在描述一次与客户/渠道的沟通情况并希望记下来。";
+        ChannelLlmClient.JsonCall<IntentResult> call;
+        // 走统一的模型客户端：配置、熔断、调用流水都和其它 AI 调用一致（原来直接调模型，绕过了熔断）
+        AfvAiGuard.setContext(new AfvAiGuard.CallContext("mobile_intent", null, null, null));
         try {
-            AiModelDO model = aiModelService.getRequiredDefaultModel(AiModelTypeEnum.CHAT.getType());
-            if (model == null) {
-                return null;
-            }
-            ChatModel chatModel = aiModelService.getChatModel(model.getId());
-            List<Message> messages = new ArrayList<>();
-            messages.add(new SystemMessage("你是移动端助手，负责把用户中文指令分类为意图，不执行任何操作。只输出 JSON："
-                    + "{\"intent\":\"CREATE_OPPORTUNITY|QUERY_ALL_PROJECTS|QUERY_PROJECT_PROGRESS|QUERY_RECEIVABLES|ADJUST_VERSION|ADD_ATTACHMENT|RECORD_FOLLOW_UP|UNKNOWN\"}。"
-                    + "RECORD_FOLLOW_UP 表示用户在描述一次与客户/渠道的沟通情况并希望记下来。"));
-            messages.add(new UserMessage(message));
-            ChatResponse response = chatModel.call(new Prompt(messages));
-            String content = AiUtils.getChatResponseContent(response);
-            if (StrUtil.isNotBlank(content)) {
-                int start = content.indexOf('{');
-                int end = content.lastIndexOf('}');
-                if (start >= 0 && end > start) {
-                    IntentResult result = JsonUtils.parseObject(content.substring(start, end + 1), IntentResult.class);
-                    if (result != null && INTENTS.contains(result.getIntent())) {
-                        return new IntentDecision(result.getIntent(), model.getId());
-                    }
-                }
-            }
+            call = llmClient.callForJson(systemPrompt, message, IntentResult.class);
         } catch (Exception error) {
             log.warn("[callModelForIntent][意图识别调用失败，回退规则：{}]", error.getMessage());
+            return null;
+        } finally {
+            AfvAiGuard.clearContext();
+        }
+        IntentResult result = call == null ? null : call.value();
+        if (result != null && INTENTS.contains(result.getIntent())) {
+            Long modelId = call.llm() == null ? null : call.llm().modelId();
+            return new IntentDecision(result.getIntent(), modelId);
         }
         return null;
     }

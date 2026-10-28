@@ -90,6 +90,81 @@ public class ChannelDevRepositoryService {
         return syncInternal(true);
     }
 
+    /**
+     * 批量回填默认分支：异步执行，立即返回运行记录编号，页面轮询 /run-log/get 看进度。
+     *
+     * <p>Codeup 的仓库列表接口不返回默认分支，只能逐个查分支列表（{@link ChannelDevBrowseService#fillDefaultBranch}）。
+     */
+    public Long backfillDefaultBranchAsync() {
+        businessGuard.requirePermission("channel:project-dev:update");
+        Long tenantId = ChannelTenantContext.tenantId();
+        Long runId = runLogService.start("default_branch_backfill", "manual", null, null, 0);
+        syncPool.submit(() -> {
+            com.company.sales.framework.tenant.core.context.TenantContextHolder.setTenantId(tenantId);
+            long startedMs = System.currentTimeMillis();
+            try {
+                Map<String, Object> result = backfillDefaultBranch(runId);
+                int total = ((Number) result.get("total")).intValue();
+                int filled = ((Number) result.get("filled")).intValue();
+                @SuppressWarnings("unchecked")
+                List<Long> failed = (List<Long>) result.get("failed");
+                runLogService.finish(runId, failed.isEmpty() ? "success" : "partial",
+                        "回填默认分支 " + filled + " / " + total + "（失败 " + failed.size() + "）",
+                        result, null, null, null, null, startedMs);
+            } catch (RuntimeException error) {
+                log.warn("[backfillDefaultBranchAsync][回填失败：{}]", error.getMessage());
+                runLogService.finish(runId, "failed", "回填默认分支失败", null, error.getMessage(),
+                        null, null, null, startedMs);
+            } finally {
+                com.company.sales.framework.tenant.core.context.TenantContextHolder.clear();
+            }
+        });
+        return runId;
+    }
+
+    /**
+     * 回填所有默认分支为空的仓库。
+     *
+     * <p>老仓库可能已删除或无权访问，取分支列表会报 404：这类记进失败名单，不影响其它仓库。
+     * 逐个之间留 200ms 间隔，避免把 Codeup 接口打满。
+     */
+    public Map<String, Object> backfillDefaultBranch(Long runId) {
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
+                "SELECT id FROM channel_dev_repository WHERE tenant_id=? AND deleted = b'0'"
+                        + " AND (default_branch IS NULL OR default_branch = '') ORDER BY id",
+                ChannelTenantContext.tenantId());
+        int filled = 0;
+        List<Long> failed = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            Long id = ((Number) row.get("id")).longValue();
+            DevRepositoryDO repository = repositoryMapper.selectById(id);
+            if (repository == null) {
+                continue;
+            }
+            browseService.fillDefaultBranch(repository);
+            DevRepositoryDO after = repositoryMapper.selectById(id);
+            if (after != null && StrUtil.isNotBlank(after.getDefaultBranch())) {
+                filled++;
+            } else {
+                failed.add(id);
+            }
+            if (runId != null) {
+                runLogService.progress(runId, filled + failed.size(), rows.size());
+            }
+            try {
+                Thread.sleep(200);
+            } catch (InterruptedException error) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("total", rows.size());
+        result.put("filled", filled);
+        result.put("failed", failed);
+        return result;
+    }
+
     /** 定时任务用：不校验接口权限 */
     public SyncResult syncIncrementalAsSystem() {
         return syncInternal(true);

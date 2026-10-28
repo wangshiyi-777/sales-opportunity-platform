@@ -3,11 +3,7 @@ package com.company.sales.module.channel.service.assistant;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.company.sales.framework.common.util.json.JsonUtils;
-import com.company.sales.module.channel.service.ai.ChannelAiGuard;
-import com.company.sales.module.ai.dal.dataobject.model.AiModelDO;
-import com.company.sales.module.ai.enums.model.AiModelTypeEnum;
-import com.company.sales.module.ai.service.model.AiModelService;
-import com.company.sales.module.ai.util.AiUtils;
+import com.company.sales.module.agent.service.ai.guard.AfvAiGuard;
 import com.company.sales.module.channel.service.ai.ChannelLlmClient;
 import com.company.sales.module.channel.controller.admin.assistant.vo.*;
 import com.company.sales.module.channel.controller.admin.dashboard.vo.ChannelDashboardRespVO;
@@ -86,8 +82,6 @@ public class ChannelAssistantService {
     private AiRunMapper aiRunMapper;
     @Resource
     private AiToolCallMapper aiToolCallMapper;
-    @Resource
-    private AiModelService aiModelService;
     @Resource
     private com.company.sales.module.channel.service.ai.ChannelLlmClient llmClient;
 
@@ -322,8 +316,14 @@ public class ChannelAssistantService {
     // ============================== 内部：LLM / 留痕 / 兜底 ==============================
 
     private LlmResult callModel(String systemPrompt, String userPrompt) {
-        ChannelLlmClient.LlmResult result = llmClient.call(systemPrompt, userPrompt);
-        return result == null ? null : new LlmResult(result.content(), result.modelId());
+        // 带上调用方标识：不带的话调用监控里会显示成「未知」
+        AfvAiGuard.setContext(new AfvAiGuard.CallContext("assistant", null, null, null));
+        try {
+            ChannelLlmClient.LlmResult result = llmClient.call(systemPrompt, userPrompt);
+            return result == null ? null : new LlmResult(result.content(), result.modelId());
+        } finally {
+            AfvAiGuard.clearContext();
+        }
     }
 
     /**
@@ -331,7 +331,13 @@ public class ChannelAssistantService {
      * 解析失败时 llm 置空，表示最终采用规则引擎结果。
      */
     private <T> JsonCall<T> callModelForJson(String systemPrompt, String userPrompt, Class<T> clazz) {
-        ChannelLlmClient.JsonCall<T> call = llmClient.callForJson(systemPrompt, userPrompt, clazz);
+        AfvAiGuard.setContext(new AfvAiGuard.CallContext("assistant", null, null, null));
+        ChannelLlmClient.JsonCall<T> call;
+        try {
+            call = llmClient.callForJson(systemPrompt, userPrompt, clazz);
+        } finally {
+            AfvAiGuard.clearContext();
+        }
         ChannelLlmClient.LlmResult result = call.llm();
         // 解析失败时模型信息必须置空：调用方靠「模型信息为空」判断走了规则兜底，
         // 否则用规则生成的内容会被记成「模型生成」（带上模型编号与提示词版本）

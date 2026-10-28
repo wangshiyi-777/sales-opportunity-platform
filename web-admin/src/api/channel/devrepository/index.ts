@@ -305,10 +305,13 @@ export const DevRepositoryApi = {
   // AI 调用流水 + 熔断
   aiCalls: async (params: any): Promise<any> =>
     await request.get({ url: '/channel/dev-repository/ai-calls', params }),
-  aiBalance: async (): Promise<{ totalBalance?: string; currency?: string; queriedAt?: string } | null> =>
-    await request.get({ url: '/channel/dev-repository/ai-balance' }),
+  aiCurrentModel: async (): Promise<string | null> =>
+    await request.get({ url: '/channel/dev-repository/ai-current-model' }),
   resumeBreaker: async (modelId: number): Promise<boolean> =>
     await request.post({ url: '/channel/dev-repository/ai-breaker/resume', params: { modelId } }),
+  // 批量回填默认分支（老仓库的空默认分支）
+  backfillDefaultBranch: async (): Promise<number> =>
+    await request.post({ url: '/channel/dev-repository/backfill-default-branch' }),
   // 批量分析（速览）
   analyzeAll: async (): Promise<number> =>
     await request.post({ url: '/channel/dev-repository/analyze-all' }),

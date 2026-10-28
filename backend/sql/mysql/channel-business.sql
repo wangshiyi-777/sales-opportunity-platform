@@ -2024,7 +2024,7 @@ CREATE TABLE channel_dev_run_log (
   KEY idx_dev_run_log (tenant_id, deleted, type, started_time),
   KEY idx_dev_run_log_repo (tenant_id, deleted, repository_id, started_time),
   KEY idx_dev_run_log_parent (tenant_id, deleted, parent_id),
-  CONSTRAINT ck_dev_run_log_type CHECK (type IN ('catalog_sync', 'commit_sync', 'analysis', 'deep_analysis', 'suggest', 'review', 'scope_check', 'attach', 'detach', 'shelve', 'ignore', 'restore', 'set_internal', 'batch_confirm', 'handle_issue', 'handle_concern', 'view_raw', 'update_setting', 'test_connection', 'pull_code', 'clean', 'operation')),
+  CONSTRAINT ck_dev_run_log_type CHECK (type IN ('catalog_sync', 'commit_sync', 'analysis', 'deep_analysis', 'suggest', 'review', 'scope_check', 'default_branch_backfill', 'attach', 'detach', 'shelve', 'ignore', 'restore', 'set_internal', 'batch_confirm', 'handle_issue', 'handle_concern', 'view_raw', 'update_setting', 'test_connection', 'pull_code', 'clean', 'operation')),
   CONSTRAINT ck_dev_run_log_trigger CHECK (trigger_type IN ('manual', 'job', 'auto')),
   CONSTRAINT ck_dev_run_log_status CHECK (status IN ('running', 'success', 'partial', 'failed', 'skipped', 'deferred'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='研发运行记录';

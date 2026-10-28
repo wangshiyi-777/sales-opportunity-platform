@@ -108,6 +108,7 @@ class ChannelBusinessMysqlTest {
     @Resource private com.company.sales.module.channel.service.dev.ChannelDevRepoAnalysisService devRepoAnalysisService;
     @Resource private com.company.sales.module.channel.service.dev.ChannelDevRepoMatchService devRepoMatchService;
     @Resource private com.company.sales.module.channel.service.dev.ChannelDevRepoGroupService devRepoGroupService;
+    @Resource private com.company.sales.module.channel.service.dev.ChannelDevRunLogService devRunLogService;
     @Resource private com.company.sales.module.channel.service.dev.ChannelDevBrowseService devBrowseService;
     @Resource private com.company.sales.module.channel.service.dev.ChannelDevCommitService devCommitService;
     @Resource private com.company.sales.module.channel.service.dev.ChannelAiReviewService aiReviewService;
@@ -124,6 +125,8 @@ class ChannelBusinessMysqlTest {
     private static final List<com.company.sales.module.channel.service.dev.CodeupClient.ChangeRequest> stubChangeRequests = new java.util.ArrayList<>();
     /** Codeup 模拟文件内容 */
     private static String stubFileContent = null;
+    /** Codeup 模拟各仓库的默认分支（codeup 仓库编号 -> 分支名），回填默认分支用 */
+    private static final java.util.Map<Long, String> stubBranchDefaults = new java.util.HashMap<>();
     /** Codeup 模拟差异 */
     private static final List<com.company.sales.module.channel.service.dev.CodeupClient.DiffFile> stubDiffs = new java.util.ArrayList<>();
     @Resource private ChannelContractAdjustmentService adjustmentService;
@@ -169,6 +172,7 @@ class ChannelBusinessMysqlTest {
             jdbc.execute("TRUNCATE TABLE " + table);
         }
         permissionApi.denied = null;
+        stubBranchDefaults.clear();
         login(1L, 1L);
         jdbc.update("INSERT INTO channel_party(id,code,name,kind,owner_user_id,tenant_id) VALUES(1,'P','付款方','organization',1,1)");
         jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,tenant_id) VALUES(1,'O','商机',1,10,1)");
@@ -905,6 +909,32 @@ class ChannelBusinessMysqlTest {
         assertEquals("huali-web", members.get(0).getName());
         // 同组里已挂到项目 2001 的仓库名（推荐理由用）
         assertEquals("huali-web", devRepoGroupService.attachedMemberName(2002L, 2001L));
+    }
+
+    /** 回填默认分支：只动空默认分支的仓库，已有分支的不动；运行记录 type 不能撞 CHECK 约束 */
+    @Test
+    void backfillDefaultBranchFillsOnlyEmptyBranches() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_dev_repository(id,codeup_repository_id,name,match_status,tenant_id)"
+                + " VALUES(4001,99101,'blank-branch','unanalyzed',1)");
+        jdbc.update("INSERT INTO channel_dev_repository(id,codeup_repository_id,name,default_branch,match_status,tenant_id)"
+                + " VALUES(4002,99102,'has-branch','develop','unanalyzed',1)");
+        stubBranchDefaults.put(99101L, "main");
+        stubBranchDefaults.put(99102L, "trunk");
+
+        Long runId = devRunLogService.start("default_branch_backfill", "manual", null, null, 0);
+        var result = devRepositoryService.backfillDefaultBranch(runId);
+
+        assertEquals(1, result.get("total"), "只有空默认分支的仓库在回填范围内");
+        assertEquals(1, result.get("filled"));
+        assertEquals("main", jdbc.queryForObject(
+                "SELECT default_branch FROM channel_dev_repository WHERE id=4001", String.class));
+        assertEquals("develop", jdbc.queryForObject(
+                "SELECT default_branch FROM channel_dev_repository WHERE id=4002", String.class), "已有默认分支不该被改");
+        // 运行记录能写进去，说明 type 通过了 CHECK 约束（线上加迁移就是为了这条）
+        assertEquals(1, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM channel_dev_run_log WHERE id=" + runId + " AND type='default_branch_backfill'",
+                Integer.class));
     }
 
     @Test
@@ -2246,7 +2276,7 @@ class ChannelBusinessMysqlTest {
             com.company.sales.module.channel.service.dev.ChannelDevScanService.class,
             com.company.sales.module.channel.service.dev.ChannelDevDeepService.class,
             com.company.sales.module.channel.service.dev.ChannelDevScopeService.class,
-            com.company.sales.module.channel.service.ai.ChannelAiGuard.class,
+            com.company.sales.module.agent.service.ai.guard.AfvAiGuard.class,
             com.company.sales.module.channel.service.dev.ChannelDevMirrorService.class,
             com.company.sales.module.channel.service.importexcel.ai.AiRowInterpreter.class,
             com.company.sales.module.channel.service.importexcel.ai.ImportRowSource.class,
@@ -2277,12 +2307,6 @@ class ChannelBusinessMysqlTest {
         @Bean DataSourceTransactionManager transactionManager(DataSource dataSource) { return new DataSourceTransactionManager(dataSource); }
         @Bean TestPermissionApi permissionApi() { return new TestPermissionApi(); }
 
-        /** 模拟模型：返回固定的一行 JSON，验证「建草稿 → 改 → 提交」全流程 */
-        @Bean
-        com.company.sales.module.ai.service.model.AiModelService aiModelService() {
-            return mock(com.company.sales.module.ai.service.model.AiModelService.class);
-        }
-
         /** 模拟 Codeup：仓库列表 / 文件树由测试用例设置，验证同步与仓库分析 */
         @Bean
         com.company.sales.module.channel.service.dev.CodeupClient codeupClient() {
@@ -2295,6 +2319,13 @@ class ChannelBusinessMysqlTest {
                 @Override
                 public List<String> listTree(Long repositoryId, String ref, int limit) {
                     return List.copyOf(stubTree);
+                }
+
+                @Override
+                public List<Branch> listBranches(Long repositoryId, int page, int perPage, String search) {
+                    String name = stubBranchDefaults.get(repositoryId);
+                    return name == null ? List.of()
+                            : List.of(new Branch(name, true, false, "stub-sha", "init", "stub", null));
                 }
 
                 @Override

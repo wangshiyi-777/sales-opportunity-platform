@@ -12,6 +12,10 @@
     <packaging>jar</packaging>
     <name>${project.artifactId}</name>
     <description>渠道商机、方案报价、合同、交付变更、回款与业务助手。</description>
+    <properties>
+        <!-- 只用 Spring AI 的对话客户端（OpenAI 兼容 + DeepSeek 的 reasoning 消息），不依赖芋道 ai 模块 -->
+        <spring-ai.version>2.0.0</spring-ai.version>
+    </properties>
     <dependencies>
         <dependency>
             <groupId>com.company</groupId>
@@ -53,13 +57,19 @@
         </dependency>
         <dependency>
             <groupId>com.company</groupId>
-            <artifactId>sales-module-ai</artifactId>
-            <version>${revision}</version>
-        </dependency>
-        <dependency>
-            <groupId>com.company</groupId>
             <artifactId>sales-module-agent</artifactId>
             <version>${revision}</version>
+        </dependency>
+        <!-- 对话客户端：业务只认「供应商与模型」页面的 afv_ 配置，不再依赖芋道 ai 模块 -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-openai</artifactId>
+            <version>${spring-ai.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-deepseek</artifactId>
+            <version>${spring-ai.version}</version>
         </dependency>
     </dependencies>
 </project>

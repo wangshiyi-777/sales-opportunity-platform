@@ -81,7 +81,7 @@ public class ChannelDevScanService {
         if (!mirrorService.hasMirror(repository)) {
             return null;
         }
-        String ref = StrUtil.blankToDefault(repository.getDefaultBranch(), "master");
+        String ref = mirrorService.resolveRef(repository);
         List<String> tree = mirrorService.listTree(repository, ref);
         if (tree.isEmpty()) {
             return null;

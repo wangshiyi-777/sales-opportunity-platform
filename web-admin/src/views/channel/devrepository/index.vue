@@ -73,6 +73,12 @@
         >同步提交</el-button
       >
       <el-button
+        :loading="backfillingBranch"
+        v-hasPermi="['channel:project-dev:update']"
+        @click="backfillBranch"
+        >回填默认分支</el-button
+      >
+      <el-button
         :loading="analyzingAll"
         v-hasPermi="['channel:project-dev:update']"
         @click="analyzeAll"
@@ -303,6 +309,7 @@ const drawerRef = ref()
 const loading = ref(false)
 const syncing = ref(false)
 const syncingCommits = ref(false)
+const backfillingBranch = ref(false)
 const list = ref<DevRepository[]>([])
 const total = ref(0)
 const counts = ref<Record<string, number>>({})
@@ -597,6 +604,18 @@ const syncCommits = async () => {
     await refresh()
   } finally {
     syncingCommits.value = false
+  }
+}
+
+/** 批量回填默认分支：老仓库的空默认分支（同步列表接口不返回默认分支） */
+const backfillBranch = async () => {
+  backfillingBranch.value = true
+  try {
+    const runId = await DevRepositoryApi.backfillDefaultBranch()
+    message.success('已开始回填默认分支，进度见运行记录')
+    if (runId) openRunLog()
+  } finally {
+    backfillingBranch.value = false
   }
 }
 

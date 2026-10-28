@@ -1,7 +1,7 @@
-package com.company.sales.module.channel.service.ai;
+package com.company.sales.module.agent.service.ai.guard;
 
 import cn.hutool.core.util.StrUtil;
-import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
+import com.company.sales.framework.tenant.core.context.TenantContextHolder;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -17,10 +17,13 @@ import java.util.concurrent.atomic.AtomicInteger;
  * AI 调用守卫：每次调用都写一条流水（不管成败），并按失败类型熔断。
  *
  * <p>致命失败（余额不足 / 密钥失效 / 没配模型）第 1 次就熔断，之后所有调用直接返回 BLOCKED，不发请求。
+ *
+ * <p>放在 agent 模块（AI 平台侧）而不是渠道模块：渠道、助手、移动端都要用它，
+ * 而依赖方向是 {@code channel → agent}，放在这里两边都能直接用，不用再套一层接口。
  */
 @Slf4j
 @Service
-public class ChannelAiGuard {
+public class AfvAiGuard {
 
     /** 失败类型 */
     public enum FailKind {
@@ -58,6 +61,12 @@ public class ChannelAiGuard {
         return CONTEXT.get();
     }
 
+    /** 租户编号：多租户关闭（本地开发）时框架不写上下文，回退 0，与库里的默认值一致 */
+    private static Long tenantId() {
+        Long tenantId = TenantContextHolder.getTenantId();
+        return tenantId != null ? tenantId : 0L;
+    }
+
     // ------------------------------------------------------------------ 熔断
 
     /** 是否处于熔断：熔断时不发请求，直接返回 BLOCKED */
@@ -69,7 +78,7 @@ public class ChannelAiGuard {
         if (state == null) {
             // 内存里没有：从库里恢复（重启后仍生效）
             List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT state, reason FROM channel_ai_breaker"
-                    + " WHERE tenant_id=? AND model_id=?", ChannelTenantContext.tenantId(), modelId);
+                    + " WHERE tenant_id=? AND model_id=?", tenantId(), modelId);
             if (!rows.isEmpty() && "open".equals(rows.get(0).get("state"))) {
                 breakerState.put(modelId, "open");
                 breakerReason.put(modelId, String.valueOf(rows.get(0).get("reason")));
@@ -114,8 +123,29 @@ public class ChannelAiGuard {
                         + " started_time, tenant_id) VALUES(?,?, 'open', ?, ?, NOW(), ?)"
                         + " ON DUPLICATE KEY UPDATE state='open', fail_kind=VALUES(fail_kind), reason=VALUES(reason),"
                         + " started_time=NOW()",
-                modelId, null, kind.name(), text, ChannelTenantContext.tenantId());
+                modelId, modelName(modelId), kind.name(), text, tenantId());
         log.warn("[aiGuard][熔断：model={} kind={} reason={}]", modelId, kind, text);
+    }
+
+    /** 模型显示名缓存：读「供应商与模型」页面配的 afv_ai_model（查不到缓存空串，页面显示编号） */
+    private final Map<Long, String> modelNameCache = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** 模型显示名（查不到返回 null） */
+    private String modelName(Long modelId) {
+        if (modelId == null) {
+            return null;
+        }
+        String cached = modelNameCache.computeIfAbsent(modelId, id -> {
+            try {
+                List<Map<String, Object>> rows = jdbcTemplate.queryForList(
+                        "SELECT name FROM afv_ai_model WHERE id = ?", id);
+                return rows.isEmpty() || rows.get(0).get("name") == null
+                        ? "" : String.valueOf(rows.get(0).get("name"));
+            } catch (RuntimeException error) {
+                return "";
+            }
+        });
+        return StrUtil.isBlank(cached) ? null : cached;
     }
 
     /** 手动恢复 */
@@ -123,7 +153,7 @@ public class ChannelAiGuard {
         breakerState.remove(modelId);
         breakerReason.remove(modelId);
         jdbcTemplate.update("UPDATE channel_ai_breaker SET state='closed' WHERE tenant_id=? AND model_id=?",
-                ChannelTenantContext.tenantId(), modelId);
+                tenantId(), modelId);
     }
 
     // ------------------------------------------------------------------ 流水
@@ -144,50 +174,52 @@ public class ChannelAiGuard {
                     modelId, status, kind == null ? null : kind.name(), httpStatus,
                     StrUtil.maxLength(error, 500), attempt, inputTokens, outputTokens, estimated ? 1 : 0,
                     (int) durationMs, started == null ? LocalDateTime.now() : started,
-                    ChannelTenantContext.tenantId());
+                    tenantId());
         } catch (RuntimeException error2) {
             // 记流水失败不能影响调用本身
             log.warn("[aiGuard][写调用流水失败：{}]", error2.getMessage());
         }
     }
 
-    /** 调用流水分页 */
+    /** 调用流水分页（带上模型显示名，页面不显示裸编号） */
     public Map<String, Object> page(String caller, String status, LocalDateTime start, LocalDateTime end,
                                     int pageNo, int pageSize) {
-        StringBuilder where = new StringBuilder(" WHERE tenant_id=? AND create_time >= DATE_SUB(NOW(), INTERVAL 90 DAY)");
+        StringBuilder where = new StringBuilder(" WHERE l.tenant_id=? AND l.create_time >= DATE_SUB(NOW(), INTERVAL 90 DAY)");
         List<Object> args = new java.util.ArrayList<>();
-        args.add(ChannelTenantContext.tenantId());
+        args.add(tenantId());
         if (StrUtil.isNotBlank(caller)) {
-            where.append(" AND caller=?");
+            where.append(" AND l.caller=?");
             args.add(caller);
         }
         if (StrUtil.isNotBlank(status)) {
-            where.append(" AND status=?");
+            where.append(" AND l.status=?");
             args.add(status);
         }
         if (start != null) {
-            where.append(" AND started_time >= ?");
+            where.append(" AND l.started_time >= ?");
             args.add(start);
         }
         if (end != null) {
-            where.append(" AND started_time <= ?");
+            where.append(" AND l.started_time <= ?");
             args.add(end);
         }
-        Long total = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_ai_call_log" + where,
+        Long total = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_ai_call_log l" + where,
                 Long.class, args.toArray());
         args.add(pageSize);
         args.add((pageNo - 1) * pageSize);
-        List<Map<String, Object>> list = jdbcTemplate.queryForList("SELECT * FROM channel_ai_call_log" + where
-                + " ORDER BY id DESC LIMIT ? OFFSET ?", args.toArray());
+        List<Map<String, Object>> list = jdbcTemplate.queryForList(
+                "SELECT l.*, m.name AS model_name FROM channel_ai_call_log l"
+                        + " LEFT JOIN afv_ai_model m ON m.id = l.model_id" + where
+                        + " ORDER BY l.id DESC LIMIT ? OFFSET ?", args.toArray());
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("total", total == null ? 0 : total);
         result.put("list", list);
         return result;
     }
 
-    /** 顶部汇总：今天调用次数 / 失败次数 */
+    /** 顶部汇总：今天调用次数 / 失败次数 / 处于熔断的模型 */
     public Map<String, Object> summary() {
-        Long tenant = ChannelTenantContext.tenantId();
+        Long tenant = tenantId();
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("todayCalls", jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_ai_call_log"
                 + " WHERE tenant_id=? AND started_time >= CURDATE()", Long.class, tenant));
@@ -201,70 +233,7 @@ public class ChannelAiGuard {
     /** 清理 90 天前的流水 */
     public int cleanExpired() {
         return jdbcTemplate.update("DELETE FROM channel_ai_call_log WHERE tenant_id=?"
-                + " AND create_time < DATE_SUB(NOW(), INTERVAL 90 DAY)", ChannelTenantContext.tenantId());
-    }
-
-    /** 余额（只对 DeepSeek 这类有 /user/balance 的平台查；查不到返回 null，页面显示「—」） */
-    public Map<String, Object> queryBalance() {
-        try {
-            List<Map<String, Object>> rows = jdbcTemplate.queryForList(
-                    "SELECT k.url, k.api_key, m.platform, m.name FROM ai_model m"
-                            + " JOIN ai_api_key k ON k.id = m.key_id AND k.deleted = b'0'"
-                            // 不禁用状态：模型被停用时余额照样要看得到
-                            + " WHERE m.deleted = b'0' AND m.type = 1"
-                            + " ORDER BY m.status DESC, m.sort, m.id LIMIT 1");
-            if (rows.isEmpty()) {
-                return null;
-            }
-            Map<String, Object> row = rows.get(0);
-            String platform = String.valueOf(row.get("platform")).toLowerCase();
-            String url = String.valueOf(row.get("url"));
-            // ai_api_key.api_key 是 MyBatis 加密列（enc: 前缀），要解密后再用
-            String apiKey = com.company.sales.framework.mybatis.core.type.PrefixedEncryptTypeHandler
-                    .decrypt(String.valueOf(row.get("api_key")));
-            if (StrUtil.isBlank(url) || StrUtil.isBlank(apiKey) || !platform.contains("deepseek")) {
-                // 其他平台没有统一的余额接口
-                return null;
-            }
-            String base = url.trim();
-            if (base.endsWith("/chat/completions")) {
-                base = base.substring(0, base.length() - "/chat/completions".length());
-            }
-            if (base.endsWith("/")) {
-                base = base.substring(0, base.length() - 1);
-            }
-            if (base.endsWith("/v1")) {
-                base = base.substring(0, base.length() - 3);
-            }
-            org.springframework.http.client.SimpleClientHttpRequestFactory factory =
-                    new org.springframework.http.client.SimpleClientHttpRequestFactory();
-            factory.setConnectTimeout(5000);
-            factory.setReadTimeout(8000);
-            Map<String, Object> body = org.springframework.web.client.RestClient.builder()
-                    .requestFactory(factory)
-                    .build()
-                    .get()
-                    .uri(base + "/user/balance")
-                    .header("Authorization", "Bearer " + apiKey)
-                    .retrieve()
-                    .body(Map.class);
-            if (body == null) {
-                return null;
-            }
-            Map<String, Object> result = new LinkedHashMap<>();
-            result.put("available", body.get("is_available"));
-            List<?> infos = body.get("balance_infos") instanceof List<?> list ? list : List.of();
-            if (!infos.isEmpty() && infos.get(0) instanceof Map<?, ?> info) {
-                result.put("currency", info.get("currency"));
-                result.put("totalBalance", info.get("total_balance"));
-            }
-            result.put("queriedAt", java.time.LocalDateTime.now().toString().replace('T', ' ').substring(0, 16));
-            return result;
-        } catch (RuntimeException error) {
-            // 查不到就当不支持，页面显示「—」，不报错
-            log.warn("[aiGuard][余额查询失败：{}]", error.getMessage());
-            return null;
-        }
+                + " AND create_time < DATE_SUB(NOW(), INTERVAL 90 DAY)", tenantId());
     }
 
     /** 从异常里识别失败类型与 HTTP 状态码 */
@@ -307,15 +276,12 @@ public class ChannelAiGuard {
         return FailKind.SERVER;
     }
 
-    /** 取 HTTP 状态码（沿异常链找） */
+    /** 取 HTTP 状态码（沿异常链找；反射兜底能覆盖 WebClient 一类实现） */
     public static Integer httpStatus(Throwable error) {
         Throwable current = error;
         while (current != null) {
-            if (current instanceof org.springframework.web.reactive.function.client.WebClientResponseException w) {
-                return w.getStatusCode().value();
-            }
-            if (current instanceof org.springframework.web.client.HttpStatusCodeException h) {
-                return h.getStatusCode().value();
+            if (current instanceof org.springframework.web.client.HttpStatusCodeException httpError) {
+                return httpError.getStatusCode().value();
             }
             try {
                 var method = current.getClass().getMethod("getStatusCode");

@@ -39,6 +39,11 @@
             <groupId>com.company</groupId>
             <artifactId>sales-spring-boot-starter-security</artifactId>
         </dependency>
+        <!-- AI 调用守卫要按租户落库（channel_ai_call_log / channel_ai_breaker），需要租户上下文 -->
+        <dependency>
+            <groupId>com.company</groupId>
+            <artifactId>sales-spring-boot-starter-biz-tenant</artifactId>
+        </dependency>
         <dependency>
             <groupId>io.micrometer</groupId>
             <artifactId>micrometer-core</artifactId>

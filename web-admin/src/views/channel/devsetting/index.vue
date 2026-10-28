@@ -58,13 +58,19 @@
         </el-tag>
         <span>今天调用 <b>{{ aiCalls.todayCalls ?? 0 }}</b> 次 · 失败 <b>{{ aiCalls.todayFailed ?? 0 }}</b> 次</span>
         <span>
-          余额：<b>{{ balance ? `${balance.totalBalance} ${balance.currency ?? ''}` : '—' }}</b>
-          <template v-if="balance?.queriedAt"> · {{ balance.queriedAt }} 查询</template>
-          <template v-else> （该平台不支持查询）</template>
+          当前模型：<b>{{ currentModel || '未配置' }}</b>
+        </span>
+      </div>
+      <div class="dev-setting__status">
+        <span class="dev-setting__hint-text">
+          充值或换密钥后：保存 → 重启后端 → 点下面的「恢复」；恢复前不会发起任何调用。
         </span>
       </div>
       <div v-for="breaker in aiCalls.breakers ?? []" :key="breaker.model_id" class="dev-setting__hint">
-        <span style="color: #b42b2b">已熔断：{{ breaker.fail_kind }} —— {{ breaker.reason }}</span>
+        <span style="color: #b42b2b">
+          已熔断：{{ breaker.model_name || `模型 #${breaker.model_id}` }} · {{ failKindLabel(breaker.fail_kind) }} ——
+          {{ breaker.reason }}
+        </span>
         <el-button link type="primary" @click="resumeBreaker(breaker.model_id)">恢复</el-button>
       </div>
       <div class="dev-setting__status">
@@ -100,6 +106,7 @@
           <template #default="{ row }">{{ row.started_time?.replace('T', ' ').slice(5, 16) }}</template>
         </el-table-column>
         <el-table-column label="调用方" width="120" prop="caller" />
+        <el-table-column label="模型" width="140" prop="model_name" show-overflow-tooltip />
         <el-table-column label="对象" min-width="140" prop="ref_name" show-overflow-tooltip />
         <el-table-column label="结果" min-width="200">
           <template #default="{ row }">
@@ -212,10 +219,11 @@ const statusBar = ref<DevStatusBar>()
 const status = reactive<{ connected: boolean; total?: number; testedAt?: string }>({ connected: false })
 const mirror = ref<Record<string, any>>({})
 const aiCalls = ref<Record<string, any>>({})
-const balance = ref<{ totalBalance?: string; currency?: string; queriedAt?: string } | null>(null)
+const currentModel = ref<string>('')
 
 interface AiCall {
   caller?: string
+  model_name?: string
   ref_name?: string
   status?: string
   fail_kind?: string
@@ -246,6 +254,7 @@ const callerOptions: { value: string; label: string }[] = [
   { value: 'ai_review', label: '代码审查' },
   { value: 'scope_check', label: '范围对照' },
   { value: 'assistant', label: '助手' },
+  { value: 'mobile_intent', label: '移动端·意图' },
   { value: 'unknown', label: '未知' }
 ]
 const statusOptions: { value: string; label: string }[] = [
@@ -272,7 +281,7 @@ const filterStatus = ref<string>()
 
 const aiCallList = computed<AiCall[]>(() => (aiCalls.value.list ?? []) as AiCall[])
 const loadCalls = async () => {
-  balance.value = (await DevRepositoryApi.aiBalance().catch(() => null)) ?? null
+  currentModel.value = (await DevRepositoryApi.aiCurrentModel().catch(() => null)) ?? ''
   aiCalls.value =
     (await DevRepositoryApi.aiCalls({
       caller: filterCaller.value || undefined,
@@ -421,6 +430,11 @@ onMounted(load)
 
 .dev-setting__hint {
   margin-left: 12px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.dev-setting__hint-text {
   font-size: 12px;
   color: var(--el-text-color-secondary);
 }

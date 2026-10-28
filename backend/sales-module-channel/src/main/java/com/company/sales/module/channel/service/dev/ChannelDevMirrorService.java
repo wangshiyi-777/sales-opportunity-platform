@@ -318,6 +318,16 @@ public class ChannelDevMirrorService {
         return refspecs;
     }
 
+    /**
+     * 分析 / 侦察读代码时用的 ref：默认分支为空时退回 HEAD。
+     *
+     * <p>裸仓库的 HEAD 指向远端的默认分支，和 {@link #fetchRefspecs} 里「默认分支为空用本地 HEAD 兜底」
+     * 是同一套逻辑。原来退回 master，会让 main / develop 的仓库读不到文件、分析为空。
+     */
+    public String resolveRef(DevRepositoryDO repository) {
+        return StrUtil.blankToDefault(repository.getDefaultBranch(), "HEAD");
+    }
+
     /** 裸仓库当前 HEAD 指向的分支名（取不到返回 HEAD） */
     private String resolveHeadBranch(String path) {
         try {

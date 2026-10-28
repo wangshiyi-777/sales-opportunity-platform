@@ -48,7 +48,7 @@ public class ChannelDevRepositoryController {
     @Resource
     private com.company.sales.module.channel.service.dev.ChannelDevScanService scanService;
     @Resource
-    private com.company.sales.module.channel.service.ai.ChannelAiGuard aiGuard;
+    private com.company.sales.module.agent.service.ai.guard.AfvAiGuard aiGuard;
     @Resource
     private com.company.sales.module.channel.service.dev.ChannelDevDeepService deepService;
     @Resource
@@ -70,6 +70,8 @@ public class ChannelDevRepositoryController {
     private com.company.sales.module.channel.service.dev.ChannelDevRunLogService runLogService;
     @Resource
     private com.company.sales.module.channel.service.dev.ChannelDevBrowseService browseService;
+    @Resource
+    private com.company.sales.module.channel.service.ai.ChannelLlmClient llmClient;
 
     @GetMapping("/page")
     @Operation(summary = "代码仓库分页")
@@ -90,6 +92,13 @@ public class ChannelDevRepositoryController {
     @PreAuthorize("@ss.hasPermission('channel:project-dev:update')")
     public CommonResult<Long> sync() {
         return success(repositoryService.syncCatalogAsync());
+    }
+
+    @PostMapping("/backfill-default-branch")
+    @Operation(summary = "批量回填默认分支（老仓库的空默认分支）：异步执行，返回运行记录编号")
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:update')")
+    public CommonResult<Long> backfillDefaultBranch() {
+        return success(repositoryService.backfillDefaultBranchAsync());
     }
 
     @GetMapping("/detail")
@@ -343,11 +352,11 @@ public class ChannelDevRepositoryController {
         return success(result);
     }
 
-    @GetMapping("/ai-balance")
-    @Operation(summary = "模型余额（只对有 /user/balance 的平台查，查不到返回空）")
+    @GetMapping("/ai-current-model")
+    @Operation(summary = "当前在用的对话模型名（读「供应商与模型」页面配置，没配返回空）")
     @PreAuthorize("@ss.hasPermission('channel:project-dev:query')")
-    public CommonResult<Map<String, Object>> aiBalance() {
-        return success(aiGuard.queryBalance());
+    public CommonResult<String> aiCurrentModel() {
+        return success(llmClient.currentModelName());
     }
 
     @PostMapping("/ai-breaker/resume")

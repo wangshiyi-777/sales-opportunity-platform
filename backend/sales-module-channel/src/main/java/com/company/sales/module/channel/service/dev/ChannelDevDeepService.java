@@ -132,7 +132,7 @@ public class ChannelDevDeepService {
         long startedMs = System.currentTimeMillis();
         ChannelDevRunLogService.DevLog devLog = runLogService.op("deep_analysis")
                 .target("repository", repositoryId, repository.getName())
-                .content("基于提交", StrUtil.blankToDefault(repository.getDefaultBranch(), "master"));
+                .content("基于提交", mirrorService.resolveRef(repository));
         // 侦察（没有就先跑一次）
         Map<String, Object> scan = scanService.runScan(repository);
         if (scan == null) {
@@ -150,7 +150,7 @@ public class ChannelDevDeepService {
         int failedModules = 0;
         int consecutiveFailures = 0;
         String abortReason = null;
-        String ref = StrUtil.blankToDefault(repository.getDefaultBranch(), "master");
+        String ref = mirrorService.resolveRef(repository);
         // 增量：上次深度分析基于的提交之后，哪些文件改了；没改的模块沿用上次结果
         String basedSha = lastDeepSha(repository.getId());
         java.util.Set<String> changed = mirrorService.changedFiles(repository, basedSha, ref);
@@ -168,14 +168,14 @@ public class ChannelDevDeepService {
             if (input == null || StrUtil.isBlank(input.text())) {
                 continue;
             }
-            com.company.sales.module.channel.service.ai.ChannelAiGuard.setContext(
-                    new com.company.sales.module.channel.service.ai.ChannelAiGuard.CallContext(
+            com.company.sales.module.agent.service.ai.guard.AfvAiGuard.setContext(
+                    new com.company.sales.module.agent.service.ai.guard.AfvAiGuard.CallContext(
                             "deep_module", "repository", repositoryId, repository.getName()));
             ChannelLlmClient.JsonCall<ModuleReport> call;
             try {
                 call = llmClient.callForJson(modulePrompt(), input.text(), ModuleReport.class);
             } finally {
-                com.company.sales.module.channel.service.ai.ChannelAiGuard.clearContext();
+                com.company.sales.module.agent.service.ai.guard.AfvAiGuard.clearContext();
             }
             long used = call.llm() == null ? 0
                     : (call.llm().inputTokens() == null ? 0 : call.llm().inputTokens())
@@ -274,7 +274,7 @@ public class ChannelDevDeepService {
      * 前端：`views/<模块>`、`api/<模块>`。
      */
     private List<String> pickModules(DevRepositoryDO repository) {
-        String ref = StrUtil.blankToDefault(repository.getDefaultBranch(), "master");
+        String ref = mirrorService.resolveRef(repository);
         List<String> tree = mirrorService.listTree(repository, ref);
         Map<String, Integer> counts = new LinkedHashMap<>();
         for (String path : tree) {
@@ -469,15 +469,15 @@ public class ChannelDevDeepService {
             fallback.put("modules", modules.size());
             return fallback;
         }
-        com.company.sales.module.channel.service.ai.ChannelAiGuard.setContext(
-                new com.company.sales.module.channel.service.ai.ChannelAiGuard.CallContext(
+        com.company.sales.module.agent.service.ai.guard.AfvAiGuard.setContext(
+                new com.company.sales.module.agent.service.ai.guard.AfvAiGuard.CallContext(
                         "deep_summary", "repository", repository.getId(), repository.getName()));
         ChannelLlmClient.JsonCall<Map<String, Object>> call;
         try {
             call = llmClient.callForJson(summaryPrompt(), text.toString(),
                     (Class<Map<String, Object>>) (Class<?>) Map.class);
         } finally {
-            com.company.sales.module.channel.service.ai.ChannelAiGuard.clearContext();
+            com.company.sales.module.agent.service.ai.guard.AfvAiGuard.clearContext();
         }
         if (call.llm() != null) {
             aiRunRecorder.record("deep_analysis", null, call.llm().modelId(), PROMPT_VERSION,

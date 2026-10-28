@@ -264,14 +264,14 @@ public class ChannelDevRepoAnalysisService {
             InputResult input = buildInput(repository, tree, manual, childRunId);
             partialTrace = input.trace();
             failureStep = "调用模型";
-            com.company.sales.module.channel.service.ai.ChannelAiGuard.setContext(
-                    new com.company.sales.module.channel.service.ai.ChannelAiGuard.CallContext(
+            com.company.sales.module.agent.service.ai.guard.AfvAiGuard.setContext(
+                    new com.company.sales.module.agent.service.ai.guard.AfvAiGuard.CallContext(
                             "repo_analysis", "repository", repositoryId, repository.getName()));
             ChannelLlmClient.JsonCall<Report> call;
             try {
                 call = llmClient.callForJson(systemPrompt(), input.text(), Report.class);
             } finally {
-                com.company.sales.module.channel.service.ai.ChannelAiGuard.clearContext();
+                com.company.sales.module.agent.service.ai.guard.AfvAiGuard.clearContext();
             }
             llmHolder[0] = call.llm();
             if (call.value() == null) {
