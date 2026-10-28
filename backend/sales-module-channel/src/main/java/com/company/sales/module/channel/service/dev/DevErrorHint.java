@@ -37,6 +37,18 @@ public final class DevErrorHint {
         if (value.contains("合法 JSON") || value.contains("解析")) {
             return new Hint("模型输出格式不对（已重试）", "点重新分析；连续失败就检查 AI 模型配置");
         }
+        if (value.contains("余额不足") || value.contains("402") || value.contains("Insufficient")) {
+            return new Hint("模型余额不足", "去模型平台充值，充值后到「AI 设置」点「恢复」");
+        }
+        if (value.contains("熔断") || value.contains("已暂停")) {
+            return new Hint("已熔断，本次未调用", "先处理上面那条原因，再到「AI 设置」点「恢复」");
+        }
+        if (value.contains("密钥失效") || value.contains("Invalid API key")) {
+            return new Hint("模型密钥失效", "到「AI 设置」更换密钥");
+        }
+        if (value.contains("限流") || value.contains("429")) {
+            return new Hint("模型限流", "会自动放慢，不用处理");
+        }
         if (value.contains("额度")) {
             return new Hint("今日 AI 额度已用完", "明天自动继续，或在研发设置里调高上限");
         }

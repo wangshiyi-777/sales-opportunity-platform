@@ -2246,6 +2246,7 @@ class ChannelBusinessMysqlTest {
             com.company.sales.module.channel.service.dev.ChannelDevScanService.class,
             com.company.sales.module.channel.service.dev.ChannelDevDeepService.class,
             com.company.sales.module.channel.service.dev.ChannelDevScopeService.class,
+            com.company.sales.module.channel.service.ai.ChannelAiGuard.class,
             com.company.sales.module.channel.service.dev.ChannelDevMirrorService.class,
             com.company.sales.module.channel.service.importexcel.ai.AiRowInterpreter.class,
             com.company.sales.module.channel.service.importexcel.ai.ImportRowSource.class,

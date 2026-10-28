@@ -52,7 +52,7 @@ cd "$task_backend_dir"
 CHANNEL_TEST_JDBC_URL="jdbc:mysql://127.0.0.1:${task_port}/${task_database}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai" \
 CHANNEL_TEST_DB_PASSWORD="$task_password" \
 CHANNEL_DEV_TOKEN_KEY="0123456789abcdef0123456789abcdef" \
-"$task_maven" -o -q -pl sales-module-channel -am -Dtest=ChannelBusinessRulesTest,ChannelBusinessMysqlTest \
+"$task_maven" -o -q -pl sales-module-channel -am -Dtest=ChannelBusinessRulesTest,ChannelBusinessMysqlTest,ChannelAiGuardTest \
   -Dsurefire.failIfNoSpecifiedTests=false -Dnet.bytebuddy.experimental=true test
 
 echo "---- 测试结果摘要 ----"

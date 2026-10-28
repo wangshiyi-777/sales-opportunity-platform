@@ -467,3 +467,46 @@ SET @ddl = (SELECT IF(COUNT(*) = 0,
     'SELECT 1') FROM information_schema.columns
   WHERE table_schema = DATABASE() AND table_name = 'channel_dev_setting' AND column_name = 'deep_token_limit');
 PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+-- ---------------------------------------------------------------------------
+-- 19. AI 调用流水 + 熔断状态
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS channel_ai_call_log (
+  id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  caller varchar(32) NOT NULL COMMENT '调用方',
+  ref_type varchar(32) NULL COMMENT '对象类型',
+  ref_id bigint NULL COMMENT '对象编号',
+  ref_name varchar(128) NULL COMMENT '对象名称',
+  model_id bigint NULL COMMENT '模型编号',
+  status varchar(16) NOT NULL COMMENT 'succeeded/failed/blocked',
+  fail_kind varchar(16) NULL COMMENT '失败类型',
+  http_status int NULL COMMENT 'HTTP 状态码',
+  error_message varchar(500) NULL COMMENT '失败原因',
+  attempt tinyint NULL COMMENT '第几次尝试',
+  input_tokens int NULL COMMENT '输入 token',
+  output_tokens int NULL COMMENT '输出 token',
+  tokens_estimated bit(1) NOT NULL DEFAULT b'0' COMMENT '用量是否为估算',
+  duration_ms int NULL COMMENT '耗时毫秒',
+  started_time datetime NOT NULL COMMENT '开始时间',
+  create_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (id),
+  KEY idx_ai_call_time (tenant_id, started_time),
+  KEY idx_ai_call_caller (tenant_id, caller, started_time)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI 调用流水';
+
+CREATE TABLE IF NOT EXISTS channel_ai_breaker (
+  id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  model_id bigint NOT NULL COMMENT '模型编号',
+  model_name varchar(64) NULL COMMENT '模型名',
+  state varchar(16) NOT NULL COMMENT 'closed/open',
+  fail_kind varchar(16) NULL COMMENT '熔断原因',
+  reason varchar(500) NULL COMMENT '原因说明',
+  started_time datetime NULL COMMENT '开始时间',
+  probe_time datetime NULL COMMENT '上次试探时间',
+  create_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  update_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  tenant_id bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_ai_breaker (tenant_id, model_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI 熔断状态';

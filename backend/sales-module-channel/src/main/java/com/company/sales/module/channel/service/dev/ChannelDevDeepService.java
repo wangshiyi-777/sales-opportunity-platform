@@ -186,8 +186,15 @@ public class ChannelDevDeepService {
             if (input == null || StrUtil.isBlank(input.text())) {
                 continue;
             }
-            ChannelLlmClient.JsonCall<ModuleReport> call = llmClient.callForJson(modulePrompt(), input.text(),
-                    ModuleReport.class);
+            com.company.sales.module.channel.service.ai.ChannelAiGuard.setContext(
+                    new com.company.sales.module.channel.service.ai.ChannelAiGuard.CallContext(
+                            "deep_module", "repository", repositoryId, repository.getName()));
+            ChannelLlmClient.JsonCall<ModuleReport> call;
+            try {
+                call = llmClient.callForJson(modulePrompt(), input.text(), ModuleReport.class);
+            } finally {
+                com.company.sales.module.channel.service.ai.ChannelAiGuard.clearContext();
+            }
             long used = call.llm() == null ? 0
                     : (call.llm().inputTokens() == null ? 0 : call.llm().inputTokens())
                             + (call.llm().outputTokens() == null ? 0 : call.llm().outputTokens());
@@ -480,8 +487,16 @@ public class ChannelDevDeepService {
             fallback.put("modules", modules.size());
             return fallback;
         }
-        ChannelLlmClient.JsonCall<Map<String, Object>> call = llmClient.callForJson(summaryPrompt(), text.toString(),
-                (Class<Map<String, Object>>) (Class<?>) Map.class);
+        com.company.sales.module.channel.service.ai.ChannelAiGuard.setContext(
+                new com.company.sales.module.channel.service.ai.ChannelAiGuard.CallContext(
+                        "deep_summary", "repository", repository.getId(), repository.getName()));
+        ChannelLlmClient.JsonCall<Map<String, Object>> call;
+        try {
+            call = llmClient.callForJson(summaryPrompt(), text.toString(),
+                    (Class<Map<String, Object>>) (Class<?>) Map.class);
+        } finally {
+            com.company.sales.module.channel.service.ai.ChannelAiGuard.clearContext();
+        }
         if (call.llm() != null) {
             aiRunRecorder.record("deep_analysis", null, call.llm().modelId(), PROMPT_VERSION,
                     Map.of("repositoryId", repository.getId(), "stage", "summary"),

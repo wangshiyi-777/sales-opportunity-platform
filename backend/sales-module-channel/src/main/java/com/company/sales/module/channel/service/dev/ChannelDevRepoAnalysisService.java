@@ -264,7 +264,15 @@ public class ChannelDevRepoAnalysisService {
             InputResult input = buildInput(repository, tree, manual, childRunId);
             partialTrace = input.trace();
             failureStep = "调用模型";
-            ChannelLlmClient.JsonCall<Report> call = llmClient.callForJson(systemPrompt(), input.text(), Report.class);
+            com.company.sales.module.channel.service.ai.ChannelAiGuard.setContext(
+                    new com.company.sales.module.channel.service.ai.ChannelAiGuard.CallContext(
+                            "repo_analysis", "repository", repositoryId, repository.getName()));
+            ChannelLlmClient.JsonCall<Report> call;
+            try {
+                call = llmClient.callForJson(systemPrompt(), input.text(), Report.class);
+            } finally {
+                com.company.sales.module.channel.service.ai.ChannelAiGuard.clearContext();
+            }
             llmHolder[0] = call.llm();
             if (call.value() == null) {
                 // 必须抛错：否则队列会把仓库标成 done、运行记录写「分析完成」，也不会重试

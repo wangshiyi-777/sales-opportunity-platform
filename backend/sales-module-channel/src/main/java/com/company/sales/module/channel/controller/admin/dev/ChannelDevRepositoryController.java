@@ -48,6 +48,8 @@ public class ChannelDevRepositoryController {
     @Resource
     private com.company.sales.module.channel.service.dev.ChannelDevScanService scanService;
     @Resource
+    private com.company.sales.module.channel.service.ai.ChannelAiGuard aiGuard;
+    @Resource
     private com.company.sales.module.channel.service.dev.ChannelDevDeepService deepService;
     @Resource
     private com.company.sales.module.channel.service.dev.ChannelDevScopeService scopeService;
@@ -337,6 +339,26 @@ public class ChannelDevRepositoryController {
             }
         });
         return success(Map.of("queued", true));
+    }
+
+    @GetMapping("/ai-calls")
+    @Operation(summary = "AI 调用流水（每次调用都记，不管成败）")
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:query')")
+    public CommonResult<Map<String, Object>> aiCalls(@RequestParam(value = "caller", required = false) String caller,
+                                                     @RequestParam(value = "status", required = false) String status,
+                                                     @RequestParam(value = "pageNo", defaultValue = "1") Integer pageNo,
+                                                     @RequestParam(value = "pageSize", defaultValue = "20") Integer pageSize) {
+        Map<String, Object> result = aiGuard.page(caller, status, null, null, pageNo, pageSize);
+        result.putAll(aiGuard.summary());
+        return success(result);
+    }
+
+    @PostMapping("/ai-breaker/resume")
+    @Operation(summary = "恢复熔断（充值或换密钥后）")
+    @PreAuthorize("@ss.hasPermission('channel:dev-setting:update')")
+    public CommonResult<Boolean> resumeBreaker(@RequestParam("modelId") Long modelId) {
+        aiGuard.resume(modelId);
+        return success(true);
     }
 
     @PostMapping("/analyze-all")

@@ -16,6 +16,7 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -41,9 +42,12 @@ public class ChannelLlmClient {
 
     @Resource
     private AiModelService aiModelService;
+    @Resource
+    private ChannelAiGuard aiGuard;
 
-    /** 调模型放到独立线程里，好在超时后把控制权拿回来 */
-    private final ExecutorService caller = Executors.newCachedThreadPool(runnable -> {
+    /** 调模型放到独立线程里，好在超时后把控制权拿回来。
+     *  用固定上限（评审：大批超时时 newCachedThreadPool 会越积越多） */
+    private final ExecutorService pool = Executors.newFixedThreadPool(8, runnable -> {
         Thread thread = new Thread(runnable, "channel-llm-call");
         thread.setDaemon(true);
         return thread;
@@ -56,9 +60,21 @@ public class ChannelLlmClient {
 
     /** 指定超时的调用（AI Review 用 120 秒） */
     public LlmResult call(String systemPrompt, String userPrompt, long timeoutSeconds) {
+        LocalDateTime started = LocalDateTime.now();
+        long startedMs = System.currentTimeMillis();
+        Long modelId = null;
         try {
             AiModelDO model = aiModelService.getRequiredDefaultModel(AiModelTypeEnum.CHAT.getType());
             if (model == null) {
+                aiGuard.record(caller(), null, "failed", ChannelAiGuard.FailKind.NO_MODEL, null,
+                        "没有配置默认对话模型", null, null, null, false, 0, started);
+                return null;
+            }
+            modelId = model.getId();
+            // 已熔断：不发请求，直接返回
+            if (aiGuard.blocked(model.getId())) {
+                aiGuard.record(caller(), model.getId(), "blocked", ChannelAiGuard.FailKind.BLOCKED, null,
+                        "已熔断：" + aiGuard.blockReason(model.getId()), null, null, null, false, 0, started);
                 return null;
             }
             ChatModel chatModel = aiModelService.getChatModel(model.getId());
@@ -67,13 +83,16 @@ public class ChannelLlmClient {
                 messages.add(new SystemMessage(systemPrompt));
             }
             messages.add(new UserMessage(userPrompt));
-            Future<ChatResponse> future = caller.submit(() -> chatModel.call(new Prompt(messages)));
+            Future<ChatResponse> future = pool.submit(() -> chatModel.call(new Prompt(messages)));
             ChatResponse response;
             try {
                 response = future.get(timeoutSeconds, TimeUnit.SECONDS);
             } catch (TimeoutException error) {
                 future.cancel(true);
                 log.warn("[ChannelLlmClient][调用大模型超时（{} 秒），放弃本次]", timeoutSeconds);
+                aiGuard.record(caller(), null, "failed", ChannelAiGuard.FailKind.TIMEOUT, null,
+                        "调用超时（" + timeoutSeconds + " 秒）", null, null, null, false,
+                        System.currentTimeMillis() - startedMs, started);
                 return null;
             }
             String content = AiUtils.getChatResponseContent(response);
@@ -87,6 +106,10 @@ public class ChannelLlmClient {
                 if (outputTokens == null) {
                     outputTokens = estimateTokens(content);
                 }
+                boolean estimated = promptTokens(response) == null || completionTokens(response) == null;
+                aiGuard.onSuccess();
+                aiGuard.record(caller(), model.getId(), "succeeded", null, null, null, null,
+                        inputTokens, outputTokens, estimated, System.currentTimeMillis() - startedMs, started);
                 return new LlmResult(content, model.getId(), inputTokens, outputTokens);
             }
         } catch (Exception error) {
@@ -97,8 +120,18 @@ public class ChannelLlmClient {
             }
             log.warn("[ChannelLlmClient][调用大模型失败：{}；根因：{} - {}]", error.getMessage(),
                     root.getClass().getSimpleName(), StrUtil.maxLength(root.getMessage(), 300));
+            ChannelAiGuard.FailKind kind = ChannelAiGuard.classify(error);
+            aiGuard.record(caller(), modelId, "failed", kind, ChannelAiGuard.httpStatus(error),
+                    ChannelAiGuard.rootMessage(error), null, null, null, false,
+                    System.currentTimeMillis() - startedMs, started);
+            aiGuard.onFailure(modelId, kind, ChannelAiGuard.rootMessage(error));
         }
         return null;
+    }
+
+    private static String caller() {
+        ChannelAiGuard.CallContext context = ChannelAiGuard.context();
+        return context == null ? "unknown" : context.caller();
     }
 
     /** 调用模型并解析 JSON；解析失败重试 1 次，仍失败返回 value=null */

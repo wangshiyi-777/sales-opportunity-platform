@@ -118,8 +118,17 @@ public class ChannelDevScopeService {
             }
             text.append("\n代码仓库的深度报告：\n")
                     .append(StrUtil.maxLength(String.valueOf(repository.get("report")), 60000));
-            ChannelLlmClient.JsonCall<ScopeResult> call = llmClient.callForJson(prompt(), text.toString(),
-                    ScopeResult.class);
+            com.company.sales.module.channel.service.ai.ChannelAiGuard.setContext(
+                    new com.company.sales.module.channel.service.ai.ChannelAiGuard.CallContext(
+                            "scope_check", "repository", repository.get("id") == null ? null
+                                    : ((Number) repository.get("id")).longValue(),
+                            String.valueOf(repository.get("name"))));
+            ChannelLlmClient.JsonCall<ScopeResult> call;
+            try {
+                call = llmClient.callForJson(prompt(), text.toString(), ScopeResult.class);
+            } finally {
+                com.company.sales.module.channel.service.ai.ChannelAiGuard.clearContext();
+            }
             if (call.llm() != null) {
                 aiRunRecorder.record("scope_check", null, call.llm().modelId(), PROMPT_VERSION,
                         Map.of("repositoryId", repository.get("id"), "projectId", projectId),

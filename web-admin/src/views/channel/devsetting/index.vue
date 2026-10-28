@@ -47,6 +47,45 @@
       </el-form>
     </el-card>
 
+    <!-- AI 调用监控 -->
+    <el-card shadow="never" class="dev-setting__card">
+      <template #header>
+        <b>AI 调用监控</b>
+        <el-button link type="primary" class="ml-8px" @click="loadCalls">刷新</el-button>
+      </template>
+      <div class="dev-setting__status">
+        <el-tag :type="aiCalls.breakers?.length ? 'danger' : 'success'">
+          {{ aiCalls.breakers?.length ? '已暂停（熔断）' : '正常' }}
+        </el-tag>
+        <span>今天调用 <b>{{ aiCalls.todayCalls ?? 0 }}</b> 次 · 失败 <b>{{ aiCalls.todayFailed ?? 0 }}</b> 次</span>
+      </div>
+      <div v-for="breaker in aiCalls.breakers ?? []" :key="breaker.model_id" class="dev-setting__hint">
+        <span style="color: #b42b2b">已熔断：{{ breaker.fail_kind }} —— {{ breaker.reason }}</span>
+        <el-button link type="primary" @click="resumeBreaker(breaker.model_id)">恢复</el-button>
+      </div>
+      <el-table :data="aiCalls.list ?? []" size="small" max-height="320" class="mt-8px">
+        <el-table-column label="时间" width="150">
+          <template #default="{ row }">{{ row.started_time?.replace('T', ' ').slice(5, 16) }}</template>
+        </el-table-column>
+        <el-table-column label="调用方" width="120" prop="caller" />
+        <el-table-column label="对象" min-width="140" prop="ref_name" show-overflow-tooltip />
+        <el-table-column label="结果" min-width="200">
+          <template #default="{ row }">
+            <el-tag size="small" :type="row.status === 'succeeded' ? 'success' : row.status === 'blocked' ? 'info' : 'danger'">
+              {{ row.status === 'succeeded' ? '成功' : row.status === 'blocked' ? '未调用·已熔断' : (row.fail_kind || '失败') }}
+            </el-tag>
+            <span v-if="row.error_message" class="dev-setting__hint">{{ row.error_message }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="用量" width="100" align="right">
+          <template #default="{ row }">{{ (row.input_tokens ?? 0) + (row.output_tokens ?? 0) || '—' }}</template>
+        </el-table-column>
+        <el-table-column label="耗时" width="80" align="right">
+          <template #default="{ row }">{{ row.duration_ms ? Math.round(row.duration_ms / 1000) + 's' : '—' }}</template>
+        </el-table-column>
+      </el-table>
+    </el-card>
+
     <!-- 本地代码副本 -->
     <el-card shadow="never" class="dev-setting__card">
       <template #header><b>本地代码副本</b></template>
@@ -140,6 +179,15 @@ const lastFullSyncAt = ref('')
 const statusBar = ref<DevStatusBar>()
 const status = reactive<{ connected: boolean; total?: number; testedAt?: string }>({ connected: false })
 const mirror = ref<Record<string, any>>({})
+const aiCalls = ref<Record<string, any>>({})
+const loadCalls = async () => {
+  aiCalls.value = (await DevRepositoryApi.aiCalls({ pageNo: 1, pageSize: 20 }).catch(() => ({}))) ?? {}
+}
+const resumeBreaker = async (modelId: number) => {
+  await DevRepositoryApi.resumeBreaker(modelId)
+  message.success('已恢复')
+  await loadCalls()
+}
 
 const load = async () => {
   loading.value = true
@@ -149,6 +197,7 @@ const load = async () => {
     lastFullSyncAt.value = data?.lastFullSyncAt ?? ''
     statusBar.value = await DevRunLogApi.statusBar().catch(() => undefined)
     mirror.value = (await DevRepositoryApi.mirrorStatus().catch(() => ({}))) ?? {}
+    await loadCalls()
     if (data?.organizationId && data?.token) {
       status.connected = true
     }

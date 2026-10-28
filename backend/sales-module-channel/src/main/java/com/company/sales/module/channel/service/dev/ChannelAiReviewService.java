@@ -199,8 +199,15 @@ public class ChannelAiReviewService {
             int[] redacted = new int[1];
             String prompt = buildPrompt(diff, redacted);
             inputHolder[0] = prompt;
-            ChannelLlmClient.JsonCall<Report> call = llmClient.callForJson(systemPrompt(repository), prompt,
-                    Report.class, TIMEOUT_SECONDS);
+            com.company.sales.module.channel.service.ai.ChannelAiGuard.setContext(
+                    new com.company.sales.module.channel.service.ai.ChannelAiGuard.CallContext(
+                            "ai_review", "repository", task.getRepositoryId(), repository.getName()));
+            ChannelLlmClient.JsonCall<Report> call;
+            try {
+                call = llmClient.callForJson(systemPrompt(repository), prompt, Report.class, TIMEOUT_SECONDS);
+            } finally {
+                com.company.sales.module.channel.service.ai.ChannelAiGuard.clearContext();
+            }
             llmHolder[0] = call.llm();
             if (call.value() == null) {
                 fail(task, "模型未返回可解析的报告", call.llm(), start, prompt);
