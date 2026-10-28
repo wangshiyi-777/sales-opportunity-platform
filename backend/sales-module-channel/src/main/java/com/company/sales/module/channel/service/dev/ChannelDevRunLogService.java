@@ -231,6 +231,12 @@ public class ChannelDevRunLogService {
                 .geIfPresent(DevRunLogDO::getStartedTime, request.getStartTime())
                 .leIfPresent(DevRunLogDO::getStartedTime, request.getEndTime())
                 .orderByDesc(DevRunLogDO::getId);
+        if (request.getOpportunityId() != null) {
+            // 商机研发页签的「最近动作」：只看这个商机下仓库的记录
+            wrapper.apply("repository_id IN (SELECT id FROM channel_dev_repository WHERE tenant_id = {0}"
+                            + " AND opportunity_id = {1})",
+                    ChannelTenantContext.tenantId(), request.getOpportunityId());
+        }
         if (Boolean.TRUE.equals(request.getParentOnly())) {
             // 只看批次和单独的运行（没有父记录的）
             wrapper.and(w -> w.isNull(DevRunLogDO::getParentId).or().eq(DevRunLogDO::getParentId, 0));

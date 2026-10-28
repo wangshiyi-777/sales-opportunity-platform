@@ -229,12 +229,24 @@ public class ChannelAiReviewService {
             long childStart = System.currentTimeMillis();
             try {
                 AiReviewTaskDO result = reviewInternal(task.getId());
+                int issues = (result.getBlockerCount() == null ? 0 : result.getBlockerCount())
+                        + (result.getMajorCount() == null ? 0 : result.getMajorCount())
+                        + (result.getMinorCount() == null ? 0 : result.getMinorCount());
                 runLogService.finish(childRun, runStatusOf(result),
                         StrUtil.blankToDefault(result.getError(), "completed".equals(result.getStatus())
                                 ? "审查完成" : "skipped".equals(result.getStatus()) ? "已跳过" : "审查失败"),
                         null, result.getError(),
                         result.getAiRunId() == null ? null : List.of(result.getAiRunId()),
-                        result.getInputTokens(), result.getOutputTokens(), childStart);
+                        result.getInputTokens(), result.getOutputTokens(), childStart,
+                        List.of(ChannelDevRunLogService.target("repository", task.getRepositoryId(), null),
+                                ChannelDevRunLogService.target("change_request", task.getChangeRequestId(), null)),
+                        List.of(ChannelDevRunLogService.kv("被审版本", StrUtil.blankToDefault(result.getHeadSha(), "")),
+                                ChannelDevRunLogService.kv("差异", (result.getDiffFiles() == null ? 0 : result.getDiffFiles())
+                                        + " 个文件 / " + (result.getDiffLines() == null ? 0 : result.getDiffLines()) + " 行"),
+                                ChannelDevRunLogService.kv("打码", (result.getRedacted() == null ? 0 : result.getRedacted()) + " 处")),
+                        List.of(ChannelDevRunLogService.change("合并请求", "审查状态", "未审",
+                                "completed".equals(result.getStatus()) ? "已审（" + issues + " 个问题）"
+                                        : "skipped".equals(result.getStatus()) ? "已跳过" : "审查失败")));
                 done++;
             } catch (RuntimeException error) {
                 failedCount++;

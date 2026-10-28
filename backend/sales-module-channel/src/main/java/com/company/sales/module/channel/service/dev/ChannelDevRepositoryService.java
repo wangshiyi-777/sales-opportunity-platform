@@ -146,7 +146,15 @@ public class ChannelDevRepositoryService {
             // 成功也要收尾运行记录，否则永远停在「进行中」
             runLogService.finish(runId, "success",
                     String.format("拉取 %d 个，新增 %d，更新 %d，标记已删除 %d", fetched, created, updated, removed),
-                    Map.of("created", created, "updated", updated, "removed", removed), null, null, 0, 0, startedMs);
+                    Map.of("created", created, "updated", updated, "removed", removed), null, null, 0, 0, startedMs,
+                    List.of(ChannelDevRunLogService.target("repository", null, "Codeup 全部仓库")),
+                    List.of(ChannelDevRunLogService.kv("方式", incremental ? "增量" : "全量"),
+                            ChannelDevRunLogService.kv("拉取", fetched + " 个"),
+                            ChannelDevRunLogService.kv("新增", created + " 个"),
+                            ChannelDevRunLogService.kv("更新", updated + " 个"),
+                            ChannelDevRunLogService.kv("标记已删除", removed + " 个")),
+                    List.of(ChannelDevRunLogService.change("仓库目录", "新增", "—", created + " 个"),
+                            ChannelDevRunLogService.change("仓库目录", "标记已删除", "—", removed + " 个")));
             log.info("[syncCatalog][同步仓库：拉取 {}，新增 {}，更新 {}，标记已删除 {}]", fetched, created, updated, removed);
             return new SyncResult(fetched, created, updated, removed, incremental);
         } catch (RuntimeException error) {

@@ -31,6 +31,9 @@ public class DevRunLogPageReqVO extends PageParam {
     @Schema(description = "动作编码（多个，AI 调用筛选用）")
     private java.util.List<String> actionIn;
 
+    @Schema(description = "商机编号（商机研发页签的「最近动作」）")
+    private Long opportunityId;
+
     @Schema(description = "操作人编号（谁）")
     private Long operator;
 

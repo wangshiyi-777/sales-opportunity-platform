@@ -90,7 +90,12 @@ public class ChannelDevCommitService {
                     changedRepos++;
                     runLogService.finish(runLogService.start("commit_sync", "job", repository.getId(), null, 0, runId),
                             "success", String.format("提交 %d，合并请求 %d", one.commits(), one.changeRequests()),
-                            System.currentTimeMillis());
+                            null, null, null, 0, 0, System.currentTimeMillis(),
+                            List.of(ChannelDevRunLogService.target("repository", repository.getId(), repository.getName())),
+                            List.of(ChannelDevRunLogService.kv("本轮新提交", one.commits()),
+                                    ChannelDevRunLogService.kv("新合并请求", one.changeRequests())),
+                            List.of(ChannelDevRunLogService.change(repository.getName(), "提交",
+                                    "—", "新提交 " + one.commits() + " 条")));
                 }
             } catch (RuntimeException error) {
                 failedCount++;

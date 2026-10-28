@@ -987,6 +987,15 @@
           </div>
         </div>
 
+        <div v-if="recentActions.length" class="dev-tab__block">
+          <div class="dev-tab__block-title">最近动作</div>
+          <div v-for="item in recentActions" :key="item.id" class="dev-tab__action">
+            <el-tag size="small" :type="item.category === 'operation' ? 'warning' : 'info'">{{ actionLabel(item.action || item.type) }}</el-tag>
+            <span>{{ item.summary || item.error || '—' }}</span>
+            <span class="dev-tab__muted">{{ relativeTime(item.startedTime) }}</span>
+          </div>
+        </div>
+
         <div v-if="devIssues.length" class="dev-tab__block">
           <div class="dev-tab__block-title">待处理问题</div>
           <div v-for="issue in devIssues" :key="issue.id" class="dev-tab__issue">
@@ -1268,7 +1277,8 @@ import {
 import { OpportunityApi, Opportunity, OpportunityAmountSummary } from '@/api/channel/opportunity'
 import { DevRepositoryApi } from '@/api/channel/devrepository'
 import DevRepositoryDrawer from '../devrepository/DevRepositoryDrawer.vue'
-import { matchStatusLabel, matchStatusTag, relativeTime, severityLabel, severityTag } from '../dev/devLabels'
+import { actionLabel, matchStatusLabel, matchStatusTag, relativeTime, severityLabel, severityTag } from '../dev/devLabels'
+import { DevRunLogApi } from '@/api/channel/devrunlog'
 import { formatDate } from '@/utils/formatTime'
 import PriceDialog from '../debt/PriceDialog.vue'
 import EvidenceDialog from '../debt/EvidenceDialog.vue'
@@ -1508,6 +1518,12 @@ const devSummary = ref<Record<string, any>>({})
 const devRecentCommits = ref<any[]>([])
 const devIssues = ref<any[]>([])
 const repoDrawerRef = ref()
+const recentActions = ref<any[]>([])
+const loadRecentActions = async () => {
+  if (!opportunityId.value) return
+  const page = await DevRunLogApi.page({ pageNo: 1, pageSize: 5, opportunityId: opportunityId.value }).catch(() => undefined)
+  recentActions.value = page?.list ?? []
+}
 const scopeVisible = ref(false)
 const scopeItems = ref<any[]>([])
 const scopeSummary = ref<Record<string, number>>()
@@ -1539,6 +1555,7 @@ const loadDev = async () => {
     devRecentCommits.value = data?.recentCommits ?? []
     devIssues.value = data?.issues ?? []
     await loadScope()
+    await loadRecentActions()
   } catch (error) {
     console.warn('加载研发信息失败', error)
     devRepos.value = []
