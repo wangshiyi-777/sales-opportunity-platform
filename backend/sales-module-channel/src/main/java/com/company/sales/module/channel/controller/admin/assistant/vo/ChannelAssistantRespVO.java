@@ -25,4 +25,10 @@ public class ChannelAssistantRespVO {
     @Schema(description = "生成时间")
     private LocalDateTime generatedTime;
 
+    @Schema(description = "内容来源：ai 模型生成 / rules 规则兜底")
+    private String source;
+
+    @Schema(description = "走规则兜底时的原因（中文）")
+    private String fallbackReason;
+
 }

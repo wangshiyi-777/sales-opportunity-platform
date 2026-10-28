@@ -7,6 +7,10 @@ export interface AssistantResult {
   content: string
   highlights: string[]
   generatedTime: number
+  /** 内容来源：ai / rules */
+  source?: string
+  /** 走规则兜底时的原因 */
+  fallbackReason?: string
 }
 
 export const AssistantApi = {

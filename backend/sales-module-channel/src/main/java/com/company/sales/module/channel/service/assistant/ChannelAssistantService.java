@@ -3,6 +3,7 @@ package com.company.sales.module.channel.service.assistant;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.company.sales.framework.common.util.json.JsonUtils;
+import com.company.sales.module.channel.service.ai.ChannelAiGuard;
 import com.company.sales.module.ai.dal.dataobject.model.AiModelDO;
 import com.company.sales.module.ai.enums.model.AiModelTypeEnum;
 import com.company.sales.module.ai.service.model.AiModelService;
@@ -145,7 +146,7 @@ public class ChannelAssistantService {
                 "商机数据（JSON）：\n" + JsonUtils.toJsonString(context));
         String content = llm != null ? llm.content() : fallback;
         Long runId = recordRun(opportunityId, AGENT_FOLLOW_UP, context, content, highlights, llm);
-        return buildResp(runId, AGENT_FOLLOW_UP, content, highlights);
+        return buildResp(runId, AGENT_FOLLOW_UP, content, highlights, llm != null, fallbackReason());
     }
 
     // ============================== 经营摘要助手 ==============================
@@ -183,7 +184,7 @@ public class ChannelAssistantService {
                 "经营数据（JSON）：\n" + JsonUtils.toJsonString(context));
         String content = llm != null ? llm.content() : fallback;
         Long runId = recordRun(null, AGENT_SUMMARY, context, content, highlights, llm);
-        return buildResp(runId, AGENT_SUMMARY, content, highlights);
+        return buildResp(runId, AGENT_SUMMARY, content, highlights, llm != null, fallbackReason());
     }
 
     // ============================== 沟通纪要助手 ==============================
@@ -460,13 +461,26 @@ public class ChannelAssistantService {
     }
 
     private ChannelAssistantRespVO buildResp(Long runId, String agentCode, String content, List<String> highlights) {
+        return buildResp(runId, agentCode, content, highlights, true, null);
+    }
+
+    /** source=rules 时说明「这段是按规则生成的，AI 没调通」，前端要提示出来 */
+    private ChannelAssistantRespVO buildResp(Long runId, String agentCode, String content, List<String> highlights,
+                                             boolean fromAi, String fallbackReason) {
         ChannelAssistantRespVO resp = new ChannelAssistantRespVO();
         resp.setRunId(runId);
         resp.setAgentCode(agentCode);
         resp.setContent(content);
         resp.setHighlights(highlights);
         resp.setGeneratedTime(LocalDateTime.now());
+        resp.setSource(fromAi ? "ai" : "rules");
+        resp.setFallbackReason(fromAi ? null : fallbackReason);
         return resp;
+    }
+
+    /** AI 没调通时的中文原因 */
+    private String fallbackReason() {
+        return "AI 没调通（可能余额不足、密钥失效或网络不通）";
     }
 
     private String buildFollowUpText(Map<String, Object> opp, List<String> highlights) {

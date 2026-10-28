@@ -1128,6 +1128,14 @@
           >
             <Icon icon="ep:magic-stick" class="mr-5px" /> 生成跟进建议
           </el-button>
+          <el-alert
+            v-if="advice && advice.source === 'rules'"
+            type="warning"
+            :closable="false"
+            show-icon
+            class="mt-12px"
+            :title="`这段是按规则生成的，AI 没调通（${advice.fallbackReason || '原因未知'}）`"
+          />
           <div v-if="advice" class="mt-12px">
             <el-alert
               :closable="false"
