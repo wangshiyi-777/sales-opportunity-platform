@@ -36,3 +36,17 @@ WHERE id = 6985;
 -- 3. 渠道经营里的「研发」分组取消
 -- ---------------------------------------------------------------------------
 UPDATE system_menu SET visible = b'0', status = 1 WHERE id = 6993;
+
+-- ---------------------------------------------------------------------------
+-- 4. 手机版：底部四个入口（首页 / 项目 / 渠道 / 我的）
+--    不占菜单，用 visible=0 挂一条隐藏路由：https://sj.letoak.top:8443/channel/m
+-- ---------------------------------------------------------------------------
+INSERT INTO system_menu (id, name, permission, type, sort, parent_id, path, icon, component, component_name,
+                         status, visible, keep_alive, always_show, creator, create_time, updater, update_time, deleted)
+VALUES
+  (7003, '手机版', '', 2, 97, 6735, 'm', 'ep:iphone', 'channel/mobile/index', 'ChannelMobile',
+   0, b'0', b'0', b'0', '1', NOW(), '1', NOW(), b'0')
+ON DUPLICATE KEY UPDATE
+  name = VALUES(name), parent_id = VALUES(parent_id), path = VALUES(path), icon = VALUES(icon),
+  component = VALUES(component), component_name = VALUES(component_name),
+  sort = VALUES(sort), type = VALUES(type), status = 0, visible = b'0', deleted = b'0';
