@@ -70,13 +70,13 @@ export const LEGACY_CHANNEL_ROUTES: Record<string, string> = {
   '/channel/party/partyrule': '/channel/ledger',
 
   // 复盘（现名「目标与复盘」）
-  '/channel/insight/performance': '/channel/review-board?tab=performance',
-  '/channel/insight/annual-target': '/channel/review-board?tab=annual-target',
+  '/channel/insight/performance': '/channel/review-detail?tab=performance',
+  '/channel/insight/annual-target': '/channel/review-detail?tab=annual-target',
   '/channel/insight/time-entry': '/channel/project',
-  '/channel/review/monthly-review': '/channel/review-board?tab=monthly-review',
-  '/channel/review/year-snapshot': '/channel/review-board?tab=year-snapshot',
-  '/channel/review/annual-review': '/channel/review-board?tab=annual-review',
-  '/channel/review/year-summary': '/channel/review-board?tab=year-summary',
+  '/channel/review/monthly-review': '/channel/review-detail?tab=monthly-review',
+  '/channel/review/year-snapshot': '/channel/review-detail?tab=year-snapshot',
+  '/channel/review/annual-review': '/channel/review-detail?tab=annual-review',
+  '/channel/review/year-summary': '/channel/review-detail?tab=year-summary',
 
   // 研发
   '/channel/dev/dev-repository': '/channel/dev-center/dev-repository',

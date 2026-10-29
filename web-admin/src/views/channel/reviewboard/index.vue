@@ -1,0 +1,648 @@
+<template>
+  <ContentWrap>
+    <!-- 头：一份报告切周 / 月 / 年 -->
+    <div class="rv-head">
+      <b class="rv-title">复盘</b>
+      <el-radio-group v-model="mode" @change="load">
+        <el-radio-button value="week">本周</el-radio-button>
+        <el-radio-button value="month">本月</el-radio-button>
+        <el-radio-button value="year">今年</el-radio-button>
+      </el-radio-group>
+      <el-date-picker
+        v-if="mode === 'month'"
+        v-model="month"
+        type="month"
+        value-format="YYYY-MM"
+        :clearable="false"
+        class="!w-140px"
+        @change="load"
+      />
+      <el-date-picker
+        v-else-if="mode === 'year'"
+        v-model="year"
+        type="year"
+        value-format="YYYY"
+        :clearable="false"
+        class="!w-120px"
+        @change="load"
+      />
+      <span v-else class="rv-head__hint">{{ weekly?.statWeek ?? '' }} 周</span>
+      <el-button
+        v-if="mode !== 'year'"
+        plain
+        class="ml-auto"
+        @click="copyReview"
+      >
+        <Icon icon="ep:document-copy" class="mr-5px" /> 复制复盘文字
+      </el-button>
+      <el-button
+        v-else
+        plain
+        class="ml-auto"
+        @click="router.push({ path: '/channel/review-detail', query: { tab: 'year-summary' } })"
+      >
+        年终总结 / 年度结账
+      </el-button>
+    </div>
+
+    <!-- 五张卡 -->
+    <div class="rv-cards" v-loading="loading">
+      <div class="rv-card">
+        <span class="rv-card__label">签约</span>
+        <b class="rv-card__value">{{ formatWan(cards.signed) }}</b>
+        <span v-if="cards.signedDelta" class="rv-card__delta" :class="cards.signedDeltaTone">
+          {{ cards.signedDelta }}
+        </span>
+      </div>
+      <div class="rv-card">
+        <span class="rv-card__label">回款</span>
+        <b class="rv-card__value is-success">{{ formatWan(cards.received) }}</b>
+        <span v-if="cards.receivedDelta" class="rv-card__delta" :class="cards.receivedDeltaTone">
+          {{ cards.receivedDelta }}
+        </span>
+      </div>
+      <div class="rv-card">
+        <span class="rv-card__label">电信还款</span>
+        <b class="rv-card__value">{{ formatWan(cards.repayment) }}</b>
+        <span class="rv-card__hint">欠款 {{ cards.debtText }}</span>
+      </div>
+      <div class="rv-card">
+        <span class="rv-card__label">{{ mode === 'week' ? '本周新签 / 丢单' : '新增 / 丢单' }}</span>
+        <b class="rv-card__value">{{ cards.newCount }} / {{ cards.lostCount }}</b>
+        <span v-if="cards.lostHint" class="rv-card__hint is-danger">丢：{{ cards.lostHint }}</span>
+        <span v-else class="rv-card__hint">按建单时间统计</span>
+      </div>
+      <div class="rv-card">
+        <span class="rv-card__label">年度目标进度</span>
+        <b class="rv-card__value">{{ cards.targetText }}</b>
+        <span v-if="cards.targetHint" class="rv-card__hint" :class="cards.targetTone">
+          {{ cards.targetHint }}
+        </span>
+      </div>
+    </div>
+
+    <div class="rv-main">
+      <div class="rv-main__left">
+        <!-- 按渠道 -->
+        <section class="card">
+          <div class="card-head">
+            <b>按渠道</b>
+            <span class="card-head__hint">累计口径：本方合同 / 已收 / 渠道还款 / 还欠</span>
+          </div>
+          <el-table :data="channelRows" :stripe="true" size="small">
+            <el-table-column label="渠道" min-width="140">
+              <template #default="{ row }">
+                <span class="chan-link" @click="openLedger(row.channelPartyId)">
+                  {{ row.channelName || '未指定渠道' }}
+                </span>
+              </template>
+            </el-table-column>
+            <el-table-column label="签约" align="right" width="110">
+              <template #default="{ row }">{{ formatWan(row.contractAmount) }}</template>
+            </el-table-column>
+            <el-table-column label="回款" align="right" width="110">
+              <template #default="{ row }">{{ formatWan(row.receivedAmount) }}</template>
+            </el-table-column>
+            <el-table-column label="电信还款" align="right" width="110">
+              <template #default="{ row }">{{ formatWan(row.repaidAmount) }}</template>
+            </el-table-column>
+            <el-table-column label="月底还欠" align="right" width="110">
+              <template #default="{ row }">
+                <span :class="{ 'is-danger': Number(row.outstandingAmount) > 0 }">
+                  {{ formatWan(row.outstandingAmount) }}
+                </span>
+              </template>
+            </el-table-column>
+            <template #empty>
+              <el-empty description="还没有渠道数据" :image-size="70" />
+            </template>
+          </el-table>
+        </section>
+
+        <!-- 这个月发生了什么 -->
+        <section class="card">
+          <div class="card-head">
+            <b>{{ mode === 'week' ? '这周' : mode === 'year' ? '今年' : '这个月' }}发生了什么（系统整理）</b>
+          </div>
+          <div class="what">
+            <div class="what__row">
+              <span class="what__key">签下</span>
+              <span class="what__val">{{ what.signed }}</span>
+            </div>
+            <div class="what__row">
+              <span class="what__key">收到</span>
+              <span class="what__val">{{ what.received }}</span>
+            </div>
+            <div class="what__row">
+              <span class="what__key">丢单</span>
+              <span class="what__val">{{ what.lost }}</span>
+            </div>
+            <div class="what__row">
+              <span class="what__key">卡住</span>
+              <span class="what__val">{{ what.stuck }}</span>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <aside class="rv-main__right">
+        <!-- 你的复盘 -->
+        <section class="card">
+          <div class="card-head">
+            <b>你的复盘</b>
+            <span class="card-head__hint">{{ mode === 'year' ? '今年' : mode === 'week' ? '本周' : month }}</span>
+          </div>
+          <div class="note">
+            <span class="note__label">做得好的</span>
+            <el-input v-model="notes.good" type="textarea" :rows="2" placeholder="写一两句" />
+          </div>
+          <div class="note">
+            <span class="note__label">问题</span>
+            <el-input v-model="notes.bad" type="textarea" :rows="2" placeholder="写一两句" />
+          </div>
+          <div class="note">
+            <span class="note__label">下个月要做的</span>
+            <el-input
+              v-model="notes.next"
+              type="textarea"
+              :rows="3"
+              placeholder="每行一件"
+            />
+          </div>
+          <el-button type="primary" class="w-full" @click="saveNotes">保存</el-button>
+          <div class="note__tip">存在本机浏览器里（换电脑看不到），后面接上后端会改成存服务端。</div>
+        </section>
+
+        <!-- 今年：年度目标 + 年度结账 -->
+        <section v-if="mode === 'year'" class="card">
+          <div class="card-head"><b>年度目标</b></div>
+          <div v-if="annualRows.length === 0" class="muted-line">
+            还没设目标，去「年度目标」设一下。
+          </div>
+          <div v-for="row in annualRows" :key="row.userId ?? row.channelPartyId ?? 0" class="line">
+            <span class="line__main">{{ row.userName || row.channelName || '全公司' }}</span>
+            <span class="line__side">
+              签 {{ formatWan(row.signedAmount) }} / 收 {{ formatWan(row.receivedAmount) }}
+            </span>
+          </div>
+          <el-button
+            link
+            type="primary"
+            size="small"
+            class="mt-6px"
+            @click="router.push({ path: '/channel/review-detail', query: { tab: 'annual-target' } })"
+          >
+            设置年度目标
+          </el-button>
+        </section>
+      </aside>
+    </div>
+  </ContentWrap>
+</template>
+
+<script setup lang="ts">
+import { formatWan } from '../components/useChannelFormat'
+import { MonthlyReviewApi, MonthlyReview } from '@/api/channel/monthlyreview'
+import { KpiApi, ChannelWeeklyReport } from '@/api/channel/kpi'
+import { AnnualTargetApi, AnnualTargetProgress } from '@/api/channel/annualtarget'
+import { DebtApi, DebtSummary, StuckDeal } from '@/api/channel/debt'
+import { ContractApi, Contract } from '@/api/channel/contract'
+import { ReceiptApi, Receipt } from '@/api/channel/receipt'
+import { OpportunityApi, Opportunity } from '@/api/channel/opportunity'
+
+/**
+ * 复盘：一份报告切周 / 月 / 年。
+ *
+ * 顶上五张卡（签约 / 回款 / 电信还款 / 新增·丢单 / 年度目标进度）、
+ * 按渠道一张表、这个月发生了什么（系统整理）、右边是你自己的复盘。
+ * 数字口径与首页、渠道账一致：本月走月度复盘接口，本周走周报，今年走年度目标进度。
+ */
+defineOptions({ name: 'ChannelReviewBoard' })
+
+const router = useRouter()
+const message = useMessage()
+
+const mode = ref<'week' | 'month' | 'year'>('month')
+const now = new Date()
+const month = ref(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`)
+const year = ref(String(now.getFullYear()))
+
+const loading = ref(false)
+const monthly = ref<MonthlyReview>()
+const prev = ref<MonthlyReview>()
+const weekly = ref<ChannelWeeklyReport>()
+const annualRows = ref<AnnualTargetProgress[]>([])
+const channelRows = ref<DebtSummary[]>([])
+const stuckDeals = ref<StuckDeal[]>([])
+const signedContracts = ref<Contract[]>([])
+const receipts = ref<Receipt[]>([])
+const newOpportunities = ref<Opportunity[]>([])
+const lostOpportunities = ref<Opportunity[]>([])
+
+const notes = reactive({ good: '', bad: '', next: '' })
+const notesKey = computed(() => `channel-review-notes:${mode.value === 'week' ? 'week' : mode.value === 'year' ? year.value : month.value}`)
+
+const loadNotes = () => {
+  try {
+    const raw = localStorage.getItem(notesKey.value)
+    const data = raw ? JSON.parse(raw) : {}
+    notes.good = data.good ?? ''
+    notes.bad = data.bad ?? ''
+    notes.next = data.next ?? ''
+  } catch {
+    notes.good = ''
+    notes.bad = ''
+    notes.next = ''
+  }
+}
+const saveNotes = () => {
+  localStorage.setItem(notesKey.value, JSON.stringify({ ...notes }))
+  message.success('已保存')
+}
+
+/** 区间起止（含头不含尾） */
+const rangeOf = computed<[string, string]>(() => {
+  if (mode.value === 'week') {
+    const day = now.getDay() === 0 ? 6 : now.getDay() - 1
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - day)
+    const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7)
+    return [fmtDate(start), fmtDate(end)]
+  }
+  if (mode.value === 'year') {
+    return [`${year.value}-01-01`, `${Number(year.value) + 1}-01-01`]
+  }
+  const [y, m] = month.value.split('-').map(Number)
+  const start = new Date(y, m - 1, 1)
+  const end = new Date(y, m, 1)
+  return [fmtDate(start), fmtDate(end)]
+})
+
+function fmtDate(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(
+    date.getDate()
+  ).padStart(2, '0')} 00:00:00`
+}
+
+const prevMonth = computed(() => {
+  const [y, m] = month.value.split('-').map(Number)
+  const d = new Date(y, m - 2, 1)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+})
+
+/** 五张卡的数字 */
+const cards = computed(() => {
+  const isWeek = mode.value === 'week'
+  const signed = isWeek ? Number(weekly.value?.contractAmount ?? 0) : Number(monthly.value?.signedAmount ?? 0)
+  const received = isWeek
+    ? Number(weekly.value?.weekReceiptAmount ?? 0)
+    : Number(monthly.value?.receivedAmount ?? 0)
+  const repayment = isWeek
+    ? Number(weekly.value?.weekRepaymentAmount ?? 0)
+    : Number(monthly.value?.repaymentAmount ?? 0)
+
+  const delta = (cur: number, last: number | undefined) => {
+    if (last == null) return { text: '', tone: '' }
+    const diff = cur - last
+    return {
+      text: `比上月 ${diff >= 0 ? '+' : '−'}${formatWan(Math.abs(diff))}`,
+      tone: diff >= 0 ? 'is-good' : 'is-bad'
+    }
+  }
+  const signedDelta = isWeek ? { text: '', tone: '' } : delta(signed, Number(prev.value?.signedAmount ?? 0))
+  const receivedDelta = isWeek
+    ? { text: '', tone: '' }
+    : delta(received, Number(prev.value?.receivedAmount ?? 0))
+
+  const debtNow = Number(monthly.value?.debtCurrent ?? 0)
+  const debtChange = monthly.value?.debtChange
+  const debtText =
+    debtChange == null
+      ? formatWan(debtNow)
+      : `${formatWan(debtNow - Number(debtChange))} → ${formatWan(debtNow)}`
+
+  const target = targetProgress.value
+  return {
+    signed,
+    received,
+    repayment,
+    signedDelta: signedDelta.text,
+    signedDeltaTone: signedDelta.tone,
+    receivedDelta: receivedDelta.text,
+    receivedDeltaTone: receivedDelta.tone,
+    debtText,
+    newCount: newOpportunities.value.length,
+    lostCount: lostOpportunities.value.length,
+    lostHint: lostOpportunities.value
+      .slice(0, 2)
+      .map((item) => item.name)
+      .join('、'),
+    targetText: target.text,
+    targetHint: target.hint,
+    targetTone: target.tone
+  }
+})
+
+/** 年度目标进度：签约 / 收款完成率 + 收款落后时间进度多少点 */
+const targetProgress = computed(() => {
+  const rows = annualRows.value
+  if (rows.length === 0) {
+    return { text: '未设目标', hint: '去「年度目标」设一下', tone: '' }
+  }
+  const signTarget = rows.reduce((sum, row) => sum + Number(row.signTarget ?? 0), 0)
+  const signed = rows.reduce((sum, row) => sum + Number(row.signedAmount ?? 0), 0)
+  const receiptTarget = rows.reduce((sum, row) => sum + Number(row.receiptTarget ?? 0), 0)
+  const received = rows.reduce((sum, row) => sum + Number(row.receivedAmount ?? 0), 0)
+  const signRate = signTarget > 0 ? signed / signTarget : 0
+  const receiptRate = receiptTarget > 0 ? received / receiptTarget : 0
+
+  const start = new Date(now.getFullYear(), 0, 1)
+  const elapsed = (now.getTime() - start.getTime()) / (365 * 24 * 3600 * 1000)
+  const lag = Math.round((elapsed - receiptRate) * 100)
+  return {
+    text: `签 ${Math.round(signRate * 100)}% · 收 ${Math.round(receiptRate * 100)}%`,
+    hint: lag > 0 ? `回款落后时间进度 ${lag} 个点` : `回款超时间进度 ${-lag} 个点`,
+    tone: lag > 0 ? 'is-bad' : 'is-good'
+  }
+})
+
+/** 这个月发生了什么：签下 / 收到 / 丢单 / 卡住 */
+const what = computed(() => {
+  const signedNames = signedContracts.value
+    .slice(0, 3)
+    .map((item) => `${item.name} ${formatWan(item.amount)}`)
+  const signedTotal = signedContracts.value.reduce((sum, item) => sum + Number(item.amount ?? 0), 0)
+  const receivedTotal = receipts.value.reduce((sum, item) => sum + Number(item.amount ?? 0), 0)
+  const stuck = stuckDeals.value
+    .slice(0, 3)
+    .map((item) => `${item.opportunityName}${item.stuckDays ? ` 卡 ${item.stuckDays} 天` : ''}`)
+
+  return {
+    signed:
+      signedContracts.value.length === 0
+        ? '这个区间没有新签'
+        : `${signedContracts.value.length} 份，共 ${formatWan(signedTotal)}${
+            signedNames.length ? `（${signedNames.join('、')}）` : ''
+          }`,
+    received:
+      receipts.value.length === 0
+        ? '这个区间没有到账'
+        : `${receipts.value.length} 笔，共 ${formatWan(receivedTotal)}`,
+    lost:
+      lostOpportunities.value.length === 0
+        ? '没有丢单'
+        : `${lostOpportunities.value.length} 个：${lostOpportunities.value
+            .slice(0, 3)
+            .map((item) => item.name)
+            .join('、')}`,
+    stuck: stuck.length === 0 ? '没有卡住的' : stuck.join('；')
+  }
+})
+
+const openLedger = (channelPartyId?: number | null) => {
+  router.push({ path: '/channel/ledger', query: channelPartyId ? { channel: String(channelPartyId) } : {} })
+}
+
+const copyReview = async () => {
+  const lines = [
+    `【复盘 ${mode.value === 'week' ? '本周' : month.value}】`,
+    `签约 ${formatWan(cards.value.signed)}；回款 ${formatWan(cards.value.received)}；电信还款 ${formatWan(
+      cards.value.repayment
+    )}`,
+    `欠款 ${cards.value.debtText}`,
+    `签下：${what.value.signed}`,
+    `收到：${what.value.received}`,
+    `丢单：${what.value.lost}`,
+    `卡住：${what.value.stuck}`
+  ]
+  if (notes.good || notes.bad || notes.next) {
+    lines.push(`做得好：${notes.good}`, `问题：${notes.bad}`, `下个月：${notes.next}`)
+  }
+  try {
+    await navigator.clipboard.writeText(lines.join('\n'))
+    message.success('已复制')
+  } catch {
+    message.warning('复制失败，请手动选择')
+  }
+}
+
+const load = async () => {
+  loading.value = true
+  loadNotes()
+  try {
+    const [start, end] = rangeOf.value
+    const [m, p, w, annual, byChannel, stuck, contracts, receiptList, created, lost] =
+      await Promise.all([
+        mode.value === 'week' ? Promise.resolve(undefined) : MonthlyReviewApi.get(month.value).catch(() => undefined),
+        mode.value === 'month' ? MonthlyReviewApi.get(prevMonth.value).catch(() => undefined) : Promise.resolve(undefined),
+        KpiApi.weekly().catch(() => undefined),
+        AnnualTargetApi.progress(Number(year.value)).catch(() => []),
+        DebtApi.byChannel().catch(() => []),
+        DebtApi.stuckDeals().catch(() => []),
+        ContractApi.getContractPage({ pageNo: 1, pageSize: 100, createTime: [start, end] }).catch(() => ({
+          list: []
+        })),
+        ReceiptApi.getReceiptPage({ pageNo: 1, pageSize: 100, createTime: [start, end] }).catch(() => ({
+          list: []
+        })),
+        OpportunityApi.getOpportunityPage({ pageNo: 1, pageSize: 100, createTime: [start, end] }).catch(() => ({
+          list: []
+        })),
+        OpportunityApi.getOpportunityPage({
+          pageNo: 1,
+          pageSize: 100,
+          stage: 'lost',
+          createTime: [start, end]
+        }).catch(() => ({ list: [] }))
+      ])
+    monthly.value = m
+    prev.value = p
+    weekly.value = w
+    annualRows.value = annual ?? []
+    channelRows.value = byChannel ?? []
+    stuckDeals.value = (stuck ?? []).slice(0, 3)
+    signedContracts.value = contracts?.list ?? []
+    receipts.value = receiptList?.list ?? []
+    newOpportunities.value = created?.list ?? []
+    lostOpportunities.value = lost?.list ?? []
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(load)
+</script>
+
+<style scoped lang="scss">
+.rv-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.rv-title {
+  font-size: 18px;
+}
+
+.rv-head__hint {
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+}
+
+.rv-cards {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+@media (max-width: 1100px) {
+  .rv-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.rv-card {
+  padding: 12px;
+  background: var(--el-fill-color-lighter);
+  border-radius: 8px;
+
+  &__label {
+    display: block;
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+  }
+
+  &__value {
+    display: block;
+    margin-top: 6px;
+    font-size: 20px;
+    font-variant-numeric: tabular-nums;
+
+    &.is-success {
+      color: var(--el-color-success);
+    }
+  }
+
+  &__delta,
+  &__hint {
+    display: block;
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+  }
+
+  &__delta.is-good,
+  &__hint.is-good {
+    color: var(--el-color-success);
+  }
+
+  &__delta.is-bad,
+  &__hint.is-bad {
+    color: var(--el-color-danger);
+  }
+}
+
+.rv-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 12px;
+  align-items: start;
+}
+
+@media (max-width: 1100px) {
+  .rv-main {
+    grid-template-columns: 1fr;
+  }
+}
+
+.card {
+  padding: 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+}
+
+.card-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 8px;
+
+  &__hint {
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+  }
+}
+
+.chan-link {
+  color: var(--el-color-primary);
+  cursor: pointer;
+}
+
+.what__row {
+  display: flex;
+  gap: 10px;
+  padding: 5px 0;
+  font-size: 13px;
+  line-height: 1.6;
+
+  & + & {
+    border-top: 1px dashed var(--el-border-color-lighter);
+  }
+}
+
+.what__key {
+  flex-shrink: 0;
+  width: 42px;
+  color: var(--el-text-color-secondary);
+}
+
+.what__val {
+  flex: 1;
+}
+
+.note {
+  margin-bottom: 10px;
+
+  &__label {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+  }
+
+  &__tip {
+    margin-top: 8px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--el-text-color-secondary);
+  }
+}
+
+.line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+  font-size: 13px;
+
+  &__side {
+    flex-shrink: 0;
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+  }
+}
+
+.muted-line {
+  padding: 6px 0;
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+}
+
+.is-danger {
+  color: var(--el-color-danger);
+}
+</style>
