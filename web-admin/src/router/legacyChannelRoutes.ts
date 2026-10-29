@@ -10,9 +10,11 @@
  * 值里可以带 `?tab=xxx`，合并页会用它直接落到对应的页签（见 MergedTabsPage）。
  */
 export const LEGACY_CHANNEL_ROUTES: Record<string, string> = {
-  // 工作台
-  '/channel/dashboard': '/channel/workbench/dashboard',
-  '/channel/todo': '/channel/workbench/todo',
+  // 工作台 → 首页（老板四问 + 今天要做的）
+  '/channel/workbench/dashboard': '/channel/workbench',
+  '/channel/workbench/todo': '/channel/workbench',
+  '/channel/dashboard': '/channel/workbench',
+  '/channel/todo': '/channel/workbench',
 
   // 商机 / 合同与交付 / 钱 → 全部收进「项目」（一个商机就是一个项目）
   // 商机

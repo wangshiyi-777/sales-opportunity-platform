@@ -2,8 +2,8 @@
   <div class="dash" v-loading="loading">
     <header class="dash-head">
       <div>
-        <h1 class="dash-head__title">经营看板</h1>
-        <div class="dash-head__date">{{ todayText }}</div>
+        <h1 class="dash-head__title">{{ greeting }}</h1>
+        <div class="dash-head__date">{{ headline }}</div>
       </div>
       <div class="dash-head__actions">
         <UserSelect
@@ -31,8 +31,7 @@
     </div>
 
     <!-- 老板四问：一块面板，电信还欠最醒目 -->
-    <section class="ask">
-      <div
+    <section class="ask">      <div
         v-for="item in asks"
         :key="item.key"
         class="ask__item"
@@ -54,67 +53,12 @@
       </div>
     </section>
 
-    <!-- 研发小卡片：交付中项目数、本周提交数、未处理的严重问题 -->
-    <section v-if="summary?.deliveringProjectCount || summary?.weekCommitCount || summary?.openBlockerCount" class="dev-card">
-      <div class="dev-card__item" @click="router.push({ name: 'ChannelDevRepository' })">
-        <span>交付中项目</span><b>{{ summary?.deliveringProjectCount ?? 0 }}</b>
-      </div>
-      <div
-        class="dev-card__item is-link"
-        :title="`看研发日志`"
-        @click="router.push({ name: 'ChannelDevLog', query: { tab: 'dev-run-log' } })"
-      >
-        <span>本周提交</span><b>{{ summary?.weekCommitCount ?? 0 }}</b>
-      </div>
-      <div
-        class="dev-card__item is-link"
-        :class="{ 'is-bad': Number(summary?.openBlockerCount ?? 0) > 0 }"
-        :title="`去代码仓库看未处理的审查问题`"
-        @click="router.push({ name: 'ChannelDevRepository' })"
-      >
-        <span>未处理严重问题</span><b>{{ summary?.openBlockerCount ?? 0 }}</b>
-      </div>
-    </section>
-
-    <!-- 合同的钱走到了哪一步 -->
-    <section v-if="flow.total > 0" class="flow">
-      <div class="flow__head">
-        <span class="flow__title">本方合同 {{ formatWan(flow.total) }}，钱走到了哪一步</span>
-        <span class="flow__ctx"
-          >渠道/客户合同 {{ formatWan(summary?.upstreamContractAmount) }}</span
-        >
-      </div>
-      <div class="flow__bar">
-        <div
-          v-for="part in flow.parts"
-          :key="part.key"
-          class="flow__seg"
-          :class="`is-${part.key}`"
-          :style="{ flexGrow: part.value }"
-          :title="`${part.label} ${formatAmount(part.value, '元')}`"
-        ></div>
-      </div>
-      <div class="flow__legend">
-        <span v-for="part in flow.parts" :key="part.key" class="flow__key">
-          <i :class="`is-${part.key}`"></i>{{ part.label }}
-          <b>{{ formatWan(part.value) }}</b>
-          <em>{{ pct(part.value, flow.total) }}</em>
-        </span>
-        <span v-if="Number(summary?.overdueAmount) > 0" class="flow__note is-bad">
-          其中逾期 {{ formatWan(summary?.overdueAmount) }}
-        </span>
-        <span v-if="Number(summary?.unplannedAmount) > 0" class="flow__note">
-          未排应收计划 {{ formatWan(summary?.unplannedAmount) }}
-        </span>
-      </div>
-    </section>
-
     <div class="dash-main">
-      <!-- 待处理：看到就能处理 -->
+      <!-- 今天要做的：待办、提醒、任务都在这，按 已过期 / 今天 / 以后 分组 -->
       <section class="panel todo">
         <div class="panel__head">
           <h2
-            >待处理 <span class="panel__count">{{ risks.length }}</span></h2
+            >今天要做的 <span class="panel__count">{{ risks.length }}</span></h2
           >
           <div class="todo__tabs">
             <button
@@ -138,152 +82,96 @@
           </div>
         </div>
         <div v-if="!filteredRisks.length" class="panel__empty">没有要处理的事，安心推进。</div>
-        <ul v-else class="todo__list">
-          <li
-            v-for="(row, index) in filteredRisks"
-            :key="index"
-            class="todo__row"
-            @click="openOpportunity(row)"
-          >
-            <span class="todo__due" :class="dueTone(row.dueTime)">{{ dueText(row.dueTime) }}</span>
-            <div class="todo__main">
-              <div class="todo__title">{{ row.title }}</div>
-              <div class="todo__sub">
-                <span>{{ row.opportunityName || '渠道事项' }}</span>
-                <span v-if="userName(row.ownerUserId)">{{ userName(row.ownerUserId) }}</span>
-                <span
-                  v-if="row.opportunityId && riskScores[row.opportunityId]"
-                  class="todo__score"
-                  :class="`is-${riskScores[row.opportunityId].level}`"
-                  :title="riskScores[row.opportunityId].reason"
-                  >风险 {{ Math.round(Number(riskScores[row.opportunityId].score)) }}</span
-                >
-              </div>
+        <template v-else>
+          <div v-for="group in todoGroups" :key="group.key" class="todo__group">
+            <div class="todo__group-head" :class="group.tone">
+              {{ group.label }} {{ group.rows.length }}
             </div>
-            <el-button
-              v-if="riskAction(row)"
-              size="small"
-              class="todo__act"
-              @click.stop="handleRisk(row)"
-            >
-              {{ riskAction(row)!.label }}
-            </el-button>
-          </li>
-        </ul>
+            <ul class="todo__list">
+              <li
+                v-for="(row, index) in group.rows"
+                :key="index"
+                class="todo__row"
+                @click="openOpportunity(row)"
+              >
+                <span class="todo__due" :class="dueTone(row.dueTime)">{{
+                  dueText(row.dueTime)
+                }}</span>
+                <div class="todo__main">
+                  <div class="todo__title">{{ row.title }}</div>
+                  <div class="todo__sub">
+                    <span>{{ row.opportunityName || '渠道事项' }}</span>
+                    <span v-if="userName(row.ownerUserId)">{{ userName(row.ownerUserId) }}</span>
+                    <span
+                      v-if="row.opportunityId && riskScores[row.opportunityId]"
+                      class="todo__score"
+                      :class="`is-${riskScores[row.opportunityId].level}`"
+                      :title="riskScores[row.opportunityId].reason"
+                      >风险 {{ Math.round(Number(riskScores[row.opportunityId].score)) }}</span
+                    >
+                  </div>
+                </div>
+                <el-button
+                  v-if="riskAction(row)"
+                  size="small"
+                  class="todo__act"
+                  @click.stop="handleRisk(row)"
+                >
+                  {{ riskAction(row)!.label }}
+                </el-button>
+              </li>
+            </ul>
+          </div>
+        </template>
       </section>
 
       <aside class="dash-side">
-        <!-- 报告：今天 / 本周 / 月度 / 年度 / 回看某天 -->
-        <section v-if="checkPermi(['channel:debt:query'])" class="panel report-card">
+        <!-- 这周要催的钱 -->
+        <section v-if="checkPermi(['channel:debt:query'])" class="panel">
           <div class="panel__head">
-            <h2>报告</h2>
-            <el-button
-              v-if="reportMode !== 'at'"
-              link
-              type="primary"
-              size="small"
-              @click="copyReport"
-              >复制文字</el-button
-            >
+            <h2>这周要催的钱</h2>
+            <b class="panel__sum is-bad">{{ formatWan(weekCollect.total) }}</b>
           </div>
-          <div class="seg">
-            <button
-              v-for="m in REPORT_MODES"
-              :key="m.value"
-              type="button"
-              class="seg__btn"
-              :class="{ 'is-active': reportMode === m.value }"
-              @click="reportMode = m.value"
-            >
-              {{ m.label }}
-            </button>
-          </div>
-          <ReportBody v-if="reportMode !== 'week'" ref="reportRef" :mode="reportMode" />
-          <div v-else-if="!weekly" class="panel__empty">本周周报还没生成</div>
-          <div v-else class="week">
-            <div class="week__nums">
-              <div>
-                <span>本周回款</span><b>{{ formatWan(weekly.weekReceiptAmount) }}</b>
-              </div>
-              <div>
-                <span>电信还款</span><b>{{ formatWan(weekly.weekRepaymentAmount) }}</b>
-              </div>
-              <div>
-                <span>新签合同</span><b>{{ weekly.weekNewContractCount }} 份</b>
-              </div>
+          <div v-if="!weekCollect.rows.length" class="panel__empty">这周没有要催的。</div>
+          <div v-for="row in weekCollect.rows" :key="row.key" class="money-row">
+            <div class="money-row__main">
+              <div class="money-row__name">{{ row.name }}</div>
+              <div class="money-row__sub">{{ row.sub }}</div>
             </div>
-            <p v-if="weekly.riskSummary" class="week__risk">{{ weekly.riskSummary }}</p>
-            <div class="week__since">统计自 {{ weekly.statWeek }}</div>
+            <div class="money-row__right">
+              <b>{{ formatWan(row.amount) }}</b>
+              <span v-if="row.due">{{ row.due }}</span>
+            </div>
           </div>
+          <el-button
+            v-if="weekCollect.rows.length"
+            link
+            type="primary"
+            size="small"
+            class="mt-6px"
+            @click="copyCollectList"
+          >
+            生成催款清单（复制发微信）
+          </el-button>
+        </section>
+
+        <!-- 未来 3 个月要收的钱 -->
+        <section v-if="checkPermi(['channel:debt:query'])" class="panel">
+          <div class="panel__head">
+            <h2>未来 3 个月要收的钱</h2>
+          </div>
+          <div v-if="!forecastMonths.length" class="panel__empty">还没有应收计划或还款承诺。</div>
+          <div v-for="row in forecastMonths" :key="row.month" class="fc-row">
+            <span class="fc-row__label">{{ row.label }}</span>
+            <div class="fc-row__track"><div class="fc-row__fill" :style="{ width: row.width }"></div></div>
+            <b class="fc-row__amount">{{ formatWan(row.amount) }}</b>
+          </div>
+          <div class="panel__note">应收计划 + 渠道还款承诺，按把握度加权</div>
         </section>
 
         <!-- 年度目标 -->
         <FocusCard />
       </aside>
-    </div>
-
-    <div class="dash-bottom">
-      <!-- 按渠道 -->
-      <section class="panel">
-        <div class="panel__head">
-          <h2>按渠道</h2>
-          <span class="panel__note">已签本方合同（含已确认调整）</span>
-        </div>
-        <div v-if="!channels.length" class="panel__empty">暂无渠道数据</div>
-        <div
-          v-for="row in channels"
-          :key="row.channelPartyId ?? 0"
-          class="chan is-link"
-          :title="`看 ${row.channelName || '直客'} 的欠款`"
-          @click="
-            router.push({
-              name: 'ChannelMoney',
-              query: {
-                tab: 'debt',
-                ...(row.channelPartyId ? { channel: String(row.channelPartyId) } : {})
-              }
-            })
-          "
-        >
-          <div class="chan__name">{{ row.channelName || '直客' }}</div>
-          <div class="chan__bar" :title="`已收 ${formatAmount(row.receivedAmount, '元')}`">
-            <div
-              class="chan__fill"
-              :style="{ width: pct(row.receivedAmount, row.ownContractAmount, true) }"
-            ></div>
-          </div>
-          <div class="chan__nums">
-            <b>{{ formatWan(row.ownContractAmount) }}</b>
-            <span>未收 {{ formatWan(row.unpaidAmount) }}</span>
-          </div>
-        </div>
-      </section>
-
-      <!-- 商机阶段 -->
-      <section class="panel">
-        <div class="panel__head">
-          <h2>商机阶段</h2>
-          <span class="panel__note"
-            >活跃 {{ summary?.activeOpportunityCount ?? 0 }} / 共
-            {{ summary?.opportunityCount ?? 0 }}</span
-          >
-        </div>
-        <div
-          v-for="stage in stages"
-          :key="stage.stage"
-          class="stage is-link"
-          :class="`is-${stage.stage}`"
-          :title="`看 ${STAGE_LABELS[stage.stage] || stage.stage} 阶段的商机`"
-          @click="router.push({ name: 'ChannelDeal', query: { stage: stage.stage } })"
-        >
-          <span class="stage__name">{{ STAGE_LABELS[stage.stage] || stage.stage }}</span>
-          <div class="stage__track">
-            <div class="stage__fill" :style="{ width: barWidth(stage.count) }"></div>
-          </div>
-          <span class="stage__count">{{ stage.count }}</span>
-          <span class="stage__budget">{{ formatWan(stage.budgetAmount) }}</span>
-        </div>
-      </section>
     </div>
 
     <OpportunityDetailDrawer ref="detailRef" @changed="getData" />
@@ -299,12 +187,12 @@ import { DashboardApi, DashboardSummary, DashboardRisk } from '@/api/channel/das
 import { AssistantApi } from '@/api/channel/assistant'
 import { useChannelNames } from '../components/useChannelNames'
 import OpportunityDetailDrawer from '../opportunity/OpportunityDetailDrawer.vue'
-import ReportBody from './ReportBody.vue'
 import FocusCard from './FocusCard.vue'
 import CollectionLogDialog from '../debt/CollectionLogDialog.vue'
 import { ProjectRisk, ProjectRiskApi } from '@/api/channel/projectrisk'
 import UserSelect from '../components/UserSelect.vue'
-import { DebtApi, DebtSummary } from '@/api/channel/debt'
+import { DebtApi, DebtSummary, StuckDeal, DebtForecast } from '@/api/channel/debt'
+import { DebtPromiseApi, DebtPromiseReminder } from '@/api/channel/debtpromise'
 import { KpiApi, ChannelWeeklyReport } from '@/api/channel/kpi'
 import { RISK_ACTIONS } from '../components/riskActions'
 import { checkPermi } from '@/utils/permission'
@@ -343,40 +231,97 @@ const RISK_META: {
 const router = useRouter()
 const debt = ref<DebtSummary>()
 const weekly = ref<ChannelWeeklyReport>()
-const reportMode = ref<'day' | 'week' | 'month' | 'year' | 'at'>('week')
-const reportRef = ref()
-const copyReport = async () => {
-  const text = reportMode.value === 'week' ? weekly.value?.reportText : reportRef.value?.text()
-  if (!text) return
+const stuckDeals = ref<StuckDeal[]>([])
+const forecast = ref<DebtForecast>()
+const promiseReminders = ref<DebtPromiseReminder[]>([])
+const WEEK = ['日', '一', '二', '三', '四', '五', '六']
+
+/** 打招呼：早上好 / 下午好 / 晚上好 */
+const greeting = computed(() => {
+  const d = new Date()
+  const hour = d.getHours()
+  const part = hour < 6 ? '凌晨好' : hour < 12 ? '早上好' : hour < 18 ? '下午好' : '晚上好'
+  return `${part} · ${d.getMonth() + 1} 月 ${d.getDate()} 日 周${WEEK[d.getDay()]}`
+})
+
+/** 一句话交代今天：昨天到账多少、今天有几件过期 */
+const headline = computed(() => {
+  const parts: string[] = []
+  const receipt = Number(weekly.value?.weekReceiptAmount ?? 0)
+  if (receipt > 0) {
+    parts.push(`本周到账 ${formatWan(receipt)}`)
+  }
+  const late = filteredRisks.value.filter((row) => overdueDays(row.dueTime) > 0).length
+  parts.push(late > 0 ? `今天有 ${late} 件过期要处理` : '今天没有过期的要处理')
+  return parts.join('；')
+})
+
+/** 今天要做的：按 已过期 / 今天 / 以后 分组 */
+const todoGroups = computed(() => {
+  const groups = [
+    { key: 'late', label: '已过期', tone: 'is-danger', rows: [] as DashboardRisk[] },
+    { key: 'today', label: '今天', tone: '', rows: [] as DashboardRisk[] },
+    { key: 'later', label: '以后', tone: '', rows: [] as DashboardRisk[] }
+  ]
+  for (const row of filteredRisks.value) {
+    const days = overdueDays(row.dueTime)
+    const group = days > 0 ? groups[0] : days === 0 ? groups[1] : groups[2]
+    group.rows.push(row)
+  }
+  return groups.filter((group) => group.rows.length > 0)
+})
+
+/** 这周要催的钱：承诺到期的 + 签了没收完卡住的 */
+const weekCollect = computed(() => {
+  const rows: { key: string; name: string; sub: string; amount: number; due: string }[] = []
+  for (const item of promiseReminders.value) {
+    rows.push({
+      key: `p${item.id}`,
+      name: item.channelName ?? '渠道',
+      sub: '承诺还款',
+      amount: Number(item.amount ?? 0),
+      due: item.promisedDate ?? ''
+    })
+  }
+  for (const item of stuckDeals.value) {
+    if (item.type !== 'signed_not_received') continue
+    rows.push({
+      key: `s${item.opportunityId}`,
+      name: item.opportunityName,
+      sub: `${item.channelName ?? ''} · 卡 ${item.stuckDays} 天`,
+      amount: Number(item.unpaidAmount ?? 0),
+      due: ''
+    })
+  }
+  rows.sort((a, b) => b.amount - a.amount)
+  return { rows: rows.slice(0, 5), total: rows.reduce((sum, row) => sum + row.amount, 0) }
+})
+
+/** 未来 3 个月要收的钱（应收计划 + 承诺，按把握度加权） */
+const forecastMonths = computed(() => {
+  const buckets = forecast.value?.buckets ?? []
+  const max = Math.max(1, ...buckets.map((item) => Number(item.weightedAmount ?? 0)))
+  return buckets.map((item) => ({
+    month: item.month,
+    label: `${Number(item.month.slice(5, 7))} 月`,
+    amount: Number(item.weightedAmount ?? 0),
+    width: `${Math.max(2, (Number(item.weightedAmount ?? 0) / max) * 100)}%`
+  }))
+})
+
+/** 催款清单：复制成一段能直接发微信的文字 */
+const copyCollectList = async () => {
+  const lines = weekCollect.value.rows.map(
+    (row) => `· ${row.name}：${formatWan(row.amount)}${row.sub ? `（${row.sub}）` : ''}`
+  )
+  const text = `【要催的钱】合计 ${formatWan(weekCollect.value.total)}\n${lines.join('\n')}`
   try {
     await navigator.clipboard.writeText(text)
-    useMessage().success('已复制，可直接粘贴到微信')
+    useMessage().success('催款清单已复制，可直接发微信')
   } catch {
     useMessage().warning('复制失败，请手动选择文字复制')
   }
 }
-
-const REPORT_MODES: { value: 'day' | 'week' | 'month' | 'year' | 'at'; label: string }[] = [
-  { value: 'day', label: '今天' },
-  { value: 'week', label: '本周' },
-  { value: 'month', label: '月度' },
-  { value: 'year', label: '年度' },
-  { value: 'at', label: '回看某天' }
-]
-const STAGE_LABELS: Record<string, string> = {
-  new: '新建',
-  discovery: '需求了解',
-  proposal: '方案',
-  quotation: '报价',
-  negotiation: '谈判',
-  won: '赢单',
-  lost: '丢单'
-}
-const WEEK = ['日', '一', '二', '三', '四', '五', '六']
-const todayText = computed(() => {
-  const d = new Date()
-  return `${d.getFullYear()} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日 星期${WEEK[d.getDay()]}`
-})
 
 /** 把「138.05 万」拆成数字和单位，单位用小字 */
 const splitWan = (value?: number | string | null) => {
@@ -388,11 +333,6 @@ const splitWan = (value?: number | string | null) => {
 /** 本周变化：钱少了是好事（欠款、未收） */
 const weekDelta = (value?: number | null) =>
   value ? `本周${Number(value) > 0 ? '多了' : '少了'} ${formatWan(Math.abs(Number(value)))}` : ''
-const pct = (part?: number | null, whole?: number | null, css = false) => {
-  const w = Number(whole)
-  const ratio = w > 0 ? Math.max(0, Math.min(1, Number(part ?? 0) / w)) : 0
-  return css ? `${(ratio * 100).toFixed(1)}%` : `${Math.round(ratio * 100)}%`
-}
 
 interface AskItem {
   key: string
@@ -407,10 +347,56 @@ interface AskItem {
   /** 跳到合并页时带的页签（例如「电信欠款」在「回款与欠款」这一页里） */
   linkTab?: string
 }
-/** 老板四问：电信还欠、未收、签了未签、签了没收完（数字同周报一个来源） */
+/** 「138.05 万」去掉单位，只留数字 */
+const wanNum = (value?: number | string | null) => formatWan(value).replace(/\s*万$/, '')
+
+/** 老板四问：电信签了还没跟我们签 / 签了还没收完 / 合同·已收·未收 / 电信还欠我们 */
 const asks = computed<AskItem[]>(() => {
   const data = summary.value
   const list: AskItem[] = []
+
+  if (data?.wonNotSignedCount != null) {
+    list.push({
+      key: 'unsigned',
+      label: '电信签了、还没跟我们签',
+      value: String(data.wonNotSignedCount),
+      unit: '个',
+      hint: [
+        `约定价合计 ${formatWan(data.wonNotSignedAmount)}`,
+        unsignedStuckDays.value > 0 ? `最久的已 ${unsignedStuckDays.value} 天` : ''
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      link: 'ChannelProjectBoard',
+      linkTab: undefined
+    })
+  }
+
+  list.push({
+    key: 'uncollected',
+    label: '签了还没收完',
+    value: String(data?.signedNotReceivedCount ?? 0),
+    unit: '个',
+    hint: `未收 ${formatWan(data?.unpaidAmount)}`,
+    link: 'ChannelProjectBoard'
+  })
+
+  list.push({
+    key: 'money',
+    label: '合同 / 已收 / 未收',
+    value: `${wanNum(data?.ownContractAmount)} / ${wanNum(data?.receivedAmount)} / ${wanNum(
+      data?.unpaidAmount
+    )}`,
+    unit: '万元 · 今年',
+    exact: `本方合同 ${formatAmount(data?.ownContractAmount, '元')}，已收 ${formatAmount(
+      data?.receivedAmount,
+      '元'
+    )}，未收 ${formatAmount(data?.unpaidAmount, '元')}`,
+    hint: `开票 ${formatWan(data?.invoicedAmount)}，其中开票未收 ${formatWan(
+      data?.invoicedUnreceivedAmount
+    )}`
+  })
+
   if (debt.value) {
     const v = splitWan(debt.value.outstandingAmount)
     list.push({
@@ -418,72 +404,32 @@ const asks = computed<AskItem[]>(() => {
       label: '电信还欠我们',
       ...v,
       exact: formatAmount(debt.value.outstandingAmount, '元'),
-      hint: `开发成本差额 ${formatWan(debt.value.costGapAmount)}，收款差额 ${formatWan(
-        debt.value.collectionGapAmount
-      )}，已还 ${formatWan(debt.value.repaidAmount)}`,
+      hint: [
+        Number(debt.value.costGapAmount) !== 0 ? `开发成本差额 ${formatWan(debt.value.costGapAmount)}` : '',
+        Number(debt.value.collectionGapAmount) !== 0
+          ? `收款差额 ${formatWan(debt.value.collectionGapAmount)}`
+          : '',
+        Number(data?.overdueAmount) > 0 ? `逾期 ${formatWan(data?.overdueAmount)}` : '',
+        `${channels.value.length} 个渠道`
+      ]
+        .filter(Boolean)
+        .join(' · '),
       delta: weekDelta(weekly.value?.outstandingDelta),
       deltaGood: Number(weekly.value?.outstandingDelta) < 0,
-      link: 'ChannelMoney',
-      linkTab: 'debt'
+      link: 'ChannelLedger'
     })
   }
-  const unpaid = splitWan(data?.unpaidAmount)
-  list.push({
-    key: 'unpaid',
-    label: '合同未收款',
-    ...unpaid,
-    exact: formatAmount(data?.unpaidAmount, '元'),
-    hint: `本方合同 ${formatWan(data?.ownContractAmount)}，已收 ${formatWan(data?.receivedAmount)}`,
-    delta: weekDelta(weekly.value?.unreceivedDelta),
-    deltaGood: Number(weekly.value?.unreceivedDelta) < 0
-  })
-  if (data?.wonNotSignedCount != null) {
-    list.push({
-      key: 'unsigned',
-      label: '电信签了、还没跟我们签',
-      value: String(data.wonNotSignedCount),
-      unit: '个',
-      hint: `约定价合计 ${formatWan(data.wonNotSignedAmount)}`,
-      link: 'ChannelMoney',
-      linkTab: 'debt'
-    })
-  }
-  list.push({
-    key: 'uncollected',
-    label: '签了还没收完款',
-    value: String(data?.signedNotReceivedCount ?? 0),
-    unit: '个',
-    hint: '到欠款页看卡了多久',
-    link: 'ChannelMoney',
-    linkTab: 'debt'
-  })
+
   return list
 })
 
-/** 本方合同的钱分成：已收 / 开票未收 / 还没开票 */
-const flow = computed(() => {
-  const data = summary.value
-  const total = Number(data?.ownContractAmount ?? 0)
-  const received = Math.max(0, Number(data?.receivedAmount ?? 0))
-  const invoicedUnreceived = Math.max(0, Number(data?.invoicedUnreceivedAmount ?? 0))
-  const uninvoiced = Math.max(0, total - received - invoicedUnreceived)
-  // 签约与开票之间的「交付中」：按验收付款、项目还没验收的应收
-  const delivering = Math.max(0, Number(data?.deliveringAmount ?? 0))
-  return {
-    total,
-    parts: [
-      { key: 'received', label: '已收', value: received },
-      { key: 'delivering', label: '交付中（待验收）', value: Math.min(delivering, uninvoiced) },
-      { key: 'invoiced', label: '开票未收', value: invoicedUnreceived },
-      { key: 'uninvoiced', label: '还没开票', value: uninvoiced }
-    ].filter((part) => part.value > 0)
-  }
-})
+/** 「电信签了还没跟我们签」里最久的一笔卡了多少天 */
+const unsignedStuckDays = computed(() =>
+  stuckDeals.value
+    .filter((item) => item.type === 'unsigned_contract')
+    .reduce((max, item) => Math.max(max, Number(item.stuckDays ?? 0)), 0)
+)
 
-const stages = computed(() => summary.value?.stages ?? [])
-const maxStageCount = computed(() => Math.max(1, ...stages.value.map((stage) => stage.count)))
-const barWidth = (count: number) =>
-  `${Math.max(count ? 4 : 0, (count / maxStageCount.value) * 100)}%`
 
 const DAY = 24 * 3600 * 1000
 const overdueDays = (due?: number | string) => {
@@ -566,15 +512,21 @@ const getData = async () => {
   loading.value = true
   try {
     const canDebt = checkPermi(['channel:debt:query'])
-    const [dash, d, w] = await Promise.all([
+    const [dash, d, w, stuck, fc, reminders] = await Promise.all([
       DashboardApi.getSummary({ ownerUserId: ownerUserId.value }),
       canDebt ? DebtApi.summary().catch(() => undefined) : Promise.resolve(undefined),
       canDebt ? KpiApi.weekly().catch(() => undefined) : Promise.resolve(undefined),
+      canDebt ? DebtApi.stuckDeals().catch(() => []) : Promise.resolve([]),
+      canDebt ? DebtApi.forecast({ months: 3 }).catch(() => undefined) : Promise.resolve(undefined),
+      canDebt ? DebtPromiseApi.dueReminders().catch(() => []) : Promise.resolve([]),
       loadRiskScores()
     ])
     summary.value = dash
     debt.value = d
     weekly.value = w
+    stuckDeals.value = stuck ?? []
+    forecast.value = fc
+    promiseReminders.value = reminders ?? []
   } finally {
     loading.value = false
   }
@@ -905,6 +857,107 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
 .panel__note {
   font-size: 12px;
   color: var(--dash-muted);
+}
+
+.panel__sum {
+  margin-left: auto;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+
+  &.is-bad {
+    color: var(--el-color-danger);
+  }
+}
+
+/* 今天要做的：按 已过期 / 今天 / 以后 分组 */
+.todo__group + .todo__group {
+  margin-top: 8px;
+}
+
+.todo__group-head {
+  padding: 6px 0 2px;
+  font-size: 12px;
+  color: var(--dash-muted);
+
+  &.is-danger {
+    color: var(--el-color-danger);
+  }
+}
+
+/* 这周要催的钱 */
+.money-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px dashed var(--el-border-color-lighter);
+
+  &:last-of-type {
+    border-bottom: none;
+  }
+
+  &__name {
+    font-size: 13px;
+  }
+
+  &__sub {
+    margin-top: 2px;
+    font-size: 12px;
+    color: var(--dash-muted);
+  }
+
+  &__right {
+    flex-shrink: 0;
+    text-align: right;
+
+    b {
+      display: block;
+      font-variant-numeric: tabular-nums;
+    }
+
+    span {
+      font-size: 12px;
+      color: var(--dash-muted);
+    }
+  }
+}
+
+/* 未来 3 个月要收的钱 */
+.fc-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+
+  &__label {
+    flex-shrink: 0;
+    width: 42px;
+    font-size: 12px;
+    color: var(--dash-muted);
+  }
+
+  &__track {
+    flex: 1;
+    height: 8px;
+    overflow: hidden;
+    background: var(--el-fill-color-dark);
+    border-radius: 4px;
+  }
+
+  &__fill {
+    height: 100%;
+    background: var(--el-color-primary);
+    border-radius: 4px;
+  }
+
+  &__amount {
+    flex-shrink: 0;
+    width: 72px;
+    text-align: right;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
 }
 
 .panel__empty {
