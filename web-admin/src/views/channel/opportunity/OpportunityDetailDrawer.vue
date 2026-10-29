@@ -764,6 +764,46 @@
         </el-table>
       </el-tab-pane>
 
+      <el-tab-pane :label="`交付项目(${projects.length})`" name="project">
+        <el-table :data="projects" :stripe="true" size="small">
+          <el-table-column label="项目编码" align="left" prop="code" min-width="150" />
+          <el-table-column label="项目名称" align="left" prop="name" min-width="180" />
+          <el-table-column label="状态" align="center" prop="status">
+            <template #default="scope">
+              <dict-tag :type="DICT_TYPE.CHANNEL_PROJECT_STATUS" :value="scope.row.status" />
+            </template>
+          </el-table-column>
+          <el-table-column
+            label="计划开始"
+            align="center"
+            prop="plannedStartDate"
+            :formatter="dateFormatter2"
+            width="120"
+          />
+          <el-table-column
+            label="计划结束"
+            align="center"
+            prop="plannedEndDate"
+            :formatter="dateFormatter2"
+            width="120"
+          />
+          <el-table-column
+            label="实际开始"
+            align="center"
+            prop="actualStartDate"
+            :formatter="dateFormatter2"
+            width="120"
+          />
+          <el-table-column
+            label="实际结束"
+            align="center"
+            prop="actualEndDate"
+            :formatter="dateFormatter2"
+            width="120"
+          />
+        </el-table>
+      </el-tab-pane>
+
       <el-tab-pane :label="`应收计划(${receivablePlans.length})`" name="receivable">
         <el-table :data="receivablePlans" :stripe="true" size="small">
           <el-table-column label="期次" align="center" prop="installmentNo" width="80" />
@@ -1404,6 +1444,7 @@ const quotes = ref<QuoteVersion[]>([])
 const contracts = ref<Contract[]>([])
 const changes = ref<Change[]>([])
 const acceptances = ref<Acceptance[]>([])
+const projects = ref<Project[]>([])
 const receivablePlans = ref<ReceivablePlan[]>([])
 const receipts = ref<Receipt[]>([])
 const allocations = ref<ReceiptAllocation[]>([])
@@ -1415,6 +1456,8 @@ const GROUPS = [
   { key: 'overview', label: '概览', tabs: ['overview'] },
   { key: 'talk', label: '谈', tabs: ['followup', 'requirement', 'solution', 'quote'] },
   { key: 'sign', label: '签', tabs: ['contract', 'change', 'acceptance'] },
+  // 交付：项目主体 / 变更 / 验收 放在一起（样稿 03-项目详情 的「交付」一节）
+  { key: 'deliver', label: '交付', tabs: ['project', 'change', 'acceptance'] },
   { key: 'collect', label: '收', tabs: ['receivable', 'invoice', 'receipt'] },
   // 研发页签原来没挂到任何分组里，等于点不到；按样稿（03-商机详情）补到「记录」组
   { key: 'record', label: '记录', tabs: ['timeline', 'dev', 'assistant'] }
@@ -1428,6 +1471,7 @@ const SUB_LABELS: Record<string, string> = {
   contract: '合同',
   change: '变更',
   acceptance: '验收',
+  project: '交付项目',
   receivable: '应收计划',
   invoice: '开票',
   receipt: '到账/核销',
@@ -1597,6 +1641,7 @@ const subCount = (tab: string): number | null => {
     contract: contracts.value,
     change: changes.value,
     acceptance: acceptances.value,
+    project: projects.value,
     receivable: receivablePlans.value,
     invoice: invoices.value,
     receipt: receipts.value,
@@ -2095,6 +2140,7 @@ const handleOpen = async () => {
     invoices.value = invoiceList
 
     const projectIds = (projectList as Project[]).map((project) => project.id).filter(Boolean)
+    projects.value = projectList as Project[]
     const changePages = await Promise.all(
       projectIds.map((projectId) => pageAll(ChangeApi.getChangePage, { projectId }))
     )
