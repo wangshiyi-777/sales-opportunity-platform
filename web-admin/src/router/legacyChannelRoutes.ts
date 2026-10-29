@@ -41,7 +41,6 @@ export const LEGACY_CHANNEL_ROUTES: Record<string, string> = {
   '/channel/delivery/project': '/channel/project',
   '/channel/delivery/change': '/channel/project',
   '/channel/delivery/acceptance': '/channel/project',
-  '/channel/tools/contract-archive': '/channel/project',
   // 钱
   '/channel/money': '/channel/project',
   '/channel/money/receivable': '/channel/project',
@@ -82,22 +81,31 @@ export const LEGACY_CHANNEL_ROUTES: Record<string, string> = {
   '/channel/dev/dev-repository': '/channel/dev-center/dev-repository',
   '/channel/dev/dev-setting': '/channel/dev-center/dev-setting',
   '/channel/dev/dev-run-log': '/channel/dev-center/dev-run-log',
-  '/channel/assistant/ai-run': '/channel/dev-center/dev-run-log?tab=ai-run',
-  '/channel/assistant/ai-tool-call': '/channel/settings/ai-setting?tab=ai-tool-call',
+  '/channel/assistant/ai-run': '/channel/settings?tab=ai-setting',
 
-  // 设置与其他
-  '/channel/ai-provider': '/channel/settings/ai-setting',
-  '/channel/settings/ai-provider': '/channel/settings/ai-setting',
-  '/channel/settings/ai-provider/model': '/channel/settings/ai-setting?tab=model',
-  '/channel/ai-provider/model': '/channel/settings/ai-setting?tab=model',
-  '/channel/notification-draft': '/channel/settings/reminder?tab=draft',
-  '/channel/settings/notification-draft': '/channel/settings/reminder?tab=draft',
-  '/channel/reminder/notification-draft': '/channel/settings/reminder?tab=draft',
-  '/channel/reminder/reminder-rule': '/channel/settings/reminder?tab=rule',
-  '/channel/opportunity/event': '/channel/settings/system-log',
-  '/channel/party/tax': '/channel/settings/tax-rate',
-  '/channel/tools/data-check': '/channel/settings/data-check',
-  '/channel/share-link': '/channel/settings/share-link'
+  // 设置：工具箱 + 设置与其他 收成一页，子页面都变成页签
+  '/channel/toolbox': '/channel/settings?tab=export',
+  '/channel/tools/contract-archive': '/channel/settings?tab=contract-archive',
+  '/channel/assistant/ai-tool-call': '/channel/settings?tab=ai-setting',
+  '/channel/ai-provider': '/channel/settings?tab=ai-setting',
+  '/channel/settings/ai-provider': '/channel/settings?tab=ai-setting',
+  '/channel/settings/ai-provider/model': '/channel/settings?tab=ai-setting',
+  '/channel/ai-provider/model': '/channel/settings?tab=ai-setting',
+  '/channel/settings/ai-setting': '/channel/settings?tab=ai-setting',
+  '/channel/notification-draft': '/channel/settings?tab=reminder',
+  '/channel/settings/notification-draft': '/channel/settings?tab=reminder',
+  '/channel/reminder/notification-draft': '/channel/settings?tab=reminder',
+  '/channel/reminder/reminder-rule': '/channel/settings?tab=reminder',
+  '/channel/settings/reminder': '/channel/settings?tab=reminder',
+  '/channel/opportunity/event': '/channel/settings?tab=system-log',
+  '/channel/settings/system-log': '/channel/settings?tab=system-log',
+  '/channel/party/tax': '/channel/settings?tab=tax-rate',
+  '/channel/settings/tax-rate': '/channel/settings?tab=tax-rate',
+  '/channel/tools/data-check': '/channel/settings?tab=data-check',
+  '/channel/settings/data-check': '/channel/settings?tab=data-check',
+  '/channel/share-link': '/channel/settings?tab=share-link',
+  '/channel/settings/share-link': '/channel/settings?tab=share-link',
+  '/channel/settings/import-backup': '/channel/settings?tab=import-backup'
 }
 
 /** 命中旧路径就返回新位置（可能带 tab），否则返回 null */
