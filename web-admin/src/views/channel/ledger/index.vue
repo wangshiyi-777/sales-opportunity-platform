@@ -99,8 +99,8 @@
             <div class="stat-card is-warn">
               <span class="stat-card__label">还欠我们</span>
               <b class="stat-card__value">{{ formatWan(current.outstandingAmount) }}</b>
-              <span v-if="stuckAmount > 0" class="stat-card__hint is-danger">
-                其中卡住 {{ stuckCount }} 笔 · {{ formatWan(stuckAmount) }}
+              <span v-if="stuckCount > 0" class="stat-card__hint is-danger">
+                卡住 {{ stuckCount }} 笔<template v-if="maxStuckDays > 0"> · 最长 {{ maxStuckDays }} 天</template>
               </span>
             </div>
             <div class="stat-card">
@@ -517,10 +517,13 @@ const owedOf = (project: DebtProject) => {
   return cost + collection
 }
 
-const stuckAmount = computed(() =>
-  (overview.value?.stuckDeals ?? []).reduce((sum, item) => sum + Number(item.unpaidAmount ?? 0), 0)
-)
 const stuckCount = computed(() => (overview.value?.stuckDeals ?? []).length)
+const maxStuckDays = computed(() =>
+  (overview.value?.stuckDeals ?? []).reduce(
+    (max, item) => Math.max(max, Number(item.stuckDays ?? 0)),
+    0
+  )
+)
 
 /** 承诺兑现率：已兑现 / 总承诺 */
 const promiseStats = computed(() => {
