@@ -22,11 +22,12 @@
       <el-empty v-if="!list.length" description="还没有最终客户回款记录" :image-size="50" />
 
       <el-divider />
-      <el-form :model="form" label-width="88px" size="small">
+      <el-form :model="form" label-position="top" size="small">
         <el-form-item label="金额" required>
           <el-input v-model="form.amount" placeholder="最终客户付款金额">
             <template #append>元</template>
           </el-input>
+          <div v-if="amountWan" class="mt-2px text-12px text-[#5C6066]">= {{ amountWan }}</div>
         </el-form-item>
         <el-form-item label="日期" required>
           <el-date-picker
@@ -56,7 +57,7 @@
         v-hasPermi="['channel:debt:create']"
         @click="submit"
       >
-        登记
+        登记回款
       </el-button>
     </template>
   </Dialog>
@@ -70,7 +71,7 @@ import {
   EndCustomerSource,
   endCustomerSourceLabel
 } from '@/api/channel/endcustomer'
-import { formatAmount } from '../components/useChannelFormat'
+import { formatAmount, formatWan } from '../components/useChannelFormat'
 
 /** 最终客户回款追踪 */
 defineOptions({ name: 'ChannelEndCustomerPaymentDialog' })
@@ -89,6 +90,14 @@ const form = reactive<{
   source: EndCustomerSource
   remark: string
 }>({ amount: '', payDate: '', source: 'telecom', remark: '' })
+
+/** 金额实时换算成「万」，避免用户数位数（25 的表单规范） */
+const amountWan = computed(() => {
+  const raw = form.amount
+  const num = Number(raw)
+  if (!raw || Number.isNaN(num)) return ''
+  return Math.abs(num) < 10000 ? `${num.toFixed(2)} 元` : formatWan(num)
+})
 
 const today = () => {
   const d = new Date()

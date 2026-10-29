@@ -29,12 +29,13 @@
     </div>
 
     <Dialog v-model="visible" title="背靠背应付" width="440px">
-      <el-form :model="form" label-width="88px">
+      <el-form :model="form" label-position="top">
         <el-form-item label="收款方" required>
           <el-input v-model="form.payee" maxlength="200" />
         </el-form-item>
         <el-form-item label="应付金额" required>
           <el-input v-model="form.amount"><template #append>元</template></el-input>
+          <div v-if="amountWan" class="mt-2px text-12px text-[#5C6066]">= {{ amountWan }}</div>
         </el-form-item>
         <el-form-item label="约定付款日">
           <el-date-picker
@@ -64,7 +65,7 @@
       </el-form>
       <template #footer>
         <el-button @click="visible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="submit">保存</el-button>
+        <el-button type="primary" :loading="saving" @click="submit">保存应付</el-button>
       </template>
     </Dialog>
   </div>
@@ -72,7 +73,7 @@
 
 <script setup lang="ts">
 import { Payable, PayableApi } from '@/api/channel/payable'
-import { formatAmount } from '../components/useChannelFormat'
+import { formatAmount, formatWan } from '../components/useChannelFormat'
 
 /** 商机详情「到账/核销」页签里的背靠背应付：只看本项目，回款到了提示可付 */
 defineOptions({ name: 'ChannelPayablePanel' })
@@ -89,6 +90,14 @@ const form = reactive<Payable>({
   status: 'open',
   paidDate: null,
   remark: ''
+})
+
+/** 金额实时换算成「万」，避免用户数位数（25 的表单规范） */
+const amountWan = computed(() => {
+  const raw = form.amount
+  const num = Number(raw)
+  if (!raw || Number.isNaN(num)) return ''
+  return Math.abs(num) < 10000 ? `${num.toFixed(2)} 元` : formatWan(num)
 })
 
 const load = async () => {

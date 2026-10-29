@@ -1,10 +1,10 @@
 <template>
-  <Dialog :title="dialogTitle" v-model="dialogVisible" width="900">
+  <Dialog :title="dialogTitle" v-model="dialogVisible" width="640">
     <el-form
       ref="formRef"
       :model="formData"
       :rules="formRules"
-      label-width="120px"
+      label-position="top"
       v-loading="formLoading"
     >
       <el-divider content-position="left">基本信息</el-divider>
@@ -64,7 +64,9 @@
     </el-table>
 
     <template #footer>
-      <el-button type="primary" :loading="formLoading" @click="submitForm">保存草稿</el-button>
+      <el-button type="primary" :loading="formLoading" @click="submitForm">
+        {{ formType === 'create' ? '新增方案草稿' : '保存修改' }}
+      </el-button>
       <el-button @click="dialogVisible = false">取消</el-button>
     </template>
   </Dialog>

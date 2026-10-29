@@ -1,11 +1,11 @@
 <template>
-  <Dialog :title="dialogTitle" v-model="dialogVisible" width="900">
+  <Dialog :title="dialogTitle" v-model="dialogVisible" width="640">
     <el-divider content-position="left">基本信息</el-divider>
     <el-form
       ref="formRef"
       :model="formData"
       :rules="formRules"
-      label-width="120px"
+      label-position="top"
       v-loading="formLoading"
     >
       <el-form-item label="所属项目" prop="projectId">
@@ -46,6 +46,7 @@
         <el-input v-model="formData.ourCostDelta" placeholder="允许负数，最多两位小数">
           <template #append>元</template>
         </el-input>
+        <div v-if="amountWan" class="mt-2px text-12px text-[#5C6066]">= {{ amountWan }}</div>
       </el-form-item>
       <el-form-item label="结算报价增减" prop="settlementQuoteDelta">
         <el-input v-model="formData.settlementQuoteDelta" placeholder="允许负数，最多两位小数">
@@ -107,7 +108,9 @@
     </el-table>
 
     <template #footer>
-      <el-button type="primary" :loading="formLoading" @click="submitForm">保存草稿</el-button>
+      <el-button type="primary" :loading="formLoading" @click="submitForm">
+        {{ formType === 'update' ? '保存修改' : '新增变更' }}
+      </el-button>
       <el-button @click="dialogVisible = false">取消</el-button>
     </template>
   </Dialog>
@@ -119,6 +122,7 @@ import { ChangeApi, Change, ChangeItemRequest } from '@/api/channel/change'
 import { ChangeItemApi } from '@/api/channel/changeitem'
 import ProjectSelect from '../components/ProjectSelect.vue'
 import UserSelect from '../components/UserSelect.vue'
+import { formatWan } from '../components/useChannelFormat'
 
 import ChannelUploadFile from '../components/ChannelUploadFile.vue'
 defineOptions({ name: 'ChannelChangeForm' })
@@ -135,6 +139,13 @@ const moneyRule = {
   trigger: 'blur'
 }
 const formData = ref<Change>({ status: 'draft' })
+/** 金额实时换算成「万」，避免用户数位数（25 的表单规范） */
+const amountWan = computed(() => {
+  const raw = formData.value.ourCostDelta
+  const num = Number(raw)
+  if (!raw || Number.isNaN(num)) return ''
+  return Math.abs(num) < 10000 ? `${num.toFixed(2)} 元` : formatWan(num)
+})
 const formRules = {
   projectId: [{ required: true, message: '所属项目不能为空', trigger: 'change' }],
   code: [{ required: true, message: '变更单编码不能为空', trigger: 'blur' }],

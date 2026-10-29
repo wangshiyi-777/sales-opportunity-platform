@@ -1,10 +1,10 @@
 <template>
-  <Dialog :title="dialogTitle" v-model="dialogVisible" width="640">
+  <Dialog :title="dialogTitle" v-model="dialogVisible" width="560">
     <el-form
       ref="formRef"
       :model="formData"
       :rules="formRules"
-      label-width="160px"
+      label-position="top"
       v-loading="formLoading"
     >
       <el-form-item label="所属主体" prop="partyId">
@@ -30,7 +30,9 @@
       </el-form-item>
     </el-form>
     <template #footer>
-      <el-button @click="submitForm" type="primary" :disabled="formLoading">确 定</el-button>
+      <el-button @click="submitForm" type="primary" :disabled="formLoading">
+        {{ formType === 'create' ? '新增联系人' : '保存修改' }}
+      </el-button>
       <el-button @click="dialogVisible = false">取 消</el-button>
     </template>
   </Dialog>

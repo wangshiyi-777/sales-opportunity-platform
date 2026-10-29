@@ -2,13 +2,13 @@
   <Dialog
     :title="formType === 'create' ? '登记待开票' : '修改待开票'"
     v-model="dialogVisible"
-    width="640"
+    width="560"
   >
     <el-form
       ref="formRef"
       :model="formData"
       :rules="formRules"
-      label-width="110px"
+      label-position="top"
       v-loading="formLoading"
     >
       <el-form-item label="应收计划" prop="receivablePlanId">
@@ -37,6 +37,7 @@
         <el-input v-model="formData.amount" placeholder="价税合计，最多两位小数">
           <template #append>元</template>
         </el-input>
+        <div v-if="amountWan" class="mt-2px text-12px text-[#5C6066]">= {{ amountWan }}</div>
       </el-form-item>
       <el-form-item label="税率" prop="taxRate">
         <el-input v-model="formData.taxRate" placeholder="如 6，可不填" class="!w-160px">
@@ -59,7 +60,9 @@
       </el-form-item>
     </el-form>
     <template #footer>
-      <el-button type="primary" :loading="formLoading" @click="submitForm">保存</el-button>
+      <el-button type="primary" :loading="formLoading" @click="submitForm">
+        {{ formType === 'update' ? '保存修改' : '登记待开票' }}
+      </el-button>
       <el-button @click="dialogVisible = false">取消</el-button>
     </template>
   </Dialog>
@@ -73,7 +76,7 @@ import { useUserStore } from '@/store/modules/user'
 import ReceivablePlanSelect from '../components/ReceivablePlanSelect.vue'
 import PartySelect from '../components/PartySelect.vue'
 import UserSelect from '../components/UserSelect.vue'
-import { formatAmount } from '../components/useChannelFormat'
+import { formatAmount, formatWan } from '../components/useChannelFormat'
 
 defineOptions({ name: 'ChannelInvoiceForm' })
 
@@ -85,6 +88,13 @@ const fixedPlan = ref(false)
 const formRef = ref()
 const planHint = ref('')
 const formData = ref<Invoice>({ invoiceType: 'normal' })
+/** 金额实时换算成「万」，避免用户数位数（25 的表单规范） */
+const amountWan = computed(() => {
+  const raw = formData.value.amount
+  const num = Number(raw)
+  if (!raw || Number.isNaN(num)) return ''
+  return Math.abs(num) < 10000 ? `${num.toFixed(2)} 元` : formatWan(num)
+})
 const MONEY = /^\d{1,16}(\.\d{1,2})?$/
 const formRules = {
   receivablePlanId: [{ required: true, message: '请选择应收计划', trigger: 'change' }],

@@ -82,7 +82,7 @@
       :title="form.direction === 'out' ? '留存利润支出' : '补记留存利润'"
       width="420px"
     >
-      <el-form :model="form" label-width="72px">
+      <el-form :model="form" label-position="top">
         <el-form-item label="渠道">
           <PartySelect v-model="form.channelPartyId" placeholder="如太仓电信，可不选" />
         </el-form-item>
@@ -90,6 +90,7 @@
           <el-input v-model="form.amount" placeholder="金额">
             <template #append>元</template>
           </el-input>
+          <div v-if="amountWan" class="mt-2px text-12px text-[#5C6066]">= {{ amountWan }}</div>
         </el-form-item>
         <el-form-item label="用途">
           <el-input v-model="form.purpose" placeholder="如：支局商务费" maxlength="200" />
@@ -108,7 +109,9 @@
       </el-form>
       <template #footer>
         <el-button @click="visible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="submit">登记</el-button>
+        <el-button type="primary" :loading="saving" @click="submit">
+          {{ form.direction === 'out' ? '登记支出' : '登记补记' }}
+        </el-button>
       </template>
     </Dialog>
   </div>
@@ -116,7 +119,7 @@
 
 <script setup lang="ts">
 import { DebtApi, RetainedEntry, RetainedLedger } from '@/api/channel/debt'
-import { formatAmount } from '../components/useChannelFormat'
+import { formatAmount, formatWan } from '../components/useChannelFormat'
 import PartySelect from './PartySelect.vue'
 
 /** 留存利润台账：项目留存（自动算）＋补记 − 支出，不抵扣欠款 */
@@ -155,6 +158,14 @@ const form = reactive<{
   purpose: '',
   occurredDate: '',
   source: ''
+})
+
+/** 金额实时换算成「万」，避免用户数位数（25 的表单规范） */
+const amountWan = computed(() => {
+  const raw = form.amount
+  const num = Number(raw)
+  if (!raw || Number.isNaN(num)) return ''
+  return Math.abs(num) < 10000 ? `${num.toFixed(2)} 元` : formatWan(num)
 })
 
 const today = () => {

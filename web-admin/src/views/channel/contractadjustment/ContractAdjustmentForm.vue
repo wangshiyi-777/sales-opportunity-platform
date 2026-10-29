@@ -1,10 +1,10 @@
 <template>
-  <Dialog :title="dialogTitle" v-model="dialogVisible" width="640">
+  <Dialog :title="dialogTitle" v-model="dialogVisible" width="560">
     <el-form
       ref="formRef"
       :model="formData"
       :rules="formRules"
-      label-width="120px"
+      label-position="top"
       v-loading="formLoading"
     >
       <el-form-item label="本方合同" prop="contractId">
@@ -22,6 +22,7 @@
         <el-input v-model="formData.amountDelta" placeholder="允许负数，最多两位小数">
           <template #append>元</template>
         </el-input>
+        <div v-if="amountWan" class="mt-2px text-12px text-[#5C6066]">= {{ amountWan }}</div>
       </el-form-item>
       <el-form-item label="调整原因" prop="reason">
         <el-input v-model="formData.reason" type="textarea" :rows="3" />
@@ -31,7 +32,9 @@
       </el-form-item>
     </el-form>
     <template #footer>
-      <el-button type="primary" :loading="formLoading" @click="submitForm">保存草稿</el-button>
+      <el-button type="primary" :loading="formLoading" @click="submitForm">
+        {{ formType === 'update' ? '保存修改' : '新增调整草稿' }}
+      </el-button>
       <el-button @click="dialogVisible = false">取消</el-button>
     </template>
   </Dialog>
@@ -42,6 +45,7 @@ import { ContractAdjustmentApi, ContractAdjustment } from '@/api/channel/contrac
 import ContractSelect from '../components/ContractSelect.vue'
 
 import ChannelUploadFile from '../components/ChannelUploadFile.vue'
+import { formatWan } from '../components/useChannelFormat'
 defineOptions({ name: 'ChannelContractAdjustmentForm' })
 const message = useMessage()
 const dialogVisible = ref(false)
@@ -55,6 +59,13 @@ const moneyRule = {
   trigger: 'blur'
 }
 const formData = ref<ContractAdjustment>({ status: 'draft' })
+/** 合同增减额实时换算成「万」，避免用户数位数（25 的表单规范） */
+const amountWan = computed(() => {
+  const raw = formData.value.amountDelta
+  const num = Number(raw)
+  if (!raw || Number.isNaN(num)) return ''
+  return Math.abs(num) < 10000 ? `${num.toFixed(2)} 元` : formatWan(num)
+})
 const formRules = {
   contractId: [{ required: true, message: '本方合同不能为空', trigger: 'change' }],
   code: [{ required: true, message: '调整单编码不能为空', trigger: 'blur' }],

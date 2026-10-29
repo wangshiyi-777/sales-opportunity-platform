@@ -1,5 +1,5 @@
 <template>
-  <Dialog v-model="visible" :title="'价格凭证 · ' + name" width="640px">
+  <Dialog v-model="visible" :title="'价格凭证 · ' + name" width="560">
     <div v-loading="loading">
       <div class="evidence-tip">
         约定价多半是在微信、电话里谈的。把聊天原文或截图存下来，对账时会显示「有凭证」。保存后原文不能再改。
@@ -69,7 +69,7 @@
         </el-form>
       </div>
 
-      <el-form v-if="adding" :model="form" label-width="88px" class="evidence-form">
+      <el-form v-if="adding" :model="form" label-position="top" class="evidence-form">
         <el-form-item label="价格类型" required>
           <el-radio-group v-model="form.priceType">
             <el-radio-button v-for="item in PRICE_TYPES" :key="item.value" :value="item.value">{{
@@ -81,6 +81,7 @@
           <el-input v-model="form.amount" placeholder="凭证里说的价格">
             <template #append>元</template>
           </el-input>
+          <div v-if="amountWan" class="mt-2px text-12px text-[#5C6066]">= {{ amountWan }}</div>
         </el-form-item>
         <el-form-item label="凭证类型" required>
           <el-select v-model="form.evidenceType" class="!w-full">
@@ -158,7 +159,7 @@ import {
 import { OpportunityApi } from '@/api/channel/opportunity'
 import { PriceConfirmApi } from '@/api/channel/priceconfirm'
 import { EvidenceProofApi } from '@/api/channel/evidenceproof'
-import { formatAmount } from '../components/useChannelFormat'
+import { formatAmount, formatWan } from '../components/useChannelFormat'
 import ChannelUploadFile from '../components/ChannelUploadFile.vue'
 import ChannelAttachment from '../components/ChannelAttachment.vue'
 
@@ -184,6 +185,14 @@ const form = reactive({
   content: '',
   fileIds: '',
   updatePrice: true
+})
+
+/** 金额实时换算成「万」，避免用户数位数（25 的表单规范） */
+const amountWan = computed(() => {
+  const raw = form.amount
+  const num = Number(raw)
+  if (!raw || Number.isNaN(num)) return ''
+  return Math.abs(num) < 10000 ? `${num.toFixed(2)} 元` : formatWan(num)
 })
 
 const today = () => {

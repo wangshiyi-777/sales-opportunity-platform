@@ -21,7 +21,7 @@
         show-icon
         class="mb-8px"
       />
-      <el-form label-width="72px">
+      <el-form label-position="top">
         <el-form-item v-if="showAmount" label="金额">
           <el-input-number
             v-model="form.amount"
@@ -30,6 +30,7 @@
             :controls="false"
             class="w-full"
           />
+          <div v-if="amountWan" class="mt-2px text-12px text-[#5C6066]">= {{ amountWan }}</div>
         </el-form-item>
         <el-form-item v-if="showDate" label="日期">
           <el-date-picker
@@ -58,7 +59,7 @@
         :loading="loading"
         :disabled="clue?.adoptable === false"
         @click="handleConfirm"
-        >采纳</el-button
+        >采纳线索</el-button
       >
     </template>
   </el-dialog>
@@ -68,6 +69,7 @@
 import { ElMessage } from 'element-plus'
 import { ClueApi, CLUE_LABEL, type ImportClue } from '@/api/channel/import'
 import { useAgentContext } from './agent/useAgentContext'
+import { formatWan } from './useChannelFormat'
 
 defineOptions({ name: 'ClueAdoptDialog' })
 
@@ -81,6 +83,14 @@ const form = reactive<{ amount: number | null; targetDate: string | null; rate: 
   amount: null,
   targetDate: null,
   rate: null
+})
+
+/** 金额实时换算成「万」，避免用户数位数（25 的表单规范） */
+const amountWan = computed(() => {
+  const raw = form.amount
+  const num = Number(raw)
+  if (!raw || Number.isNaN(num)) return ''
+  return Math.abs(num) < 10000 ? `${num.toFixed(2)} 元` : formatWan(num)
 })
 
 const showAmount = computed(() =>

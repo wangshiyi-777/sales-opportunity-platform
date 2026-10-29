@@ -1,10 +1,10 @@
 <template>
-  <Dialog title="记录验收结果" v-model="dialogVisible" width="640">
+  <Dialog title="记录验收结果" v-model="dialogVisible" width="560">
     <el-form
       ref="formRef"
       :model="formData"
       :rules="formRules"
-      label-width="120px"
+      label-position="top"
       v-loading="loading"
     >
       <el-form-item label="验收记录">{{ row?.name }}</el-form-item>
@@ -37,7 +37,7 @@
       </el-form-item>
     </el-form>
     <template #footer>
-      <el-button type="primary" :loading="loading" @click="submitForm">确定</el-button>
+      <el-button type="primary" :loading="loading" @click="submitForm">记录验收</el-button>
       <el-button @click="dialogVisible = false">取消</el-button>
     </template>
   </Dialog>

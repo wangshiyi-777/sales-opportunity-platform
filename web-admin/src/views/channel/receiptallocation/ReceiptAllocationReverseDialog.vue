@@ -4,7 +4,7 @@
       ref="formRef"
       :model="formData"
       :rules="formRules"
-      label-width="120px"
+      label-position="top"
       v-loading="loading"
     >
       <el-form-item label="核销记录">{{ row?.id }}</el-form-item>
@@ -20,7 +20,7 @@
       </el-form-item>
     </el-form>
     <template #footer>
-      <el-button type="primary" :loading="loading" @click="submitForm">确定</el-button>
+      <el-button type="primary" :loading="loading" @click="submitForm">确认冲销</el-button>
       <el-button @click="dialogVisible = false">取消</el-button>
     </template>
   </Dialog>

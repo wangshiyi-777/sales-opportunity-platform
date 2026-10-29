@@ -1,10 +1,10 @@
 <template>
-  <Dialog :title="dialogTitle" v-model="dialogVisible" width="640">
+  <Dialog :title="dialogTitle" v-model="dialogVisible" width="560">
     <el-form
       ref="formRef"
       :model="formData"
       :rules="formRules"
-      label-width="120px"
+      label-position="top"
       v-loading="formLoading"
     >
       <el-form-item label="商机编码" prop="code"><el-input v-model="formData.code" /></el-form-item>
@@ -52,11 +52,12 @@
           ><template #append>元</template></el-input
         ></el-form-item
       >
-      <el-form-item label="约定价" prop="agreedPrice"
-        ><el-input v-model="formData.agreedPrice" placeholder="电信约定给我们的价格，未知可留空"
-          ><template #append>元</template></el-input
-        ></el-form-item
-      >
+      <el-form-item label="约定价" prop="agreedPrice">
+        <el-input v-model="formData.agreedPrice" placeholder="电信约定给我们的价格，未知可留空">
+          <template #append>元</template>
+        </el-input>
+        <div v-if="amountWan" class="mt-2px text-12px text-[#5C6066]">= {{ amountWan }}</div>
+      </el-form-item>
       <el-form-item label="预计合同价" prop="expectedContractAmount"
         ><el-input
           v-model="formData.expectedContractAmount"
@@ -122,7 +123,9 @@
       /></el-form-item>
     </el-form>
     <template #footer>
-      <el-button type="primary" :loading="formLoading" @click="submitForm">确定</el-button>
+      <el-button type="primary" :loading="formLoading" @click="submitForm">
+        {{ formType === 'update' ? '保存修改' : '新增商机' }}
+      </el-button>
       <el-button @click="dialogVisible = false">取消</el-button>
     </template>
   </Dialog>
@@ -135,7 +138,7 @@ import { OpportunityApi, Opportunity } from '@/api/channel/opportunity'
 import { PartyApi, Party } from '@/api/channel/party'
 import { getSimpleUserList, UserVO } from '@/api/system/user'
 import { SETTLEMENT_OPTIONS, DebtApi, DebtSimulate } from '@/api/channel/debt'
-import { formatAmount } from '../components/useChannelFormat'
+import { formatAmount, formatWan } from '../components/useChannelFormat'
 import PartySelect from '../debt/PartySelect.vue'
 
 defineOptions({ name: 'ChannelOpportunityForm' })
@@ -158,6 +161,13 @@ const formData = ref<Opportunity>({
   currency: 'CNY',
   stage: 'new',
   ownerUserId: useUserStore().getUser.id
+})
+/** 金额实时换算成「万」，避免用户数位数（25 的表单规范） */
+const amountWan = computed(() => {
+  const raw = formData.value.agreedPrice
+  const num = Number(raw)
+  if (!raw || Number.isNaN(num)) return ''
+  return Math.abs(num) < 10000 ? `${num.toFixed(2)} 元` : formatWan(num)
 })
 const formRules = {
   code: [{ required: true, message: '商机编码不能为空', trigger: 'blur' }],
@@ -287,7 +297,7 @@ defineExpose({ open })
 
 <style scoped>
 .opp-estimate {
-  margin: 0 0 12px 120px;
+  margin: 0 0 12px;
   padding: 10px 12px;
   border-radius: 8px;
   background: var(--el-fill-color-light);

@@ -1,6 +1,6 @@
 <template>
   <Dialog v-model="visible" title="登记坏账核销" width="480px">
-    <el-form :model="form" label-width="88px">
+    <el-form :model="form" label-position="top">
       <el-form-item label="渠道主体">
         <ChannelPartySelect
           v-model="form.channelPartyId"
@@ -14,6 +14,7 @@
         <el-input v-model="form.amount" placeholder="核销金额">
           <template #append>元</template>
         </el-input>
+        <div v-if="amountWan" class="mt-2px text-12px text-[#5C6066]">= {{ amountWan }}</div>
       </el-form-item>
       <el-form-item label="日期" required>
         <el-date-picker
@@ -39,7 +40,7 @@
     </el-form>
     <template #footer>
       <el-button @click="visible = false">取消</el-button>
-      <el-button type="primary" :loading="saving" @click="submit">登记</el-button>
+      <el-button type="primary" :loading="saving" @click="submit">登记核销</el-button>
     </template>
   </Dialog>
 </template>
@@ -48,6 +49,7 @@
 import { DebtApi } from '@/api/channel/debt'
 import ChannelPartySelect from './PartySelect.vue'
 import ChannelOpportunitySelect from '../components/OpportunitySelect.vue'
+import { formatWan } from '../components/useChannelFormat'
 
 /** 坏账核销：单独统计，不计入还款 */
 defineOptions({ name: 'ChannelWriteoffDialog' })
@@ -70,6 +72,14 @@ const form = reactive<{
   writeoffDate: '',
   reason: '',
   approveNote: ''
+})
+
+/** 金额实时换算成「万」，避免用户数位数（25 的表单规范） */
+const amountWan = computed(() => {
+  const raw = form.amount
+  const num = Number(raw)
+  if (!raw || Number.isNaN(num)) return ''
+  return Math.abs(num) < 10000 ? `${num.toFixed(2)} 元` : formatWan(num)
 })
 
 const today = () => {

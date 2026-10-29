@@ -1,10 +1,10 @@
 <template>
-  <Dialog title="关联商机参与方" v-model="dialogVisible" width="640">
+  <Dialog title="关联商机参与方" v-model="dialogVisible" width="560">
     <el-form
       ref="formRef"
       :model="formData"
       :rules="formRules"
-      label-width="120px"
+      label-position="top"
       v-loading="loading"
     >
       <el-form-item label="商机">{{ opportunity?.name }}</el-form-item>
@@ -43,7 +43,7 @@
       </el-form-item>
     </el-form>
     <template #footer>
-      <el-button type="primary" :loading="loading" @click="submitForm">确定</el-button>
+      <el-button type="primary" :loading="loading" @click="submitForm">关联参与方</el-button>
       <el-button @click="dialogVisible = false">取消</el-button>
     </template>
   </Dialog>

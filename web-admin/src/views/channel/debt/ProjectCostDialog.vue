@@ -1,5 +1,5 @@
 <template>
-  <Dialog v-model="visible" :title="'实际成本 · ' + (opportunityName || '')" width="560px">
+  <Dialog v-model="visible" :title="'实际成本 · ' + (opportunityName || '')" width="560">
     <div v-loading="loading">
       <div v-for="item in list" :key="item.id" class="cost-row">
         <div class="cost-row__main">
@@ -30,7 +30,7 @@
       </div>
 
       <el-divider />
-      <el-form :model="form" label-width="88px" size="small">
+      <el-form :model="form" label-position="top" size="small">
         <el-form-item label="类型" required>
           <el-radio-group v-model="form.costType">
             <el-radio v-for="item in PROJECT_COST_TYPES" :key="item.value" :value="item.value">
@@ -55,6 +55,7 @@
           <el-input v-model="form.amount" placeholder="金额">
             <template #append>元</template>
           </el-input>
+          <div v-if="amountWan" class="mt-2px text-12px text-[#5C6066]">= {{ amountWan }}</div>
         </el-form-item>
         <el-form-item label="日期" required>
           <el-date-picker
@@ -80,7 +81,7 @@
         v-hasPermi="['channel:opportunity:update']"
         @click="submit"
       >
-        登记
+        登记成本
       </el-button>
     </template>
   </Dialog>
@@ -94,7 +95,7 @@ import {
   ProjectCostSummary,
   projectCostTypeLabel
 } from '@/api/channel/projectcost'
-import { formatAmount } from '../components/useChannelFormat'
+import { formatAmount, formatWan } from '../components/useChannelFormat'
 
 /** 项目实际成本登记与毛利查看 */
 defineOptions({ name: 'ChannelProjectCostDialog' })
@@ -124,6 +125,13 @@ const form = reactive<{
   occurredDate: '',
   payee: '',
   remark: ''
+})
+/** 金额实时换算成「万」，避免用户数位数（25 的表单规范） */
+const amountWan = computed(() => {
+  const raw = form.amount
+  const num = Number(raw)
+  if (!raw || Number.isNaN(num)) return ''
+  return Math.abs(num) < 10000 ? `${num.toFixed(2)} 元` : formatWan(num)
 })
 
 const today = () => {

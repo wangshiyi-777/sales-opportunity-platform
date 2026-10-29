@@ -1,6 +1,6 @@
 <template>
   <Dialog v-model="visible" title="价格与结算" width="480px">
-    <el-form ref="formRef" :model="form" label-width="88px" v-loading="loading">
+    <el-form ref="formRef" :model="form" label-position="top" v-loading="loading">
       <el-form-item label="商机">
         <span class="font-600">{{ name }}</span>
       </el-form-item>
@@ -8,6 +8,7 @@
         <el-input v-model="form.costPrice" placeholder="我们报的开发成本，不知道就留空" clearable>
           <template #append>元</template>
         </el-input>
+        <div v-if="amountWan" class="mt-2px text-12px text-[#5C6066]">= {{ amountWan }}</div>
       </el-form-item>
       <el-form-item label="约定价">
         <el-input
@@ -42,7 +43,7 @@
     </el-form>
     <template #footer>
       <el-button @click="visible = false">取消</el-button>
-      <el-button type="primary" :loading="saving" @click="submit">保存</el-button>
+      <el-button type="primary" :loading="saving" @click="submit">保存价格与结算</el-button>
     </template>
   </Dialog>
 </template>
@@ -51,6 +52,7 @@
 import { OpportunityApi } from '@/api/channel/opportunity'
 import { SETTLEMENT_OPTIONS } from '@/api/channel/debt'
 import PartySelect from './PartySelect.vue'
+import { formatWan } from '../components/useChannelFormat'
 
 /** 修改商机成本价、约定价、结算方式、回款通道（任意阶段可改，用于计算电信欠款） */
 defineOptions({ name: 'ChannelPriceDialog' })
@@ -77,6 +79,14 @@ const form = reactive<{
 }>({
   costPrice: '',
   agreedPrice: ''
+})
+
+/** 金额实时换算成「万」，避免用户数位数（25 的表单规范） */
+const amountWan = computed(() => {
+  const raw = form.costPrice
+  const num = Number(raw)
+  if (!raw || Number.isNaN(num)) return ''
+  return Math.abs(num) < 10000 ? `${num.toFixed(2)} 元` : formatWan(num)
 })
 
 const text = (value: unknown) => (value === null || value === undefined ? '' : String(value))

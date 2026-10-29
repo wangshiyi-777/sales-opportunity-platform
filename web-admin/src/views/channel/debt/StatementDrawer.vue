@@ -128,7 +128,7 @@
       </el-form>
       <template #footer>
         <el-button @click="confirmVisible = false">取消</el-button>
-        <el-button type="primary" @click="submitConfirm">确认</el-button>
+        <el-button type="primary" @click="submitConfirm">确认对账单</el-button>
       </template>
     </Dialog>
   </el-drawer>

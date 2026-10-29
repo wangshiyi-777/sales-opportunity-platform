@@ -1,10 +1,10 @@
 <template>
-  <Dialog :title="dialogTitle" v-model="dialogVisible" width="720">
+  <Dialog :title="dialogTitle" v-model="dialogVisible" width="560">
     <el-form
       ref="formRef"
       :model="formData"
       :rules="formRules"
-      label-width="120px"
+      label-position="top"
       v-loading="formLoading"
     >
       <el-divider content-position="left">基本信息</el-divider>
@@ -30,6 +30,7 @@
         <el-input v-model="formData.amount" placeholder="最多两位小数">
           <template #append>元</template>
         </el-input>
+        <div v-if="amountWan" class="mt-2px text-12px text-[#5C6066]">= {{ amountWan }}</div>
       </el-form-item>
       <el-form-item label="币种" prop="currency">
         <el-input v-model="formData.currency" placeholder="如 CNY" />
@@ -82,7 +83,9 @@
       </el-form-item>
     </el-form>
     <template #footer>
-      <el-button type="primary" :loading="formLoading" @click="submitForm">确定</el-button>
+      <el-button type="primary" :loading="formLoading" @click="submitForm">
+        {{ formType === 'update' ? '保存修改' : '新增应收计划' }}
+      </el-button>
       <el-button @click="dialogVisible = false">取消</el-button>
     </template>
   </Dialog>
@@ -94,6 +97,7 @@ import { ReceivablePlanApi, ReceivablePlan } from '@/api/channel/receivableplan'
 import ContractSelect from '../components/ContractSelect.vue'
 import PartySelect from '../components/PartySelect.vue'
 import UserSelect from '../components/UserSelect.vue'
+import { formatWan } from '../components/useChannelFormat'
 
 defineOptions({ name: 'ChannelReceivablePlanForm' })
 const { t } = useI18n()
@@ -110,6 +114,13 @@ const moneyRule = {
 }
 type FormModel = Omit<ReceivablePlan, 'payerPartyId'> & { payerPartyId?: number }
 const formData = ref<FormModel>({ status: 'active', currency: 'CNY', triggerType: 'date' })
+/** 金额实时换算成「万」，避免用户数位数（25 的表单规范） */
+const amountWan = computed(() => {
+  const raw = formData.value.amount
+  const num = Number(raw)
+  if (!raw || Number.isNaN(num)) return ''
+  return Math.abs(num) < 10000 ? `${num.toFixed(2)} 元` : formatWan(num)
+})
 const formRules = {
   contractId: [{ required: true, message: '本方合同不能为空', trigger: 'change' }],
   installmentNo: [{ required: true, message: '期次编号不能为空', trigger: 'blur' }],

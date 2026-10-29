@@ -1,10 +1,10 @@
 <template>
-  <Dialog title="到账核销" v-model="dialogVisible" width="640">
+  <Dialog title="到账核销" v-model="dialogVisible" width="560">
     <el-form
       ref="formRef"
       :model="formData"
       :rules="formRules"
-      label-width="120px"
+      label-position="top"
       v-loading="loading"
     >
       <el-form-item label="已确认到账" prop="receiptId">
@@ -17,10 +17,11 @@
         <el-input v-model="formData.amount" placeholder="最多两位小数">
           <template #append>元</template>
         </el-input>
+        <div v-if="amountWan" class="mt-2px text-12px text-[#5C6066]">= {{ amountWan }}</div>
       </el-form-item>
     </el-form>
     <template #footer>
-      <el-button type="primary" :loading="loading" @click="submitForm">确定</el-button>
+      <el-button type="primary" :loading="loading" @click="submitForm">确认核销</el-button>
       <el-button @click="dialogVisible = false">取消</el-button>
     </template>
   </Dialog>
@@ -31,6 +32,7 @@ import { ReceiptAllocationApi, ReceiptAllocationSaveRequest } from '@/api/channe
 import ReceiptSelect from '../components/ReceiptSelect.vue'
 import ReceivablePlanSelect from '../components/ReceivablePlanSelect.vue'
 import type { FormRules } from 'element-plus'
+import { formatWan } from '../components/useChannelFormat'
 
 defineOptions({ name: 'ChannelReceiptAllocationAllocateDialog' })
 const message = useMessage()
@@ -52,6 +54,13 @@ const formRules: FormRules = {
   receivablePlanId: [{ required: true, message: '请选择应收计划', trigger: 'change' }],
   amount: [{ required: true, message: '请输入本次核销金额', trigger: 'blur' }, moneyRule]
 }
+/** 本次核销金额实时换算成「万」，避免用户数位数（25 的表单规范） */
+const amountWan = computed(() => {
+  const raw = formData.amount
+  const num = Number(raw)
+  if (!raw || Number.isNaN(num)) return ''
+  return Math.abs(num) < 10000 ? `${num.toFixed(2)} 元` : formatWan(num)
+})
 /** @param preset 从商机详情发起时预填到账、应收计划和金额（默认填到账未核销余额） */
 const open = (preset?: {
   receiptId?: number

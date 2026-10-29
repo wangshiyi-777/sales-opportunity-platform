@@ -1,6 +1,6 @@
 <template>
   <Dialog v-model="visible" title="登记回款通道费" width="480px">
-    <el-form :model="form" label-width="88px" v-loading="loading">
+    <el-form :model="form" label-position="top" v-loading="loading">
       <el-form-item label="商机">
         <span class="font-600">{{ name }}</span>
       </el-form-item>
@@ -22,6 +22,7 @@
         <el-input v-model="form.amount" :placeholder="amountPlaceholder" clearable>
           <template #append>元</template>
         </el-input>
+        <div v-if="amountWan" class="mt-2px text-12px text-[#5C6066]">= {{ amountWan }}</div>
       </el-form-item>
       <el-form-item label="日期" required>
         <el-date-picker
@@ -47,7 +48,7 @@
     </el-form>
     <template #footer>
       <el-button @click="visible = false">取消</el-button>
-      <el-button type="primary" :loading="saving" @click="submit">登记</el-button>
+      <el-button type="primary" :loading="saving" @click="submit">登记通道费</el-button>
     </template>
   </Dialog>
 </template>
@@ -55,7 +56,7 @@
 <script setup lang="ts">
 import { DebtApi } from '@/api/channel/debt'
 import { OpportunityApi } from '@/api/channel/opportunity'
-import { formatAmount } from '../components/useChannelFormat'
+import { formatAmount, formatWan } from '../components/useChannelFormat'
 import PartySelect from './PartySelect.vue'
 
 /** 登记季总等回款通道收取的费用 */
@@ -93,6 +94,14 @@ const amountPlaceholder = computed(() => {
     return `按约定价自动算：${formatAmount(Math.round(agreed.value * rate) / 100, '')}`
   }
   return '按费率扣时可留空'
+})
+
+/** 金额实时换算成「万」，避免用户数位数（25 的表单规范） */
+const amountWan = computed(() => {
+  const raw = form.amount
+  const num = Number(raw)
+  if (!raw || Number.isNaN(num)) return ''
+  return Math.abs(num) < 10000 ? `${num.toFixed(2)} 元` : formatWan(num)
 })
 
 const today = () => {
@@ -176,7 +185,7 @@ const submit = async () => {
 
 <style scoped>
 .fee-hint {
-  margin-left: 88px;
+  margin-left: 0;
   font-size: 12px;
   line-height: 1.6;
   color: var(--el-text-color-secondary);

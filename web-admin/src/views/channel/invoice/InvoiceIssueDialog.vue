@@ -4,7 +4,7 @@
       ref="formRef"
       :model="formData"
       :rules="formRules"
-      label-width="100px"
+      label-position="top"
       v-loading="loading"
     >
       <el-form-item label="开票金额">{{ formatAmount(invoice?.amount) }}</el-form-item>
