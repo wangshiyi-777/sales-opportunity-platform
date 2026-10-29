@@ -1,14 +1,18 @@
 <template>
-  <el-drawer
-    v-model="drawerVisible"
-    :title="opportunity ? `商机详情 · ${opportunity.name}` : '商机详情'"
-    :size="drawerSize"
-    @open="handleOpen"
+  <!--
+    inline 模式下渲染成普通容器（「项目详情」整页用），否则是抽屉。
+    两种形态共用同一份内容与状态，避免详情逻辑写两遍。
+  -->
+  <component
+    :is="inline ? 'div' : ElDrawer"
+    v-if="inline || drawerVisible"
+    v-bind="wrapperProps"
+    :class="{ 'opp-inline': inline }"
   >
     <!-- 常用操作：不管在哪个页签都能直接点 -->
     <div class="opp-actions">
-      <el-button size="small" :disabled="!hasPrev" @click="goPrev">‹ 上一个</el-button>
-      <el-button size="small" :disabled="!hasNext" @click="goNext">下一个 ›</el-button>
+      <el-button v-if="!inline" size="small" :disabled="!hasPrev" @click="goPrev">‹ 上一个</el-button>
+      <el-button v-if="!inline" size="small" :disabled="!hasNext" @click="goNext">下一个 ›</el-button>
       <el-button
         size="small"
         type="primary"
@@ -1235,7 +1239,7 @@
     <EvidenceDialog ref="evidenceRef" @success="handleOpen" />
     <ShareLinkDialog ref="shareRef" />
     <ClueAdoptDialog ref="clueAdoptRef" @success="onClueAdopted" />
-  </el-drawer>
+  </component>
 
   <!-- 工作台操作：在详情内直接新增与推进，完成后刷新详情 -->
   <FollowUpForm ref="followUpFormRef" @success="reload" />
@@ -1280,6 +1284,7 @@
 </template>
 
 <script setup lang="ts">
+import { ElDrawer } from 'element-plus'
 import { useWindowSize } from '@vueuse/core'
 import { DICT_TYPE } from '@/utils/dict'
 import {
@@ -1713,6 +1718,9 @@ const open = (row: Opportunity, tab?: string, action?: 'followup' | 'receipt') =
   drawerVisible.value = true
   setAgentOpportunity(row)
   loadClues(row.id)
+  if (props.inline) {
+    handleOpen()
+  }
   if (action) {
     nextTick(() => {
       if (action === 'followup') followUpFormRef.value?.open('create', undefined, row.id)
@@ -1736,8 +1744,30 @@ const emit = defineEmits<{ changed: [] }>()
 /**
  * 当前列表（用于「上一个 / 下一个」顺着列表看，样稿 04 的交互规则）。
  * 列表页把自己的 list 传进来即可，抽屉自己算相邻项。
+ *
+ * inline 模式（「项目详情」整页）直接给 inlineId，组件自己去取数。
  */
-const props = defineProps<{ navList?: Opportunity[] }>()
+const props = defineProps<{
+  navList?: Opportunity[]
+  inline?: boolean
+  inlineId?: number
+}>()
+
+/** 抽屉形态的 props；inline 形态渲染成普通容器，不需要这些 */
+const wrapperProps = computed(() => {
+  if (props.inline) {
+    return {}
+  }
+  return {
+    modelValue: drawerVisible.value,
+    'onUpdate:modelValue': (value: boolean) => {
+      drawerVisible.value = value
+    },
+    title: opportunity.value ? `商机详情 · ${opportunity.value.name}` : '商机详情',
+    size: drawerSize.value,
+    onOpen: handleOpen
+  }
+})
 
 const navIndex = computed(
   () => props.navList?.findIndex((item) => item.id === opportunity.value?.id) ?? -1
@@ -2105,7 +2135,7 @@ const handleOpen = async () => {
 const onChannelChanged = (event: globalThis.Event) => {
   const detail = (event as CustomEvent).detail
   if (
-    drawerVisible.value &&
+    (drawerVisible.value || props.inline) &&
     (!detail?.opportunityId || detail.opportunityId === opportunity.value?.id)
   ) {
     handleOpen()
@@ -2113,6 +2143,24 @@ const onChannelChanged = (event: globalThis.Event) => {
 }
 onMounted(() => window.addEventListener(CHANNEL_DATA_CHANGED, onChannelChanged))
 onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, onChannelChanged))
+
+/** inline 模式（项目详情整页）：给了 opportunityId 就自己取数 */
+const loadInline = async (id: number) => {
+  opportunity.value = { id } as Opportunity
+  activeTab.value = 'overview'
+  activeGroup.value = 'overview'
+  await nextTick()
+  await handleOpen()
+}
+watch(
+  () => props.inlineId,
+  (id) => {
+    if (props.inline && id) {
+      loadInline(id)
+    }
+  },
+  { immediate: true }
+)
 
 defineExpose({ open })
 </script>

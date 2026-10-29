@@ -172,7 +172,6 @@
     </div>
 
     <OpportunityForm ref="formRef" @success="reload" />
-    <OpportunityDetailDrawer ref="detailRef" :nav-list="navList" @changed="reload" />
   </ContentWrap>
 </template>
 
@@ -181,7 +180,6 @@ import { formatWan } from '../components/useChannelFormat'
 import { ProjectApi, ProjectBoardRow } from '@/api/channel/project'
 import { PartyApi, Party } from '@/api/channel/party'
 import OpportunityForm from '../opportunity/OpportunityForm.vue'
-import OpportunityDetailDrawer from '../opportunity/OpportunityDetailDrawer.vue'
 
 /**
  * 项目列表（新方案主入口）。
@@ -191,6 +189,8 @@ import OpportunityDetailDrawer from '../opportunity/OpportunityDetailDrawer.vue'
  * 口径见后端 ChannelProjectBoardService。
  */
 defineOptions({ name: 'ChannelProjectBoard' })
+
+const router = useRouter()
 
 const TABS = [
   { key: 'all', label: '全部' },
@@ -233,12 +233,8 @@ const rows = ref<ProjectBoardRow[]>([])
 const counts = ref<Record<string, number>>({})
 const total = ref(0)
 const channels = ref<Party[]>([])
-const navList = computed(() =>
-  rows.value.map((row) => ({ id: row.opportunityId, name: row.name, stage: row.stage }))
-)
 
 const formRef = ref()
-const detailRef = ref()
 
 const load = async () => {
   loading.value = true
@@ -351,8 +347,9 @@ const formatFollowDate = (time?: number | null) => {
 
 const openForm = (type: 'create' | 'update', id?: number) => formRef.value?.open(type, id)
 
+/** 点开一行 = 进项目详情（从线索到收完钱一页到底） */
 const openDetail = (row: ProjectBoardRow) => {
-  detailRef.value?.open({ id: row.opportunityId, name: row.name, stage: row.stage })
+  router.push({ path: '/channel/project/detail', query: { id: row.opportunityId } })
 }
 
 onMounted(() => {
