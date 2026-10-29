@@ -16,7 +16,8 @@
       </el-button>
     </div>
 
-    <el-table v-loading="loading" :data="list" :stripe="true">
+    <el-skeleton v-if="firstLoading" :rows="8" animated />
+    <el-table v-else v-loading="loading" :data="list" :stripe="true">
       <el-table-column label="发现日期" prop="foundDate" width="120" />
       <el-table-column label="公告标题" min-width="240" show-overflow-tooltip>
         <template #default="{ row }">
@@ -79,6 +80,8 @@ defineOptions({ name: 'ChannelBidNotice' })
 
 const message = useMessage()
 const loading = ref(false)
+/** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */
+const firstLoading = ref(true)
 const saving = ref(false)
 const list = ref<BidNotice[]>([])
 const visible = ref(false)
@@ -102,6 +105,7 @@ const getList = async () => {
     list.value = await BidNoticeApi.list()
   } finally {
     loading.value = false
+    firstLoading.value = false
   }
 }
 

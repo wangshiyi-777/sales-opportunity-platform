@@ -15,7 +15,8 @@
       </el-button>
     </div>
 
-    <el-table v-loading="loading" :data="list" :stripe="true">
+    <el-skeleton v-if="firstLoading" :rows="8" animated />
+    <el-table v-else v-loading="loading" :data="list" :stripe="true">
       <el-table-column label="提问时间" prop="askedTime" min-width="170" />
       <el-table-column label="问题" prop="question" min-width="240" show-overflow-tooltip />
       <el-table-column label="回答" prop="answer" min-width="300" show-overflow-tooltip />
@@ -65,6 +66,8 @@ defineOptions({ name: 'ChannelQaLog' })
 
 const message = useMessage()
 const loading = ref(false)
+/** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */
+const firstLoading = ref(true)
 const saving = ref(false)
 const list = ref<QaLog[]>([])
 const keyword = ref('')
@@ -77,6 +80,7 @@ const getList = async () => {
     list.value = await QaLogApi.list({ keyword: keyword.value || undefined, limit: 100 })
   } finally {
     loading.value = false
+    firstLoading.value = false
   }
 }
 

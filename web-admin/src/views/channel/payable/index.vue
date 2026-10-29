@@ -18,7 +18,8 @@
       </el-button>
     </div>
 
-    <el-table v-loading="loading" :data="list" :stripe="true">
+    <el-skeleton v-if="firstLoading" :rows="8" animated />
+    <el-table v-else v-loading="loading" :data="list" :stripe="true">
       <el-table-column label="项目" min-width="180" show-overflow-tooltip>
         <template #default="{ row }">{{ row.opportunityName || row.opportunityId }}</template>
       </el-table-column>
@@ -107,6 +108,8 @@ const status = ref<'open' | 'paid'>('open')
 const list = ref<Payable[]>([])
 const dueList = ref<Payable[]>([])
 const loading = ref(false)
+/** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */
+const firstLoading = ref(true)
 const visible = ref(false)
 const saving = ref(false)
 const form = reactive<Payable>({
@@ -127,6 +130,7 @@ const load = async () => {
     dueList.value = status.value === 'open' ? await PayableApi.due() : []
   } finally {
     loading.value = false
+    firstLoading.value = false
   }
 }
 

@@ -21,7 +21,8 @@
         >每年年末冻结后，合同、回款、欠款口径不再变化。</span
       >
     </div>
-    <el-table v-loading="loading" :data="list" :stripe="true">
+    <el-skeleton v-if="firstLoading" :rows="8" animated />
+    <el-table v-else v-loading="loading" :data="list" :stripe="true">
       <el-table-column label="年度" prop="year" width="90" />
       <el-table-column label="合同额" min-width="140">
         <template #default="{ row }">{{ formatAmount(row.contractAmount, '') }}</template>
@@ -52,6 +53,8 @@ defineOptions({ name: 'ChannelYearSnapshot' })
 
 const message = useMessage()
 const loading = ref(false)
+/** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */
+const firstLoading = ref(true)
 const freezing = ref(false)
 const year = ref<string>(String(new Date().getFullYear()))
 const list = ref<YearSnapshot[]>([])
@@ -62,6 +65,7 @@ const getList = async () => {
     list.value = await YearSnapshotApi.list()
   } finally {
     loading.value = false
+    firstLoading.value = false
   }
 }
 

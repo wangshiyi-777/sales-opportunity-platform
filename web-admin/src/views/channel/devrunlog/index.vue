@@ -40,7 +40,9 @@
       <el-button @click="handleQuery">刷新</el-button>
     </div>
 
+    <el-skeleton v-if="firstLoading" :rows="8" animated />
     <el-table
+      v-else
       v-loading="loading"
       :data="list"
       row-key="id"
@@ -201,6 +203,8 @@ defineOptions({ name: 'ChannelDevRunLog' })
 
 const route = useRoute()
 const loading = ref(false)
+/** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */
+const firstLoading = ref(true)
 const list = ref<DevRunLog[]>([])
 const total = ref(0)
 const statusBar = ref<DevStatusBar>()
@@ -322,6 +326,7 @@ const getList = async () => {
     await loadToday()
   } finally {
     loading.value = false
+    firstLoading.value = false
   }
 }
 const loadToday = async () => {

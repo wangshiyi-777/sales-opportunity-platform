@@ -61,7 +61,9 @@
   </ContentWrap>
 
   <ContentWrap>
+    <el-skeleton v-if="firstLoading" :rows="8" animated />
     <el-table
+      v-else
       row-key="id"
       v-loading="loading"
       :data="list"
@@ -216,6 +218,8 @@ const columnOptions = [
 ]
 
 const loading = ref(true)
+/** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */
+const firstLoading = ref(true)
 const list = ref<NotificationDraft[]>([])
 const total = ref(0)
 const queryParams = reactive({
@@ -236,6 +240,7 @@ const getList = async () => {
     total.value = data.total
   } finally {
     loading.value = false
+    firstLoading.value = false
   }
 }
 

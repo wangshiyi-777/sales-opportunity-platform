@@ -18,7 +18,8 @@
   </ContentWrap>
 
   <ContentWrap>
-    <el-table v-loading="loading" :data="list" stripe :show-overflow-tooltip="true">
+    <el-skeleton v-if="firstLoading" :rows="8" animated />
+    <el-table v-else v-loading="loading" :data="list" stripe :show-overflow-tooltip="true">
       <el-table-column label="项目名称" prop="name" min-width="200" />
       <el-table-column label="阶段" prop="stage" width="120" />
       <el-table-column label="渠道" min-width="140">
@@ -55,6 +56,8 @@ defineOptions({ name: 'ChannelSimilarProject' })
 
 const message = useMessage()
 const loading = ref(false)
+/** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */
+const firstLoading = ref(true)
 const opportunityId = ref<number>()
 const list = ref<SimilarProject[]>([])
 
@@ -68,6 +71,7 @@ const load = async () => {
     list.value = await SimilarProjectApi.list(opportunityId.value)
   } finally {
     loading.value = false
+    firstLoading.value = false
   }
 }
 </script>

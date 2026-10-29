@@ -13,7 +13,8 @@
         <Icon icon="ep:search" class="mr-5px" /> 查询
       </el-button>
     </div>
-    <el-table v-loading="loading" :data="buckets" :stripe="true">
+    <el-skeleton v-if="firstLoading" :rows="8" animated />
+    <el-table v-else v-loading="loading" :data="buckets" :stripe="true">
       <el-table-column label="月份" width="80">
         <template #default="{ row }">{{ row.month }} 月</template>
       </el-table-column>
@@ -44,6 +45,8 @@ import { formatAmount } from '../components/useChannelFormat'
 defineOptions({ name: 'ChannelBudgetRhythm' })
 
 const loading = ref(false)
+/** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */
+const firstLoading = ref(true)
 const partyId = ref<number | null>(null)
 const customerName = ref('')
 const buckets = ref<BudgetRhythmBucket[]>([])
@@ -66,6 +69,7 @@ const getData = async () => {
     })
   } finally {
     loading.value = false
+    firstLoading.value = false
   }
 }
 

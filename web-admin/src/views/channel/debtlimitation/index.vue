@@ -4,7 +4,8 @@
       时效参考起点取「欠款产生日、对账确认日、书面承诺日、催款/发函日、最近还款日」中最近的一个，到期参考日
       = 起点 + 3 年；少于 6 个月标红。本条只做提醒，不构成法律意见。
     </div>
-    <el-table v-loading="loading" :data="list" :stripe="true">
+    <el-skeleton v-if="firstLoading" :rows="8" animated />
+    <el-table v-else v-loading="loading" :data="list" :stripe="true">
       <el-table-column label="渠道" min-width="140">
         <template #default="{ row }">{{ row.channelName || '未指定渠道' }}</template>
       </el-table-column>
@@ -40,6 +41,8 @@ import { formatAmount } from '../components/useChannelFormat'
 defineOptions({ name: 'ChannelDebtLimitation' })
 
 const loading = ref(false)
+/** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */
+const firstLoading = ref(true)
 const list = ref<DebtLimitation[]>([])
 
 const sourceText = (row: DebtLimitation) => {
@@ -58,6 +61,7 @@ const getList = async () => {
     list.value = await DebtLimitationApi.summary()
   } finally {
     loading.value = false
+    firstLoading.value = false
   }
 }
 

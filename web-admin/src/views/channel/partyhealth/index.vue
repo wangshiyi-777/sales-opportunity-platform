@@ -14,7 +14,8 @@
         <Icon icon="ep:refresh" class="mr-5px" /> 刷新
       </el-button>
     </div>
-    <el-table v-loading="loading" :data="list" stripe :show-overflow-tooltip="true">
+    <el-skeleton v-if="firstLoading" :rows="8" animated />
+    <el-table v-else v-loading="loading" :data="list" stripe :show-overflow-tooltip="true">
       <el-table-column label="渠道" prop="channelName" min-width="160" />
       <el-table-column label="健康分" align="center" width="110">
         <template #default="{ row }">
@@ -76,6 +77,8 @@ import { formatAmount } from '../components/useChannelFormat'
 defineOptions({ name: 'ChannelPartyHealth' })
 
 const loading = ref(false)
+/** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */
+const firstLoading = ref(true)
 const list = ref<PartyHealth[]>([])
 
 const percent = (value?: number | null) =>
@@ -87,6 +90,7 @@ const getList = async () => {
     list.value = await PartyHealthApi.list()
   } finally {
     loading.value = false
+    firstLoading.value = false
   }
 }
 

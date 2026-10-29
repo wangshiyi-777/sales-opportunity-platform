@@ -1,5 +1,5 @@
 <template>
-  <ContentWrap v-loading="loading">
+  <ContentWrap v-loading="loading && !firstLoading">
     <div class="mb-8px flex flex-wrap items-center gap-12px">
       <ChannelPartySelect
         v-if="props.channelPartyId === undefined"
@@ -17,7 +17,8 @@
       </el-button>
     </div>
 
-    <template v-if="pack">
+    <el-skeleton v-if="firstLoading" :rows="8" animated />
+    <template v-else-if="pack">
       <el-descriptions :column="4" border class="mb-12px">
         <el-descriptions-item label="渠道">{{
           pack.channelName || '全部渠道'
@@ -149,6 +150,8 @@ const props = defineProps<{ channelPartyId?: number | null }>()
 
 const message = useMessage()
 const loading = ref(false)
+/** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */
+const firstLoading = ref(true)
 const exporting = ref(false)
 const channelPartyId = ref<number | null>(props.channelPartyId ?? null)
 const pack = ref<HandoverPackage | null>(null)
@@ -159,6 +162,7 @@ const load = async () => {
     pack.value = await HandoverApi.getPackage(channelPartyId.value ?? undefined)
   } finally {
     loading.value = false
+    firstLoading.value = false
   }
 }
 

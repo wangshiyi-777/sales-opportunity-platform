@@ -55,7 +55,8 @@
       <el-button size="small" @click="resetQuery"><Icon icon="ep:refresh" class="mr-4px" />重置</el-button>
     </div>
 
-    <el-table row-key="id" v-loading="loading" :data="list" :stripe="true">
+    <el-skeleton v-if="firstLoading" :rows="8" animated />
+    <el-table row-key="id" v-else v-loading="loading" :data="list" :stripe="true">
       <el-table-column label="时间" width="170">
         <template #default="{ row }">
           <div>{{ formatFull(row.occurredTime || row.createTime) }}</div>
@@ -151,6 +152,8 @@ defineOptions({ name: 'ChannelEvent' })
 const message = useMessage()
 
 const loading = ref(true)
+/** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */
+const firstLoading = ref(true)
 const list = ref<Event[]>([])
 const total = ref(0)
 const exportLoading = ref(false)
@@ -218,6 +221,7 @@ const getList = async () => {
     total.value = data.total
   } finally {
     loading.value = false
+    firstLoading.value = false
   }
 }
 

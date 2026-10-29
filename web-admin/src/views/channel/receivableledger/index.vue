@@ -80,6 +80,7 @@
     </el-table>
 
     <!-- 台账：每行一份已签本方合同 -->
+    <el-skeleton v-else-if="firstLoading" :rows="8" animated />
     <el-table v-else v-loading="loading" :data="list" stripe>
       <el-table-column label="项目 / 渠道" min-width="220">
         <template #default="{ row }">
@@ -212,6 +213,8 @@ const FOCUS = [
 
 const message = useMessage()
 const loading = ref(false)
+/** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */
+const firstLoading = ref(true)
 const list = ref<ReceivableLedger[]>([])
 const total = ref(0)
 const summary = ref<ReceivableLedgerSummary>()
@@ -253,6 +256,7 @@ const getList = async () => {
     total.value = data.total ?? 0
   } finally {
     loading.value = false
+    firstLoading.value = false
   }
 }
 const getSummary = async () => {

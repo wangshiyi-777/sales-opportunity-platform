@@ -111,7 +111,8 @@
       <el-switch v-model="collapseGroups" active-text="按组折叠" @change="handleQuery" />
     </div>
 
-    <el-table v-loading="loading" :data="list" stripe @selection-change="onSelect" row-key="id">
+    <el-skeleton v-if="firstLoading" :rows="8" animated />
+    <el-table v-else v-loading="loading" :data="list" stripe @selection-change="onSelect" row-key="id">
       <el-table-column type="selection" width="44" />
       <el-table-column label="仓库" min-width="240">
         <template #default="{ row }">
@@ -314,6 +315,8 @@ const route = useRoute()
 const router = useRouter()
 const drawerRef = ref()
 const loading = ref(false)
+/** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */
+const firstLoading = ref(true)
 const syncing = ref(false)
 const syncingCommits = ref(false)
 const backfillingBranch = ref(false)
@@ -381,6 +384,7 @@ const getList = async () => {
     syncUrl()
   } finally {
     loading.value = false
+    firstLoading.value = false
   }
 }
 

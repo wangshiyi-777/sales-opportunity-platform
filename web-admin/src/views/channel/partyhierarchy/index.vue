@@ -19,7 +19,8 @@
         </el-card>
       </el-col>
       <el-col :xs="24" :md="16">
-        <el-table v-loading="loading" :data="debt" :stripe="true">
+        <el-skeleton v-if="firstLoading" :rows="8" animated />
+        <el-table v-else v-loading="loading" :data="debt" :stripe="true">
           <el-table-column type="expand">
             <template #default="{ row }">
               <el-table :data="row.children" size="small" class="pl-40px">
@@ -80,6 +81,8 @@ import { formatAmount } from '../components/useChannelFormat'
 defineOptions({ name: 'ChannelPartyHierarchy' })
 
 const loading = ref(false)
+/** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */
+const firstLoading = ref(true)
 const tree = ref<PartyHierarchyNode[]>([])
 const debt = ref<PartyHierarchyDebt[]>([])
 
@@ -94,6 +97,7 @@ const getData = async () => {
     debt.value = debtData
   } finally {
     loading.value = false
+    firstLoading.value = false
   }
 }
 

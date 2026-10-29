@@ -33,7 +33,8 @@
         }}</el-tag>
       </el-descriptions-item>
     </el-descriptions>
-    <el-table v-loading="loading" :data="result.items" stripe>
+    <el-skeleton v-if="firstLoading" :rows="8" animated />
+    <el-table v-else v-loading="loading" :data="result.items" stripe>
       <el-table-column label="项目" prop="opportunityName" min-width="200" />
       <el-table-column label="报价成本" align="right" min-width="130">
         <template #default="{ row }">{{ formatAmount(row.quotedCost) }}</template>
@@ -76,6 +77,8 @@ defineOptions({ name: 'ChannelCostCalibration' })
 
 const message = useMessage()
 const loading = ref(false)
+/** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */
+const firstLoading = ref(true)
 const channelPartyId = ref<number | null>(null)
 const result = ref<CostCalibration>()
 
@@ -94,6 +97,7 @@ const load = async () => {
     result.value = await CostCalibrationApi.get(channelPartyId.value)
   } finally {
     loading.value = false
+    firstLoading.value = false
   }
 }
 </script>

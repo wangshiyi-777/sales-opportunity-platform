@@ -7,7 +7,8 @@
       <el-tab-pane label="全部" name="all" />
     </el-tabs>
 
-    <el-table v-loading="loading" :data="list" stripe @row-click="openDetail">
+    <el-skeleton v-if="firstLoading" :rows="8" animated />
+    <el-table v-else v-loading="loading" :data="list" stripe @row-click="openDetail">
       <el-table-column label="名称" min-width="200">
         <template #default="{ row }">
           <el-button link type="primary">{{ row.name }}</el-button>
@@ -81,6 +82,8 @@ import { CHANNEL_DATA_CHANGED } from '../components/agent/useAgentContext'
 defineOptions({ name: 'ChannelPartyOverview' })
 
 const loading = ref(false)
+/** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */
+const firstLoading = ref(true)
 const list = ref<PartyOverview[]>([])
 const type = ref('channel')
 const detailRef = ref()
@@ -92,6 +95,7 @@ const load = async () => {
     list.value = (await PartyOverviewApi.overview(type.value)) ?? []
   } finally {
     loading.value = false
+    firstLoading.value = false
   }
 }
 const openDetail = (row: PartyOverview) => detailRef.value?.open(row)

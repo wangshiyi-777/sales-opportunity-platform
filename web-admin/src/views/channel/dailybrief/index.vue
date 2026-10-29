@@ -25,7 +25,8 @@
       <div v-loading="loading" class="brief-content">{{ today?.content || '暂无简报' }}</div>
     </el-card>
 
-    <el-table v-loading="loading" :data="history" :stripe="true">
+    <el-skeleton v-if="firstLoading" :rows="8" animated />
+    <el-table v-else v-loading="loading" :data="history" :stripe="true">
       <el-table-column label="日期" prop="briefDate" width="140" />
       <el-table-column label="简报" min-width="320" show-overflow-tooltip>
         <template #default="{ row }">{{ row.content }}</template>
@@ -50,6 +51,8 @@ defineOptions({ name: 'ChannelDailyBrief' })
 const message = useMessage()
 const router = useRouter()
 const loading = ref(false)
+/** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */
+const firstLoading = ref(true)
 const today = ref<DailyBrief>()
 const history = ref<DailyBrief[]>([])
 
@@ -60,6 +63,7 @@ const load = async () => {
     history.value = await DailyBriefApi.list(30)
   } finally {
     loading.value = false
+    firstLoading.value = false
   }
 }
 

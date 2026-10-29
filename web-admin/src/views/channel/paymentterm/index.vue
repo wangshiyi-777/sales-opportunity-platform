@@ -6,7 +6,8 @@
       >
       <el-button @click="getData"> <Icon icon="ep:refresh" class="mr-5px" /> 刷新 </el-button>
     </div>
-    <el-table v-loading="loading" :data="buckets" :stripe="true">
+    <el-skeleton v-if="firstLoading" :rows="8" animated />
+    <el-table v-else v-loading="loading" :data="buckets" :stripe="true">
       <el-table-column label="付款条款" prop="label" min-width="150" />
       <el-table-column label="合同数" prop="contractCount" width="100" />
       <el-table-column label="应收期数" prop="planCount" width="100" />
@@ -37,6 +38,8 @@ import { formatAmount } from '../components/useChannelFormat'
 defineOptions({ name: 'ChannelPaymentTerm' })
 
 const loading = ref(false)
+/** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */
+const firstLoading = ref(true)
 const buckets = ref<PaymentTermBucket[]>([])
 
 const getData = async () => {
@@ -45,6 +48,7 @@ const getData = async () => {
     buckets.value = await PaymentTermApi.analysis()
   } finally {
     loading.value = false
+    firstLoading.value = false
   }
 }
 

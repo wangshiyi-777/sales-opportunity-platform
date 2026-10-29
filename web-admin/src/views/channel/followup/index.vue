@@ -64,8 +64,10 @@
 
   <!-- 列表 -->
   <ContentWrap>
+    <el-skeleton v-if="firstLoading" :rows="8" animated />
     <el-table
       row-key="id"
+      v-else
       v-loading="loading"
       :data="list"
       :stripe="true"
@@ -224,6 +226,8 @@ const columnOptions = [
 ]
 
 const loading = ref(true) // 列表的加载中
+/** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */
+const firstLoading = ref(true)
 const list = ref<FollowUp[]>([]) // 列表的数据
 const total = ref(0) // 列表的总页数
 const selectedIds = ref<number[]>([]) // 选中的编号
@@ -246,6 +250,7 @@ const getList = async () => {
     total.value = data.total
   } finally {
     loading.value = false
+    firstLoading.value = false
   }
 }
 

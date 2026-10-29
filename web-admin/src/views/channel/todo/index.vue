@@ -29,6 +29,7 @@
       </el-table-column>
     </el-table>
 
+    <el-skeleton v-else-if="firstLoading" :rows="8" animated />
     <div v-else v-loading="loading" class="todo-list">
       <el-empty v-if="!filtered.length" description="没有要处理的事，安心推进。" />
       <div v-for="(risk, index) in filtered" :key="index" class="todo-item">
@@ -86,6 +87,8 @@ defineOptions({ name: 'ChannelTodo' })
 const message = useMessage()
 const router = useRouter()
 const loading = ref(false)
+/** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */
+const firstLoading = ref(true)
 const risks = ref<ChannelRisk[]>([])
 const snoozed = ref<{ id: number; kind: string; untilDate?: string | null }[]>([])
 const activeKind = ref('')
@@ -121,6 +124,7 @@ const load = async () => {
     risks.value = (await TaskApi.getTaskRisks()) ?? []
   } finally {
     loading.value = false
+    firstLoading.value = false
   }
 }
 const loadSnoozed = async () => {

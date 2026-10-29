@@ -16,7 +16,8 @@
       </el-button>
     </div>
 
-    <el-table v-loading="loading" :data="list" :stripe="true">
+    <el-skeleton v-if="firstLoading" :rows="8" animated />
+    <el-table v-else v-loading="loading" :data="list" :stripe="true">
       <el-table-column label="发票照片" min-width="160">
         <template #default="{ row }">
           <ChannelAttachment :value="'[' + row.fileId + ']'" />
@@ -133,6 +134,8 @@ defineOptions({ name: 'ChannelInvoiceRecognition' })
 
 const message = useMessage()
 const loading = ref(false)
+/** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */
+const firstLoading = ref(true)
 const saving = ref(false)
 const list = ref<InvoiceRecognition[]>([])
 
@@ -168,6 +171,7 @@ const getList = async () => {
     list.value = await InvoiceRecognitionApi.list()
   } finally {
     loading.value = false
+    firstLoading.value = false
   }
 }
 

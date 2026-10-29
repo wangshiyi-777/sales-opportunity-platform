@@ -18,7 +18,8 @@
   </ContentWrap>
 
   <ContentWrap>
-    <el-table v-loading="loading" :data="list" stripe :show-overflow-tooltip="true">
+    <el-skeleton v-if="firstLoading" :rows="8" animated />
+    <el-table v-else v-loading="loading" :data="list" stripe :show-overflow-tooltip="true">
       <el-table-column label="排名" type="index" width="70" align="center" />
       <el-table-column label="项目" prop="opportunityName" min-width="200" />
       <el-table-column label="阶段" prop="stage" width="110" />
@@ -61,6 +62,8 @@ import { formatAmount } from '../components/useChannelFormat'
 defineOptions({ name: 'ChannelProjectRisk' })
 
 const loading = ref(false)
+/** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */
+const firstLoading = ref(true)
 const topN = ref(10)
 const list = ref<ProjectRisk[]>([])
 
@@ -73,6 +76,7 @@ const getList = async () => {
     list.value = await ProjectRiskApi.list(topN.value)
   } finally {
     loading.value = false
+    firstLoading.value = false
   }
 }
 

@@ -69,7 +69,9 @@
 
   <!-- 列表 -->
   <ContentWrap>
+    <el-skeleton v-if="firstLoading" :rows="8" animated />
     <el-table
+      v-else
       row-key="id"
       v-loading="loading"
       :data="list"
@@ -134,6 +136,8 @@ defineOptions({ name: 'ChannelProjectScope' })
 const message = useMessage() // 消息弹窗
 
 const loading = ref(true) // 列表的加载中
+/** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */
+const firstLoading = ref(true)
 const list = ref<ProjectScope[]>([]) // 列表的数据
 const total = ref(0) // 列表的总页数
 const queryParams = reactive({
@@ -156,6 +160,7 @@ const getList = async () => {
     total.value = data.total
   } finally {
     loading.value = false
+    firstLoading.value = false
   }
 }
 

@@ -14,7 +14,8 @@
       </el-col>
     </el-row>
 
-    <el-table :data="summary?.checks ?? []" :stripe="true">
+    <el-skeleton v-if="firstLoading" :rows="8" animated />
+    <el-table v-else :data="summary?.checks ?? []" :stripe="true">
       <el-table-column label="自检项" prop="label" min-width="200" />
       <el-table-column label="数量" prop="count" width="100" align="right" />
       <el-table-column label="状态" width="110" align="center">
@@ -43,6 +44,8 @@ import { DataCheckApi, DataCheckSummary } from '@/api/channel/datacheck'
 defineOptions({ name: 'ChannelDataCheck' })
 
 const loading = ref(false)
+/** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */
+const firstLoading = ref(true)
 const summary = ref<DataCheckSummary | null>(null)
 
 const counters = computed(() => [
@@ -58,6 +61,7 @@ const load = async () => {
     summary.value = await DataCheckApi.summary()
   } finally {
     loading.value = false
+    firstLoading.value = false
   }
 }
 

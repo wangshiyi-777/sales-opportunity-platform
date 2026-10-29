@@ -200,7 +200,8 @@
               </el-radio-group>
             </div>
           </template>
-          <el-table :data="filteredProjects" :max-height="560" size="small" @row-click="openDetail">
+          <el-skeleton v-if="firstLoading" :rows="8" animated />
+          <el-table v-else :data="filteredProjects" :max-height="560" size="small" @row-click="openDetail">
             <template #empty>
               <el-empty description="还没有已赢单或已签合同的项目" :image-size="60" />
             </template>
@@ -848,6 +849,8 @@ const canSeeLimitation = checkPermi(['channel:debt-limitation:query'])
 
 const message = useMessage()
 const loading = ref(true)
+/** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */
+const firstLoading = ref(true)
 const summary = ref<DebtSummary>()
 const total = ref<DebtSummary>()
 const channels = ref<DebtSummary[]>([])
@@ -1062,6 +1065,7 @@ const getData = async () => {
     forecast.value = data.forecast
   } finally {
     loading.value = false
+    firstLoading.value = false
   }
 }
 

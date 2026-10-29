@@ -32,7 +32,8 @@
       </el-tag>
     </div>
 
-    <el-table v-loading="loading" :data="list" :stripe="true">
+    <el-skeleton v-if="firstLoading" :rows="8" animated />
+    <el-table v-else v-loading="loading" :data="list" :stripe="true">
       <el-table-column label="用户" min-width="120">
         <template #default="{ row }">{{ row.userName || row.userId }}</template>
       </el-table-column>
@@ -106,6 +107,8 @@ const week = ref(new Date().toISOString().slice(0, 10))
 const list = ref<TimeEntry[]>([])
 const summary = ref<TimeEntrySummary | null>(null)
 const loading = ref(false)
+/** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */
+const firstLoading = ref(true)
 const visible = ref(false)
 const saving = ref(false)
 const form = reactive<TimeEntry>({
@@ -123,6 +126,7 @@ const load = async () => {
     summary.value = await TimeEntryApi.summary(week.value)
   } finally {
     loading.value = false
+    firstLoading.value = false
   }
 }
 

@@ -20,7 +20,8 @@
       </el-button>
     </div>
 
-    <el-table v-loading="loading" :data="progress" :stripe="true">
+    <el-skeleton v-if="firstLoading" :rows="8" animated />
+    <el-table v-else v-loading="loading" :data="progress" :stripe="true">
       <el-table-column label="对象" min-width="180">
         <template #default="{ row }">
           {{ row.userName || '全公司' }} · {{ row.channelName || '不限渠道' }}
@@ -96,6 +97,8 @@ const message = useMessage()
 const year = ref(String(new Date().getFullYear()))
 const progress = ref<AnnualTargetProgress[]>([])
 const loading = ref(false)
+/** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */
+const firstLoading = ref(true)
 const visible = ref(false)
 const saving = ref(false)
 const form = reactive<AnnualTarget>({
@@ -122,6 +125,7 @@ const load = async () => {
     progress.value = await AnnualTargetApi.progress(Number(year.value))
   } finally {
     loading.value = false
+    firstLoading.value = false
   }
 }
 
