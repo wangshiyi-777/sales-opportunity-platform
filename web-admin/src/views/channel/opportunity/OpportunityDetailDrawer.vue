@@ -86,7 +86,11 @@
 
     <el-tabs v-model="activeTab" v-loading="loading" class="opp-panes">
       <el-tab-pane label="概览" name="overview">
-        <el-card v-if="clues.length" class="clue-card" shadow="never">
+        <!--
+          「待确认线索」按新方案删掉：它只从 Excel 备注里来，系统做主账本以后不会再有新的
+          （已有的在迁移时转成跟进或待办）。这里先隐藏入口，代码留着。
+        -->
+        <el-card v-if="false" class="clue-card" shadow="never">
           <template #header>
             <div class="clue-card__header">
               <span>待确认线索（{{ pendingClueCount }}）</span>

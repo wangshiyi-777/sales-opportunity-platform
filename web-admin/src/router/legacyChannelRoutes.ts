@@ -57,20 +57,15 @@ export const LEGACY_CHANNEL_ROUTES: Record<string, string> = {
   '/channel/party/party': '/channel/relation?tab=party',
   '/channel/party/party-contact': '/channel/relation?tab=party-contact',
   '/channel/party-health': '/channel/relation?tab=party-health',
-  '/channel/review/party-hierarchy': '/channel/relation?tab=party-hierarchy',
   '/channel/party/partyrule': '/channel/relation?tab=party-rule',
 
   // 复盘（现名「目标与复盘」）
   '/channel/insight/performance': '/channel/review-board?tab=performance',
   '/channel/insight/annual-target': '/channel/review-board?tab=annual-target',
-  '/channel/insight/time-entry': '/channel/review-board?tab=time-entry',
-  '/channel/insight/scenario': '/channel/review-board?tab=scenario',
-  '/channel/insight/state-at': '/channel/review-board?tab=state-at',
+  '/channel/insight/time-entry': '/channel/contract-delivery/project?tab=time-entry',
   '/channel/review/monthly-review': '/channel/review-board?tab=monthly-review',
-  '/channel/review/budget-rhythm': '/channel/review-board?tab=budget-rhythm',
   '/channel/review/year-snapshot': '/channel/review-board?tab=year-snapshot',
   '/channel/review/annual-review': '/channel/review-board?tab=annual-review',
-  '/channel/review/payment-term': '/channel/review-board?tab=payment-term',
   '/channel/review/year-summary': '/channel/review-board?tab=year-summary',
 
   // 研发
@@ -78,7 +73,7 @@ export const LEGACY_CHANNEL_ROUTES: Record<string, string> = {
   '/channel/dev/dev-setting': '/channel/dev-center/dev-setting',
   '/channel/dev/dev-run-log': '/channel/dev-center/dev-run-log',
   '/channel/assistant/ai-run': '/channel/dev-center/dev-run-log?tab=ai-run',
-  '/channel/assistant/ai-tool-call': '/channel/dev-center/dev-run-log?tab=ai-tool-call',
+  '/channel/assistant/ai-tool-call': '/channel/settings/ai-setting?tab=ai-tool-call',
 
   // 设置与其他
   '/channel/ai-provider': '/channel/settings/ai-setting',

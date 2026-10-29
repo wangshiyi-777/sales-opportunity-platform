@@ -7,25 +7,25 @@ import MergedTabsPage from '../components/MergedTabsPage.vue'
 import { loadChannelPage as load } from '../components/mergedPage'
 
 /**
- * 工具箱：把原来散在「工具与设置」「省心与对外」里、且被隐藏起来的低频页面收成一页。
+ * 工具箱（过渡态）。
  *
- * 「老板只读视图」按样稿（13-每日简报）改成了「分享给别人看」的模式：
- * 从每日简报的「分享只读链接」进，不再单列一个页签。
+ * 新方案里这个入口整个取消：里面的东西要么删了、要么换到设置或项目页。
+ * 现在先摘掉「已删」和「别处已有」的，剩下的等第 3、6 步有了新家再撤：
+ *   中标公告、招投标日历 —— 依赖外网，删
+ *   一句话问数据 —— 和对话助手重复，删
+ *   每日简报 —— 首页就是简报
+ *   老板只读视图 —— 和首页重复（现在从每日简报进，一起没了）
+ *   月度复盘、数据自检、问答留痕 —— 别处已有
+ *   交接包 —— 多人功能，先隐藏
+ * 还留着的去处：导出中心 → 设置 › 导入与备份；发票照片识别 → 项目页 › 收（待接看图模型）；
+ *             合同归档核对 → 项目页 › 签；分享链接 → 设置
  */
 defineOptions({ name: 'ChannelToolbox' })
 
 const tabs = [
   { key: 'export', label: '导出中心', comp: load('export') },
-  { key: 'handover', label: '交接包', comp: load('handover') },
-  { key: 'data-check', label: '数据自检', comp: load('datacheck') },
-  { key: 'nl-query', label: '一句话问数据', comp: load('nlquery') },
   { key: 'invoice-recognition', label: '发票照片识别', comp: load('invoicerecognition') },
-  { key: 'daily-brief', label: '每日简报', comp: load('dailybrief') },
-  { key: 'monthly-review', label: '月度复盘', comp: load('monthlyreview') },
   { key: 'contract-archive', label: '合同归档核对', comp: load('contractarchive') },
-  { key: 'bid-notice', label: '中标公告', comp: load('bidnotice') },
-  { key: 'bid-calendar', label: '招投标日历', comp: load('bidcalendar') },
-  { key: 'qa-log', label: '问答留痕', comp: load('qalog') },
   { key: 'share-link', label: '分享链接', comp: load('sharelink') }
 ]
 </script>
