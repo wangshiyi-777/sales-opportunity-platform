@@ -1,6 +1,59 @@
 import request from '@/config/axios'
 import type { ChannelStatusRequest } from '../common'
 
+/** 阶段条一格：done 做完、doing 进行中、stuck 卡住、todo 还没到 */
+export type ProjectSegmentState = 'done' | 'doing' | 'stuck' | 'todo'
+
+/** 项目列表的一行：一个商机的全貌（谈 / 签 / 交付 / 收 + 卡在哪 + 下一步） */
+export interface ProjectBoardRow {
+  opportunityId: number
+  code?: string
+  name?: string
+  stage?: string
+  stageLabel?: string
+  channelPartyId?: number | null
+  channelName?: string | null
+  customerName?: string | null
+  ownerName?: string | null
+  contractAmount?: number | null
+  upstreamAmount?: number | null
+  invoicedAmount?: number | null
+  receivedAmount?: number | null
+  owedAmount?: number | null
+  overdueAmount?: number | null
+  unplannedAmount?: number | null
+  costPrice?: number | null
+  agreedPrice?: number | null
+  customerBudget?: number | null
+  expectedContractAmount?: number | null
+  signedContractCount?: number
+  pendingContractCount?: number
+  projectStatus?: string | null
+  devStatusText?: string | null
+  needDev?: boolean | null
+  projectCount?: number
+  missing?: string | null
+  nextAction?: string | null
+  nextFollowUpTime?: number | null
+  lastFollowUpTime?: number | null
+  stuckDays?: number | null
+  stuckType?: string | null
+  riskLevel?: string | null
+  riskReason?: string | null
+  devStaleDays?: number | null
+  openBlockers?: number | null
+  devNeedRepo?: boolean | null
+  /** 所属视图：talking / signed / delivering / collecting / settled / lost */
+  tab?: string
+  segments?: Record<string, ProjectSegmentState>
+}
+
+export interface ProjectBoardResult {
+  counts: Record<string, number>
+  total: number
+  rows: ProjectBoardRow[]
+}
+
 /** 交付项目信息 */
 export interface Project {
   id?: number
@@ -57,5 +110,10 @@ export const ProjectApi = {
   // 导出交付项目 Excel
   exportProject: async (params) => {
     return await request.download({ url: `/channel/project/export-excel`, params })
+  },
+
+  // 项目列表：商机 / 合同 / 交付 / 应收合成一行，按阶段切视图
+  getBoard: async (params: any): Promise<ProjectBoardResult> => {
+    return await request.get({ url: `/channel/project/board`, params })
   }
 }

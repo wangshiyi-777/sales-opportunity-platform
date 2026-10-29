@@ -1,0 +1,382 @@
+package com.company.sales.module.channel.service.project;
+
+import cn.hutool.core.util.StrUtil;
+import com.company.sales.module.channel.controller.admin.project.vo.ChannelProjectBoardReqVO;
+import com.company.sales.module.channel.controller.admin.project.vo.ChannelProjectBoardRespVO;
+import com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunityInsightRespVO;
+import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
+import com.company.sales.module.channel.service.ChannelBusinessGuard;
+import com.company.sales.module.channel.service.opportunity.ChannelOpportunityInsightService;
+import jakarta.annotation.Resource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static com.company.sales.module.channel.service.amount.ChannelAmountSql.*;
+
+/**
+ * 「项目」列表：一个商机就是一个项目，从线索一直到收完钱。
+ *
+ * <p>原来的商机、合同、交付项目、应收在这张表里合成一行，按阶段切成几个视图：
+ * 在谈 / 已签待交付 / 交付中 / 待收款 / 已结清 / 丢单。
+ * 金额口径统一走 {@link ChannelAmountSql}（本方合同 = 已签署有效金额；已收 = 有效核销）；
+ * 「卡在哪」复用商机洞察（欠款 / 卡了几天 / 风险），没有欠款权限时自动降级为按阶段判断。
+ *
+ * <p>数据量是「几百个商机」级别，一次取回后在内存里分类、筛选、分页，避免为每种视图写一套 SQL。
+ */
+@Service
+public class ChannelProjectBoardService {
+
+    private static final List<String> ACTIVE_STAGES =
+            List.of("new", "discovery", "proposal", "quotation", "negotiation");
+
+    @Resource
+    private JdbcTemplate jdbcTemplate;
+    @Resource
+    private ChannelBusinessGuard businessGuard;
+    @Resource
+    private ChannelOpportunityInsightService insightService;
+
+    public ChannelProjectBoardRespVO board(ChannelProjectBoardReqVO request) {
+        businessGuard.requirePermission("channel:opportunity:query");
+        List<ChannelProjectBoardRespVO.Row> rows = loadRows();
+        enrichInsights(rows);
+        rows.forEach(this::classify);
+
+        ChannelProjectBoardRespVO resp = new ChannelProjectBoardRespVO();
+        resp.setCounts(counts(rows));
+
+        List<ChannelProjectBoardRespVO.Row> filtered = rows.stream().filter(row -> match(row, request)).toList();
+        resp.setTotal((long) filtered.size());
+        resp.setRows(page(filtered, request));
+        return resp;
+    }
+
+    // ---------------------------------------------------------------- 取数
+
+    private List<ChannelProjectBoardRespVO.Row> loadRows() {
+        String signedCount = "(SELECT COUNT(*) FROM channel_contract c WHERE c.opportunity_id=op.id AND c.tenant_id=op.tenant_id"
+                + " AND c.deleted=0 AND c.kind='own' AND " + SIGNED + ")";
+        String pendingCount = "(SELECT COUNT(*) FROM channel_contract c WHERE c.opportunity_id=op.id AND c.tenant_id=op.tenant_id"
+                + " AND c.deleted=0 AND c.kind='own' AND c.status IN ('draft','pending_sign'))";
+        String contractAmount = "(SELECT SUM(" + EFFECTIVE_AMOUNT + ") FROM channel_contract c WHERE c.opportunity_id=op.id"
+                + " AND c.tenant_id=op.tenant_id AND c.deleted=0 AND c.kind='own' AND " + SIGNED + ")";
+        String upstreamAmount = "(SELECT SUM(" + EFFECTIVE_AMOUNT + ") FROM channel_contract c WHERE c.opportunity_id=op.id"
+                + " AND c.tenant_id=op.tenant_id AND c.deleted=0 AND c.kind='upstream' AND " + SIGNED + ")";
+        String invoicedAmount = "(SELECT COALESCE(SUM(i.amount),0) FROM channel_invoice i WHERE i.opportunity_id=op.id"
+                + " AND i.tenant_id=op.tenant_id AND i.deleted=0 AND i.status='issued')";
+        String receivedAmount = "(SELECT SUM(" + CONTRACT_RECEIVED + ") FROM channel_contract c WHERE c.opportunity_id=op.id"
+                + " AND c.tenant_id=op.tenant_id AND c.deleted=0 AND c.kind='own' AND " + SIGNED + ")";
+        String planJoin = " FROM channel_receivable_plan p JOIN channel_contract c ON c.id=p.contract_id AND c.tenant_id=p.tenant_id"
+                + " WHERE c.opportunity_id=op.id AND c.tenant_id=op.tenant_id AND c.deleted=0 AND c.kind='own' AND " + SIGNED
+                + " AND p.deleted=0 AND p.status='active'";
+        String plannedAmount = "(SELECT COALESCE(SUM(p.amount),0)" + planJoin + ")";
+        String unreceivedPlan = "(SELECT COALESCE(SUM(p.amount - " + PLAN_ALLOCATED + "),0)" + planJoin + ")";
+        String overdueAmount = "(SELECT COALESCE(SUM(p.amount - " + PLAN_ALLOCATED + "),0)" + planJoin + " AND " + PLAN_OVERDUE + ")";
+        String lastProject = "(SELECT pr.%s FROM channel_project pr WHERE pr.opportunity_id=op.id AND pr.tenant_id=op.tenant_id"
+                + " AND pr.deleted=0 ORDER BY pr.id DESC LIMIT 1)";
+        String customerName = "(SELECT p.name FROM channel_opportunity_party opp JOIN channel_party p"
+                + " ON p.id=opp.party_id AND p.tenant_id=opp.tenant_id WHERE opp.opportunity_id=op.id AND opp.tenant_id=op.tenant_id"
+                + " AND opp.deleted=0 AND opp.role='end_customer' ORDER BY opp.id LIMIT 1)";
+
+        String sql = "SELECT op.id, op.code, op.name, op.stage, op.owner_user_id, op.primary_channel_party_id,"
+                + " op.next_action, op.next_follow_up_time, op.last_follow_up_time, op.customer_budget, op.expected_contract_amount,"
+                + " (SELECT p.name FROM channel_party p WHERE p.id=op.primary_channel_party_id AND p.tenant_id=op.tenant_id) AS channel_name,"
+                + " " + customerName + " AS customer_name,"
+                + " " + COST_PRICE + " AS cost_price, " + AGREED_PRICE + " AS agreed_price,"
+                + " " + signedCount + " AS signed_contract_count, " + pendingCount + " AS pending_contract_count,"
+                + " " + contractAmount + " AS contract_amount, " + upstreamAmount + " AS upstream_amount,"
+                + " " + invoicedAmount + " AS invoiced_amount, " + receivedAmount + " AS received_amount,"
+                + " " + plannedAmount + " AS planned_amount, " + unreceivedPlan + " AS unreceived_plan, " + overdueAmount + " AS overdue_amount,"
+                + " " + String.format(lastProject, "status") + " AS project_status,"
+                + " " + String.format(lastProject, "dev_status_text") + " AS dev_status_text,"
+                + " " + String.format(lastProject, "need_dev") + " AS need_dev,"
+                + " (SELECT COUNT(*) FROM channel_project pr WHERE pr.opportunity_id=op.id AND pr.tenant_id=op.tenant_id AND pr.deleted=0) AS project_count"
+                + " FROM channel_opportunity op WHERE op.tenant_id=? AND op.deleted=0 AND " + businessGuard.visibility("op", false);
+
+        Map<String, String> stageLabels = dictLabels("channel_opportunity_stage");
+        Map<Long, String> owners = ownerNames();
+        List<ChannelProjectBoardRespVO.Row> rows = new ArrayList<>();
+        for (Map<String, Object> data : jdbcTemplate.queryForList(sql, ChannelTenantContext.tenantId())) {
+            ChannelProjectBoardRespVO.Row row = new ChannelProjectBoardRespVO.Row();
+            row.setOpportunityId(number(data.get("id")));
+            row.setCode((String) data.get("code"));
+            row.setName((String) data.get("name"));
+            row.setStage((String) data.get("stage"));
+            row.setStageLabel(stageLabels.getOrDefault(row.getStage(), row.getStage()));
+            row.setChannelPartyId(number(data.get("primary_channel_party_id")));
+            row.setChannelName((String) data.get("channel_name"));
+            row.setCustomerName((String) data.get("customer_name"));
+            row.setOwnerName(owners.get(number(data.get("owner_user_id"))));
+            row.setNextAction((String) data.get("next_action"));
+            row.setNextFollowUpTime(dateTime(data.get("next_follow_up_time")));
+            row.setLastFollowUpTime(dateTime(data.get("last_follow_up_time")));
+            row.setCustomerBudget(decimal(data.get("customer_budget")));
+            row.setExpectedContractAmount(decimal(data.get("expected_contract_amount")));
+            row.setCostPrice(decimal(data.get("cost_price")));
+            row.setAgreedPrice(decimal(data.get("agreed_price")));
+            row.setSignedContractCount(intValue(data.get("signed_contract_count")));
+            row.setPendingContractCount(intValue(data.get("pending_contract_count")));
+            row.setContractAmount(decimal(data.get("contract_amount")));
+            row.setUpstreamAmount(decimal(data.get("upstream_amount")));
+            row.setInvoicedAmount(decimal(data.get("invoiced_amount")));
+            row.setReceivedAmount(decimal(data.get("received_amount")));
+            row.setOverdueAmount(decimal(data.get("overdue_amount")));
+            BigDecimal planned = decimal(data.get("planned_amount"));
+            if (row.getContractAmount() != null) {
+                row.setUnplannedAmount(row.getContractAmount().subtract(planned == null ? BigDecimal.ZERO : planned));
+            }
+            row.setProjectStatus((String) data.get("project_status"));
+            row.setDevStatusText((String) data.get("dev_status_text"));
+            row.setNeedDev(bool(data.get("need_dev")));
+            row.setProjectCount(intValue(data.get("project_count")));
+            row.setMissing(missing(row));
+            rows.add(row);
+        }
+        return rows;
+    }
+
+    /** 缺的价格 / 未签合同：迁移阶段最容易漏的地方，列表里单独筛 */
+    private static String missing(ChannelProjectBoardRespVO.Row row) {
+        List<String> items = new ArrayList<>();
+        if (row.getCostPrice() == null) {
+            items.add("成本价");
+        }
+        if (row.getAgreedPrice() == null) {
+            items.add("约定价");
+        }
+        if (row.getContractAmount() == null || row.getContractAmount().signum() == 0) {
+            items.add("本方合同未签");
+        }
+        return items.isEmpty() ? null : String.join("、", items);
+    }
+
+    /** 「卡在哪」：欠款 / 卡了几天 / 风险 / 研发停滞，没有欠款权限时留空 */
+    private void enrichInsights(List<ChannelProjectBoardRespVO.Row> rows) {
+        List<Long> ids = rows.stream().map(ChannelProjectBoardRespVO.Row::getOpportunityId).toList();
+        Map<Long, OpportunityInsightRespVO> insights = new LinkedHashMap<>();
+        try {
+            for (OpportunityInsightRespVO item : insightService.insights(ids)) {
+                insights.put(item.getOpportunityId(), item);
+            }
+        } catch (RuntimeException error) {
+            return;
+        }
+        for (ChannelProjectBoardRespVO.Row row : rows) {
+            OpportunityInsightRespVO item = insights.get(row.getOpportunityId());
+            if (item == null) {
+                continue;
+            }
+            row.setOwedAmount(item.getOwedAmount());
+            row.setStuckDays(item.getStuckDays());
+            row.setStuckType(item.getStuckType());
+            row.setRiskLevel(item.getRiskLevel());
+            row.setRiskReason(item.getRiskReason());
+            row.setDevStaleDays(item.getDevStaleDays());
+            row.setOpenBlockers(item.getOpenBlockers());
+            row.setDevNeedRepo(item.getDevNeedRepo());
+        }
+    }
+
+    // ---------------------------------------------------------------- 分类与阶段条
+
+    /** 归属视图 + 阶段条四格状态 */
+    private void classify(ChannelProjectBoardRespVO.Row row) {
+        boolean signed = intValue(row.getSignedContractCount()) > 0;
+        BigDecimal contract = zero(row.getContractAmount());
+        BigDecimal received = zero(row.getReceivedAmount());
+        boolean settled = contract.signum() > 0 && received.compareTo(contract) >= 0;
+        String status = row.getProjectStatus();
+        boolean stuck = isStuck(row);
+
+        String tab;
+        if ("lost".equals(row.getStage())) {
+            tab = "lost";
+        } else if (!signed) {
+            tab = "talking";
+        } else if (settled) {
+            tab = "settled";
+        } else if ("delivering".equals(status) || "accepting".equals(status)) {
+            tab = "delivering";
+        } else if ("accepted".equals(status) || "closed".equals(status) || received.signum() > 0) {
+            tab = "collecting";
+        } else {
+            tab = "signed";
+        }
+        row.setTab(tab);
+
+        Map<String, String> segments = new LinkedHashMap<>();
+        segments.put("talk", signed || "won".equals(row.getStage()) ? "done" : ("lost".equals(row.getStage()) ? "todo" : "doing"));
+        if (signed) {
+            segments.put("sign", "done");
+        } else if (intValue(row.getPendingContractCount()) > 0) {
+            segments.put("sign", "doing");
+        } else if ("won".equals(row.getStage())) {
+            segments.put("sign", "stuck");
+        } else {
+            segments.put("sign", "todo");
+        }
+        segments.put("deliver", deliverSegment(status, stuck));
+        if (settled) {
+            segments.put("collect", "done");
+        } else if (zero(row.getOverdueAmount()).signum() > 0) {
+            segments.put("collect", "stuck");
+        } else if (received.signum() > 0) {
+            segments.put("collect", "doing");
+        } else {
+            segments.put("collect", "todo");
+        }
+        row.setSegments(segments);
+    }
+
+    private static String deliverSegment(String status, boolean stuck) {
+        if (status == null) {
+            return "todo";
+        }
+        return switch (status) {
+            case "accepted", "closed" -> "done";
+            case "delivering", "accepting" -> stuck ? "stuck" : "doing";
+            case "planned" -> "doing";
+            default -> "todo";
+        };
+    }
+
+    private static boolean isStuck(ChannelProjectBoardRespVO.Row row) {
+        if ("high".equals(row.getRiskLevel())) {
+            return true;
+        }
+        if (row.getStuckDays() != null && row.getStuckDays() >= 30) {
+            return true;
+        }
+        return row.getDevStaleDays() != null && row.getDevStaleDays() >= 14;
+    }
+
+    // ---------------------------------------------------------------- 筛选与分页
+
+    private Map<String, Integer> counts(List<ChannelProjectBoardRespVO.Row> rows) {
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        counts.put("all", 0);
+        for (String tab : List.of("talking", "signed", "delivering", "collecting", "settled", "lost")) {
+            counts.put(tab, 0);
+        }
+        counts.put("overdue", 0);
+        for (ChannelProjectBoardRespVO.Row row : rows) {
+            if (!"lost".equals(row.getTab())) {
+                counts.merge("all", 1, Integer::sum);
+            }
+            counts.merge(row.getTab(), 1, Integer::sum);
+            if (zero(row.getOverdueAmount()).signum() > 0) {
+                counts.merge("overdue", 1, Integer::sum);
+            }
+        }
+        return counts;
+    }
+
+    private boolean match(ChannelProjectBoardRespVO.Row row, ChannelProjectBoardReqVO request) {
+        String tab = StrUtil.blankToDefault(request.getTab(), "all");
+        if (!"all".equals(tab) && !tab.equals(row.getTab())) {
+            return false;
+        }
+        if (request.getChannelPartyId() != null && !request.getChannelPartyId().equals(row.getChannelPartyId())) {
+            return false;
+        }
+        if ("stuck".equals(request.getFlag())) {
+            if (!isStuck(row) && zero(row.getOverdueAmount()).signum() == 0) {
+                return false;
+            }
+        }
+        if ("missing-price".equals(request.getFlag()) && StrUtil.isBlank(row.getMissing())) {
+            return false;
+        }
+        String keyword = StrUtil.trim(request.getKeyword());
+        if (StrUtil.isBlank(keyword)) {
+            return true;
+        }
+        return contains(row.getName(), keyword) || contains(row.getCode(), keyword)
+                || contains(row.getChannelName(), keyword) || contains(row.getCustomerName(), keyword);
+    }
+
+    private static boolean contains(String text, String keyword) {
+        return text != null && text.toLowerCase().contains(keyword.toLowerCase());
+    }
+
+    private static <T> List<T> page(List<T> rows, ChannelProjectBoardReqVO request) {
+        int pageNo = request.getPageNo() == null || request.getPageNo() < 1 ? 1 : request.getPageNo();
+        int pageSize = request.getPageSize() == null || request.getPageSize() < 1 ? 20 : request.getPageSize();
+        int from = (pageNo - 1) * pageSize;
+        if (from >= rows.size()) {
+            return List.of();
+        }
+        return new ArrayList<>(rows.subList(from, Math.min(rows.size(), from + pageSize)));
+    }
+
+    // ---------------------------------------------------------------- 小工具
+
+    private Map<String, String> dictLabels(String dictType) {
+        Map<String, String> labels = new LinkedHashMap<>();
+        for (Map<String, Object> row : jdbcTemplate.queryForList(
+                "SELECT value, label FROM system_dict_data WHERE dict_type=? AND deleted=0", dictType)) {
+            labels.put((String) row.get("value"), (String) row.get("label"));
+        }
+        return labels;
+    }
+
+    private Map<Long, String> ownerNames() {
+        Map<Long, String> names = new LinkedHashMap<>();
+        for (Map<String, Object> row : jdbcTemplate.queryForList(
+                "SELECT id, nickname FROM system_users WHERE deleted=0")) {
+            names.put(number(row.get("id")), (String) row.get("nickname"));
+        }
+        return names;
+    }
+
+    private static Long number(Object value) {
+        return value == null ? null : ((Number) value).longValue();
+    }
+
+    private static Integer intValue(Object value) {
+        return value == null ? 0 : ((Number) value).intValue();
+    }
+
+    private static BigDecimal decimal(Object value) {
+        if (value == null) {
+            return null;
+        }
+        return value instanceof BigDecimal decimal ? decimal : new BigDecimal(String.valueOf(value));
+    }
+
+    private static BigDecimal zero(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value;
+    }
+
+    private static Boolean bool(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof Boolean flag) {
+            return flag;
+        }
+        if (value instanceof Number number) {
+            return number.intValue() != 0;
+        }
+        return "1".equals(String.valueOf(value)) || "true".equalsIgnoreCase(String.valueOf(value));
+    }
+
+    private static java.time.LocalDateTime dateTime(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof java.sql.Timestamp timestamp) {
+            return timestamp.toLocalDateTime();
+        }
+        if (value instanceof java.time.LocalDateTime time) {
+            return time;
+        }
+        return null;
+    }
+}

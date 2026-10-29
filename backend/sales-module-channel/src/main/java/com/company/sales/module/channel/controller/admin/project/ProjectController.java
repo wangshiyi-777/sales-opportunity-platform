@@ -41,6 +41,9 @@ public class ProjectController {
     @Resource
     private com.company.sales.module.channel.service.delivery.ChannelDeliveryService workflowService;
 
+    @Resource
+    private com.company.sales.module.channel.service.project.ChannelProjectBoardService boardService;
+
     @PostMapping("/create")
     @PreAuthorize("@ss.hasPermission('channel:project:create')")
     public CommonResult<Long> create(@Valid @RequestBody ProjectSaveReqVO request) {
@@ -93,6 +96,14 @@ public class ProjectController {
     public CommonResult<PageResult<ProjectRespVO>> getProjectPage(@Valid ProjectPageReqVO pageReqVO) {
         PageResult<ProjectDO> pageResult = projectService.getProjectPage(pageReqVO);
         return success(BeanUtils.toBean(pageResult, ProjectRespVO.class));
+    }
+
+    @GetMapping("/board")
+    @Operation(summary = "项目列表：商机 / 合同 / 交付 / 应收合成一行，按阶段切视图")
+    @PreAuthorize("@ss.hasPermission('channel:opportunity:query')")
+    public CommonResult<com.company.sales.module.channel.controller.admin.project.vo.ChannelProjectBoardRespVO> board(
+            @Valid com.company.sales.module.channel.controller.admin.project.vo.ChannelProjectBoardReqVO request) {
+        return success(boardService.board(request));
     }
 
     @GetMapping("/export-excel")
