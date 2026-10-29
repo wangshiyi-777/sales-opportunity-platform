@@ -7,6 +7,8 @@
   >
     <!-- 常用操作：不管在哪个页签都能直接点 -->
     <div class="opp-actions">
+      <el-button size="small" :disabled="!hasPrev" @click="goPrev">‹ 上一个</el-button>
+      <el-button size="small" :disabled="!hasNext" @click="goNext">下一个 ›</el-button>
       <el-button
         size="small"
         type="primary"
@@ -1400,7 +1402,8 @@ const GROUPS = [
   { key: 'talk', label: '谈', tabs: ['followup', 'requirement', 'solution', 'quote'] },
   { key: 'sign', label: '签', tabs: ['contract', 'change', 'acceptance'] },
   { key: 'collect', label: '收', tabs: ['receivable', 'invoice', 'receipt'] },
-  { key: 'record', label: '记录', tabs: ['timeline', 'assistant'] }
+  // 研发页签原来没挂到任何分组里，等于点不到；按样稿（03-商机详情）补到「记录」组
+  { key: 'record', label: '记录', tabs: ['timeline', 'dev', 'assistant'] }
 ]
 const SUB_LABELS: Record<string, string> = {
   overview: '概览',
@@ -1415,6 +1418,7 @@ const SUB_LABELS: Record<string, string> = {
   invoice: '开票',
   receipt: '到账/核销',
   timeline: '时间线',
+  dev: '研发',
   assistant: 'AI 建议'
 }
 /** 每组上次看的子页签，切回来时还在原处 */
@@ -1845,6 +1849,30 @@ const askAgent = () => {
 /** ===== 工作台操作 ===== */
 const message = useMessage()
 const emit = defineEmits<{ changed: [] }>()
+
+/**
+ * 当前列表（用于「上一个 / 下一个」顺着列表看，样稿 04 的交互规则）。
+ * 列表页把自己的 list 传进来即可，抽屉自己算相邻项。
+ */
+const props = defineProps<{ navList?: Opportunity[] }>()
+
+const navIndex = computed(
+  () => props.navList?.findIndex((item) => item.id === opportunity.value?.id) ?? -1
+)
+const hasPrev = computed(() => navIndex.value > 0)
+const hasNext = computed(
+  () => navIndex.value >= 0 && navIndex.value < (props.navList?.length ?? 0) - 1
+)
+const goPrev = () => {
+  if (hasPrev.value) {
+    open(props.navList![navIndex.value - 1])
+  }
+}
+const goNext = () => {
+  if (hasNext.value) {
+    open(props.navList![navIndex.value + 1])
+  }
+}
 const opportunityId = computed(() => opportunity.value?.id)
 const followUpFormRef = ref()
 const requirementFormRef = ref()

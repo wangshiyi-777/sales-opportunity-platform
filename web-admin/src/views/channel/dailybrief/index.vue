@@ -4,9 +4,15 @@
       <span class="text-13px text-[var(--el-text-color-secondary)]"
         >每天 8:00 自动生成，汇总当天到期的应收、承诺与时效提醒。</span
       >
-      <el-button plain @click="copy(today?.content || '')">
-        <Icon icon="ep:document-copy" class="mr-5px" /> 复制今天的简报
-      </el-button>
+      <div class="flex items-center gap-8px">
+        <el-button plain @click="copy(today?.content || '')">
+          <Icon icon="ep:document-copy" class="mr-5px" /> 复制今天的简报
+        </el-button>
+        <!-- 只读视图作为「分享给别人看」的模式：不占菜单，从这里进（样稿 13） -->
+        <el-button type="primary" plain @click="router.push({ name: 'ChannelReadonlyView' })">
+          <Icon icon="ep:share" class="mr-5px" /> 分享只读链接
+        </el-button>
+      </div>
     </div>
 
     <el-card shadow="never" class="mb-12px">
@@ -42,6 +48,7 @@ import { DailyBrief, DailyBriefApi } from '@/api/channel/dailybrief'
 defineOptions({ name: 'ChannelDailyBrief' })
 
 const message = useMessage()
+const router = useRouter()
 const loading = ref(false)
 const today = ref<DailyBrief>()
 const history = ref<DailyBrief[]>([])

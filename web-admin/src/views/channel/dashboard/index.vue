@@ -38,7 +38,10 @@
         class="ask__item"
         :class="[`is-${item.key}`, { 'is-link': item.link }]"
         :title="item.exact"
-        @click="item.link && router.push({ name: item.link })"
+        @click="
+          item.link &&
+          router.push({ name: item.link, query: item.linkTab ? { tab: item.linkTab } : undefined })
+        "
       >
         <div class="ask__label">{{ item.label }}</div>
         <div class="ask__value">
@@ -371,6 +374,8 @@ interface AskItem {
   delta?: string
   deltaGood?: boolean
   link?: string
+  /** 跳到合并页时带的页签（例如「电信欠款」在「回款与欠款」这一页里） */
+  linkTab?: string
 }
 /** 老板四问：电信还欠、未收、签了未签、签了没收完（数字同周报一个来源） */
 const asks = computed<AskItem[]>(() => {
@@ -388,7 +393,8 @@ const asks = computed<AskItem[]>(() => {
       )}，已还 ${formatWan(debt.value.repaidAmount)}`,
       delta: weekDelta(weekly.value?.outstandingDelta),
       deltaGood: Number(weekly.value?.outstandingDelta) < 0,
-      link: 'ChannelDebt'
+      link: 'ChannelMoney',
+      linkTab: 'debt'
     })
   }
   const unpaid = splitWan(data?.unpaidAmount)
@@ -408,7 +414,8 @@ const asks = computed<AskItem[]>(() => {
       value: String(data.wonNotSignedCount),
       unit: '个',
       hint: `约定价合计 ${formatWan(data.wonNotSignedAmount)}`,
-      link: 'ChannelDebt'
+      link: 'ChannelMoney',
+      linkTab: 'debt'
     })
   }
   list.push({
@@ -417,7 +424,8 @@ const asks = computed<AskItem[]>(() => {
     value: String(data?.signedNotReceivedCount ?? 0),
     unit: '个',
     hint: '到欠款页看卡了多久',
-    link: 'ChannelDebt'
+    link: 'ChannelMoney',
+    linkTab: 'debt'
   })
   return list
 })
@@ -513,11 +521,11 @@ const loadRiskScores = async () => {
 }
 
 const openOpportunity = (row: DashboardRisk) => {
-  // 渠道级待办（还款承诺、诉讼时效）没有商机，去欠款页处理
+  // 渠道级待办（还款承诺、诉讼时效）没有商机，去「回款与欠款」的电信欠款页签处理
   if (!row.opportunityId) {
     router.push({
-      name: 'ChannelDebt',
-      query: row.channelPartyId ? { channel: String(row.channelPartyId) } : undefined
+      name: 'ChannelMoney',
+      query: { tab: 'debt', ...(row.channelPartyId ? { channel: String(row.channelPartyId) } : {}) }
     })
     return
   }

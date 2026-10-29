@@ -147,7 +147,7 @@ const open = async (row: PartyOverview) => {
 }
 
 const goDebt = () => {
-  router.push({ name: 'ChannelDebt', query: { channel: String(current.value?.partyId) } })
+  router.push({ name: 'ChannelMoney', query: { tab: 'debt', channel: String(current.value?.partyId) } })
 }
 
 const openOpportunity = async (row: PartyOpportunity) => {

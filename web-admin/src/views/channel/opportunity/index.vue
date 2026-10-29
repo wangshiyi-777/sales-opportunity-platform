@@ -399,7 +399,7 @@
   <FollowUpForm ref="followUpFormRef" @success="getList" />
   <OpportunityShareDialog ref="shareRef" @success="getList" />
   <OpportunityPartyLinkDialog ref="partyLinkRef" @success="getList" />
-  <OpportunityDetailDrawer ref="detailRef" @changed="getList" />
+  <OpportunityDetailDrawer ref="detailRef" :nav-list="list" @changed="getList" />
   <ExcelImportDialog ref="importRef" @success="getList" @records="batchRef.open()" />
   <ImportDraftDrawer ref="draftRef" @success="getList" />
   <ImportBatchDrawer ref="batchRef" @changed="getList" @draft="openDraft" />
@@ -576,11 +576,14 @@ const riskTagType = (level?: string | null) =>
   level === 'high' ? 'danger' : level === 'medium' ? 'warning' : 'info'
 
 const router = useRouter()
-/** 欠款列：跳到电信欠款页并定位到该渠道 */
+/** 欠款列：跳到「回款与欠款」的电信欠款页签，并定位到该渠道 */
 const openDebt = (row: Opportunity) => {
   router.push({
-    name: 'ChannelDebt',
-    query: row.primaryChannelPartyId ? { channel: String(row.primaryChannelPartyId) } : undefined
+    name: 'ChannelMoney',
+    query: {
+      tab: 'debt',
+      ...(row.primaryChannelPartyId ? { channel: String(row.primaryChannelPartyId) } : {})
+    }
   })
 }
 /** 线索列：打开详情抽屉的概览页签（线索卡片就在最上面） */

@@ -24,6 +24,17 @@ const props = defineProps<{
 const route = useRoute()
 // 支持 ?tab=xxx 直接落到某个页签（全局搜索、旧网址跳转都用得上）
 const active = ref(String(route.query.tab || props.defaultTab || props.tabs[0]?.key || ''))
+
+// 页面被 keep-alive 缓存后，带着新 ?tab= 再进来不会重新 setup，
+// 这里跟着路由把页签切过去（例如「欠款列」跳到本页的电信欠款页签）
+watch(
+  () => route.query.tab,
+  (tab) => {
+    if (tab && String(tab) !== active.value) {
+      active.value = String(tab)
+    }
+  }
+)
 </script>
 
 <style scoped>
