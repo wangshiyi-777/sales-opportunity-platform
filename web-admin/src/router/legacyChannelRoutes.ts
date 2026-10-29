@@ -77,10 +77,14 @@ export const LEGACY_CHANNEL_ROUTES: Record<string, string> = {
   '/channel/review/annual-review': '/channel/review-detail?tab=annual-review',
   '/channel/review/year-summary': '/channel/review-detail?tab=year-summary',
 
-  // 研发
-  '/channel/dev/dev-repository': '/channel/dev-center/dev-repository',
-  '/channel/dev/dev-setting': '/channel/dev-center/dev-setting',
-  '/channel/dev/dev-run-log': '/channel/dev-center/dev-run-log',
+  // 研发 → 独立空间（/dev-space）
+  '/channel/dev-center': '/dev-space/dev-repository',
+  '/channel/dev-center/dev-repository': '/dev-space/dev-repository',
+  '/channel/dev-center/dev-setting': '/dev-space/dev-setting',
+  '/channel/dev-center/dev-run-log': '/dev-space/dev-run-log',
+  '/channel/dev/dev-repository': '/dev-space/dev-repository',
+  '/channel/dev/dev-setting': '/dev-space/dev-setting',
+  '/channel/dev/dev-run-log': '/dev-space/dev-run-log',
   '/channel/assistant/ai-run': '/channel/settings?tab=ai-setting',
 
   // 设置：工具箱 + 设置与其他 收成一页，子页面都变成页签

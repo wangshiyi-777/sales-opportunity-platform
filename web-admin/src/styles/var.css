@@ -5,6 +5,9 @@
 
   --left-menu-min-width: 64px;
 
+  /* 侧边栏底部「切到研发空间」开关的高度 */
+  --space-switch-height: 52px;
+
   --left-menu-bg-color: #001529;
 
   --left-menu-bg-light-color: #0f2438;
@@ -71,4 +74,16 @@ body {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
+}
+
+/* 侧边栏底部的空间切换（渠道经营 / 研发空间） */
+.v-layout-space {
+  height: var(--space-switch-height);
+  color: var(--left-menu-text-color);
+  border-top: 1px solid rgb(255 255 255 / 8%);
+  transition: color var(--transition-time-02);
+
+  &:hover {
+    color: var(--left-menu-text-active-color);
+  }
 }

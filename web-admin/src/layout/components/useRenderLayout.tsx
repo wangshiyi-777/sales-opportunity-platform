@@ -1,10 +1,12 @@
 import { computed } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '@/store/modules/app'
 import { usePermissionStore } from '@/store/modules/permission'
 import { Menu } from '@/layout/components/Menu'
 import { TabMenu } from '@/layout/components/TabMenu'
 import { TagsView } from '@/layout/components/TagsView'
 import { Logo } from '@/layout/components/Logo'
+import { Icon } from '@/components/Icon'
 import AppView from './AppView.vue'
 import ToolHeader from './ToolHeader.vue'
 import { ElScrollbar } from 'element-plus'
@@ -42,6 +44,24 @@ const fixedMenu = computed(() => appStore.getFixedMenu)
 const layout = computed(() => appStore.getLayout)
 
 export const useRenderLayout = () => {
+  const currentRoute = useRoute()
+  const router = useRouter()
+
+  /**
+   * 空间切换：渠道经营 ↔ 研发空间。
+   * 只在渠道/研发这两个空间里显示，侧边栏底部一个开关，点了整块菜单换过去。
+   */
+  const SPACES = [
+    { label: '渠道经营', icon: 'ep:briefcase', to: '/channel/workbench', title: '切回渠道经营' },
+    { label: '研发空间', icon: 'ep:monitor', to: '/dev-space/dev-repository', title: '切到研发空间' }
+  ]
+  const spaceSwitch = computed(() => {
+    const path = currentRoute.path
+    if (path.startsWith('/dev-space')) return SPACES[0]
+    if (path.startsWith('/channel')) return SPACES[1]
+    return undefined
+  })
+
   const renderClassic = () => {
     return (
       <>
@@ -64,7 +84,28 @@ export const useRenderLayout = () => {
               style="transition: all var(--transition-time-02);"
             ></Logo>
           ) : undefined}
-          <Menu class={[{ '!h-[calc(100%-var(--logo-height))]': logo.value }]}></Menu>
+          <Menu
+            class={[
+              {
+                '!h-[calc(100%-var(--logo-height))]': logo.value,
+                '!h-[calc(100%-var(--logo-height)-var(--space-switch-height))]': logo.value && !!unref(spaceSwitch)
+              }
+            ]}
+          ></Menu>
+          {unref(spaceSwitch) ? (
+            <div
+              class={[
+                'v-layout-space',
+                'absolute bottom-0 left-0 flex flex-col items-center justify-center w-full cursor-pointer',
+                'bg-[var(--left-menu-bg-color)]'
+              ]}
+              title={unref(spaceSwitch)!.title}
+              onClick={() => router.push(unref(spaceSwitch)!.to)}
+            >
+              <Icon icon={unref(spaceSwitch)!.icon} />
+              {!collapse.value ? <span class="mt-4px text-12px">{unref(spaceSwitch)!.label}</span> : undefined}
+            </div>
+          ) : undefined}
         </div>
         <div
           class={[
