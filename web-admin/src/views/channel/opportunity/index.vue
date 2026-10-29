@@ -485,7 +485,7 @@ const queryParams = reactive({
   code: undefined,
   name: undefined as string | undefined,
   ownerUserId: undefined,
-  stage: undefined,
+  stage: undefined as string | undefined,
   createTime: [],
   focus: ''
 })
@@ -673,13 +673,22 @@ const handleExport = async () => {
 /** 从全局搜索跳过来时带名称筛选 */
 const applyRouteFilter = (fetch = true) => {
   const route = useRoute()
+  let changed = false
   const name = route.query.name
   if (name && String(name) !== queryParams.name) {
     queryParams.name = String(name)
     queryParams.pageNo = 1
-    if (fetch) {
-      getList()
-    }
+    changed = true
+  }
+  // 看板「商机阶段」点进来带的阶段
+  const stage = route.query.stage
+  if (stage && String(stage) !== queryParams.stage) {
+    queryParams.stage = String(stage)
+    queryParams.pageNo = 1
+    changed = true
+  }
+  if (changed && fetch) {
+    getList()
   }
   // 侧边栏「导入 Excel」是同一个页面挂在不同路由上（/channel/deal/import），
   // 进来就把导入抽屉打开，不用再点一次

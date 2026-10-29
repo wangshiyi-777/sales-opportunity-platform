@@ -59,10 +59,19 @@
       <div class="dev-card__item" @click="router.push({ name: 'ChannelDevRepository' })">
         <span>交付中项目</span><b>{{ summary?.deliveringProjectCount ?? 0 }}</b>
       </div>
-      <div class="dev-card__item">
+      <div
+        class="dev-card__item is-link"
+        :title="`看研发日志`"
+        @click="router.push({ name: 'ChannelDevLog', query: { tab: 'dev-run-log' } })"
+      >
         <span>本周提交</span><b>{{ summary?.weekCommitCount ?? 0 }}</b>
       </div>
-      <div class="dev-card__item" :class="{ 'is-bad': Number(summary?.openBlockerCount ?? 0) > 0 }">
+      <div
+        class="dev-card__item is-link"
+        :class="{ 'is-bad': Number(summary?.openBlockerCount ?? 0) > 0 }"
+        :title="`去代码仓库看未处理的审查问题`"
+        @click="router.push({ name: 'ChannelDevRepository' })"
+      >
         <span>未处理严重问题</span><b>{{ summary?.openBlockerCount ?? 0 }}</b>
       </div>
     </section>
@@ -221,7 +230,21 @@
           <span class="panel__note">已签本方合同（含已确认调整）</span>
         </div>
         <div v-if="!channels.length" class="panel__empty">暂无渠道数据</div>
-        <div v-for="row in channels" :key="row.channelPartyId ?? 0" class="chan">
+        <div
+          v-for="row in channels"
+          :key="row.channelPartyId ?? 0"
+          class="chan is-link"
+          :title="`看 ${row.channelName || '直客'} 的欠款`"
+          @click="
+            router.push({
+              name: 'ChannelMoney',
+              query: {
+                tab: 'debt',
+                ...(row.channelPartyId ? { channel: String(row.channelPartyId) } : {})
+              }
+            })
+          "
+        >
           <div class="chan__name">{{ row.channelName || '直客' }}</div>
           <div class="chan__bar" :title="`已收 ${formatAmount(row.receivedAmount, '元')}`">
             <div
@@ -245,7 +268,14 @@
             {{ summary?.opportunityCount ?? 0 }}</span
           >
         </div>
-        <div v-for="stage in stages" :key="stage.stage" class="stage" :class="`is-${stage.stage}`">
+        <div
+          v-for="stage in stages"
+          :key="stage.stage"
+          class="stage is-link"
+          :class="`is-${stage.stage}`"
+          :title="`看 ${STAGE_LABELS[stage.stage] || stage.stage} 阶段的商机`"
+          @click="router.push({ name: 'ChannelDeal', query: { stage: stage.stage } })"
+        >
           <span class="stage__name">{{ STAGE_LABELS[stage.stage] || stage.stage }}</span>
           <div class="stage__track">
             <div class="stage__fill" :style="{ width: barWidth(stage.count) }"></div>
@@ -662,6 +692,21 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
 
 .ask__item.is-link {
   cursor: pointer;
+}
+
+/* 04 的规则：每个数字都能点进对应列表，鼠标移上去要能看出来 */
+.chan.is-link,
+.stage.is-link,
+.dev-card__item.is-link {
+  cursor: pointer;
+}
+.chan.is-link:hover,
+.stage.is-link:hover {
+  background: var(--el-fill-color-light);
+}
+.chan.is-link:hover .chan__name,
+.stage.is-link:hover .stage__name {
+  color: var(--el-color-primary);
 }
 
 .ask__item.is-link:hover .ask__label {
