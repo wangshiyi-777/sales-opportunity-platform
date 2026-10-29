@@ -1,10 +1,10 @@
 <template>
-  <Dialog :title="dialogTitle" v-model="dialogVisible" width="720">
+  <Dialog :title="dialogTitle" v-model="dialogVisible" width="560">
     <el-form
       ref="formRef"
       :model="formData"
       :rules="formRules"
-      label-width="120px"
+      label-position="top"
       v-loading="formLoading"
     >
       <el-form-item label="所属商机" prop="opportunityId">
@@ -24,6 +24,8 @@
         <el-input v-model="formData.amount" placeholder="最多两位小数">
           <template #append>元</template>
         </el-input>
+        <!-- 25 的规则：金额按元输入，旁边实时换算成「万」，不用自己数位数 -->
+        <div v-if="amountWan" class="mt-2px text-12px text-[#5C6066]">= {{ amountWan }}</div>
       </el-form-item>
       <el-form-item label="币种" prop="currency">
         <el-input v-model="formData.currency" placeholder="如 CNY" />
@@ -47,7 +49,10 @@
       </el-form-item>
     </el-form>
     <template #footer>
-      <el-button type="primary" :loading="formLoading" @click="submitForm">确定</el-button>
+      <!-- 25 的规则：按钮写动作，不写「确定」 -->
+      <el-button type="primary" :loading="formLoading" @click="submitForm">
+        {{ formType === 'create' ? '登记到账' : '保存修改' }}
+      </el-button>
       <el-button @click="dialogVisible = false">取消</el-button>
     </template>
   </Dialog>
@@ -59,6 +64,7 @@ import OpportunitySelect from '../components/OpportunitySelect.vue'
 import PartySelect from '../components/PartySelect.vue'
 
 import ChannelUploadFile from '../components/ChannelUploadFile.vue'
+import { formatWan } from '../components/useChannelFormat'
 defineOptions({ name: 'ChannelReceiptForm' })
 const { t } = useI18n()
 const message = useMessage()
@@ -73,6 +79,13 @@ const moneyRule = {
   trigger: 'blur'
 }
 const formData = ref<Receipt>({ status: 'draft', currency: 'CNY' })
+/** 金额实时换算成「万」，避免用户数位数（25 的表单规范） */
+const amountWan = computed(() => {
+  const raw = formData.value.amount
+  const num = Number(raw)
+  if (!raw || Number.isNaN(num)) return ''
+  return Math.abs(num) < 10000 ? `${num.toFixed(2)} 元` : formatWan(num)
+})
 const formRules = {
   opportunityId: [{ required: true, message: '所属商机不能为空', trigger: 'change' }],
   code: [{ required: true, message: '到账记录编码不能为空', trigger: 'blur' }],
