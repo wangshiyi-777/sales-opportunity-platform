@@ -125,7 +125,7 @@ public class ChannelDebtService {
         String quoteAgreed = "(SELECT q.channel_settlement_amount FROM channel_quote_version q WHERE q.opportunity_id=op.id AND q.tenant_id=op.tenant_id"
                 + " AND q.deleted=0 AND q.status='confirmed' ORDER BY q.version_no DESC LIMIT 1)";
         String sql = "SELECT op.id, op.name, op.stage, op.lock_version, op.cost_price, op.agreed_price, op.primary_channel_party_id,"
-                + " op.settlement_method, op.collection_party_id, op.retained_profit,"
+                + " op.settlement_method, op.collection_party_id, op.retained_profit, op.debt_since_date,"
                 + " (SELECT p.name FROM channel_party p WHERE p.id=op.primary_channel_party_id AND p.tenant_id=op.tenant_id) AS channel_name,"
                 + " (SELECT p.name FROM channel_party p WHERE p.id=op.collection_party_id AND p.tenant_id=op.tenant_id) AS collection_name,"
                 + " " + fee("contract") + " AS contract_fee, " + fee("receipt") + " AS receipt_fee,"
@@ -199,6 +199,8 @@ public class ChannelDebtService {
             vo.setRetainedOrigin("derived");
         }
         vo.setSettlementMethod((String) row.get("settlement_method"));
+        vo.setDebtSinceDate(row.get("debt_since_date") == null ? null
+                : ((java.sql.Date) row.get("debt_since_date")).toLocalDate());
         vo.setCollectionPartyId(row.get("collection_party_id") == null ? null : ((Number) row.get("collection_party_id")).longValue());
         vo.setCollectionPartyName((String) row.get("collection_name"));
         BigDecimal contractFee = zero(decimal(row.get("contract_fee")));

@@ -41,6 +41,9 @@ public class DebtProjectRespVO {
     @Schema(description = "约定价凭证的日期")
     private java.time.LocalDate agreedEvidenceDate;
 
+    @Schema(description = "欠款起算日（合同签约日或手工登记），账龄与诉讼时效按它算；为空表示未知")
+    private java.time.LocalDate debtSinceDate;
+
     @Schema(description = "留存利润：电信多给我们、存在我们公司的部分；原表有值用原表，否则取约定价−成本价的正数部分")
     private BigDecimal retainedProfit;
     @Schema(description = "留存利润来源：excel 原表、derived 推算")

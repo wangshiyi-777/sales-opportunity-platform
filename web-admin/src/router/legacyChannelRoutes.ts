@@ -58,13 +58,14 @@ export const LEGACY_CHANNEL_ROUTES: Record<string, string> = {
   '/channel/insight/payable': '/channel/project',
   '/channel/review/payable': '/channel/project',
 
-  // 关系：渠道与客户 6 合 1
-  '/channel/party-overview': '/channel/relation?tab=party-overview',
-  '/channel/relation/party-overview': '/channel/relation?tab=party-overview',
-  '/channel/party/party': '/channel/relation?tab=party',
-  '/channel/party/party-contact': '/channel/relation?tab=party-contact',
-  '/channel/party-health': '/channel/relation?tab=party-health',
-  '/channel/party/partyrule': '/channel/relation?tab=party-rule',
+  // 关系 → 渠道账（每个渠道一本账；渠道与客户 / 主体 / 联系人 / 健康度 / 规则 都在里面）
+  '/channel/relation': '/channel/ledger',
+  '/channel/party-overview': '/channel/ledger',
+  '/channel/relation/party-overview': '/channel/ledger',
+  '/channel/party/party': '/channel/ledger',
+  '/channel/party/party-contact': '/channel/ledger',
+  '/channel/party-health': '/channel/ledger',
+  '/channel/party/partyrule': '/channel/ledger',
 
   // 复盘（现名「目标与复盘」）
   '/channel/insight/performance': '/channel/review-board?tab=performance',

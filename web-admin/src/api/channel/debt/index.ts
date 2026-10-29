@@ -22,6 +22,8 @@ export interface DebtProject {
   /** 约定价最强的凭证类型，为空表示没有凭证 */
   agreedEvidenceType?: string | null
   agreedEvidenceDate?: string | null
+  /** 欠款起算日（合同签约日或手工登记），账龄与诉讼时效按它算；为空表示未知 */
+  debtSinceDate?: string | null
   /** 留存利润 */
   retainedProfit?: number | null
   retainedOrigin?: 'excel' | 'derived' | null
