@@ -20,4 +20,13 @@ public class EventPageReqVO extends PageParam {
     @DateTimeFormat(pattern = FORMAT_YEAR_MONTH_DAY_HOUR_MINUTE_SECOND)
     private LocalDateTime[] createTime;
 
+    @Schema(description = "事件对象类型（可多选，如 receipt / receipt_allocation）")
+    private List<String> targetTypes;
+
+    @Schema(description = "动作（可多选，如 delete / void / reverse）")
+    private List<String> actions;
+
+    @Schema(description = "操作人编号（0 表示系统自动）")
+    private Long actorUserId;
+
 }

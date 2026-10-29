@@ -1,35 +1,18 @@
 <template>
   <ContentWrap>
-    <!-- 搜索工作栏 -->
-    <el-form
-      class="-mb-15px"
-      :model="queryParams"
-      ref="queryFormRef"
-      :inline="true"
-      label-width="68px"
-    >
-      <el-form-item label="商机编号，用于统一时间线" prop="opportunityId">
-        <el-input-number
-          v-model="queryParams.opportunityId"
-          :controls="false"
-          :min="1"
-          class="!w-240px"
-        />
-      </el-form-item>
-      <el-form-item label="创建时间" prop="createTime">
-        <el-date-picker
-          v-model="queryParams.createTime"
-          value-format="YYYY-MM-DD HH:mm:ss"
-          type="daterange"
-          start-placeholder="开始日期"
-          end-placeholder="结束日期"
-          :default-time="[new Date('1 00:00:00'), new Date('1 23:59:59')]"
-          class="!w-220px"
-        />
-      </el-form-item>
-      <el-form-item>
-        <el-button @click="handleQuery"><Icon icon="ep:search" class="mr-5px" /> 搜索</el-button>
-        <el-button @click="resetQuery"><Icon icon="ep:refresh" class="mr-5px" /> 重置</el-button>
+    <div class="mb-10px flex flex-wrap items-center justify-between gap-8px">
+      <div>
+        <b class="text-15px">系统日志</b>
+        <span class="ml-8px text-13px text-[#5C6066] dark:text-[var(--el-text-color-secondary)]">
+          业务数据的改动记录（原「事件」页）：谁、改了什么、从什么变成什么。研发相关的看「研发日志」。
+        </span>
+      </div>
+      <div class="flex items-center gap-8px">
+        <el-select v-model="timeScope" class="!w-120px" @change="handleScopeChange">
+          <el-option label="最近 7 天" value="7" />
+          <el-option label="最近 30 天" value="30" />
+          <el-option label="全部" value="all" />
+        </el-select>
         <el-button
           type="success"
           plain
@@ -39,47 +22,107 @@
         >
           <Icon icon="ep:download" class="mr-5px" /> 导出
         </el-button>
-      </el-form-item>
-    </el-form>
-  </ContentWrap>
+      </div>
+    </div>
 
-  <!-- 列表 -->
-  <ContentWrap>
-    <el-table
-      row-key="id"
-      v-loading="loading"
-      :data="list"
-      :stripe="true"
-      :show-overflow-tooltip="true"
-    >
-      <el-table-column label="编号" align="center" prop="id" />
-      <el-table-column label="商机编号，用于统一时间线" align="center" prop="opportunityId" />
-      <el-table-column label="事件所属业务资源类型" align="center" prop="targetType" />
-      <el-table-column label="事件所属业务资源编号" align="center" prop="targetId" />
-      <el-table-column label="动作" align="left" prop="action" />
-      <el-table-column label="操作用户，系统任务填0" align="center" prop="actorUserId" />
-      <el-table-column
-        label="事件发生时间"
-        align="center"
-        prop="occurredTime"
-        :formatter="dateFormatter"
-        width="180px"
+    <!-- 快捷筛选：把「翻了什么账」按业务归类，不用自己拼条件 -->
+    <div class="mb-10px flex flex-wrap items-center gap-8px">
+      <el-radio-group v-model="scope" size="small" @change="handleScopeChange">
+        <el-radio-button value="all">全部</el-radio-button>
+        <el-radio-button value="money">改了钱</el-radio-button>
+        <el-radio-button value="remove">删除 / 作废</el-radio-button>
+        <el-radio-button value="system">系统自动</el-radio-button>
+      </el-radio-group>
+      <el-input-number
+        v-model="queryParams.opportunityId"
+        :controls="false"
+        :min="1"
+        placeholder="商机编号"
+        class="!w-140px"
+        @change="handleQuery"
       />
-      <el-table-column label="关键字段变更前快照" align="left" prop="beforeState" />
-      <el-table-column label="关键字段变更后快照" align="left" prop="afterState" />
-      <el-table-column label="可读事件摘要" align="left" prop="summary" />
-      <el-table-column label="事件幂等键" align="left" prop="requestKey" />
-      <el-table-column label="关联AI调用编号" align="center" prop="aiRunId" />
-      <el-table-column
-        label="创建时间"
-        align="center"
-        prop="createTime"
-        :formatter="dateFormatter"
-        sortable
-        width="180px"
+      <el-date-picker
+        v-model="queryParams.createTime"
+        value-format="YYYY-MM-DD HH:mm:ss"
+        type="daterange"
+        start-placeholder="开始日期"
+        end-placeholder="结束日期"
+        :default-time="[new Date('1 00:00:00'), new Date('1 23:59:59')]"
+        class="!w-220px"
+        @change="handleQuery"
       />
+      <el-button size="small" @click="handleQuery"><Icon icon="ep:search" class="mr-4px" />搜索</el-button>
+      <el-button size="small" @click="resetQuery"><Icon icon="ep:refresh" class="mr-4px" />重置</el-button>
+    </div>
+
+    <el-table row-key="id" v-loading="loading" :data="list" :stripe="true">
+      <el-table-column label="时间" width="170">
+        <template #default="{ row }">
+          <div>{{ formatFull(row.occurredTime || row.createTime) }}</div>
+          <div class="text-12px text-[#5C6066] dark:text-[var(--el-text-color-secondary)]">
+            {{ formatPast(row.occurredTime || row.createTime) }}
+          </div>
+        </template>
+      </el-table-column>
+      <el-table-column label="谁" width="120">
+        <template #default="{ row }">
+          <span v-if="!row.actorUserId">系统自动</span>
+          <span v-else>{{ userName(row.actorUserId) || '—' }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="动作" width="130">
+        <template #default="{ row }">
+          <!-- 04 的规则：状态优先「圆点 + 文字」，不用浅底标签 -->
+          <span class="ev-action">
+            <span class="ev-dot" :class="`is-${actionMeta(row.action).tagType}`"></span>
+            {{ actionMeta(row.action).label }}
+          </span>
+        </template>
+      </el-table-column>
+      <el-table-column label="对象" width="160">
+        <template #default="{ row }">
+          <span>{{ targetLabel(row.targetType) || '—' }}</span>
+          <span
+            v-if="row.targetId"
+            class="ml-4px text-12px text-[#5C6066] dark:text-[var(--el-text-color-secondary)]"
+            >#{{ row.targetId }}</span
+          >
+        </template>
+      </el-table-column>
+      <el-table-column label="变化" min-width="320">
+        <template #default="{ row }">
+          <div class="tl-summary">{{ row.summary || '—' }}</div>
+          <div v-if="statePairs(row).length" class="tl-states">
+            <span v-for="pair in statePairs(row)" :key="pair.label" class="tl-state">
+              <span class="tl-state-label">{{ pair.label }}</span>
+              <span class="tl-from">{{ pair.from }}</span>
+              <Icon icon="ep:right" class="tl-arrow" />
+              <span class="tl-to">{{ pair.to }}</span>
+            </span>
+          </div>
+        </template>
+      </el-table-column>
+      <template #empty>
+        <el-empty :image-size="80">
+          <template #description>
+            <div>这段时间没有改动记录</div>
+            <div
+              v-if="scope !== 'all' || timeScope !== 'all' || queryParams.opportunityId"
+              class="mt-4px text-13px text-[#5C6066] dark:text-[var(--el-text-color-secondary)]"
+            >
+              当前有筛选条件：{{ scopeLabel }} · {{ timeScopeLabel }}
+            </div>
+          </template>
+          <el-button
+            v-if="scope !== 'all' || timeScope !== 'all' || queryParams.opportunityId"
+            type="primary"
+            plain
+            @click="resetQuery"
+            >清空筛选</el-button
+          >
+        </el-empty>
+      </template>
     </el-table>
-    <!-- 分页 -->
     <Pagination
       :total="total"
       v-model:page="queryParams.pageNo"
@@ -90,28 +133,83 @@
 </template>
 
 <script setup lang="ts">
-import { dateFormatter } from '@/utils/formatTime'
 import download from '@/utils/download'
 import { EventApi, Event } from '@/api/channel/event'
+import { useChannelNames } from '../components/useChannelNames'
+import {
+  actionMeta,
+  targetLabel,
+  statePairs as eventStatePairs
+} from '../components/useChannelEvent'
 
-/** 业务时间线与关键状态事件 列表 */
+/**
+ * 系统日志（原「事件」页）：业务数据的改动记录。
+ * 动作/对象/字段变化都用中文标签，不把 task / cancel / stale_opportunity 这种英文码漏出来（样稿 04、19）。
+ */
 defineOptions({ name: 'ChannelEvent' })
 
-const message = useMessage() // 消息弹窗
+const message = useMessage()
 
-const loading = ref(true) // 列表的加载中
-const list = ref<Event[]>([]) // 列表的数据
-const total = ref(0) // 列表的总页数
-const queryParams = reactive({
+const loading = ref(true)
+const list = ref<Event[]>([])
+const total = ref(0)
+const exportLoading = ref(false)
+/** 业务归类：全部 / 改了钱 / 删除作废 / 系统自动 */
+const scope = ref<'all' | 'money' | 'remove' | 'system'>('all')
+const timeScope = ref<'7' | '30' | 'all'>('7')
+
+const { userName, partyName, contractName, loadUsers, loadParties, loadContracts } =
+  useChannelNames()
+
+const statePairs = (row: Event) => eventStatePairs(row, { partyName, contractName })
+
+const SCOPE_LABEL: Record<string, string> = {
+  all: '全部',
+  money: '改了钱',
+  remove: '删除 / 作废',
+  system: '系统自动'
+}
+const TIME_LABEL: Record<string, string> = { '7': '最近 7 天', '30': '最近 30 天', all: '全部时间' }
+const scopeLabel = computed(() => SCOPE_LABEL[scope.value] ?? '全部')
+const timeScopeLabel = computed(() => TIME_LABEL[timeScope.value] ?? '')
+
+const queryParams = reactive<any>({
   pageNo: 1,
   pageSize: 10,
   opportunityId: undefined,
-  createTime: []
+  createTime: [],
+  targetTypes: undefined,
+  actions: undefined,
+  actorUserId: undefined
 })
-const queryFormRef = ref() // 搜索的表单
-const exportLoading = ref(false) // 导出的加载中
 
-/** 查询列表 */
+/** 快捷筛选落到后端条件上（改了钱 = 动过应收/到账/核销/开票） */
+const applyScope = () => {
+  queryParams.targetTypes = undefined
+  queryParams.actions = undefined
+  queryParams.actorUserId = undefined
+  if (scope.value === 'money') {
+    queryParams.targetTypes = ['receivable_plan', 'receipt', 'receipt_allocation', 'invoice']
+  } else if (scope.value === 'remove') {
+    queryParams.actions = ['delete', 'void', 'reverse']
+  } else if (scope.value === 'system') {
+    queryParams.actorUserId = 0
+  }
+  if (timeScope.value === 'all') {
+    queryParams.createTime = []
+  } else if (!queryParams.createTime?.length) {
+    const days = Number(timeScope.value)
+    const now = new Date()
+    const from = new Date(now.getTime() - days * 86400000)
+    const pad = (n: number) => String(n).padStart(2, '0')
+    const fmt = (d: Date) =>
+      `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(
+        d.getMinutes()
+      )}:${pad(d.getSeconds())}`
+    queryParams.createTime = [fmt(from), fmt(now)]
+  }
+}
+
 const getList = async () => {
   loading.value = true
   try {
@@ -123,35 +221,123 @@ const getList = async () => {
   }
 }
 
-/** 搜索按钮操作 */
 const handleQuery = () => {
   queryParams.pageNo = 1
+  if (timeScope.value !== 'all') {
+    queryParams.createTime = []
+  }
+  applyScope()
   getList()
 }
 
-/** 重置按钮操作 */
-const resetQuery = () => {
-  queryFormRef.value.resetFields()
-  handleQuery()
+const handleScopeChange = () => {
+  queryParams.pageNo = 1
+  if (timeScope.value !== 'all') {
+    queryParams.createTime = []
+  }
+  applyScope()
+  getList()
 }
 
-/** 导出按钮操作 */
+const resetQuery = () => {
+  scope.value = 'all'
+  timeScope.value = '7'
+  queryParams.opportunityId = undefined
+  queryParams.createTime = []
+  handleScopeChange()
+}
+
+/** 审计信息用完整时间 */
+const formatFull = (value?: number | null) => {
+  if (!value) return '—'
+  const d = new Date(value)
+  if (Number.isNaN(d.getTime())) return '—'
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(
+    d.getHours()
+  )}:${pad(d.getMinutes())}`
+}
+
+/** 扫读用「x 分钟前 / x 天前」 */
+const formatPast = (value?: number | null) => {
+  if (!value) return ''
+  const diff = Date.now() - value
+  if (diff < 60000) return '刚刚'
+  if (diff < 3600000) return `${Math.floor(diff / 60000)} 分钟前`
+  if (diff < 86400000) return `${Math.floor(diff / 3600000)} 小时前`
+  return `${Math.floor(diff / 86400000)} 天前`
+}
+
 const handleExport = async () => {
   try {
-    // 导出的二次确认
     await message.exportConfirm()
-    // 发起导出
     exportLoading.value = true
     const data = await EventApi.exportEvent(queryParams)
-    download.excel(data, '业务时间线与关键状态事件.xls')
+    download.excel(data, '系统日志.xls')
   } catch {
   } finally {
     exportLoading.value = false
   }
 }
 
-/** 初始化 **/
-onMounted(() => {
+onMounted(async () => {
+  applyScope()
+  await Promise.all([loadUsers(), loadParties(), loadContracts()])
   getList()
 })
 </script>
+
+<style scoped>
+.ev-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ev-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--el-color-info);
+}
+.ev-dot.is-primary {
+  background: var(--el-color-primary);
+}
+.ev-dot.is-success {
+  background: var(--el-color-success);
+}
+.ev-dot.is-warning {
+  background: var(--el-color-warning);
+}
+.ev-dot.is-danger {
+  background: var(--el-color-danger);
+}
+.tl-summary {
+  color: var(--el-text-color-primary);
+}
+.tl-states {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 4px;
+  font-size: 12px;
+}
+.tl-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.tl-state-label {
+  color: #5c6066;
+}
+.tl-from {
+  color: var(--el-text-color-secondary);
+  text-decoration: line-through;
+}
+.tl-arrow {
+  color: var(--el-text-color-placeholder);
+}
+.tl-to {
+  color: var(--el-color-primary);
+}
+</style>

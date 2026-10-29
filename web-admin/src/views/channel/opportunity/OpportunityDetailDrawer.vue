@@ -1277,7 +1277,7 @@
 
 <script setup lang="ts">
 import { useWindowSize } from '@vueuse/core'
-import { DICT_TYPE, getDictLabel } from '@/utils/dict'
+import { DICT_TYPE } from '@/utils/dict'
 import {
   formatAmount,
   formatDateTime,
@@ -1285,6 +1285,11 @@ import {
   dateFormatter2
 } from '../components/useChannelFormat'
 import { OpportunityApi, Opportunity, OpportunityAmountSummary } from '@/api/channel/opportunity'
+import {
+  actionMeta,
+  targetLabel,
+  statePairs as eventStatePairs
+} from '../components/useChannelEvent'
 import { DevRepositoryApi } from '@/api/channel/devrepository'
 import DevRepositoryDrawer from '../devrepository/DevRepositoryDrawer.vue'
 import { actionLabel, matchStatusLabel, matchStatusTag, relativeTime, severityLabel, severityTag } from '../dev/devLabels'
@@ -1625,138 +1630,9 @@ const pageAll = async (
 }
 
 /** ===== 时间线展示辅助 ===== */
-type ChannelTagType = 'primary' | 'success' | 'info' | 'warning' | 'danger'
-const ACTION_META: Record<
-  string,
-  { label: string; color: string; tagType: ChannelTagType; icon: string }
-> = {
-  create: { label: '创建', color: 'primary', tagType: 'primary', icon: 'ep:plus' },
-  save_draft: { label: '保存草稿', color: 'info', tagType: 'info', icon: 'ep:edit-pen' },
-  change_stage: { label: '阶段变更', color: 'primary', tagType: 'primary', icon: 'ep:switch' },
-  change_status: { label: '状态变更', color: 'warning', tagType: 'warning', icon: 'ep:refresh' },
-  sign: { label: '合同签署', color: 'success', tagType: 'success', icon: 'ep:stamp' },
-  confirm: { label: '确认', color: 'success', tagType: 'success', icon: 'ep:circle-check' },
-  allocate: { label: '核销', color: 'success', tagType: 'success', icon: 'ep:money' },
-  reverse: { label: '冲销', color: 'danger', tagType: 'danger', icon: 'ep:refresh-left' },
-  link_party: { label: '关联参与方', color: 'info', tagType: 'info', icon: 'ep:connection' },
-  link_relation: { label: '关联合同', color: 'info', tagType: 'info', icon: 'ep:link' },
-  share: { label: '共享', color: 'info', tagType: 'info', icon: 'ep:share' },
-  void: { label: '作废', color: 'danger', tagType: 'danger', icon: 'ep:circle-close' },
-  delete: { label: '删除', color: 'danger', tagType: 'danger', icon: 'ep:delete' },
-  update: { label: '修改', color: 'info', tagType: 'info', icon: 'ep:edit' },
-  relate: { label: '关联合同', color: 'info', tagType: 'info', icon: 'ep:link' },
-  unlink_party: { label: '解除主体', color: 'info', tagType: 'info', icon: 'ep:remove' },
-  supersede: { label: '版本被替代', color: 'info', tagType: 'info', icon: 'ep:files' },
-  trigger_receivable: {
-    label: '触发应收',
-    color: 'warning',
-    tagType: 'warning',
-    icon: 'ep:alarm-clock'
-  },
-  reset_receivable: {
-    label: '撤回应收',
-    color: 'warning',
-    tagType: 'warning',
-    icon: 'ep:refresh-left'
-  },
-  invalidate_acceptance: {
-    label: '验收失效',
-    color: 'danger',
-    tagType: 'danger',
-    icon: 'ep:warning'
-  },
-  approve: { label: '审批', color: 'success', tagType: 'success', icon: 'ep:select' },
-  send: { label: '发送', color: 'primary', tagType: 'primary', icon: 'ep:promotion' },
-  cancel: { label: '取消', color: 'info', tagType: 'info', icon: 'ep:close' },
-  reopen: { label: '重新打开', color: 'warning', tagType: 'warning', icon: 'ep:refresh' },
-  issue: { label: '开票', color: 'success', tagType: 'success', icon: 'ep:tickets' }
-}
-const actionMeta = (event: Event) =>
-  ACTION_META[event.action ?? ''] ?? {
-    label: event.action ?? '事件',
-    color: 'info',
-    tagType: 'info' as ChannelTagType,
-    icon: 'ep:info-filled'
-  }
-
-const TARGET_LABEL: Record<string, string> = {
-  opportunity: '商机',
-  contract: '合同',
-  project: '项目',
-  change: '变更',
-  acceptance: '验收',
-  receivable_plan: '应收计划',
-  receipt: '到账',
-  receipt_allocation: '核销',
-  requirement: '需求',
-  solution_version: '方案',
-  quote_version: '报价',
-  follow_up: '跟进',
-  contract_adjustment: '合同调整',
-  task: '待办',
-  party: '参与方',
-  notification_draft: '外部消息',
-  invoice: '开票'
-}
-const targetLabel = (targetType?: string) =>
-  targetType ? (TARGET_LABEL[targetType] ?? targetType) : ''
-
-const STATUS_DICT: Record<string, string> = {
-  contract: 'channel_contract_status',
-  project: 'channel_project_status',
-  receipt: 'channel_receipt_status',
-  receivable_plan: 'channel_receivable_plan_status',
-  change: 'channel_change_status',
-  acceptance: 'channel_acceptance_status',
-  requirement: 'channel_requirement_status',
-  solution_version: 'channel_solution_version_status',
-  quote_version: 'channel_quote_version_status',
-  contract_adjustment: 'channel_contract_adjustment_status',
-  task: 'channel_task_status',
-  receipt_allocation: 'channel_receipt_allocation_status'
-}
-const STATE_LABEL: Record<string, string> = {
-  stage: '阶段',
-  status: '状态',
-  role: '角色',
-  amount: '金额',
-  partyId: '主体',
-  contractId: '合同',
-  kind: '类型'
-}
-const parseState = (json?: string | null): Record<string, any> => {
-  if (!json) return {}
-  try {
-    const value = JSON.parse(json)
-    return value && typeof value === 'object' ? value : {}
-  } catch {
-    return {}
-  }
-}
-const friendlyValue = (key: string, value: any, targetType?: string): string => {
-  if (value === null || value === undefined || value === '') return '-'
-  if (key === 'stage') return getDictLabel('channel_opportunity_stage', value) || String(value)
-  if (key === 'status')
-    return getDictLabel(STATUS_DICT[targetType ?? ''] ?? '', value) || String(value)
-  if (key === 'role') return getDictLabel('channel_opportunity_party_role', value) || String(value)
-  if (key === 'amount') return formatAmount(value)
-  if (key === 'partyId') return partyName(value)
-  if (key === 'contractId') return contractName(value)
-  return String(value)
-}
-const statePairs = (event: Event) => {
-  const before = parseState(event.beforeState)
-  const after = parseState(event.afterState)
-  const keys = Array.from(new Set([...Object.keys(before), ...Object.keys(after)]))
-  return keys
-    .filter((key) => key !== 'reason' && !(/Id$/.test(key) && !STATE_LABEL[key]))
-    .map((key) => ({
-      label: STATE_LABEL[key] ?? key,
-      from: friendlyValue(key, before[key], event.targetType),
-      to: friendlyValue(key, after[key], event.targetType)
-    }))
-    .filter((pair) => !(pair.from === '-' && pair.to === '-'))
-}
+// 事件动作 / 对象类型 / 字段变化的中文标签统一放在 components/useChannelEvent.ts
+// （「设置与其他 → 系统日志」共用），这里只做一层绑定：把主体/合同名解析传进去
+const statePairs = (event: Event) => eventStatePairs(event, { partyName, contractName })
 
 const toDate = (value?: string | number | null): Date | null => {
   if (value === null || value === undefined || value === '') return null
