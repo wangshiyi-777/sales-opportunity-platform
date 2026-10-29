@@ -85,8 +85,9 @@ export const LEGACY_CHANNEL_ROUTES: Record<string, string> = {
   '/channel/reminder/notification-draft': '/channel/settings/reminder?tab=draft',
   '/channel/reminder/reminder-rule': '/channel/settings/reminder?tab=rule',
   '/channel/opportunity/event': '/channel/settings/system-log',
-  '/channel/party/tax': '/channel/settings/misc?tab=tax',
-  '/channel/tools/data-check': '/channel/settings/data-check'
+  '/channel/party/tax': '/channel/settings/tax-rate',
+  '/channel/tools/data-check': '/channel/settings/data-check',
+  '/channel/share-link': '/channel/settings/share-link'
 }
 
 /** 命中旧路径就返回新位置（可能带 tab），否则返回 null */

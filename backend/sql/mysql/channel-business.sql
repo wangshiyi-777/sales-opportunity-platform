@@ -946,6 +946,7 @@ CREATE TABLE channel_import_batch (
   stats json NULL COMMENT '新建、更新、跳过、失败及各类变化计数',
   debt_before json NULL COMMENT '导入前欠款汇总（含按渠道）',
   debt_after json NULL COMMENT '导入后欠款汇总（含按渠道）',
+  excel_totals json NULL COMMENT '导入时 Excel 侧合计（按渠道：合同额/已收/还欠），迁移对账用',
   applied_time datetime NOT NULL COMMENT '导入完成时间',
   reverted_time datetime NULL COMMENT '撤回时间',
   creator varchar(64) NULL DEFAULT '' COMMENT '创建者',

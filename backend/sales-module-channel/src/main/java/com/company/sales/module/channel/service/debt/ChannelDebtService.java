@@ -308,6 +308,11 @@ public class ChannelDebtService {
         return byChannelOf(projects());
     }
 
+    /** 按渠道汇总（系统身份，跳过登录权限校验，供报告 / 备份 / 迁移对账用） */
+    public List<DebtSummaryRespVO> byChannelAsSystem() {
+        return byChannelOf(projectsAsSystem());
+    }
+
     /** 单个渠道（或全部）的欠款汇总，跳过登录权限校验，供报告类服务使用；口径与欠款页相同 */
     public DebtSummaryRespVO summaryAsSystem(Long channelPartyId) {
         if (channelPartyId == null) {

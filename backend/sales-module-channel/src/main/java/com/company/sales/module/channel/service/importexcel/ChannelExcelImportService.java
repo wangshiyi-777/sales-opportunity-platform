@@ -481,6 +481,7 @@ public class ChannelExcelImportService {
         result.setPreview(preview);
         result.setDuplicateOf(batchService.duplicateOf(hash));
         List<ExcelRow> rows = parse(new java.io.ByteArrayInputStream(bytes), result.getSkippedSheets());
+        result.setExcelTotals(excelTotals(rows));
         Map<String, Object> debtBefore = preview ? null : batchService.debtSnapshot();
         ImportJournal journal = preview ? null : ImportJournal.start();
         try {
@@ -645,6 +646,48 @@ public class ChannelExcelImportService {
     }
 
     /** 按变化说明归类计数：新项目、阶段推进、新签合同、新开票、新回款、价格变化、跟进 */
+    /**
+     * 本次导入「Excel 侧」的合计：合同额、已收、还欠，按渠道分。
+     *
+     * <p>系统做主账本以后，迁移是否算完成就看这张表和系统当前合计对不对得上
+     * （见 {@code ChannelReconcileService}）。
+     */
+    private static Map<String, Object> excelTotals(List<ExcelRow> rows) {
+        BigDecimal contract = BigDecimal.ZERO;
+        BigDecimal received = BigDecimal.ZERO;
+        BigDecimal agreed = BigDecimal.ZERO;
+        Map<String, BigDecimal[]> byChannel = new LinkedHashMap<>();
+        for (ExcelRow row : rows) {
+            BigDecimal rowContract = row.contractAmount == null ? BigDecimal.ZERO : row.contractAmount;
+            BigDecimal rowReceived = row.received == null ? BigDecimal.ZERO : row.received;
+            BigDecimal rowAgreed = row.agreedPrice == null ? BigDecimal.ZERO : row.agreedPrice;
+            contract = contract.add(rowContract);
+            received = received.add(rowReceived);
+            agreed = agreed.add(rowAgreed);
+            String name = StrUtil.isBlank(row.channel) ? "未指定渠道" : row.channel;
+            BigDecimal[] cell = byChannel.computeIfAbsent(name,
+                    key -> new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO});
+            cell[0] = cell[0].add(rowContract);
+            cell[1] = cell[1].add(rowReceived);
+            cell[2] = cell[2].add(rowAgreed);
+        }
+        Map<String, Object> totals = new LinkedHashMap<>();
+        totals.put("contract", contract);
+        totals.put("received", received);
+        totals.put("owed", agreed.subtract(received));
+        List<Map<String, Object>> channels = new ArrayList<>();
+        byChannel.forEach((name, cell) -> {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("channel", name);
+            item.put("contract", cell[0]);
+            item.put("received", cell[1]);
+            item.put("owed", cell[2].subtract(cell[1]));
+            channels.add(item);
+        });
+        totals.put("byChannel", channels);
+        return totals;
+    }
+
     private static Map<String, Integer> stats(ExcelImportResultVO result) {
         Map<String, Integer> stats = new LinkedHashMap<>();
         for (String key : List.of("新项目", "阶段推进", "新签合同", "新开票", "新回款", "价格变化", "结算/回款通道", "跟进")) {

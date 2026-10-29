@@ -77,6 +77,8 @@ services:
     volumes:
       - ./app/sales-server.jar:/app/app.jar:ro
       - ./repos:/opt/channel-sales/repos
+      # 每周全量 Excel 备份落在这里（宿主机 ./backup/excel），容器重建也不丢
+      - ./backup:/opt/channel-sales/backup
     environment:
       # server 叠加配置关闭 mock 登录、Druid 控制台与接口文档，务必保留
       SPRING_PROFILES_ACTIVE: "local,server"
@@ -97,6 +99,8 @@ services:
       # AI 密钥加密用的 16 位随机串：首次部署前设定，之后不要再改
       MYBATIS_ENCRYPTOR_PASSWORD: ${MYBATIS_ENCRYPTOR_PASSWORD:?必须在 .env 中设置}
       CHANNEL_DEV_TOKEN_KEY: ${CHANNEL_DEV_TOKEN_KEY}
+      # 全量 Excel 备份的落地目录（挂在宿主机 ./backup 上）
+      CHANNEL_EXCEL_BACKUP_DIR: /opt/channel-sales/backup/excel
     command:
       - java
       - -Xms512m

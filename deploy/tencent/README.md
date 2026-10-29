@@ -37,7 +37,7 @@ compose 里还有一个 `gateway` 服务，**默认不启动**（加了 `profile
 ├── app/sales-server.jar          后端产物（挂进容器）
 ├── repos/                        代码仓库本地副本（深度分析用，容器内 /opt/channel-sales/repos）
 ├── sql/                          全部 SQL（含 channel-business-upgrade-*.sql）
-├── backup/                       数据库备份 + 部署备份
+├── backup/                       数据库备份 + 部署备份 + 全量 Excel 备份（backup/excel/）
 ├── certs/ certbot-webroot/       早期网关方案残留，现在没用到
 ├── docker-compose.yml
 ├── docker-compose.override.yml   只给 server 加 127.0.0.1:48080 映射
@@ -138,6 +138,12 @@ cron 每天 03:30 跑一次，**续期后自动生效**（不会 90 天后过期
 |---|---|---|
 | 数据库全量备份 | **7 天** | `backup/sales_platform-YYYYMMDD-HHMMSS.sql.gz` |
 | 部署备份（jar + 前端 + 库） | **最近 2 份** | `backup/deploy-YYYYMMDD-HHMMSS/` |
+| 全量 Excel 备份 | **最近 8 份** | `backup/excel/渠道全量备份-YYYYMMDD-HHMMSS.xlsx` |
+
+全量 Excel 备份是数据库备份之外的第二道保险：系统打不开时，手上也有一份能看的账。
+由 `channelExcelBackupJob` 每周日 00:05 自动导一份（Quartz，登记在 `infra_job`），
+也可以在「设置与其他 → 导入与备份」里手动导、下载。落地目录由容器环境变量
+`CHANNEL_EXCEL_BACKUP_DIR` 指定（默认 `/opt/channel-sales/backup/excel`，挂在宿主机 `./backup` 上）。
 
 cron（root）：
 

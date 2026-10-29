@@ -38,6 +38,9 @@ public class ExcelImportResultVO {
     @Schema(description = "导入后欠款")
     private java.util.Map<String, Object> debtAfter;
 
+    @Schema(description = "本次导入 Excel 侧的合计（按渠道：合同额 / 已收 / 还欠），迁移对账用")
+    private java.util.Map<String, Object> excelTotals;
+
     @Schema(description = "上次导入有、这次表里没有的项目（只列出，不自动处理）")
     private List<MissingProject> missingProjects = new ArrayList<>();
 
