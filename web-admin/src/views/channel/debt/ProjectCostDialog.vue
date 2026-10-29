@@ -1,5 +1,5 @@
 <template>
-  <Dialog v-model="visible" :title="'实际成本 · ' + (opportunityName || '')" width="560">
+  <Drawer v-model="visible" :title="'实际成本 · ' + (opportunityName || '')" width="560">
     <div v-loading="loading">
       <div v-for="item in list" :key="item.id" class="cost-row">
         <div class="cost-row__main">
@@ -84,7 +84,7 @@
         登记成本
       </el-button>
     </template>
-  </Dialog>
+  </Drawer>
 </template>
 
 <script setup lang="ts">

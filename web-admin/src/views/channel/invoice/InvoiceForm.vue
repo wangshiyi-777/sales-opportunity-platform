@@ -1,5 +1,5 @@
 <template>
-  <Dialog
+  <Drawer
     :title="formType === 'create' ? '登记待开票' : '修改待开票'"
     v-model="dialogVisible"
     width="560"
@@ -65,7 +65,7 @@
       </el-button>
       <el-button @click="dialogVisible = false">取消</el-button>
     </template>
-  </Dialog>
+  </Drawer>
 </template>
 
 <script setup lang="ts">

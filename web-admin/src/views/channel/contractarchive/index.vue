@@ -52,7 +52,7 @@
     </el-table>
   </ContentWrap>
 
-  <Dialog v-model="visible" title="上传合同归档" width="480px">
+  <Drawer v-model="visible" title="上传合同归档" width="480px">
     <el-form :model="form" label-width="90px">
       <el-form-item label="本方合同">
         <ContractSelect v-model="form.contractId" kind="own" placeholder="选择本方合同，可留空" />
@@ -73,7 +73,7 @@
       <el-button @click="visible = false">取消</el-button>
       <el-button type="primary" :loading="saving" @click="submit">归档并核对</el-button>
     </template>
-  </Dialog>
+  </Drawer>
 </template>
 
 <script setup lang="ts">

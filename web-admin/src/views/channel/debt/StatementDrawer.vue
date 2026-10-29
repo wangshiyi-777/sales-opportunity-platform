@@ -108,7 +108,7 @@
       </div>
     </div>
 
-    <Dialog v-model="confirmVisible" title="对方已确认" width="440px">
+    <Drawer v-model="confirmVisible" title="对方已确认" width="440px">
       <el-form :model="confirmForm" label-width="88px">
         <el-form-item label="确认人">
           <el-input v-model="confirmForm.confirmBy" placeholder="对方经办人" maxlength="100" />
@@ -130,7 +130,7 @@
         <el-button @click="confirmVisible = false">取消</el-button>
         <el-button type="primary" @click="submitConfirm">确认对账单</el-button>
       </template>
-    </Dialog>
+    </Drawer>
   </el-drawer>
 </template>
 

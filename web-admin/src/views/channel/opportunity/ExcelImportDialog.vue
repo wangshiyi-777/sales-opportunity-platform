@@ -1,5 +1,5 @@
 <template>
-  <Dialog v-model="visible" title="导入 Excel 项目进展" width="960px" :close-on-click-modal="false">
+  <Drawer v-model="visible" title="导入 Excel 项目进展" width="960px" :close-on-click-modal="false">
     <div class="import-tip">
       按「归属 + 客户名称 +
       项目名称」识别同一个项目，可以反复导入：已导入过的项目按表更新三价、阶段、合同金额和开票收款（只补差额），不会重复新建。
@@ -249,7 +249,7 @@
       </el-button>
     </template>
     <ClueAdoptDialog ref="adoptRef" @success="onClueAdopted" />
-  </Dialog>
+  </Drawer>
 </template>
 
 <script setup lang="ts">

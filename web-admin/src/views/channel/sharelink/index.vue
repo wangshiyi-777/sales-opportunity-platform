@@ -55,7 +55,7 @@
     </el-table>
   </ContentWrap>
 
-  <Dialog v-model="visible" title="创建分享链接" width="480px">
+  <Drawer v-model="visible" title="创建分享链接" width="480px">
     <el-form :model="form" label-width="90px">
       <el-form-item label="商机" required>
         <ChannelOpportunitySelect v-model="form.opportunityId" />
@@ -78,7 +78,7 @@
       <el-button @click="visible = false">取消</el-button>
       <el-button type="primary" :loading="saving" @click="submit">创建</el-button>
     </template>
-  </Dialog>
+  </Drawer>
 </template>
 
 <script setup lang="ts">

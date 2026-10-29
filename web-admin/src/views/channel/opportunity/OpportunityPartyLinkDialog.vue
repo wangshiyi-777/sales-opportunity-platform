@@ -1,5 +1,5 @@
 <template>
-  <Dialog title="关联商机参与方" v-model="dialogVisible" width="560">
+  <Drawer title="关联商机参与方" v-model="dialogVisible" width="560">
     <el-form
       ref="formRef"
       :model="formData"
@@ -46,7 +46,7 @@
       <el-button type="primary" :loading="loading" @click="submitForm">关联参与方</el-button>
       <el-button @click="dialogVisible = false">取消</el-button>
     </template>
-  </Dialog>
+  </Drawer>
 </template>
 
 <script setup lang="ts">

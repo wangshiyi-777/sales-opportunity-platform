@@ -77,7 +77,7 @@
       :image-size="60"
     />
 
-    <Dialog
+    <Drawer
       v-model="visible"
       :title="form.direction === 'out' ? '留存利润支出' : '补记留存利润'"
       width="420px"
@@ -113,7 +113,7 @@
           {{ form.direction === 'out' ? '登记支出' : '登记补记' }}
         </el-button>
       </template>
-    </Dialog>
+    </Drawer>
   </div>
 </template>
 

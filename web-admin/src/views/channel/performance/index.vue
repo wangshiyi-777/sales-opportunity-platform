@@ -70,7 +70,7 @@
     </el-table>
   </ContentWrap>
 
-  <Dialog v-model="ruleVisible" title="提成规则" width="480px">
+  <Drawer v-model="ruleVisible" title="提成规则" width="480px">
     <el-form :model="ruleForm" label-width="90px">
       <el-form-item label="用户">
         <UserSelect v-model="ruleForm.userId" placeholder="留空即默认规则" />
@@ -94,7 +94,7 @@
       <el-button @click="ruleVisible = false">取消</el-button>
       <el-button type="primary" :loading="saving" @click="submitRule">保存</el-button>
     </template>
-  </Dialog>
+  </Drawer>
 </template>
 
 <script setup lang="ts">

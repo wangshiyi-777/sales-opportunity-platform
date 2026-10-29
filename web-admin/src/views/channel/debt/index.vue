@@ -722,7 +722,7 @@
       </el-tabs>
     </el-card>
 
-    <Dialog v-model="repayVisible" title="登记电信还款" width="420px">
+    <Drawer v-model="repayVisible" title="登记电信还款" width="420px">
       <el-form :model="repayForm" label-width="80px">
         <el-form-item label="渠道">
           <el-select
@@ -775,7 +775,7 @@
         <el-button @click="repayVisible = false">取消</el-button>
         <el-button type="primary" :loading="repaySaving" @click="submitRepay">登记</el-button>
       </template>
-    </Dialog>
+    </Drawer>
 
     <PriceDialog ref="priceRef" @success="getData" />
     <FeeDialog ref="feeRef" @success="getData" />

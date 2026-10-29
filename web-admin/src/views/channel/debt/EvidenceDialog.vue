@@ -1,5 +1,5 @@
 <template>
-  <Dialog v-model="visible" :title="'价格凭证 · ' + name" width="560">
+  <Drawer v-model="visible" :title="'价格凭证 · ' + name" width="560">
     <div v-loading="loading">
       <div class="evidence-tip">
         约定价多半是在微信、电话里谈的。把聊天原文或截图存下来，对账时会显示「有凭证」。保存后原文不能再改。
@@ -144,7 +144,7 @@
       </template>
       <el-button v-else type="primary" :loading="saving" @click="submit">保存凭证</el-button>
     </template>
-  </Dialog>
+  </Drawer>
 </template>
 
 <script setup lang="ts">

@@ -1,5 +1,5 @@
 <template>
-  <Dialog v-model="visible" title="登记回款通道费" width="480px">
+  <Drawer v-model="visible" title="登记回款通道费" width="480px">
     <el-form :model="form" label-position="top" v-loading="loading">
       <el-form-item label="商机">
         <span class="font-600">{{ name }}</span>
@@ -50,7 +50,7 @@
       <el-button @click="visible = false">取消</el-button>
       <el-button type="primary" :loading="saving" @click="submit">登记通道费</el-button>
     </template>
-  </Dialog>
+  </Drawer>
 </template>
 
 <script setup lang="ts">

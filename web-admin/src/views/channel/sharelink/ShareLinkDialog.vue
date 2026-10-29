@@ -1,5 +1,5 @@
 <template>
-  <Dialog v-model="visible" :title="'分享 · ' + name" width="560px">
+  <Drawer v-model="visible" :title="'分享 · ' + name" width="560px">
     <div class="share-tip">
       对方打开链接不需要登录，只能看到项目名称、阶段、约定价和水印。有效期默认 7 天、最长 90 天，随时可撤销。
     </div>
@@ -63,7 +63,7 @@
         </template>
       </el-table-column>
     </el-table>
-  </Dialog>
+  </Drawer>
 </template>
 
 <script setup lang="ts">

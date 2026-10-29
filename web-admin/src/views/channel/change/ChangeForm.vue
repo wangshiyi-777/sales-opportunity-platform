@@ -1,5 +1,5 @@
 <template>
-  <Dialog :title="dialogTitle" v-model="dialogVisible" width="640">
+  <Drawer :title="dialogTitle" v-model="dialogVisible" width="640">
     <el-divider content-position="left">基本信息</el-divider>
     <el-form
       ref="formRef"
@@ -113,7 +113,7 @@
       </el-button>
       <el-button @click="dialogVisible = false">取消</el-button>
     </template>
-  </Dialog>
+  </Drawer>
 </template>
 
 <script setup lang="ts">

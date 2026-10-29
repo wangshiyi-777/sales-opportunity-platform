@@ -48,7 +48,7 @@
     </el-table>
   </ContentWrap>
 
-  <Dialog v-model="visible" title="背靠背应付" width="480px">
+  <Drawer v-model="visible" title="背靠背应付" width="480px">
     <el-form :model="form" label-width="100px">
       <el-form-item label="关联商机" required>
         <OpportunitySelect v-model="form.opportunityId" placeholder="搜索商机" />
@@ -92,7 +92,7 @@
       <el-button @click="visible = false">取消</el-button>
       <el-button type="primary" :loading="saving" @click="submit">保存</el-button>
     </template>
-  </Dialog>
+  </Drawer>
 </template>
 
 <script setup lang="ts">

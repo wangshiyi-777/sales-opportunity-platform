@@ -1,5 +1,5 @@
 <template>
-  <Dialog v-model="visible" :title="'最终客户回款 · ' + (opportunityName || '')" width="520px">
+  <Drawer v-model="visible" :title="'最终客户回款 · ' + (opportunityName || '')" width="520px">
     <div v-loading="loading">
       <div v-for="item in list" :key="item.id" class="ecp-row">
         <div class="ecp-row__main">
@@ -60,7 +60,7 @@
         登记回款
       </el-button>
     </template>
-  </Dialog>
+  </Drawer>
 </template>
 
 <script setup lang="ts">

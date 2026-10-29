@@ -140,7 +140,7 @@
   </ContentWrap>
 
   <!-- 接入配置弹窗 -->
-  <Dialog v-model="configVisible" title="接入配置" width="560px">
+  <Drawer v-model="configVisible" title="接入配置" width="560px">
     <el-form :model="configForm" label-width="110px">
       <el-form-item label="名称" required><el-input v-model="configForm.name" /></el-form-item>
       <el-form-item label="平台" required>
@@ -198,10 +198,10 @@
       <el-button @click="configVisible = false">取消</el-button>
       <el-button type="primary" :loading="saving" @click="saveConfig">保存</el-button>
     </template>
-  </Dialog>
+  </Drawer>
 
   <!-- 模型弹窗 -->
-  <Dialog v-model="modelVisible" title="模型" width="600px">
+  <Drawer v-model="modelVisible" title="模型" width="600px">
     <el-form :model="modelForm" label-width="110px">
       <el-form-item label="名称" required><el-input v-model="modelForm.name" /></el-form-item>
       <el-form-item label="模型标识" required
@@ -281,7 +281,7 @@
       <el-button @click="modelVisible = false">取消</el-button>
       <el-button type="primary" :loading="saving" @click="saveModel">保存</el-button>
     </template>
-  </Dialog>
+  </Drawer>
 
   <!-- 远端模型 -->
   <Dialog v-model="remoteVisible" title="远端可用模型（点击可带入新建模型）" width="620px">

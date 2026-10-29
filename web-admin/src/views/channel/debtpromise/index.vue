@@ -111,7 +111,7 @@
     </el-table>
   </ContentWrap>
 
-  <Dialog v-model="visible" title="还款承诺" width="520px">
+  <Drawer v-model="visible" title="还款承诺" width="520px">
     <el-form :model="form" label-width="90px">
       <el-form-item label="渠道主体">
         <ChannelPartySelect v-model="form.channelPartyId" placeholder="如太仓电信" />
@@ -174,7 +174,7 @@
       <el-button @click="visible = false">取消</el-button>
       <el-button type="primary" :loading="saving" @click="submit">保存</el-button>
     </template>
-  </Dialog>
+  </Drawer>
 </template>
 
 <script setup lang="ts">

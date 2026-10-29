@@ -39,7 +39,7 @@
     </el-table>
   </ContentWrap>
 
-  <Dialog v-model="visible" title="合作底线规则" width="480px">
+  <Drawer v-model="visible" title="合作底线规则" width="480px">
     <el-form :model="form" label-width="90px">
       <el-form-item label="渠道">
         <ChannelPartySelect v-model="form.channelPartyId" placeholder="留空即全局规则" />
@@ -71,7 +71,7 @@
       <el-button @click="visible = false">取消</el-button>
       <el-button type="primary" :loading="saving" @click="submit">保存</el-button>
     </template>
-  </Dialog>
+  </Drawer>
 </template>
 
 <script setup lang="ts">

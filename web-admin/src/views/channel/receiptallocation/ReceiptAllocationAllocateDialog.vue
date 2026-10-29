@@ -1,5 +1,5 @@
 <template>
-  <Dialog title="到账核销" v-model="dialogVisible" width="560">
+  <Drawer title="到账核销" v-model="dialogVisible" width="560">
     <el-form
       ref="formRef"
       :model="formData"
@@ -24,7 +24,7 @@
       <el-button type="primary" :loading="loading" @click="submitForm">确认核销</el-button>
       <el-button @click="dialogVisible = false">取消</el-button>
     </template>
-  </Dialog>
+  </Drawer>
 </template>
 
 <script setup lang="ts">

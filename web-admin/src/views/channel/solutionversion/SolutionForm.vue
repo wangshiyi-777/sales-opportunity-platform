@@ -1,5 +1,5 @@
 <template>
-  <Dialog :title="dialogTitle" v-model="dialogVisible" width="640">
+  <Drawer :title="dialogTitle" v-model="dialogVisible" width="640">
     <el-form
       ref="formRef"
       :model="formData"
@@ -69,7 +69,7 @@
       </el-button>
       <el-button @click="dialogVisible = false">取消</el-button>
     </template>
-  </Dialog>
+  </Drawer>
 </template>
 
 <script setup lang="ts">

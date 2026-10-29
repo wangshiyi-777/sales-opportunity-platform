@@ -16,7 +16,7 @@
     </div>
   </ContentWrap>
 
-  <Dialog v-model="visible" title="约定价确认函" width="620px">
+  <Drawer v-model="visible" title="约定价确认函" width="620px">
     <el-input v-model="letter" type="textarea" :rows="12" readonly />
     <div class="mt-12px flex items-center gap-8px">
       <el-button @click="copy">复制</el-button>
@@ -44,7 +44,7 @@
         标记已确认并存为凭证
       </el-button>
     </template>
-  </Dialog>
+  </Drawer>
 </template>
 
 <script setup lang="ts">

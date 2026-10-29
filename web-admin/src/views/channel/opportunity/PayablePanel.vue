@@ -28,7 +28,7 @@
       <el-button link size="small" type="danger" @click="remove(row)">删除</el-button>
     </div>
 
-    <Dialog v-model="visible" title="背靠背应付" width="440px">
+    <Drawer v-model="visible" title="背靠背应付" width="440px">
       <el-form :model="form" label-position="top">
         <el-form-item label="收款方" required>
           <el-input v-model="form.payee" maxlength="200" />
@@ -67,7 +67,7 @@
         <el-button @click="visible = false">取消</el-button>
         <el-button type="primary" :loading="saving" @click="submit">保存应付</el-button>
       </template>
-    </Dialog>
+    </Drawer>
   </div>
 </template>
 

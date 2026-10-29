@@ -1,5 +1,5 @@
 <template>
-  <Dialog v-model="visible" title="价格与结算" width="480px">
+  <Drawer v-model="visible" title="价格与结算" width="480px">
     <el-form ref="formRef" :model="form" label-position="top" v-loading="loading">
       <el-form-item label="商机">
         <span class="font-600">{{ name }}</span>
@@ -45,7 +45,7 @@
       <el-button @click="visible = false">取消</el-button>
       <el-button type="primary" :loading="saving" @click="submit">保存价格与结算</el-button>
     </template>
-  </Dialog>
+  </Drawer>
 </template>
 
 <script setup lang="ts">

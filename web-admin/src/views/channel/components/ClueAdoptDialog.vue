@@ -1,5 +1,5 @@
 <template>
-  <el-dialog v-model="visible" title="采纳线索" width="520px" append-to-body>
+  <Drawer v-model="visible" title="采纳线索" width="520px">
     <div v-if="clue" class="clue-adopt">
       <div class="clue-adopt__row">
         <el-tag size="small" type="warning" effect="plain">{{ CLUE_LABEL[clue.type] }}</el-tag>
@@ -62,7 +62,7 @@
         >采纳线索</el-button
       >
     </template>
-  </el-dialog>
+  </Drawer>
 </template>
 
 <script setup lang="ts">

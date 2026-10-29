@@ -72,7 +72,7 @@
     </el-table>
   </ContentWrap>
 
-  <Dialog v-model="createVisible" title="上传发票照片" width="480px">
+  <Drawer v-model="createVisible" title="上传发票照片" width="480px">
     <el-form :model="createForm" label-width="90px">
       <el-form-item label="发票照片" required>
         <ChannelUploadFile v-model="createForm.fileIds" :limit="1" />
@@ -88,9 +88,9 @@
       <el-button @click="createVisible = false">取消</el-button>
       <el-button type="primary" :loading="saving" @click="submitCreate">上传并登记</el-button>
     </template>
-  </Dialog>
+  </Drawer>
 
-  <Dialog v-model="confirmVisible" title="确认识别结果" width="480px">
+  <Drawer v-model="confirmVisible" title="确认识别结果" width="480px">
     <el-form :model="confirmForm" label-width="90px">
       <el-form-item label="发票金额" required>
         <el-input v-model="confirmForm.amount" placeholder="手工填写">
@@ -119,7 +119,7 @@
       <el-button @click="confirmVisible = false">取消</el-button>
       <el-button type="primary" :loading="saving" @click="submitConfirm">确认生成开票</el-button>
     </template>
-  </Dialog>
+  </Drawer>
 </template>
 
 <script setup lang="ts">
