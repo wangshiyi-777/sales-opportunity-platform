@@ -160,7 +160,10 @@ const submit = async () => {
 }
 
 const remove = async (row: PartyRule) => {
-  await message.confirm(`删除规则「${row.ruleLabel || partyRuleLabel(row.ruleType)}」？`)
+  await message.dangerConfirm('删除后这条规则不再生效，且不能恢复。', {
+    title: `删除规则「${row.ruleLabel || partyRuleLabel(row.ruleType)}」？`,
+    action: '删除'
+  })
   await PartyRuleApi.remove(row.id!)
   message.success('已删除')
   await getList()

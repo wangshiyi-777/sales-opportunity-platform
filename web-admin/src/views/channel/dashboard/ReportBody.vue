@@ -180,8 +180,12 @@ const saveMonthly = async () => {
 }
 
 const freezeYear = async () => {
-  await message.confirm(
-    `冻结 ${year.value} 年的合同、回款、欠款口径？冻结后历史数字不再随改动变化。`
+  await message.dangerConfirm(
+    '冻结后按当前口径把这一年的合同、回款、欠款数字存档，历史数字不再随改动变化；重复冻结会覆盖上一次。',
+    {
+      title: `冻结 ${year.value} 年的合同、回款、欠款口径？`,
+      action: '冻结'
+    }
   )
   snapshot.value = await YearSnapshotApi.freeze(Number(year.value))
   message.success('已结账')

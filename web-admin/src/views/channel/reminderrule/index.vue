@@ -356,7 +356,10 @@ const openForm = (type: string, id?: number) => {
 const handleDelete = async (id: number) => {
   try {
     // 删除的二次确认
-    await message.delConfirm()
+    await message.dangerConfirm('删除后这条提醒规则不可恢复。', {
+      title: '删除这条提醒规则？',
+      action: '删除'
+    })
     // 发起删除
     await ReminderRuleApi.deleteReminderRule(id)
     message.success(t('common.delSuccess'))
@@ -374,7 +377,10 @@ const handleSelectionChange = (rows: ReminderRule[]) => {
 const handleDeleteBatch = async () => {
   if (!selectedIds.value.length) return
   try {
-    await message.delConfirm(`确认删除选中的 ${selectedIds.value.length} 条提醒规则？`)
+    await message.dangerConfirm(`删除后这 ${selectedIds.value.length} 条提醒规则不可恢复。`, {
+      title: `删除选中的 ${selectedIds.value.length} 条提醒规则？`,
+      action: '删除'
+    })
   } catch {
     return
   }

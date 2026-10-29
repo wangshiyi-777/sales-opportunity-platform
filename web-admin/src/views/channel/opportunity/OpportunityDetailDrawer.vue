@@ -1677,7 +1677,10 @@ const { setOpportunity: setAgentOpportunity, openAgent, current: agentCurrent } 
 /** 设为/取消按年合同：设为按年时确认到期日（提醒按到期日前生成）和年费 */
 const toggleAnnual = async (row: Contract) => {
   if (row.annual) {
-    await message.confirm(`取消「${row.name}」的按年标记？之后不再提醒续签。`)
+    await message.dangerConfirm('取消后不再提醒续签，合同金额和其它信息不受影响，操作会记入系统日志。', {
+      title: `取消「${row.name}」的按年标记？`,
+      action: '取消标记'
+    })
     await ContractApi.updateAnnual({ id: row.id!, annual: false })
   } else {
     const { value } = await ElMessageBox.prompt(

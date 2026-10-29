@@ -304,7 +304,10 @@ const dispute = async () => {
 }
 
 const voidIt = async () => {
-  await message.confirm('作废这份对账单？作废后不能再改。')
+  await message.dangerConfirm('作废后这份对账单不能再修改，也不可恢复。', {
+    title: '作废这份对账单？',
+    action: '作废'
+  })
   await StatementApi.status({ id: current.value!.id, status: 'void' })
   message.success('已作废')
   await refreshCurrent()

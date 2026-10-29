@@ -265,7 +265,10 @@ const openForm = (type: 'create' | 'update', id?: number) => formRef.value.open(
 
 const handleDelete = async (id: number) => {
   try {
-    await message.delConfirm()
+    await message.dangerConfirm('删除后这条跟进记录不可恢复。', {
+      title: '删除这条跟进记录？',
+      action: '删除'
+    })
     await FollowUpApi.deleteFollowUp(id)
     message.success('删除成功')
     await getList()
@@ -281,7 +284,10 @@ const handleSelectionChange = (rows: FollowUp[]) => {
 const handleDeleteBatch = async () => {
   if (!selectedIds.value.length) return
   try {
-    await message.delConfirm(`确认删除选中的 ${selectedIds.value.length} 条跟进记录？`)
+    await message.dangerConfirm(`删除后这 ${selectedIds.value.length} 条跟进记录不可恢复。`, {
+      title: `删除选中的 ${selectedIds.value.length} 条跟进记录？`,
+      action: '删除'
+    })
   } catch {
     return
   }

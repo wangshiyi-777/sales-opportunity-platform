@@ -163,7 +163,10 @@ const submit = async () => {
 }
 
 const remove = async (row: AnnualTargetProgress) => {
-  await message.confirm('删除该年度目标？')
+  await message.dangerConfirm('删除后这条年度目标不可恢复。', {
+    title: '删除这个年度目标？',
+    action: '删除'
+  })
   await AnnualTargetApi.remove(row.id!)
   message.success('已删除')
   await load()

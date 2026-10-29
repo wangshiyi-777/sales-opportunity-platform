@@ -145,7 +145,10 @@ const submit = async () => {
 }
 
 const remove = async (row: Payable) => {
-  await message.confirm(`删除给「${row.payee}」的这笔应付？`)
+  await message.dangerConfirm('删除后不可恢复。', {
+    title: `删除给「${row.payee}」的这笔应付？`,
+    action: '删除'
+  })
   await PayableApi.remove(row.id!)
   message.success('已删除')
   await load()

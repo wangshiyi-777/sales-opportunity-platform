@@ -434,7 +434,10 @@ const openForm = (type: 'create' | 'update', id?: number) => formRef.value.open(
 
 const handleDelete = async (id: number) => {
   try {
-    await message.delConfirm()
+    await message.dangerConfirm('删除后这条合同不可恢复。', {
+      title: '删除这条合同？',
+      action: '删除'
+    })
     await ContractApi.deleteContract(id)
     message.success('删除成功')
     await getList()
@@ -450,7 +453,10 @@ const handleSelectionChange = (rows: Contract[]) => {
 const handleDeleteBatch = async () => {
   if (!selectedIds.value.length) return
   try {
-    await message.delConfirm(`确认删除选中的 ${selectedIds.value.length} 条合同？`)
+    await message.dangerConfirm(`删除后这 ${selectedIds.value.length} 条合同不可恢复。`, {
+      title: `删除选中的 ${selectedIds.value.length} 条合同？`,
+      action: '删除'
+    })
   } catch {
     return
   }

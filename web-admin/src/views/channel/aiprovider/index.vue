@@ -406,7 +406,10 @@ const saveConfig = async () => {
 }
 
 const removeConfig = async (row: ApiConfig) => {
-  await message.confirm(`删除接入配置「${row.name}」？`)
+  await message.dangerConfirm('删除后这条接入配置不可恢复，引用它的模型会失去这个接入配置。', {
+    title: `删除接入配置「${row.name}」？`,
+    action: '删除'
+  })
   await AiProviderApi.apiConfigDelete(row.id!)
   message.success('已删除')
   await loadConfigs()
@@ -520,7 +523,10 @@ const saveModel = async () => {
 }
 
 const removeModel = async (row: AiModel) => {
-  await message.confirm(`删除模型「${row.name}」？`)
+  await message.dangerConfirm('删除后这个模型不再可用，不可恢复。', {
+    title: `删除模型「${row.name}」？`,
+    action: '删除'
+  })
   await AiProviderApi.modelDelete(row.id!)
   message.success('已删除')
   await loadModels()

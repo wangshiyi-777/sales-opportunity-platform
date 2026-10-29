@@ -200,7 +200,10 @@ const submit = async () => {
 }
 
 const remove = async (item: ProjectCost) => {
-  await message.confirm(`删除这笔成本 ${formatAmount(item.amount, '')}？`)
+  await message.dangerConfirm('删除后这笔成本不再计入项目毛利，不可恢复。', {
+    title: '删除这笔成本？',
+    action: '删除'
+  })
   await ProjectCostApi.remove(item.id!)
   message.success('已删除')
   await load()

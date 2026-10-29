@@ -1003,13 +1003,19 @@ const positiveGap = (row: DebtProject) => {
 const openCollectionLog = () => logRef.value?.open({ channelPartyId: channel.value })
 const openWriteoff = () => writeoffRef.value?.open({ channelPartyId: channel.value })
 const removeLog = async (item: CollectionLog) => {
-  await message.confirm(`删除 ${item.logDate} 的催款记录？`)
+  await message.dangerConfirm('删除后这条催款记录不再出现在列表里，不可恢复。', {
+    title: '删除这条催款记录？',
+    action: '删除'
+  })
   await DebtApi.deleteCollectionLog(item.id)
   message.success('已删除')
   await getData()
 }
 const removeWriteoff = async (item: DebtWriteoff) => {
-  await message.confirm(`删除 ${item.writeoffDate} 的核销 ${formatAmount(item.amount, '')}？`)
+  await message.dangerConfirm('删除后这笔核销不再计入坏账核销统计，不可恢复。', {
+    title: '删除这笔核销记录？',
+    action: '删除'
+  })
   await DebtApi.deleteWriteoff(item.id)
   message.success('已删除')
   await getData()
@@ -1122,16 +1128,20 @@ const submitRepay = async () => {
   }
 }
 const removeRepay = async (item: DebtRepayment) => {
-  await message.confirm(
-    `删除 ${item.repaidDate} 的还款 ${formatAmount(item.amount, '')}？删除后欠款会相应增加。`
-  )
+  await message.dangerConfirm('删除后欠款会相应增加，由这笔还款自动兑现的还款承诺会一并回滚。', {
+    title: '删除这笔还款记录？',
+    action: '删除'
+  })
   await DebtApi.deleteRepayment(item.id)
   message.success('已删除')
   await getData()
 }
 
 const removeFee = async (item: CollectionFee) => {
-  await message.confirm(`删除 ${item.opportunityName} 的通道费 ${formatAmount(item.amount, '')}？`)
+  await message.dangerConfirm('删除后这笔通道费不再计入，欠款金额不受影响。这个操作会记进系统日志。', {
+    title: '删除这笔通道费？',
+    action: '删除'
+  })
   await DebtApi.deleteFee(item.id)
   message.success('已删除')
   await getData()

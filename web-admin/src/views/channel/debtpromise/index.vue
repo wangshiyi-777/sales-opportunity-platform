@@ -313,7 +313,10 @@ const submit = async () => {
 }
 
 const remove = async (row: DebtPromise) => {
-  await message.confirm('删除这条还款承诺？')
+  await message.dangerConfirm('删除后这条承诺不再计入承诺兑现统计，不可恢复。', {
+    title: '删除这条还款承诺？',
+    action: '删除'
+  })
   await DebtPromiseApi.remove(row.id!)
   message.success('已删除')
   await getList()

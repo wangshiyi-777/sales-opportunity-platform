@@ -244,7 +244,10 @@ const submitConfirm = async () => {
 }
 
 const reject = async (row: InvoiceRecognition) => {
-  await message.confirm('确认拒绝这条识别记录？')
+  await message.dangerConfirm('拒绝后这条识别记录会标记为「已拒绝」，不能再从列表确认生成发票。', {
+    title: '拒绝这条识别记录？',
+    action: '拒绝'
+  })
   await InvoiceRecognitionApi.reject(row.id)
   message.success('已拒绝')
   await getList()

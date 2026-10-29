@@ -299,7 +299,10 @@ const openForm = (type: string, id?: number) => {
 const handleDelete = async (id: number) => {
   try {
     // 删除的二次确认
-    await message.delConfirm()
+    await message.dangerConfirm('删除后不可恢复；已被引用的主体不能删除。', {
+      title: '删除这个参与主体？',
+      action: '删除'
+    })
     // 发起删除
     await PartyApi.deleteParty(id)
     message.success(t('common.delSuccess'))
@@ -317,7 +320,10 @@ const handleSelectionChange = (rows: Party[]) => {
 const handleDeleteBatch = async () => {
   if (!selectedIds.value.length) return
   try {
-    await message.delConfirm(`确认删除选中的 ${selectedIds.value.length} 个参与主体？`)
+    await message.dangerConfirm('删除后不可恢复；已被引用的主体不能删除。', {
+      title: `删除选中的 ${selectedIds.value.length} 个参与主体？`,
+      action: '删除'
+    })
   } catch {
     return
   }

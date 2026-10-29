@@ -142,7 +142,10 @@ const create = async () => {
 }
 
 const revoke = async (row: ShareLink) => {
-  await message.confirm('撤销后该链接立即失效，确定撤销？')
+  await message.dangerConfirm('撤销后该链接立即失效，对方将无法再打开查看。', {
+    title: '撤销这个分享链接？',
+    action: '撤销'
+  })
   await ShareLinkApi.revoke(row.id)
   message.success('已撤销')
   await load()

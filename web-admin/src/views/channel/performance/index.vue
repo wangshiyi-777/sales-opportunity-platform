@@ -170,7 +170,10 @@ const submitRule = async () => {
 }
 
 const removeRule = async (row: CommissionRule) => {
-  await message.confirm(`删除提成规则「${row.userName || '默认规则'}」？`)
+  await message.dangerConfirm(`删除后「${row.userName || '默认规则'}」这条提成规则不可恢复。`, {
+    title: `删除提成规则「${row.userName || '默认规则'}」？`,
+    action: '删除'
+  })
   await CommissionRuleApi.remove(row.id!)
   message.success('已删除')
   await getRules()

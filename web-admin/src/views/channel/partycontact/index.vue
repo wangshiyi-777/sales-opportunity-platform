@@ -255,7 +255,10 @@ const openProfile = (id: number) => {
 const handleDelete = async (id: number) => {
   try {
     // 删除的二次确认
-    await message.delConfirm()
+    await message.dangerConfirm('删除后不可恢复；已被引用的联系人不能删除。', {
+      title: '删除这个联系人？',
+      action: '删除'
+    })
     // 发起删除
     await PartyContactApi.deletePartyContact(id)
     message.success(t('common.delSuccess'))

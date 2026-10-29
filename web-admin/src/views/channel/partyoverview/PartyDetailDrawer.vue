@@ -96,7 +96,6 @@
 </template>
 
 <script setup lang="ts">
-import { ElMessageBox } from 'element-plus'
 import {
   PartyOverviewApi,
   type PartyAlias,
@@ -113,6 +112,7 @@ defineOptions({ name: 'PartyDetailDrawer' })
 
 const emit = defineEmits(['changed', 'opportunity'])
 const router = useRouter()
+const message = useMessage()
 
 const visible = ref(false)
 const loading = ref(false)
@@ -157,19 +157,21 @@ const openOpportunity = async (row: PartyOpportunity) => {
 }
 
 const removeContact = async (row: PartyContact) => {
-  await ElMessageBox.confirm(`确认删除联系人「${row.name}」？`, '提示', { type: 'warning' })
+  await message.dangerConfirm('删除后不可恢复；已被引用的联系人不能删除。', {
+    title: `删除联系人「${row.name}」？`,
+    action: '删除'
+  })
   await PartyContactApi.deletePartyContact(row.id as number)
   await load()
   emit('changed')
 }
 
 const removeAlias = async (row: PartyAlias) => {
-  await ElMessageBox.confirm(
+  await message.dangerConfirm(
     `删除后，下次导入用「${row.alias}」这个写法的行会被当成新的客户/新项目，可能重复建商机` +
       (row.canonicalName ? `（原本会归到「${row.canonicalName}」）` : '') +
-      `。确认删除别名「${row.alias}」？`,
-    '删除 Excel 别名',
-    { type: 'warning', confirmButtonText: '仍要删除', cancelButtonText: '取消' }
+      '。',
+    { title: `删除 Excel 别名「${row.alias}」？`, action: '仍要删除' }
   )
   await PartyOverviewApi.aliasDelete(row.id)
   await load()

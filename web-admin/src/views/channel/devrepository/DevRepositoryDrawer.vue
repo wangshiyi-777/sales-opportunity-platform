@@ -1018,7 +1018,10 @@ const searchCandidates = async () => {
   candidates.value = (await DevRepositoryApi.candidateSearch(searchKeyword.value)) ?? []
 }
 const detach = async () => {
-  await message.confirm('确认解除这个仓库与项目的关联？')
+  await message.dangerConfirm('解除后这个仓库会回到「待匹配」，与项目的关联被清空。这个操作会记进系统日志。', {
+    title: '解除这个仓库与项目的关联？',
+    action: '解除'
+  })
   await DevRepositoryApi.detach(repository.value!.id)
   message.success('已解除')
   emit('changed')
@@ -1045,7 +1048,10 @@ const openIssueFile = async (issue: any) => {
   openFile(issue.filePath)
 }
 const reclone = async () => {
-  await message.confirm('重新克隆会先删掉现有副本，确认继续？')
+  await message.dangerConfirm('会先删掉现有的本地代码副本，再重新克隆一份（只拉最近 6 个月）。克隆在后台进行，稍后刷新查看。', {
+    title: '重新克隆这个仓库？',
+    action: '重新克隆'
+  })
   await DevRepositoryApi.mirrorClone(repository.value!.id)
   message.success('已开始克隆，稍后刷新查看')
   await open(repository.value!)

@@ -211,9 +211,10 @@ const submit = async () => {
 }
 
 const remove = async (item: RetainedEntry) => {
-  await message.confirm(
-    `删除这笔${item.direction === 'out' ? '支出' : '补记'} ${formatAmount(item.amount, '')}？`
-  )
+  await message.dangerConfirm('删除后不再计入留存利润台账，不可恢复。', {
+    title: `删除这笔${item.direction === 'out' ? '支出' : '补记'}？`,
+    action: '删除'
+  })
   await DebtApi.deleteRetained(item.id)
   message.success('已删除')
   await load()

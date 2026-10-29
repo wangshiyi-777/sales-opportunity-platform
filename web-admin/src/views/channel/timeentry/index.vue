@@ -155,7 +155,10 @@ const submit = async () => {
 }
 
 const remove = async (row: TimeEntry) => {
-  await message.confirm('删除该投入记录？')
+  await message.dangerConfirm('删除后这条投入记录不再计入工时统计，不可恢复。', {
+    title: '删除这条投入记录？',
+    action: '删除'
+  })
   await TimeEntryApi.remove(row.id!)
   message.success('已删除')
   await load()

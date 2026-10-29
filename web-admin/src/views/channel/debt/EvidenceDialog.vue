@@ -336,7 +336,10 @@ const submit = async () => {
 }
 
 const remove = async (item: PriceEvidence) => {
-  await message.confirm('删除这条凭证？')
+  await message.dangerConfirm('删除后这条凭证不再显示，商机当前价格不受影响。这个操作会记进系统日志。', {
+    title: '删除这条凭证？',
+    action: '删除'
+  })
   await EvidenceApi.delete(item.id)
   message.success('已删除')
   await load()

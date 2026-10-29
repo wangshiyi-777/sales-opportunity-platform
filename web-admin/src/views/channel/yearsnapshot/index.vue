@@ -70,7 +70,13 @@ const freeze = async () => {
     message.warning('请选择年度')
     return
   }
-  await message.confirm(`冻结 ${year.value} 年度的合同、回款、欠款口径？`)
+  await message.dangerConfirm(
+    '冻结后按当前口径把这一年的合同、回款、欠款数字存档，之后业务改动不再改变这个快照；重复冻结会覆盖上一次。',
+    {
+      title: `冻结 ${year.value} 年度的合同、回款、欠款口径？`,
+      action: '冻结'
+    }
+  )
   freezing.value = true
   try {
     await YearSnapshotApi.freeze(Number(year.value))

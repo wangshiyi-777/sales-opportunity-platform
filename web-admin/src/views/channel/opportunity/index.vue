@@ -619,7 +619,10 @@ const handleRowClick = (row: Opportunity, column: any) => {
 
 const handleDelete = async (id: number) => {
   try {
-    await message.delConfirm()
+    await message.dangerConfirm(
+      '仅「新线索」阶段、且没有关联跟进/需求/方案/报价/合同/项目/到账/任务的商机可以删除。删除后不可恢复，操作会记入系统日志。',
+      { title: '删除这条商机？', action: '删除' }
+    )
     await OpportunityApi.deleteOpportunity(id)
     message.success('删除成功')
     await getList()
@@ -635,7 +638,10 @@ const handleSelectionChange = (rows: Opportunity[]) => {
 const handleDeleteBatch = async () => {
   if (!selectedIds.value.length) return
   try {
-    await message.delConfirm(`确认删除选中的 ${selectedIds.value.length} 条商机？`)
+    await message.dangerConfirm(
+      '仅「新线索」阶段、且没有关联跟进/需求/方案/报价/合同/项目/到账/任务的商机可以删除。删除后不可恢复，操作会记入系统日志。',
+      { title: `删除选中的 ${selectedIds.value.length} 条商机？`, action: '删除' }
+    )
   } catch {
     return
   }

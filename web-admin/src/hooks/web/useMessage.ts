@@ -71,6 +71,18 @@ export const useMessage = () => {
         }
       )
     },
+    // 危险操作（作废 / 冲销 / 删除 / 解除）：标题写问题、正文写后果、按钮写动作
+    // 例：dangerConfirm('作废后这张发票会变回「未开票」，已登记的回款不受影响。', { title: '作废这张发票？', action: '作废' })
+    dangerConfirm(
+      message: string,
+      options?: { title?: string; action?: string; cancelText?: string }
+    ) {
+      return ElMessageBox.confirm(message, options?.title ?? t('common.confirmTitle'), {
+        confirmButtonText: options?.action ?? t('common.ok'),
+        cancelButtonText: options?.cancelText ?? t('common.cancel'),
+        type: 'warning'
+      })
+    },
     // 导出窗体
     exportConfirm(content?: string, tip?: string) {
       return ElMessageBox.confirm(
