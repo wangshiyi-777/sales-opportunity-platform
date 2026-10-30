@@ -5,7 +5,7 @@ import com.company.sales.framework.common.util.json.JsonUtils;
 import com.company.sales.module.channel.dal.dataobject.dev.DevRepositoryDO;
 import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
 import com.company.sales.module.channel.service.ChannelBusinessGuard;
-import com.company.sales.module.channel.service.ai.ChannelLlmClient;
+import com.company.sales.module.channel.service.ai.ChannelAgentLlmClient;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -36,7 +36,7 @@ public class ChannelDevScopeService {
     @Resource
     private ChannelDevSettingService settingService;
     @Resource
-    private ChannelLlmClient llmClient;
+    private ChannelAgentLlmClient llmClient;
     @Resource
     private DevAiRunRecorder aiRunRecorder;
     @Resource
@@ -123,10 +123,10 @@ public class ChannelDevScopeService {
                             "scope_check", "repository", repository.get("id") == null ? null
                                     : ((Number) repository.get("id")).longValue(),
                             String.valueOf(repository.get("name"))));
-            ChannelLlmClient.JsonCall<ScopeResult> call;
+            ChannelAgentLlmClient.JsonCall<ScopeResult> call;
             try {
                 call = llmClient.callForJson(prompt(), text.toString(), ScopeResult.class,
-                        ChannelLlmClient.BACKGROUND_TIMEOUT_SECONDS);
+                        ChannelAgentLlmClient.BACKGROUND_TIMEOUT_SECONDS);
             } finally {
                 com.company.sales.module.agent.service.ai.guard.AfvAiGuard.clearContext();
             }

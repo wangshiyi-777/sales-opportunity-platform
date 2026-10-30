@@ -9,7 +9,7 @@ import com.company.sales.framework.security.core.LoginUser;
 import com.company.sales.module.channel.controller.admin.importexcel.vo.ExcelImportResultVO;
 import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
 import com.company.sales.module.channel.service.ChannelBusinessGuard;
-import com.company.sales.module.channel.service.ai.ChannelLlmClient;
+import com.company.sales.module.channel.service.ai.ChannelAgentLlmClient;
 import com.company.sales.module.channel.service.importexcel.ai.AiRowInterpreter;
 import com.company.sales.module.channel.service.importexcel.ai.ImportRowSource;
 import com.company.sales.module.channel.service.importexcel.ai.InterpretedRow;
@@ -124,7 +124,7 @@ public class ChannelImportDraftService {
 
         LocalDate importDate = LocalDate.now();
         Map<String, InterpretedRow> aiByKey = new HashMap<>();
-        List<ChannelLlmClient.LlmResult> llmResults = new ArrayList<>();
+        List<ChannelAgentLlmClient.LlmResult> llmResults = new ArrayList<>();
         StringBuilder aiWarning = new StringBuilder();
         for (int from = 0; from < rawRows.size(); from += BATCH_SIZE) {
             List<ImportRowSource.RawRow> batch = new ArrayList<>(rawRows.subList(from, Math.min(rawRows.size(), from + BATCH_SIZE)));
@@ -136,7 +136,7 @@ public class ChannelImportDraftService {
             }
             jdbcTemplate.update("UPDATE channel_import_draft SET done_rows=? WHERE id=?", Math.min(rawRows.size(), from + BATCH_SIZE), draftId);
         }
-        Long modelId = llmResults.stream().filter(java.util.Objects::nonNull).map(ChannelLlmClient.LlmResult::modelId)
+        Long modelId = llmResults.stream().filter(java.util.Objects::nonNull).map(ChannelAgentLlmClient.LlmResult::modelId)
                 .filter(java.util.Objects::nonNull).findFirst().orElse(0L);
         jdbcTemplate.update("UPDATE channel_import_draft SET model_id=?, error=? WHERE id=?", modelId,
                 aiWarning.length() == 0 ? null : aiWarning.toString(), draftId);

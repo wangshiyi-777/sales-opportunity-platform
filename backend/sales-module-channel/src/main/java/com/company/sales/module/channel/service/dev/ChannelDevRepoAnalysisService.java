@@ -8,7 +8,7 @@ import com.company.sales.module.channel.dal.mysql.dev.DevRepoAnalysisMapper;
 import com.company.sales.module.channel.dal.mysql.dev.DevRepositoryMapper;
 import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
 import com.company.sales.module.channel.service.ChannelBusinessGuard;
-import com.company.sales.module.channel.service.ai.ChannelLlmClient;
+import com.company.sales.module.channel.service.ai.ChannelAgentLlmClient;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -77,7 +77,7 @@ public class ChannelDevRepoAnalysisService {
     @Resource private DevRepositoryMapper repositoryMapper;
     @Resource private DevRepoAnalysisMapper analysisMapper;
     @Resource private CodeupClient codeupClient;
-    @Resource private ChannelLlmClient llmClient;
+    @Resource private ChannelAgentLlmClient llmClient;
     @Resource private ChannelBusinessGuard businessGuard;
     @Resource private ChannelDevSettingService settingService;
     @Resource private DevAiRunRecorder aiRunRecorder;
@@ -254,7 +254,7 @@ public class ChannelDevRepoAnalysisService {
         }
         long start = System.currentTimeMillis();
         // 记下这次的模型调用结果（含用量）：解析失败时也要把 token 算进去
-        ChannelLlmClient.LlmResult[] llmHolder = new ChannelLlmClient.LlmResult[1];
+        ChannelAgentLlmClient.LlmResult[] llmHolder = new ChannelAgentLlmClient.LlmResult[1];
         Map<String, Object> partialTrace = new LinkedHashMap<>();
         String failureStep = "拉取文件树";
         try {
@@ -267,10 +267,10 @@ public class ChannelDevRepoAnalysisService {
             com.company.sales.module.agent.service.ai.guard.AfvAiGuard.setContext(
                     new com.company.sales.module.agent.service.ai.guard.AfvAiGuard.CallContext(
                             "repo_analysis", "repository", repositoryId, repository.getName()));
-            ChannelLlmClient.JsonCall<Report> call;
+            ChannelAgentLlmClient.JsonCall<Report> call;
             try {
                 call = llmClient.callForJson(systemPrompt(), input.text(), Report.class,
-                        ChannelLlmClient.BACKGROUND_TIMEOUT_SECONDS);
+                        ChannelAgentLlmClient.BACKGROUND_TIMEOUT_SECONDS);
             } finally {
                 com.company.sales.module.agent.service.ai.guard.AfvAiGuard.clearContext();
             }
@@ -803,7 +803,7 @@ public class ChannelDevRepoAnalysisService {
         return false;
     }
 
-    private void persist(DevRepoAnalysisDO task, Report report, ChannelLlmClient.LlmResult llm, long start,
+    private void persist(DevRepoAnalysisDO task, Report report, ChannelAgentLlmClient.LlmResult llm, long start,
                          Map<String, Object> trace, String inputContent) {
         Long modelId = llm == null || llm.modelId() == null ? 0L : llm.modelId();
         Map<String, Object> values = new LinkedHashMap<>();
@@ -839,7 +839,7 @@ public class ChannelDevRepoAnalysisService {
         trimHistory(task.getRepositoryId());
     }
 
-    private void finish(DevRepoAnalysisDO task, String status, ChannelLlmClient.LlmResult llm, String error, long start) {
+    private void finish(DevRepoAnalysisDO task, String status, ChannelAgentLlmClient.LlmResult llm, String error, long start) {
         Long modelId = llm == null || llm.modelId() == null ? 0L : llm.modelId();
         int inputTokens = llm == null || llm.inputTokens() == null ? 0 : llm.inputTokens();
         int outputTokens = llm == null || llm.outputTokens() == null ? 0 : llm.outputTokens();

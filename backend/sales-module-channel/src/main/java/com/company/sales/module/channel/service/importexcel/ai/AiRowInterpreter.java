@@ -2,8 +2,9 @@ package com.company.sales.module.channel.service.importexcel.ai;
 
 import cn.hutool.core.util.StrUtil;
 import com.company.sales.framework.common.util.json.JsonUtils;
+import com.company.sales.module.agent.service.ai.guard.AfvAiGuard;
 import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
-import com.company.sales.module.channel.service.ai.ChannelLlmClient;
+import com.company.sales.module.channel.service.ai.ChannelAgentLlmClient;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -30,7 +31,7 @@ public class AiRowInterpreter {
     /** 用户修正例子条数 */
     private static final int FEEDBACK_LIMIT = 20;
 
-    @Resource private ChannelLlmClient llmClient;
+    @Resource private ChannelAgentLlmClient llmClient;
     @Resource private JdbcTemplate jdbcTemplate;
 
     /** 一批行；返回与入参顺序一致的结果（AI 未处理时元素为 null） */
@@ -38,8 +39,14 @@ public class AiRowInterpreter {
         if (rows == null || rows.isEmpty()) {
             return new BatchResult(null, List.of(), null);
         }
-        ChannelLlmClient.JsonCall<List<InterpretedRow>> call =
-                llmClient.callForArray(systemPrompt(), userPrompt(rows, importDate), InterpretedRow.class);
+        // 带上调用方标识：它同时是智能体类型，「调用流水」按它归到「导入识别」
+        AfvAiGuard.setContext(new AfvAiGuard.CallContext("import_rows", "import_batch", null, null));
+        ChannelAgentLlmClient.JsonCall<List<InterpretedRow>> call;
+        try {
+            call = llmClient.callForArray(systemPrompt(), userPrompt(rows, importDate), InterpretedRow.class);
+        } finally {
+            AfvAiGuard.clearContext();
+        }
         if (call.value() == null) {
             log.warn("[AiRowInterpreter][这一批 {} 行 AI 未处理，改用规则解析]", rows.size());
             return new BatchResult(call.llm(), List.of(), null);
@@ -47,7 +54,7 @@ public class AiRowInterpreter {
         return new BatchResult(call.llm(), call.value(), null);
     }
 
-    public record BatchResult(ChannelLlmClient.LlmResult llm, List<InterpretedRow> rows, String error) {
+    public record BatchResult(ChannelAgentLlmClient.LlmResult llm, List<InterpretedRow> rows, String error) {
     }
 
     private String systemPrompt() {

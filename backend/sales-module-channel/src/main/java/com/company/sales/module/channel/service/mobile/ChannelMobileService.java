@@ -5,7 +5,7 @@ import cn.hutool.core.util.StrUtil;
 import com.company.sales.framework.common.exception.ServiceException;
 import com.company.sales.framework.common.util.json.JsonUtils;
 import com.company.sales.module.agent.service.ai.guard.AfvAiGuard;
-import com.company.sales.module.channel.service.ai.ChannelLlmClient;
+import com.company.sales.module.channel.service.ai.ChannelAgentLlmClient;
 import com.company.sales.module.channel.controller.admin.common.vo.ChannelStatusReqVO;
 import com.company.sales.module.channel.controller.admin.common.vo.ChannelAmountSummaryVO;
 import com.company.sales.module.channel.controller.admin.mobile.vo.ChannelMobileChatRespVO;
@@ -106,7 +106,7 @@ public class ChannelMobileService {
     @Resource
     private AiToolCallMapper aiToolCallMapper;
     @Resource
-    private ChannelLlmClient llmClient;
+    private ChannelAgentLlmClient llmClient;
 
     // ============================== 对话入口 ==============================
 
@@ -507,7 +507,7 @@ public class ChannelMobileService {
         String systemPrompt = "你是移动端助手，负责把用户中文指令分类为意图，不执行任何操作。只输出 JSON："
                 + "{\"intent\":\"CREATE_OPPORTUNITY|QUERY_ALL_PROJECTS|QUERY_PROJECT_PROGRESS|QUERY_RECEIVABLES|ADJUST_VERSION|ADD_ATTACHMENT|RECORD_FOLLOW_UP|UNKNOWN\"}。"
                 + "RECORD_FOLLOW_UP 表示用户在描述一次与客户/渠道的沟通情况并希望记下来。";
-        ChannelLlmClient.JsonCall<IntentResult> call;
+        ChannelAgentLlmClient.JsonCall<IntentResult> call;
         // 走统一的模型客户端：配置、熔断、调用流水都和其它 AI 调用一致（原来直接调模型，绕过了熔断）
         AfvAiGuard.setContext(new AfvAiGuard.CallContext("mobile_intent", null, null, null));
         try {

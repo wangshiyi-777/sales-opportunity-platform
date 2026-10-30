@@ -13,7 +13,7 @@ import com.company.sales.module.channel.dal.mysql.dev.DevChangeRequestMapper;
 import com.company.sales.module.channel.dal.mysql.dev.DevRepositoryMapper;
 import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
 import com.company.sales.module.channel.service.ChannelBusinessGuard;
-import com.company.sales.module.channel.service.ai.ChannelLlmClient;
+import com.company.sales.module.channel.service.ai.ChannelAgentLlmClient;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -48,7 +48,7 @@ public class ChannelAiReviewService {
     public static final String PROMPT_VERSION = "code-review-v1";
     private static final int MAX_DIFF_LINES = 2000;
     private static final int MAX_BATCHES = 5;
-    private static final long TIMEOUT_SECONDS = ChannelLlmClient.BACKGROUND_TIMEOUT_SECONDS;
+    private static final long TIMEOUT_SECONDS = ChannelAgentLlmClient.BACKGROUND_TIMEOUT_SECONDS;
     private static final int MAX_ATTEMPTS = 3;
     /** 同一份文件最多送给模型多少字符 */
     private static final int FILE_PATCH_CHARS = 20000;
@@ -68,7 +68,7 @@ public class ChannelAiReviewService {
     @Resource private AiReviewTaskMapper aiReviewTaskMapper;
     @Resource private AiReviewIssueMapper aiReviewIssueMapper;
     @Resource private CodeupClient codeupClient;
-    @Resource private ChannelLlmClient llmClient;
+    @Resource private ChannelAgentLlmClient llmClient;
     @Resource private ChannelDevSettingService settingService;
     @Resource private ChannelBusinessGuard businessGuard;
     @Resource private DevAiRunRecorder aiRunRecorder;
@@ -180,7 +180,7 @@ public class ChannelAiReviewService {
         }
         DevRepositoryDO repository = repositoryMapper.selectById(task.getRepositoryId());
         long start = System.currentTimeMillis();
-        ChannelLlmClient.LlmResult[] llmHolder = new ChannelLlmClient.LlmResult[1];
+        ChannelAgentLlmClient.LlmResult[] llmHolder = new ChannelAgentLlmClient.LlmResult[1];
         String[] inputHolder = new String[1];
         jdbcTemplate.update("UPDATE channel_ai_review_task SET status='running', attempts=attempts+1, error=NULL, updater=?"
                         + " WHERE tenant_id=? AND id=?",
@@ -202,7 +202,7 @@ public class ChannelAiReviewService {
             com.company.sales.module.agent.service.ai.guard.AfvAiGuard.setContext(
                     new com.company.sales.module.agent.service.ai.guard.AfvAiGuard.CallContext(
                             "ai_review", "repository", task.getRepositoryId(), repository.getName()));
-            ChannelLlmClient.JsonCall<Report> call;
+            ChannelAgentLlmClient.JsonCall<Report> call;
             try {
                 call = llmClient.callForJson(systemPrompt(repository), prompt, Report.class, TIMEOUT_SECONDS);
             } finally {
@@ -429,7 +429,7 @@ public class ChannelAiReviewService {
     }
 
     private void persist(AiReviewTaskDO task, Report report, List<CodeupClient.DiffFile> diff, int lines,
-                         int redacted, ChannelLlmClient.LlmResult llm, long start, String inputContent) {
+                         int redacted, ChannelAgentLlmClient.LlmResult llm, long start, String inputContent) {
         Long modelId = llm == null || llm.modelId() == null ? 0L : llm.modelId();
         Map<String, Set<Integer>> changed = new HashMap<>();
         for (CodeupClient.DiffFile file : diff) {
@@ -549,11 +549,11 @@ public class ChannelAiReviewService {
                 ChannelTenantContext.tenantId(), task.getId());
     }
 
-    private void fail(AiReviewTaskDO task, String error, ChannelLlmClient.LlmResult llm, long start) {
+    private void fail(AiReviewTaskDO task, String error, ChannelAgentLlmClient.LlmResult llm, long start) {
         fail(task, error, llm, start, null);
     }
 
-    private void fail(AiReviewTaskDO task, String error, ChannelLlmClient.LlmResult llm, long start,
+    private void fail(AiReviewTaskDO task, String error, ChannelAgentLlmClient.LlmResult llm, long start,
                       String inputContent) {
         Long modelId = llm == null || llm.modelId() == null ? 0L : llm.modelId();
         aiRunRecorder.record("code_review", null, modelId, PROMPT_VERSION,

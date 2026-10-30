@@ -14,8 +14,9 @@ import com.company.sales.module.channel.dal.mysql.dev.DevRepoMatchMapper;
 import com.company.sales.module.channel.dal.mysql.dev.DevRepositoryMapper;
 import com.company.sales.module.channel.dal.mysql.project.ProjectMapper;
 import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
+import com.company.sales.module.agent.service.ai.guard.AfvAiGuard;
 import com.company.sales.module.channel.service.ChannelBusinessGuard;
-import com.company.sales.module.channel.service.ai.ChannelLlmClient;
+import com.company.sales.module.channel.service.ai.ChannelAgentLlmClient;
 import com.company.sales.module.channel.service.delivery.ChannelDeliveryService;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -59,7 +60,7 @@ public class ChannelDevRepoMatchService {
     @Resource private DevRepoMatchMapper matchMapper;
     @Resource private DevRepoAnalysisMapper analysisMapper;
     @Resource private ProjectMapper projectMapper;
-    @Resource private ChannelLlmClient llmClient;
+    @Resource private ChannelAgentLlmClient llmClient;
     @Resource private ChannelBusinessGuard businessGuard;
     @Resource @org.springframework.context.annotation.Lazy private ChannelDeliveryService deliveryService;
     @Resource private ChannelDevRepoGroupService groupService;
@@ -1012,13 +1013,21 @@ public class ChannelDevRepoMatchService {
             log.info("[judge][今日额度已用完，跳过 AI 判定，只用规则分]");
             return new JudgeOutcome(null, null, 0, 0);
         }
-        ChannelLlmClient.JsonCall<Judgement> call = llmClient.callForJson(
-                "你在判断一个代码仓库最可能属于哪个项目。只输出 JSON："
-                        + "{\"candidateType\":\"project 或 opportunity 或 null\",\"candidateId\":编号或null,"
-                        + "\"confidence\":0.0,\"reason\":\"一句话理由\","
-                        + "\"others\":[{\"candidateType\":\"project\",\"candidateId\":11,\"reason\":\"为什么不选它（一句话）\"}]}。"
-                        + "others 只写规则分前 5 名里你没选中的，每条一句话。都不像就都填 null。",
-                text.toString(), Judgement.class, ChannelLlmClient.BACKGROUND_TIMEOUT_SECONDS);
+        // 带上调用方标识：它同时是智能体类型，「调用流水」按它归到「推荐判定」
+        AfvAiGuard.setContext(new AfvAiGuard.CallContext(
+                "repo_match", "repository", repository.getId(), null));
+        ChannelAgentLlmClient.JsonCall<Judgement> call;
+        try {
+            call = llmClient.callForJson(
+                    "你在判断一个代码仓库最可能属于哪个项目。只输出 JSON："
+                            + "{\"candidateType\":\"project 或 opportunity 或 null\",\"candidateId\":编号或null,"
+                            + "\"confidence\":0.0,\"reason\":\"一句话理由\","
+                            + "\"others\":[{\"candidateType\":\"project\",\"candidateId\":11,\"reason\":\"为什么不选它（一句话）\"}]}。"
+                            + "others 只写规则分前 5 名里你没选中的，每条一句话。都不像就都填 null。",
+                    text.toString(), Judgement.class, ChannelAgentLlmClient.BACKGROUND_TIMEOUT_SECONDS);
+        } finally {
+            AfvAiGuard.clearContext();
+        }
         Long aiRunId = null;
         int inputTokens = 0;
         int outputTokens = 0;

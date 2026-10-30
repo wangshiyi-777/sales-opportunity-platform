@@ -4,7 +4,7 @@ import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.company.sales.framework.common.util.json.JsonUtils;
 import com.company.sales.module.agent.service.ai.guard.AfvAiGuard;
-import com.company.sales.module.channel.service.ai.ChannelLlmClient;
+import com.company.sales.module.channel.service.ai.ChannelAgentLlmClient;
 import com.company.sales.module.channel.controller.admin.assistant.vo.*;
 import com.company.sales.module.channel.controller.admin.dashboard.vo.ChannelDashboardRespVO;
 import com.company.sales.module.channel.controller.admin.requirement.vo.RequirementSaveReqVO;
@@ -83,7 +83,7 @@ public class ChannelAssistantService {
     @Resource
     private AiToolCallMapper aiToolCallMapper;
     @Resource
-    private com.company.sales.module.channel.service.ai.ChannelLlmClient llmClient;
+    private com.company.sales.module.channel.service.ai.ChannelAgentLlmClient llmClient;
 
     // ============================== 跟进 / 催办助手 ==============================
 
@@ -319,7 +319,7 @@ public class ChannelAssistantService {
         // 带上调用方标识：不带的话调用监控里会显示成「未知」
         AfvAiGuard.setContext(new AfvAiGuard.CallContext("assistant", null, null, null));
         try {
-            ChannelLlmClient.LlmResult result = llmClient.call(systemPrompt, userPrompt);
+            ChannelAgentLlmClient.LlmResult result = llmClient.call(systemPrompt, userPrompt);
             return result == null ? null : new LlmResult(result.content(), result.modelId());
         } finally {
             AfvAiGuard.clearContext();
@@ -332,13 +332,13 @@ public class ChannelAssistantService {
      */
     private <T> JsonCall<T> callModelForJson(String systemPrompt, String userPrompt, Class<T> clazz) {
         AfvAiGuard.setContext(new AfvAiGuard.CallContext("assistant", null, null, null));
-        ChannelLlmClient.JsonCall<T> call;
+        ChannelAgentLlmClient.JsonCall<T> call;
         try {
             call = llmClient.callForJson(systemPrompt, userPrompt, clazz);
         } finally {
             AfvAiGuard.clearContext();
         }
-        ChannelLlmClient.LlmResult result = call.llm();
+        ChannelAgentLlmClient.LlmResult result = call.llm();
         // 解析失败时模型信息必须置空：调用方靠「模型信息为空」判断走了规则兜底，
         // 否则用规则生成的内容会被记成「模型生成」（带上模型编号与提示词版本）
         if (call.value() == null) {
