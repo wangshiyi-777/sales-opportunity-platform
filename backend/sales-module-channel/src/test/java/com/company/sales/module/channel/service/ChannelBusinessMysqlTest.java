@@ -109,7 +109,7 @@ class ChannelBusinessMysqlTest {
     @Resource private com.company.sales.module.channel.service.dev.ChannelDevRepoMatchService devRepoMatchService;
     @Resource private com.company.sales.module.channel.service.dev.ChannelDevRepoGroupService devRepoGroupService;
     @Resource private com.company.sales.module.channel.service.dev.ChannelDevRunLogService devRunLogService;
-    @Resource private com.company.sales.module.channel.service.ai.ChannelLlmClient llmClient;
+    @Resource private com.company.sales.module.channel.service.ai.ChannelAgentLlmClient llmClient;
     @Resource private com.company.sales.module.channel.service.dev.ChannelDevBrowseService devBrowseService;
     @Resource private com.company.sales.module.channel.service.dev.ChannelDevCommitService devCommitService;
     @Resource private com.company.sales.module.channel.service.dev.ChannelAiReviewService aiReviewService;
@@ -2405,7 +2405,7 @@ class ChannelBusinessMysqlTest {
             com.company.sales.module.channel.service.dev.ChannelDevBrowseService.class,
             com.company.sales.module.channel.service.dev.ChannelDevMirrorService.class,
             com.company.sales.module.channel.service.dev.ChannelDevScanService.class,
-            com.company.sales.module.channel.service.dev.ChannelDevDeepService.class,
+            com.company.sales.module.channel.service.dev.ChannelRepoDeepAgentService.class,
             com.company.sales.module.channel.service.dev.ChannelDevScopeService.class,
             com.company.sales.module.channel.service.search.ChannelSearchService.class,
             com.company.sales.module.agent.service.ai.guard.AfvAiGuard.class,
@@ -2493,8 +2493,8 @@ class ChannelBusinessMysqlTest {
         }
 
         @Bean
-        com.company.sales.module.channel.service.ai.ChannelLlmClient llmClient() {
-            return new com.company.sales.module.channel.service.ai.ChannelLlmClient() {
+        com.company.sales.module.channel.service.ai.ChannelAgentLlmClient llmClient() {
+            return new com.company.sales.module.channel.service.ai.ChannelAgentLlmClient() {
                 @Override
                 @SuppressWarnings("unchecked")
                 public <T> JsonCall<List<T>> callForArray(String system, String user, Class<T> clazz) {

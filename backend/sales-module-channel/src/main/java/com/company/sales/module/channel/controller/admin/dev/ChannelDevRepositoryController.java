@@ -50,7 +50,7 @@ public class ChannelDevRepositoryController {
     @Resource
     private com.company.sales.module.agent.service.ai.guard.AfvAiGuard aiGuard;
     @Resource
-    private com.company.sales.module.channel.service.dev.ChannelDevDeepService deepService;
+    private com.company.sales.module.channel.service.dev.ChannelRepoDeepAgentService deepAgentService;
     @Resource
     private com.company.sales.module.channel.service.dev.ChannelDevScopeService scopeService;
     /** 深度分析单独排队，同一时间只跑 1 个 */
@@ -71,7 +71,7 @@ public class ChannelDevRepositoryController {
     @Resource
     private com.company.sales.module.channel.service.dev.ChannelDevBrowseService browseService;
     @Resource
-    private com.company.sales.module.channel.service.ai.ChannelLlmClient llmClient;
+    private com.company.sales.module.channel.service.ai.ChannelAgentLlmClient llmClient;
 
     @GetMapping("/page")
     @Operation(summary = "代码仓库分页")
@@ -334,10 +334,34 @@ public class ChannelDevRepositoryController {
                                                          @RequestParam(value = "dryRun", defaultValue = "false")
                                                          Boolean dryRun) {
         if (Boolean.TRUE.equals(dryRun)) {
-            return success(deepService.estimate(repositoryService.get(id)));
+            repositoryService.get(id);
+            return success(deepAgentService.estimate(id));
         }
-        // 统一走排队表（重启不丢、不会和回填/Job 撞车）
-        return success(deepService.enqueueOne(id));
+        // 统一走排队状态（重启不丢、不会和全量回填/Job 撞车），入队后立刻踢一下
+        return success(deepAgentService.enqueueOne(id));
+    }
+
+    @PostMapping("/deep-agent-analyze")
+    @Operation(summary = "深度分析（融光智能体版）：发起一组后台运行，由 Job 推进")
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:update')")
+    public CommonResult<Boolean> deepAgentAnalyze(@RequestParam("id") Long id) {
+        return success(deepAgentService.start(id));
+    }
+
+    @GetMapping("/deep-agent-status")
+    @Operation(summary = "深度分析（融光智能体版）进度")
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:query')")
+    public CommonResult<Map<String, Object>> deepAgentStatus(@RequestParam("id") Long id) {
+        return success(deepAgentService.status(id));
+    }
+
+    @GetMapping("/deep-agent-runs")
+    @Operation(summary = "深度分析（融光智能体版）各段运行：AI 是怎么分析的")
+    @PreAuthorize("@ss.hasPermission('channel:project-dev:query')")
+    public CommonResult<java.util.List<Map<String, Object>>> deepAgentRuns(@RequestParam("id") Long id) {
+        // 先过一遍仓库权限，避免拿别人的仓库编号探运行
+        repositoryService.get(id);
+        return success(deepAgentService.runs(id));
     }
 
     @GetMapping("/ai-calls")
@@ -391,45 +415,45 @@ public class ChannelDevRepositoryController {
     }
 
     @PostMapping("/deep-analyze-all")
-    @Operation(summary = "全量回填：把所有还没深度分析的仓库排进并发池（4 并发）")
+    @Operation(summary = "全量回填：把所有还没深度分析的仓库排进队列（按研发设置的并发跑）")
     @PreAuthorize("@ss.hasPermission('channel:dev-setting:update')")
     public CommonResult<Map<String, Object>> deepAnalyzeAll() {
-        return success(deepService.enqueueAll());
+        return success(deepAgentService.enqueueAll());
     }
 
     @GetMapping("/deep-analyze-all")
     @Operation(summary = "全量回填进度")
     @PreAuthorize("@ss.hasPermission('channel:project-dev:query')")
     public CommonResult<Map<String, Object>> deepBackfillProgress() {
-        return success(deepService.queueProgress());
+        return success(deepAgentService.queueProgress());
     }
 
     @PostMapping("/deep-queue/pause")
     @Operation(summary = "暂停深度分析队列")
     @PreAuthorize("@ss.hasPermission('channel:dev-setting:update')")
     public CommonResult<Integer> pauseDeepQueue() {
-        return success(deepService.pauseQueue());
+        return success(deepAgentService.pauseQueue());
     }
 
     @PostMapping("/deep-queue/resume")
     @Operation(summary = "继续深度分析队列")
     @PreAuthorize("@ss.hasPermission('channel:dev-setting:update')")
     public CommonResult<Integer> resumeDeepQueue() {
-        return success(deepService.resumeQueue());
+        return success(deepAgentService.resumeQueue());
     }
 
     @PostMapping("/deep-queue/cancel")
     @Operation(summary = "取消深度分析队列")
     @PreAuthorize("@ss.hasPermission('channel:dev-setting:update')")
     public CommonResult<Integer> cancelDeepQueue() {
-        return success(deepService.cancelQueue());
+        return success(deepAgentService.cancelQueue());
     }
 
     @GetMapping("/deep-report")
     @Operation(summary = "深度报告：模块 + 系统报告 + 疑点")
     @PreAuthorize("@ss.hasPermission('channel:project-dev:query')")
     public CommonResult<Map<String, Object>> deepReport(@RequestParam("id") Long id) {
-        return success(deepService.report(id));
+        return success(deepAgentService.report(id));
     }
 
     @PostMapping("/concern/handle")
@@ -438,7 +462,7 @@ public class ChannelDevRepositoryController {
     public CommonResult<Boolean> handleConcern(@RequestParam("concernId") Long concernId,
                                                @RequestParam("status") String status,
                                                @RequestParam(value = "feedback", required = false) String feedback) {
-        deepService.handleConcern(concernId, status, feedback);
+        deepAgentService.handleConcern(concernId, status, feedback);
         return success(true);
     }
 
