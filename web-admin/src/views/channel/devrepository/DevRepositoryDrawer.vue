@@ -1340,8 +1340,16 @@ defineExpose({ open, close: () => (visible.value = false) })
 
 .dev-detail__tabs {
   flex: 1;
-  overflow: auto;
+  /* flex 子项默认 min-height: auto，会被内容撑高，滚动就落不到这里 */
+  min-height: 0;
+  overflow: hidden;
   margin-top: 8px;
+}
+
+/* el-tabs 的内容区默认 overflow: hidden：内容一高就被裁掉，整页滚不动。
+   让内容区自己滚（页签栏固定，只滚下面）。 */
+.dev-detail__tabs :deep(.el-tabs__content) {
+  overflow: auto;
 }
 
 .dev-detail__cols {
