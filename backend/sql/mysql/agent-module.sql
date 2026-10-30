@@ -73,6 +73,7 @@ BEGIN
     `support_vision` tinyint NULL DEFAULT 0 COMMENT '是否支持视觉理解（传图片）',
     `support_reasoning` tinyint NULL DEFAULT 0 COMMENT '是否支持深度思考（reasoning）',
     `context_window` int NULL DEFAULT NULL COMMENT '上下文窗口大小（token数）',
+    `structured_output_level` varchar(16) NOT NULL DEFAULT 'prompt_only' COMMENT '结构化输出能力：json_schema / json_object / prompt_only',
     `deleted` tinyint NOT NULL DEFAULT 0 COMMENT '逻辑删除标志',
     `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
