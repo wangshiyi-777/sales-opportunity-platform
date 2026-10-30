@@ -46,6 +46,8 @@ export interface AiModel {
   supportReasoning?: boolean
   reasoningEffortLevels?: string[]
   contextWindow?: number | null
+  /** 结构化输出档位：json_schema（原生约束）/ json_object（只要 JSON 对象）/ prompt_only（仅靠提示词） */
+  structuredOutputLevel?: string | null
   apiConfigId?: number | null
   comfyuiWorkflowId?: number | null
   createTime?: string
@@ -113,5 +115,10 @@ export const AiProviderApi = {
   presets: async (type?: number): Promise<any[]> =>
     await request.get({ url: `/channel/ai/model/presets`, params: { type } }),
   presetConfig: async (code: string): Promise<string> =>
-    await request.get({ url: `/channel/ai/model/preset-config`, params: { code } })
+    await request.get({ url: `/channel/ai/model/preset-config`, params: { code } }),
+  /** 探测模型的结构化输出能力（从严到松试一遍，后端会把结果写回模型） */
+  modelProbeStructuredOutput: async (
+    id: number
+  ): Promise<{ level: string; accepted: boolean; detail: string }> =>
+    await request.post({ url: `/channel/ai/model/probe-structured-output`, params: { id } })
 }

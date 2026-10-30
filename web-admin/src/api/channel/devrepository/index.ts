@@ -335,6 +335,11 @@ export const DevRepositoryApi = {
     await request.post({ url: '/channel/dev-repository/deep-analyze', params: { id, dryRun: false } }),
   deepReport: async (id: number): Promise<Record<string, any>> =>
     await request.get({ url: '/channel/dev-repository/deep-report', params: { id } }),
+  // 深度分析（融光智能体版）
+  deepAgentStatus: async (id: number): Promise<Record<string, any>> =>
+    await request.get({ url: '/channel/dev-repository/deep-agent-status', params: { id } }),
+  deepAgentRuns: async (id: number): Promise<Record<string, any>[]> =>
+    await request.get({ url: '/channel/dev-repository/deep-agent-runs', params: { id } }),
   handleConcern: async (concernId: number, status: string, feedback?: string): Promise<boolean> =>
     await request.post({ url: '/channel/dev-repository/concern/handle', params: { concernId, status, feedback } }),
   // 对照合同范围

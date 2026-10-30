@@ -247,12 +247,16 @@ interface FailGroup {
 }
 
 const callerOptions: { value: string; label: string }[] = [
-  { value: 'repo_analysis', label: '仓库分析' },
+  { value: 'repo_analysis', label: '仓库速览' },
   { value: 'repo_match', label: '推荐判定' },
-  { value: 'deep_module', label: '深度分析·模块' },
-  { value: 'deep_summary', label: '深度分析·汇总' },
+  { value: 'repo_deep_planner', label: '深度分析·划模块' },
+  { value: 'repo_deep_module', label: '深度分析·读模块' },
+  { value: 'repo_deep_summary', label: '深度分析·汇总' },
+  { value: 'deep_module', label: '深度分析·读模块（旧单轮）' },
+  { value: 'deep_summary', label: '深度分析·汇总（旧单轮）' },
   { value: 'ai_review', label: '代码审查' },
   { value: 'scope_check', label: '范围对照' },
+  { value: 'import_rows', label: '导入识别' },
   { value: 'assistant', label: '助手' },
   { value: 'mobile_intent', label: '移动端·意图' },
   { value: 'unknown', label: '未知' }

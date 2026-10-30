@@ -472,6 +472,44 @@
             <el-button v-if="canWrite" size="small" type="primary" :loading="deepRunning" @click="runDeep(false)">深度分析</el-button>
             <el-button size="small" @click="loadDeep">刷新</el-button>
           </div>
+          <!-- 融光深度分析：AI 是怎么分析的（每段读了哪些文件、花了多少） -->
+          <div class="dev-card mb-12px">
+            <div class="dev-card__head">
+              <span class="dev-card__title">AI 是怎么分析的</span>
+              <el-tag size="small" :type="agentStageTone">{{ agentStageLabel }}</el-tag>
+              <span class="dev-subtitle">
+                已看 {{ agentStatus.module_index ?? 0 }} / {{ agentModules.length }} 个模块 · 用量 {{ fmtTokens(agentTokens) }}
+              </span>
+              <span class="dev-detail__spacer"></span>
+              <el-button size="small" @click="loadAgentDeep">刷新</el-button>
+            </div>
+            <div v-if="agentStatus.error" class="dev-subtitle">{{ agentStatus.error }}</div>
+            <div v-if="agentModules.length" class="dev-subtitle">
+              划出的模块：{{ agentModules.map((m: any) => m.name).join('、') }}
+            </div>
+
+            <el-collapse v-if="agentRuns.length" class="mt-5px" @change="onRunExpand">
+              <el-collapse-item v-for="run in agentRuns" :key="run.run_id" :name="run.run_id">
+                <template #title>
+                  <span class="dev-detail__bad">{{ agentTypeLabel(run.agent_type) }}</span>
+                  <span class="ml-5px">{{ run.status === 'COMPLETED' ? '完成' : run.status }}</span>
+                  <span class="dev-subtitle ml-5px">
+                    输入 {{ fmtTokens(run.inputTokens) }} · 输出 {{ fmtTokens(run.outputTokens) }}
+                    <template v-if="run.duration_seconds != null"> · {{ run.duration_seconds }}s</template>
+                  </span>
+                </template>
+                <div v-if="runSteps[run.run_id] === undefined" class="dev-subtitle">加载中…</div>
+                <template v-else>
+                  <div v-if="!runSteps[run.run_id].length" class="dev-subtitle">没有工具调用（一次交卷）</div>
+                  <div v-for="step in runSteps[run.run_id]" :key="step.sequence" class="dev-subtitle">
+                    <span class="dev-detail__bad">{{ step.toolName }}</span>
+                    <span class="dev-detail__muted ml-5px">{{ step.type === 'TOOL_RESULT' ? '↳ ' : '' }}{{ step.payload }}</span>
+                  </div>
+                </template>
+              </el-collapse-item>
+            </el-collapse>
+            <div v-else class="dev-subtitle">还没有深度分析。点上面的「深度分析」发起。</div>
+          </div>
           <el-empty v-if="!deepReport.report && !(deepReport.modules ?? []).length" description="还没有深度分析结果" :image-size="60" />
           <template v-else>
             <div v-if="deepSummary.positioning" class="dev-card mb-12px">
@@ -525,10 +563,15 @@
             <div v-for="module in deepReport.modules ?? []" :key="module.id" class="dev-card mb-12px">
               <div class="dev-card__head">
                 <span class="dev-card__title">{{ module.module_name }}</span>
-                <el-tag size="small" :type="module.status === 'completed' ? 'success' : 'danger'">{{ module.status === 'completed' ? '已分析' : '失败' }}</el-tag>
-                <span class="dev-subtitle">{{ module.file_count }} 个文件 · 送去 {{ module.input_chars }} 字</span>
+                <el-tag size="small" :type="module.status === 'completed' ? 'success' : module.status === 'pending' ? 'info' : 'danger'">
+                  {{ module.status === 'completed' ? '已分析' : module.status === 'pending' ? '未分析' : '失败' }}
+                </el-tag>
+                <span v-if="module.file_count" class="dev-subtitle">{{ module.file_count }} 个候选文件</span>
               </div>
               <template v-if="moduleParsed(module)">
+                <div v-if="(moduleParsed(module).entities ?? []).length" class="dev-subtitle">
+                  <b>实体</b>：<span v-for="(entity, index) in moduleParsed(module).entities" :key="index">{{ entity.name ?? entity.table ?? entity }} </span>
+                </div>
                 <div v-if="(moduleParsed(module).flows ?? []).length" class="dev-subtitle">
                   <b>流程</b>：<span v-for="flow in moduleParsed(module).flows" :key="flow.name">{{ flow.name }}（{{ (flow.steps ?? []).join(' → ') }}） </span>
                 </div>
@@ -536,10 +579,7 @@
                   <b>业务规则</b>：<div v-for="(rule, index) in moduleParsed(module).rules" :key="index">{{ rule.rule }} <el-link v-if="rule.evidence" type="primary" @click="openEvidence(rule.evidence)">{{ rule.evidence }}</el-link></div>
                 </div>
                 <div v-if="(moduleParsed(module).operations ?? []).length" class="dev-subtitle">
-                  <b>操作</b>：<span v-for="op in moduleParsed(module).operations" :key="op.action">{{ op.action }}（{{ op.api }}） </span>
-                </div>
-                <div v-if="(moduleParsed(module).completeness ?? []).length" class="dev-subtitle">
-                  <b>完成度</b>：<span v-for="(item, index) in moduleParsed(module).completeness" :key="index">{{ item.item }}：{{ item.status }} </span>
+                  <b>操作</b>：<span v-for="(op, index) in moduleParsed(module).operations" :key="index">{{ op.action ?? op.name ?? op }}<template v-if="op.api">（{{ op.api }}）</template> </span>
                 </div>
               </template>
             </div>
@@ -668,6 +708,7 @@
 
 <script setup lang="ts">
 import { DevRepositoryApi, type DevRepository, type DevRepoMatch, type DevCandidate } from '@/api/channel/devrepository'
+import { AiRunApi } from '@/api/channel/airun'
 import { DevRunLogApi, type DevRunLog } from '@/api/channel/devrunlog'
 import { ProjectApi } from '@/api/channel/project'
 import { checkPermi } from '@/utils/permission'
@@ -779,6 +820,65 @@ const deepSummary = computed(() => {
 })
 const deepConcerns = computed(() => deepReport.value.concerns ?? [])
 
+// ---- 融光深度分析（智能体版）：AI 是怎么分析的 ----
+const agentStatus = ref<Record<string, any>>({})
+const agentRuns = ref<Record<string, any>[]>([])
+/** 每段运行的步骤，展开时才拉（key = runId） */
+const runSteps = ref<Record<string, any[]>>({})
+
+const parseJson = (raw: any, fallback: any) => {
+  if (raw === null || raw === undefined || raw === '') return fallback
+  try {
+    return JSON.parse(raw)
+  } catch {
+    return fallback
+  }
+}
+const agentModules = computed(() => parseJson(agentStatus.value.modules_json, []))
+const agentTokens = computed(
+  () => (agentStatus.value.input_tokens ?? 0) + (agentStatus.value.output_tokens ?? 0)
+)
+const AGENT_STAGE_LABEL: Record<string, string> = {
+  planning: '划模块',
+  modules: '读模块',
+  summary: '汇总',
+  done: '已完成'
+}
+const agentStageLabel = computed(() => {
+  const status = agentStatus.value.status
+  if (status === 'failed') return '失败'
+  if (status === 'completed') return '已完成'
+  if (!status) return '未开始'
+  return AGENT_STAGE_LABEL[agentStatus.value.stage] ?? agentStatus.value.stage ?? '进行中'
+})
+const agentStageTone = computed(() => {
+  const status = agentStatus.value.status
+  if (status === 'failed') return 'danger'
+  if (status === 'completed') return 'success'
+  return 'warning'
+})
+const agentTypeLabel = (type: string) =>
+  ({ repo_deep_planner: '划模块', repo_deep_module: '读模块', repo_deep_summary: '汇总' })[type] ?? type
+const fmtTokens = (value: number | undefined | null) => {
+  const n = value ?? 0
+  return n >= 10000 ? `${Math.round(n / 1000)}k` : String(n)
+}
+
+const loadAgentDeep = async () => {
+  if (!repository.value) return
+  agentStatus.value = (await DevRepositoryApi.deepAgentStatus(repository.value.id).catch(() => ({}))) ?? {}
+  agentRuns.value = (await DevRepositoryApi.deepAgentRuns(repository.value.id).catch(() => [])) ?? []
+}
+/** 展开某一段运行时才拉它的步骤（读了哪个文件的哪几行） */
+const onRunExpand = async (names: any) => {
+  const ids = Array.isArray(names) ? names : [names]
+  for (const id of ids) {
+    if (id === undefined || id === null || runSteps.value[id] !== undefined) continue
+    const detail = await AiRunApi.agentRunSteps(String(id)).catch(() => null)
+    runSteps.value[id] = detail?.steps ?? []
+  }
+}
+
 interface ScanEntity {
   file: string
   fields: string[]
@@ -838,12 +938,16 @@ const runDeep = async (dryRun: boolean) => {
   try {
     if (dryRun) {
       const estimate = await DevRepositoryApi.deepEstimate(repository.value.id)
+      const names = (estimate.moduleNames ?? []).join('、')
       await message.alert(
-        `约 ${estimate.modules} 个模块、${estimate.estimatedTokens} token、${estimate.estimatedMinutes} 分钟（上限 ${estimate.tokenLimit}）\n模块：${(estimate.moduleNames ?? []).join('、')}`
+        `约 ${estimate.modules} 个模块、${estimate.estimatedTokens} token、${estimate.estimatedMinutes} 分钟（单仓库上限 ${estimate.tokenLimit}）\n` +
+          (names
+            ? `模块：${names}`
+            : '还没划过模块，这里按经验值估；实际以跑完的用量为准。')
       )
     } else {
       await DevRepositoryApi.deepAnalyze(repository.value.id)
-      message.success('已入队，深度分析同一时间只跑一个，完成后点刷新查看')
+      message.success('已入队，按「研发设置」里的并发跑，完成后点刷新查看')
     }
   } finally {
     deepRunning.value = false
@@ -914,6 +1018,7 @@ const open = async (row: DevRepository) => {
   runLogs.value = logs?.list ?? []
   await loadRefs(id)
   loadDeep()
+  loadAgentDeep()
   pollAnalysis(id)
 }
 

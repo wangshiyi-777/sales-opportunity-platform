@@ -230,6 +230,20 @@
       <el-form-item label="上下文窗口">
         <el-input v-model.number="modelForm.contextWindow" placeholder="token 数，可留空" />
       </el-form-item>
+      <el-form-item label="结构化输出">
+        <div class="flex items-center gap-2 w-full">
+          <el-select v-model="modelForm.structuredOutputLevel" class="!w-full">
+            <el-option label="json_schema（原生约束，最稳）" value="json_schema" />
+            <el-option label="json_object（只保证是 JSON 对象）" value="json_object" />
+            <el-option label="prompt_only（仅靠提示词，默认）" value="prompt_only" />
+          </el-select>
+          <el-button :loading="probing" @click="probeStructured">测一下</el-button>
+        </div>
+        <div class="hint">
+          后台分析智能体交结构化结果时用哪一档。不确定就点「测一下」，会从严到松试一遍并写回。
+        </div>
+        <div v-if="probeDetail" class="hint">{{ probeDetail }}</div>
+      </el-form-item>
       <el-form-item label="最大并发">
         <el-input v-model.number="modelForm.maxConcurrency" />
       </el-form-item>
@@ -329,8 +343,28 @@ const modelForm = reactive<AiModel>({
   code: '',
   modelType: 1,
   status: 1,
-  maxConcurrency: 5
+  maxConcurrency: 5,
+  structuredOutputLevel: 'prompt_only'
 })
+
+/** 结构化输出探测 */
+const probing = ref(false)
+const probeDetail = ref('')
+const probeStructured = async () => {
+  if (!modelForm.id) {
+    message.warning('请先保存模型，再点「测一下」')
+    return
+  }
+  probing.value = true
+  try {
+    const res = await AiProviderApi.modelProbeStructuredOutput(modelForm.id)
+    modelForm.structuredOutputLevel = res.level
+    probeDetail.value = `${res.level}：${res.detail || ''}`
+    message.success(`探测结果：${res.level}`)
+  } finally {
+    probing.value = false
+  }
+}
 
 const remoteVisible = ref(false)
 const remoteLoading = ref(false)
@@ -439,6 +473,7 @@ const openModel = (row?: AiModel) => {
     modelProtocol: row?.modelProtocol ?? '',
     capabilityPresetCode: row?.capabilityPresetCode ?? '',
     contextWindow: row?.contextWindow ?? undefined,
+    structuredOutputLevel: row?.structuredOutputLevel ?? 'prompt_only',
     maxConcurrency: row?.maxConcurrency ?? 5,
     supportVision: row?.supportVision ?? false,
     multimodalInputTypes: row?.multimodalInputTypes ?? [],

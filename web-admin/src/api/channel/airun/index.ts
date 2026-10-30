@@ -37,5 +37,26 @@ export const AiRunApi = {
   // 导出AI业务运行与人工采纳 Excel
   exportAiRun: async (params) => {
     return await request.download({ url: `/channel/ai-run/export-excel`, params })
+  },
+
+  /** 一次融光运行的步骤：AI 是怎么分析的（读了哪个文件的哪几行） */
+  agentRunSteps: async (runId: string): Promise<AgentRunDetail> => {
+    return await request.get({ url: `/channel/ai-run/agent-run/steps`, params: { runId } })
   }
+}
+
+/** 一次融光运行的步骤明细 */
+export interface AgentRunStep {
+  sequence: number
+  type: string
+  toolName?: string | null
+  payload?: string | null
+}
+
+export interface AgentRunDetail {
+  runId: string
+  status: string
+  agentName?: string | null
+  error?: string | null
+  steps: AgentRunStep[]
 }
