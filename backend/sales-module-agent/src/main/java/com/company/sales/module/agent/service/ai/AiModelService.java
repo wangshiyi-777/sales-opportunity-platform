@@ -54,7 +54,8 @@ public class AiModelService {
                                Integer maxConcurrency, List<String> multimodalInputTypes,
                                Map<String, List<String>> multimodalInputTransports,
                                Boolean supportReasoning, List<String> reasoningEffortLevels,
-                               Integer contextWindow, Long comfyuiWorkflowId) {
+                               Integer contextWindow, String structuredOutputLevel,
+                               Long comfyuiWorkflowId) {
         AiModel model = aiModelMapper.selectById(id);
         if (model == null) throw new BusinessException(404, "AI模型不存在");
         Long nextApiConfigId = apiConfigId != null ? apiConfigId : model.getApiConfigId();
@@ -78,6 +79,7 @@ public class AiModelService {
         if (supportReasoning != null) model.setSupportReasoning(supportReasoning);
         if (reasoningEffortLevels != null) model.setReasoningEffortLevels(reasoningEffortLevels);
         if (contextWindow != null) model.setContextWindow(contextWindow > 0 ? contextWindow : null);
+        if (structuredOutputLevel != null) model.setStructuredOutputLevel(structuredOutputLevel);
         if (apiConfigId != null) model.setApiConfigId(apiConfigId);
         if (comfyuiWorkflowId != null) {
             model.setComfyuiWorkflowId(comfyuiWorkflowId > 0 ? comfyuiWorkflowId : null);
@@ -95,9 +97,21 @@ public class AiModelService {
         }
     }
 
+    /** 只更新结构化输出能力档位（给「测一下」探测用）。 */
     @Transactional
-    public void deleteAiModel(Long id) {
-        aiModelMapper.softDeleteById(id);
+    public void updateStructuredOutputLevel(Long id, String level) {
+        AiModel model = aiModelMapper.selectById(id);
+        if (model == null) {
+            throw new BusinessException(404, "AI模型不存在");
+        }
+        model.setStructuredOutputLevel(
+                com.company.sales.module.agent.enums.ai.StructuredOutputLevel
+                        .parse(level).getCode());
+        aiModelMapper.updateById(model);
+    }
+
+    @Transactional
+    public void deleteAiModel(Long id) {        aiModelMapper.softDeleteById(id);
     }
 
     public AiModel getById(Long id) {

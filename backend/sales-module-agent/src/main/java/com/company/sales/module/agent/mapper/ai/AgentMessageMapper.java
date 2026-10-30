@@ -28,6 +28,19 @@ public interface AgentMessageMapper extends BaseMapper<AgentMessage> {
             """)
     AgentMessage selectByProjectionKey(@Param("projectionKey") String projectionKey);
 
+    /** 该运行最后一条有内容的助手消息（结构化交卷的文本就在这） */
+    @Select("""
+            SELECT *
+            FROM afv_agent_message
+            WHERE run_id = #{runId}
+              AND role = 'assistant'
+              AND content IS NOT NULL
+              AND content <> ''
+            ORDER BY message_order DESC, id DESC
+            LIMIT 1
+            """)
+    AgentMessage selectLastAssistantByRun(@Param("runId") String runId);
+
     @Update("""
             UPDATE afv_agent_message call_message
             LEFT JOIN afv_agent_message result_message

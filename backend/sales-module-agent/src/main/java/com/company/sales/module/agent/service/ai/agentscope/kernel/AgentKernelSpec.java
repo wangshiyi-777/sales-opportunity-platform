@@ -22,7 +22,8 @@ public record AgentKernelSpec(
         int maxIters,
         List<AgentKernelToolManifest> toolManifest,
         Set<String> toolWhitelist,
-        String toolWhitelistVersion) {
+        String toolWhitelistVersion,
+        String outputSchema) {
 
     public AgentKernelSpec {
         key = Objects.requireNonNull(key, "key must not be null");
@@ -35,6 +36,9 @@ public record AgentKernelSpec(
         toolWhitelistVersion = requireText(toolWhitelistVersion, "toolWhitelistVersion");
         if (maxIters <= 0) {
             throw new IllegalArgumentException("maxIters must be greater than zero");
+        }
+        if (outputSchema != null && outputSchema.isBlank()) {
+            throw new IllegalArgumentException("outputSchema must not be blank when present");
         }
 
         toolManifest = List.copyOf(Objects.requireNonNull(toolManifest, "toolManifest must not be null"));
@@ -77,7 +81,7 @@ public record AgentKernelSpec(
             Set<String> toolWhitelist,
             String toolWhitelistVersion) {
         this(key, model, agentDefinitionStableKey, agentName, description, systemPrompt,
-                Map.of(), maxIters, toolManifest, toolWhitelist, toolWhitelistVersion);
+                Map.of(), maxIters, toolManifest, toolWhitelist, toolWhitelistVersion, null);
     }
 
     private static String requireText(String value, String field) {
@@ -110,7 +114,8 @@ public record AgentKernelSpec(
                 requireText(model.getCode(), "model.code"),
                 modelOptions,
                 tools,
-                applicationVersion);
+                applicationVersion,
+                outputSchema);
     }
 
     private static AiModel copyModel(AiModel source) {
@@ -135,6 +140,7 @@ public record AgentKernelSpec(
                 .supportReasoning(source.getSupportReasoning())
                 .reasoningEffortLevels(source.getReasoningEffortLevels())
                 .contextWindow(source.getContextWindow())
+                .structuredOutputLevel(source.getStructuredOutputLevel())
                 .deletedId(source.getDeletedId())
                 .build();
     }

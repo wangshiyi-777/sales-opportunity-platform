@@ -42,4 +42,13 @@ public class ToolExecutionContext {
      * 模型给出的工具调用编号（同一 run 内唯一）
      */
     private String toolCallId;
+
+    /**
+     * 业务参数：发起运行时由程序填入的通用键值表（如 {@code channel.repositoryId}）。
+     *
+     * <p>工具只能从这里取「当前任务指定的对象」，**不认模型自己传的参数**——
+     * 这是「工具只能读当前任务那个仓库」这类约束的落点。
+     */
+    @Builder.Default
+    private java.util.Map<String, String> businessParams = java.util.Map.of();
 }

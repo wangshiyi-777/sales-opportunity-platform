@@ -1,6 +1,7 @@
 package com.company.sales.module.agent.service.ai.agentscope.kernel;
 
 import com.company.sales.module.agent.config.AgentScopeV2Properties;
+import com.company.sales.module.agent.enums.ai.StructuredOutputLevel;
 import com.company.sales.module.agent.service.ai.agentscope.state.AgentScopeShutdownRecoveryBridge;
 import com.company.sales.module.agent.service.ai.agentscope.state.StateStoreFailureGuard;
 import com.company.sales.module.agent.service.ai.agentscope.state.StateStoreGuardedChatModel;
@@ -8,6 +9,9 @@ import com.company.sales.module.agent.service.ai.agentscope.skill.AgentScopeSkil
 import com.company.sales.module.agent.service.ai.agentscope.workspace.AgentWorkspaceBaseStore;
 import com.company.sales.module.agent.service.ai.agentscope.permission.AgentToolPermissionPolicy;
 import com.company.sales.module.agent.service.ai.agentscope.permission.ToolExecutionMode;
+import io.agentscope.core.formatter.JsonSchema;
+import io.agentscope.core.formatter.ResponseFormat;
+import io.agentscope.core.model.GenerateOptions;
 import io.agentscope.core.state.AgentStateStore;
 import io.agentscope.core.tool.Toolkit;
 import io.agentscope.core.tool.ToolkitConfig;
@@ -16,17 +20,24 @@ import io.agentscope.harness.agent.IsolationScope;
 import io.agentscope.harness.agent.filesystem.remote.store.BaseStore;
 import io.agentscope.harness.agent.filesystem.spec.RemoteFilesystemSpec;
 import io.agentscope.harness.agent.memory.compaction.CompactionConfig;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
 @Component
+@Slf4j
 public final class AgentScopeHarnessFactory {
     private static final int COMPACTION_TRIGGER_PERCENT = 80;
+
+    /** 只用来把 outputSchema 文本解析成 Map，不参与业务序列化 */
+    private static final com.fasterxml.jackson.databind.ObjectMapper SCHEMA_MAPPER =
+            new com.fasterxml.jackson.databind.ObjectMapper();
 
     private final AgentKernelModelFactory modelFactory;
     private final AgentKernelToolRegistry toolRegistry;
@@ -159,6 +170,10 @@ public final class AgentScopeHarnessFactory {
                 builder.disableDynamicSkills()
                         .skillsEnabled(false);
             }
+            GenerateOptions structuredOutput = structuredOutputOptions(spec);
+            if (structuredOutput != null) {
+                builder.generateOptions(structuredOutput);
+            }
             agent = builder.build();
             removeUnlistedHarnessTools(agent.getToolkit(), spec.toolWhitelist());
             return new AgentKernelResource(agent, ownedModel, toolResources);
@@ -189,8 +204,49 @@ public final class AgentScopeHarnessFactory {
         }
     }
 
-    static CompactionConfig compactionConfig(Integer contextWindow) {
-        if (contextWindow == null || contextWindow <= 0) {
+    /**
+     * 结构化交卷：只对「配了 outputSchema」的智能体生效，按模型能力档位选怎么要求模型。
+     *
+     * <p>放在 **agent 的 generateOptions** 上（不是模型的默认设置），否则上下文压缩做摘要时
+     * 会一起继承 response_format。{@code prompt_only} 档不配——schema 已经在提示词里。
+     */
+    private static GenerateOptions structuredOutputOptions(AgentKernelSpec spec) {
+        String schemaText = spec.outputSchema();
+        if (schemaText == null || schemaText.isBlank()) {
+            return null;
+        }
+        StructuredOutputLevel level = StructuredOutputLevel.parse(
+                spec.model().getStructuredOutputLevel());
+        if (level == StructuredOutputLevel.JSON_OBJECT) {
+            return GenerateOptions.builder()
+                    .responseFormat(ResponseFormat.jsonObject())
+                    .build();
+        }
+        if (level == StructuredOutputLevel.JSON_SCHEMA) {
+            JsonSchema schema = jsonSchema(spec.agentDefinitionStableKey(), schemaText);
+            if (schema != null) {
+                return GenerateOptions.builder()
+                        .responseFormat(ResponseFormat.jsonSchema(schema))
+                        .build();
+            }
+        }
+        return null;
+    }
+
+    /** outputSchema 不是合法 JSON 对象时退回 prompt_only，不让运行起不来。 */
+    @SuppressWarnings("unchecked")
+    private static JsonSchema jsonSchema(String name, String schemaText) {
+        try {
+            Map<String, Object> parsed = SCHEMA_MAPPER.readValue(schemaText, Map.class);
+            return JsonSchema.builder().name(name).schema(parsed).strict(true).build();
+        } catch (Exception invalidSchema) {
+            log.warn("[jsonSchema][outputSchema 不是合法 JSON 对象，退回 prompt_only：{}]",
+                    invalidSchema.getMessage());
+            return null;
+        }
+    }
+
+    static CompactionConfig compactionConfig(Integer contextWindow) {        if (contextWindow == null || contextWindow <= 0) {
             return CompactionConfig.builder().build();
         }
         int triggerTokens = Math.max(

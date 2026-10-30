@@ -33,6 +33,10 @@ public class AgentRunRepository {
         return conversationMapper.selectByConversationIdForUpdate(conversationId);
     }
 
+    public AgentConversation findConversation(String conversationId) {
+        return conversationMapper.selectByConversationId(conversationId);
+    }
+
     public void activateConversation(
             AgentConversation conversation,
             LocalDateTime databaseNow) {

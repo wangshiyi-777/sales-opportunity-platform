@@ -21,10 +21,12 @@ public final class AgentScopeModelFactory implements AgentKernelModelFactory {
     @Override
     public OwnedChatModel create(AgentKernelSpec spec) {
         AgentScopeModelProvision provision = aiProviderService.provisionAgentScopeModel(spec.model());
-        // 助手也要进熔断与调用流水：key 没额度时直接停，不要一路报错还烧额度
+        // 助手也要进熔断与调用流水：key 没额度时直接停，不要一路报错还烧额度。
+        // 调用方按智能体类型记，这样「调用流水」能分清是哪个功能花的
         AiModel model = spec.model();
         GuardedChatModel guarded = new GuardedChatModel(
-                provision.model(), aiGuard, model.getId(), model.getName(), model.getContextWindow());
+                provision.model(), aiGuard, model.getId(), model.getName(), model.getContextWindow(),
+                spec.agentDefinitionStableKey());
         OwnedChatModel ownedModel = OwnedChatModel.owned(guarded);
         if (spec.key().modelConfigFingerprint().equals(provision.modelConfigFingerprint())) {
             return ownedModel;

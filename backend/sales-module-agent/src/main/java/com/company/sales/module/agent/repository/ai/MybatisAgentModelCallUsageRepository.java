@@ -13,6 +13,7 @@ import com.company.sales.module.agent.mapper.ai.AgentRunMapper;
 import com.company.sales.module.agent.service.ai.run.AgentEventEnvelopeSanitizer;
 import com.company.sales.module.agent.service.ai.run.model.ModelCallIdentityConflictException;
 import com.company.sales.module.agent.service.ai.run.model.NormalizedModelUsage;
+import com.company.sales.module.agent.service.ai.run.model.AgentRunTokenUsage;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Repository;
@@ -231,6 +232,13 @@ public class MybatisAgentModelCallUsageRepository
         }
         return usageMapper.markRunUsageSettledIfNoUnsettledCall(
                 safeRunId, runMapper.selectDatabaseNow()) == 1;
+    }
+
+    @Override
+    public AgentRunTokenUsage sumTokensByRun(String runId) {
+        String safeRunId = requireText(runId, "runId", 64);
+        AgentRunTokenUsage usage = usageMapper.sumTokensByRun(safeRunId);
+        return usage != null ? usage : new AgentRunTokenUsage();
     }
 
     private void requireSameIdentity(

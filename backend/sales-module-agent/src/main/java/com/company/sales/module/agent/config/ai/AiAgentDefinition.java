@@ -42,6 +42,21 @@ public class AiAgentDefinition {
     @Builder.Default
     private Integer enableTools = 0;
 
+    /**
+     * 结构化输出 schema（JSON Schema 文本，可空）。
+     *
+     * <p>给了就在本智能体上启用结构化交卷：{@code prompt_only} 模型把 schema 拼进提示词，
+     * 更高能力的模型改走 {@code response_format}（见 {@code AgentScopeHarnessFactory}）。
+     * 为空表示不约束输出（对话助手这类不该配）。
+     */
+    private String outputSchema;
+
+    /**
+     * 该智能体的步数上限；不填用全局值（{@code fusion.agentscope.v2.execution.max-iters}）。
+     * 后台分析类智能体要卡步数控制成本。
+     */
+    private Integer maxIters;
+
     /** 该 Agent 可用的 callback 工具名列表（白名单），为 null 表示所有已注册工具 */
     private List<String> toolNames;
 

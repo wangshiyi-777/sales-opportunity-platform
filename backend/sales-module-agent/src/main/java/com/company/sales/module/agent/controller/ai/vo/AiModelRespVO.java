@@ -28,6 +28,8 @@ public class AiModelRespVO {
     private Boolean supportReasoning;
     private List<String> reasoningEffortLevels;
     private Integer contextWindow;
+    /** 结构化输出能力：json_schema / json_object / prompt_only */
+    private String structuredOutputLevel;
     private Long apiConfigId;
     private Long comfyuiWorkflowId;
     private LocalDateTime createTime;

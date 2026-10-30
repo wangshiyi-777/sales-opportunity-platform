@@ -66,6 +66,7 @@ public final class AgentScopeToolAdapter extends AbstractPlatformAgentTool {
                                     .ownerId(toolContext.ownerId())
                                     .runId(run.runId())
                                     .toolCallId(requireToolUse(param).getId())
+                                    .businessParams(toolContext.businessParams())
                                     .build()))
                     .subscribeOn(toolScheduler);
             return cancellation.checkpoint()

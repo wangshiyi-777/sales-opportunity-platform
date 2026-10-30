@@ -15,9 +15,11 @@ import com.company.sales.module.agent.mapper.ai.AgentRunMapper;
 import com.company.sales.module.agent.service.ai.run.AgentEventEnvelopeSanitizer;
 import com.company.sales.module.agent.service.ai.run.model.AgentEventEnvelope;
 import com.company.sales.module.agent.service.ai.run.model.CommittedAgentEvent;
+import com.company.sales.module.agent.service.ai.run.model.NormalizedModelUsage;
 import com.company.sales.module.agent.service.ai.run.model.RunTerminalRequest;
 import com.company.sales.module.agent.service.ai.run.model.SystemTerminalActor;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,15 +34,21 @@ import java.util.Set;
 
 /** MySQL row-lock implementation of the durable event transaction port. */
 @Repository
+@Slf4j
 @RequiredArgsConstructor
 public class MySqlAgentEventRepository implements AgentEventRepository {
 
     private static final Set<AgentRunStatus> OWNED_TERMINAL_SOURCE =
             Set.of(AgentRunStatus.RUNNING);
 
+    /** 模型调用的起止事件类型（AgentScope 侧的原样事件名） */
+    private static final String MODEL_CALL_START = "MODEL_CALL_START";
+    private static final String MODEL_CALL_END = "MODEL_CALL_END";
+
     private final AgentRunMapper runMapper;
     private final AgentEventMapper eventMapper;
     private final AgentModelCallUsageMapper usageMapper;
+    private final AgentModelCallUsageRepository usageRepository;
     private final ObjectMapper objectMapper;
     private final AgentEventEnvelopeSanitizer sanitizer;
 
@@ -268,7 +276,99 @@ public class MySqlAgentEventRepository implements AgentEventRepository {
             throw new IllegalStateException(
                     "Agent event insert did not affect exactly one row");
         }
+        recordModelCallUsage(run, envelope);
         return row;
+    }
+
+    /**
+     * 把一次模型调用的用量写进 {@code afv_agent_model_call_usage}。
+     *
+     * <p>用量只能从事件流里取：{@code MODEL_CALL_START} / {@code MODEL_CALL_END} 是每次调用的边界，
+     * 后者带 {@code ChatUsage}。配对键用 {@code replyId}——START 和 END 都带同一个，
+     * 且每次模型调用的 replyId 都是新的（本地事件表核对过）。
+     *
+     * <p>用量是留痕，记失败不该把运行弄挂：出异常只告警。
+     */
+    private void recordModelCallUsage(AgentRun run, AgentEventEnvelope envelope) {
+        String replyId = envelope.replyId();
+        if (replyId == null || replyId.isBlank()) {
+            return;
+        }
+        String type = envelope.rawEventType();
+        try {
+            if (MODEL_CALL_START.equals(type)) {
+                ModelIdentity identity = modelIdentity(run);
+                if (identity != null) {
+                    usageRepository.startCall(
+                            run.getRunId(), replyId, identity.provider(), identity.modelCode());
+                }
+            } else if (MODEL_CALL_END.equals(type)) {
+                usageRepository.completeCall(run.getRunId(), replyId, modelUsage(envelope));
+            }
+        } catch (RuntimeException failure) {
+            log.warn("[recordModelCallUsage][记录失败：runId={}, type={}, replyId={}, {}]",
+                    run.getRunId(), type, replyId, failure.getMessage());
+        }
+    }
+
+    /** 供应商 / 模型代号从该 run 的内核快照取（事件里没有这两个字段）。 */
+    private ModelIdentity modelIdentity(AgentRun run) {
+        String snapshot = run.getAgentDefinitionSnapshotJson();
+        if (snapshot == null || snapshot.isBlank()) {
+            return null;
+        }
+        try {
+            JsonNode node = objectMapper.readTree(snapshot);
+            String provider = textOrNull(node, "provider");
+            String modelCode = textOrNull(node, "modelCode");
+            return provider == null || modelCode == null
+                    ? null
+                    : new ModelIdentity(provider, modelCode);
+        } catch (JsonProcessingException invalidSnapshot) {
+            log.warn("[modelIdentity][内核快照解析失败：runId={}, {}]",
+                    run.getRunId(), invalidSnapshot.getMessage());
+            return null;
+        }
+    }
+
+    private static String textOrNull(JsonNode node, String field) {
+        JsonNode value = node == null ? null : node.path(field);
+        return value != null && value.isTextual() && !value.textValue().isBlank()
+                ? value.textValue()
+                : null;
+    }
+
+    /**
+     * 从 {@code MODEL_CALL_END} 的载荷里取用量。
+     *
+     * <p>供应商没回用量时**不记 0**（记 0 会让「按运行累加用量」的门控失效）：
+     * token 置空，并在 {@code usage_json} 里标记，交给上层按「未知」处理。
+     */
+    private NormalizedModelUsage modelUsage(AgentEventEnvelope envelope) {
+        JsonNode payload = envelope.payload();
+        JsonNode usage = payload == null ? null : payload.path("usage");
+        Long input = tokenOrNull(usage, "inputTokens");
+        Long output = tokenOrNull(usage, "outputTokens");
+        long inputValue = input == null ? 0L : input;
+        long outputValue = output == null ? 0L : output;
+        if (inputValue == 0L && outputValue == 0L) {
+            return new NormalizedModelUsage(
+                    null, null, null, null, "{\"estimated\":true,\"missingUsage\":true}");
+        }
+        return new NormalizedModelUsage(
+                input, output, null, tokenOrNull(usage, "cachedTokens"),
+                usage == null ? null : usage.toString());
+    }
+
+    private static Long tokenOrNull(JsonNode usage, String field) {
+        if (usage == null || !usage.isObject()) {
+            return null;
+        }
+        JsonNode value = usage.path(field);
+        return value.isIntegralNumber() ? value.asLong() : null;
+    }
+
+    private record ModelIdentity(String provider, String modelCode) {
     }
 
     private void advanceSequence(

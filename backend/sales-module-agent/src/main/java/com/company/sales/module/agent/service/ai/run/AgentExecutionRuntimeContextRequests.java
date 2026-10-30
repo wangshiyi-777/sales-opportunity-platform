@@ -158,13 +158,39 @@ public final class AgentExecutionRuntimeContextRequests {
                 project,
                 new PipelineRequestContext(
                         persisted.getRunId(), requestKind),
-                new ToolExecutionContext(userId, 1, userId),
+                new ToolExecutionContext(
+                        userId, 1, userId, businessParams(persisted.getConversationId())),
                 CancellationContext.noop(),
                 new ToolPermissionContext(toolExecutionMode));
     }
 
-    private ParentAgentRunContext parentForResume(AgentRun child) {
-        if (child.getParentRunId() == null) {
+    /**
+     * 工具要的「当前任务对象」：从会话的 {@code contextType} / {@code contextId} 取。
+     *
+     * <p>发起运行时由程序填入，工具只从这里取——**不认模型自己传的参数**。
+     * 仓库编号就放在 {@code contextId}（{@code contextType} 形如 {@code channel_repo_deep}），
+     * 工具里再校验一次 contextType 是否是它预期的那类任务。
+     */
+    private java.util.Map<String, String> businessParams(String conversationId) {
+        if (conversationId == null || conversationId.isBlank()) {
+            return java.util.Map.of();
+        }
+        com.company.sales.module.agent.entity.ai.AgentConversation conversation =
+                runRepository.findConversation(conversationId);
+        if (conversation == null
+                || conversation.getContextType() == null
+                || conversation.getContextType().isBlank()) {
+            return java.util.Map.of();
+        }
+        java.util.Map<String, String> params = new java.util.LinkedHashMap<>();
+        params.put("contextType", conversation.getContextType());
+        if (conversation.getContextId() != null) {
+            params.put("contextId", String.valueOf(conversation.getContextId()));
+        }
+        return params;
+    }
+
+    private ParentAgentRunContext parentForResume(AgentRun child) {        if (child.getParentRunId() == null) {
             return null;
         }
         AgentRun parent = runRepository.findRun(child.getParentRunId());

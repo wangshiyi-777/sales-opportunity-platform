@@ -24,6 +24,16 @@ public interface AgentConversationMapper extends BaseMapper<AgentConversation> {
     AgentConversation selectByConversationIdForUpdate(
             @Param("conversationId") String conversationId);
 
+    @Select("""
+            SELECT *
+            FROM afv_agent_conversation
+            WHERE conversation_id = #{conversationId}
+              AND deleted = 0
+            LIMIT 1
+            """)
+    AgentConversation selectByConversationId(
+            @Param("conversationId") String conversationId);
+
     @Select("SELECT UTC_TIMESTAMP(3)")
     LocalDateTime selectDatabaseNow();
 

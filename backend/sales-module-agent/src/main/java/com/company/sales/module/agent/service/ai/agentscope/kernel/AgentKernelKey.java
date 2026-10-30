@@ -98,7 +98,8 @@ public record AgentKernelKey(
                 model.getSupportVision(),
                 model.getSupportReasoning(),
                 model.getReasoningEffortLevels(),
-                model.getContextWindow());
+                model.getContextWindow(),
+                model.getStructuredOutputLevel());
     }
 
     public static String promptVersion(String systemPrompt) {

@@ -119,7 +119,8 @@ public final class CanonicalAgentKernelSnapshotBuilder implements AgentKernelSna
                     payload.modelCode(),
                     sortedOptions,
                     sortedTools,
-                    payload.applicationVersion());
+                    payload.applicationVersion(),
+                    payload.outputSchema());
             byte[] canonicalBytes = objectMapper.writeValueAsBytes(normalized);
             String canonicalJson = new String(canonicalBytes, StandardCharsets.UTF_8);
             return new AgentKernelSnapshot(

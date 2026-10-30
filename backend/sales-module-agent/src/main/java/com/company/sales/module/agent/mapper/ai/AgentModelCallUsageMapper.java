@@ -2,6 +2,7 @@ package com.company.sales.module.agent.mapper.ai;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.company.sales.module.agent.entity.ai.AgentModelCallUsage;
+import com.company.sales.module.agent.service.ai.run.model.AgentRunTokenUsage;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -23,6 +24,19 @@ public interface AgentModelCallUsageMapper extends BaseMapper<AgentModelCallUsag
     AgentModelCallUsage selectByRunAndCall(
             @Param("runId") String runId,
             @Param("modelCallId") String modelCallId);
+
+    @Select("""
+            SELECT
+                COALESCE(SUM(input_tokens), 0)  AS inputTokens,
+                COALESCE(SUM(output_tokens), 0) AS outputTokens,
+                COALESCE(SUM(cache_tokens), 0)  AS cacheTokens,
+                COUNT(*)                        AS callCount,
+                COALESCE(SUM(CASE WHEN input_tokens IS NULL AND output_tokens IS NULL
+                                  THEN 1 ELSE 0 END), 0) AS unknownCount
+            FROM afv_agent_model_call_usage
+            WHERE run_id = #{runId}
+            """)
+    AgentRunTokenUsage sumTokensByRun(@Param("runId") String runId);
 
     @Update("""
             UPDATE afv_agent_model_call_usage

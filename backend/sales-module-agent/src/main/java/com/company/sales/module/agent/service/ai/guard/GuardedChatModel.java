@@ -19,21 +19,32 @@ import java.util.Objects;
  */
 public final class GuardedChatModel extends ChatModelBase {
 
-    /** 助手在调用监控里的调用方标识 */
+    /** 助手在调用监控里的默认调用方标识（没指定 caller 时用） */
     public static final String CALLER = "assistant";
 
     private final ChatModelBase delegate;
     private final AfvAiGuard guard;
     private final Long modelId;
     private final String modelName;
+    private final String caller;
     private final int contextWindowSize;
 
     public GuardedChatModel(ChatModelBase delegate, AfvAiGuard guard, Long modelId, String modelName,
                             Integer configuredContextWindow) {
+        this(delegate, guard, modelId, modelName, configuredContextWindow, CALLER);
+    }
+
+    /**
+     * @param caller 调用监控里的调用方标识：传运行的智能体类型（如 {@code repo_deep_module}），
+     *               这样「调用流水」能按功能分开看；不传则记成 {@code assistant}
+     */
+    public GuardedChatModel(ChatModelBase delegate, AfvAiGuard guard, Long modelId, String modelName,
+                            Integer configuredContextWindow, String caller) {
         this.delegate = Objects.requireNonNull(delegate, "delegate must not be null");
         this.guard = Objects.requireNonNull(guard, "guard must not be null");
         this.modelId = modelId;
         this.modelName = modelName;
+        this.caller = caller == null || caller.isBlank() ? CALLER : caller;
         this.contextWindowSize = configuredContextWindow != null && configuredContextWindow > 0
                 ? configuredContextWindow
                 : delegate.getContextWindowSize();
@@ -67,19 +78,35 @@ public final class GuardedChatModel extends ChatModelBase {
         // 已熔断：不发请求，直接失败（错误信息里带上模型名和原因，页面上看得懂）
         if (guard.blocked(modelId)) {
             String reason = "AI 调用已暂停（" + displayName() + "：" + guard.blockReason(modelId) + "）";
-            guard.record(CALLER, modelId, "blocked", AfvAiGuard.FailKind.BLOCKED, null,
+            guard.record(caller, modelId, "blocked", AfvAiGuard.FailKind.BLOCKED, null,
                     "已熔断：" + guard.blockReason(modelId), null, null, null, false, 0, started);
             return Flux.error(new IllegalStateException(reason));
         }
+        // 用量随流式分片回来（一般在最后一片）：攒下来，完成时一起记进流水，
+        // 否则「调用流水」里的 token 一直是空的，按额度的门控也就形同虚设
+        int[] tokens = new int[2];
         return delegate.stream(messages, tools, options)
+                .doOnNext(response -> {
+                    if (response == null || response.getUsage() == null) {
+                        return;
+                    }
+                    io.agentscope.core.model.ChatUsage usage = response.getUsage();
+                    if (usage.getInputTokens() > 0) {
+                        tokens[0] = usage.getInputTokens();
+                    }
+                    if (usage.getOutputTokens() > 0) {
+                        tokens[1] = usage.getOutputTokens();
+                    }
+                })
                 .doOnComplete(() -> {
                     guard.onSuccess();
-                    guard.record(CALLER, modelId, "succeeded", null, null, null, null, null, null, false,
-                            System.currentTimeMillis() - startedMs, started);
+                    guard.record(caller, modelId, "succeeded", null, null, null, null,
+                            tokens[0] > 0 ? tokens[0] : null, tokens[1] > 0 ? tokens[1] : null,
+                            false, System.currentTimeMillis() - startedMs, started);
                 })
                 .doOnError(error -> {
                     AfvAiGuard.FailKind kind = AfvAiGuard.classify(error);
-                    guard.record(CALLER, modelId, "failed", kind, AfvAiGuard.httpStatus(error),
+                    guard.record(caller, modelId, "failed", kind, AfvAiGuard.httpStatus(error),
                             AfvAiGuard.rootMessage(error), null, null, null, false,
                             System.currentTimeMillis() - startedMs, started);
                     guard.onFailure(modelId, kind, AfvAiGuard.rootMessage(error));

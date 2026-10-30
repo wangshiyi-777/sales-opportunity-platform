@@ -117,7 +117,9 @@ public final class AgentKernelSpecFactory {
                 systemPrompt,
                 promptVariables,
                 tools,
-                modelFactory.modelConfigFingerprint(model));
+                modelFactory.modelConfigFingerprint(model),
+                definition == null ? null : definition.getOutputSchema(),
+                definition == null ? null : definition.getMaxIters());
     }
 
     public AgentKernelSpec createChild(
@@ -156,7 +158,9 @@ public final class AgentKernelSpecFactory {
                 prompt,
                 variables,
                 tools,
-                parent.key().modelConfigFingerprint());
+                parent.key().modelConfigFingerprint(),
+                null,
+                null);
     }
 
     /** Rebuilds the exact persisted whitelist after verifying every live tool contract. */
@@ -207,7 +211,8 @@ public final class AgentKernelSpecFactory {
                 payload.maxIters(),
                 restoredManifest,
                 restoredWhitelist,
-                TOOL_WHITELIST_VERSION);
+                TOOL_WHITELIST_VERSION,
+                payload.outputSchema());
     }
 
     private AgentKernelSpec create(
@@ -218,8 +223,13 @@ public final class AgentKernelSpecFactory {
             String systemPrompt,
             Map<String, String> promptVariables,
             ToolSelection tools,
-            String modelFingerprint) {
-        String safePrompt = requireText(systemPrompt, "systemPrompt");
+            String modelFingerprint,
+            String outputSchema,
+            Integer maxIters) {
+        // 结构化交卷：schema 拼进提示词，之后 create 出来的 key / 快照都以这段为准
+        // （更高能力的模型改走 response_format，见 AgentScopeHarnessFactory）
+        String effectivePrompt = withOutputSchema(systemPrompt, outputSchema);
+        String safePrompt = requireText(effectivePrompt, "systemPrompt");
         AgentKernelKey key = AgentKernelKey.create(
                 definitionKey,
                 modelFingerprint,
@@ -234,10 +244,31 @@ public final class AgentKernelSpecFactory {
                 description,
                 safePrompt,
                 promptVariables,
-                properties.getExecution().getMaxIters(),
+                maxIters != null && maxIters > 0
+                        ? maxIters
+                        : properties.getExecution().getMaxIters(),
                 tools.manifest(),
                 tools.whitelist(),
-                TOOL_WHITELIST_VERSION);
+                TOOL_WHITELIST_VERSION,
+                outputSchema);
+    }
+
+    /**
+     * 有 schema 就在提示词末尾追加一段「只输出符合该 schema 的 JSON」。
+     *
+     * <p>这是 {@code prompt_only} 模型（默认档）的交卷方式；模型能力更高时
+     * 由 {@code AgentScopeHarnessFactory} 改配 {@code response_format}，此时这里仍保留，
+     * 作为「格式不被遵守」时的兜底提示。
+     */
+    private static String withOutputSchema(String systemPrompt, String outputSchema) {
+        if (outputSchema == null || outputSchema.isBlank()) {
+            return systemPrompt;
+        }
+        return systemPrompt
+                + "\n\n## 输出格式（必须遵守）\n"
+                + "完成任务后，只输出一个 JSON 对象，必须符合下面的 JSON Schema；"
+                + "不要输出其它内容，也不要包在 Markdown 代码块里。\n"
+                + outputSchema.trim();
     }
 
     private ToolSelection selectTools(

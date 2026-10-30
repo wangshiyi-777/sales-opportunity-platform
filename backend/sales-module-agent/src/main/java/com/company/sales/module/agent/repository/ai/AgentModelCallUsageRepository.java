@@ -2,6 +2,7 @@ package com.company.sales.module.agent.repository.ai;
 
 import com.company.sales.module.agent.entity.ai.AgentModelCallUsage;
 import com.company.sales.module.agent.enums.ai.AgentModelCallStatus;
+import com.company.sales.module.agent.service.ai.run.model.AgentRunTokenUsage;
 import com.company.sales.module.agent.service.ai.run.model.NormalizedModelUsage;
 
 import java.time.Duration;
@@ -36,4 +37,9 @@ public interface AgentModelCallUsageRepository {
             String sanitizedError);
 
     boolean markRunUsageSettledIfAllCallsSettled(String runId);
+
+    /**
+     * 一次运行累计的 token 用量（按运行编号汇总）。给渠道侧的模块级 token 门控用。
+     */
+    AgentRunTokenUsage sumTokensByRun(String runId);
 }

@@ -30,6 +30,23 @@ public class AiModelController {
     private AiModelService aiModelService;
     @Resource
     private ModelPresetService modelPresetService;
+    @Resource
+    private com.company.sales.module.agent.service.ai.AiModelStructuredOutputProbe structuredOutputProbe;
+
+    @PostMapping("/probe-structured-output")
+    @Operation(summary = "探测模型的结构化输出能力（从严到松，结果写回模型）")
+    @Parameter(name = "id", description = "模型编号", required = true)
+    @PreAuthorize("@ss.hasPermission('channel:ai-provider:update')")
+    public CommonResult<AiModelStructuredOutputProbeRespVO> probeStructuredOutput(
+            @RequestParam("id") Long id) {
+        com.company.sales.module.agent.service.ai.AiModelStructuredOutputProbe.ProbeResult result =
+                structuredOutputProbe.probeAndSave(id);
+        AiModelStructuredOutputProbeRespVO vo = new AiModelStructuredOutputProbeRespVO();
+        vo.setLevel(result.level());
+        vo.setAccepted(result.accepted());
+        vo.setDetail(result.detail());
+        return success(vo);
+    }
 
     @PostMapping("/create")
     @Operation(summary = "创建 AI 模型")
@@ -52,6 +69,8 @@ public class AiModelController {
                 .reasoningEffortLevels(reqVO.getReasoningEffortLevels())
                 .contextWindow(reqVO.getContextWindow() != null && reqVO.getContextWindow() > 0
                         ? reqVO.getContextWindow() : null)
+                .structuredOutputLevel(reqVO.getStructuredOutputLevel() != null
+                        ? reqVO.getStructuredOutputLevel() : "prompt_only")
                 .apiConfigId(reqVO.getApiConfigId())
                 .comfyuiWorkflowId(reqVO.getComfyuiWorkflowId())
                 .build();
@@ -68,7 +87,8 @@ public class AiModelController {
                 reqVO.getConfig(), reqVO.getDefaultModel(), reqVO.getApiConfigId(),
                 reqVO.getMaxConcurrency(), reqVO.getMultimodalInputTypes(),
                 reqVO.getMultimodalInputTransports(), reqVO.getSupportReasoning(),
-                reqVO.getReasoningEffortLevels(), reqVO.getContextWindow(), reqVO.getComfyuiWorkflowId());
+                reqVO.getReasoningEffortLevels(), reqVO.getContextWindow(),
+                reqVO.getStructuredOutputLevel(), reqVO.getComfyuiWorkflowId());
         return success(true);
     }
 
@@ -149,6 +169,7 @@ public class AiModelController {
         vo.setSupportReasoning(model.getSupportReasoning());
         vo.setReasoningEffortLevels(model.getReasoningEffortLevels());
         vo.setContextWindow(model.getContextWindow());
+        vo.setStructuredOutputLevel(model.getStructuredOutputLevel());
         vo.setApiConfigId(model.getApiConfigId());
         vo.setComfyuiWorkflowId(model.getComfyuiWorkflowId());
         vo.setCreateTime(model.getCreateTime());

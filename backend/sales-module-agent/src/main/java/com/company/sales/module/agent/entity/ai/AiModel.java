@@ -105,6 +105,15 @@ public class AiModel extends BaseEntity {
     private Integer contextWindow;
 
     /**
+     * 结构化输出能力档位：{@code json_schema} / {@code json_object} / {@code prompt_only}（默认）。
+     *
+     * <p>只在「配了 outputSchema 的智能体」上生效，决定怎么要求模型交 JSON。
+     * 和「是否看图」一样是每模型的一项能力，可用 AI 设置页的「测一下」自动探测。
+     */
+    @Builder.Default
+    private String structuredOutputLevel = "prompt_only";
+
+    /**
      * 逻辑删除隔离标识。
      * 0 表示未删除；逻辑删除后写入当前记录 ID，用于避免唯一索引被已删除数据占用。
      */

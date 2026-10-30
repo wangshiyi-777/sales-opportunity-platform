@@ -1,5 +1,6 @@
 package com.company.sales.module.agent.service.ai.run.kernel;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.JsonNode;
 
 import java.util.HashSet;
@@ -10,6 +11,14 @@ import java.util.Set;
 
 import com.company.sales.module.agent.service.ai.agentscope.kernel.AgentPromptVariables;
 
+/**
+ * 内核快照载荷。
+ *
+ * <p>{@code outputSchema} 是后加的**可选**字段，放在最后并配合 {@code NON_NULL}：
+ * 旧运行（没有这个字段）重建出来的规范化 JSON 与原来**逐字节一致**，
+ * 所以不需要升 {@code schemaVersion}，也不会卡住重启恢复。
+ */
+@JsonInclude(JsonInclude.Include.NON_NULL)
 public record AgentKernelSnapshotPayload(
         int schemaVersion,
         String agentDefinitionStableKey,
@@ -24,7 +33,8 @@ public record AgentKernelSnapshotPayload(
         String modelCode,
         JsonNode modelOptions,
         List<ToolManifestSnapshot> tools,
-        String applicationVersion) {
+        String applicationVersion,
+        String outputSchema) {
 
     public static final int CURRENT_SCHEMA_VERSION = 2;
 
@@ -62,6 +72,9 @@ public record AgentKernelSnapshotPayload(
         }
         applicationVersion = ToolManifestSnapshot.requireText(
                 applicationVersion, "applicationVersion");
+        if (outputSchema != null && outputSchema.isBlank()) {
+            throw new IllegalArgumentException("outputSchema must not be blank when present");
+        }
     }
 
     public AgentKernelSnapshotPayload(
@@ -80,7 +93,7 @@ public record AgentKernelSnapshotPayload(
             String applicationVersion) {
         this(schemaVersion, agentDefinitionStableKey, agentName, description, systemPrompt,
                 Map.of(), maxIters, modelConfigId, modelConfigVersion, provider, modelCode,
-                modelOptions, tools, applicationVersion);
+                modelOptions, tools, applicationVersion, null);
     }
 
     @Override

@@ -79,6 +79,7 @@ public class AiAgentRegistry {
                 registerStoryboardFrameExecutorAgent();
                 registerStoryboardVideoGenAgent();
                 registerStoryboardVideoExecutorAgent();
+                registerChannelAnalysisAgents();
         }
 
         // ========== 各 Agent 定义 ==========
@@ -652,6 +653,175 @@ public class AiAgentRegistry {
                                 .systemPrompt(loadPrompt("storyboard-video-executor.system.md"))
                                 .instructionTemplate("")
                                 .enableTools(1)
+                                .build());
+        }
+
+        /**
+         * 渠道「后台分析智能体」。
+         *
+         * <p>由渠道侧后台（定时任务 / 排队表）用系统账号发起，只给**只读工具**；
+         * 输出统一走结构化交卷（{@code outputSchema}），步数按 {@code maxIters} 卡住控制成本。
+         *
+         * <p>深度分析拆成三步（渠道侧逐模块发起 + 一次汇总）：划模块 → 逐模块读 → 汇总。
+         */
+        private void registerChannelAnalysisAgents() {
+                // 深度分析 · 划模块
+                register(AiAgentDefinition.builder()
+                                .type("repo_deep_planner")
+                                .name("仓库深度分析·划模块")
+                                .toolNames(List.of("repo_scan", "repo_tree", "repo_commits"))
+                                .systemPrompt(loadPrompt("repo-deep-planner.system.md"))
+                                .instructionTemplate("")
+                                .outputSchema("""
+                                                {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "modules": {
+                                                      "type": "array",
+                                                      "items": {
+                                                        "type": "object",
+                                                        "properties": {
+                                                          "name": { "type": "string" },
+                                                          "responsibility": { "type": "string" },
+                                                          "paths": { "type": "array", "items": { "type": "string" } }
+                                                        },
+                                                        "required": ["name", "responsibility"],
+                                                        "additionalProperties": false
+                                                      }
+                                                    }
+                                                  },
+                                                  "required": ["modules"],
+                                                  "additionalProperties": false
+                                                }""")
+                                .maxIters(5)
+                                .enableTools(1)
+                                .build());
+
+                // 深度分析 · 读一个模块
+                register(AiAgentDefinition.builder()
+                                .type("repo_deep_module")
+                                .name("仓库深度分析·读模块")
+                                .toolNames(List.of(
+                                                "repo_scan", "repo_tree", "repo_read", "repo_grep", "repo_commits"))
+                                .systemPrompt(loadPrompt("repo-deep-module.system.md"))
+                                .instructionTemplate("")
+                                .outputSchema("""
+                                                {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "module": { "type": "string" },
+                                                    "entities": { "type": "array", "items": { "type": "object" } },
+                                                    "operations": { "type": "array", "items": { "type": "object" } },
+                                                    "rules": {
+                                                      "type": "array",
+                                                      "items": {
+                                                        "type": "object",
+                                                        "properties": {
+                                                          "rule": { "type": "string" },
+                                                          "evidence": { "type": "string", "description": "文件:行" }
+                                                        },
+                                                        "required": ["rule", "evidence"],
+                                                        "additionalProperties": false
+                                                      }
+                                                    },
+                                                    "concerns": {
+                                                      "type": "array",
+                                                      "items": {
+                                                        "type": "object",
+                                                        "properties": {
+                                                          "concern": { "type": "string" },
+                                                          "evidence": { "type": "string" },
+                                                          "severity": { "type": "string", "enum": ["high", "medium", "low"] }
+                                                        },
+                                                        "required": ["concern", "evidence"],
+                                                        "additionalProperties": false
+                                                      }
+                                                    }
+                                                  },
+                                                  "required": ["module"],
+                                                  "additionalProperties": false
+                                                }""")
+                                .maxIters(7)
+                                .enableTools(1)
+                                .build());
+
+                // 深度分析 · 汇总
+                register(AiAgentDefinition.builder()
+                                .type("repo_deep_summary")
+                                .name("仓库深度分析·汇总")
+                                .systemPrompt(loadPrompt("repo-deep-summary.system.md"))
+                                .instructionTemplate("")
+                                .outputSchema("""
+                                                {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "overview": { "type": "string" },
+                                                    "modules": { "type": "array", "items": { "type": "object" } },
+                                                    "crossRules": {
+                                                      "type": "array",
+                                                      "items": {
+                                                        "type": "object",
+                                                        "properties": {
+                                                          "rule": { "type": "string" },
+                                                          "evidence": { "type": "string" }
+                                                        },
+                                                        "required": ["rule", "evidence"],
+                                                        "additionalProperties": false
+                                                      }
+                                                    },
+                                                    "concerns": {
+                                                      "type": "array",
+                                                      "items": {
+                                                        "type": "object",
+                                                        "properties": {
+                                                          "concern": { "type": "string" },
+                                                          "evidence": { "type": "string" },
+                                                          "severity": { "type": "string", "enum": ["high", "medium", "low"] }
+                                                        },
+                                                        "required": ["concern", "evidence"],
+                                                        "additionalProperties": false
+                                                      }
+                                                    }
+                                                  },
+                                                  "required": ["overview"],
+                                                  "additionalProperties": false
+                                                }""")
+                                .maxIters(6)
+                                .enableTools(0)
+                                .build());
+
+                registerChannelSingleTurnAgents();
+        }
+
+        /**
+         * 渠道各 AI 功能的「单轮调用」智能体：**不给工具、不强制结构化**。
+         *
+         * <p>这些功能（助手、移动端意图、仓库速览、匹配判定、代码审查、范围对照、导入识别）
+         * 原来直连模型，现在统一走融光：一次运行 = 一次模型调用。
+         * 提示词由调用方按业务拼好，经 {@code AiChatReqVO.systemPrompt} 传进来（覆盖这里的默认值），
+         * 交卷格式也由提示词决定——和迁移前一样，解析失败再追问一次。
+         *
+         * <p><b>类型名就是「调用流水」里的调用方标识</b>（见 {@code GuardedChatModel}），别随便改。
+         */
+        private void registerChannelSingleTurnAgents() {
+                registerSingleTurn("assistant", "渠道助手 · 单轮");
+                registerSingleTurn("mobile_intent", "移动端 · 意图识别");
+                registerSingleTurn("repo_analysis", "仓库速览");
+                registerSingleTurn("repo_match", "仓库匹配判定");
+                registerSingleTurn("ai_review", "代码审查");
+                registerSingleTurn("scope_check", "对照合同范围");
+                registerSingleTurn("import_rows", "导入行识别");
+        }
+
+        private void registerSingleTurn(String type, String name) {
+                register(AiAgentDefinition.builder()
+                                .type(type)
+                                .name(name)
+                                .systemPrompt("你是后台分析助手。严格按用户消息里的要求作答；"
+                                        + "要求输出 JSON 时只输出 JSON，不要输出其它内容。")
+                                .instructionTemplate("")
+                                .maxIters(1)
+                                .enableTools(0)
                                 .build());
         }
 
