@@ -22,7 +22,7 @@ public class ChannelDevCommitSyncJob implements JobHandler {
     private ChannelDevCommitService devCommitService;
 
     @Resource
-    private com.company.sales.module.channel.service.ai.ChannelLlmClient llmClient;
+    private com.company.sales.module.channel.service.ai.ChannelAgentLlmClient llmClient;
 
     @Override
     @TenantJob

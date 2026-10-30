@@ -95,6 +95,20 @@ public abstract class AbstractChannelTool implements ToolExecutor {
         return readOnly;
     }
 
+    /** 当前工具调用携带的业务参数（发起运行时填入），只在 execute 期间有效 */
+    private static final ThreadLocal<Map<String, String>> BUSINESS_PARAMS = new ThreadLocal<>();
+
+    /** 子类读「当前任务对象」用（如 contextType / contextId），不认模型自己传的参数 */
+    protected static Map<String, String> businessParams() {
+        Map<String, String> params = BUSINESS_PARAMS.get();
+        return params == null ? Map.of() : params;
+    }
+
+    /** 取某个业务参数，取不到返回 null */
+    protected static String businessParam(String key) {
+        return businessParams().get(key);
+    }
+
     @Override
     public final String execute(String toolInput, ToolExecutionContext context) {
         JSONObject input = clean(toolInput == null || toolInput.isBlank() ? new JSONObject() : JSONUtil.parseObj(toolInput));
@@ -102,6 +116,7 @@ public abstract class AbstractChannelTool implements ToolExecutor {
         if (userId == null) {
             return error("缺少登录用户上下文");
         }
+        BUSINESS_PARAMS.set(context.getBusinessParams() == null ? Map.of() : context.getBusinessParams());
         LoginUser loginUser = new LoginUser();
         loginUser.setId(userId);
         loginUser.setUserType(2);
@@ -117,6 +132,7 @@ public abstract class AbstractChannelTool implements ToolExecutor {
             log.warn("[{}][执行失败] {}", toolName, e.getMessage());
             return error(e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
         } finally {
+            BUSINESS_PARAMS.remove();
             SecurityContextHolder.clearContext();
             TenantContextHolder.clear();
         }

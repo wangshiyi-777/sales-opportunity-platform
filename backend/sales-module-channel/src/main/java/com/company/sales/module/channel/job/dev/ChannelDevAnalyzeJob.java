@@ -22,7 +22,7 @@ public class ChannelDevAnalyzeJob implements JobHandler {
     private ChannelDevRepoAnalysisService devRepoAnalysisService;
 
     @Resource
-    private com.company.sales.module.channel.service.ai.ChannelLlmClient llmClient;
+    private com.company.sales.module.channel.service.ai.ChannelAgentLlmClient llmClient;
 
     @Override
     @TenantJob

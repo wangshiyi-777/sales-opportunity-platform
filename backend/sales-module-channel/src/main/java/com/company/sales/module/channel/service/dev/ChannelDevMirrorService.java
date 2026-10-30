@@ -590,8 +590,63 @@ public class ChannelDevMirrorService {
         }
     }
 
-    private String resolveRef(DevRepositoryDO repository, String ref) {
-        String value = StrUtil.blankToDefault(ref, "HEAD").trim();
+    /**
+     * 在仓库里搜关键字或正则（只读）：{@code git grep -n -E}。
+     *
+     * <p>分支名走 {@link #resolveRef} 校验；关键字用 {@code -e} 显式标记为「模式」，
+     * 以 {@code -} 开头也不会被 git 当成选项（防注入）。返回 {@code [{path, line, text}]}。
+     */
+    public List<Map<String, Object>> grep(
+            DevRepositoryDO repository, String ref, String pattern, int limit) {
+        List<Map<String, Object>> hits = new ArrayList<>();
+        if (StrUtil.isBlank(pattern)) {
+            return hits;
+        }
+        String resolved = resolveRef(repository, ref);
+        int max = limit <= 0 ? 100 : Math.min(limit, 200);
+        GitResult result;
+        try {
+            result = git(new File(pathOf(repository)), 60, "--git-dir=" + pathOf(repository),
+                    "grep", "-n", "-I", "-E", "-e", pattern.trim(), resolved);
+        } catch (Exception error) {
+            return hits;
+        }
+        if (result.exit() != 0) {
+            // 1 = 没命中
+            return hits;
+        }
+        for (String line : result.stdout().split("\n")) {
+            if (hits.size() >= max) {
+                break;
+            }
+            // 格式：<ref>:<path>:<line>:<text>
+            int firstColon = line.indexOf(':');
+            if (firstColon < 0) {
+                continue;
+            }
+            String rest = line.substring(firstColon + 1);
+            int pathColon = rest.indexOf(':');
+            if (pathColon < 0) {
+                continue;
+            }
+            String path = rest.substring(0, pathColon);
+            rest = rest.substring(pathColon + 1);
+            int lineColon = rest.indexOf(':');
+            if (lineColon < 0) {
+                continue;
+            }
+            String lineNo = rest.substring(0, lineColon);
+            String text = rest.substring(lineColon + 1);
+            Map<String, Object> hit = new LinkedHashMap<>();
+            hit.put("path", path);
+            hit.put("line", lineNo);
+            hit.put("text", StrUtil.maxLength(text.trim(), 500));
+            hits.add(hit);
+        }
+        return hits;
+    }
+
+    private String resolveRef(DevRepositoryDO repository, String ref) {        String value = StrUtil.blankToDefault(ref, "HEAD").trim();
         // 防注入：git 会把 --xxx 当成参数（如 --output=/path 可写任意文件），必须校验
         if (value.startsWith("-") || !value.matches("[A-Za-z0-9._/\\-]{1,200}")) {
             throw new com.company.sales.framework.common.exception.ServiceException(

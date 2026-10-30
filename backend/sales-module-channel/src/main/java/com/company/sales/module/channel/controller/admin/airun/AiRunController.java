@@ -37,6 +37,30 @@ public class AiRunController {
 
     @Resource
     private AiRunService aiRunService;
+    @Resource
+    private com.company.sales.module.channel.service.agent.ChannelAgentRunService channelAgentRunService;
+    @Resource
+    private com.company.sales.module.channel.service.agent.ChannelAgentSystemAccount channelAgentSystemAccount;
+    @Resource
+    private com.company.sales.module.agent.repository.ai.AgentRunRepository agentRunRepository;
+
+    @GetMapping("/agent-run/steps")
+    @Operation(summary = "查看一次融光智能体运行的步骤（AI 是怎么分析的）")
+    @Parameter(name = "runId", description = "融光运行编号", required = true)
+    @PreAuthorize("@ss.hasPermission('channel:ai-run:query')")
+    public CommonResult<com.company.sales.module.channel.service.agent.ChannelAgentRunService.RunDetail>
+            getAgentRunSteps(@RequestParam("runId") String runId) {
+        com.company.sales.module.agent.entity.ai.AgentRun run = agentRunRepository.findRun(runId);
+        if (run == null) {
+            return success(null);
+        }
+        // 租户校验：只看得到「本租户系统账号」名下的运行（run/会话表都没有 tenant_id，
+        // 所以租户从系统账号归属判）
+        if (!channelAgentSystemAccount.isSystemAccountOfCurrentTenant(run.getUserId())) {
+            return success(null);
+        }
+        return success(channelAgentRunService.runDetail(runId));
+    }
 
     @GetMapping("/get")
     @Operation(summary = "获得AI业务运行与人工采纳")
