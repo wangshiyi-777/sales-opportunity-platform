@@ -81,6 +81,15 @@ public class ChannelDataPermissionRule implements DataPermissionRule {
             condition = "EXISTS (SELECT 1 FROM channel_party channel_scope_party WHERE channel_scope_party.id="
                     + qualifier + ".party_id AND channel_scope_party.tenant_id=" + qualifier
                     + ".tenant_id AND channel_scope_party.deleted=0 AND " + partyVisibility("channel_scope_party") + ")";
+        } else if ("channel_ai_run".equals(tableName)) {
+            // AI 运行：挂在商机上的按商机套数据权限；仓库级运行（深度分析、仓库匹配等）没有商机，
+            // opportunity_id 是 NULL 或 0，按商机过滤会一条都看不到（调用监控空白的根因）。
+            condition = aiVisibility(qualifier + ".opportunity_id");
+        } else if ("channel_ai_tool_call".equals(tableName)) {
+            // 工具调用挂在 AI 运行上：同样要认「没有商机的运行」
+            condition = aiVisibility("(SELECT channel_scope_run.opportunity_id FROM channel_ai_run channel_scope_run"
+                    + " WHERE channel_scope_run.id=" + qualifier + ".ai_run_id AND channel_scope_run.tenant_id="
+                    + qualifier + ".tenant_id AND channel_scope_run.deleted=0)");
         } else {
             String parentId = PARENTS.get(tableName).replace("{table}", qualifier);
             String visibility = businessGuard.visibility("channel_scope_op", false);
@@ -116,6 +125,30 @@ public class ChannelDataPermissionRule implements DataPermissionRule {
     private static final java.util.Set<String> DEV_TABLES = java.util.Set.of(
             "channel_dev_repository", "channel_dev_repo_analysis", "channel_dev_repo_match", "channel_dev_commit",
             "channel_dev_change_request", "channel_ai_review_task", "channel_ai_review_issue");
+
+    /**
+     * AI 运行 / 工具调用的可见性。
+     *
+     * <p>挂在商机上的（速览、深度分析某个商机、匹配建议）按商机套数据权限；
+     * 仓库级运行（仓库深度分析、仓库匹配判定）没有商机，{@code opportunity_id} 是 NULL 或 0，
+     * 按商机过滤会一条都看不到——这类按研发可见性处理：有 {@code channel:project-dev:query} 的人能看到。
+     *
+     * @param opportunityIdExpression 取商机编号的 SQL 表达式（可能为 NULL）
+     */
+    private String aiVisibility(String opportunityIdExpression) {
+        if (SecurityFrameworkUtils.getLoginUserId() == null) {
+            // 定时任务没有登录用户：不按用户范围过滤（与 visibility() 一致）
+            return "1=1";
+        }
+        String byOpportunity = "EXISTS (SELECT 1 FROM channel_opportunity channel_scope_op WHERE channel_scope_op.id="
+                + opportunityIdExpression + " AND channel_scope_op.tenant_id=" + ChannelTenantContext.tenantId()
+                + " AND channel_scope_op.deleted=0 AND " + businessGuard.visibility("channel_scope_op", false) + ")";
+        String noOpportunity = "(" + opportunityIdExpression + " IS NULL OR " + opportunityIdExpression + " = 0)";
+        if (businessGuard.hasPermission("channel:project-dev:query")) {
+            return "(" + noOpportunity + " OR " + byOpportunity + ")";
+        }
+        return "(NOT " + noOpportunity + " AND " + byOpportunity + ")";
+    }
 
     /**
      * 研发可见性：已匹配的仓库按所属商机套用数据权限；未匹配的仓库没有商机，只对有
