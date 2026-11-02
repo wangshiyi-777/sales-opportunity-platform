@@ -77,29 +77,29 @@ const toDocument = () => {
     </div>
     <template #dropdown>
       <ElDropdownMenu>
-        <ElDropdownItem>
+        <ElDropdownItem @click="toProfile">
           <Icon icon="ep:tools" />
-          <div @click="toProfile">{{ t('common.profile') }}</div>
+          <div>{{ t('common.profile') }}</div>
         </ElDropdownItem>
-        <ElDropdownItem>
+        <ElDropdownItem @click="openSetting">
           <Icon icon="ep:setting" />
-          <div @click="openSetting">{{ t('setting.projectSetting') }}</div>
+          <div>{{ t('setting.projectSetting') }}</div>
         </ElDropdownItem>
-        <ElDropdownItem>
+        <ElDropdownItem @click="toggleDark">
           <Icon :icon="isDark ? 'ep:sunny' : 'ep:moon'" />
-          <div @click="toggleDark">{{ isDark ? '浅色模式' : '深色模式' }}</div>
+          <div>{{ isDark ? '浅色模式' : '深色模式' }}</div>
         </ElDropdownItem>
-        <ElDropdownItem>
+        <ElDropdownItem @click="toggleFullscreen">
           <Icon icon="ep:full-screen" />
-          <div @click="toggleFullscreen">全屏</div>
+          <div>全屏</div>
         </ElDropdownItem>
-        <ElDropdownItem>
+        <ElDropdownItem @click="toDocument">
           <Icon icon="ep:menu" />
-          <div @click="toDocument">{{ t('common.document') }}</div>
+          <div>{{ t('common.document') }}</div>
         </ElDropdownItem>
-        <ElDropdownItem divided>
+        <ElDropdownItem divided @click="lockScreen">
           <Icon icon="ep:lock" />
-          <div @click="lockScreen">{{ t('lock.lockScreen') }}</div>
+          <div>{{ t('lock.lockScreen') }}</div>
         </ElDropdownItem>
         <ElDropdownItem divided @click="loginOut">
           <Icon icon="ep:switch-button" />
