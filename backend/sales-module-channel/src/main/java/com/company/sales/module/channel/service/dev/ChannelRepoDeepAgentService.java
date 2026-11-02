@@ -801,17 +801,26 @@ public class ChannelRepoDeepAgentService {
         DevRepositoryDO repository = repositoryDO(longValue(row.get("repository_id")));
         String ref = repository == null ? null : mirrorService.resolveRef(repository);
         for (JsonNode concern : concerns) {
-            String evidence = StrUtil.maxLength(concern.path("evidence").asText(""), 500);
-            jdbcTemplate.update(
-                    "INSERT INTO channel_dev_repo_concern(repository_id, analysis_id, module_key, level,"
-                            + " title, evidence, snippet, status, tenant_id)"
-                            + " VALUES(?,?,?,?,?,?,?, 'open', ?)",
-                    longValue(row.get("repository_id")), analysisId, moduleName,
-                    SEVERITY.getOrDefault(concern.path("severity").asText(""), "中"),
-                    StrUtil.maxLength(StrUtil.blankToDefault(concern.path("concern").asText(""), "疑点"), 500),
-                    evidence,
-                    repository == null ? null : snippetOf(repository, ref, evidence),
-                    ChannelTenantContext.tenantId());
+            // 标题与依据都是模型自由文本，可能很长：按 800 截断（列是 varchar(1000)），
+            // 以前截 500 仍然被 MySQL 拒（码点与 UTF-16 长度口径不同，实际会略超），整轮推进就抛异常卡住。
+            String evidence = StrUtil.maxLength(concern.path("evidence").asText(""), 800);
+            String title = StrUtil.maxLength(StrUtil.blankToDefault(concern.path("concern").asText(""), "疑点"), 800);
+            try {
+                jdbcTemplate.update(
+                        "INSERT INTO channel_dev_repo_concern(repository_id, analysis_id, module_key, level,"
+                                + " title, evidence, snippet, status, tenant_id)"
+                                + " VALUES(?,?,?,?,?,?,?, 'open', ?)",
+                        longValue(row.get("repository_id")), analysisId, moduleName,
+                        SEVERITY.getOrDefault(concern.path("severity").asText(""), "中"),
+                        title,
+                        evidence,
+                        repository == null ? null : snippetOf(repository, ref, evidence),
+                        ChannelTenantContext.tenantId());
+            } catch (org.springframework.dao.DataAccessException error) {
+                log.warn("[deep-agent][写疑点失败 title={} evidence={} module={}]",
+                        title.length(), evidence.length(), moduleName == null ? -1 : moduleName.length());
+                throw error;
+            }
         }
     }
 
