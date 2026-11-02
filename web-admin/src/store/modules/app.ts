@@ -51,23 +51,25 @@ export const useAppStore = defineStore('app', {
       title: import.meta.env.VITE_APP_TITLE, // 标题
       pageLoading: false, // 路由跳转loading
 
-      breadcrumb: true, // 面包屑
-      breadcrumbIcon: true, // 面包屑图标
+      // 界面精简：面包屑、多页签、页脚、以及顶栏的次要图标默认全部关掉，
+      // 次要入口（布局设置 / 全屏 / 语言 / 字号 / 聊天）统一收进右上角头像菜单。
+      breadcrumb: false, // 面包屑
+      breadcrumbIcon: false, // 面包屑图标
       collapse: false, // 折叠菜单
       uniqueOpened: true, // 是否只保持一个子菜单的展开
       hamburger: true, // 折叠图标
-      screenfull: true, // 全屏图标
+      screenfull: false, // 全屏图标（移到头像菜单）
       search: true, // 搜索图标
-      size: true, // 尺寸图标
-      locale: true, // 多语言图标
+      size: false, // 尺寸图标（移到头像菜单）
+      locale: false, // 多语言图标（移到头像菜单）
       message: true, // 消息图标
-      im: true, //IM即时通讯图标
-      tagsView: true, // 标签页
+      im: false, //IM即时通讯图标（移到头像菜单）
+      tagsView: false, // 标签页
       tagsViewImmerse: false, // 标签页沉浸
-      tagsViewIcon: true, // 是否显示标签图标
+      tagsViewIcon: false, // 是否显示标签图标
       logo: true, // logo
       fixedHeader: true, // 固定toolheader
-      footer: true, // 显示页脚
+      footer: false, // 显示页脚
       greyMode: false, // 是否开始灰色模式，用于特殊悼念日
       fixedMenu: wsCache.get('fixedMenu') || false, // 是否固定菜单
 

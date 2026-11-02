@@ -169,8 +169,7 @@
               placeholder="每行一件"
             />
           </div>
-          <el-button type="primary" class="w-full" @click="saveNotes">保存</el-button>
-          <div class="note__tip">存在本机浏览器里（换电脑看不到），后面接上后端会改成存服务端。</div>
+          <el-button type="primary" class="w-full" :loading="savingNotes" @click="saveNotes">保存</el-button>
         </section>
 
         <!-- 今年：年度目标 + 年度结账 -->
@@ -209,6 +208,7 @@ import { DebtApi, DebtSummary, StuckDeal } from '@/api/channel/debt'
 import { ContractApi, Contract } from '@/api/channel/contract'
 import { ReceiptApi, Receipt } from '@/api/channel/receipt'
 import { OpportunityApi, Opportunity } from '@/api/channel/opportunity'
+import { ReviewNoteApi } from '@/api/channel/reviewnote'
 
 /**
  * 复盘：一份报告切周 / 月 / 年。
@@ -240,24 +240,36 @@ const newOpportunities = ref<Opportunity[]>([])
 const lostOpportunities = ref<Opportunity[]>([])
 
 const notes = reactive({ good: '', bad: '', next: '' })
-const notesKey = computed(() => `channel-review-notes:${mode.value === 'week' ? 'week' : mode.value === 'year' ? year.value : month.value}`)
+const savingNotes = ref(false)
 
-const loadNotes = () => {
+/** 复盘笔记的周期：周用当周起始日、月用 YYYY-MM、年用 YYYY（与后端 channel_review_note 对应） */
+const periodType = computed(() => mode.value)
+const periodKey = computed(() => {
+  if (mode.value === 'week') return rangeOf.value[0].slice(0, 10)
+  if (mode.value === 'year') return year.value
+  return month.value
+})
+
+const loadNotes = async () => {
   try {
-    const raw = localStorage.getItem(notesKey.value)
-    const data = raw ? JSON.parse(raw) : {}
-    notes.good = data.good ?? ''
-    notes.bad = data.bad ?? ''
-    notes.next = data.next ?? ''
+    const data = await ReviewNoteApi.get(periodType.value, periodKey.value)
+    notes.good = data?.good ?? ''
+    notes.bad = data?.bad ?? ''
+    notes.next = data?.next ?? ''
   } catch {
     notes.good = ''
     notes.bad = ''
     notes.next = ''
   }
 }
-const saveNotes = () => {
-  localStorage.setItem(notesKey.value, JSON.stringify({ ...notes }))
-  message.success('已保存')
+const saveNotes = async () => {
+  savingNotes.value = true
+  try {
+    await ReviewNoteApi.save({ periodType: periodType.value, periodKey: periodKey.value, ...notes })
+    message.success('已保存')
+  } finally {
+    savingNotes.value = false
+  }
 }
 
 /** 区间起止（含头不含尾） */
@@ -365,22 +377,24 @@ const targetProgress = computed(() => {
   }
 })
 
-/** 这个月发生了什么：签下 / 收到 / 丢单 / 卡住 */
+/** 这个月发生了什么：签下 / 收到 / 丢单 / 卡住（数字与卡片同源，列表只用来取名字） */
 const what = computed(() => {
   const signedNames = signedContracts.value
     .slice(0, 3)
     .map((item) => `${item.name} ${formatWan(item.amount)}`)
-  const signedTotal = signedContracts.value.reduce((sum, item) => sum + Number(item.amount ?? 0), 0)
-  const receivedTotal = receipts.value.reduce((sum, item) => sum + Number(item.amount ?? 0), 0)
+  // 份数与金额用卡片口径（有效合同额），避免与卡片对不上；列表只贡献名字
+  const signedCount =
+    mode.value === 'week' ? signedContracts.value.length : (monthly.value?.signedCount ?? signedContracts.value.length)
+  const receivedTotal = cards.value.received
   const stuck = stuckDeals.value
     .slice(0, 3)
     .map((item) => `${item.opportunityName}${item.stuckDays ? ` 卡 ${item.stuckDays} 天` : ''}`)
 
   return {
     signed:
-      signedContracts.value.length === 0
+      signedCount === 0
         ? '这个区间没有新签'
-        : `${signedContracts.value.length} 份，共 ${formatWan(signedTotal)}${
+        : `${signedCount} 份，共 ${formatWan(cards.value.signed)}${
             signedNames.length ? `（${signedNames.join('、')}）` : ''
           }`,
     received:
@@ -427,7 +441,7 @@ const copyReview = async () => {
 
 const load = async () => {
   loading.value = true
-  loadNotes()
+  await loadNotes()
   try {
     const [start, end] = rangeOf.value
     const [m, p, w, annual, byChannel, stuck, contracts, receiptList, created, lost] =
@@ -438,12 +452,20 @@ const load = async () => {
         AnnualTargetApi.progress(Number(year.value)).catch(() => []),
         DebtApi.byChannel().catch(() => []),
         DebtApi.stuckDeals().catch(() => []),
-        ContractApi.getContractPage({ pageNo: 1, pageSize: 100, createTime: [start, end] }).catch(() => ({
-          list: []
-        })),
-        ReceiptApi.getReceiptPage({ pageNo: 1, pageSize: 100, createTime: [start, end] }).catch(() => ({
-          list: []
-        })),
+        // 复盘口径：签约按「签约日期」、到账按「到账时间」归月（不按导入时间），
+        // 且只算本方合同 / 已确认到账，与卡片（ChannelBossMetricsService）保持一致。
+        ContractApi.getContractPage({
+          pageNo: 1,
+          pageSize: 100,
+          kind: 'own',
+          signedTime: [start, end]
+        }).catch(() => ({ list: [] })),
+        ReceiptApi.getReceiptPage({
+          pageNo: 1,
+          pageSize: 100,
+          status: 'confirmed',
+          receivedTime: [start, end]
+        }).catch(() => ({ list: [] })),
         OpportunityApi.getOpportunityPage({ pageNo: 1, pageSize: 100, createTime: [start, end] }).catch(() => ({
           list: []
         })),

@@ -30,6 +30,7 @@ public interface ContractMapper extends BaseMapperX<ContractDO> {
                 .eqIfPresent(ContractDO::getOwnerUserId, reqVO.getOwnerUserId())
                 .eqIfPresent(ContractDO::getStatus, reqVO.getStatus())
                 .betweenIfPresent(ContractDO::getCreateTime, reqVO.getCreateTime())
+                .betweenIfPresent(ContractDO::getSignedDate, reqVO.getSignedTime())
                 .orderByDesc(ContractDO::getId));
     }
 

@@ -1,10 +1,13 @@
 <script lang="ts" setup>
 import { ElMessageBox } from 'element-plus'
+import { useFullscreen } from '@vueuse/core'
 
 import avatarImg from '@/assets/imgs/avatar.gif'
 import { useDesign } from '@/hooks/web/useDesign'
 import { useTagsViewStore } from '@/store/modules/tagsView'
 import { useUserStore } from '@/store/modules/user'
+import { useAppStore } from '@/store/modules/app'
+import { useSetting } from '@/layout/components/Setting'
 import LockDialog from './components/LockDialog.vue'
 import LockPage from './components/LockPage.vue'
 import { useLockStore } from '@/store/modules/lock'
@@ -18,6 +21,16 @@ const { push, replace } = useRouter()
 const userStore = useUserStore()
 
 const tagsViewStore = useTagsViewStore()
+
+const appStore = useAppStore()
+
+// 顶栏精简后，布局设置 / 全屏 / 深色模式都收进这里
+const { openSetting } = useSetting()
+const { toggle: toggleFullscreen } = useFullscreen()
+const isDark = computed(() => appStore.getIsDark)
+const toggleDark = () => {
+  appStore.setIsDark(!isDark.value)
+}
 
 const { getPrefixCls } = useDesign()
 
@@ -67,6 +80,18 @@ const toDocument = () => {
         <ElDropdownItem>
           <Icon icon="ep:tools" />
           <div @click="toProfile">{{ t('common.profile') }}</div>
+        </ElDropdownItem>
+        <ElDropdownItem>
+          <Icon icon="ep:setting" />
+          <div @click="openSetting">{{ t('setting.projectSetting') }}</div>
+        </ElDropdownItem>
+        <ElDropdownItem>
+          <Icon :icon="isDark ? 'ep:sunny' : 'ep:moon'" />
+          <div @click="toggleDark">{{ isDark ? '浅色模式' : '深色模式' }}</div>
+        </ElDropdownItem>
+        <ElDropdownItem>
+          <Icon icon="ep:full-screen" />
+          <div @click="toggleFullscreen">全屏</div>
         </ElDropdownItem>
         <ElDropdownItem>
           <Icon icon="ep:menu" />

@@ -41,3 +41,34 @@
 .el-descriptions__content .is-amount {
   font-variant-numeric: tabular-nums;
 }
+
+/* 金额：数字与单位不换行（避免「11.82 / 万」被折成两行） */
+.amount-nowrap,
+.is-amount {
+  white-space: nowrap;
+}
+
+/* 焦点框：只在键盘操作时出现（:focus-visible）；鼠标点击不再留下蓝色外框 */
+:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 1px;
+}
+:focus:not(:focus-visible) {
+  outline: none !important;
+}
+.el-tabs__item:focus:not(:focus-visible),
+.el-button:focus:not(:focus-visible),
+.el-radio:focus:not(:focus-visible) .el-radio__inner,
+.el-checkbox:focus:not(:focus-visible) .el-checkbox__inner {
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+/* 业务助手打开时把主内容推窄，而不是盖住抽屉/分页（见 ChannelAgentPanel 里的 agent-open 开关） */
+html.agent-open {
+  --agent-panel-width: 460px;
+}
+html.agent-open .v-layout {
+  padding-right: var(--agent-panel-width);
+  transition: padding-right var(--transition-time-02);
+}

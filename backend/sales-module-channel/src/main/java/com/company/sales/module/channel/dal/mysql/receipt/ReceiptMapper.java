@@ -31,6 +31,7 @@ public interface ReceiptMapper extends BaseMapperX<ReceiptDO> {
                 .eqIfPresent(ReceiptDO::getCode, reqVO.getCode())
                 .eqIfPresent(ReceiptDO::getStatus, reqVO.getStatus())
                 .betweenIfPresent(ReceiptDO::getCreateTime, reqVO.getCreateTime())
+                .betweenIfPresent(ReceiptDO::getReceivedTime, reqVO.getReceivedTime())
                 .orderByDesc(ReceiptDO::getId));
     }
 

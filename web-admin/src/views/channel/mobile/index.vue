@@ -19,8 +19,8 @@
           <div class="m-card">
             <span>未收</span><b>{{ formatWan(summary?.unpaidAmount) }}</b>
           </div>
-          <div class="m-card" :class="{ 'is-warn': Number(summary?.overdueAmount) > 0 }">
-            <span>逾期</span><b>{{ formatWan(summary?.overdueAmount) }}</b>
+          <div class="m-card" :class="{ 'is-warn': Number(home?.overdueCount) > 0 }">
+            <span>逾期</span><b>{{ home?.overdueCount ?? 0 }}</b>
           </div>
         </div>
 

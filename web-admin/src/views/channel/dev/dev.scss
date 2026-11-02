@@ -3,15 +3,16 @@
  * 颜色、字号、间距、卡片、标签都从这里取，页面里不要再写零散的 muted 类。
  */
 .dev-page {
-  // 颜色
-  --dev-text-title: #1d2129;
-  --dev-text-body: #303133;
-  --dev-text-muted: #5c6066; // 次要文字（对比度 6:1，替换 placeholder 灰）
-  --dev-bg: #f5f7fa; // 页面底色
-  --dev-card-bg: #ffffff;
-  --dev-border: #e4e7ed;
-  --dev-split: #ebeef5; // 表格内分隔
-  --dev-primary: #2f6bde; // 唯一强调色
+  // 颜色：中性色与主色全部走 Element Plus 变量，浅色/暗色自动适配。
+  // 语义色（成功/警告/危险）在浅色下用深字浅底保证对比度 ≥4.5:1，暗色下切换回 Element 的色板。
+  --dev-text-title: var(--el-text-color-primary);
+  --dev-text-body: var(--el-text-color-regular);
+  --dev-text-muted: var(--el-text-color-secondary); // 次要文字
+  --dev-bg: var(--el-fill-color-light); // 页面底色
+  --dev-card-bg: var(--el-bg-color);
+  --dev-border: var(--el-border-color);
+  --dev-split: var(--el-border-color-lighter); // 表格内分隔
+  --dev-primary: var(--el-color-primary); // 唯一强调色
   --dev-success: #1f7a45;
   --dev-success-bg: #e8f5ee;
   --dev-warning: #8a5300;
@@ -33,6 +34,16 @@
 
   color: var(--dev-text-body);
   font-size: var(--dev-font-body);
+}
+
+// 暗色下语义色回到 Element 色板（Element 的 success/warning/danger 在暗色主题里是亮色调，配 light-9 深底可读）
+html.dark .dev-page {
+  --dev-success: var(--el-color-success);
+  --dev-success-bg: var(--el-color-success-light-9);
+  --dev-warning: var(--el-color-warning);
+  --dev-warning-bg: var(--el-color-warning-light-9);
+  --dev-danger: var(--el-color-danger);
+  --dev-danger-bg: var(--el-color-danger-light-9);
 }
 
 /** 卡片：白底、1px 边框、圆角 8、不加阴影 */
@@ -125,7 +136,7 @@
 }
 
 .dev-tag--primary {
-  background: #eef3fd;
+  background: var(--el-color-primary-light-9);
   color: var(--dev-primary);
 }
 

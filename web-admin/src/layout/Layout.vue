@@ -22,6 +22,9 @@ const collapse = computed(() => appStore.getCollapse)
 
 const layout = computed(() => appStore.getLayout)
 
+// 多页签关闭时，把页签高度归零，避免各布局里的 calc(100% - top-tool - tags-view) 留出空白
+const tagsViewHeight = computed(() => (appStore.getTagsView ? undefined : '0px'))
+
 const handleClickOutside = () => {
   appStore.setCollapse(true)
 }
@@ -56,6 +59,7 @@ export default defineComponent({
           `${prefixCls}__${getLayoutRenderMode(layout.value)}`,
           'w-[100%] h-[100%] relative'
         ]}
+        style={tagsViewHeight.value ? `--tags-view-height: ${tagsViewHeight.value}` : undefined}
       >
         {mobile.value && !collapse.value ? (
           <div

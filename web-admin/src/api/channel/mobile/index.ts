@@ -17,6 +17,8 @@ export interface MobileTask {
 export interface MobileHome {
   tasks: MobileTask[]
   followUps: MobileTask[]
+  /** 过期待办数（与桌面同一份风险清单，不是另一个口径的金额） */
+  overdueCount?: number
   amounts: ChannelAmountSummary
 }
 

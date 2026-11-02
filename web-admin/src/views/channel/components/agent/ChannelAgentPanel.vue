@@ -1,11 +1,5 @@
 <template>
   <template v-if="allowed">
-    <!-- 悬浮入口 -->
-    <div v-show="!visible" class="agent-fab" title="业务助手" @click="visible = true">
-      <Icon icon="ep:chat-dot-round" :size="22" />
-      <span class="agent-fab__text">助手</span>
-    </div>
-
     <el-drawer
       v-model="visible"
       :size="drawerSize"
@@ -270,6 +264,16 @@ const { current, visible, pendingPrompt, setOpportunity, notifyChanged } = useAg
 const allowed = computed(() => checkPermi(['channel:assistant:query']))
 const { width } = useWindowSize()
 const drawerSize = computed(() => (width.value < 768 ? '100%' : '460px'))
+
+// 打开助手时把主内容推窄（而不是盖住抽屉/分页）；窄屏仍走全屏抽屉
+watch(
+  () => visible.value,
+  (open) => {
+    const push = open && width.value >= 768
+    document.documentElement.classList.toggle('agent-open', push)
+  }
+)
+onBeforeUnmount(() => document.documentElement.classList.remove('agent-open'))
 
 const messages = ref<ChatItem[]>([])
 
@@ -631,32 +635,6 @@ onBeforeUnmount(() => controller?.abort())
 </script>
 
 <style scoped>
-.agent-fab {
-  position: fixed;
-  right: 24px;
-  bottom: 88px;
-  z-index: 2000;
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  padding: 10px 16px;
-  color: #fff;
-  cursor: pointer;
-  user-select: none;
-  background: var(--el-color-primary);
-  border-radius: 24px;
-  box-shadow: 0 6px 18px rgb(0 0 0 / 18%);
-}
-
-.agent-fab:hover {
-  background: var(--el-color-primary-light-3);
-}
-
-.agent-fab__text {
-  font-size: 14px;
-  font-weight: 600;
-}
-
 .agent {
   display: flex;
   flex-direction: column;

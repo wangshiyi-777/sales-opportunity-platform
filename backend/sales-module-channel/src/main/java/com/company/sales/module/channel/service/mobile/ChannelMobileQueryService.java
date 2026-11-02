@@ -2,18 +2,23 @@ package com.company.sales.module.channel.service.mobile;
 
 import cn.hutool.core.util.StrUtil;
 import com.company.sales.module.channel.controller.admin.common.vo.ChannelAmountSummaryVO;
+import com.company.sales.module.channel.controller.admin.task.vo.ChannelRiskRespVO;
 import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
 import com.company.sales.module.channel.service.ChannelBusinessGuard;
 import com.company.sales.module.channel.service.amount.ChannelAmountService;
+import com.company.sales.module.channel.service.reminder.ChannelReminderService;
 import jakarta.annotation.Resource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
+import java.sql.Timestamp;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * 移动端查询：首页（我的待办/今日跟进/金额）、商机列表与详情。
@@ -29,6 +34,8 @@ public class ChannelMobileQueryService {
     private ChannelBusinessGuard businessGuard;
     @Resource
     private ChannelAmountService amountService;
+    @Resource
+    private ChannelReminderService reminderService;
 
     public Map<String, Object> home() {
         businessGuard.requirePermission("channel:assistant:query");
@@ -36,14 +43,32 @@ public class ChannelMobileQueryService {
         Long tenant = tenant();
         String vis = businessGuard.visibility("op", false);
         Map<String, Object> home = new LinkedHashMap<>();
-        // 待办箱：商机待办按可见范围；渠道级待办（还款承诺、诉讼时效）没有商机，按负责人本人
-        home.put("tasks", rows(jdbcTemplate.queryForList("SELECT task.id, task.opportunity_id, COALESCE(op.name, party.name) AS opportunity_name,"
-                + " task.kind, task.title, task.content, task.due_time, task.status, task.lock_version FROM channel_task task"
-                + " LEFT JOIN channel_opportunity op ON op.id=task.opportunity_id AND op.tenant_id=task.tenant_id AND op.deleted=0"
-                + " LEFT JOIN channel_party party ON party.id=task.channel_party_id AND party.tenant_id=task.tenant_id"
-                + " WHERE task.tenant_id=? AND task.deleted=0 AND task.owner_user_id=? AND task.status IN ('pending','processing')"
-                + " AND ((task.opportunity_id IS NULL) OR (op.id IS NOT NULL AND " + vis + "))"
-                + " ORDER BY task.due_time IS NULL, task.due_time, task.id LIMIT 50", tenant, actor)));
+        // 待办：与桌面看板用同一份风险清单（ChannelReminderService.risksForDashboard），
+        // 不再读已落库的 channel_task，否则手机（读落库待办）和桌面（读实时风险）条数会对不上。
+        List<ChannelRiskRespVO> risks = reminderService.risksForDashboard();
+        Map<Long, String> names = opportunityNames(risks, tenant);
+        List<Map<String, Object>> tasks = new ArrayList<>();
+        long overdue = 0;
+        LocalDateTime now = LocalDateTime.now();
+        for (ChannelRiskRespVO risk : risks) {
+            Map<String, Object> task = new LinkedHashMap<>();
+            task.put("id", risk.getTargetId() != null ? risk.getTargetId()
+                    : (risk.getOpportunityId() != null ? risk.getOpportunityId() : 0L));
+            task.put("opportunityId", risk.getOpportunityId());
+            task.put("opportunityName", risk.getOpportunityId() == null ? null : names.get(risk.getOpportunityId()));
+            task.put("kind", risk.getKind());
+            task.put("title", risk.getTitle());
+            task.put("content", null);
+            task.put("dueTime", risk.getDueTime() == null ? null : Timestamp.valueOf(risk.getDueTime()).getTime());
+            task.put("status", "pending");
+            tasks.add(task);
+            if (risk.getDueTime() != null && risk.getDueTime().isBefore(now)) {
+                overdue++;
+            }
+        }
+        home.put("tasks", tasks);
+        // 首页「逾期」卡片 = 过期待办数（与待办同一份数据，不再是另一个口径的金额）
+        home.put("overdueCount", overdue);
         home.put("followUps", rows(jdbcTemplate.queryForList("SELECT op.id, op.name, op.stage, op.next_follow_up_time, op.next_action,"
                 + " op.last_follow_up_time FROM channel_opportunity op WHERE op.tenant_id=? AND op.deleted=0 AND op.owner_user_id=?"
                 + " AND op.stage IN ('new','discovery','proposal','quotation','negotiation') AND op.next_follow_up_time IS NOT NULL"
@@ -52,6 +77,24 @@ public class ChannelMobileQueryService {
         ChannelAmountSummaryVO amounts = amountService.summarize(null, actor);
         home.put("amounts", amounts);
         return home;
+    }
+
+    /** 风险里出现的商机名，一次查出来，避免逐条查 */
+    private Map<Long, String> opportunityNames(List<ChannelRiskRespVO> risks, Long tenant) {
+        List<Long> ids = risks.stream().map(ChannelRiskRespVO::getOpportunityId).filter(Objects::nonNull).distinct().toList();
+        Map<Long, String> names = new LinkedHashMap<>();
+        if (ids.isEmpty()) {
+            return names;
+        }
+        String placeholders = String.join(",", ids.stream().map(id -> "?").toList());
+        List<Object> args = new ArrayList<>(ids);
+        args.add(tenant);
+        for (Map<String, Object> row : jdbcTemplate.queryForList(
+                "SELECT id,name FROM channel_opportunity WHERE id IN (" + placeholders + ") AND tenant_id=? AND deleted=0",
+                args.toArray())) {
+            names.put(((Number) row.get("id")).longValue(), (String) row.get("name"));
+        }
+        return names;
     }
 
     public List<Map<String, Object>> opportunities(String keyword, Boolean mine, Integer limit) {
