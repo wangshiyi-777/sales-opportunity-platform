@@ -82,7 +82,7 @@ export default defineComponent({
           ) : search.value ? (
             <RouterSearch isModal={false} color="var(--top-header-text-color)" />
           ) : undefined}
-          {isChannelRoute.value && canUseAgent.value ? (
+          {canUseAgent.value ? (
             <div class="custom-hover" title="业务助手" onClick={() => openAgent()}>
               <Icon color="var(--top-header-text-color)" size={18} icon="ep:chat-dot-round" />
             </div>
