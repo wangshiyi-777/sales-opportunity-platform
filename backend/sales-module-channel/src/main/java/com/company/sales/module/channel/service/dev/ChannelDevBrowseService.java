@@ -98,6 +98,8 @@ public class ChannelDevBrowseService {
         }
         Map<String, Object> result = new java.util.LinkedHashMap<>();
         result.put("path", path);
+        result.put("ref", ref);
+        result.put("exists", true);
         result.put("size", content.length());
         result.put("binary", false);
         result.put("tooLarge", false);
@@ -152,7 +154,7 @@ public class ChannelDevBrowseService {
         if (hit != null && hit.expireAt() > System.currentTimeMillis() && hit.value() instanceof byte[] cachedBytes) {
             bytes = cachedBytes;
         } else {
-            bytes = codeupClient.getFileBytes(repository.getCodeupRepositoryId(), ref, path);
+            bytes = codeupClient.getFileBytes(repository.getCodeupRepositoryId(), path, ref);
             if (bytes != null && bytes.length <= MAX_PREVIEW_BYTES) {
                 putCache(key, bytes);
             }

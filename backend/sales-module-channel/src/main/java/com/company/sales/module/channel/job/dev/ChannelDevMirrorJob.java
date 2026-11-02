@@ -43,9 +43,14 @@ public class ChannelDevMirrorJob implements JobHandler {
         }
         // 1) 该删的当天删：已忽略 / 已搁置 / 已归档 / Codeup 已删除
         int evicted = evictUnwanted();
-        // 2) 排队克隆：已挂项目 / 内部项目，按最近活跃度
+        // 2) 排队克隆：已挂项目 / 内部项目，以及**正在做深度分析**的仓库（分析要用副本跑侦察与检索）
         List<DevRepositoryDO> queue = jdbcTemplate.query("SELECT * FROM channel_dev_repository"
-                        + " WHERE tenant_id=? AND deleted=0 AND match_status IN ('matched','internal')"
+                        + " WHERE tenant_id=? AND deleted=0"
+                        + " AND (match_status IN ('matched','internal')"
+                        + "      OR EXISTS (SELECT 1 FROM channel_dev_agent_analysis a"
+                        + "                 WHERE a.repository_id=channel_dev_repository.id"
+                        + "                 AND a.tenant_id=channel_dev_repository.tenant_id AND a.deleted=0"
+                        + "                 AND a.status='running'))"
                         + " AND mirror_status IN ('none','failed','evicted')"
                         + " AND archived=b'0' AND remote_deleted=b'0'"
                         + " ORDER BY last_activity_at DESC LIMIT ?",
@@ -64,13 +69,17 @@ public class ChannelDevMirrorJob implements JobHandler {
         return String.format("克隆 %d 个，删除 %d 个", cloned, evicted);
     }
 
-    /** 已忽略 / 已搁置 / 归档 / 已删除 / 解除挂载的仓库，当天删掉副本 */
+    /** 已忽略 / 已搁置 / 归档 / 已删除 / 解除挂载的仓库，当天删掉副本（正在做深度分析的不删） */
     private int evictUnwanted() {
         Long tenant = com.company.sales.framework.tenant.core.context.TenantContextHolder.getTenantId();
         List<DevRepositoryDO> list = jdbcTemplate.query("SELECT * FROM channel_dev_repository"
                         + " WHERE tenant_id=? AND deleted=0 AND mirror_status IN ('ready','failed')"
                         + " AND (match_status IN ('ignored','shelved') OR project_id IS NULL"
-                        + "      OR archived=b'1' OR remote_deleted=b'1') LIMIT ?",
+                        + "      OR archived=b'1' OR remote_deleted=b'1')"
+                        + " AND NOT EXISTS (SELECT 1 FROM channel_dev_agent_analysis a"
+                        + "                 WHERE a.repository_id=channel_dev_repository.id"
+                        + "                 AND a.tenant_id=channel_dev_repository.tenant_id AND a.deleted=0"
+                        + "                 AND a.status='running') LIMIT ?",
                 new BeanPropertyRowMapper<>(DevRepositoryDO.class), tenant, EVICT_BATCH);
         for (DevRepositoryDO repository : list) {
             mirrorService.evict(repository, "不再需要本地副本（已忽略/搁置/解除挂载/归档/已删除）");

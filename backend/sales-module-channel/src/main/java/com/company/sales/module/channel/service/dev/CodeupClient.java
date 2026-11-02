@@ -337,11 +337,12 @@ public class CodeupClient {
     /** 文件原始字节（图片等二进制不能被 UTF-8 转换破坏） */
     public byte[] getFileBytes(Long repositoryId, String filePath, String ref) {
         DevSettingDO setting = settingService.required();
-        String url = baseUrl(setting) + "/repositories/" + repositoryId + "/files/" + encodePath(filePath)
+        String url = baseUrl(setting) + "/repositories/" + repositoryId + "/files/" + encodeFilePath(filePath)
                 + "?ref=" + encode(defaultRef(ref));
         HttpResponse<String> response = send(url, setting, "GET");
         if (response.statusCode() >= 400) {
-            log.warn("[CodeupClient][读文件失败 {}：{}]", filePath, response.statusCode());
+            log.warn("[CodeupClient][读文件失败 {}：{} {}]", filePath, response.statusCode(),
+                    StrUtil.maxLength(response.body(), 200));
             return null;
         }
         String body = response.body();
@@ -369,7 +370,7 @@ public class CodeupClient {
     /** 文件内容；返回的内容通常是 base64，先解码 */
     public String getFile(Long repositoryId, String filePath, String ref) {
         DevSettingDO setting = settingService.required();
-        String url = baseUrl(setting) + "/repositories/" + repositoryId + "/files/" + encodePath(filePath)
+        String url = baseUrl(setting) + "/repositories/" + repositoryId + "/files/" + encodeFilePath(filePath)
                 + "?ref=" + encode(defaultRef(ref));
         HttpResponse<String> response = send(url, setting, "GET");
         if (response.statusCode() >= 400) {
@@ -539,6 +540,15 @@ public class CodeupClient {
             encoded.append(encode(segment));
         }
         return encoded.toString();
+    }
+
+    /**
+     * 文件路径作为**路径参数**时的编码：Codeup 的「查询文件内容」要求整个路径 URL 编码
+     * （官方示例 {@code src%2Fmain.java}），斜杠也要编成 {@code %2F}。
+     * 不编码的话 {@code /files/src/lib/jwt.ts} 会被当成不存在的路由，一律 404。
+     */
+    static String encodeFilePath(String path) {
+        return encode(StrUtil.blankToDefault(path, ""));
     }
 
     private static String encode(String value) {

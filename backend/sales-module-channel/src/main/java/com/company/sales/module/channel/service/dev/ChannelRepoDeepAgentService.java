@@ -98,6 +98,8 @@ public class ChannelRepoDeepAgentService {
     @Resource
     private ChannelDevMirrorService mirrorService;
     @Resource
+    private ChannelDevRepositoryService repositoryService;
+    @Resource
     private ChannelBusinessGuard businessGuard;
     @Resource
     private ChannelDevRunLogService runLogService;
@@ -308,7 +310,30 @@ public class ChannelRepoDeepAgentService {
             jdbcTemplate.update("DELETE FROM channel_dev_repo_concern WHERE tenant_id=? AND analysis_id=?",
                     ChannelTenantContext.tenantId(), analysisId);
         }
+        ensureMirror(repositoryId);
         launchPlanner(repositoryId);
+    }
+
+    /**
+     * 深度分析要靠本地副本跑侦察（repo_scan）与代码检索（repo_grep）：没有就先克隆一个。
+     *
+     * <p>没挂项目的仓库不会被副本 Job 排进克隆队列（它只克隆已挂项目 / 内部项目），
+     * 所以「对一个未匹配的仓库跑深度分析」以前拿不到副本，侦察与检索整段失效。
+     * 克隆失败不挡分析——读文件还能走接口。
+     */
+    private void ensureMirror(Long repositoryId) {
+        DevRepositoryDO repository = repositoryService.get(repositoryId);
+        if (repository == null || mirrorService.hasMirror(repository)) {
+            return;
+        }
+        try {
+            if (mirrorService.clone(repository)) {
+                log.info("[deep-agent][已为深度分析克隆本地副本：repositoryId={}]", repositoryId);
+            }
+        } catch (RuntimeException error) {
+            log.warn("[deep-agent][克隆本地副本失败，继续分析：repositoryId={} {}", repositoryId,
+                    error.getMessage());
+        }
     }
 
     /** 推进一轮：当前运行到终态就校验、记用量、进下一阶段；没到终态什么都不做 */
