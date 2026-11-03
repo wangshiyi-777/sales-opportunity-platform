@@ -37,7 +37,7 @@
         class="!w-360px"
         @change="handleQuery"
       />
-      <el-checkbox v-model="showRoutine" class="mr-8px">显示例行任务</el-checkbox>
+      <el-checkbox v-model="showRoutine" class="mr-8px" @change="handleQuery">显示例行任务</el-checkbox>
       <el-button @click="handleQuery">刷新</el-button>
     </div>
 
@@ -45,7 +45,7 @@
     <el-table
       v-else
       v-loading="loading"
-      :data="visibleList"
+      :data="list"
       row-key="id"
       :tree-props="{ children: 'children' }"
       :row-class-name="rowClass"
@@ -213,14 +213,8 @@ const quick = ref('')
 const timeRange = ref<[string, string]>()
 const detailVisible = ref(false)
 const detail = ref<any>()
-/** 例行任务：定时同步 / 拉取代码的成功记录（如「定时拉取成功」），默认折叠不显示 */
-const ROUTINE_KEYS = ['catalog_sync', 'pull_code', 'commit_sync']
+/** 例行任务：定时同步 / 拉取代码的成功记录（如「定时拉取成功」），默认不显示，由后端 excludeRoutine 在数据库层过滤 */
 const showRoutine = ref(false)
-const isRoutine = (row: DevRunLog) =>
-  row.status === 'success' && (ROUTINE_KEYS.includes(row.type) || ROUTINE_KEYS.includes(row.action ?? ''))
-const visibleList = computed(() =>
-  showRoutine.value ? list.value : list.value.filter((row) => !isRoutine(row))
-)
 /** 打码占位符不给人看 */
 const sanitizeText = (text?: string | null) =>
   String(text ?? '').replace(/\[FILE_PATH_REDACTED\]/g, '（路径已打码）')
@@ -315,6 +309,7 @@ const getList = async () => {
       targetKeyword: queryParams.targetKeyword || undefined,
       repositoryId: queryParams.repositoryId,
       parentOnly: true,
+      excludeRoutine: !showRoutine.value,
       startTime: timeRange.value?.[0],
       endTime: timeRange.value?.[1]
     }

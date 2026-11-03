@@ -43,6 +43,9 @@ public class DevRunLogPageReqVO extends PageParam {
     @Schema(description = "只看批次和单独运行（没有父记录的）")
     private Boolean parentOnly;
 
+    @Schema(description = "排除例行任务：成功的定时同步（拉取代码 / 同步仓库目录 / 同步提交），默认 false 不过滤")
+    private Boolean excludeRoutine;
+
     @Schema(description = "开始时间")
     private java.time.LocalDateTime startTime;
 

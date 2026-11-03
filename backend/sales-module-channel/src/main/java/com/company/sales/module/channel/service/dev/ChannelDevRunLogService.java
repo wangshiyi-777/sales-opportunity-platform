@@ -31,6 +31,9 @@ public class ChannelDevRunLogService {
     @Resource private JdbcTemplate jdbcTemplate;
     @Resource private ChannelBusinessGuard businessGuard;
 
+    /** 例行任务：定时拉取代码 / 同步仓库目录（catalog_sync）/ 同步提交（commit_sync），成功的这些记录默认折叠 */
+    private static final List<String> ROUTINE_TYPES = List.of("catalog_sync", "commit_sync", "pull_code");
+
     /** 开始一次运行（子记录：带上批次编号，明细页才能看到这一轮做了哪些） */
     public Long start(String type, String triggerType, Long repositoryId, Long changeRequestId, Integer total,
                       Long parentId) {
@@ -255,6 +258,13 @@ public class ChannelDevRunLogService {
         if (Boolean.TRUE.equals(request.getParentOnly())) {
             // 只看批次和单独的运行（没有父记录的）
             wrapper.and(w -> w.isNull(DevRunLogDO::getParentId).or().eq(DevRunLogDO::getParentId, 0));
+        }
+        if (Boolean.TRUE.equals(request.getExcludeRoutine())) {
+            // 排除例行任务：成功且类型/动作属于同步类（拉取代码 / 同步仓库目录 / 同步提交）
+            // 在数据库层过滤，分页 total 按过滤后的口径统计
+            wrapper.not(w -> w.eq(DevRunLogDO::getStatus, "success")
+                    .and(inner -> inner.in(DevRunLogDO::getType, ROUTINE_TYPES)
+                            .or().in(DevRunLogDO::getAction, ROUTINE_TYPES)));
         }
         PageResult<DevRunLogDO> page = runLogMapper.selectPage(request, wrapper);
         fillNames(page.getList());
