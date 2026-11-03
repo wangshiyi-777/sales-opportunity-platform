@@ -5,7 +5,7 @@
       :closable="false"
       show-icon
       class="mb-8px"
-      title="当前未接入发票识别（OCR）模型：上传发票照片后进入「待确认」，请手工填写金额、发票号码与开票日期，确认后生成正式开票记录。"
+      title="上传发票照片后进入「待确认」：填写金额、发票号码与开票日期，确认后生成正式开票记录。"
     />
     <div class="mb-8px flex items-center justify-between">
       <span class="text-13px text-[var(--el-text-color-secondary)]"

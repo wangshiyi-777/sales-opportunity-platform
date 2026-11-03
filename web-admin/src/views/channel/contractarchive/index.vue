@@ -5,7 +5,7 @@
       :closable="false"
       show-icon
       class="mb-8px"
-      title="当前未接入合同识别（OCR）模型：上传盖章合同后请手工填写合同金额，系统会与合同额比对并给出是否一致。"
+      title="上传盖章合同并填写合同金额，系统会与合同额比对并给出是否一致。"
     />
     <div class="mb-8px flex items-center justify-between">
       <span class="text-13px text-[var(--el-text-color-secondary)]"
