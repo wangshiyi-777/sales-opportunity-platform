@@ -108,7 +108,7 @@ export const STATUS_DICT: Record<string, string> = {
   receipt_allocation: 'channel_receipt_allocation_status'
 }
 
-/** 变更字段 → 中文名 */
+/** 变更字段 → 中文名。没在这里登记过的字段一律不显示（避免 token / expiresTime 这种原始字段名漏到界面上） */
 export const STATE_LABEL: Record<string, string> = {
   stage: '阶段',
   status: '状态',
@@ -117,7 +117,18 @@ export const STATE_LABEL: Record<string, string> = {
   partyId: '主体',
   contractId: '合同',
   kind: '类型',
-  type: '类型'
+  type: '类型',
+  name: '名称',
+  signedDate: '签约日期',
+  signDueDate: '应签日期',
+  effectiveDate: '生效日期',
+  endDate: '到期日',
+  annual: '按年',
+  accessLevel: '访问级别',
+  thresholdDays: '阈值天数',
+  repeatIntervalDays: '重复间隔',
+  enabled: '启用',
+  nextFollowUpTime: '下次跟进时间'
 }
 
 export const parseState = (json?: string | null): Record<string, any> => {
@@ -159,9 +170,10 @@ export const statePairs = (
   const after = parseState(event.afterState)
   const keys = Array.from(new Set([...Object.keys(before), ...Object.keys(after)]))
   return keys
-    .filter((key) => key !== 'reason' && !(/Id$/.test(key) && !STATE_LABEL[key]))
+    // 只显示登记过中文名的字段：token / expiresTime / share_link 这类原始字段名不给人看
+    .filter((key) => STATE_LABEL[key] !== undefined)
     .map((key) => ({
-      label: STATE_LABEL[key] ?? key,
+      label: STATE_LABEL[key],
       from: friendlyValue(key, before[key], event.targetType, resolve),
       to: friendlyValue(key, after[key], event.targetType, resolve)
     }))

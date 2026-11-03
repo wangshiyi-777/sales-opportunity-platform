@@ -9,10 +9,8 @@
     v-bind="wrapperProps"
     :class="{ 'opp-inline': inline }"
   >
-    <!-- 常用操作：不管在哪个页签都能直接点 -->
+    <!-- 常用操作：主操作留在外面，次要的收进「更多」（「问助手」走顶栏入口，这里不再放） -->
     <div class="opp-actions">
-      <el-button v-if="!inline" size="small" :disabled="!hasPrev" @click="goPrev">‹ 上一个</el-button>
-      <el-button v-if="!inline" size="small" :disabled="!hasNext" @click="goNext">下一个 ›</el-button>
       <el-button
         size="small"
         type="primary"
@@ -28,37 +26,24 @@
       >
         <Icon icon="ep:money" class="mr-4px" /> 登记到账
       </el-button>
-      <el-button
-        size="small"
-        v-hasPermi="['channel:opportunity:update']"
-        @click="priceRef?.open(opportunity?.id)"
-      >
-        价格/结算
-      </el-button>
-      <el-button
-        size="small"
-        v-hasPermi="['channel:debt:query']"
-        @click="evidenceRef?.open(opportunity?.id, opportunity?.name)"
-      >
-        价格凭证
-      </el-button>
-      <el-button
-        size="small"
-        v-hasPermi="['channel:debt:query']"
-        @click="shareRef?.open(opportunity?.id, opportunity?.name)"
-      >
-        <Icon icon="ep:share" class="mr-4px" /> 分享
-      </el-button>
-      <el-button
-        size="small"
-        type="primary"
-        plain
-        class="ml-auto"
-        v-hasPermi="['channel:assistant:query']"
-        @click="askAgent"
-      >
-        <Icon icon="ep:chat-dot-round" class="mr-4px" /> 问助手
-      </el-button>
+      <el-dropdown trigger="click" @command="onActionCommand">
+        <el-button size="small">
+          更多<Icon icon="ep:arrow-down" class="ml-4px" />
+        </el-button>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item v-if="checkPermi(['channel:opportunity:update'])" command="price">
+              价格与结算
+            </el-dropdown-item>
+            <el-dropdown-item v-if="checkPermi(['channel:debt:query'])" command="evidence">
+              价格凭证
+            </el-dropdown-item>
+            <el-dropdown-item v-if="checkPermi(['channel:debt:query'])" command="share">
+              分享
+            </el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
     </div>
 
     <!-- 按「谈 → 签 → 收」分组；组内再切具体记录 -->
@@ -292,27 +277,30 @@
           <el-table-column label="合作说明" align="left" prop="remark" min-width="180" />
         </el-table>
 
-        <el-divider content-position="left">协作成员</el-divider>
-        <el-table :data="members" :stripe="true" size="small">
-          <el-table-column label="成员" align="left" min-width="120">
-            <template #default="scope">{{ userName(scope.row.userId) }}</template>
-          </el-table-column>
-          <el-table-column label="访问级别" align="center" prop="accessLevel">
-            <template #default="scope">
-              <dict-tag
-                :type="DICT_TYPE.CHANNEL_OPPORTUNITY_MEMBER_ACCESS_LEVEL"
-                :value="scope.row.accessLevel"
-              />
-            </template>
-          </el-table-column>
-          <el-table-column
-            label="授权时间"
-            align="center"
-            prop="grantedTime"
-            :formatter="dateTimeFormatter"
-            min-width="160"
-          />
-        </el-table>
+        <!-- 协作成员：单人阶段先隐藏（多人授权还没上，空表没有信息量） -->
+        <template v-if="false">
+          <el-divider content-position="left">协作成员</el-divider>
+          <el-table :data="members" :stripe="true" size="small">
+            <el-table-column label="成员" align="left" min-width="120">
+              <template #default="scope">{{ userName(scope.row.userId) }}</template>
+            </el-table-column>
+            <el-table-column label="访问级别" align="center" prop="accessLevel">
+              <template #default="scope">
+                <dict-tag
+                  :type="DICT_TYPE.CHANNEL_OPPORTUNITY_MEMBER_ACCESS_LEVEL"
+                  :value="scope.row.accessLevel"
+                />
+              </template>
+            </el-table-column>
+            <el-table-column
+              label="授权时间"
+              align="center"
+              prop="grantedTime"
+              :formatter="dateTimeFormatter"
+              min-width="160"
+            />
+          </el-table>
+        </template>
       </el-tab-pane>
 
       <el-tab-pane :label="`跟进(${followups.length})`" name="followup">
@@ -1146,6 +1134,9 @@
                     {{ actionMeta(event).label }}
                   </el-tag>
                   <span class="tl-summary">{{ event.summary }}</span>
+                  <span v-if="(event as any).count > 1" class="tl-count">
+                    ×{{ (event as any).count }}
+                  </span>
                 </div>
                 <div v-if="statePairs(event).length" class="tl-states">
                   <span v-for="pair in statePairs(event)" :key="pair.label" class="tl-state">
@@ -1716,18 +1707,29 @@ const dayLabel = (day: string) => {
   return day
 }
 const eventGroups = computed(() => {
-  const map = new Map<string, Event[]>()
+  type GroupedEvent = Event & { count: number }
+  const map = new Map<string, GroupedEvent[]>()
   for (const event of events.value) {
     const day = dayOf(event.occurredTime)
     if (!map.has(day)) map.set(day, [])
-    map.get(day)!.push(event)
+    const list = map.get(day)!
+    // 同一天、同一动作、同一对象、同一句话的合并成一条（「创建了 4 次分享链接」）
+    const same = list.find(
+      (item) =>
+        item.action === event.action &&
+        item.targetType === event.targetType &&
+        item.targetId === event.targetId &&
+        item.summary === event.summary
+    )
+    if (same) same.count += 1
+    else list.push({ ...event, count: 1 })
   }
   return Array.from(map.entries())
     .sort((a, b) => b[0].localeCompare(a[0]))
     .map(([date, items]) => ({ date, label: dayLabel(date), items }))
 })
 
-const { setOpportunity: setAgentOpportunity, openAgent, current: agentCurrent } = useAgentContext()
+const { setOpportunity: setAgentOpportunity, current: agentCurrent } = useAgentContext()
 /** 设为/取消按年合同：设为按年时确认到期日（提醒按到期日前生成）和年费 */
 const toggleAnnual = async (row: Contract) => {
   if (row.annual) {
@@ -1777,9 +1779,11 @@ const open = (row: Opportunity, tab?: string, action?: 'followup' | 'receipt') =
 watch(drawerVisible, (value) => {
   if (!value && agentCurrent.value?.id === opportunity.value?.id) setAgentOpportunity(null)
 })
-const askAgent = () => {
-  setAgentOpportunity(opportunity.value)
-  openAgent(`帮我看看【${opportunity.value?.name ?? ''}】现在的情况和下一步该做什么`)
+/** 「更多」里的次要操作（价格与结算 / 价格凭证 / 分享） */
+const onActionCommand = (command: string) => {
+  if (command === 'price') priceRef?.value?.open(opportunity.value?.id)
+  else if (command === 'evidence') evidenceRef?.value?.open(opportunity.value?.id, opportunity.value?.name)
+  else if (command === 'share') shareRef?.value?.open(opportunity.value?.id, opportunity.value?.name)
 }
 
 /** ===== 工作台操作 ===== */
@@ -1819,23 +1823,6 @@ const wrapperProps = computed(() => {
   }
 })
 
-const navIndex = computed(
-  () => props.navList?.findIndex((item) => item.id === opportunity.value?.id) ?? -1
-)
-const hasPrev = computed(() => navIndex.value > 0)
-const hasNext = computed(
-  () => navIndex.value >= 0 && navIndex.value < (props.navList?.length ?? 0) - 1
-)
-const goPrev = () => {
-  if (hasPrev.value) {
-    open(props.navList![navIndex.value - 1])
-  }
-}
-const goNext = () => {
-  if (hasNext.value) {
-    open(props.navList![navIndex.value + 1])
-  }
-}
 const opportunityId = computed(() => opportunity.value?.id)
 const followUpFormRef = ref()
 const requirementFormRef = ref()
@@ -2562,6 +2549,15 @@ defineExpose({ open })
 .tl-summary {
   font-weight: 600;
   color: var(--el-text-color-primary);
+}
+
+.tl-count {
+  margin-left: 6px;
+  padding: 0 6px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  background: var(--el-fill-color-light);
+  border-radius: 10px;
 }
 
 .tl-states {
