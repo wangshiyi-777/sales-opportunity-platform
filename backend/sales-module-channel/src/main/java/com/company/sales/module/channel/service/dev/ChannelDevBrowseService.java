@@ -110,6 +110,31 @@ public class ChannelDevBrowseService {
         return result;
     }
 
+    /**
+     * 单行 / 一段文本打码：仓库内容共用的**唯一**打码入口。
+     *
+     * <p>命中敏感文件名（{@link #SECRET_FILE}：{@code .env*} / {@code *.pem} / {@code *.key} /
+     * {@code id_rsa*} / {@code application-prod*} / {@code *secret*}）时整段换成固定提示，绝不返回原文任何片段；
+     * 否则按内容特征打码（{@code password=xxx}、{@code "password":"xxx"}、{@code user:pass@}、私钥块等，
+     * 规则见 {@link ChannelDevRepoAnalysisService#sanitize(String)}）。
+     *
+     * <p>{@code repo_read}（整文件，走 {@link #file}）与 {@code repo_grep}（命中行）共用这一套规则，
+     * 避免两处打码规则各写一份、日后分叉。
+     *
+     * @param path 文件路径，用于判断是否敏感文件；可为空
+     * @param text 待打码文本；为 {@code null} 时原样返回
+     * @return 打码后的文本；敏感文件返回固定提示
+     */
+    public static String maskLine(String path, String text) {
+        if (text == null) {
+            return null;
+        }
+        if (SECRET_FILE.matcher(StrUtil.blankToDefault(path, "")).find()) {
+            return "[敏感文件已打码]";
+        }
+        return ChannelDevRepoAnalysisService.sanitize(text);
+    }
+
     public List<CodeupClient.Branch> branches(Long repositoryId, int page, String search) {
         businessGuard.requirePermission("channel:project-dev:query");
         DevRepositoryDO repository = requireVisible(repositoryId);

@@ -540,6 +540,10 @@ public class ChannelRepoDeepAgentService {
             Map<String, Object> item = new LinkedHashMap<>(row);
             if (!canViewCode) {
                 item.put("snippet", null);
+            } else if (item.get("snippet") != null) {
+                // 兜底：历史疑点片段可能是打码规则接入前落库的原文，读时按 evidence 里的路径再打一次码。
+                item.put("snippet", ChannelDevBrowseService.maskLine(
+                        evidencePath(String.valueOf(row.get("evidence"))), String.valueOf(item.get("snippet"))));
             }
             concerns.add(item);
         }
@@ -824,6 +828,12 @@ public class ChannelRepoDeepAgentService {
         }
     }
 
+    /** 从 evidence（形如 {@code path:12-15}）里取文件路径，取不到返回空串 */
+    private static String evidencePath(String evidence) {
+        Matcher matcher = EVIDENCE.matcher(StrUtil.blankToDefault(evidence, ""));
+        return matcher.find() ? matcher.group(1) : "";
+    }
+
     /** 疑点下面附上那几行代码原文，前端直接展示（读不到就不附） */
     private String snippetOf(DevRepositoryDO repository, String ref, String evidence) {
         try {
@@ -843,7 +853,9 @@ public class ChannelRepoDeepAgentService {
             for (int index = Math.max(0, start - 3); index < Math.min(lines.length, end + 3); index++) {
                 out.append(index + 1).append(": ").append(lines[index]).append('\n');
             }
-            return StrUtil.maxLength(out.toString(), 2000);
+            // 疑点片段会落库并在「读深度报告」里回给模型/前端：与 repo_read/repo_grep 共用同一套打码，
+            // 敏感文件（.env / *.key / application-prod*…）整段换成提示，其余按内容特征打码。
+            return ChannelDevBrowseService.maskLine(path, StrUtil.maxLength(out.toString(), 2000));
         } catch (RuntimeException ignore) {
             return null;
         }
