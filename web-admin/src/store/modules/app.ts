@@ -51,10 +51,10 @@ export const useAppStore = defineStore('app', {
       title: import.meta.env.VITE_APP_TITLE, // 标题
       pageLoading: false, // 路由跳转loading
 
-      // 界面精简：面包屑、多页签、页脚、以及顶栏的次要图标默认全部关掉，
-      // 次要入口（布局设置 / 全屏 / 语言 / 字号 / 聊天）统一收进右上角头像菜单。
-      breadcrumb: false, // 面包屑
-      breadcrumbIcon: false, // 面包屑图标
+      // 界面精简：按《界面优化方案》保留面包屑，仅关掉多页签、页脚，
+      // 并把顶栏的次要入口（布局设置 / 全屏 / 语言 / 字号 / 聊天）统一收进右上角头像菜单。
+      breadcrumb: true, // 面包屑（方案要求保留）
+      breadcrumbIcon: true, // 面包屑图标（与面包屑一致）
       collapse: false, // 折叠菜单
       uniqueOpened: true, // 是否只保持一个子菜单的展开
       hamburger: true, // 折叠图标

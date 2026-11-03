@@ -58,9 +58,6 @@
         </el-input>
         <div v-if="amountWan" class="mt-2px text-12px text-[#5C6066]">= {{ amountWan }}</div>
       </el-form-item>
-      <el-form-item label="币种" prop="currency">
-        <el-input v-model="formData.currency" placeholder="如 CNY" />
-      </el-form-item>
       <el-form-item label="预期签署截止" prop="signDueDate">
         <el-date-picker
           v-model="formData.signDueDate"
@@ -152,7 +149,6 @@ const formRules = {
   name: [{ required: true, message: '合同名称不能为空', trigger: 'blur' }],
   kind: [{ required: true, message: '合同类型不能为空', trigger: 'change' }],
   ownerUserId: [{ required: true, message: '合同负责人不能为空', trigger: 'change' }],
-  currency: [{ required: true, message: '币种不能为空', trigger: 'blur' }],
   amount: [moneyRule]
 }
 
@@ -190,6 +186,8 @@ const submitForm = async () => {
   try {
     const data: Contract = {
       ...formData.value,
+      // 首期只支持 CNY：币种不在表单中暴露，提交时兜底固定为 CNY
+      currency: formData.value.currency || 'CNY',
       status: formData.value.status || 'draft',
       amount: formData.value.amount === '' ? null : formData.value.amount
     }

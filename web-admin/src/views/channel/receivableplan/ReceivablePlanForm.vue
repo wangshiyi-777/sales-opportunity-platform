@@ -32,9 +32,6 @@
         </el-input>
         <div v-if="amountWan" class="mt-2px text-12px text-[#5C6066]">= {{ amountWan }}</div>
       </el-form-item>
-      <el-form-item label="币种" prop="currency">
-        <el-input v-model="formData.currency" placeholder="如 CNY" />
-      </el-form-item>
       <el-form-item label="触发依据" prop="triggerType">
         <el-select v-model="formData.triggerType" placeholder="请选择触发依据" class="!w-full">
           <el-option
@@ -126,7 +123,6 @@ const formRules = {
   installmentNo: [{ required: true, message: '期次编号不能为空', trigger: 'blur' }],
   name: [{ required: true, message: '应收款项名称不能为空', trigger: 'blur' }],
   amount: [{ required: true, message: '本期应收金额不能为空', trigger: 'blur' }, moneyRule],
-  currency: [{ required: true, message: '币种不能为空', trigger: 'blur' }],
   triggerType: [{ required: true, message: '触发依据不能为空', trigger: 'change' }],
   ownerUserId: [{ required: true, message: '催收负责人不能为空', trigger: 'change' }]
 }
@@ -159,6 +155,8 @@ const submitForm = async () => {
   try {
     const data: ReceivablePlan = {
       ...formData.value,
+      // 首期只支持 CNY：币种不在表单中暴露，提交时兜底固定为 CNY
+      currency: formData.value.currency || 'CNY',
       amount: formData.value.amount === '' ? undefined : formData.value.amount
     }
     if (formType.value === 'create') {
