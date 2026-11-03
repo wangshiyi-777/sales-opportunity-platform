@@ -174,7 +174,6 @@
       </aside>
     </div>
 
-    <OpportunityDetailDrawer ref="detailRef" @changed="getData" />
     <CollectionLogDialog ref="collectionRef" @success="getData" />
   </div>
 </template>
@@ -186,7 +185,7 @@ import { formatAmount, formatWan } from '../components/useChannelFormat'
 import { DashboardApi, DashboardSummary, DashboardRisk } from '@/api/channel/dashboard'
 import { AssistantApi } from '@/api/channel/assistant'
 import { useChannelNames } from '../components/useChannelNames'
-import OpportunityDetailDrawer from '../opportunity/OpportunityDetailDrawer.vue'
+import { openProjectDetail } from '../components/useOpenProject'
 import FocusCard from './FocusCard.vue'
 import CollectionLogDialog from '../debt/CollectionLogDialog.vue'
 import { ProjectRisk, ProjectRiskApi } from '@/api/channel/projectrisk'
@@ -462,7 +461,6 @@ const riskChips = computed(() =>
   )
 )
 
-const detailRef = ref()
 const riskAction = (row: DashboardRisk) => {
   const action = RISK_ACTIONS[row.kind]
   if (!action) return undefined
@@ -479,11 +477,7 @@ const handleRisk = (row: DashboardRisk) => {
     collectionRef.value?.open({ channelPartyId: row.channelPartyId ?? undefined })
     return
   }
-  detailRef.value?.open(
-    { id: row.opportunityId, name: row.opportunityName },
-    action.tab,
-    action.action
-  )
+  openProjectDetail(row.opportunityId, { tab: action.tab, action: action.action })
 }
 
 /** 项目风险分（取前 50），挂在风险提醒的事项下面，不再单独一张列表 */
@@ -505,7 +499,7 @@ const openOpportunity = (row: DashboardRisk) => {
     })
     return
   }
-  detailRef.value?.open({ id: row.opportunityId, name: row.opportunityName })
+  openProjectDetail(row.opportunityId)
 }
 
 const getData = async () => {

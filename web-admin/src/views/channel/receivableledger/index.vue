@@ -170,7 +170,6 @@
   <InvoiceForm ref="invoiceFormRef" @success="refresh" />
   <ReceiptForm ref="receiptFormRef" @success="refresh" />
   <ReceiptAllocationAllocateDialog ref="allocateRef" @success="refresh" />
-  <OpportunityDetailDrawer ref="detailRef" @changed="refresh" />
 
   <el-dialog v-model="invoiceNoVisible" title="补录发票号" width="420px">
     <el-input v-model="invoiceNoValue" placeholder="请输入发票号" />
@@ -197,7 +196,7 @@ import PartySelect from '../debt/PartySelect.vue'
 import InvoiceForm from '../invoice/InvoiceForm.vue'
 import ReceiptForm from '../receipt/ReceiptForm.vue'
 import ReceiptAllocationAllocateDialog from '../receiptallocation/ReceiptAllocationAllocateDialog.vue'
-import OpportunityDetailDrawer from '../opportunity/OpportunityDetailDrawer.vue'
+import { openProjectDetail } from '../components/useOpenProject'
 import { CHANNEL_DATA_CHANGED } from '../components/agent/useAgentContext'
 
 defineOptions({ name: 'ChannelReceivableLedger' })
@@ -227,7 +226,6 @@ const invoiceNoMissing = ref<ReceivableLedgerInvoiceNo[]>([])
 const invoiceFormRef = ref()
 const receiptFormRef = ref()
 const allocateRef = ref()
-const detailRef = ref()
 const invoiceNoVisible = ref(false)
 const invoiceNoValue = ref('')
 const invoiceNoRow = ref<ReceivableLedgerInvoiceNo>()
@@ -301,7 +299,7 @@ const stuckTagType = (where?: string | null) =>
 const openOpportunity = async (row: ReceivableLedger) => {
   if (!row.opportunityId) return
   const opportunity = await OpportunityApi.getOpportunity(row.opportunityId)
-  detailRef.value?.open(opportunity)
+  openProjectDetail(opportunity?.id)
 }
 const openInvoice = async (row: ReceivableLedger) => {
   if (!row.contractId) return

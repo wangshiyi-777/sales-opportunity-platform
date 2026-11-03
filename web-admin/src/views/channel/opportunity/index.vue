@@ -314,7 +314,7 @@
       />
       <el-table-column label="操作" align="center" fixed="right" min-width="200">
         <template #default="scope">
-          <el-button link type="primary" @click="detailRef.open(scope.row)">详情</el-button>
+          <el-button link type="primary" @click="openProjectDetail(scope.row.id)">详情</el-button>
           <el-button
             v-if="scope.row.stage === 'won'"
             link
@@ -401,7 +401,6 @@
   <FollowUpForm ref="followUpFormRef" @success="getList" />
   <OpportunityShareDialog ref="shareRef" @success="getList" />
   <OpportunityPartyLinkDialog ref="partyLinkRef" @success="getList" />
-  <OpportunityDetailDrawer ref="detailRef" :nav-list="list" @changed="getList" />
   <ExcelImportDialog ref="importRef" @success="getList" @records="batchRef.open()" />
   <ImportDraftDrawer ref="draftRef" @success="getList" />
   <ImportBatchDrawer ref="batchRef" @changed="getList" @draft="openDraft" />
@@ -429,7 +428,7 @@ import OpportunityForm from './OpportunityForm.vue'
 import OpportunityStageForm from './OpportunityStageForm.vue'
 import OpportunityShareDialog from './OpportunityShareDialog.vue'
 import OpportunityPartyLinkDialog from './OpportunityPartyLinkDialog.vue'
-import OpportunityDetailDrawer from './OpportunityDetailDrawer.vue'
+import { openProjectDetail } from '../components/useOpenProject'
 import ExcelImportDialog from './ExcelImportDialog.vue'
 import ImportDraftDrawer from './ImportDraftDrawer.vue'
 import { ImportDraftApi } from '@/api/channel/importdraft'
@@ -500,7 +499,6 @@ const stageFormRef = ref()
 const followUpFormRef = ref()
 const shareRef = ref()
 const partyLinkRef = ref()
-const detailRef = ref()
 const importRef = ref()
 const draftRef = ref()
 const fileInputRef = ref<HTMLInputElement>()
@@ -592,7 +590,7 @@ const openDebt = (row: Opportunity) => {
   })
 }
 /** 线索列：打开详情抽屉的概览页签（线索卡片就在最上面） */
-const openClues = (row: Opportunity) => detailRef.value?.open(row, 'overview')
+const openClues = (row: Opportunity) => openProjectDetail(row.id, { tab: 'overview' })
 
 /** 搜索按钮操作 */
 const handleQuery = () => {
@@ -619,7 +617,7 @@ const convertToProject = async (row: any) => {
 /** 行点击打开详情 */
 const handleRowClick = (row: Opportunity, column: any) => {
   if (column?.type === 'selection' || column?.label === '操作') return
-  detailRef.value?.open(row)
+  openProjectDetail(row?.id)
 }
 
 const handleDelete = async (id: number) => {

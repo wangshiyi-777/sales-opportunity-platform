@@ -128,7 +128,7 @@
             </template>
           </div>
         </el-card>
-        <div class="chain-steps">
+        <div v-if="!compact" class="chain-steps">
           <div
             v-for="(step, index) in chainSteps"
             :key="step.key"
@@ -146,7 +146,7 @@
             </div>
           </div>
         </div>
-        <div class="price-strip">
+        <div v-if="!compact" class="price-strip">
           <div class="price-strip__item" :class="{ 'is-missing': prices.cost === null }">
             <span>成本价</span><b>{{ formatAmount(prices.cost, '缺') }}</b>
             <em v-if="prices.costFromQuote">报价</em>
@@ -177,7 +177,7 @@
             <em v-if="prices.fee > 0">通道费 {{ formatAmount(prices.fee, '') }}</em>
           </div>
         </div>
-        <div class="opp-summary">
+        <div v-if="!compact" class="opp-summary">
           <div class="opp-card">
             <div class="opp-card__label">渠道/客户合同额</div>
             <div class="opp-card__value">{{ formatAmount(amounts?.upstreamContractAmount) }}</div>
@@ -228,13 +228,13 @@
             </div>
           </div>
         </div>
-        <div v-if="amounts?.confirmedQuoteVersionNo" class="opp-quote">
+        <div v-if="!compact && amounts?.confirmedQuoteVersionNo" class="opp-quote">
           <span class="opp-quote__title">确认报价 v{{ amounts.confirmedQuoteVersionNo }}</span>
           <span>我方成本 {{ formatAmount(amounts.quoteOurCostAmount, '') }}</span>
           <span>结算价 {{ formatAmount(amounts.quoteChannelSettlementAmount, '') }}</span>
           <span>对外价 {{ formatAmount(amounts.quoteChannelExternalAmount, '') }}</span>
         </div>
-        <el-descriptions :column="2" border>
+        <el-descriptions v-if="!compact" :column="2" border>
           <el-descriptions-item label="商机编码">{{ opportunity?.code }}</el-descriptions-item>
           <el-descriptions-item label="商机名称">{{ opportunity?.name }}</el-descriptions-item>
           <el-descriptions-item label="负责人">
@@ -1796,6 +1796,11 @@ const props = defineProps<{
   navList?: Opportunity[]
   inline?: boolean
   inlineId?: number
+  /**
+   * 精简形态（「项目详情」整页用）：只留页签内容，
+   * 关掉组件自带的金额卡、六步进度和字段表 —— 详情页顶部已经有自己的一排钱和阶段条。
+   */
+  compact?: boolean
 }>()
 
 /** 抽屉形态的 props；inline 形态渲染成普通容器，不需要这些 */

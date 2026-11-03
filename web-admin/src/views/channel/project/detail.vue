@@ -74,6 +74,7 @@
     <OpportunityDetailDrawer
       ref="bodyRef"
       inline
+      compact
       :inline-id="id"
       :nav-list="navList"
       @changed="reload"
@@ -106,6 +107,9 @@ defineOptions({ name: 'ChannelProjectDetail' })
 
 const route = useRoute()
 const router = useRouter()
+
+/** 内嵌的商机详情（用来从别的页面跳进来时直接落到某个页签 / 弹某个表单） */
+const bodyRef = ref()
 
 const id = computed(() => Number(route.query.id))
 const loading = ref(false)
@@ -269,11 +273,27 @@ const resolveNames = async (parties: any[]) => {
 
 const reload = () => load()
 
-onMounted(() => {
-  load()
+/**
+ * 从别的页面跳进来时可能带了「直接落到某个页签 / 直接弹某个表单」：
+ * 旧「商机详情」抽屉支持 open(row, tab, action)，改成整页跳转后用 query 传过来。
+ */
+const applyJump = async () => {
+  const tab = route.query.tab as string | undefined
+  const action = route.query.action as 'followup' | 'receipt' | undefined
+  if (!tab && !action) return
+  await nextTick()
+  bodyRef.value?.open({ id: id.value, name: opp.value?.name }, tab, action)
+}
+
+onMounted(async () => {
+  await load()
   loadNav()
+  await applyJump()
 })
-watch(id, load)
+watch(id, async () => {
+  await load()
+  await applyJump()
+})
 </script>
 
 <style scoped lang="scss">

@@ -211,7 +211,6 @@
       <QaLogPage />
     </el-drawer>
 
-    <OpportunityDetailDrawer ref="detailRef" />
   </template>
 </template>
 
@@ -223,7 +222,7 @@ import { useAgentContext } from './useAgentContext'
 import AgentResultCard from './AgentResultCard.vue'
 import AgentPendingForm from './AgentPendingForm.vue'
 import AgentMarkdown from './AgentMarkdown.vue'
-import OpportunityDetailDrawer from '../../opportunity/OpportunityDetailDrawer.vue'
+import { openProjectDetail } from '../useOpenProject'
 import { uploadChannelFile } from '../useChannelFiles'
 import { QaLogApi } from '@/api/channel/qalog'
 import { DebtApi } from '@/api/channel/debt'
@@ -323,7 +322,6 @@ const copyAnswer = async (item: ChatItem) => {
 const conversationId = ref<string>()
 const scrollRef = ref<HTMLElement>()
 const inputRef = ref()
-const detailRef = ref()
 let seq = 0
 let controller: AbortController | null = null
 
@@ -613,7 +611,7 @@ const stop = async () => {
 }
 
 const openOpportunity = (opportunityId?: number) => {
-  if (opportunityId) detailRef.value?.open({ id: opportunityId })
+  if (opportunityId) openProjectDetail(opportunityId)
 }
 
 const reset = () => {

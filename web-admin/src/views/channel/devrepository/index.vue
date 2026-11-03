@@ -227,7 +227,6 @@
     @open-opportunity="openOpportunity"
     @next="goNext"
   />
-  <OpportunityDetailDrawer ref="opportunityRef" @changed="refresh" />
   <DevAttachConfirm ref="attachConfirmRef" @confirmed="onAttachConfirmed" />
 
   <!-- 批量确认预览：先看每个仓库将挂到哪，再提交 -->
@@ -301,7 +300,7 @@
 <script setup lang="ts">
 import { DevRepositoryApi, type DevRepository } from '@/api/channel/devrepository'
 import { DevRunLogApi, type DevStatusBar } from '@/api/channel/devrunlog'
-import OpportunityDetailDrawer from '../opportunity/OpportunityDetailDrawer.vue'
+import { openProjectDetail } from '../components/useOpenProject'
 import DevRepositoryDrawer from './DevRepositoryDrawer.vue'
 import DevAttachConfirm from './DevAttachConfirm.vue'
 import { checkPermi } from '@/utils/permission'
@@ -327,7 +326,6 @@ const selectedIds = ref<number[]>([])
 const collapseGroups = ref(true)
 const expandedGroups = ref<string[]>([])
 const statusBar = ref<DevStatusBar>()
-const opportunityRef = ref()
 const attachConfirmRef = ref()
 const canWrite = computed(() => checkPermi(['channel:project-dev:update']))
 const tokenPercent = computed(() => {
@@ -424,7 +422,7 @@ const refresh = async () => {
   await Promise.all([getList(), loadCounts()])
 }
 const openDetail = (row: DevRepository) => drawerRef.value?.open(row)
-const openOpportunity = (opportunity: any) => opportunityRef.value?.open(opportunity)
+const openOpportunity = (opportunity: any) => openProjectDetail(opportunity?.id ?? opportunity)
 const openRunLog = () => router.push({ path: '/channel/dev-center/dev-run-log' })
 
 /** 「下一个」：按当前列表顺序走 */

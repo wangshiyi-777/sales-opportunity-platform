@@ -69,14 +69,13 @@
   </ContentWrap>
 
   <PartyDetailDrawer ref="detailRef" @changed="load" @opportunity="openOpportunity" />
-  <OpportunityDetailDrawer ref="opportunityRef" @changed="load" />
 </template>
 
 <script setup lang="ts">
 import { PartyOverviewApi, type PartyOverview } from '@/api/channel/partyoverview'
 import { formatWan } from '../components/useChannelFormat'
 import PartyDetailDrawer from './PartyDetailDrawer.vue'
-import OpportunityDetailDrawer from '../opportunity/OpportunityDetailDrawer.vue'
+import { openProjectDetail } from '../components/useOpenProject'
 import { CHANNEL_DATA_CHANGED } from '../components/agent/useAgentContext'
 
 defineOptions({ name: 'ChannelPartyOverview' })
@@ -87,7 +86,6 @@ const firstLoading = ref(true)
 const list = ref<PartyOverview[]>([])
 const type = ref('channel')
 const detailRef = ref()
-const opportunityRef = ref()
 
 const load = async () => {
   loading.value = true
@@ -99,7 +97,7 @@ const load = async () => {
   }
 }
 const openDetail = (row: PartyOverview) => detailRef.value?.open(row)
-const openOpportunity = (opportunity: any) => opportunityRef.value?.open(opportunity)
+const openOpportunity = (opportunity: any) => openProjectDetail(opportunity?.id ?? opportunity)
 
 const refreshOnChange = () => load()
 onMounted(async () => {

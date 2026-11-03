@@ -787,7 +787,6 @@
     <WriteoffDialog ref="writeoffRef" @success="getData" />
     <ProjectCostDialog ref="costRef" @success="getData" />
     <EndCustomerPaymentDialog ref="ecpRef" @success="getData" />
-    <OpportunityDetailDrawer ref="detailRef" @changed="getData" />
 
     <el-drawer v-model="toolVisible" :title="toolTitle" size="900px" destroy-on-close>
       <component :is="toolComponent" v-if="toolComponent" v-bind="toolProps" />
@@ -840,7 +839,7 @@ import CollectionPatternPanel from './CollectionPatternPanel.vue'
 import { ChannelExportApi } from '@/api/channel/export'
 import download from '@/utils/download'
 import MissingPriceDrawer from './MissingPriceDrawer.vue'
-import OpportunityDetailDrawer from '../opportunity/OpportunityDetailDrawer.vue'
+import { openProjectDetail } from '../components/useOpenProject'
 
 /** 电信欠款：开发成本差额、实际收款差额分开看，减去电信已还 */
 defineOptions({ name: 'ChannelDebt' })
@@ -885,7 +884,6 @@ const feeRef = ref()
 const missingRef = ref()
 const evidenceRef = ref()
 const statementRef = ref()
-const detailRef = ref()
 const packRef = ref()
 const logRef = ref()
 const writeoffRef = ref()
@@ -1070,7 +1068,7 @@ const getData = async () => {
 }
 
 const openDetail = (row: DebtProject) =>
-  detailRef.value?.open({ id: row.opportunityId, name: row.opportunityName })
+  openProjectDetail(row.opportunityId)
 
 const repayVisible = ref(false)
 const repaySaving = ref(false)

@@ -68,7 +68,6 @@
   </ContentWrap>
 
   <TodoSettingsDrawer ref="settingsRef" @changed="load" />
-  <OpportunityDetailDrawer ref="detailRef" @changed="load" />
   <CollectionLogDialog ref="collectionRef" @success="load" />
 </template>
 
@@ -77,7 +76,7 @@ import { TaskApi, type ChannelRisk } from '@/api/channel/task'
 import { OpportunityApi } from '@/api/channel/opportunity'
 import { RISK_ACTIONS, RISK_META } from '../components/riskActions'
 import TodoSettingsDrawer from './TodoSettingsDrawer.vue'
-import OpportunityDetailDrawer from '../opportunity/OpportunityDetailDrawer.vue'
+import { openProjectDetail } from '../components/useOpenProject'
 import CollectionLogDialog from '../debt/CollectionLogDialog.vue'
 import { CHANNEL_DATA_CHANGED } from '../components/agent/useAgentContext'
 import { useRouter } from 'vue-router'
@@ -94,7 +93,6 @@ const snoozed = ref<{ id: number; kind: string; untilDate?: string | null }[]>([
 const activeKind = ref('')
 const showSnoozed = ref(false)
 const settingsRef = ref()
-const detailRef = ref()
 const collectionRef = ref()
 
 const metaLabel = (kind?: string) => RISK_META[kind ?? '']?.label ?? kind ?? ''
@@ -150,7 +148,7 @@ const handleRisk = async (risk: ChannelRisk) => {
     return
   }
   const opportunity = await OpportunityApi.getOpportunity(risk.opportunityId)
-  detailRef.value?.open(opportunity, item.tab, item.action)
+  openProjectDetail(opportunity?.id, { tab: item.tab, action: item.action })
 }
 
 const snooze = async (risk: ChannelRisk, command: string) => {
