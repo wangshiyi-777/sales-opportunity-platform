@@ -6,7 +6,7 @@
     append-to-body
     @closed="onClosed"
   >
-    <div v-if="repository" class="dev-detail">
+    <div v-if="repository" class="dev-detail dev-page">
       <!-- 头部：固定 -->
       <div class="dev-detail__header">
         <div class="dev-detail__title-row">
@@ -121,9 +121,9 @@
               <div v-if="report.features?.length" class="dev-detail__block">
                 <div class="dev-detail__block-title">功能清单</div>
                 <div v-for="(feature, index) in report.features" :key="index" class="dev-detail__feature">
-                  <b>{{ feature.moduleName || '通用' }}</b>：{{ feature.name }}
+                  <b v-if="featureModule(feature)">{{ featureModule(feature) }}：</b>{{ featureItems(feature) }}
                   <el-link
-                    v-for="file in feature.evidenceFiles || []"
+                    v-for="file in featureFiles(feature)"
                     :key="file"
                     type="primary"
                     class="ml-5px"
@@ -287,6 +287,28 @@
                   </div>
                 </div>
               </div>
+
+              <!-- 运行记录（原「记录」页签并入概览） -->
+              <div class="dev-card">
+                <div class="dev-card__head">
+                  <span class="dev-card__title">运行记录</span>
+                  <span v-if="hasFailedRun" class="dev-detail__bad">有失败</span>
+                  <span class="dev-detail__spacer"></span>
+                  <el-button link type="primary" @click="openRunLogPage">在运行记录页查看全部</el-button>
+                </div>
+                <div class="dev-detail__timeline">
+                  <div v-for="log in runLogs" :key="log.id" class="dev-detail__log" :class="{ 'is-failed': log.status === 'failed' }">
+                    <el-tag size="small" :type="runStatusTag(log.status)">{{ runTypeLabel(log.type) }}</el-tag>
+                    <span class="dev-detail__log-summary">{{ log.summary || log.error || '—' }}</span>
+                    <span class="dev-detail__muted">{{ runTriggerLabel(log.triggerType) }} · {{ fullTime(log.startedTime) }}</span>
+                    <span v-if="log.inputTokens || log.outputTokens" class="dev-detail__muted"
+                      >用量 {{ (log.inputTokens ?? 0) + (log.outputTokens ?? 0) }}</span
+                    >
+                    <span v-if="log.durationMs" class="dev-detail__muted">{{ Math.round(log.durationMs / 1000) }}s</span>
+                  </div>
+                  <el-empty v-if="!runLogs.length" description="还没有运行记录" :image-size="60" />
+                </div>
+              </div>
             </div>
             <div class="dev-detail__side">
               <div class="dev-detail__block">
@@ -305,11 +327,11 @@
                 </div>
                 <div>
                   打开的合并请求
-                  <el-link type="primary" @click="tab = 'change'">{{ activity?.openChangeRequests ?? 0 }}</el-link>
+                  <el-link type="primary" @click="tab = 'commit'">{{ activity?.openChangeRequests ?? 0 }}</el-link>
                 </div>
                 <div>
                   待处理问题
-                  <el-link type="primary" @click="tab = 'change'">{{ activity?.openIssues ?? 0 }}</el-link>
+                  <el-link type="primary" @click="tab = 'commit'">{{ activity?.openIssues ?? 0 }}</el-link>
                   <span v-if="activity?.blockerIssues" class="dev-detail__bad">（严重 {{ activity.blockerIssues }}）</span>
                 </div>
               </div>
@@ -320,7 +342,7 @@
         <!-- 归属与推荐 -->
         <el-tab-pane name="suggest">
           <template #label>
-            归属与推荐
+            归属
             <el-badge v-if="pendingSuggestions.length" :value="pendingSuggestions.length" class="ml-5px" />
           </template>
           <!-- 这条推荐是怎么来的 -->
@@ -491,8 +513,8 @@
             <el-collapse v-if="agentRuns.length" class="mt-5px" @change="onRunExpand">
               <el-collapse-item v-for="run in agentRuns" :key="run.run_id" :name="run.run_id">
                 <template #title>
-                  <span class="dev-detail__bad">{{ agentTypeLabel(run.agent_type) }}</span>
-                  <span class="ml-5px">{{ run.status === 'COMPLETED' ? '完成' : run.status }}</span>
+                  <span>{{ agentTypeLabel(run.agent_type) }}</span>
+                  <span class="ml-5px dev-detail__muted">{{ agentRunStatusText(run.status) }}</span>
                   <span class="dev-subtitle ml-5px">
                     输入 {{ fmtTokens(run.inputTokens) }} · 输出 {{ fmtTokens(run.outputTokens) }}
                     <template v-if="run.duration_seconds != null"> · {{ run.duration_seconds }}s</template>
@@ -501,9 +523,13 @@
                 <div v-if="runSteps[run.run_id] === undefined" class="dev-subtitle">加载中…</div>
                 <template v-else>
                   <div v-if="!runSteps[run.run_id].length" class="dev-subtitle">没有工具调用（一次交卷）</div>
-                  <div v-for="step in runSteps[run.run_id]" :key="step.sequence" class="dev-subtitle">
-                    <span class="dev-detail__bad">{{ step.toolName }}</span>
-                    <span class="dev-detail__muted ml-5px">{{ step.type === 'TOOL_RESULT' ? '↳ ' : '' }}{{ step.payload }}</span>
+                  <div
+                    v-for="step in runSteps[run.run_id]"
+                    :key="step.sequence"
+                    class="dev-subtitle"
+                    :class="{ 'dev-detail__muted': step.type === 'TOOL_RESULT' }"
+                  >
+                    {{ stepText(step) }}
                   </div>
                 </template>
               </el-collapse-item>
@@ -603,7 +629,7 @@
           </template>
         </el-tab-pane>
 
-        <!-- 文件 / 提交 / 分支 -->
+        <!-- 文件 / 提交（分支选择已并入文件、提交页签；合并请求与审查并入提交页签） -->
         <el-tab-pane label="文件" name="file">
           <DevCodeTabs
             v-if="canViewCode"
@@ -615,7 +641,7 @@
             :web-url="repository.webUrl"
             :open-path="pendingFile"
             @switch-ref="setRef"
-            @switch-mode="tab = $event === 'commit' ? 'commit' : 'branch'"
+            @switch-mode="tab = $event === 'commit' ? 'commit' : 'file'"
           />
           <el-empty v-else description="需要源码查看权限" :image-size="60" />
         </el-tab-pane>
@@ -630,50 +656,9 @@
             @switch-ref="setRef"
           />
           <el-empty v-else description="需要源码查看权限" :image-size="60" />
-        </el-tab-pane>
-        <el-tab-pane label="分支" name="branch">
-          <DevCodeTabs
-            v-if="canViewCode"
-            :repository-id="repository.id"
-            mode="branch"
-            :current-ref="currentRef"
-            :branches="branches"
-            :web-url="repository.webUrl"
-            @switch-ref="setRef"
-            @switch-mode="tab = $event === 'commit' ? 'commit' : 'file'"
-          />
-          <el-empty v-else description="需要源码查看权限" :image-size="60" />
-        </el-tab-pane>
-
-        <!-- 合并请求与审查 -->
-        <el-tab-pane name="change">
-          <template #label>
-            合并请求与审查
-            <el-badge v-if="activity?.openIssues" :value="activity.openIssues" class="ml-5px" />
-          </template>
-          <DevChangeReview :repository-id="repository.id" @open-file="openIssueFile" />
-        </el-tab-pane>
-
-        <!-- 记录 -->
-        <el-tab-pane name="runlog">
-          <template #label>
-            记录
-            <span v-if="hasFailedRun" class="dev-detail__bad">●</span>
-          </template>
-          <div class="dev-detail__timeline">
-            <div v-for="log in runLogs" :key="log.id" class="dev-detail__log" :class="{ 'is-failed': log.status === 'failed' }">
-              <el-tag size="small" :type="runStatusTag(log.status)">{{ runTypeLabel(log.type) }}</el-tag>
-              <span class="dev-detail__log-summary">{{ log.summary || log.error || '—' }}</span>
-              <span class="dev-detail__muted">{{ runTriggerLabel(log.triggerType) }} · {{ fullTime(log.startedTime) }}</span>
-              <span v-if="log.inputTokens || log.outputTokens" class="dev-detail__muted"
-                >用量 {{ (log.inputTokens ?? 0) + (log.outputTokens ?? 0) }}</span
-              >
-              <span v-if="log.durationMs" class="dev-detail__muted">{{ Math.round(log.durationMs / 1000) }}s</span>
-            </div>
-            <el-empty v-if="!runLogs.length" description="还没有运行记录" :image-size="60" />
-            <div class="mt-8px">
-              <el-button link type="primary" @click="openRunLogPage">在运行记录页查看全部</el-button>
-            </div>
+          <div class="dev-detail__section">
+            <div class="dev-detail__block-title">合并请求与审查</div>
+            <DevChangeReview :repository-id="repository.id" @open-file="openIssueFile" />
           </div>
         </el-tab-pane>
       </el-tabs>
@@ -757,7 +742,8 @@ const internalProjects = ref<{ id: number; name: string }[]>([])
 const internalSelected = ref<number>()
 const internalNewName = ref('')
 
-const drawerSize = 'min(1200px, 85vw)'
+/** 抽屉至少 960px，避免右侧内容被裁掉；上限 1280px */
+const drawerSize = 'min(1280px, max(960px, 85vw))'
 const canWrite = computed(() => checkPermi(['channel:project-dev:update']))
 const canViewCode = computed(() => checkPermi(['channel:dev-code:view']))
 const canSetting = computed(() => checkPermi(['channel:dev-setting:update']))
@@ -782,7 +768,7 @@ const aiInputVisible = ref(false)
 const aiInputContent = ref('')
 const showAiInput = async () => {
   const result = await DevRepositoryApi.aiInput(analysis.value.aiRunId!)
-  aiInputContent.value = result?.content ?? '（没有记录）'
+  aiInputContent.value = result?.content ? sanitizeText(result.content) : '（没有记录）'
   aiInputVisible.value = true
 }
 const scanning = ref(false)
@@ -859,9 +845,62 @@ const agentStageTone = computed(() => {
 })
 const agentTypeLabel = (type: string) =>
   ({ repo_deep_planner: '划模块', repo_deep_module: '读模块', repo_deep_summary: '汇总' })[type] ?? type
-const fmtTokens = (value: number | undefined | null) => {
-  const n = value ?? 0
-  return n >= 10000 ? `${Math.round(n / 1000)}k` : String(n)
+/** 运行状态：英文码一律翻成中文（FAILED → 失败） */
+const AGENT_RUN_STATUS: Record<string, string> = {
+  COMPLETED: '完成',
+  FAILED: '失败',
+  RUNNING: '进行中',
+  PENDING: '排队中',
+  CANCELED: '已取消',
+  CANCELLED: '已取消',
+  TIMEOUT: '超时',
+  STOPPED: '已停止'
+}
+const agentRunStatusText = (status?: string | null) =>
+  status ? AGENT_RUN_STATUS[status.toUpperCase()] ?? status : '—'
+/** token 用千分位（规则：token 这类数字不用「万」/「k」） */
+const fmtTokens = (value: number | undefined | null) => Number(value ?? 0).toLocaleString('zh-CN')
+/** 打码占位符不给人看：换成中文说明 */
+const sanitizeText = (text?: string | null) =>
+  String(text ?? '').replace(/\[FILE_PATH_REDACTED\]/g, '（路径已打码）')
+const parseStepArgs = (payload?: string | null): Record<string, any> => {
+  if (!payload) return {}
+  try {
+    const parsed = JSON.parse(payload)
+    return parsed && typeof parsed === 'object' ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+/** 工具调用 / 结果翻成人话（例如「读了 ContractController.java 第 1–80 行」），不甩原始 JSON */
+const stepText = (step: any): string => {
+  if (step?.type === 'TOOL_RESULT') {
+    const result = parseStepArgs(step.payload)
+    if (result.message || result.status) {
+      const message = sanitizeText(result.message) || '已返回结果'
+      return result.status === 'error' ? `↳ 出错：${message}` : `↳ ${message}`
+    }
+    const first = sanitizeText(step.payload)
+      .split('\n')
+      .map((line) => line.trim())
+      .find((line) => line)
+    return first ? `↳ ${first.slice(0, 80)}` : '↳ 已返回结果'
+  }
+  const name = String(step?.toolName ?? '')
+  const args = parseStepArgs(step?.payload)
+  if (name === 'repo_read') {
+    const paths: string[] = Array.isArray(args.paths) ? args.paths.map((item: any) => sanitizeText(item)) : []
+    const start = args.startLine
+    const end = args.endLine
+    const range = start || end ? `第 ${start ?? 1}–${end ?? '末'} 行` : ''
+    const head = paths.length > 1 ? `读了 ${paths[0]} 等 ${paths.length} 个文件` : `读了 ${paths[0] || '文件'}`
+    return range ? `${head} ${range}` : head
+  }
+  if (name === 'repo_grep') return `搜了「${sanitizeText(args.pattern)}」`
+  if (name === 'repo_tree') return args.path ? `看了目录 ${sanitizeText(args.path)}` : '看了根目录'
+  if (name === 'repo_commits') return '看了最近提交'
+  if (name === 'repo_scan') return '取了侦察结果'
+  return name ? `调用了 ${name}` : '工具调用'
 }
 
 const loadAgentDeep = async () => {
@@ -960,6 +999,21 @@ const handleConcern = async (concern: any, status: string) => {
 }
 const techStack = computed(() => report.value.techStack ?? [])
 const customerHints = computed(() => report.value.customerHints ?? [])
+/** 功能清单：后端字段是 module / items / evidence，兼容旧的 moduleName / name / evidenceFiles，避免「模块：模块：」重复 */
+const featureModule = (feature: any) =>
+  String(feature?.module ?? feature?.moduleName ?? '')
+    .trim()
+    .replace(/[:：\s]+$/, '')
+const featureFiles = (feature: any): string[] =>
+  Array.isArray(feature?.evidence)
+    ? feature.evidence
+    : Array.isArray(feature?.evidenceFiles)
+      ? feature.evidenceFiles
+      : []
+const featureItems = (feature: any) => {
+  if (Array.isArray(feature?.items) && feature.items.length) return feature.items.join('；')
+  return String(feature?.name ?? '').trim() || '—'
+}
 const pendingSuggestions = computed(() => suggestions.value.filter((item) => !item.confirmed))
 const topSuggestion = computed(() => pendingSuggestions.value.find((item) => item.aiPicked) ?? pendingSuggestions.value[0])
 const otherSuggestions = computed(() => pendingSuggestions.value.filter((item) => item !== topSuggestion.value).slice(0, 5))
@@ -1179,11 +1233,11 @@ defineExpose({ open, close: () => (visible.value = false) })
 
 .dev-concern {
   padding: 8px 0;
-  border-top: 1px dashed var(--dev-split, #ebeef5);
+  border-top: 1px dashed var(--el-border-color-lighter);
 }
 
 .dev-concern__code {
-  background: var(--dev-bg, #f5f7fa);
+  background: var(--el-fill-color-light);
   padding: 8px;
   border-radius: 4px;
   font-size: 12px;
@@ -1223,24 +1277,24 @@ defineExpose({ open, close: () => (visible.value = false) })
 
 .dev-flow__label {
   font-size: 12px;
-  color: var(--dev-text-muted, #5c6066);
+  color: var(--el-text-color-secondary);
 }
 
 .dev-flow__value {
   font-size: 14px;
   font-weight: 600;
-  color: var(--dev-text-title, #1d2129);
+  color: var(--el-text-color-primary);
 }
 
 .dev-flow__arrow {
-  color: var(--dev-text-muted, #5c6066);
+  color: var(--el-text-color-secondary);
 }
 
 .dev-step {
   display: flex;
   gap: 10px;
   padding: 8px 0;
-  border-top: 1px dashed var(--dev-split, #ebeef5);
+  border-top: 1px dashed var(--el-border-color-lighter);
 }
 
 .dev-step__no {
@@ -1248,8 +1302,8 @@ defineExpose({ open, close: () => (visible.value = false) })
   height: 20px;
   flex-shrink: 0;
   border-radius: 50%;
-  background: var(--dev-primary, #2f6bde);
-  color: #fff;
+  background: var(--el-color-primary);
+  color: var(--el-color-white);
   font-size: 12px;
   line-height: 20px;
   text-align: center;
@@ -1263,7 +1317,7 @@ defineExpose({ open, close: () => (visible.value = false) })
 .dev-step__title {
   font-size: 14px;
   font-weight: 500;
-  color: var(--dev-text-title, #1d2129);
+  color: var(--el-text-color-primary);
 }
 
 .dev-internal__list {
@@ -1390,6 +1444,12 @@ defineExpose({ open, close: () => (visible.value = false) })
 
 .dev-detail__block {
   margin-bottom: 12px;
+}
+
+.dev-detail__section {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--el-border-color-lighter);
 }
 
 .dev-detail__block-title {

@@ -6,7 +6,7 @@
       <span>分析 成功 <b>{{ today.analysis?.success ?? 0 }}</b> / 失败 <b class="dev-log__bad">{{ today.analysis?.failed ?? 0 }}</b></span>
       <span>推荐 <b>{{ today.suggest?.total ?? 0 }}</b></span>
       <span>审查 <b>{{ today.review?.total ?? 0 }}</b></span>
-      <span>今日用量 <b>{{ statusBar?.tokensUsed ?? 0 }}</b> / {{ statusBar?.tokensBudget ?? 0 }}</span>
+      <span>今日用量 <b>{{ (statusBar?.tokensUsed ?? 0).toLocaleString('zh-CN') }}</b> / {{ (statusBar?.tokensBudget ?? 0).toLocaleString('zh-CN') }}</span>
     </div>
 
     <!-- 快捷切换 -->
@@ -37,6 +37,7 @@
         class="!w-360px"
         @change="handleQuery"
       />
+      <el-checkbox v-model="showRoutine" class="mr-8px">显示例行任务</el-checkbox>
       <el-button @click="handleQuery">刷新</el-button>
     </div>
 
@@ -44,7 +45,7 @@
     <el-table
       v-else
       v-loading="loading"
-      :data="list"
+      :data="visibleList"
       row-key="id"
       :tree-props="{ children: 'children' }"
       :row-class-name="rowClass"
@@ -168,7 +169,7 @@
               <div v-for="(line, index) in renderAiOutput(run.output_content)" :key="index" class="dev-log__muted">· {{ line }}</div>
               <el-collapse class="mt-5px">
                 <el-collapse-item title="原始输出">
-                  <pre class="dev-log__output">{{ run.output_content }}</pre>
+                  <pre class="dev-log__output">{{ sanitizeText(run.output_content) }}</pre>
                 </el-collapse-item>
               </el-collapse>
             </el-collapse-item>
@@ -212,6 +213,17 @@ const quick = ref('')
 const timeRange = ref<[string, string]>()
 const detailVisible = ref(false)
 const detail = ref<any>()
+/** 例行任务：定时同步 / 拉取代码的成功记录（如「定时拉取成功」），默认折叠不显示 */
+const ROUTINE_KEYS = ['catalog_sync', 'pull_code', 'commit_sync']
+const showRoutine = ref(false)
+const isRoutine = (row: DevRunLog) =>
+  row.status === 'success' && (ROUTINE_KEYS.includes(row.type) || ROUTINE_KEYS.includes(row.action ?? ''))
+const visibleList = computed(() =>
+  showRoutine.value ? list.value : list.value.filter((row) => !isRoutine(row))
+)
+/** 打码占位符不给人看 */
+const sanitizeText = (text?: string | null) =>
+  String(text ?? '').replace(/\[FILE_PATH_REDACTED\]/g, '（路径已打码）')
 const queryParams = reactive({
   pageNo: 1,
   pageSize: 20,
@@ -270,7 +282,8 @@ const errorReason = (error: string) => {
 }
 
 /** AI 输出按要点渲染（不直接甩原始 JSON） */
-const renderAiOutput = (content?: string | null): string[] => {
+const renderAiOutput = (raw?: string | null): string[] => {
+  const content = sanitizeText(raw)
   if (!content) return []
   try {
     const parsed = JSON.parse(content)
@@ -363,7 +376,7 @@ onMounted(async () => {
   padding: 8px 12px;
   margin-bottom: 12px;
   font-size: 13px;
-  background: var(--dev-bg, #f5f7fa);
+  background: var(--el-fill-color-light);
   border-radius: 4px;
 }
 
@@ -376,16 +389,16 @@ onMounted(async () => {
 }
 
 .dev-log__bad {
-  color: var(--dev-danger, #b42b2b);
+  color: var(--el-color-danger);
 }
 
 .dev-log__muted {
-  color: var(--dev-text-muted, #5c6066);
+  color: var(--el-text-color-secondary);
   font-size: 12px;
 }
 
 .dev-log__line1 {
-  color: var(--dev-text-body, #303133);
+  color: var(--el-text-color-regular);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -393,7 +406,7 @@ onMounted(async () => {
 
 .dev-log__line2 {
   font-size: 12px;
-  color: var(--dev-text-muted, #5c6066);
+  color: var(--el-text-color-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -401,7 +414,7 @@ onMounted(async () => {
 
 .dev-log__block {
   padding: 10px 0;
-  border-bottom: 1px solid var(--dev-split, #ebeef5);
+  border-bottom: 1px solid var(--el-border-color-lighter);
 }
 
 .dev-log__block-title {
@@ -410,7 +423,7 @@ onMounted(async () => {
 }
 
 .dev-log__output {
-  background: var(--dev-bg, #f5f7fa);
+  background: var(--el-fill-color-light);
   padding: 8px;
   border-radius: 4px;
   font-size: 12px;
@@ -420,6 +433,6 @@ onMounted(async () => {
 }
 
 :deep(.dev-log__row-failed) {
-  background: var(--dev-danger-bg, #fdecec);
+  background: var(--el-color-danger-light-9);
 }
 </style>

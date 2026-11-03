@@ -19,8 +19,9 @@
       </div>
       <div class="dev-card dev-stat">
         <span class="dev-stat__label">今日 AI 用量</span>
-        <span class="dev-stat__value">{{ ((statusBar?.tokensUsed ?? 0) / 10000).toFixed(1) }}<small>万 / {{ ((statusBar?.tokensBudget ?? 0) / 10000).toFixed(0) }} 万 token</small></span>
-        <el-progress :percentage="tokenPercent" :stroke-width="4" :show-text="false" />
+        <span class="dev-stat__value">{{ tokenUsedText }}<small>token</small></span>
+        <span class="dev-stat__extra">{{ tokenBudgetText }}</span>
+        <el-progress v-if="hasTokenBudget" :percentage="tokenPercent" :stroke-width="4" :show-text="false" />
       </div>
       <div class="dev-card dev-stat">
         <span class="dev-stat__label">仓库同步</span>
@@ -38,46 +39,50 @@
         <el-radio-button value="pending">待确认（{{ counts.pending ?? 0 }}）</el-radio-button>
         <el-radio-button value="matched">已挂项目（{{ counts.matched ?? 0 }}）</el-radio-button>
         <el-radio-button value="internal">内部项目（{{ counts.internal ?? 0 }}）</el-radio-button>
-        <el-radio-button value="unanalyzed">未分析（{{ counts.unanalyzed ?? 0 }}）</el-radio-button>
         <el-radio-button value="analysisFailed">分析失败（{{ counts.analysisFailed ?? 0 }}）</el-radio-button>
         <el-radio-button value="shelvedIgnored">搁置·忽略（{{ counts.shelvedIgnored ?? 0 }}）</el-radio-button>
       </el-radio-group>
-      <el-select v-model="queryParams.role" placeholder="角色" clearable class="!w-140px" @change="handleQuery">
+      <el-input
+        v-model="queryParams.keyword"
+        placeholder="仓库名 / 路径 / 项目名 / 客户"
+        clearable
+        class="!w-260px"
+        @keyup.enter="handleQuery"
+        @clear="handleQuery"
+      />
+      <el-select v-model="queryParams.role" placeholder="角色" clearable class="!w-110px" @change="handleQuery">
         <el-option v-for="(_, key) in ROLE_LABEL" :key="key" :label="key" :value="key" />
       </el-select>
-      <el-select v-model="queryParams.suggestion" placeholder="推荐" clearable class="!w-140px" @change="handleQuery">
+      <el-select v-model="queryParams.suggestion" placeholder="推荐" clearable class="!w-110px" @change="handleQuery">
         <el-option label="有把握" value="confident" />
         <el-option label="没把握" value="weak" />
         <el-option label="无推荐" value="none" />
       </el-select>
-      <el-input
-        v-model="queryParams.keyword"
-        placeholder="仓库名 / 路径 / AI 说明 / 项目名 / 客户"
-        clearable
-        class="!w-280px"
-        @keyup.enter="handleQuery"
-        @clear="handleQuery"
-      />
-      <el-button
-        type="primary"
-        :loading="syncing"
-        :disabled="!!statusBar?.runningSync"
-        v-hasPermi="['channel:project-dev:update']"
-        @click="syncAll"
-        >{{ statusBar?.runningSync ? `同步中 ${statusBar.runningSync.done}/${statusBar.runningSync.total}` : '同步全部仓库' }}</el-button
-      >
-      <el-button
-        :loading="syncingCommits"
-        v-hasPermi="['channel:project-dev:update']"
-        @click="syncCommits"
-        >同步提交</el-button
-      >
-      <el-button
-        :loading="backfillingBranch"
-        v-hasPermi="['channel:project-dev:update']"
-        @click="backfillBranch"
-        >回填默认分支</el-button
-      >
+      <!-- 批量动作收进一个下拉，工具栏只留一行 -->
+      <el-dropdown trigger="click" @command="onBatchCommand">
+        <el-button>批量 ▾</el-button>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item v-if="canWrite" command="confirm" :disabled="!selectedIds.length"
+              >批量确认（{{ selectedIds.length }}）</el-dropdown-item
+            >
+            <el-dropdown-item v-if="canWrite" command="analyze" divided>批量分析</el-dropdown-item>
+            <el-dropdown-item v-if="canDeep" command="deep" :divided="canWrite">全量深度分析</el-dropdown-item>
+            <el-dropdown-item command="collapse" divided>{{ collapseGroups ? '展开同组' : '按组折叠' }}</el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
+      <!-- 同步类动作收进一个下拉 -->
+      <el-dropdown trigger="click" v-hasPermi="['channel:project-dev:update']" @command="onSyncCommand">
+        <el-button>同步 ▾</el-button>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item command="all" :disabled="!!statusBar?.runningSync">同步全部仓库</el-dropdown-item>
+            <el-dropdown-item command="commits">同步提交</el-dropdown-item>
+            <el-dropdown-item command="branch">回填默认分支</el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
       <!-- 研发设置不单独占菜单，从代码仓库右上角进来 -->
       <el-button
         plain
@@ -85,36 +90,25 @@
         @click="router.push({ path: '/channel/dev-center/dev-setting' })"
         >研发设置</el-button
       >
-      <el-button
-        :loading="analyzingAll"
-        v-hasPermi="['channel:project-dev:update']"
-        @click="analyzeAll"
-        >批量分析<template v-if="analyzeProgress">（待 {{ analyzeProgress.queued ?? 0 }} / 进行中 {{ analyzeProgress.running ?? 0 }}）</template></el-button
+    </div>
+
+    <!-- 顶部状态条：只有存在深度分析任务时才出现（暂停 / 继续 / 取消） -->
+    <div v-if="deepTaskActive" class="dev-repo__statusbar">
+      <span class="dev-dot dev-dot--primary">深度分析进行中</span>
+      <span class="dev-repo__muted"
+        >待 {{ deepProgress?.queued ?? 0 }} · 跑 {{ deepProgress?.running ?? 0 }} · 已 {{ deepProgress?.done ?? 0 }} · 败
+        {{ deepProgress?.failed ?? 0 }}</span
       >
-      <el-button
-        :loading="deepAllRunning"
-        v-hasPermi="['channel:dev-setting:update']"
-        @click="deepAnalyzeAll"
-        >全量深度分析<template v-if="deepProgress">（待 {{ deepProgress.queued ?? 0 }} / 跑 {{ deepProgress.running ?? 0 }} / 已 {{ deepProgress.done ?? 0 }} / 败 {{ deepProgress.failed ?? 0 }}）</template></el-button
-      >
-      <el-button v-hasPermi="['channel:dev-setting:update']" @click="deepPause">暂停</el-button>
-      <el-button v-hasPermi="['channel:dev-setting:update']" @click="deepResume">继续</el-button>
-      <el-button v-hasPermi="['channel:dev-setting:update']" @click="deepCancel">取消</el-button>
-      <el-button
-        type="primary"
-        plain
-        :disabled="!selectedIds.length"
-        v-hasPermi="['channel:project-dev:update']"
-        @click="confirmTopBatch"
-        >批量确认（{{ selectedIds.length }}）</el-button
-      >
-      <el-switch v-model="collapseGroups" active-text="按组折叠" @change="handleQuery" />
+      <span class="dev-repo__spacer"></span>
+      <el-button size="small" v-hasPermi="['channel:dev-setting:update']" @click="deepPause">暂停</el-button>
+      <el-button size="small" v-hasPermi="['channel:dev-setting:update']" @click="deepResume">继续</el-button>
+      <el-button size="small" v-hasPermi="['channel:dev-setting:update']" @click="deepCancel">取消</el-button>
     </div>
 
     <el-skeleton v-if="firstLoading" :rows="8" animated />
     <el-table v-else v-loading="loading" :data="list" stripe @selection-change="onSelect" row-key="id">
       <el-table-column type="selection" width="44" />
-      <el-table-column label="仓库" min-width="240">
+      <el-table-column label="仓库" min-width="220">
         <template #default="{ row }">
           <el-link type="primary" @click="openDetail(row)">{{ row.name }}</el-link>
           <el-link v-if="row.webUrl" :href="row.webUrl" target="_blank" class="ml-5px">↗</el-link>
@@ -127,8 +121,7 @@
             @click="expandGroup(row)"
             >{{ groupTitle(row) }}（展开）</el-tag
           >
-          <div v-if="row.groupAttached?.length" class="dev-repo__path">{{ row.groupAttached.join(' · ') }}</div>
-          <div class="dev-repo__path">{{ row.pathWithNamespace }}</div>
+          <div class="dev-repo__path" :title="row.pathWithNamespace ?? ''">{{ row.pathWithNamespace }}</div>
         </template>
       </el-table-column>
       <el-table-column label="是做什么的" min-width="220" show-overflow-tooltip>
@@ -148,20 +141,22 @@
           <el-link v-else type="primary" @click="analyze(row)">立即分析</el-link>
         </template>
       </el-table-column>
-      <el-table-column label="归属 / 推荐" min-width="240">
+      <el-table-column label="归属 / 推荐" min-width="240" align="left">
         <template #default="{ row }">
           <span v-if="row.projectName">
             <el-tag size="small" type="success" class="mr-5px">已挂</el-tag>{{ row.projectName }}
           </span>
           <template v-else-if="row.recommendName">
-            <el-tag v-if="row.recommendByAi" size="small" type="success" class="mr-5px">AI</el-tag>
-            <el-tag v-else size="small" type="info" class="mr-5px">规则</el-tag>
             <el-tooltip :content="row.recommendHits || '按名称/客户相似度推荐'" placement="top">
               <span>{{ row.recommendName }}</span>
             </el-tooltip>
             <span v-if="row.recommendCustomer" class="dev-repo__muted"> · {{ row.recommendCustomer }}</span>
-            <span v-if="row.recommendConfidence != null" class="dev-repo__muted">
-              {{ (Number(row.recommendConfidence) * 100).toFixed(0) }}%</span
+            <el-tag
+              v-if="row.recommendConfidence != null"
+              size="small"
+              class="ml-5px"
+              :type="row.recommendByAi ? 'success' : 'info'"
+              >{{ row.recommendByAi ? 'AI' : '规则' }} {{ (Number(row.recommendConfidence) * 100).toFixed(0) }}%</el-tag
             >
             <el-tag v-if="row.autoConfirmable" size="small" type="success" class="ml-5px">可批量</el-tag>
             <div v-if="row.recommendBreakdownTop?.length" class="dev-repo__path">
@@ -181,30 +176,28 @@
           <span v-else class="dev-repo__muted">—</span>
         </template>
       </el-table-column>
-      <el-table-column label="状态" align="center" width="110">
+      <el-table-column label="状态 / 操作" align="left" width="200" fixed="right">
         <template #default="{ row }">
           <el-tag size="small" :type="matchStatusTag(row.matchStatus)">{{ matchStatusLabel(row.matchStatus) }}</el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column label="操作" align="center" width="180" fixed="right">
-        <template #default="{ row }">
-          <template v-if="canWrite && row.matchStatus === 'pending' && row.recommendName">
-            <el-button link type="primary" @click="confirmRow(row)">确认挂上</el-button>
-            <el-button link type="primary" @click="openSwap(row)">换一个</el-button>
-          </template>
-          <template v-else>
-            <el-button link type="primary" @click="openDetail(row)">详情</el-button>
-            <el-button
-              v-if="canWrite && (row.matchStatus === 'shelved' || row.matchStatus === 'ignored')"
-              link
-              type="primary"
-              @click="restore(row)"
-              >恢复</el-button
-            >
-            <el-button v-if="canWrite && !row.projectName" link type="primary" @click="openSwap(row)"
-              >手动挂…</el-button
-            >
-          </template>
+          <div class="dev-repo__actions">
+            <template v-if="canWrite && row.matchStatus === 'pending' && row.recommendName">
+              <el-button link type="primary" @click="confirmRow(row)">确认挂上</el-button>
+              <el-button link type="primary" @click="openSwap(row)">换一个</el-button>
+            </template>
+            <template v-else>
+              <el-button link type="primary" @click="openDetail(row)">详情</el-button>
+              <el-button
+                v-if="canWrite && (row.matchStatus === 'shelved' || row.matchStatus === 'ignored')"
+                link
+                type="primary"
+                @click="restore(row)"
+                >恢复</el-button
+              >
+              <el-button v-if="canWrite && !row.projectName" link type="primary" @click="openSwap(row)"
+                >手动挂…</el-button
+              >
+            </template>
+          </div>
         </template>
       </el-table-column>
     </el-table>
@@ -328,11 +321,20 @@ const expandedGroups = ref<string[]>([])
 const statusBar = ref<DevStatusBar>()
 const attachConfirmRef = ref()
 const canWrite = computed(() => checkPermi(['channel:project-dev:update']))
+const canDeep = computed(() => checkPermi(['channel:dev-setting:update']))
 const tokenPercent = computed(() => {
   const used = Number(statusBar.value?.tokensUsed ?? 0)
   const budget = Number(statusBar.value?.tokensBudget ?? 0)
   return budget > 0 ? Math.min(100, Math.round((used / budget) * 100)) : 0
 })
+/** 今日 token 用千分位展示；0 上限表示未设上限 */
+const tokenUsedText = computed(() => Number(statusBar.value?.tokensUsed ?? 0).toLocaleString('zh-CN'))
+const hasTokenBudget = computed(() => Number(statusBar.value?.tokensBudget ?? 0) > 0)
+const tokenBudgetText = computed(() =>
+  hasTokenBudget.value
+    ? `上限 ${Number(statusBar.value?.tokensBudget).toLocaleString('zh-CN')} · 已用 ${tokenPercent.value}%`
+    : '未设上限'
+)
 
 const queryParams = reactive({
   pageNo: Number(route.query.pageNo ?? 1),
@@ -466,6 +468,10 @@ const analyzeAll = async () => {
 /** 全量深度分析 */
 const deepAllRunning = ref(false)
 const deepProgress = ref<Record<string, number>>()
+/** 深度分析队列里还有任务（排队 / 进行中）时，顶部状态条才出现 */
+const deepTaskActive = computed(
+  () => Number(deepProgress.value?.queued ?? 0) > 0 || Number(deepProgress.value?.running ?? 0) > 0
+)
 const deepAnalyzeAll = async () => {
   deepAllRunning.value = true
   try {
@@ -628,6 +634,24 @@ const backfillBranch = async () => {
   }
 }
 
+/** 「批量 ▾」下拉：把原来一排按钮收进来 */
+const onBatchCommand = (command: string) => {
+  if (command === 'confirm') confirmTopBatch()
+  else if (command === 'analyze') analyzeAll()
+  else if (command === 'deep') deepAnalyzeAll()
+  else if (command === 'collapse') {
+    collapseGroups.value = !collapseGroups.value
+    handleQuery()
+  }
+}
+
+/** 「同步 ▾」下拉 */
+const onSyncCommand = (command: string) => {
+  if (command === 'all') syncAll()
+  else if (command === 'commits') syncCommits()
+  else if (command === 'branch') backfillBranch()
+}
+
 /** 概况条：只在有进行中的同步/分析时每 5 秒刷新 */
 const overviewPoll = usePoll()
 onMounted(async () => {
@@ -639,7 +663,12 @@ onMounted(async () => {
     run: async () => {
       await loadCounts()
       await refreshProgress()
-      return Boolean(statusBar.value?.runningSync) || (statusBar.value?.queued ?? 0) > 0 || (statusBar.value?.analyzing ?? 0) > 0
+      return (
+        Boolean(statusBar.value?.runningSync) ||
+        (statusBar.value?.queued ?? 0) > 0 ||
+        (statusBar.value?.analyzing ?? 0) > 0 ||
+        deepTaskActive.value
+      )
     }
   })
 })
@@ -667,17 +696,39 @@ defineExpose({ confirmTopBatch, selectedIds })
   flex-wrap: wrap;
 }
 
+.dev-repo__statusbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  background: var(--el-fill-color-light);
+  border-radius: 4px;
+}
+
+.dev-repo__spacer {
+  flex: 1;
+}
+
+.dev-repo__actions {
+  margin-top: 4px;
+}
+
 .dev-repo__muted {
-  color: #5c6066;
+  color: var(--el-text-color-secondary);
 }
 
 .dev-repo__warn {
-  color: #8a5300;
+  color: var(--el-color-warning);
 }
 
 .dev-repo__path {
   font-size: 12px;
-  color: #5c6066;
+  color: var(--el-text-color-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .dev-swap__list {

@@ -16,8 +16,8 @@
           {{ status.connected ? '已连接' : '未测试' }}
         </el-tag>
         <span v-if="status.total != null">能看到 <b>{{ status.total }}</b> 个仓库</span>
-        <span v-if="status.testedAt" class="dev-setting__hint">上次测试于 {{ status.testedAt }}</span>
-        <span v-if="lastFullSyncAt" class="dev-setting__hint">上次同步仓库：{{ lastFullSyncAt }}</span>
+        <span v-if="status.testedAt" class="dev-setting__hint">上次测试于 {{ formatDateTime(status.testedAt) }}</span>
+        <span v-if="lastSyncText" class="dev-setting__hint">上次同步仓库：{{ lastSyncText }}</span>
       </div>
       <el-form ref="formRef" v-loading="loading" :model="form" label-width="140px" class="dev-setting">
         <el-form-item label="服务接入点域名">
@@ -67,7 +67,7 @@
         </span>
       </div>
       <div v-for="breaker in aiCalls.breakers ?? []" :key="breaker.model_id" class="dev-setting__hint">
-        <span style="color: #b42b2b">
+        <span style="color: var(--el-color-danger)">
           已熔断：{{ breaker.model_name || `模型 #${breaker.model_id}` }} · {{ failKindLabel(breaker.fail_kind) }} ——
           {{ breaker.reason }}
         </span>
@@ -98,12 +98,12 @@
         <span v-for="bar in hourBars" :key="bar.hour">{{ bar.hour }}</span>
       </div>
       <div v-for="group in failSummary" :key="group.kind" class="dev-setting__hint">
-        <span style="color: #b42b2b">{{ failKindLabel(group.kind) }} × {{ group.count }} 次</span>
+        <span style="color: var(--el-color-danger)">{{ failKindLabel(group.kind) }} × {{ group.count }} 次</span>
         <template v-if="group.first">（最近 {{ group.first }}～{{ group.last }}）</template>
       </div>
       <el-table :data="aiCallList" size="small" max-height="320" class="mt-8px">
         <el-table-column label="时间" width="150">
-          <template #default="{ row }">{{ row.started_time?.replace('T', ' ').slice(5, 16) }}</template>
+          <template #default="{ row }">{{ formatDateTime(row.started_time) }}</template>
         </el-table-column>
         <el-table-column label="调用方" width="120" prop="caller" />
         <el-table-column label="模型" width="140" prop="model_name" show-overflow-tooltip />
@@ -141,8 +141,15 @@
           <el-input v-model="form.mirrorRoot" placeholder="/opt/channel-sales/repos" class="!w-420px" />
         </el-form-item>
         <el-form-item label="副本总上限(MB)">
-          <el-input-number v-model="form.mirrorQuotaMb" :min="0" :max="18432" :controls="false" class="!w-220px" />
-          <span class="dev-setting__hint">硬上限 18432MB（18GB），调不上去</span>
+          <el-input-number
+            v-model="form.mirrorQuotaMb"
+            :min="0"
+            :max="18432"
+            :controls="false"
+            class="!w-220px"
+            :placeholder="mirror.quotaMb ? String(mirror.quotaMb) : '当前生效值'"
+          />
+          <span class="dev-setting__hint">硬上限 18432MB（18GB），调不上去；空着就用当前生效值</span>
         </el-form-item>
         <el-form-item>
           <el-button type="primary" :loading="saving" @click="save">保存</el-button>
@@ -154,7 +161,7 @@
       </div>
       <div v-if="mirror.failed?.length" class="dev-setting__hint mt-8px">克隆失败：</div>
       <div v-for="item in mirror.failed ?? []" :key="item.name" class="dev-setting__hint">
-        <span style="color: #b42b2b">{{ item.name }}：{{ item.mirror_error }}</span>
+        <span style="color: var(--el-color-danger)">{{ item.name }}：{{ item.mirror_error }}</span>
       </div>
     </el-card>
 
@@ -171,8 +178,8 @@
         <el-form-item label="每日 token 上限">
           <el-input-number v-model="form.dailyTokenBudget" :min="0" :controls="false" class="!w-220px" />
           <span class="dev-setting__hint">
-            今日已用 <b>{{ statusBar?.tokensUsed ?? 0 }}</b> · 近 7 天日均
-            <b>{{ statusBar?.tokensWeekAvg ?? 0 }}</b> · <b>0 表示不设上限</b>
+            今日已用 <b>{{ (statusBar?.tokensUsed ?? 0).toLocaleString('zh-CN') }}</b> · 近 7 天日均
+            <b>{{ (statusBar?.tokensWeekAvg ?? 0).toLocaleString('zh-CN') }}</b> · <b>0 表示不设上限</b>
           </span>
         </el-form-item>
         <el-form-item label="深度分析并发数">
@@ -204,6 +211,7 @@
 import { DevSettingApi, type DevSetting } from '@/api/channel/devsetting'
 import { DevRunLogApi, type DevStatusBar } from '@/api/channel/devrunlog'
 import { DevRepositoryApi } from '@/api/channel/devrepository'
+import { formatDateTime } from '../components/useChannelFormat'
 import { ElMessageBox } from 'element-plus'
 
 defineOptions({ name: 'ChannelDevSetting' })
@@ -215,6 +223,13 @@ const testing = ref(false)
 const tokenEditing = ref(false)
 const form = ref<DevSetting>({})
 const lastFullSyncAt = ref('')
+/** 「上次同步仓库」：后端给的是毫秒时间戳，格式化成时间再显示 */
+const lastSyncText = computed(() => {
+  const raw = lastFullSyncAt.value
+  if (raw === undefined || raw === null || raw === '') return ''
+  const num = Number(raw)
+  return formatDateTime(Number.isFinite(num) ? num : raw)
+})
 const statusBar = ref<DevStatusBar>()
 const status = reactive<{ connected: boolean; total?: number; testedAt?: string }>({ connected: false })
 const mirror = ref<Record<string, any>>({})
@@ -398,7 +413,7 @@ const testConnection = async () => {
     })
     status.connected = true
     status.total = total
-    status.testedAt = new Date().toLocaleString()
+    status.testedAt = new Date().toISOString()
     await ElMessageBox.alert(`连接成功，能看到 ${total} 个仓库。`, '测试连接', { type: 'success' })
   } catch (error: any) {
     status.connected = false
