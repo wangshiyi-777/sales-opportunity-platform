@@ -229,18 +229,38 @@ public final class AgentScopeHarnessFactory {
                         .responseFormat(ResponseFormat.jsonSchema(schema))
                         .build();
             }
+            // outputSchema 不是合法 JSON 对象：退回 json_object，至少还要求模型交 JSON，
+            // 不让整轮运行因为「schema 发不出去」直接起不来。
+            log.warn("[structuredOutputOptions][outputSchema 规范化失败，退回 json_object：agent={}]",
+                    spec.agentDefinitionStableKey());
+            return GenerateOptions.builder()
+                    .responseFormat(ResponseFormat.jsonObject())
+                    .build();
         }
         return null;
     }
 
-    /** outputSchema 不是合法 JSON 对象时退回 prompt_only，不让运行起不来。 */
+    /**
+     * 把 outputSchema 规范化成严格模式能接受的形状后发给模型。
+     *
+     * <p>严格模式要求每个 object 都带 {@code additionalProperties:false}、且 {@code required}
+     * 覆盖全部属性；智能体手写的 schema 常常不合规，这里递归补齐（见
+     * {@link StrictJsonSchemaNormalizer}）。规范化不了（不是合法 JSON 对象）时返回 {@code null}，
+     * 由调用方退回 {@code json_object}。
+     */
     @SuppressWarnings("unchecked")
     private static JsonSchema jsonSchema(String name, String schemaText) {
         try {
             Map<String, Object> parsed = SCHEMA_MAPPER.readValue(schemaText, Map.class);
-            return JsonSchema.builder().name(name).schema(parsed).strict(true).build();
+            Map<String, Object> normalized = StrictJsonSchemaNormalizer.normalize(parsed);
+            if (normalized == null) {
+                // schema 含自由对象、或不是合法 JSON 对象：严格模式发不出去，交给调用方退回 json_object
+                log.warn("[jsonSchema][outputSchema 无法规范化为严格模式，退回 json_object：agent={}]", name);
+                return null;
+            }
+            return JsonSchema.builder().name(name).schema(normalized).strict(true).build();
         } catch (Exception invalidSchema) {
-            log.warn("[jsonSchema][outputSchema 不是合法 JSON 对象，退回 prompt_only：{}]",
+            log.warn("[jsonSchema][outputSchema 不是合法 JSON 对象，退回 json_object：{}]",
                     invalidSchema.getMessage());
             return null;
         }

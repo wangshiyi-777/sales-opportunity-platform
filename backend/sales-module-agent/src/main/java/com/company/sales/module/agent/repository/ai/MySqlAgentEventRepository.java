@@ -13,6 +13,7 @@ import com.company.sales.module.agent.mapper.ai.AgentEventMapper;
 import com.company.sales.module.agent.mapper.ai.AgentModelCallUsageMapper;
 import com.company.sales.module.agent.mapper.ai.AgentRunMapper;
 import com.company.sales.module.agent.service.ai.run.AgentEventEnvelopeSanitizer;
+import com.company.sales.module.agent.service.ai.run.AgentModelCallUsageRecorder;
 import com.company.sales.module.agent.service.ai.run.model.AgentEventEnvelope;
 import com.company.sales.module.agent.service.ai.run.model.CommittedAgentEvent;
 import com.company.sales.module.agent.service.ai.run.model.NormalizedModelUsage;
@@ -22,6 +23,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -48,7 +51,7 @@ public class MySqlAgentEventRepository implements AgentEventRepository {
     private final AgentRunMapper runMapper;
     private final AgentEventMapper eventMapper;
     private final AgentModelCallUsageMapper usageMapper;
-    private final AgentModelCallUsageRepository usageRepository;
+    private final AgentModelCallUsageRecorder usageRecorder;
     private final ObjectMapper objectMapper;
     private final AgentEventEnvelopeSanitizer sanitizer;
 
@@ -276,20 +279,50 @@ public class MySqlAgentEventRepository implements AgentEventRepository {
             throw new IllegalStateException(
                     "Agent event insert did not affect exactly one row");
         }
-        recordModelCallUsage(run, envelope);
+        deferModelCallUsage(run, envelope);
         return row;
     }
 
     /**
-     * 把一次模型调用的用量写进 {@code afv_agent_model_call_usage}。
+     * 把「记用量」推迟到运行事件事务提交之后，再放进独立事务里写。
      *
-     * <p>用量只能从事件流里取：{@code MODEL_CALL_START} / {@code MODEL_CALL_END} 是每次调用的边界，
-     * 后者带 {@code ChatUsage}。配对键用 {@code replyId}——START 和 END 都带同一个，
-     * 且每次模型调用的 replyId 都是新的（本地事件表核对过）。
+     * <p>用量是留痕，绝不能连累运行事件：以前 {@code recordModelCallUsage} 直接在本事务里调
+     * {@code usageRepository.startCall(...)}，而它自己是 {@code @Transactional}。它一旦抛错，
+     * Spring 会把外层事务标成 rollback-only——即便这里 catch 住，提交时仍会
+     * {@code UnexpectedRollbackException}，把这条运行事件一起回滚。
+     *
+     * <p>所以：事件仍写在本事务里；用量改到 {@code afterCommit}（事务已提交、run 行锁已释放）
+     * 再走 {@link AgentModelCallUsageRecorder} 的 REQUIRES_NEW 独立事务。记不上只告警。
+     */
+    private void deferModelCallUsage(AgentRun run, AgentEventEnvelope envelope) {
+        String replyId = envelope.replyId();
+        String type = envelope.rawEventType();
+        if (replyId == null || replyId.isBlank()
+                || (!MODEL_CALL_START.equals(type) && !MODEL_CALL_END.equals(type))) {
+            return;
+        }
+        String runId = run.getRunId();
+        String snapshot = run.getAgentDefinitionSnapshotJson();
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            // 没有活动事务（理论上不会走到）：直接记，出错也只告警
+            recordModelCallUsage(runId, snapshot, envelope);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                recordModelCallUsage(runId, snapshot, envelope);
+            }
+        });
+    }
+
+    /**
+     * 记一次模型调用的用量（在运行事件事务提交之后、独立事务里执行）。
      *
      * <p>用量是留痕，记失败不该把运行弄挂：出异常只告警。
      */
-    private void recordModelCallUsage(AgentRun run, AgentEventEnvelope envelope) {
+    private void recordModelCallUsage(String runId, String agentDefinitionSnapshotJson,
+                                      AgentEventEnvelope envelope) {
         String replyId = envelope.replyId();
         if (replyId == null || replyId.isBlank()) {
             return;
@@ -297,23 +330,22 @@ public class MySqlAgentEventRepository implements AgentEventRepository {
         String type = envelope.rawEventType();
         try {
             if (MODEL_CALL_START.equals(type)) {
-                ModelIdentity identity = modelIdentity(run);
+                ModelIdentity identity = modelIdentity(agentDefinitionSnapshotJson);
                 if (identity != null) {
-                    usageRepository.startCall(
-                            run.getRunId(), replyId, identity.provider(), identity.modelCode());
+                    usageRecorder.recordStart(
+                            runId, replyId, identity.provider(), identity.modelCode());
                 }
             } else if (MODEL_CALL_END.equals(type)) {
-                usageRepository.completeCall(run.getRunId(), replyId, modelUsage(envelope));
+                usageRecorder.recordComplete(runId, replyId, modelUsage(envelope));
             }
         } catch (RuntimeException failure) {
             log.warn("[recordModelCallUsage][记录失败：runId={}, type={}, replyId={}, {}]",
-                    run.getRunId(), type, replyId, failure.getMessage());
+                    runId, type, replyId, failure.getMessage());
         }
     }
 
     /** 供应商 / 模型代号从该 run 的内核快照取（事件里没有这两个字段）。 */
-    private ModelIdentity modelIdentity(AgentRun run) {
-        String snapshot = run.getAgentDefinitionSnapshotJson();
+    private ModelIdentity modelIdentity(String snapshot) {
         if (snapshot == null || snapshot.isBlank()) {
             return null;
         }
@@ -325,8 +357,7 @@ public class MySqlAgentEventRepository implements AgentEventRepository {
                     ? null
                     : new ModelIdentity(provider, modelCode);
         } catch (JsonProcessingException invalidSnapshot) {
-            log.warn("[modelIdentity][内核快照解析失败：runId={}, {}]",
-                    run.getRunId(), invalidSnapshot.getMessage());
+            log.warn("[modelIdentity][内核快照解析失败：{}]", invalidSnapshot.getMessage());
             return null;
         }
     }
