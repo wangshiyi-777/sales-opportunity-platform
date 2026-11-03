@@ -80,10 +80,17 @@ public class AiRunController {
     }
 
     @GetMapping("/summary")
-    @Operation(summary = "AI 调用概览：今日调用 / 今日 token / 今日失败 / 近 7 天日均")
+    @Operation(summary = "AI 调用概览：今日调用 / 今日 token / 今日失败 / 近 7 天日均 / 熔断模型")
     @PreAuthorize("@ss.hasPermission('channel:ai-run:query')")
     public CommonResult<AiRunSummaryRespVO> summary() {
         return success(aiRunService.summary());
+    }
+
+    @GetMapping("/call-page")
+    @Operation(summary = "模型调用流水分页（每次模型调用都记，不管成败）")
+    @PreAuthorize("@ss.hasPermission('channel:ai-run:query')")
+    public CommonResult<PageResult<AiCallLogRespVO>> getCallLogPage(@Valid AiCallLogPageReqVO pageReqVO) {
+        return success(aiRunService.getCallLogPage(pageReqVO));
     }
 
     @GetMapping("/export-excel")

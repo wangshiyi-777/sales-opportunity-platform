@@ -217,7 +217,7 @@ public class AfvAiGuard {
         return result;
     }
 
-    /** 顶部汇总：今天调用次数 / 失败次数 / 处于熔断的模型 */
+    /** 顶部汇总：今天调用次数 / 失败次数 / token / 近 7 天日均 token / 处于熔断的模型（全部来自真实调用流水） */
     public Map<String, Object> summary() {
         Long tenant = tenantId();
         Map<String, Object> result = new LinkedHashMap<>();
@@ -225,8 +225,13 @@ public class AfvAiGuard {
                 + " WHERE tenant_id=? AND started_time >= CURDATE()", Long.class, tenant));
         result.put("todayFailed", jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_ai_call_log"
                 + " WHERE tenant_id=? AND started_time >= CURDATE() AND status<>'succeeded'", Long.class, tenant));
+        result.put("todayTokens", jdbcTemplate.queryForObject("SELECT COALESCE(SUM(input_tokens+output_tokens),0)"
+                + " FROM channel_ai_call_log WHERE tenant_id=? AND started_time >= CURDATE()", Long.class, tenant));
+        result.put("weekAvgTokens", jdbcTemplate.queryForObject("SELECT COALESCE(ROUND(SUM(input_tokens+output_tokens)/7),0)"
+                + " FROM channel_ai_call_log WHERE tenant_id=? AND started_time >= CURDATE()-INTERVAL 6 DAY", Long.class, tenant));
         result.put("breakers", jdbcTemplate.queryForList("SELECT model_id, model_name, state, fail_kind, reason,"
-                + " started_time FROM channel_ai_breaker WHERE tenant_id=? AND state='open'", tenant));
+                + " started_time FROM channel_ai_breaker WHERE tenant_id=? AND state='open'"
+                + " ORDER BY started_time DESC", tenant));
         return result;
     }
 

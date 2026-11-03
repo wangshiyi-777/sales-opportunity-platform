@@ -25,12 +25,45 @@ export interface AiRun {
   durationMs?: number
 }
 
-/** AI 调用概览 */
+/** AI 调用概览（数字来自真实模型调用流水，含熔断状态） */
 export interface AiRunSummary {
   todayCount?: number
   todayTokens?: number
   todayFailed?: number
   weekAvgTokens?: number
+  breakers?: AiCallBreaker[]
+}
+
+/** 处于熔断的模型 */
+export interface AiCallBreaker {
+  modelId?: number
+  modelName?: string
+  state?: string
+  failKind?: string
+  reason?: string
+  startedTime?: string
+}
+
+/** 一次模型调用流水 */
+export interface AiCallLog {
+  id?: number
+  caller?: string
+  refType?: string
+  refId?: number
+  refName?: string
+  modelId?: number
+  modelName?: string
+  status?: string
+  failKind?: string
+  httpStatus?: number
+  errorMessage?: string
+  attempt?: number
+  inputTokens?: number
+  outputTokens?: number
+  tokensEstimated?: boolean
+  durationMs?: number
+  startedTime?: string
+  createTime?: string
 }
 
 // AI业务运行与人工采纳 API
@@ -40,9 +73,14 @@ export const AiRunApi = {
     return await request.get({ url: `/channel/ai-run/page`, params })
   },
 
-  /** 调用概览：今日调用 / 今日 token / 今日失败 / 近 7 天日均 */
+  /** 调用概览：今日调用 / 今日 token / 今日失败 / 近 7 天日均 / 熔断模型 */
   summary: async (): Promise<AiRunSummary> => {
     return await request.get({ url: `/channel/ai-run/summary` })
+  },
+
+  /** 模型调用流水分页（每次模型调用都记，不管成败） */
+  getCallLogPage: async (params: any): Promise<{ list: AiCallLog[]; total: number }> => {
+    return await request.get({ url: `/channel/ai-run/call-page`, params })
   },
 
   // 查询AI业务运行与人工采纳详情

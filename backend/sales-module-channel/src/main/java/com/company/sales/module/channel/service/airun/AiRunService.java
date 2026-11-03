@@ -31,8 +31,17 @@ public interface AiRunService {
     PageResult<AiRunDO> getAiRunPage(AiRunPageReqVO pageReqVO);
 
     /**
-     * 调用概览：今日调用次数 / 今日 token / 今日失败 / 近 7 天日均 token
+     * 调用概览：今日调用次数 / 今日 token / 今日失败 / 近 7 天日均 token / 处于熔断的模型
+     * （数字全部来自真实模型调用流水 channel_ai_call_log，不是业务结果表）
      */
     AiRunSummaryRespVO summary();
+
+    /**
+     * 模型调用流水分页（channel_ai_call_log，每次调用都记，不管成败）
+     *
+     * @param pageReqVO 分页查询
+     * @return 模型调用流水分页
+     */
+    PageResult<AiCallLogRespVO> getCallLogPage(AiCallLogPageReqVO pageReqVO);
 
 }
