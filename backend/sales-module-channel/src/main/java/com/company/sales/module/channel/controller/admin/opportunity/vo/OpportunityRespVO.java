@@ -104,6 +104,10 @@ public class OpportunityRespVO {
     @ExcelProperty("预计签约日期")
     private LocalDate expectedSignDate;
 
+    @Schema(description = "欠款产生日：本方合同签订日，无合同取赢单日")
+    @ExcelProperty("欠款产生日")
+    private LocalDate debtSinceDate;
+
     @Schema(description = "赢单或丢单时间")
     @ExcelProperty("赢单或丢单时间")
     private LocalDateTime closedTime;

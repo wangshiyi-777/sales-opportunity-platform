@@ -131,7 +131,41 @@
           <!-- 原「承诺兑现率 / 诉讼时效」两卡没数时合并成一条黄色提示 -->
           <div v-if="missingDebtSinceCount > 0" class="tip-warn">
             <Icon icon="ep:warning-filled" class="tip-warn__icon" />
-            <span>还缺：欠款起算日 → 去补</span>
+            <span>还缺：欠款起算日</span>
+            <el-popover
+              v-if="missingDebtSinceProjects.length > 1"
+              placement="bottom-start"
+              trigger="click"
+              :width="240"
+            >
+              <template #reference>
+                <el-button link type="primary" size="small">
+                  去补（{{ missingDebtSinceCount }} 个）
+                </el-button>
+              </template>
+              <div class="tip-warn__list">
+                <el-button
+                  v-for="item in missingDebtSinceProjects"
+                  :key="item.opportunityId"
+                  link
+                  type="primary"
+                  size="small"
+                  class="tip-warn__item"
+                  @click="openProject(item.opportunityId)"
+                >
+                  {{ item.opportunityName }}
+                </el-button>
+              </div>
+            </el-popover>
+            <el-button
+              v-else
+              link
+              type="primary"
+              size="small"
+              @click="openProject(missingDebtSinceProjects[0].opportunityId)"
+            >
+              去补
+            </el-button>
           </div>
 
           <!-- 账目 -->
@@ -508,10 +542,11 @@ const maxStuckDays = computed(() =>
   )
 )
 
-/** 有欠款却没登记欠款起算日的项目数：诉讼时效、账龄都算不了 */
-const missingDebtSinceCount = computed(
-  () => projects.value.filter((item) => owedOf(item) > 0 && !item.debtSinceDate).length
+/** 有欠款却没登记欠款起算日的项目：诉讼时效、账龄都算不了，可直接点进去补 */
+const missingDebtSinceProjects = computed(() =>
+  projects.value.filter((item) => owedOf(item) > 0 && !item.debtSinceDate)
 )
+const missingDebtSinceCount = computed(() => missingDebtSinceProjects.value.length)
 
 /** 健康度说明：后端把各项扣分/加分放在 detail JSON 里 */
 const healthReason = computed(() => {
@@ -1112,6 +1147,19 @@ onMounted(async () => {
 
 .tip-warn__icon {
   color: var(--el-color-warning);
+}
+
+.tip-warn__list {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.tip-warn__item {
+  justify-content: flex-start;
+  margin-left: 0;
 }
 
 .card {

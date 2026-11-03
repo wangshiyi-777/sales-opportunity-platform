@@ -98,6 +98,10 @@ public class OpportunityDO extends TenantBaseDO {
      */
     private BigDecimal retainedProfit;
     /**
+     * 欠款产生日：本方合同签订日，无合同取赢单日；用于账龄与诉讼时效参考（手工补录）
+     */
+    private LocalDate debtSinceDate;
+    /**
      * 币种，首期人民币
      */
     private String currency;

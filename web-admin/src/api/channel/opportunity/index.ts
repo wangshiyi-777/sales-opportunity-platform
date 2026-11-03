@@ -28,6 +28,8 @@ export interface Opportunity {
   nextFollowUpTime?: string | null
   nextAction?: string | null
   expectedSignDate?: string | null
+  /** 欠款产生日：本方合同签订日，无合同取赢单日；为空表示未知（可补录） */
+  debtSinceDate?: string | null
   closedTime?: string | null
   closeReason?: string | null
   remark?: string | null

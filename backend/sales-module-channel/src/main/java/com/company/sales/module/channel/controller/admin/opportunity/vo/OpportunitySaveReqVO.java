@@ -88,6 +88,9 @@ public class OpportunitySaveReqVO {
     @Schema(description = "预计签约日期")
     private LocalDate expectedSignDate;
 
+    @Schema(description = "欠款产生日（补录用）：本方合同签订日，无合同取赢单日")
+    private LocalDate debtSinceDate;
+
     @Schema(description = "赢单或丢单时间")
     private LocalDateTime closedTime;
 

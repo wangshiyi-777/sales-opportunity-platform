@@ -81,6 +81,16 @@
           >
             <template #title>缺约定价 → 补</template>
           </el-alert>
+          <el-alert
+            v-if="missingDebtSince"
+            v-hasPermi="['channel:opportunity:update']"
+            type="warning"
+            :closable="false"
+            class="opp-missing-alert"
+            @click="openDebtSince"
+          >
+            <template #title>缺欠款起算日 → 补</template>
+          </el-alert>
         </template>
         <!--
           「待确认线索」按新方案删掉：它只从 Excel 备注里来，系统做主账本以后不会再有新的
@@ -1386,6 +1396,32 @@
     :api="QuoteVersionApi.changeQuoteStatus"
     @success="reload"
   />
+
+  <!-- 补欠款起算日：项目有欠款但没登记起算日时，账龄 / 诉讼时效算不了，从这里补 -->
+  <Drawer
+    v-model="debtSinceVisible"
+    :title="`补欠款起算日 · ${opportunity?.name ?? ''}`"
+    width="420"
+  >
+    <el-form label-position="top">
+      <el-form-item label="欠款起算日">
+        <el-date-picker
+          v-model="debtSinceValue"
+          type="date"
+          value-format="YYYY-MM-DD"
+          placeholder="选本方合同签订日，无合同取赢单日"
+          class="!w-full"
+        />
+      </el-form-item>
+      <div class="text-12px text-[var(--el-text-color-secondary)]">
+        用于算欠款账龄和诉讼时效，按本方合同签订日填写；没有本方合同就填赢单日。
+      </div>
+    </el-form>
+    <template #footer>
+      <el-button type="primary" :loading="debtSinceSaving" @click="saveDebtSince">保存</el-button>
+      <el-button @click="debtSinceVisible = false">取消</el-button>
+    </template>
+  </Drawer>
 </template>
 
 <script setup lang="ts">
@@ -2000,6 +2036,48 @@ const prices = computed(() => {
 })
 const gapTone = (value: number | null) =>
   value === null ? '' : value > 0 ? 'is-owed' : value < 0 ? 'is-negative' : ''
+
+/** 本项目欠款 = 开发成本差额 + 实际收款差额 的正数部分（和欠款台账口径一致） */
+const debtOwed = computed(() => {
+  const cost = Math.max(Number(prices.value.costGap ?? 0), 0)
+  const collection = Math.max(Number(prices.value.collectionGap ?? 0), 0)
+  return cost + collection
+})
+/** 有欠款却没登记欠款起算日：账龄与诉讼时效都算不了，提示去补 */
+const missingDebtSince = computed(() => debtOwed.value > 0 && !opportunity.value?.debtSinceDate)
+
+/** 补欠款起算日：小抽屉，保存后刷新详情，提示自然消失 */
+const debtSinceVisible = ref(false)
+const debtSinceValue = ref<string>()
+const debtSinceSaving = ref(false)
+const openDebtSince = () => {
+  debtSinceValue.value = opportunity.value?.debtSinceDate ?? undefined
+  debtSinceVisible.value = true
+}
+const saveDebtSince = async () => {
+  const current = opportunity.value
+  if (!current?.id || !current.lockVersion) {
+    message.warning('商机信息还没加载好，请稍后再试')
+    return
+  }
+  if (!debtSinceValue.value) {
+    message.warning('请选择欠款起算日')
+    return
+  }
+  debtSinceSaving.value = true
+  try {
+    // 复用商机更新接口（后端只在此字段有值时写入，不会清空其它字段）
+    await OpportunityApi.updateOpportunity({
+      ...current,
+      debtSinceDate: debtSinceValue.value
+    })
+    message.success('已保存')
+    debtSinceVisible.value = false
+    await reload()
+  } finally {
+    debtSinceSaving.value = false
+  }
+}
 
 type ChainState = 'done' | 'doing' | 'todo' | 'lost'
 /** 业务链路总览：商机 → 方案 → 报价 → 合同 → 开票 → 回款，点击跳到对应页签 */

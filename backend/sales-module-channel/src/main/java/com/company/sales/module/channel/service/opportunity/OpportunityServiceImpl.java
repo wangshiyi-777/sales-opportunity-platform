@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
@@ -86,12 +87,21 @@ public class OpportunityServiceImpl implements OpportunityService {
         }
         businessGuard.lockOpportunity(request.getId());
         OpportunityDO current = require(request.getId(), true);
-        if (Set.of("won", "lost").contains(current.getStage())
-                || (request.getStage() != null && !Objects.equals(current.getStage(), request.getStage()))) {
+        boolean closed = Set.of("won", "lost").contains(current.getStage());
+        boolean stageChanged = request.getStage() != null && !Objects.equals(current.getStage(), request.getStage());
+        // 已赢单/丢单的商机不再走常规编辑；但「欠款起算日」是账务补数（不动阶段、只补日期），
+        // 允许单独补录，否则这类项目的账龄与诉讼时效永远算不了。
+        // 注意：这条口子只写 debt_since_date 一个字段，不放开已关闭商机的其它字段。
+        boolean debtSinceOnly = closed && !stageChanged && request.getDebtSinceDate() != null;
+        if ((closed && !debtSinceOnly) || stageChanged) {
             throw exception(INVALID_STATE);
         }
         validateRequest(request);
         int version = businessGuard.version(request.getLockVersion(), current.getLockVersion());
+        if (debtSinceOnly) {
+            updateDebtSinceDate(current, request.getDebtSinceDate(), version);
+            return;
+        }
         Long departmentId = businessGuard.ownerDept(request.getOwnerUserId());
         if (!Objects.equals(current.getOwnerUserId(), request.getOwnerUserId())) {
             businessGuard.assignment(request.getOwnerUserId(), departmentId);
@@ -111,12 +121,29 @@ public class OpportunityServiceImpl implements OpportunityService {
                 .set(OpportunityDO::getCostPrice, request.getCostPrice())
                 .set(OpportunityDO::getAgreedPrice, request.getAgreedPrice())
                 .set(OpportunityDO::getExpectedSignDate, request.getExpectedSignDate())
+                .set(request.getDebtSinceDate() != null, OpportunityDO::getDebtSinceDate, request.getDebtSinceDate())
                 .set(OpportunityDO::getRemark, request.getRemark()).set(OpportunityDO::getLockVersion, version + 1);
         if (opportunityMapper.update(null, update) != 1) {
             throw exception(VERSION_CONFLICT);
         }
         businessGuard.record(current.getId(), "opportunity", current.getId(), "update",
                 Map.of("version", version), Map.of("version", version + 1), "修改商机资料");
+    }
+
+    /**
+     * 已赢单/丢单的商机只允许补「欠款起算日」：窄更新，只写这一个字段，不动其它任何列。
+     * 账龄与诉讼时效靠这个日期，欠款项目基本都是已赢单，不放开就永远算不了。
+     */
+    private void updateDebtSinceDate(OpportunityDO current, LocalDate debtSinceDate, int version) {
+        int updated = opportunityMapper.update(null, new LambdaUpdateWrapper<OpportunityDO>()
+                .eq(OpportunityDO::getId, current.getId()).eq(OpportunityDO::getLockVersion, version)
+                .set(OpportunityDO::getDebtSinceDate, debtSinceDate)
+                .set(OpportunityDO::getLockVersion, version + 1));
+        if (updated != 1) {
+            throw exception(VERSION_CONFLICT);
+        }
+        businessGuard.record(current.getId(), "opportunity", current.getId(), "update",
+                Map.of("version", version), Map.of("version", version + 1), "补欠款起算日");
     }
 
     @Override

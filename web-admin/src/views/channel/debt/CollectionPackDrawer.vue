@@ -33,7 +33,41 @@
         <div class="pack-section">账龄</div>
         <div v-if="!pack.aging.length" class="pack-empty">没有欠款账龄数据</div>
         <div v-else-if="agingAllUnknown" class="pack-empty pack-empty--warn">
-          {{ unknownProjectCount }} 个项目缺欠款起算日，账龄算不了 · 去补
+          <span>{{ unknownProjectCount }} 个项目缺欠款起算日，账龄算不了</span>
+          <el-popover
+            v-if="unknownProjects.length > 1"
+            placement="bottom-start"
+            trigger="click"
+            :width="240"
+          >
+            <template #reference>
+              <el-button link type="primary" size="small">
+                去补（{{ unknownProjectCount }} 个）
+              </el-button>
+            </template>
+            <div class="pack-goto-list">
+              <el-button
+                v-for="item in unknownProjects"
+                :key="item.opportunityId"
+                link
+                type="primary"
+                size="small"
+                class="pack-goto-item"
+                @click="gotoProject(item.opportunityId)"
+              >
+                {{ item.opportunityName }}
+              </el-button>
+            </div>
+          </el-popover>
+          <el-button
+            v-else
+            link
+            type="primary"
+            size="small"
+            @click="gotoProject(unknownProjects[0].opportunityId)"
+          >
+            去补
+          </el-button>
         </div>
         <template v-else>
           <div v-for="bucket in pack.aging" :key="bucket.bucket" class="pack-bucket">
@@ -104,6 +138,19 @@ const unknownProjectCount = computed(
       .filter((bucket) => bucket.bucket === 'unknown')
       .reduce((sum, bucket) => sum + (bucket.projectCount ?? 0), 0) ?? 0
 )
+/** 缺欠款起算日的项目（账龄落在 unknown 的那些），供逐个跳去补 */
+const unknownProjects = computed(() =>
+  (pack.value?.aging ?? [])
+    .filter((bucket) => bucket.bucket === 'unknown')
+    .flatMap((bucket) => bucket.projects ?? [])
+)
+
+/** 跳到项目详情补欠款起算日；先关抽屉，避免回来还压在详情上 */
+const router = useRouter()
+const gotoProject = (opportunityId: number) => {
+  visible.value = false
+  router.push({ path: '/channel/project/detail', query: { id: opportunityId } })
+}
 
 const positiveGap = (project: DebtProject) => {
   const cost = Number(project.costGap ?? 0) > 0 ? Number(project.costGap) : 0
@@ -248,6 +295,19 @@ const copyText = async () => {
 
 .pack-empty--warn {
   color: var(--el-color-warning-dark-2);
+}
+
+.pack-goto-list {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.pack-goto-item {
+  justify-content: flex-start;
+  margin-left: 0;
 }
 
 .pack-text {
