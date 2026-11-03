@@ -9,46 +9,48 @@
         <div class="pack-sum">
           <div class="pack-sum__main">
             <div class="pack-sum__label">还欠我们</div>
-            <div class="pack-sum__value">{{ formatAmount(pack.outstandingAmount, '') }}</div>
+            <div class="pack-sum__value">{{ formatWan(pack.outstandingAmount) }}</div>
             <div class="pack-sum__hint"
-              >欠款 {{ formatAmount(pack.owedAmount, '') }} − 已还
-              {{ formatAmount(pack.repaidAmount, '') }} · 截至 {{ pack.asOfDate }}</div
+              >欠款 {{ formatWan(pack.owedAmount) }} − 已还
+              {{ formatWan(pack.repaidAmount) }} · 截至 {{ pack.asOfDate }}</div
             >
           </div>
           <div class="pack-sum__cell">
             <div class="pack-sum__label">开发成本差额</div>
-            <b>{{ formatAmount(pack.costGapAmount, '') }}</b>
+            <b>{{ formatWan(pack.costGapAmount) }}</b>
           </div>
           <div class="pack-sum__cell">
             <div class="pack-sum__label">实际收款差额</div>
-            <b>{{ formatAmount(pack.collectionGapAmount, '') }}</b>
+            <b>{{ formatWan(pack.collectionGapAmount) }}</b>
           </div>
         </div>
 
-        <div class="pack-section">
-          <span>谈话要点</span>
-          <el-button link type="primary" size="small" @click="copyText">复制文字版</el-button>
-        </div>
+        <div class="pack-section">谈话要点</div>
         <ul class="pack-points">
           <li v-for="(point, index) in pack.talkingPoints" :key="index">{{ point }}</li>
         </ul>
 
         <div class="pack-section">账龄</div>
         <div v-if="!pack.aging.length" class="pack-empty">没有欠款账龄数据</div>
-        <div v-for="bucket in pack.aging" :key="bucket.bucket" class="pack-bucket">
-          <div class="pack-bucket__head">
-            <b>{{ bucket.label }}</b>
-            <span>{{ bucket.projectCount }} 个项目 · {{ formatAmount(bucket.amount, '') }}</span>
-          </div>
-          <div
-            v-for="project in bucket.projects"
-            :key="project.opportunityId"
-            class="pack-bucket__row"
-          >
-            <span>{{ project.opportunityName }}</span>
-            <span>{{ formatAmount(positiveGap(project), '') }}</span>
-          </div>
+        <div v-else-if="agingAllUnknown" class="pack-empty pack-empty--warn">
+          {{ unknownProjectCount }} 个项目缺欠款起算日，账龄算不了 · 去补
         </div>
+        <template v-else>
+          <div v-for="bucket in pack.aging" :key="bucket.bucket" class="pack-bucket">
+            <div class="pack-bucket__head">
+              <b>{{ bucket.label }}</b>
+              <span>{{ bucket.projectCount }} 个项目 · {{ formatWan(bucket.amount) }}</span>
+            </div>
+            <div
+              v-for="project in bucket.projects"
+              :key="project.opportunityId"
+              class="pack-bucket__row"
+            >
+              <span>{{ project.opportunityName }}</span>
+              <span>{{ formatWan(positiveGap(project)) }}</span>
+            </div>
+          </div>
+        </template>
 
         <div class="pack-section">近期催款记录</div>
         <div v-if="!pack.logs.length" class="pack-empty">还没有催款记录</div>
@@ -64,7 +66,10 @@
           >
         </div>
 
-        <div class="pack-section">文字版（可直接发微信）</div>
+        <div class="pack-section">
+          <span>文字版（可直接发微信）</span>
+          <el-button link type="primary" size="small" @click="copyText">复制文字版</el-button>
+        </div>
         <pre class="pack-text">{{ pack.textVersion }}</pre>
       </template>
     </div>
@@ -79,7 +84,7 @@ import {
   collectionLogResultLabel,
   collectionLogWayLabel
 } from '@/api/channel/debt'
-import { formatAmount } from '../components/useChannelFormat'
+import { formatWan } from '../components/useChannelFormat'
 
 /** 催款材料包：对账单、账龄、催款记录、谈话要点聚合 */
 defineOptions({ name: 'ChannelCollectionPackDrawer' })
@@ -88,6 +93,17 @@ const message = useMessage()
 const visible = ref(false)
 const loading = ref(false)
 const pack = ref<CollectionPack>()
+
+/** 账龄全部落在「未知」时（都缺欠款起算日），给一条提示而不是一排「未知」 */
+const agingAllUnknown = computed(
+  () => !!pack.value?.aging.length && pack.value.aging.every((bucket) => bucket.bucket === 'unknown')
+)
+const unknownProjectCount = computed(
+  () =>
+    pack.value?.aging
+      .filter((bucket) => bucket.bucket === 'unknown')
+      .reduce((sum, bucket) => sum + (bucket.projectCount ?? 0), 0) ?? 0
+)
 
 const positiveGap = (project: DebtProject) => {
   const cost = Number(project.costGap ?? 0) > 0 ? Number(project.costGap) : 0
@@ -228,6 +244,10 @@ const copyText = async () => {
 .pack-empty {
   font-size: 12px;
   color: var(--el-text-color-secondary);
+}
+
+.pack-empty--warn {
+  color: var(--el-color-warning-dark-2);
 }
 
 .pack-text {

@@ -17,7 +17,7 @@
           :loading="opportunityLoading"
           placeholder="搜索商机名称"
           class="!w-full"
-          @change="loadContacts"
+          @change="onOpportunityChange"
         >
           <el-option
             v-for="opportunity in opportunities"
@@ -59,20 +59,29 @@
       <el-form-item label="沟通内容" prop="content"
         ><el-input v-model="formData.content" type="textarea" :rows="4"
       /></el-form-item>
-      <el-form-item label="下一步动作" prop="nextAction"
-        ><el-input v-model="formData.nextAction"
-      /></el-form-item>
-      <el-form-item label="下次跟进时间" prop="nextFollowUpTime"
-        ><el-date-picker v-model="formData.nextFollowUpTime" value-format="x" type="datetime"
-      /></el-form-item>
+      <el-row :gutter="12">
+        <el-col :span="12">
+          <el-form-item label="下一步动作" prop="nextAction">
+            <el-input v-model="formData.nextAction" placeholder="如：等对方回价" />
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="下次跟进时间" prop="nextFollowUpTime">
+            <el-date-picker
+              v-model="formData.nextFollowUpTime"
+              value-format="x"
+              type="datetime"
+              class="!w-full"
+            />
+          </el-form-item>
+        </el-col>
+      </el-row>
       <el-form-item label="跟进附件" prop="attachmentFileIds">
         <ChannelUploadFile v-model="formData.attachmentFileIds" :limit="10" />
       </el-form-item>
     </el-form>
     <template #footer>
-      <el-button type="primary" :loading="formLoading" @click="submitForm">
-        {{ formType === 'update' ? '保存修改' : '记录跟进' }}
-      </el-button>
+      <el-button type="primary" :loading="formLoading" @click="submitForm">保存</el-button>
       <el-button @click="dialogVisible = false">取消</el-button>
     </template>
   </Drawer>
@@ -85,13 +94,14 @@ import { OpportunityApi, Opportunity } from '@/api/channel/opportunity'
 import { OpportunityPartyApi, OpportunityParty } from '@/api/channel/opportunityparty'
 import { PartyContactApi, PartyContact } from '@/api/channel/partycontact'
 import ChannelUploadFile from '../components/ChannelUploadFile.vue'
+import { useChannelNames } from '../components/useChannelNames'
 import dayjs from 'dayjs'
 
 defineOptions({ name: 'ChannelFollowUpForm' })
 const { t } = useI18n()
 const message = useMessage()
+const { opportunityName } = useChannelNames()
 const dialogVisible = ref(false)
-const dialogTitle = ref('')
 const formLoading = ref(false)
 const formType = ref<'create' | 'update'>('create')
 const formRef = ref()
@@ -102,6 +112,12 @@ const contacts = ref<PartyContact[]>([])
 const contactLoading = ref(false)
 let contactRequest = 0
 const formData = ref<FollowUpSaveRequest>({ method: 'phone', occurredTime: undefined })
+/** 标题写「动作 · 对象」，对象取所属商机名 */
+const dialogTitle = computed(() => {
+  const action = formType.value === 'create' ? '记跟进' : '编辑跟进'
+  const name = formData.value.opportunityId ? opportunityName(formData.value.opportunityId) : ''
+  return name ? `${action} · ${name}` : action
+})
 const formRules = {
   opportunityId: [{ required: true, message: '商机编号不能为空', trigger: 'blur' }],
   occurredTime: [{ required: true, message: '跟进时间不能为空', trigger: 'change' }],
@@ -147,6 +163,23 @@ const loadContacts = async () => {
     if (requestNumber === contactRequest) contactLoading.value = false
   }
 }
+/** 新增时「跟进方式」默认上次用过的（按 occurredTime 倒序取最近一条） */
+const applyLastMethod = async (opportunityId: number) => {
+  try {
+    const page = await FollowUpApi.getFollowUpPage({ pageNo: 1, pageSize: 1, opportunityId })
+    const last = page?.list?.[0]
+    if (last?.method) formData.value.method = last.method
+  } catch {
+    // 取不到就保留默认
+  }
+}
+/** 手动切换商机：刷新联系人与「跟进方式」默认值 */
+const onOpportunityChange = async () => {
+  await loadContacts()
+  if (formType.value === 'create' && formData.value.opportunityId) {
+    await applyLastMethod(formData.value.opportunityId)
+  }
+}
 const resetForm = () => {
   formData.value = { method: 'phone', occurredTime: dayjs().valueOf() }
   opportunities.value = []
@@ -156,7 +189,6 @@ const resetForm = () => {
 }
 const open = async (type: 'create' | 'update', id?: number, opportunityId?: number) => {
   dialogVisible.value = true
-  dialogTitle.value = t(`action.${type}`)
   formType.value = type
   resetForm()
   formLoading.value = true
@@ -171,6 +203,9 @@ const open = async (type: 'create' | 'update', id?: number, opportunityId?: numb
       const contactId = formData.value.contactId
       await loadContacts()
       formData.value.contactId = contactId
+    }
+    if (type === 'create' && formData.value.opportunityId) {
+      await applyLastMethod(formData.value.opportunityId)
     }
   } finally {
     formLoading.value = false

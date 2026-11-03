@@ -7,13 +7,7 @@
       label-position="top"
       v-loading="formLoading"
     >
-      <el-form-item label="商机编码" prop="code"><el-input v-model="formData.code" /></el-form-item>
       <el-form-item label="商机名称" prop="name"><el-input v-model="formData.name" /></el-form-item>
-      <el-form-item label="负责人" prop="ownerUserId">
-        <el-select v-model="formData.ownerUserId" filterable class="!w-full">
-          <el-option v-for="user in users" :key="user.id" :label="user.nickname" :value="user.id" />
-        </el-select>
-      </el-form-item>
       <el-form-item label="阶段"
         ><dict-tag :type="DICT_TYPE.CHANNEL_OPPORTUNITY_STAGE" :value="formData.stage ?? 'new'"
       /></el-form-item>
@@ -124,7 +118,7 @@
     </el-form>
     <template #footer>
       <el-button type="primary" :loading="formLoading" @click="submitForm">
-        {{ formType === 'update' ? '保存修改' : '新增商机' }}
+        保存
       </el-button>
       <el-button @click="dialogVisible = false">取消</el-button>
     </template>
@@ -133,6 +127,7 @@
 
 <script setup lang="ts">
 import { DICT_TYPE } from '@/utils/dict'
+import dayjs from 'dayjs'
 import { useUserStore } from '@/store/modules/user'
 import { OpportunityApi, Opportunity } from '@/api/channel/opportunity'
 import { PartyApi, Party } from '@/api/channel/party'
@@ -170,9 +165,7 @@ const amountWan = computed(() => {
   return Math.abs(num) < 10000 ? `${num.toFixed(2)} 元` : formatWan(num)
 })
 const formRules = {
-  code: [{ required: true, message: '商机编码不能为空', trigger: 'blur' }],
   name: [{ required: true, message: '商机名称不能为空', trigger: 'blur' }],
-  ownerUserId: [{ required: true, message: '负责人不能为空', trigger: 'blur' }],
   customerBudget: [moneyRule],
   awardedAmount: [moneyRule],
   costPrice: [moneyRule],
@@ -194,7 +187,7 @@ const resetForm = () => {
 }
 const open = async (type: 'create' | 'update', id?: number) => {
   dialogVisible.value = true
-  dialogTitle.value = t(`action.${type}`)
+  dialogTitle.value = type === 'create' ? '新建项目' : '编辑项目'
   formType.value = type
   resetForm()
   users.value = await getSimpleUserList()
@@ -280,6 +273,9 @@ const submitForm = async () => {
       remark: formData.value.remark
     }
     if (formType.value === 'create') {
+      // 编码由系统生成，不让人填
+      data.code =
+        data.code || `OPP${dayjs().format('YYYYMMDDHHmmss')}${Math.floor(Math.random() * 90 + 10)}`
       await OpportunityApi.createOpportunity(data)
       message.success(t('common.createSuccess'))
     } else {

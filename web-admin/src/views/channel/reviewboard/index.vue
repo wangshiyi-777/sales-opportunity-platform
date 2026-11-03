@@ -124,23 +124,28 @@
           <div class="card-head">
             <b>{{ mode === 'week' ? '这周' : mode === 'year' ? '今年' : '这个月' }}发生了什么（系统整理）</b>
           </div>
-          <div class="what">
-            <div class="what__row">
-              <span class="what__key">签下</span>
-              <span class="what__val">{{ what.signed }}</span>
+          <div v-for="group in whatGroups" :key="group.key" class="what">
+            <div class="what__head">
+              <span class="what__key">{{ group.label }}</span>
+              <span class="what__sum">{{ group.summary }}</span>
             </div>
-            <div class="what__row">
-              <span class="what__key">收到</span>
-              <span class="what__val">{{ what.received }}</span>
-            </div>
-            <div class="what__row">
-              <span class="what__key">丢单</span>
-              <span class="what__val">{{ what.lost }}</span>
-            </div>
-            <div class="what__row">
-              <span class="what__key">卡住</span>
-              <span class="what__val">{{ what.stuck }}</span>
-            </div>
+            <div v-if="group.items.length === 0" class="what__empty">—</div>
+            <template v-else>
+              <div v-for="(item, index) in visibleItems(group)" :key="index" class="what__item">
+                <span class="what__name">{{ item.name }}</span>
+                <span class="what__side">{{ item.side }}</span>
+              </div>
+              <el-button
+                v-if="group.items.length > MAX_WHAT_ITEMS"
+                link
+                type="primary"
+                size="small"
+                class="what__more"
+                @click="toggleGroup(group.key)"
+              >
+                {{ expanded[group.key] ? '收起' : `展开全部 ${group.items.length} 条` }}
+              </el-button>
+            </template>
           </div>
         </section>
       </div>
@@ -209,6 +214,7 @@ import { ContractApi, Contract } from '@/api/channel/contract'
 import { ReceiptApi, Receipt } from '@/api/channel/receipt'
 import { OpportunityApi, Opportunity } from '@/api/channel/opportunity'
 import { ReviewNoteApi } from '@/api/channel/reviewnote'
+import { useChannelNames } from '../components/useChannelNames'
 
 /**
  * 复盘：一份报告切周 / 月 / 年。
@@ -221,6 +227,7 @@ defineOptions({ name: 'ChannelReviewBoard' })
 
 const router = useRouter()
 const message = useMessage()
+const { opportunityName } = useChannelNames()
 
 const mode = ref<'week' | 'month' | 'year'>('month')
 const now = new Date()
@@ -377,39 +384,81 @@ const targetProgress = computed(() => {
   }
 })
 
-/** 这个月发生了什么：签下 / 收到 / 丢单 / 卡住（数字与卡片同源，列表只用来取名字） */
-const what = computed(() => {
-  const signedNames = signedContracts.value
-    .slice(0, 3)
-    .map((item) => `${item.name} ${formatWan(item.amount)}`)
-  // 份数与金额用卡片口径（有效合同额），避免与卡片对不上；列表只贡献名字
-  const signedCount =
-    mode.value === 'week' ? signedContracts.value.length : (monthly.value?.signedCount ?? signedContracts.value.length)
-  const receivedTotal = cards.value.received
-  const stuck = stuckDeals.value
-    .slice(0, 3)
-    .map((item) => `${item.opportunityName}${item.stuckDays ? ` 卡 ${item.stuckDays} 天` : ''}`)
+/** 「这个月发生了什么」每条：名字 + 右侧金额/提示 */
+interface WhatItem {
+  name: string
+  side: string
+}
 
-  return {
-    signed:
-      signedCount === 0
-        ? '这个区间没有新签'
-        : `${signedCount} 份，共 ${formatWan(cards.value.signed)}${
-            signedNames.length ? `（${signedNames.join('、')}）` : ''
-          }`,
-    received:
-      receipts.value.length === 0
-        ? '这个区间没有到账'
-        : `${receipts.value.length} 笔，共 ${formatWan(receivedTotal)}`,
-    lost:
-      lostOpportunities.value.length === 0
-        ? '没有丢单'
-        : `${lostOpportunities.value.length} 个：${lostOpportunities.value
-            .slice(0, 3)
-            .map((item) => item.name)
-            .join('、')}`,
-    stuck: stuck.length === 0 ? '没有卡住的' : stuck.join('；')
-  }
+/** 每类最多先列 5 条，超出折叠，点「展开」看全部 */
+const MAX_WHAT_ITEMS = 5
+const expanded = reactive<Record<string, boolean>>({
+  signed: false,
+  received: false,
+  lost: false,
+  stuck: false
+})
+const visibleItems = (group: { key: string; items: WhatItem[] }) =>
+  expanded[group.key] ? group.items : group.items.slice(0, MAX_WHAT_ITEMS)
+const toggleGroup = (key: string) => {
+  expanded[key] = !expanded[key]
+}
+
+/** 这个月发生了什么：签下 / 收到 / 丢单 / 卡住（汇总数字与卡片同源，列表逐条列名字与金额） */
+const whatGroups = computed(() => {
+  // 份数与金额用卡片口径（有效合同额），避免与卡片对不上；列表只贡献名字与逐条金额
+  const signedCount =
+    mode.value === 'week'
+      ? signedContracts.value.length
+      : (monthly.value?.signedCount ?? signedContracts.value.length)
+  const signedItems: WhatItem[] = signedContracts.value.map((item) => ({
+    name: item.name || '未命名合同',
+    side: formatWan(item.amount)
+  }))
+  const receivedItems: WhatItem[] = receipts.value.map((item) => ({
+    name: opportunityName(item.opportunityId) || '未指定商机',
+    side: formatWan(item.amount)
+  }))
+  const lostItems: WhatItem[] = lostOpportunities.value.map((item) => ({
+    name: item.name || '未命名商机',
+    side: '丢单'
+  }))
+  const stuckItems: WhatItem[] = stuckDeals.value.map((item) => ({
+    name: item.opportunityName || '未命名商机',
+    side: item.stuckDays ? `卡 ${item.stuckDays} 天` : ''
+  }))
+
+  return [
+    {
+      key: 'signed',
+      label: '签下',
+      summary:
+        signedCount === 0 ? '这个区间没有新签' : `${signedCount} 份，共 ${formatWan(cards.value.signed)}`,
+      items: signedItems
+    },
+    {
+      key: 'received',
+      label: '收到',
+      summary:
+        receipts.value.length === 0
+          ? '这个区间没有到账'
+          : `${receipts.value.length} 笔，共 ${formatWan(cards.value.received)}`,
+      items: receivedItems
+    },
+    {
+      key: 'lost',
+      label: '丢单',
+      summary:
+        lostOpportunities.value.length === 0 ? '没有丢单' : `${lostOpportunities.value.length} 个`,
+      items: lostItems
+    },
+    {
+      key: 'stuck',
+      label: '卡住',
+      summary: stuckDeals.value.length === 0 ? '没有卡住的' : `${stuckDeals.value.length} 个`,
+      items: stuckItems
+    }
+  ]
 })
 
 const openLedger = (channelPartyId?: number | null) => {
@@ -423,10 +472,12 @@ const copyReview = async () => {
       cards.value.repayment
     )}`,
     `欠款 ${cards.value.debtText}`,
-    `签下：${what.value.signed}`,
-    `收到：${what.value.received}`,
-    `丢单：${what.value.lost}`,
-    `卡住：${what.value.stuck}`
+    ...whatGroups.value.map((group) => {
+      const names = group.items.length
+        ? `（${group.items.map((item) => item.name).join('、')}）`
+        : ''
+      return `${group.label}：${group.summary}${names}`
+    })
   ]
   if (notes.good || notes.bad || notes.next) {
     lines.push(`做得好：${notes.good}`, `问题：${notes.bad}`, `下个月：${notes.next}`)
@@ -481,7 +532,7 @@ const load = async () => {
     weekly.value = w
     annualRows.value = annual ?? []
     channelRows.value = byChannel ?? []
-    stuckDeals.value = (stuck ?? []).slice(0, 3)
+    stuckDeals.value = stuck ?? []
     signedContracts.value = contracts?.list ?? []
     receipts.value = receiptList?.list ?? []
     newOpportunities.value = created?.list ?? []
@@ -570,7 +621,20 @@ onMounted(load)
   display: grid;
   grid-template-columns: minmax(0, 1fr) 300px;
   gap: 12px;
-  align-items: start;
+  align-items: stretch;
+}
+
+.rv-main__left,
+.rv-main__right {
+  display: flex;
+  flex-direction: column;
+}
+
+/* 两栏等高：末张卡撑满剩余高度，页面下半不留空 */
+.rv-main__left > .card:last-child,
+.rv-main__right > .card:last-child {
+  flex: 1;
+  margin-bottom: 0;
 }
 
 @media (max-width: 1100px) {
@@ -603,26 +667,60 @@ onMounted(load)
   cursor: pointer;
 }
 
-.what__row {
-  display: flex;
-  gap: 10px;
-  padding: 5px 0;
-  font-size: 13px;
-  line-height: 1.6;
+.what {
+  padding: 7px 0;
 
   & + & {
     border-top: 1px dashed var(--el-border-color-lighter);
   }
-}
 
-.what__key {
-  flex-shrink: 0;
-  width: 42px;
-  color: var(--el-text-color-secondary);
-}
+  &__head {
+    display: flex;
+    gap: 10px;
+    font-size: 13px;
+    line-height: 1.6;
+  }
 
-.what__val {
-  flex: 1;
+  &__key {
+    flex-shrink: 0;
+    width: 42px;
+    color: var(--el-text-color-secondary);
+  }
+
+  &__sum {
+    flex: 1;
+  }
+
+  &__empty {
+    padding-left: 52px;
+    font-size: 13px;
+    color: var(--el-text-color-secondary);
+  }
+
+  &__item {
+    display: flex;
+    gap: 10px;
+    justify-content: space-between;
+    padding: 2px 0 2px 52px;
+    font-size: 13px;
+    line-height: 1.6;
+  }
+
+  &__name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__side {
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+    color: var(--el-text-color-regular);
+  }
+
+  &__more {
+    margin-left: 52px;
+  }
 }
 
 .note {

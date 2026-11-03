@@ -1,8 +1,8 @@
 <template>
   <ContentWrap>
-    <div class="ledger">
-      <!-- 左：渠道列表 -->
-      <aside class="ledger__side">
+    <div class="ledger" :class="{ 'is-single': !hasMultipleChannels }">
+      <!-- 左：渠道列表（只有一个渠道时收成标题旁的下拉，把宽度让给账目） -->
+      <aside v-if="hasMultipleChannels" class="ledger__side">
         <div class="side-head">
           <b>渠道</b>
           <span class="side-head__total">共欠 {{ formatWan(total?.outstandingAmount) }}</span>
@@ -51,38 +51,53 @@
           <!-- 头 -->
           <div class="main-head">
             <div class="main-head__title">
-              <b>{{ current.channelName }}</b>
-              <el-tag
-                v-if="health"
+              <!-- 只有一个渠道时，渠道列表收成这里的一个下拉 -->
+              <el-select
+                v-if="!hasMultipleChannels"
+                :model-value="selectedId"
                 size="small"
-                :type="partyHealthLevel(health.level).type"
+                class="main-head__picker"
+                @change="select"
               >
-                健康度{{ partyHealthLevel(health.level).label }} {{ health.score }}
-              </el-tag>
+                <el-option
+                  v-for="item in channels"
+                  :key="item.channelPartyId ?? 0"
+                  :label="item.channelName ?? ''"
+                  :value="item.channelPartyId ?? 0"
+                />
+              </el-select>
+              <b v-else>{{ current.channelName }}</b>
+              <!-- 健康度说明（为什么是这个等级）收进标签的悬停里，不占正文 -->
+              <el-tooltip
+                v-if="health"
+                :content="healthReason ? `为什么是「${healthLevelLabel}」：${healthReason}` : ''"
+                :disabled="!healthReason"
+              >
+                <el-tag size="small" :type="partyHealthLevel(health.level).type">
+                  健康度{{ partyHealthLevel(health.level).label }} {{ health.score }}
+                </el-tag>
+              </el-tooltip>
               <span v-if="parentName" class="main-head__parent">上级：{{ parentName }}</span>
             </div>
             <div class="main-head__actions">
-              <el-button
-                size="small"
-                v-hasPermi="['channel:debt:collection-log']"
-                @click="logRef?.open({ channelPartyId: current.channelPartyId ?? undefined })"
-              >
-                <Icon icon="ep:phone" class="mr-4px" /> 记催款
-              </el-button>
-              <el-button
-                size="small"
-                v-hasPermi="['channel:debt:collection-pack']"
-                @click="packRef?.open(current.channelPartyId ?? undefined)"
-              >
-                生成催款材料包
-              </el-button>
-              <el-button
-                size="small"
-                v-hasPermi="['channel:debt:query']"
-                @click="statementRef?.open(current.channelPartyId ?? undefined, current.channelName ?? '')"
-              >
-                <Icon icon="ep:document" class="mr-4px" /> 生成对账单
-              </el-button>
+              <el-dropdown trigger="click" @command="onCollectionCommand">
+                <el-button size="small">
+                  催款 <Icon icon="ep:arrow-down" class="ml-4px" />
+                </el-button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item v-if="canCollectionLog" command="log">
+                      <Icon icon="ep:phone" class="mr-4px" /> 记催款
+                    </el-dropdown-item>
+                    <el-dropdown-item v-if="canCollectionPack" command="pack">
+                      生成催款材料包
+                    </el-dropdown-item>
+                    <el-dropdown-item v-if="canStatement" command="statement">
+                      <Icon icon="ep:document" class="mr-4px" /> 生成对账单
+                    </el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
               <el-button
                 size="small"
                 type="primary"
@@ -94,7 +109,7 @@
             </div>
           </div>
 
-          <!-- 四张卡 -->
+          <!-- 两个指标：还欠我们 / 今年还了 -->
           <div class="stat-cards">
             <div class="stat-card is-warn">
               <span class="stat-card__label">还欠我们</span>
@@ -111,20 +126,13 @@
                 {{ formatWan(current.offsetRepaidAmount) }}
               </span>
             </div>
-            <div class="stat-card">
-              <span class="stat-card__label">承诺兑现率</span>
-              <b class="stat-card__value">{{ promiseRateText }}</b>
-              <span class="stat-card__hint">{{ promiseHint }}</span>
-            </div>
-            <div class="stat-card">
-              <span class="stat-card__label">最早一笔诉讼时效</span>
-              <b class="stat-card__value">{{ deadlineText }}</b>
-              <span class="stat-card__hint">{{ deadlineHint }}</span>
-            </div>
           </div>
 
-          <!-- 健康度说明 -->
-          <div v-if="healthReason" class="health-note">为什么是「{{ healthLevelLabel }}」：{{ healthReason }}</div>
+          <!-- 原「承诺兑现率 / 诉讼时效」两卡没数时合并成一条黄色提示 -->
+          <div v-if="missingDebtSinceCount > 0" class="tip-warn">
+            <Icon icon="ep:warning-filled" class="tip-warn__icon" />
+            <span>还缺：欠款起算日 → 去补</span>
+          </div>
 
           <!-- 账目 -->
           <div class="card">
@@ -168,7 +176,13 @@
             </el-table>
 
             <el-table v-else :data="projects" :stripe="true" size="small">
-              <el-table-column label="项目" min-width="200" prop="opportunityName" />
+              <el-table-column label="项目" min-width="200">
+                <template #default="{ row }">
+                  <span class="proj-link" @click="openProject(row.opportunityId)">
+                    {{ row.opportunityName }}
+                  </span>
+                </template>
+              </el-table-column>
               <el-table-column label="成本价" width="110" align="right">
                 <template #default="{ row }">{{ formatWan(row.costPrice) }}</template>
               </el-table-column>
@@ -198,55 +212,28 @@
             </el-table>
           </div>
 
-          <!-- 还款承诺 / 催款 / 对账 -->
-          <div class="triple">
-            <div class="card">
-              <div class="card-head">
-                <b>还款承诺</b>
-                <el-button
-                  link
-                  type="primary"
-                  size="small"
-                  v-hasPermi="['channel:debt:create']"
-                  @click="openPromise"
-                >
-                  登记承诺
-                </el-button>
-              </div>
-              <div v-if="promises.length === 0" class="muted-line">还没有还款承诺</div>
-              <div v-for="item in promises.slice(0, 4)" :key="item.id" class="line">
-                <span class="line__main">
-                  {{ item.promisedDate }} 承诺 {{ formatWan(item.amount) }}
-                </span>
-                <span class="line__side" :class="promiseTone(item)">{{ promiseSideText(item) }}</span>
-              </div>
+          <!-- 往来：还款承诺 / 催款 / 对账单 混排，按时间倒序 -->
+          <div class="card">
+            <div class="card-head">
+              <b>往来</b>
+              <el-button
+                link
+                type="primary"
+                size="small"
+                v-hasPermi="['channel:debt:create']"
+                @click="openPromise"
+              >
+                登记承诺
+              </el-button>
             </div>
-
-            <div class="card">
-              <div class="card-head"><b>催款</b></div>
-              <div v-if="collectionLogs.length === 0" class="muted-line">还没有催款记录</div>
-              <div v-for="item in collectionLogs.slice(0, 4)" :key="item.id" class="line">
-                <span class="line__main">
-                  {{ item.logDate }} {{ wayLabel(item.way) }}<template v-if="item.contactName">
-                    · {{ item.contactName }}</template>
-                </span>
-                <span class="line__side">{{ item.nextAction || resultLabel(item.result) }}</span>
-              </div>
-            </div>
-
-            <div class="card">
-              <div class="card-head">
-                <b>对账</b>
-                <span v-if="statements.length" class="card-head__hint">共 {{ statements.length }} 份</span>
-              </div>
-              <div v-if="statements.length === 0" class="muted-line">还没有对账单</div>
-              <div v-for="item in statements.slice(0, 4)" :key="item.id" class="line">
-                <span class="line__main">
-                  {{ item.asOfDate }} 对账单<template v-if="item.totalOwed != null">
-                    （{{ formatWan(item.totalOwed) }}）</template>
-                </span>
-                <span class="line__side">{{ statementStatusText(item.status) }}</span>
-              </div>
+            <div v-if="timeline.length === 0" class="muted-line">还没有往来记录</div>
+            <div v-for="item in timeline" :key="item.key" class="line">
+              <span class="line__main">
+                <span class="line__date">{{ formatDay(item.date) }}</span>
+                <el-tag size="small" :type="item.tagType" class="ml-6px">{{ item.kindLabel }}</el-tag>
+                <span class="ml-6px">{{ item.main }}</span>
+              </span>
+              <span class="line__side" :class="item.sideTone">{{ item.side }}</span>
             </div>
           </div>
         </template>
@@ -295,20 +282,6 @@
             <span class="line__side">{{ ruleValueText(item) }}</span>
           </div>
         </div>
-
-        <div class="card">
-          <div class="card-head"><b>按项目</b></div>
-          <div v-if="topProjects.length === 0" class="muted-line">没有欠款项目</div>
-          <div v-for="item in topProjects" :key="item.opportunityId" class="line">
-            <span class="line__main proj-link" @click="openProject(item.opportunityId)">
-              {{ item.opportunityName }}
-            </span>
-            <span class="line__side" :class="{ 'is-danger': owedOf(item) > 0 }">
-              {{ formatWan(owedOf(item)) }}
-            </span>
-          </div>
-          <div v-if="restProjectCount > 0" class="muted-line">其余 {{ restProjectCount }} 个</div>
-        </div>
       </aside>
     </div>
 
@@ -318,7 +291,11 @@
     <StatementDrawer ref="statementRef" @success="reload" />
     <PartyContactForm ref="contactRef" @success="reload" />
 
-    <el-dialog v-model="promiseVisible" title="登记还款承诺" width="440px">
+    <Drawer
+      v-model="promiseVisible"
+      :title="'登记还款承诺' + (current?.channelName ? ' · ' + current.channelName : '')"
+      width="440px"
+    >
       <el-form :model="promiseForm" label-width="90px">
         <el-form-item label="承诺金额">
           <el-input v-model="promiseForm.amount" placeholder="如 300000">
@@ -342,9 +319,9 @@
       </el-form>
       <template #footer>
         <el-button @click="promiseVisible = false">取消</el-button>
-        <el-button type="primary" :loading="promiseSaving" @click="submitPromise">确定</el-button>
+        <el-button type="primary" :loading="promiseSaving" @click="submitPromise">保存</el-button>
       </template>
-    </el-dialog>
+    </Drawer>
 
     <el-dialog v-model="ruleVisible" title="合作底线规则" width="440px">
       <el-form :model="ruleForm" label-width="110px">
@@ -425,6 +402,7 @@ import { PartyApi, Party } from '@/api/channel/party'
 import { PartyContactApi, PartyContact } from '@/api/channel/partycontact'
 import { PartyRuleApi, PartyRule, PARTY_RULE_TYPES } from '@/api/channel/partyrule'
 import { PartyHealthApi, partyHealthLevel, PartyHealth } from '@/api/channel/partyhealth'
+import { checkPermi } from '@/utils/permission'
 import CollectionLogDialog from '../debt/CollectionLogDialog.vue'
 import CollectionPackDrawer from '../debt/CollectionPackDrawer.vue'
 import StatementDrawer from '../debt/StatementDrawer.vue'
@@ -434,7 +412,7 @@ import PartyContactForm from '../partycontact/PartyContactForm.vue'
  * 渠道账：每个渠道一本账。
  *
  * 左边是渠道（按上级分组，带还欠与健康度），右边是选中渠道的一本账：
- * 还欠 / 今年还了 / 承诺兑现率 / 诉讼时效 + 账目流水 + 还款承诺 · 催款 · 对账 + 联系人 · 合作底线 · 按项目。
+ * 还欠 / 今年还了 + 账目（流水 / 按项目）+ 往来（承诺 · 催款 · 对账单）+ 联系人 · 合作底线。
  *
  * 数据基本来自 {@code /channel/debt/overview}（一次请求把欠款明细、还款、通道费、催款、账龄、
  * 健康度、合作画像都取回来），对账单 / 联系人 / 合作底线另取。
@@ -448,7 +426,7 @@ const firstLoading = ref(true)
 const overview = ref<DebtOverview>()
 const selectedId = ref<number>()
 const keyword = ref('')
-const ledgerTab = ref<'flow' | 'project'>('flow')
+const ledgerTab = ref<'flow' | 'project'>('project')
 
 const parties = ref<Party[]>([])
 const healthList = ref<PartyHealth[]>([])
@@ -465,6 +443,11 @@ const contactRef = ref()
 
 const total = computed(() => overview.value?.total)
 const channels = computed(() => overview.value?.channels ?? [])
+/** 只有一个渠道时，左侧列表收成标题旁的下拉 */
+const hasMultipleChannels = computed(() => channels.value.length > 1)
+const canCollectionLog = checkPermi(['channel:debt:collection-log'])
+const canCollectionPack = checkPermi(['channel:debt:collection-pack'])
+const canStatement = checkPermi(['channel:debt:query'])
 const projects = computed(() => overview.value?.projects ?? [])
 const collectionLogs = computed(() => overview.value?.collectionLogs ?? [])
 const current = computed<DebtSummary | undefined>(() =>
@@ -525,50 +508,10 @@ const maxStuckDays = computed(() =>
   )
 )
 
-/** 承诺兑现率：已兑现 / 总承诺 */
-const promiseStats = computed(() => {
-  const all = promises.value
-  const done = all.filter((item) => item.status === 'fulfilled').length
-  return { done, total: all.length }
-})
-const promiseRateText = computed(() => {
-  const { done, total } = promiseStats.value
-  return total === 0 ? '—' : `${Math.round((done / total) * 100)}%`
-})
-const promiseHint = computed(() => {
-  const { done, total } = promiseStats.value
-  return total === 0 ? '还没有承诺记录' : `${total} 次承诺兑现 ${done} 次`
-})
-
-/** 诉讼时效：最早一笔欠款起算日 + 3 年 */
-const deadline = computed(() => {
-  const dates = (projects.value ?? [])
-    .map((item) => item.debtSinceDate)
-    .filter((item): item is string => !!item)
-    .sort()
-  if (dates.length === 0) {
-    return undefined
-  }
-  const start = new Date(dates[0])
-  return { start: dates[0], end: new Date(start.getFullYear() + 3, start.getMonth(), start.getDate()) }
-})
-const deadlineText = computed(() => {
-  if (!deadline.value) {
-    return '—'
-  }
-  const end = deadline.value.end
-  return `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}`
-})
-const deadlineHint = computed(() => {
-  if (!deadline.value) {
-    return '缺欠款起算日，补上就能算'
-  }
-  const months = Math.max(
-    0,
-    Math.round((deadline.value.end.getTime() - Date.now()) / (30 * 24 * 3600 * 1000))
-  )
-  return months > 0 ? `还有 ${months} 个月` : '已过时效，尽快处理'
-})
+/** 有欠款却没登记欠款起算日的项目数：诉讼时效、账龄都算不了 */
+const missingDebtSinceCount = computed(
+  () => projects.value.filter((item) => owedOf(item) > 0 && !item.debtSinceDate).length
+)
 
 /** 健康度说明：后端把各项扣分/加分放在 detail JSON 里 */
 const healthReason = computed(() => {
@@ -679,15 +622,60 @@ const ledgerRows = computed(() => {
   return rows.reverse()
 })
 
-const topProjects = computed(() =>
-  [...projects.value]
-    .filter((item) => owedOf(item) > 0)
-    .sort((a, b) => owedOf(b) - owedOf(a))
-    .slice(0, 3)
-)
-const restProjectCount = computed(
-  () => projects.value.filter((item) => owedOf(item) > 0).length - topProjects.value.length
-)
+/** 往来时间线：还款承诺 / 催款 / 对账单混排，按时间倒序 */
+const timeline = computed(() => {
+  const rows: {
+    key: string
+    date: string
+    kindLabel: string
+    tagType: 'primary' | 'warning' | 'info'
+    main: string
+    side: string
+    sideTone?: string
+  }[] = []
+  for (const item of promises.value) {
+    rows.push({
+      key: `promise-${item.id}`,
+      date: item.promisedDate ?? '',
+      kindLabel: '承诺',
+      tagType: 'primary',
+      main: `承诺 ${formatWan(item.amount)}`,
+      side: promiseSideText(item),
+      sideTone: promiseTone(item)
+    })
+  }
+  for (const item of collectionLogs.value) {
+    rows.push({
+      key: `log-${item.id}`,
+      date: item.logDate ?? '',
+      kindLabel: '催款',
+      tagType: 'warning',
+      main: `${wayLabel(item.way)}${item.contactName ? ' · ' + item.contactName : ''}`,
+      side: item.nextAction || resultLabel(item.result)
+    })
+  }
+  for (const item of statements.value) {
+    rows.push({
+      key: `statement-${item.id}`,
+      date: item.asOfDate ?? '',
+      kindLabel: '对账单',
+      tagType: 'info',
+      main: item.totalOwed != null ? `对账单（${formatWan(item.totalOwed)}）` : '对账单',
+      side: statementStatusText(item.status)
+    })
+  }
+  return rows.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
+})
+
+/** 业务日期只到天：今年 MM-DD、跨年 YYYY-MM-DD（同 formatDateTime 的年份口径，不带无意义的 00:00） */
+const formatDay = (value?: string | null) => {
+  if (!value) return '—'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const md = `${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+  return date.getFullYear() === new Date().getFullYear() ? md : `${date.getFullYear()}-${md}`
+}
 
 const wayLabel = (way?: string) =>
   ({ call: '电话', wechat: '微信', visit: '上门', letter: '函件', email: '邮件', other: '其他' })[way ?? ''] ??
@@ -721,6 +709,18 @@ const ruleValueText = (item: PartyRule) => {
 
 const openProject = (opportunityId: number) => {
   router.push({ path: '/channel/project/detail', query: { id: opportunityId } })
+}
+
+/** 顶部「催款 ▾」下拉：记催款 / 生成催款材料包 / 生成对账单，都按当前渠道打开 */
+const onCollectionCommand = (command: string) => {
+  const channelPartyId = current.value?.channelPartyId ?? undefined
+  if (command === 'log') {
+    logRef.value?.open({ channelPartyId })
+  } else if (command === 'pack') {
+    packRef.value?.open(channelPartyId)
+  } else if (command === 'statement') {
+    statementRef.value?.open(channelPartyId, current.value?.channelName ?? '')
+  }
 }
 
 // ---------------------------------------------------------------- 还款承诺 / 合作底线
@@ -924,8 +924,14 @@ onMounted(async () => {
   align-items: start;
 }
 
+/* 只有一个渠道：左侧列表收成标题旁的下拉，把宽度让给账目 */
+.ledger.is-single {
+  grid-template-columns: minmax(0, 1fr) 230px;
+}
+
 @media (max-width: 1280px) {
-  .ledger {
+  .ledger,
+  .ledger.is-single {
     grid-template-columns: 1fr;
   }
 }
@@ -1029,6 +1035,10 @@ onMounted(async () => {
     }
   }
 
+  &__picker {
+    width: 220px;
+  }
+
   &__parent {
     font-size: 12px;
     color: var(--el-text-color-secondary);
@@ -1042,14 +1052,14 @@ onMounted(async () => {
 
 .stat-cards {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   margin-bottom: 12px;
 }
 
 @media (max-width: 900px) {
   .stat-cards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: 1fr;
   }
 }
 
@@ -1087,13 +1097,21 @@ onMounted(async () => {
   }
 }
 
-.health-note {
+/* 缺欠款起算日等黄色提示 */
+.tip-warn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   padding: 8px 12px;
   margin-bottom: 12px;
   font-size: 13px;
-  color: var(--el-text-color-regular);
-  background: var(--el-fill-color-lighter);
+  color: var(--el-color-warning-dark-2);
+  background: var(--el-color-warning-light-9);
   border-radius: 8px;
+}
+
+.tip-warn__icon {
+  color: var(--el-color-warning);
 }
 
 .card {
@@ -1115,22 +1133,6 @@ onMounted(async () => {
   }
 }
 
-.triple {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-
-  .card {
-    margin-bottom: 0;
-  }
-}
-
-@media (max-width: 900px) {
-  .triple {
-    grid-template-columns: 1fr;
-  }
-}
-
 .line {
   display: flex;
   align-items: baseline;
@@ -1143,6 +1145,11 @@ onMounted(async () => {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  &__date {
+    font-variant-numeric: tabular-nums;
+    color: var(--el-text-color-secondary);
   }
 
   &__side {
