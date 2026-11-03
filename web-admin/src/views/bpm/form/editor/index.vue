@@ -138,7 +138,7 @@ const submitForm = async () => {
 /** 关闭按钮 */
 const close = () => {
   delView(unref(currentRoute))
-  push('/bpm/manager/form')
+  push('/channel/sys/bpm/manager/form')
 }
 
 /** 初始化 **/
