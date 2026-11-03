@@ -1,6 +1,53 @@
 <template>
-  <Drawer v-model="visible" :title="'价格凭证 · ' + name" width="560">
+  <Drawer v-model="visible" :title="drawerTitle" width="560">
     <div v-loading="loading">
+      <!-- 价格与结算：合并自原「价格与结算」抽屉，价格与凭证在同一处维护 -->
+      <div v-if="showPrice" v-hasPermi="['channel:opportunity:update']" class="price-block">
+        <el-form :model="priceForm" label-position="top">
+          <el-form-item label="成本价">
+            <el-input v-model="priceForm.costPrice" placeholder="我们报的开发成本，不知道就留空" clearable>
+              <template #append>元</template>
+            </el-input>
+            <div v-if="costWan" class="mt-2px text-12px text-[var(--el-text-color-secondary)]">
+              = {{ costWan }}
+            </div>
+          </el-form-item>
+          <el-form-item label="约定价">
+            <el-input
+              v-model="priceForm.agreedPrice"
+              placeholder="电信约定给我们的价格，不知道就留空"
+              clearable
+            >
+              <template #append>元</template>
+            </el-input>
+          </el-form-item>
+          <el-form-item label="结算方式">
+            <el-select v-model="priceForm.settlementMethod" placeholder="未知" clearable class="!w-full">
+              <el-option
+                v-for="item in SETTLEMENT_OPTIONS"
+                :key="item.value"
+                :label="item.label"
+                :value="item.value"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="回款通道">
+            <PartySelect
+              v-model="priceForm.collectionPartyId"
+              placeholder="经谁回款，如季总；直接回款留空"
+            />
+          </el-form-item>
+        </el-form>
+        <div class="price-hint">
+          开发成本差额 = 成本价 − 约定价；实际收款差额 = 约定价 − 合同价 −
+          签约时被扣的通道费。价格留空时使用确认报价里的我方成本 / 给渠道结算价。
+        </div>
+        <el-button class="mt-10px" type="primary" :loading="priceSaving" @click="savePrice">
+          保存价格与结算
+        </el-button>
+        <el-divider content-position="left">价格凭证</el-divider>
+      </div>
+
       <div class="evidence-tip">
         约定价多半是在微信、电话里谈的。把聊天原文或截图存下来，对账时会显示「有凭证」。保存后原文不能再改。
       </div>
@@ -81,7 +128,9 @@
           <el-input v-model="form.amount" placeholder="凭证里说的价格">
             <template #append>元</template>
           </el-input>
-          <div v-if="amountWan" class="mt-2px text-12px text-[#5C6066]">= {{ amountWan }}</div>
+          <div v-if="amountWan" class="mt-2px text-12px text-[var(--el-text-color-secondary)]">
+            = {{ amountWan }}
+          </div>
         </el-form-item>
         <el-form-item label="凭证类型" required>
           <el-select v-model="form.evidenceType" class="!w-full">
@@ -159,12 +208,19 @@ import {
 import { OpportunityApi } from '@/api/channel/opportunity'
 import { PriceConfirmApi } from '@/api/channel/priceconfirm'
 import { EvidenceProofApi } from '@/api/channel/evidenceproof'
+import { SETTLEMENT_OPTIONS } from '@/api/channel/debt'
 import { formatAmount, formatWan } from '../components/useChannelFormat'
 import ChannelUploadFile from '../components/ChannelUploadFile.vue'
 import ChannelAttachment from '../components/ChannelAttachment.vue'
+import PartySelect from './PartySelect.vue'
 
-/** 某个项目的价格凭证：查看、添加、删除；生成约定价确认函；存证与核验 */
+/**
+ * 某个项目的价格凭证：查看、添加、删除；生成约定价确认函；存证与核验。
+ * showPrice=true 时同一抽屉里还维护成本价 / 约定价 / 结算方式 / 回款通道（项目详情合并入口用）。
+ */
 defineOptions({ name: 'ChannelEvidenceDialog' })
+
+const props = defineProps<{ showPrice?: boolean }>()
 
 const emit = defineEmits<{ success: [] }>()
 const message = useMessage()
@@ -176,6 +232,90 @@ const opportunityId = ref<number>()
 const name = ref('')
 const items = ref<PriceEvidence[]>([])
 const prices = reactive<{ cost?: number | null; agreed?: number | null }>({})
+
+const drawerTitle = computed(() => (props.showPrice ? '价格与凭证 · ' : '价格凭证 · ') + name.value)
+
+/** ===== 价格与结算（合并自 PriceDialog，保存逻辑保持一致） ===== */
+const priceSaving = ref(false)
+const lockVersion = ref(0)
+const text = (value: unknown) => (value === null || value === undefined ? '' : String(value))
+const priceForm = reactive<{
+  costPrice: string
+  agreedPrice: string
+  settlementMethod?: string | null
+  collectionPartyId?: number | null
+}>({ costPrice: '', agreedPrice: '' })
+const priceOriginal = reactive<{
+  costPrice: string
+  agreedPrice: string
+  settlementMethod?: string | null
+  collectionPartyId?: number | null
+}>({ costPrice: '', agreedPrice: '' })
+
+/** 金额实时换算成「万」，避免用户数位数（25 的表单规范） */
+const costWan = computed(() => {
+  const raw = priceForm.costPrice
+  const num = Number(raw)
+  if (!raw || Number.isNaN(num)) return ''
+  return Math.abs(num) < 10000 ? `${num.toFixed(2)} 元` : formatWan(num)
+})
+
+const parsePrice = (value: string) => {
+  const raw = String(value ?? '')
+    .replace(/,/g, '')
+    .trim()
+  if (!raw) return null
+  const n = Number(raw)
+  return Number.isNaN(n) || n < 0 ? undefined : n
+}
+
+const savePrice = async () => {
+  const costPrice = parsePrice(priceForm.costPrice)
+  const agreedPrice = parsePrice(priceForm.agreedPrice)
+  if (costPrice === undefined || agreedPrice === undefined) {
+    message.warning('价格需为不小于 0 的数字')
+    return
+  }
+  const pricesChanged =
+    parsePrice(priceOriginal.costPrice) !== costPrice ||
+    parsePrice(priceOriginal.agreedPrice) !== agreedPrice
+  const settlementChanged =
+    (priceOriginal.settlementMethod ?? null) !== (priceForm.settlementMethod ?? null) ||
+    (priceOriginal.collectionPartyId ?? null) !== (priceForm.collectionPartyId ?? null)
+  priceSaving.value = true
+  try {
+    let version = lockVersion.value
+    if (pricesChanged) {
+      await OpportunityApi.updatePrices({
+        id: opportunityId.value!,
+        lockVersion: version,
+        costPrice,
+        agreedPrice
+      })
+      version++
+    }
+    if (settlementChanged) {
+      await OpportunityApi.updateSettlement({
+        id: opportunityId.value!,
+        lockVersion: version,
+        settlementMethod: priceForm.settlementMethod || null,
+        collectionPartyId: priceForm.collectionPartyId || null
+      })
+    }
+    message.success('已保存')
+    priceOriginal.costPrice = text(costPrice)
+    priceOriginal.agreedPrice = text(agreedPrice)
+    priceOriginal.settlementMethod = priceForm.settlementMethod ?? null
+    priceOriginal.collectionPartyId = priceForm.collectionPartyId ?? null
+    prices.cost = costPrice
+    prices.agreed = agreedPrice
+    emit('success')
+  } finally {
+    priceSaving.value = false
+  }
+}
+
+/** 金额实时换算成「万」，避免用户数位数（25 的表单规范） */
 const form = reactive({
   priceType: 'agreed' as 'agreed' | 'cost' | 'contract',
   amount: '',
@@ -187,7 +327,6 @@ const form = reactive({
   updatePrice: true
 })
 
-/** 金额实时换算成「万」，避免用户数位数（25 的表单规范） */
 const amountWan = computed(() => {
   const raw = form.amount
   const num = Number(raw)
@@ -221,8 +360,16 @@ const open = async (id: number, opportunityName?: string) => {
     data.costPrice === null || data.costPrice === undefined ? null : Number(data.costPrice)
   prices.agreed =
     data.agreedPrice === null || data.agreedPrice === undefined ? null : Number(data.agreedPrice)
+  if (props.showPrice) {
+    lockVersion.value = data.lockVersion ?? 0
+    priceForm.costPrice = text(data.costPrice)
+    priceForm.agreedPrice = text(data.agreedPrice)
+    priceForm.settlementMethod = data.settlementMethod ?? null
+    priceForm.collectionPartyId = data.collectionPartyId ?? null
+    Object.assign(priceOriginal, { ...priceForm })
+  }
   await load()
-  if (!items.value.length) startAdd()
+  if (!items.value.length && !props.showPrice) startAdd()
 }
 defineExpose({ open })
 
@@ -348,6 +495,17 @@ const remove = async (item: PriceEvidence) => {
 </script>
 
 <style scoped>
+.price-block {
+  margin-bottom: 4px;
+}
+
+.price-hint {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--el-text-color-secondary);
+}
+
 .evidence-tip {
   margin-bottom: 10px;
   font-size: 12px;

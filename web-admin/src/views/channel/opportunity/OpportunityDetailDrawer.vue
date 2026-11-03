@@ -32,11 +32,13 @@
         </el-button>
         <template #dropdown>
           <el-dropdown-menu>
-            <el-dropdown-item v-if="checkPermi(['channel:opportunity:update'])" command="price">
-              价格与结算
-            </el-dropdown-item>
-            <el-dropdown-item v-if="checkPermi(['channel:debt:query'])" command="evidence">
-              价格凭证
+            <el-dropdown-item
+              v-if="
+                checkPermi(['channel:opportunity:update']) || checkPermi(['channel:debt:query'])
+              "
+              command="price"
+            >
+              价格与凭证
             </el-dropdown-item>
             <el-dropdown-item v-if="checkPermi(['channel:debt:query'])" command="share">
               分享
@@ -57,24 +59,29 @@
         </template>
       </el-tab-pane>
     </el-tabs>
-    <el-radio-group
-      v-if="currentGroup.tabs.length > 1"
-      v-model="activeTab"
-      size="small"
-      class="opp-subtabs"
-    >
-      <el-radio-button
-        v-for="tab in currentGroup.tabs"
-        :key="tab"
-        :value="tab"
-        :class="{ 'is-empty': subCount(tab) === 0 }"
-      >
-        {{ SUB_LABELS[tab] }}<template v-if="subCount(tab) !== null"> {{ subCount(tab) }}</template>
-      </el-radio-button>
-    </el-radio-group>
-
-    <el-tabs v-model="activeTab" v-loading="loading" class="opp-panes">
-      <el-tab-pane label="概览" name="overview">
+    <div v-loading="loading" class="opp-panes">
+      <section v-if="isGroupTab('overview')" id="opp-section-overview" class="opp-section">
+        <!-- 缺价格提示（仅「项目详情」整页内嵌的精简形态）：点一下直接去补 -->
+        <template v-if="compact">
+          <el-alert
+            v-if="prices.cost === null"
+            type="warning"
+            :closable="false"
+            class="opp-missing-alert"
+            @click="openPriceEvidence"
+          >
+            <template #title>缺成本价 → 补</template>
+          </el-alert>
+          <el-alert
+            v-if="prices.agreed === null"
+            type="warning"
+            :closable="false"
+            class="opp-missing-alert"
+            @click="openPriceEvidence"
+          >
+            <template #title>缺约定价 → 补</template>
+          </el-alert>
+        </template>
         <!--
           「待确认线索」按新方案删掉：它只从 Excel 备注里来，系统做主账本以后不会再有新的
           （已有的在迁移时转成跟进或待办）。这里先隐藏入口，代码留着。
@@ -119,7 +126,7 @@
             :key="step.key"
             class="chain-steps__item"
             :class="'is-' + step.state"
-            @click="activeTab = step.tab"
+            @click="jumpTo(step.tab)"
           >
             <div class="chain-steps__dot">
               <Icon v-if="step.state === 'done'" icon="ep:check" :size="12" />
@@ -301,21 +308,24 @@
             />
           </el-table>
         </template>
-      </el-tab-pane>
+      </section>
 
-      <el-tab-pane :label="`跟进(${followups.length})`" name="followup">
-        <div class="tab-toolbar">
-          <el-button
-            size="small"
-            type="primary"
-            plain
-            v-hasPermi="['channel:follow-up:create']"
-            @click="followUpFormRef.open('create', undefined, opportunityId)"
-          >
-            <Icon icon="ep:chat-line-round" class="mr-4px" /> 记跟进
-          </el-button>
+      <section v-if="isGroupTab('followup')" id="opp-section-followup" class="opp-section">
+        <div class="opp-section__head">
+          <span class="opp-section__title">跟进 {{ followups.length }}</span>
+          <span class="opp-section__actions">
+            <el-button
+              link
+              type="primary"
+              size="small"
+              v-hasPermi="['channel:follow-up:create']"
+              @click="followUpFormRef.open('create', undefined, opportunityId)"
+            >
+              <Icon icon="ep:chat-line-round" class="mr-4px" /> 记跟进
+            </el-button>
+          </span>
         </div>
-        <el-table :data="followups" :stripe="true" size="small">
+        <el-table v-if="followups.length" :data="followups" :stripe="true" size="small">
           <el-table-column
             label="跟进时间"
             align="center"
@@ -346,21 +356,24 @@
             </template>
           </el-table-column>
         </el-table>
-      </el-tab-pane>
+      </section>
 
-      <el-tab-pane :label="`需求(${requirements.length})`" name="requirement">
-        <div class="tab-toolbar">
-          <el-button
-            size="small"
-            type="primary"
-            plain
-            v-hasPermi="['channel:requirement:create']"
-            @click="requirementFormRef.open('create', undefined, { opportunityId })"
-          >
-            <Icon icon="ep:plus" class="mr-4px" /> 新增需求/问题
-          </el-button>
+      <section v-if="isGroupTab('requirement')" id="opp-section-requirement" class="opp-section">
+        <div class="opp-section__head">
+          <span class="opp-section__title">需求 {{ requirements.length }}</span>
+          <span class="opp-section__actions">
+            <el-button
+              link
+              type="primary"
+              size="small"
+              v-hasPermi="['channel:requirement:create']"
+              @click="requirementFormRef.open('create', undefined, { opportunityId })"
+            >
+              <Icon icon="ep:plus" class="mr-4px" /> 新增
+            </el-button>
+          </span>
         </div>
-        <el-table :data="requirements" :stripe="true" size="small">
+        <el-table v-if="requirements.length" :data="requirements" :stripe="true" size="small">
           <el-table-column label="类型" align="center" prop="kind">
             <template #default="scope">
               <dict-tag :type="DICT_TYPE.CHANNEL_REQUIREMENT_KIND" :value="scope.row.kind" />
@@ -398,21 +411,24 @@
             </template>
           </el-table-column>
         </el-table>
-      </el-tab-pane>
+      </section>
 
-      <el-tab-pane :label="`方案(${solutions.length})`" name="solution">
-        <div class="tab-toolbar">
-          <el-button
-            size="small"
-            type="primary"
-            plain
-            v-hasPermi="['channel:solution-version:create']"
-            @click="solutionFormRef.open('create', undefined, { opportunityId })"
-          >
-            <Icon icon="ep:document-add" class="mr-4px" /> 新建方案版本
-          </el-button>
+      <section v-if="isGroupTab('solution')" id="opp-section-solution" class="opp-section">
+        <div class="opp-section__head">
+          <span class="opp-section__title">方案 {{ solutions.length }}</span>
+          <span class="opp-section__actions">
+            <el-button
+              link
+              type="primary"
+              size="small"
+              v-hasPermi="['channel:solution-version:create']"
+              @click="solutionFormRef.open('create', undefined, { opportunityId })"
+            >
+              <Icon icon="ep:document-add" class="mr-4px" /> 新建版本
+            </el-button>
+          </span>
         </div>
-        <el-table :data="solutions" :stripe="true" size="small">
+        <el-table v-if="solutions.length" :data="solutions" :stripe="true" size="small">
           <el-table-column label="版本" align="center" prop="versionNo" width="80" />
           <el-table-column label="标题" align="left" prop="title" min-width="200" />
           <el-table-column label="状态" align="center" prop="status">
@@ -492,29 +508,32 @@
             </template>
           </el-table-column>
         </el-table>
-      </el-tab-pane>
+      </section>
 
-      <el-tab-pane :label="`报价(${quotes.length})`" name="quote">
-        <div class="tab-toolbar">
-          <el-button
-            size="small"
-            type="primary"
-            plain
-            v-hasPermi="['channel:quote-version:create']"
-            @click="quoteFormRef.open('create', undefined, { opportunityId })"
-          >
-            <Icon icon="ep:price-tag" class="mr-4px" /> 新建报价版本
-          </el-button>
+      <section v-if="isGroupTab('quote')" id="opp-section-quote" class="opp-section">
+        <div class="opp-section__head">
+          <span class="opp-section__title">报价 {{ quotes.length }}</span>
+          <span class="opp-section__actions">
+            <el-button
+              link
+              type="primary"
+              size="small"
+              v-hasPermi="['channel:quote-version:create']"
+              @click="quoteFormRef.open('create', undefined, { opportunityId })"
+            >
+              <Icon icon="ep:price-tag" class="mr-4px" /> 新建版本
+            </el-button>
+          </span>
         </div>
         <DealReferencePanel
-          v-if="activeTab === 'quote' && opportunity?.id && checkPermi(['channel:debt:query'])"
+          v-if="opportunity?.id && checkPermi(['channel:debt:query'])"
           :opportunity-id="opportunity.id"
           :channel-party-id="opportunity.primaryChannelPartyId"
           :cost-price="prices.cost"
           :agreed-price="prices.agreed"
           :contract-amount="prices.contract"
         />
-        <el-table :data="quotes" :stripe="true" size="small">
+        <el-table v-if="quotes.length" :data="quotes" :stripe="true" size="small">
           <el-table-column label="版本" align="center" prop="versionNo" width="80" />
           <el-table-column label="我方成本" align="right" prop="ourCostAmount" min-width="110">
             <template #default="scope">{{ formatAmount(scope.row.ourCostAmount, '') }}</template>
@@ -612,31 +631,33 @@
             </template>
           </el-table-column>
         </el-table>
-      </el-tab-pane>
+      </section>
 
-      <el-tab-pane :label="`合同(${contracts.length})`" name="contract">
-        <div class="tab-toolbar">
-          <el-button
-            size="small"
-            type="primary"
-            plain
-            v-hasPermi="['channel:contract:create']"
-            @click="contractFormRef.open('create', undefined, { opportunityId, kind: 'upstream' })"
-          >
-            <Icon icon="ep:document" class="mr-4px" /> 登记渠道/客户合同
-          </el-button>
-          <el-button
-            size="small"
-            type="primary"
-            plain
-            v-hasPermi="['channel:contract:create']"
-            @click="contractFormRef.open('create', undefined, { opportunityId, kind: 'own' })"
-          >
-            <Icon icon="ep:document-add" class="mr-4px" /> 新建本方合同
-          </el-button>
+      <section v-if="isGroupTab('contract')" id="opp-section-contract" class="opp-section">
+        <div class="opp-section__head">
+          <span class="opp-section__title">合同 {{ contracts.length }}</span>
+          <span class="opp-section__actions">
+            <el-button
+              link
+              type="primary"
+              size="small"
+              v-hasPermi="['channel:contract:create']"
+              @click="contractFormRef.open('create', undefined, { opportunityId, kind: 'upstream' })"
+            >
+              <Icon icon="ep:document" class="mr-4px" /> 登记渠道/客户合同
+            </el-button>
+            <el-button
+              link
+              type="primary"
+              size="small"
+              v-hasPermi="['channel:contract:create']"
+              @click="contractFormRef.open('create', undefined, { opportunityId, kind: 'own' })"
+            >
+              <Icon icon="ep:document-add" class="mr-4px" /> 新建本方合同
+            </el-button>
+          </span>
         </div>
-        <el-table :data="contracts" :stripe="true" size="small">
-          <el-table-column label="编码" align="center" prop="code" min-width="140" />
+        <el-table v-if="contracts.length" :data="contracts" :stripe="true" size="small">
           <el-table-column label="名称" align="left" prop="name" min-width="180" />
           <el-table-column label="类型" align="center" prop="kind">
             <template #default="scope">
@@ -649,7 +670,7 @@
             </template>
           </el-table-column>
           <el-table-column label="基础金额" align="right" prop="amount" min-width="120">
-            <template #default="scope">{{ formatAmount(scope.row.amount, '') }}</template>
+            <template #default="scope">{{ formatWan(scope.row.amount) }}</template>
           </el-table-column>
           <el-table-column label="操作" align="center" width="260" fixed="right">
             <template #default="scope">
@@ -672,7 +693,7 @@
                 签署主体
               </el-button>
               <el-button
-                v-if="['draft', 'pending_sign', 'signed'].includes(scope.row.status)"
+                v-if="['draft', 'pending_sign'].includes(scope.row.status)"
                 link
                 type="primary"
                 v-hasPermi="['channel:contract:change-status']"
@@ -704,14 +725,36 @@
               >
                 {{ scope.row.annual ? '按年 ✓' : '设为按年' }}
               </el-button>
+              <el-dropdown
+                v-if="scope.row.status === 'signed'"
+                v-hasPermi="['channel:contract:change-status']"
+                trigger="click"
+                @command="onContractCommand($event, scope.row)"
+              >
+                <el-button link type="primary">
+                  更多<Icon icon="ep:arrow-down" class="ml-2px" />
+                </el-button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item
+                      command="terminate"
+                      v-hasPermi="['channel:contract:change-status']"
+                    >
+                      终止
+                    </el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
             </template>
           </el-table-column>
         </el-table>
-      </el-tab-pane>
+      </section>
 
-      <el-tab-pane :label="`变更(${changes.length})`" name="change">
-        <el-table :data="changes" :stripe="true" size="small">
-          <el-table-column label="编码" align="center" prop="code" min-width="140" />
+      <section v-if="isGroupTab('change')" id="opp-section-change" class="opp-section">
+        <div class="opp-section__head">
+          <span class="opp-section__title">变更 {{ changes.length }}</span>
+        </div>
+        <el-table v-if="changes.length" :data="changes" :stripe="true" size="small">
           <el-table-column label="标题" align="left" prop="title" min-width="180" />
           <el-table-column label="状态" align="center" prop="status">
             <template #default="scope">
@@ -727,10 +770,13 @@
             min-width="160"
           />
         </el-table>
-      </el-tab-pane>
+      </section>
 
-      <el-tab-pane :label="`验收(${acceptances.length})`" name="acceptance">
-        <el-table :data="acceptances" :stripe="true" size="small">
+      <section v-if="isGroupTab('acceptance')" id="opp-section-acceptance" class="opp-section">
+        <div class="opp-section__head">
+          <span class="opp-section__title">验收 {{ acceptances.length }}</span>
+        </div>
+        <el-table v-if="acceptances.length" :data="acceptances" :stripe="true" size="small">
           <el-table-column label="名称" align="left" prop="name" min-width="180" />
           <el-table-column label="类型" align="center" prop="kind">
             <template #default="scope">
@@ -750,10 +796,13 @@
             min-width="160"
           />
         </el-table>
-      </el-tab-pane>
+      </section>
 
-      <el-tab-pane :label="`交付项目(${projects.length})`" name="project">
-        <el-table :data="projects" :stripe="true" size="small">
+      <section v-if="isGroupTab('project')" id="opp-section-project" class="opp-section">
+        <div class="opp-section__head">
+          <span class="opp-section__title">交付项目 {{ projects.length }}</span>
+        </div>
+        <el-table v-if="projects.length" :data="projects" :stripe="true" size="small">
           <el-table-column label="项目编码" align="left" prop="code" min-width="150" />
           <el-table-column label="项目名称" align="left" prop="name" min-width="180" />
           <el-table-column label="状态" align="center" prop="status">
@@ -790,10 +839,13 @@
             width="120"
           />
         </el-table>
-      </el-tab-pane>
+      </section>
 
-      <el-tab-pane :label="`应收计划(${receivablePlans.length})`" name="receivable">
-        <el-table :data="receivablePlans" :stripe="true" size="small">
+      <section v-if="isGroupTab('receivable')" id="opp-section-receivable" class="opp-section">
+        <div class="opp-section__head">
+          <span class="opp-section__title">应收计划 {{ receivablePlans.length }}</span>
+        </div>
+        <el-table v-if="receivablePlans.length" :data="receivablePlans" :stripe="true" size="small">
           <el-table-column label="期次" align="center" prop="installmentNo" width="80" />
           <el-table-column label="名称" align="left" prop="name" min-width="180" />
           <el-table-column label="合同" align="left" min-width="160">
@@ -810,13 +862,20 @@
               />
             </template>
           </el-table-column>
-          <el-table-column
-            label="到期日"
-            align="center"
-            prop="dueDate"
-            :formatter="dateFormatter2"
-            min-width="120"
-          />
+          <el-table-column label="到期日" align="center" min-width="120">
+            <template #default="scope">
+              <el-button
+                v-if="!scope.row.dueDate"
+                link
+                type="warning"
+                size="small"
+                @click="planFormRef.open('update', scope.row.id)"
+              >
+                补到期日
+              </el-button>
+              <span v-else>{{ scope.row.dueDate }}</span>
+            </template>
+          </el-table-column>
           <el-table-column label="已开票" align="right" min-width="110">
             <template #default="scope">{{ formatAmount(planInvoiced(scope.row.id), '') }}</template>
           </el-table-column>
@@ -839,10 +898,13 @@
             </template>
           </el-table-column>
         </el-table>
-      </el-tab-pane>
+      </section>
 
-      <el-tab-pane :label="`开票(${invoices.length})`" name="invoice">
-        <el-table :data="invoices" :stripe="true" size="small">
+      <section v-if="isGroupTab('invoice')" id="opp-section-invoice" class="opp-section">
+        <div class="opp-section__head">
+          <span class="opp-section__title">开票 {{ invoices.length }}</span>
+        </div>
+        <el-table v-if="invoices.length" :data="invoices" :stripe="true" size="small">
           <el-table-column label="应收期次" min-width="150">
             <template #default="scope">{{
               receivablePlanName(scope.row.receivablePlanId)
@@ -876,21 +938,24 @@
             </template>
           </el-table-column>
         </el-table>
-      </el-tab-pane>
+      </section>
 
-      <el-tab-pane :label="`到账/核销(${receipts.length})`" name="receipt">
-        <div class="tab-toolbar">
-          <el-button
-            size="small"
-            type="primary"
-            plain
-            v-hasPermi="['channel:receipt:create']"
-            @click="receiptFormRef.open('create', undefined, { opportunityId })"
-          >
-            <Icon icon="ep:wallet" class="mr-4px" /> 登记到账
-          </el-button>
+      <section v-if="isGroupTab('receipt')" id="opp-section-receipt" class="opp-section">
+        <div class="opp-section__head">
+          <span class="opp-section__title">到账/核销 {{ receipts.length }}</span>
+          <span class="opp-section__actions">
+            <el-button
+              link
+              type="primary"
+              size="small"
+              v-hasPermi="['channel:receipt:create']"
+              @click="receiptFormRef.open('create', undefined, { opportunityId })"
+            >
+              <Icon icon="ep:wallet" class="mr-4px" /> 登记到账
+            </el-button>
+          </span>
         </div>
-        <el-table :data="receipts" :stripe="true" size="small">
+        <el-table v-if="receipts.length" :data="receipts" :stripe="true" size="small">
           <el-table-column label="编码" align="center" prop="code" min-width="140" />
           <el-table-column label="付款主体" align="left" min-width="140">
             <template #default="scope">{{ partyName(scope.row.payerPartyId) }}</template>
@@ -939,8 +1004,9 @@
           </el-table-column>
         </el-table>
 
-        <el-divider content-position="left">核销记录</el-divider>
-        <el-table :data="allocations" :stripe="true" size="small">
+        <template v-if="allocations.length">
+          <el-divider content-position="left">核销记录</el-divider>
+          <el-table :data="allocations" :stripe="true" size="small">
           <el-table-column label="到账编码" align="center" min-width="140">
             <template #default="scope">{{ receiptCode(scope.row.receiptId) }}</template>
           </el-table-column>
@@ -967,25 +1033,30 @@
             :formatter="dateTimeFormatter"
             min-width="160"
           />
-        </el-table>
+          </el-table>
+        </template>
         <PayablePanel
-          v-if="activeTab === 'receipt' && opportunity?.id && checkPermi(['channel:payable:query'])"
+          v-if="opportunity?.id && checkPermi(['channel:payable:query'])"
           :opportunity-id="opportunity.id"
         />
-      </el-tab-pane>
+      </section>
 
-      <el-tab-pane :label="`研发(${devRepos.length})`" name="dev">
-        <div class="dev-tab__summary">
-          <span>{{ devRepos.length }} 个仓库</span>
-          <span>本周提交 <b>{{ devSummary.weekCommits ?? 0 }}</b> 次</span>
-          <span>打开的合并请求 <b>{{ devSummary.openChangeRequests ?? 0 }}</b></span>
-          <span>待处理问题 <b>{{ devSummary.openIssues ?? 0 }}</b><template v-if="devSummary.blockerIssues">（严重 {{ devSummary.blockerIssues }}）</template></span>
-          <span class="dev-tab__spacer"></span>
-          <el-button size="small" type="primary" plain @click="openAttachRepos">挂仓库</el-button>
+      <section v-if="isGroupTab('dev')" id="opp-section-dev" class="opp-section">
+        <div class="opp-section__head">
+          <span class="opp-section__title">研发 {{ devRepos.length }}</span>
+          <span class="opp-section__actions">
+            <el-button link type="primary" size="small" @click="openAttachRepos">挂仓库</el-button>
+          </span>
         </div>
-        <el-empty v-if="!devRepos.length" description="这个商机还没有挂代码仓库" :image-size="60" />
+        <template v-if="devRepos.length">
+          <div class="dev-tab__summary">
+            <span>{{ devRepos.length }} 个仓库</span>
+            <span>本周提交 <b>{{ devSummary.weekCommits ?? 0 }}</b> 次</span>
+            <span>打开的合并请求 <b>{{ devSummary.openChangeRequests ?? 0 }}</b></span>
+            <span>待处理问题 <b>{{ devSummary.openIssues ?? 0 }}</b><template v-if="devSummary.blockerIssues">（严重 {{ devSummary.blockerIssues }}）</template></span>
+          </div>
 
-        <div v-for="group in devRepoGroups" :key="group.role" class="dev-group">
+          <div v-for="group in devRepoGroups" :key="group.role" class="dev-group">
           <div class="dev-group__title">
             {{ group.role }}
             <el-tag size="small" type="info">{{ group.items.length }}</el-tag>
@@ -1045,6 +1116,7 @@
             }}<template v-if="issue.line_start">:{{ issue.line_start }}</template></el-link>
           </div>
         </div>
+        </template>
 
         <el-dialog v-model="attachReposVisible" title="挂仓库到这个商机" width="640px" append-to-body>
           <div v-if="suggestedRepos.length" class="mb-12px">
@@ -1112,13 +1184,13 @@
           </el-table>
           <el-empty v-if="!scopeItems.length" description="还没有对照结果（需要有方案功能清单 + 深度分析）" :image-size="60" />
         </el-dialog>
-      </el-tab-pane>
+      </section>
 
-      <el-tab-pane :label="`时间线(${events.length})`" name="timeline">
-        <div v-if="!events.length" class="pt-40px">
-          <el-empty :image-size="90" description="暂无业务事件" />
+      <section v-if="isGroupTab('timeline')" id="opp-section-timeline" class="opp-section">
+        <div class="opp-section__head">
+          <span class="opp-section__title">时间线 {{ events.length }}</span>
         </div>
-        <div v-else class="channel-timeline">
+        <div v-if="events.length" class="channel-timeline">
           <template v-for="group in eventGroups" :key="group.date">
             <div class="tl-date">{{ group.label }}</div>
             <div v-for="event in group.items" :key="event.id" class="tl-row">
@@ -1156,10 +1228,13 @@
             </div>
           </template>
         </div>
-      </el-tab-pane>
+      </section>
 
-      <el-tab-pane label="AI 助手" name="assistant">
-        <div class="pt-10px">
+      <section v-if="isGroupTab('assistant')" id="opp-section-assistant" class="opp-section">
+        <div class="opp-section__head">
+          <span class="opp-section__title">AI 助手</span>
+        </div>
+        <div>
           <el-divider content-position="left">跟进建议</el-divider>
           <el-button
             type="primary"
@@ -1264,10 +1339,9 @@
             ai_tool_call）。
           </div>
         </div>
-      </el-tab-pane>
-    </el-tabs>
-    <PriceDialog ref="priceRef" @success="handleOpen" />
-    <EvidenceDialog ref="evidenceRef" @success="handleOpen" />
+      </section>
+    </div>
+    <EvidenceDialog ref="evidenceRef" :show-price="true" @success="handleOpen" />
     <ShareLinkDialog ref="shareRef" />
     <ClueAdoptDialog ref="clueAdoptRef" @success="onClueAdopted" />
   </component>
@@ -1321,6 +1395,7 @@ import { DICT_TYPE } from '@/utils/dict'
 import {
   formatAmount,
   formatDateTime,
+  formatWan,
   dateTimeFormatter,
   dateFormatter2
 } from '../components/useChannelFormat'
@@ -1334,7 +1409,6 @@ import { DevRepositoryApi } from '@/api/channel/devrepository'
 import DevRepositoryDrawer from '../devrepository/DevRepositoryDrawer.vue'
 import { actionLabel, matchStatusLabel, matchStatusTag, relativeTime, severityLabel, severityTag } from '../dev/devLabels'
 import { DevRunLogApi } from '@/api/channel/devrunlog'
-import PriceDialog from '../debt/PriceDialog.vue'
 import EvidenceDialog from '../debt/EvidenceDialog.vue'
 import { checkPermi } from '@/utils/permission'
 import ShareLinkDialog from '../sharelink/ShareLinkDialog.vue'
@@ -1453,28 +1527,13 @@ const GROUPS = [
   // 研发页签原来没挂到任何分组里，等于点不到；按样稿（03-商机详情）补到「记录」组
   { key: 'record', label: '记录', tabs: ['timeline', 'dev', 'assistant'] }
 ]
-const SUB_LABELS: Record<string, string> = {
-  overview: '概览',
-  followup: '跟进',
-  requirement: '需求',
-  solution: '方案',
-  quote: '报价',
-  contract: '合同',
-  change: '变更',
-  acceptance: '验收',
-  project: '交付项目',
-  receivable: '应收计划',
-  invoice: '开票',
-  receipt: '到账/核销',
-  timeline: '时间线',
-  dev: '研发',
-  assistant: 'AI 建议'
-}
 /** 每组上次看的子页签，切回来时还在原处 */
 const lastSub = reactive<Record<string, string>>({})
 const currentGroup = computed(
   () => GROUPS.find((g) => g.tabs.includes(activeTab.value)) ?? GROUPS[0]
 )
+/** 当前分组是否包含某个小节：分组内的小节一页往下排，靠它决定哪些小节渲染 */
+const isGroupTab = (tab: string) => currentGroup.value.tabs.includes(tab)
 const activeGroup = computed({
   get: () => currentGroup.value.key,
   set: (key: string) => {
@@ -1482,12 +1541,22 @@ const activeGroup = computed({
     activeTab.value = lastSub[key] ?? group.tabs[0]
   }
 })
+/** 点到业务链路的某一步：切到对应分组，并把该小节滚进视野 */
+const jumpTo = (tab: string) => {
+  activeTab.value = tab
+  nextTick(() => {
+    document.getElementById(`opp-section-${tab}`)?.scrollIntoView({ block: 'start' })
+  })
+}
 watch(activeTab, (tab) => {
   lastSub[currentGroup.value.key] = tab
-  if (tab === 'dev') {
-    loadDev()
-  }
 })
+watch(
+  () => currentGroup.value.key,
+  (key) => {
+    if (key === 'record') loadDev()
+  }
+)
 /** 研发页签按角色分组 */
 const devRepoGroups = computed(() => {
   const groups = new Map<string, any[]>()
@@ -1779,11 +1848,23 @@ const open = (row: Opportunity, tab?: string, action?: 'followup' | 'receipt') =
 watch(drawerVisible, (value) => {
   if (!value && agentCurrent.value?.id === opportunity.value?.id) setAgentOpportunity(null)
 })
-/** 「更多」里的次要操作（价格与结算 / 价格凭证 / 分享） */
+/** 「更多」里的次要操作（价格与凭证 / 分享） */
 const onActionCommand = (command: string) => {
-  if (command === 'price') priceRef?.value?.open(opportunity.value?.id)
-  else if (command === 'evidence') evidenceRef?.value?.open(opportunity.value?.id, opportunity.value?.name)
+  if (command === 'price') openPriceEvidence()
   else if (command === 'share') shareRef?.value?.open(opportunity.value?.id, opportunity.value?.name)
+}
+/** 打开合并后的「价格与凭证」抽屉（概览缺价格提示条也走这里） */
+const openPriceEvidence = () => {
+  evidenceRef.value?.open(opportunity.value?.id, opportunity.value?.name)
+}
+/** 合同行「更多」：终止前先二次确认，再走状态迁移表单（原因由表单收集） */
+const onContractCommand = async (command: string, row: Contract) => {
+  if (command !== 'terminate') return
+  await message.dangerConfirm(
+    '终止后合同不再计入有效金额，已排的应收计划和已开票不受影响。这个操作会记进系统日志。',
+    { title: `终止「${row.name}」？`, action: '终止' }
+  )
+  contractStatusRef.value?.open(row)
 }
 
 /** ===== 工作台操作 ===== */
@@ -1880,7 +1961,6 @@ const handleConfirmReceipt = async (receipt: Receipt) => {
 
 /** 概览关键金额：由后端统一口径计算（已签合同有效金额含调整；应收/已收/逾期与看板一致） */
 const amounts = ref<OpportunityAmountSummary>()
-const priceRef = ref()
 const evidenceRef = ref()
 const shareRef = ref()
 /** 本项目的回款通道费（季总扣费），签约时扣的从实际收款差额里扣除 */
@@ -2230,17 +2310,42 @@ defineExpose({ open })
   color: var(--el-text-color-secondary);
 }
 
-.opp-subtabs {
-  margin-bottom: 10px;
+/* 分组内的小节：一页往下排，空小节只占标题这一行 */
+.opp-section {
+  margin-bottom: 18px;
 }
 
-.opp-subtabs .is-empty :deep(.el-radio-button__inner) {
-  color: var(--el-text-color-placeholder);
+.opp-section__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
 }
 
-/* 具体页签的标题栏由上面的分组和子切换代替 */
-.opp-panes > :deep(.el-tabs__header) {
-  display: none;
+.opp-section__title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.opp-section__actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.opp-section__actions::before {
+  content: '·';
+  color: var(--el-text-color-secondary);
+}
+
+/* 概览顶部的缺价格提示条：整条可点，点一下去补 */
+.opp-missing-alert {
+  margin-bottom: 8px;
+  cursor: pointer;
 }
 
 .chain-steps {
@@ -2355,13 +2460,6 @@ defineExpose({ open })
 .opp-quote__title {
   font-weight: 600;
   color: var(--el-text-color-primary);
-}
-
-.tab-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 10px;
 }
 
 .price-strip {
