@@ -91,6 +91,17 @@ public class AiRunDO extends TenantBaseDO {
      * 错误摘要，不含密钥
      */
     private String errorSummary;
-
+    /**
+     * 输入 token
+     */
+    private Integer inputTokens;
+    /**
+     * 输出 token
+     */
+    private Integer outputTokens;
+    /**
+     * 耗时毫秒
+     */
+    private Long durationMs;
 
 }

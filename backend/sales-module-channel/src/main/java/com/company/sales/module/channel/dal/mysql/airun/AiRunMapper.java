@@ -21,6 +21,7 @@ public interface AiRunMapper extends BaseMapperX<AiRunDO> {
         return selectPage(reqVO, new LambdaQueryWrapperX<AiRunDO>()
                 .eqIfPresent(AiRunDO::getOpportunityId, reqVO.getOpportunityId())
                 .eqIfPresent(AiRunDO::getStatus, reqVO.getStatus())
+                .eqIfPresent(AiRunDO::getAgentCode, reqVO.getAgentCode())
                 .betweenIfPresent(AiRunDO::getCreateTime, reqVO.getCreateTime())
                 .orderByDesc(AiRunDO::getId));
     }

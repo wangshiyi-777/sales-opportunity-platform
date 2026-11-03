@@ -20,6 +20,17 @@ export interface AiRun {
   endedTime?: string | null
   errorSummary?: string | null
   createTime?: string
+  inputTokens?: number
+  outputTokens?: number
+  durationMs?: number
+}
+
+/** AI 调用概览 */
+export interface AiRunSummary {
+  todayCount?: number
+  todayTokens?: number
+  todayFailed?: number
+  weekAvgTokens?: number
 }
 
 // AI业务运行与人工采纳 API
@@ -27,6 +38,11 @@ export const AiRunApi = {
   // 查询AI业务运行与人工采纳分页
   getAiRunPage: async (params: any) => {
     return await request.get({ url: `/channel/ai-run/page`, params })
+  },
+
+  /** 调用概览：今日调用 / 今日 token / 今日失败 / 近 7 天日均 */
+  summary: async (): Promise<AiRunSummary> => {
+    return await request.get({ url: `/channel/ai-run/summary` })
   },
 
   // 查询AI业务运行与人工采纳详情

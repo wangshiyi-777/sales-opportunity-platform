@@ -30,4 +30,9 @@ public interface AiRunService {
      */
     PageResult<AiRunDO> getAiRunPage(AiRunPageReqVO pageReqVO);
 
+    /**
+     * 调用概览：今日调用次数 / 今日 token / 今日失败 / 近 7 天日均 token
+     */
+    AiRunSummaryRespVO summary();
+
 }

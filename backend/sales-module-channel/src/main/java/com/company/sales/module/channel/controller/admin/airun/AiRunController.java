@@ -79,6 +79,13 @@ public class AiRunController {
         return success(BeanUtils.toBean(pageResult, AiRunRespVO.class));
     }
 
+    @GetMapping("/summary")
+    @Operation(summary = "AI 调用概览：今日调用 / 今日 token / 今日失败 / 近 7 天日均")
+    @PreAuthorize("@ss.hasPermission('channel:ai-run:query')")
+    public CommonResult<AiRunSummaryRespVO> summary() {
+        return success(aiRunService.summary());
+    }
+
     @GetMapping("/export-excel")
     @Operation(summary = "导出AI业务运行与人工采纳 Excel")
     @PreAuthorize("@ss.hasPermission('channel:ai-run:export')")

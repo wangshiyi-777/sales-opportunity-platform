@@ -88,4 +88,13 @@ public class AiRunRespVO {
     @ExcelProperty("创建时间")
     private LocalDateTime createTime;
 
+    @Schema(description = "输入 token")
+    private Integer inputTokens;
+
+    @Schema(description = "输出 token")
+    private Integer outputTokens;
+
+    @Schema(description = "耗时毫秒")
+    private Long durationMs;
+
 }
