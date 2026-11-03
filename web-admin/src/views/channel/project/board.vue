@@ -4,9 +4,6 @@
     <div class="board-head">
       <div>
         <b class="board-title">项目</b>
-        <span class="board-sub">
-          一个商机就是一个项目：从线索一直到收完钱。原来的商机、合同、交付项目、应收都在这一张表里，按阶段切。
-        </span>
       </div>
       <el-button
         type="primary"
@@ -101,6 +98,15 @@
       </el-table-column>
 
       <el-table-column label="阶段" min-width="220">
+        <template #header>
+          <span>阶段</span>
+          <el-tooltip
+            content="四格依次是：谈 · 签 · 交付 · 收。绿 = 做完，蓝 = 进行中，橙 = 卡住，红 = 逾期或延期"
+            placement="top"
+          >
+            <Icon icon="ep:info-filled" class="ml-4px proj-muted" />
+          </el-tooltip>
+        </template>
         <template #default="{ row }">
           <div class="segments">
             <span
@@ -115,38 +121,47 @@
         </template>
       </el-table-column>
 
-      <el-table-column label="钱（本方合同 · 已收 · 欠）" min-width="240" align="right">
+      <el-table-column label="合同额" width="120" align="right">
         <template #default="{ row }">
-          <span v-if="Number(row.contractAmount) > 0">
-            {{ formatWan(row.contractAmount) }} · 已收 {{ formatWan(row.receivedAmount) }}
-            <span :class="{ 'is-danger': Number(row.owedAmount) > 0 }">
-              · 欠 {{ formatWan(row.owedAmount) }}
-            </span>
+          <span v-if="Number(row.contractAmount) > 0">{{ formatWan(row.contractAmount) }}</span>
+          <span v-else-if="estimateOf(row)" class="proj-muted">
+            预计 {{ formatWan(estimateOf(row)!.expected) }}
           </span>
-          <span v-else-if="estimateOf(row)" class="text-[#5C6066] dark:text-[var(--el-text-color-secondary)]">
-            预计 {{ formatWan(estimateOf(row)!.expected) }} · 客户预算
-            {{ formatWan(estimateOf(row)!.budget) }}
-          </span>
-          <span v-else class="text-[#5C6066] dark:text-[var(--el-text-color-secondary)]">—</span>
+          <span v-else class="proj-muted">—</span>
         </template>
       </el-table-column>
 
-      <el-table-column label="卡在哪" min-width="170">
+      <el-table-column label="已收" width="110" align="right">
         <template #default="{ row }">
-          <span v-if="stuckOf(row)" :class="'stuck is-' + stuckOf(row)!.tone">
+          <span v-if="Number(row.contractAmount) > 0" class="proj-received">
+            {{ formatWan(row.receivedAmount) }}
+          </span>
+          <span v-else class="proj-muted">—</span>
+        </template>
+      </el-table-column>
+
+      <el-table-column label="还欠" width="110" align="right">
+        <template #default="{ row }">
+          <span v-if="Number(row.owedAmount) > 0" class="proj-owed">
+            {{ formatWan(row.owedAmount) }}
+          </span>
+          <span v-else class="proj-muted">—</span>
+        </template>
+      </el-table-column>
+
+      <el-table-column label="卡在哪" min-width="150">
+        <template #default="{ row }">
+          <span v-if="stuckOf(row)" class="stuck proj-ellipsis" :class="'is-' + stuckOf(row)!.tone">
             {{ stuckOf(row)!.text }}
           </span>
-          <span v-else class="text-[#5C6066] dark:text-[var(--el-text-color-secondary)]">—</span>
+          <span v-else class="proj-muted">—</span>
         </template>
       </el-table-column>
 
-      <el-table-column label="下一步" min-width="150">
+      <el-table-column label="最近跟进" width="120">
         <template #default="{ row }">
-          <div v-if="row.nextAction" class="next-action">{{ row.nextAction }}</div>
-          <div v-if="row.nextFollowUpTime" class="next-date">
-            {{ formatFollowDate(row.nextFollowUpTime) }}
-          </div>
-          <span v-if="!row.nextAction && !row.nextFollowUpTime" class="text-[#5C6066] dark:text-[var(--el-text-color-secondary)]">—</span>
+          <span v-if="row.lastFollowUpTime">{{ formatFollowDate(row.lastFollowUpTime) }}</span>
+          <span v-else class="proj-muted">—</span>
         </template>
       </el-table-column>
 
@@ -538,5 +553,26 @@ onMounted(() => {
   margin-top: 12px;
   font-size: 12px;
   color: var(--el-text-color-secondary);
+}
+
+/* 列表收敛：三列钱各自右对齐；「卡在哪」一行省略 */
+.proj-muted {
+  color: var(--el-text-color-secondary);
+}
+
+.proj-received {
+  color: var(--el-color-success);
+}
+
+.proj-owed {
+  color: var(--el-color-danger);
+}
+
+.proj-ellipsis {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>

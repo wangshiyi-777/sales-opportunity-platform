@@ -6,12 +6,6 @@
         <div class="dash-head__date">{{ headline }}</div>
       </div>
       <div class="dash-head__actions">
-        <UserSelect
-          v-model="ownerUserId"
-          placeholder="全部负责人"
-          class="!w-160px"
-          @update:model-value="getData"
-        />
         <el-button :icon="Refresh" circle title="刷新" @click="getData" />
         <el-button
           type="primary"
@@ -85,7 +79,7 @@
         <template v-else>
           <div v-for="group in todoGroups" :key="group.key" class="todo__group">
             <div class="todo__group-head" :class="group.tone">
-              {{ group.label }} {{ group.rows.length }}
+              {{ group.label }} {{ group.total }}
             </div>
             <ul class="todo__list">
               <li
@@ -98,10 +92,8 @@
                   dueText(row.dueTime)
                 }}</span>
                 <div class="todo__main">
-                  <div class="todo__title">{{ row.title }}</div>
-                  <div class="todo__sub">
-                    <span>{{ row.opportunityName || '渠道事项' }}</span>
-                    <span v-if="userName(row.ownerUserId)">{{ userName(row.ownerUserId) }}</span>
+                  <div class="todo__title">
+                    {{ rowTitle(row) }}
                     <span
                       v-if="row.opportunityId && riskScores[row.opportunityId]"
                       class="todo__score"
@@ -121,6 +113,20 @@
                 </el-button>
               </li>
             </ul>
+            <div
+              v-if="group.total > group.rows.length"
+              class="todo__more"
+              @click="expandKind(group.key)"
+            >
+              还有 {{ group.total - group.rows.length }} 条 ›
+            </div>
+            <div
+              v-else-if="group.total > TODO_PAGE_SIZE"
+              class="todo__more"
+              @click="collapseKind(group.key)"
+            >
+              收起
+            </div>
           </div>
         </template>
       </section>
@@ -161,11 +167,16 @@
             <h2>未来 3 个月要收的钱</h2>
           </div>
           <div v-if="!forecastMonths.length" class="panel__empty">还没有应收计划或还款承诺。</div>
-          <div v-for="row in forecastMonths" :key="row.month" class="fc-row">
-            <span class="fc-row__label">{{ row.label }}</span>
-            <div class="fc-row__track"><div class="fc-row__fill" :style="{ width: row.width }"></div></div>
-            <b class="fc-row__amount">{{ formatWan(row.amount) }}</b>
+          <div v-else-if="forecastAllZero" class="panel__empty">
+            还没有排了到期日的应收 · 去项目里补到期日
           </div>
+          <template v-else>
+            <div v-for="row in forecastMonths" :key="row.month" class="fc-row">
+              <span class="fc-row__label">{{ row.label }}</span>
+              <div class="fc-row__track"><div class="fc-row__fill" :style="{ width: row.width }"></div></div>
+              <b class="fc-row__amount">{{ formatWan(row.amount) }}</b>
+            </div>
+          </template>
           <div class="panel__note">应收计划 + 渠道还款承诺，按把握度加权</div>
         </section>
 
@@ -189,7 +200,6 @@ import { openProjectDetail } from '../components/useOpenProject'
 import FocusCard from './FocusCard.vue'
 import CollectionLogDialog from '../debt/CollectionLogDialog.vue'
 import { ProjectRisk, ProjectRiskApi } from '@/api/channel/projectrisk'
-import UserSelect from '../components/UserSelect.vue'
 import { DebtApi, DebtSummary, StuckDeal, DebtForecast } from '@/api/channel/debt'
 import { DebtPromiseApi, DebtPromiseReminder } from '@/api/channel/debtpromise'
 import { KpiApi, ChannelWeeklyReport } from '@/api/channel/kpi'
@@ -198,7 +208,7 @@ import { checkPermi } from '@/utils/permission'
 
 defineOptions({ name: 'ChannelDashboard' })
 
-const { userName, loadUsers } = useChannelNames()
+const { loadUsers } = useChannelNames()
 
 const loading = ref(true)
 const ownerUserId = ref<number>()
@@ -255,20 +265,38 @@ const headline = computed(() => {
   return parts.join('；')
 })
 
-/** 今天要做的：按 已过期 / 今天 / 以后 分组 */
+/** 今天要做的：按提醒类型分组，每组默认只显示前 5 条，其余折叠（原来 74 条平铺要滚三屏） */
+const TODO_PAGE_SIZE = 5
+const expandedKinds = reactive(new Set<string>())
+const expandKind = (kind: string) => expandedKinds.add(kind)
+const collapseKind = (kind: string) => expandedKinds.delete(kind)
+
 const todoGroups = computed(() => {
-  const groups = [
-    { key: 'late', label: '已过期', tone: 'is-danger', rows: [] as DashboardRisk[] },
-    { key: 'today', label: '今天', tone: '', rows: [] as DashboardRisk[] },
-    { key: 'later', label: '以后', tone: '', rows: [] as DashboardRisk[] }
-  ]
+  const byKind = new Map<string, DashboardRisk[]>()
   for (const row of filteredRisks.value) {
-    const days = overdueDays(row.dueTime)
-    const group = days > 0 ? groups[0] : days === 0 ? groups[1] : groups[2]
-    group.rows.push(row)
+    const list = byKind.get(row.kind) ?? []
+    list.push(row)
+    byKind.set(row.kind, list)
   }
-  return groups.filter((group) => group.rows.length > 0)
+  return [...byKind.entries()]
+    .map(([kind, rows]) => ({
+      key: kind,
+      label: riskMeta(kind)?.label ?? kind,
+      tone: riskMeta(kind)?.tagType === 'danger' ? 'is-danger' : '',
+      total: rows.length,
+      rows: expandedKinds.has(kind) ? rows : rows.slice(0, TODO_PAGE_SIZE)
+    }))
+    .sort((a, b) => b.total - a.total)
 })
+
+const riskMeta = (kind: string) => RISK_META.find((meta) => meta.kind === kind)
+
+/** 主标题写项目名（提醒类型已经在分组头上说了，不再重复「商机停滞提醒：」前缀） */
+const rowTitle = (row: DashboardRisk) => {
+  if (row.opportunityName) return row.opportunityName
+  // 渠道级提醒（还款承诺、诉讼时效）没有商机名，去掉标题里的类型前缀当主体
+  return row.title.replace(/^[^：:]{2,12}[：:]/, '') || row.title
+}
 
 /** 这周要催的钱：承诺到期的 + 签了没收完卡住的 */
 const weekCollect = computed(() => {
@@ -307,6 +335,11 @@ const forecastMonths = computed(() => {
     width: `${Math.max(2, (Number(item.weightedAmount ?? 0) / max) * 100)}%`
   }))
 })
+
+/** 三个月都是 0 时不要画三条空进度条，直接说清楚缺什么 */
+const forecastAllZero = computed(
+  () => forecastMonths.value.length > 0 && forecastMonths.value.every((row) => row.amount === 0)
+)
 
 /** 催款清单：复制成一段能直接发微信的文字 */
 const copyCollectList = async () => {
@@ -373,27 +406,17 @@ const asks = computed<AskItem[]>(() => {
 
   list.push({
     key: 'uncollected',
-    label: '签了还没收完',
-    value: String(data?.signedNotReceivedCount ?? 0),
-    unit: '个',
-    hint: `未收 ${formatWan(data?.unpaidAmount)}`,
-    link: 'ChannelProjectBoard'
-  })
-
-  list.push({
-    key: 'money',
-    label: '合同 / 已收 / 未收',
-    value: `${wanNum(data?.ownContractAmount)} / ${wanNum(data?.receivedAmount)} / ${wanNum(
-      data?.unpaidAmount
-    )}`,
-    unit: '万元 · 今年',
+    label: `签了还没收完（${data?.signedNotReceivedCount ?? 0} 个）`,
+    value: wanNum(data?.unpaidAmount),
+    unit: '万',
     exact: `本方合同 ${formatAmount(data?.ownContractAmount, '元')}，已收 ${formatAmount(
       data?.receivedAmount,
       '元'
     )}，未收 ${formatAmount(data?.unpaidAmount, '元')}`,
-    hint: `开票 ${formatWan(data?.invoicedAmount)}，其中开票未收 ${formatWan(
-      data?.invoicedUnreceivedAmount
-    )}`
+    hint: `合同 ${formatWan(data?.ownContractAmount)} · 已收 ${formatWan(
+      data?.receivedAmount
+    )} · 开票未收 ${formatWan(data?.invoicedUnreceivedAmount)}`,
+    link: 'ChannelProjectBoard'
   })
 
   if (debt.value) {
@@ -893,6 +916,11 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
 
   &__name {
     font-size: 13px;
+    /* 项目名最多两行，超出省略 */
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
   }
 
   &__sub {
@@ -904,6 +932,7 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   &__right {
     flex-shrink: 0;
     text-align: right;
+    white-space: nowrap;
 
     b {
       display: block;
@@ -1003,6 +1032,18 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* 每组默认只显示前几条，其余折叠成一行 */
+.todo__more {
+  padding: 6px 6px 2px;
+  font-size: 13px;
+  color: var(--el-color-primary);
+  cursor: pointer;
+}
+
+.todo__more:hover {
+  text-decoration: underline;
 }
 
 .todo__row {
