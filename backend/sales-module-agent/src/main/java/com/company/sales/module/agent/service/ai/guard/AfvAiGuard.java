@@ -229,9 +229,12 @@ public class AfvAiGuard {
                 + " FROM channel_ai_call_log WHERE tenant_id=? AND started_time >= CURDATE()", Long.class, tenant));
         result.put("weekAvgTokens", jdbcTemplate.queryForObject("SELECT COALESCE(ROUND(SUM(input_tokens+output_tokens)/7),0)"
                 + " FROM channel_ai_call_log WHERE tenant_id=? AND started_time >= CURDATE()-INTERVAL 6 DAY", Long.class, tenant));
-        result.put("breakers", jdbcTemplate.queryForList("SELECT model_id, model_name, state, fail_kind, reason,"
-                + " started_time FROM channel_ai_breaker WHERE tenant_id=? AND state='open'"
-                + " ORDER BY started_time DESC", tenant));
+        // 模型名：熔断表里可能没记（老数据），回落到模型表的显示名，别把「模型 #1」这种编码露给人看
+        result.put("breakers", jdbcTemplate.queryForList("SELECT b.model_id,"
+                + " COALESCE(b.model_name, m.name, CONCAT('模型 ', b.model_id)) AS model_name,"
+                + " b.state, b.fail_kind, b.reason, b.started_time FROM channel_ai_breaker b"
+                + " LEFT JOIN afv_ai_model m ON m.id=b.model_id AND m.deleted=0"
+                + " WHERE b.tenant_id=? AND b.state='open' ORDER BY b.started_time DESC", tenant));
         return result;
     }
 
