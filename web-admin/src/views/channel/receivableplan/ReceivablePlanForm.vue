@@ -33,13 +33,47 @@
         <div v-if="amountWan" class="mt-2px text-12px text-[#5C6066]">= {{ amountWan }}</div>
       </el-form-item>
       <el-form-item label="触发依据" prop="triggerType">
-        <el-select v-model="formData.triggerType" placeholder="请选择触发依据" class="!w-full">
+        <el-select
+          v-model="formData.triggerType"
+          placeholder="请选择触发依据"
+          class="!w-full"
+          @change="handleTriggerChange"
+        >
           <el-option
             v-for="dict in getStrDictOptions(DICT_TYPE.CHANNEL_RECEIVABLE_PLAN_TRIGGER_TYPE)"
             :key="dict.value"
             :label="dict.label"
             :value="dict.value"
           />
+        </el-select>
+      </el-form-item>
+      <el-form-item
+        v-if="formData.triggerType === 'milestone'"
+        label="挂到哪个里程碑"
+        prop="acceptanceId"
+      >
+        <el-select
+          v-model="formData.acceptanceId"
+          :placeholder="formData.contractId ? '请选择里程碑' : '请先选择本方合同'"
+          :disabled="!formData.contractId"
+          :loading="milestoneLoading"
+          clearable
+          class="!w-full"
+        >
+          <el-option
+            v-for="item in milestones"
+            :key="item.id"
+            :label="milestoneLabel(item)"
+            :value="item.id!"
+          >
+            <span>{{ milestoneName(item) }}</span>
+            <span
+              v-if="milestoneStatusText(item)"
+              class="ml-6px text-12px text-[var(--el-text-color-secondary)]"
+            >
+              {{ milestoneStatusText(item) }}
+            </span>
+          </el-option>
         </el-select>
       </el-form-item>
       <el-form-item label="付款触发条件" prop="triggerDescription">
@@ -54,7 +88,7 @@
         />
       </el-form-item>
       <el-form-item
-        v-if="['signing', 'acceptance'].includes(formData.triggerType ?? '')"
+        v-if="['signing', 'milestone'].includes(formData.triggerType ?? '')"
         label="账期天数"
         prop="paymentTermDays"
       >
@@ -67,7 +101,7 @@
           class="!w-180px"
         />
         <span class="ml-8px text-12px text-[var(--el-text-color-secondary)]">
-          {{ formData.triggerType === 'signing' ? '合同签署' : '验收通过' }}后 N
+          {{ formData.triggerType === 'signing' ? '合同签署' : '里程碑完成' }}后 N
           天到期；不填按当天到期
         </span>
       </el-form-item>
@@ -91,6 +125,7 @@
 <script setup lang="ts">
 import { getStrDictOptions, DICT_TYPE } from '@/utils/dict'
 import { ReceivablePlanApi, ReceivablePlan } from '@/api/channel/receivableplan'
+import { AcceptanceApi, Acceptance } from '@/api/channel/acceptance'
 import ContractSelect from '../components/ContractSelect.vue'
 import PartySelect from '../components/PartySelect.vue'
 import UserSelect from '../components/UserSelect.vue'
@@ -118,12 +153,103 @@ const amountWan = computed(() => {
   if (!raw || Number.isNaN(num)) return ''
   return Math.abs(num) < 10000 ? `${num.toFixed(2)} 元` : formatWan(num)
 })
+
+/** 里程碑触发：按所选合同拉该合同所在项目的里程碑 */
+const milestones = ref<Acceptance[]>([])
+const milestoneLoading = ref(false)
+const loadMilestones = async () => {
+  const contractId = formData.value.contractId
+  if (!contractId) {
+    milestones.value = []
+    return
+  }
+  milestoneLoading.value = true
+  try {
+    milestones.value = (await AcceptanceApi.listByContract(contractId)) ?? []
+  } catch {
+    milestones.value = []
+  } finally {
+    milestoneLoading.value = false
+  }
+}
+/** 选项名称：终验加「（最终验收）」 */
+const milestoneName = (item: Acceptance) => {
+  const name = item.name || `#${item.id}`
+  return item.kind === 'final' ? `${name}（最终验收）` : name
+}
+/** 已完成 / 进行中加状态小字；未开始不显示 */
+const milestoneStatusText = (item: Acceptance) => {
+  if (item.status !== 'passed' && item.status !== 'in_progress') return ''
+  const fallback = item.status === 'passed' ? '已完成' : '进行中'
+  const label = getStrDictOptions(DICT_TYPE.CHANNEL_ACCEPTANCE_STATUS).find(
+    (dict) => dict.value === item.status
+  )?.label
+  return label ?? fallback
+}
+const milestoneLabel = (item: Acceptance) => {
+  const status = milestoneStatusText(item)
+  return status ? `${milestoneName(item)} · ${status}` : milestoneName(item)
+}
+
+/** 合同变了：重新拉里程碑；已选的里程碑不在新列表里就清掉 */
+watch(
+  () => formData.value.contractId,
+  async (contractId, oldContractId) => {
+    if (contractId === oldContractId) return
+    await loadMilestones()
+    if (
+      formData.value.acceptanceId &&
+      !milestones.value.some((item) => item.id === formData.value.acceptanceId)
+    ) {
+      formData.value.acceptanceId = undefined
+    }
+  }
+)
+
+/** 触发依据切换：清掉另一套字段的校验残留 */
+const handleTriggerChange = () => {
+  nextTick(() => formRef.value?.clearValidate(['dueDate', 'acceptanceId']))
+  if (
+    formData.value.triggerType === 'milestone' &&
+    formData.value.contractId &&
+    !milestones.value.length
+  ) {
+    loadMilestones()
+  }
+}
+
 const formRules = {
   contractId: [{ required: true, message: '本方合同不能为空', trigger: 'change' }],
   installmentNo: [{ required: true, message: '期次编号不能为空', trigger: 'blur' }],
   name: [{ required: true, message: '应收款项名称不能为空', trigger: 'blur' }],
   amount: [{ required: true, message: '本期应收金额不能为空', trigger: 'blur' }, moneyRule],
   triggerType: [{ required: true, message: '触发依据不能为空', trigger: 'change' }],
+  // 里程碑触发时，必须挂到一个里程碑上
+  acceptanceId: [
+    {
+      validator: (_rule: any, value: any, callback: any) => {
+        if (formData.value.triggerType === 'milestone' && !value) {
+          callback(new Error('请选择挂靠的里程碑'))
+        } else {
+          callback()
+        }
+      },
+      trigger: 'change'
+    }
+  ],
+  // 指定日期触发时才要求填到期日
+  dueDate: [
+    {
+      validator: (_rule: any, value: any, callback: any) => {
+        if (formData.value.triggerType === 'date' && !value) {
+          callback(new Error('指定日期触发时到期日不能为空'))
+        } else {
+          callback()
+        }
+      },
+      trigger: 'change'
+    }
+  ],
   ownerUserId: [{ required: true, message: '催收负责人不能为空', trigger: 'change' }]
 }
 
@@ -157,6 +283,9 @@ const submitForm = async () => {
       ...formData.value,
       // 首期只支持 CNY：币种不在表单中暴露，提交时兜底固定为 CNY
       currency: formData.value.currency || 'CNY',
+      // 只有里程碑触发才保留挂靠的里程碑；其他触发方式提交时清空
+      acceptanceId:
+        formData.value.triggerType === 'milestone' ? (formData.value.acceptanceId ?? null) : null,
       amount: formData.value.amount === '' ? undefined : formData.value.amount
     }
     if (formType.value === 'create') {

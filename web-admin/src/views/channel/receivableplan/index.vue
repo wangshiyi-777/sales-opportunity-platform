@@ -151,7 +151,12 @@
           />
         </template>
       </el-table-column>
-      <el-table-column v-if="!isHidden('acceptance')" label="关联验收" align="left" min-width="150">
+      <el-table-column
+        v-if="!isHidden('acceptance')"
+        label="挂的里程碑"
+        align="left"
+        min-width="150"
+      >
         <template #default="scope">{{ acceptanceName(scope.row.acceptanceId) }}</template>
       </el-table-column>
       <el-table-column
@@ -278,7 +283,7 @@ const columnOptions = [
   { key: 'amount', label: '本期应收金额' },
   { key: 'currency', label: '币种' },
   { key: 'triggerType', label: '触发依据' },
-  { key: 'acceptance', label: '关联验收' },
+  { key: 'acceptance', label: '挂的里程碑' },
   { key: 'triggerDescription', label: '付款触发条件' },
   { key: 'dueDate', label: '到期日' },
   { key: 'status', label: '计划状态' },

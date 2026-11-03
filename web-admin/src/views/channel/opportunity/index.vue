@@ -404,6 +404,37 @@
   <ExcelImportDialog ref="importRef" @success="getList" @records="batchRef.open()" />
   <ImportDraftDrawer ref="draftRef" @success="getList" />
   <ImportBatchDrawer ref="batchRef" @changed="getList" @draft="openDraft" />
+
+  <!-- 商机转项目：先选里程碑模板，再生成交付里程碑 -->
+  <el-dialog v-model="convertVisible" title="转为交付项目" width="420px" append-to-body>
+    <div class="mb-12px text-13px text-[var(--el-text-color-secondary)]">
+      按里程碑模板生成交付里程碑
+    </div>
+    <el-form label-position="top">
+      <el-form-item label="里程碑模板">
+        <el-select
+          v-model="convertTemplateId"
+          placeholder="请选择里程碑模板"
+          clearable
+          :loading="convertLoading"
+          class="!w-full"
+        >
+          <el-option
+            v-for="tpl in templateOptions"
+            :key="tpl.id"
+            :label="tpl.isDefault ? `${tpl.name}（默认）` : tpl.name"
+            :value="tpl.id!"
+          />
+        </el-select>
+      </el-form-item>
+    </el-form>
+    <template #footer>
+      <el-button @click="convertVisible = false">取消</el-button>
+      <el-button type="primary" :loading="convertSubmitting" @click="confirmConvert">
+        确认转换
+      </el-button>
+    </template>
+  </el-dialog>
 </template>
 
 <script setup lang="ts">
@@ -432,6 +463,7 @@ import { openProjectDetail } from '../components/useOpenProject'
 import ExcelImportDialog from './ExcelImportDialog.vue'
 import ImportDraftDrawer from './ImportDraftDrawer.vue'
 import { ImportDraftApi } from '@/api/channel/importdraft'
+import { MilestoneTemplateApi, MilestoneTemplate } from '@/api/channel/milestonetemplate'
 import ImportBatchDrawer from './ImportBatchDrawer.vue'
 import FollowUpForm from '../followup/FollowUpForm.vue'
 import UserSelect from '../components/UserSelect.vue'
@@ -515,6 +547,15 @@ const onFilePicked = async (event: Event) => {
 /** 从导入记录继续确认未提交的草稿 */
 const openDraft = (draftId: number) => draftRef.value?.open(draftId)
 const batchRef = ref()
+
+/** 转项目确认框：选择里程碑模板 */
+const LAST_TEMPLATE_KEY = 'channel_last_milestone_template'
+const convertVisible = ref(false)
+const convertLoading = ref(false)
+const convertSubmitting = ref(false)
+const convertRow = ref<any>()
+const convertTemplateId = ref<number>()
+const templateOptions = ref<MilestoneTemplate[]>([])
 
 /** 查询列表 */
 const getList = async () => {
@@ -607,11 +648,41 @@ const resetQuery = () => {
 
 const openForm = (type: 'create' | 'update', id?: number) => formRef.value.open(type, id)
 
-/** 商机转项目（幂等，已有项目直接返回） */
+/** 商机转项目：先弹确认框选里程碑模板（幂等，已有项目直接返回） */
 const convertToProject = async (row: any) => {
-  const projectId = await OpportunityApi.convertToProject(row.id)
-  message.success(`已转为交付项目（编号 ${projectId}）`)
-  getList()
+  convertRow.value = row
+  convertVisible.value = true
+  if (!templateOptions.value.length) {
+    convertLoading.value = true
+    try {
+      templateOptions.value = (await MilestoneTemplateApi.getList()) ?? []
+    } finally {
+      convertLoading.value = false
+    }
+  }
+  // 默认选中上次用过的模板；没有就选默认模板，再没有就选第一个
+  const last = Number(localStorage.getItem(LAST_TEMPLATE_KEY))
+  const exists = (id?: number) => id != null && templateOptions.value.some((tpl) => tpl.id === id)
+  convertTemplateId.value = exists(last)
+    ? last
+    : (templateOptions.value.find((tpl) => tpl.isDefault)?.id ?? templateOptions.value[0]?.id)
+}
+
+/** 确认转换：带上所选模板 */
+const confirmConvert = async () => {
+  if (!convertRow.value) return
+  convertSubmitting.value = true
+  try {
+    await OpportunityApi.convertToProject(convertRow.value.id, convertTemplateId.value)
+    if (convertTemplateId.value != null) {
+      localStorage.setItem(LAST_TEMPLATE_KEY, String(convertTemplateId.value))
+    }
+    message.success('已转为交付项目')
+    convertVisible.value = false
+    getList()
+  } finally {
+    convertSubmitting.value = false
+  }
 }
 
 /** 行点击打开详情 */
@@ -677,7 +748,6 @@ const handleExport = async () => {
     exportLoading.value = false
   }
 }
-
 
 /** 从全局搜索跳过来时带名称筛选 */
 const applyRouteFilter = (fetch = true) => {

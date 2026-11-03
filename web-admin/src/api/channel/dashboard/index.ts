@@ -11,6 +11,9 @@ export interface DashboardRisk {
   ownerUserId?: number
   title: string
   dueTime?: number
+  /** 风险对象类型（如 acceptance 里程碑）与编号，供「更新进度」精确定位 */
+  targetType?: string | null
+  targetId?: number | null
 }
 
 export interface DashboardChannel {

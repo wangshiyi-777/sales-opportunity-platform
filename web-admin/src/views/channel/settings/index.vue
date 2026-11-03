@@ -11,7 +11,7 @@ import { loadChannelPage as load } from '../components/mergedPage'
  *
  * 原来是一个页面套三层页签（设置 10 项 → AI 设置 4 项 → 提醒规则 2 项），
  * 按《界面优化方案》改成左侧二级导航，一层到底：
- *   导入与备份（含原「导出中心」）/ AI / 提醒规则 / 税率口径 / 数据自检 / 分享链接 / 系统日志
+ *   导入与备份（含原「导出中心」）/ 里程碑模板 / AI / 提醒规则 / 税率口径 / 数据自检 / 分享链接 / 系统日志
  *
  * 「上传与识别」（发票照片识别、合同归档核对）不属于设置，
  * 已挪到项目详情的「收 / 签」里，从项目发起、自动带上项目。
@@ -20,6 +20,7 @@ defineOptions({ name: 'ChannelSettings' })
 
 const tabs = [
   { key: 'import-backup', label: '导入与备份', comp: [load('importbackup'), load('export')] },
+  { key: 'milestone-template', label: '里程碑模板', comp: load('milestonetemplate') },
   { key: 'ai', label: 'AI', comp: load('merged/aisetting') },
   { key: 'reminder', label: '提醒规则', comp: load('merged/reminder') },
   { key: 'tax-rate', label: '税率口径', comp: load('tax') },

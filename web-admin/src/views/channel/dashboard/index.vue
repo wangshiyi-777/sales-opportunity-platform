@@ -186,6 +186,7 @@
     </div>
 
     <CollectionLogDialog ref="collectionRef" @success="getData" />
+    <MilestoneProgressDrawer ref="milestoneProgressRef" @success="getData" />
   </div>
 </template>
 
@@ -199,6 +200,7 @@ import { useChannelNames } from '../components/useChannelNames'
 import { openProjectDetail } from '../components/useOpenProject'
 import FocusCard from './FocusCard.vue'
 import CollectionLogDialog from '../debt/CollectionLogDialog.vue'
+import MilestoneProgressDrawer from '../components/MilestoneProgressDrawer.vue'
 import { ProjectRisk, ProjectRiskApi } from '@/api/channel/projectrisk'
 import { DebtApi, DebtSummary, StuckDeal, DebtForecast } from '@/api/channel/debt'
 import { DebtPromiseApi, DebtPromiseReminder } from '@/api/channel/debtpromise'
@@ -234,7 +236,9 @@ const RISK_META: {
   { kind: 'payable_due', label: '应付可付款', tagType: 'success' },
   { kind: 'accepted_not_invoiced', label: '验收了未开票', tagType: 'warning' },
   { kind: 'dev_stale', label: '开发停滞', tagType: 'warning' },
-  { kind: 'review_blocker', label: '严重问题未处理', tagType: 'danger' }
+  { kind: 'review_blocker', label: '严重问题未处理', tagType: 'danger' },
+  { kind: 'milestone_due', label: '里程碑快到期', tagType: 'warning' },
+  { kind: 'milestone_overdue', label: '里程碑超期', tagType: 'danger' }
 ]
 
 const router = useRouter()
@@ -493,11 +497,29 @@ const riskAction = (row: DashboardRisk) => {
   return row.opportunityId ? action : undefined
 }
 const collectionRef = ref()
+const milestoneProgressRef = ref()
 const handleRisk = (row: DashboardRisk) => {
   const action = riskAction(row)
   if (!action) return
   if (action.collection) {
     collectionRef.value?.open({ channelPartyId: row.channelPartyId ?? undefined })
+    return
+  }
+  // 里程碑提醒：有里程碑编号就直接开「更新进度」；没有就按商机找到当前里程碑
+  if (row.kind === 'milestone_due' || row.kind === 'milestone_overdue') {
+    const targetType = (row as any).targetType
+    const targetId = (row as any).targetId
+    if (targetType === 'acceptance' && targetId) {
+      milestoneProgressRef.value?.open({
+        acceptanceId: Number(targetId),
+        name: row.opportunityName
+      })
+    } else if (row.opportunityId) {
+      milestoneProgressRef.value?.open({
+        opportunityId: row.opportunityId,
+        name: row.opportunityName
+      })
+    }
     return
   }
   openProjectDetail(row.opportunityId, { tab: action.tab, action: action.action })

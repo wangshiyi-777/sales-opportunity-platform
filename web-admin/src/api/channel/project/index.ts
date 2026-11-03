@@ -43,6 +43,10 @@ export interface ProjectBoardRow {
   devStaleDays?: number | null
   openBlockers?: number | null
   devNeedRepo?: boolean | null
+  /** 当前里程碑名（优先进行中，其次第一个未开始） */
+  currentMilestone?: string | null
+  /** 当前里程碑超期天数（计划日期早于今天且未完成），没超期为空 */
+  milestoneOverdueDays?: number | null
   /** 所属视图：talking / signed / delivering / collecting / settled / lost */
   tab?: string
   segments?: Record<string, ProjectSegmentState>

@@ -107,8 +107,11 @@ export interface OpportunityPartyLinkRequest {
 // 渠道商机 API
 export const OpportunityApi = {
   // 商机转项目（幂等，已有项目直接返回项目编号）
-  convertToProject: async (opportunityId: number): Promise<number> => {
-    return await request.post({ url: `/channel/project/convert`, params: { opportunityId } })
+  convertToProject: async (opportunityId: number, templateId?: number): Promise<number> => {
+    return await request.post({
+      url: `/channel/project/convert`,
+      params: { opportunityId, templateId }
+    })
   },
 
   // 查询渠道商机分页

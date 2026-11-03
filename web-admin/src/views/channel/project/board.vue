@@ -49,6 +49,13 @@
       >
         缺价格
       </button>
+      <button
+        class="board-chip"
+        :class="{ 'is-active': !!query.milestoneOverdue }"
+        @click="toggleMilestoneOverdue"
+      >
+        里程碑超期
+      </button>
       <el-select
         v-model="query.channelPartyId"
         placeholder="按渠道"
@@ -118,6 +125,12 @@
             ></span>
           </div>
           <div class="stage-text">{{ stageText(row) }}</div>
+          <div v-if="row.currentMilestone" class="stage-milestone">
+            {{ row.currentMilestone }}
+            <span v-if="Number(row.milestoneOverdueDays) > 0" class="is-danger">
+              · 超期 {{ row.milestoneOverdueDays }} 天
+            </span>
+          </div>
         </template>
       </el-table-column>
 
@@ -165,6 +178,19 @@
         </template>
       </el-table-column>
 
+      <el-table-column label="操作" width="110" align="center" fixed="right">
+        <template #default="{ row }">
+          <el-button
+            link
+            type="primary"
+            size="small"
+            @click.stop="openMilestoneProgress(row)"
+          >
+            更新进度
+          </el-button>
+        </template>
+      </el-table-column>
+
       <template #empty>
         <el-empty description="这个视图下还没有项目" :image-size="90" />
       </template>
@@ -187,6 +213,7 @@
     </div>
 
     <OpportunityForm ref="formRef" @success="reload" />
+    <MilestoneProgressDrawer ref="milestoneProgressRef" @success="reload" />
   </ContentWrap>
 </template>
 
@@ -195,6 +222,7 @@ import { formatWan } from '../components/useChannelFormat'
 import { ProjectApi, ProjectBoardRow } from '@/api/channel/project'
 import { PartyApi, Party } from '@/api/channel/party'
 import OpportunityForm from '../opportunity/OpportunityForm.vue'
+import MilestoneProgressDrawer from '../components/MilestoneProgressDrawer.vue'
 
 /**
  * 项目列表（新方案主入口）。
@@ -238,6 +266,7 @@ const query = reactive({
   flag: undefined as string | undefined,
   channelPartyId: undefined as number | undefined,
   keyword: '',
+  milestoneOverdue: undefined as boolean | undefined,
   pageNo: 1,
   pageSize: 20
 })
@@ -276,6 +305,12 @@ const switchTab = (tab: string) => {
 
 const toggleFlag = (flag: string) => {
   query.flag = query.flag === flag ? undefined : flag
+  reload()
+}
+
+/** 只看里程碑超期的行 */
+const toggleMilestoneOverdue = () => {
+  query.milestoneOverdue = query.milestoneOverdue ? undefined : true
   reload()
 }
 
@@ -361,6 +396,12 @@ const formatFollowDate = (time?: number | null) => {
 }
 
 const openForm = (type: 'create' | 'update', id?: number) => formRef.value?.open(type, id)
+
+/** 更新进度：按商机找到本项目，打开里程碑进度抽屉（取不到就退回项目详情交付页签） */
+const milestoneProgressRef = ref()
+const openMilestoneProgress = (row: ProjectBoardRow) => {
+  milestoneProgressRef.value?.open({ opportunityId: row.opportunityId, name: row.name })
+}
 
 /** 点开一行 = 进项目详情（从线索到收完钱一页到底） */
 const openDetail = (row: ProjectBoardRow) => {
@@ -517,6 +558,12 @@ onMounted(() => {
   margin-top: 5px;
   font-size: 12px;
   color: var(--el-text-color-regular);
+}
+
+.stage-milestone {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 
 .stuck {

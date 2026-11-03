@@ -92,6 +92,7 @@ import {
   OpportunityChainStatus
 } from '@/api/channel/opportunity'
 import { ProjectApi } from '@/api/channel/project'
+import { AcceptanceApi, Acceptance } from '@/api/channel/acceptance'
 import { OpportunityPartyApi } from '@/api/channel/opportunityparty'
 import { PartyApi } from '@/api/channel/party'
 import { EvidenceApi } from '@/api/channel/evidence'
@@ -121,6 +122,8 @@ const channelName = ref('')
 const customerName = ref('')
 const evidenceCount = ref(0)
 const navList = ref<Opportunity[]>([])
+/** 本项目的里程碑（交付阶段条显示当前里程碑与超期） */
+const milestones = ref<Acceptance[]>([])
 
 const navIndex = computed(() => navList.value.findIndex((item) => item.id === id.value))
 const hasPrev = computed(() => navIndex.value > 0)
@@ -156,6 +159,33 @@ const PROJECT_STATUS_LABELS: Record<string, string> = {
 }
 
 const pendingContractCount = computed(() => Number(chain.value?.pendingContractCount ?? 0))
+
+/** 当前里程碑：进行中的优先，没有就第一个未开始 */
+const currentMilestone = computed(
+  () =>
+    milestones.value.find((item) => item.status === 'in_progress') ??
+    milestones.value.find((item) => item.status === 'not_started')
+)
+
+/** 里程碑超期天数：计划日期早于今天且还没完成 */
+const milestoneOverdueDays = (milestone?: Acceptance) => {
+  if (!milestone?.plannedDate || milestone.status === 'passed') return 0
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const now = new Date()
+  const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+  if (milestone.plannedDate >= today) return 0
+  return Math.round((Date.parse(today) - Date.parse(milestone.plannedDate)) / 86400000)
+}
+
+/** 交付阶段小字：有里程碑就说里程碑（超期带天数），否则沿用项目状态中文 */
+const deliverText = computed(() => {
+  const milestone = currentMilestone.value
+  if (milestone?.name) {
+    const overdue = milestoneOverdueDays(milestone)
+    return overdue > 0 ? `${milestone.name}（超期 ${overdue} 天）` : milestone.name
+  }
+  return projectStatus.value ? PROJECT_STATUS_LABELS[projectStatus.value] ?? '推进中' : '未开始'
+})
 
 const stages = computed(() => {
   const stage = opp.value?.stage
@@ -195,7 +225,7 @@ const stages = computed(() => {
       key: 'deliver',
       label: '交付',
       state: deliverState,
-      text: projectStatus.value ? PROJECT_STATUS_LABELS[projectStatus.value] ?? '推进中' : '未开始'
+      text: deliverText.value
     },
     {
       key: 'collect',
@@ -231,6 +261,10 @@ const load = async () => {
     chain.value = chainList?.[0]
     projectStatus.value = projects?.list?.[0]?.status
     evidenceCount.value = Array.isArray(evidence) ? evidence.length : 0
+    const projectId = projects?.list?.[0]?.id
+    milestones.value = projectId
+      ? ((await AcceptanceApi.listByProject(projectId).catch(() => [])) ?? [])
+      : []
     await resolveNames(parties?.list ?? [])
   } finally {
     loading.value = false

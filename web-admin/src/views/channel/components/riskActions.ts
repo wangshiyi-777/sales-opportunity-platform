@@ -18,7 +18,10 @@ export const RISK_ACTIONS: Record<
   // 研发闭环新增三类
   accepted_not_invoiced: { label: '去开票', tab: 'invoice' },
   dev_stale: { label: '看研发', tab: 'dev' },
-  review_blocker: { label: '看问题', tab: 'dev' }
+  review_blocker: { label: '看问题', tab: 'dev' },
+  // 里程碑：从风险点直接更新进度（完成后触发挂着的应收）
+  milestone_due: { label: '更新进度', tab: 'deliver' },
+  milestone_overdue: { label: '更新进度', tab: 'deliver' }
 }
 
 /** 提醒类型中文名（看板与待办页共用） */
@@ -38,5 +41,8 @@ export const RISK_META: Record<string, { label: string; tagType: string }> = {
   // 研发闭环新增三类
   accepted_not_invoiced: { label: '验收了未开票', tagType: 'warning' },
   dev_stale: { label: '开发停滞', tagType: 'warning' },
-  review_blocker: { label: '严重问题未处理', tagType: 'danger' }
+  review_blocker: { label: '严重问题未处理', tagType: 'danger' },
+  // 里程碑提醒
+  milestone_due: { label: '里程碑快到期', tagType: 'warning' },
+  milestone_overdue: { label: '里程碑超期', tagType: 'danger' }
 }
