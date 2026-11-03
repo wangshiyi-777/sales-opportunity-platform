@@ -77,6 +77,9 @@ public class ChannelDashboardRespVO {
         private Long ownerUserId;
         private String title;
         private LocalDateTime dueTime;
+        /** 风险对象类型（如 acceptance 里程碑）与编号，供「更新进度」精确定位 */
+        private String targetType;
+        private Long targetId;
     }
 
     @Data

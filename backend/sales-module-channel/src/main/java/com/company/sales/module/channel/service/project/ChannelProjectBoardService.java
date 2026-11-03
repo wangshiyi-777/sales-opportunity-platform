@@ -80,6 +80,24 @@ public class ChannelProjectBoardService {
         String overdueAmount = "(SELECT COALESCE(SUM(p.amount - " + PLAN_ALLOCATED + "),0)" + planJoin + " AND " + PLAN_OVERDUE + ")";
         String lastProject = "(SELECT pr.%s FROM channel_project pr WHERE pr.opportunity_id=op.id AND pr.tenant_id=op.tenant_id"
                 + " AND pr.deleted=0 ORDER BY pr.id DESC LIMIT 1)";
+        String lastProjectId = "(SELECT pr.id FROM channel_project pr WHERE pr.opportunity_id=op.id AND pr.tenant_id=op.tenant_id"
+                + " AND pr.deleted=0 ORDER BY pr.id DESC LIMIT 1)";
+        // 当前里程碑：优先进行中的，没有就第一个未开始的
+        String currentMilestone = "COALESCE("
+                + "(SELECT a.name FROM channel_acceptance a WHERE a.project_id=" + lastProjectId
+                + " AND a.tenant_id=op.tenant_id AND a.deleted=0 AND a.status='in_progress' ORDER BY a.sort_no,a.id LIMIT 1),"
+                + "(SELECT a.name FROM channel_acceptance a WHERE a.project_id=" + lastProjectId
+                + " AND a.tenant_id=op.tenant_id AND a.deleted=0 AND a.status='not_started' ORDER BY a.sort_no,a.id LIMIT 1))";
+        // 当前里程碑超期天数：计划日期早于今天且未完成 = 今天 - 计划日期，否则为空
+        String milestoneOverdueDays = "(SELECT CASE WHEN a.planned_date IS NOT NULL AND a.planned_date < CURRENT_DATE"
+                + " THEN DATEDIFF(CURRENT_DATE, a.planned_date) ELSE NULL END FROM channel_acceptance a"
+                + " WHERE a.project_id=" + lastProjectId + " AND a.tenant_id=op.tenant_id AND a.deleted=0"
+                + " AND a.status IN ('not_started','in_progress')"
+                + " ORDER BY (a.status='in_progress') DESC, a.sort_no, a.id LIMIT 1)";
+        // 是否存在超期里程碑（筛选用）
+        String overdueMilestoneCount = "(SELECT COUNT(*) FROM channel_acceptance a WHERE a.project_id=" + lastProjectId
+                + " AND a.tenant_id=op.tenant_id AND a.deleted=0 AND a.status IN ('not_started','in_progress')"
+                + " AND a.planned_date IS NOT NULL AND a.planned_date < CURRENT_DATE)";
         String customerName = "(SELECT p.name FROM channel_opportunity_party opp JOIN channel_party p"
                 + " ON p.id=opp.party_id AND p.tenant_id=opp.tenant_id WHERE opp.opportunity_id=op.id AND opp.tenant_id=op.tenant_id"
                 + " AND opp.deleted=0 AND opp.role='end_customer' ORDER BY opp.id LIMIT 1)";
@@ -96,6 +114,9 @@ public class ChannelProjectBoardService {
                 + " " + String.format(lastProject, "status") + " AS project_status,"
                 + " " + String.format(lastProject, "dev_status_text") + " AS dev_status_text,"
                 + " " + String.format(lastProject, "need_dev") + " AS need_dev,"
+                + " " + currentMilestone + " AS current_milestone,"
+                + " " + milestoneOverdueDays + " AS milestone_overdue_days,"
+                + " " + overdueMilestoneCount + " AS overdue_milestone_count,"
                 + " (SELECT COUNT(*) FROM channel_project pr WHERE pr.opportunity_id=op.id AND pr.tenant_id=op.tenant_id AND pr.deleted=0) AS project_count"
                 + " FROM channel_opportunity op WHERE op.tenant_id=? AND op.deleted=0 AND " + businessGuard.visibility("op", false);
 
@@ -135,6 +156,9 @@ public class ChannelProjectBoardService {
             row.setDevStatusText((String) data.get("dev_status_text"));
             row.setNeedDev(bool(data.get("need_dev")));
             row.setProjectCount(intValue(data.get("project_count")));
+            row.setCurrentMilestone((String) data.get("current_milestone"));
+            row.setMilestoneOverdueDays(integer(data.get("milestone_overdue_days")));
+            row.setOverdueMilestoneCount(intValue(data.get("overdue_milestone_count")));
             row.setMissing(missing(row));
             rows.add(row);
         }
@@ -293,6 +317,9 @@ public class ChannelProjectBoardService {
         if ("missing-price".equals(request.getFlag()) && StrUtil.isBlank(row.getMissing())) {
             return false;
         }
+        if (Boolean.TRUE.equals(request.getMilestoneOverdue()) && intValue(row.getOverdueMilestoneCount()) == 0) {
+            return false;
+        }
         String keyword = StrUtil.trim(request.getKeyword());
         if (StrUtil.isBlank(keyword)) {
             return true;
@@ -341,6 +368,10 @@ public class ChannelProjectBoardService {
 
     private static Integer intValue(Object value) {
         return value == null ? 0 : ((Number) value).intValue();
+    }
+
+    private static Integer integer(Object value) {
+        return value == null ? null : ((Number) value).intValue();
     }
 
     private static BigDecimal decimal(Object value) {

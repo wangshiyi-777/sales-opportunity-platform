@@ -54,6 +54,81 @@ public class AcceptanceController {
         return success(true);
     }
 
+    @GetMapping("/list")
+    @Operation(summary = "获得某项目的里程碑列表（按 sortNo 升序）")
+    @Parameter(name = "projectId", description = "项目编号", required = true, example = "1024")
+    @PreAuthorize("@ss.hasPermission('channel:acceptance:query')")
+    public CommonResult<List<AcceptanceRespVO>> listByProject(@RequestParam("projectId") Long projectId) {
+        List<AcceptanceDO> list = acceptanceService.getAcceptanceListByProject(projectId);
+        return success(BeanUtils.toBean(list, AcceptanceRespVO.class));
+    }
+
+    @GetMapping("/list-by-contract")
+    @Operation(summary = "获得某本方合同（经项目关联）下的里程碑列表（按 sortNo 升序）")
+    @Parameter(name = "contractId", description = "本方合同编号", required = true, example = "1024")
+    @PreAuthorize("@ss.hasPermission('channel:acceptance:query')")
+    public CommonResult<List<AcceptanceRespVO>> listByContract(@RequestParam("contractId") Long contractId) {
+        List<AcceptanceDO> list = acceptanceService.getAcceptanceListByContract(contractId);
+        return success(BeanUtils.toBean(list, AcceptanceRespVO.class));
+    }
+
+    @PostMapping("/update")
+    @Operation(summary = "里程碑改名 / 改计划日期 / 改排序")
+    @PreAuthorize("@ss.hasPermission('channel:acceptance:create')")
+    public CommonResult<Boolean> update(@Valid @RequestBody MilestoneUpdateReqVO request) {
+        workflowService.updateMilestone(request);
+        return success(true);
+    }
+
+    @PostMapping("/reorder")
+    @Operation(summary = "里程碑拖动排序")
+    @PreAuthorize("@ss.hasPermission('channel:acceptance:create')")
+    public CommonResult<Boolean> reorder(@Valid @RequestBody MilestoneReorderReqVO request) {
+        workflowService.reorderMilestones(request);
+        return success(true);
+    }
+
+    @PostMapping("/start")
+    @Operation(summary = "开始里程碑")
+    @PreAuthorize("@ss.hasPermission('channel:acceptance:create')")
+    public CommonResult<Boolean> start(@Valid @RequestBody MilestoneStartReqVO request) {
+        workflowService.startMilestone(request.getId());
+        return success(true);
+    }
+
+    @PostMapping("/complete")
+    @Operation(summary = "完成里程碑")
+    @PreAuthorize("@ss.hasPermission('channel:acceptance:confirm')")
+    public CommonResult<Boolean> complete(@Valid @RequestBody MilestoneCompleteReqVO request) {
+        workflowService.completeMilestone(request);
+        return success(true);
+    }
+
+    @PostMapping("/reopen")
+    @Operation(summary = "退回里程碑（终验没通过时记原因）")
+    @PreAuthorize("@ss.hasPermission('channel:acceptance:confirm')")
+    public CommonResult<Boolean> reopen(@Valid @RequestBody MilestoneReopenReqVO request) {
+        workflowService.reopenMilestone(request);
+        return success(true);
+    }
+
+    @DeleteMapping("/delete")
+    @Operation(summary = "删除里程碑")
+    @Parameter(name = "id", description = "编号", required = true, example = "1024")
+    @PreAuthorize("@ss.hasPermission('channel:acceptance:create')")
+    public CommonResult<Boolean> delete(@RequestParam("id") Long id) {
+        workflowService.deleteMilestone(id);
+        return success(true);
+    }
+
+    @PostMapping("/schedule")
+    @Operation(summary = "按本方合同签约日排里程碑计划日期")
+    @PreAuthorize("@ss.hasPermission('channel:acceptance:create')")
+    public CommonResult<Boolean> schedule(@Valid @RequestBody MilestoneScheduleReqVO request) {
+        workflowService.scheduleMilestones(request.getProjectId());
+        return success(true);
+    }
+
     @GetMapping("/get")
     @Operation(summary = "获得项目验收记录")
     @Parameter(name = "id", description = "编号", required = true, example = "1024")

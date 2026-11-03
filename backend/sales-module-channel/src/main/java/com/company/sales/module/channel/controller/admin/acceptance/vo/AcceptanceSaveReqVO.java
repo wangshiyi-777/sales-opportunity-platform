@@ -30,13 +30,18 @@ public class AcceptanceSaveReqVO {
     @Size(max = 16, message = "类型：milestone阶段、final最终长度超限")
     private String kind;
 
-    @Schema(description = "状态：pending、passed、failed", requiredMode = Schema.RequiredMode.REQUIRED)
-    @NotEmpty(message = "状态：pending、passed、failed不能为空")
-    @Size(max = 16, message = "状态：pending、passed、failed长度超限")
+    @Schema(description = "同项目内排序，越小越靠前；不传则取当前最大 +10")
+    private Integer sortNo;
+
+    @Schema(description = "状态由后端按状态机写入，无需前端传")
+    @Size(max = 16, message = "状态长度超限")
     private String status;
 
     @Schema(description = "计划验收日期")
     private LocalDate plannedDate;
+
+    @Schema(description = "相对本方合同签订日的累计天数，用于按签约日排计划日期")
+    private Integer offsetDays;
 
     @Schema(description = "实际验收时间")
     private LocalDateTime completedTime;

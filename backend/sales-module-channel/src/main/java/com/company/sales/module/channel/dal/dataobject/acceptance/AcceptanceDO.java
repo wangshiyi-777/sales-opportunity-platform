@@ -41,7 +41,11 @@ public class AcceptanceDO extends TenantBaseDO {
      */
     private String kind;
     /**
-     * 状态：pending、passed、failed
+     * 同项目内排序，越小越靠前
+     */
+    private Integer sortNo;
+    /**
+     * 状态：not_started未开始、in_progress进行中、passed已完成（failed 仅保留给老数据）
      *
      */
     private String status;
@@ -49,6 +53,10 @@ public class AcceptanceDO extends TenantBaseDO {
      * 计划验收日期
      */
     private LocalDate plannedDate;
+    /**
+     * 相对本方合同签订日的累计天数，用于按签约日排计划日期
+     */
+    private Integer offsetDays;
     /**
      * 实际验收时间
      */

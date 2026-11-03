@@ -126,7 +126,7 @@ public class ChannelReceivableLedgerService {
                 + " AND project.tenant_id=plan.tenant_id AND project.deleted=0"
                 + " JOIN channel_opportunity op2 ON op2.id=project.opportunity_id AND op2.tenant_id=plan.tenant_id"
                 + " AND op2.deleted=0"
-                + " WHERE plan.tenant_id=? AND plan.deleted=0 AND plan.status='active' AND plan.trigger_type='acceptance'"
+                + " WHERE plan.tenant_id=? AND plan.deleted=0 AND plan.status='active' AND plan.trigger_type='milestone'"
                 + " AND project.status NOT IN ('accepted','closed') AND " + businessGuard.visibility("op2", false),
                 ChannelTenantContext.tenantId());
         vo.setDelivering(decimal(delivering.get("amount")));

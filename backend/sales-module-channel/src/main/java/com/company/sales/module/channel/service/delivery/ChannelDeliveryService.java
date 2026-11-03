@@ -2,12 +2,19 @@ package com.company.sales.module.channel.service.delivery;
 
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import cn.hutool.core.util.StrUtil;
+import cn.hutool.json.JSONArray;
+import cn.hutool.json.JSONObject;
+import cn.hutool.json.JSONUtil;
 import com.company.sales.framework.common.exception.ServiceException;
 import com.company.sales.framework.common.util.object.BeanUtils;
 import com.company.sales.framework.mybatis.core.query.LambdaQueryWrapperX;
 import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
 import com.company.sales.module.channel.controller.admin.acceptance.vo.AcceptanceResultReqVO;
 import com.company.sales.module.channel.controller.admin.acceptance.vo.AcceptanceSaveReqVO;
+import com.company.sales.module.channel.controller.admin.acceptance.vo.MilestoneCompleteReqVO;
+import com.company.sales.module.channel.controller.admin.acceptance.vo.MilestoneReopenReqVO;
+import com.company.sales.module.channel.controller.admin.acceptance.vo.MilestoneReorderReqVO;
+import com.company.sales.module.channel.controller.admin.acceptance.vo.MilestoneUpdateReqVO;
 import com.company.sales.module.channel.controller.admin.change.vo.ChangeDraftReqVO;
 import com.company.sales.module.channel.controller.admin.changeitem.vo.ChangeItemSaveReqVO;
 import com.company.sales.module.channel.controller.admin.common.vo.ChannelStatusReqVO;
@@ -119,6 +126,11 @@ public class ChannelDeliveryService {
     @Transactional(rollbackFor = Exception.class)
     public void changeProjectStatus(ChannelStatusReqVO request) {
         businessGuard.requirePermission("channel:project:change-status");
+        // 交付过程状态（planned/delivering/accepting/accepted）由里程碑推算，不再由人直接迁移；
+        // 这里只保留「关闭」与「取消」两个人工终态，其余走 applyStatusChange 的完整状态机（Excel 导入用）。
+        if (!Set.of("closed", "cancelled").contains(request.getStatus())) {
+            throw exception(INVALID_STATE);
+        }
         applyStatusChange(request);
     }
 
@@ -185,7 +197,7 @@ public class ChannelDeliveryService {
         if (rollbackFromAccepting) {
             // 终验失效时，同步撤回由该验收触发、尚未核销的应收到期日，避免继续产生逾期提醒
             int reset = jdbcTemplate.update("UPDATE channel_receivable_plan plan SET plan.due_date=NULL, plan.lock_version=plan.lock_version+1, plan.updater=?"
-                    + " WHERE plan.tenant_id=? AND plan.deleted=0 AND plan.status='active' AND plan.trigger_type='acceptance'"
+                    + " WHERE plan.tenant_id=? AND plan.deleted=0 AND plan.status='active' AND plan.trigger_type='milestone'"
                     + " AND plan.acceptance_id IN (SELECT acceptance.id FROM (SELECT id FROM channel_acceptance WHERE project_id=? AND tenant_id=?"
                     + " AND deleted=0 AND kind='final' AND status='passed') acceptance)"
                     + " AND NOT EXISTS (SELECT 1 FROM channel_receipt_allocation allocation WHERE allocation.receivable_plan_id=plan.id"
@@ -195,7 +207,7 @@ public class ChannelDeliveryService {
                 businessGuard.record(current.getOpportunityId(), "project", current.getId(), "reset_receivable", null,
                         Map.of("count", reset), "终验失效，撤回验收触发的应收到期日");
             }
-            int invalidated = jdbcTemplate.update("UPDATE channel_acceptance SET status='pending', confirmed_by=NULL,"
+            int invalidated = jdbcTemplate.update("UPDATE channel_acceptance SET status='not_started', confirmed_by=NULL,"
                             + " confirmed_contact_id=NULL, completed_time=NULL, updater=?"
                             + " WHERE project_id=? AND tenant_id=? AND deleted=0 AND kind='final' AND status='passed'",
                     actorText(), current.getId(), tenant());
@@ -351,69 +363,338 @@ public class ChannelDeliveryService {
                 current.getStatus(), request.getStatus());
     }
 
+    // ------------------------------------------------------------------
+    // 里程碑（复用 channel_acceptance：kind=milestone 阶段、final 最终验收）
+    // ------------------------------------------------------------------
+
+    /**
+     * 新建里程碑 / 验收记录。状态一律置未开始，由后端状态机维护；排序不传则取当前最大 +10。
+     */
     @Transactional(rollbackFor = Exception.class)
     public Long createAcceptance(AcceptanceSaveReqVO request) {
         businessGuard.requirePermission("channel:acceptance:create");
         ProjectDO project = lockProject(request.getProjectId());
-        if (Set.of("accepted", "closed", "cancelled").contains(project.getStatus())
-                || !Set.of("milestone", "final").contains(request.getKind())
-                || (request.getStatus() != null && !"pending".equals(request.getStatus()))) {
+        if (Set.of("closed", "cancelled").contains(project.getStatus())
+                || !Set.of("milestone", "final").contains(request.getKind())) {
             throw exception(INVALID_STATE);
         }
         AcceptanceDO acceptance = BeanUtils.toBean(request, AcceptanceDO.class);
         acceptance.setId(null);
-        acceptance.setStatus("pending");
+        acceptance.setStatus("not_started");
         acceptance.setConfirmedBy(null);
         acceptance.setConfirmedContactId(null);
         acceptance.setCompletedTime(null);
         acceptance.setResult(null);
+        if (acceptance.getSortNo() == null) {
+            Long max = jdbcTemplate.queryForObject("SELECT COALESCE(MAX(sort_no),0) FROM channel_acceptance"
+                    + " WHERE project_id=? AND tenant_id=? AND deleted=0", Long.class, project.getId(), tenant());
+            acceptance.setSortNo((max == null ? 0 : max.intValue()) + 10);
+        }
         businessGuard.attachments(request.getAttachmentFileIds());
         acceptanceMapper.insert(acceptance);
         businessGuard.record(project.getOpportunityId(), "acceptance", acceptance.getId(), "create", null,
-                Map.of("kind", request.getKind()), "创建验收记录");
+                Map.of("kind", request.getKind()), "创建里程碑");
         return acceptance.getId();
     }
 
+    /** 里程碑改名 / 改计划日期 / 改排序 */
     @Transactional(rollbackFor = Exception.class)
-    public void recordAcceptanceResult(AcceptanceResultReqVO request) {
-        businessGuard.requirePermission("channel:acceptance:confirm");
-        AcceptanceDO observed = acceptanceMapper.selectById(request.getId());
-        if (observed == null) {
-            throw exception(ACCEPTANCE_NOT_EXISTS);
+    public void updateMilestone(MilestoneUpdateReqVO request) {
+        businessGuard.requirePermission("channel:acceptance:create");
+        AcceptanceDO current = requireMilestone(request.getId());
+        ProjectDO project = lockProject(current.getProjectId());
+        if (Set.of("closed", "cancelled").contains(project.getStatus())) {
+            throw exception(INVALID_STATE);
         }
+        if (request.getName() == null && request.getPlannedDate() == null && request.getSortNo() == null) {
+            return;
+        }
+        LambdaUpdateWrapper<AcceptanceDO> update = new LambdaUpdateWrapper<AcceptanceDO>().eq(AcceptanceDO::getId, current.getId());
+        if (request.getName() != null) {
+            update.set(AcceptanceDO::getName, request.getName());
+        }
+        if (request.getPlannedDate() != null) {
+            update.set(AcceptanceDO::getPlannedDate, request.getPlannedDate());
+        }
+        if (request.getSortNo() != null) {
+            update.set(AcceptanceDO::getSortNo, request.getSortNo());
+        }
+        acceptanceMapper.update(null, update);
+        businessGuard.record(project.getOpportunityId(), "acceptance", current.getId(), "update", null,
+                Map.of("name", Objects.toString(request.getName(), ""), "plannedDate", Objects.toString(request.getPlannedDate(), "")),
+                "修改里程碑");
+    }
+
+    /** 拖动排序：按 ids 数组顺序写 sort_no = (index+1)*10 */
+    @Transactional(rollbackFor = Exception.class)
+    public void reorderMilestones(MilestoneReorderReqVO request) {
+        businessGuard.requirePermission("channel:acceptance:create");
+        ProjectDO project = lockProject(request.getProjectId());
+        if (Set.of("closed", "cancelled").contains(project.getStatus())) {
+            throw exception(INVALID_STATE);
+        }
+        List<AcceptanceDO> milestones = acceptanceMapper.selectListByProject(project.getId());
+        Set<Long> owned = new HashSet<>();
+        for (AcceptanceDO milestone : milestones) {
+            owned.add(milestone.getId());
+        }
+        Set<Long> seen = new HashSet<>();
+        for (Long id : request.getIds()) {
+            if (id == null || !owned.contains(id) || !seen.add(id)) {
+                throw exception(INVALID_REFERENCE);
+            }
+        }
+        for (int index = 0; index < request.getIds().size(); index++) {
+            acceptanceMapper.update(null, new LambdaUpdateWrapper<AcceptanceDO>()
+                    .eq(AcceptanceDO::getId, request.getIds().get(index))
+                    .set(AcceptanceDO::getSortNo, (index + 1) * 10));
+        }
+        businessGuard.record(project.getOpportunityId(), "acceptance", project.getId(), "reorder", null,
+                Map.of("ids", request.getIds()), "调整里程碑顺序");
+    }
+
+    /** 开始里程碑：未开始 / 已退回 → 进行中 */
+    @Transactional(rollbackFor = Exception.class)
+    public void startMilestone(Long id) {
+        businessGuard.requirePermission("channel:acceptance:create");
+        AcceptanceDO observed = requireMilestone(id);
         ProjectDO project = lockProject(observed.getProjectId());
+        if (Set.of("closed", "cancelled").contains(project.getStatus())) {
+            throw exception(INVALID_STATE);
+        }
+        AcceptanceDO current = acceptanceMapper.selectForUpdate(id);
+        if (!Set.of("not_started", "failed").contains(current.getStatus())) {
+            throw exception(INVALID_STATE);
+        }
+        acceptanceMapper.update(null, new LambdaUpdateWrapper<AcceptanceDO>()
+                .eq(AcceptanceDO::getId, current.getId()).eq(AcceptanceDO::getStatus, current.getStatus())
+                .set(AcceptanceDO::getStatus, "in_progress"));
+        businessGuard.record(project.getOpportunityId(), "acceptance", current.getId(), "start",
+                Map.of("status", current.getStatus()), Map.of("status", "in_progress"), "开始里程碑");
+        recomputeProjectStatus(project.getId());
+    }
+
+    /** 完成里程碑：未开始 / 进行中 → 已完成，并触发挂在本里程碑上的应收 */
+    @Transactional(rollbackFor = Exception.class)
+    public void completeMilestone(MilestoneCompleteReqVO request) {
+        businessGuard.requirePermission("channel:acceptance:confirm");
+        AcceptanceDO observed = requireMilestone(request.getId());
+        ProjectDO project = lockProject(observed.getProjectId());
+        if (Set.of("closed", "cancelled").contains(project.getStatus())) {
+            throw exception(INVALID_STATE);
+        }
         AcceptanceDO current = acceptanceMapper.selectForUpdate(request.getId());
-        if (!"pending".equals(current.getStatus()) || !Set.of("passed", "failed").contains(request.getStatus())
-                || Set.of("closed", "cancelled", "accepted").contains(project.getStatus())
-                || ("final".equals(current.getKind()) && !"accepting".equals(project.getStatus()))) {
+        if (!Set.of("not_started", "in_progress").contains(current.getStatus())) {
             throw exception(INVALID_STATE);
         }
         businessGuard.contact(request.getConfirmedContactId(), project.getOpportunityId());
         businessGuard.attachments(request.getAttachmentFileIds(), current.getAttachmentFileIds());
+        LocalDate completedDate = request.getCompletedDate() == null ? LocalDate.now() : request.getCompletedDate();
+        LocalDateTime completedTime = request.getCompletedDate() == null
+                ? LocalDateTime.now() : completedDate.atStartOfDay();
         AcceptanceDO update = new AcceptanceDO();
-        update.setStatus(request.getStatus());
+        update.setStatus("passed");
         update.setResult(request.getResult());
         update.setConfirmedBy(businessGuard.actor());
         update.setConfirmedContactId(request.getConfirmedContactId());
-        update.setCompletedTime(LocalDateTime.now());
+        update.setCompletedTime(completedTime);
         update.setAttachmentFileIds(request.getAttachmentFileIds());
         if (acceptanceMapper.update(update, new LambdaUpdateWrapper<AcceptanceDO>().eq(AcceptanceDO::getId, current.getId())
-                .eq(AcceptanceDO::getStatus, "pending")) != 1) {
+                .eq(AcceptanceDO::getStatus, current.getStatus())) != 1) {
             throw exception(VERSION_CONFLICT);
         }
+        // 触发挂在这个里程碑上、尚未核销的应收：到期日 = 指定日期，否则 = 完成日 + 账期天数（任意里程碑都生效）
+        int triggered = jdbcTemplate.update("UPDATE channel_receivable_plan SET due_date=COALESCE(?, DATE_ADD(?, INTERVAL COALESCE(payment_term_days,0) DAY)),"
+                + "lock_version=lock_version+1,updater=?"
+                + " WHERE acceptance_id=? AND tenant_id=? AND deleted=0 AND status='active' AND due_date IS NULL",
+                request.getPaymentDueDate(), completedDate, actorText(), current.getId(), tenant());
+        if (triggered > 0) {
+            businessGuard.record(project.getOpportunityId(), "acceptance", current.getId(), "trigger_receivable", null,
+                    Map.of("count", triggered), "里程碑完成触发应收计划到期日");
+        }
+        businessGuard.record(project.getOpportunityId(), "acceptance", current.getId(), "complete",
+                Map.of("status", current.getStatus()), Map.of("status", "passed", "result", Objects.toString(request.getResult(), "")), "完成里程碑");
+        recomputeProjectStatus(project.getId());
+    }
+
+    /**
+     * 退回里程碑：已完成 → 进行中（清空完成信息）；进行中 / 老 failed → 保持进行中，只记原因。
+     * 同时撤回挂在本里程碑上、尚未核销的应收到期日。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void reopenMilestone(MilestoneReopenReqVO request) {
+        businessGuard.requirePermission("channel:acceptance:confirm");
+        AcceptanceDO observed = requireMilestone(request.getId());
+        ProjectDO project = lockProject(observed.getProjectId());
+        if (Set.of("closed", "cancelled").contains(project.getStatus())) {
+            throw exception(INVALID_STATE);
+        }
+        AcceptanceDO current = acceptanceMapper.selectForUpdate(request.getId());
+        if (!Set.of("passed", "in_progress", "failed").contains(current.getStatus())) {
+            throw exception(INVALID_STATE);
+        }
+        boolean wasPassed = "passed".equals(current.getStatus());
+        LambdaUpdateWrapper<AcceptanceDO> update = new LambdaUpdateWrapper<AcceptanceDO>()
+                .eq(AcceptanceDO::getId, current.getId()).eq(AcceptanceDO::getStatus, current.getStatus())
+                .set(AcceptanceDO::getStatus, "in_progress").set(AcceptanceDO::getResult, request.getReason());
+        if (wasPassed) {
+            update.set(AcceptanceDO::getCompletedTime, null)
+                    .set(AcceptanceDO::getConfirmedBy, null)
+                    .set(AcceptanceDO::getConfirmedContactId, null);
+        }
+        if (acceptanceMapper.update(null, update) != 1) {
+            throw exception(VERSION_CONFLICT);
+        }
+        // 终验 / 里程碑退回时，撤回由它触发、尚未核销的应收到期日，避免继续产生逾期提醒
+        int reset = jdbcTemplate.update("UPDATE channel_receivable_plan plan SET plan.due_date=NULL, plan.lock_version=plan.lock_version+1, plan.updater=?"
+                + " WHERE plan.tenant_id=? AND plan.deleted=0 AND plan.status='active' AND plan.acceptance_id=?"
+                + " AND NOT EXISTS (SELECT 1 FROM channel_receipt_allocation allocation WHERE allocation.receivable_plan_id=plan.id"
+                + " AND allocation.tenant_id=plan.tenant_id AND allocation.deleted=0 AND allocation.status='active')",
+                actorText(), tenant(), current.getId());
+        if (reset > 0) {
+            businessGuard.record(project.getOpportunityId(), "acceptance", current.getId(), "reset_receivable", null,
+                    Map.of("count", reset), "里程碑退回，撤回触发的应收到期日");
+        }
+        businessGuard.record(project.getOpportunityId(), "acceptance", current.getId(), "reopen",
+                Map.of("status", current.getStatus()), Map.of("status", "in_progress", "reason", Objects.toString(request.getReason(), "")), "退回里程碑");
+        recomputeProjectStatus(project.getId());
+    }
+
+    /** 删除里程碑：挂着有效应收时拒绝；否则软删并推算项目状态 */
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteMilestone(Long id) {
+        businessGuard.requirePermission("channel:acceptance:create");
+        AcceptanceDO observed = requireMilestone(id);
+        ProjectDO project = lockProject(observed.getProjectId());
+        if (Set.of("closed", "cancelled").contains(project.getStatus())) {
+            throw exception(INVALID_STATE);
+        }
+        Long attached = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_receivable_plan"
+                + " WHERE acceptance_id=? AND tenant_id=? AND deleted=0 AND status='active'", Long.class, id, tenant());
+        if (attached != null && attached > 0) {
+            throw exception(INVALID_STATE);
+        }
+        acceptanceMapper.deleteById(id);
+        businessGuard.record(project.getOpportunityId(), "acceptance", id, "delete", Map.of("status", observed.getStatus()),
+                null, "删除里程碑");
+        recomputeProjectStatus(project.getId());
+    }
+
+    /** 按本方合同签约日排计划日期：planned_date 为空且 offset_days 不为空的里程碑 = 签约日 + offset_days */
+    @Transactional(rollbackFor = Exception.class)
+    public void scheduleMilestones(Long projectId) {
+        businessGuard.requirePermission("channel:acceptance:create");
+        ProjectDO project = lockProject(projectId);
+        if (Set.of("closed", "cancelled").contains(project.getStatus())) {
+            throw exception(INVALID_STATE);
+        }
+        if (project.getOwnContractId() == null) {
+            throw exception(INVALID_STATE);
+        }
+        var contract = contractMapper.selectById(project.getOwnContractId());
+        if (contract == null || contract.getSignedDate() == null) {
+            throw exception(INVALID_STATE);
+        }
+        int updated = jdbcTemplate.update("UPDATE channel_acceptance SET planned_date=DATE_ADD(?, INTERVAL offset_days DAY)"
+                + " WHERE project_id=? AND tenant_id=? AND deleted=0 AND planned_date IS NULL AND offset_days IS NOT NULL",
+                contract.getSignedDate(), project.getId(), tenant());
+        businessGuard.record(project.getOpportunityId(), "acceptance", project.getId(), "schedule", null,
+                Map.of("count", updated, "signedDate", contract.getSignedDate().toString()), "按签约日排里程碑计划日期");
+    }
+
+    /** 兼容旧接口 POST /confirm：passed 走完成、failed 走退回 */
+    @Transactional(rollbackFor = Exception.class)
+    public void recordAcceptanceResult(AcceptanceResultReqVO request) {
+        businessGuard.requirePermission("channel:acceptance:confirm");
         if ("passed".equals(request.getStatus())) {
-            // 验收触发的应收：优先使用本次指定的付款到期日，否则 = 验收日 + 计划账期天数
-            int triggered = jdbcTemplate.update("UPDATE channel_receivable_plan SET due_date=COALESCE(?, DATE_ADD(CURRENT_DATE, INTERVAL COALESCE(payment_term_days,0) DAY)),"
-                    + "lock_version=lock_version+1,updater=?"
-                    + " WHERE acceptance_id=? AND tenant_id=? AND deleted=0 AND status='active' AND due_date IS NULL",
-                    request.getPaymentDueDate(), actorText(), current.getId(), tenant());
-            if (triggered > 0) {
-                businessGuard.record(project.getOpportunityId(), "acceptance", current.getId(), "trigger_receivable", null,
-                        Map.of("count", triggered), "验收通过触发应收计划到期日");
+            MilestoneCompleteReqVO complete = new MilestoneCompleteReqVO();
+            complete.setId(request.getId());
+            complete.setResult(request.getResult());
+            complete.setConfirmedContactId(request.getConfirmedContactId());
+            complete.setAttachmentFileIds(request.getAttachmentFileIds());
+            complete.setPaymentDueDate(request.getPaymentDueDate());
+            completeMilestone(complete);
+            return;
+        }
+        if ("failed".equals(request.getStatus())) {
+            MilestoneReopenReqVO reopen = new MilestoneReopenReqVO();
+            reopen.setId(request.getId());
+            reopen.setReason(request.getResult());
+            reopenMilestone(reopen);
+            return;
+        }
+        throw exception(INVALID_STATE);
+    }
+
+    private AcceptanceDO requireMilestone(Long id) {
+        AcceptanceDO acceptance = id == null ? null : acceptanceMapper.selectById(id);
+        if (acceptance == null) {
+            throw exception(ACCEPTANCE_NOT_EXISTS);
+        }
+        return acceptance;
+    }
+
+    /**
+     * 由里程碑推算项目状态；closed/cancelled 不动；项目没有里程碑时不动。
+     *
+     * <p>规则（按 sort_no 升序）：
+     * <ul>
+     *   <li>全部未开始 → planned</li>
+     *   <li>有开始，但终验（kind=final，取最后一个）还没开始 → delivering</li>
+     *   <li>终验进行中 / 已退回 → accepting</li>
+     *   <li>终验已完成 → accepted</li>
+     * </ul>
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void recomputeProjectStatus(Long projectId) {
+        ProjectDO project = projectMapper.selectById(projectId);
+        if (project == null || Set.of("closed", "cancelled").contains(project.getStatus())) {
+            return;
+        }
+        List<AcceptanceDO> milestones = acceptanceMapper.selectListByProject(projectId);
+        if (milestones.isEmpty()) {
+            return;
+        }
+        AcceptanceDO finalMilestone = null;
+        for (AcceptanceDO milestone : milestones) {
+            if ("final".equals(milestone.getKind())) {
+                finalMilestone = milestone;
             }
         }
-        businessGuard.record(project.getOpportunityId(), "acceptance", current.getId(), "confirm",
-                Map.of("status", "pending"), Map.of("status", request.getStatus(), "result", request.getResult()), "记录验收结果");
+        if (finalMilestone == null) {
+            finalMilestone = milestones.get(milestones.size() - 1);
+        }
+        boolean anyStarted = milestones.stream().anyMatch(m -> !"not_started".equals(m.getStatus()));
+        boolean finalStarted = !"not_started".equals(finalMilestone.getStatus());
+        String target;
+        if (!anyStarted) {
+            target = "planned";
+        } else if (!finalStarted) {
+            target = "delivering";
+        } else if ("passed".equals(finalMilestone.getStatus())) {
+            target = "accepted";
+        } else {
+            target = "accepting";
+        }
+        if (target.equals(project.getStatus())) {
+            return;
+        }
+        int expected = project.getLockVersion() == null ? 0 : project.getLockVersion();
+        LambdaUpdateWrapper<ProjectDO> update = new LambdaUpdateWrapper<ProjectDO>()
+                .eq(ProjectDO::getId, project.getId()).eq(ProjectDO::getLockVersion, expected)
+                .set(ProjectDO::getStatus, target).set(ProjectDO::getLockVersion, expected + 1);
+        if ("planned".equals(project.getStatus()) && !"planned".equals(target) && project.getActualStartDate() == null) {
+            update.set(ProjectDO::getActualStartDate, LocalDate.now());
+        }
+        if ("accepted".equals(target) && project.getActualEndDate() == null) {
+            update.set(ProjectDO::getActualEndDate, LocalDate.now());
+        }
+        if (projectMapper.update(null, update) != 1) {
+            throw exception(VERSION_CONFLICT);
+        }
+        log.info("[recomputeProjectStatus][项目({}) 由里程碑推算状态 {} -> {}]", project.getId(), project.getStatus(), target);
+        businessGuard.record(project.getOpportunityId(), "project", project.getId(), "recompute_status",
+                Map.of("status", project.getStatus()), Map.of("status", target), "按里程碑推算项目状态");
     }
 
     private ProjectDO lockProject(Long id) {
@@ -445,9 +726,15 @@ public class ChannelDeliveryService {
     /** 项目状态推进顺序（只往前推） */
     private static final List<String> PROJECT_STATUS_ORDER = List.of("planned", "delivering", "accepting", "accepted");
 
-    /** 商机转项目：幂等，已有项目直接返回；写一条 opportunity_converted_to_project 事件 */
+    /** 商机转项目：幂等，已有项目直接返回；用默认模板生成里程碑；写一条 opportunity_converted_to_project 事件 */
     @Transactional(rollbackFor = Exception.class)
     public Long convertOpportunity(Long opportunityId) {
+        return convertOpportunity(opportunityId, null);
+    }
+
+    /** 商机转项目：指定里程碑模板（templateId 为空用默认模板） */
+    @Transactional(rollbackFor = Exception.class)
+    public Long convertOpportunity(Long opportunityId, Long templateId) {
         businessGuard.requirePermission("channel:project:create");
         ProjectDO existing = findProject(opportunityId);
         if (existing != null) {
@@ -462,10 +749,11 @@ public class ChannelDeliveryService {
                 + " WHERE id=? AND tenant_id=? AND deleted=0", opportunityId, tenant());
         ProjectDO project = insertProject(opportunityId, (String) opportunity.get("name"),
                 ((Number) opportunity.get("owner_user_id")).longValue(), null, false, "convert");
+        int milestoneCount = generateMilestones(project.getId(), templateId);
         businessGuard.record(opportunityId, "opportunity", opportunityId, "opportunity_converted_to_project",
-                null, Map.of("projectId", project.getId()), "商机转为交付项目");
+                null, Map.of("projectId", project.getId(), "milestoneCount", milestoneCount), "商机转为交付项目");
         resuggestDevRepositories();
-        log.info("[convertOpportunity][商机({}) 转为项目({})]", opportunityId, project.getId());
+        log.info("[convertOpportunity][商机({}) 转为项目({})，生成 {} 个里程碑]", opportunityId, project.getId(), milestoneCount);
         return project.getId();
     }
 
@@ -493,6 +781,12 @@ public class ChannelDeliveryService {
             project = insertProject(opportunityId, projectName, ownerUserId, ownContractId, needDev, "excel");
             created = true;
         }
+        // 项目还没有里程碑时按默认模板生成，并按导入推到的状态补标（补标不写 completed_time，避免一导入就算出到期日、触发超期提醒）
+        boolean generatedMilestones = false;
+        if (acceptanceMapper.selectListByProject(project.getId()).isEmpty()) {
+            generateMilestones(project.getId(), null);
+            generatedMilestones = true;
+        }
         String from = project.getStatus();
         // 定开一旦标记就保持；本方合同只补空，不覆盖
         boolean merged = needDev || Boolean.TRUE.equals(project.getNeedDev());
@@ -505,8 +799,33 @@ public class ChannelDeliveryService {
                     merged, StrUtil.maxLength(devStatusText, 100), ownContractId, actorText(), tenant(), project.getId());
         }
         String target = mapDevStatus(devStatusText);
+        if (generatedMilestones && target != null) {
+            backfillMilestonesFromImport(project.getId(), target);
+        }
         String to = target == null ? from : advanceProjectStatus(project.getId(), target, "Excel 导入按「公司进展」推进");
         return new ProjectSyncResult(project.getId(), created, changed || !Objects.equals(from, to), from, to);
+    }
+
+    /**
+     * Excel 导入按目标状态补标里程碑：accepted 全部已完成；accepting 终验进行中、其余已完成；
+     * delivering 终验之前的都已完成（终验保持未开始）；planned 不动。补标不写 completed_time。
+     */
+    private void backfillMilestonesFromImport(Long projectId, String target) {
+        switch (target) {
+            case "accepted" -> jdbcTemplate.update("UPDATE channel_acceptance SET status='passed'"
+                    + " WHERE project_id=? AND tenant_id=? AND deleted=0", projectId, tenant());
+            case "accepting" -> {
+                jdbcTemplate.update("UPDATE channel_acceptance SET status='passed'"
+                        + " WHERE project_id=? AND tenant_id=? AND deleted=0 AND kind<>'final'", projectId, tenant());
+                jdbcTemplate.update("UPDATE channel_acceptance SET status='in_progress'"
+                        + " WHERE project_id=? AND tenant_id=? AND deleted=0 AND kind='final'", projectId, tenant());
+            }
+            case "delivering" -> jdbcTemplate.update("UPDATE channel_acceptance SET status='passed'"
+                    + " WHERE project_id=? AND tenant_id=? AND deleted=0 AND kind='milestone'", projectId, tenant());
+            default -> {
+                // planned 或对不上的进展：保持未开始
+            }
+        }
     }
 
     /** 供内部流程推进项目状态：不校验接口权限，仍走同一套状态机、事件与副作用；只往前推，走不动就停 */
@@ -606,6 +925,57 @@ public class ChannelDeliveryService {
         project.setLockVersion(0);
         projectMapper.insert(project);
         return project;
+    }
+
+    /** 没有模板时的内置兜底：只有一步终验 */
+    private static final String FALLBACK_MILESTONE_STEPS = "[{\"name\":\"终验\",\"days\":null}]";
+
+    /**
+     * 按模板给项目生成里程碑（全部未开始），返回生成条数。
+     *
+     * <p>模板取 templateId 指定 → 默认模板（is_default=1）→ 内置兜底；steps 为 JSON 数组，
+     * 每步取 name、days（可空）。最后一步 kind=final，其余 milestone；sort_no=(index+1)*10；
+     * offset_days 为从第一步到当前步 days 的累计和，一旦某步 days 为空，从该步起 offset_days 都留空。
+     */
+    private int generateMilestones(Long projectId, Long templateId) {
+        String stepsJson = null;
+        if (templateId != null) {
+            List<String> byId = jdbcTemplate.queryForList("SELECT steps FROM channel_milestone_template"
+                    + " WHERE id=? AND tenant_id=? AND deleted=0", String.class, templateId, tenant());
+            stepsJson = byId.isEmpty() ? null : byId.get(0);
+        }
+        if (stepsJson == null) {
+            List<String> byDefault = jdbcTemplate.queryForList("SELECT steps FROM channel_milestone_template"
+                    + " WHERE tenant_id=? AND deleted=0 AND is_default=b'1' ORDER BY id LIMIT 1", String.class, tenant());
+            stepsJson = byDefault.isEmpty() ? null : byDefault.get(0);
+        }
+        if (stepsJson == null || stepsJson.isBlank()) {
+            stepsJson = FALLBACK_MILESTONE_STEPS;
+        }
+        JSONArray steps = JSONUtil.parseArray(stepsJson);
+        int count = steps.size();
+        int cumulative = 0;
+        boolean broken = false;
+        for (int index = 0; index < count; index++) {
+            JSONObject step = steps.getJSONObject(index);
+            String name = StrUtil.sub(StrUtil.blankToDefault(step.getStr("name"), "里程碑" + (index + 1)), 0, 200);
+            Integer days = step.getInt("days");
+            if (days == null) {
+                broken = true;
+            } else if (!broken) {
+                cumulative += days;
+            }
+            AcceptanceDO milestone = new AcceptanceDO();
+            milestone.setProjectId(projectId);
+            milestone.setName(name);
+            milestone.setKind(index == count - 1 ? "final" : "milestone");
+            milestone.setStatus("not_started");
+            milestone.setSortNo((index + 1) * 10);
+            milestone.setOffsetDays(broken ? null : cumulative);
+            milestone.setPlannedDate(null);
+            acceptanceMapper.insert(milestone);
+        }
+        return count;
     }
 
     /** 项目编码：按商机生成，重复（含已删除的）就往后加序号 */

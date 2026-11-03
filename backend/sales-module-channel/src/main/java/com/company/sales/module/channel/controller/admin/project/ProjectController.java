@@ -67,9 +67,11 @@ public class ProjectController {
     @PostMapping("/convert")
     @Operation(summary = "商机转项目（幂等，已有项目直接返回）")
     @Parameter(name = "opportunityId", description = "商机编号", required = true)
+    @Parameter(name = "templateId", description = "里程碑模板编号，不传用默认模板")
     @PreAuthorize("@ss.hasPermission('channel:project:create')")
-    public CommonResult<Long> convert(@RequestParam("opportunityId") Long opportunityId) {
-        return success(workflowService.convertOpportunity(opportunityId));
+    public CommonResult<Long> convert(@RequestParam("opportunityId") Long opportunityId,
+                                      @RequestParam(value = "templateId", required = false) Long templateId) {
+        return success(workflowService.convertOpportunity(opportunityId, templateId));
     }
 
     @PostMapping("/create-internal")

@@ -151,11 +151,9 @@ public class ChannelBusinessGuard {
             }
             return;
         }
-        if (acceptanceId == null) {
-            if ("acceptance".equals(triggerType)) {
-                throw exception(INVALID_REFERENCE);
-            }
-            return;
+        // 里程碑触发：必须指定一个属于该合同所在项目的里程碑
+        if (!"milestone".equals(triggerType) || acceptanceId == null) {
+            throw exception(INVALID_REFERENCE);
         }
         Long count = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_acceptance acceptance"
                 + " JOIN channel_project project ON project.id=acceptance.project_id AND project.tenant_id=acceptance.tenant_id"

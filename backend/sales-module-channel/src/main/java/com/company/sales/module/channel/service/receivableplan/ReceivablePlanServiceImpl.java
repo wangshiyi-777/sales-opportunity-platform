@@ -164,7 +164,7 @@ public class ReceivablePlanServiceImpl implements ReceivablePlanService {
         businessGuard.currency(request.getCurrency());
         basicDataGuard.validateOwner(request.getOwnerUserId());
         if (request.getInstallmentNo() == null || request.getInstallmentNo() <= 0
-                || !Set.of("date", "signing", "milestone", "acceptance").contains(request.getTriggerType())
+                || !Set.of("date", "signing", "milestone").contains(request.getTriggerType())
                 || ("date".equals(request.getTriggerType()) && request.getDueDate() == null)
                 || (request.getPaymentTermDays() != null && (request.getPaymentTermDays() < 0 || request.getPaymentTermDays() > 3650))) {
             throw exception(INVALID_CONFIGURATION);

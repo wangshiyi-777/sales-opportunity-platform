@@ -131,7 +131,7 @@ public class ChannelDashboardService {
                 + "   AND project.tenant_id=plan.tenant_id AND project.deleted=0"
                 + " LEFT JOIN channel_opportunity o4 ON o4.id=project.opportunity_id AND o4.tenant_id=plan.tenant_id"
                 + "   AND o4.deleted=0"
-                + " WHERE plan.tenant_id=? AND plan.deleted=0 AND plan.status='active' AND plan.trigger_type='acceptance'"
+                + " WHERE plan.tenant_id=? AND plan.deleted=0 AND plan.status='active' AND plan.trigger_type='milestone'"
                 + " AND project.status NOT IN ('accepted','closed')"
                 + " AND (project.opportunity_id IS NULL OR " + businessGuard.visibility("o4", false) + ")" + devOwnerFilter,
                 BigDecimal.class, ChannelTenantContext.tenantId()));
@@ -161,6 +161,8 @@ public class ChannelDashboardService {
             item.setOwnerUserId(risk.getOwnerUserId());
             item.setTitle(risk.getTitle());
             item.setDueTime(risk.getDueTime());
+            item.setTargetType(risk.getTargetType());
+            item.setTargetId(risk.getTargetId());
             riskList.add(item);
         }
         vo.setRiskCounts(riskCounts);

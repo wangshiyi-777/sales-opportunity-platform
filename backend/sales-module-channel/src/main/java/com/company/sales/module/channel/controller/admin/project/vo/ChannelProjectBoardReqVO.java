@@ -26,6 +26,9 @@ public class ChannelProjectBoardReqVO {
     @Schema(description = "再筛：stuck 卡住 30 天以上、missing-price 缺价格")
     private String flag;
 
+    @Schema(description = "只看有里程碑超期的行")
+    private Boolean milestoneOverdue;
+
     @Schema(description = "页码，从 1 开始")
     @Min(value = 1, message = "页码最小为 1")
     private Integer pageNo = 1;

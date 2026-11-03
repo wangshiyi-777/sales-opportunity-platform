@@ -42,4 +42,14 @@ public class AcceptanceServiceImpl implements AcceptanceService {
         return acceptanceMapper.selectPage(pageReqVO);
     }
 
+    @Override
+    public List<AcceptanceDO> getAcceptanceListByProject(Long projectId) {
+        return acceptanceMapper.selectListByProject(projectId);
+    }
+
+    @Override
+    public List<AcceptanceDO> getAcceptanceListByContract(Long contractId) {
+        return acceptanceMapper.selectListByContract(contractId);
+    }
+
 }

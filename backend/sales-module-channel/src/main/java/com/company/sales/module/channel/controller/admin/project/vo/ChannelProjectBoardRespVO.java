@@ -76,6 +76,13 @@ public class ChannelProjectBoardRespVO {
         private Boolean needDev;
         private Integer projectCount;
 
+        @Schema(description = "当前里程碑名称：优先进行中的，没有就第一个未开始的")
+        private String currentMilestone;
+        @Schema(description = "当前里程碑超期天数：计划日期早于今天且未完成时 = 今天 - 计划日期，否则为空")
+        private Integer milestoneOverdueDays;
+        @com.fasterxml.jackson.annotation.JsonIgnore
+        private Integer overdueMilestoneCount;
+
         @Schema(description = "缺的价格，如「成本价」「约定价」「本方合同未签」")
         private String missing;
 

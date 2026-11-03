@@ -30,4 +30,20 @@ public interface AcceptanceService {
      */
     PageResult<AcceptanceDO> getAcceptancePage(AcceptancePageReqVO pageReqVO);
 
+    /**
+     * 获得某个项目的全部里程碑（按 sortNo 升序）
+     *
+     * @param projectId 项目编号
+     * @return 里程碑列表
+     */
+    List<AcceptanceDO> getAcceptanceListByProject(Long projectId);
+
+    /**
+     * 获得某个本方合同（经项目关联）下的全部里程碑（按 sortNo 升序）
+     *
+     * @param contractId 本方合同编号
+     * @return 里程碑列表
+     */
+    List<AcceptanceDO> getAcceptanceListByContract(Long contractId);
+
 }

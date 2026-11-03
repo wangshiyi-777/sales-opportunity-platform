@@ -516,8 +516,10 @@ CREATE TABLE channel_acceptance (
   project_id bigint NOT NULL COMMENT '项目编号',
   name varchar(200) NOT NULL COMMENT '里程碑或验收名称',
   kind varchar(16) NOT NULL COMMENT '类型：milestone阶段、final最终',
-  status varchar(16) NOT NULL DEFAULT 'pending' COMMENT '状态：pending、passed、failed',
+  sort_no int NOT NULL DEFAULT 0 COMMENT '同项目内排序，越小越靠前',
+  status varchar(16) NOT NULL DEFAULT 'not_started' COMMENT '状态：not_started、in_progress、passed、failed',
   planned_date date NULL COMMENT '计划验收日期',
+  offset_days int NULL COMMENT '相对本方合同签订日的累计天数，用于按签约日排计划日期',
   completed_time datetime NULL COMMENT '实际验收时间',
   confirmed_by bigint NULL COMMENT '录入验收用户',
   confirmed_contact_id bigint NULL COMMENT '客户验收联系人',
@@ -532,8 +534,8 @@ CREATE TABLE channel_acceptance (
   PRIMARY KEY (id),
   KEY idx_acceptance_project (tenant_id, deleted, project_id, status),
   CONSTRAINT ck_acceptance_kind CHECK (kind IN ('milestone', 'final')),
-  CONSTRAINT ck_acceptance_status CHECK (status IN ('pending', 'passed', 'failed')),
-  CONSTRAINT ck_acceptance_result CHECK (status = 'pending' OR (completed_time IS NOT NULL AND confirmed_by IS NOT NULL))
+  CONSTRAINT ck_acceptance_status CHECK (status IN ('pending', 'not_started', 'in_progress', 'passed', 'failed')),
+  CONSTRAINT ck_acceptance_result CHECK (status IN ('pending', 'not_started', 'in_progress') OR (completed_time IS NOT NULL AND confirmed_by IS NOT NULL))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='项目验收记录';
 
 CREATE TABLE channel_receivable_plan (

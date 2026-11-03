@@ -33,14 +33,22 @@ public class AcceptanceRespVO {
     @DictFormat("channel_acceptance_kind")
     private String kind;
 
-    @Schema(description = "状态：pending、passed、failed", requiredMode = Schema.RequiredMode.REQUIRED)
-    @ExcelProperty(value = "状态：pending、passed、failed", converter = DictConvert.class)
+    @Schema(description = "同项目内排序，越小越靠前")
+    @ExcelProperty("排序")
+    private Integer sortNo;
+
+    @Schema(description = "状态：not_started未开始、in_progress进行中、passed已完成", requiredMode = Schema.RequiredMode.REQUIRED)
+    @ExcelProperty(value = "状态：not_started未开始、in_progress进行中、passed已完成", converter = DictConvert.class)
     @DictFormat("channel_acceptance_status")
     private String status;
 
     @Schema(description = "计划验收日期")
     @ExcelProperty("计划验收日期")
     private LocalDate plannedDate;
+
+    @Schema(description = "相对本方合同签订日的累计天数")
+    @ExcelProperty("相对签约日天数")
+    private Integer offsetDays;
 
     @Schema(description = "实际验收时间")
     @ExcelProperty("实际验收时间")

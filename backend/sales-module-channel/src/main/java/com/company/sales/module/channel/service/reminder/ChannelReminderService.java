@@ -328,18 +328,17 @@ public class ChannelReminderService {
                     due = "DATE_ADD(invoice.issued_date,INTERVAL " + days + " DAY)";
                 }
                 case "accepted_not_invoiced" -> {
-                    // 项目已验收，但按验收付款的那一期还没开足票（什么时候该开票由应收计划的触发依据决定）
+                    // 任何已完成里程碑对应的应收分期还没开足票（什么时候该开票由应收计划的触发依据决定）
                     resource = "receivable_plan"; table = "plan";
                     select = "plan.id,plan.owner_user_id,plan.name";
-                    joins = " JOIN channel_project project ON project.opportunity_id=op.id AND project.tenant_id=op.tenant_id AND project.deleted=0"
-                            + " JOIN channel_contract contract ON contract.id=project.own_contract_id AND contract.tenant_id=op.tenant_id AND contract.deleted=0"
-                            + " JOIN channel_receivable_plan plan ON plan.contract_id=contract.id AND plan.tenant_id=op.tenant_id";
-                    condition = "project.status IN ('accepted','closed') AND plan.deleted=0 AND plan.status='active'"
-                            + " AND plan.trigger_type='acceptance'"
+                    joins = " JOIN channel_contract contract ON contract.opportunity_id=op.id AND contract.tenant_id=op.tenant_id AND contract.deleted=0"
+                            + " JOIN channel_receivable_plan plan ON plan.contract_id=contract.id AND plan.tenant_id=op.tenant_id"
+                            + " JOIN channel_acceptance acceptance ON acceptance.id=plan.acceptance_id AND acceptance.tenant_id=op.tenant_id AND acceptance.deleted=0";
+                    condition = "acceptance.status='passed' AND plan.deleted=0 AND plan.status='active' AND plan.trigger_type='milestone'"
                             + " AND plan.amount>COALESCE((SELECT SUM(invoice.amount) FROM channel_invoice invoice"
                             + " WHERE invoice.receivable_plan_id=plan.id AND invoice.tenant_id=op.tenant_id"
                             + " AND invoice.deleted=0 AND invoice.status='issued'),0)";
-                    due = "COALESCE(plan.due_date, DATE(project.actual_end_date), DATE(project.update_time))";
+                    due = "COALESCE(plan.due_date, DATE(acceptance.completed_time), DATE(acceptance.update_time))";
                 }
                 case "dev_stale" -> {
                     // 交付中的定开项目超过阈值天数没有提交（还没挂仓库、或一次提交都没有，也算停滞）
@@ -384,6 +383,27 @@ public class ChannelReminderService {
                     condition = "contract.deleted=0 AND contract.annual=b'1' AND contract.status IN ('signed','terminated')"
                             + " AND contract.end_date IS NOT NULL AND contract.end_date>=CURRENT_DATE";
                     due = "DATE_SUB(contract.end_date,INTERVAL " + days + " DAY)";
+                }
+                case "milestone_due" -> {
+                    // 里程碑快到期：计划日期前 N 天仍未完成（阈值=提前天数）
+                    resource = "acceptance"; table = "acceptance";
+                    select = "acceptance.id,op.owner_user_id,"
+                            + "CONCAT(project.name,' · ',acceptance.name,' 还有 ',DATEDIFF(acceptance.planned_date,CURRENT_DATE),' 天到期')";
+                    joins = " JOIN channel_project project ON project.opportunity_id=op.id AND project.tenant_id=op.tenant_id AND project.deleted=0"
+                            + " JOIN channel_acceptance acceptance ON acceptance.project_id=project.id AND acceptance.tenant_id=op.tenant_id AND acceptance.deleted=0";
+                    condition = "acceptance.status IN ('not_started','in_progress') AND acceptance.planned_date IS NOT NULL"
+                            + " AND acceptance.planned_date >= CURRENT_DATE";
+                    due = "DATE_SUB(acceptance.planned_date, INTERVAL " + days + " DAY)";
+                }
+                case "milestone_overdue" -> {
+                    // 里程碑超期：过了计划日期仍未完成，当天起每 repeat_interval_days 天再提
+                    resource = "acceptance"; table = "acceptance";
+                    select = "acceptance.id,op.owner_user_id,"
+                            + "CONCAT(project.name,' · ',acceptance.name,' 超期 ',DATEDIFF(CURRENT_DATE,acceptance.planned_date),' 天')";
+                    joins = " JOIN channel_project project ON project.opportunity_id=op.id AND project.tenant_id=op.tenant_id AND project.deleted=0"
+                            + " JOIN channel_acceptance acceptance ON acceptance.project_id=project.id AND acceptance.tenant_id=op.tenant_id AND acceptance.deleted=0";
+                    condition = "acceptance.status IN ('not_started','in_progress') AND acceptance.planned_date IS NOT NULL AND acceptance.planned_date < CURRENT_DATE";
+                    due = "acceptance.planned_date";
                 }
                 default -> throw exception(INVALID_CONFIGURATION);
             }
