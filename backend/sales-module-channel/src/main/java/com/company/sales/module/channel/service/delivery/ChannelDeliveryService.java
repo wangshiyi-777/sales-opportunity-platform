@@ -40,7 +40,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.validation.annotation.Validated;
+
+import com.company.sales.framework.tenant.core.context.TenantContextHolder;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -50,6 +54,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 import static com.company.sales.framework.common.exception.util.ServiceExceptionUtil.exception;
 import static com.company.sales.module.channel.enums.ErrorCodeConstants.*;
@@ -71,6 +80,19 @@ public class ChannelDeliveryService {
     @Resource private JdbcTemplate jdbcTemplate;
     @Resource @org.springframework.context.annotation.Lazy
     private com.company.sales.module.channel.service.dev.ChannelDevRepoMatchService devMatchService;
+
+    /**
+     * 转项目后重推仓库推荐用的后台线程池：单线程守护线程、队列有界，满了只记日志，绝不阻塞转项目。
+     * 任务由事务提交后触发，运行前重新设置租户、运行后清理。
+     */
+    private static final ExecutorService RESUGGEST_EXECUTOR = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS,
+            new ArrayBlockingQueue<>(100),
+            runnable -> {
+                Thread thread = new Thread(runnable, "dev-resuggest");
+                thread.setDaemon(true);
+                return thread;
+            },
+            (runnable, executor) -> log.warn("[resuggestDevRepositories][重推仓库推荐任务队列已满，丢弃本次]"));
 
     @Transactional(rollbackFor = Exception.class)
     public Long createProject(ProjectSaveReqVO request) {
@@ -752,7 +774,8 @@ public class ChannelDeliveryService {
         int milestoneCount = generateMilestones(project.getId(), templateId);
         businessGuard.record(opportunityId, "opportunity", opportunityId, "opportunity_converted_to_project",
                 null, Map.of("projectId", project.getId(), "milestoneCount", milestoneCount), "商机转为交付项目");
-        resuggestDevRepositories();
+        // 重扫仓库做规则推荐耗时较长，放到事务提交后异步执行，转项目接口立即返回
+        scheduleResuggestAfterCommit();
         log.info("[convertOpportunity][商机({}) 转为项目({})，生成 {} 个里程碑]", opportunityId, project.getId(), milestoneCount);
         return project.getId();
     }
@@ -807,25 +830,77 @@ public class ChannelDeliveryService {
     }
 
     /**
-     * Excel 导入按目标状态补标里程碑：accepted 全部已完成；accepting 终验进行中、其余已完成；
-     * delivering 终验之前的都已完成（终验保持未开始）；planned 不动。补标不写 completed_time。
+     * Excel 导入按目标状态补标里程碑：
+     * <ul>
+     *   <li>accepted：全部已完成；</li>
+     *   <li>accepting：终验进行中、其余已完成；</li>
+     *   <li>delivering：只把第一个里程碑（sort_no 最小）标为进行中，其余保持未开始；</li>
+     *   <li>planned 或对不上的进展：不动。</li>
+     * </ul>
+     * 补标不写 completed_time（避免一导入就算出到期日、触发超期提醒），但凡是标成 passed 的都要写确认人
+     * （约束要求已完成必须有确认人），result 为空时补一句来源，交付页能看出是导入补标的。
      */
     private void backfillMilestonesFromImport(Long projectId, String target) {
+        Long actor = businessGuard.actor();
+        String updater = actor.toString();
         switch (target) {
-            case "accepted" -> jdbcTemplate.update("UPDATE channel_acceptance SET status='passed'"
-                    + " WHERE project_id=? AND tenant_id=? AND deleted=0", projectId, tenant());
+            case "accepted" -> jdbcTemplate.update("UPDATE channel_acceptance SET status='passed', confirmed_by=?,"
+                    + " result=COALESCE(NULLIF(result,''),'Excel 导入补标'), updater=?"
+                    + " WHERE project_id=? AND tenant_id=? AND deleted=0",
+                    actor, updater, projectId, tenant());
             case "accepting" -> {
-                jdbcTemplate.update("UPDATE channel_acceptance SET status='passed'"
-                        + " WHERE project_id=? AND tenant_id=? AND deleted=0 AND kind<>'final'", projectId, tenant());
-                jdbcTemplate.update("UPDATE channel_acceptance SET status='in_progress'"
-                        + " WHERE project_id=? AND tenant_id=? AND deleted=0 AND kind='final'", projectId, tenant());
+                jdbcTemplate.update("UPDATE channel_acceptance SET status='passed', confirmed_by=?,"
+                        + " result=COALESCE(NULLIF(result,''),'Excel 导入补标'), updater=?"
+                        + " WHERE project_id=? AND tenant_id=? AND deleted=0 AND kind<>'final'",
+                        actor, updater, projectId, tenant());
+                jdbcTemplate.update("UPDATE channel_acceptance SET status='in_progress', updater=?"
+                        + " WHERE project_id=? AND tenant_id=? AND deleted=0 AND kind='final'",
+                        updater, projectId, tenant());
             }
-            case "delivering" -> jdbcTemplate.update("UPDATE channel_acceptance SET status='passed'"
-                    + " WHERE project_id=? AND tenant_id=? AND deleted=0 AND kind='milestone'", projectId, tenant());
+            case "delivering" -> {
+                // 「开发中」只代表开始动工：只把第一个里程碑标为进行中，其余保持未开始，避免交付进度被补标过头
+                List<AcceptanceDO> milestones = acceptanceMapper.selectListByProject(projectId);
+                if (!milestones.isEmpty()) {
+                    jdbcTemplate.update("UPDATE channel_acceptance SET status='in_progress', updater=?"
+                                    + " WHERE id=? AND tenant_id=? AND deleted=0 AND status='not_started'",
+                            updater, milestones.get(0).getId(), tenant());
+                }
+            }
             default -> {
                 // planned 或对不上的进展：保持未开始
             }
         }
+    }
+
+    /**
+     * 一次性维护：给当前租户下还没有任何里程碑的项目套默认模板，并按项目当前状态补标。
+     *
+     * <p>只处理「一条里程碑都没有」的项目，因此可重复执行（幂等）；已有里程碑的项目直接跳过。
+     * 补标按导入状态优先，<b>不</b>调用 {@link #recomputeProjectStatus(Long)}，避免把导入来的状态推算回去。
+     * closed / cancelled 只生成里程碑、不补标。返回本次处理（生成里程碑）的项目数。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public int backfillMilestonesForAllProjects() {
+        businessGuard.requirePermission("channel:acceptance:create");
+        List<Map<String, Object>> projects = jdbcTemplate.queryForList(
+                "SELECT project.id, project.status FROM channel_project project"
+                        + " WHERE project.tenant_id=? AND project.deleted=0"
+                        + " AND NOT EXISTS (SELECT 1 FROM channel_acceptance acceptance"
+                        + "   WHERE acceptance.project_id=project.id AND acceptance.tenant_id=project.tenant_id"
+                        + "   AND acceptance.deleted=0)",
+                tenant());
+        int processed = 0;
+        for (Map<String, Object> row : projects) {
+            Long projectId = ((Number) row.get("id")).longValue();
+            String status = String.valueOf(row.get("status"));
+            generateMilestones(projectId, null);
+            if (Set.of("planned", "delivering", "accepting", "accepted").contains(status)) {
+                backfillMilestonesFromImport(projectId, status);
+            }
+            processed++;
+        }
+        log.info("[backfillMilestonesForAllProjects][租户({}) 为 {} 个无里程碑项目补生成里程碑]", tenant(), processed);
+        return processed;
     }
 
     /** 供内部流程推进项目状态：不校验接口权限，仍走同一套状态机、事件与副作用；只往前推，走不动就停 */
@@ -949,6 +1024,12 @@ public class ChannelDeliveryService {
                     + " WHERE tenant_id=? AND deleted=0 AND is_default=b'1' ORDER BY id LIMIT 1", String.class, tenant());
             stepsJson = byDefault.isEmpty() ? null : byDefault.get(0);
         }
+        if (stepsJson == null) {
+            // 没有默认模板（比如默认模板被删了）：退而取任意一套，别退回只有终验的内置兜底
+            List<String> any = jdbcTemplate.queryForList("SELECT steps FROM channel_milestone_template"
+                    + " WHERE tenant_id=? AND deleted=0 ORDER BY id LIMIT 1", String.class, tenant());
+            stepsJson = any.isEmpty() ? null : any.get(0);
+        }
         if (stepsJson == null || stepsJson.isBlank()) {
             stepsJson = FALLBACK_MILESTONE_STEPS;
         }
@@ -1042,6 +1123,47 @@ public class ChannelDeliveryService {
             devMatchService.resuggestPendingRuleOnly();
         } catch (RuntimeException error) {
             log.warn("[resuggestDevRepositories][重推仓库推荐失败：{}]", error.getMessage());
+        }
+    }
+
+    /**
+     * 转项目后重推仓库推荐：事务提交后在后台异步执行，接口立即返回；失败只记日志，绝不影响转项目。
+     *
+     * <p>重扫 200 个仓库做规则推荐耗时较长，若在同一事务里同步跑会长时间锁住商机、接口超时。
+     */
+    private void scheduleResuggestAfterCommit() {
+        Long tenantId = tenant();
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    submitResuggest(tenantId);
+                }
+            });
+            return;
+        }
+        // 没有活动事务（例如已被上层事务托管）时直接提交，避免任务被漏掉
+        submitResuggest(tenantId);
+    }
+
+    /**
+     * 提交到后台线程池：异步线程里重新设置租户再跑、跑完清理（try/finally）。
+     * 线程池队列有界，拒绝时只记日志，不影响转项目。
+     */
+    private void submitResuggest(Long tenantId) {
+        try {
+            RESUGGEST_EXECUTOR.execute(() -> {
+                TenantContextHolder.setTenantId(tenantId);
+                try {
+                    resuggestDevRepositories();
+                } catch (RuntimeException error) {
+                    log.warn("[resuggestDevRepositories][异步重推仓库推荐失败：{}]", error.getMessage());
+                } finally {
+                    TenantContextHolder.clear();
+                }
+            });
+        } catch (RejectedExecutionException error) {
+            log.warn("[resuggestDevRepositories][重推仓库推荐任务被拒绝，跳过本次：{}]", error.getMessage());
         }
     }
 

@@ -45,7 +45,8 @@ SET @ddl = (SELECT IF(COUNT(*) = 0,
   WHERE table_schema = DATABASE() AND table_name = 'channel_acceptance' AND constraint_name = 'ck_acceptance_status');
 PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 
--- 「已完成/没通过」才要求完成时间与确认人；未开始 / 进行中不要求
+-- 「已完成/没通过」只要求确认人；未开始 / 进行中不要求。
+-- 注意：不再要求 completed_time，Excel 导入补标只写确认人、不写完成时间，否则会被约束拒绝。
 SET @ddl = (SELECT IF(COUNT(*) > 0,
     'ALTER TABLE channel_acceptance DROP CONSTRAINT ck_acceptance_result',
     'SELECT 1') FROM information_schema.table_constraints
@@ -53,7 +54,7 @@ SET @ddl = (SELECT IF(COUNT(*) > 0,
 PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 SET @ddl = (SELECT IF(COUNT(*) = 0,
     'ALTER TABLE channel_acceptance ADD CONSTRAINT ck_acceptance_result CHECK (status IN ('
-    '''pending'', ''not_started'', ''in_progress'') OR (completed_time IS NOT NULL AND confirmed_by IS NOT NULL))',
+    '''pending'', ''not_started'', ''in_progress'') OR confirmed_by IS NOT NULL)',
     'SELECT 1') FROM information_schema.table_constraints
   WHERE table_schema = DATABASE() AND table_name = 'channel_acceptance' AND constraint_name = 'ck_acceptance_result');
 PREPARE stmt FROM @ddl; EXECUTE stmt; DEALLOCATE PREPARE stmt;

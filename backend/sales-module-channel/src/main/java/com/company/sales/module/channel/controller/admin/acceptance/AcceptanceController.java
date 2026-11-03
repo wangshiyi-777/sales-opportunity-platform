@@ -129,6 +129,13 @@ public class AcceptanceController {
         return success(true);
     }
 
+    @PostMapping("/backfill-milestones")
+    @Operation(summary = "给还没有里程碑的项目一次性套默认模板并按当前状态补标（幂等，返回处理项目数）")
+    @PreAuthorize("@ss.hasPermission('channel:acceptance:create')")
+    public CommonResult<Integer> backfillMilestones() {
+        return success(workflowService.backfillMilestonesForAllProjects());
+    }
+
     @GetMapping("/get")
     @Operation(summary = "获得项目验收记录")
     @Parameter(name = "id", description = "编号", required = true, example = "1024")

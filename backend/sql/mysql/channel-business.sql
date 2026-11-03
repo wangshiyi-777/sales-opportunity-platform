@@ -535,7 +535,7 @@ CREATE TABLE channel_acceptance (
   KEY idx_acceptance_project (tenant_id, deleted, project_id, status),
   CONSTRAINT ck_acceptance_kind CHECK (kind IN ('milestone', 'final')),
   CONSTRAINT ck_acceptance_status CHECK (status IN ('pending', 'not_started', 'in_progress', 'passed', 'failed')),
-  CONSTRAINT ck_acceptance_result CHECK (status IN ('pending', 'not_started', 'in_progress') OR (completed_time IS NOT NULL AND confirmed_by IS NOT NULL))
+  CONSTRAINT ck_acceptance_result CHECK (status IN ('pending', 'not_started', 'in_progress') OR confirmed_by IS NOT NULL)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='项目验收记录';
 
 CREATE TABLE channel_receivable_plan (

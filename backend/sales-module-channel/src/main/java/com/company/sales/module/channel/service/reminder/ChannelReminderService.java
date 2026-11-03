@@ -44,6 +44,17 @@ public class ChannelReminderService {
     static final String RESULT_AUTO_RESOLVED = "风险已解除或已生成新的提醒周期";
     static final String RESULT_FULLY_COLLECTED = "应收已全部核销";
 
+    /**
+     * 同一项目只提醒最早的未完成里程碑：不存在 sort_no（并列时 id）更小的未完成里程碑。
+     * 这样「一个项目拖期冒出一串提醒」会收敛成最早那一条。
+     */
+    private static final String ONLY_EARLIEST_UNFINISHED_MILESTONE =
+            " AND NOT EXISTS (SELECT 1 FROM channel_acceptance earlier"
+                    + " WHERE earlier.project_id = acceptance.project_id AND earlier.tenant_id = acceptance.tenant_id"
+                    + " AND earlier.deleted = 0 AND earlier.status IN ('not_started','in_progress')"
+                    + " AND (earlier.sort_no < acceptance.sort_no"
+                    + " OR (earlier.sort_no = acceptance.sort_no AND earlier.id < acceptance.id)))";
+
     public List<ChannelRiskRespVO> getRisks() {
         businessGuard.requirePermission("channel:task:query");
         return snoozeService.filter(stampFingerprint(collect(false, null)));
@@ -392,7 +403,7 @@ public class ChannelReminderService {
                     joins = " JOIN channel_project project ON project.opportunity_id=op.id AND project.tenant_id=op.tenant_id AND project.deleted=0"
                             + " JOIN channel_acceptance acceptance ON acceptance.project_id=project.id AND acceptance.tenant_id=op.tenant_id AND acceptance.deleted=0";
                     condition = "acceptance.status IN ('not_started','in_progress') AND acceptance.planned_date IS NOT NULL"
-                            + " AND acceptance.planned_date >= CURRENT_DATE";
+                            + " AND acceptance.planned_date >= CURRENT_DATE" + ONLY_EARLIEST_UNFINISHED_MILESTONE;
                     due = "DATE_SUB(acceptance.planned_date, INTERVAL " + days + " DAY)";
                 }
                 case "milestone_overdue" -> {
@@ -402,7 +413,8 @@ public class ChannelReminderService {
                             + "CONCAT(project.name,' · ',acceptance.name,' 超期 ',DATEDIFF(CURRENT_DATE,acceptance.planned_date),' 天')";
                     joins = " JOIN channel_project project ON project.opportunity_id=op.id AND project.tenant_id=op.tenant_id AND project.deleted=0"
                             + " JOIN channel_acceptance acceptance ON acceptance.project_id=project.id AND acceptance.tenant_id=op.tenant_id AND acceptance.deleted=0";
-                    condition = "acceptance.status IN ('not_started','in_progress') AND acceptance.planned_date IS NOT NULL AND acceptance.planned_date < CURRENT_DATE";
+                    condition = "acceptance.status IN ('not_started','in_progress') AND acceptance.planned_date IS NOT NULL AND acceptance.planned_date < CURRENT_DATE"
+                            + ONLY_EARLIEST_UNFINISHED_MILESTONE;
                     due = "acceptance.planned_date";
                 }
                 default -> throw exception(INVALID_CONFIGURATION);

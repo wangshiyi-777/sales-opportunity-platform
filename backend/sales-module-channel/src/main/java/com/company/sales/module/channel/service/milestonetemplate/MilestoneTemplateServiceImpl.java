@@ -69,7 +69,6 @@ public class MilestoneTemplateServiceImpl implements MilestoneTemplateService {
         update.setId(updateReqVO.getId());
         update.setName(updateReqVO.getName());
         update.setSteps(JSONUtil.toJsonStr(updateReqVO.getSteps()));
-        update.setIsDefault(Boolean.TRUE.equals(updateReqVO.getIsDefault()));
         update.setRemark(updateReqVO.getRemark());
         milestoneTemplateMapper.updateById(update);
         if (Boolean.TRUE.equals(updateReqVO.getIsDefault())) {
@@ -82,6 +81,13 @@ public class MilestoneTemplateServiceImpl implements MilestoneTemplateService {
     public void delete(Long id) {
         requireExists(id);
         milestoneTemplateMapper.deleteById(id);
+        // 删掉的正好是默认模板时，把最早的一套顶上，避免一个租户没有任何默认模板
+        List<MilestoneTemplateDO> remaining = milestoneTemplateMapper.selectList(
+                new LambdaQueryWrapperX<MilestoneTemplateDO>().orderByAsc(MilestoneTemplateDO::getId));
+        boolean hasDefault = remaining.stream().anyMatch(item -> Boolean.TRUE.equals(item.getIsDefault()));
+        if (!hasDefault && !remaining.isEmpty()) {
+            setDefault(remaining.get(0).getId());
+        }
     }
 
     @Override
