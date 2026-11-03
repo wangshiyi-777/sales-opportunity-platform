@@ -30,8 +30,10 @@ const props = withDefaults(
     disabled?: boolean
     placeholder?: string
     kind?: string
+    /** 只列某个商机下的合同（项目详情里进来时用，避免跨项目乱选） */
+    opportunityId?: number
   }>(),
-  { disabled: false, placeholder: '搜索合同名称', kind: undefined }
+  { disabled: false, placeholder: '搜索合同名称', kind: undefined, opportunityId: undefined }
 )
 const emit = defineEmits<{ 'update:modelValue': [value?: number | null] }>()
 
@@ -46,12 +48,28 @@ const search = async (name: string) => {
   loading.value = true
   try {
     options.value = (
-      await ContractApi.getContractPage({ pageNo: 1, pageSize: 30, name, kind: props.kind })
+      await ContractApi.getContractPage({
+        pageNo: 1,
+        pageSize: 30,
+        name,
+        kind: props.kind,
+        opportunityId: props.opportunityId
+      })
     ).list
   } finally {
     loading.value = false
   }
 }
+
+/** 传了商机就先按该商机预载合同，省得用户还要先打一个字才出选项 */
+watch(
+  () => props.opportunityId,
+  (id) => {
+    if (id) search('')
+    else options.value = []
+  },
+  { immediate: true }
+)
 
 watch(
   () => props.modelValue,

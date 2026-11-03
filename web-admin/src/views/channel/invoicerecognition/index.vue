@@ -72,23 +72,7 @@
     </el-table>
   </ContentWrap>
 
-  <Drawer v-model="createVisible" title="上传发票照片" width="480px">
-    <el-form :model="createForm" label-width="90px">
-      <el-form-item label="发票照片" required>
-        <ChannelUploadFile v-model="createForm.fileIds" :limit="1" />
-      </el-form-item>
-      <el-form-item label="关联商机">
-        <OpportunitySelect v-model="createForm.opportunityId" placeholder="可留空" />
-      </el-form-item>
-      <el-form-item label="备注">
-        <el-input v-model="createForm.remark" maxlength="500" />
-      </el-form-item>
-    </el-form>
-    <template #footer>
-      <el-button @click="createVisible = false">取消</el-button>
-      <el-button type="primary" :loading="saving" @click="submitCreate">上传并登记</el-button>
-    </template>
-  </Drawer>
+  <InvoiceUploadDrawer ref="uploadRef" @success="getList" />
 
   <Drawer v-model="confirmVisible" title="确认识别结果" width="480px">
     <el-form :model="confirmForm" label-width="90px">
@@ -124,11 +108,10 @@
 
 <script setup lang="ts">
 import { InvoiceRecognition, InvoiceRecognitionApi } from '@/api/channel/invoicerecognition'
-import { parseFileIds } from '../components/useChannelFiles'
 import { formatAmount } from '../components/useChannelFormat'
-import ChannelUploadFile from '../components/ChannelUploadFile.vue'
 import ChannelAttachment from '../components/ChannelAttachment.vue'
 import OpportunitySelect from '../components/OpportunitySelect.vue'
+import InvoiceUploadDrawer from '../components/InvoiceUploadDrawer.vue'
 
 defineOptions({ name: 'ChannelInvoiceRecognition' })
 
@@ -138,13 +121,7 @@ const loading = ref(false)
 const firstLoading = ref(true)
 const saving = ref(false)
 const list = ref<InvoiceRecognition[]>([])
-
-const createVisible = ref(false)
-const createForm = reactive<{ fileIds: string; opportunityId?: number; remark: string }>({
-  fileIds: '',
-  opportunityId: undefined,
-  remark: ''
-})
+const uploadRef = ref()
 
 const confirmVisible = ref(false)
 const confirmForm = reactive<{
@@ -176,29 +153,7 @@ const getList = async () => {
 }
 
 const openCreate = () => {
-  Object.assign(createForm, { fileIds: '', opportunityId: undefined, remark: '' })
-  createVisible.value = true
-}
-
-const submitCreate = async () => {
-  const fileId = parseFileIds(createForm.fileIds)[0]
-  if (!fileId) {
-    message.warning('请先上传发票照片')
-    return
-  }
-  saving.value = true
-  try {
-    await InvoiceRecognitionApi.create({
-      fileId,
-      opportunityId: createForm.opportunityId,
-      remark: createForm.remark || undefined
-    })
-    message.success('已登记，等待手工确认')
-    createVisible.value = false
-    await getList()
-  } finally {
-    saving.value = false
-  }
+  uploadRef.value?.open()
 }
 
 const openConfirm = (row: InvoiceRecognition) => {

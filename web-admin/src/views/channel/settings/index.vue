@@ -11,10 +11,10 @@ import { loadChannelPage as load } from '../components/mergedPage'
  *
  * 原来是一个页面套三层页签（设置 10 项 → AI 设置 4 项 → 提醒规则 2 项），
  * 按《界面优化方案》改成左侧二级导航，一层到底：
- *   导入与备份（含原「导出中心」）/ AI / 提醒规则 / 税率口径 / 数据自检 / 分享链接 / 上传与识别 / 系统日志
+ *   导入与备份（含原「导出中心」）/ AI / 提醒规则 / 税率口径 / 数据自检 / 分享链接 / 系统日志
  *
- * 「上传与识别」（发票照片识别、合同归档核对）只是暂放这里，
- * 批 3 会挪到项目详情的「收 / 签」里，从项目发起、自动带上项目。
+ * 「上传与识别」（发票照片识别、合同归档核对）不属于设置，
+ * 已挪到项目详情的「收 / 签」里，从项目发起、自动带上项目。
  */
 defineOptions({ name: 'ChannelSettings' })
 
@@ -25,7 +25,6 @@ const tabs = [
   { key: 'tax-rate', label: '税率口径', comp: load('tax') },
   { key: 'data-check', label: '数据自检', comp: load('datacheck') },
   { key: 'share-link', label: '分享链接', comp: load('sharelink') },
-  { key: 'upload', label: '上传与识别', comp: [load('invoicerecognition'), load('contractarchive')] },
   { key: 'system-log', label: '系统日志', comp: load('event') }
 ]
 </script>

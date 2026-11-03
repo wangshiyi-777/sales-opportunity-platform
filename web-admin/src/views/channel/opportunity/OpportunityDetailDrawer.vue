@@ -665,6 +665,16 @@
             >
               <Icon icon="ep:document-add" class="mr-4px" /> 新建本方合同
             </el-button>
+            <el-button
+              v-if="currentGroup.key === 'sign'"
+              link
+              type="primary"
+              size="small"
+              v-hasPermi="['channel:contract:update']"
+              @click="openContractArchive"
+            >
+              <Icon icon="ep:upload-filled" class="mr-4px" /> 上传盖章合同
+            </el-button>
           </span>
         </div>
         <el-table v-if="contracts.length" :data="contracts" :stripe="true" size="small">
@@ -913,6 +923,17 @@
       <section v-if="isGroupTab('invoice')" id="opp-section-invoice" class="opp-section">
         <div class="opp-section__head">
           <span class="opp-section__title">开票 {{ invoices.length }}</span>
+          <span class="opp-section__actions">
+            <el-button
+              link
+              type="primary"
+              size="small"
+              v-hasPermi="['channel:invoice:create']"
+              @click="openInvoiceUpload"
+            >
+              <Icon icon="ep:upload-filled" class="mr-4px" /> 上传发票照片
+            </el-button>
+          </span>
         </div>
         <el-table v-if="invoices.length" :data="invoices" :stripe="true" size="small">
           <el-table-column label="应收期次" min-width="150">
@@ -1354,6 +1375,8 @@
     <EvidenceDialog ref="evidenceRef" :show-price="true" @success="handleOpen" />
     <ShareLinkDialog ref="shareRef" />
     <ClueAdoptDialog ref="clueAdoptRef" @success="onClueAdopted" />
+    <InvoiceUploadDrawer ref="invoiceUploadRef" @success="reload" />
+    <ContractArchiveDrawer ref="contractArchiveRef" @success="reload" />
   </component>
 
   <!-- 工作台操作：在详情内直接新增与推进，完成后刷新详情 -->
@@ -1446,6 +1469,8 @@ import DevRepositoryDrawer from '../devrepository/DevRepositoryDrawer.vue'
 import { actionLabel, matchStatusLabel, matchStatusTag, relativeTime, severityLabel, severityTag } from '../dev/devLabels'
 import { DevRunLogApi } from '@/api/channel/devrunlog'
 import EvidenceDialog from '../debt/EvidenceDialog.vue'
+import InvoiceUploadDrawer from '../components/InvoiceUploadDrawer.vue'
+import ContractArchiveDrawer from '../components/ContractArchiveDrawer.vue'
 import { checkPermi } from '@/utils/permission'
 import ShareLinkDialog from '../sharelink/ShareLinkDialog.vue'
 import DealReferencePanel from './DealReferencePanel.vue'
@@ -1893,6 +1918,14 @@ const onActionCommand = (command: string) => {
 const openPriceEvidence = () => {
   evidenceRef.value?.open(opportunity.value?.id, opportunity.value?.name)
 }
+/** 「收」页签：上传发票照片，自动带上当前项目（商机不可改） */
+const openInvoiceUpload = () => {
+  invoiceUploadRef.value?.open(opportunity.value?.id, opportunity.value?.name)
+}
+/** 「签」页签：上传盖章合同，自动带上当前项目（本方合同限定在本项目） */
+const openContractArchive = () => {
+  contractArchiveRef.value?.open(opportunity.value?.id, opportunity.value?.name)
+}
 /** 合同行「更多」：终止前先二次确认，再走状态迁移表单（原因由表单收集） */
 const onContractCommand = async (command: string, row: Contract) => {
   if (command !== 'terminate') return
@@ -1956,6 +1989,8 @@ const invoiceIssueRef = ref()
 const requirementStatusRef = ref()
 const solutionStatusRef = ref()
 const quoteStatusRef = ref()
+const invoiceUploadRef = ref()
+const contractArchiveRef = ref()
 
 /** 子操作成功后刷新详情，并通知列表页刷新 */
 const reload = async () => {
