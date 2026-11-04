@@ -365,7 +365,7 @@
 7. **路由组 / 故障转移 / 配额**：平台只有单模型熔断（`channel_ai_breaker`），没有 magpie 那套「路由组 + 多账号故障转移 + 用量配额」。若要多供应商冗余，更现实的是把 magpie 当网关接进来。
 
 ### 已知缺陷
-8. **旧列表页 URL 被重定向到「项目」**：`web-admin/src/router/legacyChannelRoutes.ts` 把旧的商机 / 合同与交付 / 钱列表页 URL 重定向到 `/channel/project`（改版时留下的），那些旧列表页里的记录现在**没有入口可编辑 / 删除**。本文件本轮未改动。
+8. ~~旧列表页 URL 被重定向到「项目」~~ **已放开**（2026-11-04）：`legacyChannelRoutes.ts` 里「商机 / 合同与交付 / 钱 → /channel/project」「渠道与客户 → /channel/ledger」那批重定向已删；对应菜单也设为可见（商机管理 / 商机 / 合同管理 / 合同与交付 / 交付验收 / 开票回款 / 钱 / 回款台账 / 渠道与客户 / 电信欠款，含子页面）。旧独立列表页（如 `/channel/deal/opportunity`、`/channel/money/receivable`、`/channel/contract-delivery/contract`、`/channel/party-overview`、`/channel/debt`）已可正常访问与增删改。
 9. **选模型不回退第一个启用模型**：`ChannelAgentLlmClient.currentModelName/currentModelBlocked` 只认 `default_model=1`，没标默认时返回空（旧行为是退而取第一个启用的）。需产品确认是否恢复回退。
 10. **基础 schema 落后于增量脚本**：`sql/mysql/channel-business.sql` 还没有 `channel_milestone_template` 表，`channel_reminder_rule` 的 `ck_reminder_kind` 也不含 `milestone_due` / `milestone_overdue`（只有 `channel-business-upgrade-20261115.sql` 有）。新库若只从基础 dump 初始化会缺这两处；集成测试里已由测试用例临时补建表 / 补约束绕过。
 
