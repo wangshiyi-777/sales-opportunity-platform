@@ -43,6 +43,10 @@ public class ChannelVisionRecognizer {
     private static final int CHAT_MODEL_TYPE = 1;
     /** 多模态图片输入类型 */
     private static final String TYPE_IMAGE = "image";
+    /** 多模态文件输入类型（PDF 走这个） */
+    private static final String TYPE_FILE = "file";
+    /** 单个文件大小上限（与多模态 base64 上限一致），超过就提示压缩 */
+    private static final long MAX_FILE_BYTES = 10L * 1024 * 1024;
     /** 提示词资源目录 */
     private static final String PROMPT_DIR = "prompts/vision/";
     /** 日期串里的年 / 月 / 日（分隔符兼容 - / . 年月日） */
@@ -77,16 +81,25 @@ public class ChannelVisionRecognizer {
      */
     public <T> Result<T> recognize(Long fileId, String promptResource, String instruction, Class<T> clazz) {
         if (fileId == null) {
-            return Result.unavailable("请先上传图片。");
+            return Result.unavailable("请先上传图片或 PDF。");
         }
         if (!systemAccount.isConfigured()) {
             return Result.unavailable("未配置后台智能体系统账号，暂时无法调用看图模型，请手工填写。");
         }
+        Map<String, Object> file = fileRow(fileId);
+        if (file == null) {
+            return Result.unavailable("找不到上传的文件，请重新上传后再识别。");
+        }
+        String mimeType = file.get("type") == null ? null : String.valueOf(file.get("type"));
+        String inputType = inputTypeForMime(mimeType);
+        if (inputType == null) {
+            return Result.unavailable("只支持图片或 PDF 文件识别，其它格式请手工填写。");
+        }
         AiModel model;
         try {
-            model = resolveVisionModel();
+            model = resolveModel(inputType);
         } catch (RuntimeException error) {
-            log.warn("[channel-vision][查询可用看图模型失败：{}]", error.getMessage());
+            log.warn("[channel-vision][查询可用模型失败：{}]", error.getMessage());
             return Result.unavailable(NO_MODEL_MESSAGE);
         }
         if (model == null) {
@@ -94,11 +107,11 @@ public class ChannelVisionRecognizer {
         }
         AiMultimodalInputVO input;
         try {
-            input = buildImageInput(model, fileId);
+            input = buildInput(model, fileId, file, mimeType, inputType);
         } catch (IllegalArgumentException invalid) {
             return Result.unavailable(invalid.getMessage());
         } catch (RuntimeException error) {
-            log.warn("[channel-vision][组装图片输入失败：fileId={}, {}]", fileId, error.getMessage());
+            log.warn("[channel-vision][组装文件输入失败：fileId={}, {}]", fileId, error.getMessage());
             return Result.unavailable(FAILED_MESSAGE);
         }
         if (input == null) {
@@ -122,51 +135,63 @@ public class ChannelVisionRecognizer {
         }
     }
 
-    /** 挑一个支持图片输入的启用对话模型：优先默认对话模型，其次任意一个。 */
-    private AiModel resolveVisionModel() {
+    /** 挑一个支持该输入类型（image / file）的启用对话模型：优先默认对话模型，其次任意一个。 */
+    private AiModel resolveModel(String inputType) {
         AiModel defaultModel = modelService.getDefaultByType(CHAT_MODEL_TYPE);
-        if (supportsImage(defaultModel)) {
+        if (supportsType(defaultModel, inputType)) {
             return defaultModel;
         }
         List<AiModel> models = modelService.getListByType(CHAT_MODEL_TYPE);
         if (models == null) {
             return null;
         }
-        return models.stream().filter(ChannelVisionRecognizer::supportsImage).findFirst().orElse(null);
+        return models.stream().filter(model -> supportsType(model, inputType)).findFirst().orElse(null);
     }
 
-    private static boolean supportsImage(AiModel model) {
+    private static boolean supportsType(AiModel model, String inputType) {
         return model != null
                 && Integer.valueOf(1).equals(model.getStatus())
                 && model.getMultimodalInputTypes() != null
-                && model.getMultimodalInputTypes().contains(TYPE_IMAGE);
+                && model.getMultimodalInputTypes().contains(inputType);
+    }
+
+    /** 图片走 image，PDF（盖章合同扫描件多为 PDF）走 file；其它类型返回 null。 */
+    private static String inputTypeForMime(String mimeType) {
+        if (StrUtil.isBlank(mimeType)) {
+            return null;
+        }
+        String lower = mimeType.toLowerCase();
+        if (lower.startsWith("image/")) {
+            return TYPE_IMAGE;
+        }
+        if (lower.startsWith("application/pdf") || lower.endsWith("/pdf")) {
+            return TYPE_FILE;
+        }
+        return null;
     }
 
     /**
-     * 按模型声明的传输方式组装图片输入：优先 base64（服务端读文件，最可靠），
-     * 其次 url（要求文件地址对模型方可达）。
+     * 按模型声明的传输方式组装文件输入：优先 base64（服务端读文件，最可靠），
+     * 其次 url（要求文件地址对模型方可达）。文件过大时给出人话提示。
      */
-    private AiMultimodalInputVO buildImageInput(AiModel model, Long fileId) {
-        Map<String, Object> file = fileRow(fileId);
-        if (file == null) {
-            throw new IllegalArgumentException("找不到上传的图片文件，请重新上传后再识别。");
-        }
-        String mimeType = file.get("type") == null ? null : String.valueOf(file.get("type"));
-        if (mimeType == null || !mimeType.toLowerCase().startsWith("image/")) {
-            throw new IllegalArgumentException("上传的文件不是图片，无法看图识别，请手工填写。");
-        }
+    private AiMultimodalInputVO buildInput(AiModel model, Long fileId, Map<String, Object> file,
+                                           String mimeType, String inputType) {
         List<String> transports = model.getMultimodalInputTransports() == null
-                ? null : model.getMultimodalInputTransports().get(TYPE_IMAGE);
+                ? null : model.getMultimodalInputTransports().get(inputType);
 
         AiMultimodalInputVO input = new AiMultimodalInputVO();
         input.setId("vision-" + fileId);
-        input.setName("image");
-        input.setInputType(TYPE_IMAGE);
+        input.setName(TYPE_FILE.equals(inputType) ? "document.pdf" : "image");
+        input.setInputType(inputType);
         input.setMimeType(mimeType);
         if (transports != null && transports.contains("base64")) {
             byte[] content = fileApi.getFileContent(fileId);
             if (content == null || content.length == 0) {
-                throw new IllegalArgumentException("读取图片内容失败，请重新上传后再识别。");
+                throw new IllegalArgumentException("读取文件内容失败，请重新上传后再识别。");
+            }
+            if (content.length > MAX_FILE_BYTES) {
+                throw new IllegalArgumentException("文件太大（超过 " + (MAX_FILE_BYTES / 1024 / 1024)
+                        + "MB），请压缩后再传，或手工填写。");
             }
             input.setTransport("base64");
             input.setData(Base64.getEncoder().encodeToString(content));
@@ -176,13 +201,13 @@ public class ChannelVisionRecognizer {
         if (transports != null && transports.contains("url")) {
             String url = file.get("url") == null ? null : String.valueOf(file.get("url"));
             if (StrUtil.isBlank(url)) {
-                throw new IllegalArgumentException("图片没有可访问地址，无法看图识别，请手工填写。");
+                throw new IllegalArgumentException("文件没有可访问地址，无法识别，请手工填写。");
             }
             input.setTransport("url");
             input.setUrl(url);
             return input;
         }
-        throw new IllegalArgumentException("当前看图模型不支持该图片的传输方式，请到「AI 大模型」里调整后重试；本次请手工填写。");
+        throw new IllegalArgumentException("当前模型不支持该文件的传输方式，请到「AI 大模型」里调整后重试；本次请手工填写。");
     }
 
     private Map<String, Object> fileRow(Long fileId) {

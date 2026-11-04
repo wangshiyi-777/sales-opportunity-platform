@@ -235,12 +235,30 @@ public class ChannelReceivableLedgerService {
         request.setName("全款");
         request.setAmount(amount);
         request.setCurrency("CNY");
-        // 不设到期日（按里程碑）：补建的当天就当到期日的话，第二天就会被算成逾期，虚增逾期金额
-        request.setTriggerType("milestone");
-        request.setTriggerDescription("签了未开票，按合同额补建全款计划");
+        // 触发依据：挂到项目的终验里程碑（应收挂里程碑才不会被当成逾期）。
+        // 项目还没有里程碑时退回「合同签署后按账期」，至少是个合法触发。
+        Long acceptanceId = finalMilestoneId(contractId, tenantId);
+        if (acceptanceId != null) {
+            request.setTriggerType("milestone");
+            request.setAcceptanceId(acceptanceId);
+            request.setTriggerDescription("签了未开票，按合同额补建全款计划（挂终验里程碑）");
+        } else {
+            request.setTriggerType("signing");
+            request.setTriggerDescription("签了未开票，按合同额补建全款计划（合同签署后按账期）");
+        }
         request.setStatus("active");
         request.setOwnerUserId(businessGuard.actor());
         return planService.createReceivablePlan(request);
+    }
+
+    /** 本合同所属项目的终验里程碑编号；项目还没有里程碑时返回 null */
+    private Long finalMilestoneId(Long contractId, Long tenantId) {
+        List<Long> ids = jdbcTemplate.queryForList("SELECT a.id FROM channel_acceptance a"
+                        + " JOIN channel_project p ON p.id=a.project_id AND p.tenant_id=a.tenant_id"
+                        + " WHERE p.own_contract_id=? AND p.tenant_id=? AND p.deleted=0"
+                        + " AND a.deleted=0 AND a.kind='final' ORDER BY a.sort_no, a.id LIMIT 1",
+                Long.class, contractId, tenantId);
+        return ids.isEmpty() ? null : ids.get(0);
     }
 
     private static String focusWhere(String focus) {

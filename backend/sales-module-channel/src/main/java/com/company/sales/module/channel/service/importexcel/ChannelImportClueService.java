@@ -388,6 +388,8 @@ public class ChannelImportClueService {
         List<RemarkTimeline.Share> shares = RemarkTimeline.paymentShares(clue.getClueText());
         List<ReceivablePlanDO> plans = activePlans(contract.getId());
         ReceivablePlanDO first = plans.isEmpty() ? null : plans.get(0);
+        // 里程碑触发的分期要挂到项目的终验里程碑，否则会被校验拒（「拆分期」一直报错的根因）
+        Long finalMilestoneId = finalMilestoneId(contract.getId());
         BigDecimal effective = businessGuard.effectiveAmount(contract.getId(), contract.getAmount());
         BigDecimal allocated = BigDecimal.ZERO;
         for (int index = 0; index < shares.size(); index++) {
@@ -404,12 +406,24 @@ public class ChannelImportClueService {
             plan.setPayerPartyId(first == null ? null : first.getPayerPartyId());
             plan.setAmount(shareAmount);
             plan.setCurrency("CNY");
-            plan.setTriggerType(signed ? "date" : "milestone");
-            plan.setDueDate(signed ? (contract.getSignedDate() != null ? contract.getSignedDate() : clue.getClueDate()) : null);
+            if (signed) {
+                plan.setTriggerType("date");
+                plan.setDueDate(contract.getSignedDate() != null ? contract.getSignedDate() : clue.getClueDate());
+            } else if (finalMilestoneId != null) {
+                plan.setTriggerType("milestone");
+                plan.setAcceptanceId(finalMilestoneId);
+            } else {
+                // 项目还没有里程碑：退回「合同签署后按账期」，至少是个合法触发
+                plan.setTriggerType("signing");
+            }
             plan.setTriggerDescription(StrUtil.maxLength(clue.getClueText(), 990));
             plan.setStatus("active");
             plan.setOwnerUserId(first != null && first.getOwnerUserId() != null ? first.getOwnerUserId() : businessGuard.actor());
             if (index == 0 && first != null) {
+                // 重写第一期时，别把原来挂好的里程碑链接清掉
+                if ("milestone".equals(plan.getTriggerType()) && plan.getAcceptanceId() == null) {
+                    plan.setAcceptanceId(first.getAcceptanceId());
+                }
                 plan.setId(first.getId());
                 plan.setLockVersion(first.getLockVersion());
                 receivablePlanService.updateReceivablePlan(plan);
@@ -418,6 +432,16 @@ public class ChannelImportClueService {
             }
         }
         return "已把应收计划拆成 " + shares.size() + " 期";
+    }
+
+    /** 本合同所属项目的终验里程碑编号；项目还没有里程碑时返回 null */
+    private Long finalMilestoneId(Long contractId) {
+        List<Long> ids = jdbcTemplate.queryForList("SELECT a.id FROM channel_acceptance a"
+                        + " JOIN channel_project p ON p.id=a.project_id AND p.tenant_id=a.tenant_id"
+                        + " WHERE p.own_contract_id=? AND p.tenant_id=? AND p.deleted=0"
+                        + " AND a.deleted=0 AND a.kind='final' ORDER BY a.sort_no, a.id LIMIT 1",
+                Long.class, contractId, ChannelTenantContext.tenantId());
+        return ids.isEmpty() ? null : ids.get(0);
     }
 
     private String adoptPromise(ImportClueDO clue, DebtProjectRespVO project, BigDecimal amount, LocalDate targetDate) {
@@ -471,7 +495,7 @@ public class ChannelImportClueService {
         if (contractId == null) {
             return result;
         }
-        for (Map<String, Object> row : jdbcTemplate.queryForList("SELECT id, installment_no, payer_party_id, owner_user_id, amount, lock_version"
+        for (Map<String, Object> row : jdbcTemplate.queryForList("SELECT id, installment_no, payer_party_id, owner_user_id, amount, lock_version, acceptance_id"
                 + " FROM channel_receivable_plan WHERE tenant_id=? AND deleted=0 AND status='active' AND contract_id=?"
                 + " ORDER BY installment_no, id", ChannelTenantContext.tenantId(), contractId)) {
             ReceivablePlanDO plan = new ReceivablePlanDO();
@@ -480,6 +504,7 @@ public class ChannelImportClueService {
             plan.setOwnerUserId(row.get("owner_user_id") == null ? null : ((Number) row.get("owner_user_id")).longValue());
             plan.setAmount((BigDecimal) row.get("amount"));
             plan.setLockVersion((Integer) row.get("lock_version"));
+            plan.setAcceptanceId(row.get("acceptance_id") == null ? null : ((Number) row.get("acceptance_id")).longValue());
             result.add(plan);
         }
         return result;

@@ -1001,7 +1001,11 @@ public class ChannelExcelImportService {
             ownContractId = singleSignedOwnContract(opportunityId);
         }
 
-        // 5. 开票、到账（按差额补登，日期记今天）
+        // 5. 项目：先建/更新项目（含里程碑）。开票/到账/应收要挂的「终验里程碑」由这一步产生，
+        //    必须排在「开票、到账」前面，否则应收挂不上里程碑、退回用合同签订日当到期日 → 一导入就逾期。
+        syncProject(row, opportunityId, ownContractId, dryRun, changes);
+
+        // 6. 开票、到账（按差额补登，日期记今天）
         if ((row.invoiced != null || row.received != null) && ownContractId == null && !(dryRun && row.companySigned() && row.contractAmount != null)) {
             out.getWarnings().add("有开票/收款金额但没有已签本方合同，未登记");
         } else if (row.invoiced != null || row.received != null) {
@@ -1009,9 +1013,6 @@ public class ChannelExcelImportService {
             syncMoney(row, timeline, usedFor, out, opportunityId, ownContractId, collectionId != null ? collectionId : primaryChannel,
                     dryRun, changes, out.getWarnings());
         }
-
-        // 6. 项目：公司签约且有已签本方合同 → 建/更新项目，并按「公司进展」推进状态
-        syncProject(row, opportunityId, ownContractId, dryRun, changes);
 
         out.setAction(existing == null ? "create" : changes.isEmpty() ? "unchanged" : "update");
         // 备注线索：真正导入时落库（与本行同一事务），已存在跳过、已采纳/已忽略保持原状态

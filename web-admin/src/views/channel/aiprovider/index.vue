@@ -572,7 +572,7 @@ const openModel = (row?: AiModel) => {
   for (const type of types) {
     transports[type] = modelForm.multimodalInputTransports[type]?.length
       ? modelForm.multimodalInputTransports[type]
-      : ['url']
+      : ['base64']
   }
   modelForm.multimodalInputTransports = transports
   modelVisible.value = true
@@ -586,7 +586,7 @@ const onMultimodalTypesChange = () => {
   for (const type of types) {
     transports[type] = modelForm.multimodalInputTransports?.[type]?.length
       ? modelForm.multimodalInputTransports[type]
-      : ['url']
+      : ['base64']
   }
   modelForm.multimodalInputTransports = transports
   modelForm.supportVision = types.includes('image')
@@ -625,7 +625,7 @@ const saveModel = async () => {
     for (const type of types) {
       transports[type] = modelForm.multimodalInputTransports?.[type]?.length
         ? modelForm.multimodalInputTransports[type]
-        : ['url']
+        : ['base64']
     }
     const data = {
       ...modelForm,
