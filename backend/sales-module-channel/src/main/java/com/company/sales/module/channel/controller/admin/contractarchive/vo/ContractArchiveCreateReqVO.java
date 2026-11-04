@@ -17,7 +17,7 @@ public class ContractArchiveCreateReqVO {
     @NotNull(message = "合同文件不能为空")
     private Long fileId;
 
-    @Schema(description = "合同金额（无 OCR 模型，手工填写）")
+    @Schema(description = "合同金额（可由看图识别预填，人工核对）")
     private BigDecimal amount;
 
     @Schema(description = "备注")

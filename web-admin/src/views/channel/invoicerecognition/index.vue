@@ -5,11 +5,11 @@
       :closable="false"
       show-icon
       class="mb-8px"
-      title="上传发票照片后进入「待确认」：填写金额、发票号码与开票日期，确认后生成正式开票记录。"
+      title="上传发票照片后会自动看图识别票面字段并预填「确认识别结果」；没有可用看图模型时请手工填写，核对无误后生成正式开票记录。"
     />
     <div class="mb-8px flex items-center justify-between">
       <span class="text-13px text-[var(--el-text-color-secondary)]"
-        >上传发票照片 → 待确认 → 手工核对确认，生成开票。</span
+        >上传发票照片 → 自动识别 → 核对确认，生成开票。</span
       >
       <el-button type="primary" plain v-hasPermi="['channel:invoice:create']" @click="openCreate">
         <Icon icon="ep:upload-filled" class="mr-5px" /> 上传发票照片
@@ -72,12 +72,12 @@
     </el-table>
   </ContentWrap>
 
-  <InvoiceUploadDrawer ref="uploadRef" @success="getList" />
+  <InvoiceUploadDrawer ref="uploadRef" @success="getList" @recognized="onRecognized" />
 
   <Drawer v-model="confirmVisible" title="确认识别结果" width="480px">
     <el-form :model="confirmForm" label-width="90px">
       <el-form-item label="发票金额" required>
-        <el-input v-model="confirmForm.amount" placeholder="手工填写">
+        <el-input v-model="confirmForm.amount" placeholder="识别后自动填写，可修改">
           <template #append>元</template>
         </el-input>
       </el-form-item>
@@ -95,6 +95,13 @@
       <el-form-item label="关联商机" required>
         <OpportunitySelect v-model="confirmForm.opportunityId" placeholder="选择商机" />
       </el-form-item>
+      <div
+        v-if="confirmForm.buyerName || confirmForm.sellerName"
+        class="mb-8px rounded bg-[var(--el-fill-color-light)] p-8px text-12px text-[var(--el-text-color-secondary)]"
+      >
+        <div v-if="confirmForm.buyerName">购买方：{{ confirmForm.buyerName }}</div>
+        <div v-if="confirmForm.sellerName">销售方：{{ confirmForm.sellerName }}</div>
+      </div>
       <div class="text-12px text-[var(--el-text-color-secondary)]">
         确认后将生成一张状态为「已开票」的正式开票记录，并挂上这张发票照片。
       </div>
@@ -130,7 +137,17 @@ const confirmForm = reactive<{
   invoiceNo: string
   invoiceDate: string
   opportunityId?: number
-}>({ id: 0, amount: '', invoiceNo: '', invoiceDate: '', opportunityId: undefined })
+  buyerName: string
+  sellerName: string
+}>({
+  id: 0,
+  amount: '',
+  invoiceNo: '',
+  invoiceDate: '',
+  opportunityId: undefined,
+  buyerName: '',
+  sellerName: ''
+})
 
 const today = () => {
   const d = new Date()
@@ -162,8 +179,36 @@ const openConfirm = (row: InvoiceRecognition) => {
     amount: row.recognizedAmount != null ? String(row.recognizedAmount) : '',
     invoiceNo: row.recognizedNo || '',
     invoiceDate: row.recognizedDate || today(),
-    opportunityId: row.opportunityId || undefined
+    opportunityId: row.opportunityId || undefined,
+    buyerName: '',
+    sellerName: ''
   })
+  confirmVisible.value = true
+}
+
+/** 上传登记后识别完成：预填确认表单；没有可用看图模型时提示手工填写 */
+const onRecognized = (payload: {
+  id: number
+  opportunityId?: number
+  recognized: boolean
+  message?: string
+  amount?: number | null
+  invoiceNo?: string | null
+  invoiceDate?: string | null
+  buyerName?: string | null
+  sellerName?: string | null
+}) => {
+  if (!payload?.id) return
+  Object.assign(confirmForm, {
+    id: payload.id,
+    amount: payload.amount != null ? String(payload.amount) : '',
+    invoiceNo: payload.invoiceNo || '',
+    invoiceDate: payload.invoiceDate || today(),
+    opportunityId: payload.opportunityId || undefined,
+    buyerName: payload.buyerName || '',
+    sellerName: payload.sellerName || ''
+  })
+  // 识别成功 / 失败 / 无模型的提示已在上传抽屉里统一给出，这里只负责把确认表单打开预填
   confirmVisible.value = true
 }
 

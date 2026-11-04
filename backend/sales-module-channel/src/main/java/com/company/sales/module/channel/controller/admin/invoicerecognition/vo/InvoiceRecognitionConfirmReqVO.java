@@ -16,7 +16,7 @@ public class InvoiceRecognitionConfirmReqVO {
     @NotNull(message = "识别记录编号不能为空")
     private Long id;
 
-    @Schema(description = "发票金额（无 OCR 模型，手工填写）", requiredMode = Schema.RequiredMode.REQUIRED)
+    @Schema(description = "发票金额（可由看图识别预填，人工核对）", requiredMode = Schema.RequiredMode.REQUIRED)
     @NotNull(message = "发票金额不能为空")
     private BigDecimal amount;
 

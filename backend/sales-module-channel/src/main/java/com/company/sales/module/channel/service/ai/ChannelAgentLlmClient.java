@@ -1,7 +1,9 @@
 package com.company.sales.module.channel.service.ai;
 
+import cn.hutool.core.util.IdUtil;
 import cn.hutool.core.util.StrUtil;
 import com.company.sales.framework.common.util.json.JsonUtils;
+import com.company.sales.module.agent.controller.ai.vo.AiMultimodalInputVO;
 import com.company.sales.module.agent.entity.ai.AgentRun;
 import com.company.sales.module.agent.enums.ai.AgentRunStatus;
 import com.company.sales.module.agent.service.ai.AiModelService;
@@ -14,6 +16,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -22,7 +25,10 @@ import java.util.Set;
  * 匹配判定、代码审查、范围对照共用。
  *
  * <p>与迁移前（{@code ChannelLlmClient} 直连 Spring AI）的区别只在**通道**：
- * 现在每次调用都是融光的一条**单轮运行**（无工具、不强制结构化，提示词由调用方按业务拼好传进去）。
+ * 现在每次调用都是融光的一条**运行**。多数是「单轮运行」（无工具、不强制结构化，提示词由调用方按业务拼好传进去）；
+ * 仓库匹配 / 代码审查 / 范围对照这三类要看代码找依据，走**带仓库只读工具的多轮运行**——
+ * 发起时把调用方上下文里的仓库编号写进会话（见 {@link #repoContext(String)}），
+ * 仓库工具（{@code AbstractChannelRepoTool}）据此放行。
  * 好处是调用统一进运行留痕与用量统计，模型/供应商配置也只有一套。
  *
  * <p>调用方是谁由 {@link AfvAiGuard#context()} 里的 caller 决定，它同时也是智能体类型，
@@ -52,10 +58,32 @@ public class ChannelAgentLlmClient {
     private static final int CHAT_MODEL_TYPE = 1;
     /** 没带调用方标识、或标识不在册时的兜底智能体类型 */
     private static final String FALLBACK_AGENT = "assistant";
-    /** 在册的「单轮调用」智能体类型（见 {@code AiAgentRegistry.registerChannelSingleTurnAgents}） */
-    private static final Set<String> SINGLE_TURN_AGENTS = Set.of(
-            "assistant", "mobile_intent", "repo_analysis", "repo_match", "ai_review",
-            "scope_check", "import_rows");
+    /**
+     * 在册的智能体类型（见 {@code AiAgentRegistry}）：
+     * 单轮的（{@code registerChannelSingleTurnAgents}）+ 带仓库只读工具的（{@code registerChannelRepoToolAgents}）。
+     */
+    private static final Set<String> KNOWN_AGENTS = Set.of(
+            "assistant", "mobile_intent", "repo_analysis", "import_rows",
+            "repo_match", "ai_review", "scope_check");
+
+    /**
+     * 「带仓库只读工具」的智能体类型 → 运行上下文类型。
+     *
+     * <p>仓库匹配 / 代码审查 / 合同范围对照要读代码找依据，发起运行前把仓库编号写进会话上下文，
+     * 仓库工具（见 {@code AbstractChannelRepoTool}）才放行。上下文类型前缀必须是 {@code channel_repo}。
+     */
+    private static final Map<String, String> REPO_TOOL_CONTEXT_TYPES = Map.of(
+            "repo_match", "channel_repo_match",
+            "ai_review", "channel_repo_review",
+            "scope_check", "channel_repo_scope");
+
+    /**
+     * 带仓库工具的多轮调用超时下限（秒）。
+     *
+     * <p>工具回填 + 多轮比单轮慢，按调用方给的 180 秒可能不够；这里只抬高下限，不缩短调用方的上限。
+     * 不宜过大：代码审查有「手动点一下」的同步路径，别把请求线程占太久。
+     */
+    private static final long REPO_TOOL_TIMEOUT_SECONDS = 240;
 
     /**
      * 懒加载：融光的运行时链路会反向依赖「工具」bean，而渠道有些工具又会依赖本客户端
@@ -78,34 +106,84 @@ public class ChannelAgentLlmClient {
 
     /** 指定超时的调用（后台任务用 {@link #BACKGROUND_TIMEOUT_SECONDS}） */
     public LlmResult call(String systemPrompt, String userPrompt, long timeoutSeconds) {
+        return call(systemPrompt, userPrompt, timeoutSeconds, null, null);
+    }
+
+    /**
+     * 调用支持看图的模型，并把图片等多模态输入一起提交（发票 / 合同照片识别用）。
+     *
+     * <p>与 {@link #call(String, String, long)} 走同一条 AgentScope 单轮运行链，
+     * 只是额外指定模型与 {@code multimodalInputs}；失败或超时同样返回 null，由调用方降级。
+     */
+    public LlmResult callWithImages(String systemPrompt, String userPrompt, Long modelId,
+                                    List<AiMultimodalInputVO> multimodalInputs, long timeoutSeconds) {
+        return call(systemPrompt, userPrompt, timeoutSeconds, modelId, multimodalInputs);
+    }
+
+    private LlmResult call(String systemPrompt, String userPrompt, long timeoutSeconds, Long modelId,
+                           List<AiMultimodalInputVO> multimodalInputs) {
         if (!systemAccount.isConfigured()) {
             log.warn("[channel-agent-llm][未配置后台智能体系统账号，跳过调用]");
             return null;
         }
         String agentType = agentType();
+        RepoContext repo = repoContext(agentType);
+        long effectiveTimeout = repo == null ? timeoutSeconds
+                : Math.max(timeoutSeconds, REPO_TOOL_TIMEOUT_SECONDS);
         String runId;
         try {
-            runId = runService.startText(agentType, systemPrompt, userPrompt, "单轮 · " + agentType);
+            if (repo == null) {
+                runId = runService.startText(agentType, systemPrompt, userPrompt, "单轮 · " + agentType,
+                        modelId, multimodalInputs);
+            } else {
+                // 带仓库工具：把仓库编号写进会话（contextType=channel_repo*、contextId=仓库编号），
+                // 仓库工具据此放行；每次独立会话（随机 scope），避免历史逐次累积。
+                runId = runService.start(repo.contextType(), repo.repositoryId(), agentType,
+                        IdUtil.fastSimpleUUID(), "仓库 · " + agentType, userPrompt, systemPrompt,
+                        modelId, multimodalInputs);
+            }
         } catch (RuntimeException error) {
             log.warn("[channel-agent-llm][发起运行失败：caller={}, {}]", agentType, error.getMessage());
             return null;
         }
-        long deadline = System.currentTimeMillis() + timeoutSeconds * 1000L;
+        long deadline = System.currentTimeMillis() + effectiveTimeout * 1000L;
         while (System.currentTimeMillis() < deadline) {
             Optional<AgentRun> terminal = runService.terminal(runId);
             if (terminal.isPresent()) {
-                return result(agentType, runId, terminal.get());
+                return result(agentType, runId, terminal.get(), modelId);
             }
             sleep(POLL_INTERVAL_MS);
         }
         log.warn("[channel-agent-llm][调用超时（{} 秒），取消运行：caller={}, runId={}]",
-                timeoutSeconds, agentType, runId);
+                effectiveTimeout, agentType, runId);
         runService.cancel(runId);
         return null;
     }
 
+    /**
+     * 调用方上下文里带了仓库、且是「带仓库工具」的智能体时，给出运行上下文类型与仓库编号。
+     *
+     * <p>仓库编号来自 {@link AfvAiGuard#context()}——调用方发起时用 {@code refType="repository"} 填入，
+     * 不认模型参数，和深度分析一样：模型拿不到别的仓库。
+     */
+    private static RepoContext repoContext(String agentType) {
+        String contextType = REPO_TOOL_CONTEXT_TYPES.get(agentType);
+        if (contextType == null) {
+            return null;
+        }
+        AfvAiGuard.CallContext context = AfvAiGuard.context();
+        if (context == null || !"repository".equals(context.refType()) || context.refId() == null) {
+            return null;
+        }
+        return new RepoContext(contextType, context.refId());
+    }
+
+    /** 带仓库工具的运行上下文：上下文类型 + 仓库编号 */
+    private record RepoContext(String contextType, Long repositoryId) {
+    }
+
     /** 运行到终态后取内容与用量 */
-    private LlmResult result(String agentType, String runId, AgentRun run) {
+    private LlmResult result(String agentType, String runId, AgentRun run, Long usedModelId) {
         if (!AgentRunStatus.COMPLETED.name().equals(run.getStatus())) {
             log.warn("[channel-agent-llm][运行未完成：caller={}, status={}, {}]",
                     agentType, run.getStatus(), run.getErrorMessage());
@@ -117,8 +195,8 @@ public class ChannelAgentLlmClient {
             return null;
         }
         AgentRunTokenUsage usage = runService.tokens(runId);
-        return new LlmResult(content, defaultModelId(), intOf(usage.getInputTokens()),
-                intOf(usage.getOutputTokens()));
+        return new LlmResult(content, usedModelId != null ? usedModelId : defaultModelId(),
+                intOf(usage.getInputTokens()), intOf(usage.getOutputTokens()));
     }
 
     /** 调用模型并解析 JSON；解析失败重试 1 次，仍失败返回 value=null */
@@ -129,11 +207,28 @@ public class ChannelAgentLlmClient {
     /** 指定超时的 JSON 调用 */
     public <T> JsonCall<T> callForJson(String systemPrompt, String userPrompt, Class<T> clazz,
                                        long timeoutSeconds) {
+        return callForJson(systemPrompt, userPrompt, clazz, timeoutSeconds, null, null);
+    }
+
+    /**
+     * 调用支持看图的模型并解析 JSON（发票 / 合同照片识别用）。
+     *
+     * <p>解析失败重试 1 次，仍失败返回 {@code value=null}，由调用方降级为「请手工填写」。
+     */
+    public <T> JsonCall<T> callForJsonWithImages(String systemPrompt, String userPrompt, Class<T> clazz,
+                                                 Long modelId, List<AiMultimodalInputVO> multimodalInputs,
+                                                 long timeoutSeconds) {
+        return callForJson(systemPrompt, userPrompt, clazz, timeoutSeconds, modelId, multimodalInputs);
+    }
+
+    private <T> JsonCall<T> callForJson(String systemPrompt, String userPrompt, Class<T> clazz,
+                                        long timeoutSeconds, Long modelId,
+                                        List<AiMultimodalInputVO> multimodalInputs) {
         LlmResult llm = null;
         int inputTokens = 0;
         int outputTokens = 0;
         for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-            llm = call(systemPrompt, userPrompt, timeoutSeconds);
+            llm = call(systemPrompt, userPrompt, timeoutSeconds, modelId, multimodalInputs);
             if (llm == null) {
                 return new JsonCall<>(null, null);
             }
@@ -211,7 +306,7 @@ public class ChannelAgentLlmClient {
             return FALLBACK_AGENT;
         }
         // 没在册的类型会让运行受理直接失败，退回兜底类型，至少这次调用能成
-        return SINGLE_TURN_AGENTS.contains(caller) ? caller : FALLBACK_AGENT;
+        return KNOWN_AGENTS.contains(caller) ? caller : FALLBACK_AGENT;
     }
 
     private Long defaultModelId() {

@@ -52,4 +52,14 @@ public interface FileApi {
     String presignGetUrl(@NotEmpty(message = "URL 不能为空") String url,
                          Integer expirationSeconds);
 
+    /**
+     * 按文件编号读取文件内容（二进制）。
+     *
+     * <p>给需要把文件交给多模态模型的服务端调用使用；文件不存在或读取失败时返回 {@code null}。
+     *
+     * @param id 文件编号（infra_file）
+     * @return 文件内容；不存在或读取失败返回 {@code null}
+     */
+    byte[] getFileContent(Long id);
+
 }

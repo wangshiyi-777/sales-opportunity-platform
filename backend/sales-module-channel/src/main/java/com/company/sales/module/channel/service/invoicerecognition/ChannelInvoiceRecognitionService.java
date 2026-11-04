@@ -4,11 +4,14 @@ import cn.hutool.core.util.StrUtil;
 import com.company.sales.module.channel.controller.admin.invoicerecognition.vo.InvoiceRecognitionConfirmReqVO;
 import com.company.sales.module.channel.controller.admin.invoicerecognition.vo.InvoiceRecognitionCreateReqVO;
 import com.company.sales.module.channel.controller.admin.invoicerecognition.vo.InvoiceRecognitionRespVO;
+import com.company.sales.module.channel.controller.admin.invoicerecognition.vo.InvoiceRecognitionResultVO;
 import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
 import com.company.sales.framework.common.exception.ServiceException;
 import com.company.sales.module.channel.controller.admin.invoice.vo.InvoiceIssueReqVO;
 import com.company.sales.module.channel.controller.admin.invoice.vo.InvoiceSaveReqVO;
 import com.company.sales.module.channel.service.ChannelBusinessGuard;
+import com.company.sales.module.channel.service.ai.ChannelVisionRecognizer;
+import com.company.sales.module.channel.service.ai.InvoiceVisionFields;
 import com.company.sales.module.channel.service.invoice.ChannelInvoiceService;
 import jakarta.annotation.Resource;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -28,9 +31,11 @@ import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_
 /**
  * 发票照片识别（第 25 条，第 43 条子场景）。
  *
- * <p><b>限制说明</b>：本仓库未接入多模态/OCR 模型，上传发票照片后仅落库为「待确认」记录，
- * 金额、发票号码、开票日期由用户在确认表单中手工填写；确认时生成一张正式的
- * {@code channel_invoice}（经开票服务 saveDraft + issue，受应收计划额度等规则约束）并与识别记录关联。
+ * <p>上传发票照片后，先调**支持看图的对话模型**（{@link ChannelVisionRecognizer}）读出票面字段，
+ * 预填「确认识别结果」表单；人工核对后确认，生成一张正式的 {@code channel_invoice}
+ * （经开票服务 saveDraft + issue，受应收计划额度等规则约束）并与识别记录关联。
+ *
+ * <p><b>降级</b>：没有配置可用看图模型 / 识别失败时，上传登记照常，识别字段留空由用户手工填写。
  */
 @Service
 public class ChannelInvoiceRecognitionService {
@@ -41,6 +46,8 @@ public class ChannelInvoiceRecognitionService {
     private ChannelBusinessGuard businessGuard;
     @Resource
     private ChannelInvoiceService invoiceService;
+    @Resource
+    private ChannelVisionRecognizer visionRecognizer;
 
     public List<InvoiceRecognitionRespVO> list() {
         businessGuard.requirePermission("channel:debt:query");
@@ -67,7 +74,7 @@ public class ChannelInvoiceRecognitionService {
                 }, ChannelTenantContext.tenantId());
     }
 
-    /** 上传发票照片，登记一条待确认记录（无 OCR 模型，识别字段留空待人工填写） */
+    /** 上传发票照片，登记一条待确认记录（识别字段留空待确认时填写 / 由识别结果预填） */
     @Transactional(rollbackFor = Exception.class)
     public Long create(InvoiceRecognitionCreateReqVO request) {
         businessGuard.requirePermission("channel:invoice:create");
@@ -82,6 +89,33 @@ public class ChannelInvoiceRecognitionService {
                 actor, actor, ChannelTenantContext.tenantId());
         return jdbcTemplate.queryForObject("SELECT id FROM channel_invoice_recognition WHERE tenant_id=? AND creator=?"
                 + " ORDER BY id DESC LIMIT 1", Long.class, ChannelTenantContext.tenantId(), actor);
+    }
+
+    /**
+     * 看图识别发票照片：调支持看图的模型读出票面字段，返回给「确认识别结果」表单预填。
+     *
+     * <p>不落库、不抛错：没有可用看图模型 / 识别失败时返回 {@code recognized=false} 与提示，
+     * 上传登记流程照常，由人工填写。
+     */
+    public InvoiceRecognitionResultVO recognize(Long fileId) {
+        businessGuard.requirePermission("channel:invoice:create");
+        businessGuard.attachments("[" + fileId + "]");
+        ChannelVisionRecognizer.Result<InvoiceVisionFields> result = visionRecognizer.recognize(
+                fileId, "invoice-recognition.system.md",
+                "请识别这张发票照片，按系统提示的 JSON 结构输出票面字段。", InvoiceVisionFields.class);
+        InvoiceRecognitionResultVO vo = new InvoiceRecognitionResultVO();
+        vo.setRecognized(result.recognized());
+        vo.setMessage(result.message());
+        vo.setModelName(result.modelName());
+        InvoiceVisionFields fields = result.data();
+        if (fields != null) {
+            vo.setAmount(ChannelVisionRecognizer.normalizeAmount(fields.getAmount()));
+            vo.setInvoiceNo(StrUtil.trimToNull(fields.getInvoiceNo()));
+            vo.setInvoiceDate(ChannelVisionRecognizer.normalizeDate(fields.getInvoiceDate()));
+            vo.setBuyerName(StrUtil.trimToNull(fields.getBuyerName()));
+            vo.setSellerName(StrUtil.trimToNull(fields.getSellerName()));
+        }
+        return vo;
     }
 
     /** 确认识别结果：生成正式开票记录并回填识别记录 */

@@ -2,7 +2,7 @@ import request from '@/config/axios'
 
 /**
  * 发票照片识别（第 25 条）。
- * 说明：后端未接入 OCR 模型，上传后仅登记「待确认」，金额/号码/日期由用户手工填写。
+ * 上传后登记「待确认」；若配了支持看图的模型，会先识别票面字段预填确认表单，人工核对后再生成开票。
  */
 export interface InvoiceRecognition {
   id: number
@@ -20,11 +20,28 @@ export interface InvoiceRecognition {
   createTime?: string
 }
 
+/** 看图识别结果：recognized=false 时 message 说明原因（如没配看图模型），由人工填写 */
+export interface InvoiceRecognitionResult {
+  recognized: boolean
+  message?: string | null
+  amount?: number | null
+  invoiceNo?: string | null
+  invoiceDate?: string | null
+  buyerName?: string | null
+  sellerName?: string | null
+  modelName?: string | null
+}
+
 export const InvoiceRecognitionApi = {
   list: async (): Promise<InvoiceRecognition[]> =>
     await request.get({ url: `/channel/invoice-recognition/list` }),
   create: async (data: { fileId: number; opportunityId?: number; remark?: string }) =>
     await request.post({ url: `/channel/invoice-recognition/create`, data }),
+  recognize: async (fileId: number): Promise<InvoiceRecognitionResult> =>
+    await request.post({
+      url: `/channel/invoice-recognition/recognize?fileId=` + fileId,
+      timeout: 200000
+    }),
   confirm: async (data: {
     id: number
     amount: number | string

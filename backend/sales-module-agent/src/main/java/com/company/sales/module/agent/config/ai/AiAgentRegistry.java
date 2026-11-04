@@ -20,6 +20,11 @@ import java.util.Map;
 @Component
 public class AiAgentRegistry {
 
+        /** 后台分析类「单轮」智能体的默认系统提示词（调用方一般会用业务提示词覆盖它） */
+        private static final String BACKGROUND_ASSISTANT_PROMPT =
+                        "你是后台分析助手。严格按用户消息里的要求作答；"
+                                + "要求输出 JSON 时只输出 JSON，不要输出其它内容。";
+
         private static final String SUB_AGENT_MESSAGE_SCHEMA = """
                         {
                           "type": "object",
@@ -790,16 +795,84 @@ public class AiAgentRegistry {
                                 .enableTools(0)
                                 .build());
 
+                registerChannelRepoToolAgents();
                 registerChannelSingleTurnAgents();
+        }
+
+        /**
+         * 渠道「带仓库只读工具」的智能体：仓库匹配判定 / 代码审查 / 对照合同范围。
+         *
+         * <p>这三个原来和助手一样走「单轮无工具」，只看调用方拼好的文本；现在接上深度分析那套
+         * **只读仓库工具**（repo_scan / repo_tree / repo_read / repo_grep），让它们能真的去代码里找依据，
+         * 而不是只靠提示词或单轮文本。
+         *
+         * <p><b>仓库上下文</b>：工具要求「当前任务指定了仓库」（见 {@code AbstractChannelRepoTool.requireRepository()}），
+         * 所以发起运行时要把仓库编号写进会话：{@code contextType} 以 {@code channel_repo} 开头、
+         * {@code contextId} 为仓库编号（由 {@code ChannelAgentLlmClient} 按调用方上下文自动带上，见那里的
+         * {@code repoContext(...)}）。工具只从运行上下文取仓库，**不认模型传的参数**——与深度分析同一套安全边界。
+         *
+         * <p><b>输出结构不变</b>：不配 {@code outputSchema}，交卷 JSON 仍由调用方的系统提示词决定
+         * （调用方用 {@code callForJson} 按 {@code Judgement/Report/ScopeResult} 解析）；
+         * 提示词也仍由调用方拼好经 {@code AiChatReqVO.systemPrompt} 覆盖，这里只在末尾追加工具用法与预算。
+         */
+        private void registerChannelRepoToolAgents() {
+                // 仓库匹配判定：看目录 / 搜关键字 / 读文件，判断仓库最可能属于哪个项目
+                register(AiAgentDefinition.builder()
+                                .type("repo_match")
+                                .name("仓库匹配判定")
+                                .toolNames(List.of("repo_tree", "repo_read", "repo_grep"))
+                                .systemPrompt(BACKGROUND_ASSISTANT_PROMPT)
+                                .instructionTemplate("""
+                                                # 代码依据（只读工具）
+                                                需要核实仓库业务时用只读工具：repo_tree 看目录、repo_grep 定位关键字、repo_read 读文件（可用 startLine/endLine 只读几行）。
+                                                最多调用 4 次工具；工具回填会留在上下文里，别整文件读、也别重复读同一个文件。
+                                                判断理由要能点开代码验证的，写清「文件:行」；读不到就照实说，不要编造。
+                                                最终仍只输出要求的那一个 JSON。""")
+                                .maxIters(5)
+                                .enableTools(1)
+                                .build());
+
+                // 代码审查：改动已在提示词里，按需读周边代码确认影响
+                register(AiAgentDefinition.builder()
+                                .type("ai_review")
+                                .name("代码审查")
+                                .toolNames(List.of("repo_tree", "repo_read", "repo_grep"))
+                                .systemPrompt(BACKGROUND_ASSISTANT_PROMPT)
+                                .instructionTemplate("""
+                                                # 代码依据（只读工具）
+                                                审差异时如需确认上下文（调用方、字段含义、是否已有校验），用只读工具：repo_grep 搜关键字、repo_read 读具体文件（可用 startLine/endLine 只读几行）。
+                                                最多调用 3 次工具；别整文件读、也别重复读同一个文件。
+                                                结论要能点开代码验证的，写清「文件:行」；不确定的不要报。
+                                                最终仍只输出要求的那一个 JSON。""")
+                                .maxIters(4)
+                                .enableTools(1)
+                                .build());
+
+                // 对照合同范围：拿代码当「已实现 / 部分实现」的证据
+                register(AiAgentDefinition.builder()
+                                .type("scope_check")
+                                .name("对照合同范围")
+                                .toolNames(List.of("repo_scan", "repo_tree", "repo_read", "repo_grep"))
+                                .systemPrompt(BACKGROUND_ASSISTANT_PROMPT)
+                                .instructionTemplate("""
+                                                # 代码依据（只读工具）
+                                                判断清单项「已实现 / 部分实现」时，用只读工具去代码里找证据：repo_scan 取接口与实体、repo_grep 搜关键字、repo_read 读具体文件（可用 startLine/endLine 只读几行）。
+                                                最多调用 6 次工具；别整文件读、也别重复读同一个文件。
+                                                evidence 要能点开代码验证，写清「文件:行」；「只根据我给的内容判断」包含你用工具读到的代码。
+                                                最终仍只输出要求的那一个 JSON。""")
+                                .maxIters(8)
+                                .enableTools(1)
+                                .build());
         }
 
         /**
          * 渠道各 AI 功能的「单轮调用」智能体：**不给工具、不强制结构化**。
          *
-         * <p>这些功能（助手、移动端意图、仓库速览、匹配判定、代码审查、范围对照、导入识别）
-         * 原来直连模型，现在统一走融光：一次运行 = 一次模型调用。
-         * 提示词由调用方按业务拼好，经 {@code AiChatReqVO.systemPrompt} 传进来（覆盖这里的默认值），
-         * 交卷格式也由提示词决定——和迁移前一样，解析失败再追问一次。
+         * <p>这些功能（助手、移动端意图、仓库速览、导入识别）原来直连模型，现在统一走融光：
+         * 一次运行 = 一次模型调用。提示词由调用方按业务拼好，经 {@code AiChatReqVO.systemPrompt}
+         * 传进来（覆盖这里的默认值），交卷格式也由提示词决定——和迁移前一样，解析失败再追问一次。
+         *
+         * <p>仓库匹配 / 代码审查 / 范围对照要读代码，已挪到 {@link #registerChannelRepoToolAgents()}，带只读工具。
          *
          * <p><b>类型名就是「调用流水」里的调用方标识</b>（见 {@code GuardedChatModel}），别随便改。
          */
@@ -807,9 +880,6 @@ public class AiAgentRegistry {
                 registerSingleTurn("assistant", "渠道助手 · 单轮");
                 registerSingleTurn("mobile_intent", "移动端 · 意图识别");
                 registerSingleTurn("repo_analysis", "仓库速览");
-                registerSingleTurn("repo_match", "仓库匹配判定");
-                registerSingleTurn("ai_review", "代码审查");
-                registerSingleTurn("scope_check", "对照合同范围");
                 registerSingleTurn("import_rows", "导入行识别");
         }
 
@@ -817,8 +887,7 @@ public class AiAgentRegistry {
                 register(AiAgentDefinition.builder()
                                 .type(type)
                                 .name(name)
-                                .systemPrompt("你是后台分析助手。严格按用户消息里的要求作答；"
-                                        + "要求输出 JSON 时只输出 JSON，不要输出其它内容。")
+                                .systemPrompt(BACKGROUND_ASSISTANT_PROMPT)
                                 .instructionTemplate("")
                                 .maxIters(1)
                                 .enableTools(0)

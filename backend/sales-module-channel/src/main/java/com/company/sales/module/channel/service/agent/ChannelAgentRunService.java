@@ -3,6 +3,7 @@ package com.company.sales.module.channel.service.agent;
 import cn.hutool.core.util.IdUtil;
 import cn.hutool.core.util.StrUtil;
 import com.company.sales.module.agent.controller.ai.vo.AiChatReqVO;
+import com.company.sales.module.agent.controller.ai.vo.AiMultimodalInputVO;
 import com.company.sales.module.agent.entity.ai.AgentEvent;
 import com.company.sales.module.agent.entity.ai.AgentRun;
 import com.company.sales.module.agent.enums.ai.AgentRunStatus;
@@ -85,6 +86,18 @@ public class ChannelAgentRunService {
     public String start(
             String contextType, Long contextId, String agentType, String scope, String title, String message,
             String systemPrompt) {
+        return start(contextType, contextId, agentType, scope, title, message, systemPrompt, null, null);
+    }
+
+    /**
+     * 发起一次后台运行，并指定模型与多模态输入。
+     *
+     * <p>{@code modelId} 为空时用默认对话模型；{@code multimodalInputs} 非空时随用户消息一起提交，
+     * 由 {@code AgentScopePipelineRunService} 校验「该模型是否支持这些输入类型/传输方式」。
+     */
+    public String start(
+            String contextType, Long contextId, String agentType, String scope, String title, String message,
+            String systemPrompt, Long modelId, List<AiMultimodalInputVO> multimodalInputs) {
         long userId = systemAccount.requireSystemUserId();
         String conversationId = conversationId(contextType, contextId, scope);
         conversations.createOrUpdate(
@@ -96,6 +109,12 @@ public class ChannelAgentRunService {
         request.setMessage(message);
         if (StrUtil.isNotBlank(systemPrompt)) {
             request.setSystemPrompt(systemPrompt);
+        }
+        if (modelId != null) {
+            request.setModelId(modelId);
+        }
+        if (multimodalInputs != null && !multimodalInputs.isEmpty()) {
+            request.setMultimodalInputs(List.copyOf(multimodalInputs));
         }
         // 后台任务没有「用户选择工具执行策略」这一步，必须显式给一个：
         // DEFAULT 下只读工具自动放行、写工具才要确认——分析类智能体只给只读工具，正合适
@@ -122,6 +141,18 @@ public class ChannelAgentRunService {
      */
     public String startText(String agentType, String systemPrompt, String message, String title) {
         return start("channel_llm", null, agentType, IdUtil.fastSimpleUUID(), title, message, systemPrompt);
+    }
+
+    /**
+     * 发起一次「单轮」运行，并指定模型与多模态输入（如发票 / 合同照片）。
+     *
+     * <p>与 {@link #startText(String, String, String, String)} 一样每次一个独立会话；
+     * 区别只是把图片作为多模态输入、并指定支持看图的模型。
+     */
+    public String startText(String agentType, String systemPrompt, String message, String title,
+                            Long modelId, List<AiMultimodalInputVO> multimodalInputs) {
+        return start("channel_llm", null, agentType, IdUtil.fastSimpleUUID(), title, message, systemPrompt,
+                modelId, multimodalInputs);
     }
 
     /** 取消一次运行（调用方超时后用它止损，别让运行继续烧额度） */

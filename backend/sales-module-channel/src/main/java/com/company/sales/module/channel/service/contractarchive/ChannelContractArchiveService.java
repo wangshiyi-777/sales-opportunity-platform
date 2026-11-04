@@ -3,8 +3,11 @@ package com.company.sales.module.channel.service.contractarchive;
 import cn.hutool.core.util.StrUtil;
 import com.company.sales.module.channel.controller.admin.contractarchive.vo.ContractArchiveCreateReqVO;
 import com.company.sales.module.channel.controller.admin.contractarchive.vo.ContractArchiveRespVO;
+import com.company.sales.module.channel.controller.admin.contractarchive.vo.ContractRecognitionResultVO;
 import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
 import com.company.sales.module.channel.service.ChannelBusinessGuard;
+import com.company.sales.module.channel.service.ai.ChannelVisionRecognizer;
+import com.company.sales.module.channel.service.ai.ContractVisionFields;
 import jakarta.annotation.Resource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -23,7 +26,8 @@ import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_
  * 合同文件归档与核对（第 44 条）：上传盖章合同文件，把填写/识别的金额与系统合同额比对，
  * 返回是否一致与差额。
  *
- * <p><b>限制说明</b>：本仓库未接入多模态/OCR 模型，金额由用户手工填写。
+ * <p>上传后可先调**支持看图的对话模型**（{@link ChannelVisionRecognizer}）读出合同名 / 金额 /
+ * 签署日 / 双方，预填金额供人工核对；没有可用看图模型或识别失败时照常手工填写。
  */
 @Service
 public class ChannelContractArchiveService {
@@ -34,6 +38,8 @@ public class ChannelContractArchiveService {
     private JdbcTemplate jdbcTemplate;
     @Resource
     private ChannelBusinessGuard businessGuard;
+    @Resource
+    private ChannelVisionRecognizer visionRecognizer;
 
     public List<ContractArchiveRespVO> list() {
         businessGuard.requirePermission("channel:debt:query");
@@ -56,6 +62,33 @@ public class ChannelContractArchiveService {
                     vo.setCreateTime(created == null ? null : created.toLocalDateTime());
                     return vo;
                 }, ChannelTenantContext.tenantId());
+    }
+
+    /**
+     * 看图识别盖章合同照片：读出合同名 / 金额 / 签署日 / 双方，返回给上传抽屉预填金额、展示其余字段。
+     *
+     * <p>不落库、不抛错：没有可用看图模型 / 识别失败时返回 {@code recognized=false} 与提示，
+     * 归档流程照常，由人工填写金额。
+     */
+    public ContractRecognitionResultVO recognize(Long fileId) {
+        businessGuard.requirePermission("channel:contract:update");
+        businessGuard.attachments("[" + fileId + "]");
+        ChannelVisionRecognizer.Result<ContractVisionFields> result = visionRecognizer.recognize(
+                fileId, "contract-recognition.system.md",
+                "请识别这张盖章合同照片，按系统提示的 JSON 结构输出关键字段。", ContractVisionFields.class);
+        ContractRecognitionResultVO vo = new ContractRecognitionResultVO();
+        vo.setRecognized(result.recognized());
+        vo.setMessage(result.message());
+        vo.setModelName(result.modelName());
+        ContractVisionFields fields = result.data();
+        if (fields != null) {
+            vo.setAmount(ChannelVisionRecognizer.normalizeAmount(fields.getAmount()));
+            vo.setContractName(StrUtil.trimToNull(fields.getContractName()));
+            vo.setSignedDate(ChannelVisionRecognizer.normalizeDate(fields.getSignedDate()));
+            vo.setPartyA(StrUtil.trimToNull(fields.getPartyA()));
+            vo.setPartyB(StrUtil.trimToNull(fields.getPartyB()));
+        }
+        return vo;
     }
 
     @Transactional(rollbackFor = Exception.class)

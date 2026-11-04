@@ -4,6 +4,7 @@ import com.company.sales.framework.common.pojo.CommonResult;
 import com.company.sales.module.channel.controller.admin.invoicerecognition.vo.InvoiceRecognitionConfirmReqVO;
 import com.company.sales.module.channel.controller.admin.invoicerecognition.vo.InvoiceRecognitionCreateReqVO;
 import com.company.sales.module.channel.controller.admin.invoicerecognition.vo.InvoiceRecognitionRespVO;
+import com.company.sales.module.channel.controller.admin.invoicerecognition.vo.InvoiceRecognitionResultVO;
 import com.company.sales.module.channel.service.invoicerecognition.ChannelInvoiceRecognitionService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -34,10 +35,17 @@ public class ChannelInvoiceRecognitionController {
     }
 
     @PostMapping("/create")
-    @Operation(summary = "上传发票照片，登记待确认记录（无 OCR 模型，需人工填写）")
+    @Operation(summary = "上传发票照片，登记待确认记录（有看图模型时可先识别预填）")
     @PreAuthorize("@ss.hasPermission('channel:invoice:create')")
     public CommonResult<Long> create(@Valid @RequestBody InvoiceRecognitionCreateReqVO request) {
         return success(recognitionService.create(request));
+    }
+
+    @PostMapping("/recognize")
+    @Operation(summary = "看图识别发票照片，返回字段用于预填确认表单（无可用看图模型时返回提示，不报错）")
+    @PreAuthorize("@ss.hasPermission('channel:invoice:create')")
+    public CommonResult<InvoiceRecognitionResultVO> recognize(@RequestParam("fileId") Long fileId) {
+        return success(recognitionService.recognize(fileId));
     }
 
     @PostMapping("/confirm")

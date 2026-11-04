@@ -5,11 +5,11 @@
       :closable="false"
       show-icon
       class="mb-8px"
-      title="上传盖章合同并填写合同金额，系统会与合同额比对并给出是否一致。"
+      title="上传盖章合同后会自动看图识别合同金额并预填（可修改）；没有可用看图模型时请手工填写，系统会与合同额比对并给出是否一致。"
     />
     <div class="mb-8px flex items-center justify-between">
       <span class="text-13px text-[var(--el-text-color-secondary)]"
-        >上传盖章合同 + 填写金额 → 查看是否与系统合同额一致。</span
+        >上传盖章合同 → 自动识别金额 → 与系统合同额比对。</span
       >
       <el-button type="primary" plain v-hasPermi="['channel:contract:update']" @click="openForm">
         <Icon icon="ep:upload-filled" class="mr-5px" /> 上传合同归档
