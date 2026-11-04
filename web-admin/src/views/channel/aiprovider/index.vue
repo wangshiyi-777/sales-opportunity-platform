@@ -130,77 +130,89 @@
               <span class="model-provider__name">全部</span>
             </button>
             <button
-              v-for="g in availableGroups"
-              :key="g.configId"
+              v-for="c in configs"
+              :key="c.id"
               type="button"
               class="model-provider"
-              :class="{ 'is-active': activeConfigId === g.configId }"
-              @click="activeConfigId = g.configId"
+              :class="{ 'is-active': activeConfigId === c.id }"
+              @click="activeConfigId = c.id!"
             >
-              <span class="model-provider__logo">{{ firstChar(g.configName) }}</span>
-              <span class="model-provider__name">{{ g.configName }}</span>
+              <span class="model-provider__logo">{{ firstChar(c.name) }}</span>
+              <span class="model-provider__name">{{ c.name }}</span>
             </button>
           </div>
 
           <div v-loading="availableLoading" class="model-picker__main">
-            <el-empty
-              v-if="!filteredGroups.length"
-              :description="
-                modelSearch.trim()
-                  ? '没有匹配的模型'
-                  : '还没有可接入的模型，先去「接入配置」添加供应商'
-              "
-              :image-size="80"
-            />
-            <div v-for="g in filteredGroups" :key="g.configId" class="model-group">
-              <div class="model-group__head">
-                <span class="model-group__title">{{ g.configName }}</span>
-                <span class="hint">{{ platformLabel(g.platform) }}</span>
-              </div>
-              <div v-if="!g.ok" class="model-group__error">
-                <Icon icon="ep:warning-filled" class="mr-4px" />
-                {{ g.error || '拉取失败，请检查地址与密钥' }}
-              </div>
+            <!-- 默认态：不铺列表，先提示去搜索 / 选供应商 -->
+            <div v-if="!shouldPick" class="model-picker__hint">
+              <Icon icon="ep:search" class="model-picker__hint-icon" />
+              <p>输入模型名 / 标识搜索，或选一个供应商</p>
+            </div>
+            <template v-else>
+              <el-empty
+                v-if="!filteredGroups.length"
+                :description="
+                  modelSearch.trim()
+                    ? '没有匹配的模型'
+                    : '还没有可接入的模型，先去「接入配置」添加供应商'
+                "
+                :image-size="80"
+              />
               <template v-else>
-                <div
-                  v-for="m in filterModels(g.models)"
-                  :key="g.configId + ':' + m.id"
-                  class="model-row"
-                  @click="onModelRow(g, m)"
-                >
-                  <span class="model-row__name">{{ modelTitle(m) }}</span>
-                  <span class="model-row__code">{{ m.id }}</span>
-                  <span class="model-row__tags">
-                    <el-tag
-                      v-for="t in capabilityTags(m)"
-                      :key="t.text"
-                      size="small"
-                      :type="t.tone"
+                <div v-for="g in displayGroups" :key="g.configId" class="model-group">
+                  <div class="model-group__head">
+                    <span class="model-group__title">{{ g.configName }}</span>
+                    <span class="hint">{{ platformLabel(g.platform) }}</span>
+                  </div>
+                  <div v-if="!g.ok" class="model-group__error">
+                    <Icon icon="ep:warning-filled" class="mr-4px" />
+                    {{ g.error || '拉取失败，请检查地址与密钥' }}
+                  </div>
+                  <template v-else>
+                    <div
+                      v-for="m in g.models"
+                      :key="g.configId + ':' + m.id"
+                      class="model-row"
+                      @click="onModelRow(g, m)"
                     >
-                      {{ t.text }}
-                    </el-tag>
-                  </span>
-                  <span class="model-row__side">
-                    <template v-if="existingModel(g.configId, m.id)">
-                      <el-tag size="small" type="success">已接入</el-tag>
-                      <el-button
-                        link
-                        type="danger"
-                        class="ml-6px"
-                        v-hasPermi="['channel:ai-provider:update']"
-                        @click.stop="removeRemoteModel(g.configId, m.id)"
-                      >
-                        删除
-                      </el-button>
-                    </template>
-                    <Icon v-else icon="ep:plus" class="model-row__add" />
-                  </span>
+                      <span class="model-row__name">{{ modelTitle(m) }}</span>
+                      <span class="model-row__code">{{ m.id }}</span>
+                      <span class="model-row__tags">
+                        <el-tag
+                          v-for="t in capabilityTags(m)"
+                          :key="t.text"
+                          size="small"
+                          :type="t.tone"
+                        >
+                          {{ t.text }}
+                        </el-tag>
+                      </span>
+                      <span class="model-row__side">
+                        <template v-if="existingModel(g.configId, m.id)">
+                          <el-tag size="small" type="success">已接入</el-tag>
+                          <el-button
+                            link
+                            type="danger"
+                            class="ml-6px"
+                            v-hasPermi="['channel:ai-provider:update']"
+                            @click.stop="removeRemoteModel(g.configId, m.id)"
+                          >
+                            删除
+                          </el-button>
+                        </template>
+                        <Icon v-else icon="ep:plus" class="model-row__add" />
+                      </span>
+                    </div>
+                    <div v-if="!g.models.length" class="model-group__empty hint">
+                      没有匹配的模型
+                    </div>
+                  </template>
                 </div>
-                <div v-if="!filterModels(g.models).length" class="model-group__empty hint">
-                  没有匹配的模型
+                <div v-if="hiddenModelCount > 0" class="model-group__more hint">
+                  还有 {{ hiddenModelCount }} 个，输入关键词缩小范围
                 </div>
               </template>
-            </div>
+            </template>
           </div>
         </div>
       </el-tab-pane>
@@ -227,16 +239,6 @@
           />
         </el-select>
       </el-form-item>
-      <el-form-item label="平台" required>
-        <el-select v-model="configForm.platform" class="!w-full">
-          <el-option
-            v-for="item in AI_PLATFORMS"
-            :key="item.value"
-            :label="item.label"
-            :value="item.value"
-          />
-        </el-select>
-      </el-form-item>
       <el-form-item label="接口地址">
         <el-input
           v-model="configForm.apiUrl"
@@ -246,37 +248,52 @@
       <el-form-item label="API Key">
         <el-input v-model="configForm.apiKey" placeholder="留空表示不修改" show-password />
       </el-form-item>
-      <el-form-item label="文本协议">
-        <el-input
-          v-model="configForm.textProtocol"
-          placeholder="如 openai_chat / openai_responses，留空用默认"
-        />
-      </el-form-item>
-      <el-form-item label="OpenAI 补 /v1">
-        <el-switch v-model="configForm.autoAppendV1Path" />
-      </el-form-item>
-      <el-form-item label="代理类型">
-        <el-select v-model="configForm.proxyType" clearable class="!w-full" placeholder="不启用">
-          <el-option label="HTTP" value="http" />
-          <el-option label="SOCKS5" value="socks5" />
-        </el-select>
-      </el-form-item>
-      <template v-if="configForm.proxyType">
-        <el-form-item label="代理主机"><el-input v-model="configForm.proxyHost" /></el-form-item>
-        <el-form-item label="代理端口"
-          ><el-input v-model.number="configForm.proxyPort"
-        /></el-form-item>
-        <el-form-item label="代理用户名"
-          ><el-input v-model="configForm.proxyUsername"
-        /></el-form-item>
-        <el-form-item label="代理密码">
-          <el-input v-model="configForm.proxyPassword" show-password />
-        </el-form-item>
-      </template>
       <el-form-item label="状态">
         <el-switch v-model="configForm.status" :active-value="1" :inactive-value="0" />
       </el-form-item>
       <el-form-item label="备注"><el-input v-model="configForm.remark" /></el-form-item>
+
+      <el-collapse v-model="configAdvancedOpen" class="adv-collapse">
+        <el-collapse-item name="adv" title="高级设置">
+          <el-form-item label="平台" required>
+            <el-select v-model="configForm.platform" class="!w-full">
+              <el-option
+                v-for="item in AI_PLATFORMS"
+                :key="item.value"
+                :label="item.label"
+                :value="item.value"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="文本协议">
+            <el-input
+              v-model="configForm.textProtocol"
+              placeholder="如 openai_chat / openai_responses，留空用默认"
+            />
+          </el-form-item>
+          <el-form-item label="OpenAI 补 /v1">
+            <el-switch v-model="configForm.autoAppendV1Path" />
+          </el-form-item>
+          <el-form-item label="代理类型">
+            <el-select v-model="configForm.proxyType" clearable class="!w-full" placeholder="不启用">
+              <el-option label="HTTP" value="http" />
+              <el-option label="SOCKS5" value="socks5" />
+            </el-select>
+          </el-form-item>
+          <template v-if="configForm.proxyType">
+            <el-form-item label="代理主机"><el-input v-model="configForm.proxyHost" /></el-form-item>
+            <el-form-item label="代理端口"
+              ><el-input v-model.number="configForm.proxyPort"
+            /></el-form-item>
+            <el-form-item label="代理用户名"
+              ><el-input v-model="configForm.proxyUsername"
+            /></el-form-item>
+            <el-form-item label="代理密码">
+              <el-input v-model="configForm.proxyPassword" show-password />
+            </el-form-item>
+          </template>
+        </el-collapse-item>
+      </el-collapse>
     </el-form>
     <template #footer>
       <el-button @click="configVisible = false">取消</el-button>
@@ -306,90 +323,115 @@
           />
         </el-select>
       </el-form-item>
-      <el-form-item label="能力预设">
-        <el-select v-model="modelForm.capabilityPresetCode" clearable class="!w-full">
-          <el-option v-for="p in presets" :key="p.code" :label="p.name || p.code" :value="p.code" />
-        </el-select>
-      </el-form-item>
-      <el-form-item label="上下文窗口">
-        <el-input v-model.number="modelForm.contextWindow" placeholder="token 数，可留空" />
-      </el-form-item>
-      <el-form-item label="结构化输出">
-        <div class="flex items-center gap-2 w-full">
-          <el-select v-model="modelForm.structuredOutputLevel" class="!w-full">
-            <el-option label="json_schema（原生约束，最稳）" value="json_schema" />
-            <el-option label="json_object（只保证是 JSON 对象）" value="json_object" />
-            <el-option label="prompt_only（仅靠提示词，默认）" value="prompt_only" />
-          </el-select>
-          <el-button :loading="probing" @click="probeStructured">测一下</el-button>
+      <!-- 能力摘要：只读，帮用户一眼看懂这个模型能干嘛 -->
+      <el-form-item label="能力">
+        <div class="cap-summary">
+          <template v-if="modelCapabilityTags.length">
+            <el-tag
+              v-for="t in modelCapabilityTags"
+              :key="t.text"
+              size="small"
+              :type="t.tone"
+            >
+              {{ t.text }}
+            </el-tag>
+          </template>
+          <el-tag v-else size="small" type="info">文本</el-tag>
         </div>
-        <div class="hint">
-          后台分析智能体交结构化结果时用哪一档。不确定就点「测一下」，会从严到松试一遍并写回。
-        </div>
-        <div v-if="probeDetail" class="hint">{{ probeDetail }}</div>
-      </el-form-item>
-      <el-form-item label="最大并发">
-        <el-input v-model.number="modelForm.maxConcurrency" />
-      </el-form-item>
-      <el-form-item label="多模态输入">
-        <div class="flex items-center gap-2 w-full">
-          <el-select
-            v-model="modelForm.multimodalInputTypes"
-            multiple
-            clearable
-            class="!w-full"
-            placeholder="可留空；对话模型才可配置。选 image 即视为支持视觉"
-            @change="onMultimodalTypesChange"
-          >
-            <el-option label="图片 image" value="image" />
-            <el-option label="视频 video" value="video" />
-            <el-option label="音频 audio" value="audio" />
-            <el-option label="文件 file" value="file" />
-          </el-select>
-          <el-button :loading="probingVision" :disabled="!modelForm.id" @click="probeVision">
-            探测看图
-          </el-button>
-        </div>
-        <div class="hint">支持视觉由是否选「图片」决定，不用单独设；保存后可点「探测看图」自动识别。</div>
-      </el-form-item>
-      <el-form-item
-        v-for="type in modelForm.multimodalInputTypes"
-        :key="type"
-        :label="`${typeLabel(type)}传输方式`"
-      >
-        <el-radio-group
-          :model-value="transportOf(type)"
-          @change="(v) => setTransport(type, v)"
-        >
-          <el-radio value="base64">base64（服务端读文件发送，推荐）</el-radio>
-          <el-radio value="url">url（把地址给模型，要求模型方能访问）</el-radio>
-        </el-radio-group>
-      </el-form-item>
-      <div v-if="modelForm.multimodalInputTypes?.length" class="form-hint">
-        图片走 image、PDF 合同走 file；发送方式默认 base64 最稳；url 只有模型方能访问你的文件地址时才可用；单文件上限
-        10MB。
-      </div>
-      <el-form-item label="支持思考"
-        ><el-switch v-model="modelForm.supportReasoning"
-      /></el-form-item>
-      <el-form-item v-if="modelForm.supportReasoning" label="思考等级">
-        <el-select
-          v-model="modelForm.reasoningEffortLevels"
-          multiple
-          filterable
-          allow-create
-          default-first-option
-          class="!w-full"
-          placeholder="如 low / medium / high，回车添加"
-        />
       </el-form-item>
       <el-form-item label="设为默认"><el-switch v-model="modelForm.defaultModel" /></el-form-item>
       <el-form-item label="状态">
         <el-switch v-model="modelForm.status" :active-value="1" :inactive-value="0" />
       </el-form-item>
-      <el-form-item label="说明"
-        ><el-input v-model="modelForm.description" type="textarea" :rows="2"
-      /></el-form-item>
+
+      <el-collapse v-model="modelAdvancedOpen" class="adv-collapse">
+        <el-collapse-item name="adv" title="高级设置">
+          <el-form-item label="能力预设">
+            <el-select v-model="modelForm.capabilityPresetCode" clearable class="!w-full">
+              <el-option
+                v-for="p in presets"
+                :key="p.code"
+                :label="p.name || p.code"
+                :value="p.code"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="上下文窗口">
+            <el-input v-model.number="modelForm.contextWindow" placeholder="token 数，可留空" />
+          </el-form-item>
+          <el-form-item label="结构化输出">
+            <div class="flex items-center gap-2 w-full">
+              <el-select v-model="modelForm.structuredOutputLevel" class="!w-full">
+                <el-option label="json_schema（原生约束，最稳）" value="json_schema" />
+                <el-option label="json_object（只保证是 JSON 对象）" value="json_object" />
+                <el-option label="prompt_only（仅靠提示词，默认）" value="prompt_only" />
+              </el-select>
+              <el-button :loading="probing" @click="probeStructured">测一下</el-button>
+            </div>
+            <div class="hint">
+              后台分析智能体交结构化结果时用哪一档。不确定就点「测一下」，会从严到松试一遍并写回。
+            </div>
+            <div v-if="probeDetail" class="hint">{{ probeDetail }}</div>
+          </el-form-item>
+          <el-form-item label="最大并发">
+            <el-input v-model.number="modelForm.maxConcurrency" />
+          </el-form-item>
+          <el-form-item label="多模态输入">
+            <div class="flex items-center gap-2 w-full">
+              <el-select
+                v-model="modelForm.multimodalInputTypes"
+                multiple
+                clearable
+                class="!w-full"
+                placeholder="可留空；对话模型才可配置。选 image 即视为支持视觉"
+                @change="onMultimodalTypesChange"
+              >
+                <el-option label="图片 image" value="image" />
+                <el-option label="视频 video" value="video" />
+                <el-option label="音频 audio" value="audio" />
+                <el-option label="文件 file" value="file" />
+              </el-select>
+              <el-button :loading="probingVision" :disabled="!modelForm.id" @click="probeVision">
+                探测看图
+              </el-button>
+            </div>
+            <div class="hint">
+              支持视觉由是否选「图片」决定，不用单独设；保存后可点「探测看图」自动识别。
+            </div>
+          </el-form-item>
+          <el-form-item
+            v-for="type in modelForm.multimodalInputTypes"
+            :key="type"
+            :label="`${typeLabel(type)}传输方式`"
+          >
+            <el-radio-group :model-value="transportOf(type)" @change="(v) => setTransport(type, v)">
+              <el-radio value="base64">base64（服务端读文件发送，推荐）</el-radio>
+              <el-radio value="url">url（把地址给模型，要求模型方能访问）</el-radio>
+            </el-radio-group>
+          </el-form-item>
+          <div v-if="modelForm.multimodalInputTypes?.length" class="form-hint">
+            图片走 image、PDF 合同走 file；发送方式默认 base64 最稳；url
+            只有模型方能访问你的文件地址时才可用；单文件上限 10MB。
+          </div>
+          <el-form-item label="支持思考"
+            ><el-switch v-model="modelForm.supportReasoning"
+          /></el-form-item>
+          <el-form-item v-if="modelForm.supportReasoning" label="思考等级">
+            <el-select
+              v-model="modelForm.reasoningEffortLevels"
+              multiple
+              filterable
+              allow-create
+              default-first-option
+              class="!w-full"
+              placeholder="如 low / medium / high，回车添加"
+            />
+          </el-form-item>
+          <el-form-item label="说明"
+            ><el-input v-model="modelForm.description" type="textarea" :rows="2"
+          /></el-form-item>
+        </el-collapse-item>
+      </el-collapse>
     </el-form>
     <template #footer>
       <el-button @click="modelVisible = false">取消</el-button>
@@ -458,6 +500,8 @@ const configVisible = ref(false)
 const configForm = reactive<ApiConfig>({ name: '', platform: 'openai_compatible', status: 1 })
 /** 当前选中的供应商预设（仅作填表辅助，不落库） */
 const configPresetKey = ref<string>('')
+/** 接入配置抽屉「高级设置」折叠块（默认折叠） */
+const configAdvancedOpen = ref<string[]>([])
 
 /** 卡片墙搜索：按名称 / 域名过滤 */
 const presetSearch = ref('')
@@ -676,8 +720,17 @@ const modelForm = reactive<AiModel>({
 /** 全局模型选择器状态 */
 const availableGroups = ref<AvailableModelGroup[]>([])
 const availableLoading = ref(false)
+/** 是否已经拉取过可用模型（懒加载：没拉过之前不请求） */
+const availableLoaded = ref(false)
 const modelSearch = ref('')
 const activeConfigId = ref<number | 'all'>('all')
+/** 模型抽屉「高级设置」折叠块（默认折叠） */
+const modelAdvancedOpen = ref<string[]>([])
+
+/** 只有「选了某个供应商」或「输入了关键词」才需要展示并拉取模型 */
+const shouldPick = computed(
+  () => activeConfigId.value !== 'all' || !!modelSearch.value.trim()
+)
 
 const firstChar = (name?: string) => (name?.trim().charAt(0) || '?').toUpperCase()
 const modelTitle = (m: RemoteModel) => m.displayName || m.catalogName || m.id
@@ -700,10 +753,11 @@ const loadAvailable = async (refresh = false) => {
   try {
     const res = await AiProviderApi.availableModels(refresh)
     availableGroups.value = res?.groups ?? []
+    availableLoaded.value = true
     // 选中的供应商已不存在时回到「全部」
     if (
       activeConfigId.value !== 'all' &&
-      !availableGroups.value.some((g) => g.configId === activeConfigId.value)
+      !configs.value.some((c) => c.id === activeConfigId.value)
     ) {
       activeConfigId.value = 'all'
     }
@@ -714,6 +768,16 @@ const loadAvailable = async (refresh = false) => {
     availableLoading.value = false
   }
 }
+
+/** 懒加载：真正需要展示模型时才拉一次，之后复用缓存（刷新按钮可强制重拉） */
+const ensureAvailable = () => {
+  if (availableLoaded.value || availableLoading.value) return
+  loadAvailable(false)
+}
+
+watch([activeConfigId, () => modelSearch.value.trim()], () => {
+  if (shouldPick.value) ensureAvailable()
+})
 
 const matchesModel = (m: RemoteModel, q: string) =>
   m.id.toLowerCase().includes(q) ||
@@ -732,6 +796,37 @@ const filteredGroups = computed(() => {
   return availableGroups.value
     .filter((g) => activeConfigId.value === 'all' || g.configId === activeConfigId.value)
     .filter((g) => !q || (g.ok && g.models.some((m) => matchesModel(m, q))))
+})
+
+/** 单次最多渲染的模型条数 */
+const MODEL_LIMIT = 60
+
+/** 实际渲染的组：总条数封顶 MODEL_LIMIT，超出部分不渲染 */
+const displayGroups = computed(() => {
+  let remaining = MODEL_LIMIT
+  const out: AvailableModelGroup[] = []
+  for (const g of filteredGroups.value) {
+    if (remaining <= 0) break
+    if (!g.ok) {
+      out.push({ ...g, models: [] })
+      continue
+    }
+    const models = filterModels(g.models)
+    const take = models.slice(0, remaining)
+    remaining -= take.length
+    out.push({ ...g, models: take })
+  }
+  return out
+})
+
+/** 命中但被 60 条上限截掉的模型数 */
+const hiddenModelCount = computed(() => {
+  let total = 0
+  for (const g of filteredGroups.value) {
+    if (g.ok) total += filterModels(g.models).length
+  }
+  const shown = displayGroups.value.reduce((n, g) => n + g.models.length, 0)
+  return Math.max(0, total - shown)
 })
 
 const existingModel = (configId: number, code: string) =>
@@ -761,6 +856,26 @@ const capabilityTags = (m: RemoteModel): CapTag[] => {
   if (m.supportReasoning) tags.push({ text: '思考', tone: 'warning' })
   return tags
 }
+
+/** 模型抽屉里的能力摘要（只读）：把表单当前的多模态 / 上下文 / 思考渲染成小标签 */
+const MODEL_FORM_MODALITY_TAG: Record<string, CapTag> = {
+  image: { text: '图片', tone: 'success' },
+  file: { text: 'PDF / 文件', tone: 'info' },
+  video: { text: '视频', tone: 'warning' },
+  audio: { text: '音频', tone: 'success' }
+}
+
+const modelCapabilityTags = computed<CapTag[]>(() => {
+  const tags: CapTag[] = []
+  for (const type of modelForm.multimodalInputTypes ?? []) {
+    const t = MODEL_FORM_MODALITY_TAG[type]
+    if (t) tags.push(t)
+  }
+  const ctx = formatContext(modelForm.contextWindow ?? undefined)
+  if (ctx) tags.push({ text: ctx, tone: 'info' })
+  if (modelForm.supportReasoning) tags.push({ text: '思考', tone: 'warning' })
+  return tags
+})
 
 const openModel = (row?: AiModel) => {
   Object.assign(modelForm, {
@@ -971,7 +1086,8 @@ const removeRemoteModel = async (configId: number, code: string) => {
 }
 
 onMounted(async () => {
-  await Promise.all([loadConfigs(), loadModels(), loadPresets(), loadAvailable()])
+  // 可用模型懒加载：进页面不拉，等用户选供应商或输入关键词再拉
+  await Promise.all([loadConfigs(), loadModels(), loadPresets()])
 })
 </script>
 
@@ -1143,6 +1259,27 @@ onMounted(async () => {
   min-width: 0;
 }
 
+/* 默认态提示：不铺列表 */
+.model-picker__hint {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 220px;
+  color: var(--el-text-color-secondary);
+}
+
+.model-picker__hint-icon {
+  font-size: 34px;
+  color: var(--el-text-color-placeholder);
+}
+
+.model-picker__hint p {
+  margin: 0;
+  font-size: 14px;
+}
+
 .model-group {
   margin-bottom: 16px;
 }
@@ -1171,6 +1308,10 @@ onMounted(async () => {
 }
 
 .model-group__empty {
+  padding: 6px 2px;
+}
+
+.model-group__more {
   padding: 6px 2px;
 }
 
@@ -1237,5 +1378,24 @@ onMounted(async () => {
   font-size: 13px;
   line-height: 1.5;
   color: var(--el-text-color-secondary);
+}
+
+/* ===== 抽屉：能力摘要 + 高级设置折叠 ===== */
+.cap-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  min-height: 24px;
+}
+
+.adv-collapse {
+  margin-top: 8px;
+  border-top: 1px solid var(--el-border-color-lighter);
+}
+
+.adv-collapse :deep(.el-collapse-item__header) {
+  font-weight: 600;
+  color: var(--el-text-color-regular);
 }
 </style>
