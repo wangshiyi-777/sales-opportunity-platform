@@ -655,7 +655,9 @@ public class ChannelExcelImportService {
     private static Map<String, Object> excelTotals(List<ExcelRow> rows) {
         BigDecimal contract = BigDecimal.ZERO;
         BigDecimal received = BigDecimal.ZERO;
-        BigDecimal agreed = BigDecimal.ZERO;
+        // 欠款只看「商机状态 = 签约」的行：前道已经签完、还没跟我们签的，也欠着；未签约/跟进中的报价不算欠款
+        BigDecimal owedAgreed = BigDecimal.ZERO;
+        BigDecimal owedReceived = BigDecimal.ZERO;
         Map<String, BigDecimal[]> byChannel = new LinkedHashMap<>();
         for (ExcelRow row : rows) {
             BigDecimal rowContract = row.contractAmount == null ? BigDecimal.ZERO : row.contractAmount;
@@ -663,25 +665,30 @@ public class ChannelExcelImportService {
             BigDecimal rowAgreed = row.agreedPrice == null ? BigDecimal.ZERO : row.agreedPrice;
             contract = contract.add(rowContract);
             received = received.add(rowReceived);
-            agreed = agreed.add(rowAgreed);
+            boolean won = "签约".equals(StrUtil.trim(row.status)) || row.companySigned();
             String name = StrUtil.isBlank(row.channel) ? "未指定渠道" : row.channel;
             BigDecimal[] cell = byChannel.computeIfAbsent(name,
-                    key -> new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO});
+                    key -> new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO});
             cell[0] = cell[0].add(rowContract);
             cell[1] = cell[1].add(rowReceived);
-            cell[2] = cell[2].add(rowAgreed);
+            if (won) {
+                owedAgreed = owedAgreed.add(rowAgreed);
+                owedReceived = owedReceived.add(rowReceived);
+                cell[2] = cell[2].add(rowAgreed);
+                cell[3] = cell[3].add(rowReceived);
+            }
         }
         Map<String, Object> totals = new LinkedHashMap<>();
         totals.put("contract", contract);
         totals.put("received", received);
-        totals.put("owed", agreed.subtract(received));
+        totals.put("owed", owedAgreed.subtract(owedReceived));
         List<Map<String, Object>> channels = new ArrayList<>();
         byChannel.forEach((name, cell) -> {
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("channel", name);
             item.put("contract", cell[0]);
             item.put("received", cell[1]);
-            item.put("owed", cell[2].subtract(cell[1]));
+            item.put("owed", cell[2].subtract(cell[3]));
             channels.add(item);
         });
         totals.put("byChannel", channels);

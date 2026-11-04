@@ -28,6 +28,12 @@ public class ChannelReconcileService {
 
     private static final String[] METRICS = {"contract", "received", "owed"};
 
+    /**
+     * 对账容差：Excel 的金额列是「万元」且只留 2 位小数，逐行四舍五入累计会有几块到几百块的差
+     * （例如 1.29 万 vs 12,916.10 元）。这个量级不当作「没对上」，否则永远对不平。
+     */
+    private static final BigDecimal TOLERANCE = new BigDecimal("1000");
+
     @Resource
     private JdbcTemplate jdbcTemplate;
     @Resource
@@ -120,7 +126,7 @@ public class ChannelReconcileService {
                 BigDecimal right = decimal(systemSide.get(metric));
                 BigDecimal delta = left.subtract(right);
                 diff.put(metric, delta);
-                if (delta.abs().compareTo(new BigDecimal("0.01")) >= 0) {
+                if (delta.abs().compareTo(TOLERANCE) > 0) {
                     balanced = false;
                 }
             }
