@@ -38,15 +38,11 @@ INSERT INTO infra_job (name, status, handler_name, handler_param, cron_expressio
 SELECT '本地代码副本 Job', 1, 'channelDevMirrorJob', NULL, '0 0/15 * * * ?', 0, 0, 0, 'system', 'system'
 WHERE NOT EXISTS (SELECT 1 FROM infra_job WHERE handler_name = 'channelDevMirrorJob' AND deleted = b'0');
 
--- 研发：深度分析（已挂项目且副本就绪、还没深度分析的，每 30 分钟跑 1 个）
-INSERT INTO infra_job (name, status, handler_name, handler_param, cron_expression,
-                       retry_count, retry_interval, monitor_timeout, creator, updater)
-SELECT '深度分析 Job', 1, 'channelDevDeepJob', NULL, '0 0/2 * * * ?', 0, 0, 0, 'system', 'system'
-WHERE NOT EXISTS (SELECT 1 FROM infra_job WHERE handler_name = 'channelDevDeepJob' AND deleted = b'0');
-
--- 深度分析 Job：改为每 2 分钟从排队表领取任务（重启不丢）
-UPDATE infra_job SET cron_expression='0 0/2 * * * ?', name='深度分析队列 Job', updater='system', update_time=NOW()
- WHERE handler_name='channelDevDeepJob' AND deleted=b'0' AND cron_expression<>'0 0/2 * * * ?';
+-- 研发：深度分析 Job —— 已废弃
+--   原来登记的是 channelDevDeepJob，但这个 handler 类已经不存在了（深度分析改由
+--   channelDevAgentAnalyzeJob 推进，见 channel-business-job-agent.sql），Quartz 每 2 分钟
+--   报一次 NoSuchBeanDefinition。这里清掉这条登记；handler 本身不再注册。
+DELETE FROM infra_job WHERE handler_name = 'channelDevDeepJob';
 
 -- 研发：本地代码副本每周整理（git gc 重新打包 + 清理临时副本），每周一 04:00
 INSERT INTO infra_job (name, status, handler_name, handler_param, cron_expression,
