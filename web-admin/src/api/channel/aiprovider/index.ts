@@ -76,6 +76,16 @@ export interface RemoteModel {
   catalogName?: string
 }
 
+/** 供应商预设分组：常用厂商 / 中转网关 / 本地·自定义 */
+export type ProviderGroup = 'common' | 'gateway' | 'local'
+
+/** 卡片墙分组顺序与标题 */
+export const PROVIDER_GROUPS: { key: ProviderGroup; label: string }[] = [
+  { key: 'common', label: '常用厂商' },
+  { key: 'gateway', label: '中转网关' },
+  { key: 'local', label: '本地 / 自定义' }
+]
+
 /** 供应商预设：选中后自动填 platform / apiUrl / textProtocol，减少手填 */
 export interface ProviderPreset {
   /** 预设标识 */
@@ -90,6 +100,8 @@ export interface ProviderPreset {
   protocol?: string
   /** 是否自动补 /v1（默认 true；地址已自带版本前缀的设 false，如百度千帆 /v2） */
   autoAppendV1Path?: boolean
+  /** 卡片墙分组，缺省归入「常用厂商」 */
+  group?: ProviderGroup
 }
 
 /**
@@ -102,56 +114,64 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     label: 'OpenAI',
     platform: 'openai',
     baseUrl: 'https://api.openai.com',
-    protocol: 'openai_compatible'
+    protocol: 'openai_compatible',
+    group: 'common'
   },
   {
     key: 'moonshot',
     label: 'Kimi / Moonshot',
     platform: 'moonshot',
     baseUrl: 'https://api.moonshot.cn',
-    protocol: 'openai_compatible'
+    protocol: 'openai_compatible',
+    group: 'common'
   },
   {
     key: 'dashscope',
     label: '阿里云百炼（DashScope）',
     platform: 'openai_compatible',
     baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode',
-    protocol: 'openai_compatible'
+    protocol: 'openai_compatible',
+    group: 'common'
   },
   {
     key: 'openrouter',
     label: 'OpenRouter',
     platform: 'openai_compatible',
     baseUrl: 'https://openrouter.ai/api',
-    protocol: 'openai_compatible'
+    protocol: 'openai_compatible',
+    group: 'gateway'
   },
   {
     key: 'together',
     label: 'Together AI',
     platform: 'openai_compatible',
     baseUrl: 'https://api.together.xyz',
-    protocol: 'openai_compatible'
+    protocol: 'openai_compatible',
+    group: 'gateway'
   },
   {
     key: 'groq',
     label: 'Groq',
     platform: 'openai_compatible',
     baseUrl: 'https://api.groq.com/openai',
-    protocol: 'openai_compatible'
+    protocol: 'openai_compatible',
+    group: 'gateway'
   },
   {
     key: 'xai',
     label: 'xAI (Grok)',
     platform: 'openai_compatible',
     baseUrl: 'https://api.x.ai',
-    protocol: 'openai_compatible'
+    protocol: 'openai_compatible',
+    group: 'common'
   },
   {
     key: 'hunyuan',
     label: '腾讯混元',
     platform: 'openai_compatible',
     baseUrl: 'https://api.hunyuan.cloud.tencent.com',
-    protocol: 'openai_compatible'
+    protocol: 'openai_compatible',
+    group: 'common'
   },
   {
     key: 'qianfan',
@@ -160,56 +180,88 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     // 千帆的 OpenAI 兼容端点是 /v2/chat/completions，不能再补 /v1
     baseUrl: 'https://qianfan.baidubce.com/v2',
     protocol: 'openai_compatible',
-    autoAppendV1Path: false
+    autoAppendV1Path: false,
+    group: 'common'
   },
   {
     key: 'zhipu',
     label: '智谱 GLM',
     platform: 'zhipu',
     baseUrl: 'https://open.bigmodel.cn',
-    protocol: 'openai_compatible'
+    protocol: 'openai_compatible',
+    group: 'common'
   },
   {
     key: 'volcengine',
     label: '火山方舟（豆包）',
     platform: 'volcengine',
     baseUrl: 'https://ark.cn-beijing.volces.com',
-    protocol: 'openai_compatible'
+    protocol: 'openai_compatible',
+    group: 'common'
   },
   {
     key: 'siliconflow',
     label: '硅基流动',
     platform: 'siliconflow',
     baseUrl: 'https://api.siliconflow.cn',
-    protocol: 'openai_compatible'
+    protocol: 'openai_compatible',
+    group: 'common'
   },
   {
     key: 'deepseek',
     label: 'DeepSeek',
     platform: 'deepseek',
     baseUrl: 'https://api.deepseek.com',
-    protocol: 'openai_compatible'
+    protocol: 'openai_compatible',
+    group: 'common'
   },
   {
     key: 'newapi',
     label: 'NewAPI',
     platform: 'newapi',
-    protocol: 'openai_compatible'
+    protocol: 'openai_compatible',
+    group: 'gateway'
   },
-  { key: 'ollama', label: 'Ollama（本地）', platform: 'ollama', baseUrl: 'http://localhost:11434' },
+  {
+    key: 'ollama',
+    label: 'Ollama（本地）',
+    platform: 'ollama',
+    baseUrl: 'http://localhost:11434',
+    group: 'local'
+  },
   {
     key: 'anthropic',
     label: 'Anthropic (Claude)',
     platform: 'anthropic',
-    baseUrl: 'https://api.anthropic.com'
+    baseUrl: 'https://api.anthropic.com',
+    group: 'common'
   },
   {
     key: 'gemini',
     label: 'Google Gemini',
     platform: 'gemini',
-    baseUrl: 'https://generativelanguage.googleapis.com'
+    baseUrl: 'https://generativelanguage.googleapis.com',
+    group: 'common'
   }
 ]
+
+/** 全局可用模型：按接入配置分组的远端模型清单 */
+export interface AvailableModelGroup {
+  /** 接入配置编号 */
+  configId: number
+  /** 接入配置名称 */
+  configName: string
+  /** 平台标识 */
+  platform?: string
+  /** 接口地址 */
+  apiUrl?: string | null
+  /** 该配置是否拉取成功 */
+  ok: boolean
+  /** 失败原因（ok=false 时有值） */
+  error?: string | null
+  /** 该配置下的远端模型 */
+  models: RemoteModel[]
+}
 
 export const AI_PLATFORMS = [
   { value: 'openai_compatible', label: 'OpenAI 兼容' },
@@ -246,6 +298,12 @@ export const AiProviderApi = {
     await request.delete({ url: `/channel/ai/api-config/delete?id=` + id }),
   remoteModels: async (id: number): Promise<RemoteModel[]> =>
     await request.get({ url: `/channel/ai/api-config/remote-models`, params: { id } }),
+  /** 全局可用模型：一次拉取所有接入配置下的远端模型（refresh=true 强制刷新） */
+  availableModels: async (refresh?: boolean): Promise<{ groups: AvailableModelGroup[] }> =>
+    await request.get({
+      url: `/channel/ai/api-config/available-models`,
+      params: { refresh }
+    }),
 
   modelPage: async (params: any) => await request.get({ url: `/channel/ai/model/page`, params }),
   modelList: async (): Promise<AiModel[]> => await request.get({ url: `/channel/ai/model/list` }),

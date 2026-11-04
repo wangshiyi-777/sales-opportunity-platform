@@ -1,140 +1,208 @@
 <template>
   <ContentWrap>
     <el-tabs v-model="activeTab">
-      <!-- 接入配置 -->
+      <!-- 接入配置：供应商卡片墙 -->
       <el-tab-pane label="接入配置" name="config">
-        <div class="mb-8px flex items-center justify-between">
-          <span class="hint">管理 AI 服务接入（API Key、地址、协议、代理）。密钥加密存储。</span>
-          <el-button
-            type="primary"
-            plain
-            v-hasPermi="['channel:ai-provider:update']"
-            @click="openConfig()"
+        <div class="toolbar">
+          <span class="hint"
+            >点卡片接入常见厂商；已接入的卡片会打勾，点它可编辑。密钥加密存储。</span
           >
-            <Icon icon="ep:plus" class="mr-5px" /> 新增接入配置
-          </el-button>
+          <el-input
+            v-model="presetSearch"
+            class="!w-260px"
+            clearable
+            placeholder="搜索厂商名称 / 域名"
+          >
+            <template #prefix><Icon icon="ep:search" /></template>
+          </el-input>
         </div>
-        <el-table v-loading="configLoading" :data="configs" :stripe="true">
-          <el-table-column label="名称" prop="name" min-width="140" />
-          <el-table-column label="平台" width="140">
-            <template #default="{ row }">{{ platformLabel(row.platform) }}</template>
-          </el-table-column>
-          <el-table-column label="接口地址" prop="apiUrl" min-width="200" show-overflow-tooltip>
-            <template #default="{ row }">{{ row.apiUrl || '平台默认' }}</template>
-          </el-table-column>
-          <el-table-column label="密钥" width="90" align="center">
-            <template #default="{ row }">
-              <el-tag size="small" :type="row.apiKey ? 'success' : 'info'">{{
-                row.apiKey ? '已配置' : '未配置'
-              }}</el-tag>
+
+        <div v-for="group in presetGroups" :key="group.key" class="preset-group">
+          <div class="preset-group__title">{{ group.label }}</div>
+          <div class="preset-grid">
+            <button
+              v-for="item in group.items"
+              :key="item.key"
+              type="button"
+              class="preset-card"
+              :class="{ 'is-connected': !!configForPreset(item) }"
+              @click="onPresetCard(item)"
+            >
+              <span class="preset-card__logo" :style="{ background: brandOf(item.key).color }">
+                {{ brandOf(item.key).short }}
+              </span>
+              <span class="preset-card__body">
+                <span class="preset-card__name">{{ item.label }}</span>
+                <span class="preset-card__domain">{{ presetDomain(item) }}</span>
+              </span>
+              <Icon v-if="configForPreset(item)" icon="ep:check" class="preset-card__check" />
+            </button>
+          </div>
+        </div>
+        <el-empty v-if="!presetGroups.length" description="没有匹配的厂商" :image-size="80" />
+
+        <div class="preset-group">
+          <div class="preset-group__title">已接入</div>
+          <el-table v-loading="configLoading" :data="configs" :stripe="true">
+            <el-table-column label="名称" prop="name" min-width="140" />
+            <el-table-column label="平台" width="130">
+              <template #default="{ row }">{{ platformLabel(row.platform) }}</template>
+            </el-table-column>
+            <el-table-column label="接口地址" prop="apiUrl" min-width="200" show-overflow-tooltip>
+              <template #default="{ row }">{{ row.apiUrl || '平台默认' }}</template>
+            </el-table-column>
+            <el-table-column label="状态" width="90" align="center">
+              <template #default="{ row }">
+                <el-tag size="small" :type="row.status === 1 ? 'success' : 'info'">{{
+                  row.status === 1 ? '启用' : '停用'
+                }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="200" align="center" fixed="right">
+              <template #default="{ row }">
+                <el-button
+                  link
+                  type="primary"
+                  v-hasPermi="['channel:ai-provider:update']"
+                  @click="openConfig(row)"
+                >
+                  编辑
+                </el-button>
+                <el-button
+                  link
+                  type="primary"
+                  v-hasPermi="['channel:ai-provider:update']"
+                  @click="fetchRemote(row)"
+                >
+                  拉取模型
+                </el-button>
+                <el-button
+                  link
+                  type="danger"
+                  v-hasPermi="['channel:ai-provider:update']"
+                  @click="removeConfig(row)"
+                >
+                  删除
+                </el-button>
+              </template>
+            </el-table-column>
+            <template #empty>
+              <el-empty description="还没有接入配置，点上面的卡片开始" :image-size="80" />
             </template>
-          </el-table-column>
-          <el-table-column label="状态" width="90" align="center">
-            <template #default="{ row }">
-              <el-tag size="small" :type="row.status === 1 ? 'success' : 'info'">{{
-                row.status === 1 ? '启用' : '停用'
-              }}</el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column label="操作" width="220" align="center" fixed="right">
-            <template #default="{ row }">
-              <el-button
-                link
-                type="primary"
-                v-hasPermi="['channel:ai-provider:update']"
-                @click="fetchRemote(row)"
-              >
-                拉取模型
-              </el-button>
-              <el-button
-                link
-                type="primary"
-                v-hasPermi="['channel:ai-provider:update']"
-                @click="openConfig(row)"
-              >
-                编辑
-              </el-button>
-              <el-button
-                link
-                type="danger"
-                v-hasPermi="['channel:ai-provider:update']"
-                @click="removeConfig(row)"
-              >
-                删除
-              </el-button>
-            </template>
-          </el-table-column>
-          <template #empty><el-empty description="还没有接入配置" :image-size="80" /></template>
-        </el-table>
+          </el-table>
+        </div>
       </el-tab-pane>
 
-      <!-- 模型 -->
+      <!-- 模型：全局模型选择器 -->
       <el-tab-pane label="模型" name="model">
-        <div class="mb-8px flex items-center justify-between">
-          <span class="hint">配置可用模型：协议、能力预设、多模态、思考等级、上下文窗口。</span>
-          <el-button
-            type="primary"
-            plain
-            v-hasPermi="['channel:ai-provider:update']"
-            @click="openModel()"
-          >
-            <Icon icon="ep:plus" class="mr-5px" /> 新增模型
+        <div class="toolbar">
+          <span class="hint">点一行模型即可接入或编辑；也可以直接输入模型 id 新建。</span>
+          <div class="flex items-center gap-8px">
+            <el-input
+              v-model="modelSearch"
+              class="!w-260px"
+              clearable
+              placeholder="搜索模型名 / 标识，或直接输入 id"
+            >
+              <template #prefix><Icon icon="ep:search" /></template>
+            </el-input>
+            <el-button :loading="availableLoading" @click="loadAvailable(true)">
+              <Icon icon="ep:refresh" class="mr-5px" /> 刷新
+            </el-button>
+          </div>
+        </div>
+
+        <div v-if="modelSearch.trim()" class="mb-10px">
+          <el-button link type="primary" @click="openModelFromSearch">
+            <Icon icon="ep:plus" class="mr-4px" /> 新建模型「{{ modelSearch.trim() }}」
           </el-button>
         </div>
-        <el-table v-loading="modelLoading" :data="models" :stripe="true">
-          <el-table-column label="名称" prop="name" min-width="140" />
-          <el-table-column label="模型标识" prop="code" min-width="160" />
-          <el-table-column label="类型" width="100">
-            <template #default="{ row }">{{ modelTypeLabel(row.modelType) }}</template>
-          </el-table-column>
-          <el-table-column label="接入配置" width="140">
-            <template #default="{ row }">{{ configName(row.apiConfigId) }}</template>
-          </el-table-column>
-          <el-table-column label="能力" min-width="180">
-            <template #default="{ row }">
-              <el-tag v-if="row.supportVision" size="small" class="mr-4px">视觉</el-tag>
-              <el-tag v-if="row.supportReasoning" size="small" type="warning" class="mr-4px"
-                >思考</el-tag
-              >
-              <el-tag v-if="row.capabilityPresetCode" size="small" type="info">{{
-                row.capabilityPresetCode
-              }}</el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column label="默认" width="70" align="center">
-            <template #default="{ row }">
-              <el-tag v-if="row.defaultModel" size="small" type="success">默认</el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column label="状态" width="90" align="center">
-            <template #default="{ row }">
-              <el-tag size="small" :type="row.status === 1 ? 'success' : 'info'">{{
-                row.status === 1 ? '启用' : '停用'
-              }}</el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column label="操作" width="140" align="center" fixed="right">
-            <template #default="{ row }">
-              <el-button
-                link
-                type="primary"
-                v-hasPermi="['channel:ai-provider:update']"
-                @click="openModel(row)"
-              >
-                编辑
-              </el-button>
-              <el-button
-                link
-                type="danger"
-                v-hasPermi="['channel:ai-provider:update']"
-                @click="removeModel(row)"
-              >
-                删除
-              </el-button>
-            </template>
-          </el-table-column>
-          <template #empty><el-empty description="还没有模型" :image-size="80" /></template>
-        </el-table>
+
+        <div class="model-picker">
+          <div class="model-picker__aside">
+            <button
+              type="button"
+              class="model-provider"
+              :class="{ 'is-active': activeConfigId === 'all' }"
+              @click="activeConfigId = 'all'"
+            >
+              <span class="model-provider__logo">全</span>
+              <span class="model-provider__name">全部</span>
+            </button>
+            <button
+              v-for="g in availableGroups"
+              :key="g.configId"
+              type="button"
+              class="model-provider"
+              :class="{ 'is-active': activeConfigId === g.configId }"
+              @click="activeConfigId = g.configId"
+            >
+              <span class="model-provider__logo">{{ firstChar(g.configName) }}</span>
+              <span class="model-provider__name">{{ g.configName }}</span>
+            </button>
+          </div>
+
+          <div v-loading="availableLoading" class="model-picker__main">
+            <el-empty
+              v-if="!filteredGroups.length"
+              :description="
+                modelSearch.trim()
+                  ? '没有匹配的模型'
+                  : '还没有可接入的模型，先去「接入配置」添加供应商'
+              "
+              :image-size="80"
+            />
+            <div v-for="g in filteredGroups" :key="g.configId" class="model-group">
+              <div class="model-group__head">
+                <span class="model-group__title">{{ g.configName }}</span>
+                <span class="hint">{{ platformLabel(g.platform) }}</span>
+              </div>
+              <div v-if="!g.ok" class="model-group__error">
+                <Icon icon="ep:warning-filled" class="mr-4px" />
+                {{ g.error || '拉取失败，请检查地址与密钥' }}
+              </div>
+              <template v-else>
+                <div
+                  v-for="m in filterModels(g.models)"
+                  :key="g.configId + ':' + m.id"
+                  class="model-row"
+                  @click="onModelRow(g, m)"
+                >
+                  <span class="model-row__name">{{ modelTitle(m) }}</span>
+                  <span class="model-row__code">{{ m.id }}</span>
+                  <span class="model-row__tags">
+                    <el-tag
+                      v-for="t in capabilityTags(m)"
+                      :key="t.text"
+                      size="small"
+                      :type="t.tone"
+                    >
+                      {{ t.text }}
+                    </el-tag>
+                  </span>
+                  <span class="model-row__side">
+                    <template v-if="existingModel(g.configId, m.id)">
+                      <el-tag size="small" type="success">已接入</el-tag>
+                      <el-button
+                        link
+                        type="danger"
+                        class="ml-6px"
+                        v-hasPermi="['channel:ai-provider:update']"
+                        @click.stop="removeRemoteModel(g.configId, m.id)"
+                      >
+                        删除
+                      </el-button>
+                    </template>
+                    <Icon v-else icon="ep:plus" class="model-row__add" />
+                  </span>
+                </div>
+                <div v-if="!filterModels(g.models).length" class="model-group__empty hint">
+                  没有匹配的模型
+                </div>
+              </template>
+            </div>
+          </div>
+        </div>
       </el-tab-pane>
     </el-tabs>
   </ContentWrap>
@@ -284,12 +352,23 @@
         </div>
         <div class="hint">支持视觉由是否选「图片」决定，不用单独设；保存后可点「探测看图」自动识别。</div>
       </el-form-item>
-      <el-form-item v-for="type in modelForm.multimodalInputTypes" :key="type" :label="`${typeLabel(type)}传输方式`">
-        <el-checkbox-group v-model="(modelForm.multimodalInputTransports || {})[type]">
-          <el-checkbox label="url">URL</el-checkbox>
-          <el-checkbox label="base64">Base64</el-checkbox>
-        </el-checkbox-group>
+      <el-form-item
+        v-for="type in modelForm.multimodalInputTypes"
+        :key="type"
+        :label="`${typeLabel(type)}传输方式`"
+      >
+        <el-radio-group
+          :model-value="transportOf(type)"
+          @change="(v) => setTransport(type, v)"
+        >
+          <el-radio value="base64">base64（服务端读文件发送，推荐）</el-radio>
+          <el-radio value="url">url（把地址给模型，要求模型方能访问）</el-radio>
+        </el-radio-group>
       </el-form-item>
+      <div v-if="modelForm.multimodalInputTypes?.length" class="form-hint">
+        图片走 image、PDF 合同走 file；发送方式默认 base64 最稳；url 只有模型方能访问你的文件地址时才可用；单文件上限
+        10MB。
+      </div>
       <el-form-item label="支持思考"
         ><el-switch v-model="modelForm.supportReasoning"
       /></el-form-item>
@@ -340,7 +419,7 @@
         </template>
       </el-table-column>
       <el-table-column label="上下文" width="100" align="right">
-        <template #default="{ row }">{{ formatContextWindow(row.contextWindow) }}</template>
+        <template #default="{ row }">{{ formatContext(row.contextWindow) || '—' }}</template>
       </el-table-column>
       <el-table-column label="" width="80" align="center">
         <template #default="{ row }">
@@ -357,8 +436,11 @@ import {
   AI_PLATFORMS,
   AiProviderApi,
   ApiConfig,
+  AvailableModelGroup,
   MODEL_TYPES,
+  PROVIDER_GROUPS,
   PROVIDER_PRESETS,
+  ProviderPreset,
   RemoteModel
 } from '@/api/channel/aiprovider'
 
@@ -368,12 +450,100 @@ const message = useMessage()
 const activeTab = ref<'config' | 'model'>('config')
 const saving = ref(false)
 
+// ==================== 接入配置 ====================
+
 const configs = ref<ApiConfig[]>([])
 const configLoading = ref(false)
 const configVisible = ref(false)
 const configForm = reactive<ApiConfig>({ name: '', platform: 'openai_compatible', status: 1 })
 /** 当前选中的供应商预设（仅作填表辅助，不落库） */
 const configPresetKey = ref<string>('')
+
+/** 卡片墙搜索：按名称 / 域名过滤 */
+const presetSearch = ref('')
+
+/** 自定义接入卡片：不属于任何预设，单独渲染在「本地 / 自定义」组 */
+const CUSTOM_PRESET: ProviderPreset = {
+  key: '__custom__',
+  label: '自定义接入',
+  platform: 'openai_compatible',
+  group: 'local'
+}
+
+/** 品牌色与简称：仅 logo 圆点用品牌色，其余界面一律走 Element 变量 */
+const BRAND: Record<string, { short: string; color: string }> = {
+  openai: { short: 'OA', color: '#10a37f' },
+  moonshot: { short: 'KM', color: '#111827' },
+  dashscope: { short: '阿里', color: '#ff6a00' },
+  openrouter: { short: 'OR', color: '#6366f1' },
+  together: { short: 'TG', color: '#0f6fff' },
+  groq: { short: 'GQ', color: '#f55036' },
+  xai: { short: 'xAI', color: '#111111' },
+  hunyuan: { short: '混元', color: '#0052d9' },
+  qianfan: { short: '千帆', color: '#2468f2' },
+  zhipu: { short: 'GLM', color: '#3859ff' },
+  volcengine: { short: '豆包', color: '#1664ff' },
+  siliconflow: { short: '硅基', color: '#6e29f6' },
+  deepseek: { short: 'DS', color: '#4d6bfe' },
+  newapi: { short: 'NA', color: '#409eff' },
+  ollama: { short: 'OL', color: '#333333' },
+  anthropic: { short: 'A', color: '#d97757' },
+  gemini: { short: 'G', color: '#4285f4' },
+  __custom__: { short: '+', color: 'var(--el-color-info)' }
+}
+const brandOf = (key: string) =>
+  BRAND[key] ?? { short: key.slice(0, 2).toUpperCase(), color: 'var(--el-color-primary)' }
+
+/** 地址归一化：去协议、去尾斜杠、小写，便于比对 */
+const normalizeUrl = (url?: string | null) =>
+  (url ?? '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/+$/, '')
+
+/** 卡片上的域名（去掉协议） */
+const presetDomain = (p: ProviderPreset) => {
+  if (p.key === '__custom__') return '自填地址'
+  if (p.baseUrl) return p.baseUrl.replace(/^https?:\/\//, '')
+  return p.platform === 'newapi' ? '自建网关地址' : '平台默认地址'
+}
+
+/**
+ * 预设是否已接入：优先按接口地址（域名 / 路径）匹配；
+ * 预设没有固定地址（如 NewAPI）时，退化为按平台匹配；
+ * 最后再退化为名称完全一致。
+ */
+const configForPreset = (preset: ProviderPreset): ApiConfig | undefined => {
+  if (preset.key === '__custom__') return undefined
+  if (preset.baseUrl) {
+    const target = normalizeUrl(preset.baseUrl)
+    const hit = configs.value.find((c) => {
+      const u = normalizeUrl(c.apiUrl)
+      return !!u && (u === target || u.startsWith(target + '/'))
+    })
+    if (hit) return hit
+  } else {
+    const hit = configs.value.find((c) => c.platform === preset.platform)
+    if (hit) return hit
+  }
+  return configs.value.find((c) => c.name === preset.label)
+}
+
+const matchesPreset = (p: ProviderPreset) => {
+  const q = presetSearch.value.trim().toLowerCase()
+  if (!q) return true
+  return (
+    p.label.toLowerCase().includes(q) ||
+    p.key.toLowerCase().includes(q) ||
+    presetDomain(p).toLowerCase().includes(q)
+  )
+}
+
+/** 分组后的卡片墙数据（含自定义卡片） */
+const presetGroups = computed(() => {
+  const all = [...PROVIDER_PRESETS, CUSTOM_PRESET]
+  return PROVIDER_GROUPS.map((g) => ({
+    ...g,
+    items: all.filter((p) => (p.group ?? 'common') === g.key).filter(matchesPreset)
+  })).filter((g) => g.items.length)
+})
 
 /** 选中预设后自动填平台 / 接口地址 / 文本协议，用户仍可手改 */
 const onPresetChange = (key?: string) => {
@@ -385,10 +555,115 @@ const onPresetChange = (key?: string) => {
   if (preset.autoAppendV1Path !== undefined) configForm.autoAppendV1Path = preset.autoAppendV1Path
 }
 
+const platformLabel = (v?: string) => AI_PLATFORMS.find((p) => p.value === v)?.label ?? v ?? ''
+const modelTypeLabel = (v?: number) => MODEL_TYPES.find((m) => m.value === v)?.label ?? '-'
+
+/** 上下文窗口展示：1,000,000 → 1.0M，128000 → 128K */
+const formatContext = (v?: number | null) => {
+  if (!v) return ''
+  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M`
+  if (v >= 1000) return `${Math.round(v / 1000)}K`
+  return String(v)
+}
+
+const loadConfigs = async () => {
+  configLoading.value = true
+  try {
+    configs.value = await AiProviderApi.apiConfigList()
+  } finally {
+    configLoading.value = false
+  }
+}
+
+const openConfig = (row?: ApiConfig) => {
+  configPresetKey.value = ''
+  Object.assign(configForm, {
+    id: row?.id,
+    name: row?.name ?? '',
+    platform: row?.platform ?? 'openai_compatible',
+    apiUrl: row?.apiUrl ?? '',
+    apiKey: '',
+    textProtocol: row?.textProtocol ?? '',
+    autoAppendV1Path: row?.autoAppendV1Path ?? true,
+    proxyType: row?.proxyType ?? '',
+    proxyHost: row?.proxyHost ?? '',
+    proxyPort: row?.proxyPort ?? undefined,
+    proxyUsername: row?.proxyUsername ?? '',
+    proxyPassword: '',
+    status: row?.status ?? 1,
+    remark: row?.remark ?? ''
+  })
+  configVisible.value = true
+}
+
+/** 点卡片：已接入的编辑该配置；未接入的预填预设后只补 API Key */
+const onPresetCard = (preset: ProviderPreset) => {
+  const existing = configForPreset(preset)
+  if (existing) {
+    openConfig(existing)
+    return
+  }
+  openConfig()
+  if (preset.key === '__custom__') return
+  configPresetKey.value = preset.key
+  configForm.name = preset.label
+  onPresetChange(preset.key)
+}
+
+const saveConfig = async () => {
+  if (!configForm.name || !configForm.platform) {
+    message.warning('请填写名称与平台')
+    return
+  }
+  saving.value = true
+  try {
+    const data = { ...configForm }
+    if (configForm.id) await AiProviderApi.apiConfigUpdate(data)
+    else await AiProviderApi.apiConfigCreate(data)
+    message.success('已保存')
+    configVisible.value = false
+    await loadConfigs()
+  } finally {
+    saving.value = false
+  }
+}
+
+const removeConfig = async (row: ApiConfig) => {
+  await message.dangerConfirm('删除后这条接入配置不可恢复，引用它的模型会失去这个接入配置。', {
+    title: `删除接入配置「${row.name}」？`,
+    action: '删除'
+  })
+  await AiProviderApi.apiConfigDelete(row.id!)
+  message.success('已删除')
+  await loadConfigs()
+}
+
+// ==================== 远端模型（接入配置里「拉取模型」仍复用） ====================
+
+const remoteVisible = ref(false)
+const remoteLoading = ref(false)
+const remoteModels = ref<RemoteModel[]>([])
+let remoteConfigId: number | undefined
+
+const fetchRemote = async (row: ApiConfig) => {
+  remoteConfigId = row.id
+  remoteVisible.value = true
+  remoteLoading.value = true
+  try {
+    remoteModels.value = await AiProviderApi.remoteModels(row.id!)
+  } catch {
+    remoteModels.value = []
+    message.warning('拉取失败，请检查地址与密钥')
+  } finally {
+    remoteLoading.value = false
+  }
+}
+
+// ==================== 模型 ====================
+
 const models = ref<AiModel[]>([])
-const modelLoading = ref(false)
-const modelVisible = ref(false)
 const presets = ref<any[]>([])
+const modelVisible = ref(false)
 const modelForm = reactive<AiModel>({
   name: '',
   code: '',
@@ -397,6 +672,215 @@ const modelForm = reactive<AiModel>({
   maxConcurrency: 5,
   structuredOutputLevel: 'prompt_only'
 })
+
+/** 全局模型选择器状态 */
+const availableGroups = ref<AvailableModelGroup[]>([])
+const availableLoading = ref(false)
+const modelSearch = ref('')
+const activeConfigId = ref<number | 'all'>('all')
+
+const firstChar = (name?: string) => (name?.trim().charAt(0) || '?').toUpperCase()
+const modelTitle = (m: RemoteModel) => m.displayName || m.catalogName || m.id
+
+const loadModels = async () => {
+  models.value = await AiProviderApi.modelList()
+}
+
+const loadPresets = async () => {
+  try {
+    presets.value = await AiProviderApi.presets()
+  } catch {
+    presets.value = []
+  }
+}
+
+/** 拉取全局可用模型；refresh=true 强制刷新（走后端刷新而非缓存） */
+const loadAvailable = async (refresh = false) => {
+  availableLoading.value = true
+  try {
+    const res = await AiProviderApi.availableModels(refresh)
+    availableGroups.value = res?.groups ?? []
+    // 选中的供应商已不存在时回到「全部」
+    if (
+      activeConfigId.value !== 'all' &&
+      !availableGroups.value.some((g) => g.configId === activeConfigId.value)
+    ) {
+      activeConfigId.value = 'all'
+    }
+  } catch {
+    availableGroups.value = []
+    message.warning('拉取可用模型失败，请稍后重试')
+  } finally {
+    availableLoading.value = false
+  }
+}
+
+const matchesModel = (m: RemoteModel, q: string) =>
+  m.id.toLowerCase().includes(q) ||
+  (m.displayName ?? '').toLowerCase().includes(q) ||
+  (m.catalogName ?? '').toLowerCase().includes(q)
+
+const filterModels = (list: RemoteModel[]) => {
+  const q = modelSearch.value.trim().toLowerCase()
+  if (!q) return list
+  return list.filter((m) => matchesModel(m, q))
+}
+
+/** 按左侧供应商过滤；搜索时只保留有命中模型的组 */
+const filteredGroups = computed(() => {
+  const q = modelSearch.value.trim().toLowerCase()
+  return availableGroups.value
+    .filter((g) => activeConfigId.value === 'all' || g.configId === activeConfigId.value)
+    .filter((g) => !q || (g.ok && g.models.some((m) => matchesModel(m, q))))
+})
+
+const existingModel = (configId: number, code: string) =>
+  models.value.find((m) => m.apiConfigId === configId && m.code === code)
+
+interface CapTag {
+  text: string
+  tone?: 'success' | 'info' | 'warning' | 'danger'
+}
+
+const MODALITY_TAG: Record<string, CapTag> = {
+  image: { text: '图片', tone: 'success' },
+  pdf: { text: 'PDF', tone: 'info' },
+  video: { text: '视频', tone: 'warning' },
+  audio: { text: '音频', tone: 'success' },
+  file: { text: '文件', tone: 'info' }
+}
+
+const capabilityTags = (m: RemoteModel): CapTag[] => {
+  const tags: CapTag[] = []
+  for (const mod of m.inputModalities ?? []) {
+    const t = MODALITY_TAG[mod]
+    if (t) tags.push(t)
+  }
+  const ctx = formatContext(m.contextWindow)
+  if (ctx) tags.push({ text: ctx, tone: 'info' })
+  if (m.supportReasoning) tags.push({ text: '思考', tone: 'warning' })
+  return tags
+}
+
+const openModel = (row?: AiModel) => {
+  Object.assign(modelForm, {
+    id: row?.id,
+    name: row?.name ?? '',
+    code: row?.code ?? '',
+    apiConfigId: row?.apiConfigId ?? remoteConfigId ?? configs.value[0]?.id,
+    modelType: row?.modelType ?? 1,
+    modelProtocol: row?.modelProtocol ?? '',
+    capabilityPresetCode: row?.capabilityPresetCode ?? '',
+    contextWindow: row?.contextWindow ?? undefined,
+    structuredOutputLevel: row?.structuredOutputLevel ?? 'prompt_only',
+    maxConcurrency: row?.maxConcurrency ?? 5,
+    supportVision: row?.supportVision ?? false,
+    multimodalInputTypes: row?.multimodalInputTypes ?? [],
+    multimodalInputTransports: { ...(row?.multimodalInputTransports ?? {}) },
+    supportReasoning: row?.supportReasoning ?? false,
+    reasoningEffortLevels: row?.reasoningEffortLevels ?? [],
+    defaultModel: row?.defaultModel ?? false,
+    status: row?.status ?? 1,
+    description: row?.description ?? ''
+  })
+  // 后端要求这两个字段必须是数组/对象，不能为 null
+  if (!Array.isArray(modelForm.multimodalInputTypes)) modelForm.multimodalInputTypes = []
+  if (
+    !modelForm.multimodalInputTransports ||
+    typeof modelForm.multimodalInputTransports !== 'object'
+  ) {
+    modelForm.multimodalInputTransports = {}
+  }
+  // transports 的 key 必须恰好等于已启用类型：清掉多余的、补上缺的（默认 base64）
+  const types = modelForm.multimodalInputTypes
+  const transports: Record<string, string[]> = {}
+  for (const type of types) {
+    transports[type] = modelForm.multimodalInputTransports[type]?.length
+      ? modelForm.multimodalInputTransports[type]
+      : ['base64']
+  }
+  modelForm.multimodalInputTransports = transports
+  modelVisible.value = true
+}
+
+/** 点远端模型行：已接入的按该模型编辑，未接入的预填新建 */
+const onModelRow = (group: AvailableModelGroup, remote: RemoteModel) => {
+  const existing = existingModel(group.configId, remote.id)
+  if (existing) {
+    openModel(existing)
+    return
+  }
+  const types = (remote.inputModalities ?? []).filter((m) =>
+    ['image', 'video', 'audio', 'file'].includes(m)
+  )
+  openModel({
+    name: modelTitle(remote),
+    code: remote.id,
+    apiConfigId: group.configId,
+    modelType: remote.modelType ?? 1,
+    modelProtocol: remote.modelProtocol ?? '',
+    capabilityPresetCode: remote.capabilityPresetCode ?? '',
+    multimodalInputTypes: types,
+    supportVision: types.includes('image'),
+    contextWindow: remote.contextWindow,
+    supportReasoning: remote.supportReasoning ?? false,
+    reasoningEffortLevels: remote.reasoningEfforts ?? []
+  } as AiModel)
+}
+
+/** 直接输入模型 id 新建 */
+const openModelFromSearch = () => {
+  const id = modelSearch.value.trim()
+  if (!id) return
+  const fallbackConfigId =
+    activeConfigId.value === 'all' ? configs.value[0]?.id : activeConfigId.value
+  openModel({ name: id, code: id, apiConfigId: fallbackConfigId } as AiModel)
+}
+
+const useRemote = (row: RemoteModel) => {
+  remoteVisible.value = false
+  // 输入模态映射到表单可选项（text 忽略）
+  const multimodalInputTypes = (row.inputModalities ?? []).filter((m) =>
+    ['image', 'video', 'audio', 'file'].includes(m)
+  )
+  openModel({
+    name: row.displayName || row.id,
+    code: row.id,
+    apiConfigId: remoteConfigId,
+    modelType: row.modelType ?? 1,
+    modelProtocol: row.modelProtocol ?? '',
+    capabilityPresetCode: row.capabilityPresetCode ?? '',
+    multimodalInputTypes,
+    supportVision: multimodalInputTypes.includes('image'),
+    contextWindow: row.contextWindow,
+    supportReasoning: row.supportReasoning ?? false,
+    reasoningEffortLevels: row.reasoningEfforts ?? []
+  } as AiModel)
+}
+
+const typeLabel = (type: string) =>
+  ({ image: '图片', video: '视频', audio: '音频', file: '文件' })[type] ?? type
+
+/** 传输方式：界面上是单选，落库仍是单元素数组，兼容后端 Record<string, string[]> */
+const transportOf = (type: string) => modelForm.multimodalInputTransports?.[type]?.[0] ?? 'base64'
+const setTransport = (type: string, value: unknown) => {
+  modelForm.multimodalInputTransports = {
+    ...(modelForm.multimodalInputTransports ?? {}),
+    [type]: [String(value)]
+  }
+}
+
+const onMultimodalTypesChange = () => {
+  const types: string[] = modelForm.multimodalInputTypes ?? []
+  const transports: Record<string, string[]> = {}
+  for (const type of types) {
+    transports[type] = modelForm.multimodalInputTransports?.[type]?.length
+      ? modelForm.multimodalInputTransports[type]
+      : ['base64']
+  }
+  modelForm.multimodalInputTransports = transports
+  modelForm.supportVision = types.includes('image')
+}
 
 /** 结构化输出探测 */
 const probing = ref(false)
@@ -439,180 +923,6 @@ const probeVision = async () => {
   }
 }
 
-const remoteVisible = ref(false)
-const remoteLoading = ref(false)
-const remoteModels = ref<RemoteModel[]>([])
-let remoteConfigId: number | undefined
-
-const platformLabel = (v?: string) => AI_PLATFORMS.find((p) => p.value === v)?.label ?? v ?? ''
-const modelTypeLabel = (v?: number) => MODEL_TYPES.find((m) => m.value === v)?.label ?? '-'
-const configName = (id?: number | null) => configs.value.find((c) => c.id === id)?.name ?? '-'
-/** 上下文窗口展示：带千分位，无值显示 — */
-const formatContextWindow = (v?: number) =>
-  v == null ? '—' : v.toLocaleString('en-US')
-
-const loadConfigs = async () => {
-  configLoading.value = true
-  try {
-    configs.value = await AiProviderApi.apiConfigList()
-  } finally {
-    configLoading.value = false
-  }
-}
-
-const loadModels = async () => {
-  modelLoading.value = true
-  try {
-    models.value = await AiProviderApi.modelList()
-  } finally {
-    modelLoading.value = false
-  }
-}
-
-const loadPresets = async () => {
-  try {
-    presets.value = await AiProviderApi.presets()
-  } catch {
-    presets.value = []
-  }
-}
-
-const openConfig = (row?: ApiConfig) => {
-  configPresetKey.value = ''
-  Object.assign(configForm, {
-    id: row?.id,
-    name: row?.name ?? '',
-    platform: row?.platform ?? 'openai_compatible',
-    apiUrl: row?.apiUrl ?? '',
-    apiKey: '',
-    textProtocol: row?.textProtocol ?? '',
-    autoAppendV1Path: row?.autoAppendV1Path ?? true,
-    proxyType: row?.proxyType ?? '',
-    proxyHost: row?.proxyHost ?? '',
-    proxyPort: row?.proxyPort ?? undefined,
-    proxyUsername: row?.proxyUsername ?? '',
-    proxyPassword: '',
-    status: row?.status ?? 1,
-    remark: row?.remark ?? ''
-  })
-  configVisible.value = true
-}
-
-const saveConfig = async () => {
-  if (!configForm.name || !configForm.platform) {
-    message.warning('请填写名称与平台')
-    return
-  }
-  saving.value = true
-  try {
-    const data = { ...configForm }
-    if (configForm.id) await AiProviderApi.apiConfigUpdate(data)
-    else await AiProviderApi.apiConfigCreate(data)
-    message.success('已保存')
-    configVisible.value = false
-    await loadConfigs()
-  } finally {
-    saving.value = false
-  }
-}
-
-const removeConfig = async (row: ApiConfig) => {
-  await message.dangerConfirm('删除后这条接入配置不可恢复，引用它的模型会失去这个接入配置。', {
-    title: `删除接入配置「${row.name}」？`,
-    action: '删除'
-  })
-  await AiProviderApi.apiConfigDelete(row.id!)
-  message.success('已删除')
-  await loadConfigs()
-}
-
-const fetchRemote = async (row: ApiConfig) => {
-  remoteConfigId = row.id
-  remoteVisible.value = true
-  remoteLoading.value = true
-  try {
-    remoteModels.value = await AiProviderApi.remoteModels(row.id!)
-  } catch {
-    remoteModels.value = []
-    message.warning('拉取失败，请检查地址与密钥')
-  } finally {
-    remoteLoading.value = false
-  }
-}
-
-const openModel = (row?: AiModel) => {
-  Object.assign(modelForm, {
-    id: row?.id,
-    name: row?.name ?? '',
-    code: row?.code ?? '',
-    apiConfigId: row?.apiConfigId ?? remoteConfigId ?? configs.value[0]?.id,
-    modelType: row?.modelType ?? 1,
-    modelProtocol: row?.modelProtocol ?? '',
-    capabilityPresetCode: row?.capabilityPresetCode ?? '',
-    contextWindow: row?.contextWindow ?? undefined,
-    structuredOutputLevel: row?.structuredOutputLevel ?? 'prompt_only',
-    maxConcurrency: row?.maxConcurrency ?? 5,
-    supportVision: row?.supportVision ?? false,
-    multimodalInputTypes: row?.multimodalInputTypes ?? [],
-    multimodalInputTransports: { ...(row?.multimodalInputTransports ?? {}) },
-    supportReasoning: row?.supportReasoning ?? false,
-    reasoningEffortLevels: row?.reasoningEffortLevels ?? [],
-    defaultModel: row?.defaultModel ?? false,
-    status: row?.status ?? 1,
-    description: row?.description ?? ''
-  })
-  // 后端要求这两个字段必须是数组/对象，不能为 null
-  if (!Array.isArray(modelForm.multimodalInputTypes)) modelForm.multimodalInputTypes = []
-  if (!modelForm.multimodalInputTransports || typeof modelForm.multimodalInputTransports !== 'object') {
-    modelForm.multimodalInputTransports = {}
-  }
-  // transports 的 key 必须恰好等于已启用类型：清掉多余的、补上缺的
-  const types = modelForm.multimodalInputTypes
-  const transports: Record<string, string[]> = {}
-  for (const type of types) {
-    transports[type] = modelForm.multimodalInputTransports[type]?.length
-      ? modelForm.multimodalInputTransports[type]
-      : ['base64']
-  }
-  modelForm.multimodalInputTransports = transports
-  modelVisible.value = true
-}
-
-const typeLabel = (type: string) =>
-  ({ image: '图片', video: '视频', audio: '音频', file: '文件' })[type] ?? type
-const onMultimodalTypesChange = () => {
-  const types: string[] = modelForm.multimodalInputTypes ?? []
-  const transports: Record<string, string[]> = {}
-  for (const type of types) {
-    transports[type] = modelForm.multimodalInputTransports?.[type]?.length
-      ? modelForm.multimodalInputTransports[type]
-      : ['base64']
-  }
-  modelForm.multimodalInputTransports = transports
-  modelForm.supportVision = types.includes('image')
-}
-
-const useRemote = (row: RemoteModel) => {
-  remoteVisible.value = false
-  // 输入模态映射到表单可选项（text 忽略）
-  const multimodalInputTypes = (row.inputModalities ?? []).filter((m) =>
-    ['image', 'video', 'audio', 'file'].includes(m)
-  )
-  openModel({
-    name: row.displayName || row.id,
-    code: row.id,
-    apiConfigId: remoteConfigId,
-    modelType: row.modelType ?? 1,
-    modelProtocol: row.modelProtocol ?? '',
-    capabilityPresetCode: row.capabilityPresetCode ?? '',
-    multimodalInputTypes,
-    supportVision: multimodalInputTypes.includes('image'),
-    contextWindow: row.contextWindow,
-    supportReasoning: row.supportReasoning ?? false,
-    reasoningEffortLevels: row.reasoningEfforts ?? []
-  } as AiModel)
-}
-
 const saveModel = async () => {
   if (!modelForm.name || !modelForm.code || !modelForm.apiConfigId) {
     message.warning('请填写名称、模型标识与接入配置')
@@ -621,6 +931,7 @@ const saveModel = async () => {
   saving.value = true
   try {
     const types: string[] = modelForm.multimodalInputTypes ?? []
+    // transports 恰好覆盖已启用类型，缺省补 base64
     const transports: Record<string, string[]> = {}
     for (const type of types) {
       transports[type] = modelForm.multimodalInputTransports?.[type]?.length
@@ -653,14 +964,278 @@ const removeModel = async (row: AiModel) => {
   await loadModels()
 }
 
+/** 在模型选择器里直接删除某个已接入模型 */
+const removeRemoteModel = async (configId: number, code: string) => {
+  const model = existingModel(configId, code)
+  if (model) await removeModel(model)
+}
+
 onMounted(async () => {
-  await Promise.all([loadConfigs(), loadModels(), loadPresets()])
+  await Promise.all([loadConfigs(), loadModels(), loadPresets(), loadAvailable()])
 })
 </script>
 
 <style scoped>
 .hint {
   font-size: 13px;
+  color: var(--el-text-color-secondary);
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+/* ===== 接入配置：供应商卡片墙 ===== */
+.preset-group {
+  margin-bottom: 18px;
+}
+
+.preset-group__title {
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--el-text-color-regular);
+}
+
+.preset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 10px;
+}
+
+.preset-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 10px;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+
+.preset-card:hover {
+  border-color: var(--el-color-primary-light-5);
+  box-shadow: var(--el-box-shadow-light);
+}
+
+.preset-card.is-connected {
+  border-color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+}
+
+.preset-card__logo {
+  display: flex;
+  flex: 0 0 34px;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+  border-radius: 50%;
+}
+
+.preset-card__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.preset-card__name {
+  overflow: hidden;
+  font-size: 14px;
+  color: var(--el-text-color-primary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.preset-card__domain {
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.preset-card__check {
+  font-size: 16px;
+  color: var(--el-color-primary);
+}
+
+/* ===== 模型：全局模型选择器 ===== */
+.model-picker {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.model-picker__aside {
+  display: flex;
+  flex: 0 0 150px;
+  flex-direction: column;
+  gap: 4px;
+  width: 150px;
+  max-height: 520px;
+  padding: 6px;
+  overflow-y: auto;
+  background: var(--el-fill-color-lighter);
+  border-radius: 10px;
+}
+
+.model-provider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  font: inherit;
+  color: var(--el-text-color-regular);
+  text-align: left;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+}
+
+.model-provider:hover {
+  background: var(--el-fill-color);
+}
+
+.model-provider.is-active {
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+}
+
+.model-provider__logo {
+  display: flex;
+  flex: 0 0 24px;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+  border-radius: 50%;
+}
+
+.model-provider__name {
+  overflow: hidden;
+  font-size: 13px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.model-picker__main {
+  flex: 1;
+  min-width: 0;
+}
+
+.model-group {
+  margin-bottom: 16px;
+}
+
+.model-group__head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.model-group__title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--el-text-color-regular);
+}
+
+.model-group__error {
+  display: flex;
+  align-items: center;
+  padding: 8px 10px;
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+  background: var(--el-fill-color-lighter);
+  border-radius: 8px;
+}
+
+.model-group__empty {
+  padding: 6px 2px;
+}
+
+.model-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  cursor: pointer;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+  transition:
+    border-color 0.2s,
+    background 0.2s;
+}
+
+.model-row:hover {
+  background: var(--el-color-primary-light-9);
+  border-color: var(--el-color-primary-light-5);
+}
+
+.model-row__name {
+  max-width: 260px;
+  overflow: hidden;
+  font-size: 14px;
+  color: var(--el-text-color-primary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.model-row__code {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-family: monospace;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.model-row__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.model-row__side {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 110px;
+}
+
+.model-row__add {
+  color: var(--el-text-color-placeholder);
+}
+
+.form-hint {
+  padding-left: 110px;
+  margin: -6px 0 14px;
+  font-size: 13px;
+  line-height: 1.5;
   color: var(--el-text-color-secondary);
 }
 </style>

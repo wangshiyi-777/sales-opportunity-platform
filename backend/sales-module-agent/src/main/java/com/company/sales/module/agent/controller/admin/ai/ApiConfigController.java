@@ -5,9 +5,11 @@ import com.company.sales.module.agent.common.PageResult;
 import com.company.sales.module.agent.controller.ai.vo.ApiConfigPageReqVO;
 import com.company.sales.module.agent.controller.ai.vo.ApiConfigRespVO;
 import com.company.sales.module.agent.controller.ai.vo.ApiConfigSaveReqVO;
+import com.company.sales.module.agent.controller.ai.vo.AvailableModelsRespVO;
 import com.company.sales.module.agent.controller.ai.vo.RemoteModelVO;
 import com.company.sales.module.agent.entity.ai.ApiConfig;
 import com.company.sales.module.agent.service.ai.ApiConfigService;
+import com.company.sales.module.agent.service.ai.AvailableModelService;
 import com.company.sales.module.agent.service.ai.provider.AiProviderService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -32,6 +34,8 @@ public class ApiConfigController {
     private ApiConfigService apiConfigService;
     @Resource
     private AiProviderService aiProviderService;
+    @Resource
+    private AvailableModelService availableModelService;
 
     @PostMapping("/create")
     @Operation(summary = "创建 API 配置")
@@ -50,9 +54,10 @@ public class ApiConfigController {
                 .modelId(reqVO.getModelId()).status(reqVO.getStatus() != null ? reqVO.getStatus() : 1)
                 .remark(reqVO.getRemark())
                 .build();
-        return success(apiConfigService.createApiConfig(config));
+        Long id = apiConfigService.createApiConfig(config);
+        availableModelService.invalidate(id);
+        return success(id);
     }
-
     @PutMapping("/update")
     @Operation(summary = "更新 API 配置")
     @PreAuthorize("@ss.hasPermission('channel:ai-provider:update')")
@@ -63,6 +68,7 @@ public class ApiConfigController {
                 reqVO.getProxyHost(), reqVO.getProxyPort(), reqVO.getProxyUsername(),
                 unchanged(reqVO.getProxyPassword()), unchanged(reqVO.getApiKey()), reqVO.getAppId(), unchanged(reqVO.getAppSecret()),
                 reqVO.getModelId(), reqVO.getStatus(), reqVO.getRemark());
+        availableModelService.invalidate(reqVO.getId());
         return success(true);
     }
 
@@ -71,6 +77,7 @@ public class ApiConfigController {
     @PreAuthorize("@ss.hasPermission('channel:ai-provider:update')")
     public CommonResult<Boolean> delete(@RequestParam("id") Long id) {
         apiConfigService.deleteApiConfig(id);
+        availableModelService.invalidate(id);
         return success(true);
     }
 
@@ -104,6 +111,15 @@ public class ApiConfigController {
     @PreAuthorize("@ss.hasPermission('channel:ai-provider:update')")
     public CommonResult<List<RemoteModelVO>> remoteModels(@RequestParam("id") Long id) {
         return success(aiProviderService.listRemoteModels(id));
+    }
+
+    @GetMapping("/available-models")
+    @Operation(summary = "一次性获取所有启用接入配置下的可用模型（按供应商分组，带缓存）")
+    @Parameter(name = "refresh", description = "是否强制刷新缓存，默认 false")
+    @PreAuthorize("@ss.hasPermission('channel:ai-provider:query')")
+    public CommonResult<AvailableModelsRespVO> availableModels(
+            @RequestParam(value = "refresh", required = false, defaultValue = "false") boolean refresh) {
+        return success(availableModelService.listAvailableModels(refresh));
     }
 
     private static ApiConfigRespVO convert(ApiConfig config) {
