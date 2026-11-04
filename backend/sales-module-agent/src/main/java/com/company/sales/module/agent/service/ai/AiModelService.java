@@ -110,6 +110,21 @@ public class AiModelService {
         aiModelMapper.updateById(model);
     }
 
+    /** 只更新多模态输入能力（给「探测看图」用）。 */
+    @Transactional
+    public void updateMultimodalCapabilities(Long id, List<String> types,
+                                             Map<String, List<String>> transports,
+                                             boolean supportVision) {
+        AiModel model = aiModelMapper.selectById(id);
+        if (model == null) {
+            throw new BusinessException(404, "AI模型不存在");
+        }
+        model.setMultimodalInputTypes(types == null ? List.of() : types);
+        model.setMultimodalInputTransports(transports == null ? Map.of() : transports);
+        model.setSupportVision(supportVision);
+        aiModelMapper.updateById(model);
+    }
+
     @Transactional
     public void deleteAiModel(Long id) {        aiModelMapper.softDeleteById(id);
     }

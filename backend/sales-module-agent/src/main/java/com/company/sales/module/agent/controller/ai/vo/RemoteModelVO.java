@@ -5,6 +5,8 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.List;
+
 /**
  * 远程 API 返回的可用模型信息
  */
@@ -37,4 +39,21 @@ public class RemoteModelVO {
 
     /** 是否由系统推断补全元数据 */
     private Boolean inferredMetadata;
+
+    // ========== models.dev 能力目录补充（查不到时保持 null） ==========
+
+    /** 支持的输入模态：text、image、pdf 等 */
+    private List<String> inputModalities;
+
+    /** 上下文窗口（token 数） */
+    private Integer contextWindow;
+
+    /** 是否支持深度思考 */
+    private Boolean supportReasoning;
+
+    /** 可选的思考等级 */
+    private List<String> reasoningEfforts;
+
+    /** 能力目录中的展示名称 */
+    private String catalogName;
 }

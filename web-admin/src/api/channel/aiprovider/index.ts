@@ -64,7 +64,152 @@ export interface RemoteModel {
   capabilityPresetCode?: string
   modelProtocol?: string
   inferredMetadata?: boolean
+  /** 输入模态，如 text / image / pdf */
+  inputModalities?: string[]
+  /** 上下文窗口（token 数） */
+  contextWindow?: number
+  /** 是否支持思考 */
+  supportReasoning?: boolean
+  /** 可选思考等级，如 low / medium / high */
+  reasoningEfforts?: string[]
+  /** 目录展示名 */
+  catalogName?: string
 }
+
+/** 供应商预设：选中后自动填 platform / apiUrl / textProtocol，减少手填 */
+export interface ProviderPreset {
+  /** 预设标识 */
+  key: string
+  /** 展示名称 */
+  label: string
+  /** 后端平台标识（不认识的一律用 openai_compatible） */
+  platform: string
+  /** 接口地址（域名级，/v1 由 autoAppendV1Path 自动补） */
+  baseUrl?: string
+  /** 文本协议（有的话才填） */
+  protocol?: string
+  /** 是否自动补 /v1（默认 true；地址已自带版本前缀的设 false，如百度千帆 /v2） */
+  autoAppendV1Path?: boolean
+}
+
+/**
+ * 常见 OpenAI 兼容 / 原生供应商预设。
+ * baseUrl 一律填「域名级」地址，与后端 autoAppendV1Path（默认补 /v1）约定一致。
+ */
+export const PROVIDER_PRESETS: ProviderPreset[] = [
+  {
+    key: 'openai',
+    label: 'OpenAI',
+    platform: 'openai',
+    baseUrl: 'https://api.openai.com',
+    protocol: 'openai_compatible'
+  },
+  {
+    key: 'moonshot',
+    label: 'Kimi / Moonshot',
+    platform: 'moonshot',
+    baseUrl: 'https://api.moonshot.cn',
+    protocol: 'openai_compatible'
+  },
+  {
+    key: 'dashscope',
+    label: '阿里云百炼（DashScope）',
+    platform: 'openai_compatible',
+    baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode',
+    protocol: 'openai_compatible'
+  },
+  {
+    key: 'openrouter',
+    label: 'OpenRouter',
+    platform: 'openai_compatible',
+    baseUrl: 'https://openrouter.ai/api',
+    protocol: 'openai_compatible'
+  },
+  {
+    key: 'together',
+    label: 'Together AI',
+    platform: 'openai_compatible',
+    baseUrl: 'https://api.together.xyz',
+    protocol: 'openai_compatible'
+  },
+  {
+    key: 'groq',
+    label: 'Groq',
+    platform: 'openai_compatible',
+    baseUrl: 'https://api.groq.com/openai',
+    protocol: 'openai_compatible'
+  },
+  {
+    key: 'xai',
+    label: 'xAI (Grok)',
+    platform: 'openai_compatible',
+    baseUrl: 'https://api.x.ai',
+    protocol: 'openai_compatible'
+  },
+  {
+    key: 'hunyuan',
+    label: '腾讯混元',
+    platform: 'openai_compatible',
+    baseUrl: 'https://api.hunyuan.cloud.tencent.com',
+    protocol: 'openai_compatible'
+  },
+  {
+    key: 'qianfan',
+    label: '百度千帆',
+    platform: 'openai_compatible',
+    // 千帆的 OpenAI 兼容端点是 /v2/chat/completions，不能再补 /v1
+    baseUrl: 'https://qianfan.baidubce.com/v2',
+    protocol: 'openai_compatible',
+    autoAppendV1Path: false
+  },
+  {
+    key: 'zhipu',
+    label: '智谱 GLM',
+    platform: 'zhipu',
+    baseUrl: 'https://open.bigmodel.cn',
+    protocol: 'openai_compatible'
+  },
+  {
+    key: 'volcengine',
+    label: '火山方舟（豆包）',
+    platform: 'volcengine',
+    baseUrl: 'https://ark.cn-beijing.volces.com',
+    protocol: 'openai_compatible'
+  },
+  {
+    key: 'siliconflow',
+    label: '硅基流动',
+    platform: 'siliconflow',
+    baseUrl: 'https://api.siliconflow.cn',
+    protocol: 'openai_compatible'
+  },
+  {
+    key: 'deepseek',
+    label: 'DeepSeek',
+    platform: 'deepseek',
+    baseUrl: 'https://api.deepseek.com',
+    protocol: 'openai_compatible'
+  },
+  {
+    key: 'newapi',
+    label: 'NewAPI',
+    platform: 'newapi',
+    protocol: 'openai_compatible'
+  },
+  { key: 'ollama', label: 'Ollama（本地）', platform: 'ollama', baseUrl: 'http://localhost:11434' },
+  {
+    key: 'anthropic',
+    label: 'Anthropic (Claude)',
+    platform: 'anthropic',
+    baseUrl: 'https://api.anthropic.com'
+  },
+  {
+    key: 'gemini',
+    label: 'Google Gemini',
+    platform: 'gemini',
+    baseUrl: 'https://generativelanguage.googleapis.com'
+  }
+]
 
 export const AI_PLATFORMS = [
   { value: 'openai_compatible', label: 'OpenAI 兼容' },
@@ -120,5 +265,10 @@ export const AiProviderApi = {
   modelProbeStructuredOutput: async (
     id: number
   ): Promise<{ level: string; accepted: boolean; detail: string }> =>
-    await request.post({ url: `/channel/ai/model/probe-structured-output`, params: { id } })
+    await request.post({ url: `/channel/ai/model/probe-structured-output`, params: { id } }),
+  /** 探测模型是否支持看图（视觉），返回识别到的多模态输入类型 */
+  modelProbeVision: async (
+    id: number
+  ): Promise<{ accepted: boolean; detail: string; multimodalInputTypes: string[] }> =>
+    await request.post({ url: `/channel/ai/model/probe-vision`, params: { id } })
 }

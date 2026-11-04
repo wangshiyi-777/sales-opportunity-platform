@@ -32,6 +32,8 @@ public class AiModelController {
     private ModelPresetService modelPresetService;
     @Resource
     private com.company.sales.module.agent.service.ai.AiModelStructuredOutputProbe structuredOutputProbe;
+    @Resource
+    private com.company.sales.module.agent.service.ai.AiModelVisionProbe visionProbe;
 
     @PostMapping("/probe-structured-output")
     @Operation(summary = "探测模型的结构化输出能力（从严到松，结果写回模型）")
@@ -45,6 +47,20 @@ public class AiModelController {
         vo.setLevel(result.level());
         vo.setAccepted(result.accepted());
         vo.setDetail(result.detail());
+        return success(vo);
+    }
+
+    @PostMapping("/probe-vision")
+    @Operation(summary = "探测模型的看图能力（发一张纯色图，结果写回模型）")
+    @Parameter(name = "id", description = "模型编号", required = true)
+    @PreAuthorize("@ss.hasPermission('channel:ai-provider:update')")
+    public CommonResult<AiModelVisionProbeRespVO> probeVision(@RequestParam("id") Long id) {
+        com.company.sales.module.agent.service.ai.AiModelVisionProbe.VisionProbeResult result =
+                visionProbe.probeAndSave(id);
+        AiModelVisionProbeRespVO vo = new AiModelVisionProbeRespVO();
+        vo.setAccepted(result.accepted());
+        vo.setDetail(result.detail());
+        vo.setMultimodalInputTypes(result.multimodalInputTypes());
         return success(vo);
     }
 

@@ -143,6 +143,22 @@
   <Drawer v-model="configVisible" title="接入配置" width="560px">
     <el-form :model="configForm" label-width="110px">
       <el-form-item label="名称" required><el-input v-model="configForm.name" /></el-form-item>
+      <el-form-item label="供应商预设">
+        <el-select
+          v-model="configPresetKey"
+          clearable
+          class="!w-full"
+          placeholder="选常见供应商，自动填平台与接口地址"
+          @change="onPresetChange"
+        >
+          <el-option
+            v-for="item in PROVIDER_PRESETS"
+            :key="item.key"
+            :label="item.label"
+            :value="item.key"
+          />
+        </el-select>
+      </el-form-item>
       <el-form-item label="平台" required>
         <el-select v-model="configForm.platform" class="!w-full">
           <el-option
@@ -248,20 +264,25 @@
         <el-input v-model.number="modelForm.maxConcurrency" />
       </el-form-item>
       <el-form-item label="多模态输入">
-        <el-select
-          v-model="modelForm.multimodalInputTypes"
-          multiple
-          clearable
-          class="!w-full"
-          placeholder="可留空；对话模型才可配置。选 image 即视为支持视觉"
-          @change="onMultimodalTypesChange"
-        >
-          <el-option label="图片 image" value="image" />
-          <el-option label="视频 video" value="video" />
-          <el-option label="音频 audio" value="audio" />
-          <el-option label="文件 file" value="file" />
-        </el-select>
-        <div class="hint">支持视觉由是否选「图片」决定，不用单独设。</div>
+        <div class="flex items-center gap-2 w-full">
+          <el-select
+            v-model="modelForm.multimodalInputTypes"
+            multiple
+            clearable
+            class="!w-full"
+            placeholder="可留空；对话模型才可配置。选 image 即视为支持视觉"
+            @change="onMultimodalTypesChange"
+          >
+            <el-option label="图片 image" value="image" />
+            <el-option label="视频 video" value="video" />
+            <el-option label="音频 audio" value="audio" />
+            <el-option label="文件 file" value="file" />
+          </el-select>
+          <el-button :loading="probingVision" :disabled="!modelForm.id" @click="probeVision">
+            探测看图
+          </el-button>
+        </div>
+        <div class="hint">支持视觉由是否选「图片」决定，不用单独设；保存后可点「探测看图」自动识别。</div>
       </el-form-item>
       <el-form-item v-for="type in modelForm.multimodalInputTypes" :key="type" :label="`${typeLabel(type)}传输方式`">
         <el-checkbox-group v-model="(modelForm.multimodalInputTransports || {})[type]">
@@ -300,11 +321,28 @@
   <!-- 远端模型 -->
   <Dialog v-model="remoteVisible" title="远端可用模型（点击可带入新建模型）" width="620px">
     <el-table :data="remoteModels" v-loading="remoteLoading" max-height="420">
-      <el-table-column label="模型 ID" prop="id" min-width="200" show-overflow-tooltip />
+      <el-table-column label="模型 ID" prop="id" min-width="180" show-overflow-tooltip />
       <el-table-column label="类型" width="90">
         <template #default="{ row }">{{ modelTypeLabel(row.modelType) }}</template>
       </el-table-column>
-      <el-table-column label="" width="90" align="center">
+      <el-table-column label="能力" min-width="150">
+        <template #default="{ row }">
+          <template v-if="row.inputModalities?.length">
+            <el-tag
+              v-for="m in row.inputModalities"
+              :key="m"
+              size="small"
+              class="mr-4px mb-2px"
+              >{{ m }}</el-tag
+            >
+          </template>
+          <span v-else>—</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="上下文" width="100" align="right">
+        <template #default="{ row }">{{ formatContextWindow(row.contextWindow) }}</template>
+      </el-table-column>
+      <el-table-column label="" width="80" align="center">
         <template #default="{ row }">
           <el-button link type="primary" @click="useRemote(row)">带入</el-button>
         </template>
@@ -320,6 +358,7 @@ import {
   AiProviderApi,
   ApiConfig,
   MODEL_TYPES,
+  PROVIDER_PRESETS,
   RemoteModel
 } from '@/api/channel/aiprovider'
 
@@ -333,6 +372,18 @@ const configs = ref<ApiConfig[]>([])
 const configLoading = ref(false)
 const configVisible = ref(false)
 const configForm = reactive<ApiConfig>({ name: '', platform: 'openai_compatible', status: 1 })
+/** 当前选中的供应商预设（仅作填表辅助，不落库） */
+const configPresetKey = ref<string>('')
+
+/** 选中预设后自动填平台 / 接口地址 / 文本协议，用户仍可手改 */
+const onPresetChange = (key?: string) => {
+  const preset = PROVIDER_PRESETS.find((p) => p.key === key)
+  if (!preset) return
+  configForm.platform = preset.platform
+  if (preset.baseUrl !== undefined) configForm.apiUrl = preset.baseUrl
+  configForm.textProtocol = preset.protocol ?? ''
+  if (preset.autoAppendV1Path !== undefined) configForm.autoAppendV1Path = preset.autoAppendV1Path
+}
 
 const models = ref<AiModel[]>([])
 const modelLoading = ref(false)
@@ -366,6 +417,28 @@ const probeStructured = async () => {
   }
 }
 
+/** 看图能力探测（仅编辑已有模型可用） */
+const probingVision = ref(false)
+const probeVision = async () => {
+  if (!modelForm.id) {
+    message.warning('请先保存模型，再点「探测看图」')
+    return
+  }
+  probingVision.value = true
+  try {
+    const res = await AiProviderApi.modelProbeVision(modelForm.id)
+    // 用后端识别到的类型覆盖表单，并同步传输方式与支持视觉
+    modelForm.multimodalInputTypes = res.multimodalInputTypes ?? []
+    onMultimodalTypesChange()
+    message[res.accepted ? 'success' : 'warning'](res.detail || '探测完成')
+  } catch {
+    // 失败不弹错误框，只做提示
+    message.warning('探测失败，请检查接入配置与密钥')
+  } finally {
+    probingVision.value = false
+  }
+}
+
 const remoteVisible = ref(false)
 const remoteLoading = ref(false)
 const remoteModels = ref<RemoteModel[]>([])
@@ -374,6 +447,9 @@ let remoteConfigId: number | undefined
 const platformLabel = (v?: string) => AI_PLATFORMS.find((p) => p.value === v)?.label ?? v ?? ''
 const modelTypeLabel = (v?: number) => MODEL_TYPES.find((m) => m.value === v)?.label ?? '-'
 const configName = (id?: number | null) => configs.value.find((c) => c.id === id)?.name ?? '-'
+/** 上下文窗口展示：带千分位，无值显示 — */
+const formatContextWindow = (v?: number) =>
+  v == null ? '—' : v.toLocaleString('en-US')
 
 const loadConfigs = async () => {
   configLoading.value = true
@@ -402,6 +478,7 @@ const loadPresets = async () => {
 }
 
 const openConfig = (row?: ApiConfig) => {
+  configPresetKey.value = ''
   Object.assign(configForm, {
     id: row?.id,
     name: row?.name ?? '',
@@ -517,13 +594,22 @@ const onMultimodalTypesChange = () => {
 
 const useRemote = (row: RemoteModel) => {
   remoteVisible.value = false
+  // 输入模态映射到表单可选项（text 忽略）
+  const multimodalInputTypes = (row.inputModalities ?? []).filter((m) =>
+    ['image', 'video', 'audio', 'file'].includes(m)
+  )
   openModel({
     name: row.displayName || row.id,
     code: row.id,
     apiConfigId: remoteConfigId,
     modelType: row.modelType ?? 1,
     modelProtocol: row.modelProtocol ?? '',
-    capabilityPresetCode: row.capabilityPresetCode ?? ''
+    capabilityPresetCode: row.capabilityPresetCode ?? '',
+    multimodalInputTypes,
+    supportVision: multimodalInputTypes.includes('image'),
+    contextWindow: row.contextWindow,
+    supportReasoning: row.supportReasoning ?? false,
+    reasoningEffortLevels: row.reasoningEfforts ?? []
   } as AiModel)
 }
 

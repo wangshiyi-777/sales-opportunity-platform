@@ -6,6 +6,8 @@ import com.company.sales.module.agent.entity.ai.AiModel;
 import com.company.sales.module.agent.entity.ai.ApiConfig;
 import com.company.sales.module.agent.service.ai.ModelPresetService;
 import com.company.sales.module.agent.service.ai.agentscope.kernel.AgentKernelKey;
+import com.company.sales.module.agent.service.ai.catalog.ModelCapability;
+import com.company.sales.module.agent.service.ai.catalog.ModelCatalogService;
 import com.company.sales.module.agent.service.ai.model.AiModelMetadataResolver;
 import com.company.sales.module.agent.service.ai.model.RemoteModelMetadata;
 import io.agentscope.core.model.ChatModelBase;
@@ -26,6 +28,7 @@ public class AiProviderService {
     private final AiProviderRegistry providerRegistry;
     private final AiModelMetadataResolver aiModelMetadataResolver;
     private final ModelPresetService modelPresetService;
+    private final ModelCatalogService modelCatalogService;
 
     public ChatModelBase createAgentScopeModel(AiModel model) {
         return provisionAgentScopeModel(model).model();
@@ -98,7 +101,7 @@ public class AiProviderService {
             model.getModelType());
 
         Integer resolvedModelType = model.getModelType() != null ? model.getModelType() : metadata.modelType();
-        return RemoteModelVO.builder()
+        RemoteModelVO result = RemoteModelVO.builder()
             .id(model.getId())
             .displayName(StrUtil.blankToDefault(model.getDisplayName(), metadata.displayName()))
             .ownedBy(model.getOwnedBy())
@@ -108,5 +111,17 @@ public class AiProviderService {
             .capabilityPresetCode(modelPresetService.findPresetCode(model.getId(), resolvedModelType))
             .inferredMetadata(model.getInferredMetadata() != null ? model.getInferredMetadata() : metadata.inferred())
             .build();
+
+        // 能力目录（models.dev）查得到才填，查不到保持 null，绝不影响拉取模型本身。
+        modelCatalogService.lookup(model.getId()).ifPresent(capability -> applyCatalog(result, capability));
+        return result;
+    }
+
+    private void applyCatalog(RemoteModelVO model, ModelCapability capability) {
+        model.setInputModalities(capability.inputModalities());
+        model.setContextWindow(capability.contextWindow());
+        model.setSupportReasoning(capability.supportReasoning());
+        model.setReasoningEfforts(capability.reasoningEfforts());
+        model.setCatalogName(capability.name());
     }
 }
