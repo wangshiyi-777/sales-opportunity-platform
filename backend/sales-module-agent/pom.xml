@@ -114,5 +114,12 @@
             <artifactId>hutool-all</artifactId>
             <version>${hutool.version}</version>
         </dependency>
+
+        <!-- 单元测试（StrictJsonSchemaNormalizer 等纯逻辑，无数据库） -->
+        <dependency>
+            <groupId>com.company</groupId>
+            <artifactId>sales-spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 </project>

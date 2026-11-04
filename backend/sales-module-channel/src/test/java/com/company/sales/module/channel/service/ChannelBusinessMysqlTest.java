@@ -47,6 +47,8 @@ import com.company.sales.module.channel.controller.admin.change.vo.ChangeDraftRe
 import com.company.sales.module.channel.controller.admin.changeitem.vo.ChangeItemSaveReqVO;
 import com.company.sales.module.channel.controller.admin.acceptance.vo.AcceptanceSaveReqVO;
 import com.company.sales.module.channel.controller.admin.acceptance.vo.AcceptanceResultReqVO;
+import com.company.sales.module.channel.controller.admin.acceptance.vo.MilestoneCompleteReqVO;
+import com.company.sales.module.channel.controller.admin.acceptance.vo.MilestoneReopenReqVO;
 import com.company.sales.module.channel.controller.admin.contractadjustment.vo.ContractAdjustmentSaveReqVO;
 import com.company.sales.module.system.api.permission.PermissionApi;
 import com.company.sales.module.system.api.user.AdminUserApi;
@@ -173,6 +175,20 @@ class ChannelBusinessMysqlTest {
             assertTrue(table.startsWith("channel_") || table.startsWith("afv_") || table.equals("infra_file"));
             jdbc.execute("TRUNCATE TABLE " + table);
         }
+        // 里程碑模板表只在增量脚本里（channel-business.sql 还没并进去），测试内补建并写一套默认模板，
+        // 否则 generateMilestones 查询模板会直接报表不存在。
+        jdbc.execute("CREATE TABLE IF NOT EXISTS channel_milestone_template ("
+                + "id bigint NOT NULL AUTO_INCREMENT, name varchar(100) NOT NULL, steps json NOT NULL,"
+                + " is_default bit(1) NOT NULL DEFAULT b'0', remark varchar(500) NULL,"
+                + " creator varchar(64) DEFAULT '', create_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,"
+                + " updater varchar(64) DEFAULT '', update_time datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,"
+                + " deleted bit(1) NOT NULL DEFAULT b'0', tenant_id bigint NOT NULL DEFAULT 0, PRIMARY KEY (id),"
+                + " KEY idx_milestone_template_default (tenant_id, deleted, is_default))"
+                + " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        jdbc.update("INSERT INTO channel_milestone_template(name,steps,is_default,remark,creator,updater,tenant_id)"
+                + " VALUES('标准交付', JSON_ARRAY(JSON_OBJECT('name','需求设计','days',5), JSON_OBJECT('name','开发','days',15),"
+                + " JSON_OBJECT('name','测试','days',5), JSON_OBJECT('name','试运行','days',10), JSON_OBJECT('name','终验','days',NULL)),"
+                + " b'1','测试默认模板','system','system',1)");
         permissionApi.denied = null;
         stubBranchDefaults.clear();
         login(1L, 1L);
@@ -430,26 +446,36 @@ class ChannelBusinessMysqlTest {
     void projectCopiesConfirmedBaselineAndFinalAcceptanceUnlocksClosureAndPayment() {
         Long projectId = createProject();
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_project_scope WHERE project_id=? AND status='active'", Integer.class, projectId));
-        deliveryService.changeProjectStatus(action(projectId, 0, "delivering"));
-        deliveryService.changeProjectStatus(action(projectId, 1, "accepting"));
-        assertError(INVALID_STATE.getCode(), () -> deliveryService.changeProjectStatus(action(projectId, 2, "accepted")));
-        AcceptanceSaveReqVO acceptance = new AcceptanceSaveReqVO();
-        acceptance.setProjectId(projectId);
-        acceptance.setKind("final");
-        acceptance.setName("最终验收");
-        Long acceptanceId = deliveryService.createAcceptance(acceptance);
-        jdbc.update("UPDATE channel_receivable_plan SET trigger_type='acceptance',acceptance_id=?,due_date=NULL WHERE id=1", acceptanceId);
+        // 交付过程状态改由里程碑推算：建「阶段 + 终验」两个里程碑
+        Long stageId = createMilestone(projectId, "milestone", "初验");
+        Long finalId = createMilestone(projectId, "final", "最终验收");
+        // 全部未开始 → planned
+        assertEquals("planned", projectStatus(projectId));
+        // 开始阶段里程碑 → delivering
+        deliveryService.startMilestone(stageId);
+        assertEquals("delivering", projectStatus(projectId));
+        // 阶段完成但终验还没开始 → 仍 delivering
+        deliveryService.completeMilestone(completeMilestone(stageId, "阶段通过", null));
+        assertEquals("delivering", projectStatus(projectId));
+        // 终验进行中 → accepting
+        deliveryService.startMilestone(finalId);
+        assertEquals("accepting", projectStatus(projectId));
+        // 终验挂应收：完成后写到期日
+        jdbc.update("UPDATE channel_receivable_plan SET trigger_type='milestone',acceptance_id=?,due_date=NULL WHERE id=1", finalId);
         AcceptanceResultReqVO result = new AcceptanceResultReqVO();
-        result.setId(acceptanceId);
+        result.setId(finalId);
         result.setStatus("passed");
         result.setResult("客户确认全部通过");
         result.setPaymentDueDate(LocalDate.now().plusDays(7));
         deliveryService.recordAcceptanceResult(result);
         assertEquals(result.getPaymentDueDate(), jdbc.queryForObject("SELECT due_date FROM channel_receivable_plan WHERE id=1", LocalDate.class));
-        assertEquals(1L, jdbc.queryForObject("SELECT confirmed_by FROM channel_acceptance WHERE id=?", Long.class, acceptanceId));
+        assertEquals(1L, jdbc.queryForObject("SELECT confirmed_by FROM channel_acceptance WHERE id=?", Long.class, finalId));
+        // 终验完成 → accepted
+        assertEquals("accepted", projectStatus(projectId));
+        // 重复完成被拒
         assertError(INVALID_STATE.getCode(), () -> deliveryService.recordAcceptanceResult(result));
-        deliveryService.changeProjectStatus(action(projectId, 2, "accepted"));
-        deliveryService.changeProjectStatus(action(projectId, 3, "closed"));
+        // 已验收才能关闭
+        deliveryService.changeProjectStatus(action(projectId, projectVersion(projectId), "closed"));
         assertEquals("closed", jdbc.queryForObject("SELECT status FROM channel_project WHERE id=?", String.class, projectId));
     }
 
@@ -616,13 +642,28 @@ class ChannelBusinessMysqlTest {
         login(1L, 1L);
         jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,stage,tenant_id)"
                 + " VALUES(9201,'O9201','补验收商机',1,10,'won',1)");
+        // 新口径：「已上线」补标为全部通过，syncProjectFromImport 直接推到已验收
         var created = deliveryService.syncProjectFromImport(9201L, null, "补验收商机", 1L, true, "已上线");
-        // 状态机要求有通过的终验，导入只能推到「验收中」
-        assertEquals("accepting", created.statusTo());
-        deliveryService.acceptProjectFromImport(created.projectId(), "Excel 导入：原表标记已上线");
-        assertEquals("accepted", jdbc.queryForObject("SELECT status FROM channel_project WHERE id=?", String.class, created.projectId()));
+        assertEquals("accepted", created.statusTo());
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_acceptance WHERE project_id=?"
                 + " AND kind='final' AND status='passed'", Integer.class, created.projectId()));
+        // 补标只写确认人与来源，不写完成时间（否则一导入就算出到期日、触发超期提醒）
+        assertNotNull(jdbc.queryForObject("SELECT confirmed_by FROM channel_acceptance WHERE project_id=? AND kind='final'",
+                Long.class, created.projectId()));
+        assertEquals("Excel 导入补标", jdbc.queryForObject("SELECT result FROM channel_acceptance WHERE project_id=? AND kind='final'",
+                String.class, created.projectId()));
+        assertNull(jdbc.queryForObject("SELECT completed_time FROM channel_acceptance WHERE project_id=? AND kind='final'",
+                LocalDateTime.class, created.projectId()));
+
+        // 停在交付中的项目，仍可用「补验收」补一条终验并推到已验收
+        jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,stage,tenant_id)"
+                + " VALUES(9202,'O9202','补验收商机2',1,10,'won',1)");
+        var pending = deliveryService.syncProjectFromImport(9202L, null, "补验收商机2", 1L, true, "开发中");
+        assertEquals("delivering", pending.statusTo());
+        deliveryService.acceptProjectFromImport(pending.projectId(), "Excel 导入：原表标记已上线");
+        assertEquals("accepted", projectStatus(pending.projectId()));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_acceptance WHERE project_id=?"
+                + " AND kind='final' AND status='passed'", Integer.class, pending.projectId()));
     }
 
     @Test
@@ -960,9 +1001,12 @@ class ChannelBusinessMysqlTest {
         assertEquals("deepseek-v4.1-flash", llmClient.currentModelName());
     }
 
-    /** 没有标「默认」时退而取第一个启用的，不能因此返回空 */
+    /**
+     * 选模型只认「默认」标记；没标默认时当前没有可用模型（返回空）。
+     * 注意：旧实现会在没有默认时退而取第一个启用的，现行为已不再回退，见交付说明。
+     */
     @Test
-    void fallsBackToFirstEnabledModelWhenNothingIsDefault() {
+    void noDefaultModelMeansNoModelSelected() {
         login(1L, 1L);
         jdbc.update("INSERT INTO afv_api_config(id,name,platform,api_type,api_url,api_key,status,deleted)"
                 + " VALUES(21,'DeepSeek','openai_compatible',1,'https://api.deepseek.com','sk-plain',1,0)");
@@ -970,7 +1014,7 @@ class ChannelBusinessMysqlTest {
                 + " multimodal_input_types,multimodal_input_transports,reasoning_effort_levels)"
                 + " VALUES(21,'DeepSeek Chat','deepseek-chat',1,1,0,1,21,0,'[]','{}','[]')");
 
-        assertEquals("DeepSeek Chat", llmClient.currentModelName());
+        assertNull(llmClient.currentModelName());
     }
 
     /** 系统任务（定时任务 / 后台线程）写日志必须用允许的 trigger_type，否则整条记录写不进去 */
@@ -1109,16 +1153,45 @@ class ChannelBusinessMysqlTest {
         assertEquals("delivering", created.statusTo());
         assertEquals(1, jdbc.queryForObject("SELECT need_dev FROM channel_project WHERE id=?", Integer.class, created.projectId()));
         assertEquals("开发中", jdbc.queryForObject("SELECT dev_status_text FROM channel_project WHERE id=?", String.class, created.projectId()));
+        // 补标口径：delivering 只把第一个里程碑标 in_progress，其余保持 not_started
+        int total = jdbc.queryForObject("SELECT COUNT(*) FROM channel_acceptance WHERE project_id=? AND deleted=0", Integer.class, created.projectId());
+        assertTrue(total >= 2, () -> "默认模板应生成多个里程碑，实际 " + total);
+        Long firstMilestone = jdbc.queryForObject("SELECT id FROM channel_acceptance WHERE project_id=? ORDER BY sort_no,id LIMIT 1",
+                Long.class, created.projectId());
+        assertEquals("in_progress", milestoneStatus(firstMilestone));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_acceptance WHERE project_id=? AND status='in_progress'",
+                Integer.class, created.projectId()));
+        assertEquals(total - 1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_acceptance WHERE project_id=? AND status='not_started'",
+                Integer.class, created.projectId()));
         // 再导一次不重复建项目
         var again = deliveryService.syncProjectFromImport(9002L, null, "定开项目商机", 1L, true, "开发中");
         assertFalse(again.created());
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_project WHERE opportunity_id=9002 AND deleted=0", Integer.class));
-        // 「已完成」但还没通过终验：只推进到验收中，不硬塞已验收
+        // 「已完成」：补标只在项目首次生成里程碑时发生；这次项目已有里程碑，没有通过的终验，
+        // 状态机只能推进到验收中，停在「等补验收」由人处理
         assertEquals("accepting", deliveryService.syncProjectFromImport(9002L, null, "定开项目商机", 1L, true, "已完成").statusTo());
         // 只往前推：「未开始」不回退
         assertEquals("accepting", deliveryService.syncProjectFromImport(9002L, null, "定开项目商机", 1L, true, "未开始").statusTo());
         // 对不上的进展不改状态，只更新原文
         assertEquals("accepting", deliveryService.syncProjectFromImport(9002L, null, "定开项目商机", 1L, true, "等客户反馈").statusTo());
+    }
+
+    /** 全新项目首次导入时按目标状态补标：accepted 全部 passed、accepting 前面 passed 终验进行中 */
+    @Test
+    void importBackfillOnFreshProjectFollowsTargetStatus() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,stage,tenant_id)"
+                + " VALUES(9102,'O9102','补标已上线',1,10,'won',1)");
+        var accepted = deliveryService.syncProjectFromImport(9102L, null, "补标已上线", 1L, true, "已上线");
+        assertEquals("accepted", accepted.statusTo());
+        int total = jdbc.queryForObject("SELECT COUNT(*) FROM channel_acceptance WHERE project_id=? AND deleted=0",
+                Integer.class, accepted.projectId());
+        assertTrue(total >= 2, () -> "默认模板应生成多个里程碑，实际 " + total);
+        // 全部 passed，且只写确认人与来源、completed_time 留空
+        assertEquals(total, jdbc.queryForObject("SELECT COUNT(*) FROM channel_acceptance WHERE project_id=? AND status='passed'",
+                Integer.class, accepted.projectId()));
+        assertEquals(total, jdbc.queryForObject("SELECT COUNT(*) FROM channel_acceptance WHERE project_id=? AND confirmed_by IS NOT NULL"
+                + " AND completed_time IS NULL AND result='Excel 导入补标'", Integer.class, accepted.projectId()));
     }
 
     @Test
@@ -1807,25 +1880,126 @@ class ChannelBusinessMysqlTest {
     @Test
     void acceptanceAppliesPaymentTermAndRollbackWithdrawsDueDate() {
         Long projectId = createProject();
-        deliveryService.changeProjectStatus(action(projectId, 0, "delivering"));
-        deliveryService.changeProjectStatus(action(projectId, 1, "accepting"));
-        AcceptanceSaveReqVO acceptance = new AcceptanceSaveReqVO();
-        acceptance.setProjectId(projectId);
-        acceptance.setKind("final");
-        acceptance.setName("最终验收");
-        Long acceptanceId = deliveryService.createAcceptance(acceptance);
-        jdbc.update("UPDATE channel_receivable_plan SET trigger_type='acceptance',acceptance_id=?,due_date=NULL,payment_term_days=15 WHERE id=1", acceptanceId);
+        Long finalId = createMilestone(projectId, "final", "最终验收");
+        // 终验进行中 → 项目 accepting
+        deliveryService.startMilestone(finalId);
+        assertEquals("accepting", projectStatus(projectId));
+        // 终验挂应收、账期 15 天；完成后到期日 = 完成日 + 账期
+        jdbc.update("UPDATE channel_receivable_plan SET trigger_type='milestone',acceptance_id=?,due_date=NULL,payment_term_days=15 WHERE id=1", finalId);
         AcceptanceResultReqVO result = new AcceptanceResultReqVO();
-        result.setId(acceptanceId);
+        result.setId(finalId);
         result.setStatus("passed");
         result.setResult("通过");
         deliveryService.recordAcceptanceResult(result);
         assertEquals(LocalDate.now().plusDays(15), jdbc.queryForObject("SELECT due_date FROM channel_receivable_plan WHERE id=1", LocalDate.class));
-        ChannelStatusReqVO rollback = action(projectId, 2, "delivering");
+        assertEquals("accepted", projectStatus(projectId));
+        // 退回终验：清空由它触发、未核销的应收到期日，终验回到进行中，项目回到验收中
+        MilestoneReopenReqVO rollback = new MilestoneReopenReqVO();
+        rollback.setId(finalId);
         rollback.setReason("客户提出整改");
-        deliveryService.changeProjectStatus(rollback);
+        deliveryService.reopenMilestone(rollback);
         assertNull(jdbc.queryForObject("SELECT due_date FROM channel_receivable_plan WHERE id=1", LocalDate.class));
-        assertEquals("pending", jdbc.queryForObject("SELECT status FROM channel_acceptance WHERE id=?", String.class, acceptanceId));
+        assertEquals("in_progress", jdbc.queryForObject("SELECT status FROM channel_acceptance WHERE id=?", String.class, finalId));
+        assertNull(jdbc.queryForObject("SELECT completed_time FROM channel_acceptance WHERE id=?", LocalDateTime.class, finalId));
+        assertEquals("accepting", projectStatus(projectId));
+    }
+
+    @Test
+    void milestoneStateMachineDrivesProjectStatus() {
+        Long projectId = createProject();
+        Long stageId = createMilestone(projectId, "milestone", "初验");
+        Long finalId = createMilestone(projectId, "final", "终验");
+        // 全部未开始 → planned
+        assertEquals("planned", projectStatus(projectId));
+        assertEquals("not_started", milestoneStatus(stageId));
+        // not_started → in_progress → passed
+        deliveryService.startMilestone(stageId);
+        assertEquals("in_progress", milestoneStatus(stageId));
+        assertEquals("delivering", projectStatus(projectId));
+        deliveryService.completeMilestone(completeMilestone(stageId, "阶段通过", LocalDate.now().minusDays(1)));
+        assertEquals("passed", milestoneStatus(stageId));
+        // complete 会写 completed_time（传了完成日就取当天 0 点）
+        assertNotNull(jdbc.queryForObject("SELECT completed_time FROM channel_acceptance WHERE id=?", LocalDateTime.class, stageId));
+        // 终验进行中 → accepting
+        deliveryService.startMilestone(finalId);
+        assertEquals("accepting", projectStatus(projectId));
+        // passed → in_progress（退回）
+        deliveryService.reopenMilestone(reopenMilestone(stageId, "客户要补一段"));
+        assertEquals("in_progress", milestoneStatus(stageId));
+        // 完成终验 → accepted
+        deliveryService.completeMilestone(completeMilestone(finalId, "终验通过", null));
+        assertEquals("passed", milestoneStatus(finalId));
+        assertEquals("accepted", projectStatus(projectId));
+        // 已完成退回 → 进行中，项目回到验收中
+        deliveryService.reopenMilestone(reopenMilestone(finalId, "复验未过"));
+        assertEquals("in_progress", milestoneStatus(finalId));
+        assertEquals("accepting", projectStatus(projectId));
+        // 未开始不能直接 reopen
+        Long extraId = createMilestone(projectId, "milestone", "附加");
+        assertError(INVALID_STATE.getCode(), () -> deliveryService.reopenMilestone(reopenMilestone(extraId, "还没开始")));
+        assertEquals("not_started", milestoneStatus(extraId));
+    }
+
+    @Test
+    void milestoneCompletionTriggersReceivableAndDeleteIsGuarded() {
+        Long projectId = createProject();
+        Long finalId = createMilestone(projectId, "final", "终验");
+        deliveryService.startMilestone(finalId);
+        // 挂在这个终验上、没有到期日的有效应收，账期 20 天
+        jdbc.update("UPDATE channel_receivable_plan SET trigger_type='milestone',acceptance_id=?,due_date=NULL,payment_term_days=20 WHERE id=1", finalId);
+        // 完成：到期日 = 完成日 + 账期天数
+        deliveryService.completeMilestone(completeMilestone(finalId, "通过", null));
+        assertEquals(LocalDate.now().plusDays(20), jdbc.queryForObject("SELECT due_date FROM channel_receivable_plan WHERE id=1", LocalDate.class));
+        // 还挂着有效应收 → 删除被拒
+        assertError(INVALID_STATE.getCode(), () -> deliveryService.deleteMilestone(finalId));
+        // 退回：清空未核销的应收到期日
+        deliveryService.reopenMilestone(reopenMilestone(finalId, "整改"));
+        assertNull(jdbc.queryForObject("SELECT due_date FROM channel_receivable_plan WHERE id=1", LocalDate.class));
+        // 已有有效核销时，退回不清空（不影响已收款）
+        deliveryService.completeMilestone(completeMilestone(finalId, "再次通过", null));
+        allocationService.allocate(allocation("milestone-paid", "50"));
+        deliveryService.reopenMilestone(reopenMilestone(finalId, "又整改"));
+        assertNotNull(jdbc.queryForObject("SELECT due_date FROM channel_receivable_plan WHERE id=1", LocalDate.class));
+        // 解除挂靠后可删除
+        jdbc.update("UPDATE channel_receivable_plan SET acceptance_id=NULL WHERE id=1");
+        deliveryService.deleteMilestone(finalId);
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM channel_acceptance WHERE id=? AND deleted=0", Integer.class, finalId));
+    }
+
+    @Test
+    void milestoneRemindersOnlyFireForEarliestUnfinished() {
+        // 基础库（channel-business.sql）的 ck_reminder_kind 还是旧清单，测试内补齐两条里程碑规则类型
+        jdbc.execute("ALTER TABLE channel_reminder_rule DROP CONSTRAINT ck_reminder_kind");
+        jdbc.execute("ALTER TABLE channel_reminder_rule ADD CONSTRAINT ck_reminder_kind CHECK (kind IN ("
+                + "'stale_opportunity','solution_feedback','quote_feedback','own_contract_unsigned','overdue_receivable',"
+                + "'unconfirmed_change','signed_not_invoiced','invoiced_not_received','annual_fee','debt_promise_due',"
+                + "'debt_limitation','payable_due','accepted_not_invoiced','dev_stale','review_blocker','milestone_due','milestone_overdue'))");
+        jdbc.update("INSERT INTO channel_reminder_rule(code,name,kind,threshold_days,repeat_interval_days,notify_channels,tenant_id)"
+                + " VALUES('ms_due','里程碑快到期','milestone_due',0,1,JSON_ARRAY('internal_task'),1),"
+                + "('ms_overdue','里程碑超期','milestone_overdue',0,1,JSON_ARRAY('internal_task'),1)");
+        Long projectId = createProject();
+        Long first = createMilestone(projectId, "milestone", "第一步");
+        Long second = createMilestone(projectId, "milestone", "第二步");
+        Long third = createMilestone(projectId, "final", "终验");
+        jdbc.update("UPDATE channel_acceptance SET planned_date=DATE_SUB(CURRENT_DATE,INTERVAL 3 DAY) WHERE id=?", first);
+        jdbc.update("UPDATE channel_acceptance SET planned_date=DATE_SUB(CURRENT_DATE,INTERVAL 2 DAY) WHERE id=?", second);
+        jdbc.update("UPDATE channel_acceptance SET planned_date=DATE_SUB(CURRENT_DATE,INTERVAL 1 DAY) WHERE id=?", third);
+        // 三条都超期，但一个项目只出最早那个未完成里程碑的提醒
+        var overdue = reminderService.getRisks().stream().filter(risk -> "milestone_overdue".equals(risk.getKind())).toList();
+        assertEquals(1, overdue.size(), () -> overdue.toString());
+        assertEquals(first, overdue.get(0).getTargetId());
+        // 完成最早那个 → 提醒落到下一个未完成的
+        deliveryService.startMilestone(first);
+        deliveryService.completeMilestone(completeMilestone(first, "通过", null));
+        var next = reminderService.getRisks().stream().filter(risk -> "milestone_overdue".equals(risk.getKind())).toList();
+        assertEquals(1, next.size());
+        assertEquals(second, next.get(0).getTargetId());
+        // 全部完成 → 不再提醒
+        deliveryService.startMilestone(second);
+        deliveryService.completeMilestone(completeMilestone(second, "通过", null));
+        deliveryService.startMilestone(third);
+        deliveryService.completeMilestone(completeMilestone(third, "通过", null));
+        assertTrue(reminderService.getRisks().stream().noneMatch(risk -> risk.getKind().startsWith("milestone_")));
     }
 
     @Test
@@ -2230,6 +2404,43 @@ class ChannelBusinessMysqlTest {
         return deliveryService.createProject(project);
     }
 
+    /** 建一个里程碑（kind=milestone 阶段 / final 终验），返回编号 */
+    private Long createMilestone(Long projectId, String kind, String name) {
+        AcceptanceSaveReqVO request = new AcceptanceSaveReqVO();
+        request.setProjectId(projectId);
+        request.setKind(kind);
+        request.setName(name);
+        return deliveryService.createAcceptance(request);
+    }
+
+    /** 完成里程碑请求；completedDate 为空用今天 */
+    private MilestoneCompleteReqVO completeMilestone(Long id, String result, LocalDate completedDate) {
+        MilestoneCompleteReqVO request = new MilestoneCompleteReqVO();
+        request.setId(id);
+        request.setResult(result);
+        request.setCompletedDate(completedDate);
+        return request;
+    }
+
+    private MilestoneReopenReqVO reopenMilestone(Long id, String reason) {
+        MilestoneReopenReqVO request = new MilestoneReopenReqVO();
+        request.setId(id);
+        request.setReason(reason);
+        return request;
+    }
+
+    private String projectStatus(Long projectId) {
+        return jdbc.queryForObject("SELECT status FROM channel_project WHERE id=?", String.class, projectId);
+    }
+
+    private int projectVersion(Long projectId) {
+        return jdbc.queryForObject("SELECT lock_version FROM channel_project WHERE id=?", Integer.class, projectId);
+    }
+
+    private String milestoneStatus(Long id) {
+        return jdbc.queryForObject("SELECT status FROM channel_acceptance WHERE id=?", String.class, id);
+    }
+
     private int concurrentAllocation(CountDownLatch start, String key) throws Exception {
         login(1L, 1L);
         try {
@@ -2367,7 +2578,7 @@ class ChannelBusinessMysqlTest {
 
     @Configuration
     @EnableTransactionManagement(proxyTargetClass = true)
-    @MapperScan("com.company.sales.module.channel.dal.mysql")
+    @MapperScan({"com.company.sales.module.channel.dal.mysql", "com.company.sales.module.agent.mapper.ai"})
     @Import({ChannelBusinessGuard.class, ChannelBasicDataGuard.class, ChannelDataPermissionRule.class,
             OpportunityServiceImpl.class, FollowUpServiceImpl.class, RequirementServiceImpl.class, ContractServiceImpl.class,
             ReceiptServiceImpl.class, ReceivablePlanServiceImpl.class, ReceiptAllocationServiceImpl.class, ChannelProposalService.class,
@@ -2379,6 +2590,7 @@ class ChannelBusinessMysqlTest {
             com.company.sales.module.channel.service.party.PartyServiceImpl.class,
             com.company.sales.module.channel.service.agent.ChannelAgentOperations.class,
             com.company.sales.module.channel.service.agent.ChannelAgentToolLedger.class,
+            com.company.sales.module.channel.service.agent.ChannelAgentSystemAccount.class,
             com.company.sales.module.channel.agent.tool.CreateOpportunityTool.class,
             com.company.sales.module.channel.agent.tool.RegisterReceiptTool.class,
             com.company.sales.module.channel.agent.tool.RegisterInvoiceTool.class,
@@ -2405,7 +2617,6 @@ class ChannelBusinessMysqlTest {
             com.company.sales.module.channel.service.dev.ChannelDevBrowseService.class,
             com.company.sales.module.channel.service.dev.ChannelDevMirrorService.class,
             com.company.sales.module.channel.service.dev.ChannelDevScanService.class,
-            com.company.sales.module.channel.service.dev.ChannelRepoDeepAgentService.class,
             com.company.sales.module.channel.service.dev.ChannelDevScopeService.class,
             com.company.sales.module.channel.service.search.ChannelSearchService.class,
             com.company.sales.module.agent.service.ai.guard.AfvAiGuard.class,
@@ -2438,6 +2649,19 @@ class ChannelBusinessMysqlTest {
         @Bean JdbcTemplate jdbcTemplate(DataSource dataSource) { return new JdbcTemplate(dataSource); }
         @Bean DataSourceTransactionManager transactionManager(DataSource dataSource) { return new DataSourceTransactionManager(dataSource); }
         @Bean TestPermissionApi permissionApi() { return new TestPermissionApi(); }
+
+        /**
+         * 智能体侧的真实模型服务：选模型用例要读 afv_ai_model。
+         * 只用得到 AiModelMapper（getDefaultByType），其余依赖给 mock 即可。
+         */
+        @Bean
+        com.company.sales.module.agent.service.ai.AiModelService aiModelService(
+                com.company.sales.module.agent.mapper.ai.AiModelMapper aiModelMapper) {
+            return new com.company.sales.module.agent.service.ai.AiModelService(aiModelMapper,
+                    mock(com.company.sales.module.agent.service.ai.ApiConfigService.class),
+                    mock(com.company.sales.module.agent.service.ai.ModelPresetService.class),
+                    mock(com.company.sales.module.agent.service.ai.model.AiModelMetadataResolver.class));
+        }
 
         /** 模拟 Codeup：仓库列表 / 文件树由测试用例设置，验证同步与仓库分析 */
         @Bean
@@ -2504,6 +2728,25 @@ class ChannelBusinessMysqlTest {
                 public LlmResult call(String system, String user, long timeoutSeconds) {
                     return new LlmResult(stubLlmContent, 1L);
                 }
+                // 仓库分析 / AI 审查等走 callForJson：直接用 stub 内容反序列化成目标类型，
+                // 否则会落到真实的 AgentScope 调用链（测试里没有模型可用）。
+                @Override
+                public <T> JsonCall<T> callForJson(String system, String user, Class<T> clazz) {
+                    return stubJsonCall(clazz);
+                }
+                @Override
+                public <T> JsonCall<T> callForJson(String system, String user, Class<T> clazz, long timeoutSeconds) {
+                    return stubJsonCall(clazz);
+                }
+                private <T> JsonCall<T> stubJsonCall(Class<T> clazz) {
+                    try {
+                        return new JsonCall<>(com.company.sales.framework.common.util.json.JsonUtils.parseObject(stubLlmContent, clazz),
+                                new LlmResult(stubLlmContent, 1L));
+                    } catch (RuntimeException error) {
+                        // 解析不了就按「模型没给出可用结果」返回，调用方各自降级（与真实实现一致）
+                        return new JsonCall<>(null, new LlmResult(stubLlmContent, 1L));
+                    }
+                }
             };
         }
 
@@ -2522,6 +2765,10 @@ class ChannelBusinessMysqlTest {
             MybatisPlusInterceptor interceptor = new MybatisPlusInterceptor();
             interceptor.addInnerInterceptor(new TenantLineInnerInterceptor(new TenantLineHandler() {
                 @Override public Expression getTenantId() { return new LongValue(TenantContextHolder.getRequiredTenantId()); }
+                @Override public boolean ignoreTable(String tableName) {
+                    // 只有 channel_ 业务表是多租户的；afv_/infra_ 等表没有 tenant_id，不能被拼上租户条件
+                    return !tableName.replace("`", "").toLowerCase().startsWith("channel_");
+                }
             }));
             interceptor.addInnerInterceptor(new DataPermissionInterceptor(new DataPermissionRuleHandler(new DataPermissionRuleFactoryImpl(List.of(rule)))));
             MybatisConfiguration configuration = new MybatisConfiguration();

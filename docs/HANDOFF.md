@@ -344,21 +344,36 @@
 
 ## 11. 测试与验证
 
-- 回归：`bash backend/script/check-channel-services.sh`（在临时库跑 26 个集成用例 + 5 个规则用例，共 **31 用例全绿**）
+- 后端回归：`bash backend/script/check-channel-services.sh`（临时库跑集成用例）。当前 `ChannelBusinessMysqlTest` 89 个（87 绿）、`ChannelBusinessRulesTest` 5 绿，另含 `AfvAiGuardTest`、`GuardedChatModelTest`；2 个 Excel 导入用例因 §12 第 9 条的缺陷为红。
+- 结构化输出规范化：`sales-module-agent` 下 `StrictJsonSchemaNormalizerTest`（8 个，纯逻辑无库），见 §9.5。
 - 前端：`corepack pnpm@10.6.2 run ts:check`、`build:local`
 - 已做过浏览器端到端实测（登录、增删改/状态迁移、核销/冲销/作废、看板、通知审批、AI 助手、移动端对话）
 
 ## 12. 遗留问题 / 待办
 
-> 2026-10-14 `fix/handoff-review` 分支已处理：mock 登录、移动端直接写库、AI 采纳校验与并发、待办被重复打开、协作附件、版本替代、验收账期、外部消息审批分权、金额口径统一、100 条截断、商机详情工作台、报价合计毛利、看板改版、移动端重做。下列为仍未处理项。
+> 2026-11-04 里程碑与收款节点（`channel-business-upgrade-20261115.sql`）合入后整理，下列为**当前仍成立**的项；已完成的旧条目（如「服务器版本落后」）已删除。
 
-1. **真实大模型端到端**：需在「系统管理 → AI 大模型」配置默认对话模型 + API Key（AI 表已由 `ai-business.sql` 提供）；当前默认走规则引擎。
-2. **AI 能力未覆盖**：催办助手外发文案、AI 上下文附件按商机权限过滤、方案助手的授权知识库、`ai_tool_call` 覆盖读工具。
-3. **附件上传**：依赖 infra 文件存储配置（云存储密钥已清空），本地未实测真实上传。
-4. **服务器版本落后**：线上 jar 与前端未更新到最新（缺 AI/移动端）。
-5. **安全**：仓库含上游示例密钥（短信 key、RSA 私钥、示例密码）；默认 `admin/admin123`；线上为 HTTP 明文。私有仓库暂安全，转公开前须清理。
-6. **测试覆盖**：看板/通知审批/AI 助手/移动端暂无自动化用例。
-7. 服务器内存偏紧（15G 已用 13G，有 4G swap）。
+### 数据待补
+1. **年度目标还没填数据**：`channel_annual_target` 表、`ChannelAnnualTargetService` 与页面都在，但尚未录入任何年度目标，年报 / 进度类页面因此为空。
+2. **20+ 条欠款起算日 / 应收到期日待补**：历史项目的「欠款起算日」与「应收到期日」还没逐条补齐，诉讼时效、逾期提醒、回款预测的口径不完整。
+3. **里程碑模板只有一套默认**：`channel_milestone_template` 目前只有默认「标准交付」，还没按项目类型维护多套模板。
+
+### 功能未接
+4. **发票 / 合同「看图识别」还没跑通端到端**：`ChannelVisionRecognizer` + `ChannelAgentLlmClient.callForJsonWithImages` 的调用链已接上，但还没有配置并验证可用的看图模型；未配置 / 识别失败时降级为「上传 + 人工填写确认」，与旧行为一致。
+5. **仓库匹配 / 审查 / 合同范围对照还没接深度分析的只读工具**：`RepoTreeTool` / `RepoReadTool` / `RepoGrepTool` / `RepoScanTool` / `RepoDiffTool` 这套只读工具目前只服务「深度报告」（`ChannelRepoDeepAgentService` + `DeepReportTool`）；仓库匹配建议、AI 审查、合同范围对照仍只跑规则 + 单轮模型。
+6. **AI 能力仍有缺口**：催办助手外发文案、AI 上下文附件按商机权限过滤、方案助手的授权知识库等仍待完善。
+7. **真实大模型端到端**：需在「系统管理 → AI 大模型」配置默认对话模型 + API Key（表由 `agent-module.sql` 提供）；未配置时 `ChannelAgentLlmClient` 不发起运行、走规则/降级。
+8. **附件上传**：依赖 infra 文件存储配置（云存储密钥已清空），本地未实测真实上传。
+
+### 已知缺陷（本次发现，未改业务代码）
+9. **Excel 导入的「全款」应收计划建不出来**：`ChannelExcelImportService.importPlan` 把计划写成 `trigger_type='milestone'` 却没有 `acceptance_id`，被 `ChannelBusinessGuard.acceptance` 判为 `INVALID_REFERENCE`。于是原表带开票 / 收款金额的行导入失败（`excelImportCreatesThenUpdatesByProjectKey`、`importUsesRemarkDatesRecordsBatchAndCanRevert` 两个集成用例因此为红）。修法应「先建项目/里程碑再建计划并回填 `acceptance_id`」，或改用不要求里程碑的触发依据。
+10. **选模型不再回退到第一个启用模型**：`ChannelAgentLlmClient.currentModelName/currentModelBlocked` 现在只认 `default_model=1`，没标默认时返回空（旧行为是退而取第一个启用的）。`noDefaultModelMeansNoModelSelected` 用例已按现行为改，需产品确认是否恢复回退。
+11. **基础 schema 落后于增量脚本**：`sql/mysql/channel-business.sql` 还没有 `channel_milestone_template` 表，`channel_reminder_rule` 的 `ck_reminder_kind` 也不含 `milestone_due` / `milestone_overdue`（只有 `channel-business-upgrade-20261115.sql` 有）。新库若只从基础 dump 初始化会缺这两处；集成测试里已由测试用例临时补建表 / 补约束绕过。
+
+### 安全与运维
+12. **安全**：仓库含上游示例密钥（短信 key、RSA 私钥、示例密码）；默认 `admin/admin123`；线上为 HTTP 明文。私有仓库暂安全，转公开前须清理。
+13. **测试覆盖**：看板 / 通知审批 / AI 助手 / 移动端仍无自动化用例（后端已补里程碑状态机、收款节点触发与退回、里程碑提醒、结构化输出规范化等用例）。
+14. **服务器内存偏紧**（15G 已用 13G，有 4G swap）——沿用旧记录，未复核。
 
 ## 13. 关键约定与注意事项
 
