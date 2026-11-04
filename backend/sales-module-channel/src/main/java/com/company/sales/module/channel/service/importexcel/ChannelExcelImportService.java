@@ -1537,13 +1537,41 @@ public class ChannelExcelImportService {
         plan.setPayerPartyId(payerPartyId);
         plan.setAmount(amount);
         plan.setCurrency("CNY");
-        plan.setTriggerType("milestone");
-        plan.setTriggerDescription("Excel 导入，按实际约定补录分期与到期日");
         plan.setStatus("active");
         plan.setOwnerUserId(businessGuard.actor());
+        // 触发依据现在只有 date/signing/milestone，而 milestone 必须挂到一个里程碑上
+        // （见 ChannelBusinessGuard.acceptance）。导入的「全款」没有分期信息，统一挂到项目的终验里程碑，
+        // 语义上等于「验收后付款」；项目还没有里程碑时退回按日期，至少保证能建出来。
+        Long acceptanceId = finalMilestoneId(contractId);
+        if (acceptanceId != null) {
+            plan.setTriggerType("milestone");
+            plan.setAcceptanceId(acceptanceId);
+            plan.setTriggerDescription("Excel 导入，挂到终验；按实际约定补录分期与到期日");
+        } else {
+            plan.setTriggerType("date");
+            plan.setDueDate(signedDateOf(contractId));
+            plan.setTriggerDescription("Excel 导入，按实际约定补录分期与到期日");
+        }
         Long planId = receivablePlanService.createReceivablePlan(plan);
         ImportJournal.add("create_plan", "receivable_plan", planId, null, Map.of("amount", amount.toPlainString()), "新建应收计划（全款）");
         return planId;
+    }
+
+    /** 本方合同所属项目的终验里程碑编号（导入的应收挂到它）；项目还没有里程碑时返回 null */
+    private Long finalMilestoneId(Long contractId) {
+        List<Long> ids = jdbcTemplate.queryForList("SELECT a.id FROM channel_acceptance a"
+                        + " JOIN channel_project p ON p.id=a.project_id AND p.tenant_id=a.tenant_id"
+                        + " WHERE p.own_contract_id=? AND p.tenant_id=? AND p.deleted=0"
+                        + " AND a.deleted=0 AND a.kind='final' ORDER BY a.sort_no, a.id LIMIT 1",
+                Long.class, contractId, tenant());
+        return ids.isEmpty() ? null : ids.get(0);
+    }
+
+    /** 合同签订日；没有就取今天 */
+    private LocalDate signedDateOf(Long contractId) {
+        LocalDate signed = jdbcTemplate.queryForObject("SELECT signed_date FROM channel_contract WHERE id=? AND tenant_id=?",
+                LocalDate.class, contractId, tenant());
+        return signed == null ? LocalDate.now() : signed;
     }
 
     // ============================== 辅助 ==============================

@@ -12,14 +12,19 @@
       <template #header>
         <div class="flex items-center justify-between">
           <b>一次性 Excel 迁移</b>
-          <el-tag v-if="reconcile?.balanced" type="success" size="small">已对平</el-tag>
-          <el-tag v-else-if="reconcile?.batch" type="warning" size="small">还有差额</el-tag>
-          <el-tag v-else type="info" size="small">还没导入过</el-tag>
+          <div class="flex items-center gap-8px">
+            <el-tag v-if="reconcile?.balanced" type="success" size="small">已对平</el-tag>
+            <el-tag v-else-if="reconcile?.batch" type="warning" size="small">还有差额</el-tag>
+            <el-tag v-else type="info" size="small">还没导入过</el-tag>
+            <el-button type="primary" size="small" @click="goImport">
+              <Icon icon="ep:upload" class="mr-4px" /> 导入 Excel
+            </el-button>
+          </div>
         </div>
       </template>
 
       <div class="mb-10px text-13px text-[#5C6066] dark:text-[var(--el-text-color-secondary)]">
-        <div>1. 用「商机 › 导入 Excel」最后导一次全量（预览、校验、备注里取日期）。</div>
+        <div>1. 点右上「导入 Excel」最后导一次全量（预览、校验、备注里取日期）。</div>
         <div>2. 看下面的对比表：合同额、已收、还欠三项按渠道对上（差额为 0）才算迁移完成。</div>
         <div>3. 缺价格的项目在这一步补齐；确认后就不再用反复导入。</div>
       </div>
@@ -130,6 +135,9 @@ import { ChannelBackupApi, BackupFile, ReconcileResult } from '@/api/channel/bac
 defineOptions({ name: 'ChannelImportBackup' })
 
 const message = useMessage()
+const router = useRouter()
+/** 「导入 Excel」是商机页挂在另一个路由上的入口（/channel/deal/import），进去会自动打开导入抽屉 */
+const goImport = () => router.push({ path: '/channel/deal/import' })
 const loading = ref(false)
 const exporting = ref(false)
 const files = ref<BackupFile[]>([])
