@@ -25,8 +25,8 @@ public class AiModelMetadataResolver {
     /**
      * 解析模型的显式路由元数据。
      * <p>
-     * 请求协议只有两种来源：模型覆盖、API 配置中对应能力类型的默认协议。
-     * 模型名称、家族、平台和自定义 JSON 都不参与协议猜测。
+     * 请求协议按优先级取：模型覆盖 → API 配置中对应能力类型的默认协议 → API 配置的平台。
+     * 模型名称、家族和自定义 JSON 都不参与协议猜测。
      */
     public AiModelMetadata resolve(AiModel model, ApiConfig apiConfig) {
         String platform = apiConfig != null ? apiConfig.getPlatform() : null;
@@ -110,12 +110,19 @@ public class AiModelMetadataResolver {
         if (apiConfig == null || modelType == null) {
             return null;
         }
-        return switch (modelType) {
+        String protocol = switch (modelType) {
             case 1 -> apiConfig.getTextProtocol();
             case 2 -> apiConfig.getImageProtocol();
             case 3 -> apiConfig.getVideoProtocol();
             default -> null;
         };
+        if (StrUtil.isNotBlank(protocol)) {
+            return protocol;
+        }
+        // 接入配置没单独配协议时，退回它的平台：这套里「协议」就是「平台」
+        // （AiProviderContextFactory 把协议 normalizePlatform 后当平台用），
+        // 否则只要配置没填 textProtocol，新建模型就会报「未配置有效请求协议」。
+        return apiConfig.getPlatform();
     }
 
     private String corpus(String primaryText, String secondaryText) {
