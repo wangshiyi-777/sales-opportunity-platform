@@ -93,7 +93,8 @@ public class ChannelDevRepoGroupService {
         java.util.Set<String> names = new java.util.LinkedHashSet<>();
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT report FROM channel_dev_repo_analysis"
                 + " WHERE tenant_id=? AND repository_id=? AND deleted=0 AND status='completed'"
-                + " ORDER BY id DESC LIMIT 1", ChannelTenantContext.tenantId(), repositoryId);
+                + " ORDER BY COALESCE(finished_time, create_time) DESC, id DESC LIMIT 1",
+                ChannelTenantContext.tenantId(), repositoryId);
         if (rows.isEmpty() || rows.get(0).get("report") == null) {
             return names;
         }

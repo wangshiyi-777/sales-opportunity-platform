@@ -442,8 +442,11 @@ public class ChannelDevRepositoryService {
             String key = groupOf.get(row.getId());
             row.setGroupKey(key);
             row.setGroupSize(key == null ? null : groupSizes.getOrDefault(key, 1));
+            // 按时间取最近一次：这张表的 id 顺序和时间反了（历史重建时 AUTO_INCREMENT 被重置），
+            // 按 id DESC 会拿到老失败记录，重跑多少次列表都不更新
             List<String> oneLine = jdbcTemplate.queryForList("SELECT one_line FROM channel_dev_repo_analysis"
-                    + " WHERE tenant_id=? AND repository_id=? AND deleted=0 ORDER BY id DESC LIMIT 1",
+                    + " WHERE tenant_id=? AND repository_id=? AND deleted=0"
+                    + " ORDER BY COALESCE(finished_time, create_time) DESC, id DESC LIMIT 1",
                     String.class, tenant, row.getId());
             if (!oneLine.isEmpty()) {
                 row.setOneLine(oneLine.get(0));
@@ -706,7 +709,8 @@ public class ChannelDevRepositoryService {
         // 分析之后又有多少提交（结果可能过时）
         List<Map<String, Object>> analysis = jdbcTemplate.queryForList("SELECT head_sha, finished_time"
                 + " FROM channel_dev_repo_analysis WHERE tenant_id=? AND deleted=0 AND repository_id=?"
-                + " AND status='completed' ORDER BY id DESC LIMIT 1", tenant, repositoryId);
+                + " AND status='completed' ORDER BY COALESCE(finished_time, create_time) DESC, id DESC LIMIT 1",
+                tenant, repositoryId);
         if (analysis.isEmpty()) {
             result.put("headSha", null);
             result.put("commitsSince", 0L);
