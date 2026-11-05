@@ -40,6 +40,7 @@ public class OpportunityServiceImpl implements OpportunityService {
     @Resource private OpportunityMemberMapper opportunityMemberMapper;
     @Resource private ChannelBasicDataGuard basicDataGuard;
     @Resource private ChannelBusinessGuard businessGuard;
+    @Resource private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
     // 延迟注入：洞察服务又依赖欠款/价格凭证等服务，而它们又反过来依赖本服务，
     // 不延迟会在启动时形成「raw 引用 + 后续被代理」的循环依赖失败
     @Resource @org.springframework.context.annotation.Lazy private ChannelOpportunityInsightService insightService;
@@ -148,21 +149,84 @@ public class OpportunityServiceImpl implements OpportunityService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void deleteOpportunity(Long id) {
+    public void deleteOpportunity(Long id, boolean cascade) {
         businessGuard.requirePermission("channel:opportunity:delete");
         businessGuard.lockOpportunity(id);
         OpportunityDO current = require(id, true);
-        if (!"new".equals(current.getStage())) {
-            throw exception(INVALID_STATE);
+        if (!cascade) {
+            // 不级联：沿用原口径——只有「新」阶段、且没有任何关联业务数据才能删，删不掉就拒绝
+            if (!"new".equals(current.getStage())) {
+                throw exception(INVALID_STATE);
+            }
+            for (String table : List.of("channel_follow_up", "channel_requirement", "channel_solution_version",
+                    "channel_quote_version", "channel_contract", "channel_project", "channel_receipt", "channel_task", "channel_ai_run")) {
+                businessGuard.referenceCount(table, "opportunity_id", id);
+            }
+            businessGuard.record(id, "opportunity", id, "delete", Map.of("stage", current.getStage()), null, "删除未开展业务的商机");
+            softDelete(id);
+            return;
         }
-        for (String table : List.of("channel_follow_up", "channel_requirement", "channel_solution_version",
-                "channel_quote_version", "channel_contract", "channel_project", "channel_receipt", "channel_task", "channel_ai_run")) {
-            businessGuard.referenceCount(table, "opportunity_id", id);
+        // 级联删除：连带删掉这个商机下的跟进/需求/方案/报价/合同/项目/到账/任务等，不再卡住
+        Map<String, Integer> removed = new java.util.LinkedHashMap<>();
+        for (String table : CASCADE_TABLES) {
+            removed.put(table, softDeleteByOpportunity(table, id));
         }
-        businessGuard.record(id, "opportunity", id, "delete", Map.of("stage", current.getStage()), null, "删除未开展业务的商机");
-        opportunityPartyMapper.delete(new LambdaQueryWrapperX<OpportunityPartyDO>().eq(OpportunityPartyDO::getOpportunityId, id));
-        opportunityMemberMapper.delete(new LambdaQueryWrapperX<OpportunityMemberDO>().eq(OpportunityMemberDO::getOpportunityId, id));
-        opportunityMapper.deleteById(id);
+        // 项目详情、里程碑、已确认交付范围挂在项目上（经 project_id 级联）
+        removed.put("channel_acceptance", softDeleteByProjectSubquery("channel_acceptance", id));
+        removed.put("channel_project_scope", softDeleteByProjectSubquery("channel_project_scope", id));
+        // 应收计划挂在本方合同上（合同已在上面的 CASCADE_TABLES 里删掉，这里经 contract_id 级联）
+        removed.put("channel_receivable_plan", softDeleteByContractSubquery("channel_receivable_plan", id));
+        businessGuard.record(id, "opportunity", id, "delete",
+                Map.of("stage", current.getStage()), Map.of("cascade", true, "removed", removed), "删除商机并连带删除关联记录");
+        softDelete(id);
+    }
+
+    /** 直接挂在商机上的表（用 opportunity_id 级联） */
+    private static final List<String> CASCADE_TABLES = List.of(
+            "channel_follow_up", "channel_requirement", "channel_solution_version", "channel_quote_version",
+            "channel_contract", "channel_project", "channel_receipt", "channel_task", "channel_ai_run",
+            "channel_import_clue", "channel_opportunity_party", "channel_opportunity_member");
+
+    /**
+     * 注意：JdbcTemplate 只认 {@code ?} 占位符，不认 {@code :name} 命名参数。
+     * 之前这里传的是 Map（被当成一个 ? 参数）、SQL 里却写着 :actor/:id/:tenant，
+     * 于是报「Parameter index out of range (1 > number of parameters, which is 0)」，
+     * 删除商机直接 500——「批量删除失败」就是这个。
+     */
+    private int softDeleteByOpportunity(String table, Long opportunityId) {
+        return jdbcTemplate.update("UPDATE " + table + " SET deleted=b'1', updater=?, update_time=NOW()"
+                + " WHERE opportunity_id=? AND tenant_id=? AND deleted=b'0'",
+                actor(), opportunityId, tenantId());
+    }
+
+    /** 挂在「这个商机的项目」上的表（经 project_id 级联） */
+    private int softDeleteByProjectSubquery(String table, Long opportunityId) {
+        return jdbcTemplate.update("UPDATE " + table + " SET deleted=b'1', updater=?, update_time=NOW()"
+                + " WHERE tenant_id=? AND deleted=b'0' AND project_id IN (SELECT id FROM channel_project"
+                + " WHERE opportunity_id=? AND tenant_id=? AND deleted=b'0')",
+                actor(), tenantId(), opportunityId, tenantId());
+    }
+
+    /** 挂在「这个商机的本方合同」上的表（经 contract_id 级联） */
+    private int softDeleteByContractSubquery(String table, Long opportunityId) {
+        return jdbcTemplate.update("UPDATE " + table + " SET deleted=b'1', updater=?, update_time=NOW()"
+                + " WHERE tenant_id=? AND deleted=b'0' AND contract_id IN (SELECT id FROM channel_contract"
+                + " WHERE opportunity_id=? AND tenant_id=? AND deleted=b'0')",
+                actor(), tenantId(), opportunityId, tenantId());
+    }
+
+    private String actor() {
+        return String.valueOf(businessGuard.actor());
+    }
+
+    private Long tenantId() {
+        return com.company.sales.module.channel.framework.tenant.ChannelTenantContext.tenantId();
+    }
+
+    private void softDelete(Long opportunityId) {
+        opportunityPartyMapper.delete(new LambdaQueryWrapperX<OpportunityPartyDO>().eq(OpportunityPartyDO::getOpportunityId, opportunityId));
+        opportunityMemberMapper.delete(new LambdaQueryWrapperX<OpportunityMemberDO>().eq(OpportunityMemberDO::getOpportunityId, opportunityId));
+        opportunityMapper.deleteById(opportunityId);
     }
 
     @Override

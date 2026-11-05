@@ -37,6 +37,14 @@ public class ApiAccessLogServiceImpl implements ApiAccessLogService {
         ApiAccessLogDO apiAccessLog = BeanUtils.toBean(createDTO, ApiAccessLogDO.class);
         apiAccessLog.setRequestParams(StrUtils.maxLength(apiAccessLog.getRequestParams(), REQUEST_PARAMS_MAX_LENGTH));
         apiAccessLog.setResultMsg(StrUtils.maxLength(apiAccessLog.getResultMsg(), RESULT_MSG_MAX_LENGTH));
+        // 下面这几个都是 varchar，注解里写的操作名一长就超（如「删除渠道商机（cascade=true 时连带删除…）」），
+        // 插入直接报 Data too long。写日志绝不能影响业务，这里统一按列宽截断。
+        apiAccessLog.setOperateModule(StrUtils.maxLength(apiAccessLog.getOperateModule(), 50));
+        apiAccessLog.setOperateName(StrUtils.maxLength(apiAccessLog.getOperateName(), 50));
+        apiAccessLog.setApplicationName(StrUtils.maxLength(apiAccessLog.getApplicationName(), 50));
+        apiAccessLog.setUserIp(StrUtils.maxLength(apiAccessLog.getUserIp(), 50));
+        apiAccessLog.setUserAgent(StrUtils.maxLength(apiAccessLog.getUserAgent(), 512));
+        apiAccessLog.setRequestUrl(StrUtils.maxLength(apiAccessLog.getRequestUrl(), 255));
         if (TenantContextHolder.getTenantId() != null) {
             apiAccessLogMapper.insert(apiAccessLog);
         } else {
