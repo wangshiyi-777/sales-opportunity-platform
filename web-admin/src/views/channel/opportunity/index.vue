@@ -694,10 +694,10 @@ const handleRowClick = (row: Opportunity, column: any) => {
 const handleDelete = async (id: number) => {
   try {
     await message.dangerConfirm(
-      '仅「新线索」阶段、且没有关联跟进/需求/方案/报价/合同/项目/到账/任务的商机可以删除。删除后不可恢复，操作会记入系统日志。',
-      { title: '删除这条商机？', action: '删除' }
+      '删除会连带删掉这条商机下的跟进、需求、方案、报价、合同、项目、里程碑、应收计划、到账、任务等全部记录，不可恢复，操作会记入系统日志。',
+      { title: '删除这条商机（含其下全部关联记录）？', action: '连带删除' }
     )
-    await OpportunityApi.deleteOpportunity(id)
+    await OpportunityApi.deleteOpportunity(id, true)
     message.success('删除成功')
     await getList()
   } catch {}
@@ -713,14 +713,14 @@ const handleDeleteBatch = async () => {
   if (!selectedIds.value.length) return
   try {
     await message.dangerConfirm(
-      '仅「新线索」阶段、且没有关联跟进/需求/方案/报价/合同/项目/到账/任务的商机可以删除。删除后不可恢复，操作会记入系统日志。',
-      { title: `删除选中的 ${selectedIds.value.length} 条商机？`, action: '删除' }
+      '删除会连带删掉这些商机下的跟进、需求、方案、报价、合同、项目、里程碑、应收计划、到账、任务等全部记录，不可恢复，操作会记入系统日志。',
+      { title: `删除选中的 ${selectedIds.value.length} 条商机（含其下全部关联记录）？`, action: '连带删除' }
     )
   } catch {
     return
   }
   try {
-    await Promise.all(selectedIds.value.map((id) => OpportunityApi.deleteOpportunity(id)))
+    await Promise.all(selectedIds.value.map((id) => OpportunityApi.deleteOpportunity(id, true)))
     message.success('删除成功')
     selectedIds.value = []
     await getList()

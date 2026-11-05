@@ -175,8 +175,10 @@ export const OpportunityApi = {
     return await request.put({ url: `/channel/opportunity/update`, data })
   },
 
-  deleteOpportunity: async (id: number) => {
-    return await request.delete({ url: `/channel/opportunity/delete?id=` + id })
+  deleteOpportunity: async (id: number, cascade = false) => {
+    return await request.delete({
+      url: `/channel/opportunity/delete?id=` + id + (cascade ? '&cascade=true' : '')
+    })
   },
 
   changeStage: async (data: OpportunityStageRequest) => {

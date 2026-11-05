@@ -18,7 +18,7 @@ public interface OpportunityService {
 
     void updateOpportunity(@Valid OpportunitySaveReqVO updateReqVO);
 
-    void deleteOpportunity(Long id);
+    void deleteOpportunity(Long id, boolean cascade);
 
     void changeStage(com.company.sales.module.channel.controller.admin.common.vo.ChannelStatusReqVO request);
 

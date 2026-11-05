@@ -77,10 +77,11 @@ public class OpportunityController {
     }
 
     @DeleteMapping("/delete")
-    @Operation(summary = "删除渠道商机")
+    @Operation(summary = "删除渠道商机（cascade=true 时连带删除其下跟进/需求/方案/报价/合同/项目/到账/任务等）")
     @PreAuthorize("@ss.hasPermission('channel:opportunity:delete')")
-    public CommonResult<Boolean> deleteOpportunity(@RequestParam("id") Long id) {
-        opportunityService.deleteOpportunity(id);
+    public CommonResult<Boolean> deleteOpportunity(@RequestParam("id") Long id,
+                                                   @RequestParam(value = "cascade", defaultValue = "false") Boolean cascade) {
+        opportunityService.deleteOpportunity(id, Boolean.TRUE.equals(cascade));
         return success(true);
     }
 
