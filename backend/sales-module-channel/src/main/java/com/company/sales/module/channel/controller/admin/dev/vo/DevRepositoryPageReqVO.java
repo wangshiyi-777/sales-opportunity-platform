@@ -43,4 +43,7 @@ public class DevRepositoryPageReqVO extends PageParam {
     @Schema(description = "匹配状态（多个，搁置·忽略页签用）")
     private java.util.List<String> matchStatusList;
 
+    @Schema(description = "排序：activity 最近活动（默认）/ name 仓库名 / confidence 推荐把握度 / analysis 分析状态（失败在前）/ newest 最近加入")
+    private String sort;
+
 }

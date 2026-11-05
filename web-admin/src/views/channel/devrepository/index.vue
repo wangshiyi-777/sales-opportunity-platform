@@ -46,17 +46,25 @@
         v-model="queryParams.keyword"
         placeholder="仓库名 / 路径 / 项目名 / 客户"
         clearable
-        class="!w-260px"
+        class="!w-240px"
         @keyup.enter="handleQuery"
         @clear="handleQuery"
       />
-      <el-select v-model="queryParams.role" placeholder="角色" clearable class="!w-110px" @change="handleQuery">
+      <el-select v-model="queryParams.role" placeholder="角色" clearable class="!w-100px" @change="handleQuery">
         <el-option v-for="(_, key) in ROLE_LABEL" :key="key" :label="key" :value="key" />
       </el-select>
-      <el-select v-model="queryParams.suggestion" placeholder="推荐" clearable class="!w-110px" @change="handleQuery">
+      <el-select v-model="queryParams.suggestion" placeholder="推荐" clearable class="!w-100px" @change="handleQuery">
         <el-option label="有把握" value="confident" />
         <el-option label="没把握" value="weak" />
         <el-option label="无推荐" value="none" />
+      </el-select>
+      <!-- 排序：默认最近活动；分析状态能把「没描述的」排到前面，方便挑出来重跑 -->
+      <el-select v-model="queryParams.sort" title="排序" class="!w-120px" @change="handleQuery">
+        <el-option label="最近活动" value="activity" />
+        <el-option label="分析状态" value="analysis" />
+        <el-option label="推荐把握度" value="confidence" />
+        <el-option label="仓库名" value="name" />
+        <el-option label="最近加入" value="newest" />
       </el-select>
       <!-- 批量动作收进一个下拉，工具栏只留一行 -->
       <el-dropdown trigger="click" @command="onBatchCommand">
@@ -68,6 +76,12 @@
             >
             <el-dropdown-item v-if="canWrite" command="analyze" divided>批量分析</el-dropdown-item>
             <el-dropdown-item v-if="canDeep" command="deep" :divided="canWrite">全量深度分析</el-dropdown-item>
+            <el-dropdown-item
+              v-if="selectedIds.length"
+              command="clear"
+              :divided="canWrite || canDeep"
+              >清空选择（{{ selectedIds.length }}）</el-dropdown-item
+            >
             <el-dropdown-item command="collapse" divided>{{ collapseGroups ? '展开同组' : '按组折叠' }}</el-dropdown-item>
           </el-dropdown-menu>
         </template>
@@ -106,8 +120,9 @@
     </div>
 
     <el-skeleton v-if="firstLoading" :rows="8" animated />
-    <el-table v-else v-loading="loading" :data="list" stripe @selection-change="onSelect" row-key="id">
-      <el-table-column type="selection" width="44" />
+    <el-table v-else ref="tableRef" v-loading="loading" :data="list" stripe @selection-change="onSelect" row-key="id">
+      <!-- reserve-selection：翻页 / 换排序后勾选不丢，能跨页攒一批再批量确认 -->
+      <el-table-column type="selection" width="44" reserve-selection />
       <el-table-column label="仓库" min-width="220">
         <template #default="{ row }">
           <el-link type="primary" @click="openDetail(row)">{{ row.name }}</el-link>
@@ -316,6 +331,7 @@ const list = ref<DevRepository[]>([])
 const total = ref(0)
 const counts = ref<Record<string, number>>({})
 const selectedIds = ref<number[]>([])
+const tableRef = ref()
 const collapseGroups = ref(true)
 const expandedGroups = ref<string[]>([])
 const statusBar = ref<DevStatusBar>()
@@ -344,6 +360,7 @@ const queryParams = reactive({
   analysisStatus: '',
   role: (route.query.role as string) ?? '',
   suggestion: (route.query.suggestion as string) ?? '',
+  sort: (route.query.sort as string) ?? 'activity',
   groupCollapse: true
 })
 
@@ -363,6 +380,7 @@ const getList = async () => {
       keyword: queryParams.keyword,
       role: queryParams.role,
       suggestion: queryParams.suggestion,
+      sort: queryParams.sort,
       groupCollapse: collapseGroups.value
     }
     // 特殊页签
@@ -395,7 +413,8 @@ const syncUrl = () => {
       matchStatus: queryParams.matchStatus || undefined,
       keyword: queryParams.keyword || undefined,
       role: queryParams.role || undefined,
-      suggestion: queryParams.suggestion || undefined
+      suggestion: queryParams.suggestion || undefined,
+      sort: queryParams.sort && queryParams.sort !== 'activity' ? queryParams.sort : undefined
     }
   })
 }
@@ -639,7 +658,10 @@ const onBatchCommand = (command: string) => {
   if (command === 'confirm') confirmTopBatch()
   else if (command === 'analyze') analyzeAll()
   else if (command === 'deep') deepAnalyzeAll()
-  else if (command === 'collapse') {
+  else if (command === 'clear') {
+    tableRef.value?.clearSelection()
+    selectedIds.value = []
+  } else if (command === 'collapse') {
     collapseGroups.value = !collapseGroups.value
     handleQuery()
   }

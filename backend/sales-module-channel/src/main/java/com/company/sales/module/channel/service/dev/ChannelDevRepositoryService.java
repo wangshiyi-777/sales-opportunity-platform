@@ -309,10 +309,8 @@ public class ChannelDevRepositoryService {
                 .eqIfPresent(DevRepositoryDO::getAnalysisStatus, request.getAnalysisStatus())
                 .eqIfPresent(DevRepositoryDO::getRole, request.getRole())
                 .eqIfPresent(DevRepositoryDO::getArchived, request.getArchived())
-                .eqIfPresent(DevRepositoryDO::getRemoteDeleted, request.getRemoteDeleted())
-                // 排序要稳定：「上一个/下一个」和翻页都依赖它
-                .orderByDesc(DevRepositoryDO::getLastActivityAt)
-                .orderByDesc(DevRepositoryDO::getId);
+                .eqIfPresent(DevRepositoryDO::getRemoteDeleted, request.getRemoteDeleted());
+        applySort(wrapper, request.getSort());
         if (StrUtil.isNotBlank(request.getCodeGroup())) {
             wrapper.likeRight(DevRepositoryDO::getPathWithNamespace, request.getCodeGroup());
         }
@@ -391,6 +389,30 @@ public class ChannelDevRepositoryService {
         PageResult<DevRepositoryDO> page = repositoryMapper.selectPage(request, wrapper);
         enrich(page.getList());
         return page;
+    }
+
+    /**
+     * 列表排序。每个分支都以 id 收尾——翻页和「上一个 / 下一个」都靠它保持稳定。
+     *
+     * <p>默认按最近活动；给用户几个能「找出想批量选的那批」的角度：
+     * 仓库名（对名字）、推荐把握度（先确认有把握的）、
+     * 分析状态（失败 / 未分析的排前面，一眼看到没描述的）。
+     */
+    private void applySort(LambdaQueryWrapperX<DevRepositoryDO> wrapper, String sort) {
+        String key = sort == null ? "" : sort;
+        switch (key) {
+            case "name" -> wrapper.orderByAsc(DevRepositoryDO::getName).orderByDesc(DevRepositoryDO::getId);
+            case "newest" -> wrapper.orderByDesc(DevRepositoryDO::getId);
+            case "confidence" -> wrapper.last("ORDER BY (SELECT MAX(GREATEST(IFNULL(m.ai_confidence, 0),"
+                    + " IFNULL(m.rule_score, 0) / 100)) FROM channel_dev_repo_match m"
+                    + " WHERE m.repository_id = channel_dev_repository.id"
+                    + " AND m.tenant_id = channel_dev_repository.tenant_id AND m.deleted = b'0'"
+                    + " AND m.status <> 'confirmed') DESC, channel_dev_repository.id DESC");
+            case "analysis" -> wrapper.last("ORDER BY CASE analysis_status WHEN 'failed' THEN 0"
+                    + " WHEN 'none' THEN 1 WHEN 'queued' THEN 2 WHEN 'running' THEN 3 ELSE 4 END,"
+                    + " last_activity_at DESC, id DESC");
+            default -> wrapper.orderByDesc(DevRepositoryDO::getLastActivityAt).orderByDesc(DevRepositoryDO::getId);
+        }
     }
 
     /** 编号 -> 组标识（一次查询） */
@@ -556,13 +578,19 @@ public class ChannelDevRepositoryService {
     /** 各匹配状态的数量（页面顶部） */
     public Map<String, Long> counts() {
         businessGuard.requirePermission("channel:project-dev:query");
+        Long tenant = ChannelTenantContext.tenantId();
         Map<String, Long> counts = new LinkedHashMap<>();
         for (Map<String, Object> row : jdbcTemplate.queryForList("SELECT match_status, COUNT(*) total FROM channel_dev_repository"
-                + " WHERE tenant_id=? AND deleted=0 GROUP BY match_status", ChannelTenantContext.tenantId())) {
+                + " WHERE tenant_id=? AND deleted=0 GROUP BY match_status", tenant)) {
             counts.put(String.valueOf(row.get("match_status")), ((Number) row.get("total")).longValue());
         }
         counts.putIfAbsent("total", repositoryMapper.selectCount(new LambdaQueryWrapperX<DevRepositoryDO>())
                 .longValue());
+        // 页签上的数字：前端按这几个人造 key 取，取不到就显示 0
+        // （以前只返回 match_status，于是「内部项目 / 分析失败 / 搁置·忽略」三个页签永远是 0）
+        counts.put("shelvedIgnored", counts.getOrDefault("shelved", 0L) + counts.getOrDefault("ignored", 0L));
+        counts.put("analysisFailed", jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_dev_repository"
+                + " WHERE tenant_id=? AND deleted=0 AND analysis_status='failed'", Long.class, tenant));
         return counts;
     }
 
