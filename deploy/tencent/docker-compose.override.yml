@@ -1,0 +1,13 @@
+# 服务器上的局部覆盖：只写「必须改端口」的服务，其余沿用 docker-compose.yml
+#
+# server 只监听本机 48080（前面由 1Panel 的 openresty 反代）
+# mysql 对外开放到非标端口 23306（标准 3306 不暴露，减少扫描面）
+#   注意：这台机器没有 ufw，公网可达性最终由腾讯云安全组决定；
+#   宿主机侧用 iptables 做了连接数限流（见 deploy/tencent/README.md「数据库外连」）
+services:
+  server:
+    ports:
+      - "127.0.0.1:48080:48080"
+  mysql:
+    ports:
+      - "0.0.0.0:23306:3306"
