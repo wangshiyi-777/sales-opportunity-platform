@@ -26,11 +26,13 @@
 ## 3. 仓库与部署信息
 
 - **GitHub**：https://github.com/wangshiyi-777/sales-opportunity-platform （私有，`main` 分支）
-- **测试服务器**：`146.103.24.138`（Ubuntu 22.04，装有 1Panel；同机已有另一个 渠道商机管理平台 项目 `projecthub`）
-  - 部署目录：`/opt/channel-sales/`（后端 jar、前端 dist、docker-compose、nginx.conf、.env）
-  - 访问：`http://146.103.24.138:9000`（前端）；后端仅监听 `127.0.0.1:48081`，`/admin-api` 由 nginx 反代
-  - 数据库：复用 projecthub 的 MySQL，独立库 `sales_platform` + 用户 `sales`；Redis 复用，独立 database 1
-  - ⚠️ 服务器当前运行的是**较早版本 jar**（不含最新 AI/移动端能力）
+- **测试服务器**：`110.40.203.68`（Ubuntu，腾讯云 VM-0-7-ubuntu；装有 1Panel + OpenResty，同机另有其它项目）
+  - 前端：`/opt/1panel/www/channel-sales`（宿主路径，容器内 `/www/channel-sales`，属主 `ubuntu`）；**本站点 nginx** 配置在 `/opt/1panel/www/conf.d/channel-sales-test.conf`
+  - 访问：`http://110.40.203.68:13712`（前端 + `/admin-api` 反代；域名 `sj.letoak.top:8443` 为正式站点，1Panel 站点）
+  - 后端：监听 `127.0.0.1:48080`；部署目录 `/opt/channel-sales/`（root 属主，含 docker-compose、sql、备份脚本）
+  - 数据库：独立库 `sales_platform`；Redis 复用、独立 database；MySQL 端口已改为非标 **23306**（防爆破）
+  - 注意：前端产物直接放在 `/opt/1panel/www/channel-sales` 静态托管，**改前端只需替换该目录**（无需重启容器）；后端换 jar 才需重启
+  - 权限缓存：改菜单/角色后要清 Redis 的 `user_role_ids`/`menu_role_ids`/`permission_menu_ids`/`role:*`，否则权限不生效
 
 ## 4. 目录结构
 
@@ -86,10 +88,17 @@
 ## 7. 前端
 
 - `web-admin/src/views/channel/` 29 个资源页面 + `components/`（通用组件）
-- 通用组件：`useChannelNames`（外键名称解析）、`useChannelFormat`（金额/日期）、`useChannelTableHeight`（表头固定）、`useChannelColumns` + `ChannelColumnSetting`（列显隐）、`ChannelStatusDialog`（状态迁移）、`ChannelUploadFile`（附件）、各 `*Select`（远程搜索选择器）、`ChannelPartySelect`（按商机+角色过滤）
+- 通用组件：`useChannelNames`（外键名称解析）、`useChannelFormat`（金额/日期）、`useChannelTableHeight`（表头固定）、`useChannelColumns` + `ChannelColumnSetting`（列显隐）、`ChannelStatusDialog`（状态迁移）、`ChannelUploadFile`（附件）、各 `*Select`（远程搜索选择器）、`ChannelPartySelect`（按商机+角色过滤）、`FormDrawer`（表单抽屉：标题「动作 · 对象」+ 底部保存/取消）、`EmptyState`（空状态：一句话 + 一个按钮）
 - 商机详情抽屉 `OpportunityDetailDrawer.vue`：11 个标签页（概览含金额摘要卡 + 跟进/需求/方案/报价/合同/变更/验收/应收/到账核销 + 时间线 + AI 助手）
 - 交互：搜索折叠、列显隐、表头固定、状态彩色标签、金额右对齐、空状态、附件上传预览、时间线美化
 - **移动端 H5**：`web-admin/public/m/index.html`（单文件，随 dist 发布在 `/m/`），登录 + AI 对话 + 项目卡片 + 已收未收
+
+### 7.1 界面优化批 1（全局规则与外壳，2026-11-19 完成）
+
+- **外壳收敛**：`app.ts` 关掉多页签/面包屑/页脚（`tagsView/breadcrumb/footer = false`）；顶栏只留「搜索 / 助手 / 提醒 / 头像」，`openSetting`、全屏、尺寸、多语言收进头像下拉（`UserInfo.vue` 的 el-dropdown）；业务助手从右下角悬浮改到顶栏，面板打开时**把主内容推窄**（`html.agent-open` + flex，不再覆盖抽屉/分页）。
+- **金额与时间统一**：全站唯一入口 `useChannelFormat.ts`。`formatWan`（≥1 万写万，数字与单位用**不换行空格**）、不足 1 万写整数元；`formatAmountWan`（输入框旁实时换算）；`formatAmount`（文字版/对账单，空值 `—`）；`formatDateTime`（今年 `MM-DD HH:mm`、跨年 `YYYY-MM-DD`）。百分比 / 字节 / token 类不算金额，保留各自写法。
+- **暗色**：`views/channel/dev/dev.scss` 的 `--dev-*` 全部映射到 `var(--el-*)`，语义色走 `--el-color-*-dark-2` / `-light-9`，浅色/暗色自动适配；`styles/index.scss` 加全局 `:focus-visible` 焦点框（鼠标点击不再留蓝框）。
+- **验收**：`交付截图/批 1/`（工作台/项目/渠道/复盘/设置/研发空间/手机版，亮 + 暗）。截图取自线上测试站（见 §10）。
 
 ## 8. 已实现功能清单
 
@@ -352,6 +361,8 @@
 ## 12. 遗留问题 / 待办
 
 > 2026-11-04 更新：里程碑与收款节点、三类智能体接深度分析只读工具、发票/合同看图识别（图片 + PDF）、AI 供应商预设与模型能力目录（models.dev）、探测看图都已落地；`ChannelBusinessMysqlTest` 89/89、`ChannelBusinessRulesTest` 5/5 全绿。下列为**当前仍成立**的项。
+
+> 2026-11-19 更新：**界面优化批 1（全局规则与外壳）已完成**（见 §7.1）——外壳收敛、金额/时间统一、暗色走 Element 变量、新增 `FormDrawer`/`EmptyState` 公共件；验收截图在 `交付截图/批 1/`。逐页把表单/空状态改用公共件留给批 3/4。另：本轮把线上测试站 `110.40.203.68:13712` 的前端 dist 更新到本版。
 
 ### 数据待补
 1. **年度目标还没填数据**：`channel_annual_target` 表、`ChannelAnnualTargetService` 与页面都在，但尚未录入任何年度目标，年报 / 进度类页面因此为空。
