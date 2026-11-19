@@ -58,7 +58,7 @@ import OpportunitySelect from '../components/OpportunitySelect.vue'
 import PartySelect from '../components/PartySelect.vue'
 
 import ChannelUploadFile from '../components/ChannelUploadFile.vue'
-import { formatWan } from '../components/useChannelFormat'
+import { formatAmountWan } from '../components/useChannelFormat'
 import { useChannelNames } from '../components/useChannelNames'
 defineOptions({ name: 'ChannelReceiptForm' })
 const { t } = useI18n()
@@ -89,7 +89,7 @@ const amountWan = computed(() => {
   const raw = formData.value.amount
   const num = Number(raw)
   if (!raw || Number.isNaN(num)) return ''
-  return Math.abs(num) < 10000 ? `${num.toFixed(2)} 元` : formatWan(num)
+  return formatAmountWan(num)
 })
 const formRules = {
   opportunityId: [{ required: true, message: '所属商机不能为空', trigger: 'change' }],

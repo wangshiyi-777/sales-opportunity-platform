@@ -56,7 +56,7 @@
 <script setup lang="ts">
 import { DebtApi } from '@/api/channel/debt'
 import { OpportunityApi } from '@/api/channel/opportunity'
-import { formatAmount, formatWan } from '../components/useChannelFormat'
+import { formatAmount, formatAmountWan } from '../components/useChannelFormat'
 import PartySelect from './PartySelect.vue'
 
 /** 登记季总等回款通道收取的费用 */
@@ -101,7 +101,7 @@ const amountWan = computed(() => {
   const raw = form.amount
   const num = Number(raw)
   if (!raw || Number.isNaN(num)) return ''
-  return Math.abs(num) < 10000 ? `${num.toFixed(2)} 元` : formatWan(num)
+  return formatAmountWan(num)
 })
 
 const today = () => {

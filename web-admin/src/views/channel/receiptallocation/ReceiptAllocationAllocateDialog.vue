@@ -32,7 +32,7 @@ import { ReceiptAllocationApi, ReceiptAllocationSaveRequest } from '@/api/channe
 import ReceiptSelect from '../components/ReceiptSelect.vue'
 import ReceivablePlanSelect from '../components/ReceivablePlanSelect.vue'
 import type { FormRules } from 'element-plus'
-import { formatWan } from '../components/useChannelFormat'
+import { formatAmountWan } from '../components/useChannelFormat'
 
 defineOptions({ name: 'ChannelReceiptAllocationAllocateDialog' })
 const message = useMessage()
@@ -59,7 +59,7 @@ const amountWan = computed(() => {
   const raw = formData.amount
   const num = Number(raw)
   if (!raw || Number.isNaN(num)) return ''
-  return Math.abs(num) < 10000 ? `${num.toFixed(2)} 元` : formatWan(num)
+  return formatAmountWan(num)
 })
 /** @param preset 从商机详情发起时预填到账、应收计划和金额（默认填到账未核销余额） */
 const open = (preset?: {

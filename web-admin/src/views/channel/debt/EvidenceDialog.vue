@@ -209,7 +209,7 @@ import { OpportunityApi } from '@/api/channel/opportunity'
 import { PriceConfirmApi } from '@/api/channel/priceconfirm'
 import { EvidenceProofApi } from '@/api/channel/evidenceproof'
 import { SETTLEMENT_OPTIONS } from '@/api/channel/debt'
-import { formatAmount, formatWan } from '../components/useChannelFormat'
+import { formatAmount, formatAmountWan } from '../components/useChannelFormat'
 import ChannelUploadFile from '../components/ChannelUploadFile.vue'
 import ChannelAttachment from '../components/ChannelAttachment.vue'
 import PartySelect from './PartySelect.vue'
@@ -257,7 +257,7 @@ const costWan = computed(() => {
   const raw = priceForm.costPrice
   const num = Number(raw)
   if (!raw || Number.isNaN(num)) return ''
-  return Math.abs(num) < 10000 ? `${num.toFixed(2)} 元` : formatWan(num)
+  return formatAmountWan(num)
 })
 
 const parsePrice = (value: string) => {
@@ -331,7 +331,7 @@ const amountWan = computed(() => {
   const raw = form.amount
   const num = Number(raw)
   if (!raw || Number.isNaN(num)) return ''
-  return Math.abs(num) < 10000 ? `${num.toFixed(2)} 元` : formatWan(num)
+  return formatAmountWan(num)
 })
 
 const today = () => {

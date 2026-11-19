@@ -52,7 +52,7 @@
 import { OpportunityApi } from '@/api/channel/opportunity'
 import { SETTLEMENT_OPTIONS } from '@/api/channel/debt'
 import PartySelect from './PartySelect.vue'
-import { formatWan } from '../components/useChannelFormat'
+import { formatAmountWan } from '../components/useChannelFormat'
 
 /** 修改商机成本价、约定价、结算方式、回款通道（任意阶段可改，用于计算电信欠款） */
 defineOptions({ name: 'ChannelPriceDialog' })
@@ -86,7 +86,7 @@ const amountWan = computed(() => {
   const raw = form.costPrice
   const num = Number(raw)
   if (!raw || Number.isNaN(num)) return ''
-  return Math.abs(num) < 10000 ? `${num.toFixed(2)} 元` : formatWan(num)
+  return formatAmountWan(num)
 })
 
 const text = (value: unknown) => (value === null || value === undefined ? '' : String(value))

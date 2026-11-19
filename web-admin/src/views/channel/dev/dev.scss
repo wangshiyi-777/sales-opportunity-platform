@@ -13,12 +13,13 @@
   --dev-border: var(--el-border-color);
   --dev-split: var(--el-border-color-lighter); // 表格内分隔
   --dev-primary: var(--el-color-primary); // 唯一强调色
-  --dev-success: #1f7a45;
-  --dev-success-bg: #e8f5ee;
-  --dev-warning: #8a5300;
-  --dev-warning-bg: #fdf3e4;
-  --dev-danger: #b42b2b;
-  --dev-danger-bg: #fdecec;
+  // 语义色：自动跟随 Element 主题（浅色用 dark-2 深字 + light-9 浅底保证对比度，暗色在下面切回主色板）
+  --dev-success: var(--el-color-success-dark-2);
+  --dev-success-bg: var(--el-color-success-light-9);
+  --dev-warning: var(--el-color-warning-dark-2);
+  --dev-warning-bg: var(--el-color-warning-light-9);
+  --dev-danger: var(--el-color-danger-dark-2);
+  --dev-danger-bg: var(--el-color-danger-light-9);
 
   // 字号（只用这 5 档）
   --dev-font-title: 20px;

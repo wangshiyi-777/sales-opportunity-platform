@@ -69,7 +69,7 @@
 import { ElMessage } from 'element-plus'
 import { ClueApi, CLUE_LABEL, type ImportClue } from '@/api/channel/import'
 import { useAgentContext } from './agent/useAgentContext'
-import { formatWan } from './useChannelFormat'
+import { formatAmountWan } from './useChannelFormat'
 
 defineOptions({ name: 'ClueAdoptDialog' })
 
@@ -90,7 +90,7 @@ const amountWan = computed(() => {
   const raw = form.amount
   const num = Number(raw)
   if (!raw || Number.isNaN(num)) return ''
-  return Math.abs(num) < 10000 ? `${num.toFixed(2)} 元` : formatWan(num)
+  return formatAmountWan(num)
 })
 
 const showAmount = computed(() =>

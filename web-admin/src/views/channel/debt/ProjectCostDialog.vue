@@ -95,7 +95,7 @@ import {
   ProjectCostSummary,
   projectCostTypeLabel
 } from '@/api/channel/projectcost'
-import { formatAmount, formatWan } from '../components/useChannelFormat'
+import { formatAmount, formatAmountWan } from '../components/useChannelFormat'
 
 /** 项目实际成本登记与毛利查看 */
 defineOptions({ name: 'ChannelProjectCostDialog' })
@@ -131,7 +131,7 @@ const amountWan = computed(() => {
   const raw = form.amount
   const num = Number(raw)
   if (!raw || Number.isNaN(num)) return ''
-  return Math.abs(num) < 10000 ? `${num.toFixed(2)} 元` : formatWan(num)
+  return formatAmountWan(num)
 })
 
 const today = () => {

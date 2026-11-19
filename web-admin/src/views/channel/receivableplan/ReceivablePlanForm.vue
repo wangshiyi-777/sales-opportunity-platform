@@ -129,7 +129,7 @@ import { AcceptanceApi, Acceptance } from '@/api/channel/acceptance'
 import ContractSelect from '../components/ContractSelect.vue'
 import PartySelect from '../components/PartySelect.vue'
 import UserSelect from '../components/UserSelect.vue'
-import { formatWan } from '../components/useChannelFormat'
+import { formatAmountWan } from '../components/useChannelFormat'
 
 defineOptions({ name: 'ChannelReceivablePlanForm' })
 const { t } = useI18n()
@@ -151,7 +151,7 @@ const amountWan = computed(() => {
   const raw = formData.value.amount
   const num = Number(raw)
   if (!raw || Number.isNaN(num)) return ''
-  return Math.abs(num) < 10000 ? `${num.toFixed(2)} 元` : formatWan(num)
+  return formatAmountWan(num)
 })
 
 /** 里程碑触发：按所选合同拉该合同所在项目的里程碑 */

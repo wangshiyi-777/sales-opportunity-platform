@@ -71,7 +71,7 @@ import {
   EndCustomerSource,
   endCustomerSourceLabel
 } from '@/api/channel/endcustomer'
-import { formatAmount, formatWan } from '../components/useChannelFormat'
+import { formatAmount, formatAmountWan } from '../components/useChannelFormat'
 
 /** 最终客户回款追踪 */
 defineOptions({ name: 'ChannelEndCustomerPaymentDialog' })
@@ -96,7 +96,7 @@ const amountWan = computed(() => {
   const raw = form.amount
   const num = Number(raw)
   if (!raw || Number.isNaN(num)) return ''
-  return Math.abs(num) < 10000 ? `${num.toFixed(2)} 元` : formatWan(num)
+  return formatAmountWan(num)
 })
 
 const today = () => {

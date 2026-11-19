@@ -11,13 +11,13 @@ export const CHANNEL_CURRENCY = 'CNY'
 /**
  * 金额格式化：千分位 + 固定两位小数。
  * 默认**不追加币种**（页面上不再出现 CNY）；需要时传第二参数作为后缀（如 ' 元'、'缺'）。
- * 空值返回 `-`，非数字原样返回。
+ * 空值返回 `—`（规则 3：全站空值统一用破折号），非数字原样返回。
  *
  * 注意：页面展示请优先用 `formatWan`；本函数只留给「发给对方的文字版 / 对账单」等需要精确到分的场合。
  */
 export const formatAmount = (value?: number | string | null, suffix: string = ''): string => {
   if (value === undefined || value === null || value === '') {
-    return '-'
+    return '—'
   }
   const num = typeof value === 'string' ? Number(value) : value
   if (typeof num !== 'number' || Number.isNaN(num)) {
@@ -39,8 +39,21 @@ export const formatMoneyExact = (value?: number | string | null, empty = '—'):
 }
 
 /**
+ * 输入框旁「实时换算成万」的提示（25 的表单规范）：
+ * 不足 1 万显示「3,200.00 元」，≥1 万显示「1.25 万」。
+ * 空值返回 ''（不显示提示），非数字原样返回。
+ */
+export const formatAmountWan = (value?: number | string | null): string => {
+  if (value === undefined || value === null || value === '') return ''
+  const num = Number(value)
+  if (Number.isNaN(num)) return ''
+  return Math.abs(num) < 10000 ? `${num.toFixed(2)} 元` : formatWan(num)
+}
+
+/**
  * 看板类大数：≥1 万显示为「138.05 万」（最多两位小数，去掉末尾 0），不足 1 万显示整数元。
  * 精确金额用 formatAmount 放在 title 里。
+ * 数字与单位之间用不换行空格（NBSP），避免「11.82 / 万」被折成两行（规则 3）。
  */
 export const formatWan = (value?: number | string | null, empty = '—'): string => {
   if (value === undefined || value === null || value === '') return empty
@@ -49,7 +62,7 @@ export const formatWan = (value?: number | string | null, empty = '—'): string
   const abs = Math.abs(num)
   if (abs < 10000) return `${num < 0 ? '-' : ''}${Math.round(abs).toLocaleString('zh-CN')}`
   const wan = (abs / 10000).toFixed(2).replace(/\.?0+$/, '')
-  return `${num < 0 ? '-' : ''}${wan} 万`
+  return `${num < 0 ? '-' : ''}${wan}\u00A0万`
 }
 
 /**

@@ -45,7 +45,7 @@ import { ContractAdjustmentApi, ContractAdjustment } from '@/api/channel/contrac
 import ContractSelect from '../components/ContractSelect.vue'
 
 import ChannelUploadFile from '../components/ChannelUploadFile.vue'
-import { formatWan } from '../components/useChannelFormat'
+import { formatAmountWan } from '../components/useChannelFormat'
 defineOptions({ name: 'ChannelContractAdjustmentForm' })
 const message = useMessage()
 const dialogVisible = ref(false)
@@ -64,7 +64,7 @@ const amountWan = computed(() => {
   const raw = formData.value.amountDelta
   const num = Number(raw)
   if (!raw || Number.isNaN(num)) return ''
-  return Math.abs(num) < 10000 ? `${num.toFixed(2)} 元` : formatWan(num)
+  return formatAmountWan(num)
 })
 const formRules = {
   contractId: [{ required: true, message: '本方合同不能为空', trigger: 'change' }],

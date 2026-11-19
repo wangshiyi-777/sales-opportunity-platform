@@ -73,7 +73,7 @@
 
 <script setup lang="ts">
 import { Payable, PayableApi } from '@/api/channel/payable'
-import { formatAmount, formatWan } from '../components/useChannelFormat'
+import { formatAmount, formatAmountWan } from '../components/useChannelFormat'
 
 /** 商机详情「到账/核销」页签里的背靠背应付：只看本项目，回款到了提示可付 */
 defineOptions({ name: 'ChannelPayablePanel' })
@@ -97,7 +97,7 @@ const amountWan = computed(() => {
   const raw = form.amount
   const num = Number(raw)
   if (!raw || Number.isNaN(num)) return ''
-  return Math.abs(num) < 10000 ? `${num.toFixed(2)} 元` : formatWan(num)
+  return formatAmountWan(num)
 })
 
 const load = async () => {

@@ -49,7 +49,7 @@
 import { DebtApi } from '@/api/channel/debt'
 import ChannelPartySelect from './PartySelect.vue'
 import ChannelOpportunitySelect from '../components/OpportunitySelect.vue'
-import { formatWan } from '../components/useChannelFormat'
+import { formatAmountWan } from '../components/useChannelFormat'
 
 /** 坏账核销：单独统计，不计入还款 */
 defineOptions({ name: 'ChannelWriteoffDialog' })
@@ -79,7 +79,7 @@ const amountWan = computed(() => {
   const raw = form.amount
   const num = Number(raw)
   if (!raw || Number.isNaN(num)) return ''
-  return Math.abs(num) < 10000 ? `${num.toFixed(2)} 元` : formatWan(num)
+  return formatAmountWan(num)
 })
 
 const today = () => {

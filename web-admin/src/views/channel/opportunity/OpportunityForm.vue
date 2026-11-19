@@ -133,7 +133,7 @@ import { OpportunityApi, Opportunity } from '@/api/channel/opportunity'
 import { PartyApi, Party } from '@/api/channel/party'
 import { getSimpleUserList, UserVO } from '@/api/system/user'
 import { SETTLEMENT_OPTIONS, DebtApi, DebtSimulate } from '@/api/channel/debt'
-import { formatAmount, formatWan } from '../components/useChannelFormat'
+import { formatAmount, formatAmountWan } from '../components/useChannelFormat'
 import PartySelect from '../debt/PartySelect.vue'
 
 defineOptions({ name: 'ChannelOpportunityForm' })
@@ -162,7 +162,7 @@ const amountWan = computed(() => {
   const raw = formData.value.agreedPrice
   const num = Number(raw)
   if (!raw || Number.isNaN(num)) return ''
-  return Math.abs(num) < 10000 ? `${num.toFixed(2)} 元` : formatWan(num)
+  return formatAmountWan(num)
 })
 const formRules = {
   name: [{ required: true, message: '商机名称不能为空', trigger: 'blur' }],

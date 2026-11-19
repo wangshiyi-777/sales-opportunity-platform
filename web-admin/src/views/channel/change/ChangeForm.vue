@@ -122,7 +122,7 @@ import { ChangeApi, Change, ChangeItemRequest } from '@/api/channel/change'
 import { ChangeItemApi } from '@/api/channel/changeitem'
 import ProjectSelect from '../components/ProjectSelect.vue'
 import UserSelect from '../components/UserSelect.vue'
-import { formatWan } from '../components/useChannelFormat'
+import { formatAmountWan } from '../components/useChannelFormat'
 
 import ChannelUploadFile from '../components/ChannelUploadFile.vue'
 defineOptions({ name: 'ChannelChangeForm' })
@@ -144,7 +144,7 @@ const amountWan = computed(() => {
   const raw = formData.value.ourCostDelta
   const num = Number(raw)
   if (!raw || Number.isNaN(num)) return ''
-  return Math.abs(num) < 10000 ? `${num.toFixed(2)} 元` : formatWan(num)
+  return formatAmountWan(num)
 })
 const formRules = {
   projectId: [{ required: true, message: '所属项目不能为空', trigger: 'change' }],

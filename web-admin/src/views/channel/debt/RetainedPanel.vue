@@ -119,7 +119,7 @@
 
 <script setup lang="ts">
 import { DebtApi, RetainedEntry, RetainedLedger } from '@/api/channel/debt'
-import { formatAmount, formatWan } from '../components/useChannelFormat'
+import { formatAmount, formatAmountWan } from '../components/useChannelFormat'
 import PartySelect from './PartySelect.vue'
 
 /** 留存利润台账：项目留存（自动算）＋补记 − 支出，不抵扣欠款 */
@@ -165,7 +165,7 @@ const amountWan = computed(() => {
   const raw = form.amount
   const num = Number(raw)
   if (!raw || Number.isNaN(num)) return ''
-  return Math.abs(num) < 10000 ? `${num.toFixed(2)} 元` : formatWan(num)
+  return formatAmountWan(num)
 })
 
 const today = () => {

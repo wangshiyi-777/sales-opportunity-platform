@@ -77,6 +77,7 @@
 <script setup lang="ts">
 import { PartyRule, PartyRuleApi, PARTY_RULE_TYPES, partyRuleLabel } from '@/api/channel/partyrule'
 import ChannelPartySelect from '../debt/PartySelect.vue'
+import { formatAmount } from '../components/useChannelFormat'
 
 defineOptions({ name: 'ChannelPartyRule' })
 
@@ -109,7 +110,7 @@ const thresholdText = (row: PartyRule) => {
   const type = PARTY_RULE_TYPES.find((item) => item.value === row.ruleType)
   const value = Number(row.threshold)
   if (type?.unit === 'ratio') return (value * 100).toFixed(1) + '%'
-  return value.toLocaleString() + ' 元'
+  return formatAmount(value, ' 元')
 }
 
 const getList = async () => {

@@ -32,7 +32,7 @@
       <div v-if="reconcile?.batch" class="mb-8px text-13px">
         对比基准：<b>{{ reconcile.batch.fileName }}</b>
         <span class="ml-8px text-[#5C6066] dark:text-[var(--el-text-color-secondary)]">
-          {{ reconcile.batch.appliedTime }}
+          {{ formatDateTime(reconcile.batch.appliedTime) }}
         </span>
       </div>
       <el-alert
@@ -123,7 +123,7 @@
 
 <script setup lang="ts">
 import download from '@/utils/download'
-import { formatAmount } from '../components/useChannelFormat'
+import { formatAmount, formatDateTime } from '../components/useChannelFormat'
 import { ChannelBackupApi, BackupFile, ReconcileResult } from '@/api/channel/backup'
 
 /**
@@ -159,11 +159,7 @@ const formatSize = (size?: number) => {
 
 const formatTime = (time?: number) => {
   if (!time) return '—'
-  const date = new Date(time)
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(
-    date.getHours()
-  )}:${pad(date.getMinutes())}`
+  return formatDateTime(time)
 }
 
 const load = async () => {
