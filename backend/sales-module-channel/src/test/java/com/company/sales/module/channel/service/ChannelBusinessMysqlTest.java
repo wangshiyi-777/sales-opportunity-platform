@@ -1947,6 +1947,21 @@ class ChannelBusinessMysqlTest {
     }
 
     @Test
+    void chaseDraftArrearsCarriesDaysSinceFirstInvoice() {
+        // 合同 1000；已开发票 300（5 天前）；未设到期应收计划 → 走「开票未收」兜底
+        jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_ADD(CURRENT_DATE, INTERVAL 90 DAY) WHERE id=1");
+        allocationService.allocate(allocation("chase-arrears-paid", "100"));
+        jdbc.update("INSERT INTO channel_invoice(opportunity_id,contract_id,receivable_plan_id,code,request_key,invoice_no,amount,status,issued_date,owner_user_id,tenant_id)"
+                + " VALUES(1,1,1,'INV-A','chase-arrears','02120001',300,'issued',DATE_SUB(CURRENT_DATE, INTERVAL 5 DAY),1,1)");
+        var draft = ledgerService.chaseDraft(1L);
+        assertEquals("arrears", draft.getKind());
+        assertEquals(0, new BigDecimal("200").compareTo(draft.getAmount()), () -> "amount=" + draft.getAmount());
+        assertEquals(5, draft.getOverdueDays());
+        assertTrue(draft.getText().contains("已逾期 5 天"), () -> "text=" + draft.getText());
+        assertTrue(draft.getText().contains("02120001"));
+    }
+
+    @Test
     void mobileHomeCarriesContractIdForChaseOnCollectionTasks() {
         jdbc.update("INSERT INTO channel_reminder_rule(code,name,kind,threshold_days,repeat_interval_days,notify_channels,tenant_id)"
                 + " VALUES('overdue','催收','overdue_receivable',0,1,JSON_ARRAY('internal_task'),1)");

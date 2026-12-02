@@ -32,7 +32,7 @@ public final class ChannelChaseDraftText {
             return sb.toString();
         }
         sb.append("关于「").append(nvl(draft.getOpportunityName())).append("」").append(installmentPhrase(draft.getInstallments()))
-                .append("的应付款 ").append(wan(draft.getAmount())).append(" 还没收到。");;
+                .append("的应付款 ").append(wan(draft.getAmount())).append(" 还没收到。");
 
         Integer days = draft.getOverdueDays();
         if (days != null) {

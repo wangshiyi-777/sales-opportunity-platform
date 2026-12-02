@@ -347,6 +347,16 @@ public class ChannelReceivableLedgerService {
                 draft.setKind("arrears");
                 draft.setAmount(invoicedUnreceived);
                 draft.setInstallments(List.of());
+                // 开票未收也要说清拖了多久：取该合同最早一张未收齐发票的开票日
+                java.time.LocalDate firstInvoiceDate = jdbcTemplate.queryForObject(
+                        "SELECT MIN(i.issued_date) FROM channel_invoice i"
+                                + " WHERE i.contract_id=? AND i.tenant_id=? AND i.deleted=0 AND i.status='issued'"
+                                + " AND i.issued_date IS NOT NULL",
+                        java.time.LocalDate.class, contractId, tenant);
+                if (firstInvoiceDate != null) {
+                    draft.setEarliestDue(firstInvoiceDate);
+                    draft.setOverdueDays((int) ChronoUnit.DAYS.between(firstInvoiceDate, LocalDate.now()));
+                }
             } else {
                 draft.setKind("signed_not_invoiced");
                 draft.setAmount(contractAmount.subtract(invoiced));
