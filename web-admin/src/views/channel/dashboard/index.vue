@@ -188,6 +188,15 @@
                 >
                   {{ riskAction(row)!.label }}
                 </el-button>
+                <el-button
+                  v-if="row.contractId && canChase"
+                  size="small"
+                  class="todo__act"
+                  v-hasPermi="['channel:receivable-plan:query']"
+                  @click.stop="openChase(row)"
+                >
+                  催办
+                </el-button>
               </li>
             </ul>
             <div
@@ -272,6 +281,7 @@
 
     <CollectionLogDialog ref="collectionRef" @success="getData" />
     <MilestoneProgressDrawer ref="milestoneProgressRef" @success="getData" />
+    <ReceivableLedgerChaseDrawer ref="chaseDrawerRef" />
   </div>
 </template>
 
@@ -288,6 +298,7 @@ import { openProjectDetail } from '../components/useOpenProject'
 import FocusCard from './FocusCard.vue'
 import CollectionLogDialog from '../debt/CollectionLogDialog.vue'
 import MilestoneProgressDrawer from '../components/MilestoneProgressDrawer.vue'
+import ReceivableLedgerChaseDrawer from '../receivableledger/ReceivableLedgerChaseDrawer.vue'
 import { ProjectRisk, ProjectRiskApi } from '@/api/channel/projectrisk'
 import { DebtApi, DebtSummary, StuckDeal, DebtForecast } from '@/api/channel/debt'
 import { DebtPromiseApi, DebtPromiseReminder } from '@/api/channel/debtpromise'
@@ -628,6 +639,13 @@ const riskAction = (row: DashboardRisk) => {
 }
 const collectionRef = ref()
 const milestoneProgressRef = ref()
+const chaseDrawerRef = ref()
+/** 工作台待办行「催办」：只在有台账权限时出现，按该行带出的合同号生成话术 */
+const canChase = computed(() => checkPermi(['channel:receivable-plan:query']))
+const openChase = (row: DashboardRisk) => {
+  if (!row.contractId) return
+  chaseDrawerRef.value?.open(row.contractId, row.opportunityName)
+}
 const handleRisk = (row: DashboardRisk) => {
   const action = riskAction(row)
   if (!action) return

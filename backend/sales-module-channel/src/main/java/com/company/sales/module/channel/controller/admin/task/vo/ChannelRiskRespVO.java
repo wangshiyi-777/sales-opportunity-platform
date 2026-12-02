@@ -19,4 +19,6 @@ public class ChannelRiskRespVO {
     private String dedupKey;
     /** 静默指纹（kind|targetType|targetId|dueTime），由后端生成，前端原样回传 */
     private String fingerprint;
+    /** 收款类待办（逾期回款/开票未收）对应的本方合同编号，点「催办」直接带出；其他类型为空 */
+    private Long contractId;
 }

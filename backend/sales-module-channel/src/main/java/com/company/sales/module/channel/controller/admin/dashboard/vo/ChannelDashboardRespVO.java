@@ -82,6 +82,8 @@ public class ChannelDashboardRespVO {
         /** 风险对象类型（如 acceptance 里程碑）与编号，供「更新进度」精确定位 */
         private String targetType;
         private Long targetId;
+        /** 收款类待办（逾期回款/开票未收）对应的本方合同编号，供「一键催办」直接带出 */
+        private Long contractId;
     }
 
     @Data

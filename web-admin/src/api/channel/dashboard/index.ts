@@ -14,6 +14,8 @@ export interface DashboardRisk {
   /** 风险对象类型（如 acceptance 里程碑）与编号，供「更新进度」精确定位 */
   targetType?: string | null
   targetId?: number | null
+  /** 收款类待办对应的本方合同编号，供「一键催办」直接带出 */
+  contractId?: number | null
 }
 
 export interface DashboardChannel {

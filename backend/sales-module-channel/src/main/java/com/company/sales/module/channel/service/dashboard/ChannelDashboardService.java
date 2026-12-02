@@ -181,6 +181,7 @@ public class ChannelDashboardService {
             item.setDueTime(risk.getDueTime());
             item.setTargetType(risk.getTargetType());
             item.setTargetId(risk.getTargetId());
+            item.setContractId(risk.getContractId());
             riskList.add(item);
         }
         vo.setRiskCounts(riskCounts);

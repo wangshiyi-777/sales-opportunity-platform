@@ -1947,6 +1947,23 @@ class ChannelBusinessMysqlTest {
     }
 
     @Test
+    void overdueRiskCarriesContractIdForOneClickChase() {
+        jdbc.update("INSERT INTO channel_reminder_rule(code,name,kind,threshold_days,repeat_interval_days,notify_channels,tenant_id)"
+                + " VALUES('overdue','催收','overdue_receivable',0,1,JSON_ARRAY('internal_task'),1)");
+        jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_SUB(CURRENT_DATE,INTERVAL 5 DAY) WHERE id=1");
+        var summary = dashboardService.summary(null);
+        var overdue = summary.getRisks().stream()
+                .filter(risk -> "overdue_receivable".equals(risk.getKind()))
+                .findFirst().orElseThrow();
+        // 工作台行要能直接带出合同号，前端点「催办」才不用再去搜合同
+        assertEquals(1L, overdue.getContractId());
+        // 非收款类风险不应乱带合同号
+        summary.getRisks().stream()
+                .filter(risk -> !Set.of("overdue_receivable", "invoiced_not_received").contains(risk.getKind()))
+                .forEach(risk -> assertNull(risk.getContractId()));
+    }
+
+    @Test
     void riskScanDeduplicatesAndCancelsResolvedRisksEvenOnWonOpportunity() {
         jdbc.update("INSERT INTO channel_reminder_rule(code,name,kind,threshold_days,repeat_interval_days,notify_channels,tenant_id) VALUES('overdue','催收','overdue_receivable',0,1,JSON_ARRAY('internal_task'),1)");
         jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_SUB(CURRENT_DATE,INTERVAL 2 DAY) WHERE id=1");

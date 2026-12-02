@@ -398,7 +398,7 @@ public class ChannelReminderService {
                 }
                 case "overdue_receivable", "receivable_due_soon" -> {
                     resource = "receivable_plan"; table = "p";
-                    select = "p.id,COALESCE(p.owner_user_id,op.owner_user_id),p.name";
+                    select = "p.id,COALESCE(p.owner_user_id,op.owner_user_id),p.name,c.id contract_id";
                     joins = " JOIN channel_contract c ON c.opportunity_id=op.id AND c.tenant_id=op.tenant_id"
                             + " JOIN channel_receivable_plan p ON p.contract_id=c.id AND p.tenant_id=op.tenant_id";
                     condition = "c.deleted=0 AND c.kind='own' AND " + SIGNED
@@ -439,7 +439,7 @@ public class ChannelReminderService {
                 }
                 case "invoiced_not_received" -> {
                     resource = "invoice"; table = "invoice";
-                    select = "invoice.id,COALESCE(op.owner_user_id,invoice.owner_user_id),invoice.code";
+                    select = "invoice.id,COALESCE(op.owner_user_id,invoice.owner_user_id),invoice.code,c.id contract_id";
                     joins = " JOIN channel_invoice invoice ON invoice.opportunity_id=op.id AND invoice.tenant_id=op.tenant_id"
                             + " JOIN channel_contract c ON c.id=invoice.contract_id AND c.tenant_id=invoice.tenant_id";
                     condition = "c.deleted=0 AND c.kind='own' AND " + SIGNED + " AND invoice.deleted=0 AND invoice.status='issued'"
@@ -564,6 +564,14 @@ public class ChannelReminderService {
                 String title = rule.getName() + "：" + row.getString(3);
                 risk.setTitle(title.substring(0, Math.min(200, title.length())));
                 risk.setOpportunityId(row.getLong("opportunity_id"));
+                try {
+                    long contractId = row.getLong("contract_id");
+                    if (!row.wasNull()) {
+                        risk.setContractId(contractId);
+                    }
+                } catch (java.sql.SQLException ignored) {
+                    // 其他类型风险没有 contract_id 列，忽略
+                }
                 risk.setDueTime(row.getTimestamp("risk_due").toLocalDateTime());
                 risk.setRuleId(rule.getId());
                 risk.setKind(rule.getKind());
