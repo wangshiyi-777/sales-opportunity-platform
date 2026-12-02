@@ -41,6 +41,8 @@
         <template #default="scope">
           <el-button v-if="scope.row.status === 'active'" v-hasPermi="['channel:collection:query']"
             link type="primary" @click="emit('collection', scope.row)">催收</el-button>
+          <el-button v-if="scope.row.status === 'active' && scope.row.contractId" link type="primary"
+            v-hasPermi="['channel:receivable-plan:query']" @click="emit('chase', scope.row)">催办</el-button>
           <el-button v-if="scope.row.status === 'active' && canCostAccounting" link type="primary"
             @click="emit('collection', scope.row, 'deduction')">平账</el-button>
           <!-- 二期：给财务下指令（不直接开票/核销，交给财务在工作台处理） -->
@@ -95,6 +97,8 @@ const emit = defineEmits<{
   invoice: [row: ReceivablePlan]
   /** 二期：给财务下指令——通知开票 / 请查到账 */
   instruction: [row: ReceivablePlan, type: 'issue_invoice' | 'check_receipt']
+  /** 一键催办：按真实到期期次与发票号生成话术 */
+  chase: [row: ReceivablePlan]
 }>()
 const { canCostAccounting } = useChannelPerm()
 </script>

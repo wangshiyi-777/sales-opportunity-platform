@@ -59,6 +59,26 @@ export interface ReceivableLedgerInvoicePlan {
   status?: string | null
 }
 
+/** 单行「一键催办」草稿（只读，不落库） */
+export interface ReceivableLedgerChase {
+  contractId: number
+  opportunityId?: number | null
+  opportunityName?: string | null
+  channelName?: string | null
+  contactName?: string | null
+  /** overdue 逾期、due_soon 临期、arrears 已开票未收、signed_not_invoiced 签了未开票 */
+  kind?: string | null
+  amount?: number | string | null
+  installments?: string[] | null
+  earliestDue?: string | null
+  /** 已过期天数为正；未到期为负数 */
+  overdueDays?: number | null
+  invoiceNos?: string[] | null
+  lastPromiseDate?: string | null
+  daysSinceLastLog?: number | null
+  text?: string | null
+}
+
 /** 回款台账 */
 export const ReceivableLedgerApi = {
   list: async (params: {
@@ -90,6 +110,12 @@ export const ReceivableLedgerApi = {
   createFullPlan: async (contractId: number): Promise<number> =>
     await request.post({
       url: '/channel/receivable-ledger/full-plan',
+      params: { contractId }
+    }),
+  // 单行「一键催办」：按真实到期期次与发票号生成催办话术（只读）
+  chaseDraft: async (contractId: number): Promise<ReceivableLedgerChase> =>
+    await request.get({
+      url: '/channel/receivable-ledger/chase-draft',
       params: { contractId }
     })
 }

@@ -480,7 +480,7 @@
 
       <ProjectDeliveryPanel v-if="isGroupTab('project')" :projects="projects" />
 
-      <ProjectReceivablePanel v-if="isGroupTab('receivable')" :receivable-plans="receivablePlans" :contract-name="contractName" @collection="(row, tab) => collectionRef.open(row, opportunityId, tab)" @edit="(id) => planFormRef.open('update', id)" @invoice="(row) => invoiceFormRef.open('create', undefined, { receivablePlanId: row.id, contractId: row.contractId })" @instruction="(row, type) => openInstruction(row, type)" />
+      <ProjectReceivablePanel v-if="isGroupTab('receivable')" :receivable-plans="receivablePlans" :contract-name="contractName" @collection="(row, tab) => collectionRef.open(row, opportunityId, tab)" @edit="(id) => planFormRef.open('update', id)" @invoice="(row) => invoiceFormRef.open('create', undefined, { receivablePlanId: row.id, contractId: row.contractId })" @instruction="(row, type) => openInstruction(row, type)" @chase="openChase" />
 
       <section v-if="isGroupTab('invoice')" id="opp-section-invoice" class="opp-section">
         <div class="opp-section__head">
@@ -881,6 +881,7 @@
     :transitions="{ draft: ['assessing'], assessing: ['pending_confirmation'], pending_confirmation: ['confirmed', 'rejected'], confirmed: ['implemented'] }"
     :require-evidence-for="['confirmed']" :api="ChangeApi.changeChangeStatus" enable-change-settlement @success="reload" />
   <InvoiceForm ref="invoiceFormRef" @success="reload" />
+  <ReceivableLedgerChaseDrawer ref="chaseDrawerRef" />
   <InvoiceIssueDialog ref="invoiceIssueRef" @success="reload" />
   <MilestoneFormDrawer ref="milestoneFormRef" @success="reloadMilestones" />
   <MilestoneProgressDrawer ref="milestoneProgressRef" @success="reloadMilestones" />
@@ -941,6 +942,7 @@
 
 <script setup lang="ts">
 import ProjectReceivablePanel from '../project/detail/ProjectReceivablePanel.vue'
+import ReceivableLedgerChaseDrawer from '../receivableledger/ReceivableLedgerChaseDrawer.vue'
 import ProjectTimelinePanel from '../project/detail/ProjectTimelinePanel.vue'
 import ProjectDeliveryPanel from '../project/detail/ProjectDeliveryPanel.vue'
 import ProjectAcceptancePanel from '../project/detail/ProjectAcceptancePanel.vue'
@@ -1503,6 +1505,12 @@ const contractFormRef = ref()
 const contractStatusRef = ref()
 const contractPartyRef = ref()
 const planFormRef = ref()
+const chaseDrawerRef = ref()
+/** 项目详情「收」面板行尾一键催办：按合同生成话术，商务也能用（不依赖左栏财务菜单） */
+const openChase = (row: ReceivablePlan) => {
+  if (!row.contractId) return
+  chaseDrawerRef.value?.open(row.contractId, opportunity.value?.name)
+}
 const receiptFormRef = ref()
 const allocateRef = ref()
 const invoiceFormRef = ref()

@@ -2,6 +2,7 @@ package com.company.sales.module.channel.service.receivableledger;
 
 import cn.hutool.core.util.StrUtil;
 import com.company.sales.framework.common.pojo.PageResult;
+import com.company.sales.module.channel.controller.admin.receivableledger.vo.ReceivableLedgerChaseRespVO;
 import com.company.sales.module.channel.controller.admin.receivableledger.vo.ReceivableLedgerInvoiceNoRespVO;
 import com.company.sales.module.channel.controller.admin.receivableledger.vo.ReceivableLedgerInvoicePlanRespVO;
 import com.company.sales.module.channel.controller.admin.receivableledger.vo.ReceivableLedgerPageReqVO;
@@ -29,6 +30,8 @@ import java.util.List;
 import java.util.Map;
 
 import static com.company.sales.framework.common.exception.util.ServiceExceptionUtil.exception;
+import static com.company.sales.module.channel.enums.ErrorCodeConstants.BUSINESS_ACCESS_DENIED;
+import static com.company.sales.module.channel.enums.ErrorCodeConstants.CONTRACT_NOT_EXISTS;
 import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_AMOUNT;
 import static com.company.sales.module.channel.service.amount.ChannelAmountSql.*;
 
@@ -65,6 +68,7 @@ public class ChannelReceivableLedgerService {
     @Resource private JdbcTemplate jdbcTemplate;
     @Resource private ChannelBusinessGuard businessGuard;
     @Resource private ReceivablePlanService planService;
+    @Resource private com.company.sales.module.channel.service.permission.ChannelAccessContext accessContext;
 
     /** 台账口径 + 数据可见范围（按商机负责人/部门/协作成员），避免直连 SQL 绕过数据权限 */
     private String inner() {
@@ -260,6 +264,161 @@ public class ChannelReceivableLedgerService {
                         + " AND a.deleted=0 AND a.kind='final' ORDER BY a.sort_no, a.id LIMIT 1",
                 Long.class, contractId, tenantId);
         return ids.isEmpty() ? null : ids.get(0);
+    }
+
+    /**
+     * 单行「一键催办」草稿（只读，不落库）。
+     *
+     * <p>权限：与台账同口径（{@code channel:receivable-plan:query}），并追加
+     * {@code businessGuard.visibility} 数据可见性；合同不属于当前用户可见范围时按未找到处理，
+     * 避免用合同编号越权读取别的单子的金额与发票号。
+     *
+     * <p>金额取「到期未核销」的应收计划（PLAN_OVERDUE 同口径），发票号只取该合同已开票的真实票号，
+     * 全部来自账本；话术只做拼装，是否发送由人确认。
+     */
+    public ReceivableLedgerChaseRespVO chaseDraft(Long contractId) {
+        businessGuard.requirePermission("channel:receivable-plan:query");
+        Long tenant = ChannelTenantContext.tenantId();
+        List<Map<String, Object>> contracts = jdbcTemplate.queryForList(
+                "SELECT c.id, c.opportunity_id, op.name opportunity_name, ch.name channel_name,"
+                        + " op.primary_channel_party_id channel_party_id, " + EFFECTIVE_AMOUNT + " contract_amount,"
+                        + " " + CONTRACT_INVOICED + " invoiced"
+                        + " FROM channel_contract c"
+                        + " JOIN channel_opportunity op ON op.id=c.opportunity_id AND op.tenant_id=c.tenant_id AND op.deleted=0"
+                        + " LEFT JOIN channel_party ch ON ch.id=op.primary_channel_party_id AND ch.tenant_id=op.tenant_id"
+                        + " WHERE c.id=? AND c.tenant_id=? AND c.deleted=0 AND c.kind='own' AND " + SIGNED
+                        + " AND " + businessGuard.visibility("op", false),
+                contractId, tenant);
+        if (contracts.isEmpty()) {
+            throw exception(CONTRACT_NOT_EXISTS);
+        }
+        Map<String, Object> contract = contracts.get(0);
+        Long opportunityId = ((Number) contract.get("opportunity_id")).longValue();
+        Long channelPartyId = contract.get("channel_party_id") == null ? null : ((Number) contract.get("channel_party_id")).longValue();
+
+        // 跨单兼职防线：本单只是纯交付协助（DELIVERY_ONLY）的人，不得读取金额与发票号。
+        // 即便他账号上挂着商务/财务的全局能力，只要这一单没有商务或财务关系，就按无权限处理。
+        if (accessContext.relation(opportunityId, businessGuard.actor())
+                == com.company.sales.module.channel.service.permission.ChannelAccessContext.Relation.DELIVERY_ONLY) {
+            throw exception(BUSINESS_ACCESS_DENIED);
+        }
+
+        ReceivableLedgerChaseRespVO draft = new ReceivableLedgerChaseRespVO();
+        draft.setContractId(contractId);
+        draft.setOpportunityId(opportunityId);
+        draft.setOpportunityName((String) contract.get("opportunity_name"));
+        draft.setChannelName((String) contract.get("channel_name"));
+
+        // 已到期且未核销的应收期次（本行要催的金额与天数）；未到期的不打扰
+        List<Map<String, Object>> duePlans = jdbcTemplate.queryForList(
+                "SELECT p.name, p.due_date, (p.amount - " + PLAN_SETTLED + ") outstanding"
+                        + " FROM channel_receivable_plan p"
+                        + " WHERE p.contract_id=? AND p.tenant_id=? AND p.deleted=0 AND p.status='active'"
+                        + " AND " + PLAN_OVERDUE
+                        + " ORDER BY p.due_date, p.installment_no, p.id",
+                contractId, tenant);
+        BigDecimal amount = BigDecimal.ZERO;
+        List<String> installments = new ArrayList<>();
+        LocalDate earliestDue = null;
+        for (Map<String, Object> plan : duePlans) {
+            BigDecimal outstanding = decimal(plan.get("outstanding"));
+            if (outstanding.signum() <= 0) {
+                continue;
+            }
+            amount = amount.add(outstanding);
+            if (plan.get("name") != null) {
+                installments.add((String) plan.get("name"));
+            }
+            LocalDate due = toLocalDate(plan.get("due_date"));
+            if (due != null && (earliestDue == null || due.isBefore(earliestDue))) {
+                earliestDue = due;
+            }
+        }
+
+        // 没有到期计划时退回「已开票未收」，金额取开票未收；连票都没开就提示先开票
+        if (amount.signum() <= 0) {
+            BigDecimal received = jdbcTemplate.queryForObject(
+                    "SELECT " + CONTRACT_RECEIVED + " FROM channel_contract c WHERE c.id=? AND c.tenant_id=? AND c.deleted=0",
+                    BigDecimal.class, contractId, tenant);
+            BigDecimal contractAmount = decimal(contract.get("contract_amount"));
+            BigDecimal invoiced = decimal(contract.get("invoiced"));
+            BigDecimal invoicedUnreceived = invoiced.subtract(received == null ? BigDecimal.ZERO : received);
+            if (invoicedUnreceived.signum() > 0) {
+                draft.setKind("arrears");
+                draft.setAmount(invoicedUnreceived);
+                draft.setInstallments(List.of());
+            } else {
+                draft.setKind("signed_not_invoiced");
+                draft.setAmount(contractAmount.subtract(invoiced));
+                draft.setInstallments(List.of());
+            }
+        } else {
+            draft.setAmount(amount);
+            draft.setInstallments(installments);
+            draft.setEarliestDue(earliestDue);
+            draft.setOverdueDays(earliestDue == null ? null
+                    : (int) ChronoUnit.DAYS.between(earliestDue, LocalDate.now()));
+            draft.setKind(earliestDue != null && earliestDue.isBefore(LocalDate.now()) ? "overdue" : "due_soon");
+        }
+
+        // 已开票的真实发票号（未作废），只取本合同的
+        List<String> invoiceNos = jdbcTemplate.queryForList(
+                "SELECT DISTINCT i.invoice_no FROM channel_invoice i"
+                        + " WHERE i.contract_id=? AND i.tenant_id=? AND i.deleted=0 AND i.status='issued'"
+                        + " AND i.invoice_no IS NOT NULL AND i.invoice_no<>?",
+                String.class, contractId, tenant, IMPORTED_INVOICE_NO);
+        draft.setInvoiceNos(invoiceNos);
+
+        if (channelPartyId != null) {
+            // 还款承诺属敏感账目：只有具备 channel:debt:query 的人才带出「上次承诺日」，否则整段跳过
+            if (businessGuard.hasPermission("channel:debt:query")) {
+                List<Map<String, Object>> promises = jdbcTemplate.queryForList(
+                        "SELECT pr.promised_date FROM channel_debt_promise pr"
+                                + " WHERE pr.channel_party_id=? AND pr.tenant_id=? AND pr.deleted=0"
+                                + " AND pr.status IN ('open','partial') ORDER BY pr.promised_date DESC LIMIT 1",
+                        channelPartyId, tenant);
+                if (!promises.isEmpty()) {
+                    draft.setLastPromiseDate(toLocalDate(promises.get(0).get("promised_date")));
+                }
+                // 最近一次催款沟通距今天数
+                List<Map<String, Object>> logs = jdbcTemplate.queryForList(
+                        "SELECT MAX(l.log_date) last_date FROM channel_collection_log l"
+                                + " WHERE l.channel_party_id=? AND l.tenant_id=? AND l.deleted=0",
+                        channelPartyId, tenant);
+                LocalDate lastLog = logs.isEmpty() ? null : toLocalDate(logs.get(0).get("last_date"));
+                if (lastLog != null) {
+                    draft.setDaysSinceLastLog((int) Math.max(0, ChronoUnit.DAYS.between(lastLog, LocalDate.now())));
+                }
+            }
+        }
+
+        // 对接人：渠道主联系人
+        if (channelPartyId != null) {
+            List<String> contacts = jdbcTemplate.queryForList(
+                    "SELECT pc.name FROM channel_party_contact pc"
+                            + " WHERE pc.party_id=? AND pc.tenant_id=? AND pc.deleted=0"
+                            + " ORDER BY pc.is_primary DESC, pc.id LIMIT 1",
+                    String.class, channelPartyId, tenant);
+            if (!contacts.isEmpty()) {
+                draft.setContactName(contacts.get(0));
+            }
+        }
+
+        draft.setText(ChannelChaseDraftText.text(draft));
+        return draft;
+    }
+
+    private static LocalDate toLocalDate(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof Date d) {
+            return d.toLocalDate();
+        }
+        if (value instanceof LocalDate d) {
+            return d;
+        }
+        return LocalDate.parse(value.toString().substring(0, 10));
     }
 
     private static String focusWhere(String focus) {

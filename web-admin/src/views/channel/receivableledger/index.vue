@@ -137,7 +137,7 @@
           <span v-else class="ledger-muted">—</span>
         </template>
       </el-table-column>
-      <el-table-column label="操作" align="center" width="120" fixed="right">
+      <el-table-column label="操作" align="center" width="150" fixed="right">
         <template #default="{ row }">
           <el-button
             v-if="row.nextAction === 'invoice'"
@@ -154,6 +154,13 @@
             >登记到账</el-button
           >
           <el-button v-else link type="primary" @click="openOpportunity(row)">查看</el-button>
+          <!-- 场景内按需浮现：只有还欠着钱的行才出现「催办」 -->
+          <el-button
+            v-if="row.stuckWhere && row.stuckWhere !== 'settled'"
+            link
+            @click="openChase(row)"
+            >催办</el-button
+          >
         </template>
       </el-table-column>
     </el-table>
@@ -178,6 +185,8 @@
       <el-button type="primary" @click="submitInvoiceNo">确定</el-button>
     </template>
   </el-dialog>
+
+  <ReceivableLedgerChaseDrawer ref="chaseDrawerRef" />
 </template>
 
 <script setup lang="ts">
@@ -196,6 +205,7 @@ import PartySelect from '../debt/PartySelect.vue'
 import InvoiceForm from '../invoice/InvoiceForm.vue'
 import ReceiptForm from '../receipt/ReceiptForm.vue'
 import ReceiptAllocationAllocateDialog from '../receiptallocation/ReceiptAllocationAllocateDialog.vue'
+import ReceivableLedgerChaseDrawer from './ReceivableLedgerChaseDrawer.vue'
 import { openProjectDetail } from '../components/useOpenProject'
 import { CHANNEL_DATA_CHANGED } from '../components/agent/useAgentContext'
 
@@ -226,6 +236,7 @@ const invoiceNoMissing = ref<ReceivableLedgerInvoiceNo[]>([])
 const invoiceFormRef = ref()
 const receiptFormRef = ref()
 const allocateRef = ref()
+const chaseDrawerRef = ref()
 const invoiceNoVisible = ref(false)
 const invoiceNoValue = ref('')
 const invoiceNoRow = ref<ReceivableLedgerInvoiceNo>()
@@ -337,6 +348,11 @@ const openReceipt = async (row: ReceivableLedger) => {
 }
 const allocate = (row: ReceivableLedgerUnallocated) => {
   allocateRef.value?.open({ receiptId: row.receiptId, amount: row.unallocated ?? undefined })
+}
+/** 单行一键催办：按真实到期期次与发票号生成话术 */
+const openChase = (row: ReceivableLedger) => {
+  if (!row.contractId) return
+  chaseDrawerRef.value?.open(row.contractId, row.opportunityName)
 }
 const fillInvoiceNo = (row: ReceivableLedgerInvoiceNo) => {
   invoiceNoRow.value = row

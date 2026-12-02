@@ -183,6 +183,7 @@ class ChannelBusinessMysqlTest {
     @Resource private com.company.sales.module.channel.service.permission.ChannelAccessContext accessContext;
     @Resource private com.company.sales.module.channel.service.mobile.ChannelMobileQueryService queryService;
     @Resource private com.company.sales.module.channel.service.mobile.ChannelMobileService mobileService;
+    @Resource private com.company.sales.module.channel.service.receivableledger.ChannelReceivableLedgerService ledgerService;
 
     @BeforeEach
     void seed() {
@@ -600,6 +601,71 @@ class ChannelBusinessMysqlTest {
         } finally {
             jdbc.execute("DROP TRIGGER reject_business_event");
         }
+    }
+
+    /** 四期亮点：回款单行一键催办（真实期次金额 + 真实发票号 + 保密边界） */
+    @org.junit.jupiter.api.Test
+    void chaseDraftUsesRealOverdueInstallmentsAndInvoiceNumbers() {
+        jdbc.update("UPDATE channel_contract SET amount=300000 WHERE id=1");
+        jdbc.update("UPDATE channel_receivable_plan SET amount=90000, due_date=DATE_SUB(CURRENT_DATE, INTERVAL 23 DAY) WHERE id=1");
+        jdbc.update("INSERT INTO channel_receivable_plan(id,contract_id,installment_no,name,amount,trigger_type,due_date,owner_user_id,tenant_id)"
+                + " VALUES(2,1,2,'初验款',60000,'date',DATE_SUB(CURRENT_DATE, INTERVAL 5 DAY),1,1)");
+        jdbc.update("INSERT INTO channel_receivable_plan(id,contract_id,installment_no,name,amount,trigger_type,due_date,owner_user_id,tenant_id)"
+                + " VALUES(3,1,3,'未到期款',150000,'date',DATE_ADD(CURRENT_DATE, INTERVAL 40 DAY),1,1)");
+        // 已收 100 核销到第 1 期，第 1 期还剩 89900
+        allocationService.allocate(allocation("chase-seed", "100"));
+        jdbc.update("INSERT INTO channel_invoice(opportunity_id,contract_id,receivable_plan_id,code,request_key,invoice_no,amount,status,issued_date,owner_user_id,tenant_id)"
+                + " VALUES(1,1,1,'INV1','chase-inv1','03219988',100,'issued',CURRENT_DATE,1,1)");
+        jdbc.update("INSERT INTO channel_invoice(opportunity_id,contract_id,receivable_plan_id,code,request_key,invoice_no,amount,status,issued_date,owner_user_id,tenant_id)"
+                + " VALUES(1,1,1,'INV2','chase-inv2','原表未记录',100,'issued',CURRENT_DATE,1,1)");
+        jdbc.update("INSERT INTO channel_party_contact(party_id,name,is_primary,tenant_id) VALUES(1,'张经理',b'1',1)");
+        jdbc.update("UPDATE channel_opportunity SET primary_channel_party_id=1 WHERE id=1");
+        jdbc.update("INSERT INTO channel_debt_promise(channel_party_id,contact_name,amount,promised_date,made_date,status,request_key,tenant_id)"
+                + " VALUES(1,'张经理',50000,DATE_SUB(CURRENT_DATE, INTERVAL 3 DAY),DATE_SUB(CURRENT_DATE, INTERVAL 10 DAY),'open','chase-promise',1)");
+
+        var draft = ledgerService.chaseDraft(1L);
+        // 只催到期未核销的第 1、2 期；第 3 期未到期不计入
+        assertEquals(0, new BigDecimal("149900").compareTo(draft.getAmount()), () -> "amount=" + draft.getAmount());
+        assertEquals(java.util.List.of("应收", "初验款"), draft.getInstallments());
+        assertEquals(23, draft.getOverdueDays());
+        assertEquals("overdue", draft.getKind());
+        assertEquals(java.util.List.of("03219988"), draft.getInvoiceNos());
+        assertEquals("张经理", draft.getContactName());
+        assertNotNull(draft.getLastPromiseDate());
+        assertTrue(draft.getText().contains("14.99 万元"), () -> "text=" + draft.getText());
+        assertTrue(draft.getText().contains("03219988"));
+        assertFalse(draft.getText().contains("原表未记录"));
+
+        // 财务/商务都能查；无 query 权限 403
+        permissionApi.denied = "channel:receivable-plan:query";
+        assertError(BUSINESS_ACCESS_DENIED.getCode(), () -> ledgerService.chaseDraft(1L));
+        permissionApi.denied = null;
+
+        // 没有 channel:debt:query（如普通商务跟单只有台账权限）时不带出敏感承诺与催款记录
+        permissionApi.denied = "channel:debt:query";
+        var withoutDebt = ledgerService.chaseDraft(1L);
+        assertNull(withoutDebt.getLastPromiseDate());
+        assertNull(withoutDebt.getDaysSinceLastLog());
+        assertFalse(withoutDebt.getText().contains("上次沟通"));
+        // 金额与票号仍按台账同口径给出（他本来就能看台账）
+        assertEquals(0, new BigDecimal("149900").compareTo(withoutDebt.getAmount()));
+        permissionApi.denied = null;
+
+        // 别的用户看不到的单子（不在本人/部门/协作成员范围）按「不存在」处理，不能越权催
+        login(2L, 1L);
+        assertError(CONTRACT_NOT_EXISTS.getCode(), () -> ledgerService.chaseDraft(1L));
+
+        // 跨单兼职：本单只是纯交付协助（DELIVERY_ONLY）时，即便账号挂着台账权限也拒绝读金额与票号
+        login(1L, 1L);
+        Long projectId = createProject();
+        jdbc.update("UPDATE channel_opportunity SET owner_user_id=9 WHERE id=1");
+        jdbc.update("INSERT INTO channel_delivery_item(project_id, opportunity_id, title, item_kind, scope_gate_status,"
+                + " assignee_user_id, estimated_man_days, status, tenant_id)"
+                + " VALUES(?,1,'交付项','bug','not_required',8,0.5,'todo',1)", projectId);
+        login(8L, 1L);
+        permissionApi.allowed = java.util.Set.of("channel:receivable-plan:query", "channel:delivery-item:update-status");
+        assertError(BUSINESS_ACCESS_DENIED.getCode(), () -> ledgerService.chaseDraft(1L));
+        permissionApi.allowed = null;
     }
 
     @Test

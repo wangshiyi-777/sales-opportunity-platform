@@ -2,6 +2,7 @@ package com.company.sales.module.channel.controller.admin.receivableledger;
 
 import com.company.sales.framework.common.pojo.CommonResult;
 import com.company.sales.framework.common.pojo.PageResult;
+import com.company.sales.module.channel.controller.admin.receivableledger.vo.ReceivableLedgerChaseRespVO;
 import com.company.sales.module.channel.controller.admin.receivableledger.vo.ReceivableLedgerInvoiceNoRespVO;
 import com.company.sales.module.channel.controller.admin.receivableledger.vo.ReceivableLedgerInvoicePlanRespVO;
 import com.company.sales.module.channel.controller.admin.receivableledger.vo.ReceivableLedgerPageReqVO;
@@ -61,6 +62,14 @@ public class ReceivableLedgerController {
     public CommonResult<List<ReceivableLedgerInvoiceNoRespVO>> invoiceNoMissing(
             @RequestParam(value = "channelPartyId", required = false) Long channelPartyId) {
         return success(ledgerService.invoiceNoMissing(channelPartyId));
+    }
+
+    @GetMapping("/chase-draft")
+    @Operation(summary = "单行一键催办：按真实应收期次与发票号生成催办话术（只读，不落库）")
+    @Parameter(name = "contractId", description = "本方合同编号", required = true)
+    @PreAuthorize("@ss.hasPermission('channel:receivable-plan:query')")
+    public CommonResult<ReceivableLedgerChaseRespVO> chaseDraft(@RequestParam("contractId") Long contractId) {
+        return success(ledgerService.chaseDraft(contractId));
     }
 
     @GetMapping("/invoice-plans")
