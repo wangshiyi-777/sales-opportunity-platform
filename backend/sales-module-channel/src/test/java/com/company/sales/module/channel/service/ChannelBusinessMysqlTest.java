@@ -618,7 +618,7 @@ class ChannelBusinessMysqlTest {
                 + " VALUES(1,1,1,'INV1','chase-inv1','03219988',100,'issued',CURRENT_DATE,1,1)");
         jdbc.update("INSERT INTO channel_invoice(opportunity_id,contract_id,receivable_plan_id,code,request_key,invoice_no,amount,status,issued_date,owner_user_id,tenant_id)"
                 + " VALUES(1,1,1,'INV2','chase-inv2','原表未记录',100,'issued',CURRENT_DATE,1,1)");
-        jdbc.update("INSERT INTO channel_party_contact(party_id,name,is_primary,tenant_id) VALUES(1,'张经理',b'1',1)");
+        jdbc.update("INSERT INTO channel_party_contact(party_id,name,phone,is_primary,tenant_id) VALUES(1,'张经理','13800001111',b'1',1)");
         jdbc.update("UPDATE channel_opportunity SET primary_channel_party_id=1 WHERE id=1");
         jdbc.update("INSERT INTO channel_debt_promise(channel_party_id,contact_name,amount,promised_date,made_date,status,request_key,tenant_id)"
                 + " VALUES(1,'张经理',50000,DATE_SUB(CURRENT_DATE, INTERVAL 3 DAY),DATE_SUB(CURRENT_DATE, INTERVAL 10 DAY),'open','chase-promise',1)");
@@ -631,6 +631,7 @@ class ChannelBusinessMysqlTest {
         assertEquals("overdue", draft.getKind());
         assertEquals(java.util.List.of("03219988"), draft.getInvoiceNos());
         assertEquals("张经理", draft.getContactName());
+        assertEquals("13800001111", draft.getContactPhone());
         assertNotNull(draft.getLastPromiseDate());
         assertTrue(draft.getText().contains("14.99 万元"), () -> "text=" + draft.getText());
         assertTrue(draft.getText().contains("03219988"));

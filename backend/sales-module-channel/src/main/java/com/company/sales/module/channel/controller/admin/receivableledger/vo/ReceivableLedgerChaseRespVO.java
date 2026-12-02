@@ -24,6 +24,8 @@ public class ReceivableLedgerChaseRespVO {
     private String channelName;
     /** 对接人：取渠道主联系人，没有则空 */
     private String contactName;
+    /** 对接人电话：发话术前核对找对人，没有则空 */
+    private String contactPhone;
     /** overdue 逾期、due_soon 临期未到期、arrears 已开票未到期未收、signed_not_invoiced 签了未开票 */
     private String kind;
 

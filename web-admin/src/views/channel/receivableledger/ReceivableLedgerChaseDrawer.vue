@@ -78,7 +78,13 @@ const title = ref('一键催办')
 const lines = computed(() => {
   const parts: string[] = []
   if (draft.value?.channelName) parts.push(draft.value.channelName)
-  if (draft.value?.contactName) parts.push(`对接人 ${draft.value.contactName}`)
+  if (draft.value?.contactName) {
+    parts.push(
+      draft.value.contactPhone
+        ? `对接人 ${draft.value.contactName}（${draft.value.contactPhone}）`
+        : `对接人 ${draft.value.contactName}`
+    )
+  }
   return parts.join(' · ')
 })
 

@@ -1682,8 +1682,14 @@
           }
           const mask = document.createElement('div')
           mask.className = 'sheet-mask'
+          const contact = draft.contactName
+            ? draft.contactPhone
+              ? '对接人 ' + draft.contactName + ' · ' + draft.contactPhone
+              : '对接人 ' + draft.contactName
+            : ''
           mask.innerHTML =
             '<div class="sheet"><h3>' + esc(draft.opportunityName || '催办') + '</h3>' +
+            (contact ? '<div class="sheet-sub">' + esc(contact) + '</div>' : '') +
             '<div class="field"><label>催办话术</label><textarea class="textarea" rows="7" readonly>' + esc(text) + '</textarea></div>' +
             '<div class="btns" style="justify-content:flex-end">' +
             '<button type="button" class="btn" data-close>关闭</button>' +

@@ -404,13 +404,14 @@ public class ChannelReceivableLedgerService {
 
         // 对接人：渠道主联系人
         if (channelPartyId != null) {
-            List<String> contacts = jdbcTemplate.queryForList(
-                    "SELECT pc.name FROM channel_party_contact pc"
+            List<Map<String, Object>> contacts = jdbcTemplate.queryForList(
+                    "SELECT pc.name, pc.phone FROM channel_party_contact pc"
                             + " WHERE pc.party_id=? AND pc.tenant_id=? AND pc.deleted=0"
                             + " ORDER BY pc.is_primary DESC, pc.id LIMIT 1",
-                    String.class, channelPartyId, tenant);
+                    channelPartyId, tenant);
             if (!contacts.isEmpty()) {
-                draft.setContactName(contacts.get(0));
+                draft.setContactName((String) contacts.get(0).get("name"));
+                draft.setContactPhone((String) contacts.get(0).get("phone"));
             }
         }
 
