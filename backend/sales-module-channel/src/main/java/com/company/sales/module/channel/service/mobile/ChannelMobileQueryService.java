@@ -81,6 +81,8 @@ public class ChannelMobileQueryService {
             // 四期（M-1）：渠道级待办（还款承诺 / 诉讼时效）没有商机，要靠渠道编号定位；
             // 原来这里写死 null，H5 端一提交就变成 opportunityId=null 且无渠道，接口报 400。
             task.put("channelPartyId", risk.getChannelPartyId());
+            // 收款类待办带出本方合同号，手机端可直接「复制催办话术」
+            task.put("contractId", risk.getContractId());
             tasks.add(task);
             if (risk.getDueTime() != null && risk.getDueTime().isBefore(now)) {
                 overdue++;

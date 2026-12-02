@@ -1402,6 +1402,8 @@
         debt_limitation: '诉讼时效',
         payable_due: '应付可付款'
       }
+      /** 收款类待办才带本方合同号，才有「催办」；与后端 contractId 输出口径一致 */
+      const CHASE_KINDS = ['overdue_receivable', 'invoiced_not_received']
       /** 阶段轨：阶段本身是有序的，用 6 段进度表示走到哪一步；丢单整条置灰 */
       const RAIL = ['new', 'discovery', 'proposal', 'quotation', 'negotiation', 'won']
       const stageTag = (s) => {
@@ -1660,6 +1662,53 @@
             postponeTask(tasks.find((t) => String(t.id) === btn.dataset.taskLater && t.kind === btn.dataset.taskKind))
           }
         })
+        root.querySelectorAll('[data-task-chase]').forEach((btn) => {
+          btn.onclick = (e) => {
+            e.stopPropagation()
+            openChase(Number(btn.dataset.taskChase))
+          }
+        })
+      }
+
+      /** 手机端一键催办：拉取按账本实数拼好的话术，只读弹层里一键复制，不自动外发 */
+      async function openChase(contractId) {
+        if (!contractId) return
+        try {
+          const draft = await api('/channel/receivable-ledger/chase-draft?contractId=' + contractId)
+          const text = (draft && draft.text) || ''
+          if (!text) {
+            toast('这单没有要催的金额')
+            return
+          }
+          const mask = document.createElement('div')
+          mask.className = 'sheet-mask'
+          mask.innerHTML =
+            '<div class="sheet"><h3>' + esc(draft.opportunityName || '催办') + '</h3>' +
+            '<div class="field"><label>催办话术</label><textarea class="textarea" rows="7" readonly>' + esc(text) + '</textarea></div>' +
+            '<div class="btns" style="justify-content:flex-end">' +
+            '<button type="button" class="btn" data-close>关闭</button>' +
+            '<button type="button" class="btn primary" data-copy>复制话术</button></div></div>'
+          const close = () => mask.remove()
+          mask.addEventListener('click', (e) => {
+            if (e.target === mask) close()
+          })
+          mask.querySelector('[data-close]').onclick = close
+          mask.querySelector('[data-copy]').onclick = async () => {
+            try {
+              await navigator.clipboard.writeText(text)
+              toast('已复制，可直接粘贴发微信')
+            } catch {
+              // 非 HTTPS 环境没有剪贴板 API：退回选中文本让用户长按复制
+              const ta = mask.querySelector('textarea')
+              ta.focus()
+              ta.select()
+              toast('请长按选中后复制')
+            }
+          }
+          document.body.appendChild(mask)
+        } catch (e) {
+          toast(e.message)
+        }
       }
 
       /* ====================== 首页 ====================== */
@@ -1779,6 +1828,9 @@
         (t.opportunityId ? '<div class="item tap" data-opp="' + t.opportunityId + '">' : '<div class="item">') +
         '<div class="item-top"><span class="item-title">' + esc(t.title) + '</span>' + dueTag(t.dueTime) + '</div>' +
         '<div class="item-foot"><span class="item-sub">' + esc(KIND[t.kind] || t.kind) + sep + esc(t.opportunityName || '') + '</span>' +
+        (t.contractId && CHASE_KINDS.indexOf(t.kind) >= 0
+          ? '<button class="btn small" data-task-chase="' + t.contractId + '">催办</button>'
+          : '') +
         '<button class="btn small" data-task-done="' + t.id + '" data-task-kind="' + esc(t.kind || '') + '">处理完成</button>' +
         '<button class="btn small" data-task-later="' + t.id + '" data-task-kind="' + esc(t.kind || '') + '">顺延</button></div></div>'
 

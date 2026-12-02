@@ -1947,6 +1947,19 @@ class ChannelBusinessMysqlTest {
     }
 
     @Test
+    void mobileHomeCarriesContractIdForChaseOnCollectionTasks() {
+        jdbc.update("INSERT INTO channel_reminder_rule(code,name,kind,threshold_days,repeat_interval_days,notify_channels,tenant_id)"
+                + " VALUES('overdue','催收','overdue_receivable',0,1,JSON_ARRAY('internal_task'),1)");
+        jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_SUB(CURRENT_DATE,INTERVAL 5 DAY) WHERE id=1");
+        @SuppressWarnings("unchecked")
+        var tasks = (java.util.List<Map<String, Object>>) queryService.home().get("tasks");
+        var overdue = tasks.stream()
+                .filter(task -> "overdue_receivable".equals(task.get("kind")))
+                .findFirst().orElseThrow();
+        assertEquals(1L, ((Number) overdue.get("contractId")).longValue());
+    }
+
+    @Test
     void overdueRiskCarriesContractIdForOneClickChase() {
         jdbc.update("INSERT INTO channel_reminder_rule(code,name,kind,threshold_days,repeat_interval_days,notify_channels,tenant_id)"
                 + " VALUES('overdue','催收','overdue_receivable',0,1,JSON_ARRAY('internal_task'),1)");
