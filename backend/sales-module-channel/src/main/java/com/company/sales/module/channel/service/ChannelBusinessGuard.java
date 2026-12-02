@@ -32,10 +32,16 @@ public class ChannelBusinessGuard {
 
     private static final Set<String> TABLES = Set.of("channel_opportunity", "channel_contract", "channel_receipt",
             "channel_receivable_plan", "channel_receipt_allocation", "channel_requirement", "channel_follow_up",
-            "channel_solution_version", "channel_quote_version");
+            "channel_solution_version", "channel_quote_version",
+            // 二期：财务指令池要防重复开票/重复核销；收件箱采纳要走行锁防重复入库
+            "channel_finance_instruction", "channel_inbox_item", "channel_delivery_item");
 
     @Resource
     private JdbcTemplate jdbcTemplate;
+    /** 三期：财务可见起点过滤 / 项目级关系判定 */
+    @Resource
+    @org.springframework.context.annotation.Lazy
+    private com.company.sales.module.channel.service.permission.ChannelAccessContext channelAccessContext;
     @Resource
     private PermissionApi permissionApi;
     @Resource
@@ -251,7 +257,46 @@ public class ChannelBusinessGuard {
         if (write) {
             predicate += " AND channel_scope_member.access_level='write'";
         }
-        return "(" + predicate + "))";
+        predicate += ")";
+        if (!write) {
+            // 三期 §2.1(2)：财务只看已进入合同/财务阶段的单子（过滤早期售前噪音）。
+            // 用 OR 并集，所以同时兼任商务的财务，自己跑的早期商机仍然可见（走上面的 owner 分支）。
+            if (isFinanceOnly(userId)) {
+                predicate = channelAccessContext.financeVisibility(alias) + " OR " + predicate;
+            }
+            // 二期：被指派了交付事项的现场实施 / 研发也要能打开项目（否则派单后打不开详情）
+            predicate += " OR EXISTS (SELECT 1 FROM channel_delivery_item channel_scope_di"
+                    + " WHERE channel_scope_di.opportunity_id=" + alias + ".id"
+                    + " AND channel_scope_di.tenant_id=" + ChannelTenantContext.tenantId()
+                    + " AND channel_scope_di.deleted=b'0' AND channel_scope_di.assignee_user_id=" + userId + ")";
+            predicate += " OR EXISTS (SELECT 1 FROM channel_project channel_scope_proj"
+                    + " WHERE channel_scope_proj.opportunity_id=" + alias + ".id"
+                    + " AND channel_scope_proj.tenant_id=" + ChannelTenantContext.tenantId()
+                    + " AND channel_scope_proj.deleted=0 AND channel_scope_proj.owner_user_id=" + userId + ")";
+            predicate += " OR EXISTS (SELECT 1 FROM channel_dev_repository channel_scope_repo"
+                    + " JOIN channel_dev_commit channel_scope_commit"
+                    + " ON channel_scope_commit.repository_id=channel_scope_repo.id"
+                    + " AND channel_scope_commit.tenant_id=channel_scope_repo.tenant_id"
+                    + " WHERE channel_scope_repo.opportunity_id=" + alias + ".id"
+                    + " AND channel_scope_repo.tenant_id=" + ChannelTenantContext.tenantId()
+                    + " AND channel_scope_repo.deleted=0 AND channel_scope_commit.deleted=0"
+                    + " AND (channel_scope_commit.user_id=" + userId
+                    + " OR EXISTS (SELECT 1 FROM channel_dev_member_map channel_scope_map"
+                    + " WHERE channel_scope_map.tenant_id=channel_scope_commit.tenant_id"
+                    + " AND channel_scope_map.deleted=0 AND channel_scope_map.user_id=" + userId
+                    + " AND LOWER(channel_scope_map.author_email)=LOWER(channel_scope_commit.author_email))))";
+        }
+        return "(" + predicate + ")";
+    }
+
+    /**
+     * 纯财务（有合同经办能力，但没有售前/总控能力）：这类账号只看已进入合同与财务阶段的商机。
+     * 同时兼任商务或总控的人，走各自的并集分支，不受此限。
+     */
+    private boolean isFinanceOnly(Long userId) {
+        return hasPermission("channel:finance:contract")
+                && !hasPermission("channel:finance:presales")
+                && !hasPermission("channel:finance:secret");
     }
 
     public void requireOpportunity(Long opportunityId, boolean write) {
@@ -266,6 +311,131 @@ public class ChannelBusinessGuard {
     public void lockOpportunity(Long opportunityId) {
         requireOpportunity(opportunityId, true);
         lock("channel_opportunity", opportunityId);
+    }
+
+    /** 交付操作允许项目负责人处理，业务锁仍按商机、合同、项目的顺序获取。 */
+    public void lockProjectForDelivery(Long projectId) {
+        Long tenant = ChannelTenantContext.tenantId();
+        String query = "SELECT id, opportunity_id, own_contract_id, owner_user_id FROM channel_project"
+                + " WHERE id=? AND tenant_id=? AND deleted=0";
+        var projects = jdbcTemplate.queryForList(query, projectId, tenant);
+        if (projects.isEmpty()) {
+            throw exception(INVALID_REFERENCE);
+        }
+        Number opportunity = (Number) projects.getFirst().get("opportunity_id");
+        if (opportunity != null) {
+            lock("channel_opportunity", opportunity.longValue());
+        }
+        Number contract = (Number) projects.getFirst().get("own_contract_id");
+        if (contract != null) {
+            lock("channel_contract", contract.longValue());
+        }
+        var current = jdbcTemplate.queryForList(query + " FOR UPDATE", projectId, tenant);
+        if (current.isEmpty() || !Objects.equals(opportunity, current.getFirst().get("opportunity_id"))
+                || !Objects.equals(contract, current.getFirst().get("own_contract_id"))) {
+            throw exception(INVALID_REFERENCE);
+        }
+        Number owner = (Number) current.getFirst().get("owner_user_id");
+        Long actor = SecurityFrameworkUtils.getLoginUserId();
+        if (actor == null || owner != null && owner.longValue() == actor) {
+            return;
+        }
+        // 三期：被指派了本项目交付事项的实施 / 研发，也要能推进交付（他们没有商机写权限）
+        Long assigned = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_delivery_item"
+                        + " WHERE project_id=? AND tenant_id=? AND deleted=b'0' AND assignee_user_id=?",
+                Long.class, projectId, tenant, actor);
+        if (assigned != null && assigned > 0) {
+            return;
+        }
+        if (opportunity != null) {
+            requireOpportunity(opportunity.longValue(), true);
+        } else {
+            var departmentScope = scope(actor);
+            if (departmentScope == null || !Boolean.TRUE.equals(departmentScope.getAll())) {
+                throw exception(BUSINESS_ACCESS_DENIED);
+            }
+        }
+    }
+
+    /**
+     * 三期：能看这条商机 —— 有正常可见范围，或者在这条商机下被指派了交付事项。
+     * 现场实施/研发没有商机写权限，但需要能记现场反馈。
+     */
+    public void requireOpportunityOrAssignee(Long opportunityId) {
+        Long tenant = ChannelTenantContext.tenantId();
+        Long actor = SecurityFrameworkUtils.getLoginUserId();
+        if (actor == null) {
+            return;
+        }
+        Integer count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM channel_delivery_item di WHERE di.opportunity_id=? AND di.tenant_id=?"
+                        + " AND di.deleted=0 AND di.assignee_user_id=?",
+                Integer.class, opportunityId, tenant, actor);
+        if (count != null && count > 0) {
+            return;
+        }
+        requireOpportunity(opportunityId, false);
+    }
+
+    /**
+     * 四期（P-6）：要动这条商机数据的场景用这个。
+     *
+     * <p>与 {@link #requireOpportunityOrAssignee} 的区别只在最后那一档：
+     * 那边退回「只读可见」，用于纯记录性质的补充（如现场反馈）；
+     * 这边退回「写权限」，避免只读用户去改账号、静默提醒、递增 lock_version 让负责人乐观锁失效。
+     */
+    public void requireOpportunityWritableOrAssignee(Long opportunityId) {
+        Long tenant = ChannelTenantContext.tenantId();
+        Long actor = SecurityFrameworkUtils.getLoginUserId();
+        if (actor == null) {
+            return;
+        }
+        Integer count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM channel_delivery_item di WHERE di.opportunity_id=? AND di.tenant_id=?"
+                        + " AND di.deleted=0 AND di.assignee_user_id=?",
+                Integer.class, opportunityId, tenant, actor);
+        if (count != null && count > 0) {
+            return;
+        }
+        requireOpportunity(opportunityId, true);
+    }
+
+    /**
+     * 三期：里程碑所属项目的被指派人也能提交验收。
+     *
+     * <p>注意这里<b>不做</b>商机写权限校验：实施/PM 有 {@code acceptance:confirm} 就够了，
+     * 他们不是商机负责人、也不是 write 协作成员，用 lockOpportunity 会被误拦。
+     */
+    public void requireMilestoneOrAssignee(Long milestoneId) {
+        Long tenant = ChannelTenantContext.tenantId();
+        Long actor = SecurityFrameworkUtils.getLoginUserId();
+        if (actor == null) {
+            return;
+        }
+        Integer count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM channel_acceptance a"
+                        + " JOIN channel_delivery_item di ON di.project_id=a.project_id AND di.tenant_id=a.tenant_id"
+                        + " WHERE a.id=? AND a.tenant_id=? AND a.deleted=0 AND di.deleted=0 AND di.assignee_user_id=?",
+                Integer.class, milestoneId, tenant, actor);
+        if (count != null && count > 0) {
+            return;
+        }
+        // 没有交付事项的被指派人：退回按正常可见范围判断
+        Integer exists = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM channel_acceptance WHERE id=? AND tenant_id=? AND deleted=0",
+                Integer.class, milestoneId, tenant);
+        if (exists == null || exists == 0) {
+            throw exception(INVALID_REFERENCE);
+        }
+    }
+
+    public Long preferredRoleUser(String roleCode) {
+        return jdbcTemplate.queryForList("SELECT u.id FROM system_users u"
+                        + " JOIN system_user_role ur ON ur.user_id=u.id AND ur.tenant_id=u.tenant_id AND ur.deleted=0"
+                        + " JOIN system_role r ON r.id=ur.role_id AND r.tenant_id=u.tenant_id AND r.deleted=0"
+                        + " WHERE u.tenant_id=? AND u.deleted=0 AND u.status=0 AND r.status=0 AND r.code=?"
+                        + " ORDER BY u.id LIMIT 1", Long.class, ChannelTenantContext.tenantId(), roleCode)
+                .stream().findFirst().orElse(null);
     }
 
     public void lock(String table, Long id) {
@@ -366,6 +536,13 @@ public class ChannelBusinessGuard {
                 id, ChannelTenantContext.tenantId()).stream().reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
+    public BigDecimal deducted(Long planId) {
+        return jdbcTemplate.queryForList("SELECT amount FROM channel_receivable_deduction WHERE receivable_plan_id=?"
+                        + " AND tenant_id=? AND deleted=0 AND status='approved' FOR UPDATE",
+                BigDecimal.class, planId, ChannelTenantContext.tenantId())
+                .stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
     public BigDecimal planned(Long contractId) {
         return jdbcTemplate.queryForList("SELECT amount FROM channel_receivable_plan WHERE contract_id=? AND tenant_id=?"
                 + " AND deleted=b'0' AND status='active' FOR UPDATE", BigDecimal.class,
@@ -377,6 +554,30 @@ public class ChannelBusinessGuard {
                 + " WHERE contract_id=? AND tenant_id=? AND deleted=b'0' AND status='confirmed' FOR UPDATE", BigDecimal.class,
                 contractId, ChannelTenantContext.tenantId()).stream().reduce(BigDecimal.ZERO, BigDecimal::add);
         return baseAmount == null ? null : baseAmount.add(adjustments);
+    }
+
+    /**
+     * 商机资金池口径（四期 B-9 统一入口，原来只写在 ChannelPayableService）。
+     *
+     * <p>= 该商机已确认到账、且核销到「有效合同的有效期次」上的核销额合计。
+     * 应付确认付款与核销冲销都按这个口径判断「够不够扣」。
+     */
+    public BigDecimal availableCash(Long opportunityId) {
+        return jdbcTemplate.queryForObject("SELECT COALESCE(SUM(a.amount),0) FROM channel_receipt_allocation a"
+                        + " JOIN channel_receipt r ON r.id=a.receipt_id AND r.tenant_id=a.tenant_id"
+                        + " JOIN channel_receivable_plan p ON p.id=a.receivable_plan_id AND p.tenant_id=a.tenant_id"
+                        + " JOIN channel_contract c ON c.id=p.contract_id AND c.tenant_id=p.tenant_id"
+                        + " WHERE r.opportunity_id=? AND r.tenant_id=? AND a.deleted=0 AND a.status='active'"
+                        + " AND r.deleted=0 AND r.status='confirmed' AND p.deleted=0 AND p.status='active'"
+                        + " AND c.deleted=0 AND c.opportunity_id=r.opportunity_id",
+                BigDecimal.class, opportunityId, ChannelTenantContext.tenantId());
+    }
+
+    /** 该商机已确认付款（已付）的应付合计，用于从资金池里扣掉已支出的部分。 */
+    public BigDecimal paidPayable(Long opportunityId) {
+        return jdbcTemplate.queryForObject("SELECT COALESCE(SUM(amount),0) FROM channel_payable"
+                        + " WHERE opportunity_id=? AND tenant_id=? AND deleted=0 AND status='paid'",
+                BigDecimal.class, opportunityId, ChannelTenantContext.tenantId());
     }
 
     public void contact(Long contactId, Long opportunityId) {
@@ -428,15 +629,27 @@ public class ChannelBusinessGuard {
 
     public void settleCollectionTasks(Long opportunityId, Long planId, boolean completed) {
         if (completed) {
+            jdbcTemplate.update("UPDATE channel_receivable_collection SET promise_status='fulfilled',updater=?"
+                            + " WHERE receivable_plan_id=? AND tenant_id=? AND deleted=0 AND promise_status IN ('open','broken')",
+                    actor().toString(), planId, ChannelTenantContext.tenantId());
+            jdbcTemplate.update("UPDATE channel_task SET status='completed',completed_by=?,completed_time=?,result=?,lock_version=lock_version+1"
+                            + " WHERE tenant_id=? AND opportunity_id=? AND kind='contract_promise_due' AND deleted=0"
+                            + " AND status IN ('pending','processing') AND target_id IN (SELECT id FROM channel_receivable_collection"
+                            + " WHERE receivable_plan_id=? AND tenant_id=? AND deleted=0)",
+                    actor(), LocalDateTime.now(), "应收已全部核销", ChannelTenantContext.tenantId(), opportunityId, planId,
+                    ChannelTenantContext.tenantId());
             jdbcTemplate.update("UPDATE channel_task SET status='completed', completed_by=?, completed_time=?, result=?"
                     + ", lock_version=lock_version+1 WHERE tenant_id=? AND opportunity_id=? AND target_id=?"
-                    + " AND target_type='receivable_plan' AND kind='overdue_receivable' AND deleted=b'0'"
+                    + " AND target_type='receivable_plan' AND kind IN ('overdue_receivable','receivable_due_soon') AND deleted=b'0'"
                     + " AND status IN ('pending','processing')", actor(), LocalDateTime.now(), "应收已全部核销",
                     ChannelTenantContext.tenantId(), opportunityId, planId);
         } else {
+            jdbcTemplate.update("UPDATE channel_receivable_collection SET promise_status='open',updater=?"
+                            + " WHERE receivable_plan_id=? AND tenant_id=? AND deleted=0 AND promise_status='fulfilled'",
+                    actor().toString(), planId, ChannelTenantContext.tenantId());
             jdbcTemplate.update("UPDATE channel_task SET status='pending', completed_by=NULL, completed_time=NULL, result=NULL"
                     + ", lock_version=lock_version+1 WHERE tenant_id=? AND opportunity_id=? AND target_id=?"
-                    + " AND target_type='receivable_plan' AND kind='overdue_receivable' AND deleted=b'0'"
+                    + " AND target_type='receivable_plan' AND kind IN ('overdue_receivable','receivable_due_soon') AND deleted=b'0'"
                     + " AND status='completed' AND result='应收已全部核销'", ChannelTenantContext.tenantId(), opportunityId, planId);
         }
     }

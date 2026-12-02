@@ -64,4 +64,8 @@ public class PartyDO extends TenantBaseDO {
     private String remark;
 
 
+    private String taxNo;
+    private String bankName;
+    private String bankAccount;
+    private String billingAddressPhone;
 }

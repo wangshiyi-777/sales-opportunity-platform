@@ -42,8 +42,19 @@ public class ChannelAgentLlmClient {
 
     /** 失败重试次数（含首次） */
     private static final int MAX_ATTEMPTS = 2;
-    /** 交互调用超时（秒） */
-    private static final long TIMEOUT_SECONDS = 90;
+    /**
+     * 交互调用超时（秒）。
+     *
+     * <p>四期（A-2）：原来 90 秒——同步调用会在请求线程里一直轮询到这个时间，
+     * 几个人同时用就能把 Tomcat 线程占满。降到 45 秒（实测拆单 / 意图识别多在 5~10 秒完成），
+     * 超时就按「AI 不可用」降级，不拖住整个服务。可用 {@code channel.ai.interactive-timeout-seconds} 调整。
+     */
+    private long interactiveTimeoutSeconds = 45;
+
+    @org.springframework.beans.factory.annotation.Value("${channel.ai.interactive-timeout-seconds:45}")
+    public void setInteractiveTimeoutSeconds(long seconds) {
+        this.interactiveTimeoutSeconds = Math.max(10, seconds);
+    }
     /**
      * 后台任务（仓库速览 / 范围识别 / 深度分析 / 匹配判定）的超时（秒）。
      *
@@ -64,7 +75,7 @@ public class ChannelAgentLlmClient {
      */
     private static final Set<String> KNOWN_AGENTS = Set.of(
             "assistant", "mobile_intent", "repo_analysis", "import_rows",
-            "repo_match", "ai_review", "scope_check");
+            "repo_match", "ai_review", "scope_check", "inbox_parse");
 
     /**
      * 「带仓库只读工具」的智能体类型 → 运行上下文类型。
@@ -98,10 +109,13 @@ public class ChannelAgentLlmClient {
     private AiModelService modelService;
     @Resource
     private AfvAiGuard guard;
+    /** 四期（A-1）：并发与每日 token 闸门（单测环境可能没有，取不到就放行） */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ChannelAiBudget aiBudget;
 
     /** 调用默认对话模型；失败或超时返回 null（调用方回退规则引擎） */
     public LlmResult call(String systemPrompt, String userPrompt) {
-        return call(systemPrompt, userPrompt, TIMEOUT_SECONDS);
+        return call(systemPrompt, userPrompt, interactiveTimeoutSeconds);
     }
 
     /** 指定超时的调用（后台任务用 {@link #BACKGROUND_TIMEOUT_SECONDS}） */
@@ -126,6 +140,24 @@ public class ChannelAgentLlmClient {
             log.warn("[channel-agent-llm][未配置后台智能体系统账号，跳过调用]");
             return null;
         }
+        // 四期（A-1）：并发与每日 token 上限。超限直接不调用，由调用方按「AI 不可用」降级，
+        // 不再把请求线程和上游额度一起打满。
+        if (aiBudget != null && !aiBudget.tryAcquire()) {
+            log.warn("[channel-agent-llm][AI 调用已被限流（并发已满或今日额度用尽），跳过：caller={}]", agentType());
+            return null;
+        }
+        try {
+            return callGuarded(systemPrompt, userPrompt, timeoutSeconds, modelId, multimodalInputs);
+        } finally {
+            if (aiBudget != null) {
+                aiBudget.release();
+            }
+        }
+    }
+
+    /** 真正发起运行并等待终态（已过并发 / 额度闸门） */
+    private LlmResult callGuarded(String systemPrompt, String userPrompt, long timeoutSeconds, Long modelId,
+                                  List<AiMultimodalInputVO> multimodalInputs) {
         String agentType = agentType();
         RepoContext repo = repoContext(agentType);
         long effectiveTimeout = repo == null ? timeoutSeconds
@@ -142,6 +174,12 @@ public class ChannelAgentLlmClient {
                         IdUtil.fastSimpleUUID(), "仓库 · " + agentType, userPrompt, systemPrompt,
                         modelId, multimodalInputs);
             }
+        } catch (com.company.sales.module.channel.service.agent.ChannelAgentRunService.RunAcceptancePending pending) {
+            // 四期：受理落库慢于轮询窗口。运行其实已经在跑，按会话编号再等终态。
+            log.info("[channel-agent-llm][受理落库较慢，继续等待终态：conversationId={}, previousRunId={}, caller={}]",
+                    pending.conversationId(), pending.previousRunId(), agentType);
+            var terminal = runService.awaitTerminal(pending.conversationId(), pending.previousRunId(), effectiveTimeout);
+            return terminal.map(run -> result(agentType, run.getRunId(), run, modelId)).orElse(null);
         } catch (RuntimeException error) {
             log.warn("[channel-agent-llm][发起运行失败：caller={}, {}]", agentType, error.getMessage());
             return null;
@@ -201,7 +239,7 @@ public class ChannelAgentLlmClient {
 
     /** 调用模型并解析 JSON；解析失败重试 1 次，仍失败返回 value=null */
     public <T> JsonCall<T> callForJson(String systemPrompt, String userPrompt, Class<T> clazz) {
-        return callForJson(systemPrompt, userPrompt, clazz, TIMEOUT_SECONDS);
+        return callForJson(systemPrompt, userPrompt, clazz, interactiveTimeoutSeconds);
     }
 
     /** 指定超时的 JSON 调用 */

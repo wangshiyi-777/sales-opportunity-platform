@@ -5,6 +5,8 @@ import jakarta.validation.constraints.*;
 import lombok.Data;
 
 import java.math.BigDecimal;
+import java.util.List;
+import jakarta.validation.Valid;
 
 @Schema(description = "管理后台 - 开票记录新增/修改（待开票草稿）Request VO")
 @Data
@@ -16,9 +18,15 @@ public class InvoiceSaveReqVO {
     @Schema(description = "并发版本，修改时必填")
     private Integer lockVersion;
 
-    @Schema(description = "应收计划编号", requiredMode = Schema.RequiredMode.REQUIRED)
-    @NotNull(message = "应收计划不能为空")
+    private Long contractId;
+
+    /** 兼容原单期发票入口。 */
     private Long receivablePlanId;
+
+    @Valid
+    private List<Allocation> allocations;
+
+    public record Allocation(@NotNull Long receivablePlanId, @NotNull BigDecimal amount) {}
 
     @Schema(description = "内部开票编号，留空自动生成")
     @Size(max = 64, message = "开票编号长度超限")

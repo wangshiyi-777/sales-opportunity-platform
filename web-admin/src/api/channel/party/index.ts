@@ -2,6 +2,10 @@ import request from '@/config/axios'
 
 /** 参与主体（个人或组织）信息 */
 export interface Party {
+  taxNo?: string
+  bankName?: string
+  bankAccount?: string
+  billingAddressPhone?: string
   id?: number
   code?: string
   name?: string

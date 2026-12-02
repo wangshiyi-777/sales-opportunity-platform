@@ -20,7 +20,7 @@
         <div class="dev-cr__badge">
           <template v-if="item.reviewStatus === 'running'">审查中 ◌</template>
           <template v-else-if="item.issueCount && item.issueCount > 0">
-            <span class="dev-cr__bad">🔴 {{ item.issueCount }} 个问题</span>
+            <span class="dev-cr__bad">{{ item.issueCount }} 个问题</span>
             <span v-if="item.blockerCount">（严重 {{ item.blockerCount }}）</span>
           </template>
           <template v-else-if="item.reviewStatus === 'completed'">✓ 无问题</template>

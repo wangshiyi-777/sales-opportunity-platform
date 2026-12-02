@@ -472,7 +472,8 @@ public class AdminUserServiceImpl implements AdminUserService {
         if (StrUtil.isBlank(mobile)) {
             return;
         }
-        AdminUserDO user = userMapper.selectByMobile(mobile);
+        // 唯一性校验用不过滤状态的查询：停用账号占着的号也算被占用
+        AdminUserDO user = userMapper.selectAnyByMobile(mobile);
         if (user == null) {
             return;
         }

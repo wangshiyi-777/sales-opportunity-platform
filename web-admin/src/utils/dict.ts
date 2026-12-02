@@ -184,6 +184,9 @@ export enum DICT_TYPE {
   CHANNEL_FOLLOW_UP_METHOD = 'channel_follow_up_method',
   CHANNEL_NOTIFICATION_DRAFT_STATUS = 'channel_notification_draft_status',
   CHANNEL_OPPORTUNITY_STAGE = 'channel_opportunity_stage',
+  /** 二期：商机卡点标签（多选）与丢单主因 */
+  CHANNEL_BLOCKER_TAG = 'channel_blocker_tag',
+  CHANNEL_LOST_REASON = 'channel_lost_reason',
   CHANNEL_OPPORTUNITY_MEMBER_ACCESS_LEVEL = 'channel_opportunity_member_access_level',
   CHANNEL_OPPORTUNITY_PARTY_ROLE = 'channel_opportunity_party_role',
   CHANNEL_PARTY_KIND = 'channel_party_kind',

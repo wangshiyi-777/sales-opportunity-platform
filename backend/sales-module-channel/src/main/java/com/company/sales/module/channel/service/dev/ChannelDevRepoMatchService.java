@@ -384,6 +384,7 @@ public class ChannelDevRepoMatchService {
         } else {
             throw exception(INVALID_REFERENCE);
         }
+        businessGuard.lockProjectForDelivery(projectId);
         DevRepositoryDO update = DevRepositoryDO.builder().id(repositoryId).projectId(projectId)
                 .matchStatus(Boolean.TRUE.equals(projectMapper.selectById(projectId).getInternal()) ? "internal" : "matched")
                 .build();
@@ -614,6 +615,7 @@ public class ChannelDevRepoMatchService {
     }
 
     /** 手动挂：可一次传多个仓库（同组一起挂）；候选是商机就先转项目 */
+    @Transactional(rollbackFor = Exception.class)
     public List<Long> attach(List<Long> repositoryIds, String candidateType, Long candidateId) {
         businessGuard.requirePermission("channel:project-dev:update");
         if (repositoryIds == null || repositoryIds.isEmpty()) {
@@ -640,6 +642,7 @@ public class ChannelDevRepoMatchService {
     }
 
     /** 批量确认：一次提交写一条汇总日志（勾选 N 个、成功 N、失败名单） */
+    @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> batchConfirm(List<Map<String, Object>> items) {
         businessGuard.requirePermission("channel:project-dev:update");
         if (items == null || items.isEmpty()) {

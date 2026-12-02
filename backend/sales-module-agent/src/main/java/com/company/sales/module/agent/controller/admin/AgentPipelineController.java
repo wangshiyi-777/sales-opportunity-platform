@@ -112,11 +112,30 @@ public class AgentPipelineController {
                 .thenReturn(CommonResult.success(true));
     }
 
+    /** 四期（P-12）：业务模块的确认复核钩子（渠道侧注册，用来重新校验权限与可见性） */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private java.util.List<com.company.sales.module.agent.service.ai.confirm.AgentToolConfirmationHook>
+            confirmationHooks = java.util.List.of();
+
     @Operation(summary = "批准或拒绝等待中的工具调用")
     @PostMapping("/confirm")
     @PreAuthorize("@ss.hasPermission('channel:assistant:query')")
     public Mono<CommonResult<Boolean>> confirm(@RequestBody ToolConfirmationReqVO request) {
         long userId = requireUserId();
+        // 四期（P-12）：原来这里直接把决定交给协调器，绕过了业务侧的复核
+        // （渠道侧那条 /channel/agent/confirm 会重新跑工具预览、校验权限与可见性）。
+        // 现在先过一遍钩子，复核不过直接拒绝，不进入执行。
+        if (request.getDecisions() != null) {
+            for (var hook : confirmationHooks) {
+                var decisions = new com.company.sales.module.agent.service.ai.confirm.AgentToolConfirmationHook.Decisions(
+                        request.getDecisions().stream()
+                                .filter(java.util.Objects::nonNull)
+                                .map(d -> new com.company.sales.module.agent.service.ai.confirm.AgentToolConfirmationHook.Decision(
+                                        d.getToolCallId(), Boolean.TRUE.equals(d.getApproved()), java.util.Map.of()))
+                                .toList());
+                hook.review(request.getRunId(), request.getReplyId(), userId, decisions);
+            }
+        }
         return confirmations.respond(request, userId).thenReturn(CommonResult.success(true));
     }
 

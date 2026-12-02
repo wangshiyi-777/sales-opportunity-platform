@@ -55,4 +55,8 @@ public class PartyRespVO {
     @ExcelProperty("创建时间")
     private LocalDateTime createTime;
 
+    private String taxNo;
+    private String bankName;
+    private String bankAccount;
+    private String billingAddressPhone;
 }

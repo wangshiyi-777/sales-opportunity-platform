@@ -11,17 +11,28 @@
       label-position="top"
       v-loading="formLoading"
     >
-      <el-form-item label="应收计划" prop="receivablePlanId">
-        <ReceivablePlanSelect
-          v-model="formData.receivablePlanId"
-          :disabled="formType === 'update' || fixedPlan"
-          :contract-id="formData.contractId"
-          placeholder="搜索应收计划"
-        />
+      <el-form-item v-if="!fixedPlan" label="本方合同" required>
+        <ContractSelect v-model="formData.contractId" :disabled="formType === 'update'" />
       </el-form-item>
-      <el-form-item v-if="planHint" label="可开票余额">
-        <span class="text-[var(--el-text-color-secondary)]">{{ planHint }}</span>
+      <el-form-item v-if="fixedPlan" label="应收计划">
+        <ReceivablePlanSelect v-model="formData.receivablePlanId" disabled :contract-id="formData.contractId" />
       </el-form-item>
+      <el-form-item v-else label="分摊方式">
+        <el-radio-group v-model="allocationMode">
+          <el-radio value="auto">按期次顺位</el-radio>
+          <el-radio value="manual">手动分摊</el-radio>
+        </el-radio-group>
+      </el-form-item>
+      <template v-if="!fixedPlan && allocationMode === 'manual'">
+        <el-form-item v-for="(allocation, index) in allocations" :key="index" :label="'分摊 ' + (index + 1)">
+          <div class="flex gap-8px w-full">
+            <ReceivablePlanSelect v-model="allocation.receivablePlanId" :contract-id="formData.contractId" />
+            <el-input v-model="allocation.amount" placeholder="金额" />
+            <el-button link type="danger" @click="allocations.splice(index, 1)">移除</el-button>
+          </div>
+        </el-form-item>
+        <el-button link type="primary" @click="allocations.push({ amount: '' })">添加分摊期次</el-button>
+      </template>
       <el-form-item label="发票类型" prop="invoiceType">
         <el-radio-group v-model="formData.invoiceType">
           <el-radio
@@ -70,13 +81,15 @@
 
 <script setup lang="ts">
 import { DICT_TYPE, getStrDictOptions } from '@/utils/dict'
-import { InvoiceApi, Invoice } from '@/api/channel/invoice'
+import { InvoiceApi, Invoice, type InvoiceAllocation } from '@/api/channel/invoice'
 import { ReceivablePlanApi } from '@/api/channel/receivableplan'
+import { ContractApi } from '@/api/channel/contract'
+import ContractSelect from '../components/ContractSelect.vue'
 import { useUserStore } from '@/store/modules/user'
 import ReceivablePlanSelect from '../components/ReceivablePlanSelect.vue'
 import PartySelect from '../components/PartySelect.vue'
 import UserSelect from '../components/UserSelect.vue'
-import { formatAmount, formatAmountWan } from '../components/useChannelFormat'
+import { formatAmountWan } from '../components/useChannelFormat'
 
 defineOptions({ name: 'ChannelInvoiceForm' })
 
@@ -86,7 +99,8 @@ const formLoading = ref(false)
 const formType = ref<'create' | 'update'>('create')
 const fixedPlan = ref(false)
 const formRef = ref()
-const planHint = ref('')
+const allocationMode = ref<'auto' | 'manual'>('auto')
+const allocations = ref<{ receivablePlanId?: number; amount: number | string }[]>([])
 const formData = ref<Invoice>({ invoiceType: 'normal' })
 /** 金额实时换算成「万」，避免用户数位数（25 的表单规范） */
 const amountWan = computed(() => {
@@ -97,7 +111,6 @@ const amountWan = computed(() => {
 })
 const MONEY = /^\d{1,16}(\.\d{1,2})?$/
 const formRules = {
-  receivablePlanId: [{ required: true, message: '请选择应收计划', trigger: 'change' }],
   invoiceType: [{ required: true, message: '请选择发票类型', trigger: 'change' }],
   amount: [
     { required: true, message: '请输入开票金额', trigger: 'blur' },
@@ -107,50 +120,41 @@ const formRules = {
   ownerUserId: [{ required: true, message: '请选择开票负责人', trigger: 'change' }]
 }
 
-/** 选中应收计划后提示该期金额，并默认带出付款方与未开票余额 */
-const loadPlanHint = async (planId?: number) => {
-  planHint.value = ''
-  if (!planId) return
-  try {
-    const plan = await ReceivablePlanApi.getReceivablePlan(planId)
-    const page = await InvoiceApi.getInvoicePage({
-      pageNo: 1,
-      pageSize: 200,
-      receivablePlanId: planId
-    })
-    const occupied = (page.list as Invoice[])
-      .filter(
-        (item) => ['draft', 'issued'].includes(item.status ?? '') && item.id !== formData.value.id
-      )
-      .reduce((sum, item) => sum + Math.round(Number(item.amount ?? 0) * 100), 0)
-    const left = Math.max(0, Math.round(Number(plan.amount ?? 0) * 100) - occupied) / 100
-    planHint.value = `本期应收 ${formatAmount(plan.amount, '')}，已开/待开 ${formatAmount(occupied / 100, '')}，可开 ${formatAmount(left, '')}`
-    if (formType.value === 'create') {
-      if (!formData.value.amount && left > 0) formData.value.amount = left
-      if (!formData.value.buyerPartyId && plan.payerPartyId)
-        formData.value.buyerPartyId = plan.payerPartyId
-    }
-  } catch {
-    planHint.value = ''
+watch(() => formData.value.contractId, async (id) => {
+  if (!id || formType.value !== 'create') return
+  allocations.value = []
+  const contract = await ContractApi.getContract(id)
+  if (formData.value.contractId === id && contract) {
+    formData.value.invoiceType = contract.defaultInvoiceType ?? 'special'
+    formData.value.taxRate = contract.defaultTaxRate ?? 6
   }
-}
-watch(() => formData.value.receivablePlanId, loadPlanHint)
+})
 
 const open = async (type: 'create' | 'update', id?: number, defaults?: Partial<Invoice>) => {
   dialogVisible.value = true
   formType.value = type
   fixedPlan.value = !!defaults?.receivablePlanId
+  allocationMode.value = 'auto'
+  allocations.value = []
   formData.value = {
-    invoiceType: 'normal',
+    invoiceType: 'special',
+    taxRate: 6,
     ownerUserId: useUserStore().getUser.id,
     requestKey: `invoice-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     ...(defaults ?? {})
   }
   nextTick(() => formRef.value?.clearValidate())
+  if (fixedPlan.value && defaults?.receivablePlanId && !defaults.contractId) {
+    const plan = await ReceivablePlanApi.getReceivablePlan(defaults.receivablePlanId)
+    formData.value.contractId = plan?.contractId
+    formData.value.buyerPartyId = plan?.payerPartyId ?? undefined
+  }
   if (type === 'update' && id) {
     formLoading.value = true
     try {
       formData.value = await InvoiceApi.getInvoice(id)
+      allocations.value = await InvoiceApi.allocations(id)
+      allocationMode.value = allocations.value.length ? 'manual' : 'auto'
     } finally {
       formLoading.value = false
     }
@@ -160,10 +164,17 @@ const open = async (type: 'create' | 'update', id?: number, defaults?: Partial<I
 const emit = defineEmits<{ success: [] }>()
 const submitForm = async () => {
   await formRef.value.validate()
+  if (!formData.value.contractId && !formData.value.receivablePlanId) return message.warning('请选择本方合同')
+  if (!fixedPlan.value && allocationMode.value === 'manual' &&
+    (!allocations.value.length || allocations.value.some((item) => !item.receivablePlanId || !(Number(item.amount) > 0)))) {
+    return message.warning('请填写分摊期次及金额')
+  }
   formLoading.value = true
   try {
     await InvoiceApi.saveDraft({
       ...formData.value,
+      receivablePlanId: fixedPlan.value ? formData.value.receivablePlanId : undefined,
+      allocations: !fixedPlan.value && allocationMode.value === 'manual' ? allocations.value as InvoiceAllocation[] : undefined,
       taxRate: formData.value.taxRate === '' ? undefined : formData.value.taxRate
     })
     message.success('已登记待开票')

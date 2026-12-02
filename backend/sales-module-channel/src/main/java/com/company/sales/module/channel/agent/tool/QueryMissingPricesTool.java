@@ -28,8 +28,12 @@ public class QueryMissingPricesTool extends AbstractChannelTool {
         this.debtService = debtService;
     }
 
+    @jakarta.annotation.Resource
+    private com.company.sales.module.channel.service.ChannelBusinessGuard permissionGuard;
+
     @Override
     protected Object doExecute(JSONObject input) {
+        permissionGuard.requirePermission("channel:finance:secret");
         List<MissingPriceRespVO> all = debtService.missingPrices(null);
         String channelName = input.getStr("channelName");
         List<MissingPriceRespVO> items = all.stream()

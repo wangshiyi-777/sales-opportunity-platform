@@ -8,6 +8,8 @@ export interface Invoice {
   opportunityId?: number
   contractId?: number
   receivablePlanId?: number
+  redOfInvoiceId?: number
+  allocations?: InvoiceAllocation[]
   code?: string
   requestKey?: string
   invoiceNo?: string | null
@@ -25,6 +27,21 @@ export interface Invoice {
   createTime?: number | string
 }
 
+export interface InvoiceAllocation {
+  receivablePlanId: number
+  amount: number | string
+}
+
+export interface InvoiceRedOffsetRequest {
+  invoiceId: number
+  invoiceNo: string
+  issuedDate: string
+  amount: number | string
+  reason: string
+  requestKey: string
+  allocations?: InvoiceAllocation[]
+}
+
 export interface InvoiceIssueRequest {
   id: number
   lockVersion: number
@@ -34,6 +51,10 @@ export interface InvoiceIssueRequest {
 }
 
 export const InvoiceApi = {
+  allocations: async (id: number): Promise<InvoiceAllocation[]> =>
+    await request.get({ url: '/channel/invoice/allocations', params: { id } }),
+  redOffset: async (data: InvoiceRedOffsetRequest) =>
+    await request.post({ url: '/channel/invoice/red-offset', data }),
   getInvoicePage: async (params: any) => {
     return await request.get({ url: `/channel/invoice/page`, params })
   },

@@ -2,6 +2,11 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <meta name="theme-color" content="#0F5C4A" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="渠道经营" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#eef1ee" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#111614" media="(prefers-color-scheme: dark)" />
@@ -161,6 +166,25 @@
       }
 
       /* ---------- 底部导航 ---------- */
+      .page-title { margin: 0 0 4px; font-size: 20px; }
+      .page-sub { margin: 18px 0 6px; font-size: 14px; color: var(--muted, #667); }
+      .page-hint { margin: 0 0 12px; font-size: 13px; line-height: 1.6; color: var(--muted, #667); }
+      .tab-page { flex: 1; overflow-y: auto; padding: 8px 16px 24px; }
+      .item-actions { display: flex; gap: 8px; margin-top: 8px; }
+      .task-list { display: flex; flex-direction: column; gap: 8px; }
+      /* 四期（H5-8）：深色模式下写死白底几乎看不清，改用主题变量 */
+      .task-item { padding: 10px 12px; background: var(--sheet); border: 1px solid var(--rule); border-radius: 10px; }
+      .task-item__title { font-size: 14px; color: var(--ink, #1d2129); }
+      .task-item__meta { margin-top: 3px; font-size: 12px; color: #7a8480; }
+      .task-item .btn { margin-top: 8px; }
+      .lens { display: inline-flex; overflow: hidden; margin-left: auto; border: 1px solid #dde2dc; border-radius: 8px; }
+      .lens button { padding: 2px 10px; font-size: 12px; color: #5a6661; background: transparent; border: 0; border-right: 1px solid #dde2dc; }
+      .lens button:last-child { border-right: 0; }
+      .lens button.on { color: #fff; background: var(--brand, #0f5c4a); }
+      .inbox-result { margin-top: 12px; padding: 10px 12px; background: var(--sheet); border: 1px solid var(--rule); border-radius: 10px; }
+      .inbox-result .item { display: flex; gap: 8px; align-items: center; padding: 6px 0; font-size: 13px; border-bottom: 1px solid #f0f2f1; }
+      .inbox-result .item:last-child { border-bottom: none; }
+      .inbox-list .item { padding: 10px 12px; margin-bottom: 8px; font-size: 13px; line-height: 1.5; background: var(--sheet); border: 1px solid var(--rule); border-radius: 10px; }
       .tabbar {
         display: flex;
         background: var(--sheet);
@@ -553,6 +577,8 @@
       .textarea {
         width: 100%;
         min-height: 42px;
+        /* 四期（H5-7）：iOS Safari 对小于 16px 的输入框会在聚焦时自动放大页面 */
+        font-size: 16px;
         border: 1px solid transparent;
         background: var(--sheet);
         border-radius: var(--r-md);
@@ -1142,6 +1168,7 @@
       <div class="topbar">
         <button class="back" id="backBtn" hidden aria-label="返回"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <h1 id="pageTitle">渠道助手</h1>
+        <div class="lens" id="lensBar" hidden></div>
         <small id="who" title="点击退出登录"></small>
       </div>
       <div class="view" id="view"></div>
@@ -1151,13 +1178,8 @@
           <button id="contextClear">取消关联</button>
         </div>
         <div class="chips" id="chips"></div>
-        <div class="quick" id="quick">
-          <button class="qbtn" data-phrase="登记电信还款：">还款</button>
-          <button class="qbtn" data-phrase="登记回款：">回款</button>
-          <button class="qbtn" data-phrase="记录还款承诺：">承诺</button>
-          <button class="qbtn" data-phrase="登记实际成本：">成本</button>
-          <button class="qbtn" data-phrase="记跟进：">跟进</button>
-        </div>
+        <!-- 记账快捷按钮按能力显示（renderQuickButtons 用 bootstrap 的能力集决定） -->
+        <div class="quick" id="quick"></div>
         <div class="composer">
           <textarea
             class="textarea"
@@ -1165,15 +1187,34 @@
             rows="1"
             placeholder="想做什么直接说"
           ></textarea>
-          <button class="btn" id="voiceBtn" hidden title="语音输入">🎤</button>
+          <button class="btn" id="voiceBtn" hidden title="语音输入"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
           <button class="btn primary" id="sendBtn">发送</button>
         </div>
       </div>
-      <nav class="tabbar" id="tabbar">
-        <button data-tab="home" class="active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></svg>首页</button>
-        <button data-tab="opps"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>商机</button>
-        <button data-tab="chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 18.5V7a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H8.5z"/><path d="M9 9.5h6M9 12.5h3.5"/></svg>助手</button>
-      </nav>
+      <div class="tab-page" id="tab-inbox" hidden>
+      <h2 class="page-title">随手记</h2>
+      <p class="page-hint">接完电话、看完群消息，把文字粘进来或拍张截图，AI 认领项目并拆成待办。确认后才写进账本。</p>
+      <textarea class="input" id="inboxText" rows="6" placeholder="粘贴微信聊天记录……"></textarea>
+      <div class="row">
+        <button class="btn" id="inboxPick">选聊天截图</button>
+        <input type="file" id="inboxFile" accept="image/*" hidden />
+        <button class="btn primary" id="inboxParse">看看拆出什么</button>
+      </div>
+      <div id="inboxResult" class="inbox-result" hidden></div>
+      <h3 class="page-sub">待确认收件箱</h3>
+      <div id="inboxList" class="inbox-list"></div>
+      </div>
+
+      <!-- 底栏按 /mobile/bootstrap 下发的能力动态渲染（单职能员工不会看到无关入口） -->
+      <div class="tab-page" id="tab-tasks" hidden>
+      <h2 class="page-title">我的任务</h2>
+      <p class="page-hint">指派给我的交付事项，点一下就能推进状态；临期里程碑会单独列在下方。</p>
+      <div id="taskList" class="task-list"></div>
+      <h3 class="page-sub">临期里程碑</h3>
+      <div id="milestoneList" class="task-list"></div>
+      </div>
+
+      <nav class="tabbar" id="tabbar"></nav>
     </div>
 
     <div class="login" id="login" hidden>
@@ -1252,6 +1293,22 @@
       }
 
       /** 统一请求：401 时用 refreshToken 换新令牌并重试一次；业务错误抛出后端提示 */
+      /**
+       * 四期（M-6）：上传附件并返回 { id, name, url }。
+       * 走 /channel/inbox/upload（内部直接入库并返回编号），不再要求 infra:file:query。
+       */
+      async function uploadFileForId(formData) {
+        const res = await fetch(API + '/channel/inbox/upload', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + accessToken },
+          body: formData
+        })
+        const data = await res.json()
+        if (data.code !== 0) throw new Error(data.msg || '上传失败')
+        if (!data.data || !data.data.id) throw new Error('上传成功但没有拿到文件编号')
+        return data.data
+      }
+
       async function api(path, options = {}, retried = false) {
         const res = await fetch(API + path, {
           method: options.method || 'GET',
@@ -1413,6 +1470,112 @@
       }
 
       /* ====================== 页面状态与路由 ====================== */
+      /** 底栏图标：线性 SVG，零 Emoji（三期 §4.1） */
+      const TAB_ICONS = {
+        today: '<path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/>',
+        opps: '<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M8 9h8M8 13h8M8 17h5"/>',
+        tasks: '<path d="M5 6.5 7 8.5 10 5"/><path d="M5 12.5 7 14.5 10 11"/><path d="M13 7h6M13 13h6M13 19h6"/>',
+        finance: '<path d="M4 6h16v12H4z"/><path d="M8 10h8M8 14h5"/>',
+        approve: '<path d="M12 3 4 6v6c0 4 3.5 7 8 9 4.5-2 8-5 8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+        inbox: '<path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M4 12h4l1.5 2.5h5L16 12h4"/>',
+        chat: '<path d="M5 18.5V7a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H8.5z"/><path d="M9 9.5h6M9 12.5h3.5"/>'
+      }
+
+      /** 后端 tab key → 前端页面 key */
+      const TAB_PAGES = { today: 'home', opps: 'opps', tasks: 'tasks', finance: 'finance', approve: 'approve', inbox: 'inbox', chat: 'chat' }
+
+      /** 后端 bootstrap 下发的身份信息（与页面启动函数 boot() 同名会冲突，这里叫 identity） */
+      const identity = { caps: {}, lenses: [], multiRole: false, defaultLens: 'all', tabs: [], aiPrompts: [] }
+      let activeLens = 'all'
+
+      /** 按 bootstrap 渲染底栏 + 视角胶囊（三期 §4.2：能力并集，不再猜权限） */
+      function renderChrome() {
+        const bar = $('tabbar')
+        const tabs = identity.tabs && identity.tabs.length ? identity.tabs : [{ key: 'today', label: '今日' }, { key: 'inbox', label: '随手记' }, { key: 'chat', label: '助手' }]
+        bar.innerHTML = tabs
+          .map((tab) => {
+            const page = TAB_PAGES[tab.key] || tab.key
+            return `<button data-tab="${page}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${TAB_ICONS[tab.key] || ''}</svg>${esc(tab.label)}</button>`
+          })
+          .join('')
+        bar.querySelectorAll('button').forEach((b) => {
+          b.onclick = () => switchTab(b.dataset.tab)
+        })
+
+        const lensBar = $('lensBar')
+        if (identity.multiRole && identity.lenses && identity.lenses.length >= 2) {
+          const items = [{ key: 'all', label: '全部' }].concat(
+            identity.lenses.map((k) => ({ key: k, label: { sales: '跑单', delivery: '交付', finance: '核账' }[k] || k }))
+          )
+          lensBar.innerHTML = items
+            .map((item) => `<button data-lens="${item.key}" class="${activeLens === item.key ? 'on' : ''}">${esc(item.label)}</button>`)
+            .join('')
+          lensBar.querySelectorAll('button').forEach((b) => {
+            b.onclick = () => {
+              activeLens = b.dataset.lens
+              renderChrome()
+              switchTab(state.tab)
+            }
+          })
+          lensBar.hidden = false
+        } else {
+          lensBar.hidden = true
+        }
+      }
+
+      /** 一句话记账按钮：总控才有还款/承诺/成本，商务有跟进，财务有回款 */
+      function renderQuickButtons() {
+        const box = $('quick')
+        if (!box) return
+        const caps = identity.caps || {}
+        const items = []
+        if (caps.capSecret) {
+          items.push(['登记电信还款：', '还款'], ['记录还款承诺：', '承诺'], ['登记实际成本：', '成本'])
+        }
+        if (caps.capPresales || caps.capDeliveryExec) items.push(['记跟进：', '跟进'])
+        if (caps.capFinanceOps) items.push(['登记回款：', '回款'])
+        if (caps.capDeliveryExec) items.push(['记客户现场反馈：', '现场反馈'])
+        box.innerHTML = items.map(([text, label]) => `<button class="qbtn" data-phrase="${text}">${label}</button>`).join('')
+        box.querySelectorAll('.qbtn').forEach((b) => {
+          b.onclick = () => {
+            $('input').value = b.dataset.phrase
+            $('input').focus()
+          }
+        })
+      }
+
+      /** 当前视角下是否显示某职能区块 */
+      const inLens = (key) => activeLens === 'all' || activeLens === key
+
+      /**
+       * 待办按当前视角过滤。必须是模块级函数——首页和「商机详情」都要用，
+       * 之前写在 renderHome() 内部，详情页调用时直接 ReferenceError。
+       */
+      const filteredTasks = (list) => {
+        const rows = list || []
+        if (activeLens === 'delivery') return rows.filter((t) => String(t.kind || '').match(/milestone|delivery|acceptance|dev|review/))
+        if (activeLens === 'finance') return rows.filter((t) => String(t.kind || '').match(/receivable|invoice|receipt|deduction|payable|collection/))
+        return rows
+      }
+
+      async function loadBootstrap() {
+        try {
+          const data = await api('/channel/mobile/bootstrap')
+          if (data) {
+            identity.caps = data.capabilities || {}
+            identity.lenses = data.lenses || []
+            identity.multiRole = !!data.multiRole
+            identity.defaultLens = data.defaultLens || 'all'
+            identity.tabs = data.tabs || []
+            identity.aiPrompts = data.aiPrompts || []
+            activeLens = identity.defaultLens
+          }
+        } catch (e) {
+          // 拿不到就退化成默认三格，不让首页挂死
+        }
+        renderChrome()
+      }
+
       const state = {
         tab: 'home',
         stack: [],
@@ -1420,6 +1583,17 @@
         oppMine: true,
         context: null
       }
+
+      /**
+       * 四期（H5-1）：渲染代次。
+       *
+       * <p>各页面的渲染函数是 async 的，`await` 之后直接写 #view。
+       * 用户切页时，旧页面的慢请求返回后会把新页面覆盖掉（切到助手后流式回复甚至写进脱离 DOM 的节点）。
+       * 每次渲染前递增代次，异步返回后不是最新代次就整体丢弃。
+       */
+      let renderGen = 0
+      const beginRender = () => ++renderGen
+      const isCurrentRender = (gen) => gen === renderGen
 
       function setTitle(text, canBack) {
         $('pageTitle').textContent = text
@@ -1437,14 +1611,23 @@
           .querySelectorAll('#tabbar button')
           .forEach((b) => b.classList.toggle('active', b.dataset.tab === tab))
         $('chatDock').hidden = tab !== 'chat'
+        $('view').hidden = tab === 'inbox' || tab === 'tasks'
+        $('tab-inbox').hidden = tab !== 'inbox'
+        $('tab-tasks').hidden = tab !== 'tasks'
+        if (tab === 'inbox') loadInbox()
+        if (tab === 'tasks') loadTasks()
         render()
       }
 
       function render() {
+        beginRender()
         const top = state.stack[state.stack.length - 1]
         if (top) return top()
         if (state.tab === 'home') return renderHome()
         if (state.tab === 'opps') return renderOpps()
+        if (state.tab === 'finance') return renderFinance()
+        if (state.tab === 'approve') return renderApprove()
+        if (state.tab === 'inbox' || state.tab === 'tasks') return undefined
         return renderChat()
       }
 
@@ -1468,7 +1651,13 @@
         root.querySelectorAll('[data-task-done]').forEach((btn) => {
           btn.onclick = (e) => {
             e.stopPropagation()
-            completeTask(tasks.find((t) => String(t.id) === btn.dataset.taskDone))
+            completeTask(tasks.find((t) => String(t.id) === btn.dataset.taskDone && t.kind === btn.dataset.taskKind))
+          }
+        })
+        root.querySelectorAll('[data-task-later]').forEach((btn) => {
+          btn.onclick = (e) => {
+            e.stopPropagation()
+            postponeTask(tasks.find((t) => String(t.id) === btn.dataset.taskLater && t.kind === btn.dataset.taskKind))
           }
         })
       }
@@ -1483,6 +1672,7 @@
 
       /** 我负责的钱：合同 → 开票 → 回款，一条进度看清卡在哪一步 */
       function flowPanel(a) {
+        if (a.ownContractAmount == null) return ''
         const overdue = Number(a.overdueAmount) > 0
         return (
           '<section class="flow" aria-label="我负责的合同金额">' +
@@ -1535,15 +1725,18 @@
       }
 
       async function renderHome() {
+        const gen = beginRender()
         setTitle('渠道助手', false)
         const view = $('view')
         view.innerHTML = '<div class="empty">正在加载…</div>'
         try {
-          const [data, debt, debtChannels] = await Promise.all([
-            api('/channel/mobile/home'),
+          const data = await api('/channel/mobile/home')
+          if (!isCurrentRender(gen)) return
+          const [debt, debtChannels] = data.canViewPrivateLedger ? await Promise.all([
             api('/channel/debt/summary').catch(() => null),
             api('/channel/debt/by-channel').catch(() => [])
-          ])
+          ]) : [null, []]
+          if (!isCurrentRender(gen)) return
           const a = data.amounts || {}
           const tasks = data.tasks || []
           const follows = data.followUps || []
@@ -1553,9 +1746,9 @@
             flowPanel(a) +
             (debt ? debtGroup(debt, debtChannels || []) : '') +
             group(
-              '待办',
-              tasks.length,
-              tasks.length ? tasks.map(taskCard).join('') : '<div class="item-empty">没有待办</div>'
+              activeLens === 'delivery' ? '交付待办' : '待办',
+              filteredTasks(tasks).length,
+              filteredTasks(tasks).length ? filteredTasks(tasks).map(taskCard).join('') : '<div class="item-empty">当前视角没有待办</div>'
             ) +
             group(
               '今天该跟进',
@@ -1586,15 +1779,22 @@
         (t.opportunityId ? '<div class="item tap" data-opp="' + t.opportunityId + '">' : '<div class="item">') +
         '<div class="item-top"><span class="item-title">' + esc(t.title) + '</span>' + dueTag(t.dueTime) + '</div>' +
         '<div class="item-foot"><span class="item-sub">' + esc(KIND[t.kind] || t.kind) + sep + esc(t.opportunityName || '') + '</span>' +
-        '<button class="btn small" data-task-done="' + t.id + '">处理完成</button></div></div>'
+        '<button class="btn small" data-task-done="' + t.id + '" data-task-kind="' + esc(t.kind || '') + '">处理完成</button>' +
+        '<button class="btn small" data-task-later="' + t.id + '" data-task-kind="' + esc(t.kind || '') + '">顺延</button></div></div>'
 
       const followCard = (o) =>
         '<div class="item tap" data-opp="' + o.id + '">' +
         '<div class="item-top"><span class="item-title">' + esc(o.name) + '</span>' + dueTag(o.nextFollowUpTime) + '</div>' +
         '<div class="item-sub">' + esc(o.nextAction || '还没写下一步') + '</div></div>'
 
+      /** 手机待办来自实时风险清单（不是落库任务），完成 = 静默该条风险 + 记一条跟进 */
+      /** 四期（H5-4）：完成 / 顺延按指纹防重复提交 */
+      const taskBusy = new Set()
+
       async function completeTask(task) {
         if (!task) return
+        const busyKey = 'done:' + (task.fingerprint || task.id)
+        if (taskBusy.has(busyKey)) return
         const form = await sheet(
           '完成待办',
           '<div class="sheet-sub">' +
@@ -1604,20 +1804,54 @@
           '完成'
         )
         if (!form || !form.reason.trim()) return
+        if (taskBusy.has(busyKey)) return
+        taskBusy.add(busyKey)
         try {
-          await api('/channel/task/change-status', {
-            method: 'POST',
-            body: {
-              id: task.id,
-              lockVersion: task.lockVersion,
-              status: 'completed',
-              reason: form.reason.trim()
-            }
-          })
+          await api(
+            '/channel/mobile/task/complete?kind=' + encodeURIComponent(task.kind) +
+              '&opportunityId=' + task.opportunityId +
+              '&fingerprint=' + encodeURIComponent(task.fingerprint || '') +
+              '&result=' + encodeURIComponent(form.reason.trim()),
+            { method: 'POST' }
+          )
           toast('已完成')
           render()
         } catch (e) {
           toast(e.message)
+        } finally {
+          taskBusy.delete(busyKey)
+        }
+      }
+
+      /** 待办顺延：1 天 / 3 天 / 下周一 */
+      async function postponeTask(task) {
+        if (!task) return
+        const busyKey = 'later:' + (task.fingerprint || task.id)
+        if (taskBusy.has(busyKey)) return
+        const form = await sheet(
+          '顺延待办',
+          '<div class="sheet-sub">' + esc(task.title) + '</div>' +
+            '<div class="field"><label>顺延到</label><select class="select" name="preset">' +
+            '<option value="1d">明天</option><option value="3d">三天后</option><option value="next_mon">下周一</option></select></div>',
+          '顺延'
+        )
+        if (!form) return
+        if (taskBusy.has(busyKey)) return
+        taskBusy.add(busyKey)
+        try {
+          await api(
+            '/channel/mobile/task/postpone?kind=' + encodeURIComponent(task.kind) +
+              '&opportunityId=' + task.opportunityId +
+              '&fingerprint=' + encodeURIComponent(task.fingerprint || '') +
+              '&preset=' + encodeURIComponent(form.preset || '1d'),
+            { method: 'POST' }
+          )
+          toast('已顺延')
+          render()
+        } catch (e) {
+          toast(e.message)
+        } finally {
+          taskBusy.delete(busyKey)
         }
       }
 
@@ -1651,11 +1885,16 @@
         loadOpps()
       }
 
+      /** 四期（H5-15）：商机搜索请求序号，旧的慢响应不能覆盖新关键字的结果 */
+      let oppSearchSeq = 0
+
       async function loadOpps() {
+        const seq = ++oppSearchSeq
         const list = $('oppList')
         try {
           const q = new URLSearchParams({ keyword: state.oppKeyword, mine: String(state.oppMine), limit: '50' })
           const rows = await api('/channel/mobile/opportunities?' + q)
+          if (seq !== oppSearchSeq) return
           list.innerHTML =
             '<div class="list">' +
             (rows.length
@@ -1680,27 +1919,29 @@
         (extra ? '<span class="note">' + extra + '</span>' : '') + '</span></div>'
 
       async function renderOpportunity(id) {
+        const gen = beginRender()
         setTitle('商机', true)
         const view = $('view')
         view.innerHTML = '<div class="empty">正在加载…</div>'
         try {
           const d = await api('/channel/mobile/opportunity?id=' + id)
+          if (!isCurrentRender(gen)) return
           const o = d.opportunity
           const a = d.amounts || {}
           const tasks = d.tasks || []
           const follows = d.followUps || []
           const ledger = [
-            ledgerRow('客户预算', amt(a.customerBudget)),
+            a.customerBudget == null ? '' : ledgerRow('客户预算', amt(a.customerBudget)),
             a.confirmedQuoteVersionNo
               ? ledgerRow('确认报价（第 ' + a.confirmedQuoteVersionNo + ' 版）', amt(a.quoteChannelSettlementAmount),
                   '给渠道结算价；对外价 ' + money(a.quoteChannelExternalAmount))
               : '',
-            ledgerRow('渠道/客户合同', amt(a.upstreamContractAmount)),
-            ledgerRow('本方合同', amt(a.ownContractAmount),
+            a.upstreamContractAmount == null ? '' : ledgerRow('渠道/客户合同', amt(a.upstreamContractAmount)),
+            a.ownContractAmount == null ? '' : ledgerRow('本方合同', amt(a.ownContractAmount),
               a.pendingOwnContractCount ? '另有 ' + a.pendingOwnContractCount + ' 份待签' : '', 'total'),
-            ledgerRow('已开票', amt(a.invoicedAmount)),
-            ledgerRow('已回款', amt(a.receivedAmount)),
-            ledgerRow('未收', amt(a.unpaidAmount),
+            a.invoicedAmount == null ? '' : ledgerRow('已开票', amt(a.invoicedAmount)),
+            a.receivedAmount == null ? '' : ledgerRow('已回款', amt(a.receivedAmount)),
+            a.unpaidAmount == null ? '' : ledgerRow('未收', amt(a.unpaidAmount),
               Number(a.overdueAmount) > 0 ? '其中逾期 ' + money(a.overdueAmount) : '',
               Number(a.overdueAmount) > 0 ? 'danger' : '')
           ].join('')
@@ -1710,7 +1951,13 @@
             stageTag(o.stage) +
             '<div class="next"><b>下一步' + (o.nextFollowUpTime ? '（' + fmtTime(o.nextFollowUpTime) + '）' : '') + '</b>' +
             esc(o.nextAction || '还没写下一步') + '</div>' +
-            '<div class="btns"><button class="btn primary" id="btnFollow">记跟进</button>' +
+            '<div class="btns">' + (d.canEditCommercial ? '<button class="btn primary" id="btnFollow">记跟进</button>' : '') +
+            (identity.caps.capDeliveryExec ? '<button class="btn" id="btnOnsite">记现场反馈</button>' : '') +
+            (identity.caps.capCustomerContact ? '<button class="btn" id="btnCall">拨打客户</button>' : '') +
+            (d.canEditCommercial && (identity.caps.capFinanceOps || identity.caps.capPresales)
+              ? '<button class="btn" id="btnInstruct">通知财务</button>'
+              : '') +
+            (identity.caps.capDeliveryManage || identity.caps.capDeliveryExec ? '<button class="btn" id="btnAccept">传验收单</button>' : '') +
             '<button class="btn" id="btnAsk">问助手</button></div></section>' +
             (d.pendingRequirementCount
               ? '<div class="notice">有 ' + d.pendingRequirementCount + ' 条需求或问题在等客户确认</div>'
@@ -1719,12 +1966,17 @@
               ? group('待办', tasks.length, tasks.map((t) =>
                   '<div class="item"><div class="item-top"><span class="item-title">' + esc(t.title) + '</span>' + dueTag(t.dueTime) + '</div>' +
                   '<div class="item-foot"><span class="item-sub">' + esc(KIND[t.kind] || '') + '</span>' +
-                  '<button class="btn small" data-task-done="' + t.id + '">处理完成</button></div></div>').join(''))
+                  '<button class="btn small" data-task-done="' + t.id + '" data-task-kind="' + esc(t.kind || '') + '">处理完成</button>' +
+        '<button class="btn small" data-task-later="' + t.id + '" data-task-kind="' + esc(t.kind || '') + '">顺延</button></div></div>').join(''))
               : '') +
-            '<section class="group"><div class="group-head">金额</div><div class="list ledger">' + ledger + '</div></section>' +
+            (ledger ? '<section class="group"><div class="group-head">金额</div><div class="list ledger">' + ledger + '</div></section>' : '') +
             group('跟进记录', follows.length,
               follows.length ? '<div class="timeline">' + follows.map(followItem).join('') + '</div>' : '<div class="item-empty">还没有跟进，点上面的「记跟进」</div>')
-          $('btnFollow').onclick = () => recordFollowUp(o, d.contacts || [])
+          if ($('btnFollow')) $('btnFollow').onclick = () => recordFollowUp(o, d.contacts || [])
+          if ($('btnOnsite')) $('btnOnsite').onclick = () => recordOnsiteFeedback(o)
+          if ($('btnCall')) $('btnCall').onclick = () => callCustomer(o.id)
+          if ($('btnInstruct')) $('btnInstruct').onclick = () => sendInstruction(o)
+          if ($('btnAccept')) $('btnAccept').onclick = () => uploadAcceptance(o)
           $('btnAsk').onclick = () => {
             state.context = { id: o.id, name: o.name }
             switchTab('chat')
@@ -1739,6 +1991,158 @@
         '<div class="tl"><div class="when">' + fmtTime(f.occurredTime) + sep + esc(METHOD[f.method] || f.method) + '</div>' +
         '<div class="content">' + esc(f.content) + '</div>' +
         (f.nextAction ? '<div class="next-step">下一步：' + esc(f.nextAction) + '</div>' : '') + '</div>'
+
+      /** 记客户现场反馈（实施/PM 常用） */
+      async function recordOnsiteFeedback(o) {
+        const form = await sheet(
+          '记客户现场反馈',
+          '<div class="sheet-sub">' + esc(o.name) + '</div>' +
+            '<div class="field"><label>客户说什么</label><textarea class="textarea" name="text" required placeholder="如：现场提出报表要加合计列"></textarea></div>',
+          '记录'
+        )
+        if (!form || !form.text.trim()) return
+        try {
+          await api('/channel/mobile/onsite-feedback?opportunityId=' + o.id + '&text=' + encodeURIComponent(form.text.trim()), { method: 'POST' })
+          toast('已记录')
+          renderOpportunity(o.id)
+        } catch (e) {
+          toast(e.message)
+        }
+      }
+
+      /** 拨打最终客户对接人（仅 capCustomerContact） */
+      async function callCustomer(id) {
+        try {
+          const list = await api('/channel/mobile/customer-contacts?opportunityId=' + id)
+          const rows = list || []
+          if (!rows.length) {
+            alert('没有登记最终客户的对接人电话')
+            return
+          }
+          const form = await sheet(
+            '拨打客户',
+            '<div class="field"><label>对接人</label><select class="select" name="idx">' +
+              rows
+                .map(
+                  (c, i) =>
+                    '<option value="' + i + '">' + esc(c.name || '') + (c.title ? '（' + esc(c.title) + '）' : '') +
+                    ' ' + esc(c.mobile || c.phone || '无号码') + '</option>'
+                )
+                .join('') +
+              '</select></div>',
+            '拨打'
+          )
+          if (!form) return
+          const target = rows[Number(form.idx || 0)]
+          const phone = target && (target.mobile || target.phone)
+          if (phone) window.location.href = 'tel:' + phone
+        } catch (e) {
+          toast(e.message)
+        }
+      }
+
+      /** 给财务下指令：通知开票 / 请查到账 */
+      /** 四期（H5-3）：防止连点重复提交 */
+      let instructionBusy = false
+
+      async function sendInstruction(o) {
+        if (instructionBusy) return
+        try {
+          // 四期（H5-3）：幂等键在「打开弹层」时生成一次，重试复用它，后端据此去重；
+          // 之前每次点击都新生成，连续点两下就是两条指令。
+          const requestKey = 'm-fin-' + Date.now() + '-' + Math.random().toString(16).slice(2, 10)
+          const targets = await api('/channel/mobile/instruction-targets?opportunityId=' + o.id)
+          const rows = targets || []
+          if (!rows.length) {
+            alert('这个项目还没有已签的本方合同')
+            return
+          }
+          const form = await sheet(
+            '通知财务',
+            '<div class="field"><label>做什么</label><select class="select" name="type">' +
+              '<option value="check_receipt">请查到账</option><option value="issue_invoice">通知开票</option></select></div>' +
+              '<div class="field"><label>合同期次</label><select class="select" name="idx">' +
+              rows
+                .map((t, i) => '<option value="' + i + '">第 ' + (t.installment_no || 1) + ' 期 · ' + money(t.amount) + '</option>')
+                .join('') +
+              '</select></div>' +
+              '<div class="field"><label>金额</label><input class="input" name="amount" /></div>' +
+              '<div class="field"><label>说明</label><input class="input" name="note" placeholder="如：季总说刚打了 20 万" /></div>',
+            '发给财务'
+          )
+          if (!form) return
+          const target = rows[Number(form.idx || 0)]
+          // 四期（M-7）：金额输错不能静默改用期次金额
+          const requested = Number(String(form.amount == null ? '' : form.amount).replace(/,/g, ''))
+          if (!isFinite(requested) || requested <= 0) {
+            toast('请填写要通知财务的金额（大于 0）')
+            return
+          }
+          if (instructionBusy) return
+          instructionBusy = true
+          await api('/channel/finance-instruction/create', {
+            method: 'POST',
+            body: {
+              instructionType: form.type,
+              opportunityId: o.id,
+              contractId: target.contract_id,
+              receivablePlanId: target.plan_id || null,
+              requestedAmount: requested,
+              requestKey: requestKey,
+              requesterNote: form.note || null
+            }
+          })
+          toast('已发给财务')
+        } catch (e) {
+          toast(e.message)
+        } finally {
+          instructionBusy = false
+        }
+      }
+
+      /** 拍照上传验收单并提交里程碑完成 */
+      async function uploadAcceptance(o) {
+        try {
+          // 用详情接口下发的「本商机全部未通过里程碑」，不再用 my-work（那条按项目负责人过滤，实施永远查不到）
+          const data = await api('/channel/mobile/opportunity?id=' + o.id)
+          const list = (data && data.milestones) || []
+          if (!list.length) {
+            alert('这个项目还没有未通过的里程碑，可以到电脑端先排期')
+            return
+          }
+          const form = await sheet(
+            '上传验收单',
+            '<div class="field"><label>里程碑</label><select class="select" name="idx">' +
+              list.map((m, i) => '<option value="' + i + '">' + esc(m.name || '') + ' · 计划 ' + esc(m.plannedDate || m.planned_date || '待定') + '</option>').join('') +
+              '</select></div>' +
+              '<div class="field"><label>选验收单照片</label><input class="input" name="file" type="file" accept="image/*" /></div>' +
+              '<div class="field"><label>验收意见</label><input class="input" name="result" placeholder="选填" /></div>',
+            '提交'
+          )
+          if (!form) return
+          // 弹窗提交后 DOM 已销毁，不能再 querySelector——直接从表单返回值里取 File
+          const file = form.file instanceof File && form.file.size > 0 ? form.file : null
+          if (!file) {
+            alert('请先拍照或选择验收单')
+            return
+          }
+          // 四期（M-6）：走收件箱的上传接口，直接拿文件编号；不再翻 /infra/file/page
+          const fd = new FormData()
+          fd.append('file', file)
+          const uploaded = await uploadFileForId(fd)
+          const milestone = list[Number(form.idx || 0)]
+          await api(
+            '/channel/mobile/acceptance/submit?milestoneId=' + milestone.id +
+              '&fileIds=' + encodeURIComponent(JSON.stringify([uploaded.id])) +
+              '&result=' + encodeURIComponent(form.result || ''),
+            { method: 'POST' }
+          )
+          toast('已提交验收')
+          renderOpportunity(o.id)
+        } catch (e) {
+          toast(e.message)
+        }
+      }
 
       async function recordFollowUp(o, contacts) {
         const contactOptions = contacts
@@ -1788,7 +2192,12 @@
       }
 
       /* ====================== 助手对话（AgentScope Pipeline，SSE） ====================== */
-      const QUICK = ['电信欠我们多少', '电信签了我们还没签的', '签了还没收款的', '合同总额、已收、未收', '记跟进：']
+      /**
+       * 助手快捷词：三期改为读 bootstrap 下发的 aiPrompts（按能力生成）。
+       * 拿不到时退回一组通用词，绝不再向普通员工露「电信欠多少」这种老板专问。
+       */
+      const QUICK_FALLBACK = ['我有哪些超过 14 天没推进的商机？', '记跟进：', '这个项目现在什么情况？']
+      const quickPrompts = () => (identity.aiPrompts && identity.aiPrompts.length ? identity.aiPrompts : QUICK_FALLBACK)
       const TOOL_LABELS = {
         query_pipeline: '查询业务链路',
         search_opportunities: '搜索商机',
@@ -1841,7 +2250,8 @@
         view.appendChild(chatRoot())
         $('contextBar').hidden = !state.context
         $('contextText').textContent = state.context ? '已关联商机：' + state.context.name : ''
-        $('chips').innerHTML = QUICK.map((q) => '<button class="chip">' + esc(q) + '</button>').join('')
+        $('chips').innerHTML = quickPrompts().map((q) => '<button class="chip">' + esc(q) + '</button>').join('')
+        renderQuickButtons()
         $('chips')
           .querySelectorAll('.chip')
           .forEach((chip) => {
@@ -2208,10 +2618,17 @@
           const o = d.opportunity || {}
           const a = d.amounts || {}
           el = addCard(
-            '<div class="item tap" data-opp="' + o.id + '"><div class="item-top"><span class="item-title">' + esc(o.name) + '</span>' +
-              stageTag(o.stage) + '</div></div><div class="ledger">' +
-              ledgerRow('本方合同', amt(a.ownContractAmount)) + ledgerRow('已开票', amt(a.invoicedAmount)) +
-              ledgerRow('已回款', amt(a.receivedAmount)) + ledgerRow('开票未收', amt(a.invoicedUnreceivedAmount)) + '</div>',
+            // 四期（M-8）：原来写成了 '...' + a.ownContractAmount == null ? ...，
+            // 运算符优先级让整个条件恒为 false——卡片缺名称/阶段/金额，还多一个 </div>。
+            // 改成先拼卡片头、再按金额是否下发决定要不要拼账目行。
+            '<div class="item tap" data-opp="' + esc(String(o.id || '')) + '">' +
+              '<div class="item-top"><span class="item-title">' + esc(o.name) + '</span>' + stageTag(o.stage) + '</div></div>' +
+              ((a.ownContractAmount == null && a.receivedAmount == null)
+                ? ''
+                : '<div class="ledger">' +
+                  (a.ownContractAmount == null ? '' : ledgerRow('本方合同', amt(a.ownContractAmount)) + ledgerRow('已开票', amt(a.invoicedAmount))) +
+                  (a.receivedAmount == null ? '' : ledgerRow('已回款', amt(a.receivedAmount)) + ledgerRow('开票未收', amt(a.invoicedUnreceivedAmount))) +
+                  '</div>'),
             'plain'
           )
         } else if (ev.toolName === 'business_summary' && d) {
@@ -2493,19 +2910,405 @@
       }
 
       function logout() {
+        // 四期（H5-5）：调一下服务端登出，把令牌作废（失败也继续清本地）
+        const oldToken = accessToken
+        if (oldToken) {
+          fetch(API + '/system/auth/logout', {
+            method: 'POST',
+            headers: { Authorization: 'Bearer ' + oldToken }
+          }).catch(() => {})
+        }
         store.set('channel_mobile_token', '')
         store.set('channel_mobile_refresh', '')
+        // 四期：用户名、能力集、页面内容、输入框都要清，否则下一个人会继承上一个人的身份
+        store.set('channel_mobile_user', '')
         accessToken = ''
         refreshToken = ''
+        identity.tabs = []
+        identity.caps = {}
+        identity.lenses = []
+        identity.multiRole = false
+        identity.defaultLens = 'all'
         if (chat.controller) chat.controller.abort()
         chat.el = null
         chat.conversationId = ''
         state.context = null
+        const view = $('view')
+        if (view) view.innerHTML = ''
+        const input = $('loginInput') || document.querySelector('.login .input')
+        if (input) input.value = ''
+        const who = $('who')
+        if (who) who.textContent = ''
         $('login').hidden = false
       }
 
-      function boot() {
+      /* ---------- 三期：核账视角（财务指令池） ---------- */
+      async function renderFinance() {
+        const gen = beginRender()
+        setTitle('核账', false)
+        const view = $('view')
+        view.innerHTML = '<div class="page-hint">加载中…</div>'
+        try {
+          const list = await api('/channel/finance-instruction/pending')
+          if (!isCurrentRender(gen)) return
+          const rows = list || []
+          if (!rows.length) {
+            view.innerHTML = '<div class="page-hint">没有待处理的指令。</div>'
+            return
+          }
+          view.innerHTML =
+            '<h2 class="page-title">待处理指令</h2>' +
+            rows
+              .map((item) => {
+                const isReceipt = item.instruction_type === 'check_receipt'
+                return `<div class="task-item">
+                  <div class="task-item__title">${esc(item.opportunity_name || '')}</div>
+                  <div class="task-item__meta">${isReceipt ? '请查到账' : '通知开票'} · ${money(item.requested_amount)}</div>
+                  <div class="task-item__actions">
+                    ${
+                      isReceipt
+                        ? `<button class="btn small" data-mob="ok" data-id="${item.id}">已到账</button>
+                           <button class="btn small" data-mob="no" data-id="${item.id}">暂未到账</button>`
+                        : `<button class="btn small" data-mob="issue" data-id="${item.id}">已开出</button>`
+                    }
+                  </div>
+                </div>`
+              })
+              .join('')
+          view.querySelectorAll('button[data-mob]').forEach((btn) => {
+            btn.onclick = async () => {
+              const id = btn.dataset.id
+              try {
+                if (btn.dataset.mob === 'no') {
+                  await api('/channel/finance-instruction/not-arrived?id=' + id + '&note=' + encodeURIComponent('手机端：暂未到账'), { method: 'PUT' })
+                } else if (btn.dataset.mob === 'issue') {
+                  const row = rows.find((r) => String(r.id) === id)
+                  // 必须让财务填真实票号：不能凭空签发一张假发票进账本
+                  const form = await sheet(
+                    '已开出并回传',
+                    '<div class="sheet-sub">' + esc(row.opportunity_name || '') + '</div>' +
+                      '<div class="field"><label>发票号码（必填）</label><input class="input" name="invoiceNo" required /></div>' +
+                      '<div class="field"><label>开票金额</label><input class="input" name="amount" type="number" inputmode="decimal" step="0.01" value="' + row.requested_amount + '" /></div>' +
+                      '<div class="field"><label>开票日期</label><input class="input" name="issuedDate" type="date" /></div>',
+                    '已开出'
+                  )
+                  if (!form || !form.invoiceNo || !form.invoiceNo.trim()) return
+                  // 四期（M-7）：开票金额同样要财务确认，不静默回落到报称金额
+                  const issued = Number(String(form.amount == null ? '' : form.amount).replace(/,/g, ''))
+                  if (!isFinite(issued) || issued <= 0) {
+                    toast('请填写实际开票金额（大于 0）')
+                    return
+                  }
+                  await api('/channel/finance-instruction/issue-invoice?id=' + id, {
+                    method: 'PUT',
+                    body: {
+                      amount: issued,
+                      invoiceNo: form.invoiceNo.trim(),
+                      issuedDate: form.issuedDate || null
+                    }
+                  })
+                } else {
+                  const row = rows.find((r) => String(r.id) === id)
+                  // 让财务核对实际到账金额与日期，而不是直接按报称金额入账
+                  const form = await sheet(
+                    '确认已到账',
+                    '<div class="sheet-sub">' + esc(row.opportunity_name || '') + '</div>' +
+                      '<div class="field"><label>实际到账金额</label><input class="input" name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" value="' + row.requested_amount + '" /></div>' +
+                      '<div class="field"><label>到账日期</label><input class="input" name="date" type="date" /></div>',
+                    '确认到账'
+                  )
+                  if (!form) return
+                  // 四期（M-7）：金额必须由财务确认后原样提交。原来 `Number(x) || 报称金额`
+                  // 会在输错 / 清空时静默改用报称金额入账，等于把错数写进账本。
+                  const received = Number(String(form.amount == null ? '' : form.amount).replace(/,/g, ''))
+                  if (!isFinite(received) || received <= 0) {
+                    toast('请填写实际到账金额（大于 0）')
+                    return
+                  }
+                  await api('/channel/finance-instruction/confirm-receipt?id=' + id, {
+                    method: 'PUT',
+                    body: {
+                      receivedAmount: received,
+                      receivedDate: form.date || null,
+                      note: '手机端确认'
+                    }
+                  })
+                }
+                toast('已处理')
+                renderFinance()
+              } catch (e) {
+                toast(e.message)
+              }
+            }
+          })
+        } catch (e) {
+          view.innerHTML = '<div class="page-hint">' + esc(e.message || '加载失败') + '</div>'
+        }
+      }
+
+      /* ---------- 三期：审批视角（总控待拍板） ---------- */
+      async function renderApprove() {
+        const gen = beginRender()
+        setTitle('待我拍板', false)
+        const view = $('view')
+        view.innerHTML = '<div class="page-hint">加载中…</div>'
+        try {
+          const list = await api('/channel/receivable-deduction/pending')
+          if (!isCurrentRender(gen)) return
+          const rows = list || []
+          view.innerHTML =
+            '<h2 class="page-title">待我拍板</h2>' +
+            (rows.length
+              ? rows
+                  .map(
+                    (item) => `<div class="task-item">
+                      <div class="task-item__title">${esc(item.opportunityName || item.opportunity_name || '')}</div>
+                      <div class="task-item__meta">${esc((item.deductionType || item.deduction_type) === 'bank_fee' ? '银行手续费' : '结算折让')} · ${money(item.amount)}</div>
+                      ${item.reason ? '<div class="task-item__meta">' + esc(item.reason) + '</div>' : ''}
+                      <div class="task-item__actions">
+                        <button class="btn small" data-ap="ok" data-id="${item.id}">通过</button>
+                        <button class="btn small" data-ap="no" data-id="${item.id}">驳回</button>
+                      </div>
+                    </div>`
+                  )
+                  .join('')
+              : '<div class="page-hint">没有待审批的平账扣减。</div>')
+          view.querySelectorAll('button[data-ap]').forEach((btn) => {
+            btn.onclick = async () => {
+              try {
+                const isReject = btn.dataset.ap !== 'ok'
+                const form = await sheet(
+                  isReject ? '驳回平账扣减' : '批准平账扣减',
+                  // 驳回必须写原因（后端 reject 校验必填），批准可以不写
+                  '<div class="field"><label>说明' + (isReject ? ' *' : '') +
+                    '</label><input class="input" name="reason" placeholder="' +
+                    (isReject ? '请填写驳回原因' : '选填') + '" /></div>',
+                  isReject ? '驳回' : '批准'
+                )
+                if (!form) return
+                if (isReject && !String(form.reason || '').trim()) {
+                  toast('驳回必须填写原因')
+                  return
+                }
+                // DecisionRequest 要求 id 放在 body 里（@NotNull）
+                await api('/channel/receivable-deduction/' + (btn.dataset.ap === 'ok' ? 'approve' : 'reject'), {
+                  method: 'PUT',
+                  body: { id: Number(btn.dataset.id), reason: form.reason || '' }
+                })
+                toast('已处理')
+                renderApprove()
+              } catch (e) {
+                toast(e.message)
+              }
+            }
+          })
+        } catch (e) {
+          view.innerHTML = '<div class="page-hint">' + esc(e.message || '加载失败') + '</div>'
+        }
+      }
+
+      /** 单条采纳：可改关联商机与标题，卡片按 AI 拆出的类型原样提交 */
+      async function adoptInbox(id) {
+        const form = await sheet(
+          '确认入库',
+          '<div class="field"><label>标题（会写成一条跟进）</label><input class="input" name="title" required placeholder="如：季总说下周打尾款" /></div>',
+          '入库'
+        )
+        if (!form || !form.title || !form.title.trim()) return
+        try {
+          // 手机端点开的是「我最近投递的」那条：用它已认领的商机；没认领就让用户先到列表里选
+          const list = await api('/channel/inbox/list?status=pending_confirm')
+          const item = (list || []).find((row) => String(row.id) === String(id))
+          if (!item || !item.matched_opportunity_id) {
+            alert('这条还没认出属于哪个项目，请先到电脑端认领后再入库')
+            return
+          }
+          // 沿用 AI 原本拆好的卡片（交付事项 / 财务指令），只把标题改成用户确认过的
+          let cards = []
+          const payload = item.parsed_payload
+          if (Array.isArray(payload)) {
+            cards = payload
+          } else if (typeof payload === 'string') {
+            try {
+              cards = JSON.parse(payload) || []
+            } catch (e) {
+              cards = []
+            }
+          }
+          if (!cards.length) cards = [{ kind: 'follow_up', title: form.title.trim(), content: form.title.trim() }]
+          else if (cards.length === 1) cards = [{ ...cards[0], title: form.title.trim() }]
+          await api('/channel/inbox/adopt', {
+            method: 'PUT',
+            body: { id: Number(id), opportunityId: item.matched_opportunity_id, cards }
+          })
+          toast('已入库')
+          loadInbox()
+        } catch (e) {
+          toast(e.message)
+        }
+      }
+
+      /* ---------- 三期：我的任务（实施/研发视角） ---------- */
+      const NEXT_STATUS = { todo: ['doing', '开始处理'], doing: ['to_verify', '提请验证'], to_verify: ['closed', '已完成'] }
+
+      async function loadTasks() {
+        const box = $('taskList')
+        const msBox = $('milestoneList')
+        box.innerHTML = '<div class="page-hint">加载中…</div>'
+        try {
+          const data = await api('/channel/mobile/my-work')
+          const items = (data && data.deliveryItems) || []
+          box.innerHTML = items.length
+            ? items
+                .map((item) => {
+                  const next = NEXT_STATUS[item.status]
+                  const gated = item.scope_gate_status === 'pending_decision'
+                  return `<div class="task-item">
+                    <div class="task-item__title">${esc(item.title)}</div>
+                    <div class="task-item__meta">${esc(item.project_name || '')}${
+                      item.due_date ? ' · 期望 ' + esc(item.due_date) : ''
+                    }${gated ? ' · <b>超范围待拍板</b>' : ''}</div>
+                    ${
+                      next && !gated
+                        ? `<button class="btn" data-id="${item.id}" data-status="${next[0]}">${next[1]}</button>`
+                        : ''
+                    }
+                  </div>`
+                })
+                .join('')
+            : '<div class="page-hint">暂时没有指派给我的事项。</div>'
+          box.querySelectorAll('button[data-id]').forEach((b) => {
+            b.onclick = async () => {
+              b.disabled = true
+              try {
+                await api('/channel/mobile/delivery-item/status?id=' + b.dataset.id + '&status=' + b.dataset.status, { method: 'PUT' })
+                await loadTasks()
+              } catch (e) {
+                alert(e.message || '操作失败')
+                b.disabled = false
+              }
+            }
+          })
+          const milestones = (data && data.upcomingMilestones) || []
+          msBox.innerHTML = milestones.length
+            ? milestones
+                .map(
+                  (m) =>
+                    `<div class="task-item"><div class="task-item__title">${esc(m.name)}</div><div class="task-item__meta">${esc(
+                      m.project_name || ''
+                    )} · 计划 ${esc(m.planned_date || '')}</div></div>`
+                )
+                .join('')
+            : '<div class="page-hint">近 7 天没有临期里程碑。</div>'
+        } catch (e) {
+          box.innerHTML = `<div class="page-hint">${esc(e.message || '加载失败')}</div>`
+          msBox.innerHTML = ''
+        }
+      }
+
+      /* ---------- 二期：随手记（收件箱投递） ---------- */
+      let inboxPending = null
+      let inboxFileId = ''
+
+      async function loadInbox() {
+        const box = $('inboxList')
+        box.innerHTML = '<div class="page-hint">加载中…</div>'
+        try {
+          const list = await api('/channel/inbox/list?status=pending_confirm')
+          if (!list || !list.length) {
+            box.innerHTML = '<div class="page-hint">收件箱是空的。</div>'
+            return
+          }
+          box.innerHTML = list
+            .map((item) => {
+              const title = (item.raw_text || '（附件）').slice(0, 60)
+              const name = item.opportunity_name || '未认领项目'
+              return `<div class="item" data-inbox="${item.id}">
+                <b>${esc(name)}</b><br/>${esc(title)}
+                <div class="item-actions">
+                  <button class="btn small" data-inbox-adopt="${item.id}">确认入库</button>
+                  <button class="btn small" data-inbox-ignore="${item.id}">忽略</button>
+                </div>
+              </div>`
+            })
+            .join('')
+          box.querySelectorAll('button[data-inbox-adopt]').forEach((btn) => {
+            btn.onclick = () => adoptInbox(btn.dataset.inboxAdopt)
+          })
+          box.querySelectorAll('button[data-inbox-ignore]').forEach((btn) => {
+            btn.onclick = async () => {
+              try {
+                await api('/channel/inbox/ignore?id=' + btn.dataset.inboxIgnore, { method: 'PUT' })
+                toast('已忽略')
+                loadInbox()
+              } catch (e) {
+                toast(e.message)
+              }
+            }
+          })
+        } catch (e) {
+          box.innerHTML = `<div class="page-hint">${esc(e.message || '加载失败')}</div>`
+        }
+      }
+
+      $('inboxPick').onclick = () => $('inboxFile').click()
+      $('inboxFile').onchange = async (event) => {
+        const file = event.target.files && event.target.files[0]
+        if (!file) return
+        const data = new FormData()
+        data.append('file', file)
+        try {
+          // 四期（M-6）：后端上传接口直接返回文件编号，不需要 infra:file:query，也不会写死租户
+          const uploaded = await uploadFileForId(data)
+          // 必须是 JSON 数组字符串："[123]"——后端 attachments() 校验的就是这个格式
+          inboxFileId = JSON.stringify([uploaded.id])
+          $('inboxPick').textContent = '已选 1 张'
+        } catch (e) {
+          alert(e.message || '上传失败')
+        }
+      }
+
+      $('inboxParse').onclick = async () => {
+        const text = $('inboxText').value.trim()
+        if (!text && !inboxFileId) {
+          alert('先粘一段文字或选张截图')
+          return
+        }
+        $('inboxParse').disabled = true
+        try {
+          inboxPending = await api('/channel/inbox/submit', {
+            method: 'POST',
+            body: { rawText: text, fileIds: inboxFileId || undefined, sourceChannel: 'mobile' }
+          })
+          const result = $('inboxResult')
+          const cards = (inboxPending.cards || [])
+            .map((c) => `<div class="item"><span>${esc(c.title)}</span></div>`)
+            .join('')
+          result.innerHTML = `<div class="page-hint">认领：${
+            esc(inboxPending.matchedOpportunityName || '没认出项目（请到电脑端确认）')
+          }</div>${cards}<div class="row"><button class="btn primary" id="inboxSave">存进收件箱</button></div>`
+          result.hidden = false
+          $('inboxSave').onclick = async () => {
+            alert('已存进待确认收件箱，稍后在电脑端勾选入库')
+            $('inboxText').value = ''
+            $('inboxFile').value = ''
+            inboxFileId = ''
+            inboxPending = null
+            result.hidden = true
+            $('inboxPick').textContent = '选聊天截图'
+            loadInbox()
+          }
+        } catch (e) {
+          alert(e.message || '拆解失败')
+        } finally {
+          $('inboxParse').disabled = false
+        }
+      }
+
+      async function boot() {
         $('who').textContent = store.get('channel_mobile_user')
+        // 先拿身份聚合（底栏/视角/能力），再进首页，避免底栏先渲染成默认三格再跳变
+        await loadBootstrap()
         switchTab('home')
       }
 

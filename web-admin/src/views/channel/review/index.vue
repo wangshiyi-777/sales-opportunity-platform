@@ -22,10 +22,10 @@ defineOptions({ name: 'ChannelReview' })
 
 const tabs = [
   { key: 'performance', label: '个人业绩与提成', comp: load('performance') },
-  { key: 'annual-target', label: '年度目标', comp: load('annualtarget') },
-  { key: 'monthly-review', label: '月度复盘', comp: load('monthlyreview') },
-  { key: 'annual-review', label: '年度合作复盘报告', comp: load('annualreview') },
-  { key: 'year-summary', label: '年终总结', comp: load('yearsummary') },
-  { key: 'year-snapshot', label: '年度结账快照', comp: load('yearsnapshot') }
+  { key: 'annual-target', label: '年度目标', comp: load('annualtarget'), perm: ['channel:annual-target:query'] },
+  { key: 'monthly-review', label: '月度复盘', comp: load('monthlyreview'), perm: ['channel:debt:query'], secret: true },
+  { key: 'annual-review', label: '年度合作复盘报告', comp: load('annualreview'), perm: ['channel:annual-review:query'] },
+  { key: 'year-summary', label: '年终总结', comp: load('yearsummary'), perm: ['channel:year-summary:query'] },
+  { key: 'year-snapshot', label: '年度结账快照', comp: load('yearsnapshot'), perm: ['channel:year-snapshot:query'], secret: true }
 ]
 </script>

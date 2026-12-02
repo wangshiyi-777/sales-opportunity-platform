@@ -180,6 +180,17 @@ const decide = async (accept: boolean) => {
     if (!accept) props.pending.cards.forEach((card) => (approved[card.toolCallId] = false))
     state.value = accept ? 'done' : 'cancelled'
     emit('decided', accept && anyApproved.value)
+  } catch (error: any) {
+    // confirm 接口要等后端把决策续跑完才返回，超过 20 秒会超时；
+    // 这时决策其实已经提交，后续输出还能通过 reconnect 拿到，不能提示「失败，请重试」——
+    // 用户重复点会导致重复确认，所以按「已提交」处理，交给上层继续接收
+    const msg = String(error?.msg || error?.message || '')
+    if (/timeout|超时|time out/i.test(msg)) {
+      state.value = accept ? 'done' : 'cancelled'
+      emit('decided', accept && anyApproved.value)
+      return
+    }
+    message.error(msg || '确认失败，请重试')
   } finally {
     busy.value = ''
   }

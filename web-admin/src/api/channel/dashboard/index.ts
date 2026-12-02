@@ -34,6 +34,8 @@ export interface DashboardStage {
 }
 
 export interface DashboardSummary {
+  /** 四期：被折叠的「60 天以上静态缺漏」条数 */
+  staleRiskCount?: number
   /** 老板问题 1、2：按负责人筛选时为空 */
   wonNotSignedCount?: number | null
   wonNotSignedAmount?: number | null

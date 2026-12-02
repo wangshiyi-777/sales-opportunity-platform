@@ -1,6 +1,7 @@
 import request from '@/config/axios'
 import { config } from '@/config/axios/config'
-import { getAccessToken, getTenantId } from '@/utils/auth'
+import { getAccessToken, getTenantId, getRefreshToken, setToken } from '@/utils/auth'
+import axios from 'axios'
 
 export interface AgentOption {
   value: string
@@ -87,17 +88,49 @@ const headers = (): Record<string, string> => {
  * 读取 SSE 流，逐条回调事件，流结束时 resolve。
  * 不用 EventSource：需要 POST 与 Authorization 头；也不用 fetch-event-source：它会在流结束时自动重连。
  */
+/**
+ * 四期（W-3）：流式请求用的是裸 fetch，不走 axios 拦截器，
+ * 令牌过期时不会自动刷新，用户只会看到「登录已过期」。
+ * 这里在 401 时用 refreshToken 换一次新令牌再重试一次。
+ */
+const refreshAccessToken = async (): Promise<boolean> => {
+  const refreshToken = getRefreshToken()
+  if (!refreshToken) return false
+  try {
+    const res = await axios.post(
+      `${config.base_url}/system/auth/refresh-token?refreshToken=${encodeURIComponent(refreshToken)}`,
+      null,
+      { headers: { 'tenant-id': String(getTenantId() ?? '') } }
+    )
+    const token = res?.data?.data
+    if (token?.accessToken) {
+      setToken(token)
+      return true
+    }
+  } catch {
+    // 刷新失败：交给调用方提示重新登录
+  }
+  return false
+}
+
 const readStream = async (
   url: string,
   init: RequestInit,
   onEvent: (event: PipelineEvent) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  retried = false
 ): Promise<void> => {
-  const response = await fetch(url, {
+  let response = await fetch(url, {
     ...init,
     signal,
     headers: { ...headers(), ...(init.headers as any) }
   })
+  // 四期（W-3）：401 先刷新令牌再重试一次（只重试一次，避免死循环）
+  if (!retried && (response.status === 401 || response.status === 403)) {
+    if (await refreshAccessToken()) {
+      return readStream(url, init, onEvent, signal, true)
+    }
+  }
   const contentType = response.headers.get('content-type') || ''
   if (!response.ok || contentType.includes('application/json')) {
     let message = `请求失败（${response.status}）`

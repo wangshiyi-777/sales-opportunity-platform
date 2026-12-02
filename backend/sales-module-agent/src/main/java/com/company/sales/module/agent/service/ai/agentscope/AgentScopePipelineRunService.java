@@ -340,7 +340,15 @@ public final class AgentScopePipelineRunService {
                 admission,
                 executionMessages,
                 project,
-                ToolExecutionMode.FULL_ACCESS);
+                // 四期安全修复：这里原来写死 FULL_ACCESS —— 它在 AgentToolPermissionPolicy 里
+                // 会映射成 PermissionMode.BYPASS，所有写工具都不问就执行。
+                // 于是「先让一次运行失败/取消，再调 /pipeline/continue」就能绕过写操作确认，
+                // 让模型直接登记到账、改价格、登记还款。
+                //
+                // 运行表没有保存本轮的 toolExecutionMode，无从还原原策略；
+                // 继续运行一律回落到 DEFAULT：只读工具自动放行、写工具必须确认，
+                // 与正常对话一致，且不会比原策略更宽松。
+                ToolExecutionMode.DEFAULT);
     }
 
     private void requireContinuableRoot(AgentRun previous, long userId) {

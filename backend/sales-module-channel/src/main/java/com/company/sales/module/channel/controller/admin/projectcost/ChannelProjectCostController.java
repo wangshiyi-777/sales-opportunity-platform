@@ -28,21 +28,21 @@ public class ChannelProjectCostController {
 
     @GetMapping("/list")
     @Operation(summary = "项目实际成本列表")
-    @PreAuthorize("@ss.hasPermission('channel:debt:query')")
+    @PreAuthorize("@ss.hasPermission('channel:finance:cost-accounting')")
     public CommonResult<List<ProjectCostRespVO>> list(@RequestParam(value = "opportunityId", required = false) Long opportunityId) {
         return success(costService.list(opportunityId));
     }
 
     @PostMapping("/create")
     @Operation(summary = "登记项目实际成本")
-    @PreAuthorize("@ss.hasPermission('channel:opportunity:update')")
+    @PreAuthorize("@ss.hasPermission('channel:finance:cost-accounting')")
     public CommonResult<Long> create(@Valid @RequestBody ProjectCostSaveReqVO request) {
         return success(costService.create(request));
     }
 
     @DeleteMapping("/delete")
     @Operation(summary = "删除项目实际成本")
-    @PreAuthorize("@ss.hasPermission('channel:opportunity:update')")
+    @PreAuthorize("@ss.hasPermission('channel:finance:cost-accounting')")
     public CommonResult<Boolean> delete(@RequestParam("id") Long id) {
         costService.delete(id);
         return success(true);
@@ -50,7 +50,7 @@ public class ChannelProjectCostController {
 
     @GetMapping("/summary")
     @Operation(summary = "项目成本与真实毛利汇总")
-    @PreAuthorize("@ss.hasPermission('channel:debt:query')")
+    @PreAuthorize("@ss.hasPermission('channel:finance:cost-accounting')")
     public CommonResult<ProjectCostSummaryRespVO> summary(@RequestParam("opportunityId") Long opportunityId) {
         return success(costService.summary(opportunityId));
     }

@@ -21,6 +21,7 @@ public class ReceivableLedgerRespVO {
     private BigDecimal invoiced;
     @Schema(description = "已收（已核销到账）")
     private BigDecimal received;
+    private BigDecimal deducted;
     @Schema(description = "未开票 = 合同额 − 已开票")
     private BigDecimal uninvoiced;
     @Schema(description = "开票未收 = 已开票 − 已收")

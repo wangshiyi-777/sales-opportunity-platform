@@ -21,6 +21,16 @@
           />
         </el-select>
       </el-form-item>
+      <el-form-item v-if="formData.status === 'lost'" label="丢单原因" prop="lostReasonCode" required>
+        <el-select v-model="formData.lostReasonCode" placeholder="必须选择，供复盘统计" class="!w-full">
+          <el-option
+            v-for="item in lostReasons"
+            :key="item.value"
+            :label="item.label"
+            :value="item.value"
+          />
+        </el-select>
+      </el-form-item>
       <el-form-item label="变更说明" prop="reason" :required="requiresReason">
         <el-input
           v-model="formData.reason"
@@ -52,8 +62,9 @@ const dialogVisible = ref(false)
 const loading = ref(false)
 const opportunity = ref<Opportunity>()
 const formRef = ref()
-const formData = reactive({ status: '', reason: '' })
+const formData = reactive({ status: '', reason: '', lostReasonCode: '' })
 const activeStages = ['new', 'discovery', 'proposal', 'quotation', 'negotiation']
+const lostReasons = computed(() => getStrDictOptions(DICT_TYPE.CHANNEL_LOST_REASON))
 const currentIndex = computed(() => activeStages.indexOf(opportunity.value?.stage ?? ''))
 const isLost = computed(() => opportunity.value?.stage === 'lost')
 /**
@@ -95,6 +106,7 @@ const open = async (id: number) => {
   loading.value = true
   formData.status = ''
   formData.reason = ''
+  formData.lostReasonCode = ''
   formRef.value?.clearValidate()
   try {
     opportunity.value = await OpportunityApi.getOpportunity(id)
@@ -105,6 +117,10 @@ const open = async (id: number) => {
 const emit = defineEmits<{ success: [] }>()
 const submitForm = async () => {
   await formRef.value.validate()
+  if (formData.status === 'lost' && !formData.lostReasonCode) {
+    message.warning('丢单必须选择丢单原因')
+    return
+  }
   if (!opportunity.value?.id || opportunity.value.lockVersion === undefined) return
   loading.value = true
   try {
@@ -112,7 +128,8 @@ const submitForm = async () => {
       id: opportunity.value.id,
       lockVersion: opportunity.value.lockVersion,
       status: formData.status,
-      reason: formData.reason.trim()
+      reason: formData.reason.trim(),
+      lostReasonCode: formData.status === 'lost' ? formData.lostReasonCode : undefined
     })
     message.success('阶段已更新')
     dialogVisible.value = false

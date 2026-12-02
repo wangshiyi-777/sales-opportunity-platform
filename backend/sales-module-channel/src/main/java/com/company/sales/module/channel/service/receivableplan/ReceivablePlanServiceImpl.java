@@ -31,6 +31,7 @@ public class ReceivablePlanServiceImpl implements ReceivablePlanService {
     @Resource private ContractMapper contractMapper;
     @Resource private ChannelBasicDataGuard basicDataGuard;
     @Resource private ChannelBusinessGuard businessGuard;
+    @Resource private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -72,7 +73,7 @@ public class ReceivablePlanServiceImpl implements ReceivablePlanService {
         }
         validate(request, contract);
         int version = businessGuard.version(request.getLockVersion(), current.getLockVersion());
-        if (businessGuard.allocated("receivable_plan_id", current.getId()).signum() > 0) {
+        if (hasFinancialActivity(current.getId())) {
             throw exception(RECEIVABLE_PLAN_HAS_ALLOCATION);
         }
         BigDecimal effective = businessGuard.effectiveAmount(contract.getId(), contract.getAmount());
@@ -88,6 +89,8 @@ public class ReceivablePlanServiceImpl implements ReceivablePlanService {
                 .set(ReceivablePlanDO::getTriggerDescription, request.getTriggerDescription())
                 .set(ReceivablePlanDO::getDueDate, request.getDueDate()).set(ReceivablePlanDO::getOwnerUserId, request.getOwnerUserId())
                 .set(ReceivablePlanDO::getPaymentTermDays, request.getPaymentTermDays())
+                .set(ReceivablePlanDO::getPlanKind, request.getPlanKind())
+                .set(ReceivablePlanDO::getWarrantyDays, request.getWarrantyDays())
                 .set(ReceivablePlanDO::getAdjustmentId, request.getAdjustmentId()).set(ReceivablePlanDO::getRemark, request.getRemark())
                 .set(ReceivablePlanDO::getLockVersion, version + 1);
         if (receivablePlanMapper.update(null, update) != 1) {
@@ -111,7 +114,7 @@ public class ReceivablePlanServiceImpl implements ReceivablePlanService {
         if (reason == null || reason.isBlank()) {
             throw exception(CONFIRMATION_REQUIRED);
         }
-        if (businessGuard.allocated("receivable_plan_id", id).signum() > 0) {
+        if (hasFinancialActivity(id)) {
             throw exception(RECEIVABLE_PLAN_HAS_ALLOCATION);
         }
         if (receivablePlanMapper.update(null, new LambdaUpdateWrapper<ReceivablePlanDO>()
@@ -154,7 +157,31 @@ public class ReceivablePlanServiceImpl implements ReceivablePlanService {
         return plan;
     }
 
+    /**
+     * 这个应收计划上有没有已发生的财务动作。
+     *
+     * <p>四期修复（D-5）：原来只看核销和扣减。计划上已经挂了待开票草稿或已开发票时，
+     * 仍能被改小甚至取消，发票的分摊就挂空了。
+     * 现在把「未作废的发票」也算进来（草稿和已开票都占额度）。
+     */
+    private boolean hasFinancialActivity(Long id) {
+        if (businessGuard.allocated("receivable_plan_id", id).signum() > 0 || businessGuard.deducted(id).signum() > 0) {
+            return true;
+        }
+        Integer invoices = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM channel_invoice WHERE receivable_plan_id=? AND deleted=0 AND status<>'void'",
+                Integer.class, id);
+        return invoices != null && invoices > 0;
+    }
+
     private void validate(ReceivablePlanSaveReqVO request, ContractDO contract) {
+        if (request.getPlanKind() == null) {
+            request.setPlanKind("progress");
+        }
+        if (!Set.of("advance", "progress", "final_accept", "warranty", "annual").contains(request.getPlanKind())
+                || (request.getWarrantyDays() != null && request.getWarrantyDays() < 0)) {
+            throw exception(INVALID_CONFIGURATION);
+        }
         if (!"own".equals(contract.getKind()) || "void".equals(contract.getStatus())
                 || ("terminated".equals(contract.getStatus()) && request.getAdjustmentId() == null)
                 || (request.getStatus() != null && !"active".equals(request.getStatus()))) {

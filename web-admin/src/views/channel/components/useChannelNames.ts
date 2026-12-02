@@ -104,6 +104,24 @@ const solutionLabel = (item: SolutionVersion) => `v${item.versionNo} · ${item.t
 const quoteLabel = (item: QuoteVersion) =>
   `v${item.versionNo} · 结算${item.channelSettlementAmount ?? '未知'}`
 
+/**
+ * 四期（W-12）：清空名称缓存。
+ *
+ * <p>这些 Map 是模块级的，退出登录不会消失——下一个人登录后会看到上一个人的
+ * 主体/商机名称（甚至总控才看得到的金额）。退出登录时调用一次。
+ */
+export const clearChannelNameCache = () => {
+  for (const type of NAME_TYPES) {
+    caches[type].clear()
+    pending[type].clear()
+    inflight[type].clear()
+  }
+  if (flushTimer) {
+    clearTimeout(flushTimer)
+    flushTimer = undefined
+  }
+}
+
 export const useChannelNames = () => {
   const users = ref<UserVO[]>([])
   const parties = ref<Party[]>([])

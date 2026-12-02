@@ -6,6 +6,7 @@ import avatarImg from '@/assets/imgs/avatar.gif'
 import { useDesign } from '@/hooks/web/useDesign'
 import { useTagsViewStore } from '@/store/modules/tagsView'
 import { useUserStore } from '@/store/modules/user'
+import { clearChannelNameCache } from '@/views/channel/components/useChannelNames'
 import { useAppStore } from '@/store/modules/app'
 import { useSetting } from '@/layout/components/Setting'
 import LockDialog from './components/LockDialog.vue'
@@ -16,7 +17,7 @@ defineOptions({ name: 'UserInfo' })
 
 const { t } = useI18n()
 
-const { push, replace } = useRouter()
+const { push } = useRouter()
 
 const userStore = useUserStore()
 
@@ -56,7 +57,11 @@ const loginOut = async () => {
     })
     await userStore.loginOut()
     tagsViewStore.delAllViews()
-    replace('/login?redirect=/index')
+    // 四期（W-12）：模块级缓存与动态路由要一起清，否则下一个人登录会看到上一个人的数据/菜单。
+    // 动态路由（router.addRoute）没有公开的「整份撤销」接口，所以改成整页跳转：
+    // 重新加载后路由表、模块级缓存、顶栏角标全部重建。
+    clearChannelNameCache()
+    window.location.href = '/login' 
   } catch {}
 }
 const toProfile = async () => {

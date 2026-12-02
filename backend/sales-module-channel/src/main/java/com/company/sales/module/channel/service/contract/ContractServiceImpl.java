@@ -9,6 +9,7 @@ import com.company.sales.module.channel.controller.admin.contract.vo.ContractPag
 import com.company.sales.module.channel.controller.admin.contract.vo.ContractSaveReqVO;
 import com.company.sales.module.channel.controller.admin.contract.vo.ContractPartyLinkReqVO;
 import com.company.sales.module.channel.controller.admin.contract.vo.ContractRelationLinkReqVO;
+import com.company.sales.framework.common.exception.ServiceException;
 import com.company.sales.module.channel.dal.dataobject.contract.ContractDO;
 import com.company.sales.module.channel.dal.mysql.contract.ContractMapper;
 import com.company.sales.module.channel.dal.mysql.quoteversion.QuoteVersionMapper;
@@ -21,6 +22,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -51,6 +53,12 @@ public class ContractServiceImpl implements ContractService {
         contract.setStatus("draft");
         contract.setSignedDate(null);
         contract.setLockVersion(0);
+        if (!businessGuard.hasPermission("channel:finance:cost-accounting")) {
+            contract.setDefaultTaxRate(null);
+            contract.setDefaultInvoiceType(null);
+            contract.setWarrantyRatio(null);
+            contract.setWarrantyMonths(null);
+        }
         contractMapper.insert(contract);
         businessGuard.record(request.getOpportunityId(), "contract", contract.getId(), "create", null,
                 Map.of("kind", contract.getKind(), "status", "draft"), "创建合同草稿");
@@ -71,9 +79,21 @@ public class ContractServiceImpl implements ContractService {
         }
         validate(request, current.getAttachmentFileIds(), current.getQuoteVersionId());
         int version = businessGuard.version(request.getLockVersion(), current.getLockVersion());
+        // 四期（D-10）：改金额时不仅要看已排的应收计划，还要看已经开出去的发票（草稿也占额度），
+        // 否则合同金额能改到低于已开票额，发票分摊就挂空了。
         if ("own".equals(current.getKind()) && request.getAmount() != null
                 && businessGuard.planned(current.getId()).compareTo(request.getAmount()) > 0) {
             throw exception(INVALID_AMOUNT);
+        }
+        if ("own".equals(current.getKind()) && request.getAmount() != null) {
+            BigDecimal invoiced = jdbcTemplate.queryForObject(
+                    "SELECT COALESCE(SUM(amount),0) FROM channel_invoice WHERE contract_id=? AND tenant_id=?"
+                            + " AND deleted=0 AND status<>'void'",
+                    BigDecimal.class, current.getId(), ChannelTenantContext.tenantId());
+            if (invoiced != null && invoiced.compareTo(request.getAmount()) > 0) {
+                throw new ServiceException(com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_AMOUNT.getCode(),
+                        "合同金额不能低于已开票金额 " + invoiced.toPlainString() + " 元");
+            }
         }
         LambdaUpdateWrapper<ContractDO> update = new LambdaUpdateWrapper<ContractDO>()
                 .eq(ContractDO::getId, current.getId()).eq(ContractDO::getLockVersion, version)
@@ -86,6 +106,12 @@ public class ContractServiceImpl implements ContractService {
                 .set(ContractDO::getAnnual, Boolean.TRUE.equals(request.getAnnual()))
                 .set(ContractDO::getAnnualAmount, Boolean.TRUE.equals(request.getAnnual()) ? request.getAnnualAmount() : null)
                 .set(ContractDO::getRemark, request.getRemark()).set(ContractDO::getLockVersion, version + 1);
+        if (businessGuard.hasPermission("channel:finance:cost-accounting")) {
+            update.set(request.getDefaultTaxRate() != null, ContractDO::getDefaultTaxRate, request.getDefaultTaxRate())
+                    .set(request.getDefaultInvoiceType() != null, ContractDO::getDefaultInvoiceType, request.getDefaultInvoiceType())
+                    .set(request.getWarrantyRatio() != null, ContractDO::getWarrantyRatio, request.getWarrantyRatio())
+                    .set(request.getWarrantyMonths() != null, ContractDO::getWarrantyMonths, request.getWarrantyMonths());
+        }
         if (contractMapper.update(null, update) != 1) {
             throw exception(VERSION_CONFLICT);
         }
@@ -156,6 +182,15 @@ public class ContractServiceImpl implements ContractService {
         if ("void".equals(target)) {
             businessGuard.referenceCount("channel_receivable_plan", "contract_id", current.getId());
             businessGuard.referenceCount("channel_project", "own_contract_id", current.getId());
+            // 四期（D-10）：还有未作废的发票（含待开票草稿）时不能作废合同，
+            // 否则草稿仍占额度、已开的票也失去出处。
+            Integer invoices = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM channel_invoice WHERE contract_id=? AND tenant_id=? AND deleted=0 AND status<>'void'",
+                    Integer.class, current.getId(), ChannelTenantContext.tenantId());
+            if (invoices != null && invoices > 0) {
+                throw new ServiceException(com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_STATE.getCode(),
+                        "这份合同还有 " + invoices + " 张未作废的发票（含待开票草稿），请先作废发票再作废合同");
+            }
         }
         if (contractMapper.update(update, new LambdaUpdateWrapper<ContractDO>()
                 .eq(ContractDO::getId, current.getId()).eq(ContractDO::getLockVersion, version)) != 1) {
@@ -267,6 +302,10 @@ public class ContractServiceImpl implements ContractService {
         if (annualAmount != null && annualAmount.signum() < 0) {
             throw exception(INVALID_CONFIGURATION);
         }
+        // 四期（B-1）：按年金额与其它金额字段同一精度口径（最多两位小数），避免写进库被静默截断
+        if (annualAmount != null) {
+            businessGuard.amount(annualAmount, false);
+        }
         contractMapper.update(null, new LambdaUpdateWrapper<ContractDO>().eq(ContractDO::getId, id)
                 .set(ContractDO::getAnnual, on).set(ContractDO::getAnnualAmount, on ? annualAmount : null)
                 .set(ContractDO::getEndDate, due).set(ContractDO::getLockVersion, current.getLockVersion() + 1));
@@ -297,6 +336,16 @@ public class ContractServiceImpl implements ContractService {
     }
 
     private void validate(ContractSaveReqVO request, String existingAttachments, Long currentQuoteVersionId) {
+        if (businessGuard.hasPermission("channel:finance:cost-accounting")) {
+            if (request.getDefaultTaxRate() != null && request.getDefaultTaxRate().compareTo(new BigDecimal("100")) > 0
+                    || request.getWarrantyRatio() != null && request.getWarrantyRatio().compareTo(new BigDecimal("100")) > 0
+                    || request.getDefaultInvoiceType() != null && !Set.of("normal", "special").contains(request.getDefaultInvoiceType())
+                    || request.getWarrantyMonths() != null && request.getWarrantyMonths() < 0) {
+                throw exception(INVALID_CONFIGURATION);
+            }
+            if (request.getDefaultTaxRate() != null) businessGuard.amount(request.getDefaultTaxRate(), false);
+            if (request.getWarrantyRatio() != null) businessGuard.amount(request.getWarrantyRatio(), false);
+        }
         if (!Set.of("own", "upstream").contains(request.getKind())
                 || (request.getStatus() != null && !"draft".equals(request.getStatus()))) {
             throw exception(INVALID_STATE);

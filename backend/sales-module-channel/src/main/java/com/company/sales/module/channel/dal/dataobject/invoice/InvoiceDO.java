@@ -30,6 +30,8 @@ public class InvoiceDO extends TenantBaseDO {
     private Long contractId;
     /** 对应应收计划 */
     private Long receivablePlanId;
+
+    private Long redOfInvoiceId;
     /** 内部开票编号 */
     private String code;
     /** 录入幂等键 */

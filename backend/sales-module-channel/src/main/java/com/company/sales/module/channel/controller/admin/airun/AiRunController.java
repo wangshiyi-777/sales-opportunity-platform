@@ -59,6 +59,14 @@ public class AiRunController {
         if (!channelAgentSystemAccount.isSystemAccountOfCurrentTenant(run.getUserId())) {
             return success(null);
         }
+        // 四期（P-15）：运行记录里有用户投递的原文、发票内容等。
+        // 运行表只有系统账号，真正发起人记在工具执行台账的 user_id 上。
+        // 本人可以看自己的，总控（finance:secret）可以看全部，其他人返回空。
+        Long actor = com.company.sales.framework.security.core.util.SecurityFrameworkUtils.getLoginUserId();
+        boolean secret = channelAgentRunService.hasPermission("channel:finance:secret");
+        if (!secret && !channelAgentRunService.actorOf(runId).contains(actor)) {
+            return success(null);
+        }
         return success(channelAgentRunService.runDetail(runId));
     }
 

@@ -47,4 +47,8 @@ public class PartySaveReqVO {
     @Size(max = 65535, message = "备注长度超限")
     private String remark;
 
+    private String taxNo;
+    private String bankName;
+    private String bankAccount;
+    private String billingAddressPhone;
 }

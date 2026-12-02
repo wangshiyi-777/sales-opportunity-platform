@@ -24,8 +24,12 @@ public class QueryReceivablesTool extends AbstractChannelTool {
         this.dashboardService = dashboardService;
     }
 
+    @jakarta.annotation.Resource
+    private com.company.sales.module.channel.service.ChannelBusinessGuard permissionGuard;
+
     @Override
     protected Object doExecute(JSONObject input) {
+        permissionGuard.requirePermission("channel:finance:contract");
         ChannelDashboardRespVO summary = dashboardService.summary();
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("应收合计", summary.getReceivableAmount());

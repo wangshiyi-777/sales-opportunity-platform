@@ -1,0 +1,146 @@
+package com.company.sales.module.channel.service.collection;
+
+import com.company.sales.framework.common.util.json.JsonUtils;
+import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
+import com.company.sales.module.channel.service.ChannelBusinessGuard;
+import com.company.sales.module.infra.api.file.FileApi;
+import jakarta.annotation.Resource;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+import static com.company.sales.framework.common.exception.util.ServiceExceptionUtil.exception;
+import static com.company.sales.module.channel.enums.ErrorCodeConstants.*;
+import static com.company.sales.module.channel.service.amount.ChannelAmountSql.PLAN_SETTLED;
+
+@Service
+public class ChannelReceivableCollectionService {
+
+    public record SaveRequest(@NotNull Long receivablePlanId, Long contactId, @NotNull LocalDate logDate,
+                              @NotBlank @Size(max = 16) String way, @Size(max = 32) String result,
+                              @NotBlank @Size(max = 6000) String content, LocalDate promisedPayDate, String fileIds,
+                              @NotBlank @Size(max = 100) String requestKey) {}
+
+    @Resource private ChannelBusinessGuard businessGuard;
+    @Resource private JdbcTemplate jdbcTemplate;
+    @Resource private FileApi fileApi;
+
+    public List<Map<String, Object>> list(Long planId) {
+        businessGuard.requirePermission("channel:collection:query");
+        var plan = plan(planId);
+        businessGuard.requireOpportunity(((Number) plan.get("opportunity_id")).longValue(), false);
+        return jdbcTemplate.queryForList("SELECT id, contact_id contactId, log_date logDate, way, result, content,"
+                        + " promised_pay_date promisedPayDate, promise_status promiseStatus, file_ids fileIds, creator"
+                        + " FROM channel_receivable_collection WHERE receivable_plan_id=? AND tenant_id=? AND deleted=0"
+                        + " ORDER BY log_date DESC,id DESC", planId, tenant());
+    }
+
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
+    public Long create(SaveRequest request) {
+        businessGuard.requirePermission("channel:collection:manage");
+        var before = plan(request.receivablePlanId());
+        Long opportunityId = ((Number) before.get("opportunity_id")).longValue();
+        businessGuard.lockOpportunity(opportunityId);
+        var plan = plan(request.receivablePlanId());
+        Long contractId = ((Number) plan.get("contract_id")).longValue();
+        var existing = jdbcTemplate.queryForList("SELECT id,receivable_plan_id FROM channel_receivable_collection"
+                + " WHERE request_key=? AND tenant_id=? AND deleted=0", request.requestKey(), tenant());
+        if (!existing.isEmpty()) {
+            if (((Number) existing.getFirst().get("receivable_plan_id")).longValue() != request.receivablePlanId()) {
+                throw exception(IDEMPOTENCY_CONFLICT);
+            }
+            return ((Number) existing.getFirst().get("id")).longValue();
+        }
+        businessGuard.contact(request.contactId(), opportunityId);
+        businessGuard.attachments(request.fileIds());
+        if (request.promisedPayDate() != null && request.promisedPayDate().isBefore(request.logDate())) {
+            throw exception(INVALID_CONFIGURATION);
+        }
+        String actor = businessGuard.actor().toString();
+        var amount = (java.math.BigDecimal) plan.get("outstanding");
+        String status = request.promisedPayDate() == null ? null : amount.signum() > 0 ? "open" : "fulfilled";
+        jdbcTemplate.update("INSERT INTO channel_receivable_collection (opportunity_id,contract_id,receivable_plan_id,contact_id,"
+                        + " log_date,way,result,content,promised_pay_date,promise_status,file_ids,request_key,creator,updater,tenant_id)"
+                        + " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                opportunityId, contractId, request.receivablePlanId(), request.contactId(), request.logDate(), request.way(),
+                request.result(), request.content(), request.promisedPayDate(), status, request.fileIds(), request.requestKey(), actor, actor, tenant());
+        Long id = jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        businessGuard.record(opportunityId, "receivable_collection", id, "create", null, null, "登记正式合同催收记录");
+        return id;
+    }
+
+    public void writePack(Long opportunityId, OutputStream output) throws IOException {
+        businessGuard.requirePermission("channel:collection:query");
+        businessGuard.requirePermission("channel:finance:contract");
+        businessGuard.requireOpportunity(opportunityId, false);
+        Map<String, List<Map<String, Object>>> pack = new LinkedHashMap<>();
+        pack.put("合同", records("SELECT id,name,external_no,signed_date,amount,attachment_file_ids file_ids FROM channel_contract"
+                + " WHERE opportunity_id=? AND tenant_id=? AND deleted=0 AND kind='own' AND status IN ('signed','terminated')", opportunityId));
+        pack.put("应收期次", records("SELECT p.id,p.contract_id,p.name,p.amount,p.due_date FROM channel_receivable_plan p JOIN channel_contract c"
+                + " ON c.id=p.contract_id AND c.tenant_id=p.tenant_id AND c.deleted=0 AND c.kind='own' AND c.status IN ('signed','terminated')"
+                + " WHERE c.opportunity_id=? AND c.tenant_id=? AND p.deleted=0 AND p.status='active'", opportunityId));
+        pack.put("验收单", records("SELECT a.id,a.name,a.completed_time,a.attachment_file_ids file_ids"
+                + " FROM channel_acceptance a JOIN channel_project p ON p.id=a.project_id AND p.tenant_id=a.tenant_id AND p.deleted=0"
+                + " WHERE p.opportunity_id=? AND p.tenant_id=? AND a.deleted=0 AND a.status='passed'", opportunityId));
+        pack.put("发票", records("SELECT id,contract_id,invoice_no,issued_date,amount,status,attachment_file_ids file_ids FROM channel_invoice"
+                + " WHERE opportunity_id=? AND tenant_id=? AND deleted=0 AND status IN ('issued','red_offset')", opportunityId));
+        pack.put("催收记录", records("SELECT id,receivable_plan_id,log_date,way,result,content,promised_pay_date,promise_status,file_ids"
+                + " FROM channel_receivable_collection WHERE opportunity_id=? AND tenant_id=? AND deleted=0 ORDER BY log_date,id", opportunityId));
+        try (ZipOutputStream zip = new ZipOutputStream(output, StandardCharsets.UTF_8)) {
+            Set<Long> addedFiles = new LinkedHashSet<>();
+            for (var section : pack.entrySet()) {
+                zip.putNextEntry(new ZipEntry(section.getKey() + ".json"));
+                zip.write(JsonUtils.toJsonString(section.getValue()).getBytes(StandardCharsets.UTF_8));
+                zip.closeEntry();
+                for (var row : section.getValue()) {
+                    if (!(row.get("file_ids") instanceof String ids)) {
+                        continue;
+                    }
+                    List<?> files = JsonUtils.parseObject(ids, List.class);
+                    for (Object entry : files) {
+                        if (entry instanceof Number file && addedFiles.add(file.longValue())) {
+                            byte[] content = fileApi.getFileContent(file.longValue());
+                            if (content != null) {
+                                zip.putNextEntry(new ZipEntry("附件/" + file.longValue()));
+                                zip.write(content);
+                                zip.closeEntry();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private Map<String, Object> plan(Long planId) {
+        return jdbcTemplate.queryForList("SELECT p.contract_id,c.opportunity_id,GREATEST(p.amount-" + PLAN_SETTLED + ",0) outstanding"
+                        + " FROM channel_receivable_plan p JOIN channel_contract c ON c.id=p.contract_id AND c.tenant_id=p.tenant_id"
+                        + " AND c.deleted=0 AND c.kind='own' AND c.status IN ('signed','terminated')"
+                        + " WHERE p.id=? AND p.tenant_id=? AND p.deleted=0 AND p.status='active'", planId, tenant())
+                .stream().findFirst().orElseThrow(() -> exception(INVALID_REFERENCE));
+    }
+
+    private List<Map<String, Object>> records(String sql, Long opportunityId) {
+        return jdbcTemplate.queryForList(sql, opportunityId, tenant());
+    }
+
+    private Long tenant() {
+        return ChannelTenantContext.tenantId();
+    }
+}

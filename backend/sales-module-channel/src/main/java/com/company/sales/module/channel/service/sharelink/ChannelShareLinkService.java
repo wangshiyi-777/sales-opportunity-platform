@@ -12,7 +12,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -64,8 +63,11 @@ public class ChannelShareLinkService {
         businessGuard.requireOpportunity(request.getOpportunityId(), true);
         Long tenant = ChannelTenantContext.tenantId();
         String key = StrUtil.isBlank(request.getRequestKey()) ? "share-" + UUID.randomUUID() : request.getRequestKey().trim();
+        // 四期（P-19）：同一个 requestKey 被别人先用了，原来会把**别人的**链接（含令牌）返回给当前用户。
+        // 幂等只对「同一个人重复提交」生效。
         List<Map<String, Object>> existing = jdbcTemplate.queryForList("SELECT * FROM channel_share_link"
-                + " WHERE tenant_id=? AND request_key=? AND deleted=0", tenant, key);
+                + " WHERE tenant_id=? AND request_key=? AND creator=? AND deleted=0",
+                tenant, key, businessGuard.actor().toString());
         if (!existing.isEmpty()) {
             return vo(existing.get(0));
         }
@@ -81,9 +83,9 @@ public class ChannelShareLinkService {
                 StrUtil.maxLength(watermark, 190), 0, "active", key, actor, actor, tenant);
         Long id = jdbcTemplate.queryForObject("SELECT id FROM channel_share_link WHERE tenant_id=? AND request_key=?",
                 Long.class, tenant, key);
+        // 四期（P-19）：令牌不写进事件表（事件表可被只读角色看到）
         businessGuard.record(request.getOpportunityId(), "share_link", id, "create", null,
-                Map.of("token", token, "expiresTime", expiresTime.toString()),
-                "创建分享链接");
+                Map.of("expiresTime", expiresTime.toString()), "创建分享链接");
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT l.*, op.name AS opportunity_name"
                 + " FROM channel_share_link l LEFT JOIN channel_opportunity op ON op.id=l.opportunity_id AND op.tenant_id=l.tenant_id"
                 + " WHERE l.id=? AND l.tenant_id=?", id, tenant);
@@ -92,9 +94,11 @@ public class ChannelShareLinkService {
 
     public List<ShareLinkRespVO> list(Long opportunityId) {
         businessGuard.requirePermission("channel:debt:query");
+        // 四期（P-19）：原来返回全租户的链接（含令牌），谁拿到都能看到别人分享出去的链接。
+        // 只看「所属商机在我可见范围内」的。
         StringBuilder sql = new StringBuilder("SELECT l.*, op.name AS opportunity_name FROM channel_share_link l"
-                + " LEFT JOIN channel_opportunity op ON op.id=l.opportunity_id AND op.tenant_id=l.tenant_id"
-                + " WHERE l.tenant_id=? AND l.deleted=0");
+                + " JOIN channel_opportunity op ON op.id=l.opportunity_id AND op.tenant_id=l.tenant_id AND op.deleted=0"
+                + " WHERE l.tenant_id=? AND l.deleted=0 AND " + businessGuard.visibility("op", false));
         List<Object> args = new java.util.ArrayList<>(List.of(ChannelTenantContext.tenantId()));
         if (opportunityId != null) {
             sql.append(" AND l.opportunity_id=?");
@@ -117,41 +121,8 @@ public class ChannelShareLinkService {
         }
     }
 
-    /**
-     * 查看分享的商机摘要（对外公开，凭 token 访问，不做登录与租户过滤）。
-     * token 为不可猜的 UUID；返回商机名称、编号、阶段、约定价与水印，并记录查看次数。
-     */
-    @Transactional(rollbackFor = Exception.class)
     public ShareLinkViewRespVO view(String token) {
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT l.*, op.name AS opportunity_name, op.code AS opportunity_code,"
-                        + " op.stage, op.agreed_price FROM channel_share_link l"
-                        + " LEFT JOIN channel_opportunity op ON op.id=l.opportunity_id AND op.tenant_id=l.tenant_id"
-                        + " WHERE l.token=? AND l.deleted=0", token);
-        if (rows.isEmpty()) {
-            throw exception(INVALID_REFERENCE);
-        }
-        Map<String, Object> row = rows.get(0);
-        if (!"active".equals(row.get("status"))) {
-            throw new ServiceException(INVALID_CONFIGURATION.getCode(), "分享链接已撤销");
-        }
-        Timestamp expires = row.get("expires_time") instanceof java.time.LocalDateTime ldt ? Timestamp.valueOf(ldt) : (Timestamp) row.get("expires_time");
-        // 过期时间必填（创建时兜底成 7 天）；历史遗留的空值一律当已过期，杜绝永久有效的链接
-        if (expires == null || expires.toLocalDateTime().isBefore(LocalDateTime.now())) {
-            throw new ServiceException(INVALID_CONFIGURATION.getCode(), "分享链接已过期");
-        }
-        Long id = ((Number) row.get("id")).longValue();
-        jdbcTemplate.update("UPDATE channel_share_link SET view_count=view_count+1, last_view_time=? WHERE id=?",
-                Timestamp.valueOf(LocalDateTime.now()), id);
-        ShareLinkViewRespVO vo = new ShareLinkViewRespVO();
-        vo.setOpportunityId(((Number) row.get("opportunity_id")).longValue());
-        vo.setOpportunityName((String) row.get("opportunity_name"));
-        vo.setOpportunityCode((String) row.get("opportunity_code"));
-        vo.setStage((String) row.get("stage"));
-        vo.setAgreedPrice((BigDecimal) row.get("agreed_price"));
-        vo.setWatermark((String) row.get("watermark"));
-        vo.setViewCount(((Number) row.get("view_count")).intValue() + 1);
-        vo.setExpiresTime(expires == null ? null : expires.toLocalDateTime());
-        return vo;
+        throw new ServiceException(INVALID_CONFIGURATION.getCode(), "免登录分享功能已停用");
     }
 
     private static ShareLinkRespVO vo(Map<String, Object> row) {

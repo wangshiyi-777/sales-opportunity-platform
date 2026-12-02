@@ -304,7 +304,7 @@
               link
               type="primary"
               size="small"
-              v-hasPermi="['channel:party-rule:create']"
+              v-hasPermi="['channel:party-rule:query']"
               @click="openRule"
             >
               改规则
@@ -429,6 +429,7 @@
 
 <script setup lang="ts">
 import { formatWan } from '../components/useChannelFormat'
+import { generateUUID } from '@/utils'
 import { DebtApi, DebtOverview, DebtSummary, DebtProject } from '@/api/channel/debt'
 import { DebtPromiseApi, DebtPromise } from '@/api/channel/debtpromise'
 import { StatementApi, Statement } from '@/api/channel/statement'
@@ -845,7 +846,9 @@ const repayForm = reactive({
   repayKind: 'cash' as 'cash' | 'offset',
   offsetOpportunityId: undefined as number | undefined,
   repaidDate: '',
-  remark: ''
+  remark: '',
+  // 四期（B-4）：还款登记必须带幂等键，打开表单时生成一次，重试复用
+  requestKey: ''
 })
 
 const today = () => {
@@ -859,6 +862,7 @@ const openRepay = () => {
   repayForm.offsetOpportunityId = undefined
   repayForm.repaidDate = today()
   repayForm.remark = ''
+  repayForm.requestKey = 'debt-' + generateUUID()
   repayVisible.value = true
 }
 
@@ -881,7 +885,8 @@ const submitRepay = async () => {
       repayKind: repayForm.repayKind,
       offsetOpportunityId:
         repayForm.repayKind === 'offset' ? repayForm.offsetOpportunityId : undefined,
-      remark: repayForm.remark
+      remark: repayForm.remark,
+      requestKey: repayForm.requestKey
     })
     message.success('已登记还款')
     repayVisible.value = false
@@ -893,7 +898,16 @@ const submitRepay = async () => {
 
 // ---------------------------------------------------------------- 取数
 
+/**
+ * 四期（W-5）：请求序号。
+ *
+ * <p>快速切渠道时，先发的请求可能后返回，把新渠道的账目覆盖成旧渠道的——
+ * 侧栏高亮是 B，右边却是 A 的账。每次 load 递增序号，返回时不是最新一次就直接丢弃。
+ */
+let loadSeq = 0
+
 const load = async () => {
+  const seq = ++loadSeq
   const channelPartyId = selectedId.value
   const [detail, promiseList, statementList, contactPage, ruleList, retainedLedger] = await Promise.all([
     DebtApi.overview(channelPartyId),
@@ -909,6 +923,8 @@ const load = async () => {
     channelPartyId ? PartyRuleApi.list(channelPartyId).catch(() => []) : Promise.resolve([]),
     channelPartyId ? DebtApi.retained(channelPartyId).catch(() => undefined) : Promise.resolve(undefined)
   ])
+  // 不是最后一次请求的结果就丢掉（切渠道 / 刷新时都会走到这里）
+  if (seq !== loadSeq) return
   overview.value = detail
   promises.value = promiseList ?? []
   statements.value = statementList ?? []

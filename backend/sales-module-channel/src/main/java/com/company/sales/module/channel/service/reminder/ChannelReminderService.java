@@ -29,6 +29,8 @@ import java.util.Set;
 
 import static com.company.sales.framework.common.exception.util.ServiceExceptionUtil.exception;
 import static com.company.sales.module.channel.enums.ErrorCodeConstants.*;
+import static com.company.sales.module.channel.service.amount.ChannelAmountSql.*;
+
 
 @Service
 @Slf4j
@@ -37,8 +39,16 @@ public class ChannelReminderService {
     @Resource private TaskMapper taskMapper;
     @Resource private ChannelBusinessGuard businessGuard;
     @Resource private JdbcTemplate jdbcTemplate;
+    @Resource private org.springframework.transaction.PlatformTransactionManager transactionManager;
     @Resource @org.springframework.context.annotation.Lazy private ChannelDebtLimitationService limitationService;
     @Resource private ChannelRiskSnoozeService snoozeService;
+    @Resource private com.company.sales.module.channel.service.payable.ChannelPayableService payableService;
+
+    private static final Set<String> PRIVATE_RISKS = Set.of("debt_promise_due", "debt_limitation",
+            "deduction_pending_approval");
+    private static final Set<String> CONTRACT_RISKS = Set.of("signed_not_invoiced", "accepted_not_invoiced",
+            "overdue_receivable", "invoiced_not_received", "own_contract_unsigned", "annual_fee",
+            "unplanned_receivable", "receivable_due_soon", "contract_promise_due");
 
     /** 系统自动关闭待办时写入的结果；只有这类待办在风险复现时会被重新激活 */
     static final String RESULT_AUTO_RESOLVED = "风险已解除或已生成新的提醒周期";
@@ -65,6 +75,16 @@ public class ChannelReminderService {
         return snoozeService.filter(stampFingerprint(collect(false, null)));
     }
 
+    /**
+     * 当前可见的全部风险，**不排除已静默的**。
+     *
+     * <p>四期：静默接口要用它按「风险类型 + 商机/渠道」算服务端指纹。
+     * 不能用 {@link #getRisks()}（会滤掉静默中的），否则同一条再静默一次就找不到指纹了。
+     */
+    public List<ChannelRiskRespVO> visibleRisksIncludingSnoozed() {
+        return stampFingerprint(collect(false, null));
+    }
+
     /** 只计算单个商机的风险（AI 跟进建议使用），避免为一个商机扫描全部数据 */
     public List<ChannelRiskRespVO> risksForOpportunity(Long opportunityId) {
         return stampFingerprint(collect(false, opportunityId));
@@ -76,9 +96,11 @@ public class ChannelReminderService {
         return risks;
     }
 
-    @Transactional(rollbackFor = Exception.class, isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public int scan() {
         businessGuard.requirePermission("channel:task:scan");
+        // 四期（B-32）：原来整轮扫描在一个事务里，并对每条风险 lockOpportunity，
+        // 扫描期间所有业务写操作排队。现在改为「每条风险一个短事务」，
+        // 见 {@link #doScan}：锁只在处理单条风险时持有。
         return doScan(businessGuard.actor().toString(), businessGuard.actor());
     }
 
@@ -86,11 +108,17 @@ public class ChannelReminderService {
      * 系统定时任务扫描：无登录用户，按租户执行，事件操作人记为系统(0)。
      * 由 {@code ChannelReminderJob} 经 {@code @TenantJob} 逐租户调用。
      */
-    @Transactional(rollbackFor = Exception.class, isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public int scanAsSystem() {
         return doScan("system", 0L);
     }
 
+    /**
+     * 扫描一轮：给每条「还在的风险」生成 / 更新待办，并关掉已解除的待办。
+     *
+     * <p>四期（B-32）：**不在一个大事务里跑**。原来整轮扫描持有所有相关商机的行锁，
+     * 扫描期间全租户的写操作都得排队。现在每条风险一个独立短事务（{@link #inTx}），
+     * 锁只在该条处理期间存在；单条失败只记日志，不影响其余风险。
+     */
     private int doScan(String updaterLabel, Long actorUserId) {
         List<ChannelRiskRespVO> risks = collect(true, null);
         risks.sort(Comparator.comparing(ChannelRiskRespVO::getOpportunityId, Comparator.nullsFirst(Comparator.naturalOrder()))
@@ -99,62 +127,92 @@ public class ChannelReminderService {
         int created = 0;
         for (ChannelRiskRespVO risk : risks) {
             keys.add(risk.getDedupKey());
-            if (risk.getOpportunityId() != null) {
-                businessGuard.lockOpportunity(risk.getOpportunityId());
-            }
-            List<Map<String, Object>> existing = jdbcTemplate.queryForList(
-                    "SELECT id,status,result FROM channel_task WHERE dedup_key=? AND tenant_id=? AND deleted=0 FOR UPDATE",
-                    risk.getDedupKey(), ChannelTenantContext.tenantId());
-            if (!existing.isEmpty()) {
-                Map<String, Object> row = existing.get(0);
-                String status = String.valueOf(row.get("status"));
-                if ("pending".equals(status) || "processing".equals(status)) {
-                    continue;
-                }
-                // 用户已手动完成/取消的待办，在同一提醒周期内不再重新打开；进入下一周期会生成新的待办
-                String result = row.get("result") == null ? null : String.valueOf(row.get("result"));
-                if (!RESULT_AUTO_RESOLVED.equals(result) && !RESULT_FULLY_COLLECTED.equals(result)) {
-                    continue;
-                }
-                Long taskId = ((Number) row.get("id")).longValue();
-                jdbcTemplate.update("UPDATE channel_task SET status='pending', owner_user_id=?, title=?, content=?, due_time=?,"
-                                + " completed_by=NULL, completed_time=NULL, result=NULL, lock_version=lock_version+1, updater=?"
-                                + " WHERE id=? AND tenant_id=? AND status NOT IN ('pending','processing')",
-                        risk.getOwnerUserId(), risk.getTitle(), "请核对当前进展并记录下一步处理结果", risk.getDueTime(),
-                        updaterLabel, taskId, ChannelTenantContext.tenantId());
-                if (risk.getOpportunityId() != null) {
-                    businessGuard.record(risk.getOpportunityId(), "task", taskId, "reopen", null,
-                            Map.of("kind", risk.getKind(), "targetId", risk.getTargetId()), "风险复现，重新激活内部风险提醒", actorUserId);
-                }
-                created++;
-                continue;
-            }
-            TaskDO task = new TaskDO();
-            task.setOpportunityId(risk.getOpportunityId());
-            task.setChannelPartyId(risk.getChannelPartyId());
-            task.setOwnerUserId(risk.getOwnerUserId());
-            task.setRuleId(risk.getRuleId());
-            task.setDedupKey(risk.getDedupKey());
-            task.setKind(risk.getKind());
-            task.setTargetType(risk.getTargetType());
-            task.setTargetId(risk.getTargetId());
-            task.setTitle(risk.getTitle());
-            task.setContent("请核对当前进展并记录下一步处理结果");
-            task.setDueTime(risk.getDueTime());
-            task.setStatus("pending");
-            task.setLockVersion(0);
             try {
-                taskMapper.insert(task);
-            } catch (DuplicateKeyException error) {
-                log.info("[scan][dedup_key({}) 已被并发扫描创建，跳过]", risk.getDedupKey());
-                continue;
+                created += inTx(() -> syncRisk(risk, updaterLabel, actorUserId));
+            } catch (RuntimeException error) {
+                log.warn("[scan][处理风险失败：dedupKey={}, {}]", risk.getDedupKey(), error.getMessage());
             }
-            if (task.getOpportunityId() != null) {
-                businessGuard.record(task.getOpportunityId(), "task", task.getId(), "create", null,
-                        Map.of("kind", risk.getKind(), "targetId", risk.getTargetId()), "生成内部风险提醒", actorUserId);
-            }
-            created++;
         }
+        syncClosedTasks(keys, updaterLabel, actorUserId);
+        log.info("[scan][租户({}) 风险扫描完成，创建或重新激活 {} 条待办]", ChannelTenantContext.tenantId(), created);
+        return created;
+    }
+
+    /** 在一个独立事务里执行（扫描按条提交，避免长时间持锁） */
+    private int inTx(java.util.function.IntSupplier body) {
+        var template = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        Integer result = template.execute(status -> body.getAsInt());
+        return result == null ? 0 : result;
+    }
+
+    /**
+     * 同步一条风险到待办：新建 / 只更新负责人 / 风险复现重开。返回 1 表示有变化。
+     */
+    private int syncRisk(ChannelRiskRespVO risk, String updaterLabel, Long actorUserId) {
+        if (risk.getOpportunityId() != null) {
+            businessGuard.lockOpportunity(risk.getOpportunityId());
+        }
+        List<Map<String, Object>> existing = jdbcTemplate.queryForList(
+                "SELECT id,status,result,owner_user_id FROM channel_task WHERE dedup_key=? AND tenant_id=? AND deleted=0 FOR UPDATE",
+                risk.getDedupKey(), ChannelTenantContext.tenantId());
+        if (!existing.isEmpty()) {
+            Map<String, Object> row = existing.get(0);
+            String status = String.valueOf(row.get("status"));
+            if ("pending".equals(status) || "processing".equals(status)) {
+                if (!java.util.Objects.equals(((Number) row.get("owner_user_id")).longValue(), risk.getOwnerUserId())) {
+                    jdbcTemplate.update("UPDATE channel_task SET owner_user_id=?, title=?, updater=?, lock_version=lock_version+1"
+                                    + " WHERE id=? AND tenant_id=?", risk.getOwnerUserId(), risk.getTitle(), updaterLabel,
+                            row.get("id"), ChannelTenantContext.tenantId());
+                }
+                return 0;
+            }
+            // 用户已手动完成/取消的待办，在同一提醒周期内不再重新打开；进入下一周期会生成新的待办
+            String result = row.get("result") == null ? null : String.valueOf(row.get("result"));
+            if (!RESULT_AUTO_RESOLVED.equals(result) && !RESULT_FULLY_COLLECTED.equals(result)) {
+                return 0;
+            }
+            Long taskId = ((Number) row.get("id")).longValue();
+            jdbcTemplate.update("UPDATE channel_task SET status='pending', owner_user_id=?, title=?, content=?, due_time=?,"
+                            + " completed_by=NULL, completed_time=NULL, result=NULL, lock_version=lock_version+1, updater=?"
+                            + " WHERE id=? AND tenant_id=? AND status NOT IN ('pending','processing')",
+                    risk.getOwnerUserId(), risk.getTitle(), "请核对当前进展并记录下一步处理结果", risk.getDueTime(),
+                    updaterLabel, taskId, ChannelTenantContext.tenantId());
+            if (risk.getOpportunityId() != null) {
+                businessGuard.record(risk.getOpportunityId(), "task", taskId, "reopen", null,
+                        Map.of("kind", risk.getKind(), "targetId", risk.getTargetId()), "风险复现，重新激活内部风险提醒", actorUserId);
+            }
+            return 1;
+        }
+        TaskDO task = new TaskDO();
+        task.setOpportunityId(risk.getOpportunityId());
+        task.setChannelPartyId(risk.getChannelPartyId());
+        task.setOwnerUserId(risk.getOwnerUserId());
+        task.setRuleId(risk.getRuleId());
+        task.setDedupKey(risk.getDedupKey());
+        task.setKind(risk.getKind());
+        task.setTargetType(risk.getTargetType());
+        task.setTargetId(risk.getTargetId());
+        task.setTitle(risk.getTitle());
+        task.setContent("请核对当前进展并记录下一步处理结果");
+        task.setDueTime(risk.getDueTime());
+        task.setStatus("pending");
+        task.setLockVersion(0);
+        try {
+            taskMapper.insert(task);
+        } catch (DuplicateKeyException error) {
+            log.info("[scan][dedup_key({}) 已被并发扫描创建，跳过]", risk.getDedupKey());
+            return 0;
+        }
+        if (task.getOpportunityId() != null) {
+            businessGuard.record(task.getOpportunityId(), "task", task.getId(), "create", null,
+                    Map.of("kind", risk.getKind(), "targetId", risk.getTargetId()), "生成内部风险提醒", actorUserId);
+        }
+        return 1;
+    }
+
+    /** 关掉本轮不再出现的待办（风险已解除 / 已进入新周期），同样按条提交 */
+    private void syncClosedTasks(Set<String> keys, String updaterLabel, Long actorUserId) {
         List<Map<String, Object>> open = jdbcTemplate.queryForList("SELECT task.id,task.opportunity_id,task.dedup_key FROM channel_task task"
                 + " JOIN channel_opportunity op ON op.id=task.opportunity_id AND op.tenant_id=task.tenant_id"
                 + " WHERE task.rule_id IS NOT NULL AND task.tenant_id=? AND task.deleted=0 AND op.deleted=0"
@@ -162,14 +220,23 @@ public class ChannelReminderService {
                 + " ORDER BY task.opportunity_id",
                 ChannelTenantContext.tenantId());
         for (Map<String, Object> row : open) {
-            if (!keys.contains(row.get("dedup_key").toString())) {
-                Long opportunityId = ((Number) row.get("opportunity_id")).longValue();
-                businessGuard.lockOpportunity(opportunityId);
-                Long taskId = ((Number) row.get("id")).longValue();
-                jdbcTemplate.update("UPDATE channel_task SET status='cancelled',result=?,lock_version=lock_version+1,updater=?"
-                        + " WHERE id=? AND tenant_id=? AND status IN ('pending','processing')", RESULT_AUTO_RESOLVED,
-                        updaterLabel, taskId, ChannelTenantContext.tenantId());
-                businessGuard.record(opportunityId, "task", taskId, "cancel", null, null, "自动关闭已解除或旧周期风险提醒", actorUserId);
+            if (keys.contains(row.get("dedup_key").toString())) {
+                continue;
+            }
+            Long opportunityId = ((Number) row.get("opportunity_id")).longValue();
+            Long taskId = ((Number) row.get("id")).longValue();
+            try {
+                inTx(() -> {
+                    businessGuard.lockOpportunity(opportunityId);
+                    jdbcTemplate.update("UPDATE channel_task SET status='cancelled',result=?,lock_version=lock_version+1,updater=?"
+                                    + " WHERE id=? AND tenant_id=? AND status IN ('pending','processing')", RESULT_AUTO_RESOLVED,
+                            updaterLabel, taskId, ChannelTenantContext.tenantId());
+                    businessGuard.record(opportunityId, "task", taskId, "cancel", null, null,
+                            "自动关闭已解除或旧周期风险提醒", actorUserId);
+                    return 1;
+                });
+            } catch (RuntimeException error) {
+                log.warn("[scan][关闭待办失败：taskId={}, {}]", taskId, error.getMessage());
             }
         }
         // 渠道级待办（无商机）：风险解除或进入新周期时同样自动关闭
@@ -182,19 +249,21 @@ public class ChannelReminderService {
                         updaterLabel, ((Number) row.get("id")).longValue(), ChannelTenantContext.tenantId());
             }
         }
-        log.info("[scan][租户({}) 风险扫描完成，创建或重新激活 {} 条待办]", ChannelTenantContext.tenantId(), created);
-        return created;
     }
 
     @Transactional(rollbackFor = Exception.class)
     public void changeTaskStatus(ChannelStatusReqVO request) {
         businessGuard.requirePermission("channel:task:update");
         TaskDO observed = taskMapper.selectById(request.getId());
-        if (observed == null) {
+        if (observed == null || !canReadRiskKind(observed.getKind())) {
             throw exception(TASK_NOT_EXISTS);
         }
         if (observed.getOpportunityId() != null) {
-            businessGuard.lockOpportunity(observed.getOpportunityId());
+            if (java.util.Objects.equals(observed.getOwnerUserId(), businessGuard.actor())) {
+                businessGuard.lock("channel_opportunity", observed.getOpportunityId());
+            } else {
+                businessGuard.lockOpportunity(observed.getOpportunityId());
+            }
         } else if (!java.util.Objects.equals(observed.getOwnerUserId(), businessGuard.actor())) {
             // 渠道级待办（还款承诺、诉讼时效）没有商机可校验，只允许负责人处理
             throw exception(TASK_NOT_EXISTS);
@@ -226,11 +295,33 @@ public class ChannelReminderService {
         }
     }
 
+    public boolean canReadRiskKind(String kind) {
+        if (kind == null) {
+            return true;
+        }
+        if (PRIVATE_RISKS.contains(kind)) {
+            return businessGuard.hasPermission("channel:finance:secret");
+        }
+        if ("payable_due".equals(kind)) {
+            return businessGuard.hasPermission("channel:finance:cost-accounting");
+        }
+        if (Set.of("stale_opportunity", "planned_follow_up", "solution_feedback", "quote_feedback").contains(kind)) {
+            return businessGuard.hasPermission("channel:finance:presales");
+        }
+        return !CONTRACT_RISKS.contains(kind) || businessGuard.hasPermission("channel:finance:contract");
+    }
+
     private List<ChannelRiskRespVO> collect(boolean write, Long opportunityId) {
         LocalDateTime now = LocalDateTime.now();
         List<ChannelRiskRespVO> risks = new ArrayList<>();
+        Long boss = businessGuard.preferredRoleUser("channel_boss");
+        Long finance = businessGuard.preferredRoleUser("channel_finance");
+        String assignedFinance = finance != null ? String.valueOf(finance) : boss != null ? String.valueOf(boss) : "NULL";
         for (ReminderRuleDO rule : ruleMapper.selectList()) {
             if (!Boolean.TRUE.equals(rule.getEnabled())) {
+                continue;
+            }
+            if (!write && !canReadRiskKind(rule.getKind())) {
                 continue;
             }
             String table;
@@ -244,25 +335,36 @@ public class ChannelReminderService {
                 case "debt_promise_due" -> {
                     // 28 渠道级：电信承诺的还款日临近（阈值=提前天数）
                     if (opportunityId == null) {
-                        risks.addAll(promiseRisks(rule, now));
+                        List<ChannelRiskRespVO> privateRisks = promiseRisks(rule, now);
+                        if (boss != null) {
+                            privateRisks.forEach(risk -> risk.setOwnerUserId(boss));
+                        }
+                        risks.addAll(privateRisks);
                     }
                     continue;
                 }
                 case "debt_limitation" -> {
                     // 53 渠道级：诉讼时效临近，起算日与「诉讼时效」页同一算法（阈值=提前天数）
                     if (opportunityId == null) {
-                        risks.addAll(limitationRisks(rule, now));
+                        List<ChannelRiskRespVO> privateRisks = limitationRisks(rule, now);
+                        if (boss != null) {
+                            privateRisks.forEach(risk -> risk.setOwnerUserId(boss));
+                        }
+                        risks.addAll(privateRisks);
                     }
                     continue;
                 }
                 case "payable_due" -> {
                     // 35 背靠背应付：项目回款已够付这笔应付，提醒安排付款（有约定付款日的提前阈值天数）
                     resource = "payable"; table = "payable";
-                    select = "payable.id,op.owner_user_id,payable.payee";
+                    select = "payable.id,COALESCE(" + assignedFinance + ",op.owner_user_id),payable.payee";
                     joins = " JOIN channel_payable payable ON payable.opportunity_id=op.id AND payable.tenant_id=op.tenant_id";
-                    condition = "payable.deleted=0 AND payable.status='open'"
-                            + " AND payable.amount<=(SELECT COALESCE(SUM(r.amount),0) FROM channel_receipt r WHERE r.opportunity_id=op.id"
-                            + " AND r.tenant_id=op.tenant_id AND r.deleted=0 AND r.status='confirmed')";
+                    Set<Long> ready = payableService.payableIdsForReminders();
+                    if (ready.isEmpty()) {
+                        continue;
+                    }
+                    condition = "payable.deleted=0 AND payable.status='open' AND payable.id IN ("
+                            + ready.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(",")) + ")";
                     due = "COALESCE(DATE_SUB(payable.due_date,INTERVAL " + days + " DAY),DATE(payable.create_time))";
                 }
                 case "stale_opportunity" -> {
@@ -283,7 +385,7 @@ public class ChannelReminderService {
                 }
                 case "own_contract_unsigned" -> {
                     resource = "contract"; table = "contract";
-                    select = "contract.id,contract.owner_user_id,contract.name";
+                    select = "contract.id,COALESCE(contract.owner_user_id,op.owner_user_id),contract.name";
                     joins = " JOIN channel_contract contract ON contract.opportunity_id=op.id AND contract.tenant_id=op.tenant_id";
                     condition = "contract.deleted=0 AND contract.kind='upstream' AND contract.status='signed'"
                             + " AND (NOT EXISTS(SELECT 1 FROM channel_contract_relation relation WHERE relation.upstream_contract_id=contract.id"
@@ -294,67 +396,99 @@ public class ChannelReminderService {
                             + " AND relation.deleted=0 AND own_contract.deleted=0 AND own_contract.status NOT IN ('signed','terminated')))";
                     due = "DATE_ADD(contract.signed_date,INTERVAL " + days + " DAY)";
                 }
-                case "overdue_receivable" -> {
-                    resource = "receivable_plan"; table = "plan";
-                    select = "plan.id,plan.owner_user_id,plan.name";
-                    joins = " JOIN channel_contract contract ON contract.opportunity_id=op.id AND contract.tenant_id=op.tenant_id"
-                            + " JOIN channel_receivable_plan plan ON plan.contract_id=contract.id AND plan.tenant_id=op.tenant_id";
-                    condition = "contract.deleted=0 AND contract.kind='own' AND contract.status IN ('signed','terminated')"
-                            + " AND plan.deleted=0 AND plan.status='active'"
-                            + " AND plan.amount>(SELECT COALESCE(SUM(allocation.amount),0) FROM channel_receipt_allocation allocation"
-                            + " WHERE allocation.receivable_plan_id=plan.id AND allocation.tenant_id=op.tenant_id AND allocation.deleted=0 AND allocation.status='active')";
-                    due = "DATE_ADD(plan.due_date,INTERVAL " + (days + 1) + " DAY)";
+                case "overdue_receivable", "receivable_due_soon" -> {
+                    resource = "receivable_plan"; table = "p";
+                    select = "p.id,COALESCE(p.owner_user_id,op.owner_user_id),p.name";
+                    joins = " JOIN channel_contract c ON c.opportunity_id=op.id AND c.tenant_id=op.tenant_id"
+                            + " JOIN channel_receivable_plan p ON p.contract_id=c.id AND p.tenant_id=op.tenant_id";
+                    condition = "c.deleted=0 AND c.kind='own' AND " + SIGNED
+                            + " AND p.deleted=0 AND p.status='active' AND p.amount>" + PLAN_SETTLED;
+                    if ("receivable_due_soon".equals(rule.getKind())) {
+                        condition += " AND p.due_date>=CURRENT_DATE";
+                        due = "DATE_SUB(p.due_date,INTERVAL " + days + " DAY)";
+                    } else {
+                        due = "DATE_ADD(p.due_date,INTERVAL " + (days + 1) + " DAY)";
+                    }
                 }
                 case "unconfirmed_change" -> {
                     resource = "change"; table = "change_record";
-                    select = "change_record.id,change_record.owner_user_id,change_record.title";
+                    select = "change_record.id,CASE WHEN change_record.status='pending_confirmation' THEN op.owner_user_id"
+                            + " ELSE COALESCE(project.owner_user_id,op.owner_user_id) END,change_record.title";
                     joins = " JOIN channel_project project ON project.opportunity_id=op.id AND project.tenant_id=op.tenant_id"
                             + " JOIN channel_change change_record ON change_record.project_id=project.id AND change_record.tenant_id=op.tenant_id";
                     condition = "project.deleted=0 AND change_record.deleted=0 AND change_record.status IN ('draft','assessing','pending_confirmation')";
                     due = "DATE_ADD(change_record.requested_time,INTERVAL " + days + " DAY)";
                 }
-                case "signed_not_invoiced" -> {
-                    // 17 本方合同已签署，但该合同下没有已开票记录（阈值从签署日起算）
-                    resource = "invoice"; table = "contract";
-                    select = "contract.id,contract.owner_user_id,contract.name";
-                    joins = " JOIN channel_contract contract ON contract.opportunity_id=op.id AND contract.tenant_id=op.tenant_id";
-                    condition = "contract.deleted=0 AND contract.kind='own' AND contract.status IN ('signed','terminated')"
-                            + " AND contract.signed_date IS NOT NULL"
-                            + " AND NOT EXISTS(SELECT 1 FROM channel_invoice invoice WHERE invoice.contract_id=contract.id"
-                            + " AND invoice.tenant_id=op.tenant_id AND invoice.deleted=0)";
-                    due = "DATE_ADD(contract.signed_date,INTERVAL " + days + " DAY)";
+                case "signed_not_invoiced", "unplanned_receivable" -> {
+                    boolean unplanned = "unplanned_receivable".equals(rule.getKind());
+                    resource = unplanned ? "contract" : "invoice"; table = "c";
+                    select = "c.id,COALESCE(" + assignedFinance + ",c.owner_user_id,op.owner_user_id),"
+                            + (unplanned ? "CONCAT(c.name, COALESCE(CONCAT(' · ',(SELECT pr.payment_handover_note"
+                            + " FROM channel_project pr WHERE pr.own_contract_id=c.id AND pr.tenant_id=c.tenant_id AND pr.deleted=0"
+                            + " ORDER BY pr.id DESC LIMIT 1)),''))" : "c.name");
+                    joins = " JOIN channel_contract c ON c.opportunity_id=op.id AND c.tenant_id=op.tenant_id";
+                    condition = "c.deleted=0 AND c.kind='own' AND " + SIGNED + " AND c.signed_date IS NOT NULL";
+                    if (unplanned) {
+                        condition += " AND " + EFFECTIVE_AMOUNT + ">COALESCE((SELECT SUM(p.amount) FROM channel_receivable_plan p"
+                                + " WHERE p.contract_id=c.id AND p.tenant_id=c.tenant_id AND p.deleted=0 AND p.status='active'),0)";
+                        due = "c.signed_date";
+                    } else {
+                        condition += " AND " + CONTRACT_INVOICED + "=0";
+                        due = "DATE_ADD(c.signed_date,INTERVAL " + days + " DAY)";
+                    }
                 }
                 case "invoiced_not_received" -> {
-                    // 17 已有开票，但开票金额未被核销收回（阈值从开票日起算）
                     resource = "invoice"; table = "invoice";
-                    select = "invoice.id,invoice.owner_user_id,invoice.code";
-                    joins = " JOIN channel_contract contract ON contract.opportunity_id=op.id AND contract.tenant_id=op.tenant_id"
-                            + " JOIN channel_receivable_plan plan ON plan.contract_id=contract.id AND plan.tenant_id=op.tenant_id"
-                            + " JOIN channel_invoice invoice ON invoice.receivable_plan_id=plan.id AND invoice.tenant_id=op.tenant_id";
-                    condition = "contract.deleted=0 AND contract.kind='own' AND contract.status IN ('signed','terminated')"
-                            + " AND plan.deleted=0 AND invoice.deleted=0 AND invoice.status='issued'"
-                            + " AND invoice.amount>COALESCE((SELECT SUM(allocation.amount) FROM channel_receipt_allocation allocation"
-                            + " WHERE allocation.receivable_plan_id=plan.id AND allocation.tenant_id=op.tenant_id"
-                            + " AND allocation.deleted=0 AND allocation.status='active'),0)";
+                    select = "invoice.id,COALESCE(op.owner_user_id,invoice.owner_user_id),invoice.code";
+                    joins = " JOIN channel_invoice invoice ON invoice.opportunity_id=op.id AND invoice.tenant_id=op.tenant_id"
+                            + " JOIN channel_contract c ON c.id=invoice.contract_id AND c.tenant_id=invoice.tenant_id";
+                    condition = "c.deleted=0 AND c.kind='own' AND " + SIGNED + " AND invoice.deleted=0 AND invoice.status='issued'"
+                            + " AND invoice.amount>COALESCE((SELECT SUM(red.amount) FROM channel_invoice red"
+                            + " WHERE red.red_of_invoice_id=invoice.id AND red.tenant_id=op.tenant_id AND red.deleted=0 AND red.status='red_offset'),0)"
+                            + " AND EXISTS (SELECT 1 FROM channel_invoice_allocation a JOIN channel_receivable_plan p"
+                            + " ON p.id=a.receivable_plan_id AND p.tenant_id=a.tenant_id AND p.deleted=0 AND p.status='active'"
+                            + " WHERE a.invoice_id=invoice.id AND a.tenant_id=invoice.tenant_id AND a.deleted=0 AND a.status='active'"
+                            + " AND " + PLAN_INVOICED + ">" + PLAN_SETTLED + ")";
                     due = "DATE_ADD(invoice.issued_date,INTERVAL " + days + " DAY)";
                 }
                 case "accepted_not_invoiced" -> {
-                    // 任何已完成里程碑对应的应收分期还没开足票（什么时候该开票由应收计划的触发依据决定）
-                    resource = "receivable_plan"; table = "plan";
-                    select = "plan.id,plan.owner_user_id,plan.name";
-                    joins = " JOIN channel_contract contract ON contract.opportunity_id=op.id AND contract.tenant_id=op.tenant_id AND contract.deleted=0"
-                            + " JOIN channel_receivable_plan plan ON plan.contract_id=contract.id AND plan.tenant_id=op.tenant_id"
-                            + " JOIN channel_acceptance acceptance ON acceptance.id=plan.acceptance_id AND acceptance.tenant_id=op.tenant_id AND acceptance.deleted=0";
-                    condition = "acceptance.status='passed' AND plan.deleted=0 AND plan.status='active' AND plan.trigger_type='milestone'"
-                            + " AND plan.amount>COALESCE((SELECT SUM(invoice.amount) FROM channel_invoice invoice"
-                            + " WHERE invoice.receivable_plan_id=plan.id AND invoice.tenant_id=op.tenant_id"
-                            + " AND invoice.deleted=0 AND invoice.status='issued'),0)";
-                    due = "COALESCE(plan.due_date, DATE(acceptance.completed_time), DATE(acceptance.update_time))";
+                    resource = "receivable_plan"; table = "p";
+                    select = "p.id,COALESCE(" + assignedFinance + ",p.owner_user_id,op.owner_user_id),p.name";
+                    joins = " JOIN channel_contract c ON c.opportunity_id=op.id AND c.tenant_id=op.tenant_id AND c.deleted=0"
+                            + " JOIN channel_receivable_plan p ON p.contract_id=c.id AND p.tenant_id=op.tenant_id"
+                            + " JOIN channel_acceptance acceptance ON acceptance.id=p.acceptance_id AND acceptance.tenant_id=op.tenant_id AND acceptance.deleted=0";
+                    condition = "acceptance.status='passed' AND p.deleted=0 AND p.status='active' AND p.trigger_type='milestone'"
+                            + " AND p.amount>" + PLAN_INVOICED;
+                    due = "DATE_ADD(COALESCE(DATE(acceptance.completed_time),DATE(acceptance.update_time)),INTERVAL " + days + " DAY)";
+                }
+                case "planned_follow_up" -> {
+                    resource = "opportunity"; table = "op";
+                    select = "op.id,op.owner_user_id,CONCAT(op.name,' · ',COALESCE(op.next_action,'请跟进当前进展'))";
+                    joins = "";
+                    condition = "op.stage IN ('new','discovery','proposal','quotation','negotiation') AND op.next_follow_up_time IS NOT NULL";
+                    due = "DATE(op.next_follow_up_time)";
+                }
+                case "contract_promise_due" -> {
+                    resource = "receivable_collection"; table = "rc";
+                    select = "rc.id,COALESCE(NULLIF(CAST(rc.creator AS UNSIGNED),0),op.owner_user_id),op.name";
+                    joins = " JOIN channel_receivable_collection rc ON rc.opportunity_id=op.id AND rc.tenant_id=op.tenant_id";
+                    condition = "rc.deleted=0 AND rc.promise_status='open'";
+                    due = "rc.promised_pay_date";
+                }
+                case "deduction_pending_approval" -> {
+                    if (boss == null) {
+                        continue;
+                    }
+                    resource = "receivable_deduction"; table = "ded";
+                    select = "ded.id," + boss + ",op.name";
+                    joins = " JOIN channel_receivable_deduction ded ON ded.opportunity_id=op.id AND ded.tenant_id=op.tenant_id";
+                    condition = "ded.deleted=0 AND ded.status='pending_approval'";
+                    due = "DATE(ded.create_time)";
                 }
                 case "dev_stale" -> {
                     // 交付中的定开项目超过阈值天数没有提交（还没挂仓库、或一次提交都没有，也算停滞）
                     resource = "project"; table = "project";
-                    select = "project.id,op.owner_user_id,project.name";
+                    select = "project.id,COALESCE(project.owner_user_id,op.owner_user_id),project.name";
                     joins = " JOIN channel_project project ON project.opportunity_id=op.id AND project.tenant_id=op.tenant_id";
                     condition = "project.deleted=0 AND project.need_dev=b'1' AND project.status='delivering'";
                     // 最近活跃 = 最近一次提交 或 最近一次合并请求更新（功能分支还没合并也不算停滞）
@@ -376,7 +510,7 @@ public class ChannelReminderService {
                         risks.addAll(internalBlockerRisks(rule, now));
                     }
                     resource = "issue"; table = "issue";
-                    select = "issue.id,op.owner_user_id,issue.title";
+                    select = "issue.id,COALESCE(project.owner_user_id,op.owner_user_id),issue.title";
                     joins = " JOIN channel_project project ON project.opportunity_id=op.id AND project.tenant_id=op.tenant_id"
                             + " AND project.deleted=0"
                             + " JOIN channel_dev_repository repo ON repo.project_id=project.id AND repo.tenant_id=op.tenant_id"
@@ -389,7 +523,7 @@ public class ChannelReminderService {
                 case "annual_fee" -> {
                     // 18 按年合同临近到期（阈值=提前天数），提醒续签与开票
                     resource = "contract"; table = "contract";
-                    select = "contract.id,contract.owner_user_id,contract.name";
+                    select = "contract.id,COALESCE(contract.owner_user_id,op.owner_user_id),contract.name";
                     joins = " JOIN channel_contract contract ON contract.opportunity_id=op.id AND contract.tenant_id=op.tenant_id";
                     condition = "contract.deleted=0 AND contract.annual=b'1' AND contract.status IN ('signed','terminated')"
                             + " AND contract.end_date IS NOT NULL AND contract.end_date>=CURRENT_DATE";
@@ -398,7 +532,7 @@ public class ChannelReminderService {
                 case "milestone_due" -> {
                     // 里程碑快到期：计划日期前 N 天仍未完成（阈值=提前天数）
                     resource = "acceptance"; table = "acceptance";
-                    select = "acceptance.id,op.owner_user_id,"
+                    select = "acceptance.id,COALESCE(project.owner_user_id,op.owner_user_id),"
                             + "CONCAT(project.name,' · ',acceptance.name,' 还有 ',DATEDIFF(acceptance.planned_date,CURRENT_DATE),' 天到期')";
                     joins = " JOIN channel_project project ON project.opportunity_id=op.id AND project.tenant_id=op.tenant_id AND project.deleted=0"
                             + " JOIN channel_acceptance acceptance ON acceptance.project_id=project.id AND acceptance.tenant_id=op.tenant_id AND acceptance.deleted=0";
@@ -409,7 +543,7 @@ public class ChannelReminderService {
                 case "milestone_overdue" -> {
                     // 里程碑超期：过了计划日期仍未完成，当天起每 repeat_interval_days 天再提
                     resource = "acceptance"; table = "acceptance";
-                    select = "acceptance.id,op.owner_user_id,"
+                    select = "acceptance.id,COALESCE(project.owner_user_id,op.owner_user_id),"
                             + "CONCAT(project.name,' · ',acceptance.name,' 超期 ',DATEDIFF(CURRENT_DATE,acceptance.planned_date),' 天')";
                     joins = " JOIN channel_project project ON project.opportunity_id=op.id AND project.tenant_id=op.tenant_id AND project.deleted=0"
                             + " JOIN channel_acceptance acceptance ON acceptance.project_id=project.id AND acceptance.tenant_id=op.tenant_id AND acceptance.deleted=0";
@@ -438,6 +572,10 @@ public class ChannelReminderService {
                 risk.setDedupKey(rule.getId() + "|" + resource + "|" + risk.getTargetId() + "|" + risk.getDueTime() + "|" + bucket);
                 return risk;
             }, ChannelTenantContext.tenantId(), now));
+        }
+        if (!write && !businessGuard.hasPermission("channel:finance:secret")) {
+            Long actor = businessGuard.actor();
+            risks.removeIf(risk -> !java.util.Objects.equals(risk.getOwnerUserId(), actor));
         }
         // 待办箱按紧急程度：到期越早越靠前（已逾期的在最前）
         risks.sort(Comparator.comparing(ChannelRiskRespVO::getDueTime, Comparator.nullsLast(Comparator.naturalOrder())));

@@ -60,13 +60,13 @@ public class ChannelExcelBackupService {
         Path target = dir.resolve(fileName);
         try (Workbook workbook = new XSSFWorkbook()) {
             CellStyle header = headerStyle(workbook);
-            writeSheet(workbook, header, "项目", PROJECT_SQL, PROJECT_HEADERS);
-            writeSheet(workbook, header, "合同", CONTRACT_SQL, CONTRACT_HEADERS);
-            writeSheet(workbook, header, "应收计划", RECEIVABLE_SQL, RECEIVABLE_HEADERS);
-            writeSheet(workbook, header, "到账", RECEIPT_SQL, RECEIPT_HEADERS);
-            writeSheet(workbook, header, "开票", INVOICE_SQL, INVOICE_HEADERS);
-            writeSheet(workbook, header, "渠道欠款", DEBT_SQL, DEBT_HEADERS);
-            writeSheet(workbook, header, "还款与核销", REPAY_SQL, REPAY_HEADERS);
+            writeSheet(workbook, header, "项目", PROJECT_SQL, PROJECT_HEADERS, "o");
+            writeSheet(workbook, header, "合同", CONTRACT_SQL, CONTRACT_HEADERS, "ct");
+            writeSheet(workbook, header, "应收计划", RECEIVABLE_SQL, RECEIVABLE_HEADERS, "rp");
+            writeSheet(workbook, header, "到账", RECEIPT_SQL, RECEIPT_HEADERS, "r");
+            writeSheet(workbook, header, "开票", INVOICE_SQL, INVOICE_HEADERS, "i");
+            writeSheet(workbook, header, "渠道欠款", DEBT_SQL, DEBT_HEADERS, "o");
+            writeSheet(workbook, header, "还款与核销", REPAY_SQL, REPAY_HEADERS, "r");
             try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
                 workbook.write(out);
                 Files.write(target, out.toByteArray());
@@ -158,7 +158,16 @@ public class ChannelExcelBackupService {
         return style;
     }
 
+    private Long tenant() {
+        return com.company.sales.module.channel.framework.tenant.ChannelTenantContext.tenantId();
+    }
+
     private void writeSheet(Workbook workbook, CellStyle header, String title, String sql, String[] headers) {
+        writeSheet(workbook, header, title, sql, headers, "o");
+    }
+
+    private void writeSheet(Workbook workbook, CellStyle header, String title, String sql, String[] headers,
+                            String alias) {
         Sheet sheet = workbook.createSheet(title);
         Row head = sheet.createRow(0);
         for (int index = 0; index < headers.length; index++) {
@@ -167,7 +176,10 @@ public class ChannelExcelBackupService {
             cell.setCellStyle(header);
             sheet.setColumnWidth(index, Math.min(42, Math.max(12, headers[index].length() * 3)) * 256);
         }
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList(sql);
+        // 四期（P-18）：备份原来不带租户条件，多租户时会把所有租户的数据导进同一个文件。
+        // 这里由 SQL 里的 {TENANT} 占位符统一替换为当前租户条件（常量里用 :TENANT）。
+        String scoped = sql.replace("{TENANT}", " AND " + alias + ".tenant_id=" + tenant());
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList(scoped);
         int rowIndex = 1;
         for (Map<String, Object> data : rows) {
             Row row = sheet.createRow(rowIndex++);
@@ -208,7 +220,7 @@ public class ChannelExcelBackupService {
             LEFT JOIN channel_party c ON c.id = o.collection_party_id
             LEFT JOIN system_dict_data dd ON dd.dict_type = 'channel_opportunity_stage'
                  AND dd.value = o.stage AND dd.deleted = b'0'
-            WHERE o.deleted = b'0' ORDER BY o.id
+            WHERE o.deleted = b'0' {TENANT} ORDER BY o.id
             """;
 
     private static final String[] CONTRACT_HEADERS = {
@@ -224,7 +236,7 @@ public class ChannelExcelBackupService {
             LEFT JOIN channel_opportunity o ON o.id = ct.opportunity_id
             LEFT JOIN system_dict_data dd ON dd.dict_type = 'channel_contract_status'
                  AND dd.value = ct.status AND dd.deleted = b'0'
-            WHERE ct.deleted = b'0' ORDER BY ct.id
+            WHERE ct.deleted = b'0' {TENANT} ORDER BY ct.id
             """;
 
     private static final String[] RECEIVABLE_HEADERS = {
@@ -238,7 +250,7 @@ public class ChannelExcelBackupService {
             LEFT JOIN channel_contract ct ON ct.id = rp.contract_id
             LEFT JOIN system_dict_data dd ON dd.dict_type = 'channel_receivable_plan_status'
                  AND dd.value = rp.status AND dd.deleted = b'0'
-            WHERE rp.deleted = b'0' ORDER BY rp.id
+            WHERE rp.deleted = b'0' {TENANT} ORDER BY rp.id
             """;
 
     private static final String[] RECEIPT_HEADERS = {
@@ -252,7 +264,7 @@ public class ChannelExcelBackupService {
             LEFT JOIN channel_party pp ON pp.id = r.payer_party_id
             LEFT JOIN system_dict_data dd ON dd.dict_type = 'channel_receipt_status'
                  AND dd.value = r.status AND dd.deleted = b'0'
-            WHERE r.deleted = b'0' ORDER BY r.id
+            WHERE r.deleted = b'0' {TENANT} ORDER BY r.id
             """;
 
     private static final String[] INVOICE_HEADERS = {
@@ -267,7 +279,7 @@ public class ChannelExcelBackupService {
             LEFT JOIN channel_opportunity o ON o.id = i.opportunity_id
             LEFT JOIN system_dict_data dd ON dd.dict_type = 'channel_invoice_status'
                  AND dd.value = i.status AND dd.deleted = b'0'
-            WHERE i.deleted = b'0' ORDER BY i.id
+            WHERE i.deleted = b'0' {TENANT} ORDER BY i.id
             """;
 
     private static final String[] DEBT_HEADERS = {
@@ -282,7 +294,7 @@ public class ChannelExcelBackupService {
                        o.debt_since_date AS 欠款起算日
                 FROM channel_opportunity o
                 LEFT JOIN channel_party p ON p.id = o.primary_channel_party_id
-                WHERE o.deleted = b'0' AND o.debt_exempt = b'0' AND o.agreed_price IS NOT NULL
+                WHERE o.deleted = b'0' {TENANT} AND o.debt_exempt = b'0' AND o.agreed_price IS NOT NULL
             ) d
             ORDER BY d.渠道, d.项目
             """;
@@ -296,6 +308,6 @@ public class ChannelExcelBackupService {
                    r.remark AS 备注
             FROM channel_debt_repayment r
             LEFT JOIN channel_party p ON p.id = r.channel_party_id
-            WHERE r.deleted = b'0' ORDER BY r.id
+            WHERE r.deleted = b'0' {TENANT} ORDER BY r.id
             """;
 }

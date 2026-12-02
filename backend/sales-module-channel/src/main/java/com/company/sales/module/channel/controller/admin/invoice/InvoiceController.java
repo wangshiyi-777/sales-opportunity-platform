@@ -61,6 +61,18 @@ public class InvoiceController {
         return success(true);
     }
 
+    @GetMapping("/allocations")
+    @PreAuthorize("@ss.hasPermission('channel:invoice:query')")
+    public CommonResult<java.util.List<InvoiceSaveReqVO.Allocation>> allocations(@RequestParam("id") Long id) {
+        return success(invoiceService.allocations(id));
+    }
+
+    @PostMapping("/red-offset")
+    @PreAuthorize("@ss.hasPermission('channel:invoice:void')")
+    public CommonResult<Long> redOffset(@Valid @RequestBody com.company.sales.module.channel.controller.admin.invoice.vo.InvoiceRedOffsetReqVO request) {
+        return success(invoiceService.redOffset(request));
+    }
+
     @GetMapping("/get")
     @Operation(summary = "获得开票记录")
     @PreAuthorize("@ss.hasPermission('channel:invoice:query')")

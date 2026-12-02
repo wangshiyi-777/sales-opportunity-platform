@@ -266,6 +266,7 @@
     }"
     :require-evidence-for="['confirmed', 'rejected', 'cancelled']"
     :require-reason-for="['cancelled']"
+    enable-change-settlement
     :api="changeStatusApi"
     @success="getList"
   />

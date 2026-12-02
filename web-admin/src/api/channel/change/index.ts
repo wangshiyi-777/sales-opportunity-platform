@@ -16,6 +16,10 @@ export interface ChangeItemRequest {
 
 /** 项目需求变更单信息 */
 export interface Change {
+  estimatedManDays?: number
+  settleMode?: string
+  settledAmount?: number
+  adjustmentId?: number
   id?: number
   lockVersion?: number
   projectId?: number

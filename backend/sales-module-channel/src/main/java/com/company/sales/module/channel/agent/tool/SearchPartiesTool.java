@@ -37,8 +37,11 @@ public class SearchPartiesTool extends AbstractChannelTool {
             return error("请提供主体名称关键字");
         }
         businessGuard.requirePermission("channel:assistant:query");
-        List<Map<String, Object>> rows = ChannelRowUtils.rows(jdbcTemplate.queryForList("SELECT id, name, kind FROM channel_party"
-                + " WHERE tenant_id=? AND deleted=0 AND name LIKE ? ORDER BY id DESC LIMIT 10", ChannelTenantContext.tenantId(), "%" + keyword + "%"));
+        // 四期（P-13）：原来按租户全量 LIKE，助手能把不在自己范围内的主体（含客户/渠道）搜出来。
+        // 与「渠道与客户」列表同一可见性口径。
+        List<Map<String, Object>> rows = ChannelRowUtils.rows(jdbcTemplate.queryForList("SELECT p.id, p.name, p.kind FROM channel_party p"
+                + " WHERE p.tenant_id=? AND p.deleted=0 AND p.name LIKE ? AND " + businessGuard.partyVisibility("p")
+                + " ORDER BY p.id DESC LIMIT 10", ChannelTenantContext.tenantId(), "%" + keyword + "%"));
         return ok("找到 " + rows.size() + " 个主体", rows);
     }
 }

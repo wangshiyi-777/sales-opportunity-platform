@@ -49,6 +49,9 @@ public class ChannelHandoverService {
 
     private HandoverPackageRespVO build(Long channelPartyId) {
         Long tenant = ChannelTenantContext.tenantId();
+        // 四期（P-4）：交接包原来接受任意渠道编号，直接取出该渠道的联系人电话/邮箱、
+        // 欠款明细和催收记录。先确认这个主体在当前账号的可见范围内。
+        requirePartyVisible(channelPartyId);
         HandoverPackageRespVO pack = new HandoverPackageRespVO();
         pack.setChannelPartyId(channelPartyId);
         pack.setChannelName(channelName(tenant, channelPartyId));
@@ -107,6 +110,22 @@ public class ChannelHandoverService {
         status.setRepaidAmount(repaid);
         status.setOutstandingAmount(owed.subtract(repaid));
         status.setOpenPromiseCount(promises.size());
+        if (!businessGuard.hasPermission("channel:finance:secret")) {
+            pack.setDebts(List.of());
+            pack.setPromises(List.of());
+            pack.setRecentLogs(List.of());
+            status.setCostGapAmount(null);
+            status.setCollectionGapAmount(null);
+            status.setOwedAmount(null);
+            status.setRepaidAmount(null);
+            status.setOutstandingAmount(null);
+            status.setOpenPromiseCount(null);
+        }
+        if (!businessGuard.hasPermission("channel:finance:contract")) {
+            status.setContractAmount(null);
+            status.setReceivedAmount(null);
+            status.setUnreceivedAmount(null);
+        }
         pack.setStatus(status);
         return pack;
     }
@@ -164,10 +183,32 @@ public class ChannelHandoverService {
         return result;
     }
 
+    /**
+     * 校验主体在可见范围内（与「渠道与客户」列表同一口径）。
+     */
+    private void requirePartyVisible(Long channelPartyId) {
+        if (channelPartyId == null) {
+            return;
+        }
+        Integer visible = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM channel_party p WHERE p.id=? AND p.tenant_id=? AND p.deleted=0 AND "
+                        + businessGuard.partyVisibility("p"),
+                Integer.class, channelPartyId, ChannelTenantContext.tenantId());
+        if (visible == null || visible == 0) {
+            throw new com.company.sales.framework.common.exception.ServiceException(
+                    com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_REFERENCE.getCode(),
+                    "渠道不存在或无权查看");
+        }
+    }
+
+    /**
+     * 联系人。电话 / 邮箱属于敏感信息：没有「查看客户对接人」权限时只给姓名和职务。
+     */
     private List<HandoverContactVO> contacts(Long tenant, Long channelPartyId) {
         if (channelPartyId == null) {
             return List.of();
         }
+        boolean canSeeContact = businessGuard.hasPermission("channel:customer-contact:view");
         List<HandoverContactVO> result = new ArrayList<>();
         for (Map<String, Object> row : jdbcTemplate.queryForList("SELECT name, position, phone, email, is_primary, remark"
                 + " FROM channel_party_contact WHERE tenant_id=? AND deleted=0 AND party_id=? ORDER BY is_primary DESC, id",
@@ -175,8 +216,9 @@ public class ChannelHandoverService {
             HandoverContactVO vo = new HandoverContactVO();
             vo.setName((String) row.get("name"));
             vo.setPosition((String) row.get("position"));
-            vo.setPhone((String) row.get("phone"));
-            vo.setEmail((String) row.get("email"));
+            // 没权限时整列置空，不返回打码前的值
+            vo.setPhone(canSeeContact ? (String) row.get("phone") : null);
+            vo.setEmail(canSeeContact ? (String) row.get("email") : null);
             vo.setPrimary(bool(row.get("is_primary")));
             vo.setRemark((String) row.get("remark"));
             result.add(vo);

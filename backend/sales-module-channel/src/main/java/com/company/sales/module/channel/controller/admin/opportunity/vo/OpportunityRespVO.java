@@ -61,6 +61,8 @@ public class OpportunityRespVO {
     @ExcelProperty("中标金额，未知为空，不代替客户合同额")
     private BigDecimal awardedAmount;
 
+    private BigDecimal expectedContractAmount;
+
     @Schema(description = "成本价（我们报的开发成本）")
     @ExcelProperty("成本价")
     private BigDecimal costPrice;
@@ -68,6 +70,13 @@ public class OpportunityRespVO {
     @Schema(description = "约定价（电信约定给我们的价格）")
     @ExcelProperty("约定价")
     private BigDecimal agreedPrice;
+    /**
+     * 四期（W-7）：当前账号与这条商机的有效关系 COMMERCIAL / FINANCE / DELIVERY_ONLY。
+     * 前端据此隐藏「谈 / 签 / 收」页签——非商务关系的人看这些只会看到脱敏后的空值。
+     */
+    private String relation;
+    /** 四期：能否编辑本单商务资料 */
+    private Boolean canEditCommercial;
 
     @Schema(description = "结算方式：bidding 招投标、cloud 云公司、selection 甄选（经季总）")
     private String settlementMethod;
@@ -115,6 +124,21 @@ public class OpportunityRespVO {
     @Schema(description = "赢单或丢单说明")
     @ExcelProperty("赢单或丢单说明")
     private String closeReason;
+
+    @Schema(description = "拿单作战卡：赢单把握度")
+    private Integer winProbability;
+
+    @Schema(description = "拿单作战卡：卡点标签 JSON 数组")
+    private String blockerTags;
+
+    @Schema(description = "拿单作战卡：关键决策人")
+    private String decisionMaker;
+
+    @Schema(description = "拿单作战卡：竞争对手")
+    private String competitorInfo;
+
+    @Schema(description = "丢单主因分类")
+    private String lostReasonCode;
 
     @Schema(description = "备注")
     @ExcelProperty("备注")

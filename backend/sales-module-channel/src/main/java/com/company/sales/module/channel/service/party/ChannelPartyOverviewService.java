@@ -46,7 +46,9 @@ public class ChannelPartyOverviewService {
 
     public List<PartyOverviewRespVO> overview(String type) {
         businessGuard.requirePermission("channel:party:query");
-        boolean money = businessGuard.hasPermission("channel:debt:query");
+        // 四期（P-3）：欠款是老板私账口径，与欠款页一致要求 debt:query + finance:secret
+        boolean money = businessGuard.hasPermission("channel:debt:query")
+                && businessGuard.hasPermission("channel:finance:secret");
         String value = StrUtil.isBlank(type) ? "all" : type.trim();
         Map<Long, BigDecimal> owed = new HashMap<>();
         Map<Long, BigDecimal> fulfill = new HashMap<>();
@@ -99,7 +101,9 @@ public class ChannelPartyOverviewService {
     /** 这个主体参与的商机（主渠道 / 回款通道 / 关联角色任一） */
     public List<PartyOpportunityRespVO> opportunities(Long partyId) {
         businessGuard.requirePermission("channel:party:query");
-        boolean money = businessGuard.hasPermission("channel:debt:query");
+        // 四期（P-3）：欠款是老板私账口径，与欠款页一致要求 debt:query + finance:secret
+        boolean money = businessGuard.hasPermission("channel:debt:query")
+                && businessGuard.hasPermission("channel:finance:secret");
         Map<Long, BigDecimal> owed = new HashMap<>();
         if (money) {
             for (DebtProjectRespVO project : debtService.projectsAsSystem()) {

@@ -7,7 +7,7 @@
   <div class="sidenav-page">
     <nav class="sidenav-page__nav">
       <div
-        v-for="item in tabs"
+        v-for="item in visibleTabs"
         :key="item.key"
         class="sidenav-page__item"
         :class="{ 'is-active': active === item.key }"
@@ -17,24 +17,31 @@
       </div>
     </nav>
     <div class="sidenav-page__body">
-      <component :is="comp" v-for="(comp, index) in comps" :key="index" v-if="active" />
+      <!-- v-for 与 v-if 不能写在同一元素上（lint 报错），用 template 包一层 -->
+      <template v-if="active">
+        <component :is="comp" v-for="(comp, index) in comps" :key="index" />
+      </template>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import type { Component } from 'vue'
+import { checkPermi } from '@/utils/permission'
 
 defineOptions({ name: 'ChannelSideNavPage' })
 
 const props = defineProps<{
   /** 每项：key + 标题 + 组件（用 defineAsyncComponent 按需加载）。一项可以装多个组件，依次往下排 */
-  tabs: { key: string; label: string; comp: Component | Component[] }[]
+  tabs: { key: string; label: string; comp: Component | Component[]; perm?: string[] }[]
   /** 默认选中的项 */
   defaultTab?: string
 }>()
 
 const route = useRoute()
+
+/** 页签的权限过滤：没写 perm 的照常显示，写了的要求满足（如仅总控可见的「内部人力成本」） */
+const visibleTabs = computed(() => props.tabs.filter((tab) => !tab.perm?.length || checkPermi(tab.perm)))
 
 /** 认不出项（老链接指向已删的项）就回默认项，别让内容区空着 */
 const resolveTab = (key?: unknown) =>

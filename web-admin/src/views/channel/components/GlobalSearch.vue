@@ -82,6 +82,8 @@ const grouped = computed(() => {
 const flat = computed(() => grouped.value.flatMap((g) => g.items))
 
 let timer: ReturnType<typeof setTimeout> | undefined
+/** 四期（W-14）：搜索请求序号，慢的旧响应不能覆盖新关键字的结果 */
+let searchSeq = 0
 watch(keyword, (value) => {
   activeKey.value = ''
   if (timer) clearTimeout(timer)
@@ -92,13 +94,16 @@ watch(keyword, (value) => {
   }
   // 输入时防抖，别每敲一个字打一次接口
   timer = setTimeout(async () => {
+    // 四期（W-14）：请求序号。慢的旧响应不能覆盖新关键字的结果
+    const seq = ++searchSeq
     loading.value = true
     try {
-      list.value = (await ChannelSearchApi.search(text)) ?? []
+      const data = (await ChannelSearchApi.search(text)) ?? []
+      if (seq === searchSeq) list.value = data
     } catch {
-      list.value = []
+      if (seq === searchSeq) list.value = []
     } finally {
-      loading.value = false
+      if (seq === searchSeq) loading.value = false
     }
   }, 250)
 })

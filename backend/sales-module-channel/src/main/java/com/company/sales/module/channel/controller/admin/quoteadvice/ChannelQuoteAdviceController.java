@@ -26,7 +26,7 @@ public class ChannelQuoteAdviceController {
 
     @GetMapping("/opportunity")
     @Operation(summary = "按同渠道历史压价倒推建议报价")
-    @PreAuthorize("@ss.hasPermission('channel:debt:query')")
+    @PreAuthorize("@ss.hasPermission('channel:finance:presales')")
     public CommonResult<QuoteAdviceRespVO> opportunity(@RequestParam("opportunityId") Long opportunityId) {
         return success(quoteAdviceService.advice(opportunityId));
     }

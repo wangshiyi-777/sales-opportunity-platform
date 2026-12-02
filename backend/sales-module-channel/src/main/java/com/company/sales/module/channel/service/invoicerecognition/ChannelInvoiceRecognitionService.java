@@ -1,5 +1,6 @@
 package com.company.sales.module.channel.service.invoicerecognition;
 
+import com.company.sales.module.channel.util.ChannelJdbc;
 import cn.hutool.core.util.StrUtil;
 import com.company.sales.module.channel.controller.admin.invoicerecognition.vo.InvoiceRecognitionConfirmReqVO;
 import com.company.sales.module.channel.controller.admin.invoicerecognition.vo.InvoiceRecognitionCreateReqVO;
@@ -83,12 +84,11 @@ public class ChannelInvoiceRecognitionService {
         }
         businessGuard.attachments("[" + request.getFileId() + "]");
         String actor = businessGuard.actor().toString();
-        jdbcTemplate.update("INSERT INTO channel_invoice_recognition(opportunity_id,file_id,status,remark,creator,updater,tenant_id)"
+        Long id = ChannelJdbc.insertReturningId(jdbcTemplate, "INSERT INTO channel_invoice_recognition(opportunity_id,file_id,status,remark,creator,updater,tenant_id)"
                         + " VALUES(?,?,'pending',?,?,?,?)",
                 request.getOpportunityId(), request.getFileId(), StrUtil.trimToNull(request.getRemark()),
                 actor, actor, ChannelTenantContext.tenantId());
-        return jdbcTemplate.queryForObject("SELECT id FROM channel_invoice_recognition WHERE tenant_id=? AND creator=?"
-                + " ORDER BY id DESC LIMIT 1", Long.class, ChannelTenantContext.tenantId(), actor);
+        return id;
     }
 
     /**

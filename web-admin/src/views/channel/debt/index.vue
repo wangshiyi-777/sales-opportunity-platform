@@ -1042,11 +1042,16 @@ const gapClass = (value?: number | null) =>
         ? 'gap-negative'
         : ''
 
+// 四期（W-5）：请求序号。快速切渠道时慢返回会覆盖新渠道的数据，这里丢弃过期结果。
+let loadSeq = 0
+
 const getData = async () => {
+  const seq = ++loadSeq
   loading.value = true
   try {
     // 一个请求取齐整页数据；服务端项目欠款明细只算一遍，各块数字一致
     const data = await DebtApi.overview(channel.value)
+    if (seq !== loadSeq) return
     total.value = data.total
     summary.value = data.summary
     projects.value = data.projects

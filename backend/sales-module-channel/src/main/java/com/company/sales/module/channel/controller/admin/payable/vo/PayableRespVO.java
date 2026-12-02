@@ -37,4 +37,15 @@ public class PayableRespVO {
     private BigDecimal receivedAmount;
     @Schema(description = "回款是否已覆盖本笔应付（true 表示可付款）")
     private Boolean covered;
+
+    private Boolean conditionMet;
+    private Boolean cashSufficient;
+    private BigDecimal availableCashPool;
+    private BigDecimal cashShortfall;
+    private Long linkedReceivablePlanId;
+    private String costCategory;
+    private String inputInvoiceStatus;
+    private BigDecimal inputTaxRate;
+    private String inputInvoiceNo;
+    private String fileIds;
 }

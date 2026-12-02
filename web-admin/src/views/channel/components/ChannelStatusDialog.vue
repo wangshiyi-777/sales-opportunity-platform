@@ -42,6 +42,21 @@
           placeholder="请填写客户确认依据或答复"
         />
       </el-form-item>
+      <template v-if="showChangeSettlement">
+        <el-form-item label="变更结算方式" required>
+          <el-select v-model="formData.settleMode" class="!w-full">
+            <el-option label="合同调增 / 调减（生成草稿）" value="contract_adjust" />
+            <el-option v-if="canSecret" label="记约定价差额" value="agreed_price_delta" />
+            <el-option label="免费赠送" value="free_gift" />
+          </el-select>
+        </el-form-item>
+        <el-form-item v-if="formData.settleMode !== 'free_gift'" label="增减金额" required>
+          <el-input-number v-model="formData.settledAmount" :precision="2" />
+        </el-form-item>
+        <el-form-item label="工期">
+          <el-checkbox v-model="formData.shiftSchedule">按评估天数顺延未完成里程碑</el-checkbox>
+        </el-form-item>
+      </template>
       <el-form-item v-if="requiresReason" label="变更原因" prop="reason">
         <el-input
           v-model="formData.reason"
@@ -61,6 +76,7 @@
 </template>
 
 <script setup lang="ts">
+import { useChannelPerm } from './useChannelPerm'
 import { getStrDictOptions } from '@/utils/dict'
 import type { ChannelStatusRequest } from '@/api/channel/common'
 import ChannelUploadFile from './ChannelUploadFile.vue'
@@ -78,6 +94,7 @@ interface StatusRow {
 const props = withDefaults(
   defineProps<{
     title?: string
+    enableChangeSettlement?: boolean
     dictType: string
     api: (data: ChannelStatusRequest) => Promise<unknown>
     transitions?: Record<string, string[]>
@@ -94,6 +111,7 @@ const props = withDefaults(
 )
 
 const message = useMessage()
+const { canSecret } = useChannelPerm()
 const dialogVisible = ref(false)
 const loading = ref(false)
 const row = ref<StatusRow>()
@@ -103,7 +121,10 @@ const formData = reactive({
   reason: '',
   confirmationEvidence: '',
   signedDate: '',
-  attachmentFileIds: ''
+  attachmentFileIds: '',
+  settleMode: 'contract_adjust' as NonNullable<ChannelStatusRequest['settleMode']>,
+  settledAmount: undefined as number | undefined,
+  shiftSchedule: false
 })
 
 const statusOptions = computed(() => {
@@ -113,6 +134,7 @@ const statusOptions = computed(() => {
   return all.filter((option) => allowed.includes(option.value))
 })
 const requiresReason = computed(() => props.requireReasonFor.includes(formData.status))
+const showChangeSettlement = computed(() => props.enableChangeSettlement && formData.status === 'confirmed')
 const showEvidence = computed(() => props.requireEvidenceFor.includes(formData.status))
 const showSignedDate = computed(() => props.requireSignedDateFor.includes(formData.status))
 const formRules: FormRules = {
@@ -159,6 +181,9 @@ const open = (data: StatusRow, presetStatus?: string) => {
   formData.confirmationEvidence = ''
   formData.signedDate = ''
   formData.attachmentFileIds = ''
+  formData.settleMode = 'contract_adjust'
+  formData.settledAmount = undefined
+  formData.shiftSchedule = false
   formRef.value?.clearValidate()
   // 目标状态唯一时自动选中，减少一次点击
   nextTick(() => {
@@ -173,6 +198,9 @@ const open = (data: StatusRow, presetStatus?: string) => {
 const emit = defineEmits<{ success: [] }>()
 const submitForm = async () => {
   await formRef.value.validate()
+  if (showChangeSettlement.value && formData.settleMode !== 'free_gift' && !formData.settledAmount) {
+    return message.warning('请填写变更增减金额')
+  }
   if (!row.value?.id || row.value.lockVersion === undefined) return
   loading.value = true
   try {
@@ -183,7 +211,10 @@ const submitForm = async () => {
       reason: requiresReason.value ? formData.reason.trim() : undefined,
       confirmationEvidence: showEvidence.value ? formData.confirmationEvidence.trim() : undefined,
       signedDate: showSignedDate.value ? formData.signedDate : undefined,
-      attachmentFileIds: showSignedDate.value ? formData.attachmentFileIds : undefined
+      attachmentFileIds: showSignedDate.value ? formData.attachmentFileIds : undefined,
+      settleMode: showChangeSettlement.value ? formData.settleMode : undefined,
+      settledAmount: showChangeSettlement.value ? formData.settledAmount : undefined,
+      shiftSchedule: showChangeSettlement.value ? formData.shiftSchedule : undefined
     })
     message.success('状态已更新')
     dialogVisible.value = false

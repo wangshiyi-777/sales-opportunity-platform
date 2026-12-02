@@ -1,14 +1,5 @@
 <template>
-  <!--
-    inline 模式下渲染成普通容器（「项目详情」整页用），否则是抽屉。
-    两种形态共用同一份内容与状态，避免详情逻辑写两遍。
-  -->
-  <component
-    :is="inline ? 'div' : ElDrawer"
-    v-if="inline || drawerVisible"
-    v-bind="wrapperProps"
-    :class="{ 'opp-inline': inline }"
-  >
+  <div v-if="inline" :class="{ 'opp-inline': inline }">
     <!-- 常用操作：主操作留在外面，次要的收进「更多」（「问助手」走顶栏入口，这里不再放） -->
     <div class="opp-actions">
       <el-button
@@ -26,7 +17,7 @@
       >
         <Icon icon="ep:money" class="mr-4px" /> 登记到账
       </el-button>
-      <el-dropdown trigger="click" @command="onActionCommand">
+      <el-dropdown v-if="canSecret" trigger="click" @command="onActionCommand">
         <el-button size="small">
           更多<Icon icon="ep:arrow-down" class="ml-4px" />
         </el-button>
@@ -40,9 +31,6 @@
             >
               价格与凭证
             </el-dropdown-item>
-            <el-dropdown-item v-if="checkPermi(['channel:debt:query'])" command="share">
-              分享
-            </el-dropdown-item>
           </el-dropdown-menu>
         </template>
       </el-dropdown>
@@ -50,7 +38,7 @@
 
     <!-- 按「谈 → 签 → 收」分组；组内再切具体记录 -->
     <el-tabs v-model="activeGroup" class="opp-groups">
-      <el-tab-pane v-for="group in GROUPS" :key="group.key" :name="group.key">
+      <el-tab-pane v-for="group in visibleGroups" :key="group.key" :name="group.key">
         <template #label>
           {{ group.label
           }}<span v-if="groupCount(group) > 0" class="opp-groups__count">{{
@@ -62,7 +50,7 @@
     <div v-loading="loading" class="opp-panes">
       <section v-if="isGroupTab('overview')" id="opp-section-overview" class="opp-section">
         <!-- 缺价格提示（仅「项目详情」整页内嵌的精简形态）：点一下直接去补 -->
-        <template v-if="compact">
+        <template v-if="compact && canSecret">
           <el-alert
             v-if="prices.cost === null"
             type="warning"
@@ -148,13 +136,23 @@
             </div>
           </div>
         </div>
-        <div v-if="!compact" class="price-strip">
-          <div class="price-strip__item" :class="{ 'is-missing': prices.cost === null }">
-            <span>成本价</span><b>{{ formatAmount(prices.cost, '缺') }}</b>
+        <div v-if="canSecret" class="price-strip">
+          <div
+            class="price-strip__item"
+            :class="{ 'is-missing': prices.cost === null, 'is-clickable': prices.cost === null }"
+            :title="prices.cost === null ? '点这里补成本价' : ''"
+            @click="prices.cost === null && openPriceEvidence()"
+          >
+            <span>成本价</span><b>{{ formatAmount(prices.cost, '缺 → 补') }}</b>
             <em v-if="prices.costFromQuote">报价</em>
           </div>
-          <div class="price-strip__item" :class="{ 'is-missing': prices.agreed === null }">
-            <span>约定价</span><b>{{ formatAmount(prices.agreed, '缺') }}</b>
+          <div
+            class="price-strip__item"
+            :class="{ 'is-missing': prices.agreed === null, 'is-clickable': prices.agreed === null }"
+            :title="prices.agreed === null ? '点这里补约定价' : ''"
+            @click="prices.agreed === null && openPriceEvidence()"
+          >
+            <span>约定价</span><b>{{ formatAmount(prices.agreed, '缺 → 补') }}</b>
             <em v-if="prices.agreedFromQuote">报价</em>
           </div>
           <div class="price-strip__item">
@@ -179,7 +177,7 @@
             <em v-if="prices.fee > 0">通道费 {{ formatAmount(prices.fee, '') }}</em>
           </div>
         </div>
-        <div v-if="!compact" class="opp-summary">
+        <div v-if="!compact && canContract" class="opp-summary">
           <div class="opp-card">
             <div class="opp-card__label">渠道/客户合同额</div>
             <div class="opp-card__value">{{ formatAmount(amounts?.upstreamContractAmount) }}</div>
@@ -232,8 +230,8 @@
         </div>
         <div v-if="!compact && amounts?.confirmedQuoteVersionNo" class="opp-quote">
           <span class="opp-quote__title">确认报价 v{{ amounts.confirmedQuoteVersionNo }}</span>
-          <span>我方成本 {{ formatAmount(amounts.quoteOurCostAmount, '') }}</span>
-          <span>结算价 {{ formatAmount(amounts.quoteChannelSettlementAmount, '') }}</span>
+          <span v-if="canSecret">我方成本 {{ formatAmount(amounts.quoteOurCostAmount, '') }}</span>
+          <span v-if="canSecret">结算价 {{ formatAmount(amounts.quoteChannelSettlementAmount, '') }}</span>
           <span>对外价 {{ formatAmount(amounts.quoteChannelExternalAmount, '') }}</span>
         </div>
         <el-descriptions v-if="!compact" :column="2" border>
@@ -281,18 +279,20 @@
           }}</el-descriptions-item>
         </el-descriptions>
 
-        <el-divider content-position="left">参与方</el-divider>
-        <el-table :data="parties" :stripe="true" size="small">
-          <el-table-column label="主体" align="left" min-width="160">
-            <template #default="scope">{{ partyName(scope.row.partyId) }}</template>
-          </el-table-column>
-          <el-table-column label="角色" align="center" prop="role">
-            <template #default="scope">
-              <dict-tag :type="DICT_TYPE.CHANNEL_OPPORTUNITY_PARTY_ROLE" :value="scope.row.role" />
-            </template>
-          </el-table-column>
-          <el-table-column label="合作说明" align="left" prop="remark" min-width="180" />
-        </el-table>
+        <template v-if="checkPermi(['channel:opportunity-party:query'])">
+          <el-divider content-position="left">参与方</el-divider>
+          <el-table :data="parties" :stripe="true" size="small">
+            <el-table-column label="主体" align="left" min-width="160">
+              <template #default="scope">{{ partyName(scope.row.partyId) }}</template>
+            </el-table-column>
+            <el-table-column label="角色" align="center" prop="role">
+              <template #default="scope">
+                <dict-tag :type="DICT_TYPE.CHANNEL_OPPORTUNITY_PARTY_ROLE" :value="scope.row.role" />
+              </template>
+            </el-table-column>
+            <el-table-column label="合作说明" align="left" prop="remark" min-width="180" />
+          </el-table>
+        </template>
 
         <!-- 协作成员：单人阶段先隐藏（多人授权还没上，空表没有信息量） -->
         <template v-if="false">
@@ -320,53 +320,16 @@
         </template>
       </section>
 
-      <section v-if="isGroupTab('followup')" id="opp-section-followup" class="opp-section">
-        <div class="opp-section__head">
-          <span class="opp-section__title">跟进 {{ followups.length }}</span>
-          <span class="opp-section__actions">
-            <el-button
-              link
-              type="primary"
-              size="small"
-              v-hasPermi="['channel:follow-up:create']"
-              @click="followUpFormRef.open('create', undefined, opportunityId)"
-            >
-              <Icon icon="ep:chat-line-round" class="mr-4px" /> 记跟进
-            </el-button>
-          </span>
-        </div>
-        <el-table v-if="followups.length" :data="followups" :stripe="true" size="small">
-          <el-table-column
-            label="跟进时间"
-            align="center"
-            prop="occurredTime"
-            :formatter="dateTimeFormatter"
-            min-width="160"
-          />
-          <el-table-column label="方式" align="center" prop="method">
-            <template #default="scope">
-              <dict-tag :type="DICT_TYPE.CHANNEL_FOLLOW_UP_METHOD" :value="scope.row.method" />
-            </template>
-          </el-table-column>
-          <el-table-column label="跟进人" align="left" min-width="100">
-            <template #default="scope">{{ userName(scope.row.authorUserId) }}</template>
-          </el-table-column>
-          <el-table-column label="沟通内容" align="left" prop="content" min-width="220" />
-          <el-table-column label="下一步动作" align="left" prop="nextAction" min-width="160" />
-          <el-table-column label="操作" align="center" width="80" fixed="right">
-            <template #default="scope">
-              <el-button
-                link
-                type="primary"
-                v-hasPermi="['channel:follow-up:update']"
-                @click="followUpFormRef.open('update', scope.row.id)"
-              >
-                编辑
-              </el-button>
-            </template>
-          </el-table-column>
-        </el-table>
-      </section>
+      <!-- 四期：拿单把握从顶栏移入「谈」组顶部；已赢单/丢单默认收成摘要 -->
+      <!-- 四期修复：拿单卡只属于「谈」组。原来挂在 requirement 上，
+           无售前权的人把 requirement 放进了交付组，于是 PM/实施/研发 会触发 /opportunity/win-card 403 -->
+      <ProjectWinCardPanel
+        v-if="currentGroup?.key === 'talk' && isGroupTab('requirement') && opportunity?.id"
+        :opportunity-id="opportunity.id"
+        @changed="reload"
+      />
+
+      <ProjectFollowUpPanel v-if="isGroupTab('followup')" :followups="followups" :user-name="userName" @add="followUpFormRef.open('create', undefined, opportunityId)" @edit="(id) => followUpFormRef.open('update', id)" />
 
       <section v-if="isGroupTab('requirement')" id="opp-section-requirement" class="opp-section">
         <div class="opp-section__head">
@@ -423,544 +386,69 @@
         </el-table>
       </section>
 
-      <section v-if="isGroupTab('solution')" id="opp-section-solution" class="opp-section">
-        <div class="opp-section__head">
-          <span class="opp-section__title">方案 {{ solutions.length }}</span>
-          <span class="opp-section__actions">
-            <el-button
-              link
-              type="primary"
-              size="small"
-              v-hasPermi="['channel:solution-version:create']"
-              @click="solutionFormRef.open('create', undefined, { opportunityId })"
-            >
-              <Icon icon="ep:document-add" class="mr-4px" /> 新建版本
-            </el-button>
-          </span>
-        </div>
-        <el-table v-if="solutions.length" :data="solutions" :stripe="true" size="small">
-          <el-table-column label="版本" align="center" prop="versionNo" width="80" />
-          <el-table-column label="标题" align="left" prop="title" min-width="200" />
-          <el-table-column label="状态" align="center" prop="status">
-            <template #default="scope">
-              <dict-tag
-                :type="DICT_TYPE.CHANNEL_SOLUTION_VERSION_STATUS"
-                :value="scope.row.status"
-              />
-            </template>
-          </el-table-column>
-          <el-table-column
-            label="发送时间"
-            align="center"
-            prop="sentTime"
-            :formatter="dateTimeFormatter"
-            min-width="160"
-          />
-          <el-table-column
-            label="确认时间"
-            align="center"
-            prop="confirmedTime"
-            :formatter="dateTimeFormatter"
-            min-width="160"
-          />
-          <el-table-column label="操作" align="center" width="170" fixed="right">
-            <template #default="scope">
-              <template v-if="scope.row.status === 'draft'">
-                <el-button
-                  link
-                  type="primary"
-                  v-hasPermi="['channel:solution-version:update']"
-                  @click="solutionFormRef.open('update', scope.row.id)"
-                >
-                  编辑
-                </el-button>
-                <el-button
-                  link
-                  type="primary"
-                  v-hasPermi="['channel:solution-version:change-status']"
-                  @click="solutionStatusRef.open(scope.row, 'sent')"
-                >
-                  发送
-                </el-button>
-              </template>
-              <template v-else-if="scope.row.status === 'sent'">
-                <el-button
-                  link
-                  type="success"
-                  v-hasPermi="['channel:solution-version:change-status']"
-                  @click="solutionStatusRef.open(scope.row, 'confirmed')"
-                >
-                  客户确认
-                </el-button>
-                <el-button
-                  link
-                  type="danger"
-                  v-hasPermi="['channel:solution-version:change-status']"
-                  @click="solutionStatusRef.open(scope.row, 'rejected')"
-                >
-                  驳回
-                </el-button>
-              </template>
-              <el-button
-                v-else-if="scope.row.status === 'confirmed'"
-                link
-                type="primary"
-                v-hasPermi="['channel:quote-version:create']"
-                @click="
-                  quoteFormRef.open('create', undefined, {
-                    opportunityId,
-                    solutionVersionId: scope.row.id
-                  })
-                "
-              >
-                据此报价
-              </el-button>
-            </template>
-          </el-table-column>
-        </el-table>
-      </section>
+      <ProjectSolutionPanel
+        v-if="isGroupTab('solution')"
+        :solutions="solutions"
+        :is-group-tab="isGroupTab"
+        @add="solutionFormRef.open('create', undefined, { opportunityId })"
+        @edit="(id) => solutionFormRef.open('update', id)"
+        @status="(row, status) => solutionStatusRef.open(row, status)"
+        @quote="(solutionVersionId) => quoteFormRef.open('create', undefined, { opportunityId, solutionVersionId })"
+      />
 
-      <section v-if="isGroupTab('quote')" id="opp-section-quote" class="opp-section">
-        <div class="opp-section__head">
-          <span class="opp-section__title">报价 {{ quotes.length }}</span>
-          <span class="opp-section__actions">
-            <el-button
-              link
-              type="primary"
-              size="small"
-              v-hasPermi="['channel:quote-version:create']"
-              @click="quoteFormRef.open('create', undefined, { opportunityId })"
-            >
-              <Icon icon="ep:price-tag" class="mr-4px" /> 新建版本
-            </el-button>
-          </span>
-        </div>
-        <DealReferencePanel
-          v-if="opportunity?.id && checkPermi(['channel:debt:query'])"
-          :opportunity-id="opportunity.id"
-          :channel-party-id="opportunity.primaryChannelPartyId"
-          :cost-price="prices.cost"
-          :agreed-price="prices.agreed"
-          :contract-amount="prices.contract"
-        />
-        <el-table v-if="quotes.length" :data="quotes" :stripe="true" size="small">
-          <el-table-column label="版本" align="center" prop="versionNo" width="80" />
-          <el-table-column label="我方成本" align="right" prop="ourCostAmount" min-width="110">
-            <template #default="scope">{{ formatAmount(scope.row.ourCostAmount, '') }}</template>
-          </el-table-column>
-          <el-table-column
-            label="结算报价"
-            align="right"
-            prop="channelSettlementAmount"
-            min-width="110"
-          >
-            <template #default="scope">{{
-              formatAmount(scope.row.channelSettlementAmount, '')
-            }}</template>
-          </el-table-column>
-          <el-table-column label="我方毛利" align="right" min-width="110">
-            <template #default="scope">{{
-              formatAmount(margin(scope.row.channelSettlementAmount, scope.row.ourCostAmount), '')
-            }}</template>
-          </el-table-column>
-          <el-table-column
-            label="对外报价"
-            align="right"
-            prop="channelExternalAmount"
-            min-width="110"
-          >
-            <template #default="scope">{{
-              formatAmount(scope.row.channelExternalAmount, '')
-            }}</template>
-          </el-table-column>
-          <el-table-column label="状态" align="center" prop="status">
-            <template #default="scope">
-              <dict-tag :type="DICT_TYPE.CHANNEL_QUOTE_VERSION_STATUS" :value="scope.row.status" />
-            </template>
-          </el-table-column>
-          <el-table-column
-            label="发送时间"
-            align="center"
-            prop="sentTime"
-            :formatter="dateTimeFormatter"
-            min-width="160"
-          />
-          <el-table-column label="操作" align="center" width="170" fixed="right">
-            <template #default="scope">
-              <template v-if="scope.row.status === 'draft'">
-                <el-button
-                  link
-                  type="primary"
-                  v-hasPermi="['channel:quote-version:update']"
-                  @click="quoteFormRef.open('update', scope.row.id)"
-                >
-                  编辑
-                </el-button>
-                <el-button
-                  link
-                  type="primary"
-                  v-hasPermi="['channel:quote-version:change-status']"
-                  @click="quoteStatusRef.open(scope.row, 'sent')"
-                >
-                  发送
-                </el-button>
-              </template>
-              <template v-else-if="scope.row.status === 'sent'">
-                <el-button
-                  link
-                  type="success"
-                  v-hasPermi="['channel:quote-version:change-status']"
-                  @click="quoteStatusRef.open(scope.row, 'confirmed')"
-                >
-                  客户确认
-                </el-button>
-                <el-button
-                  link
-                  type="danger"
-                  v-hasPermi="['channel:quote-version:change-status']"
-                  @click="quoteStatusRef.open(scope.row, 'rejected')"
-                >
-                  驳回
-                </el-button>
-              </template>
-              <el-button
-                v-else-if="scope.row.status === 'confirmed'"
-                link
-                type="primary"
-                v-hasPermi="['channel:contract:create']"
-                @click="
-                  contractFormRef.open('create', undefined, {
-                    opportunityId,
-                    quoteVersionId: scope.row.id,
-                    settlementChannelPartyId: scope.row.channelPartyId ?? undefined
-                  })
-                "
-              >
-                据此建合同
-              </el-button>
-            </template>
-          </el-table-column>
-        </el-table>
-      </section>
+      <ProjectQuotePanel
+        v-if="isGroupTab('quote')"
+        :quotes="quotes"
+        :is-group-tab="isGroupTab"
+        :opportunity-id="opportunity?.id"
+        :channel-party-id="opportunity?.primaryChannelPartyId"
+        :cost="prices.cost"
+        :agreed="prices.agreed"
+        :contract="prices.contract"
+        @add="quoteFormRef.open('create', undefined, { opportunityId })"
+        @edit="(id) => quoteFormRef.open('update', id)"
+        @status="(row, status) => quoteStatusRef.open(row, status)"
+        @contract="(quoteVersionId, channelPartyId) => contractFormRef.open('create', undefined, { opportunityId, quoteVersionId, settlementChannelPartyId: channelPartyId })"
+      />
 
-      <section v-if="isGroupTab('contract')" id="opp-section-contract" class="opp-section">
-        <div class="opp-section__head">
-          <span class="opp-section__title">合同 {{ contracts.length }}</span>
-          <span class="opp-section__actions">
-            <el-button
-              link
-              type="primary"
-              size="small"
-              v-hasPermi="['channel:contract:create']"
-              @click="contractFormRef.open('create', undefined, { opportunityId, kind: 'upstream' })"
-            >
-              <Icon icon="ep:document" class="mr-4px" /> 登记渠道/客户合同
-            </el-button>
-            <el-button
-              link
-              type="primary"
-              size="small"
-              v-hasPermi="['channel:contract:create']"
-              @click="contractFormRef.open('create', undefined, { opportunityId, kind: 'own' })"
-            >
-              <Icon icon="ep:document-add" class="mr-4px" /> 新建本方合同
-            </el-button>
-            <el-button
-              v-if="currentGroup.key === 'sign'"
-              link
-              type="primary"
-              size="small"
-              v-hasPermi="['channel:contract:update']"
-              @click="openContractArchive"
-            >
-              <Icon icon="ep:upload-filled" class="mr-4px" /> 上传盖章合同
-            </el-button>
-          </span>
-        </div>
-        <el-table v-if="contracts.length" :data="contracts" :stripe="true" size="small">
-          <el-table-column label="名称" align="left" prop="name" min-width="180" />
-          <el-table-column label="类型" align="center" prop="kind">
-            <template #default="scope">
-              <dict-tag :type="DICT_TYPE.CHANNEL_CONTRACT_KIND" :value="scope.row.kind" />
-            </template>
-          </el-table-column>
-          <el-table-column label="状态" align="center" prop="status">
-            <template #default="scope">
-              <dict-tag :type="DICT_TYPE.CHANNEL_CONTRACT_STATUS" :value="scope.row.status" />
-            </template>
-          </el-table-column>
-          <el-table-column label="基础金额" align="right" prop="amount" min-width="120">
-            <template #default="scope">{{ formatWan(scope.row.amount) }}</template>
-          </el-table-column>
-          <el-table-column label="操作" align="center" width="260" fixed="right">
-            <template #default="scope">
-              <el-button
-                v-if="scope.row.status === 'draft'"
-                link
-                type="primary"
-                v-hasPermi="['channel:contract:update']"
-                @click="contractFormRef.open('update', scope.row.id)"
-              >
-                编辑
-              </el-button>
-              <el-button
-                v-if="scope.row.status === 'draft'"
-                link
-                type="primary"
-                v-hasPermi="['channel:contract:update']"
-                @click="contractPartyRef.open(scope.row)"
-              >
-                签署主体
-              </el-button>
-              <el-button
-                v-if="['draft', 'pending_sign'].includes(scope.row.status)"
-                link
-                type="primary"
-                v-hasPermi="['channel:contract:change-status']"
-                @click="contractStatusRef.open(scope.row)"
-              >
-                {{ contractActionLabel(scope.row.status) }}
-              </el-button>
-              <el-button
-                v-if="scope.row.kind === 'own' && scope.row.status !== 'void'"
-                link
-                type="primary"
-                v-hasPermi="['channel:receivable-plan:create']"
-                @click="
-                  planFormRef.open('create', undefined, {
-                    contractId: scope.row.id,
-                    ownerUserId: opportunity?.ownerUserId
-                  })
-                "
-              >
-                加应收
-              </el-button>
-              <!-- 18. 按年合同：已签的也能补标，到期前提醒续签与开票 -->
-              <el-button
-                v-if="scope.row.kind === 'own' && scope.row.status !== 'void'"
-                link
-                :type="scope.row.annual ? 'success' : 'info'"
-                v-hasPermi="['channel:contract:update']"
-                @click="toggleAnnual(scope.row)"
-              >
-                {{ scope.row.annual ? '按年 ✓' : '设为按年' }}
-              </el-button>
-              <el-dropdown
-                v-if="scope.row.status === 'signed'"
-                v-hasPermi="['channel:contract:change-status']"
-                trigger="click"
-                @command="onContractCommand($event, scope.row)"
-              >
-                <el-button link type="primary">
-                  更多<Icon icon="ep:arrow-down" class="ml-2px" />
-                </el-button>
-                <template #dropdown>
-                  <el-dropdown-menu>
-                    <el-dropdown-item
-                      command="terminate"
-                      v-hasPermi="['channel:contract:change-status']"
-                    >
-                      终止
-                    </el-dropdown-item>
-                  </el-dropdown-menu>
-                </template>
-              </el-dropdown>
-            </template>
-          </el-table-column>
-        </el-table>
-      </section>
+      <ProjectContractPanel
+        v-if="isGroupTab('contract')"
+        :contracts="contracts"
+        :is-group-tab="isGroupTab"
+        :show-archive="currentGroup.key === 'sign'"
+        @add="(kind) => contractFormRef.open('create', undefined, { opportunityId, kind })"
+        @edit="(id) => contractFormRef.open('update', id)"
+        @party="(row) => contractPartyRef.open(row)"
+        @status="(row) => contractStatusRef.open(row)"
+        @add-plan="(contractId) => planFormRef.open('create', undefined, { contractId, ownerUserId: opportunity?.ownerUserId })"
+        @annual="toggleAnnual"
+        @command="onContractCommand"
+        @archive="openContractArchive"
+      />
 
       <!-- 交付：里程碑（样稿 ⑨） -->
-      <section v-if="isDeliver" id="opp-section-milestone" class="opp-section">
-        <div class="opp-section__head">
-          <span class="opp-section__title">里程碑</span>
-          <span class="opp-section__sub">
-            模板：{{ templateName || '默认' }} · {{ milestoneDoneCount }} / {{ acceptances.length }} 完成
-          </span>
-          <span class="opp-section__actions">
-            <el-button
-              link
-              type="primary"
-              size="small"
-              v-hasPermi="['channel:acceptance:create']"
-              @click="openMilestoneForm()"
-            >
-              <Icon icon="ep:plus" class="mr-4px" /> 加一个里程碑
-            </el-button>
-          </span>
-        </div>
+      <ProjectMilestonePanel
+        v-if="isDeliver && checkPermi(['channel:acceptance:query'])"
+        :acceptances="acceptances"
+        :visible="isDeliver && checkPermi(['channel:acceptance:query'])"
+        :template-name="templateName"
+        :show-schedule-hint="showScheduleHint"
+        :plans="projectReceivablePlans"
+        :contract-amount="projectOwnAmount"
+        :plan-received="planReceived"
+        @add="openMilestoneForm()"
+        @edit="(milestone) => openMilestoneForm(milestone)"
+        @start="startMilestone"
+        @progress="openMilestoneProgress"
+        @command="onMilestoneCommand"
+        @move="moveMilestone"
+        @schedule="scheduleMilestones"
+      />
 
-        <el-alert
-          v-if="showScheduleHint"
-          type="info"
-          :closable="false"
-          class="opp-milestone-alert"
-          @click="scheduleMilestones"
-        >
-          <template #title>本方合同已签，按签约日排里程碑日期 →</template>
-        </el-alert>
-
-        <!-- 横向时间线 -->
-        <div v-if="acceptances.length" class="milestone-line">
-          <div
-            v-for="milestone in acceptances"
-            :key="milestone.id"
-            class="milestone-node"
-            :class="'is-' + (milestone.status ?? 'not_started')"
-          >
-            <div class="milestone-node__dot">
-              <Icon v-if="milestone.status === 'passed'" icon="ep:check" />
-            </div>
-            <div class="milestone-node__name">{{ milestone.name }}</div>
-            <div
-              class="milestone-node__meta"
-              :class="{ 'is-danger': milestoneOverdue(milestone) > 0 }"
-            >
-              <template v-if="milestone.status === 'passed'">
-                完成 {{ md(milestone.completedTime) }}
-              </template>
-              <template v-else>
-                计划 {{ md(milestone.plannedDate) }}<template v-if="milestoneOverdue(milestone) > 0"
-                  >· 超期 {{ milestoneOverdue(milestone) }} 天</template
-                >
-              </template>
-            </div>
-            <div v-if="linkedPlans(milestone.id).length" class="milestone-node__pay">
-              <span v-for="plan in linkedPlans(milestone.id)" :key="plan.id">
-                付 {{ planPercent(plan) }}%
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <!-- 可编辑表格 -->
-        <el-table
-          v-if="acceptances.length"
-          :data="acceptances"
-          :stripe="true"
-          size="small"
-          class="milestone-table"
-          :row-class-name="milestoneRowClass"
-        >
-          <el-table-column label="" width="72" align="center">
-            <template #default="scope">
-              <el-button
-                link
-                size="small"
-                :disabled="scope.$index === 0"
-                @click="moveMilestone(scope.$index, -1)"
-              >
-                <Icon icon="ep:arrow-up" />
-              </el-button>
-              <el-button
-                link
-                size="small"
-                :disabled="scope.$index === acceptances.length - 1"
-                @click="moveMilestone(scope.$index, 1)"
-              >
-                <Icon icon="ep:arrow-down" />
-              </el-button>
-            </template>
-          </el-table-column>
-          <el-table-column label="里程碑" align="left" min-width="180">
-            <template #default="scope">
-              <span>{{ scope.row.name }}</span>
-              <el-tag
-                v-if="scope.row.kind === 'final'"
-                size="small"
-                type="info"
-                effect="plain"
-                class="ml-6px"
-              >
-                最终验收
-              </el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column label="计划完成" align="center" width="110">
-            <template #default="scope">{{ md(scope.row.plannedDate) }}</template>
-          </el-table-column>
-          <el-table-column label="状态" align="left" min-width="150">
-            <template #default="scope">
-              <span :class="milestoneStatusClass(scope.row)">
-                {{ milestoneStatusText(scope.row) }}
-              </span>
-            </template>
-          </el-table-column>
-          <el-table-column label="挂的收款" align="left" min-width="220">
-            <template #default="scope">
-              <template v-if="linkedPlans(scope.row.id).length">
-                <div
-                  v-for="plan in linkedPlans(scope.row.id)"
-                  :key="plan.id"
-                  class="milestone-pay-row"
-                >
-                  第 {{ plan.installmentNo }} 期 {{ planPercent(plan) }}% · {{ planTermText(plan) }}
-                </div>
-              </template>
-              <span v-else class="opp-muted">—</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="操作" align="right" width="210" fixed="right">
-            <template #default="scope">
-              <el-button
-                v-if="scope.row.status === 'not_started'"
-                link
-                type="primary"
-                size="small"
-                v-hasPermi="['channel:acceptance:create']"
-                @click="startMilestone(scope.row)"
-              >
-                开始
-              </el-button>
-              <el-button
-                v-if="scope.row.status === 'in_progress'"
-                link
-                type="primary"
-                size="small"
-                v-hasPermi="['channel:acceptance:confirm']"
-                @click="openMilestoneProgress(scope.row, 'complete')"
-              >
-                完成
-              </el-button>
-              <el-button
-                link
-                type="primary"
-                size="small"
-                v-hasPermi="['channel:acceptance:create']"
-                @click="openMilestoneForm(scope.row)"
-              >
-                改日期
-              </el-button>
-              <el-dropdown trigger="click" @command="onMilestoneCommand($event, scope.row)">
-                <el-button link type="primary" size="small">
-                  …<Icon icon="ep:arrow-down" class="ml-2px" />
-                </el-button>
-                <template #dropdown>
-                  <el-dropdown-menu>
-                    <el-dropdown-item
-                      v-if="scope.row.status === 'passed'"
-                      command="reopen"
-                      v-hasPermi="['channel:acceptance:confirm']"
-                    >
-                      退回
-                    </el-dropdown-item>
-                    <el-dropdown-item
-                      command="delete"
-                      v-hasPermi="['channel:acceptance:create']"
-                    >
-                      删除
-                    </el-dropdown-item>
-                  </el-dropdown-menu>
-                </template>
-              </el-dropdown>
-            </template>
-          </el-table-column>
-        </el-table>
-        <div v-else class="opp-muted">还没有里程碑，点右上「加一个里程碑」开始排。</div>
-      </section>
+      <ProjectDeliveryItemPanel v-if="isDeliver && projects[0]?.id" :project-id="projects[0]?.id" />
 
       <!-- 交付：收款节点 -->
-      <section v-if="isDeliver" id="opp-section-collect-nodes" class="opp-section">
+      <section v-if="isDeliver && canContract" id="opp-section-collect-nodes" class="opp-section">
         <div class="opp-section__head">
           <span class="opp-section__title">收款节点</span>
           <span class="opp-section__sub">来自本方合同的付款条件</span>
@@ -986,159 +474,13 @@
         <div v-else class="opp-muted">本方合同还没有排收款节点。</div>
       </section>
 
-      <section v-if="isGroupTab('change')" id="opp-section-change" class="opp-section">
-        <div class="opp-section__head">
-          <span class="opp-section__title">变更 {{ changes.length }}</span>
-        </div>
-        <el-table v-if="changes.length" :data="changes" :stripe="true" size="small">
-          <el-table-column label="标题" align="left" prop="title" min-width="180" />
-          <el-table-column label="状态" align="center" prop="status">
-            <template #default="scope">
-              <dict-tag :type="DICT_TYPE.CHANNEL_CHANGE_STATUS" :value="scope.row.status" />
-            </template>
-          </el-table-column>
-          <el-table-column label="工期增减" align="right" prop="scheduleDeltaDays" />
-          <el-table-column
-            label="提出时间"
-            align="center"
-            prop="requestedTime"
-            :formatter="dateTimeFormatter"
-            min-width="160"
-          />
-        </el-table>
-      </section>
+      <ProjectChangePanel v-if="isGroupTab('change')" :changes="changes" :project-id="projects[0]?.id" @add="(id) => changeFormRef.open('create', undefined, id)" @edit="(id) => changeFormRef.open('update', id)" @status="(row, status) => changeStatusRef.open(row, status)" />
 
-      <section
-        v-if="isGroupTab('acceptance') && !isDeliver"
-        id="opp-section-acceptance"
-        class="opp-section"
-      >
-        <div class="opp-section__head">
-          <span class="opp-section__title">验收 {{ acceptances.length }}</span>
-        </div>
-        <el-table v-if="acceptances.length" :data="acceptances" :stripe="true" size="small">
-          <el-table-column label="名称" align="left" prop="name" min-width="180" />
-          <el-table-column label="类型" align="center" prop="kind">
-            <template #default="scope">
-              <dict-tag :type="DICT_TYPE.CHANNEL_ACCEPTANCE_KIND" :value="scope.row.kind" />
-            </template>
-          </el-table-column>
-          <el-table-column label="状态" align="center" prop="status">
-            <template #default="scope">
-              <dict-tag :type="DICT_TYPE.CHANNEL_ACCEPTANCE_STATUS" :value="scope.row.status" />
-            </template>
-          </el-table-column>
-          <el-table-column
-            label="实际验收时间"
-            align="center"
-            prop="completedTime"
-            :formatter="dateTimeFormatter"
-            min-width="160"
-          />
-        </el-table>
-      </section>
+      <ProjectAcceptancePanel v-if="isGroupTab('acceptance') && !isDeliver" :acceptances="acceptances" />
 
-      <section v-if="isGroupTab('project')" id="opp-section-project" class="opp-section">
-        <div class="opp-section__head">
-          <span class="opp-section__title">交付项目 {{ projects.length }}</span>
-        </div>
-        <el-table v-if="projects.length" :data="projects" :stripe="true" size="small">
-          <el-table-column label="项目编码" align="left" prop="code" min-width="150" />
-          <el-table-column label="项目名称" align="left" prop="name" min-width="180" />
-          <el-table-column label="状态" align="center" prop="status">
-            <template #default="scope">
-              <dict-tag :type="DICT_TYPE.CHANNEL_PROJECT_STATUS" :value="scope.row.status" />
-            </template>
-          </el-table-column>
-          <el-table-column
-            label="计划开始"
-            align="center"
-            prop="plannedStartDate"
-            :formatter="dateFormatter2"
-            width="120"
-          />
-          <el-table-column
-            label="计划结束"
-            align="center"
-            prop="plannedEndDate"
-            :formatter="dateFormatter2"
-            width="120"
-          />
-          <el-table-column
-            label="实际开始"
-            align="center"
-            prop="actualStartDate"
-            :formatter="dateFormatter2"
-            width="120"
-          />
-          <el-table-column
-            label="实际结束"
-            align="center"
-            prop="actualEndDate"
-            :formatter="dateFormatter2"
-            width="120"
-          />
-        </el-table>
-      </section>
+      <ProjectDeliveryPanel v-if="isGroupTab('project')" :projects="projects" />
 
-      <section v-if="isGroupTab('receivable')" id="opp-section-receivable" class="opp-section">
-        <div class="opp-section__head">
-          <span class="opp-section__title">应收计划 {{ receivablePlans.length }}</span>
-        </div>
-        <el-table v-if="receivablePlans.length" :data="receivablePlans" :stripe="true" size="small">
-          <el-table-column label="期次" align="center" prop="installmentNo" width="80" />
-          <el-table-column label="名称" align="left" prop="name" min-width="180" />
-          <el-table-column label="合同" align="left" min-width="160">
-            <template #default="scope">{{ contractName(scope.row.contractId) }}</template>
-          </el-table-column>
-          <el-table-column label="金额" align="right" prop="amount">
-            <template #default="scope">{{ formatAmount(scope.row.amount) }}</template>
-          </el-table-column>
-          <el-table-column label="状态" align="center" prop="status">
-            <template #default="scope">
-              <dict-tag
-                :type="DICT_TYPE.CHANNEL_RECEIVABLE_PLAN_STATUS"
-                :value="scope.row.status"
-              />
-            </template>
-          </el-table-column>
-          <el-table-column label="到期日" align="center" min-width="120">
-            <template #default="scope">
-              <el-button
-                v-if="!scope.row.dueDate"
-                link
-                type="warning"
-                size="small"
-                @click="planFormRef.open('update', scope.row.id)"
-              >
-                补到期日
-              </el-button>
-              <span v-else>{{ scope.row.dueDate }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="已开票" align="right" min-width="110">
-            <template #default="scope">{{ formatAmount(planInvoiced(scope.row.id), '') }}</template>
-          </el-table-column>
-          <el-table-column label="操作" align="center" width="90" fixed="right">
-            <template #default="scope">
-              <el-button
-                v-if="
-                  scope.row.status === 'active' &&
-                  planInvoiced(scope.row.id) < Number(scope.row.amount)
-                "
-                link
-                type="primary"
-                v-hasPermi="['channel:invoice:create']"
-                @click="
-                  invoiceFormRef.open('create', undefined, { receivablePlanId: scope.row.id })
-                "
-              >
-                开票
-              </el-button>
-            </template>
-          </el-table-column>
-        </el-table>
-      </section>
+      <ProjectReceivablePanel v-if="isGroupTab('receivable')" :receivable-plans="receivablePlans" :contract-name="contractName" @collection="(row, tab) => collectionRef.open(row, opportunityId, tab)" @edit="(id) => planFormRef.open('update', id)" @invoice="(row) => invoiceFormRef.open('create', undefined, { receivablePlanId: row.id, contractId: row.contractId })" @instruction="(row, type) => openInstruction(row, type)" />
 
       <section v-if="isGroupTab('invoice')" id="opp-section-invoice" class="opp-section">
         <div class="opp-section__head">
@@ -1186,6 +528,8 @@
               >
                 登记已开票
               </el-button>
+              <el-button v-if="scope.row.status === 'issued'" v-hasPermi="['channel:invoice:void']"
+                link type="warning" @click="redOffsetRef.open(scope.row)">红冲</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -1287,88 +631,24 @@
           </el-table>
         </template>
         <PayablePanel
-          v-if="opportunity?.id && checkPermi(['channel:payable:query'])"
+          v-if="opportunity?.id && canCostAccounting && checkPermi(['channel:payable:query'])"
           :opportunity-id="opportunity.id"
         />
       </section>
 
-      <section v-if="isGroupTab('dev')" id="opp-section-dev" class="opp-section">
-        <div class="opp-section__head">
-          <span class="opp-section__title">研发 {{ devRepos.length }}</span>
-          <span class="opp-section__actions">
-            <el-button link type="primary" size="small" @click="openAttachRepos">挂仓库</el-button>
-          </span>
-        </div>
-        <template v-if="devRepos.length">
-          <div class="dev-tab__summary">
-            <span>{{ devRepos.length }} 个仓库</span>
-            <span>本周提交 <b>{{ devSummary.weekCommits ?? 0 }}</b> 次</span>
-            <span>打开的合并请求 <b>{{ devSummary.openChangeRequests ?? 0 }}</b></span>
-            <span>待处理问题 <b>{{ devSummary.openIssues ?? 0 }}</b><template v-if="devSummary.blockerIssues">（严重 {{ devSummary.blockerIssues }}）</template></span>
-          </div>
-
-          <div v-for="group in devRepoGroups" :key="group.role" class="dev-group">
-          <div class="dev-group__title">
-            {{ group.role }}
-            <el-tag size="small" type="info">{{ group.items.length }}</el-tag>
-          </div>
-          <div v-for="repo in group.items" :key="repo.id" class="dev-repo">
-            <div class="dev-repo__head">
-              <el-link type="primary" @click="openRepoDetail(repo)">{{ repo.name }}</el-link>
-              <el-tag v-if="repo.role" size="small">{{ repo.role }}</el-tag>
-              <el-tag size="small" :type="matchStatusTag(repo.matchStatus)">{{ matchStatusLabel(repo.matchStatus) }}</el-tag>
-              <span class="text-[var(--el-text-color-secondary)]">{{ repo.oneLine || repo.pathWithNamespace }}</span>
-              <span class="dev-tab__spacer"></span>
-              <el-button size="small" link type="primary" @click="openRepoDetail(repo)">详情</el-button>
-            </div>
-            <div class="text-[var(--el-text-color-secondary)]">
-              最近活动 {{ relativeTime(repo.lastActivityAt) }}
-              <template v-if="repo.lastCommitter"> · {{ repo.lastCommitter }}</template>
-            </div>
-          </div>
-        </div>
-
-        <div v-if="devRecentCommits.length" class="dev-tab__block">
-          <div class="dev-tab__block-title">最近提交</div>
-          <div v-for="commit in devRecentCommits" :key="commit.sha" class="dev-tab__commit">
-            <el-tag size="small" type="info">{{ commit.repositoryName }}</el-tag>
-            <span class="dev-repo__sha">{{ (commit.sha || '').slice(0, 8) }}</span>
-            {{ commit.message }}
-            <span class="text-[var(--el-text-color-secondary)]">{{ commit.author_name }} · {{ relativeTime(commit.committed_at) }}</span>
-          </div>
-        </div>
-
-        <div v-if="scopeSummary" class="dev-tab__block">
-          <div class="dev-tab__block-title">交付对照（对照合同范围）</div>
-          <div>
-            已实现 <b>{{ scopeSummary.implemented ?? 0 }}</b> / 部分 <b>{{ scopeSummary.partial ?? 0 }}</b> /
-            没看到 <b>{{ scopeSummary.missing ?? 0 }}</b> / 超范围 <b>{{ scopeSummary.extra ?? 0 }}</b>
-            <el-link type="primary" class="ml-8px" @click="scopeVisible = true">逐条看</el-link>
-          </div>
-        </div>
-
-        <div v-if="recentActions.length" class="dev-tab__block">
-          <div class="dev-tab__block-title">最近动作</div>
-          <div v-for="item in recentActions" :key="item.id" class="dev-tab__action">
-            <el-tag size="small" :type="item.category === 'operation' ? 'warning' : 'info'">{{ actionLabel(item.action || item.type) }}</el-tag>
-            <span>{{ item.summary || item.error || '—' }}</span>
-            <span class="dev-tab__muted">{{ relativeTime(item.startedTime) }}</span>
-          </div>
-        </div>
-
-        <div v-if="devIssues.length" class="dev-tab__block">
-          <div class="dev-tab__block-title">待处理问题</div>
-          <div v-for="issue in devIssues" :key="issue.id" class="dev-tab__issue">
-            <el-tag size="small" :type="severityTag(issue.severity)">{{ severityLabel(issue.severity) }}</el-tag>
-            <el-tag size="small" type="info">{{ issue.repositoryName }}</el-tag>
-            <span>{{ issue.title }}</span>
-            <el-link type="primary" @click="openRepoDetail({ id: issue.repository_id, name: issue.repositoryName })">{{
-              issue.file_path
-            }}<template v-if="issue.line_start">:{{ issue.line_start }}</template></el-link>
-          </div>
-        </div>
-        </template>
-
+      <ProjectDevPanel
+        v-if="isGroupTab('dev')"
+        :is-group-tab="isGroupTab"
+        :dev-repos="devRepos"
+        :dev-summary="devSummary"
+        :dev-recent-commits="devRecentCommits"
+        :dev-issues="devIssues"
+        :recent-actions="recentActions"
+        :scope-summary="scopeSummary"
+        @attach="openAttachRepos"
+        @repo="openRepoDetail"
+        @scope="scopeVisible = true"
+      />
         <el-dialog v-model="attachReposVisible" title="挂仓库到这个商机" width="640px" append-to-body>
           <div v-if="suggestedRepos.length" class="mb-12px">
             <div class="dev-tab__block-title">可能属于这个商机的仓库</div>
@@ -1435,51 +715,14 @@
           </el-table>
           <el-empty v-if="!scopeItems.length" description="还没有对照结果（需要有方案功能清单 + 深度分析）" :image-size="60" />
         </el-dialog>
-      </section>
 
-      <section v-if="isGroupTab('timeline')" id="opp-section-timeline" class="opp-section">
-        <div class="opp-section__head">
-          <span class="opp-section__title">时间线 {{ events.length }}</span>
-        </div>
-        <div v-if="events.length" class="channel-timeline">
-          <template v-for="group in eventGroups" :key="group.date">
-            <div class="tl-date">{{ group.label }}</div>
-            <div v-for="event in group.items" :key="event.id" class="tl-row">
-              <div class="tl-time">{{ timeOf(event.occurredTime) }}</div>
-              <div class="tl-axis">
-                <span class="tl-node" :class="`is-${actionMeta(event).color}`">
-                  <Icon :icon="actionMeta(event).icon" />
-                </span>
-              </div>
-              <div class="tl-card">
-                <div class="tl-head">
-                  <el-tag :type="actionMeta(event).tagType" size="small" effect="light">
-                    {{ actionMeta(event).label }}
-                  </el-tag>
-                  <span class="tl-summary">{{ event.summary }}</span>
-                  <span v-if="(event as any).count > 1" class="tl-count">
-                    ×{{ (event as any).count }}
-                  </span>
-                </div>
-                <div v-if="statePairs(event).length" class="tl-states">
-                  <span v-for="pair in statePairs(event)" :key="pair.label" class="tl-state">
-                    <span class="tl-state-label">{{ pair.label }}</span>
-                    <span class="tl-from">{{ pair.from }}</span>
-                    <Icon icon="ep:right" class="tl-arrow" />
-                    <span class="tl-to">{{ pair.to }}</span>
-                  </span>
-                </div>
-                <div class="tl-meta">
-                  <Icon icon="ep:user" class="mr-3px" />{{ userName(event.actorUserId) || '系统' }}
-                  <span v-if="targetLabel(event.targetType)" class="tl-target">
-                    {{ targetLabel(event.targetType) }}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </template>
-        </div>
-      </section>
+      <!-- 四期：成本与利润（损益 + 谁干了多少），仅总控/财务/PM 可见 -->
+      <template v-if="isGroupTab('profit')">
+        <ProjectPnlPanel v-if="projectId" :project-id="projectId" />
+        <ProjectMemberSharePanel v-if="projectId" :project-id="projectId" />
+      </template>
+
+      <ProjectTimelinePanel v-if="isGroupTab('timeline')" :events="events" :user-name="userName" :party-name="partyName" :contract-name="contractName" />
 
       <section v-if="isGroupTab('assistant')" id="opp-section-assistant" class="opp-section">
         <div class="opp-section__head">
@@ -1593,11 +836,10 @@
       </section>
     </div>
     <EvidenceDialog ref="evidenceRef" :show-price="true" @success="handleOpen" />
-    <ShareLinkDialog ref="shareRef" />
     <ClueAdoptDialog ref="clueAdoptRef" @success="onClueAdopted" />
     <InvoiceUploadDrawer ref="invoiceUploadRef" @success="reload" />
     <ContractArchiveDrawer ref="contractArchiveRef" @success="reload" />
-  </component>
+  </div>
 
   <!-- 工作台操作：在详情内直接新增与推进，完成后刷新详情 -->
   <FollowUpForm ref="followUpFormRef" @success="reload" />
@@ -1610,6 +852,34 @@
   <ReceivablePlanForm ref="planFormRef" @success="reload" />
   <ReceiptForm ref="receiptFormRef" @success="reload" />
   <ReceiptAllocationAllocateDialog ref="allocateRef" @success="reload" />
+    <PlanCollectionDrawer ref="collectionRef" @success="reload" />
+    <InvoiceRedOffsetDrawer ref="redOffsetRef" @success="reload" />
+  <!-- 二期：给财务下指令（通知开票 / 请查到账） -->
+  <el-dialog v-model="instructionVisible" :title="instructionForm.type === 'issue_invoice' ? '通知财务开票' : '请财务查是否到账'" width="440px" append-to-body>
+    <el-form label-position="top">
+      <el-form-item label="项目">{{ opportunity?.name }}</el-form-item>
+      <el-form-item label="应收期次">{{ instructionPlanLabel }}</el-form-item>
+      <el-form-item :label="instructionForm.type === 'issue_invoice' ? '申请开票金额' : '报称到账金额'" required>
+        <el-input v-model="instructionForm.amount" class="!w-220px"><template #append>元</template></el-input>
+      </el-form-item>
+      <el-form-item label="补充说明">
+        <el-input v-model="instructionForm.note" type="textarea" :rows="2"
+          :placeholder="instructionForm.type === 'issue_invoice' ? '如：客户要求本周内开票' : '如：季总说刚打了 20 万到公户'" />
+      </el-form-item>
+    </el-form>
+    <div class="text-12px text-[var(--el-text-color-secondary)]">
+      财务在工作台处理完会自动回推结果，开票附件也会回到这里。
+    </div>
+    <template #footer>
+      <el-button @click="instructionVisible = false">取消</el-button>
+      <el-button type="primary" :loading="instructionSaving" @click="submitInstruction">发给财务</el-button>
+    </template>
+  </el-dialog>
+
+  <ChangeForm ref="changeFormRef" @success="reload" />
+  <ChannelStatusDialog ref="changeStatusRef" title="处理项目变更" :dict-type="DICT_TYPE.CHANNEL_CHANGE_STATUS"
+    :transitions="{ draft: ['assessing'], assessing: ['pending_confirmation'], pending_confirmation: ['confirmed', 'rejected'], confirmed: ['implemented'] }"
+    :require-evidence-for="['confirmed']" :api="ChangeApi.changeChangeStatus" enable-change-settlement @success="reload" />
   <InvoiceForm ref="invoiceFormRef" @success="reload" />
   <InvoiceIssueDialog ref="invoiceIssueRef" @success="reload" />
   <MilestoneFormDrawer ref="milestoneFormRef" @success="reloadMilestones" />
@@ -1670,32 +940,42 @@
 </template>
 
 <script setup lang="ts">
-import { ElDrawer } from 'element-plus'
-import { useWindowSize } from '@vueuse/core'
+import ProjectReceivablePanel from '../project/detail/ProjectReceivablePanel.vue'
+import ProjectTimelinePanel from '../project/detail/ProjectTimelinePanel.vue'
+import ProjectDeliveryPanel from '../project/detail/ProjectDeliveryPanel.vue'
+import ProjectAcceptancePanel from '../project/detail/ProjectAcceptancePanel.vue'
+import ProjectChangePanel from '../project/detail/ProjectChangePanel.vue'
+import ProjectFollowUpPanel from '../project/detail/ProjectFollowUpPanel.vue'
+import ProjectSolutionPanel from '../project/detail/ProjectSolutionPanel.vue'
+import ProjectQuotePanel from '../project/detail/ProjectQuotePanel.vue'
+import ProjectContractPanel from '../project/detail/ProjectContractPanel.vue'
+import ProjectMilestonePanel from '../project/detail/ProjectMilestonePanel.vue'
+import ProjectDevPanel from '../project/detail/ProjectDevPanel.vue'
+import ProjectDeliveryItemPanel from '../project/detail/ProjectDeliveryItemPanel.vue'
+import ProjectWinCardPanel from '../project/detail/ProjectWinCardPanel.vue'
+import ProjectPnlPanel from '../project/detail/ProjectPnlPanel.vue'
+import ProjectMemberSharePanel from '../project/detail/ProjectMemberSharePanel.vue'
+import ChangeForm from '../change/ChangeForm.vue'
+import PlanCollectionDrawer from '../project/detail/PlanCollectionDrawer.vue'
+import InvoiceRedOffsetDrawer from '../invoice/InvoiceRedOffsetDrawer.vue'
+import { useChannelPerm } from '../components/useChannelPerm'
+import { useUserStore } from '@/store/modules/user'
 import { DICT_TYPE } from '@/utils/dict'
 import {
   formatAmount,
   formatDateTime,
   formatWan,
-  dateTimeFormatter,
-  dateFormatter2
+  dateTimeFormatter
 } from '../components/useChannelFormat'
 import { OpportunityApi, Opportunity, OpportunityAmountSummary } from '@/api/channel/opportunity'
-import {
-  actionMeta,
-  targetLabel,
-  statePairs as eventStatePairs
-} from '../components/useChannelEvent'
 import { DevRepositoryApi } from '@/api/channel/devrepository'
 import DevRepositoryDrawer from '../devrepository/DevRepositoryDrawer.vue'
-import { actionLabel, matchStatusLabel, matchStatusTag, relativeTime, severityLabel, severityTag } from '../dev/devLabels'
 import { DevRunLogApi } from '@/api/channel/devrunlog'
 import EvidenceDialog from '../debt/EvidenceDialog.vue'
 import InvoiceUploadDrawer from '../components/InvoiceUploadDrawer.vue'
 import ContractArchiveDrawer from '../components/ContractArchiveDrawer.vue'
 import { checkPermi } from '@/utils/permission'
-import ShareLinkDialog from '../sharelink/ShareLinkDialog.vue'
-import DealReferencePanel from './DealReferencePanel.vue'
+import { FinanceInstructionApi } from '@/api/channel/financeinstruction'
 import PayablePanel from './PayablePanel.vue'
 import { DebtApi, CollectionFee, settlementLabel } from '@/api/channel/debt'
 import { OpportunityPartyApi, OpportunityParty } from '@/api/channel/opportunityparty'
@@ -1743,10 +1023,8 @@ import MilestoneProgressDrawer from '../components/MilestoneProgressDrawer.vue'
 
 defineOptions({ name: 'ChannelOpportunityDetailDrawer' })
 
-const drawerVisible = ref(false)
-/** 小屏（如平板竖屏、手机）全屏展示，大屏占 70% */
-const { width: windowWidth } = useWindowSize()
-const drawerSize = computed(() => (windowWidth.value < 900 ? '100%' : '70%'))
+const { canSecret, canPresales, canContract, canCostAccounting } = useChannelPerm()
+
 const loading = ref(false)
 const activeTab = ref('overview')
 const opportunity = ref<Opportunity>()
@@ -1802,21 +1080,81 @@ const allocations = ref<ReceiptAllocation[]>([])
 const events = ref<Event[]>([])
 const invoices = ref<Invoice[]>([])
 
-/** 13 个页签按业务链路收成 5 组：概览 / 谈 / 签 / 收 / 记录 */
-const GROUPS = [
-  { key: 'overview', label: '概览', tabs: ['overview'] },
-  { key: 'talk', label: '谈', tabs: ['followup', 'requirement', 'solution', 'quote'] },
-  { key: 'sign', label: '签', tabs: ['contract', 'change', 'acceptance'] },
-  // 交付：项目主体 / 变更 / 验收 放在一起（样稿 03-项目详情 的「交付」一节）
-  { key: 'deliver', label: '交付', tabs: ['project', 'change', 'acceptance'] },
-  { key: 'collect', label: '收', tabs: ['receivable', 'invoice', 'receipt'] },
-  // 研发页签原来没挂到任何分组里，等于点不到；按样稿（03-商机详情）补到「记录」组
-  { key: 'record', label: '记录', tabs: ['timeline', 'dev', 'assistant'] }
-]
+/** 13 个页签按业务链路收成 6 组：概览 / 谈 / 签 / 交付 / 收 / 记录 */
+/**
+ * 四期 §5.1：分组按「最小挪位」重组。
+ *  - 概览组保留（参与方 / 缺价补录入口都在这一段里，删掉就等于把这些功能弄丢了）；
+ *  - 拿单卡只挂在「谈」组顶部；「成本与利润」独立成组；
+ *  - 无售前权的人（PM / 实施 / 研发）不显示「谈」组，需求只读挂到「交付」组。
+ */
+const GROUPS = computed(() => {
+  const presales = canPresales.value
+  return [
+    { key: 'overview', label: '概览', tabs: ['overview'] },
+    { key: 'talk', label: '谈', tabs: presales ? ['followup', 'requirement', 'solution', 'quote'] : [] },
+    { key: 'sign', label: '签', tabs: ['contract'] },
+    // 交付：项目主体 / 变更 / 验收 + 只读需求（无售前权的人在这里看）
+    {
+      key: 'deliver',
+      label: '交付',
+      tabs: presales ? ['project', 'change', 'acceptance'] : ['requirement', 'project', 'change', 'acceptance']
+    },
+    { key: 'collect', label: '收', tabs: ['receivable', 'invoice', 'receipt'] },
+    { key: 'profit', label: '成本与利润', tabs: ['profit'] },
+    { key: 'record', label: '记录', tabs: ['timeline', 'dev'] }
+  ]
+})
 /** 每组上次看的子页签，切回来时还在原处 */
 const lastSub = reactive<Record<string, string>>({})
-const currentGroup = computed(
-  () => GROUPS.find((g) => g.tabs.includes(activeTab.value)) ?? GROUPS[0]
+const visibleGroups = computed(() =>
+  GROUPS.value.map((group) => ({
+    ...group,
+    tabs: group.tabs.filter((tab) => {
+      if (tab === 'overview') {
+        return checkPermi(['channel:opportunity-party:query']) || canContract.value || canPresales.value || canSecret.value
+      }
+      if (['followup', 'solution', 'quote'].includes(tab)) return canPresales.value
+      if (['contract', 'receivable', 'invoice', 'receipt'].includes(tab)) return canContract.value
+      if (tab === 'assistant') return checkPermi(['channel:assistant:query'])
+      if (tab === 'timeline') return checkPermi(['channel:event:query'])
+      if (tab === 'dev') return checkPermi(['channel:project-dev:query'])
+      if (tab === 'profit') {
+        // 四期修复：原来用全局角色 isProjectManager（有 PM 角色就算），
+        // 于是「挂着 PM 角色、但这一单 PM 是别人」的员工也能点开，一调 /project/pnl 就 403。
+        // 改为：总控 / 财务，或「本项目」的交付负责人。
+        return canSecret.value || canCostAccounting.value || isCurrentProjectOwner.value
+      }
+      if (tab === 'acceptance') return checkPermi(['channel:acceptance:query'])
+      if (tab === 'requirement') return checkPermi(['channel:requirement:query'])
+      if (tab === 'change') return checkPermi(['channel:change:query'])
+      return true
+    })
+  })).filter((group) => group.tabs.length > 0)
+    .filter((group) => {
+      // 四期（W-7）：按「本单关系」收口。纯交付协助（DELIVERY_ONLY）只能看交付与记录；
+      // 只有财务关系的人看「收」与「成本与利润」。商务关系不受影响。
+      if (opportunity.value?.relation === 'DELIVERY_ONLY') {
+        return ['deliver', 'record'].includes(group.key)
+      }
+      if (opportunity.value?.relation === 'FINANCE') {
+        return ['collect', 'profit', 'record'].includes(group.key)
+      }
+      return true
+    })
+)
+/**
+ * 四期：当前登录人是不是「这一单」的交付负责人。
+ *
+ * <p>与全局 PM 角色无关——兼职人员挂着 PM 角色、但当前项目 PM 是别人时，不该看到成本与利润。
+ */
+const userStore = useUserStore()
+const currentUserId = computed(() => Number(userStore.user?.id ?? 0))
+const isCurrentProjectOwner = computed(() =>
+  projects.value.some((project) => Number(project.ownerUserId) === currentUserId.value)
+)
+
+const currentGroup = computed(() =>
+  visibleGroups.value.find((group) => group.tabs.includes(activeTab.value)) ?? visibleGroups.value[0]
 )
 /** 当前分组是否包含某个小节：分组内的小节一页往下排，靠它决定哪些小节渲染 */
 const isGroupTab = (tab: string) => currentGroup.value.tabs.includes(tab)
@@ -1825,7 +1163,7 @@ const isDeliver = computed(() => currentGroup.value.key === 'deliver')
 const activeGroup = computed({
   get: () => currentGroup.value.key,
   set: (key: string) => {
-    const group = GROUPS.find((g) => g.key === key) ?? GROUPS[0]
+    const group = visibleGroups.value.find((g) => g.key === key) ?? visibleGroups.value[0]
     activeTab.value = lastSub[key] ?? group.tabs[0]
   }
 })
@@ -1842,25 +1180,13 @@ watch(activeTab, (tab) => {
 watch(
   () => currentGroup.value.key,
   (key) => {
-    if (key === 'record') loadDev()
+    if (key === 'record' && checkPermi(['channel:project-dev:query'])) loadDev()
     if (key === 'deliver') {
       loadTemplateName()
       loadMilestones()
     }
   }
 )
-/** 研发页签按角色分组 */
-const devRepoGroups = computed(() => {
-  const groups = new Map<string, any[]>()
-  for (const repo of devRepos.value) {
-    const role = repo.role || '未分类'
-    if (!groups.has(role)) {
-      groups.set(role, [])
-    }
-    groups.get(role)!.push(repo)
-  }
-  return Array.from(groups.entries()).map(([role, items]) => ({ role, items }))
-})
 
 /** 挂仓库：顶部推荐 + 搜「未挂项目」的仓库，多选一起挂 */
 const attachReposVisible = ref(false)
@@ -2005,10 +1331,7 @@ const groupCount = (group: { key: string; tabs: string[] }) =>
   group.key === 'record' ? 0 : group.tabs.reduce((sum, tab) => sum + (subCount(tab) ?? 0), 0)
 
 /** 某期应收已开具发票金额（不含待开、作废） */
-const planInvoiced = (planId?: number) =>
-  invoices.value
-    .filter((item) => item.receivablePlanId === planId && item.status === 'issued')
-    .reduce((sum, item) => sum + Math.round(Number(item.amount ?? 0) * 100), 0) / 100
+
 
 const {
   userName,
@@ -2035,62 +1358,14 @@ const pageAll = async (
   return rows
 }
 
-/** ===== 时间线展示辅助 ===== */
-// 事件动作 / 对象类型 / 字段变化的中文标签统一放在 components/useChannelEvent.ts
-// （「设置与其他 → 系统日志」共用），这里只做一层绑定：把主体/合同名解析传进去
-const statePairs = (event: Event) => eventStatePairs(event, { partyName, contractName })
-
 const toDate = (value?: string | number | null): Date | null => {
   if (value === null || value === undefined || value === '') return null
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? null : date
 }
-const timeOf = (value?: string | number | null) => {
-  const date = toDate(value)
-  if (!date) return ''
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${pad(date.getHours())}:${pad(date.getMinutes())}`
-}
-const dayOf = (value?: string | number | null) => {
-  const date = toDate(value)
-  if (!date) return '未知'
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
-}
-const dayLabel = (day: string) => {
-  const pad = (n: number) => String(n).padStart(2, '0')
-  const now = new Date()
-  const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
-  const yest = new Date(now.getTime() - 86400000)
-  const yesterday = `${yest.getFullYear()}-${pad(yest.getMonth() + 1)}-${pad(yest.getDate())}`
-  if (day === today) return `今天 · ${day}`
-  if (day === yesterday) return `昨天 · ${day}`
-  return day
-}
-const eventGroups = computed(() => {
-  type GroupedEvent = Event & { count: number }
-  const map = new Map<string, GroupedEvent[]>()
-  for (const event of events.value) {
-    const day = dayOf(event.occurredTime)
-    if (!map.has(day)) map.set(day, [])
-    const list = map.get(day)!
-    // 同一天、同一动作、同一对象、同一句话的合并成一条（「创建了 4 次分享链接」）
-    const same = list.find(
-      (item) =>
-        item.action === event.action &&
-        item.targetType === event.targetType &&
-        item.targetId === event.targetId &&
-        item.summary === event.summary
-    )
-    if (same) same.count += 1
-    else list.push({ ...event, count: 1 })
-  }
-  return Array.from(map.entries())
-    .sort((a, b) => b[0].localeCompare(a[0]))
-    .map(([date, items]) => ({ date, label: dayLabel(date), items }))
-})
 
-const { setOpportunity: setAgentOpportunity, current: agentCurrent } = useAgentContext()
+
+const { setOpportunity: setAgentOpportunity } = useAgentContext()
 /** 设为/取消按年合同：设为按年时确认到期日（提醒按到期日前生成）和年费 */
 const toggleAnnual = async (row: Contract) => {
   if (row.annual) {
@@ -2115,39 +1390,65 @@ const toggleAnnual = async (row: Contract) => {
   await reload()
 }
 
-/**
- * 打开商机详情。
- * @param tab 直接落在某个页签（如从待办「登记到账」进来落在到账页签）
- * @param action 打开后直接弹出要做的事：followup 记跟进、receipt 登记到账
- */
-const open = (row: Opportunity, tab?: string, action?: 'followup' | 'receipt') => {
-  opportunity.value = row
-  activeTab.value = tab || 'overview'
-  drawerVisible.value = true
-  setAgentOpportunity(row)
-  loadClues(row.id)
-  if (props.inline) {
-    handleOpen()
-  }
-  if (action) {
-    nextTick(() => {
-      if (action === 'followup') followUpFormRef.value?.open('create', undefined, row.id)
-      else receiptFormRef.value?.open('create', undefined, { opportunityId: row.id })
-    })
-  }
-}
-/** 关闭详情时解除助手的商机上下文（仅当仍指向本商机） */
-watch(drawerVisible, (value) => {
-  if (!value && agentCurrent.value?.id === opportunity.value?.id) setAgentOpportunity(null)
-})
 /** 「更多」里的次要操作（价格与凭证 / 分享） */
 const onActionCommand = (command: string) => {
   if (command === 'price') openPriceEvidence()
-  else if (command === 'share') shareRef?.value?.open(opportunity.value?.id, opportunity.value?.name)
 }
 /** 打开合并后的「价格与凭证」抽屉（概览缺价格提示条也走这里） */
 const openPriceEvidence = () => {
   evidenceRef.value?.open(opportunity.value?.id, opportunity.value?.name)
+}
+
+/** 二期：给财务下指令（通知开票 / 请查到账），财务在工作台处理完自动回推 */
+const instructionVisible = ref(false)
+const instructionSaving = ref(false)
+const instructionForm = reactive<{
+  type: 'issue_invoice' | 'check_receipt'
+  planId?: number
+  contractId?: number
+  amount: number
+  note: string
+}>({ type: 'issue_invoice', amount: 0, note: '' })
+const instructionPlanLabel = ref('')
+
+const openInstruction = (row: ReceivablePlan, type: 'issue_invoice' | 'check_receipt') => {
+  const remaining = Math.max(0, Number(row.amount ?? 0) - Number(row.invoicedAmount ?? 0))
+  Object.assign(instructionForm, {
+    type,
+    planId: row.id,
+    contractId: row.contractId,
+    amount: remaining || Number(row.amount ?? 0),
+    note: ''
+  })
+  instructionPlanLabel.value = `第 ${row.installmentNo} 期 ${row.name ?? ''}`
+  instructionVisible.value = true
+}
+
+const submitInstruction = async () => {
+  if (!opportunity.value?.id || !instructionForm.contractId) {
+    message.warning('缺少合同信息，请刷新后重试')
+    return
+  }
+  const amount = Number(String(instructionForm.amount).replace(/,/g, ''))
+  if (Number.isNaN(amount) || amount <= 0) {
+    message.warning('请填写本次金额')
+    return
+  }
+  instructionSaving.value = true
+  try {
+    await FinanceInstructionApi.create({
+      instructionType: instructionForm.type,
+      opportunityId: opportunity.value.id,
+      contractId: instructionForm.contractId,
+      receivablePlanId: instructionForm.planId,
+      requestedAmount: amount,
+      requesterNote: instructionForm.note || null
+    })
+    message.success(instructionForm.type === 'issue_invoice' ? '已通知财务开票' : '已请财务查账')
+    instructionVisible.value = false
+  } finally {
+    instructionSaving.value = false
+  }
 }
 /** 「收」页签：上传发票照片，自动带上当前项目（商机不可改） */
 const openInvoiceUpload = () => {
@@ -2188,24 +1489,13 @@ const props = defineProps<{
   compact?: boolean
 }>()
 
-/** 抽屉形态的 props；inline 形态渲染成普通容器，不需要这些 */
-const wrapperProps = computed(() => {
-  if (props.inline) {
-    return {}
-  }
-  return {
-    modelValue: drawerVisible.value,
-    'onUpdate:modelValue': (value: boolean) => {
-      drawerVisible.value = value
-    },
-    title: opportunity.value ? `商机详情 · ${opportunity.value.name}` : '商机详情',
-    size: drawerSize.value,
-    onOpen: handleOpen
-  }
-})
 
 const opportunityId = computed(() => opportunity.value?.id)
 const followUpFormRef = ref()
+const collectionRef = ref()
+const changeFormRef = ref()
+const changeStatusRef = ref()
+const redOffsetRef = ref()
 const requirementFormRef = ref()
 const solutionFormRef = ref()
 const quoteFormRef = ref()
@@ -2272,38 +1562,6 @@ const md = (value?: string | null) => {
   return match ? `${match[2]}-${match[3]}` : '—'
 }
 
-/** 里程碑超期天数：计划日期早于今天且还没完成 */
-const milestoneOverdue = (milestone?: Acceptance) => {
-  if (!milestone?.plannedDate || milestone.status === 'passed') return 0
-  const pad = (n: number) => String(n).padStart(2, '0')
-  const now = new Date()
-  const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
-  if (milestone.plannedDate >= today) return 0
-  return Math.round((Date.parse(today) - Date.parse(milestone.plannedDate)) / 86400000)
-}
-
-const milestoneDoneCount = computed(
-  () => acceptances.value.filter((item) => item.status === 'passed').length
-)
-
-const milestoneStatusText = (milestone: Acceptance) => {
-  if (milestone.status === 'passed') return `已完成 · ${md(milestone.completedTime)}`
-  if (milestone.status === 'in_progress') {
-    const overdue = milestoneOverdue(milestone)
-    return overdue > 0 ? `进行中 · 超期 ${overdue} 天` : '进行中'
-  }
-  if (milestone.status === 'failed') return '未通过'
-  return '未开始'
-}
-const milestoneStatusClass = (milestone: Acceptance) => {
-  if (milestone.status === 'passed') return 'is-done'
-  if (milestone.status === 'in_progress') return 'is-doing'
-  return 'is-muted'
-}
-/** 进行中的那一行高亮，和样稿一致 */
-const milestoneRowClass = ({ row }: { row: Acceptance }) =>
-  row.status === 'in_progress' ? 'milestone-row--active' : ''
-
 /** 本项目本方合同（收款节点、占比都按它算） */
 const projectOwnContract = computed(() => {
   const ownContractId = projects.value[0]?.ownContractId
@@ -2329,16 +1587,6 @@ const planPercent = (plan: ReceivablePlan) => {
   if (!projectOwnAmount.value || !amount) return 0
   return Math.round((amount / projectOwnAmount.value) * 100)
 }
-
-/** 挂在某个里程碑上的收款节点 */
-const linkedPlans = (acceptanceId?: number) =>
-  projectReceivablePlans.value.filter(
-    (plan) => plan.triggerType === 'milestone' && plan.acceptanceId === acceptanceId
-  )
-
-/** 挂的收款列：完成后 N 天到期 */
-const planTermText = (plan: ReceivablePlan) =>
-  plan.paymentTermDays ? `完成后 ${plan.paymentTermDays} 天到期` : '完成后到期'
 
 /** 某期已核销到账金额 */
 const planReceived = (planId?: number) =>
@@ -2477,13 +1725,7 @@ const scheduleMilestones = async () => {
   }
 }
 
-/** 毛利 = 结算价 - 成本；任一未知则未知（不把空当 0） */
-const margin = (settlement?: number | string | null, cost?: number | string | null) => {
-  if (settlement === null || settlement === undefined || cost === null || cost === undefined) {
-    return null
-  }
-  return Math.round((Number(settlement) - Number(cost)) * 100) / 100
-}
+/** 毛利计算已随报价段拆到 ProjectQuotePanel */
 
 /** 到账未核销余额 */
 const unallocated = (receipt: Receipt) => {
@@ -2492,13 +1734,6 @@ const unallocated = (receipt: Receipt) => {
     .reduce((sum, item) => sum + Math.round(Number(item.amount ?? 0) * 100), 0)
   return Math.max(0, Math.round(Number(receipt.amount ?? 0) * 100) - used) / 100
 }
-
-const CONTRACT_ACTION: Record<string, string> = {
-  draft: '提交签署',
-  pending_sign: '标记签署',
-  signed: '终止'
-}
-const contractActionLabel = (status?: string) => CONTRACT_ACTION[status ?? ''] ?? '状态'
 
 const handleConfirmReceipt = async (receipt: Receipt) => {
   await message.confirm(
@@ -2512,7 +1747,6 @@ const handleConfirmReceipt = async (receipt: Receipt) => {
 /** 概览关键金额：由后端统一口径计算（已签合同有效金额含调整；应收/已收/逾期与看板一致） */
 const amounts = ref<OpportunityAmountSummary>()
 const evidenceRef = ref()
-const shareRef = ref()
 /** 本项目的回款通道费（季总扣费），签约时扣的从实际收款差额里扣除 */
 const projectFees = ref<CollectionFee[]>([])
 
@@ -2751,18 +1985,42 @@ const adoptSolutionDraft = async () => {
   }
 }
 
+/**
+ * 四期（W-4）：请求序号。
+ *
+ * <p>详情页会并发拉十几个接口，还要按项目 / 合同 / 到账再串几轮。
+ * 用户点「上一个/下一个」切到别的商机时，旧商机的慢请求返回后会把新商机的数据覆盖掉——
+ * 标题是 B，金额和页签却是 A。每次加载递增序号，返回时不是最新一次就整体丢弃。
+ */
+let openSeq = 0
+
 const handleOpen = async () => {
   const id = opportunity.value?.id
   if (!id) return
+  const seq = ++openSeq
   loading.value = true
   try {
-    await Promise.all([loadUsers(), loadParties(), loadContracts()])
+    await Promise.all([
+      loadUsers(),
+      checkPermi(['channel:party:query']) && loadParties(),
+      canContract.value && loadContracts()
+    ])
     amounts.value = undefined
-    OpportunityApi.getAmountSummary(id).then((data) => (amounts.value = data))
+    OpportunityApi.getAmountSummary(id)
+      .then((data) => {
+        if (seq === openSeq) amounts.value = data
+      })
+      .catch(() => {
+        if (seq === openSeq) amounts.value = undefined
+      })
     projectFees.value = []
-    DebtApi.fees({ opportunityId: id })
-      .then((data) => (projectFees.value = data))
-      .catch(() => (projectFees.value = []))
+    if (canSecret.value) DebtApi.fees({ opportunityId: id })
+      .then((data) => {
+        if (seq === openSeq) projectFees.value = data
+      })
+      .catch(() => {
+        if (seq === openSeq) projectFees.value = []
+      })
     const [
       detail,
       partyList,
@@ -2778,18 +2036,19 @@ const handleOpen = async () => {
       invoiceList
     ] = await Promise.all([
       OpportunityApi.getOpportunity(id),
-      pageAll(OpportunityPartyApi.getOpportunityPartyPage, { opportunityId: id }),
-      pageAll(OpportunityMemberApi.getOpportunityMemberPage, { opportunityId: id }),
-      pageAll(FollowUpApi.getFollowUpPage, { opportunityId: id }),
-      pageAll(RequirementApi.getRequirementPage, { opportunityId: id }),
-      pageAll(SolutionVersionApi.getSolutionVersionPage, { opportunityId: id }),
-      pageAll(QuoteVersionApi.getQuoteVersionPage, { opportunityId: id }),
-      pageAll(ContractApi.getContractPage, { opportunityId: id }),
+      checkPermi(['channel:opportunity-party:query']) ? pageAll(OpportunityPartyApi.getOpportunityPartyPage, { opportunityId: id }) : Promise.resolve([]),
+      checkPermi(['channel:opportunity-member:query']) ? pageAll(OpportunityMemberApi.getOpportunityMemberPage, { opportunityId: id }) : Promise.resolve([]),
+      checkPermi(['channel:follow-up:query']) ? pageAll(FollowUpApi.getFollowUpPage, { opportunityId: id }) : Promise.resolve([]),
+      checkPermi(['channel:requirement:query']) ? pageAll(RequirementApi.getRequirementPage, { opportunityId: id }) : Promise.resolve([]),
+      checkPermi(['channel:solution-version:query']) ? pageAll(SolutionVersionApi.getSolutionVersionPage, { opportunityId: id }) : Promise.resolve([]),
+      checkPermi(['channel:quote-version:query']) ? pageAll(QuoteVersionApi.getQuoteVersionPage, { opportunityId: id }) : Promise.resolve([]),
+      checkPermi(['channel:contract:query']) ? pageAll(ContractApi.getContractPage, { opportunityId: id }) : Promise.resolve([]),
       pageAll(ProjectApi.getProjectPage, { opportunityId: id }),
-      pageAll(ReceiptApi.getReceiptPage, { opportunityId: id }),
-      pageAll(EventApi.getEventPage, { opportunityId: id }),
-      pageAll(InvoiceApi.getInvoicePage, { opportunityId: id })
+      checkPermi(['channel:receipt:query']) ? pageAll(ReceiptApi.getReceiptPage, { opportunityId: id }) : Promise.resolve([]),
+      checkPermi(['channel:event:query']) ? pageAll(EventApi.getEventPage, { opportunityId: id }) : Promise.resolve([]),
+      checkPermi(['channel:invoice:query']) ? pageAll(InvoiceApi.getInvoicePage, { opportunityId: id }) : Promise.resolve([])
     ])
+    if (seq !== openSeq) return
     opportunity.value = detail
     setAgentOpportunity(detail)
     parties.value = partyList
@@ -2806,12 +2065,13 @@ const handleOpen = async () => {
     const projectIds = (projectList as Project[]).map((project) => project.id).filter(Boolean)
     projects.value = projectList as Project[]
     const changePages = await Promise.all(
-      projectIds.map((projectId) => pageAll(ChangeApi.getChangePage, { projectId }))
+      projectIds.map((projectId) => checkPermi(['channel:change:query']) ? pageAll(ChangeApi.getChangePage, { projectId }) : Promise.resolve([]))
     )
+    if (seq !== openSeq) return
     changes.value = changePages.flat()
     // 里程碑按项目整组取（listByProject 已按 sortNo 排好），不再走分页
     const firstProjectId = projectIds[0]
-    acceptances.value = firstProjectId
+    acceptances.value = firstProjectId && checkPermi(['channel:acceptance:query'])
       ? ((await AcceptanceApi.listByProject(firstProjectId).catch(() => [])) ?? [])
       : []
 
@@ -2824,6 +2084,7 @@ const handleOpen = async () => {
         pageAll(ReceivablePlanApi.getReceivablePlanPage, { contractId })
       )
     )
+    if (seq !== openSeq) return
     receivablePlans.value = planPages.flat()
 
     const receiptIds = (receiptList as Receipt[]).map((receipt) => receipt.id).filter(Boolean)
@@ -2832,6 +2093,7 @@ const handleOpen = async () => {
         pageAll(ReceiptAllocationApi.getReceiptAllocationPage, { receiptId })
       )
     )
+    if (seq !== openSeq) return
     allocations.value = allocationPages.flat()
 
     events.value = [...events.value].sort(
@@ -2839,7 +2101,10 @@ const handleOpen = async () => {
     )
     if (isDeliver.value) loadTemplateName()
   } finally {
-    loading.value = false
+    // 只有最新一次加载才有权关掉 loading，避免旧的请求把新加载的转圈关掉
+    if (seq === openSeq) {
+      loading.value = false
+    }
   }
 }
 
@@ -2847,7 +2112,7 @@ const handleOpen = async () => {
 const onChannelChanged = (event: globalThis.Event) => {
   const detail = (event as CustomEvent).detail
   if (
-    (drawerVisible.value || props.inline) &&
+    props.inline &&
     (!detail?.opportunityId || detail.opportunityId === opportunity.value?.id)
   ) {
     handleOpen()
@@ -2861,6 +2126,7 @@ const loadInline = async (id: number) => {
   opportunity.value = { id } as Opportunity
   activeTab.value = 'overview'
   activeGroup.value = 'overview'
+  loadClues(id)
   await nextTick()
   await handleOpen()
 }
@@ -2874,8 +2140,19 @@ watch(
   { immediate: true }
 )
 
+const open = async (_row: Opportunity, tab?: string, action?: 'followup' | 'receipt') => {
+  if (tab && visibleGroups.value.some((group) => group.tabs.includes(tab))) jumpTo(tab)
+  await nextTick()
+  if (action === 'followup' && checkPermi(['channel:follow-up:create'])) {
+    followUpFormRef.value?.open('create', undefined, opportunityId.value)
+  } else if (action === 'receipt' && checkPermi(['channel:receipt:create'])) {
+    receiptFormRef.value?.open('create', undefined, { opportunityId: opportunityId.value })
+  }
+}
 defineExpose({ open })
 </script>
+
+<style scoped src="../project/detail/section.css"></style>
 
 <style scoped>
 .opp-actions {
@@ -2904,38 +2181,6 @@ defineExpose({ open })
   color: var(--el-text-color-secondary);
 }
 
-/* 分组内的小节：一页往下排，空小节只占标题这一行 */
-.opp-section {
-  margin-bottom: 18px;
-}
-
-.opp-section__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-  padding-bottom: 6px;
-  border-bottom: 1px solid var(--el-border-color-lighter);
-}
-
-.opp-section__title {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--el-text-color-primary);
-}
-
-.opp-section__actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.opp-section__actions::before {
-  content: '·';
-  color: var(--el-text-color-secondary);
-}
-
 .opp-section__sub {
   font-size: 12px;
   color: var(--el-text-color-secondary);
@@ -2943,109 +2188,6 @@ defineExpose({ open })
 
 .opp-muted {
   font-size: 13px;
-  color: var(--el-text-color-secondary);
-}
-
-/* ===== 交付：里程碑（样稿 ⑨） ===== */
-.opp-milestone-alert {
-  margin-bottom: 10px;
-  cursor: pointer;
-}
-
-.milestone-line {
-  display: flex;
-  padding: 10px 0 6px;
-}
-
-.milestone-node {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  padding: 0 6px;
-  text-align: center;
-}
-
-.milestone-node::before {
-  position: absolute;
-  top: 10px;
-  left: -50%;
-  z-index: 0;
-  width: 100%;
-  height: 2px;
-  content: '';
-  background: var(--el-border-color-lighter);
-}
-
-.milestone-node:first-child::before {
-  display: none;
-}
-
-.milestone-node__dot {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  margin: 0 auto;
-  color: var(--el-color-white);
-  background: var(--el-bg-color);
-  border: 2px solid var(--el-border-color);
-  border-radius: 50%;
-}
-
-.milestone-node.is-passed .milestone-node__dot {
-  background: var(--el-color-success);
-  border-color: var(--el-color-success);
-}
-
-.milestone-node.is-in_progress .milestone-node__dot {
-  background: transparent;
-  border: 3px solid var(--el-color-warning);
-}
-
-.milestone-node__name {
-  margin-top: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--el-text-color-primary);
-}
-
-.milestone-node__meta {
-  margin-top: 2px;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-}
-
-.milestone-node__meta.is-danger {
-  color: var(--el-color-danger);
-}
-
-.milestone-node__pay {
-  margin-top: 4px;
-  font-size: 12px;
-  color: var(--el-color-success);
-}
-
-.milestone-pay-row {
-  font-size: 12px;
-  color: var(--el-text-color-regular);
-}
-
-.milestone-table :deep(.milestone-row--active) {
-  --el-table-tr-bg-color: var(--el-color-warning-light-9);
-}
-
-.milestone-table .is-done {
-  color: var(--el-color-success);
-}
-
-.milestone-table .is-doing {
-  color: var(--el-color-warning);
-}
-
-.milestone-table .is-muted {
   color: var(--el-text-color-secondary);
 }
 
@@ -3252,6 +2394,14 @@ defineExpose({ open })
   color: var(--el-color-success);
 }
 
+.price-strip__item.is-clickable {
+  cursor: pointer;
+}
+
+.price-strip__item.is-clickable:hover b {
+  text-decoration: underline;
+}
+
 .price-strip__item.is-missing b {
   color: var(--el-color-warning-dark-2);
 }
@@ -3289,175 +2439,4 @@ defineExpose({ open })
   color: var(--el-text-color-primary);
 }
 
-.channel-timeline {
-  padding: 4px 4px 20px;
-}
-
-.tl-date {
-  margin: 16px 0 8px;
-  padding-left: 4px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--el-text-color-regular);
-}
-
-.tl-date:first-child {
-  margin-top: 4px;
-}
-
-.tl-row {
-  display: flex;
-  align-items: stretch;
-  gap: 12px;
-}
-
-.tl-time {
-  flex: none;
-  width: 44px;
-  padding-top: 8px;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.tl-axis {
-  position: relative;
-  display: flex;
-  flex: none;
-  justify-content: center;
-  width: 20px;
-}
-
-.tl-axis::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 2px;
-  background: var(--el-border-color-lighter);
-}
-
-.tl-row:last-child .tl-axis::before {
-  bottom: 50%;
-}
-
-.tl-node {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  margin-top: 6px;
-  font-size: 12px;
-  color: #fff;
-  background: var(--el-color-info);
-  border-radius: 50%;
-  box-shadow: 0 0 0 3px var(--el-bg-color);
-}
-
-.tl-node.is-primary {
-  background: var(--el-color-primary);
-}
-
-.tl-node.is-success {
-  background: var(--el-color-success);
-}
-
-.tl-node.is-warning {
-  background: var(--el-color-warning);
-}
-
-.tl-node.is-danger {
-  background: var(--el-color-danger);
-}
-
-.tl-card {
-  flex: 1;
-  margin-bottom: 12px;
-  padding: 10px 12px;
-  background: var(--el-fill-color-blank);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 8px;
-  transition:
-    box-shadow 0.2s,
-    border-color 0.2s;
-}
-
-.tl-card:hover {
-  border-color: var(--el-color-primary-light-5);
-  box-shadow: 0 2px 10px rgb(0 0 0 / 6%);
-}
-
-.tl-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.tl-summary {
-  font-weight: 600;
-  color: var(--el-text-color-primary);
-}
-
-.tl-count {
-  margin-left: 6px;
-  padding: 0 6px;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  background: var(--el-fill-color-light);
-  border-radius: 10px;
-}
-
-.tl-states {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 16px;
-  margin-top: 8px;
-}
-
-.tl-state {
-  display: inline-flex;
-  align-items: center;
-  font-size: 13px;
-}
-
-.tl-state-label {
-  margin-right: 4px;
-  color: var(--el-text-color-secondary);
-}
-
-.tl-from {
-  color: var(--el-text-color-secondary);
-  text-decoration: line-through;
-}
-
-.tl-arrow {
-  margin: 0 4px;
-  color: var(--el-text-color-placeholder);
-}
-
-.tl-to {
-  font-weight: 600;
-  color: var(--el-color-primary);
-}
-
-.tl-meta {
-  display: flex;
-  align-items: center;
-  margin-top: 8px;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-}
-
-.tl-target {
-  margin-left: 10px;
-  padding: 1px 8px;
-  color: var(--el-text-color-regular);
-  background: var(--el-fill-color-light);
-  border-radius: 10px;
-}
 </style>

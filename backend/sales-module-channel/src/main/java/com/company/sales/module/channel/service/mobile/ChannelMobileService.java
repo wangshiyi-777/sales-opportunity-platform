@@ -199,8 +199,9 @@ public class ChannelMobileService {
     }
 
     public List<ChannelMobileProjectVO> listProjects() {
-        businessGuard.requirePermission("channel:assistant:query");
+        businessGuard.requirePermission("channel:opportunity:query");
         Long tenant = tenant();
+        boolean canContract = businessGuard.hasPermission("channel:finance:contract");
         String vis = businessGuard.visibility("op", false);
         String sql = "SELECT p.id, p.code, p.name, p.status, op.name AS opportunity_name,"
                 + " (SELECT COALESCE(SUM(" + ChannelAmountSql.EFFECTIVE_AMOUNT + "),0) FROM channel_contract c WHERE c.opportunity_id=p.opportunity_id"
@@ -211,7 +212,9 @@ public class ChannelMobileService {
                 + " (SELECT COALESCE(SUM(a.amount),0) FROM channel_receipt_allocation a JOIN channel_receivable_plan pl ON pl.id=a.receivable_plan_id"
                 + "   AND pl.tenant_id=a.tenant_id AND pl.deleted=0 JOIN channel_contract c ON c.id=pl.contract_id AND c.tenant_id=pl.tenant_id"
                 + "   AND c.deleted=0 AND c.kind='own' WHERE c.opportunity_id=p.opportunity_id AND a.status='active'"
-                + "   AND a.tenant_id=p.tenant_id AND a.deleted=0) AS received_amount"
+                + "   AND a.tenant_id=p.tenant_id AND a.deleted=0) AS received_amount,"
+                + " (SELECT COALESCE(SUM(" + ChannelAmountSql.CONTRACT_DEDUCTED + "),0) FROM channel_contract c WHERE c.opportunity_id=p.opportunity_id"
+                + "   AND c.kind='own' AND c.status IN ('signed','terminated') AND c.tenant_id=p.tenant_id AND c.deleted=0) AS deducted_amount"
                 + " FROM channel_project p JOIN channel_opportunity op ON op.id=p.opportunity_id"
                 + "   AND op.tenant_id=p.tenant_id AND op.deleted=0"
                 + " WHERE p.tenant_id=? AND p.deleted=0 AND " + vis + " ORDER BY p.id DESC";
@@ -225,10 +228,13 @@ public class ChannelMobileService {
             BigDecimal own = nz(rs.getBigDecimal("own_amount"));
             BigDecimal receivable = nz(rs.getBigDecimal("receivable_amount"));
             BigDecimal received = nz(rs.getBigDecimal("received_amount"));
-            vo.setOwnContractAmount(own);
-            vo.setReceivableAmount(receivable);
-            vo.setReceivedAmount(received);
-            vo.setUnpaidAmount(own.subtract(received).max(BigDecimal.ZERO));
+            BigDecimal deducted = nz(rs.getBigDecimal("deducted_amount"));
+            if (canContract) {
+                vo.setOwnContractAmount(own);
+                vo.setReceivableAmount(receivable);
+                vo.setReceivedAmount(received);
+                vo.setUnpaidAmount(own.subtract(received).subtract(deducted).max(BigDecimal.ZERO));
+            }
             return vo;
         }, tenant);
     }
@@ -456,6 +462,13 @@ public class ChannelMobileService {
     }
 
     private void handleQueryReceivables(ChannelMobileChatRespVO resp) {
+        // 四期（P-1）：这句话相当于「报全盘应收/已收/逾期」，原来只要有 assistant:query 就能问。
+        // 与桌面端一致：必须能看到合同金额。
+        if (!businessGuard.hasPermission("channel:finance:contract")) {
+            resp.setReply("你没有查看应收金额的权限，请联系商务或财务。");
+            resp.setData(Map.of());
+            return;
+        }
         ChannelAmountSummaryVO summary = amountService.summarize(null);
         BigDecimal receivable = nz(summary.getReceivableAmount());
         BigDecimal received = nz(summary.getReceivedAmount());

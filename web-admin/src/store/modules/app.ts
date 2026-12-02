@@ -11,6 +11,22 @@ import { store } from '../index'
 
 const { wsCache } = useCache()
 
+/**
+ * 主题迁移：方案 A 把默认主色从 Element 的 #409EFF 收敛为克制蓝 #2F6BDE。
+ * 老用户 localStorage 里存着旧主题（含旧主色），直接读缓存会继续用旧色；
+ * 只有当缓存里仍是那个旧默认值时才替换，用户自己挑过别的颜色则保留。
+ */
+const LEGACY_PRIMARY = '#409eff'
+const DEFAULT_PRIMARY = '#2F6BDE'
+const migrateTheme = (theme: any) => {
+  if (!theme || typeof theme !== 'object') return theme
+  const current = String(theme.elColorPrimary ?? '').toLowerCase()
+  if (!current || current === LEGACY_PRIMARY) {
+    return { ...theme, elColorPrimary: DEFAULT_PRIMARY }
+  }
+  return theme
+}
+
 interface AppState {
   breadcrumb: boolean
   breadcrumbIcon: boolean
@@ -76,9 +92,10 @@ export const useAppStore = defineStore('app', {
       layout: normalizeLayout(wsCache.get(CACHE_KEY.LAYOUT)), // layout布局
       isDark: wsCache.get(CACHE_KEY.IS_DARK) || false, // 是否是暗黑模式
       currentSize: wsCache.get('default') || 'default', // 组件尺寸
-      theme: wsCache.get(CACHE_KEY.THEME) || {
-        // 主题色
-        elColorPrimary: '#409eff',
+      theme: migrateTheme(wsCache.get(CACHE_KEY.THEME)) || {
+        // 主题色：按《UI视觉升级与设计规范》方案 A，主操作用 #2F6BDE（原生克制白）
+        // 用户仍可在「设置」里改；这里只是默认值
+        elColorPrimary: DEFAULT_PRIMARY,
         // 左侧菜单边框颜色
         leftMenuBorderColor: 'inherit',
         // 左侧菜单背景颜色

@@ -29,23 +29,38 @@ import java.util.Objects;
 public class ChannelMobileQueryService {
 
     @Resource
+    private com.company.sales.module.channel.service.permission.ChannelPriceMasker priceMasker;
+
+    @Resource
     private JdbcTemplate jdbcTemplate;
     @Resource
     private ChannelBusinessGuard businessGuard;
+    /** 三期：项目级关系判定（跨单脱敏用） */
+    @Resource
+    private com.company.sales.module.channel.service.permission.ChannelAccessContext accessContext;
+    /** 四期：60 天以上静态缺漏拆分（与 PC 同源） */
+    @Resource
+    private com.company.sales.module.channel.service.reminder.ChannelStaleRiskSplitter staleSplitter;
     @Resource
     private ChannelAmountService amountService;
     @Resource
     private ChannelReminderService reminderService;
 
     public Map<String, Object> home() {
-        businessGuard.requirePermission("channel:assistant:query");
+        businessGuard.requirePermission("channel:task:query");
         Long actor = businessGuard.actor();
         Long tenant = tenant();
         String vis = businessGuard.visibility("op", false);
         Map<String, Object> home = new LinkedHashMap<>();
         // 待办：与桌面看板用同一份风险清单（ChannelReminderService.risksForDashboard），
         // 不再读已落库的 channel_task，否则手机（读落库待办）和桌面（读实时风险）条数会对不上。
-        List<ChannelRiskRespVO> risks = reminderService.risksForDashboard();
+        // 四期 §6.1：手机端首页与 PC 同源降噪——60 天以上的静态缺漏拆出去
+        var riskSplit = staleSplitter.split(reminderService.risksForDashboard());
+        List<ChannelRiskRespVO> risks = riskSplit.recent();
+        // 四期：与 PC 同口径——只给总控 / 商务，纯财务不显示历史老账条
+        boolean showStale = businessGuard.hasPermission("channel:finance:secret")
+                || businessGuard.hasPermission("channel:finance:presales");
+        home.put("staleRiskCount", showStale ? riskSplit.stale().size() : 0);
         Map<Long, String> names = opportunityNames(risks, tenant);
         List<Map<String, Object>> tasks = new ArrayList<>();
         long overdue = 0;
@@ -61,6 +76,11 @@ public class ChannelMobileQueryService {
             task.put("content", null);
             task.put("dueTime", risk.getDueTime() == null ? null : Timestamp.valueOf(risk.getDueTime()).getTime());
             task.put("status", "pending");
+            // 手机端原地完成/顺延时要把指纹原样回传（后端用它定位该条风险）
+            task.put("fingerprint", com.company.sales.module.channel.service.reminder.ChannelRiskSnoozeService.fingerprint(risk));
+            // 四期（M-1）：渠道级待办（还款承诺 / 诉讼时效）没有商机，要靠渠道编号定位；
+            // 原来这里写死 null，H5 端一提交就变成 opportunityId=null 且无渠道，接口报 400。
+            task.put("channelPartyId", risk.getChannelPartyId());
             tasks.add(task);
             if (risk.getDueTime() != null && risk.getDueTime().isBefore(now)) {
                 overdue++;
@@ -75,7 +95,8 @@ public class ChannelMobileQueryService {
                 + " AND op.next_follow_up_time < ? AND " + vis + " ORDER BY op.next_follow_up_time LIMIT 30",
                 tenant, actor, LocalDate.now().plusDays(1).atStartOfDay())));
         ChannelAmountSummaryVO amounts = amountService.summarize(null, actor);
-        home.put("amounts", amounts);
+        home.put("amounts", priceMasker.mask(amounts));
+        home.put("canViewPrivateLedger", priceMasker.secret() && businessGuard.hasPermission("channel:debt:query"));
         return home;
     }
 
@@ -98,7 +119,7 @@ public class ChannelMobileQueryService {
     }
 
     public List<Map<String, Object>> opportunities(String keyword, Boolean mine, Integer limit) {
-        businessGuard.requirePermission("channel:assistant:query");
+        businessGuard.requirePermission("channel:opportunity:query");
         StringBuilder sql = new StringBuilder("SELECT op.id, op.code, op.name, op.stage, op.owner_user_id, op.last_follow_up_time,"
                 + " op.next_follow_up_time, op.next_action, op.customer_budget, op.update_time FROM channel_opportunity op"
                 + " WHERE op.tenant_id=? AND op.deleted=0 AND " + businessGuard.visibility("op", false));
@@ -119,26 +140,70 @@ public class ChannelMobileQueryService {
     }
 
     public Map<String, Object> opportunity(Long id) {
-        businessGuard.requirePermission("channel:assistant:query");
+        businessGuard.requirePermission("channel:opportunity:query");
         businessGuard.requireOpportunity(id, false);
         Long tenant = tenant();
         Map<String, Object> detail = new LinkedHashMap<>();
-        detail.put("opportunity", row(jdbcTemplate.queryForMap("SELECT op.id, op.code, op.name, op.stage, op.owner_user_id, op.source,"
+        var opportunityRow = row(jdbcTemplate.queryForMap("SELECT op.id, op.code, op.name, op.stage, op.owner_user_id, op.source,"
                 + " op.customer_budget, op.awarded_amount, op.expected_sign_date, op.last_follow_up_time, op.next_follow_up_time,"
                 + " op.next_action, op.lock_version, party.name AS channel_name FROM channel_opportunity op"
                 + " LEFT JOIN channel_party party ON party.id=op.primary_channel_party_id AND party.tenant_id=op.tenant_id AND party.deleted=0"
-                + " WHERE op.id=? AND op.tenant_id=? AND op.deleted=0", id, tenant)));
-        detail.put("amounts", amountService.opportunitySummary(id));
+                + " WHERE op.id=? AND op.tenant_id=? AND op.deleted=0", id, tenant));
+        // 三期：按「这一单」的关系脱敏——非商务关系不给渠道名与售前下一步
+        var relation = accessContext.relation(id, businessGuard.actor());
+        boolean commercial = relation == com.company.sales.module.channel.service.permission
+                .ChannelAccessContext.Relation.COMMERCIAL && businessGuard.hasPermission("channel:finance:presales");
+        if (!commercial) {
+            opportunityRow.remove("channelName");
+            opportunityRow.remove("nextAction");
+            opportunityRow.remove("nextFollowUpTime");
+            opportunityRow.remove("customerBudget");
+            opportunityRow.remove("awardedAmount");
+        }
+        detail.put("opportunity", opportunityRow);
+        // 前端据此控制「记跟进 / 通知财务」等按钮的显隐
+        detail.put("canEditCommercial", commercial);
+        detail.put("amounts", priceMasker.maskFor(amountService.opportunitySummary(id), id));
         detail.put("followUps", rows(jdbcTemplate.queryForList("SELECT id, occurred_time, method, content, next_action, author_user_id"
                 + " FROM channel_follow_up WHERE opportunity_id=? AND tenant_id=? AND deleted=0 ORDER BY occurred_time DESC LIMIT 10", id, tenant)));
-        detail.put("tasks", rows(jdbcTemplate.queryForList("SELECT id, kind, title, due_time, status, owner_user_id, lock_version FROM channel_task"
-                + " WHERE opportunity_id=? AND tenant_id=? AND deleted=0 AND status IN ('pending','processing') ORDER BY due_time", id, tenant)));
+        // 详情页的待办改用「实时风险清单」里属于这条商机的那些（与首页同源，带 fingerprint 才能原地完成/顺延）
+        List<Map<String, Object>> detailTasks = new ArrayList<>();
+        for (ChannelRiskRespVO risk : reminderService.risksForDashboard()) {
+            if (!Objects.equals(risk.getOpportunityId(), id)
+                    || !reminderService.canReadRiskKind(risk.getKind())) {
+                continue;
+            }
+            Map<String, Object> task = new LinkedHashMap<>();
+            task.put("id", risk.getTargetId() != null ? risk.getTargetId() : id);
+            task.put("opportunityId", id);
+            task.put("kind", risk.getKind());
+            task.put("title", risk.getTitle());
+            task.put("content", null);
+            task.put("dueTime", risk.getDueTime() == null ? null : Timestamp.valueOf(risk.getDueTime()).getTime());
+            task.put("status", "pending");
+            task.put("lockVersion", null);
+            task.put("fingerprint", com.company.sales.module.channel.service.reminder.ChannelRiskSnoozeService.fingerprint(risk));
+            detailTasks.add(task);
+        }
+        detail.put("tasks", detailTasks);
         detail.put("pendingRequirementCount", jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_requirement WHERE opportunity_id=?"
                 + " AND tenant_id=? AND deleted=0 AND status='pending'", Long.class, id, tenant));
+        // 三期：详情直接下发「本商机关联项目下所有未通过的里程碑」，供手机端传验收单下拉选择
+        detail.put("milestones", jdbcTemplate.queryForList(
+                "SELECT a.id, a.name, a.planned_date plannedDate, a.status, p.id projectId, p.name projectName"
+                        + " FROM channel_acceptance a JOIN channel_project p ON p.id=a.project_id AND p.tenant_id=a.tenant_id"
+                        + " WHERE p.opportunity_id=? AND p.tenant_id=? AND p.deleted=0 AND a.deleted=0 AND a.status<>'passed'"
+                        + " ORDER BY a.sort_no, a.id", id, tenant));
         detail.put("contacts", rows(jdbcTemplate.queryForList("SELECT contact.id, contact.name, party.name AS party_name, link.role"
                 + " FROM channel_opportunity_party link JOIN channel_party party ON party.id=link.party_id AND party.tenant_id=link.tenant_id"
                 + " AND party.deleted=0 JOIN channel_party_contact contact ON contact.party_id=party.id AND contact.tenant_id=party.tenant_id"
                 + " AND contact.deleted=0 WHERE link.opportunity_id=? AND link.tenant_id=? AND link.deleted=0 ORDER BY contact.id LIMIT 30", id, tenant)));
+        if (!businessGuard.hasPermission("channel:follow-up:query")) {
+            detail.put("followUps", List.of());
+        }
+        if (!businessGuard.hasPermission("channel:party-contact:query")) {
+            detail.put("contacts", List.of());
+        }
         return detail;
     }
 
@@ -162,6 +227,7 @@ public class ChannelMobileQueryService {
             }
             target.put(StrUtil.toCamelCase(key.toLowerCase()), converted);
         });
+        priceMasker.maskOpportunityMap(target);
         return target;
     }
 

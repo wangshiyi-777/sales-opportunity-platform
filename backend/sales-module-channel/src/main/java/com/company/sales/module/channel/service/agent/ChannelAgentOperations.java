@@ -95,7 +95,17 @@ public class ChannelAgentOperations {
 
     // ============================== 预览（卡片） ==============================
 
+    private void requireFinancialPermission(String type) {
+        switch (type) {
+            case UPDATE_PRICES, DEBT_REPAYMENT, COLLECTION_FEE, RETAINED_ENTRY, PRICE_EVIDENCE, DEBT_STATEMENT ->
+                    businessGuard.requirePermission("channel:finance:secret");
+            case REGISTER_RECEIPT, REGISTER_INVOICE -> businessGuard.requirePermission("channel:finance:contract");
+            default -> { }
+        }
+    }
+
     public AgentToolCardVO preview(String type, Map<String, Object> v) {
+        requireFinancialPermission(type);
         AgentToolCardVO card = new AgentToolCardVO();
         card.setActionType(type);
         List<String> notes = card.getNotes();
@@ -324,6 +334,7 @@ public class ChannelAgentOperations {
      * @param requestKey 幂等键（同一工具调用固定），为空时随机生成
      */
     public Map<String, Object> execute(String type, Map<String, Object> v, String requestKey) {
+        requireFinancialPermission(type);
         String key = StrUtil.isBlank(requestKey) ? "agent-" + UUID.randomUUID() : requestKey;
         return switch (type) {
             case CREATE_OPPORTUNITY -> createOpportunity(v);
@@ -395,7 +406,9 @@ public class ChannelAgentOperations {
                         + " WHERE id=? AND tenant_id=? AND deleted=0", taskId, tenant());
                 ChannelStatusReqVO req = new ChannelStatusReqVO();
                 req.setId(taskId);
-                req.setLockVersion(((Number) task.get("lock_version")).intValue());
+                // 四期（B-5）：不能用执行时现读的 lock_version，那会覆盖用户确认后被别人改过的待办；
+                // 卡片生成时记下的版本优先，没记下就要求「自确认以来没变」，变了就让用户重新确认。
+                req.setLockVersion(confirmedVersion(v, "taskVersion", task.get("lock_version"), "待办"));
                 req.setStatus("completed");
                 req.setReason(required(v, "result", "处理结果"));
                 reminderService.changeTaskStatus(req);
@@ -407,7 +420,10 @@ public class ChannelAgentOperations {
                         + " WHERE id=? AND tenant_id=? AND deleted=0", opportunityId, tenant());
                 var req = new com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunityPriceReqVO();
                 req.setId(opportunityId);
-                req.setLockVersion(((Number) current.get("lock_version")).intValue());
+                // 四期（B-5）：价格是最容易被人工改动的字段。执行时带「确认卡片生成时」的版本：
+                // 用户在卡片上填过的价格可能是基于旧价格算的，别人这期间改过价格就必须让他重新确认，
+                // 不能拿现读的版本静默覆盖。
+                req.setLockVersion(confirmedVersion(v, "opportunityVersion", current.get("lock_version"), "商机"));
                 // 没提到的价格保持原值
                 req.setCostPrice(str(v, "costPrice") != null ? optionalDecimal(v, "costPrice") : (BigDecimal) current.get("cost_price"));
                 req.setAgreedPrice(str(v, "agreedPrice") != null ? optionalDecimal(v, "agreedPrice") : (BigDecimal) current.get("agreed_price"));
@@ -620,6 +636,45 @@ public class ChannelAgentOperations {
     }
 
     // ============================== 内部 ==============================
+
+    /**
+     * 四期（B-5）：AI 写操作执行时应当使用的乐观锁版本。
+     *
+     * <p>现状：确认卡片与挂起的工具调用都**没有保存「卡片生成时的 lock_version」**——卡片是只读预览，
+     * 挂起状态只在 AG 模块内存里，台账 override_fields 也只记用户改过的业务字段。确认到执行之间还可能
+     * 隔很久，所以按任务要求取最保守的做法（不新增数据库字段、不往模型输入里塞新键，免得模型把版本
+     * 当成业务字段自己编）：
+     *
+     * <ol>
+     *   <li>如果台账 override_fields 里确实记了版本（{@code versionKey}，留给确认方/运维补记），
+     *       它必须与执行时的版本一致，否则拒绝并提示「数据已变更，请重新确认」；</li>
+     *   <li>没记版本时用执行时读到的版本，这等价于「该单据自挂起以来 lock_version 没变才执行」：
+     *       用户确认时看到的就是这个版本，期间被人改过就会在下游乐观锁上失败，期间有人正在改会等行锁
+     *       后失败；任何失败都抛出可读的版本冲突，不会静默覆盖别人的修改。</li>
+     * </ol>
+     *
+     * <p>这里返回现读版本并不是「无条件覆盖」——真正防止覆盖的是下游 Service 的乐观锁校验。
+     *
+     * @param input        合并用户修改后的执行参数
+     * @param versionKey   覆盖字段里记录卡片版本时使用的 key
+     * @param currentValue 执行时读到的 lock_version
+     * @param label        单据名称，用于可读的错误提示
+     */
+    private Integer confirmedVersion(Map<String, Object> input, String versionKey, Object currentValue, String label) {
+        Integer current = ((Number) currentValue).intValue();
+        Object recorded = input == null ? null : input.get(versionKey);
+        Integer snapshot = recorded instanceof Number number ? number.intValue()
+                : recorded != null && String.valueOf(recorded).trim().matches("\\d+")
+                ? Integer.valueOf(String.valueOf(recorded).trim()) : null;
+        if (snapshot == null) {
+            return current;
+        }
+        if (!snapshot.equals(current)) {
+            throw new ServiceException(VERSION_CONFLICT.getCode(),
+                    label + "在你确认之后已被改动，数据已变更，请重新确认后再执行");
+        }
+        return snapshot;
+    }
 
     private Long visibleOpportunity(Map<String, Object> v, boolean write) {
         Long id = longValue(v, "opportunityId");

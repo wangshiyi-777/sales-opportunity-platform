@@ -25,7 +25,11 @@ const STORAGE_PREFIX = 'channel-columns:'
 export const useChannelColumns = (defaultHidden: string[] = []) => {
   let storageKey = ''
   try {
-    storageKey = STORAGE_PREFIX + (useRoute()?.path ?? '')
+    const route = useRoute()
+    // 四期（W-2）：合并页里「应收计划 / 到账流水 / 核销记录」三个页签共用一个 route.path，
+    // 原来列设置会互相覆盖。把当前页签也拼进键里。
+    const tab = route?.query?.tab
+    storageKey = STORAGE_PREFIX + (route?.path ?? '') + (tab ? '@' + String(tab) : '')
   } catch {
     storageKey = ''
   }

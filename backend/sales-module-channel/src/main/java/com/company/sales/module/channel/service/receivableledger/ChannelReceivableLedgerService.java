@@ -45,7 +45,7 @@ public class ChannelReceivableLedgerService {
     /** 导入补登发票的占位发票号 */
     public static final String IMPORTED_INVOICE_NO = "原表未记录";
 
-    private static final String OVERDUE = "(SELECT COALESCE(SUM(p.amount - " + PLAN_ALLOCATED + "),0)"
+    private static final String OVERDUE = "(SELECT COALESCE(SUM(p.amount - " + PLAN_SETTLED + "),0)"
             + " FROM channel_receivable_plan p WHERE p.contract_id=c.id AND p.tenant_id=c.tenant_id AND p.deleted=0"
             + " AND p.status='active' AND (" + PLAN_OVERDUE + "))";
     private static final String EARLIEST_DUE = "(SELECT MIN(p.due_date) FROM channel_receivable_plan p"
@@ -55,7 +55,7 @@ public class ChannelReceivableLedgerService {
 
     private static final String INNER = "SELECT c.id contract_id, c.opportunity_id, op.name opportunity_name,"
             + " op.primary_channel_party_id channel_party_id, ch.name channel_name, c.signed_date,"
-            + " " + EFFECTIVE_AMOUNT + " contract_amount, " + CONTRACT_INVOICED + " invoiced, " + CONTRACT_RECEIVED + " received,"
+            + " " + EFFECTIVE_AMOUNT + " contract_amount, " + CONTRACT_INVOICED + " invoiced, " + CONTRACT_RECEIVED + " received, " + CONTRACT_DEDUCTED + " deducted,"
             + " " + OVERDUE + " overdue, " + EARLIEST_DUE + " earliest_due, " + LAST_INVOICE + " last_invoice_date"
             + " FROM channel_contract c"
             + " JOIN channel_opportunity op ON op.id=c.opportunity_id AND op.tenant_id=c.tenant_id AND op.deleted=0"
@@ -103,16 +103,17 @@ public class ChannelReceivableLedgerService {
     public ReceivableLedgerSummaryRespVO summary() {
         businessGuard.requirePermission("channel:receivable-plan:query");
         Map<String, Object> row = jdbcTemplate.queryForMap("SELECT COALESCE(SUM(t.contract_amount),0) contract_amount,"
-                + " COALESCE(SUM(t.received),0) received, COALESCE(SUM(t.invoiced - t.received),0) invoiced_unreceived,"
+                + " COALESCE(SUM(t.received),0) received, COALESCE(SUM(t.deducted),0) deducted, COALESCE(SUM(GREATEST(t.invoiced - t.received - t.deducted,0)),0) invoiced_unreceived,"
                 + " COALESCE(SUM(t.overdue),0) overdue,"
-                + " SUM(CASE WHEN t.received < t.contract_amount THEN 1 ELSE 0 END) c_all,"
+                + " SUM(CASE WHEN t.received + t.deducted < t.contract_amount THEN 1 ELSE 0 END) c_all,"
                 + " SUM(CASE WHEN t.invoiced = 0 THEN 1 ELSE 0 END) c_signed_not_invoiced,"
-                + " SUM(CASE WHEN t.invoiced > t.received THEN 1 ELSE 0 END) c_invoiced_not_received,"
+                + " SUM(CASE WHEN t.invoiced > t.received + t.deducted THEN 1 ELSE 0 END) c_invoiced_not_received,"
                 + " SUM(CASE WHEN t.overdue > 0 THEN 1 ELSE 0 END) c_overdue"
                 + " FROM (" + inner() + ") t", ChannelTenantContext.tenantId());
         ReceivableLedgerSummaryRespVO vo = new ReceivableLedgerSummaryRespVO();
         vo.setContractAmount(decimal(row.get("contract_amount")));
         vo.setReceived(decimal(row.get("received")));
+        vo.setDeducted(decimal(row.get("deducted")));
         vo.setInvoicedUnreceived(decimal(row.get("invoiced_unreceived")));
         vo.setOverdue(decimal(row.get("overdue")));
         Map<String, Integer> counts = new LinkedHashMap<>();
@@ -264,9 +265,9 @@ public class ChannelReceivableLedgerService {
     private static String focusWhere(String focus) {
         return switch (focus == null ? "all" : focus) {
             case "signed_not_invoiced" -> " WHERE t.invoiced = 0";
-            case "invoiced_not_received" -> " WHERE t.invoiced > t.received";
+            case "invoiced_not_received" -> " WHERE t.invoiced > t.received + t.deducted";
             case "overdue" -> " WHERE t.overdue > 0";
-            default -> " WHERE t.received < t.contract_amount"; // all：全部未收齐
+            default -> " WHERE t.received + t.deducted < t.contract_amount"; // all：全部未收齐
         };
     }
 
@@ -280,9 +281,10 @@ public class ChannelReceivableLedgerService {
         vo.setContractAmount(decimal(row.get("contract_amount")));
         vo.setInvoiced(decimal(row.get("invoiced")));
         vo.setReceived(decimal(row.get("received")));
+        vo.setDeducted(decimal(row.get("deducted")));
         vo.setOverdue(decimal(row.get("overdue")));
         vo.setUninvoiced(vo.getContractAmount().subtract(vo.getInvoiced()).max(BigDecimal.ZERO));
-        vo.setInvoicedUnreceived(vo.getInvoiced().subtract(vo.getReceived()).max(BigDecimal.ZERO));
+        vo.setInvoicedUnreceived(vo.getInvoiced().subtract(vo.getReceived()).subtract(vo.getDeducted()).max(BigDecimal.ZERO));
         if (vo.getOverdue().signum() > 0) {
             vo.setStuckWhere("overdue");
             vo.setNextAction("receipt");

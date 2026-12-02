@@ -69,6 +69,10 @@ public class ReceivablePlanRespVO {
     @ExcelProperty("账期天数")
     private Integer paymentTermDays;
 
+    private String planKind;
+
+    private Integer warrantyDays;
+
     @Schema(description = "计划状态", requiredMode = Schema.RequiredMode.REQUIRED)
     @ExcelProperty(value = "计划状态", converter = DictConvert.class)
     @DictFormat("channel_receivable_plan_status")
@@ -90,4 +94,7 @@ public class ReceivablePlanRespVO {
     @ExcelProperty("创建时间")
     private LocalDateTime createTime;
 
+    private BigDecimal invoicedAmount;
+    private BigDecimal allocatedAmount;
+    private BigDecimal deductedAmount;
 }

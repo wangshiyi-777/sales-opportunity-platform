@@ -13,7 +13,7 @@
         <el-radio-button value="open">待付</el-radio-button>
         <el-radio-button value="paid">已付</el-radio-button>
       </el-radio-group>
-      <el-button type="primary" plain @click="openForm()" v-hasPermi="['channel:payable:query']">
+      <el-button type="primary" plain @click="openForm()" v-hasPermi="['channel:payable:create']">
         <Icon icon="ep:plus" class="mr-5px" />新增应付
       </el-button>
     </div>
@@ -24,6 +24,9 @@
         <template #default="{ row }">{{ row.opportunityName || row.opportunityId }}</template>
       </el-table-column>
       <el-table-column label="收款方" prop="payee" min-width="150" show-overflow-tooltip />
+      <el-table-column label="成本类别" min-width="90" align="center">
+        <template #default="{ row }">{{ COST_CATEGORY_LABELS[row.costCategory ?? 'outsource'] }}</template>
+      </el-table-column>
       <el-table-column label="应付金额" min-width="130" align="right">
         <template #default="{ row }">{{ formatAmount(row.amount) }}</template>
       </el-table-column>
@@ -31,17 +34,31 @@
         <template #default="{ row }">{{ formatAmount(row.receivedAmount) }}</template>
       </el-table-column>
       <el-table-column label="约定付款日" prop="dueDate" min-width="120" />
+      <el-table-column label="进项票" min-width="90" align="center">
+        <template #default="{ row }">
+          <el-tag :type="INPUT_INVOICE_STATUS_TAGS[row.inputInvoiceStatus ?? 'none']" size="small">
+            {{ INPUT_INVOICE_STATUS_LABELS[row.inputInvoiceStatus ?? 'none'] }}
+          </el-tag>
+        </template>
+      </el-table-column>
       <el-table-column label="状态" min-width="120" align="center">
         <template #default="{ row }">
           <el-tag v-if="row.status === 'paid'" type="success" size="small">已付</el-tag>
-          <el-tag v-else-if="row.covered" type="warning" size="small">回款已到</el-tag>
-          <el-tag v-else type="info" size="small">待付</el-tag>
+          <el-tag v-else-if="row.cashSufficient" type="warning" size="small">可付款</el-tag>
+          <el-tag v-else-if="row.conditionMet === false" type="info" size="small">等待关联期次核销</el-tag>
+      <el-tag v-else type="info" size="small">可用资金差 {{ formatAmount(row.cashShortfall) }}</el-tag>
         </template>
       </el-table-column>
       <el-table-column label="操作" width="140" align="center" fixed="right">
         <template #default="{ row }">
-          <el-button link type="primary" @click="openForm(row)">编辑</el-button>
-          <el-button link type="danger" @click="remove(row)">删除</el-button>
+          <el-button v-if="row.status === 'open' && row.cashSufficient" v-hasPermi="['channel:payable:update']"
+        link type="success" @click="confirmPay(row)">确认付款</el-button>
+      <el-button link type="primary" v-hasPermi="['channel:payable:update']" @click="openForm(row)">编辑</el-button>
+          <el-button link type="danger" v-hasPermi="['channel:payable:delete']" @click="remove(row)">删除</el-button>
+          <el-button v-if="row.status === 'open' && !row.cashSufficient && canSecret"
+            v-hasPermi="['channel:payable:update']" link type="warning" @click="confirmPay(row, true)">
+            特批垫付
+          </el-button>
         </template>
       </el-table-column>
       <template #empty><el-empty description="暂无应付记录" :image-size="80" /></template>
@@ -51,16 +68,48 @@
   <Drawer v-model="visible" title="背靠背应付" width="480px">
     <el-form :model="form" label-width="100px">
       <el-form-item label="关联商机" required>
-        <OpportunitySelect v-model="form.opportunityId" placeholder="搜索商机" />
+        <OpportunitySelect
+          v-model="form.opportunityId"
+          placeholder="搜索商机"
+          @update:model-value="onOpportunityChange"
+        />
       </el-form-item>
       <el-form-item label="关联合同">
-        <ContractSelect v-model="form.contractId" placeholder="可选，搜索合同" />
+        <ContractSelect
+          v-model="form.contractId"
+          kind="own"
+          :opportunity-id="form.opportunityId ?? undefined"
+          placeholder="先选商机，再选本方合同"
+          @update:model-value="form.linkedReceivablePlanId = null"
+        />
       </el-form-item>
       <el-form-item label="收款方" required>
         <el-input v-model="form.payee" maxlength="200" />
       </el-form-item>
+      <el-form-item label="成本类别" required>
+        <el-radio-group v-model="form.costCategory">
+          <el-radio-button v-for="(label, key) in COST_CATEGORY_LABELS" :key="key" :value="key">
+            {{ label }}
+          </el-radio-button>
+        </el-radio-group>
+      </el-form-item>
       <el-form-item label="应付金额" required>
         <el-input v-model="form.amount"><template #append>元</template></el-input>
+        <div v-if="amountWan" class="mt-2px text-12px text-[#5C6066]">= {{ amountWan }}</div>
+      </el-form-item>
+      <el-form-item label="上游收款期次">
+        <ReceivablePlanSelect
+          v-if="form.contractId"
+          v-model="form.linkedReceivablePlanId"
+          :contract-id="form.contractId"
+          placeholder="可选，绑定后该期核销到账才允许付款"
+        />
+        <div v-else-if="form.linkedReceivablePlanId" class="text-12px text-[var(--el-text-color-warning)]">
+          已绑定第 {{ form.linkedReceivablePlanId }} 号期次，但缺关联合同；补选合同后可重新绑定。
+        </div>
+        <div v-else class="text-12px text-[var(--el-text-color-secondary)]">
+          先选关联合同，才能绑定上游收款期次。
+        </div>
       </el-form-item>
       <el-form-item label="约定付款日">
         <el-date-picker
@@ -69,6 +118,23 @@
           value-format="YYYY-MM-DD"
           class="!w-full"
         />
+      </el-form-item>
+      <el-divider content-position="left">进项发票与水单</el-divider>
+      <el-form-item label="进项票状态">
+        <el-radio-group v-model="form.inputInvoiceStatus">
+          <el-radio v-for="(label, key) in INPUT_INVOICE_STATUS_LABELS" :key="key" :value="key">
+            {{ label }}
+          </el-radio>
+        </el-radio-group>
+      </el-form-item>
+      <el-form-item v-if="form.inputInvoiceStatus !== 'none'" label="进项税率">
+        <el-input v-model="form.inputTaxRate" class="!w-180px"><template #append>%</template></el-input>
+      </el-form-item>
+      <el-form-item v-if="form.inputInvoiceStatus !== 'none'" label="进项票号">
+        <el-input v-model="form.inputInvoiceNo" maxlength="64" placeholder="选填" />
+      </el-form-item>
+      <el-form-item label="付款水单">
+        <ChannelUploadFile v-model="form.fileIds" :limit="10" />
       </el-form-item>
       <el-form-item label="状态">
         <el-radio-group v-model="form.status">
@@ -99,10 +165,31 @@
 import { Payable, PayableApi } from '@/api/channel/payable'
 import OpportunitySelect from '../components/OpportunitySelect.vue'
 import ContractSelect from '../components/ContractSelect.vue'
-import { formatAmount } from '../components/useChannelFormat'
+import ReceivablePlanSelect from '../components/ReceivablePlanSelect.vue'
+import ChannelUploadFile from '../components/ChannelUploadFile.vue'
+import { formatAmount, formatAmountWan } from '../components/useChannelFormat'
+import { useChannelPerm } from '../components/useChannelPerm'
 
 defineOptions({ name: 'ChannelPayable' })
 
+/** 扩展字段的展示口径：与后端 PayableSaveReqVO 校验的白名单一致 */
+const COST_CATEGORY_LABELS: Record<NonNullable<Payable['costCategory']>, string> = {
+  outsource: '外包',
+  purchase: '采购',
+  other: '其它'
+}
+const INPUT_INVOICE_STATUS_LABELS: Record<NonNullable<Payable['inputInvoiceStatus']>, string> = {
+  none: '未收票',
+  pending: '待开票',
+  received: '已收票'
+}
+const INPUT_INVOICE_STATUS_TAGS: Record<NonNullable<Payable['inputInvoiceStatus']>, string> = {
+  none: 'info',
+  pending: 'warning',
+  received: 'success'
+}
+
+const { canSecret } = useChannelPerm()
 const message = useMessage()
 const status = ref<'open' | 'paid'>('open')
 const list = ref<Payable[]>([])
@@ -121,6 +208,14 @@ const form = reactive<Payable>({
   status: 'open',
   paidDate: null,
   remark: ''
+})
+
+/** 金额实时换算成「万」，避免用户数位数（25 的表单规范） */
+const amountWan = computed(() => {
+  const raw = form.amount
+  const num = Number(raw)
+  if (!raw || Number.isNaN(num)) return ''
+  return formatAmountWan(num)
 })
 
 const load = async () => {
@@ -144,9 +239,21 @@ const openForm = (row?: Payable) => {
     dueDate: row?.dueDate ?? null,
     status: row?.status ?? 'open',
     paidDate: row?.paidDate ?? null,
-    remark: row?.remark ?? ''
+    remark: row?.remark ?? '',
+    linkedReceivablePlanId: row?.linkedReceivablePlanId ?? null,
+    costCategory: row?.costCategory ?? 'outsource',
+    inputInvoiceStatus: row?.inputInvoiceStatus ?? 'none',
+    inputTaxRate: row?.inputTaxRate ?? undefined,
+    inputInvoiceNo: row?.inputInvoiceNo ?? '',
+    fileIds: row?.fileIds ?? ''
   })
   visible.value = true
+}
+
+/** 台账页新建/编辑：切换商机时清掉旧商机选的合同与上游期次，避免串单 */
+const onOpportunityChange = () => {
+  form.contractId = null
+  form.linkedReceivablePlanId = null
 }
 
 const submit = async () => {
@@ -154,14 +261,28 @@ const submit = async () => {
     message.warning('请选择关联商机')
     return
   }
+  if (!form.payee.trim()) {
+    message.warning('请填写收款方')
+    return
+  }
   const amount = Number(String(form.amount).replace(/,/g, ''))
   if (Number.isNaN(amount) || amount < 0) {
     message.warning('请填写不小于 0 的应付金额')
     return
   }
+  const taxRate = form.inputTaxRate == null ? undefined : Number(form.inputTaxRate)
+  if (taxRate != null && (Number.isNaN(taxRate) || taxRate < 0 || taxRate > 100)) {
+    message.warning('进项税率应为 0 到 100 之间的数字')
+    return
+  }
   saving.value = true
   try {
-    const data: Payable = { ...form, amount }
+    const data: Payable = {
+      ...form,
+      amount,
+      inputTaxRate: taxRate,
+      inputInvoiceNo: form.inputInvoiceNo?.trim() || undefined
+    }
     if (form.id) await PayableApi.update(data)
     else await PayableApi.create(data)
     message.success('已保存')
@@ -170,6 +291,18 @@ const submit = async () => {
   } finally {
     saving.value = false
   }
+}
+
+const confirmPay = async (row: Payable, allowAdvanceFunding = false) => {
+  if (!row.id) return
+  await message.confirm(
+    allowAdvanceFunding
+      ? '特批垫资付款：本次付款将超过项目已核销回款的可用资金，确认由公司垫资支付？'
+      : '确认已向供应商付款？'
+  )
+  await PayableApi.confirmPay(row.id, allowAdvanceFunding)
+  message.success(allowAdvanceFunding ? '已按特批垫资确认付款' : '付款已确认')
+  await load()
 }
 
 const remove = async (row: Payable) => {

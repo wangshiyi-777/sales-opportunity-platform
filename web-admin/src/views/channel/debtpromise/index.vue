@@ -326,16 +326,15 @@ const remove = async (row: DebtPromise) => {
   await getList()
 }
 
+// 四期（W-16）：原来两个 watch 连环触发——prop 变化改 query、query 变化又调接口，一次变化请求两遍。
+// 只监听 prop，改完 query 直接调一次。
 watch(
   () => props.channelPartyId,
   (value) => {
     query.channelPartyId = value ?? null
     getList()
-  }
-)
-watch(
-  () => query.channelPartyId,
-  () => getList()
+  },
+  { immediate: false }
 )
 onMounted(getList)
 </script>

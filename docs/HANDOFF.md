@@ -90,6 +90,7 @@
 - `web-admin/src/views/channel/` 29 个资源页面 + `components/`（通用组件）
 - 通用组件：`useChannelNames`（外键名称解析）、`useChannelFormat`（金额/日期）、`useChannelTableHeight`（表头固定）、`useChannelColumns` + `ChannelColumnSetting`（列显隐）、`ChannelStatusDialog`（状态迁移）、`ChannelUploadFile`（附件）、各 `*Select`（远程搜索选择器）、`ChannelPartySelect`（按商机+角色过滤）、`FormDrawer`（表单抽屉：标题「动作 · 对象」+ 底部保存/取消）、`EmptyState`（空状态：一句话 + 一个按钮）
 - 商机详情抽屉 `OpportunityDetailDrawer.vue`：11 个标签页（概览含金额摘要卡 + 跟进/需求/方案/报价/合同/变更/验收/应收/到账核销 + 时间线 + AI 助手）
+  - **动态路由匹配坑（2026-11-27 修复）**：`routerHelper.ts` 原来用 `modulesRoutesKeys.findIndex(ev => ev.includes(route.component))` 模糊匹配后端菜单的 `component`。当菜单是 `channel/project/detail`、而同目录有 `channel/project/detail/ProjectXxxPanel.vue` 子组件时，会先命中子面板，页面被渲染成那个弹窗组件 → **整页空白**。已改为「先精确匹配 `<component>.vue` / `<component>/index.vue`，都不中才回退前缀包含」（`findRouteModuleIndex`）。今后在某个页面同目录下新建子组件目录不会再踩这个坑。
 - 交互：搜索折叠、列显隐、表头固定、状态彩色标签、金额右对齐、空状态、附件上传预览、时间线美化
 - **移动端 H5**：`web-admin/public/m/index.html`（单文件，随 dist 发布在 `/m/`），登录 + AI 对话 + 项目卡片 + 已收未收
 

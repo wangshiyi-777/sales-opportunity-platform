@@ -38,6 +38,20 @@ public class ChannelScenarioService {
     @Resource
     private ChannelDebtService debtService;
 
+    /** 欠款明细：私密权限给全量，其他人只给可见范围内的 */
+    private java.util.List<DebtProjectRespVO> debtProjectsVisibleToActor() {
+        if (businessGuard.hasPermission("channel:finance:secret")) {
+            return debtService.projectsAsSystem();
+        }
+        java.util.Set<Long> visible = new java.util.HashSet<>(jdbcTemplate.queryForList(
+                "SELECT op.id FROM channel_opportunity op WHERE op.tenant_id=? AND op.deleted=0 AND "
+                        + businessGuard.visibility("op", false),
+                Long.class, ChannelTenantContext.tenantId()));
+        return debtService.projectsAsSystem().stream()
+                .filter(project -> project.getOpportunityId() != null && visible.contains(project.getOpportunityId()))
+                .toList();
+    }
+
     public ScenarioSimulateRespVO simulate(ScenarioSimulateReqVO request) {
         businessGuard.requirePermission("channel:scenario:query");
         Long tenant = ChannelTenantContext.tenantId();
@@ -47,7 +61,9 @@ public class ChannelScenarioService {
         // 现有欠款按渠道汇总（与欠款页同口径：正数差额相加），排除被推演覆盖的项目
         Map<Long, BigDecimal> owed = new HashMap<>();
         Map<Long, String> names = new HashMap<>();
-        for (DebtProjectRespVO project : debtService.projectsAsSystem()) {
+        // 四期（P-3）：projectsAsSystem 跳过所有权限与可见性。
+        // 有私密权限（老板 / 财务）才给全量，其他人只按自己的可见范围参与推演。
+        for (DebtProjectRespVO project : debtProjectsVisibleToActor()) {
             if (excluded.contains(project.getOpportunityId())) {
                 continue;
             }

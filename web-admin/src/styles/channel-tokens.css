@@ -1,0 +1,155 @@
+/**
+ * 二期 UI 视觉规范令牌（方案 A · 原生克制白）
+ *
+ * 依据：docs/product/UI视觉升级与设计规范.md
+ *
+ * 用法约定（开发强制）：
+ *   1. 业务页面只取这里的 var(--ch-*)；不要直接写死 #2F6BDE 这类色值。
+ *   2. 全站彩色只留给真实业务信号：主操作蓝、欠款/超范围红、已到账/已完成绿、临期琥珀。
+ *   3. 金额、人天、百分比一律加 class="ch-num"（等宽对齐）。
+ *   4. 面板 = 白底 + 1px 细边框，不用阴影、不用渐变、不套娃卡片。
+ *
+ * 为什么单独一份、不覆盖 element 的 --el-color-primary：
+ *   一期已按 Element 主色铺满全站，直接改会牵动所有组件（含第三方页）。
+ *   这里只新增 --ch-* 前缀令牌，二期新页面优先使用；一期页面按需逐步换。
+ */
+:root {
+  /* 底色与容器 */
+  --ch-bg: #f5f7fa;
+  --ch-surface: #ffffff;
+  --ch-surface-subtle: #fafbfd;
+  --ch-border: #e4e7ed;
+  --ch-border-light: #f2f3f5;
+  --ch-input-border: #dcdfe6;
+
+  /* 文字 */
+  --ch-ink: #1d2129;
+  --ch-ink-2: #606266;
+  --ch-ink-3: #86909c;
+
+  /* 业务信号色 */
+  --ch-primary: #2f6bde;
+  --ch-primary-soft: #ebf1fd;
+  --ch-green: #1e7e34;
+  --ch-amber: #9a5b00;
+  --ch-red: #c4322b;
+  --ch-debt-bg: #fff8f7;
+  --ch-debt-border: #f3d1ce;
+
+  /* 圆角与描边（面板 8px、按钮 6px） */
+  --ch-radius-panel: 8px;
+  --ch-radius-btn: 6px;
+}
+
+html.dark {
+  --ch-bg: #141414;
+  --ch-surface: #1d1e20;
+  --ch-surface-subtle: #191a1c;
+  --ch-border: #2b2c2e;
+  --ch-border-light: #262729;
+  --ch-input-border: #363637;
+
+  --ch-ink: #e5eaf3;
+  --ch-ink-2: #a3a6ad;
+  --ch-ink-3: #8d9095;
+
+  --ch-primary: #6aa8ff;
+  --ch-primary-soft: rgb(64 158 255 / 14%);
+  --ch-green: #67c23a;
+  --ch-amber: #e6a23c;
+  --ch-red: #f56c6c;
+  --ch-debt-bg: #261919;
+  --ch-debt-border: #4c2828;
+}
+
+/* 面板：白底 + 细边框，禁用阴影 */
+.ch-panel {
+  padding: 14px 16px;
+  background: var(--ch-surface);
+  border: 1px solid var(--ch-border);
+  border-radius: var(--ch-radius-panel);
+  box-shadow: none;
+}
+
+/* 面板内的浅灰底分组（用于「确认条」这类，不限描边、不嵌套边框） */
+.ch-panel-subtle {
+  background: var(--ch-surface-subtle);
+  border-radius: var(--ch-radius-panel);
+}
+
+/* 分组小标题 + 细横线分隔（替代卡片套卡片） */
+.ch-group-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 6px;
+  margin-bottom: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ch-ink);
+  border-bottom: 1px solid var(--ch-border-light);
+}
+
+.ch-divider {
+  border: 0;
+  border-top: 1px solid var(--ch-border-light);
+}
+
+/* 数字等宽：金额、人天、百分比、天数 */
+.ch-num {
+  font-variant-numeric: tabular-nums;
+  font-family: 'DIN Alternate', -apple-system, 'PingFang SC', sans-serif;
+}
+
+/* 业务信号文字色 */
+.ch-text-primary { color: var(--ch-primary); }
+.ch-text-green { color: var(--ch-green); }
+.ch-text-amber { color: var(--ch-amber); }
+.ch-text-red { color: var(--ch-red); }
+.ch-text-muted { color: var(--ch-ink-3); }
+
+/* 常规标签：浅灰底深灰字（不用彩色胶囊） */
+.ch-tag {
+  display: inline-block;
+  padding: 1px 8px;
+  font-size: 12px;
+  line-height: 18px;
+  color: #4e5969;
+  background: #f0f2f5;
+  border-radius: 4px;
+}
+
+html.dark .ch-tag {
+  color: var(--ch-ink-2);
+  background: #262729;
+}
+
+/* 欠款 / 超范围待拍板：唯一允许的红底提醒块 */
+.ch-danger-block {
+  background: var(--ch-debt-bg);
+  border: 1px solid var(--ch-debt-border);
+  border-radius: var(--ch-radius-panel);
+}
+
+/* 辅助按钮：白底灰框（每个区域最多一个实心蓝主按钮） */
+.ch-btn-plain {
+  color: var(--ch-ink-2);
+  background: var(--ch-surface);
+  border: 1px solid var(--ch-input-border);
+  border-radius: var(--ch-radius-btn);
+}
+
+.ch-btn-plain:hover {
+  color: var(--ch-primary);
+  border-color: var(--ch-primary);
+}
+
+/*
+ * 全局兜底：表格里右对齐的单元格基本都是金额 / 人天 / 百分比，
+ * 统一等宽，避免逐列加 class 漏改（规范第 6 条）。
+ */
+.el-table .cell.is-right,
+.el-table__body .is-right .cell,
+.el-descriptions__content.is-right {
+  font-variant-numeric: tabular-nums;
+}

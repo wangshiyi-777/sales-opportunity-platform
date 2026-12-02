@@ -12,6 +12,7 @@ public class ReceivableLedgerSummaryRespVO {
 
     private BigDecimal contractAmount;
     private BigDecimal received;
+    private BigDecimal deducted;
     private BigDecimal invoicedUnreceived;
     private BigDecimal overdue;
 

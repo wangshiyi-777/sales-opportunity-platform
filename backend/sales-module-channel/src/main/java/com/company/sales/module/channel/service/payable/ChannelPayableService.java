@@ -9,6 +9,7 @@ import com.company.sales.module.channel.service.ChannelBusinessGuard;
 import jakarta.annotation.Resource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -18,6 +19,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import static com.company.sales.framework.common.exception.util.ServiceExceptionUtil.exception;
 import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_CONFIGURATION;
@@ -36,83 +40,275 @@ public class ChannelPayableService {
 
     public List<PayableRespVO> list(String status) {
         businessGuard.requirePermission("channel:payable:query");
-        StringBuilder sql = new StringBuilder("SELECT p.*, op.name AS opportunity_name, c.name AS contract_name FROM channel_payable p"
-                + " JOIN channel_opportunity op ON op.id=p.opportunity_id AND op.tenant_id=p.tenant_id"
-                + " LEFT JOIN channel_contract c ON c.id=p.contract_id AND c.tenant_id=p.tenant_id"
-                + " WHERE p.tenant_id=? AND p.deleted=0");
-        List<Object> args = new ArrayList<>(List.of(ChannelTenantContext.tenantId()));
-        if (status != null && !status.isBlank()) {
-            sql.append(" AND p.status=?");
-            args.add(status);
-        }
-        sql.append(" ORDER BY p.status='paid', p.due_date IS NULL, p.due_date, p.id DESC");
-        List<PayableRespVO> result = new ArrayList<>();
-        for (Map<String, Object> row : jdbcTemplate.queryForList(sql.toString(), args.toArray())) {
-            result.add(payable(row));
-        }
-        fillReceived(result);
-        return result;
+        businessGuard.requirePermission("channel:finance:cost-accounting");
+        return listVisible().stream().filter(row ->
+                status == null || status.isBlank() || status.equals(row.getStatus())).toList();
     }
 
-    /** 回款已到：关联商机已确认回款 >= 应付金额的待付记录 */
     public List<PayableRespVO> due() {
-        businessGuard.requirePermission("channel:payable:query");
+        return list("open").stream().filter(row -> Boolean.TRUE.equals(row.getCashSufficient())).toList();
+    }
+
+    /** 提醒扫描与应付台账使用同一瀑布分配顺序。 */
+    public Set<Long> payableIdsForReminders() {
+        return listVisible().stream().filter(row -> Boolean.TRUE.equals(row.getCashSufficient()))
+                .map(PayableRespVO::getId).collect(Collectors.toSet());
+    }
+
+    private List<PayableRespVO> listVisible() {
+        String sql = "SELECT p.*, op.name AS opportunity_name, c.name AS contract_name FROM channel_payable p"
+                + " JOIN channel_opportunity op ON op.id=p.opportunity_id AND op.tenant_id=p.tenant_id AND op.deleted=0"
+                + " LEFT JOIN channel_contract c ON c.id=p.contract_id AND c.tenant_id=p.tenant_id AND c.deleted=0"
+                + " WHERE p.tenant_id=? AND p.deleted=0 AND " + businessGuard.visibility("op", false)
+                + " ORDER BY p.status='paid', p.due_date IS NULL, p.due_date, p.id";
         List<PayableRespVO> result = new ArrayList<>();
-        for (PayableRespVO payable : list(null)) {
-            if ("open".equals(payable.getStatus()) && Boolean.TRUE.equals(payable.getCovered())) {
-                result.add(payable);
+        Map<Long, BigDecimal> received = new LinkedHashMap<>();
+        Map<Long, BigDecimal> runningPools = new LinkedHashMap<>();
+        for (Map<String, Object> row : jdbcTemplate.queryForList(sql, ChannelTenantContext.tenantId())) {
+            PayableRespVO payable = payable(row);
+            Long opportunityId = payable.getOpportunityId();
+            BigDecimal incoming = received.computeIfAbsent(opportunityId, this::allocatedCash);
+            BigDecimal remaining = runningPools.computeIfAbsent(opportunityId, id -> incoming.subtract(paidCash(id, null)));
+            payable.setReceivedAmount(incoming);
+            boolean conditionMet = conditionMet(payable.getLinkedReceivablePlanId());
+            payable.setConditionMet(conditionMet);
+            payable.setAvailableCashPool(remaining);
+            boolean open = "open".equals(payable.getStatus());
+            boolean sufficient = open && conditionMet && remaining.compareTo(payable.getAmount()) >= 0;
+            payable.setCashSufficient(sufficient);
+            payable.setCovered(sufficient);
+            payable.setCashShortfall(open ? payable.getAmount().subtract(remaining).max(BigDecimal.ZERO) : BigDecimal.ZERO);
+            if (sufficient) {
+                runningPools.put(opportunityId, remaining.subtract(payable.getAmount()));
             }
+            result.add(payable);
         }
         return result;
     }
 
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public Long create(PayableSaveReqVO request) {
-        businessGuard.requirePermission("channel:payable:query");
+        businessGuard.requirePermission("channel:payable:create");
+        businessGuard.requirePermission("channel:finance:cost-accounting");
+        businessGuard.lockOpportunity(request.getOpportunityId());
         validate(request, null);
         String actor = businessGuard.actor().toString();
         String status = normalizeStatus(request.getStatus());
-        jdbcTemplate.update("INSERT INTO channel_payable(opportunity_id,contract_id,payee,amount,due_date,status,paid_date,remark,"
-                        + "creator,updater,tenant_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                request.getOpportunityId(), request.getContractId(), StrUtil.maxLength(request.getPayee().trim(), 190),
-                request.getAmount(), toDate(request.getDueDate()), status, toDate(paidDate(request, status)),
-                StrUtil.maxLength(StrUtil.trimToNull(request.getRemark()), 490), actor, actor, ChannelTenantContext.tenantId());
-        return jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        if ("paid".equals(status)) {
+            requireCondition(request.getLinkedReceivablePlanId());
+            requireAvailableCash(request.getOpportunityId(), null, request.getAmount(), request.getAllowAdvanceFunding());
+        }
+        // 四期（D-6）：登记幂等。同一次录入重复提交（双击 / 重试）用同一个 requestKey，
+        // 唯一键 (tenant_id, request_key) 挡住第二笔；命中已有记录时直接返回它。
+        String requestKey = StrUtil.isNotBlank(request.getRequestKey())
+                ? request.getRequestKey()
+                : "payable-" + java.util.UUID.randomUUID();
+        List<Long> existing = jdbcTemplate.queryForList(
+                "SELECT id FROM channel_payable WHERE tenant_id=? AND request_key=? AND deleted=0",
+                Long.class, ChannelTenantContext.tenantId(), requestKey);
+        if (!existing.isEmpty()) {
+            return existing.get(0);
+        }
+        try {
+            jdbcTemplate.update("INSERT INTO channel_payable(opportunity_id,contract_id,payee,amount,due_date,status,paid_date,remark,"
+                            + "request_key,creator,updater,tenant_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                    request.getOpportunityId(), request.getContractId(), StrUtil.maxLength(request.getPayee().trim(), 190),
+                    request.getAmount(), toDate(request.getDueDate()), status, toDate(paidDate(request, status)),
+                    StrUtil.maxLength(StrUtil.trimToNull(request.getRemark()), 490), requestKey,
+                    actor, actor, ChannelTenantContext.tenantId());
+        } catch (org.springframework.dao.DuplicateKeyException duplicate) {
+            // 并发下后到的那笔：按幂等返回已存在的记录
+            List<Long> again = jdbcTemplate.queryForList(
+                    "SELECT id FROM channel_payable WHERE tenant_id=? AND request_key=? AND deleted=0",
+                    Long.class, ChannelTenantContext.tenantId(), requestKey);
+            if (!again.isEmpty()) {
+                return again.get(0);
+            }
+            throw duplicate;
+        }
+        Long id = jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        businessGuard.record(request.getOpportunityId(), "payable", id, "create",
+                null, Map.of("amount", request.getAmount(), "status", status), "登记应付");
+        writeFinancialDetails(id, request);
+        return id;
     }
 
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public void update(PayableSaveReqVO request) {
-        businessGuard.requirePermission("channel:payable:query");
-        if (request.getId() == null) {
+        businessGuard.requirePermission("channel:payable:update");
+        businessGuard.requirePermission("channel:finance:cost-accounting");
+        PayableRespVO before = find(request.getId());
+        Long requestedOpportunity = request.getOpportunityId();
+        Long originalOpportunity = before.getOpportunityId();
+        if (!Objects.equals(originalOpportunity, requestedOpportunity)) {
+            businessGuard.lockOpportunity(Math.min(originalOpportunity, requestedOpportunity));
+            businessGuard.lockOpportunity(Math.max(originalOpportunity, requestedOpportunity));
+        } else {
+            businessGuard.lockOpportunity(originalOpportunity);
+        }
+        PayableRespVO current = find(request.getId());
+        if (!Objects.equals(originalOpportunity, current.getOpportunityId())) {
             throw exception(INVALID_REFERENCE);
         }
-        validate(request, request.getId());
+        // 四期（D-6）：已付款的应付，金额、商机、付款状态都不允许再改（否则资金池和成本口径会失真）
+        if ("paid".equals(normalizeStatus(current.getStatus()))) {
+            boolean amountChanged = request.getAmount().compareTo(current.getAmount()) != 0;
+            boolean opportunityChanged = !Objects.equals(originalOpportunity, request.getOpportunityId());
+            boolean statusChanged = !"paid".equals(normalizeStatus(request.getStatus()));
+            if (amountChanged || opportunityChanged || statusChanged) {
+                throw new ServiceException(com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_STATE.getCode(),
+                        "这笔应付已付款，金额 / 所属商机 / 付款状态不能再改；如需调整请先冲销");
+            }
+        }
+        validate(request, current);
         String status = normalizeStatus(request.getStatus());
+        boolean newCashOutflow = !"paid".equals(current.getStatus())
+                || !Objects.equals(originalOpportunity, requestedOpportunity)
+                || request.getAmount().compareTo(current.getAmount()) > 0;
+        if ("paid".equals(status) && (newCashOutflow
+                || !Objects.equals(current.getLinkedReceivablePlanId(), request.getLinkedReceivablePlanId()))) {
+            requireCondition(request.getLinkedReceivablePlanId());
+            requireAvailableCash(requestedOpportunity, request.getId(), request.getAmount(), request.getAllowAdvanceFunding());
+        }
         int updated = jdbcTemplate.update("UPDATE channel_payable SET opportunity_id=?,contract_id=?,payee=?,amount=?,due_date=?,"
                         + "status=?,paid_date=?,remark=?,updater=? WHERE id=? AND tenant_id=? AND deleted=0",
-                request.getOpportunityId(), request.getContractId(), StrUtil.maxLength(request.getPayee().trim(), 190),
+                requestedOpportunity, request.getContractId(), StrUtil.maxLength(request.getPayee().trim(), 190),
                 request.getAmount(), toDate(request.getDueDate()), status, toDate(paidDate(request, status)),
                 StrUtil.maxLength(StrUtil.trimToNull(request.getRemark()), 490), businessGuard.actor().toString(),
                 request.getId(), ChannelTenantContext.tenantId());
         if (updated != 1) {
             throw exception(INVALID_REFERENCE);
         }
+        businessGuard.record(requestedOpportunity, "payable", request.getId(), "update",
+                Map.of("amount", current.getAmount(), "status", current.getStatus()),
+                Map.of("amount", request.getAmount(), "status", status), "修改应付");
+        writeFinancialDetails(request.getId(), request);
     }
 
-    public void delete(Long id) {
-        businessGuard.requirePermission("channel:payable:query");
-        int updated = jdbcTemplate.update("UPDATE channel_payable SET deleted=1,updater=? WHERE id=? AND tenant_id=? AND deleted=0",
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
+    public void confirmPay(Long id, boolean allowAdvanceFunding) {
+        businessGuard.requirePermission("channel:payable:update");
+        businessGuard.requirePermission("channel:finance:cost-accounting");
+        Long opportunityId = find(id).getOpportunityId();
+        businessGuard.lockOpportunity(opportunityId);
+        PayableRespVO payable = find(id);
+        if (!Objects.equals(opportunityId, payable.getOpportunityId())) {
+            throw exception(INVALID_REFERENCE);
+        }
+        if ("paid".equals(payable.getStatus())) {
+            return;
+        }
+        requireCondition(payable.getLinkedReceivablePlanId());
+        requireAvailableCash(opportunityId, null, payable.getAmount(), allowAdvanceFunding);
+        jdbcTemplate.update("UPDATE channel_payable SET status='paid', paid_date=CURRENT_DATE, updater=?"
+                        + " WHERE id=? AND tenant_id=? AND deleted=0",
                 businessGuard.actor().toString(), id, ChannelTenantContext.tenantId());
+        businessGuard.record(opportunityId, "payable", id, "confirm_pay",
+                null, Map.of("amount", payable.getAmount()), "确认应付已付");
+    }
+
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
+    public void delete(Long id) {
+        businessGuard.requirePermission("channel:payable:delete");
+        businessGuard.requirePermission("channel:finance:cost-accounting");
+        PayableRespVO before = find(id);
+        Long opportunityId = before.getOpportunityId();
+        businessGuard.lockOpportunity(opportunityId);
+        // 四期（D-6）：已付款的应付删掉后，资金池会凭空变多。已付只能冲销，不能删。
+        if ("paid".equals(normalizeStatus(before.getStatus()))) {
+            throw new ServiceException(com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_STATE.getCode(),
+                    "这笔应付已付款，不能删除；如需撤回请走冲销");
+        }
+        int updated = jdbcTemplate.update("UPDATE channel_payable SET deleted=1,updater=?"
+                        + " WHERE id=? AND opportunity_id=? AND tenant_id=? AND deleted=0",
+                businessGuard.actor().toString(), id, opportunityId, ChannelTenantContext.tenantId());
         if (updated != 1) {
             throw exception(INVALID_REFERENCE);
         }
+        businessGuard.record(opportunityId, "payable", id, "delete",
+                Map.of("amount", before.getAmount(), "status", before.getStatus()), null, "删除应付");
     }
 
-    private void validate(PayableSaveReqVO request, Long id) {
-        if (request.getAmount() == null || request.getAmount().signum() < 0) {
-            throw new ServiceException(INVALID_CONFIGURATION.getCode(), "应付金额不能为负");
+    private PayableRespVO find(Long id) {
+        return jdbcTemplate.queryForList("SELECT * FROM channel_payable WHERE id=? AND tenant_id=? AND deleted=0",
+                        id, ChannelTenantContext.tenantId()).stream().findFirst()
+                .map(ChannelPayableService::payable).orElseThrow(() -> exception(INVALID_REFERENCE));
+    }
+
+    private BigDecimal allocatedCash(Long opportunityId) {
+        return businessGuard.availableCash(opportunityId);
+    }
+
+    private BigDecimal paidCash(Long opportunityId, Long excludedPayableId) {
+        if (excludedPayableId == null) {
+            return businessGuard.paidPayable(opportunityId);
         }
-        businessGuard.requireOpportunity(request.getOpportunityId(), false);
+        return jdbcTemplate.queryForObject("SELECT COALESCE(SUM(amount),0) FROM channel_payable"
+                        + " WHERE opportunity_id=? AND tenant_id=? AND deleted=0 AND status='paid'"
+                        + " AND id<>?", BigDecimal.class,
+                opportunityId, ChannelTenantContext.tenantId(), excludedPayableId);
+    }
+
+    private void requireAvailableCash(Long opportunityId, Long excludedPayableId, BigDecimal amount, Boolean advance) {
+        if (Boolean.TRUE.equals(advance)) {
+            businessGuard.requirePermission("channel:finance:secret");
+            return;
+        }
+        BigDecimal available = allocatedCash(opportunityId).subtract(paidCash(opportunityId, excludedPayableId));
+        if (available.compareTo(amount) < 0) {
+            throw new ServiceException(INVALID_CONFIGURATION.getCode(), "已核销回款的可用资金不足，无法确认付款");
+        }
+    }
+
+    private boolean conditionMet(Long planId) {
+        if (planId == null) {
+            return true;
+        }
+        BigDecimal received = jdbcTemplate.queryForList("SELECT " + com.company.sales.module.channel.service.amount.ChannelAmountSql.PLAN_ALLOCATED
+                        + " FROM channel_receivable_plan p WHERE p.id=? AND p.tenant_id=? AND p.deleted=0 AND p.status='active'",
+                BigDecimal.class, planId, ChannelTenantContext.tenantId()).stream().findFirst().orElse(BigDecimal.ZERO);
+        return received.signum() > 0;
+    }
+
+    private void requireCondition(Long planId) {
+        if (!conditionMet(planId)) {
+            throw new ServiceException(INVALID_CONFIGURATION.getCode(), "关联收款期次尚未核销到账");
+        }
+    }
+
+    private void writeFinancialDetails(Long id, PayableSaveReqVO request) {
+        jdbcTemplate.update("UPDATE channel_payable SET linked_receivable_plan_id=?, cost_category=?, input_invoice_status=?,"
+                        + " input_tax_rate=?,input_invoice_no=?,file_ids=? WHERE id=? AND tenant_id=? AND deleted=0",
+                request.getLinkedReceivablePlanId(), request.getCostCategory(), request.getInputInvoiceStatus(),
+                request.getInputTaxRate(), request.getInputInvoiceNo(), request.getFileIds(), id, ChannelTenantContext.tenantId());
+    }
+
+    private void validate(PayableSaveReqVO request, PayableRespVO old) {
+        request.setCostCategory(request.getCostCategory() == null ? old == null ? "outsource" : old.getCostCategory() : request.getCostCategory());
+        request.setInputInvoiceStatus(request.getInputInvoiceStatus() == null ? old == null ? "none" : old.getInputInvoiceStatus() : request.getInputInvoiceStatus());
+        if (!Set.of("outsource","purchase","other").contains(request.getCostCategory())
+                || !Set.of("none","pending","received").contains(request.getInputInvoiceStatus())) {
+            throw exception(INVALID_CONFIGURATION);
+        }
+        if (request.getInputTaxRate() != null && (request.getInputTaxRate().signum() < 0
+                || request.getInputTaxRate().compareTo(new BigDecimal("100")) > 0)) {
+            throw exception(INVALID_CONFIGURATION);
+        }
+        // 四期（B-11）：应付金额必须大于 0 且最多两位小数（原来允许 0，成本池会被 0 元条目占位）
+        businessGuard.amount(request.getAmount(), true);
+        businessGuard.attachments(request.getFileIds(), old == null ? null : old.getFileIds());
+        if (request.getLinkedReceivablePlanId() != null) {
+            Long count = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_receivable_plan p JOIN channel_contract c"
+                            + " ON c.id=p.contract_id AND c.tenant_id=p.tenant_id AND c.deleted=0 AND c.kind='own'"
+                            + " WHERE p.id=? AND p.tenant_id=? AND p.deleted=0 AND p.status='active' AND c.opportunity_id=?"
+                            + " AND (? IS NULL OR c.id=?)", Long.class, request.getLinkedReceivablePlanId(), ChannelTenantContext.tenantId(),
+                    request.getOpportunityId(), request.getContractId(), request.getContractId());
+            if (count == null || count != 1) {
+                throw exception(INVALID_REFERENCE);
+            }
+        }
+
+        businessGuard.amount(request.getAmount(), false);
         if (request.getContractId() != null) {
             Integer count = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_contract WHERE id=? AND opportunity_id=?"
                             + " AND tenant_id=? AND deleted=0",
@@ -140,20 +336,6 @@ public class ChannelPayableService {
         return request.getPaidDate() == null ? LocalDate.now() : request.getPaidDate();
     }
 
-    private void fillReceived(List<PayableRespVO> payables) {
-        Map<Long, BigDecimal> received = new LinkedHashMap<>();
-        for (PayableRespVO payable : payables) {
-            received.computeIfAbsent(payable.getOpportunityId(), id -> jdbcTemplate.queryForObject(
-                    "SELECT COALESCE(SUM(amount),0) FROM channel_receipt WHERE opportunity_id=? AND tenant_id=? AND deleted=0"
-                            + " AND status='confirmed'", BigDecimal.class, id, ChannelTenantContext.tenantId()));
-        }
-        for (PayableRespVO payable : payables) {
-            BigDecimal amount = received.getOrDefault(payable.getOpportunityId(), BigDecimal.ZERO);
-            payable.setReceivedAmount(amount);
-            payable.setCovered(amount.compareTo(payable.getAmount()) >= 0);
-        }
-    }
-
     private static PayableRespVO payable(Map<String, Object> row) {
         PayableRespVO vo = new PayableRespVO();
         vo.setId(((Number) row.get("id")).longValue());
@@ -162,6 +344,13 @@ public class ChannelPayableService {
         vo.setContractId(row.get("contract_id") == null ? null : ((Number) row.get("contract_id")).longValue());
         vo.setContractName((String) row.get("contract_name"));
         vo.setPayee((String) row.get("payee"));
+        Number planId = (Number) row.get("linked_receivable_plan_id");
+        vo.setLinkedReceivablePlanId(planId == null ? null : planId.longValue());
+        vo.setCostCategory((String) row.get("cost_category"));
+        vo.setInputInvoiceStatus((String) row.get("input_invoice_status"));
+        vo.setInputTaxRate((BigDecimal) row.get("input_tax_rate"));
+        vo.setInputInvoiceNo((String) row.get("input_invoice_no"));
+        vo.setFileIds((String) row.get("file_ids"));
         vo.setAmount(decimal(row.get("amount")));
         vo.setDueDate(toLocalDate(row.get("due_date")));
         vo.setStatus((String) row.get("status"));

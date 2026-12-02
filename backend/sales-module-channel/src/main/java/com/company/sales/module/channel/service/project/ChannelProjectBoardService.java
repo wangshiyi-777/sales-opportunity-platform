@@ -36,6 +36,20 @@ public class ChannelProjectBoardService {
             List.of("new", "discovery", "proposal", "quotation", "negotiation");
 
     @Resource
+    private com.company.sales.module.channel.service.permission.ChannelPriceMasker priceMasker;
+
+    /**
+     * 四期（B-30）：看板一行一次 relation() 是 N+1。用线程内缓存把同一请求里
+     * 同一个商机的计算摊掉（Tomcat 线程复用，所以每次 board() 结束时清空）。
+     */
+    private static final ThreadLocal<java.util.Map<String,
+            com.company.sales.module.channel.service.permission.ChannelAccessContext.Relation>> RELATIONS =
+            ThreadLocal.withInitial(java.util.HashMap::new);
+    /** 四期：本单关系判定（下发 relation / 许可位） */
+    @Resource
+    private com.company.sales.module.channel.service.permission.ChannelAccessContext accessContext;
+
+    @Resource
     private JdbcTemplate jdbcTemplate;
     @Resource
     private ChannelBusinessGuard businessGuard;
@@ -43,10 +57,31 @@ public class ChannelProjectBoardService {
     private ChannelOpportunityInsightService insightService;
 
     public ChannelProjectBoardRespVO board(ChannelProjectBoardReqVO request) {
+        // 四期（B-30）：线程复用，进入时清一次，保证不串到上一次请求
+        RELATIONS.remove();
+        try {
+            return doBoard(request);
+        } finally {
+            RELATIONS.remove();
+        }
+    }
+
+    private ChannelProjectBoardRespVO doBoard(ChannelProjectBoardReqVO request) {
         businessGuard.requirePermission("channel:opportunity:query");
         List<ChannelProjectBoardRespVO.Row> rows = loadRows();
         enrichInsights(rows);
-        rows.forEach(this::classify);
+        rows.forEach(row -> {
+            // 三期：按「这一单」的有效关系脱敏（一人多职防串单），比单纯看账号能力更严
+            priceMasker.maskBoardRowFor(row, row.getOpportunityId());
+            // 四期：下发单行许可位，前端据此精确控制按钮（不靠全局角色猜）
+            fillPermissions(row);
+            classify(row);
+            if (!priceMasker.contract()) {
+                row.setSignedContractCount(null);
+                row.setPendingContractCount(null);
+                row.getSegments().remove("collect");
+            }
+        });
 
         ChannelProjectBoardRespVO resp = new ChannelProjectBoardRespVO();
         resp.setCounts(counts(rows));
@@ -68,16 +103,18 @@ public class ChannelProjectBoardService {
                 + " AND c.tenant_id=op.tenant_id AND c.deleted=0 AND c.kind='own' AND " + SIGNED + ")";
         String upstreamAmount = "(SELECT SUM(" + EFFECTIVE_AMOUNT + ") FROM channel_contract c WHERE c.opportunity_id=op.id"
                 + " AND c.tenant_id=op.tenant_id AND c.deleted=0 AND c.kind='upstream' AND " + SIGNED + ")";
-        String invoicedAmount = "(SELECT COALESCE(SUM(i.amount),0) FROM channel_invoice i WHERE i.opportunity_id=op.id"
-                + " AND i.tenant_id=op.tenant_id AND i.deleted=0 AND i.status='issued')";
+        String invoicedAmount = "(SELECT COALESCE(SUM(IF(i.status='red_offset',-i.amount,i.amount)),0) FROM channel_invoice i WHERE i.opportunity_id=op.id"
+                + " AND i.tenant_id=op.tenant_id AND i.deleted=0 AND i.status IN ('issued','red_offset'))";
         String receivedAmount = "(SELECT SUM(" + CONTRACT_RECEIVED + ") FROM channel_contract c WHERE c.opportunity_id=op.id"
                 + " AND c.tenant_id=op.tenant_id AND c.deleted=0 AND c.kind='own' AND " + SIGNED + ")";
         String planJoin = " FROM channel_receivable_plan p JOIN channel_contract c ON c.id=p.contract_id AND c.tenant_id=p.tenant_id"
                 + " WHERE c.opportunity_id=op.id AND c.tenant_id=op.tenant_id AND c.deleted=0 AND c.kind='own' AND " + SIGNED
                 + " AND p.deleted=0 AND p.status='active'";
+        String deductedAmount = "(SELECT COALESCE(SUM(" + CONTRACT_DEDUCTED + "),0) FROM channel_contract c WHERE c.opportunity_id=op.id"
+                + " AND c.tenant_id=op.tenant_id AND c.deleted=0 AND c.kind='own' AND " + SIGNED + ")";
         String plannedAmount = "(SELECT COALESCE(SUM(p.amount),0)" + planJoin + ")";
-        String unreceivedPlan = "(SELECT COALESCE(SUM(p.amount - " + PLAN_ALLOCATED + "),0)" + planJoin + ")";
-        String overdueAmount = "(SELECT COALESCE(SUM(p.amount - " + PLAN_ALLOCATED + "),0)" + planJoin + " AND " + PLAN_OVERDUE + ")";
+        String unreceivedPlan = "(SELECT COALESCE(SUM(p.amount - " + PLAN_SETTLED + "),0)" + planJoin + ")";
+        String overdueAmount = "(SELECT COALESCE(SUM(p.amount - " + PLAN_SETTLED + "),0)" + planJoin + " AND " + PLAN_OVERDUE + ")";
         String lastProject = "(SELECT pr.%s FROM channel_project pr WHERE pr.opportunity_id=op.id AND pr.tenant_id=op.tenant_id"
                 + " AND pr.deleted=0 ORDER BY pr.id DESC LIMIT 1)";
         String lastProjectId = "(SELECT pr.id FROM channel_project pr WHERE pr.opportunity_id=op.id AND pr.tenant_id=op.tenant_id"
@@ -110,6 +147,7 @@ public class ChannelProjectBoardService {
                 + " " + signedCount + " AS signed_contract_count, " + pendingCount + " AS pending_contract_count,"
                 + " " + contractAmount + " AS contract_amount, " + upstreamAmount + " AS upstream_amount,"
                 + " " + invoicedAmount + " AS invoiced_amount, " + receivedAmount + " AS received_amount,"
+                + " " + deductedAmount + " AS deducted_amount,"
                 + " " + plannedAmount + " AS planned_amount, " + unreceivedPlan + " AS unreceived_plan, " + overdueAmount + " AS overdue_amount,"
                 + " " + String.format(lastProject, "status") + " AS project_status,"
                 + " " + String.format(lastProject, "dev_status_text") + " AS dev_status_text,"
@@ -117,7 +155,10 @@ public class ChannelProjectBoardService {
                 + " " + currentMilestone + " AS current_milestone,"
                 + " " + milestoneOverdueDays + " AS milestone_overdue_days,"
                 + " " + overdueMilestoneCount + " AS overdue_milestone_count,"
-                + " (SELECT COUNT(*) FROM channel_project pr WHERE pr.opportunity_id=op.id AND pr.tenant_id=op.tenant_id AND pr.deleted=0) AS project_count"
+                + " (SELECT COUNT(*) FROM channel_project pr WHERE pr.opportunity_id=op.id AND pr.tenant_id=op.tenant_id AND pr.deleted=0) AS project_count,"
+                // 四期：交付项目负责人（不是商机销售负责人）。行内 canManageProject 要按它判，
+                // 原来拿 op.owner_user_id 比对，真正的 PM 反而拿不到权限。
+                + " " + String.format(lastProject, "owner_user_id") + " AS project_owner_user_id"
                 + " FROM channel_opportunity op WHERE op.tenant_id=? AND op.deleted=0 AND " + businessGuard.visibility("op", false);
 
         Map<String, String> stageLabels = dictLabels("channel_opportunity_stage");
@@ -134,6 +175,8 @@ public class ChannelProjectBoardService {
             row.setChannelName((String) data.get("channel_name"));
             row.setCustomerName((String) data.get("customer_name"));
             row.setOwnerName(owners.get(number(data.get("owner_user_id"))));
+            row.setOwnerUserId(number(data.get("owner_user_id")));
+            row.setProjectOwnerUserId(number(data.get("project_owner_user_id")));
             row.setNextAction((String) data.get("next_action"));
             row.setNextFollowUpTime(dateTime(data.get("next_follow_up_time")));
             row.setLastFollowUpTime(dateTime(data.get("last_follow_up_time")));
@@ -147,6 +190,7 @@ public class ChannelProjectBoardService {
             row.setUpstreamAmount(decimal(data.get("upstream_amount")));
             row.setInvoicedAmount(decimal(data.get("invoiced_amount")));
             row.setReceivedAmount(decimal(data.get("received_amount")));
+            row.setDeductedAmount(decimal(data.get("deducted_amount")));
             row.setOverdueAmount(decimal(data.get("overdue_amount")));
             BigDecimal planned = decimal(data.get("planned_amount"));
             if (row.getContractAmount() != null) {
@@ -210,11 +254,40 @@ public class ChannelProjectBoardService {
     // ---------------------------------------------------------------- 分类与阶段条
 
     /** 归属视图 + 阶段条四格状态 */
+    /**
+     * 四期：算本行的关系与许可位。
+     *
+     * @see com.company.sales.module.channel.service.permission.ChannelAccessContext
+     */
+    private void fillPermissions(ChannelProjectBoardRespVO.Row row) {
+        Long userId = com.company.sales.framework.security.core.util.SecurityFrameworkUtils.getLoginUserId();
+        // 四期（B-30）：relation() 内部有 2~3 条 SQL，原来每行都调一次（N+1）。
+        // 同一请求里同一商机只会算一次，这里用请求内缓存摊掉。
+        var relation = RELATIONS.get().computeIfAbsent(
+                (userId == null ? 0L : userId) + ":" + row.getOpportunityId(),
+                key -> accessContext.relation(row.getOpportunityId(), userId));
+        row.setRelation(relation.name());
+        boolean commercial = relation == com.company.sales.module.channel.service.permission
+                .ChannelAccessContext.Relation.COMMERCIAL;
+        boolean secret = priceMasker.secret();
+        row.setCanWriteCommercial(commercial && (secret || priceMasker.presales()));
+        // 四期修复：能管交付看的是「交付项目负责人」(project_owner_user_id)，
+        // 不是商机销售负责人 (owner_user_id)。原来比错了人，真正的 PM 反而没权限。
+        // 还没立项时，允许有立项权的商机负责人发起立项。
+        boolean projectOwner = userId != null && row.getProjectOwnerUserId() != null
+                && userId.equals(row.getProjectOwnerUserId());
+        boolean noProject = row.getProjectCount() == null || row.getProjectCount() == 0;
+        boolean canStartProject = noProject && userId != null && row.getOwnerUserId() != null
+                && userId.equals(row.getOwnerUserId())
+                && businessGuard.hasPermission("channel:project:create");
+        row.setCanManageProject(secret || projectOwner || canStartProject);
+    }
+
     private void classify(ChannelProjectBoardRespVO.Row row) {
         boolean signed = intValue(row.getSignedContractCount()) > 0;
         BigDecimal contract = zero(row.getContractAmount());
         BigDecimal received = zero(row.getReceivedAmount());
-        boolean settled = contract.signum() > 0 && received.compareTo(contract) >= 0;
+        boolean settled = contract.signum() > 0 && received.add(zero(row.getDeductedAmount())).compareTo(contract) >= 0;
         String status = row.getProjectStatus();
         boolean stuck = isStuck(row);
 
@@ -222,7 +295,13 @@ public class ChannelProjectBoardService {
         if ("lost".equals(row.getStage())) {
             tab = "lost";
         } else if (!signed) {
-            tab = "talking";
+            // 四期 §4.1：未签本方合同再拆两类——
+            //   talking：还在跑的活线索（活跃阶段、无项目、无待签合同草稿）
+            //   pending_contract：上游已定 / 已建交付项目 / 已有待签合同草稿（历史未补签老单）
+            boolean upstreamWon = "won".equals(row.getStage());
+            boolean hasProject = intValue(row.getProjectCount()) > 0;
+            boolean hasPendingContract = intValue(row.getPendingContractCount()) > 0;
+            tab = (upstreamWon || hasProject || hasPendingContract) ? "pending_contract" : "talking";
         } else if (settled) {
             tab = "settled";
         } else if ("delivering".equals(status) || "accepting".equals(status)) {
@@ -309,12 +388,17 @@ public class ChannelProjectBoardService {
         if (request.getChannelPartyId() != null && !request.getChannelPartyId().equals(row.getChannelPartyId())) {
             return false;
         }
+        if ("follow-today".equals(request.getFlag())
+                && (!priceMasker.presales() || !"talking".equals(row.getTab()) || row.getNextFollowUpTime() == null
+                    || row.getNextFollowUpTime().toLocalDate().isAfter(java.time.LocalDate.now()))) {
+            return false;
+        }
         if ("stuck".equals(request.getFlag())) {
             if (!isStuck(row) && zero(row.getOverdueAmount()).signum() == 0) {
                 return false;
             }
         }
-        if ("missing-price".equals(request.getFlag()) && StrUtil.isBlank(row.getMissing())) {
+        if ("missing-price".equals(request.getFlag()) && (!priceMasker.secret() || StrUtil.isBlank(row.getMissing()))) {
             return false;
         }
         if (Boolean.TRUE.equals(request.getMilestoneOverdue()) && intValue(row.getOverdueMilestoneCount()) == 0) {

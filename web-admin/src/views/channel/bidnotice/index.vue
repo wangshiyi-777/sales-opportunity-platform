@@ -21,7 +21,7 @@
       <el-table-column label="发现日期" prop="foundDate" width="120" />
       <el-table-column label="公告标题" min-width="240" show-overflow-tooltip>
         <template #default="{ row }">
-          <el-link v-if="row.url" :href="row.url" :underline="false" target="_blank" type="primary">
+          <el-link v-if="safeUrl(row.url)" :href="safeUrl(row.url)!" :underline="false" target="_blank" type="primary">
             {{ row.title }}
           </el-link>
           <span v-else>{{ row.title }}</span>
@@ -77,6 +77,18 @@ import { BidNotice, BidNoticeApi } from '@/api/channel/bidnotice'
 import OpportunitySelect from '../components/OpportunitySelect.vue'
 
 defineOptions({ name: 'ChannelBidNotice' })
+
+/**
+ * 只有 http/https 的链接才渲染成可点链接。
+ *
+ * 四期安全修复：公告链接由用户填写，历史数据里可能已经存了 `javascript:` 之类，
+ * 直接绑到 href 会让别人一点就执行脚本（令牌在 localStorage，会被读走）。
+ */
+const safeUrl = (url?: string | null): string | undefined => {
+  if (!url) return undefined
+  const lower = url.trim().toLowerCase()
+  return lower.startsWith('http://') || lower.startsWith('https://') ? url.trim() : undefined
+}
 
 const message = useMessage()
 const loading = ref(false)

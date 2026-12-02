@@ -1,0 +1,366 @@
+package com.company.sales.module.channel.service.finance;
+
+import cn.hutool.core.util.StrUtil;
+import com.company.sales.framework.common.exception.ServiceException;
+import com.company.sales.module.channel.controller.admin.common.vo.ChannelStatusReqVO;
+import com.company.sales.module.channel.controller.admin.invoice.vo.InvoiceIssueReqVO;
+import com.company.sales.module.channel.controller.admin.invoice.vo.InvoiceSaveReqVO;
+import com.company.sales.module.channel.controller.admin.receipt.vo.ReceiptSaveReqVO;
+import com.company.sales.module.channel.controller.admin.receiptallocation.vo.ReceiptAllocationSaveReqVO;
+import com.company.sales.module.channel.framework.tenant.ChannelTenantContext;
+import com.company.sales.module.channel.service.ChannelBusinessGuard;
+import com.company.sales.module.channel.service.amount.ChannelAmountSql;
+import com.company.sales.module.channel.service.invoice.ChannelInvoiceService;
+import com.company.sales.module.channel.service.receipt.ReceiptServiceImpl;
+import com.company.sales.module.channel.service.receiptallocation.ReceiptAllocationServiceImpl;
+import jakarta.annotation.Resource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static com.company.sales.framework.common.exception.util.ServiceExceptionUtil.exception;
+import static com.company.sales.module.channel.enums.ErrorCodeConstants.*;
+
+/**
+ * 财务「待开票 / 待查账」极简指令池（二期 §2.5）。
+ *
+ * <p>设计要点：这里<b>不写任何账</b>，只做指令流转。
+ * 「确认已到账」和「已开出并回传」都在同一个事务里调用一期既有的
+ * 到账 / 核销 / 开票服务，自动继承现金池解锁、催收承诺兑现、并发锁等既有行为。
+ */
+@Service
+public class ChannelFinanceInstructionService {
+
+    @Resource
+    private JdbcTemplate jdbcTemplate;
+    @Resource
+    private ChannelBusinessGuard businessGuard;
+    @Resource
+    private ReceiptServiceImpl receiptService;
+    @Resource
+    private ReceiptAllocationServiceImpl allocationService;
+    @Resource
+    private ChannelInvoiceService invoiceService;
+    @Resource
+    private ChannelReceivableDeductionService deductionService;
+    /** 四期：手续费平账要独立事务，避免失败把到账核销一起回滚 */
+    @Resource
+    private org.springframework.transaction.PlatformTransactionManager transactionManager;
+
+    /** 发起指令（商务 / PM / 总控） */
+    @Transactional(rollbackFor = Exception.class)
+    public Long create(Request request) {
+        businessGuard.requirePermission("channel:finance:instruction:create");
+        businessGuard.lockOpportunity(request.opportunityId());
+        if (!"issue_invoice".equals(request.instructionType()) && !"check_receipt".equals(request.instructionType())) {
+            throw new com.company.sales.framework.common.exception.ServiceException(INVALID_CONFIGURATION.getCode(), "指令类型只能是通知开票或请查到账");
+        }
+        businessGuard.amount(request.requestedAmount(), true);
+        requireOwnSignedContract(request.contractId(), request.opportunityId());
+        // 四期（D-9）：附件要过归属/大小校验；期次必须属于这份合同；
+        // request_key 不能为空（NULL 不受唯一键约束，重复提交就会生成重复指令）。
+        if (StrUtil.isNotBlank(request.requesterFileIds())) {
+            businessGuard.attachments(request.requesterFileIds());
+        }
+        if (request.receivablePlanId() != null) {
+            Integer matched = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM channel_receivable_plan WHERE id=? AND contract_id=? AND tenant_id=? AND deleted=0",
+                    Integer.class, request.receivablePlanId(), request.contractId(), ChannelTenantContext.tenantId());
+            if (matched == null || matched == 0) {
+                throw new ServiceException(INVALID_REFERENCE.getCode(), "所选期次不属于这份合同");
+            }
+        }
+        String requestKey = StrUtil.isNotBlank(request.requestKey())
+                ? request.requestKey()
+                : "fin-ins-" + java.util.UUID.randomUUID();
+        String actor = String.valueOf(businessGuard.actor());
+        jdbcTemplate.update("INSERT INTO channel_finance_instruction(instruction_type, opportunity_id, contract_id,"
+                        + " receivable_plan_id, requester_user_id, requested_amount, invoice_type, tax_rate,"
+                        + " buyer_snapshot_json, requester_note, requester_file_ids, status, request_key,"
+                        + " creator, updater, tenant_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,'pending',?,?,?,?)",
+                request.instructionType(), request.opportunityId(), request.contractId(), request.receivablePlanId(),
+                businessGuard.actor(), request.requestedAmount(), request.invoiceType(), request.taxRate(),
+                request.buyerSnapshotJson(), StrUtil.maxLength(StrUtil.trimToNull(request.requesterNote()), 490),
+                request.requesterFileIds(), requestKey, actor, actor,
+                ChannelTenantContext.tenantId());
+        Long id = jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+        businessGuard.record(request.opportunityId(), "finance_instruction", id, "create",
+                null, Map.of("type", request.instructionType(), "amount", request.requestedAmount()),
+                "发起" + ("issue_invoice".equals(request.instructionType()) ? "开票" : "查账") + "指令");
+        return id;
+    }
+
+    /** 财务工作台：待办双队列 */
+    public List<Map<String, Object>> pending(String instructionType) {
+        businessGuard.requirePermission("channel:finance:instruction:handle");
+        String sql = "SELECT i.id, i.instruction_type, i.opportunity_id, i.contract_id, i.receivable_plan_id,"
+                + " i.requester_user_id, i.requested_amount, i.invoice_type, i.tax_rate, i.buyer_snapshot_json,"
+                + " i.requester_note, i.requester_file_ids, i.create_time, op.name AS opportunity_name,"
+                + " c.name AS contract_name, c.code AS contract_code"
+                + " FROM channel_finance_instruction i"
+                + " JOIN channel_opportunity op ON op.id=i.opportunity_id AND op.tenant_id=i.tenant_id AND op.deleted=0"
+                + " JOIN channel_contract c ON c.id=i.contract_id AND c.tenant_id=i.tenant_id AND c.deleted=0"
+                + " WHERE i.tenant_id=? AND i.deleted=0 AND i.status='pending' AND (? IS NULL OR i.instruction_type=?)"
+                + " AND " + businessGuard.visibility("op", false)
+                + " ORDER BY i.create_time, i.id";
+        return jdbcTemplate.queryForList(sql, ChannelTenantContext.tenantId(), instructionType, instructionType);
+    }
+
+    /** 我发起的指令与回执（商务看回执） */
+    public List<Map<String, Object>> mine() {
+        businessGuard.requirePermission("channel:finance:instruction:create");
+        return jdbcTemplate.queryForList("SELECT i.*, op.name AS opportunity_name"
+                        + " FROM channel_finance_instruction i"
+                        + " JOIN channel_opportunity op ON op.id=i.opportunity_id AND op.tenant_id=i.tenant_id AND op.deleted=0"
+                        + " WHERE i.tenant_id=? AND i.deleted=0 AND i.requester_user_id=?"
+                        + " ORDER BY i.create_time DESC, i.id DESC LIMIT 50",
+                ChannelTenantContext.tenantId(), businessGuard.actor());
+    }
+
+    /**
+     * 确认已到账：一步完成「创建到账 → 确认到账 → 顺位核销」。
+     *
+     * <p>与一期手工操作完全同一条链路，同一事务；任何一步失败整笔回滚，
+     * 不会留下半截到账单。实收少于报称金额时，可顺手发起手续费平账申请（交给总控审批）。
+     */
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
+    public Long confirmReceipt(Long id, ReceiptConfirmRequest request) {
+        businessGuard.requirePermission("channel:finance:instruction:handle");
+        // 四期（B-16）：先对指令行加锁，再读状态。原来先读后锁，
+        // 两个请求可以同时通过状态检查，各自建一张到账单。
+        businessGuard.lock("channel_finance_instruction", id);
+        Map<String, Object> instruction = load(id);
+        if (!"check_receipt".equals(instruction.get("instruction_type"))) {
+            throw exception(INVALID_STATE);
+        }
+        if (!"pending".equals(instruction.get("status"))) {
+            throw exception(INVALID_STATE);
+        }
+        Long opportunityId = ((Number) instruction.get("opportunity_id")).longValue();
+        businessGuard.lockOpportunity(opportunityId);
+        businessGuard.amount(request.receivedAmount(), true);
+
+        Long planId = planId(instruction);
+        ReceiptSaveReqVO receipt = new ReceiptSaveReqVO();
+        receipt.setOpportunityId(opportunityId);
+        receipt.setCode("FIN-" + id + "-" + LocalDate.now().toString().replace("-", ""));
+        receipt.setRequestKey("fin-ins-" + id);
+        receipt.setPayerPartyId(request.payerPartyId());
+        receipt.setAmount(request.receivedAmount());
+        receipt.setCurrency("CNY");
+        receipt.setReceivedTime((request.receivedDate() == null ? LocalDate.now() : request.receivedDate()).atStartOfDay());
+        receipt.setRemark("财务指令池确认到账（指令 #" + id + "）");
+        receipt.setStatus("draft");
+        Long receiptId = receiptService.createReceipt(receipt);
+        receiptService.confirmReceipt(receiptId, jdbcTemplate.queryForObject(
+                "SELECT lock_version FROM channel_receipt WHERE id=?", Integer.class, receiptId));
+        ReceiptAllocationSaveReqVO allocation = new ReceiptAllocationSaveReqVO();
+        allocation.setReceiptId(receiptId);
+        allocation.setReceivablePlanId(planId);
+        allocation.setAmount(request.receivedAmount());
+        allocation.setRequestKey("fin-ins-alloc-" + receiptId);
+        allocationService.allocate(allocation);
+
+        finish(id, "completed", receiptId, null, request.note());
+        businessGuard.record(opportunityId, "finance_instruction", id, "confirm_receipt",
+                null, Map.of("receiptId", receiptId, "amount", request.receivedAmount()), "财务确认已到账并核销");
+
+        // 实收比报称少（常见是银行手续费）：勾了就顺手发起平账申请，交总控审批
+        BigDecimal reported = (BigDecimal) instruction.get("requested_amount");
+        BigDecimal gap = reported == null ? BigDecimal.ZERO : reported.subtract(request.receivedAmount());
+        if (Boolean.TRUE.equals(request.withBankFee()) && gap.signum() > 0) {
+            // 四期修复：原来这里直接调 apply 并把附件传成空串 ""：
+            //   · apply 要求附件必填，JsonUtils.parseObject("") 返回 null，直接空指针；
+            //   · 更糟的是 apply 带 @Transactional(REQUIRED)，异常一抛外层事务就被标记只能回滚，
+            //     外层 catch 也救不回来——到账和核销会一起回滚。
+            // 现在：先检查附件，没有就不发起，只记提示；发起也放在独立事务里，失败不影响到账。
+            String feeNote;
+            if (StrUtil.isBlank(request.deductionFileIds())) {
+                feeNote = "（手续费平账需要凭证附件，已跳过自动发起，请在平账页带凭证补一张）";
+            } else {
+                feeNote = applyBankFeeInNewTransaction(id, planId, gap, request.deductionFileIds());
+            }
+            if (feeNote != null) {
+                jdbcTemplate.update("UPDATE channel_finance_instruction SET reply_note=CONCAT(COALESCE(reply_note,''),?),"
+                                + " updater=? WHERE id=? AND tenant_id=?",
+                        feeNote, String.valueOf(businessGuard.actor()), id, ChannelTenantContext.tenantId());
+            }
+        }
+        return receiptId;
+    }
+
+    /**
+     * 在**独立事务**里发起手续费平账申请。
+     *
+     * <p>平账是附带动作：它失败不能让已经完成的到账核销一起回滚。
+     * 用 {@code REQUIRES_NEW} 单独提交，失败只回写一句提示到指令备注。
+     *
+     * @return 需要提示给财务的文字；成功返回 null
+     */
+    private String applyBankFeeInNewTransaction(Long instructionId, Long planId, BigDecimal gap, String fileIds) {
+        // 必须独立提交：加入外层事务的话，这里一抛异常外层照样被标记回滚
+        var template = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        try {
+            template.executeWithoutResult(status -> deductionService.apply(
+                    new ChannelReceivableDeductionService.ApplyRequest(
+                            planId, "bank_fee", gap, "银行手续费（指令池 #" + instructionId + "）", fileIds,
+                            "fin-ins-fee-" + instructionId)));
+            return null;
+        } catch (RuntimeException feeError) {
+            return "（手续费平账申请未自动发起：" + StrUtil.maxLength(feeError.getMessage(), 120) + "，请手工在平账页补一张）";
+        }
+    }
+
+    /** 暂未到账：退回发起人继续催客户 */
+    @Transactional(rollbackFor = Exception.class)
+    public void notArrived(Long id, String note) {
+        businessGuard.requirePermission("channel:finance:instruction:handle");
+        businessGuard.lock("channel_finance_instruction", id);
+        Map<String, Object> instruction = load(id);
+        // 四期：只对「待查账」且仍在 pending 的指令有效；已完成 / 已退回的不能再改
+        if (!"check_receipt".equals(instruction.get("instruction_type"))
+                || !"pending".equals(instruction.get("status"))) {
+            throw exception(INVALID_STATE);
+        }
+        Long opportunityId = ((Number) instruction.get("opportunity_id")).longValue();
+        businessGuard.lockOpportunity(opportunityId);
+        finish(id, "not_arrived", null, null, note);
+        businessGuard.record(opportunityId, "finance_instruction", id, "not_arrived", null,
+                Map.of("note", StrUtil.blankToDefault(note, "")), "财务回复：暂未到账");
+    }
+
+    /**
+     * 已开出并回传：创建并签发发票（自动按期次顺位分摊），附件回传给发起商务。
+     */
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
+    public Long issueInvoice(Long id, InvoiceIssuedRequest request) {
+        businessGuard.requirePermission("channel:finance:instruction:handle");
+        businessGuard.lock("channel_finance_instruction", id);
+        Map<String, Object> instruction = load(id);
+        if (!"issue_invoice".equals(instruction.get("instruction_type")) || !"pending".equals(instruction.get("status"))) {
+            throw exception(INVALID_STATE);
+        }
+        Long opportunityId = ((Number) instruction.get("opportunity_id")).longValue();
+        businessGuard.lockOpportunity(opportunityId);
+        businessGuard.amount(request.amount(), true);
+
+        InvoiceSaveReqVO invoice = new InvoiceSaveReqVO();
+        invoice.setReceivablePlanId(planId(instruction));
+        invoice.setRequestKey("fin-ins-inv-" + id);
+        invoice.setInvoiceType(StrUtil.blankToDefault(request.invoiceType(), "normal"));
+        invoice.setAmount(request.amount());
+        invoice.setOwnerUserId(businessGuard.actor());
+        invoice.setRemark("财务指令池开出（指令 #" + id + "）");
+        Long invoiceId = invoiceService.saveDraft(invoice);
+
+        InvoiceIssueReqVO issue = new InvoiceIssueReqVO();
+        issue.setId(invoiceId);
+        issue.setLockVersion(jdbcTemplate.queryForObject("SELECT lock_version FROM channel_invoice WHERE id=?", Integer.class, invoiceId));
+        issue.setInvoiceNo(StrUtil.blankToDefault(request.invoiceNo(), "原表未记录"));
+        issue.setIssuedDate(request.issuedDate() == null ? LocalDate.now() : request.issuedDate());
+        invoiceService.issue(issue);
+
+        finish(id, "completed", null, invoiceId, request.note());
+        jdbcTemplate.update("UPDATE channel_finance_instruction SET reply_file_ids=?, updater=?"
+                        + " WHERE id=? AND tenant_id=? AND deleted=0",
+                request.replyFileIds(), String.valueOf(businessGuard.actor()), id, ChannelTenantContext.tenantId());
+        businessGuard.record(opportunityId, "finance_instruction", id, "issue_invoice",
+                null, Map.of("invoiceId", invoiceId, "amount", request.amount()), "财务开票并回传");
+        return invoiceId;
+    }
+
+    /**
+     * 把指令收口到终态。
+     *
+     * <p>四期修复：原来 UPDATE 不带状态条件，「暂未到账」作用在已完成的指令上时，
+     * 会把它改成 not_arrived，而 result_receipt_id 还留着——状态和结果自相矛盾。
+     * 现在只允许从 pending 迁移，影响行数为 0 视为冲突。
+     */
+    private void finish(Long id, String status, Long receiptId, Long invoiceId, String note) {
+        int updated = jdbcTemplate.update("UPDATE channel_finance_instruction SET status=?,"
+                        + " result_receipt_id=COALESCE(?,result_receipt_id),"
+                        + " result_invoice_id=COALESCE(?,result_invoice_id), reply_note=?, handled_by=?, handled_time=?,"
+                        + " updater=? WHERE id=? AND tenant_id=? AND deleted=0 AND status='pending'",
+                status, receiptId, invoiceId, StrUtil.maxLength(StrUtil.trimToNull(note), 490),
+                businessGuard.actor(), LocalDateTime.now(), String.valueOf(businessGuard.actor()), id,
+                ChannelTenantContext.tenantId());
+        if (updated != 1) {
+            throw exception(INVALID_STATE);
+        }
+    }
+
+    private Map<String, Object> load(Long id) {
+        return jdbcTemplate.queryForList("SELECT * FROM channel_finance_instruction WHERE id=? AND tenant_id=? AND deleted=0",
+                        id, ChannelTenantContext.tenantId())
+                .stream().findFirst().orElseThrow(() -> exception(INVALID_REFERENCE));
+    }
+
+    private Long planId(Map<String, Object> instruction) {
+        Object planId = instruction.get("receivable_plan_id");
+        if (planId != null) {
+            return ((Number) planId).longValue();
+        }
+        // 四期（D-8）：原来取「第一个有效期次」，第一期收完之后每次再确认到账都会在核销时报金额不符。
+        // 改为取「第一笔还没收清的期次」：计划金额 - 已核销 - 已批准扣减 > 0。
+        List<Long> ids = jdbcTemplate.queryForList(
+                "SELECT p.id FROM channel_receivable_plan p WHERE p.contract_id=? AND p.tenant_id=?"
+                        + " AND p.deleted=0 AND p.status='active'"
+                        + " AND p.amount - COALESCE((SELECT SUM(a.amount) FROM channel_receipt_allocation a"
+                        + "   WHERE a.receivable_plan_id=p.id AND a.tenant_id=p.tenant_id AND a.deleted=0),0)"
+                        + " - COALESCE((SELECT SUM(d.amount) FROM channel_receivable_deduction d"
+                        + "   WHERE d.receivable_plan_id=p.id AND d.tenant_id=p.tenant_id AND d.deleted=0"
+                        + "   AND d.status='approved'),0) > 0"
+                        + " ORDER BY p.installment_no, p.id LIMIT 1", Long.class,
+                ((Number) instruction.get("contract_id")).longValue(), ChannelTenantContext.tenantId());
+        if (ids.isEmpty()) {
+            throw new ServiceException(INVALID_REFERENCE.getCode(), "该合同的应收期次都已收清，或还没有排期，请先在「收」里确认");
+        }
+        return ids.get(0);
+    }
+
+    private void requireOwnSignedContract(Long contractId, Long opportunityId) {
+        Integer count = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_contract c WHERE c.id=? AND c.opportunity_id=?"
+                        + " AND c.tenant_id=? AND c.deleted=0 AND c.kind='own' AND " + ChannelAmountSql.SIGNED,
+                Integer.class, contractId, opportunityId, ChannelTenantContext.tenantId());
+        if (count == null || count == 0) {
+            throw exception(INVALID_REFERENCE);
+        }
+    }
+
+    /** 发起指令入参 */
+    public record Request(String instructionType, Long opportunityId, Long contractId, Long receivablePlanId,
+                          BigDecimal requestedAmount, String invoiceType, BigDecimal taxRate, String buyerSnapshotJson,
+                          String requesterNote, String requesterFileIds, String requestKey) {
+    }
+
+    /**
+     * 财务确认到账入参。
+     *
+     * <p>四期新增 {@code deductionFileIds}：勾选「手续费平账」时要附的凭证（平账申请必填附件）。
+     * 不传就不自动发起平账，只在指令备注里提示财务手工补一张。
+     */
+    public record ReceiptConfirmRequest(BigDecimal receivedAmount, LocalDate receivedDate, Long payerPartyId,
+                                       String note, Boolean withBankFee, String deductionFileIds) {
+
+        /** 兼容老调用方：不带凭证时不会自动发起手续费平账 */
+        public ReceiptConfirmRequest(BigDecimal receivedAmount, LocalDate receivedDate, Long payerPartyId,
+                                     String note, Boolean withBankFee) {
+            this(receivedAmount, receivedDate, payerPartyId, note, withBankFee, null);
+        }
+    }
+
+    /** 财务开票回传入参 */
+    public record InvoiceIssuedRequest(BigDecimal amount, String invoiceNo, LocalDate issuedDate, String invoiceType,
+                                       String replyFileIds, String note) {
+    }
+}

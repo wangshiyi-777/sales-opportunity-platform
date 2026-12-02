@@ -18,7 +18,9 @@ import com.company.sales.framework.common.pojo.PageParam;
 import com.company.sales.framework.common.pojo.PageResult;
 import com.company.sales.framework.common.pojo.CommonResult;
 import com.company.sales.framework.common.util.object.BeanUtils;
+import static com.company.sales.module.channel.service.amount.ChannelAmountSql.*;
 import static com.company.sales.framework.common.pojo.CommonResult.success;
+import static com.company.sales.module.channel.service.amount.ChannelAmountSql.*;
 
 import com.company.sales.framework.excel.core.util.ExcelUtils;
 
@@ -34,6 +36,9 @@ import com.company.sales.module.channel.service.receivableplan.ReceivablePlanSer
 @RequestMapping("/channel/receivable-plan")
 @Validated
 public class ReceivablePlanController {
+
+    @Resource
+    private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
 
     @Resource
     private ReceivablePlanService receivablePlanService;
@@ -59,7 +64,9 @@ public class ReceivablePlanController {
     @PreAuthorize("@ss.hasPermission('channel:receivable-plan:query')")
     public CommonResult<ReceivablePlanRespVO> getReceivablePlan(@RequestParam("id") Long id) {
         ReceivablePlanDO receivablePlan = receivablePlanService.getReceivablePlan(id);
-        return success(BeanUtils.toBean(receivablePlan, ReceivablePlanRespVO.class));
+        ReceivablePlanRespVO response = BeanUtils.toBean(receivablePlan, ReceivablePlanRespVO.class);
+        if (response != null) fillTotals(List.of(response));
+        return success(response);
     }
 
     @GetMapping("/page")
@@ -67,7 +74,9 @@ public class ReceivablePlanController {
     @PreAuthorize("@ss.hasPermission('channel:receivable-plan:query')")
     public CommonResult<PageResult<ReceivablePlanRespVO>> getReceivablePlanPage(@Valid ReceivablePlanPageReqVO pageReqVO) {
         PageResult<ReceivablePlanDO> pageResult = receivablePlanService.getReceivablePlanPage(pageReqVO);
-        return success(BeanUtils.toBean(pageResult, ReceivablePlanRespVO.class));
+        PageResult<ReceivablePlanRespVO> response = BeanUtils.toBean(pageResult, ReceivablePlanRespVO.class);
+        fillTotals(response.getList());
+        return success(response);
     }
 
     @GetMapping("/export-excel")
@@ -83,4 +92,17 @@ public class ReceivablePlanController {
                         BeanUtils.toBean(list, ReceivablePlanRespVO.class));
     }
 
+    private void fillTotals(List<ReceivablePlanRespVO> plans) {
+        if (plans.isEmpty()) return;
+        var byId = plans.stream().collect(java.util.stream.Collectors.toMap(ReceivablePlanRespVO::getId, plan -> plan));
+        String ids = byId.keySet().stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(","));
+        jdbcTemplate.query("SELECT p.id," + PLAN_INVOICED + " invoiced," + PLAN_ALLOCATED + " allocated,"
+                        + PLAN_DEDUCTED + " deducted FROM channel_receivable_plan p WHERE p.tenant_id=? AND p.deleted=0 AND p.id IN (" + ids + ")",
+                row -> {
+                    ReceivablePlanRespVO plan = byId.get(row.getLong("id"));
+                    plan.setInvoicedAmount(row.getBigDecimal("invoiced"));
+                    plan.setAllocatedAmount(row.getBigDecimal("allocated"));
+                    plan.setDeductedAmount(row.getBigDecimal("deducted"));
+                }, com.company.sales.module.channel.framework.tenant.ChannelTenantContext.tenantId());
+    }
 }

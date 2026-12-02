@@ -32,6 +32,13 @@ export interface ProjectBoardRow {
   devStatusText?: string | null
   needDev?: boolean | null
   projectCount?: number
+  /** 四期：本单有效关系 COMMERCIAL / FINANCE / DELIVERY_ONLY */
+  relation?: string
+  /** 四期：能否编辑本单商务资料（行内按钮据此显隐，不再只看全局角色） */
+  canWriteCommercial?: boolean
+  /** 四期：能否管本单交付（总控 / 交付项目负责人） */
+  canManageProject?: boolean
+  projectOwnerUserId?: number | null
   missing?: string | null
   nextAction?: string | null
   nextFollowUpTime?: number | null

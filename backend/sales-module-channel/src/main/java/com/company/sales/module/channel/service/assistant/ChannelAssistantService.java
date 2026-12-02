@@ -116,14 +116,14 @@ public class ChannelAssistantService {
         if (openChange > 0) {
             highlights.add("有 " + openChange + " 条变更未完成评估/确认，暂不纳入交付范围");
         }
-        BigDecimal overdue = jdbcTemplate.queryForObject(
+        BigDecimal overdue = businessGuard.hasPermission("channel:finance:contract") ? jdbcTemplate.queryForObject(
                 "SELECT COALESCE(SUM(p.amount - COALESCE((SELECT SUM(a.amount) FROM channel_receipt_allocation a"
                         + " WHERE a.receivable_plan_id=p.id AND a.tenant_id=p.tenant_id AND a.deleted=0 AND a.status='active'),0)),0)"
                         + " FROM channel_receivable_plan p JOIN channel_contract c ON c.id=p.contract_id AND c.tenant_id=p.tenant_id"
                         + " AND c.deleted=0 AND c.kind='own'"
                         + " WHERE c.opportunity_id=? AND p.tenant_id=? AND p.deleted=0 AND p.status='active'"
                         + " AND p.due_date IS NOT NULL AND p.due_date < CURRENT_DATE",
-                BigDecimal.class, opportunityId, tenant);
+                BigDecimal.class, opportunityId, tenant) : null;
         if (overdue != null && overdue.signum() > 0) {
             highlights.add("存在逾期未收 " + amount(overdue) + " 元，建议尽快催收");
         }

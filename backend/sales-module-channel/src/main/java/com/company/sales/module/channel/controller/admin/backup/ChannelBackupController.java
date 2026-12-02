@@ -58,7 +58,9 @@ public class ChannelBackupController {
     @GetMapping("/download")
     @Operation(summary = "下载某份备份")
     @Parameter(name = "name", description = "备份文件名", required = true)
-    @PreAuthorize("@ss.hasPermission('channel:backup:query')")
+    // 四期（P-18）：备份是全量账目（含成本、约定价、还欠），与「老板私账」同级别，
+    // 单有 backup:query 不够，还需要 finance:secret。
+    @PreAuthorize("@ss.hasPermission('channel:backup:query') and @ss.hasPermission('channel:finance:secret')")
     public void download(@RequestParam("name") @NotBlank String name, HttpServletResponse response)
             throws IOException {
         byte[] bytes = backupService.load(name);

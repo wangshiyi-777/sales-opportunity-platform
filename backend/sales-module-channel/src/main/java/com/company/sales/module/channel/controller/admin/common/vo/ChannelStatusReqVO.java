@@ -30,4 +30,10 @@ public class ChannelStatusReqVO {
     private LocalDate signedDate;
     private String attachmentFileIds;
     private java.time.LocalDateTime feedbackDueTime;
+    private String settleMode;
+    private java.math.BigDecimal settledAmount;
+    private Boolean shiftSchedule;
+    /** 丢单主因分类（price / relationship / budget / feature / schedule / other），阶段切到 lost 时必填 */
+    @Size(max = 32)
+    private String lostReasonCode;
 }

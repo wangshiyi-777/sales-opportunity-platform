@@ -109,6 +109,7 @@ public class ChannelProposalService {
     @Transactional(rollbackFor = Exception.class)
     public Long saveQuoteDraft(QuoteDraftReqVO request) {
         businessGuard.requirePermission(request.getId() == null ? "channel:quote-version:create" : "channel:quote-version:update");
+        businessGuard.requirePermission("channel:finance:presales");
         businessGuard.lockOpportunity(request.getOpportunityId());
         var solution = solutionVersionMapper.selectForUpdate(request.getSolutionVersionId());
         if (solution == null || !"confirmed".equals(solution.getStatus()) || !Objects.equals(solution.getOpportunityId(), request.getOpportunityId())) {
@@ -119,6 +120,31 @@ public class ChannelProposalService {
         businessGuard.attachments(request.getAttachmentFileIds(), savedQuote == null ? null : savedQuote.getAttachmentFileIds());
         if (request.getItems() == null || request.getItems().isEmpty()) {
             throw exception(INVALID_CONFIGURATION);
+        }
+        if (savedQuote != null && !Objects.equals(savedQuote.getOpportunityId(), request.getOpportunityId())) {
+            throw exception(INVALID_REFERENCE);
+        }
+        if (!businessGuard.hasPermission("channel:finance:secret")) {
+            var previousItems = savedQuote == null ? List.<Map<String, Object>>of() : jdbcTemplate.queryForList(
+                    "SELECT item_no, our_cost_amount, channel_settlement_amount FROM channel_quote_item"
+                            + " WHERE quote_version_id=? AND tenant_id=? AND deleted=0 ORDER BY item_no",
+                    savedQuote.getId(), ChannelTenantContext.tenantId());
+            var byNumber = new java.util.HashMap<Integer, Map<String, Object>>();
+            for (var item : previousItems) {
+                int itemNo = ((Number) item.get("item_no")).intValue();
+                if (itemNo > request.getItems().size()
+                        && (item.get("our_cost_amount") != null || item.get("channel_settlement_amount") != null)) {
+                    throw new com.company.sales.framework.common.exception.ServiceException(
+                            INVALID_STATE.getCode(), "报价明细无法删除，请联系管理总控");
+                }
+                byNumber.put(itemNo, item);
+            }
+            for (int index = 0; index < request.getItems().size(); index++) {
+                var previous = byNumber.getOrDefault(index + 1, Map.of());
+                var item = request.getItems().get(index);
+                item.setOurCostAmount((BigDecimal) previous.get("our_cost_amount"));
+                item.setChannelSettlementAmount((BigDecimal) previous.get("channel_settlement_amount"));
+            }
         }
         for (QuoteDraftReqVO.Item item : request.getItems()) {
             for (BigDecimal amount : new BigDecimal[]{item.getOurCostAmount(), item.getChannelSettlementAmount(), item.getChannelExternalAmount()}) {
@@ -219,6 +245,7 @@ public class ChannelProposalService {
     @Transactional(rollbackFor = Exception.class)
     public void changeQuoteStatus(ChannelStatusReqVO request) {
         businessGuard.requirePermission("channel:quote-version:change-status");
+        businessGuard.requirePermission("channel:finance:presales");
         QuoteVersionDO observed = quoteVersionMapper.selectById(request.getId());
         if (observed == null) {
             throw exception(QUOTE_VERSION_NOT_EXISTS);

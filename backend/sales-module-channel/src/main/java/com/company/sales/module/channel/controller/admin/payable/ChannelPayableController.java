@@ -41,22 +41,31 @@ public class ChannelPayableController {
 
     @PostMapping("/create")
     @Operation(summary = "新增应付")
-    @PreAuthorize("@ss.hasPermission('channel:payable:query')")
+    @PreAuthorize("@ss.hasPermission('channel:payable:create')")
     public CommonResult<Long> create(@Valid @RequestBody PayableSaveReqVO request) {
         return success(payableService.create(request));
     }
 
     @PutMapping("/update")
     @Operation(summary = "修改应付（含标记已付）")
-    @PreAuthorize("@ss.hasPermission('channel:payable:query')")
+    @PreAuthorize("@ss.hasPermission('channel:payable:update')")
     public CommonResult<Boolean> update(@Valid @RequestBody PayableSaveReqVO request) {
         payableService.update(request);
         return success(true);
     }
 
+    @PutMapping("/confirm-pay")
+    @Operation(summary = "确认付款")
+    @PreAuthorize("@ss.hasPermission('channel:payable:update')")
+    public CommonResult<Boolean> confirmPay(@RequestParam("id") Long id,
+            @RequestParam(value = "allowAdvanceFunding", defaultValue = "false") boolean allowAdvanceFunding) {
+        payableService.confirmPay(id, allowAdvanceFunding);
+        return success(true);
+    }
+
     @DeleteMapping("/delete")
     @Operation(summary = "删除应付")
-    @PreAuthorize("@ss.hasPermission('channel:payable:query')")
+    @PreAuthorize("@ss.hasPermission('channel:payable:delete')")
     public CommonResult<Boolean> delete(@RequestParam("id") Long id) {
         payableService.delete(id);
         return success(true);

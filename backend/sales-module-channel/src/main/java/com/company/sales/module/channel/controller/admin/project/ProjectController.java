@@ -44,6 +44,35 @@ public class ProjectController {
     @Resource
     private com.company.sales.module.channel.service.project.ChannelProjectBoardService boardService;
 
+    @Resource
+    private com.company.sales.module.channel.service.delivery.ChannelProjectSetupService projectSetupService;
+
+    @Resource
+    private com.company.sales.module.channel.service.pnl.ChannelProjectPnlService projectPnlService;
+
+    @GetMapping("/pnl")
+    @PreAuthorize("@ss.hasPermission('channel:project:query')")
+    public CommonResult<java.util.Map<String, Object>> pnl(@RequestParam("id") Long id) {
+        return success(projectPnlService.summary(id));
+    }
+
+    @PutMapping("/pnl/calibrate-man-days")
+    @Operation(summary = "总控人工校准 Codeup 折算人天（传 0 以上数字；不传表示恢复按提交折算）")
+    @Parameter(name = "id", description = "项目编号", required = true)
+    @Parameter(name = "manualManDays", description = "人工校准人天；不传（空）表示清空校准值")
+    @PreAuthorize("@ss.hasPermission('channel:finance:secret')")
+    public CommonResult<Boolean> calibrateManDays(@RequestParam("id") Long id,
+            @RequestParam(value = "manualManDays", required = false) java.math.BigDecimal manualManDays) {
+        projectPnlService.calibrateManDays(id, manualManDays);
+        return success(true);
+    }
+
+    @PostMapping("/setup")
+    @PreAuthorize("@ss.hasPermission('channel:project:assign')")
+    public CommonResult<Long> setup(@Valid @RequestBody com.company.sales.module.channel.controller.admin.project.vo.ProjectSetupReqVO request) {
+        return success(projectSetupService.setup(request));
+    }
+
     @PostMapping("/create")
     @PreAuthorize("@ss.hasPermission('channel:project:create')")
     public CommonResult<Long> create(@Valid @RequestBody ProjectSaveReqVO request) {

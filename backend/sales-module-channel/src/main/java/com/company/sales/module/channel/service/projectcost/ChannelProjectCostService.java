@@ -29,7 +29,7 @@ import static com.company.sales.module.channel.service.amount.ChannelAmountSql.S
 
 /**
  * 项目实际成本与真实毛利：人工（人天 × 单价）、外包、采购、差旅、其他。
- * 真实毛利 = 已收合同款（无回款时用合同额）− 实际成本合计。
+ * 预计毛利 = 有效合同额 − 实际成本合计。
  */
 @Service
 public class ChannelProjectCostService {
@@ -42,10 +42,14 @@ public class ChannelProjectCostService {
     private ChannelBusinessGuard businessGuard;
 
     public List<ProjectCostRespVO> list(Long opportunityId) {
-        businessGuard.requirePermission("channel:debt:query");
+        businessGuard.requirePermission("channel:finance:cost-accounting");
         StringBuilder sql = new StringBuilder("SELECT c.*, op.name AS opportunity_name FROM channel_project_cost c"
                 + " LEFT JOIN channel_opportunity op ON op.id=c.opportunity_id AND op.tenant_id=c.tenant_id"
-                + " WHERE c.tenant_id=? AND c.deleted=0");
+                + " WHERE c.tenant_id=? AND c.deleted=0 AND op.deleted=0 AND " + businessGuard.visibility("op", false));
+        boolean secret = businessGuard.hasPermission("channel:finance:secret");
+        if (!secret) {
+            sql.append(" AND c.cost_type<>'labor'");
+        }
         java.util.List<Object> args = new java.util.ArrayList<>(List.of(ChannelTenantContext.tenantId()));
         if (opportunityId != null) {
             sql.append(" AND c.opportunity_id=?");
@@ -59,8 +63,10 @@ public class ChannelProjectCostService {
             vo.setOpportunityName(rs.getString("opportunity_name"));
             vo.setCostType(rs.getString("cost_type"));
             vo.setAmount(rs.getBigDecimal("amount"));
-            vo.setManDays(rs.getBigDecimal("man_days"));
-            vo.setUnitPrice(rs.getBigDecimal("unit_price"));
+            if (secret) {
+                vo.setManDays(rs.getBigDecimal("man_days"));
+                vo.setUnitPrice(rs.getBigDecimal("unit_price"));
+            }
             Date date = rs.getDate("occurred_date");
             vo.setOccurredDate(date == null ? null : date.toLocalDate());
             vo.setPayee(rs.getString("payee"));
@@ -75,11 +81,15 @@ public class ChannelProjectCostService {
 
     @Transactional(rollbackFor = Exception.class)
     public Long create(ProjectCostSaveReqVO request) {
-        businessGuard.requirePermission("channel:opportunity:update");
+        businessGuard.requirePermission("channel:finance:cost-accounting");
         if (!TYPES.contains(request.getCostType())) {
             throw exception(INVALID_CONFIGURATION);
         }
-        businessGuard.requireOpportunity(request.getOpportunityId(), true);
+        if ("labor".equals(request.getCostType()) || request.getManDays() != null || request.getUnitPrice() != null) {
+            businessGuard.requirePermission("channel:finance:secret");
+        }
+        businessGuard.lockOpportunity(request.getOpportunityId());
+        businessGuard.attachments(request.getFileIds());
         BigDecimal amount = request.getAmount();
         if (amount == null && request.getManDays() != null && request.getUnitPrice() != null) {
             amount = request.getManDays().multiply(request.getUnitPrice());
@@ -106,8 +116,15 @@ public class ChannelProjectCostService {
         return id;
     }
 
+    @Transactional(rollbackFor = Exception.class)
     public void delete(Long id) {
-        businessGuard.requirePermission("channel:opportunity:update");
+        businessGuard.requirePermission("channel:finance:cost-accounting");
+        var cost = jdbcTemplate.queryForList("SELECT opportunity_id,cost_type FROM channel_project_cost WHERE id=? AND tenant_id=? AND deleted=0",
+                id, ChannelTenantContext.tenantId()).stream().findFirst().orElseThrow(() -> exception(INVALID_REFERENCE));
+        if ("labor".equals(cost.get("cost_type"))) {
+            businessGuard.requirePermission("channel:finance:secret");
+        }
+        businessGuard.lockOpportunity(((Number) cost.get("opportunity_id")).longValue());
         int updated = jdbcTemplate.update("UPDATE channel_project_cost SET deleted=1,updater=? WHERE id=? AND tenant_id=? AND deleted=0",
                 businessGuard.actor().toString(), id, ChannelTenantContext.tenantId());
         if (updated != 1) {
@@ -116,12 +133,15 @@ public class ChannelProjectCostService {
     }
 
     public ProjectCostSummaryRespVO summary(Long opportunityId) {
-        businessGuard.requirePermission("channel:debt:query");
+        businessGuard.requirePermission("channel:finance:cost-accounting");
+        businessGuard.requireOpportunity(opportunityId, false);
         Long tenant = ChannelTenantContext.tenantId();
         ProjectCostSummaryRespVO vo = new ProjectCostSummaryRespVO();
         vo.setOpportunityId(opportunityId);
         BigDecimal cost = jdbcTemplate.queryForObject("SELECT COALESCE(SUM(amount),0) FROM channel_project_cost"
-                + " WHERE tenant_id=? AND deleted=0 AND opportunity_id=?", BigDecimal.class, tenant, opportunityId);
+                + " WHERE tenant_id=? AND deleted=0 AND opportunity_id=?"
+                + (businessGuard.hasPermission("channel:finance:secret") ? "" : " AND cost_type<>'labor'"),
+                BigDecimal.class, tenant, opportunityId);
         vo.setCostAmount(cost == null ? BigDecimal.ZERO : cost);
         String own = "c.opportunity_id=? AND c.tenant_id=? AND c.deleted=0 AND c.kind='own' AND " + SIGNED;
         BigDecimal contract = jdbcTemplate.queryForObject("SELECT COALESCE(SUM(" + EFFECTIVE_AMOUNT + "),0) FROM channel_contract c WHERE " + own,
@@ -129,9 +149,8 @@ public class ChannelProjectCostService {
         BigDecimal received = jdbcTemplate.queryForObject("SELECT COALESCE(SUM(" + CONTRACT_RECEIVED + "),0) FROM channel_contract c WHERE " + own,
                 BigDecimal.class, opportunityId, tenant);
         vo.setContractAmount(contract == null ? BigDecimal.ZERO : contract);
-        BigDecimal base = received != null && received.signum() > 0 ? received : (contract == null ? BigDecimal.ZERO : contract);
         vo.setReceivedAmount(received == null ? BigDecimal.ZERO : received);
-        vo.setGrossProfit(base.subtract(vo.getCostAmount()));
+        vo.setGrossProfit(vo.getContractAmount().subtract(vo.getCostAmount()));
         return vo;
     }
 }

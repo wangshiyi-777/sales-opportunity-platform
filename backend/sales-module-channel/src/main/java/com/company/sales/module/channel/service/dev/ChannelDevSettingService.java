@@ -30,9 +30,22 @@ public class ChannelDevSettingService {
 
     private static final String MASK = "****";
     private static final String PREFIX = "enc1:";
-    /** 只允许把令牌发到阿里云域名 */
+    /** Codeup 折算全局参数（channel_config）：只影响之后的新立项，历史项目走立项快照 */
+    private static final String KEY_ACTIVE_DAY_FACTOR = "dev.active_day_factor";
+    private static final String KEY_MAN_DAY_COST = "dev.man_day_cost";
+    private static final String DEFAULT_ACTIVE_DAY_FACTOR = "1.2";
+    private static final String DEFAULT_MAN_DAY_COST = "1200";
+    /**
+     * 令牌只会被发到这个域名。
+     *
+     * <p>四期（P-16）：原来允许任意 <code>*.aliyuncs.com</code>——
+     * 用户可以填自己的 OSS 桶或函数计算域名，再点「测试连接」，
+     * 已保存的 Codeup 令牌就会被发到那个地址。
+     * 现在只认 Codeup 的官方域名（含企业专属的 <code>*.codeup.aliyun.com</code>）。
+     */
     private static final java.util.regex.Pattern DOMAIN = java.util.regex.Pattern.compile(
-            "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\\.aliyuncs\\.com$");
+            "^(([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)*codeup\\.aliyun\\.com"
+                    + "|openapi-rdc\\.aliyuncs\\.com)$");
 
     /** 密钥来自部署环境变量（32 字节），不写死在代码里；没配就不允许保存/读取令牌 */
     @org.springframework.beans.factory.annotation.Value("${channel.dev.token-key:}")
@@ -130,7 +143,7 @@ public class ChannelDevSettingService {
                 request.getReviewPushEnabled() == null ? current.getReviewPushEnabled() : request.getReviewPushEnabled(),
                 request.getDailyTokenBudget() == null ? current.getDailyTokenBudget() : request.getDailyTokenBudget(),
                 request.getDefaultReviewRules() == null ? current.getDefaultReviewRules() : request.getDefaultReviewRules(),
-                StrUtil.blankToDefault(request.getMirrorRoot(), current.getMirrorRoot()), quotaMb,
+                validateMirrorRoot(StrUtil.blankToDefault(request.getMirrorRoot(), current.getMirrorRoot())), quotaMb,
                 deepConcurrency, deepTokenLimit,
                 keepToken, encrypted,
                 String.valueOf(businessGuard.actorOrSystem()), current.getTenantId(), current.getId());
@@ -199,6 +212,42 @@ public class ChannelDevSettingService {
         return codeupClient.testConnection(domain, organizationId, token);
     }
 
+    /**
+     * 四期（P-17）：代码副本根目录会被用来 {@code rm -rf} / {@code git clone}，
+     * 原来填什么就是什么，等于能在容器内任意路径删文件。
+     *
+     * <p>约束：必须是绝对路径、只含安全字符、不能是根目录或系统目录，
+     * 且默认放在 <code>/opt/channel-sales</code> 下（也就是挂载出来的卷里）。
+     */
+    private static String validateMirrorRoot(String root) {
+        if (StrUtil.isBlank(root)) {
+            return "/opt/channel-sales/repos";
+        }
+        String value = root.trim();
+        if (!value.startsWith("/") || value.contains("..") || value.contains("//")) {
+            throw new com.company.sales.framework.common.exception.ServiceException(
+                    com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_CONFIGURATION.getCode(),
+                    "副本根目录必须是规范的绝对路径");
+        }
+        if (!value.matches("^/[A-Za-z0-9._/-]+$")) {
+            throw new com.company.sales.framework.common.exception.ServiceException(
+                    com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_CONFIGURATION.getCode(),
+                    "副本根目录只能包含字母、数字、点、下划线、斜杠");
+        }
+        if (java.util.Set.of("/", "/root", "/etc", "/usr", "/bin", "/sbin", "/var", "/boot", "/dev", "/proc", "/sys", "/opt")
+                .contains(value)) {
+            throw new com.company.sales.framework.common.exception.ServiceException(
+                    com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_CONFIGURATION.getCode(),
+                    "不能使用系统目录作为副本根目录");
+        }
+        if (!value.startsWith("/opt/channel-sales/")) {
+            throw new com.company.sales.framework.common.exception.ServiceException(
+                    com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_CONFIGURATION.getCode(),
+                    "副本根目录必须在 /opt/channel-sales/ 下（该目录是挂载卷，重建容器也不会丢）");
+        }
+        return value;
+    }
+
     /** 只允许 *.aliyuncs.com：令牌不会被发到任意地址 */
     private static void validateDomain(String domain) {
         if (StrUtil.isBlank(domain)) {
@@ -235,6 +284,78 @@ public class ChannelDevSettingService {
     public long deepTokenLimit() {
         Long value = get().getDeepTokenLimit();
         return value == null || value <= 0 ? 300_000L : value;
+    }
+
+    /**
+     * Codeup 折算全局参数：活跃天折算系数（dev.active_day_factor，默认 1.2）
+     * 与内部人力单价（dev.man_day_cost，默认 1200）。
+     *
+     * <p>只影响之后的新立项：立项时快照进项目（man_day_factor_snapshot / man_day_cost_snapshot），
+     * 历史项目与已结项项目按快照算，改这里不会让老项目利润漂移（§2.5）。
+     *
+     * <p>权限口径（§1.1）：折算系数本身不是金额，有 dev-setting:query 即可看；
+     * <b>内部人力单价是内部估算工时单价，仅总控（channel:finance:secret）可见/可改</b>——
+     * 项目经理只有 dev-setting 权限（用于配置 Codeup 仓库同步），绝不能看到或改动单价。
+     */
+    public java.util.Map<String, Object> laborConfig() {
+        businessGuard.requirePermission("channel:dev-setting:query");
+        // Map.of 不允许 null：无 secret 时单价键也要存在（值为 null），用 HashMap
+        java.util.Map<String, Object> out = new java.util.HashMap<>();
+        out.put("activeDayFactor", configValue(KEY_ACTIVE_DAY_FACTOR, DEFAULT_ACTIVE_DAY_FACTOR));
+        // 无 secret（如项目经理）：单价不可见
+        out.put("manDayCost", businessGuard.hasPermission("channel:finance:secret")
+                ? configValue(KEY_MAN_DAY_COST, DEFAULT_MAN_DAY_COST) : null);
+        return out;
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void updateLaborConfig(java.math.BigDecimal activeDayFactor, java.math.BigDecimal manDayCost) {
+        businessGuard.requirePermission("channel:dev-setting:update");
+        if (activeDayFactor != null && (activeDayFactor.signum() <= 0
+                || activeDayFactor.compareTo(new java.math.BigDecimal("9999.99")) > 0)) {
+            throw exception(INVALID_CONFIGURATION);
+        }
+        if (manDayCost != null && (manDayCost.signum() <= 0
+                || manDayCost.compareTo(new java.math.BigDecimal("9999999999999999.99")) > 0)) {
+            throw exception(INVALID_CONFIGURATION);
+        }
+        // 单价是内部底账金额：改它必须总控（channel:finance:secret）
+        if (manDayCost != null) {
+            businessGuard.requirePermission("channel:finance:secret");
+        }
+        upsertConfig(KEY_ACTIVE_DAY_FACTOR, activeDayFactor);
+        upsertConfig(KEY_MAN_DAY_COST, manDayCost);
+        var log = runLogService.op("update_setting")
+                .content("活跃天折算系数", activeDayFactor == null ? "未修改" : activeDayFactor.stripTrailingZeros().toPlainString());
+        // 运行日志对拥有 channel:project-dev:query 的项目经理可见：单价数字绝不写进共享日志，
+        // 只记「已调整」；具体值与变更人由 channel_config.dev.man_day_cost 的 config_value + updater 留痕可审计
+        if (manDayCost != null) {
+            log.content("内部人力单价", "已调整");
+        }
+        log.success("保存 Codeup 折算参数（仅影响之后的新立项）");
+    }
+
+    private String configValue(String key, String defaultValue) {
+        return jdbcTemplate.queryForList("SELECT config_value FROM channel_config WHERE config_key=? AND tenant_id=? AND deleted=0",
+                        String.class, key, com.company.sales.module.channel.framework.tenant.ChannelTenantContext.tenantId())
+                .stream().findFirst().orElse(defaultValue);
+    }
+
+    private void upsertConfig(String key, java.math.BigDecimal value) {
+        if (value == null) {
+            return;
+        }
+        Long tenant = com.company.sales.module.channel.framework.tenant.ChannelTenantContext.tenantId();
+        String plain = value.stripTrailingZeros().toPlainString();
+        Integer count = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_config WHERE tenant_id=? AND config_key=?",
+                Integer.class, tenant, key);
+        if (count == null || count == 0) {
+            jdbcTemplate.update("INSERT INTO channel_config(config_key, config_value, creator, updater, tenant_id) VALUES(?,?,?,?,?)",
+                    key, plain, String.valueOf(businessGuard.actor()), String.valueOf(businessGuard.actor()), tenant);
+        } else {
+            jdbcTemplate.update("UPDATE channel_config SET config_value=?, updater=? WHERE tenant_id=? AND config_key=? AND deleted=0",
+                    plain, String.valueOf(businessGuard.actor()), tenant, key);
+        }
     }
 
     public boolean overBudget() {

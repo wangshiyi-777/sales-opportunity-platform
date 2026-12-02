@@ -29,8 +29,12 @@ public class ListReceivablePlansTool extends AbstractChannelTool {
         this.businessGuard = businessGuard;
     }
 
+    @jakarta.annotation.Resource
+    private com.company.sales.module.channel.service.ChannelBusinessGuard permissionGuard;
+
     @Override
     protected Object doExecute(JSONObject input) {
+        permissionGuard.requirePermission("channel:finance:contract");
         Long opportunityId = input.getLong("opportunityId");
         if (opportunityId == null) {
             return error("缺少商机编号");

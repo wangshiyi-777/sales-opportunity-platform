@@ -79,14 +79,16 @@ public class ChannelAmountService {
                 + " AND c.kind='own' AND c.status IN ('draft','pending_sign')" + scope, opportunityId));
         vo.setReceivableAmount(decimal("SELECT COALESCE(SUM(p.amount),0)" + planJoin + scope, opportunityId));
         vo.setReceivedAmount(decimal("SELECT COALESCE(SUM(" + PLAN_ALLOCATED + "),0)" + planJoin + scope, opportunityId));
-        vo.setOverdueAmount(decimal("SELECT COALESCE(SUM(p.amount - " + PLAN_ALLOCATED + "),0)" + planJoin
+        vo.setOverdueAmount(decimal("SELECT COALESCE(SUM(p.amount - " + PLAN_SETTLED + "),0)" + planJoin
                 + " AND " + SIGNED + " AND " + PLAN_OVERDUE + scope, opportunityId));
         vo.setInvoicedAmount(decimal("SELECT COALESCE(SUM(" + CONTRACT_INVOICED + "),0)" + contractJoin
                 + " AND c.kind='own'" + scope, opportunityId));
-        vo.setInvoicedUnreceivedAmount(decimal("SELECT COALESCE(SUM(GREATEST(" + PLAN_INVOICED + " - " + PLAN_ALLOCATED + ",0)),0)"
+        vo.setInvoicedUnreceivedAmount(decimal("SELECT COALESCE(SUM(GREATEST(" + PLAN_INVOICED + " - " + PLAN_SETTLED + ",0)),0)"
                 + planJoin + scope, opportunityId));
         // 未收按合同算：签了合同但还没排应收计划的部分也是没收到的钱（与老板四个数一致）
-        vo.setUnpaidAmount(vo.getOwnContractAmount().subtract(vo.getReceivedAmount()).max(BigDecimal.ZERO));
+        vo.setDeductedAmount(decimal("SELECT COALESCE(SUM(" + CONTRACT_DEDUCTED + "),0)" + contractJoin
+                + " AND c.kind='own' AND " + SIGNED + scope, opportunityId));
+        vo.setUnpaidAmount(vo.getOwnContractAmount().subtract(vo.getReceivedAmount()).subtract(vo.getDeductedAmount()).max(BigDecimal.ZERO));
         vo.setUninvoicedAmount(vo.getOwnContractAmount().subtract(vo.getInvoicedAmount()).max(BigDecimal.ZERO));
         vo.setUnplannedAmount(vo.getOwnContractAmount().subtract(vo.getReceivableAmount()).max(BigDecimal.ZERO));
         return vo;
@@ -156,7 +158,7 @@ public class ChannelAmountService {
                 });
         jdbcTemplate.queryForList("SELECT c.opportunity_id, COALESCE(SUM(p.amount),0) receivable_amount,"
                         + " COALESCE(SUM(" + PLAN_ALLOCATED + "),0) received_amount,"
-                        + " COALESCE(SUM(CASE WHEN " + SIGNED + " AND " + PLAN_OVERDUE + " THEN p.amount - " + PLAN_ALLOCATED
+                        + " COALESCE(SUM(CASE WHEN " + SIGNED + " AND " + PLAN_OVERDUE + " THEN p.amount - " + PLAN_SETTLED
                         + " ELSE 0 END),0) overdue_amount"
                         + " FROM channel_receivable_plan p JOIN channel_contract c ON c.id=p.contract_id AND c.tenant_id=p.tenant_id"
                         + " AND c.deleted=0 AND c.kind='own' JOIN channel_opportunity op ON op.id=c.opportunity_id AND op.tenant_id=c.tenant_id"

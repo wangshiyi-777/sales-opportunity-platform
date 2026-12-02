@@ -41,4 +41,15 @@ public class PayableSaveReqVO {
 
     @Schema(description = "备注")
     private String remark;
+
+    @Schema(description = "登记幂等键：同一次录入重复提交用同一个值，可不传（服务端自动生成）")
+    private String requestKey;
+
+    private Boolean allowAdvanceFunding;
+    private Long linkedReceivablePlanId;
+    private String costCategory;
+    private String inputInvoiceStatus;
+    private BigDecimal inputTaxRate;
+    private String inputInvoiceNo;
+    private String fileIds;
 }

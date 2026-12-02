@@ -1,5 +1,6 @@
 package com.company.sales.module.channel.service.contractarchive;
 
+import com.company.sales.module.channel.util.ChannelJdbc;
 import cn.hutool.core.util.StrUtil;
 import com.company.sales.module.channel.controller.admin.contractarchive.vo.ContractArchiveCreateReqVO;
 import com.company.sales.module.channel.controller.admin.contractarchive.vo.ContractArchiveRespVO;
@@ -42,7 +43,7 @@ public class ChannelContractArchiveService {
     private ChannelVisionRecognizer visionRecognizer;
 
     public List<ContractArchiveRespVO> list() {
-        businessGuard.requirePermission("channel:debt:query");
+        businessGuard.requirePermission("channel:finance:cost-accounting");
         return jdbcTemplate.query("SELECT a.*, c.name AS contract_name, c.amount AS contract_amount FROM channel_contract_archive a"
                         + " LEFT JOIN channel_contract c ON c.id=a.contract_id AND c.tenant_id=a.tenant_id"
                         + " WHERE a.tenant_id=? AND a.deleted=0 ORDER BY a.id DESC",
@@ -119,12 +120,11 @@ public class ChannelContractArchiveService {
             matched = diff.abs().compareTo(TOLERANCE) < 0;
         }
         String actor = businessGuard.actor().toString();
-        jdbcTemplate.update("INSERT INTO channel_contract_archive(contract_id,file_id,recognized_amount,matched,diff,remark,"
+        Long id = ChannelJdbc.insertReturningId(jdbcTemplate, "INSERT INTO channel_contract_archive(contract_id,file_id,recognized_amount,matched,diff,remark,"
                         + "creator,updater,tenant_id) VALUES(?,?,?,?,?,?,?,?,?)",
                 request.getContractId(), request.getFileId(), amount, matched, diff, StrUtil.trimToNull(request.getRemark()),
                 actor, actor, tenant);
-        Long id = jdbcTemplate.queryForObject("SELECT id FROM channel_contract_archive WHERE tenant_id=? AND creator=?"
-                + " ORDER BY id DESC LIMIT 1", Long.class, tenant, actor);
+        
         if (opportunityId != null) {
             businessGuard.record(opportunityId, "contract_archive", id, "create", null,
                     Map.of("matched", matched == null ? false : matched, "diff", diff == null ? BigDecimal.ZERO : diff),

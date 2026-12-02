@@ -16,16 +16,16 @@
     <div class="detail-head">
       <div class="detail-head__main">
         <b class="detail-title">{{ opp?.name }}</b>
-        <span class="detail-sub">
+        <span v-if="canPresales" class="detail-sub">
           {{ channelName }}<template v-if="customerName"> · {{ customerName }}</template>
         </span>
       </div>
-      <el-tag v-if="stageLabel" size="small" type="info">{{ stageLabel }}</el-tag>
+      <el-tag v-if="stageLabel && canPresales" size="small" type="info">{{ stageLabel }}</el-tag>
     </div>
 
     <!-- 阶段条：谈 · 签 · 交付 · 收 -->
     <div class="stage-bars">
-      <div v-for="step in stages" :key="step.key" class="stage-bar">
+      <div v-for="step in visibleStages" :key="step.key" class="stage-bar">
         <div class="stage-bar__track" :class="'is-' + step.state"></div>
         <div class="stage-bar__text">
           <b>{{ step.label }}</b>
@@ -35,41 +35,46 @@
     </div>
 
     <!-- 钱：客户预算 / 约定价 / 本方合同 / 已开票 / 已收 / 还欠 -->
-    <div class="money-cards">
-      <div class="money-card">
+    <div v-if="canPresales || canContract || canSecret" class="money-cards">
+      <div v-if="canPresales" class="money-card">
         <span class="money-card__label">客户预算</span>
         <b class="money-card__value">{{ formatWan(amounts?.customerBudget) }}</b>
       </div>
-      <div class="money-card">
+      <div v-if="canSecret" class="money-card">
         <span class="money-card__label">约定价</span>
         <b class="money-card__value">{{ formatWan(opp?.agreedPrice) }}</b>
         <span v-if="evidenceCount > 0" class="money-card__hint is-success">有凭证</span>
       </div>
-      <div class="money-card">
+      <div v-if="canContract" class="money-card">
         <span class="money-card__label">本方合同</span>
         <b class="money-card__value">{{ formatWan(amounts?.ownContractAmount) }}</b>
         <span v-if="pendingContractCount > 0" class="money-card__hint">
           待签 {{ pendingContractCount }} 份
         </span>
       </div>
-      <div class="money-card">
+      <div v-if="canContract" class="money-card">
         <span class="money-card__label">已开票</span>
         <b class="money-card__value">{{ formatWan(amounts?.invoicedAmount) }}</b>
       </div>
-      <div class="money-card">
+      <div v-if="canContract" class="money-card">
         <span class="money-card__label">已收</span>
         <b class="money-card__value is-success">{{ formatWan(amounts?.receivedAmount) }}</b>
       </div>
-      <div class="money-card" :class="{ 'is-warn': Number(amounts?.unpaidAmount) > 0 }">
+      <div v-if="canContract" class="money-card" :class="{ 'is-warn': Number(amounts?.unpaidAmount) > 0 }">
         <span class="money-card__label">还欠</span>
         <b class="money-card__value">{{ formatWan(amounts?.unpaidAmount) }}</b>
         <span v-if="Number(amounts?.overdueAmount) > 0" class="money-card__hint is-danger">
           逾期 {{ formatWan(amounts?.overdueAmount) }}
         </span>
       </div>
+      <div v-if="canContract && Number(amounts?.deductedAmount) > 0" class="money-card">
+        <span class="money-card__label">已批扣减</span>
+        <b class="money-card__value">{{ formatWan(amounts?.deductedAmount) }}</b>
+      </div>
     </div>
 
     <!-- 一页到底：谈 / 签 / 收 / 记录 直接复用商机详情（inline 形态，不弹抽屉） -->
+    <!-- 四期：三块常驻面板（拿单卡 / 损益 / 成员产出）已移入详情页签内，不再压在这里 -->
     <el-divider />
     <OpportunityDetailDrawer
       ref="bodyRef"
@@ -83,6 +88,7 @@
 </template>
 
 <script setup lang="ts">
+import { useChannelPerm } from '../components/useChannelPerm'
 import { formatWan } from '../components/useChannelFormat'
 import { DICT_TYPE, getStrDictOptions } from '@/utils/dict'
 import {
@@ -106,6 +112,8 @@ import OpportunityDetailDrawer from '../opportunity/OpportunityDetailDrawer.vue'
  */
 defineOptions({ name: 'ChannelProjectDetail' })
 
+const { canSecret, canPresales, canContract } = useChannelPerm()
+
 const route = useRoute()
 const router = useRouter()
 
@@ -118,6 +126,7 @@ const opp = ref<Opportunity>()
 const amounts = ref<OpportunityAmountSummary>()
 const chain = ref<OpportunityChainStatus>()
 const projectStatus = ref<string>()
+const projectId = ref<number>()
 const channelName = ref('')
 const customerName = ref('')
 const evidenceCount = ref(0)
@@ -205,7 +214,7 @@ const stages = computed(() => {
         ? 'doing'
         : 'doing'
   const collectState =
-    contract > 0 && received >= contract
+    contract > 0 && received + Number(amounts.value?.deductedAmount ?? 0) >= contract
       ? 'done'
       : overdue > 0
         ? 'stuck'
@@ -238,6 +247,14 @@ const stages = computed(() => {
   ]
 })
 
+const visibleStages = computed(() =>
+  stages.value.filter((step) => {
+    if (step.key === 'talk') return canPresales.value
+    if (step.key === 'sign' || step.key === 'collect') return canContract.value
+    return true
+  })
+)
+
 const load = async () => {
   if (!id.value) {
     return
@@ -261,9 +278,9 @@ const load = async () => {
     chain.value = chainList?.[0]
     projectStatus.value = projects?.list?.[0]?.status
     evidenceCount.value = Array.isArray(evidence) ? evidence.length : 0
-    const projectId = projects?.list?.[0]?.id
-    milestones.value = projectId
-      ? ((await AcceptanceApi.listByProject(projectId).catch(() => [])) ?? [])
+    projectId.value = projects?.list?.[0]?.id
+    milestones.value = projectId.value
+      ? ((await AcceptanceApi.listByProject(projectId.value).catch(() => [])) ?? [])
       : []
     await resolveNames(parties?.list ?? [])
   } finally {

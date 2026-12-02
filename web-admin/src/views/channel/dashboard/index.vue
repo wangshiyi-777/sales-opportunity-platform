@@ -2,7 +2,22 @@
   <div class="dash" v-loading="loading">
     <header class="dash-head">
       <div>
-        <h1 class="dash-head__title">{{ greeting }}</h1>
+        <div class="dash-head__row">
+          <h1 class="dash-head__title">{{ workbenchTitle }}</h1>
+          <!-- 三期：一人多职时显示视角胶囊；单职能不渲染，避免噪音 -->
+          <div v-if="showLensBar" class="lens">
+            <button
+              v-for="lens in lensOptions"
+              :key="lens.key"
+              type="button"
+              class="lens__item"
+              :class="{ 'is-active': activeLens === lens.key }"
+              @click="activeLens = lens.key"
+            >
+              {{ lens.label }}
+            </button>
+          </div>
+        </div>
         <div class="dash-head__date">{{ headline }}</div>
       </div>
       <div class="dash-head__actions">
@@ -11,6 +26,7 @@
           type="primary"
           plain
           :loading="aiLoading"
+          v-if="canSecret"
           v-hasPermi="['channel:assistant:query']"
           @click="loadSummary"
         >
@@ -25,7 +41,7 @@
     </div>
 
     <!-- 老板四问：一块面板，电信还欠最醒目 -->
-    <section class="ask">      <div
+    <section v-if="canSecret" class="ask">      <div
         v-for="item in asks"
         :key="item.key"
         class="ask__item"
@@ -46,6 +62,67 @@
         <div class="ask__hint">{{ item.hint }}</div>
       </div>
     </section>
+
+    <!-- 三期：非总控按「拥有的能力并集」平铺指标，不再 if-else 互斥吞面板 -->
+    <section v-if="!canSecret && summary" class="ask">
+      <template v-if="inLens('sales') && capPresales">
+        <div class="ask__item">
+          <div class="ask__label">负责的活跃商机</div>
+          <div class="ask__value">{{ summary.activeOpportunityCount ?? 0 }}</div>
+        </div>
+        <div class="ask__item">
+          <div class="ask__label">今天该跟进</div>
+          <div class="ask__value">{{ todayFollowCount }}</div>
+        </div>
+      </template>
+
+      <template v-if="inLens('sales') && capContractView && !capFinanceOps">
+        <div class="ask__item">
+          <div class="ask__label">我的待回款</div>
+          <div class="ask__value">{{ formatWan(summary.unpaidAmount) }}</div>
+        </div>
+      </template>
+
+      <template v-if="inLens('finance') && capFinanceOps">
+        <div class="ask__item">
+          <div class="ask__label">已开票未回款</div>
+          <div class="ask__value">{{ formatWan(summary.invoicedUnreceivedAmount) }}</div>
+        </div>
+        <div class="ask__item">
+          <div class="ask__label">待排正式应收</div>
+          <div class="ask__value">{{ formatWan(summary.unplannedAmount) }}</div>
+        </div>
+      </template>
+
+      <template v-if="inLens('delivery') && capDeliveryManage">
+        <div class="ask__item">
+          <div class="ask__label">交付中的项目</div>
+          <div class="ask__value">{{ summary.deliveringProjectCount ?? 0 }}</div>
+        </div>
+      </template>
+
+      <template v-if="inLens('delivery') && (capDeliveryExec || capDevCode)">
+        <div class="ask__item">
+          <div class="ask__label">待我处理的事项</div>
+          <div class="ask__value">{{ myDeliveryCount }}</div>
+        </div>
+      </template>
+    </section>
+
+    <!-- 四期：顶部「＋ 记一笔」素白录入条（点击直接开三合一抽屉的记账页） -->
+    <div class="record-bar" @click="openRecord">
+      <Icon icon="ep:plus" class="record-bar__icon" />
+      <span class="record-bar__text">记一笔：粘微信记录 / 拖入 Word、Excel、PDF、截图</span>
+    </div>
+
+    <!-- 四期：财务指令池不再独立占一整块；有数据时以折叠块形式挂在待办区上方，0 条时高度为 0 -->
+    <FinanceInstructionPool
+      v-if="
+        (inLens('finance') && (capFinanceOps || canSecret)) ||
+        (inLens('sales') && checkPermi(['channel:finance:instruction:create']))
+      "
+      collapsed
+    />
 
     <div class="dash-main">
       <!-- 今天要做的：待办、提醒、任务都在这，按 已过期 / 今天 / 以后 分组 -->
@@ -161,6 +238,14 @@
           </el-button>
         </section>
 
+        <!-- 四期：超过 60 天的静态缺漏折叠条（0 条不渲染；PM/实施/研发/纯财务不显示） -->
+        <div v-if="staleRiskCount > 0" class="stale-bar">
+          <span class="stale-bar__text">
+            另有 <b>{{ staleRiskCount }}</b> 条历史老项目缺底价或未补合同（已自动收起）
+          </span>
+          <el-button link type="primary" size="small" @click="goStaleProjects">去集中补录 ›</el-button>
+        </div>
+
         <!-- 未来 3 个月要收的钱 -->
         <section v-if="checkPermi(['channel:debt:query'])" class="panel">
           <div class="panel__head">
@@ -191,7 +276,9 @@
 </template>
 
 <script setup lang="ts">
-import { CHANNEL_DATA_CHANGED } from '../components/agent/useAgentContext'
+import { useChannelPerm, useChannelLenses } from '../components/useChannelPerm'
+import FinanceInstructionPool from './FinanceInstructionPool.vue'
+import { CHANNEL_DATA_CHANGED, useAgentContext } from '../components/agent/useAgentContext'
 import { Refresh } from '@element-plus/icons-vue'
 import { formatAmount, formatWan } from '../components/useChannelFormat'
 import { DashboardApi, DashboardSummary, DashboardRisk } from '@/api/channel/dashboard'
@@ -210,6 +297,13 @@ import { checkPermi } from '@/utils/permission'
 
 defineOptions({ name: 'ChannelDashboard' })
 
+// 三期：七大原子能力 + 视角胶囊（一人多职取并集，不再互斥）
+const {
+  canSecret, capPresales, capContractView, capFinanceOps,
+  capDeliveryManage, capDeliveryExec, capDevCode
+} = useChannelPerm()
+const { options: lensOptions, showLensBar, activeLens, inLens } = useChannelLenses()
+
 const { loadUsers } = useChannelNames()
 
 const loading = ref(true)
@@ -222,6 +316,11 @@ const RISK_META: {
   label: string
   tagType: 'primary' | 'warning' | 'danger' | 'success' | 'info'
 }[] = [
+  { kind: 'planned_follow_up', label: '计划跟进', tagType: 'primary' },
+  { kind: 'unplanned_receivable', label: '待排应收', tagType: 'warning' },
+  { kind: 'receivable_due_soon', label: '应收临期', tagType: 'warning' },
+  { kind: 'contract_promise_due', label: '承诺打款到期', tagType: 'warning' },
+  { kind: 'deduction_pending_approval', label: '平账待审批', tagType: 'primary' },
   { kind: 'stale_opportunity', label: '商机停滞', tagType: 'warning' },
   { kind: 'solution_feedback', label: '方案无反馈', tagType: 'warning' },
   { kind: 'quote_feedback', label: '报价无反馈', tagType: 'warning' },
@@ -247,15 +346,46 @@ const weekly = ref<ChannelWeeklyReport>()
 const stuckDeals = ref<StuckDeal[]>([])
 const forecast = ref<DebtForecast>()
 const promiseReminders = ref<DebtPromiseReminder[]>([])
-const WEEK = ['日', '一', '二', '三', '四', '五', '六']
 
-/** 打招呼：早上好 / 下午好 / 晚上好 */
-const greeting = computed(() => {
-  const d = new Date()
-  const hour = d.getHours()
-  const part = hour < 6 ? '凌晨好' : hour < 12 ? '早上好' : hour < 18 ? '下午好' : '晚上好'
-  return `${part} · ${d.getMonth() + 1} 月 ${d.getDate()} 日 周${WEEK[d.getDay()]}`
+/** 四期：顶部「＋ 记一笔」直接开三合一抽屉的记账页 */
+const { openAgent } = useAgentContext()
+const openRecord = () => openAgent()
+
+/** 四期：被折叠的「60 天以上静态缺漏」条数 */
+const staleRiskCount = computed(() => Number(summary.value?.staleRiskCount ?? 0))
+const goStaleProjects = () => {
+  router.push({ path: '/channel/project', query: { flag: 'missing-price' } })
+}
+
+/** 工作台标题：按能力并集拼，不再三元互斥（一人多职要能体现） */
+const workbenchTitle = computed(() => {
+  if (canSecret.value) return '经营工作台'
+  const names: string[] = []
+  if (capPresales.value) names.push('商务')
+  if (capDeliveryManage.value) names.push('交付')
+  if (capDeliveryExec.value && !capDeliveryManage.value) names.push('实施')
+  if (capDevCode.value) names.push('研发')
+  if (capFinanceOps.value) names.push('财务')
+  return names.length ? `${names.join(' · ')}工作台` : '工作台'
 })
+
+/** 今天我该跟进几件（只有商务能力才显示） */
+const todayFollowCount = computed(() => {
+  const list = summary.value?.risks ?? []
+  return list.filter((row) => row.kind === 'planned_follow_up' || row.kind === 'stale_opportunity').length
+})
+
+/** 指派给我的未关闭交付事项（实施/研发首页用来干活） */
+const myDeliveryCount = ref(0)
+const loadMyDelivery = async () => {
+  if (!capDeliveryExec.value && !capDevCode.value) return
+  try {
+    const { DeliveryItemApi } = await import('@/api/channel/deliveryitem')
+    myDeliveryCount.value = (await DeliveryItemApi.mine()).length
+  } catch {
+    myDeliveryCount.value = 0
+  }
+}
 
 /** 一句话交代今天：昨天到账多少、今天有几件过期 */
 const headline = computed(() => {
@@ -550,7 +680,7 @@ const openOpportunity = (row: DashboardRisk) => {
 const getData = async () => {
   loading.value = true
   try {
-    const canDebt = checkPermi(['channel:debt:query'])
+    const canDebt = canSecret.value && checkPermi(['channel:debt:query'])
     const [dash, d, w, stuck, fc, reminders] = await Promise.all([
       DashboardApi.getSummary({ ownerUserId: ownerUserId.value }),
       canDebt ? DebtApi.summary().catch(() => undefined) : Promise.resolve(undefined),
@@ -586,6 +716,7 @@ const loadSummary = async () => {
 onMounted(() => {
   loadUsers()
   getData()
+  loadMyDelivery()
 })
 
 /** 业务助手写入数据后自动刷新 */
@@ -628,11 +759,92 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   justify-content: space-between;
 }
 
+/* 四期：顶部记一笔条 + 历史老账折叠条 */
+.record-bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  height: 46px;
+  padding: 0 14px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  color: var(--el-text-color-placeholder);
+  cursor: pointer;
+  background: var(--ch-surface, #fff);
+  border: 1px solid var(--ch-border, var(--el-border-color));
+  border-radius: var(--ch-radius-btn, 6px);
+}
+
+.record-bar:hover {
+  color: var(--el-color-primary);
+  border-color: var(--el-color-primary);
+}
+
+.record-bar__icon {
+  font-size: 15px;
+}
+
+.stale-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 12px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  background: var(--el-fill-color-lighter);
+  border-radius: var(--ch-radius-btn, 6px);
+}
+
+.stale-bar__text b {
+  color: var(--el-text-color-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.dash-head__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
 .dash-head__title {
   margin: 0;
   font-size: 20px;
   font-weight: 600;
   line-height: 1.3;
+}
+
+/* 三期：全局视角胶囊（一人多职时出现，单职能不渲染） */
+.lens {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid var(--ch-border, var(--el-border-color));
+  border-radius: var(--ch-radius-btn, 6px);
+}
+
+.lens__item {
+  padding: 3px 12px;
+  font-size: 12px;
+  color: var(--ch-ink-2, var(--el-text-color-regular));
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-right: 1px solid var(--ch-border, var(--el-border-color));
+}
+
+.lens__item:last-child {
+  border-right: none;
+}
+
+.lens__item:hover {
+  color: var(--ch-primary, var(--el-color-primary));
+}
+
+.lens__item.is-active {
+  color: #fff;
+  background: var(--ch-primary, var(--el-color-primary));
 }
 
 .dash-head__date {

@@ -42,6 +42,13 @@
           />
         </el-select>
       </el-form-item>
+      <template v-if="canCostAccounting">
+        <el-divider content-position="left">购方开票资料</el-divider>
+        <el-form-item label="纳税人识别号"><el-input v-model="formData.taxNo" maxlength="64" /></el-form-item>
+        <el-form-item label="开户行"><el-input v-model="formData.bankName" maxlength="200" /></el-form-item>
+        <el-form-item label="银行账号"><el-input v-model="formData.bankAccount" maxlength="100" /></el-form-item>
+        <el-form-item label="注册地址及电话"><el-input v-model="formData.billingAddressPhone" maxlength="300" /></el-form-item>
+      </template>
       <el-form-item label="备注" prop="remark">
         <el-input v-model="formData.remark" type="textarea" placeholder="请输入备注" />
       </el-form-item>
@@ -55,6 +62,7 @@
   </Drawer>
 </template>
 <script setup lang="ts">
+import { useChannelPerm } from '../components/useChannelPerm'
 import PartySelect from '../debt/PartySelect.vue'
 import { useUserStore } from '@/store/modules/user'
 import { getIntDictOptions, getStrDictOptions, DICT_TYPE } from '@/utils/dict'
@@ -65,7 +73,8 @@ import UserSelect from '../components/UserSelect.vue'
 defineOptions({ name: 'PartyForm' })
 
 const { t } = useI18n() // 国际化
-const message = useMessage() // 消息弹窗
+const message = useMessage()
+const { canCostAccounting } = useChannelPerm() // 消息弹窗
 
 const dialogVisible = ref(false) // 弹窗的是否展示
 const dialogTitle = ref('') // 弹窗的标题

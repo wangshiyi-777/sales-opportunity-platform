@@ -59,6 +59,11 @@
       <el-form-item label="沟通内容" prop="content"
         ><el-input v-model="formData.content" type="textarea" :rows="4"
       /></el-form-item>
+      <el-button v-if="formData.opportunityId && formData.content?.trim()" v-hasPermi="['channel:assistant:query']"
+        link type="primary" :loading="extracting" @click="extractNextActions">AI 提炼下一步</el-button>
+      <div v-if="suggestedActions.length" class="mb-12px">
+        <el-button v-for="action in suggestedActions" :key="action" size="small" @click="applyNextAction(action)">{{ action }}</el-button>
+      </div>
       <el-row :gutter="12">
         <el-col :span="12">
           <el-form-item label="下一步动作" prop="nextAction">
@@ -73,6 +78,11 @@
               type="datetime"
               class="!w-full"
             />
+            <div class="flex gap-8px">
+              <el-button v-for="option in quickDates" :key="option.days" link type="primary" @click="setFollowDate(option.days)">
+                {{ option.label }}
+              </el-button>
+            </div>
           </el-form-item>
         </el-col>
       </el-row>
@@ -88,6 +98,7 @@
 </template>
 
 <script setup lang="ts">
+import { AssistantApi } from '@/api/channel/assistant'
 import { getStrDictOptions, DICT_TYPE } from '@/utils/dict'
 import { FollowUpApi, FollowUpSaveRequest } from '@/api/channel/followup'
 import { OpportunityApi, Opportunity } from '@/api/channel/opportunity'
@@ -212,6 +223,45 @@ const open = async (type: 'create' | 'update', id?: number, opportunityId?: numb
   }
 }
 const emit = defineEmits<{ success: [] }>()
+const extracting = ref(false)
+const suggestedActions = ref<string[]>([])
+const extractNextActions = async () => {
+  const id = formData.value.opportunityId
+  const text = formData.value.content?.trim()
+  if (!id || !text) return
+  extracting.value = true
+  try {
+    const result = await AssistantApi.meetingMinutes({ opportunityId: id, text })
+    suggestedActions.value = [...new Set(result.nextActions)]
+    if (!suggestedActions.value.length) message.info('未提炼到明确的下一步动作')
+  } finally {
+    extracting.value = false
+  }
+}
+const applyNextAction = (action: string) => {
+  formData.value.nextAction = action
+  suggestedActions.value = []
+}
+
+const quickDates = computed(() => {
+  const options = [
+    { days: 0, label: '今天' },
+    { days: 1, label: '明天' },
+    { days: 3, label: '+3天' }
+  ]
+  // 下周一：今天 + (8 - 星期) % 7（周日是 0，周一为 1 → 周一回到 1，其余按差值）
+  const now = new Date()
+  const day = now.getDay()
+  const daysToMonday = day === 0 ? 1 : 8 - day
+  options.push({ days: daysToMonday, label: '下周一' })
+  return options
+})
+const setFollowDate = (days: number) => {
+  const date = new Date()
+  date.setDate(date.getDate() + days)
+  formData.value.nextFollowUpTime = date.getTime()
+}
+
 const submitForm = async () => {
   await formRef.value.validate()
   formLoading.value = true

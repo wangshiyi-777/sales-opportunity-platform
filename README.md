@@ -75,6 +75,10 @@
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-upgrade-20261102.sql # 增量：研发闭环第三期（AI Review 任务与问题表 + 项目级审查要点，可重复执行）
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-job-dev.sql # 增量：研发闭环定时任务注册（仓库/提交/分析/审查队列，可重复执行）
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-upgrade-20261103.sql # 增量：代码仓库调整（运行记录/同组仓库/分析状态/权限，可重复执行）
+   mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-upgrade-20261115.sql # 里程碑模板与付款触发
+   mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-upgrade-20261127-batch1-rbac.sql # 五类岗位与金额权限
+   mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-upgrade-20261128-batch2-finance.sql # 开票分摊、扣减与正式催收
+   mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-upgrade-20261129-batch3-change.sql # 变更评估与结算
    # 研发设置令牌加密密钥（32 字节，必配，否则不允许保存令牌）：CHANNEL_DEV_TOKEN_KEY=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < ai-business.sql               # AI 模块基础表（14 张，业务助手/大模型所需）
    mysql -uroot -p --default-character-set=utf8mb4 sales_platform < quartz.sql                   # 定时任务表（Quartz JDBC JobStore）
@@ -89,5 +93,7 @@
 3. 按本地环境调整 `backend/sales-server/src/main/resources/application-local.yaml` 的数据库和 Redis 连接；文件中的示例密码仅供本地开发，部署前必须替换。
 4. 后端在 `backend/` 执行 `mvn -pl sales-server -am spring-boot:run`。首次启动后调用一次 `POST /admin-api/infra/job/sync`（或在「系统管理 → 定时任务」点击同步）以加载定时任务。
 5. 前端在 `web-admin/` 执行 `corepack pnpm@10.6.2 install --frozen-lockfile` 和 `corepack pnpm@10.6.2 dev`；本地 API 地址默认 `http://localhost:48080`。
+
+现有环境升级时，按顺序应用三批迁移，再发布本次完整版本的后端与 Web。迁移初始化标准角色，账号归属由系统管理员在对应租户内分配。Web 与移动端共用新版后端。
 
 AI 模型需要在系统配置中添加密钥后启用。为避免继承样例云存储凭据，初始化 SQL 中的云存储密钥已清空，需要在部署环境重新配置。

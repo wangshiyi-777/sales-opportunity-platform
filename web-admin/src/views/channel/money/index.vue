@@ -13,12 +13,12 @@ import { loadChannelPage as load } from '../components/mergedPage'
 defineOptions({ name: 'ChannelMoney' })
 
 const tabs = [
-  { key: 'debt', label: '电信欠款', comp: load('debt') },
-  { key: 'receivable-plan', label: '应收计划', comp: load('receivableplan') },
-  { key: 'receipt', label: '到账流水', comp: load('receipt') },
-  { key: 'receipt-allocation', label: '核销记录', comp: load('receiptallocation') },
-  { key: 'debt-promise', label: '还款承诺', comp: load('debtpromise') },
-  { key: 'receivable-ledger', label: '回款台账', comp: load('receivableledger') },
-  { key: 'debt-limitation', label: '诉讼时效', comp: load('debtlimitation') }
+  { key: 'debt', label: '电信欠款', comp: load('debt'), perm: ['channel:debt:query'], secret: true },
+  { key: 'receivable-plan', label: '应收计划', comp: load('receivableplan'), perm: ['channel:receivable-plan:query'] },
+  { key: 'receipt', label: '到账流水', comp: load('receipt'), perm: ['channel:receipt:query'] },
+  { key: 'receipt-allocation', label: '核销记录', comp: load('receiptallocation'), perm: ['channel:receipt-allocation:query'] },
+  { key: 'debt-promise', label: '还款承诺', comp: load('debtpromise'), perm: ['channel:debt:query'], secret: true },
+  { key: 'receivable-ledger', label: '回款台账', comp: load('receivableledger'), perm: ['channel:receivable-plan:query'] },
+  { key: 'debt-limitation', label: '诉讼时效', comp: load('debtlimitation'), perm: ['channel:debt:query'], secret: true }
 ]
 </script>

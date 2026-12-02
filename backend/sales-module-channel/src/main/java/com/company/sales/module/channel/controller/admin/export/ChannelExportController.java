@@ -30,7 +30,7 @@ public class ChannelExportController {
     @GetMapping("/debt-excel")
     @Operation(summary = "导出欠款/项目清单 Excel")
     @Parameter(name = "channelPartyId", description = "渠道主体编号，为空导出全部", example = "1024")
-    @PreAuthorize("@ss.hasPermission('channel:export:debt')")
+    @PreAuthorize("@ss.hasPermission('channel:export:debt') && @ss.hasPermission('channel:debt:query') && @ss.hasPermission('channel:finance:secret')")
     public void exportDebtExcel(@RequestParam(value = "channelPartyId", required = false) Long channelPartyId,
                                 HttpServletResponse response) throws IOException {
         List<DebtExportRowVO> rows = exportService.debtRows(channelPartyId);

@@ -18,6 +18,7 @@ import java.util.stream.Collectors;
 
 import static com.company.sales.framework.common.exception.util.ServiceExceptionUtil.exception;
 import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_CONFIGURATION;
+import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_REFERENCE;
 
 /**
  * 待办静默：稍后提醒（3 天 / 7 天 / 到月底）与不再提醒这件事。
@@ -32,6 +33,10 @@ public class ChannelRiskSnoozeService {
     private RiskSnoozeMapper snoozeMapper;
     @Resource
     private JdbcTemplate jdbcTemplate;
+    /** 四期：静默前要用它按商机/渠道算出「这个人的可见风险」，指纹以它为准 */
+    @Resource
+    @org.springframework.context.annotation.Lazy
+    private ChannelReminderService reminderService;
     @Resource
     private ChannelBusinessGuard businessGuard;
 
@@ -39,13 +44,36 @@ public class ChannelRiskSnoozeService {
         return risk.getKind() + "|" + risk.getTargetType() + "|" + risk.getTargetId() + "|" + risk.getDueTime();
     }
 
+    /**
+     * 静默一条风险。
+     *
+     * <p>四期安全修复：原来直接信任调用方传来的 {@code fingerprint}，而指纹格式是
+     * {@code kind|targetType|targetId|dueTime}，不含商机编号——
+     * 只要传一个自己可见的商机编号 + 别人那条风险的指纹，就能静默别人的提醒。
+     * 而且不校验风险类型，总控专属的还款承诺/诉讼时效谁都能关。
+     *
+     * <p>现在：先按商机（或渠道）把这个人的可见风险算出来，用「风险类型」比对，
+     * 命中才用服务端算出的指纹写库；客户端传的指纹只作为提示，不参与落库。
+     */
     @Transactional(rollbackFor = Exception.class)
     public void snooze(String kind, Long opportunityId, Long channelPartyId, String fingerprint, LocalDate untilDate) {
         // 静默是写操作，用写权限而不是「查询待办」
         businessGuard.requirePermission("channel:task:update");
-        if (StrUtil.isBlank(fingerprint)) {
+        if (StrUtil.isBlank(kind)) {
             throw exception(INVALID_CONFIGURATION);
         }
+        // 只允许静默「自己看得见且这个角色能看」的风险类型
+        if (!reminderService.canReadRiskKind(kind)) {
+            throw exception(INVALID_CONFIGURATION);
+        }
+        if (opportunityId == null && channelPartyId == null) {
+            throw exception(INVALID_CONFIGURATION);
+        }
+        // 渠道级风险带着商机编号时，仍要确认这单自己看得见
+        if (opportunityId != null) {
+            businessGuard.requireOpportunityOrAssignee(opportunityId);
+        }
+        String canonical = resolveFingerprint(kind, opportunityId, channelPartyId);
         String actor = String.valueOf(businessGuard.actor());
         // 唯一键是 (tenant_id, fingerprint)：命中已存在（含被逻辑删除的）行时复活它并改到期日，避免撞唯一约束
         jdbcTemplate.update("INSERT INTO channel_risk_snooze(kind, opportunity_id, channel_party_id, fingerprint, until_date,"
@@ -53,7 +81,31 @@ public class ChannelRiskSnoozeService {
                         + " ON DUPLICATE KEY UPDATE kind=VALUES(kind), opportunity_id=VALUES(opportunity_id),"
                         + " channel_party_id=VALUES(channel_party_id), until_date=VALUES(until_date),"
                         + " deleted=b'0', updater=VALUES(updater), update_time=NOW()",
-                kind, opportunityId, channelPartyId, fingerprint, untilDate, actor, actor, ChannelTenantContext.tenantId());
+                kind, opportunityId, channelPartyId, canonical, untilDate, actor, actor, ChannelTenantContext.tenantId());
+    }
+
+    /**
+     * 服务端算出这条风险的指纹：只认「按商机/渠道算出来的、当前可见的」风险。
+     *
+     * <p>找不到就拒绝——说明这单没风险、或这单不该被这个人看到。
+     */
+    private String resolveFingerprint(String kind, Long opportunityId, Long channelPartyId) {
+        List<ChannelRiskRespVO> risks = opportunityId != null
+                ? reminderService.risksForOpportunity(opportunityId)
+                : reminderService.visibleRisksIncludingSnoozed();
+        for (ChannelRiskRespVO risk : risks) {
+            if (!kind.equals(risk.getKind())) {
+                continue;
+            }
+            if (opportunityId != null && !opportunityId.equals(risk.getOpportunityId())) {
+                continue;
+            }
+            if (channelPartyId != null && !channelPartyId.equals(risk.getChannelPartyId())) {
+                continue;
+            }
+            return fingerprint(risk);
+        }
+        throw exception(INVALID_REFERENCE);
     }
 
     public List<RiskSnoozeDO> list() {
@@ -64,9 +116,18 @@ public class ChannelRiskSnoozeService {
     @Transactional(rollbackFor = Exception.class)
     public void resume(Long id) {
         businessGuard.requirePermission("channel:task:update");
+        // 四期安全修复：原来只按编号删除，谁都能把别人静默的提醒恢复（或反过来把别人的记录删掉）。
+        // 只有总控可以恢复任意一条，其他人只能恢复自己静默的。
+        boolean secret = businessGuard.hasPermission("channel:finance:secret");
         // 物理删除：逻辑删除会让 (tenant_id, fingerprint) 继续占位，导致再静默同一件事时报唯一键冲突
-        jdbcTemplate.update("DELETE FROM channel_risk_snooze WHERE id=? AND tenant_id=?",
-                id, ChannelTenantContext.tenantId());
+        int deleted = jdbcTemplate.update("DELETE FROM channel_risk_snooze WHERE id=? AND tenant_id=?"
+                        + (secret ? "" : " AND creator=?"),
+                secret
+                        ? new Object[]{id, ChannelTenantContext.tenantId()}
+                        : new Object[]{id, ChannelTenantContext.tenantId(), String.valueOf(businessGuard.actor())});
+        if (deleted == 0) {
+            throw exception(INVALID_REFERENCE);
+        }
     }
 
     /** 过滤掉静默中的风险（看板和待办页共用） */

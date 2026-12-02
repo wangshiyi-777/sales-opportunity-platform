@@ -17,7 +17,7 @@
     <!-- 阶段视图 -->
     <div class="board-tabs">
       <button
-        v-for="tab in TABS"
+        v-for="tab in visibleTabs"
         :key="tab.key"
         class="board-tab"
         :class="{ 'is-active': query.tab === tab.key }"
@@ -26,7 +26,7 @@
         {{ tab.label }}
         <span class="board-tab__count">{{ counts[tab.key] ?? 0 }}</span>
         <span
-          v-if="tab.key === 'collecting' && counts.overdue"
+          v-if="canContract && tab.key === 'collecting' && counts.overdue"
           class="board-tab__badge"
         >逾期 {{ counts.overdue }}</span>
       </button>
@@ -35,7 +35,9 @@
     <!-- 再筛 -->
     <div class="board-filters">
       <span class="board-filters__label">再筛：</span>
+      <!-- 三期：卡点与金额相关，纯交付/研发不显示 -->
       <button
+        v-if="capSecret || capPresales || capContractView"
         class="board-chip"
         :class="{ 'is-active': query.flag === 'stuck' }"
         @click="toggleFlag('stuck')"
@@ -44,6 +46,7 @@
       </button>
       <button
         class="board-chip"
+        v-if="canSecret"
         :class="{ 'is-active': query.flag === 'missing-price' }"
         @click="toggleFlag('missing-price')"
       >
@@ -56,7 +59,10 @@
       >
         里程碑超期
       </button>
+      <button v-if="canPresales" class="board-chip" :class="{ 'is-active': query.flag === 'follow-today' }"
+        @click="toggleFlag('follow-today')">今日待跟进</button>
       <el-select
+        v-if="canPresales"
         v-model="query.channelPartyId"
         placeholder="按渠道"
         clearable
@@ -73,7 +79,7 @@
       </el-select>
       <el-input
         v-model="query.keyword"
-        placeholder="项目、客户、渠道"
+        :placeholder="searchPlaceholder"
         clearable
         class="!w-260px ml-auto"
         @keyup.enter="reload"
@@ -97,9 +103,13 @@
       <el-table-column label="项目" min-width="230">
         <template #default="{ row }">
           <div class="proj-name">{{ row.name }}</div>
-          <div class="proj-sub">
+          <!-- 三期：有售前权看渠道+客户；只有客户联系方式能力（实施/PM）时只看最终客户 -->
+          <div v-if="canPresales" class="proj-sub">
             {{ row.channelName || '未指定渠道' }}<template v-if="row.customerName">
               · {{ row.customerName }}</template>
+          </div>
+          <div v-else-if="capCustomerContact && row.customerName" class="proj-sub">
+            {{ row.customerName }}
           </div>
         </template>
       </el-table-column>
@@ -117,7 +127,7 @@
         <template #default="{ row }">
           <div class="segments">
             <span
-              v-for="step in SEGMENTS"
+              v-for="step in visibleSegments"
               :key="step.key"
               class="segment"
               :class="'is-' + (row.segments?.[step.key] ?? 'todo')"
@@ -134,17 +144,17 @@
         </template>
       </el-table-column>
 
-      <el-table-column label="合同额" width="120" align="right">
+      <el-table-column v-if="canContract" label="合同额" width="120" align="right">
         <template #default="{ row }">
           <span v-if="Number(row.contractAmount) > 0">{{ formatWan(row.contractAmount) }}</span>
-          <span v-else-if="estimateOf(row)" class="proj-muted">
+          <span v-else-if="canPresales && estimateOf(row)" class="proj-muted">
             预计 {{ formatWan(estimateOf(row)!.expected) }}
           </span>
           <span v-else class="proj-muted">—</span>
         </template>
       </el-table-column>
 
-      <el-table-column label="已收" width="110" align="right">
+      <el-table-column v-if="canContract" label="已收" width="110" align="right">
         <template #default="{ row }">
           <span v-if="Number(row.contractAmount) > 0" class="proj-received">
             {{ formatWan(row.receivedAmount) }}
@@ -153,7 +163,7 @@
         </template>
       </el-table-column>
 
-      <el-table-column label="还欠" width="110" align="right">
+      <el-table-column v-if="canSecret" label="还欠" width="110" align="right">
         <template #default="{ row }">
           <span v-if="Number(row.owedAmount) > 0" class="proj-owed">
             {{ formatWan(row.owedAmount) }}
@@ -171,19 +181,73 @@
         </template>
       </el-table-column>
 
-      <el-table-column label="最近跟进" width="120">
+      <el-table-column v-if="canPresales" label="最近跟进" width="120">
         <template #default="{ row }">
           <span v-if="row.lastFollowUpTime">{{ formatFollowDate(row.lastFollowUpTime) }}</span>
           <span v-else class="proj-muted">—</span>
         </template>
       </el-table-column>
 
+      <el-table-column v-if="canPresales" label="下一步 / 计划跟进" min-width="180">
+        <template #default="{ row }">
+          <div>{{ row.nextAction || '—' }}</div>
+          <div v-if="row.nextFollowUpTime" class="proj-muted">{{ formatFollowDate(row.nextFollowUpTime) }}</div>
+        </template>
+      </el-table-column>
+
+      <!--
+        四期：操作按钮同时看「全局功能权限」和「本行许可位」。
+        兼职人员（商务+实施）看同事的单子时，自己只是交付成员，后端会给 canWriteCommercial=false，
+        这里就不该再亮「记跟进 / 立项派单 / 记催款」，否则点下去必然 403。
+      -->
       <el-table-column label="操作" width="110" align="center" fixed="right">
         <template #default="{ row }">
+          <el-button
+            v-if="['talking', 'pending_contract'].includes(row.tab) && row.canWriteCommercial === true"
+            v-hasPermi="['channel:follow-up:create']"
+            link
+            type="primary"
+            @click.stop="openAction(row, 'followup', 'followup')"
+            >记跟进</el-button
+          >
+          <!-- 四期：已定待补合同的主动作是「录合同」，不是立项 -->
+          <el-button
+            v-if="row.tab === 'pending_contract' && row.canWriteCommercial === true"
+            v-hasPermi="['channel:contract:create']"
+            link
+            type="primary"
+            @click.stop="openAction(row, 'contract')"
+            >录合同</el-button
+          >
+          <el-button
+            v-if="row.tab === 'signed' && !row.projectCount && row.canWriteCommercial === true"
+            v-hasPermi="['channel:project:assign']"
+            link
+            type="primary"
+            @click.stop="setupRef.open(row.opportunityId)"
+            >立项派单</el-button
+          >
+          <el-button
+            v-if="row.tab === 'collecting' && row.canWriteCommercial === true && checkPermi(['channel:invoice:create'])"
+            link
+            type="primary"
+            @click.stop="openAction(row, 'receivable')"
+            >开票 / 核销</el-button
+          >
+          <el-button
+            v-else-if="row.tab === 'collecting' && row.canWriteCommercial === true"
+            v-hasPermi="['channel:collection:manage']"
+            link
+            type="primary"
+            @click.stop="openAction(row, 'receivable')"
+            >记催款</el-button
+          >
           <el-button
             link
             type="primary"
             size="small"
+            v-if="row.projectCount && !['settled', 'lost'].includes(row.tab) && row.canManageProject === true"
+            v-hasPermi="['channel:acceptance:create']"
             @click.stop="openMilestoneProgress(row)"
           >
             更新进度
@@ -208,16 +272,20 @@
       @size-change="reload"
     />
 
-    <div class="board-note">
+    <div v-if="canContract" class="board-note">
       阶段条四格依次是：谈 · 签 · 交付 · 收。绿 = 做完，蓝 = 进行中，橙 = 卡住，红 = 逾期或延期。
     </div>
 
+    <ProjectSetupWizardDrawer ref="setupRef" @success="reload" />
     <OpportunityForm ref="formRef" @success="reload" />
     <MilestoneProgressDrawer ref="milestoneProgressRef" @success="reload" />
   </ContentWrap>
 </template>
 
 <script setup lang="ts">
+import { checkPermi } from '@/utils/permission'
+import ProjectSetupWizardDrawer from './ProjectSetupWizardDrawer.vue'
+import { useChannelPerm } from '../components/useChannelPerm'
 import { formatWan } from '../components/useChannelFormat'
 import { ProjectApi, ProjectBoardRow } from '@/api/channel/project'
 import { PartyApi, Party } from '@/api/channel/party'
@@ -233,11 +301,22 @@ import MilestoneProgressDrawer from '../components/MilestoneProgressDrawer.vue'
  */
 defineOptions({ name: 'ChannelProjectBoard' })
 
+const {
+  capPresales, capContractView, capFinanceOps, capSecret, capCustomerContact,
+  capDeliveryManage, capDeliveryExec, capDevCode,
+  canSecret, canPresales, canContract
+} = useChannelPerm()
+
+const setupRef = ref()
 const router = useRouter()
+
+const openAction = (row: ProjectBoardRow, tab: string, action?: string) =>
+  router.push({ path: '/channel/project/detail', query: { id: row.opportunityId, tab, action } })
 
 const TABS = [
   { key: 'all', label: '全部' },
-  { key: 'talking', label: '在谈' },
+  { key: 'talking', label: '在谈新单' },
+  { key: 'pending_contract', label: '已定待补合同' },
   { key: 'signed', label: '已签待交付' },
   { key: 'delivering', label: '交付中' },
   { key: 'collecting', label: '待收款' },
@@ -273,6 +352,7 @@ const query = reactive({
 
 const loading = ref(false)
 const firstLoading = ref(true)
+
 const rows = ref<ProjectBoardRow[]>([])
 const counts = ref<Record<string, number>>({})
 const total = ref(0)
@@ -280,15 +360,20 @@ const channels = ref<Party[]>([])
 
 const formRef = ref()
 
+// 四期（W-6）：请求序号。切页签 / 搜索时快慢请求乱序返回会把列表覆盖成旧结果。
+let loadSeq = 0
+
 const load = async () => {
+  const seq = ++loadSeq
   loading.value = true
   try {
     const result = await ProjectApi.getBoard({ ...query })
+    if (seq !== loadSeq) return
     rows.value = result.rows || []
     counts.value = result.counts || {}
     total.value = result.total || 0
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
     firstLoading.value = false
   }
 }
@@ -314,7 +399,69 @@ const toggleMilestoneOverdue = () => {
   reload()
 }
 
+/**
+ * 三期 §3.3：阶段视图按能力过滤。
+ *  - 在谈 / 丢单：只有售前可见（财务、PM、实施、研发看不到这两个售前 Tab）
+ *  - 已签待交付：售前 / 交付管理 / 财务经办
+ *  - 交付中：售前 / 交付管理 / 交付执行 / 研发
+ *  - 待收款 / 已结清：需要合同查看能力
+ */
+const TAB_RULES: Record<string, () => boolean> = {
+  all: () => true,
+  talking: () => capPresales.value,
+  pending_contract: () => capPresales.value || capContractView.value || capFinanceOps.value,
+  lost: () => capPresales.value,
+  signed: () => capPresales.value || capDeliveryManage.value || capFinanceOps.value,
+  delivering: () =>
+    capPresales.value || capDeliveryManage.value || capDeliveryExec.value || capDevCode.value,
+  collecting: () => capContractView.value,
+  settled: () => capContractView.value
+}
+
+const visibleTabs = computed(() => TABS.filter((tab) => TAB_RULES[tab.key]?.() ?? true))
+
+/** 三期 §3.3：搜索框文案按能力（没售前权就别提「渠道」） */
+const searchPlaceholder = computed(() => {
+  if (capPresales.value) return '搜索项目、客户、渠道'
+  if (capCustomerContact.value) return '搜索项目、客户'
+  return '搜索项目名称或编号'
+})
+const visibleSegments = computed(() =>
+  SEGMENTS.filter((step) => {
+    if (step.key === 'talk') return capPresales.value
+    if (step.key === 'sign' || step.key === 'collect') return capContractView.value
+    return true
+  })
+)
+
+/**
+ * 三期 §3.3：打开页面自动落到「该角色的核心业务 Tab」。
+ * 纯交付/研发默认交付中，纯财务默认待收款，售前保持全部。
+ */
+let firstTabResolved = false
+watch(
+  visibleTabs,
+  (tabs) => {
+    const keys = tabs.map((tab) => tab.key)
+    if (keys.includes(query.tab)) return
+    const preferred = capPresales.value
+      ? 'all'
+      : capFinanceOps.value && !capDeliveryManage.value
+        ? 'collecting'
+        : capDeliveryExec.value || capDevCode.value
+          ? 'delivering'
+          : keys[0]
+    query.tab = keys.includes(preferred) ? preferred : (keys[0] ?? 'all')
+    // 四期（W-6）：首屏由 onMounted 统一请求一次；这里只在「角色切换导致页签变化」时才刷新，
+    // 原来 immediate:true 会和 onMounted 各请求一遍。
+    if (firstTabResolved) reload()
+    firstTabResolved = true
+  },
+  { immediate: true }
+)
+
 const loadChannels = async () => {
+  if (!canPresales.value) return
   try {
     const page = await PartyApi.getPartyPage({ pageNo: 1, pageSize: 200 })
     channels.value = (page.list || []).filter((item) => item.kind === 'channel')
@@ -327,7 +474,11 @@ const loadChannels = async () => {
 const stageText = (row: ProjectBoardRow) => {
   switch (row.tab) {
     case 'talking':
+      // 三期：无售前权的人不该看到「电信已签」这类渠道商务信息
+      if (!capPresales.value) return `在谈 · ${row.stageLabel ?? ''}`
       return row.stage === 'won' ? '电信已签，本方未签' : `在谈 · ${row.stageLabel ?? ''}`
+    case 'pending_contract':
+      return '上游已定 · 本方合同待补'
     case 'signed':
       return '已签待交付'
     case 'delivering':

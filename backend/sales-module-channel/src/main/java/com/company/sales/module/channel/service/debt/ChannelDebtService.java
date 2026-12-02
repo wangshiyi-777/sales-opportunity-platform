@@ -73,6 +73,7 @@ public class ChannelDebtService {
 
     public List<DebtProjectRespVO> projects() {
         businessGuard.requirePermission("channel:debt:query");
+        businessGuard.requirePermission("channel:finance:secret");
         return queryProjects();
     }
 
@@ -372,6 +373,7 @@ public class ChannelDebtService {
      */
     public DebtSimulateRespVO simulate(DebtSimulateReqVO request) {
         businessGuard.requirePermission("channel:debt:query");
+        businessGuard.requirePermission("channel:finance:secret");
         DebtSimulateRespVO vo = new DebtSimulateRespVO();
         BigDecimal cost = request.getCostPrice();
         BigDecimal agreed = request.getAgreedPrice();
@@ -496,6 +498,7 @@ public class ChannelDebtService {
 
     public List<DebtRepaymentRespVO> repayments() {
         businessGuard.requirePermission("channel:debt:query");
+        businessGuard.requirePermission("channel:finance:secret");
         return jdbcTemplate.query("SELECT r.id, r.channel_party_id, p.name AS party_name, r.amount, r.repaid_date, r.repay_kind,"
                         + " r.offset_opportunity_id, o.name AS offset_opportunity_name, r.remark, r.creator, r.create_time"
                         + " FROM channel_debt_repayment r LEFT JOIN channel_party p ON p.id=r.channel_party_id"
@@ -525,9 +528,10 @@ public class ChannelDebtService {
     @Transactional(rollbackFor = Exception.class)
     public Long createRepayment(DebtRepaymentSaveReqVO request) {
         businessGuard.requirePermission("channel:debt:create");
+        businessGuard.requirePermission("channel:finance:secret");
         businessGuard.amount(request.getAmount(), true);
         Long tenant = ChannelTenantContext.tenantId();
-        String key = StrUtil.isBlank(request.getRequestKey()) ? "debt-" + UUID.randomUUID() : request.getRequestKey().trim();
+        String key = requireRequestKey(request.getRequestKey(), "还款登记");
         List<Long> existing = jdbcTemplate.queryForList("SELECT id FROM channel_debt_repayment WHERE tenant_id=? AND request_key=?",
                 Long.class, tenant, key);
         if (!existing.isEmpty()) {
@@ -568,6 +572,7 @@ public class ChannelDebtService {
     @Transactional(rollbackFor = Exception.class)
     public void deleteRepayment(Long id) {
         businessGuard.requirePermission("channel:debt:delete");
+        businessGuard.requirePermission("channel:finance:secret");
         String actor = businessGuard.actor().toString();
         int updated = jdbcTemplate.update("UPDATE channel_debt_repayment SET deleted=1, updater=? WHERE id=? AND tenant_id=? AND deleted=0",
                 actor, id, ChannelTenantContext.tenantId());
@@ -664,12 +669,13 @@ public class ChannelDebtService {
     @Transactional(rollbackFor = Exception.class)
     public Long createRetained(RetainedEntrySaveReqVO request) {
         businessGuard.requirePermission("channel:debt:create");
+        businessGuard.requirePermission("channel:finance:secret");
         businessGuard.amount(request.getAmount(), true);
         if (!List.of("in", "out").contains(request.getDirection())) {
             throw new ServiceException(INVALID_CONFIGURATION.getCode(), "只能是支出或补记");
         }
         Long tenant = ChannelTenantContext.tenantId();
-        String key = StrUtil.isBlank(request.getRequestKey()) ? "retained-" + UUID.randomUUID() : request.getRequestKey().trim();
+        String key = requireRequestKey(request.getRequestKey(), "留存利润");
         List<Long> existing = jdbcTemplate.queryForList("SELECT id FROM channel_retained_profit_entry WHERE tenant_id=? AND request_key=?",
                 Long.class, tenant, key);
         if (!existing.isEmpty()) {
@@ -710,6 +716,7 @@ public class ChannelDebtService {
 
     public void deleteRetained(Long id) {
         businessGuard.requirePermission("channel:debt:delete");
+        businessGuard.requirePermission("channel:finance:secret");
         int updated = jdbcTemplate.update("UPDATE channel_retained_profit_entry SET deleted=1, updater=? WHERE id=? AND tenant_id=? AND deleted=0",
                 businessGuard.actor().toString(), id, ChannelTenantContext.tenantId());
         if (updated != 1) {
@@ -727,6 +734,7 @@ public class ChannelDebtService {
      */
     public List<MissingPriceRespVO> missingPrices(Long channelPartyId) {
         businessGuard.requirePermission("channel:debt:query");
+        businessGuard.requirePermission("channel:finance:secret");
         String signedContract = "EXISTS (SELECT 1 FROM channel_contract c WHERE c.opportunity_id=op.id AND c.tenant_id=op.tenant_id"
                 + " AND c.deleted=0 AND c.kind='own' AND " + SIGNED + ")";
         String sql = "SELECT op.id, op.name, op.stage, op.lock_version, op.cost_price, op.agreed_price, op.primary_channel_party_id,"
@@ -845,6 +853,7 @@ public class ChannelDebtService {
     /** 通道费明细；两个条件都为空时列出全部 */
     public List<CollectionFeeRespVO> fees(Long opportunityId, Long collectionPartyId) {
         businessGuard.requirePermission("channel:debt:query");
+        businessGuard.requirePermission("channel:finance:secret");
         StringBuilder sql = new StringBuilder("SELECT f.*, op.name AS opportunity_name, p.name AS party_name FROM channel_collection_fee f"
                 + " JOIN channel_opportunity op ON op.id=f.opportunity_id AND op.tenant_id=f.tenant_id"
                 + " LEFT JOIN channel_party p ON p.id=f.collection_party_id AND p.tenant_id=f.tenant_id"
@@ -888,9 +897,10 @@ public class ChannelDebtService {
     @Transactional(rollbackFor = Exception.class)
     public Long createFee(CollectionFeeSaveReqVO request) {
         businessGuard.requirePermission("channel:debt:create");
+        businessGuard.requirePermission("channel:finance:secret");
         businessGuard.requireOpportunity(request.getOpportunityId(), true);
         Long tenant = ChannelTenantContext.tenantId();
-        String key = StrUtil.isBlank(request.getRequestKey()) ? "fee-" + UUID.randomUUID() : request.getRequestKey().trim();
+        String key = requireRequestKey(request.getRequestKey(), "通道费");
         List<Long> existing = jdbcTemplate.queryForList("SELECT id FROM channel_collection_fee WHERE tenant_id=? AND request_key=?",
                 Long.class, tenant, key);
         if (!existing.isEmpty()) {
@@ -950,6 +960,7 @@ public class ChannelDebtService {
 
     public void deleteFee(Long id) {
         businessGuard.requirePermission("channel:debt:delete");
+        businessGuard.requirePermission("channel:finance:secret");
         Long tenant = ChannelTenantContext.tenantId();
         List<Long> opportunities = jdbcTemplate.queryForList("SELECT opportunity_id FROM channel_collection_fee WHERE id=? AND tenant_id=? AND deleted=0",
                 Long.class, id, tenant);
@@ -965,6 +976,7 @@ public class ChannelDebtService {
     /** 按回款通道汇总：经它回款的项目、合同额、已收、通道费（含按年） */
     public List<CollectionChannelRespVO> collectionChannels() {
         businessGuard.requirePermission("channel:debt:query");
+        businessGuard.requirePermission("channel:finance:secret");
         Long tenant = ChannelTenantContext.tenantId();
         String visible = businessGuard.visibility("op", false);
         Map<Long, CollectionChannelRespVO> result = new java.util.LinkedHashMap<>();
@@ -1029,5 +1041,20 @@ public class ChannelDebtService {
             return null;
         }
         return value instanceof BigDecimal decimal ? decimal : new BigDecimal(value.toString());
+    }
+
+    /**
+     * 四期（B-4）：写金额的操作必须带幂等键。
+     *
+     * <p>原来没传就随机生成一个 UUID——等于没有幂等：网络重试 / 双击都会落两笔。
+     * 现在没传直接拒绝，由调用方（前端 / 移动端）生成一次并在重试时复用。
+     */
+    private static String requireRequestKey(String requestKey, String action) {
+        if (StrUtil.isBlank(requestKey)) {
+            throw new com.company.sales.framework.common.exception.ServiceException(
+                    com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_CONFIGURATION.getCode(),
+                    action + "缺少幂等键（requestKey），请刷新页面后重试");
+        }
+        return requestKey.trim();
     }
 }

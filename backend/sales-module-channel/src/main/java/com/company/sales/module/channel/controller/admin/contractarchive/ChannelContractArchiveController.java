@@ -28,7 +28,7 @@ public class ChannelContractArchiveController {
 
     @GetMapping("/list")
     @Operation(summary = "合同归档与核对列表")
-    @PreAuthorize("@ss.hasPermission('channel:debt:query')")
+    @PreAuthorize("@ss.hasPermission('channel:finance:cost-accounting')")
     public CommonResult<List<ContractArchiveRespVO>> list() {
         return success(contractArchiveService.list());
     }

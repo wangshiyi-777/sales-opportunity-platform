@@ -119,6 +119,7 @@
 
 <script setup lang="ts">
 import { DebtApi, RetainedEntry, RetainedLedger } from '@/api/channel/debt'
+import { generateUUID } from '@/utils'
 import { formatAmount, formatAmountWan } from '../components/useChannelFormat'
 import PartySelect from './PartySelect.vue'
 
@@ -151,10 +152,12 @@ const form = reactive<{
   purpose: string
   occurredDate: string
   source: string
+  requestKey: string
 }>({
   direction: 'out',
   channelPartyId: null,
   amount: '',
+  requestKey: '',
   purpose: '',
   occurredDate: '',
   source: ''
@@ -180,7 +183,9 @@ const openEntry = (direction: 'in' | 'out') => {
     amount: '',
     purpose: '',
     occurredDate: today(),
-    source: ''
+    source: '',
+    // 四期（B-4）：留存利润登记必须带幂等键
+    requestKey: 'retained-' + generateUUID()
   })
   visible.value = true
 }
@@ -199,7 +204,8 @@ const submit = async () => {
       amount,
       purpose: form.purpose || undefined,
       occurredDate: form.occurredDate,
-      source: form.source || undefined
+      source: form.source || undefined,
+      requestKey: form.requestKey
     })
     message.success('已登记')
     visible.value = false

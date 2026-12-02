@@ -29,13 +29,23 @@ public final class ChannelAmountSql {
     public static final String PLAN_ALLOCATED = "COALESCE((SELECT SUM(a.amount) FROM channel_receipt_allocation a"
             + " WHERE a.receivable_plan_id=p.id AND a.tenant_id=p.tenant_id AND a.deleted=0 AND a.status='active'),0)";
 
-    /** 应收计划已开票（已开具）金额，需配合别名 p */
-    public static final String PLAN_INVOICED = "COALESCE((SELECT SUM(i.amount) FROM channel_invoice i"
-            + " WHERE i.receivable_plan_id=p.id AND i.tenant_id=p.tenant_id AND i.deleted=0 AND i.status='issued'),0)";
+    public static final String PLAN_DEDUCTED = "COALESCE((SELECT SUM(d.amount) FROM channel_receivable_deduction d"
+            + " WHERE d.receivable_plan_id=p.id AND d.tenant_id=p.tenant_id AND d.deleted=0 AND d.status='approved'),0)";
 
-    /** 合同已开票（已开具）金额，需配合别名 c */
-    public static final String CONTRACT_INVOICED = "COALESCE((SELECT SUM(i.amount) FROM channel_invoice i"
-            + " WHERE i.contract_id=c.id AND i.tenant_id=c.tenant_id AND i.deleted=0 AND i.status='issued'),0)";
+    public static final String PLAN_SETTLED = "(" + PLAN_ALLOCATED + " + " + PLAN_DEDUCTED + ")";
+
+    /** 应收计划净已开票金额，需配合别名 p。 */
+    public static final String PLAN_INVOICED = "COALESCE((SELECT SUM(a.amount) FROM channel_invoice_allocation a"
+            + " JOIN channel_invoice i ON i.id=a.invoice_id AND i.tenant_id=a.tenant_id AND i.deleted=0"
+            + " WHERE a.receivable_plan_id=p.id AND a.tenant_id=p.tenant_id AND a.deleted=0 AND a.status='active'"
+            + " AND i.status IN ('issued','red_offset')),0)";
+
+    /** 合同净已开票金额，需配合别名 c。 */
+    public static final String CONTRACT_INVOICED = "COALESCE((SELECT SUM(IF(i.status='red_offset',-i.amount,i.amount)) FROM channel_invoice i"
+            + " WHERE i.contract_id=c.id AND i.tenant_id=c.tenant_id AND i.deleted=0 AND i.status IN ('issued','red_offset')),0)";
+
+    public static final String CONTRACT_DEDUCTED = "COALESCE((SELECT SUM(d.amount) FROM channel_receivable_deduction d"
+            + " WHERE d.contract_id=c.id AND d.tenant_id=c.tenant_id AND d.deleted=0 AND d.status='approved'),0)";
 
     /** 合同已收款（该合同各期应收计划的有效核销合计），需配合别名 c */
     public static final String CONTRACT_RECEIVED = "COALESCE((SELECT SUM(ra.amount) FROM channel_receipt_allocation ra"
@@ -53,5 +63,5 @@ public final class ChannelAmountSql {
             + " ORDER BY q.version_no DESC LIMIT 1))";
 
     /** 逾期条件，需配合别名 p */
-    public static final String PLAN_OVERDUE = "p.due_date IS NOT NULL AND p.due_date < CURRENT_DATE AND p.amount > " + PLAN_ALLOCATED;
+    public static final String PLAN_OVERDUE = "p.due_date IS NOT NULL AND p.due_date < CURRENT_DATE AND p.amount > " + PLAN_SETTLED;
 }

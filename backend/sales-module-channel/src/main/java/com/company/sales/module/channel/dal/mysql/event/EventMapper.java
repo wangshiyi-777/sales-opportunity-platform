@@ -17,13 +17,14 @@ import com.company.sales.module.channel.controller.admin.event.vo.*;
 @Mapper
 public interface EventMapper extends BaseMapperX<EventDO> {
 
-    default PageResult<EventDO> selectPage(EventPageReqVO reqVO) {
+    default PageResult<EventDO> selectPage(EventPageReqVO reqVO, Set<String> hiddenTypes) {
         return selectPage(reqVO, new LambdaQueryWrapperX<EventDO>()
                 .eqIfPresent(EventDO::getOpportunityId, reqVO.getOpportunityId())
                 .inIfPresent(EventDO::getTargetType, reqVO.getTargetTypes())
                 .inIfPresent(EventDO::getAction, reqVO.getActions())
                 .eqIfPresent(EventDO::getActorUserId, reqVO.getActorUserId())
                 .betweenIfPresent(EventDO::getCreateTime, reqVO.getCreateTime())
+                .notIn(!hiddenTypes.isEmpty(), EventDO::getTargetType, hiddenTypes)
                 .orderByDesc(EventDO::getId));
     }
 

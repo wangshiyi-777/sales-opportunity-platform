@@ -61,7 +61,8 @@
           {{ cards.receivedDelta }}
         </span>
       </div>
-      <div class="rv-card">
+      <!-- 四期：电信还款 / 欠款是老板私账口径，只给有渠道账权限的人看 -->
+      <div v-if="canLedger" class="rv-card">
         <span class="rv-card__label">电信还款</span>
         <b class="rv-card__value">{{ formatWan(cards.repayment) }}</b>
         <span class="rv-card__hint">欠款 {{ cards.debtText }}</span>
@@ -87,12 +88,12 @@
         <section class="card">
           <div class="card-head">
             <b>按渠道</b>
-            <span class="card-head__hint">累计口径：本方合同 / 已收 / 渠道还款 / 还欠</span>
+            <span class="card-head__hint">{{ canLedger ? '累计口径：本方合同 / 已收 / 渠道还款 / 还欠' : '累计口径：本方合同 / 已收' }}</span>
           </div>
           <el-table :data="channelRows" :stripe="true" size="small">
             <el-table-column label="渠道" min-width="140">
               <template #default="{ row }">
-                <span class="chan-link" @click="openLedger(row.channelPartyId)">
+                <span class="chan-link" :class="{ 'is-plain': !canLedger }" @click="openLedger(row.channelPartyId)">
                   {{ row.channelName || '未指定渠道' }}
                 </span>
               </template>
@@ -103,10 +104,10 @@
             <el-table-column label="回款" align="right" width="110">
               <template #default="{ row }">{{ formatWan(row.receivedAmount) }}</template>
             </el-table-column>
-            <el-table-column label="电信还款" align="right" width="110">
+            <el-table-column v-if="canLedger" label="电信还款" align="right" width="110">
               <template #default="{ row }">{{ formatWan(row.repaidAmount) }}</template>
             </el-table-column>
-            <el-table-column label="月底还欠" align="right" width="110">
+            <el-table-column v-if="canLedger" label="月底还欠" align="right" width="110">
               <template #default="{ row }">
                 <span :class="{ 'is-danger': Number(row.outstandingAmount) > 0 }">
                   {{ formatWan(row.outstandingAmount) }}
@@ -215,6 +216,8 @@ import { ReceiptApi, Receipt } from '@/api/channel/receipt'
 import { OpportunityApi, Opportunity } from '@/api/channel/opportunity'
 import { ReviewNoteApi } from '@/api/channel/reviewnote'
 import { useChannelNames } from '../components/useChannelNames'
+import { useChannelPerm } from '../components/useChannelPerm'
+import { checkPermi } from '@/utils/permission'
 
 /**
  * 复盘：一份报告切周 / 月 / 年。
@@ -227,6 +230,12 @@ defineOptions({ name: 'ChannelReviewBoard' })
 
 const router = useRouter()
 const message = useMessage()
+// 四期：电信还款 / 欠款属渠道账（老板私账），没有渠道账权限的人整块不显示
+const { canSecret } = useChannelPerm()
+const canLedger = computed(
+  // AGENTS.md：库里不存在 channel:ledger:query，私账口径统一用 channel:debt:query
+  () => canSecret.value || checkPermi(['channel:debt:query'])
+)
 const { opportunityName } = useChannelNames()
 
 const mode = ref<'week' | 'month' | 'year'>('month')
@@ -461,17 +470,23 @@ const whatGroups = computed(() => {
   ]
 })
 
+/**
+ * 点渠道名跳到渠道账。
+ *
+ * 四期：商务主管能看「复盘」但没有渠道账数据权限（channel:debt:query），
+ * 原来固定跳 /channel/ledger 会被后端拦下。没有权限时不跳转，渠道名按普通文本展示。
+ */
 const openLedger = (channelPartyId?: number | null) => {
+  if (!canLedger.value) return
   router.push({ path: '/channel/ledger', query: channelPartyId ? { channel: String(channelPartyId) } : {} })
 }
 
 const copyReview = async () => {
   const lines = [
     `【复盘 ${mode.value === 'week' ? '本周' : month.value}】`,
-    `签约 ${formatWan(cards.value.signed)}；回款 ${formatWan(cards.value.received)}；电信还款 ${formatWan(
-      cards.value.repayment
-    )}`,
-    `欠款 ${cards.value.debtText}`,
+    `签约 ${formatWan(cards.value.signed)}；回款 ${formatWan(cards.value.received)}` +
+      (canLedger.value ? `；电信还款 ${formatWan(cards.value.repayment)}` : ''),
+    ...(canLedger.value ? [`欠款 ${cards.value.debtText}`] : []),
     ...whatGroups.value.map((group) => {
       const names = group.items.length
         ? `（${group.items.map((item) => item.name).join('、')}）`
@@ -665,6 +680,11 @@ onMounted(load)
 .chan-link {
   color: var(--el-color-primary);
   cursor: pointer;
+}
+
+.chan-link.is-plain {
+  color: var(--el-text-color-primary);
+  cursor: default;
 }
 
 .what {

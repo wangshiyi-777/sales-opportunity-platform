@@ -35,8 +35,18 @@ import java.time.Duration;
 public class ChannelAgentRunService {
 
     /** 受理后等运行编号出现（协调器在受理时就已落库），最多 ~10 秒 */
-    private static final int RUN_ID_POLL_ATTEMPTS = 40;
+    /**
+     * 轮询出运行编号的尝试次数 / 间隔。
+     *
+     * <p>四期调大：原来 40×250ms=10 秒。实测在 17:31 的那次投递里，接口 19.46 秒放弃、
+     * 运行 19.55 秒才落库——差 100ms 就判「读不到运行编号」，偶发降级。
+     * 放宽到 120×250ms=30 秒，仍远小于模型超时，不会拖住接口。
+     */
+    private static final int RUN_ID_POLL_ATTEMPTS = 120;
     private static final long RUN_ID_POLL_INTERVAL_MS = 250;
+    /** 终态后读助手消息的尝试次数 / 间隔（消息落库可能比 run 终态晚一点点） */
+    private static final int FINAL_TEXT_ATTEMPTS = 10;
+    private static final long FINAL_TEXT_RETRY_MS = 100;
     /** 取消运行最多等这么久 */
     private static final long CANCEL_TIMEOUT_SECONDS = 5;
 
@@ -56,6 +66,10 @@ public class ChannelAgentRunService {
     private com.company.sales.module.agent.mapper.ai.AgentMessageMapper agentMessageMapper;
     @Resource
     private StructuredResultValidator structuredResultValidator;
+    @Resource
+    private com.company.sales.module.channel.service.ChannelBusinessGuard businessGuard;
+    @Resource
+    private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
     @Resource
     private com.company.sales.module.agent.service.ai.run.CancellationCoordinator cancellations;
 
@@ -100,6 +114,9 @@ public class ChannelAgentRunService {
             String systemPrompt, Long modelId, List<AiMultimodalInputVO> multimodalInputs) {
         long userId = systemAccount.requireSystemUserId();
         String conversationId = conversationId(contextType, contextId, scope);
+        // 会话先建好：pipeline 的 prepare() 里还会再 createOrUpdate 一次，
+        // 那次于是走「已存在 → UPDATE」这条快路径；不先建则是纯 INSERT，实测慢很多。
+        // 上下文用本类自己的事务边界，提交后再发起运行，不会与 prepare 的 FOR UPDATE 互相等待。
         conversations.createOrUpdate(
                 conversationId, userId, null, contextType, contextId, agentType,
                 StrUtil.blankToDefault(title, agentType), "analysis");
@@ -131,7 +148,63 @@ public class ChannelAgentRunService {
                         started -> { },
                         error -> log.warn("[channel-agent][后台运行结束/失败：conversationId={}, {}]",
                                 conversationId, error.getMessage()));
-        return awaitNewRunId(conversationId, previousRunId);
+        try {
+            return awaitNewRunId(conversationId, previousRunId);
+        } catch (IllegalStateException timeout) {
+            // 四期：受理落库慢于轮询窗口时，别把整次调用判死。
+            // 把会话编号带出去，上层按它再等一次运行终态（运行本身已经受理并在跑）。
+            // previousRunId 必须一起带出去：确定性会话会复用同一个会话编号，
+            // 上层若按 null 比对，会直接命中上一次已结束的旧运行，把旧回答当成这次的。
+            throw new RunAcceptancePending(conversationId, previousRunId, timeout.getMessage());
+        }
+    }
+
+    /**
+     * 运行已受理但编号还没落库。
+     *
+     * <p>四期新增：模型调用本身只要几秒，慢的是「受理 → 落库」这一步（实测偶发 15 秒左右）。
+     * 抛这个异常让 {@code ChannelAgentLlmClient} 按 conversationId 再等一次终态，
+     * 而不是把整次投递降级成原文。
+     */
+    public static class RunAcceptancePending extends IllegalStateException {
+        private final String conversationId;
+        /** 发起前的运行编号：兜底等待时用它排除旧运行，不能传 null */
+        private final String previousRunId;
+
+        public RunAcceptancePending(String conversationId, String previousRunId, String message) {
+            super(message);
+            this.conversationId = conversationId;
+            this.previousRunId = previousRunId;
+        }
+
+        public String conversationId() {
+            return conversationId;
+        }
+
+        public String previousRunId() {
+            return previousRunId;
+        }
+    }
+
+    /** 按会话编号再等一次运行终态（供受理超时的上层兜底，最多等 timeoutSeconds） */
+    public Optional<AgentRun> awaitTerminal(String conversationId, String previousRunId, long timeoutSeconds) {
+        long deadline = System.currentTimeMillis() + timeoutSeconds * 1000L;
+        while (System.currentTimeMillis() < deadline) {
+            AgentRun latest = runRepository.findLatestRoot(conversationId);
+            if (latest != null && !latest.getRunId().equals(previousRunId)) {
+                Optional<AgentRun> terminal = terminal(latest.getRunId());
+                if (terminal.isPresent()) {
+                    return terminal;
+                }
+            }
+            try {
+                Thread.sleep(RUN_ID_POLL_INTERVAL_MS);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        return Optional.empty();
     }
 
     /**
@@ -165,7 +238,8 @@ public class ChannelAgentRunService {
         }
     }
 
-    /** 轮询出这次新受理的运行编号 */    private String awaitNewRunId(String conversationId, String previousRunId) {
+    /** 轮询出这次新受理的运行编号 */
+    private String awaitNewRunId(String conversationId, String previousRunId) {
         for (int attempt = 0; attempt < RUN_ID_POLL_ATTEMPTS; attempt++) {
             AgentRun latest = runRepository.findLatestRoot(conversationId);
             if (latest != null && !latest.getRunId().equals(previousRunId)) {
@@ -220,9 +294,25 @@ public class ChannelAgentRunService {
 
     /** 该运行最后一条助手消息的文本（结构化交卷的内容） */
     public String finalAssistantText(String runId) {
-        com.company.sales.module.agent.entity.ai.AgentMessage message =
-                agentMessageMapper.selectLastAssistantByRun(runId);
-        return message == null ? null : message.getContent();
+        // 四期修复：run 进入终态与助手消息落库不是同一时刻，实测有过差 0.2 秒的竞态——
+        // 客户端判定「运行没有产出内容」并把整次拆解降级。这里终态后再短暂重试几次，
+        // 拿到内容就返回，最多多等约 1 秒。
+        for (int attempt = 0; attempt < FINAL_TEXT_ATTEMPTS; attempt++) {
+            com.company.sales.module.agent.entity.ai.AgentMessage message =
+                    agentMessageMapper.selectLastAssistantByRun(runId);
+            if (message != null && StrUtil.isNotBlank(message.getContent())) {
+                return message.getContent();
+            }
+            if (attempt < FINAL_TEXT_ATTEMPTS - 1) {
+                try {
+                    Thread.sleep(FINAL_TEXT_RETRY_MS);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    return null;
+                }
+            }
+        }
+        return null;
     }
 
     /** 会话编号：任务类型 + 对象，重复利用。注意**不能含 ':'**（会话编号会成为智能体 state session 的一段） */
@@ -251,6 +341,23 @@ public class ChannelAgentRunService {
     /** 单步入参 / 结果最多回给前端多少字符（结果常常是整个文件，不能全带） */
     private static final int MAX_ARGS_CHARS = 600;
     private static final int MAX_RESULT_CHARS = 400;
+
+    /** 四期（P-15）：当前账号是否有某个权限（运行记录可见性判断用） */
+    public boolean hasPermission(String permission) {
+        return businessGuard.hasPermission(permission);
+    }
+
+    /**
+     * 四期（P-15）：这次运行的发起人。
+     *
+     * <p>运行表只记了系统账号，真正操作人记在工具执行台账 {@code channel_agent_tool_exec.user_id}。
+     * 没有工具调用（纯问答）时返回空集合，只有总控能看到。
+     */
+    public java.util.Set<Long> actorOf(String runId) {
+        return new java.util.HashSet<>(jdbcTemplate.queryForList(
+                "SELECT DISTINCT user_id FROM channel_agent_tool_exec WHERE run_id=? AND deleted=0",
+                Long.class, runId));
+    }
 
     /**
      * 读运行的步骤：把流式事件**按工具调用归并**成「一次调用 = 一步」。

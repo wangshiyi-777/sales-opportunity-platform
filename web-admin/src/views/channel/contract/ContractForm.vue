@@ -90,6 +90,18 @@
           ><template #append>元</template></el-input
         >
       </el-form-item>
+      <template v-if="canCostAccounting && formData.kind === 'own'">
+        <el-divider content-position="left">合同财务要素</el-divider>
+        <el-form-item label="默认税率（%）"><el-input-number v-model="formData.defaultTaxRate" :min="0" :max="100" :precision="2" /></el-form-item>
+        <el-form-item label="默认票种">
+          <el-radio-group v-model="formData.defaultInvoiceType">
+            <el-radio value="special">专票</el-radio>
+            <el-radio value="normal">普票</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="质保金比例（%）"><el-input-number v-model="formData.warrantyRatio" :min="0" :max="100" :precision="2" /></el-form-item>
+        <el-form-item label="质保期（月）"><el-input-number v-model="formData.warrantyMonths" :min="0" :precision="0" /></el-form-item>
+      </template>
       <el-divider content-position="left">备注与附件</el-divider>
       <el-form-item label="合同备注" prop="remark">
         <el-input v-model="formData.remark" type="textarea" :rows="3" />
@@ -108,6 +120,7 @@
 </template>
 
 <script setup lang="ts">
+import { useChannelPerm } from '../components/useChannelPerm'
 import { getStrDictOptions, DICT_TYPE } from '@/utils/dict'
 import { ContractApi, Contract } from '@/api/channel/contract'
 import OpportunitySelect from '../components/OpportunitySelect.vue'
@@ -120,6 +133,7 @@ import { formatAmountWan } from '../components/useChannelFormat'
 defineOptions({ name: 'ChannelContractForm' })
 const { t } = useI18n()
 const message = useMessage()
+const { canCostAccounting } = useChannelPerm()
 
 const dialogVisible = ref(false)
 const dialogTitle = ref('')

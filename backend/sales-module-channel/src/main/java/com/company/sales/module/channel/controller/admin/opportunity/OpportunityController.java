@@ -36,7 +36,13 @@ import com.company.sales.module.channel.service.opportunity.OpportunityService;
 public class OpportunityController {
 
     @Resource
+    private com.company.sales.module.channel.service.permission.ChannelPriceMasker priceMasker;
+
+    @Resource
     private OpportunityService opportunityService;
+
+    @Resource
+    private com.company.sales.module.channel.service.opportunity.ChannelWinCardService winCardService;
 
     @Resource
     private com.company.sales.module.channel.service.opportunity.ChannelOpportunityAssociationService associationService;
@@ -93,9 +99,27 @@ public class OpportunityController {
         return success(true);
     }
 
+    @GetMapping("/win-card")
+    @Operation(summary = "读取拿单作战卡（把握度 / 卡点 / 决策人 / 竞品）")
+    @Parameter(name = "id", description = "商机编号", required = true, example = "1024")
+    @PreAuthorize("@ss.hasPermission('channel:opportunity:query')")
+    public CommonResult<com.company.sales.module.channel.service.opportunity.ChannelWinCardService.WinCard> winCard(
+            @RequestParam("id") Long id) {
+        return success(winCardService.read(id));
+    }
+
+    @PutMapping("/win-card")
+    @Operation(summary = "保存拿单作战卡")
+    @PreAuthorize("@ss.hasPermission('channel:opportunity:update')")
+    public CommonResult<Boolean> saveWinCard(
+            @Valid @RequestBody com.company.sales.module.channel.service.opportunity.ChannelWinCardService.WinCardRequest request) {
+        winCardService.save(request);
+        return success(true);
+    }
+
     @PutMapping("/update-prices")
     @Operation(summary = "修改商机成本价/约定价（任意阶段）")
-    @PreAuthorize("@ss.hasPermission('channel:opportunity:update')")
+    @PreAuthorize("@ss.hasPermission('channel:finance:secret')")
     public CommonResult<Boolean> updatePrices(@Valid @RequestBody OpportunityPriceReqVO request) {
         opportunityService.updatePrices(request);
         return success(true);
@@ -103,7 +127,7 @@ public class OpportunityController {
 
     @PutMapping("/update-settlement")
     @Operation(summary = "修改商机结算方式/回款通道（任意阶段）")
-    @PreAuthorize("@ss.hasPermission('channel:opportunity:update')")
+    @PreAuthorize("@ss.hasPermission('channel:finance:secret')")
     public CommonResult<Boolean> updateSettlement(@Valid @RequestBody com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunitySettlementReqVO request) {
         opportunityService.updateSettlement(request);
         return success(true);
@@ -115,7 +139,7 @@ public class OpportunityController {
     @PreAuthorize("@ss.hasPermission('channel:opportunity:query')")
     public CommonResult<OpportunityRespVO> getOpportunity(@RequestParam("id") Long id) {
         OpportunityDO opportunity = opportunityService.getOpportunity(id);
-        return success(BeanUtils.toBean(opportunity, OpportunityRespVO.class));
+        return success(priceMasker.maskFor(BeanUtils.toBean(opportunity, OpportunityRespVO.class), id));
     }
 
     @GetMapping("/chain-status")
@@ -123,7 +147,7 @@ public class OpportunityController {
     @Parameter(name = "ids", description = "商机编号列表，最多 200 个", required = true, example = "1,2")
     @PreAuthorize("@ss.hasPermission('channel:opportunity:query')")
     public CommonResult<List<OpportunityChainStatusRespVO>> getChainStatus(@RequestParam("ids") List<Long> ids) {
-        return success(amountService.chainStatus(ids));
+        return success(amountService.chainStatus(ids).stream().map(priceMasker::mask).toList());
     }
 
     @GetMapping("/insight")
@@ -131,7 +155,7 @@ public class OpportunityController {
     @Parameter(name = "ids", description = "商机编号列表", required = true, example = "1,2")
     @PreAuthorize("@ss.hasPermission('channel:opportunity:query')")
     public CommonResult<List<OpportunityInsightRespVO>> getInsight(@RequestParam("ids") List<Long> ids) {
-        return success(insightService.insights(ids));
+        return success(insightService.insights(ids).stream().map(priceMasker::mask).toList());
     }
 
     @GetMapping("/amount-summary")
@@ -140,7 +164,7 @@ public class OpportunityController {
     @PreAuthorize("@ss.hasPermission('channel:opportunity:query')")
     public CommonResult<com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunityAmountRespVO> getAmountSummary(
             @RequestParam("id") Long id) {
-        return success(amountService.opportunitySummary(id));
+        return success(priceMasker.maskFor(amountService.opportunitySummary(id), id));
     }
 
     @GetMapping("/page")
@@ -148,7 +172,9 @@ public class OpportunityController {
     @PreAuthorize("@ss.hasPermission('channel:opportunity:query')")
     public CommonResult<PageResult<OpportunityRespVO>> getOpportunityPage(@Valid OpportunityPageReqVO pageReqVO) {
         PageResult<OpportunityDO> pageResult = opportunityService.getOpportunityPage(pageReqVO);
-        return success(BeanUtils.toBean(pageResult, OpportunityRespVO.class));
+        PageResult<OpportunityRespVO> result = BeanUtils.toBean(pageResult, OpportunityRespVO.class);
+        result.getList().forEach(priceMasker::mask);
+        return success(result);
     }
 
     @GetMapping("/export-excel")
@@ -161,7 +187,7 @@ public class OpportunityController {
         List<OpportunityDO> list = opportunityService.getOpportunityPage(pageReqVO).getList();
         // 导出 Excel
         ExcelUtils.write(response, "渠道商机.xls", "数据", OpportunityRespVO.class,
-                        BeanUtils.toBean(list, OpportunityRespVO.class));
+                        BeanUtils.toBean(list, OpportunityRespVO.class).stream().map(priceMasker::mask).toList());
     }
 
 }

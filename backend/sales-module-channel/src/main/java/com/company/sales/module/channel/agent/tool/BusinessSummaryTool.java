@@ -12,6 +12,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class BusinessSummaryTool extends AbstractChannelTool {
 
+    @jakarta.annotation.Resource
+    private com.company.sales.module.channel.service.permission.ChannelPriceMasker priceMasker;
+
     private final ChannelAmountService amountService;
     private final ChannelBusinessGuard businessGuard;
 
@@ -29,6 +32,6 @@ public class BusinessSummaryTool extends AbstractChannelTool {
         businessGuard.requirePermission("channel:assistant:query");
         ChannelAmountSummaryVO summary = amountService.summarize(null,
                 Boolean.TRUE.equals(input.getBool("mine")) ? businessGuard.actor() : null);
-        return ok("已汇总经营数据（金额单位：元）", summary);
+        return ok("已汇总经营数据（金额单位：元）", priceMasker.mask(summary));
     }
 }

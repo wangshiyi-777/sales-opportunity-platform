@@ -36,6 +36,9 @@ import com.company.sales.module.channel.service.contract.ContractService;
 public class ContractController {
 
     @Resource
+    private com.company.sales.module.channel.service.permission.ChannelPriceMasker priceMasker;
+
+    @Resource
     private ContractService contractService;
 
     @PostMapping("/create")
@@ -95,7 +98,7 @@ public class ContractController {
     @PreAuthorize("@ss.hasPermission('channel:contract:query')")
     public CommonResult<ContractRespVO> getContract(@RequestParam("id") Long id) {
         ContractDO contract = contractService.getContract(id);
-        return success(BeanUtils.toBean(contract, ContractRespVO.class));
+        return success(mask(BeanUtils.toBean(contract, ContractRespVO.class)));
     }
 
     @GetMapping("/page")
@@ -103,7 +106,9 @@ public class ContractController {
     @PreAuthorize("@ss.hasPermission('channel:contract:query')")
     public CommonResult<PageResult<ContractRespVO>> getContractPage(@Valid ContractPageReqVO pageReqVO) {
         PageResult<ContractDO> pageResult = contractService.getContractPage(pageReqVO);
-        return success(BeanUtils.toBean(pageResult, ContractRespVO.class));
+        PageResult<ContractRespVO> page = BeanUtils.toBean(pageResult, ContractRespVO.class);
+        page.getList().forEach(this::mask);
+        return success(page);
     }
 
     @GetMapping("/export-excel")
@@ -116,7 +121,15 @@ public class ContractController {
         List<ContractDO> list = contractService.getContractPage(pageReqVO).getList();
         // 导出 Excel
         ExcelUtils.write(response, "上游与本方合同.xls", "数据", ContractRespVO.class,
-                        BeanUtils.toBean(list, ContractRespVO.class));
+                        BeanUtils.toBean(list, ContractRespVO.class).stream().map(this::mask).toList());
     }
 
+    private ContractRespVO mask(ContractRespVO value) {
+        if (value != null && (!priceMasker.contract() || "upstream".equals(value.getKind()) && !priceMasker.secret())) {
+            value.setAmount(null);
+            value.setAnnualAmount(null);
+            value.setSettlementChannelPartyId(null);
+        }
+        return value;
+    }
 }

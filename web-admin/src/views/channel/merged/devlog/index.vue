@@ -14,7 +14,7 @@ import { loadChannelPage as load } from '../../components/mergedPage'
 defineOptions({ name: 'ChannelDevLog' })
 
 const tabs = [
-  { key: 'dev-run-log', label: '研发日志', comp: load('devrunlog') },
-  { key: 'ai-run', label: 'AI 运行记录', comp: load('airun') }
+  { key: 'dev-run-log', label: '研发日志', comp: load('devrunlog'), perm: ['channel:ai-run:query'] },
+  { key: 'ai-run', label: 'AI 运行记录', comp: load('airun'), perm: ['channel:ai-run:query'] }
 ]
 </script>

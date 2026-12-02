@@ -511,6 +511,24 @@ CREATE TABLE channel_change_item (
   CONSTRAINT ck_change_item_original CHECK ((action = 'add' AND original_scope_id IS NULL) OR (action IN ('modify', 'remove') AND original_scope_id IS NOT NULL))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='项目变更明细';
 
+CREATE TABLE IF NOT EXISTS `channel_milestone_template`
+(
+    `id`          bigint       NOT NULL AUTO_INCREMENT COMMENT '编号',
+    `name`        varchar(100) NOT NULL COMMENT '模板名称',
+    `steps`       json         NOT NULL COMMENT '步骤数组：[{"name":"需求设计","days":5}]，最后一步为终验',
+    `is_default`  bit(1)       NOT NULL DEFAULT b'0' COMMENT '是否默认模板',
+    `remark`      varchar(500) NULL COMMENT '说明',
+    `creator`     varchar(64)  DEFAULT '' COMMENT '创建者',
+    `create_time` datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `updater`     varchar(64)  DEFAULT '' COMMENT '更新者',
+    `update_time` datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    `deleted`     bit(1)       NOT NULL DEFAULT b'0' COMMENT '是否删除',
+    `tenant_id`   bigint       NOT NULL DEFAULT 0 COMMENT '租户编号',
+    PRIMARY KEY (`id`),
+    KEY `idx_milestone_template_default` (`tenant_id`, `deleted`, `is_default`)
+) ENGINE = InnoDB
+  DEFAULT CHARSET = utf8mb4 COMMENT ='里程碑模板';
+
 CREATE TABLE channel_acceptance (
   id bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
   project_id bigint NOT NULL COMMENT '项目编号',
@@ -692,7 +710,7 @@ CREATE TABLE channel_reminder_rule (
   PRIMARY KEY (id),
   UNIQUE KEY uk_reminder_rule (tenant_id, code),
   CONSTRAINT ck_reminder_days CHECK (threshold_days >= 0 AND repeat_interval_days > 0),
-  CONSTRAINT ck_reminder_kind CHECK (kind IN ('stale_opportunity', 'solution_feedback', 'quote_feedback', 'own_contract_unsigned', 'overdue_receivable', 'unconfirmed_change', 'signed_not_invoiced', 'invoiced_not_received', 'annual_fee', 'debt_promise_due', 'debt_limitation', 'payable_due', 'accepted_not_invoiced', 'dev_stale', 'review_blocker'))
+  CONSTRAINT ck_reminder_kind CHECK (kind IN ('stale_opportunity', 'solution_feedback', 'quote_feedback', 'own_contract_unsigned', 'overdue_receivable', 'unconfirmed_change', 'signed_not_invoiced', 'invoiced_not_received', 'annual_fee', 'debt_promise_due', 'debt_limitation', 'payable_due', 'accepted_not_invoiced', 'dev_stale', 'review_blocker', 'milestone_due', 'milestone_overdue'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='租户业务提醒规则';
 
 CREATE TABLE channel_task (

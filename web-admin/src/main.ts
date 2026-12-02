@@ -21,6 +21,8 @@ import { setupFormCreate } from '@/plugins/formCreate'
 
 // 引入全局样式
 import '@/styles/index.scss'
+// 二期视觉规范令牌（方案 A · 原生克制白），见 docs/product/UI视觉升级与设计规范.md
+import '@/styles/channel-tokens.css'
 import '@/views/channel/dev/dev.scss'
 
 // 引入动画

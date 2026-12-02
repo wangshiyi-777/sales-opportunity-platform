@@ -41,7 +41,10 @@ public class ChannelContractAdjustmentService {
     public Long saveDraft(ContractAdjustmentSaveReqVO request) {
         businessGuard.requirePermission(request.getId() == null ? "channel:contract-adjustment:create" : "channel:contract-adjustment:update");
         ContractDO contract = lockContract(request.getContractId());
-        if (!Set.of("signed", "terminated").contains(contract.getStatus()) || request.getAmountDelta() == null
+        // 四期（B-7）：与变更结算（ChannelDeliveryService.settleChange，按 contract_adjust 结算时只认 signed）
+        // 统一口径：合同金额调整必须基于仍有效的合同。已终止合同的有效金额已冻结，需要金额变化只能走
+        // 「终止调整」单独处理，不能借正常变更结算/调整草稿再改一次合同额，否则两端口径不一致、合同额会被重复调整。
+        if (!"signed".equals(contract.getStatus()) || request.getAmountDelta() == null
                 || (request.getStatus() != null && !"draft".equals(request.getStatus()))) {
             throw exception(INVALID_STATE);
         }
@@ -91,7 +94,9 @@ public class ChannelContractAdjustmentService {
             throw exception(CONTRACT_ADJUSTMENT_NOT_EXISTS);
         }
         ContractDO contract = lockContract(observed.getContractId());
-        if (!Set.of("signed", "terminated").contains(contract.getStatus())) {
+        // 四期（B-7）：确认草稿时再校验一次——草稿期间合同可能已终止或作废。口径同 saveDraft：
+        // 只有 signed 合同能做金额调整；终止后的调整必须走「终止调整」单独处理。
+        if (!"signed".equals(contract.getStatus())) {
             throw exception(INVALID_STATE);
         }
         ContractAdjustmentDO current = adjustmentMapper.selectForUpdate(request.getId());

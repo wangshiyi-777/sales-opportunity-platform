@@ -881,6 +881,7 @@ public class AiAgentRegistry {
                 registerSingleTurn("mobile_intent", "移动端 · 意图识别");
                 registerSingleTurn("repo_analysis", "仓库速览");
                 registerSingleTurn("import_rows", "导入行识别");
+                registerSingleTurn("inbox_parse", "随手丢拆单");
         }
 
         private void registerSingleTurn(String type, String name) {

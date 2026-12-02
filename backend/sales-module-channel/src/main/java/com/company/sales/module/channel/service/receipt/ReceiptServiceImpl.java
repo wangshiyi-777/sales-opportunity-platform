@@ -31,6 +31,7 @@ public class ReceiptServiceImpl implements ReceiptService {
     @Resource private ReceiptMapper receiptMapper;
     @Resource private ChannelBasicDataGuard basicDataGuard;
     @Resource private ChannelBusinessGuard businessGuard;
+    @Resource private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -179,6 +180,20 @@ public class ReceiptServiceImpl implements ReceiptService {
         businessGuard.attachments(request.getAttachmentFileIds(), existingAttachments);
         if (request.getRequestKey() == null || request.getRequestKey().isBlank() || request.getReceivedTime() == null) {
             throw exception(INVALID_CONFIGURATION);
+        }
+        // 四期（B-12）：付款方必须是一个真实存在的主体（原来只加锁，连存在性都没校验）。
+        // 不强制「必须是本商机参与方」——实际业务里付款方可能是集团内另一家公司、代付方，
+        // 只要主体在台账里有效即可；归属关系由分摊环节按合同/期次判定。
+        if (request.getPayerPartyId() != null) {
+            Integer exists = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM channel_party WHERE id=? AND tenant_id=? AND deleted=0",
+                    Integer.class, request.getPayerPartyId(),
+                    com.company.sales.module.channel.framework.tenant.ChannelTenantContext.tenantId());
+            if (exists == null || exists == 0) {
+                throw new com.company.sales.framework.common.exception.ServiceException(
+                        com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_REFERENCE.getCode(),
+                        "付款方主体不存在或已删除");
+            }
         }
     }
 

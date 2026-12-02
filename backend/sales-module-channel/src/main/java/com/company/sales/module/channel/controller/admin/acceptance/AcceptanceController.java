@@ -36,6 +36,9 @@ import com.company.sales.module.channel.service.acceptance.AcceptanceService;
 public class AcceptanceController {
 
     @Resource
+    private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+
+    @Resource
     private AcceptanceService acceptanceService;
 
     @Resource
@@ -60,7 +63,15 @@ public class AcceptanceController {
     @PreAuthorize("@ss.hasPermission('channel:acceptance:query')")
     public CommonResult<List<AcceptanceRespVO>> listByProject(@RequestParam("projectId") Long projectId) {
         List<AcceptanceDO> list = acceptanceService.getAcceptanceListByProject(projectId);
-        return success(BeanUtils.toBean(list, AcceptanceRespVO.class));
+        var rows = BeanUtils.toBean(list, AcceptanceRespVO.class);
+        if (!rows.isEmpty()) {
+            String ids = rows.stream().map(row -> row.getId().toString()).collect(java.util.stream.Collectors.joining(","));
+            var linked = jdbcTemplate.queryForList("SELECT DISTINCT acceptance_id FROM channel_receivable_plan"
+                    + " WHERE tenant_id=? AND deleted=0 AND status='active' AND acceptance_id IN (" + ids + ")",
+                    Long.class, com.company.sales.module.channel.framework.tenant.ChannelTenantContext.tenantId());
+            rows.forEach(row -> row.setLinkedToReceivable(linked.contains(row.getId())));
+        }
+        return success(rows);
     }
 
     @GetMapping("/list-by-contract")

@@ -32,12 +32,15 @@ public class ChannelSimilarProjectService {
     private static final int MAX_TOKENS = 10;
 
     @Resource
+    private com.company.sales.module.channel.service.permission.ChannelPriceMasker priceMasker;
+
+    @Resource
     private JdbcTemplate jdbcTemplate;
     @Resource
     private ChannelBusinessGuard businessGuard;
 
     public List<SimilarProjectRespVO> list(Long opportunityId) {
-        businessGuard.requirePermission("channel:debt:query");
+        businessGuard.requirePermission("channel:finance:presales");
         businessGuard.requireOpportunity(opportunityId, false);
         Long tenant = ChannelTenantContext.tenantId();
 
@@ -94,7 +97,7 @@ public class ChannelSimilarProjectService {
             int matched = countMatched(name, tokens);
             vo.setMatchedTokens(matched);
             vo.setMatchReason(buildReason(sameChannel, matched));
-            result.add(vo);
+            result.add(priceMasker.mask(vo));
         }
         return result;
     }

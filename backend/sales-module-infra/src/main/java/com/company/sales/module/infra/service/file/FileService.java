@@ -37,6 +37,19 @@ public interface FileService {
                       String name, String directory, String type);
 
     /**
+     * 上传文件并**返回文件记录本身**（含编号）。
+     *
+     * <p>四期（M-6）：业务端（收件箱、验收单）要的是 {@code infra_file} 的数字编号，
+     * 而 {@link #createFile(byte[], String, String, String)} 只返回 URL，调用方只能再去翻
+     * 「最近 20 条文件记录」按 URL 找回编号——那要求调用方有 {@code infra:file:query}，
+     * 实施 / 研发通常没有，而且授权后又能浏览全租户文件。
+     *
+     * @return 已入库的文件记录（含 id 与 url）
+     */
+    FileDO createFileReturning(@NotEmpty(message = "文件内容不能为空") byte[] content,
+                               String name, String directory, String type);
+
+    /**
      * 生成文件预签名地址信息，用于上传
      *
      * @param name      文件名

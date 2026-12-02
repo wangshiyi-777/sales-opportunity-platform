@@ -83,7 +83,13 @@ public class ChannelExcelImportService {
     /** 不导入的工作表 */
     public static final Set<String> EXCLUDED_SHEETS = Set.of("培育中心", "短信服务费");
     static final List<String> STAGE_ORDER = List.of("new", "discovery", "proposal", "quotation", "negotiation", "won");
-    static final Map<String, String> STAGE_LABEL = Map.of("new", "新建", "discovery", "需求沟通", "proposal", "方案",
+    /**
+     * 阶段/结算方式的中文名。注意必须用 HashMap：
+     * 库里这些字段可能为 NULL（老数据没填），而 Map.of(...) 是不可变 Map，
+     * 对 null key 调 get / getOrDefault 会直接抛 NullPointerException
+     * （Excel 导入曾因此整行失败，见 importExcel 的失败行）。
+     */
+    static final Map<String, String> STAGE_LABEL = toLabelMap("new", "新建", "discovery", "需求沟通", "proposal", "方案",
             "quotation", "报价", "negotiation", "招标/谈判", "won", "赢单", "lost", "丢单");
     static final String REASON = "Excel 导入同步";
     static final String IMPORTED_INVOICE_NO = "原表未记录";
@@ -94,7 +100,7 @@ public class ChannelExcelImportService {
     /** 备注中的扣点说法，如「扣掉 6 个点」「扣6点」 */
     static final Pattern FEE_POINTS = Pattern.compile("扣(?:掉|除|了)?\\s*(\\d+(?:\\.\\d+)?)\\s*个?\\s*点");
     /** 项目状态中文名（导入结果说明用） */
-    static final Map<String, String> PROJECT_STATUS_LABEL = Map.of(
+    static final Map<String, String> PROJECT_STATUS_LABEL = toLabelMap(
             "planned", "未开始", "delivering", "交付中", "accepting", "验收中", "accepted", "已验收",
             "closed", "已关闭", "cancelled", "已取消");
 
@@ -774,8 +780,19 @@ public class ChannelExcelImportService {
                 ImportJournal.rollbackTo(mark);
                 out.setAction("fail");
                 out.setChanges(new ArrayList<>());
-                out.setError(error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage());
-                log.warn("[importExcel][{} 第 {} 行 {} 失败] {}", row.sheet, row.rowNo, row.name(), out.getError());
+                String message = error.getMessage();
+                // NPE 等异常的 message 常为 null，只打类名没法定位：带上首个业务栈帧，方便查是哪一行
+                if (message == null) {
+                    StackTraceElement[] trace = error.getStackTrace();
+                    StackTraceElement mine = java.util.Arrays.stream(trace)
+                            .filter(e -> e.getClassName().startsWith("com.company.sales.module.channel"))
+                            .findFirst().orElse(trace.length > 0 ? trace[0] : null);
+                    message = error.getClass().getSimpleName()
+                            + (mine == null ? "" : "（" + mine.getClassName().substring(mine.getClassName().lastIndexOf('.') + 1)
+                            + ".java:" + mine.getLineNumber() + "）");
+                }
+                out.setError(message);
+                log.warn("[importExcel][{} 第 {} 行 {} 失败] {}", row.sheet, row.rowNo, row.name(), out.getError(), error);
             }
         }
         for (ExcelImportResultVO.Row out : result.getRows()) {
@@ -918,12 +935,24 @@ public class ChannelExcelImportService {
                 request.setOwnerUserId(businessGuard.actor());
                 request.setCurrency("CNY");
                 request.setPrimaryChannelPartyId(channelIds.isEmpty() ? null : channelIds.get(0));
-                request.setCostPrice(row.costPrice);
-                request.setAgreedPrice(row.agreedPrice);
-                request.setSettlementMethod(row.settlementMethod());
-                request.setCollectionPartyId(collectionId);
                 request.setRemark(row.opportunityRemark());
                 opportunityId = opportunityService.createOpportunity(request);
+                if (row.costPrice != null || row.agreedPrice != null) {
+                    OpportunityPriceReqVO prices = new OpportunityPriceReqVO();
+                    prices.setId(opportunityId);
+                    prices.setLockVersion(lockVersion(opportunityId));
+                    prices.setCostPrice(row.costPrice);
+                    prices.setAgreedPrice(row.agreedPrice);
+                    opportunityService.updatePrices(prices);
+                }
+                if (row.settlementMethod() != null || collectionId != null) {
+                    var settlement = new com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunitySettlementReqVO();
+                    settlement.setId(opportunityId);
+                    settlement.setLockVersion(lockVersion(opportunityId));
+                    settlement.setSettlementMethod(row.settlementMethod());
+                    settlement.setCollectionPartyId(collectionId);
+                    opportunityService.updateSettlement(settlement);
+                }
                 if (row.retained != null) {
                     jdbcTemplate.update("UPDATE channel_opportunity SET retained_profit=? WHERE id=? AND tenant_id=?", row.retained, opportunityId, tenant());
                 }
@@ -1227,7 +1256,16 @@ public class ChannelExcelImportService {
         }
     }
 
-    static final Map<String, String> SETTLEMENT_LABEL = Map.of("bidding", "招投标", "cloud", "云公司", "selection", "甄选");
+    static final Map<String, String> SETTLEMENT_LABEL = toLabelMap("bidding", "招投标", "cloud", "云公司", "selection", "甄选");
+
+    /** 建一个允许 null key 的标签 Map（见 STAGE_LABEL 的注释） */
+    private static Map<String, String> toLabelMap(String... pairs) {
+        Map<String, String> map = new HashMap<>();
+        for (int i = 0; i + 1 < pairs.length; i += 2) {
+            map.put(pairs[i], pairs[i + 1]);
+        }
+        return java.util.Collections.unmodifiableMap(map);
+    }
 
     /** @return 本次是否改成了赢单 */
     private boolean syncStage(ExcelRow row, Long opportunityId, String current, LocalDate wonDate, boolean dryRun,
@@ -1311,6 +1349,10 @@ public class ChannelExcelImportService {
         request.setLockVersion(lockVersion(opportunityId));
         request.setStatus(stage);
         request.setReason(reason);
+        // 二期：丢单必须带主因分类；Excel 导入的作废/缺失统一归到「其他」
+        if ("lost".equals(stage)) {
+            request.setLostReasonCode("other");
+        }
         opportunityService.changeStage(request);
     }
 

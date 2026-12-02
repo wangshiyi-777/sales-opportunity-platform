@@ -3,6 +3,10 @@ import type { ChannelAmountSummary } from '../common'
 
 /** 渠道商机信息 */
 export interface Opportunity {
+  /** 四期（W-7）：当前账号与这条商机的有效关系 COMMERCIAL / FINANCE / DELIVERY_ONLY */
+  relation?: string
+  /** 四期：能否编辑本单商务资料 */
+  canEditCommercial?: boolean
   id?: number
   code?: string
   name?: string
@@ -85,6 +89,8 @@ export interface OpportunityStageRequest {
   lockVersion: number
   status: string
   reason?: string
+  /** 丢单主因分类（阶段切到 lost 时后端强制要求） */
+  lostReasonCode?: string
 }
 
 export interface OpportunityShareRequest {

@@ -50,6 +50,8 @@ public class AcceptanceRespVO {
     @ExcelProperty("相对签约日天数")
     private Integer offsetDays;
 
+    private Boolean linkedToReceivable;
+
     @Schema(description = "实际验收时间")
     @ExcelProperty("实际验收时间")
     private LocalDateTime completedTime;

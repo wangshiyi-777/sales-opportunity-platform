@@ -94,6 +94,88 @@ public class ChannelDeliveryService {
             },
             (runnable, executor) -> log.warn("[resuggestDevRepositories][重推仓库推荐任务队列已满，丢弃本次]"));
 
+    @Resource private com.company.sales.module.channel.service.pnl.ChannelProjectPnlService projectPnlService;
+    @Resource private com.company.sales.module.channel.service.evidence.ChannelPriceEvidenceService priceEvidenceService;
+    @Resource private com.company.sales.module.channel.dal.mysql.opportunity.OpportunityMapper opportunityMapper;
+
+    @Transactional(rollbackFor = Exception.class, isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    public Long setupProject(com.company.sales.module.channel.controller.admin.project.vo.ProjectSetupReqVO request) {
+        businessGuard.requirePermission("channel:project:assign");
+        businessGuard.lockOpportunity(request.opportunityId());
+        basicDataGuard.validateOwner(request.ownerUserId());
+        var contract = contractMapper.selectForUpdate(request.ownContractId());
+        if (contract == null || !"own".equals(contract.getKind()) || !"signed".equals(contract.getStatus())
+                || !Objects.equals(contract.getOpportunityId(), request.opportunityId()) || contract.getSignedDate() == null) {
+            throw exception(INVALID_REFERENCE);
+        }
+        var projects = projectMapper.selectList(new LambdaQueryWrapperX<ProjectDO>()
+                .eq(ProjectDO::getOpportunityId, request.opportunityId()).orderByAsc(ProjectDO::getId));
+        ProjectDO project = projects.stream().filter(p -> Objects.equals(p.getOwnContractId(), contract.getId())).findFirst()
+                .orElseGet(() -> projects.stream().filter(p -> p.getOwnContractId() == null).findFirst().orElse(null));
+        if (project == null) {
+            var opportunityName = jdbcTemplate.queryForObject("SELECT name FROM channel_opportunity WHERE id=? AND tenant_id=?",
+                    String.class, request.opportunityId(), tenant());
+            project = insertProject(request.opportunityId(), opportunityName, request.ownerUserId(),
+                    contract.getId(), request.needDev(), "convert");
+        } else {
+            project = projectMapper.selectForUpdate(project.getId());
+        }
+        if (Set.of("closed", "cancelled").contains(project.getStatus())) {
+            throw exception(INVALID_STATE);
+        }
+        String note = request.paymentHandoverNote().trim();
+        if (!Objects.equals(project.getOwnContractId(), contract.getId())
+                || !Objects.equals(project.getOwnerUserId(), request.ownerUserId())
+                || !Objects.equals(project.getNeedDev(), request.needDev())
+                || project.getBudgetManDays() == null || project.getBudgetManDays().compareTo(request.budgetManDays()) != 0
+                || !Objects.equals(project.getPaymentHandoverNote(), note)) {
+            ProjectDO update = new ProjectDO();
+            update.setId(project.getId());
+            update.setOwnContractId(contract.getId());
+            update.setOwnerUserId(request.ownerUserId());
+            update.setNeedDev(request.needDev());
+            update.setBudgetManDays(request.budgetManDays());
+            update.setPaymentHandoverNote(note);
+            update.setLockVersion(project.getLockVersion() + 1);
+            projectMapper.updateById(update);
+            businessGuard.record(project.getOpportunityId(), "project", project.getId(), "setup", null,
+                    Map.of("ownerUserId", request.ownerUserId()), "立项派单并交接付款条款");
+        }
+        Long milestoneCount = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_acceptance WHERE project_id=? AND tenant_id=? AND deleted=0",
+                Long.class, project.getId(), tenant());
+        if (milestoneCount != null && milestoneCount == 0) {
+            LocalDate baseDate = request.baseDate() == null ? contract.getSignedDate() : request.baseDate();
+            if (request.steps() != null && !request.steps().isEmpty()) {
+                generateMilestones(project.getId(), com.company.sales.framework.common.util.json.JsonUtils.toJsonString(request.steps()), baseDate);
+            } else {
+                generateMilestones(project.getId(), request.milestoneTemplateId());
+                jdbcTemplate.update("UPDATE channel_acceptance SET planned_date=DATE_ADD(?,INTERVAL offset_days DAY)"
+                                + " WHERE project_id=? AND tenant_id=? AND deleted=0 AND offset_days IS NOT NULL",
+                        baseDate, project.getId(), tenant());
+            }
+        }
+        return project.getId();
+    }
+
+    private void snapshotManDayRates(ProjectDO project) {
+        project.setManDayFactorSnapshot(manDaySetting("dev.active_day_factor", "1.2", new BigDecimal("9999.99")));
+        project.setManDayCostSnapshot(manDaySetting("dev.man_day_cost", "1200", new BigDecimal("9999999999999999.99")));
+    }
+
+    private BigDecimal manDaySetting(String key, String defaultValue, BigDecimal limit) {
+        String configured = jdbcTemplate.queryForList("SELECT config_value FROM channel_config WHERE config_key=? AND tenant_id=? AND deleted=0",
+                String.class, key, tenant()).stream().findFirst().orElse(defaultValue);
+        try {
+            BigDecimal value = new BigDecimal(configured);
+            if (value.signum() < 0 || value.compareTo(limit) > 0 || value.stripTrailingZeros().scale() > 2) {
+                throw exception(INVALID_CONFIGURATION);
+            }
+            return value;
+        } catch (NumberFormatException e) {
+            throw exception(INVALID_CONFIGURATION);
+        }
+    }
+
     @Transactional(rollbackFor = Exception.class)
     public Long createProject(ProjectSaveReqVO request) {
         businessGuard.requirePermission("channel:project:create");
@@ -109,6 +191,7 @@ public class ChannelDeliveryService {
         project.setActualStartDate(null);
         project.setActualEndDate(null);
         project.setLockVersion(0);
+        snapshotManDayRates(project);
         projectMapper.insert(project);
         List<SolutionItemDO> items = solutionItemMapper.selectList(new LambdaQueryWrapperX<SolutionItemDO>()
                 .eq(SolutionItemDO::getSolutionVersionId, solution.getId()));
@@ -212,6 +295,11 @@ public class ChannelDeliveryService {
         if ("accepted".equals(target)) {
             update.setActualEndDate(LocalDate.now());
         }
+        if ("closed".equals(target)) {
+            var labor = projectPnlService.labor(current);
+            update.setFrozenUsedManDays(labor.usedManDays());
+            update.setFrozenInternalLaborCost(labor.internalCost());
+        }
         if (projectMapper.update(update, new LambdaUpdateWrapper<ProjectDO>().eq(ProjectDO::getId, current.getId())
                 .eq(ProjectDO::getLockVersion, expected)) != 1) {
             throw exception(VERSION_CONFLICT);
@@ -248,7 +336,7 @@ public class ChannelDeliveryService {
     @Transactional(rollbackFor = Exception.class)
     public Long saveChangeDraft(ChangeDraftReqVO request) {
         businessGuard.requirePermission(request.getId() == null ? "channel:change:create" : "channel:change:update");
-        ProjectDO project = lockProject(request.getProjectId());
+        ProjectDO project = lockProjectForDelivery(request.getProjectId());
         if (Set.of("accepted", "closed", "cancelled").contains(project.getStatus())) {
             throw exception(INVALID_STATE);
         }
@@ -271,10 +359,25 @@ public class ChannelDeliveryService {
                 throw exception(INVALID_AMOUNT);
             }
         }
+        if (savedChange != null && !Objects.equals(savedChange.getProjectId(), project.getId())) {
+            throw exception(INVALID_REFERENCE);
+        }
+        if (!businessGuard.hasPermission("channel:finance:secret")) {
+            request.setOurCostDelta(savedChange == null ? null : savedChange.getOurCostDelta());
+            request.setSettlementQuoteDelta(savedChange == null ? null : savedChange.getSettlementQuoteDelta());
+        }
+        if (!businessGuard.hasPermission("channel:finance:presales")) {
+            request.setExternalQuoteDelta(savedChange == null ? null : savedChange.getExternalQuoteDelta());
+        }
         for (BigDecimal delta : new BigDecimal[]{request.getOurCostDelta(), request.getSettlementQuoteDelta(), request.getExternalQuoteDelta()}) {
             if (delta != null) {
                 businessGuard.amount(delta.abs(), false);
             }
+        }
+        if (request.getEstimatedManDays() != null && (request.getEstimatedManDays().signum() < 0
+                || request.getEstimatedManDays().compareTo(new BigDecimal("99999999.99")) > 0
+                || request.getEstimatedManDays().stripTrailingZeros().scale() > 2)) {
+            throw exception(INVALID_AMOUNT);
         }
         ChangeDO change = BeanUtils.toBean(request, ChangeDO.class);
         change.setAssessedBy(null);
@@ -323,8 +426,25 @@ public class ChannelDeliveryService {
         if (observed == null) {
             throw exception(CHANGE_NOT_EXISTS);
         }
-        ProjectDO project = lockProject(observed.getProjectId());
+        ProjectDO project = lockProjectForDelivery(observed.getProjectId());
         ChangeDO current = changeMapper.selectForUpdate(request.getId());
+        if (current == null) {
+            throw exception(CHANGE_NOT_EXISTS);
+        }
+        if (Set.of("confirmed","rejected").contains(request.getStatus())) {
+            businessGuard.requirePermission("channel:change:settle");
+            if (project.getOpportunityId() != null) {
+                businessGuard.requireOpportunity(project.getOpportunityId(), true);
+            }
+        } else {
+            businessGuard.requirePermission("channel:change:assess");
+        }
+        if ("confirmed".equals(request.getStatus()) && "confirmed".equals(current.getStatus())
+                && java.util.Objects.equals(request.getSettleMode(), current.getSettleMode())
+                && (request.getSettledAmount() == null || current.getSettledAmount() != null
+                    && request.getSettledAmount().compareTo(current.getSettledAmount()) == 0)) {
+            return;
+        }
         int expected = businessGuard.version(request.getLockVersion(), current.getLockVersion());
         boolean allowed = switch (current.getStatus()) {
             case "draft" -> Set.of("assessing", "cancelled").contains(request.getStatus());
@@ -343,7 +463,8 @@ public class ChannelDeliveryService {
         update.setStatus(request.getStatus());
         update.setLockVersion(expected + 1);
         if ("pending_confirmation".equals(request.getStatus())) {
-            if (current.getImpactSummary() == null || current.getImpactSummary().isBlank()) {
+            if (current.getImpactSummary() == null || current.getImpactSummary().isBlank()
+                    || current.getEstimatedManDays() == null || current.getScheduleDeltaDays() == null) {
                 throw exception(CONFIRMATION_REQUIRED);
             }
             update.setAssessedBy(businessGuard.actor());
@@ -361,6 +482,7 @@ public class ChannelDeliveryService {
             update.setConfirmationEvidence(evidence);
         }
         if ("confirmed".equals(request.getStatus())) {
+            settleChange(project, current, update, request);
             List<ChangeItemDO> items = changeItemMapper.selectList(new LambdaQueryWrapperX<ChangeItemDO>().eq(ChangeItemDO::getChangeId, current.getId()));
             if (items.isEmpty()) {
                 throw exception(INVALID_CONFIGURATION);
@@ -385,6 +507,75 @@ public class ChannelDeliveryService {
                 current.getStatus(), request.getStatus());
     }
 
+    private void settleChange(ProjectDO project, ChangeDO current, ChangeDO update, ChannelStatusReqVO request) {
+        String mode = request.getSettleMode();
+        if (mode == null || !Set.of("contract_adjust", "agreed_price_delta", "free_gift").contains(mode)) {
+            throw exception(INVALID_CONFIGURATION);
+        }
+        BigDecimal amount = "free_gift".equals(mode) ? BigDecimal.ZERO : request.getSettledAmount();
+        if (amount == null) {
+            throw exception(INVALID_AMOUNT);
+        }
+        businessGuard.amount(amount.abs(), !"free_gift".equals(mode));
+        update.setSettleMode(mode);
+        update.setSettledAmount(amount);
+        if (Boolean.TRUE.equals(request.getShiftSchedule()) && !Boolean.TRUE.equals(current.getScheduleShifted())) {
+            jdbcTemplate.update("UPDATE channel_acceptance SET planned_date=DATE_ADD(planned_date,INTERVAL ? DAY),updater=?"
+                            + " WHERE project_id=? AND tenant_id=? AND deleted=0 AND status<>'passed' AND planned_date IS NOT NULL",
+                    current.getScheduleDeltaDays(), actorText(), project.getId(), tenant());
+            update.setScheduleShifted(true);
+        }
+        if (current.getEstimatedManDays() != null) {
+            jdbcTemplate.update("UPDATE channel_project SET budget_man_days=budget_man_days+?,"
+                            + " lock_version=lock_version+1,updater=? WHERE id=? AND tenant_id=? AND deleted=0 AND budget_man_days IS NOT NULL",
+                    current.getEstimatedManDays(), actorText(), project.getId(), tenant());
+        }
+        if ("contract_adjust".equals(mode) && current.getAdjustmentId() == null) {
+            if (project.getOwnContractId() == null) {
+                throw exception(INVALID_REFERENCE);
+            }
+            var contract = contractMapper.selectById(project.getOwnContractId());
+            // 四期（B-7）：变更结算与合同调整服务统一口径——只认仍有效的 signed 本方合同。
+            // 已终止(terminated)合同的金额调整属于「终止调整」独立流程，不能走正常变更结算，
+            // 否则合同额会被已冻结的合同再次调整，两端口径不一致。
+            if (contract == null || !"own".equals(contract.getKind()) || !"signed".equals(contract.getStatus())
+                    || !Objects.equals(contract.getOpportunityId(), project.getOpportunityId())) {
+                throw exception(INVALID_STATE);
+            }
+            String code = "CHG-" + current.getId();
+            jdbcTemplate.update("INSERT INTO channel_contract_adjustment (contract_id,change_id,code,amount_delta,reason,status,creator,updater,tenant_id)"
+                            + " VALUES(?,?,?,?,?,'draft',?,?,?)", contract.getId(), current.getId(), code, amount, current.getTitle(), actorText(), actorText(), tenant());
+            update.setAdjustmentId(jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class));
+        }
+        if ("agreed_price_delta".equals(mode) && !Boolean.TRUE.equals(current.getPriceApplied())) {
+            businessGuard.requirePermission("channel:finance:secret");
+            if (project.getOpportunityId() == null) {
+                throw exception(INVALID_REFERENCE);
+            }
+            var opportunity = opportunityMapper.selectById(project.getOpportunityId());
+            // 四期（D-4）：约定价为空时不能当 0 处理——那样「变更后约定价」直接等于变更增量，
+            // 欠款和利润全算错。取有效约定价（空则回退到已确认报价的结算价），仍为空就拒绝结算。
+            BigDecimal base = effectiveAgreedPrice(opportunity.getId());
+            if (base == null) {
+                throw new ServiceException(com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_CONFIGURATION.getCode(),
+                        "这单还没有约定价（也没有已确认的报价），无法按约定价变更结算，请先补约定价");
+            }
+            BigDecimal next = base.add(amount);
+            businessGuard.amount(next, false);
+            jdbcTemplate.update("UPDATE channel_opportunity SET agreed_price=?, lock_version=lock_version+1,updater=? WHERE id=? AND tenant_id=? AND deleted=0",
+                    next, actorText(), opportunity.getId(), tenant());
+            var evidence = new com.company.sales.module.channel.controller.admin.evidence.vo.PriceEvidenceSaveReqVO();
+            evidence.setOpportunityId(opportunity.getId());
+            evidence.setPriceType("agreed");
+            evidence.setEvidenceType("minutes");
+            evidence.setContent(update.getConfirmationEvidence());
+            evidence.setRequestKey("project-change-" + current.getId());
+            evidence.setAmount(next);
+            priceEvidenceService.create(evidence);
+            update.setPriceApplied(true);
+        }
+    }
+
     // ------------------------------------------------------------------
     // 里程碑（复用 channel_acceptance：kind=milestone 阶段、final 最终验收）
     // ------------------------------------------------------------------
@@ -395,7 +586,7 @@ public class ChannelDeliveryService {
     @Transactional(rollbackFor = Exception.class)
     public Long createAcceptance(AcceptanceSaveReqVO request) {
         businessGuard.requirePermission("channel:acceptance:create");
-        ProjectDO project = lockProject(request.getProjectId());
+        ProjectDO project = lockProjectForDelivery(request.getProjectId());
         if (Set.of("closed", "cancelled").contains(project.getStatus())
                 || !Set.of("milestone", "final").contains(request.getKind())) {
             throw exception(INVALID_STATE);
@@ -424,7 +615,7 @@ public class ChannelDeliveryService {
     public void updateMilestone(MilestoneUpdateReqVO request) {
         businessGuard.requirePermission("channel:acceptance:create");
         AcceptanceDO current = requireMilestone(request.getId());
-        ProjectDO project = lockProject(current.getProjectId());
+        ProjectDO project = lockProjectForDelivery(current.getProjectId());
         if (Set.of("closed", "cancelled").contains(project.getStatus())) {
             throw exception(INVALID_STATE);
         }
@@ -451,7 +642,7 @@ public class ChannelDeliveryService {
     @Transactional(rollbackFor = Exception.class)
     public void reorderMilestones(MilestoneReorderReqVO request) {
         businessGuard.requirePermission("channel:acceptance:create");
-        ProjectDO project = lockProject(request.getProjectId());
+        ProjectDO project = lockProjectForDelivery(request.getProjectId());
         if (Set.of("closed", "cancelled").contains(project.getStatus())) {
             throw exception(INVALID_STATE);
         }
@@ -480,7 +671,7 @@ public class ChannelDeliveryService {
     public void startMilestone(Long id) {
         businessGuard.requirePermission("channel:acceptance:create");
         AcceptanceDO observed = requireMilestone(id);
-        ProjectDO project = lockProject(observed.getProjectId());
+        ProjectDO project = lockProjectForDelivery(observed.getProjectId());
         if (Set.of("closed", "cancelled").contains(project.getStatus())) {
             throw exception(INVALID_STATE);
         }
@@ -501,7 +692,7 @@ public class ChannelDeliveryService {
     public void completeMilestone(MilestoneCompleteReqVO request) {
         businessGuard.requirePermission("channel:acceptance:confirm");
         AcceptanceDO observed = requireMilestone(request.getId());
-        ProjectDO project = lockProject(observed.getProjectId());
+        ProjectDO project = lockProjectForDelivery(observed.getProjectId());
         if (Set.of("closed", "cancelled").contains(project.getStatus())) {
             throw exception(INVALID_STATE);
         }
@@ -512,6 +703,12 @@ public class ChannelDeliveryService {
         businessGuard.contact(request.getConfirmedContactId(), project.getOpportunityId());
         businessGuard.attachments(request.getAttachmentFileIds(), current.getAttachmentFileIds());
         LocalDate completedDate = request.getCompletedDate() == null ? LocalDate.now() : request.getCompletedDate();
+        // 四期（B-6）：完成日期不能晚于今天——否则应受到期日会被顺带推到未来，逾期提醒也跟着消失
+        if (completedDate.isAfter(LocalDate.now())) {
+            throw new com.company.sales.framework.common.exception.ServiceException(
+                    com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_CONFIGURATION.getCode(),
+                    "完成日期不能晚于今天");
+        }
         LocalDateTime completedTime = request.getCompletedDate() == null
                 ? LocalDateTime.now() : completedDate.atStartOfDay();
         AcceptanceDO update = new AcceptanceDO();
@@ -528,8 +725,14 @@ public class ChannelDeliveryService {
         // 触发挂在这个里程碑上、尚未核销的应收：到期日 = 指定日期，否则 = 完成日 + 账期天数（任意里程碑都生效）
         int triggered = jdbcTemplate.update("UPDATE channel_receivable_plan SET due_date=COALESCE(?, DATE_ADD(?, INTERVAL COALESCE(payment_term_days,0) DAY)),"
                 + "lock_version=lock_version+1,updater=?"
-                + " WHERE acceptance_id=? AND tenant_id=? AND deleted=0 AND status='active' AND due_date IS NULL",
+                + " WHERE acceptance_id=? AND tenant_id=? AND deleted=0 AND status='active' AND due_date IS NULL AND plan_kind<>'warranty'",
                 request.getPaymentDueDate(), completedDate, actorText(), current.getId(), tenant());
+        if ("final".equals(current.getKind()) && project.getOwnContractId() != null) {
+            triggered += jdbcTemplate.update("UPDATE channel_receivable_plan"
+                            + " SET due_date=DATE_ADD(?,INTERVAL COALESCE(warranty_days,365) DAY),lock_version=lock_version+1,updater=?"
+                            + " WHERE contract_id=? AND tenant_id=? AND deleted=0 AND status='active' AND plan_kind='warranty' AND due_date IS NULL",
+                    completedDate, actorText(), project.getOwnContractId(), tenant());
+        }
         if (triggered > 0) {
             businessGuard.record(project.getOpportunityId(), "acceptance", current.getId(), "trigger_receivable", null,
                     Map.of("count", triggered), "里程碑完成触发应收计划到期日");
@@ -547,7 +750,7 @@ public class ChannelDeliveryService {
     public void reopenMilestone(MilestoneReopenReqVO request) {
         businessGuard.requirePermission("channel:acceptance:confirm");
         AcceptanceDO observed = requireMilestone(request.getId());
-        ProjectDO project = lockProject(observed.getProjectId());
+        ProjectDO project = lockProjectForDelivery(observed.getProjectId());
         if (Set.of("closed", "cancelled").contains(project.getStatus())) {
             throw exception(INVALID_STATE);
         }
@@ -567,12 +770,32 @@ public class ChannelDeliveryService {
         if (acceptanceMapper.update(null, update) != 1) {
             throw exception(VERSION_CONFLICT);
         }
-        // 终验 / 里程碑退回时，撤回由它触发、尚未核销的应收到期日，避免继续产生逾期提醒
+        // 四期（D-11）：退回时要撤回由它触发、尚未核销的应收到期日，避免继续产生逾期提醒。
+        //   原来有两个口子：
+        //   ① 只排除了「已核销」，没排除「已批准平账扣减」——有扣减的期次也被清到期日，账就对不上；
+        //   ② 终验时质保期次按 contract_id 设到期日，退回只按 acceptance_id 撤回，质保期次永远漏掉。
+        //   「未核销」判断统一按「没有有效分摊」来算。
         int reset = jdbcTemplate.update("UPDATE channel_receivable_plan plan SET plan.due_date=NULL, plan.lock_version=plan.lock_version+1, plan.updater=?"
                 + " WHERE plan.tenant_id=? AND plan.deleted=0 AND plan.status='active' AND plan.acceptance_id=?"
                 + " AND NOT EXISTS (SELECT 1 FROM channel_receipt_allocation allocation WHERE allocation.receivable_plan_id=plan.id"
-                + " AND allocation.tenant_id=plan.tenant_id AND allocation.deleted=0 AND allocation.status='active')",
+                + " AND allocation.tenant_id=plan.tenant_id AND allocation.deleted=0 AND allocation.status='active')"
+                + " AND NOT EXISTS (SELECT 1 FROM channel_receivable_deduction d WHERE d.receivable_plan_id=plan.id"
+                + " AND d.tenant_id=plan.tenant_id AND d.deleted=0 AND d.status='approved')",
                 actorText(), tenant(), current.getId());
+        // 终验退回：同时撤回质保期次的到期日（终验完成时按合同批量设的）
+        if ("final".equals(current.getKind()) && project.getOwnContractId() != null) {
+            reset += jdbcTemplate.update("UPDATE channel_receivable_plan plan SET plan.due_date=NULL,"
+                            + " plan.lock_version=plan.lock_version+1, plan.updater=?"
+                            + " WHERE plan.contract_id=? AND plan.tenant_id=? AND plan.deleted=0"
+                            + " AND plan.status='active' AND plan.plan_kind='warranty'"
+                            + " AND NOT EXISTS (SELECT 1 FROM channel_receipt_allocation allocation"
+                            + "   WHERE allocation.receivable_plan_id=plan.id AND allocation.tenant_id=plan.tenant_id"
+                            + "   AND allocation.deleted=0 AND allocation.status='active')"
+                            + " AND NOT EXISTS (SELECT 1 FROM channel_receivable_deduction d"
+                            + "   WHERE d.receivable_plan_id=plan.id AND d.tenant_id=plan.tenant_id"
+                            + "   AND d.deleted=0 AND d.status='approved')",
+                    actorText(), project.getOwnContractId(), tenant());
+        }
         if (reset > 0) {
             businessGuard.record(project.getOpportunityId(), "acceptance", current.getId(), "reset_receivable", null,
                     Map.of("count", reset), "里程碑退回，撤回触发的应收到期日");
@@ -587,7 +810,7 @@ public class ChannelDeliveryService {
     public void deleteMilestone(Long id) {
         businessGuard.requirePermission("channel:acceptance:create");
         AcceptanceDO observed = requireMilestone(id);
-        ProjectDO project = lockProject(observed.getProjectId());
+        ProjectDO project = lockProjectForDelivery(observed.getProjectId());
         if (Set.of("closed", "cancelled").contains(project.getStatus())) {
             throw exception(INVALID_STATE);
         }
@@ -606,7 +829,7 @@ public class ChannelDeliveryService {
     @Transactional(rollbackFor = Exception.class)
     public void scheduleMilestones(Long projectId) {
         businessGuard.requirePermission("channel:acceptance:create");
-        ProjectDO project = lockProject(projectId);
+        ProjectDO project = lockProjectForDelivery(projectId);
         if (Set.of("closed", "cancelled").contains(project.getStatus())) {
             throw exception(INVALID_STATE);
         }
@@ -719,15 +942,25 @@ public class ChannelDeliveryService {
                 Map.of("status", project.getStatus()), Map.of("status", target), "按里程碑推算项目状态");
     }
 
+    private ProjectDO lockProjectForDelivery(Long id) {
+        return lockProject(id, true);
+    }
+
     private ProjectDO lockProject(Long id) {
+        return lockProject(id, false);
+    }
+
+    private ProjectDO lockProject(Long id, boolean delivery) {
         ProjectDO observed = id == null ? null : projectMapper.selectById(id);
         if (observed == null) {
             throw exception(PROJECT_NOT_EXISTS);
         }
-        if (observed.getOpportunityId() != null) {
+        if (delivery) {
+            businessGuard.lockProjectForDelivery(id);
+        } else if (observed.getOpportunityId() != null) {
             businessGuard.lockOpportunity(observed.getOpportunityId());
         }
-        if (observed.getOwnContractId() != null) {
+        if (!delivery && observed.getOwnContractId() != null) {
             contractMapper.selectForUpdate(observed.getOwnContractId());
         }
         ProjectDO current = projectMapper.selectForUpdate(id);
@@ -998,6 +1231,7 @@ public class ChannelDeliveryService {
         project.setInternal(opportunityId == null);
         project.setSource(source);
         project.setLockVersion(0);
+        snapshotManDayRates(project);
         projectMapper.insert(project);
         return project;
     }
@@ -1033,6 +1267,10 @@ public class ChannelDeliveryService {
         if (stepsJson == null || stepsJson.isBlank()) {
             stepsJson = FALLBACK_MILESTONE_STEPS;
         }
+        return generateMilestones(projectId, stepsJson, null);
+    }
+
+    private int generateMilestones(Long projectId, String stepsJson, LocalDate baseDate) {
         JSONArray steps = JSONUtil.parseArray(stepsJson);
         int count = steps.size();
         int cumulative = 0;
@@ -1053,7 +1291,7 @@ public class ChannelDeliveryService {
             milestone.setStatus("not_started");
             milestone.setSortNo((index + 1) * 10);
             milestone.setOffsetDays(broken ? null : cumulative);
-            milestone.setPlannedDate(null);
+            milestone.setPlannedDate(baseDate == null || broken ? null : baseDate.plusDays(cumulative));
             acceptanceMapper.insert(milestone);
         }
         return count;
@@ -1168,5 +1406,27 @@ public class ChannelDeliveryService {
     }
 
     private Long tenant() { return ChannelTenantContext.tenantId(); }
+    /**
+     * 有效约定价：优先商机上填的，其次最近一版已确认报价的渠道结算价。
+     *
+     * <p>口径与 {@code ChannelAmountSql.AGREED_PRICE} 一致，只是这里要 Java 值。
+     */
+    private BigDecimal effectiveAgreedPrice(Long opportunityId) {
+        if (opportunityId == null) {
+            return null;
+        }
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
+                "SELECT COALESCE(op.agreed_price, (SELECT q.channel_settlement_amount FROM channel_quote_version q"
+                        + " WHERE q.opportunity_id=op.id AND q.tenant_id=op.tenant_id AND q.deleted=0"
+                        + " AND q.status='confirmed' ORDER BY q.version_no DESC LIMIT 1)) AS agreed"
+                        + " FROM channel_opportunity op WHERE op.id=? AND op.tenant_id=? AND op.deleted=0",
+                opportunityId, tenant());
+        if (rows.isEmpty()) {
+            return null;
+        }
+        Object value = rows.get(0).get("agreed");
+        return value == null ? null : new BigDecimal(String.valueOf(value));
+    }
+
     private String actorText() { return businessGuard.actor().toString(); }
 }

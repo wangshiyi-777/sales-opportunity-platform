@@ -27,6 +27,8 @@ public class ChannelAmountSummaryVO {
     @Schema(description = "已收合计（有效核销）")
     private BigDecimal receivedAmount;
 
+    private BigDecimal deductedAmount;
+
     @Schema(description = "未收 = 本方合同额 - 已收（含未排计划部分）")
     private BigDecimal unpaidAmount;
 

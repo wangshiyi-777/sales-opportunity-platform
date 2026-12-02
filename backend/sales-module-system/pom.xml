@@ -60,6 +60,12 @@
             <artifactId>sales-spring-boot-starter-redis</artifactId>
         </dependency>
 
+        <!-- 防护相关：免登录接口限流（短信登录 / 发码 / 重置密码） -->
+        <dependency>
+            <groupId>com.company</groupId>
+            <artifactId>sales-spring-boot-starter-protection</artifactId>
+        </dependency>
+
         <!-- Job 定时任务相关 -->
         <dependency>
             <groupId>com.company</groupId>

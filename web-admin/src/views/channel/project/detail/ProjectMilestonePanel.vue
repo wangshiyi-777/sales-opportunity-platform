@@ -1,0 +1,395 @@
+<template>
+  <section v-if="visible" id="opp-section-milestone" class="opp-section">
+    <div class="opp-section__head">
+      <span class="opp-section__title">里程碑</span>
+      <span class="opp-section__sub">
+        模板：{{ templateName || '默认' }} · {{ milestoneDoneCount }} / {{ acceptances.length }} 完成
+      </span>
+      <span class="opp-section__actions">
+        <el-button
+          link
+          type="primary"
+          size="small"
+          v-hasPermi="['channel:acceptance:create']"
+          @click="emit('add')"
+        >
+          <Icon icon="ep:plus" class="mr-4px" /> 加一个里程碑
+        </el-button>
+      </span>
+    </div>
+
+    <el-alert
+      v-if="showScheduleHint"
+      type="info"
+      :closable="false"
+      class="opp-milestone-alert"
+      @click="emit('schedule')"
+    >
+      <template #title>本方合同已签，按签约日排里程碑日期 →</template>
+    </el-alert>
+
+    <!-- 横向时间线 -->
+    <div v-if="acceptances.length" class="milestone-line">
+      <div
+        v-for="milestone in acceptances"
+        :key="milestone.id"
+        class="milestone-node"
+        :class="'is-' + (milestone.status ?? 'not_started')"
+      >
+        <div class="milestone-node__dot">
+          <Icon v-if="milestone.status === 'passed'" icon="ep:check" />
+        </div>
+        <div class="milestone-node__name">{{ milestone.name }}</div>
+        <div
+          class="milestone-node__meta"
+          :class="{ 'is-danger': milestoneOverdue(milestone) > 0 }"
+        >
+          <template v-if="milestone.status === 'passed'">
+            完成 {{ md(milestone.completedTime) }}
+          </template>
+          <template v-else>
+            计划 {{ md(milestone.plannedDate) }}<template v-if="milestoneOverdue(milestone) > 0"
+              >· 超期 {{ milestoneOverdue(milestone) }} 天</template
+            >
+          </template>
+        </div>
+        <div v-if="linkedPlans(milestone.id).length" class="milestone-node__pay">
+          <span v-for="plan in linkedPlans(milestone.id)" :key="plan.id">
+            付 {{ planPercent(plan) }}%
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 可编辑表格 -->
+    <el-table
+      v-if="acceptances.length"
+      :data="acceptances"
+      :stripe="true"
+      size="small"
+      class="milestone-table"
+      :row-class-name="milestoneRowClass"
+    >
+      <el-table-column label="" width="72" align="center">
+        <template #default="scope">
+          <el-button
+            link
+            size="small"
+            :disabled="scope.$index === 0"
+            @click="emit('move', scope.$index, -1)"
+          >
+            <Icon icon="ep:arrow-up" />
+          </el-button>
+          <el-button
+            link
+            size="small"
+            :disabled="scope.$index === acceptances.length - 1"
+            @click="emit('move', scope.$index, 1)"
+          >
+            <Icon icon="ep:arrow-down" />
+          </el-button>
+        </template>
+      </el-table-column>
+      <el-table-column label="里程碑" align="left" min-width="180">
+        <template #default="scope">
+          <span>{{ scope.row.name }}</span>
+          <el-tag
+            v-if="scope.row.kind === 'final'"
+            size="small"
+            type="info"
+            effect="plain"
+            class="ml-6px"
+          >
+            最终验收
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="计划完成" align="center" width="110">
+        <template #default="scope">{{ md(scope.row.plannedDate) }}</template>
+      </el-table-column>
+      <el-table-column label="状态" align="left" min-width="150">
+        <template #default="scope">
+          <span :class="milestoneStatusClass(scope.row)">
+            {{ milestoneStatusText(scope.row) }}
+          </span>
+        </template>
+      </el-table-column>
+      <el-table-column label="挂的收款" align="left" min-width="220">
+        <template #default="scope">
+          <template v-if="canContract && linkedPlans(scope.row.id).length">
+            <div
+              v-for="plan in linkedPlans(scope.row.id)"
+              :key="plan.id"
+              class="milestone-pay-row"
+            >
+              第 {{ plan.installmentNo }} 期 {{ planPercent(plan) }}% · {{ planTermText(plan) }}
+            </div>
+          </template>
+          <span v-else class="opp-muted">{{ canContract ? "—" : scope.row.linkedToReceivable ? "是" : "否" }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="操作" align="right" width="210" fixed="right">
+        <template #default="scope">
+          <el-button
+            v-if="scope.row.status === 'not_started'"
+            link
+            type="primary"
+            size="small"
+            v-hasPermi="['channel:acceptance:create']"
+            @click="emit('start', scope.row)"
+          >
+            开始
+          </el-button>
+          <el-button
+            v-if="scope.row.status === 'in_progress'"
+            link
+            type="primary"
+            size="small"
+            v-hasPermi="['channel:acceptance:confirm']"
+            @click="emit('progress', scope.row, 'complete')"
+          >
+            完成
+          </el-button>
+          <el-button
+            link
+            type="primary"
+            size="small"
+            v-hasPermi="['channel:acceptance:create']"
+            @click="emit('edit', scope.row)"
+          >
+            改日期
+          </el-button>
+          <el-dropdown trigger="click" @command="emit('command', $event, scope.row)">
+            <el-button link type="primary" size="small">
+              …<Icon icon="ep:arrow-down" class="ml-2px" />
+            </el-button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item
+                  v-if="scope.row.status === 'passed'"
+                  command="reopen"
+                  v-hasPermi="['channel:acceptance:confirm']"
+                >
+                  退回
+                </el-dropdown-item>
+                <el-dropdown-item
+                  command="delete"
+                  v-hasPermi="['channel:acceptance:create']"
+                >
+                  删除
+                </el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+        </template>
+      </el-table-column>
+    </el-table>
+    <div v-else class="opp-muted">还没有里程碑，点右上「加一个里程碑」开始排。</div>
+  </section>
+</template>
+
+<script setup lang="ts">
+import type { Acceptance } from '@/api/channel/acceptance'
+import type { ReceivablePlan } from '@/api/channel/receivableplan'
+import { useChannelPerm } from '../../components/useChannelPerm'
+
+/** 交付组：里程碑横向时间线 + 可编辑表（样稿 ⑨）。只管展示，动作都抛给父组件。 */
+defineOptions({ name: 'ProjectMilestonePanel' })
+
+const props = defineProps<{
+  acceptances: Acceptance[]
+  visible: boolean
+  templateName: string
+  /** 本方合同已签但计划日期全空：提示按签约日排期 */
+  showScheduleHint: boolean
+  /** 本项目本方合同的应收期次（挂的收款列与占比按它算） */
+  plans: ReceivablePlan[]
+  /** 本方合同额（占比 = 期次金额 / 合同额） */
+  contractAmount: number
+  /** 某期已核销到账金额，用于节点状态 */
+  planReceived: (planId?: number) => number
+}>()
+const emit = defineEmits<{
+  add: []
+  edit: [milestone: Acceptance]
+  start: [milestone: Acceptance]
+  progress: [milestone: Acceptance, action?: 'complete' | 'reschedule' | 'reason']
+  command: [command: string, milestone: Acceptance]
+  move: [index: number, delta: number]
+  schedule: []
+}>()
+
+const { canContract } = useChannelPerm()
+
+/** YYYY-MM-DD / datetime → MM-DD */
+const md = (value?: string | null) => {
+  if (!value) return '—'
+  const match = String(value).match(/(\d{4})-(\d{2})-(\d{2})/)
+  return match ? `${match[2]}-${match[3]}` : '—'
+}
+
+/** 里程碑超期天数：计划日期早于今天且还没完成 */
+const milestoneOverdue = (milestone?: Acceptance) => {
+  if (!milestone?.plannedDate || milestone.status === 'passed') return 0
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const now = new Date()
+  const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+  if (milestone.plannedDate >= today) return 0
+  return Math.round((Date.parse(today) - Date.parse(milestone.plannedDate)) / 86400000)
+}
+
+const milestoneDoneCount = computed(
+  () => props.acceptances.filter((item) => item.status === 'passed').length
+)
+
+const milestoneStatusText = (milestone: Acceptance) => {
+  if (milestone.status === 'passed') return `已完成 · ${md(milestone.completedTime)}`
+  if (milestone.status === 'in_progress') {
+    const overdue = milestoneOverdue(milestone)
+    return overdue > 0 ? `进行中 · 超期 ${overdue} 天` : '进行中'
+  }
+  if (milestone.status === 'failed') return '未通过'
+  return '未开始'
+}
+const milestoneStatusClass = (milestone: Acceptance) => {
+  if (milestone.status === 'passed') return 'is-done'
+  if (milestone.status === 'in_progress') return 'is-doing'
+  return 'is-muted'
+}
+/** 进行中的那一行高亮，和样稿一致 */
+const milestoneRowClass = ({ row }: { row: Acceptance }) =>
+  row.status === 'in_progress' ? 'milestone-row--active' : ''
+
+/** 挂在某个里程碑上的收款节点（只算里程碑触发、未取消的） */
+const linkedPlans = (acceptanceId?: number) =>
+  props.plans.filter(
+    (plan) => plan.triggerType === 'milestone' && plan.acceptanceId === acceptanceId
+  )
+
+/** 某期占比 = 本期金额 / 本方合同额 */
+const planPercent = (plan: ReceivablePlan) => {
+  const amount = Number(plan.amount ?? 0)
+  if (!props.contractAmount || !amount) return 0
+  return Math.round((amount / props.contractAmount) * 100)
+}
+
+/** 挂的收款列：完成后 N 天到期 */
+const planTermText = (plan: ReceivablePlan) =>
+  plan.paymentTermDays ? `完成后 ${plan.paymentTermDays} 天到期` : '完成后到期'
+</script>
+
+<style scoped src="./section.css"></style>
+
+<style scoped>
+.opp-section__sub {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.opp-muted {
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+}
+
+.opp-milestone-alert {
+  margin-bottom: 10px;
+  cursor: pointer;
+}
+
+.milestone-line {
+  display: flex;
+  padding: 10px 0 6px;
+}
+
+.milestone-node {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  padding: 0 6px;
+  text-align: center;
+}
+
+.milestone-node::before {
+  position: absolute;
+  top: 10px;
+  left: -50%;
+  z-index: 0;
+  width: 100%;
+  height: 2px;
+  content: '';
+  background: var(--el-border-color-lighter);
+}
+
+.milestone-node:first-child::before {
+  display: none;
+}
+
+.milestone-node__dot {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin: 0 auto;
+  color: var(--el-color-white);
+  background: var(--el-bg-color);
+  border: 2px solid var(--el-border-color);
+  border-radius: 50%;
+}
+
+.milestone-node.is-passed .milestone-node__dot {
+  background: var(--el-color-success);
+  border-color: var(--el-color-success);
+}
+
+.milestone-node.is-in_progress .milestone-node__dot {
+  background: transparent;
+  border: 3px solid var(--el-color-warning);
+}
+
+.milestone-node__name {
+  margin-top: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.milestone-node__meta {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.milestone-node__meta.is-danger {
+  color: var(--el-color-danger);
+}
+
+.milestone-node__pay {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--el-color-success);
+}
+
+.milestone-pay-row {
+  font-size: 12px;
+  color: var(--el-text-color-regular);
+}
+
+.milestone-table :deep(.milestone-row--active) {
+  --el-table-tr-bg-color: var(--el-color-warning-light-9);
+}
+
+.milestone-table .is-done {
+  color: var(--el-color-success);
+}
+
+.milestone-table .is-doing {
+  color: var(--el-color-warning);
+}
+
+.milestone-table .is-muted {
+  color: var(--el-text-color-secondary);
+}
+</style>

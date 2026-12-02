@@ -1,0 +1,84 @@
+# AGENTS.md — 渠道商机管理平台 AI 协作与自我进化宪法
+
+> 本文件由 OpenChamber / OpenCode 在每次会话启动与 Session Goal 评估时自动加载。任何自动修复、重构或「寻找新亮点」任务均须严格遵守本文件。
+
+---
+
+## 1. 项目定位与技术栈
+
+- **业务本质**：面向渠道合作型软件项目（电信等渠道 → 我方交付）的内部经营主账本，核心管好四件事：**谈（商机/拿单）→ 签（上下游合同）→ 交付（里程碑/范围门禁）→ 收（开票/回款/渠道欠款/项目损益）**。
+- **后端**：`backend/`（Spring Boot 4.1 + JDK 25 + MyBatis-Plus + JdbcTemplate + MySQL 8.4 + Redis 7），核心模块在 `backend/sales-module-channel` 与 `backend/sales-module-agent`。
+- **Web 端**：`web-admin/`（Vue 3 + TypeScript + Vite + Element Plus，包管理用 `pnpm`）。
+- **移动端 H5**：`web-admin/public/m/index.html`（单文件原生 JS 工作台，随静态产物发布在 `/m/`）。
+
+---
+
+## 2. 视觉与产品减法铁律（一票否决）
+
+详细规范见 `docs/product/UI视觉升级与设计规范.md` 与 `docs/product/四期界面减法降噪与双维权限细化方案.md`：
+
+1. **方案 A · 原生克制白**：浅灰画布 `#F5F7FA` + 纯白容器 `#FFFFFF` + `1px solid #E4E7ED` 细边框 + 主色 `#2F6BDE`（暗色模式全部走 `var(--el-*)` 变量映射，严禁写死白底/黑字）。
+2. **四零禁令**：
+   - **零 Emoji**（全站及 `/m/` 严禁出现任何表情符号或花哨字符图标）；
+   - **零渐变背景与弥散阴影**（禁用 `linear-gradient` 装饰卡、`box-shadow` 悬浮卡）；
+   - **零嵌套卡片**（白底卡片内严禁再套一层带边框白卡片，内部分组只用标题 + 细分割线）；
+   - **零会计/管理黑话**（一律说人话：用「还欠 / 约定价 / 谁干了多少 / 已定待补合同」，不用「销项净额 / 赋能 / 抓手 / 驾驶舱」）。
+3. **导航不膨胀原则**：左栏主入口固定极简结构（工作台 / 项目 / 渠道 / 财务 / 复盘 / 设置）。**探索新亮点时严禁新增一级菜单**，新能力必须做成「场景内按需浮现」（如拖入文件时触发、逾期行旁浮现动作、选择器旁一行提示）。
+4. **金额与时间格式唯一入口**：Web 端统一走 `useChannelFormat.ts`（`formatWan` / `formatAmount` / `formatDateTime`），金额列一律右对齐 + `font-variant-numeric: tabular-nums`；严禁把 `NULL` 价格当 `0` 计算。
+
+---
+
+## 3. 双维权限铁律（功能权限 × 单据关系）
+
+系统有 **7 个标准角色**（支持一人多职，能力取并集，**严禁用 `if (isFinance) ... else if (isPm)` 互斥分支**）：
+`channel_boss`（总控）、`channel_sales_mgr`（商务主管，`data_scope=4` 部门范围但不看老板私账）、`channel_sales`（商务跟单，`data_scope=5`）、`channel_pm`（交付 PM）、`channel_impl`（现场实施，可看最终客户电话、零金额）、`channel_dev`（研发，零客户电话、零金额）、`channel_finance`（财务，起点过滤为已签本方合同或有待办财务指令）。
+
+写任何前后端代码前必须核对以下三条：
+
+1. **只用库里真实存在的权限码，严禁臆造**：
+   - 老板底账/电信欠款：`channel:finance:secret`、`channel:debt:query`、`channel:debt:create`（注意：库里**不存在** `channel:ledger:query`，判断私账一律用 `channel:debt:query` 或 `channel:finance:secret`！）
+   - 售前与客户电话：`channel:finance:presales`、`channel:customer-contact:view`
+   - 合同与财务经办：`channel:finance:contract`、`channel:invoice:create`、`channel:receipt:confirm`、`channel:finance:cost-accounting`
+   - 交付派单 vs 流转：`channel:delivery-item:create`（派单，仅总控/PM）与 `channel:delivery-item:update-status`（本人流转，实施/研发可用）必须严格区分
+   - 助手与收件：`channel:assistant:query`、`channel:inbox:query`、`channel:inbox:create`、`channel:inbox:adopt`、`channel:inbox:ignore`
+2. **跨单脱敏看本单关系（`ChannelAccessContext.Relation`）**：
+   - 「商务+实施」兼职员工打开**同事负责的商机**（自己在里面只是 `DELIVERY_ONLY` 交付成员）时，后端必须用 `ChannelPriceMasker.maskFor` 抹除渠道名与全部价格/合同金额，前端按钮必须看行级许可位（`canWriteCommercial === true` / `canManageProject === true`），严禁只看全局 `v-hasPermi` 导致亮着按钮点下去 403。
+3. **内外层鉴权一致，原生 SQL 必带租户与可见性**：
+   - 外层放行了协作者（如 `requireOpportunityOrAssignee`），内层调用的 Service 严禁再调 `lockOpportunity` 把人拦成 403；
+   - 所有 `JdbcTemplate` 原生 SQL 必须显式带 `tenant_id = ? AND deleted = 0` 及 `businessGuard.visibility(...)`。
+
+---
+
+## 4. 安全边界与多会话禁令
+
+- **禁止触碰**：`backend/sales-module-bpm`、未经用户明确口令不得直接部署或修改线上服务器（`110.40.203.68`）及生产数据库。
+- **多 Worktree 安全**：严禁使用 `git stash`、`git reset --hard` 清空未跟踪文件或强推 `main`。
+- **兼容路由**：收敛旧页面只改菜单 `visible = b'0'`，不要物理删除路由组件导致书签 404。
+- **HTTP 环境兼容**：前端生成幂等键统一用 `@/utils` 的 `generateUUID()`，严禁裸调 `crypto.randomUUID()`（非 HTTPS 测试站会报错）。
+
+---
+
+## 5. 完工必跑门禁（Definition of Done）
+
+任何代码修改在宣告完成前，必须本地实跑通过以下全部门禁（不可跳步、不可口头声称通过）：
+
+1. **后端编译与服务集成回归**（需本地 `local-mysql8` 容器运行）：
+   ```bash
+   bash backend/script/check-channel-services.sh
+   ```
+2. **Web 前端 TypeScript 类型检查**：
+   ```bash
+   cd web-admin && pnpm run ts:check
+   ```
+3. **移动端 `/m/` 脚本语法检查**（若改动了 `web-admin/public/m/index.html`）：
+   ```bash
+   node -e 'const fs=require("fs"),h=fs.readFileSync("web-admin/public/m/index.html","utf8"),m=h.match(/<script>([\s\S]*?)<\/script>/);new Function(m[1]);console.log("MOBILE_JS_OK")'
+   ```
+
+---
+
+## 6. 快捷进化命令索引
+
+- `/spark`（定义于 `.opencode/commands/spark.md`）：自我寻找新亮点——读品味记忆 → 扫描痛点 → 提 5 砍 4 → 落地 Top 1 精品 → 跑绿门禁并登记验收卡。
+- `/heal`（定义于 `.opencode/commands/heal.md`）：分批自动消解 `docs/代码审查问题清单-20261202.md` 中的数据/权限/并发隐患并补齐回归单测。
+- `/patrol`（定义于 `.opencode/commands/patrol.md`）：对 7 角色 + 跨单兼职做一轮「零死按钮、零内层 403、零敏感金额泄露」专项巡检。

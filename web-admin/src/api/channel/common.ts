@@ -2,6 +2,9 @@ import request from '@/config/axios'
 
 /** 渠道业务通用请求体：状态操作 */
 export interface ChannelStatusRequest {
+  settleMode?: 'contract_adjust' | 'agreed_price_delta' | 'free_gift'
+  settledAmount?: number
+  shiftSchedule?: boolean
   id: number
   lockVersion: number
   status: string
@@ -40,6 +43,8 @@ export interface ChannelAmountSummary {
   pendingOwnContractAmount: number
   receivableAmount: number
   receivedAmount: number
+  deductedAmount?: number
+
   unpaidAmount: number
   overdueAmount: number
   unplannedAmount: number

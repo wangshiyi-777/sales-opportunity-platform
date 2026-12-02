@@ -2,6 +2,7 @@ import request from '@/config/axios'
 
 /** 项目验收记录信息（也是交付里程碑） */
 export interface Acceptance {
+  linkedToReceivable?: boolean
   id?: number
   lockVersion?: number
   projectId?: number

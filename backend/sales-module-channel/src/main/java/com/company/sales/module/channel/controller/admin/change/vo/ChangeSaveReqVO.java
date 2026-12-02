@@ -90,4 +90,5 @@ public class ChangeSaveReqVO {
     @Schema(description = "变更及确认附件编号数组")
     private String attachmentFileIds;
 
+    private BigDecimal estimatedManDays;
 }

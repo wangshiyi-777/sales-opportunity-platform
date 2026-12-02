@@ -58,6 +58,7 @@ public class ChannelDebtCollectionService {
 
     public List<StuckDealRespVO> stuckDeals(Long channelPartyId) {
         businessGuard.requirePermission("channel:debt:query");
+        businessGuard.requirePermission("channel:finance:secret");
         Long tenant = ChannelTenantContext.tenantId();
         String vis = businessGuard.visibility("op", false);
         String channelFilter = channelPartyId == null ? "" : " AND op.primary_channel_party_id=" + channelPartyId;
@@ -156,6 +157,7 @@ public class ChannelDebtCollectionService {
 
     public List<DebtAgingRespVO> aging(Long channelPartyId) {
         businessGuard.requirePermission("channel:debt:query");
+        businessGuard.requirePermission("channel:finance:secret");
         Long tenant = ChannelTenantContext.tenantId();
         List<DebtProjectRespVO> projects = debtService.projects(channelPartyId);
         Map<String, DebtAgingRespVO> buckets = new LinkedHashMap<>();
@@ -203,6 +205,7 @@ public class ChannelDebtCollectionService {
 
     public List<CollectionLogRespVO> logs(Long channelPartyId, Long opportunityId, int limit) {
         businessGuard.requirePermission("channel:debt:query");
+        businessGuard.requirePermission("channel:finance:secret");
         StringBuilder sql = new StringBuilder("SELECT l.id,l.channel_party_id,p.name AS channel_name,l.opportunity_id,op.name AS opportunity_name,"
                 + " l.contact_id,c.name AS contact_name,l.log_date,l.way,l.result,l.next_action,l.next_date,l.content,l.file_ids,"
                 + " l.creator,l.create_time FROM channel_collection_log l"
@@ -252,6 +255,7 @@ public class ChannelDebtCollectionService {
     @Transactional(rollbackFor = Exception.class)
     public Long createLog(CollectionLogSaveReqVO request) {
         businessGuard.requirePermission("channel:debt:collection-log");
+        businessGuard.requirePermission("channel:finance:secret");
         if (!WAYS.contains(request.getWay()) || !RESULTS.contains(request.getResult())) {
             throw exception(INVALID_CONFIGURATION);
         }
@@ -285,6 +289,7 @@ public class ChannelDebtCollectionService {
 
     public void deleteLog(Long id) {
         businessGuard.requirePermission("channel:debt:collection-log");
+        businessGuard.requirePermission("channel:finance:secret");
         int updated = jdbcTemplate.update("UPDATE channel_collection_log SET deleted=1,updater=? WHERE id=? AND tenant_id=? AND deleted=0",
                 businessGuard.actor().toString(), id, ChannelTenantContext.tenantId());
         if (updated != 1) {
@@ -296,6 +301,7 @@ public class ChannelDebtCollectionService {
 
     public List<WriteoffRespVO> writeoffs() {
         businessGuard.requirePermission("channel:debt:query");
+        businessGuard.requirePermission("channel:finance:secret");
         return jdbcTemplate.query("SELECT w.id,w.channel_party_id,p.name AS channel_name,w.opportunity_id,op.name AS opportunity_name,"
                         + " w.amount,w.reason,w.approve_note,w.writeoff_date,w.file_ids,w.creator,w.create_time"
                         + " FROM channel_debt_writeoff w"
@@ -327,6 +333,7 @@ public class ChannelDebtCollectionService {
     @Transactional(rollbackFor = Exception.class)
     public Long createWriteoff(WriteoffSaveReqVO request) {
         businessGuard.requirePermission("channel:debt:writeoff");
+        businessGuard.requirePermission("channel:finance:secret");
         businessGuard.amount(request.getAmount(), true);
         Long tenant = ChannelTenantContext.tenantId();
         if (request.getChannelPartyId() != null) {
@@ -353,6 +360,7 @@ public class ChannelDebtCollectionService {
 
     public void deleteWriteoff(Long id) {
         businessGuard.requirePermission("channel:debt:writeoff");
+        businessGuard.requirePermission("channel:finance:secret");
         int updated = jdbcTemplate.update("UPDATE channel_debt_writeoff SET deleted=1,updater=? WHERE id=? AND tenant_id=? AND deleted=0",
                 businessGuard.actor().toString(), id, ChannelTenantContext.tenantId());
         if (updated != 1) {
@@ -371,6 +379,7 @@ public class ChannelDebtCollectionService {
 
     public CollectionPackRespVO collectionPack(Long channelPartyId) {
         businessGuard.requirePermission("channel:debt:collection-pack");
+        businessGuard.requirePermission("channel:finance:secret");
         DebtSummaryRespVO summary = debtService.summary(channelPartyId);
         CollectionPackRespVO pack = new CollectionPackRespVO();
         pack.setChannelPartyId(channelPartyId);

@@ -89,4 +89,8 @@ public class ContractSaveReqVO {
     @Size(max = 65535, message = "合同备注长度超限")
     private String remark;
 
+    private java.math.BigDecimal defaultTaxRate;
+    private String defaultInvoiceType;
+    private java.math.BigDecimal warrantyRatio;
+    private Integer warrantyMonths;
 }

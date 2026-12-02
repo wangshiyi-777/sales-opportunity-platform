@@ -1,5 +1,6 @@
 package com.company.sales.module.channel.service.bidnotice;
 
+import com.company.sales.module.channel.util.ChannelJdbc;
 import cn.hutool.core.util.StrUtil;
 import com.company.sales.module.channel.controller.admin.bidnotice.vo.BidNoticeCreateReqVO;
 import com.company.sales.module.channel.controller.admin.bidnotice.vo.BidNoticeRespVO;
@@ -59,13 +60,15 @@ public class ChannelBidNoticeService {
             businessGuard.requireOpportunity(request.getOpportunityId(), true);
         }
         String actor = businessGuard.actor().toString();
-        jdbcTemplate.update("INSERT INTO channel_bid_notice(opportunity_id,title,url,source,found_date,remark,creator,updater,tenant_id)"
+        Long id = ChannelJdbc.insertReturningId(jdbcTemplate, "INSERT INTO channel_bid_notice(opportunity_id,title,url,source,found_date,remark,creator,updater,tenant_id)"
                         + " VALUES(?,?,?,?,?,?,?,?,?)",
                 request.getOpportunityId(), StrUtil.maxLength(request.getTitle().trim(), 490),
-                StrUtil.maxLength(StrUtil.trimToNull(request.getUrl()), 990), StrUtil.maxLength(StrUtil.trimToNull(request.getSource()), 90),
+                // 四期安全修复：公告链接会直接渲染成 href，必须挡住 javascript: / data: 等协议
+                StrUtil.maxLength(com.company.sales.module.channel.util.ChannelUrls.requireSafe(
+                        request.getUrl(), "公告链接"), 990),
+                StrUtil.maxLength(StrUtil.trimToNull(request.getSource()), 90),
                 Date.valueOf(request.getFoundDate() == null ? LocalDate.now() : request.getFoundDate()),
                 StrUtil.trimToNull(request.getRemark()), actor, actor, ChannelTenantContext.tenantId());
-        return jdbcTemplate.queryForObject("SELECT id FROM channel_bid_notice WHERE tenant_id=? AND creator=?"
-                + " ORDER BY id DESC LIMIT 1", Long.class, ChannelTenantContext.tenantId(), actor);
+        return id;
     }
 }

@@ -30,16 +30,21 @@ import static com.company.sales.module.channel.enums.ErrorCodeConstants.*;
 public class EventServiceImpl implements EventService {
 
     @Resource
+    private com.company.sales.module.channel.service.permission.ChannelPriceMasker priceMasker;
+
+    @Resource
     private EventMapper eventMapper;
 
     @Override
     public EventDO getEvent(Long id) {
-        return eventMapper.selectById(id);
+        return priceMasker.maskEvent(eventMapper.selectById(id));
     }
 
     @Override
     public PageResult<EventDO> getEventPage(EventPageReqVO pageReqVO) {
-        return eventMapper.selectPage(pageReqVO);
+        PageResult<EventDO> page = eventMapper.selectPage(pageReqVO, priceMasker.hiddenEventTypes());
+        page.getList().forEach(priceMasker::maskEvent);
+        return page;
     }
 
 }

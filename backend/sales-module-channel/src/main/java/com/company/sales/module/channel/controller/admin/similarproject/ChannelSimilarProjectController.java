@@ -28,7 +28,7 @@ public class ChannelSimilarProjectController {
 
     @GetMapping
     @Operation(summary = "按名称相似度或同一渠道查找历史相似项目")
-    @PreAuthorize("@ss.hasPermission('channel:debt:query')")
+    @PreAuthorize("@ss.hasPermission('channel:finance:presales')")
     public CommonResult<List<SimilarProjectRespVO>> list(@RequestParam("opportunityId") Long opportunityId) {
         return success(similarProjectService.list(opportunityId));
     }

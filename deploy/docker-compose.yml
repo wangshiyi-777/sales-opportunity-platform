@@ -54,6 +54,10 @@ services:
       - ../backend/sql/mysql/channel-business-upgrade-20261026.sql:/docker-entrypoint-initdb.d/28-channel-business-upgrade-20261026.sql:ro
       - ../backend/sql/mysql/channel-business-upgrade-20261027.sql:/docker-entrypoint-initdb.d/29-channel-business-upgrade-20261027.sql:ro
       - ../backend/sql/mysql/channel-business-upgrade-20261028.sql:/docker-entrypoint-initdb.d/30-channel-business-upgrade-20261028.sql:ro
+      - ../backend/sql/mysql/channel-business-upgrade-20261115.sql:/docker-entrypoint-initdb.d/31-channel-business-upgrade-20261115.sql:ro
+      - ../backend/sql/mysql/channel-business-upgrade-20261127-batch1-rbac.sql:/docker-entrypoint-initdb.d/32-channel-business-upgrade-20261127-batch1-rbac.sql:ro
+      - ../backend/sql/mysql/channel-business-upgrade-20261128-batch2-finance.sql:/docker-entrypoint-initdb.d/33-channel-business-upgrade-20261128-batch2-finance.sql:ro
+      - ../backend/sql/mysql/channel-business-upgrade-20261129-batch3-change.sql:/docker-entrypoint-initdb.d/34-channel-business-upgrade-20261129-batch3-change.sql:ro
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-p${DB_PASSWORD:-change-me}"]
       interval: 10s

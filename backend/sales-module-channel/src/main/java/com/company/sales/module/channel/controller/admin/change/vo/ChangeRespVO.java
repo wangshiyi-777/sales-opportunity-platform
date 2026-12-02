@@ -106,4 +106,10 @@ public class ChangeRespVO {
     @ExcelProperty("创建时间")
     private LocalDateTime createTime;
 
+    private BigDecimal estimatedManDays;
+    private String settleMode;
+    private BigDecimal settledAmount;
+    private Long adjustmentId;
+    private Boolean scheduleShifted;
+    private Boolean priceApplied;
 }

@@ -11,6 +11,12 @@ sales:
     mock-enable: false # 必须关闭：开启时任何人可用 "Bearer test<用户编号>" 冒充任意用户
   access-log:
     enable: true # 记录接口访问日志，便于审计
+  # 四期安全修复：短信验证码在 application.yaml 里写死成 9999（「测试方便」），
+  # local 配置集没有覆盖它，线上等于「任何人发一次码再用 9999 就能登录任意手机号账号」。
+  # 这里改为真实 6 位随机码。
+  sms-code:
+    begin-code: 100000
+    end-code: 999999
 
 spring:
   datasource:
@@ -79,3 +85,13 @@ app:
   agentscope:
     runtime:
       enabled: true
+
+# 四期（A-1/A-2）：渠道 AI 调用的闸门与超时
+channel:
+  ai:
+    # 同时最多几个大模型调用（超出的直接按「AI 不可用」降级，不排队占线程）
+    max-concurrent-calls: 4
+    # 每日 token 上限（input + output，按 afv_agent_model_call_usage 统计）；<=0 表示不限
+    daily-token-budget: 30000000
+    # 交互式调用（拆单 / 意图识别）的超时秒数
+    interactive-timeout-seconds: 45

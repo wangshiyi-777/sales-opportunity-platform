@@ -16,7 +16,13 @@ import java.util.Map;
  * 记入 channel_debt_promise_repayment；删除还款时按关联原路退回。
  * 这样「还款承诺到期」提醒在电信还了钱之后自动消失，兑现率也不用手工维护。
  *
- * <p>没写金额的承诺（只说某天前还）：该日期前后有任何还款即视为兑现，不占用还款金额。
+ * <p>四期（B-10）收紧了两条自动兑现口径（宁可少兑现、留人工，也不能算错账）：
+ * <ol>
+ *   <li><b>没写金额的承诺（只说某天前还）不自动兑现</b>：原来任何一笔还款进来就把它记成「已兑现」，
+ *       但这条承诺到底还了多少、够不够，无从判断。现在只做「不自动兑现」，由人工在承诺页处理。</li>
+ *   <li><b>承诺日期在还款日之后的未来承诺不提前兑现</b>：客户今天先还了一笔，不代表未来那笔计划也提前还了；
+ *       提前兑现会导致到期提醒提前消失、对账口径失真。只有「承诺日期 ≤ 实际还款日期」的承诺才参与冲抵。</li>
+ * </ol>
  */
 @Component
 public class ChannelPromiseSettlement {
@@ -26,21 +32,22 @@ public class ChannelPromiseSettlement {
 
     /** 在登记还款的同一事务里调用 */
     public void apply(Long repaymentId, Long channelPartyId, BigDecimal amount, LocalDate repaidDate, String actor) {
-        if (channelPartyId == null || amount == null || amount.signum() <= 0) {
+        if (channelPartyId == null || amount == null || amount.signum() <= 0 || repaidDate == null) {
             return;
         }
         Long tenant = ChannelTenantContext.tenantId();
+        // 只取已到期（承诺日期不晚于本次还款日期）且写了金额的承诺；没写金额的留给人工处理，
+        // 未来日期的留给以后到期的还款，避免提前兑现。
         List<Map<String, Object>> promises = jdbcTemplate.queryForList("SELECT id, amount, fulfilled_amount FROM channel_debt_promise"
                 + " WHERE tenant_id=? AND deleted=0 AND channel_party_id=? AND status IN ('open','partial')"
-                + " ORDER BY promised_date, id FOR UPDATE", tenant, channelPartyId);
+                + " AND amount IS NOT NULL AND promised_date<=?"
+                + " ORDER BY promised_date, id FOR UPDATE", tenant, channelPartyId, Date.valueOf(repaidDate));
         BigDecimal left = amount;
         for (Map<String, Object> promise : promises) {
             Long promiseId = ((Number) promise.get("id")).longValue();
             BigDecimal promised = (BigDecimal) promise.get("amount");
             if (promised == null) {
-                link(promiseId, repaymentId, BigDecimal.ZERO, actor, tenant);
-                jdbcTemplate.update("UPDATE channel_debt_promise SET status='fulfilled', fulfilled_date=?, updater=?"
-                        + " WHERE id=? AND tenant_id=?", Date.valueOf(repaidDate), actor, promiseId, tenant);
+                // 双保险：SQL 已排除金额为空的承诺
                 continue;
             }
             if (left.signum() <= 0) {

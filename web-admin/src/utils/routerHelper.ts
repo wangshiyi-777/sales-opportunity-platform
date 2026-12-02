@@ -70,6 +70,25 @@ export const getRawRoute = (route: RouteLocationNormalized): RouteLocationNormal
   }
 }
 
+/**
+ * 按后端菜单的 component 找到对应的页面文件。
+ *
+ * 注意：不能用 ev.includes(component) 直接 findIndex——
+ * 当 component 是 `channel/project/detail` 时，同目录下的
+ * `channel/project/detail/ProjectXxxPanel.vue` 也包含这个子串，
+ * 一旦子目录里的文件排得更靠前，菜单就会渲染成那个子组件（整页空白）。
+ * 所以先精确匹配 `<component>.vue` / `<component>/index.vue`，都没有才回退到前缀包含匹配。
+ */
+const findRouteModuleIndex = (keys: string[], component: string): number => {
+  const exact = [`../views/${component}.vue`, `../views/${component}.tsx`,
+    `../views/${component}/index.vue`, `../views/${component}/index.tsx`]
+  for (const candidate of exact) {
+    const index = keys.indexOf(candidate)
+    if (index >= 0) return index
+  }
+  return keys.findIndex((ev) => ev.includes(component))
+}
+
 // 后端控制路由生成
 export const generateRoute = (routes: AppCustomRouteRecordRaw[]): AppRouteRecordRaw[] => {
   const res: AppRouteRecordRaw[] = []
@@ -147,8 +166,8 @@ export const generateRoute = (routes: AppCustomRouteRecordRaw[]): AppRouteRecord
         meta: meta
       }
       const index = route?.component
-        ? modulesRoutesKeys.findIndex((ev) => ev.includes(route.component))
-        : modulesRoutesKeys.findIndex((ev) => ev.includes(route.path))
+        ? findRouteModuleIndex(modulesRoutesKeys, route.component)
+        : findRouteModuleIndex(modulesRoutesKeys, route.path)
       childrenData.component = modules[modulesRoutesKeys[index]]
       data.children = [childrenData]
     } else {
@@ -184,8 +203,8 @@ export const generateRoute = (routes: AppCustomRouteRecordRaw[]): AppRouteRecord
       } else {
         // 对后端传component组件路径和不传做兼容（如果后端传component组件路径，那么path可以随便写，如果不传，component组件路径会根path保持一致）
         const index = route?.component
-          ? modulesRoutesKeys.findIndex((ev) => ev.includes(route.component))
-          : modulesRoutesKeys.findIndex((ev) => ev.includes(route.path))
+          ? findRouteModuleIndex(modulesRoutesKeys, route.component)
+          : findRouteModuleIndex(modulesRoutesKeys, route.path)
         data.component = modules[modulesRoutesKeys[index]]
       }
       if (route.children) {

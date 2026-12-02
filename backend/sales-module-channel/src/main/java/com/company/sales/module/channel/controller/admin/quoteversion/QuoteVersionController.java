@@ -36,6 +36,9 @@ import com.company.sales.module.channel.service.quoteversion.QuoteVersionService
 public class QuoteVersionController {
 
     @Resource
+    private com.company.sales.module.channel.service.permission.ChannelPriceMasker priceMasker;
+
+    @Resource
     private QuoteVersionService quoteVersionService;
 
     @Resource
@@ -60,7 +63,7 @@ public class QuoteVersionController {
     @PreAuthorize("@ss.hasPermission('channel:quote-version:query')")
     public CommonResult<QuoteVersionRespVO> getQuoteVersion(@RequestParam("id") Long id) {
         QuoteVersionDO quoteVersion = quoteVersionService.getQuoteVersion(id);
-        return success(BeanUtils.toBean(quoteVersion, QuoteVersionRespVO.class));
+        return success(priceMasker.mask(BeanUtils.toBean(quoteVersion, QuoteVersionRespVO.class)));
     }
 
     @GetMapping("/page")
@@ -68,7 +71,9 @@ public class QuoteVersionController {
     @PreAuthorize("@ss.hasPermission('channel:quote-version:query')")
     public CommonResult<PageResult<QuoteVersionRespVO>> getQuoteVersionPage(@Valid QuoteVersionPageReqVO pageReqVO) {
         PageResult<QuoteVersionDO> pageResult = quoteVersionService.getQuoteVersionPage(pageReqVO);
-        return success(BeanUtils.toBean(pageResult, QuoteVersionRespVO.class));
+        PageResult<QuoteVersionRespVO> result = BeanUtils.toBean(pageResult, QuoteVersionRespVO.class);
+        result.getList().forEach(priceMasker::mask);
+        return success(result);
     }
 
     @GetMapping("/export-excel")
@@ -81,7 +86,7 @@ public class QuoteVersionController {
         List<QuoteVersionDO> list = quoteVersionService.getQuoteVersionPage(pageReqVO).getList();
         // 导出 Excel
         ExcelUtils.write(response, "分层报价版本.xls", "数据", QuoteVersionRespVO.class,
-                        BeanUtils.toBean(list, QuoteVersionRespVO.class));
+                        BeanUtils.toBean(list, QuoteVersionRespVO.class).stream().map(priceMasker::mask).toList());
     }
 
 }

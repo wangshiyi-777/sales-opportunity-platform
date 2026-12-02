@@ -20,6 +20,12 @@ export interface DevSetting {
   deepTokenLimit?: number
 }
 
+/** Codeup 折算全局参数：只影响之后的新立项，历史项目按立项快照算。单价仅总控可见（无 secret 时为 null） */
+export interface DevLaborConfig {
+  activeDayFactor: number
+  manDayCost: number | null
+}
+
 /** 研发设置（Codeup 连接 / AI Review / 成员映射） */
 export const DevSettingApi = {
   get: async (): Promise<DevSetting> =>
@@ -31,5 +37,12 @@ export const DevSettingApi = {
     organizationId?: string
     token?: string
   }): Promise<number> =>
-    await request.post({ url: '/channel/dev-setting/test-connection', params })
+    await request.post({ url: '/channel/dev-setting/test-connection', params }),
+  getLaborConfig: async (): Promise<DevLaborConfig> =>
+    await request.get({ url: '/channel/dev-setting/labor-config' }),
+  updateLaborConfig: async (params: {
+    activeDayFactor?: number
+    manDayCost?: number
+  }): Promise<boolean> =>
+    await request.put({ url: '/channel/dev-setting/labor-config', params })
 }

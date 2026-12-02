@@ -53,4 +53,21 @@ public class ChannelDevSettingController {
         return success(settingService.testConnection(request));
     }
 
+    @GetMapping("/labor-config")
+    @Operation(summary = "Codeup 折算全局参数：活跃天折算系数与内部人力单价（只影响之后的新立项）")
+    @PreAuthorize("@ss.hasPermission('channel:dev-setting:query')")
+    public CommonResult<java.util.Map<String, Object>> laborConfig() {
+        return success(settingService.laborConfig());
+    }
+
+    @PutMapping("/labor-config")
+    @Operation(summary = "修改 Codeup 折算全局参数（不传的那项保持不变；只影响之后的新立项，历史项目走立项快照）")
+    @PreAuthorize("@ss.hasPermission('channel:dev-setting:update')")
+    public CommonResult<Boolean> updateLaborConfig(
+            @RequestParam(value = "activeDayFactor", required = false) java.math.BigDecimal activeDayFactor,
+            @RequestParam(value = "manDayCost", required = false) java.math.BigDecimal manDayCost) {
+        settingService.updateLaborConfig(activeDayFactor, manDayCost);
+        return success(true);
+    }
+
 }

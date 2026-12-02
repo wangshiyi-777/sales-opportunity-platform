@@ -14,10 +14,10 @@ import { loadChannelPage as load } from '../components/mergedPage'
 defineOptions({ name: 'ChannelRelation' })
 
 const tabs = [
-  { key: 'party-overview', label: '渠道与客户', comp: load('partyoverview') },
-  { key: 'party', label: '参与主体', comp: load('party') },
-  { key: 'party-contact', label: '主体联系人', comp: load('partycontact') },
-  { key: 'party-health', label: '渠道健康度', comp: load('partyhealth') },
-  { key: 'party-rule', label: '合作底线规则', comp: load('partyrule') }
+  { key: 'party-overview', label: '渠道与客户', comp: load('partyoverview'), perm: ['channel:party:query'] },
+  { key: 'party', label: '参与主体', comp: load('party'), perm: ['channel:party:query'] },
+  { key: 'party-contact', label: '主体联系人', comp: load('partycontact'), perm: ['channel:party-contact:query'] },
+  { key: 'party-health', label: '渠道健康度', comp: load('partyhealth'), perm: ['channel:debt:query'] },
+  { key: 'party-rule', label: '合作底线规则', comp: load('partyrule'), perm: ['channel:party-rule:query'] }
 ]
 </script>

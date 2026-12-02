@@ -21,8 +21,35 @@ public interface AdminUserMapper extends BaseMapperX<AdminUserDO> {
         return selectOne(AdminUserDO::getEmail, email);
     }
 
+    /**
+     * 按手机号查用户（**登录用**）：只返回唯一一个启用的账号。
+     *
+     * <p>多账号共用同一手机号时返回 null，调用方按「账号不存在」处理——
+     * 不能默认取编号最小的那个，那个可能是超管，等于把高权账号交给知道这个手机号的人。
+     *
+     * <p>唯一性校验请用 {@link #selectAnyByMobile}，它不按状态过滤，避免停用账号的号被复用。
+     */
     default AdminUserDO selectByMobile(String mobile) {
-        return selectOne(AdminUserDO::getMobile, mobile);
+        List<AdminUserDO> users = selectList(new LambdaQueryWrapperX<AdminUserDO>()
+                .eq(AdminUserDO::getMobile, mobile)
+                .eq(AdminUserDO::getStatus, com.company.sales.framework.common.enums.CommonStatusEnum.ENABLE.getStatus())
+                .orderByAsc(AdminUserDO::getId)
+                .last("LIMIT 2"));
+        return users.size() == 1 ? users.get(0) : null;
+    }
+
+    /**
+     * 按手机号查用户（**唯一性校验用**）：不按状态过滤，返回任意一条。
+     *
+     * <p>停用账号占着的手机号也算「已被占用」，否则新建用户复用这个号后，
+     * 再把停用账号启用就会出现两个账号共用一个手机号。
+     */
+    default AdminUserDO selectAnyByMobile(String mobile) {
+        List<AdminUserDO> users = selectList(new LambdaQueryWrapperX<AdminUserDO>()
+                .eq(AdminUserDO::getMobile, mobile)
+                .orderByAsc(AdminUserDO::getId)
+                .last("LIMIT 1"));
+        return users.isEmpty() ? null : users.get(0);
     }
 
     default PageResult<AdminUserDO> selectPage(UserPageReqVO reqVO, Collection<Long> deptIds, Collection<Long> userIds) {

@@ -56,7 +56,9 @@ public class ChannelDebtForecastService {
         BigDecimal weightedTotal = BigDecimal.ZERO;
 
         // 应收计划未收部分
-        StringBuilder planSql = new StringBuilder("SELECT rp.id,rp.due_date,rp.amount,rp.name,c.opportunity_id,op.name AS opp_name,"
+        String expectedDue = "COALESCE(rp.due_date, CASE WHEN rp.trigger_type='milestone' THEN"
+                + " DATE_ADD(acceptance.planned_date,INTERVAL COALESCE(rp.payment_term_days,0) DAY) END)";
+        StringBuilder planSql = new StringBuilder("SELECT rp.id," + expectedDue + " due_date,rp.amount,rp.name,c.opportunity_id,op.name AS opp_name,"
                 + " op.primary_channel_party_id,p.name AS party_name,"
                 + " (SELECT COALESCE(SUM(a.amount),0) FROM channel_receipt_allocation a WHERE a.receivable_plan_id=rp.id"
                 + "   AND a.tenant_id=rp.tenant_id AND a.deleted=0 AND a.status='active') AS allocated"
@@ -64,7 +66,8 @@ public class ChannelDebtForecastService {
                 + " JOIN channel_contract c ON c.id=rp.contract_id AND c.tenant_id=rp.tenant_id"
                 + " LEFT JOIN channel_opportunity op ON op.id=c.opportunity_id AND op.tenant_id=c.tenant_id"
                 + " LEFT JOIN channel_party p ON p.id=op.primary_channel_party_id AND p.tenant_id=op.tenant_id"
-                + " WHERE rp.tenant_id=? AND rp.deleted=0 AND rp.status='active' AND rp.due_date>=? AND rp.due_date<?");
+                + " LEFT JOIN channel_acceptance acceptance ON acceptance.id=rp.acceptance_id AND acceptance.tenant_id=rp.tenant_id AND acceptance.deleted=0"
+                + " WHERE rp.tenant_id=? AND rp.deleted=0 AND rp.status='active' AND " + expectedDue + ">=? AND " + expectedDue + "<?");
         List<Object> planArgs = new ArrayList<>(List.of(tenant, java.sql.Date.valueOf(start), java.sql.Date.valueOf(end)));
         if (channelPartyId != null) {
             planSql.append(" AND op.primary_channel_party_id=?");

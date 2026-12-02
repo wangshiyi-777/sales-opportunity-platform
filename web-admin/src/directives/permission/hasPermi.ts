@@ -20,12 +20,14 @@ export function hasPermi(app: App<Element>) {
   })
 }
 
-/** 判断权限的方法 function */
-const userStore = useUserStore()
+/** 判断权限的方法 function
+ * 注意：必须在调用时再取 store。模块加载时（Pinia 尚未安装）取到的实例是空的，
+ * 会导致任何位置的 checkPermi() 恒为 false——「随手丢」按钮不显示就是这么来的。
+ */
 const all_permission = '*:*:*'
 export const hasPermission = (permission: string[]) => {
-  return (
-    userStore.permissions.has(all_permission) ||
-    permission.some((permission) => userStore.permissions.has(permission))
-  )
+  const userStore = useUserStore()
+  const permissions = userStore?.permissions
+  if (!permissions) return false
+  return permissions.has(all_permission) || permission.some((p) => permissions.has(p))
 }

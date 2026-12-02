@@ -14,6 +14,8 @@ public class InvoiceRespVO {
     private Long opportunityId;
     private Long contractId;
     private Long receivablePlanId;
+
+    private Long redOfInvoiceId;
     private String code;
     private String requestKey;
     private String invoiceNo;

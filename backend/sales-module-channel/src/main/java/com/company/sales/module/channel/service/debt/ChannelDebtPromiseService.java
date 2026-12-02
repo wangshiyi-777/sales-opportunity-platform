@@ -45,6 +45,7 @@ public class ChannelDebtPromiseService {
 
     public List<DebtPromiseRespVO> list(Long channelPartyId, String status) {
         businessGuard.requirePermission("channel:debt:query");
+        businessGuard.requirePermission("channel:finance:secret");
         StringBuilder sql = new StringBuilder("SELECT pr.*, p.name AS channel_name FROM channel_debt_promise pr"
                 + " LEFT JOIN channel_party p ON p.id=pr.channel_party_id AND p.tenant_id=pr.tenant_id"
                 + " WHERE pr.tenant_id=? AND pr.deleted=0");
@@ -68,6 +69,7 @@ public class ChannelDebtPromiseService {
     @Transactional(rollbackFor = Exception.class)
     public Long create(DebtPromiseSaveReqVO request) {
         businessGuard.requirePermission("channel:debt:create");
+        businessGuard.requirePermission("channel:finance:secret");
         if (request.getPromisedDate() == null) {
             throw exception(INVALID_CONFIGURATION);
         }
@@ -101,6 +103,7 @@ public class ChannelDebtPromiseService {
     @Transactional(rollbackFor = Exception.class)
     public void update(DebtPromiseSaveReqVO request) {
         businessGuard.requirePermission("channel:debt:create");
+        businessGuard.requirePermission("channel:finance:secret");
         if (request.getId() == null || request.getPromisedDate() == null) {
             throw exception(INVALID_REFERENCE);
         }
@@ -146,6 +149,7 @@ public class ChannelDebtPromiseService {
 
     public void delete(Long id) {
         businessGuard.requirePermission("channel:debt:delete");
+        businessGuard.requirePermission("channel:finance:secret");
         int updated = jdbcTemplate.update("UPDATE channel_debt_promise SET deleted=1, updater=? WHERE id=? AND tenant_id=? AND deleted=0",
                 businessGuard.actor().toString(), id, ChannelTenantContext.tenantId());
         if (updated != 1) {
@@ -156,6 +160,7 @@ public class ChannelDebtPromiseService {
     /** 按渠道统计兑现率与平均延迟天数 */
     public List<DebtPromiseStatsVO> stats(Long channelPartyId) {
         businessGuard.requirePermission("channel:debt:query");
+        businessGuard.requirePermission("channel:finance:secret");
         Long tenant = ChannelTenantContext.tenantId();
         LocalDate today = LocalDate.now();
         StringBuilder sql = new StringBuilder("SELECT pr.channel_party_id, p.name AS channel_name, pr.amount, pr.fulfilled_amount,"

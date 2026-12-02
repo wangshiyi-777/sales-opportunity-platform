@@ -130,6 +130,30 @@ public class OpportunityDO extends TenantBaseDO {
      */
     private String closeReason;
     /**
+     * 拿单作战卡：赢单把握度（20/50/80/95；赢单 100、丢单 0）
+     */
+    private Integer winProbability;
+    /**
+     * 当前卡点标签（JSON 数组：预设 value 与自定义短语混存）
+     */
+    private String blockerTags;
+    /**
+     * 关键决策人（一句话）
+     */
+    private String decisionMaker;
+    /**
+     * 竞争对手（一句话）
+     */
+    private String competitorInfo;
+    /**
+     * 丢单主因分类：price / relationship / budget / feature / schedule / other
+     */
+    private String lostReasonCode;
+    /**
+     * 把握度最近变动时间（用于「本周下调」红灯）
+     */
+    private LocalDateTime winProbabilityChangedTime;
+    /**
      * 备注
      */
     private String remark;

@@ -46,6 +46,10 @@ public class ChannelProjectBoardRespVO {
         private String channelName;
         private String customerName;
         private String ownerName;
+        @Schema(description = "商机负责人编号（前端判断「是不是我的单」用）")
+        private Long ownerUserId;
+        @Schema(description = "交付项目负责人编号（行内 canManageProject 按它判，与商机负责人不是一回事）")
+        private Long projectOwnerUserId;
 
         @Schema(description = "本方合同额（已签署有效金额）")
         private BigDecimal contractAmount;
@@ -55,6 +59,7 @@ public class ChannelProjectBoardRespVO {
         private BigDecimal invoicedAmount;
         @Schema(description = "已收（本方合同核销）")
         private BigDecimal receivedAmount;
+        private BigDecimal deductedAmount;
         @Schema(description = "还欠（成本差额 + 收款差额，负数按 0）")
         private BigDecimal owedAmount;
         @Schema(description = "逾期未收")
@@ -75,6 +80,14 @@ public class ChannelProjectBoardRespVO {
         private String devStatusText;
         private Boolean needDev;
         private Integer projectCount;
+
+        // ===== 四期：单行许可位（后端算好，前端据此决定按钮显隐，不再靠全局角色猜） =====
+        @Schema(description = "本单有效关系：COMMERCIAL / FINANCE / DELIVERY_ONLY")
+        private String relation;
+        @Schema(description = "能否编辑本单商务资料（本单商务关系且具备售前能力）")
+        private Boolean canWriteCommercial;
+        @Schema(description = "能否管理本单交付（项目负责人或总控）")
+        private Boolean canManageProject;
 
         @Schema(description = "当前里程碑名称：优先进行中的，没有就第一个未开始的")
         private String currentMilestone;

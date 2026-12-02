@@ -28,7 +28,15 @@ public class ChannelBasicDataGuard {
             new String[]{"channel_receipt", "payer_party_id"},
             new String[]{"channel_opportunity", "collection_party_id"},
             new String[]{"channel_collection_fee", "collection_party_id"},
-            new String[]{"channel_debt_repayment", "channel_party_id"});
+            new String[]{"channel_debt_repayment", "channel_party_id"},
+            // 四期（B-14）：原来漏了这几处，删掉主体后会留下指向不存在主体的数据
+            new String[]{"channel_invoice", "buyer_party_id"},
+            new String[]{"channel_debt_promise", "channel_party_id"},
+            new String[]{"channel_retained_profit_entry", "channel_party_id"},
+            new String[]{"channel_task", "channel_party_id"},
+            new String[]{"channel_collection_log", "channel_party_id"},
+            // 主体自身的上级引用：有下级时不能删
+            new String[]{"channel_party", "parent_id"});
 
     private static final List<String[]> CONTACT_REFERENCES = List.of(
             new String[]{"channel_opportunity_party", "contact_id"},

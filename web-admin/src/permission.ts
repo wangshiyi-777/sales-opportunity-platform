@@ -1,7 +1,7 @@
 import router from './router'
 import type { RouteRecordRaw } from 'vue-router'
 import { isRelogin } from '@/config/axios/service'
-import { getAccessToken } from '@/utils/auth'
+import { getAccessToken, removeToken } from '@/utils/auth'
 import { useTitle } from '@/hooks/web/useTitle'
 import { useNProgress } from '@/hooks/web/useNProgress'
 import { usePageLoading } from '@/hooks/web/usePageLoading'
@@ -24,6 +24,13 @@ const whiteList = [
   '/register',
   '/oauthLogin/gitee'
 ]
+
+const channelHome = (roles: string[]) => {
+  if (roles.some((role) => ['channel_boss', 'channel_sales', 'channel_pm', 'channel_finance'].includes(role))) {
+    return '/channel/workbench'
+  }
+  return roles.includes('channel_dev') ? '/dev-space/dev-repository' : undefined
+}
 
 // 路由加载前
 router.beforeEach(async (to, from, next) => {
@@ -50,7 +57,16 @@ router.beforeEach(async (to, from, next) => {
       }
       if (!userStore.getIsSetUser) {
         isRelogin.show = true
-        await userStore.setUserInfoAction()
+        try {
+          await userStore.setUserInfoAction()
+        } catch (error) {
+          // 四期（W-13）：原来失败时 isRelogin.show 停在 true，
+          // 之后再也不弹「重新登录」，页面就卡在白屏。这里复位后交给登录页。
+          isRelogin.show = false
+          removeToken()
+          next({ path: '/login' })
+          return
+        }
         isRelogin.show = false
         // 后端过滤菜单
         await permissionStore.generateRoutes()
@@ -59,7 +75,9 @@ router.beforeEach(async (to, from, next) => {
         })
         const redirectPath = from.query.redirect
         // 修复跳转时不带参数的问题
-        const redirect = typeof redirectPath === 'string' ? redirectPath : to.fullPath
+        const requested = typeof redirectPath === 'string' ? redirectPath : to.fullPath
+        const defaultLanding = ['/', '/index'].includes(requested) ? channelHome(userStore.getRoles) : undefined
+        const redirect = defaultLanding ?? requested
         const redirectLocation = parseRouteLocation(redirect)
         const nextData =
           to.fullPath === redirect
@@ -67,7 +85,9 @@ router.beforeEach(async (to, from, next) => {
             : { ...redirectLocation, replace: true }
         next(nextData)
       } else {
-        next()
+        const defaultLanding = ['/', '/index'].includes(to.path) ? channelHome(userStore.getRoles) : undefined
+        if (defaultLanding) next({ path: defaultLanding, replace: true })
+        else next()
       }
     }
   } else {

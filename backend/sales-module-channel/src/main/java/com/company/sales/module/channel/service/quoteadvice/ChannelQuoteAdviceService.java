@@ -32,7 +32,7 @@ public class ChannelQuoteAdviceService {
     private ChannelBusinessGuard businessGuard;
 
     public QuoteAdviceRespVO advice(Long opportunityId) {
-        businessGuard.requirePermission("channel:debt:query");
+        businessGuard.requirePermission("channel:finance:presales");
         businessGuard.requireOpportunity(opportunityId, false);
         Long tenant = ChannelTenantContext.tenantId();
 
@@ -53,6 +53,10 @@ public class ChannelQuoteAdviceService {
         vo.setChannelName((String) opportunity.get("channel_name"));
         BigDecimal cost = decimal(opportunity.get("cost_price"));
         BigDecimal agreed = decimal(opportunity.get("agreed_price"));
+        if (!businessGuard.hasPermission("channel:finance:secret")) {
+            vo.setNotes("历史报价建议需由管理总控查看");
+            return vo;
+        }
         vo.setCostPrice(cost);
         vo.setAgreedPrice(agreed);
 

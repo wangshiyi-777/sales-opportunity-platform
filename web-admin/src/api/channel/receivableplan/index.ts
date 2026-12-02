@@ -3,6 +3,11 @@ import type { ChannelStatusRequest } from '../common'
 
 /** 本方合同应收计划信息 */
 export interface ReceivablePlan {
+  invoicedAmount?: number
+  allocatedAmount?: number
+  deductedAmount?: number
+  planKind?: string
+  warrantyDays?: number
   id?: number
   lockVersion?: number
   contractId?: number

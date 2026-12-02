@@ -112,4 +112,8 @@ public class ContractDO extends TenantBaseDO {
     private Integer lockVersion;
 
 
+    private java.math.BigDecimal defaultTaxRate;
+    private String defaultInvoiceType;
+    private java.math.BigDecimal warrantyRatio;
+    private Integer warrantyMonths;
 }

@@ -58,7 +58,11 @@ public class ChannelDataPermissionRule implements DataPermissionRule {
             Map.entry("channel_dev_commit", "{table}.repository_id"),
             Map.entry("channel_dev_change_request", "{table}.repository_id"),
             Map.entry("channel_ai_review_task", "{table}.repository_id"),
-            Map.entry("channel_ai_review_issue", "{table}.repository_id"));
+            Map.entry("channel_ai_review_issue", "{table}.repository_id"),
+            // 二期：财务指令与收件箱按商机归属；收件箱未认领时按投递人可见（见 isInboxVisible 的自定义规则）
+            Map.entry("channel_finance_instruction", "{table}.opportunity_id"),
+            Map.entry("channel_inbox_item", "{table}.matched_opportunity_id"),
+            Map.entry("channel_delivery_item", "{table}.opportunity_id"));
 
     @Resource
     @Lazy
@@ -99,6 +103,12 @@ public class ChannelDataPermissionRule implements DataPermissionRule {
                                 + " WHERE tenant_id=" + ChannelTenantContext.tenantId()
                                 + " LIMIT 18446744073709551615) channel_scope_member");
             }
+            if ("channel_project".equals(tableName)) {
+                visibility = visibility.replace("FROM channel_project channel_scope_proj",
+                        "FROM (SELECT opportunity_id,tenant_id,deleted,owner_user_id FROM channel_project"
+                                + " WHERE tenant_id=" + ChannelTenantContext.tenantId()
+                                + " LIMIT 18446744073709551615) channel_scope_proj");
+            }
             condition = "channel_opportunity".equals(tableName) ? businessGuard.visibility(qualifier, false)
                     : "EXISTS (SELECT 1 FROM channel_opportunity channel_scope_op WHERE channel_scope_op.id="
                     + parentId + " AND channel_scope_op.tenant_id=" + ChannelTenantContext.tenantId()
@@ -112,6 +122,12 @@ public class ChannelDataPermissionRule implements DataPermissionRule {
                 // 内部项目（没有商机）没有可套用的商机范围：负责人本人、或有研发查看权限的人可见
                 condition = "((" + qualifier + ".opportunity_id IS NULL AND "
                         + businessGuard.internalProjectVisibility(qualifier) + ") OR " + condition + ")";
+            }
+            if ("channel_inbox_item".equals(tableName)) {
+                // 收件箱：还没认领商机的（matched_opportunity_id 为 NULL）投递人自己可见，总控可见全部
+                condition = "((" + qualifier + ".matched_opportunity_id IS NULL AND ("
+                        + qualifier + ".submitter_user_id=" + SecurityFrameworkUtils.getLoginUserId()
+                        + " OR " + businessGuard.hasPermission("channel:finance:secret") + ")) OR " + condition + ")";
             }
         }
         try {
@@ -165,6 +181,18 @@ public class ChannelDataPermissionRule implements DataPermissionRule {
                 + " WHERE dev_scope_repo.id=" + qualifier + ".repository_id AND dev_scope_repo.tenant_id="
                 + qualifier + ".tenant_id AND dev_scope_repo.deleted=0)";
         String visibility = businessGuard.visibility("dev_scope_op", false);
+        if ("channel_dev_repository".equals(tableName)) {
+            visibility = visibility.replace("FROM channel_dev_repository channel_scope_repo",
+                    "FROM (SELECT id,opportunity_id,tenant_id,deleted FROM channel_dev_repository"
+                            + " WHERE tenant_id=" + ChannelTenantContext.tenantId()
+                            + " LIMIT 18446744073709551615) channel_scope_repo");
+        }
+        if ("channel_dev_commit".equals(tableName)) {
+            visibility = visibility.replace("JOIN channel_dev_commit channel_scope_commit",
+                    "JOIN (SELECT repository_id,tenant_id,deleted,user_id,author_email FROM channel_dev_commit"
+                            + " WHERE tenant_id=" + ChannelTenantContext.tenantId()
+                            + " LIMIT 18446744073709551615) channel_scope_commit");
+        }
         String byOpportunity = "EXISTS (SELECT 1 FROM channel_opportunity dev_scope_op WHERE dev_scope_op.id="
                 + opportunityId + " AND dev_scope_op.tenant_id=" + ChannelTenantContext.tenantId()
                 + " AND dev_scope_op.deleted=0 AND " + visibility + ")";

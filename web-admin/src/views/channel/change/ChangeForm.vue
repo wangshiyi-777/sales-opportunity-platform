@@ -39,21 +39,24 @@
           placeholder="范围、交期与依赖影响"
         />
       </el-form-item>
+      <el-form-item label="评估人天" prop="estimatedManDays">
+        <el-input-number v-model="formData.estimatedManDays" :min="0" :precision="2" />
+      </el-form-item>
       <el-form-item label="工期增减天数" prop="scheduleDeltaDays">
         <el-input-number v-model="formData.scheduleDeltaDays" class="!w-full" />
       </el-form-item>
-      <el-form-item label="我方成本增减" prop="ourCostDelta">
+      <el-form-item v-if="canSecret" label="我方成本增减" prop="ourCostDelta">
         <el-input v-model="formData.ourCostDelta" placeholder="允许负数，最多两位小数">
           <template #append>元</template>
         </el-input>
         <div v-if="amountWan" class="mt-2px text-12px text-[#5C6066]">= {{ amountWan }}</div>
       </el-form-item>
-      <el-form-item label="结算报价增减" prop="settlementQuoteDelta">
+      <el-form-item v-if="canSecret" label="结算报价增减" prop="settlementQuoteDelta">
         <el-input v-model="formData.settlementQuoteDelta" placeholder="允许负数，最多两位小数">
           <template #append>元</template>
         </el-input>
       </el-form-item>
-      <el-form-item label="对外报价增减" prop="externalQuoteDelta">
+      <el-form-item v-if="canPresales" label="对外报价增减" prop="externalQuoteDelta">
         <el-input v-model="formData.externalQuoteDelta" placeholder="允许负数，最多两位小数">
           <template #append>元</template>
         </el-input>
@@ -118,6 +121,7 @@
 
 <script setup lang="ts">
 import { getStrDictOptions, DICT_TYPE } from '@/utils/dict'
+import { useChannelPerm } from '../components/useChannelPerm'
 import { ChangeApi, Change, ChangeItemRequest } from '@/api/channel/change'
 import { ChangeItemApi } from '@/api/channel/changeitem'
 import ProjectSelect from '../components/ProjectSelect.vue'
@@ -127,6 +131,7 @@ import { formatAmountWan } from '../components/useChannelFormat'
 import ChannelUploadFile from '../components/ChannelUploadFile.vue'
 defineOptions({ name: 'ChannelChangeForm' })
 const message = useMessage()
+const { canSecret, canPresales } = useChannelPerm()
 const dialogVisible = ref(false)
 const dialogTitle = ref('')
 const formLoading = ref(false)
@@ -163,11 +168,12 @@ const resetForm = () => {
   items.value = []
   formRef.value?.resetFields()
 }
-const open = async (type: 'create' | 'update', id?: number) => {
+const open = async (type: 'create' | 'update', id?: number, projectId?: number) => {
   dialogVisible.value = true
   dialogTitle.value = type === 'create' ? '新增变更草稿' : '编辑变更草稿'
   formType.value = type
   resetForm()
+  if (type === 'create') formData.value.projectId = projectId
   if (type === 'update' && id) {
     formLoading.value = true
     try {

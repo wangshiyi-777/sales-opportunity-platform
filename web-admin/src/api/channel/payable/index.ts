@@ -15,6 +15,17 @@ export interface Payable {
   remark?: string | null
   receivedAmount?: number
   covered?: boolean
+  conditionMet?: boolean
+  cashSufficient?: boolean
+  cashShortfall?: number
+  availableCashPool?: number
+  /** 未绑定时为 null：绑定后该期核销到账才允许付款 */
+  linkedReceivablePlanId?: number | null
+  costCategory?: 'outsource' | 'purchase' | 'other'
+  inputInvoiceStatus?: 'none' | 'pending' | 'received'
+  inputTaxRate?: number | null
+  inputInvoiceNo?: string
+  fileIds?: string
 }
 
 export const PayableApi = {
@@ -23,5 +34,7 @@ export const PayableApi = {
   due: async (): Promise<Payable[]> => await request.get({ url: `/channel/payable/due` }),
   create: async (data: Payable) => await request.post({ url: `/channel/payable/create`, data }),
   update: async (data: Payable) => await request.put({ url: `/channel/payable/update`, data }),
+  confirmPay: async (id: number, allowAdvanceFunding = false) =>
+    await request.put({ url: '/channel/payable/confirm-pay', params: { id, allowAdvanceFunding } }),
   remove: async (id: number) => await request.delete({ url: `/channel/payable/delete?id=` + id })
 }

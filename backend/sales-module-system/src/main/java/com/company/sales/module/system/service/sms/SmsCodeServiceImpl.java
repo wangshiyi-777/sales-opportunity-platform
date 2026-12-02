@@ -39,12 +39,20 @@ public class SmsCodeServiceImpl implements SmsCodeService {
     @Resource
     private SmsSendService smsSendService;
 
+    /** 四期：同一个手机号 + 场景，验证码最多可试错几次 */
+    private static final int MAX_VERIFY_ATTEMPTS = 5;
+
+    @Resource
+    private org.springframework.data.redis.core.StringRedisTemplate stringRedisTemplate;
+
     @Override
     public void sendSmsCode(SmsCodeSendReqDTO reqDTO) {
         SmsSceneEnum sceneEnum = SmsSceneEnum.getCodeByScene(reqDTO.getScene());
         Assert.notNull(sceneEnum, "验证码场景({}) 查找不到配置", reqDTO.getScene());
         // 创建验证码
         String code = createSmsCode(reqDTO.getMobile(), reqDTO.getScene(), reqDTO.getCreateIp());
+        // 四期：发了新码就清掉旧码的失败计数，否则上一个码被猜爆后，新码也会被挡住
+        stringRedisTemplate.delete(attemptsKey(reqDTO.getMobile(), reqDTO.getScene()));
         // 发送验证码
         smsSendService.sendSingleSms(reqDTO.getMobile(), null, null,
                 sceneEnum.getTemplateCode(), MapUtil.of("code", code));
@@ -91,10 +99,19 @@ public class SmsCodeServiceImpl implements SmsCodeService {
     }
 
     private SmsCodeDO validateSmsCode0(String mobile, String code, Integer scene) {
+        // 四期安全修复：先查「这个手机号最近一次发的码」有没有被猜爆。
+        // 原来 6 位码 10 分钟内可以无限次尝试（90 万种组合），接口又是免登录的。
+        String attemptsKey = attemptsKey(mobile, scene);
+        String attempts = stringRedisTemplate.opsForValue().get(attemptsKey);
+        if (attempts != null && Integer.parseInt(attempts) >= MAX_VERIFY_ATTEMPTS) {
+            throw exception(SMS_CODE_VERIFY_TOO_MANY_TIMES);
+        }
+
         // 校验验证码
         SmsCodeDO lastSmsCode = smsCodeMapper.selectLastByMobile(mobile, code, scene);
-        // 若验证码不存在，抛出异常
+        // 若验证码不存在，抛出异常（同时计一次失败）
         if (lastSmsCode == null) {
+            recordFailedAttempt(attemptsKey);
             throw exception(SMS_CODE_NOT_FOUND);
         }
         // 超过时间
@@ -106,7 +123,23 @@ public class SmsCodeServiceImpl implements SmsCodeService {
         if (Boolean.TRUE.equals(lastSmsCode.getUsed())) {
             throw exception(SMS_CODE_USED);
         }
+        // 校验通过：清掉失败计数
+        stringRedisTemplate.delete(attemptsKey);
         return lastSmsCode;
+    }
+
+    /** 失败计数 key：按手机号 + 场景，有效期与验证码相同 */
+    private String attemptsKey(String mobile, Integer scene) {
+        return "sms_code_attempts:" + scene + ":" + mobile;
+    }
+
+    /** 计一次失败；到阈值后连 key 一起保留到验证码过期，期间这个号的新码也不放行 */
+    private void recordFailedAttempt(String attemptsKey) {
+        Long count = stringRedisTemplate.opsForValue().increment(attemptsKey);
+        if (count != null && count == 1L) {
+            // 与验证码同寿命：过期后自动放开
+            stringRedisTemplate.expire(attemptsKey, smsCodeProperties.getExpireTimes());
+        }
     }
 
 }

@@ -32,8 +32,12 @@ public class QueryDebtTool extends AbstractChannelTool {
         this.debtService = debtService;
     }
 
+    @jakarta.annotation.Resource
+    private com.company.sales.module.channel.service.ChannelBusinessGuard permissionGuard;
+
     @Override
     protected Object doExecute(JSONObject input) {
+        permissionGuard.requirePermission("channel:finance:secret");
         List<DebtSummaryRespVO> byChannel = debtService.byChannel();
         String channelName = input.getStr("channelName");
         DebtSummaryRespVO summary;

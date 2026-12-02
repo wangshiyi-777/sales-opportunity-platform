@@ -55,6 +55,7 @@
 
 <script setup lang="ts">
 import { DebtApi } from '@/api/channel/debt'
+import { generateUUID } from '@/utils'
 import { OpportunityApi } from '@/api/channel/opportunity'
 import { formatAmount, formatAmountWan } from '../components/useChannelFormat'
 import PartySelect from './PartySelect.vue'
@@ -78,6 +79,7 @@ const form = reactive<{
   occurredDate: string
   source: string
   remark: string
+  requestKey: string
 }>({
   collectionPartyId: null,
   deductMode: 'contract',
@@ -85,7 +87,8 @@ const form = reactive<{
   amount: '',
   occurredDate: '',
   source: '',
-  remark: ''
+  remark: '',
+  requestKey: ''
 })
 
 const amountPlaceholder = computed(() => {
@@ -123,7 +126,9 @@ const open = async (
     amount: '',
     occurredDate: today(),
     source: preset?.source ?? '',
-    remark: ''
+    remark: '',
+    // 四期（B-4）：通道费登记必须带幂等键
+    requestKey: 'fee-' + generateUUID()
   })
   if (preset?.rate) form.rate = String(preset.rate)
   try {
@@ -172,7 +177,8 @@ const submit = async () => {
       amount: amount && amount > 0 ? amount : null,
       occurredDate: form.occurredDate,
       source: form.source || undefined,
-      remark: form.remark || undefined
+      remark: form.remark || undefined,
+      requestKey: form.requestKey
     })
     message.success('已登记通道费')
     visible.value = false

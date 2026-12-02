@@ -31,35 +31,24 @@
         </el-select>
       </el-form-item>
       <el-form-item label="来源" prop="source"><el-input v-model="formData.source" /></el-form-item>
-      <el-form-item label="客户预算" prop="customerBudget"
+      <el-form-item v-if="canPresales" label="客户预算" prop="customerBudget"
         ><el-input v-model="formData.customerBudget" placeholder="未知可留空，最多两位小数"
           ><template #append>元</template></el-input
         ></el-form-item
       >
-      <el-form-item label="中标金额" prop="awardedAmount"
+      <el-form-item v-if="canPresales" label="中标金额" prop="awardedAmount"
         ><el-input v-model="formData.awardedAmount" placeholder="未知可留空，最多两位小数"
           ><template #append>元</template></el-input
         ></el-form-item
       >
-      <el-form-item label="成本价" prop="costPrice"
-        ><el-input v-model="formData.costPrice" placeholder="我们报的开发成本，未知可留空"
-          ><template #append>元</template></el-input
-        ></el-form-item
-      >
-      <el-form-item label="约定价" prop="agreedPrice">
-        <el-input v-model="formData.agreedPrice" placeholder="电信约定给我们的价格，未知可留空">
-          <template #append>元</template>
-        </el-input>
-        <div v-if="amountWan" class="mt-2px text-12px text-[#5C6066]">= {{ amountWan }}</div>
-      </el-form-item>
-      <el-form-item label="预计合同价" prop="expectedContractAmount"
+      <el-form-item v-if="canPresales" label="预计合同价" prop="expectedContractAmount"
         ><el-input
           v-model="formData.expectedContractAmount"
           placeholder="尚未签约时的预计合同价，用于接单预估"
           ><template #append>元</template></el-input
         ></el-form-item
       >
-      <div v-if="estimate" class="opp-estimate">
+      <div v-if="canSecret && estimate" class="opp-estimate">
         <div class="opp-estimate__title">接单影响预估</div>
         <div class="opp-estimate__row">
           <span>本项目开发成本差额</span><b>{{ formatAmount(estimate.costGap, '') }}</b>
@@ -86,29 +75,6 @@
           {{ warn }}
         </div>
       </div>
-      <template v-if="formType === 'create'">
-        <el-form-item label="结算方式" prop="settlementMethod">
-          <el-select
-            v-model="formData.settlementMethod"
-            placeholder="未知"
-            clearable
-            class="!w-full"
-          >
-            <el-option
-              v-for="item in SETTLEMENT_OPTIONS"
-              :key="item.value"
-              :label="item.label"
-              :value="item.value"
-            />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="回款通道" prop="collectionPartyId">
-          <PartySelect
-            v-model="formData.collectionPartyId"
-            placeholder="经谁回款，如季总；直接回款留空"
-          />
-        </el-form-item>
-      </template>
       <el-form-item label="预计签约日期" prop="expectedSignDate"
         ><el-date-picker v-model="formData.expectedSignDate" value-format="YYYY-MM-DD" type="date"
       /></el-form-item>
@@ -132,12 +98,13 @@ import { useUserStore } from '@/store/modules/user'
 import { OpportunityApi, Opportunity } from '@/api/channel/opportunity'
 import { PartyApi, Party } from '@/api/channel/party'
 import { getSimpleUserList, UserVO } from '@/api/system/user'
-import { SETTLEMENT_OPTIONS, DebtApi, DebtSimulate } from '@/api/channel/debt'
-import { formatAmount, formatAmountWan } from '../components/useChannelFormat'
-import PartySelect from '../debt/PartySelect.vue'
+import { DebtApi, DebtSimulate } from '@/api/channel/debt'
+import { formatAmount } from '../components/useChannelFormat'
+import { useChannelPerm } from '../components/useChannelPerm'
 
 defineOptions({ name: 'ChannelOpportunityForm' })
 const { t } = useI18n()
+const { canPresales, canSecret } = useChannelPerm()
 const message = useMessage()
 const dialogVisible = ref(false)
 const dialogTitle = ref('')
@@ -157,19 +124,10 @@ const formData = ref<Opportunity>({
   stage: 'new',
   ownerUserId: useUserStore().getUser.id
 })
-/** 金额实时换算成「万」，避免用户数位数（25 的表单规范） */
-const amountWan = computed(() => {
-  const raw = formData.value.agreedPrice
-  const num = Number(raw)
-  if (!raw || Number.isNaN(num)) return ''
-  return formatAmountWan(num)
-})
 const formRules = {
   name: [{ required: true, message: '商机名称不能为空', trigger: 'blur' }],
   customerBudget: [moneyRule],
   awardedAmount: [moneyRule],
-  costPrice: [moneyRule],
-  agreedPrice: [moneyRule],
   expectedContractAmount: [moneyRule]
 }
 const searchParties = async (name: string) => {
@@ -212,6 +170,7 @@ const toNum = (value: unknown) => {
   return raw ? Number(raw) : null
 }
 const refreshEstimate = () => {
+  if (!canSecret.value) return
   const cost = toNum(formData.value.costPrice)
   const agreed = toNum(formData.value.agreedPrice)
   const expected = toNum(formData.value.expectedContractAmount)
@@ -258,16 +217,8 @@ const submitForm = async () => {
       primaryChannelPartyId: formData.value.primaryChannelPartyId,
       customerBudget: formData.value.customerBudget === '' ? null : formData.value.customerBudget,
       awardedAmount: formData.value.awardedAmount === '' ? null : formData.value.awardedAmount,
-      costPrice: formData.value.costPrice === '' ? null : formData.value.costPrice,
-      agreedPrice: formData.value.agreedPrice === '' ? null : formData.value.agreedPrice,
       expectedContractAmount:
         formData.value.expectedContractAmount === '' ? null : formData.value.expectedContractAmount,
-      ...(formType.value === 'create'
-        ? {
-            settlementMethod: formData.value.settlementMethod || null,
-            collectionPartyId: formData.value.collectionPartyId || null
-          }
-        : {}),
       currency: 'CNY',
       expectedSignDate: formData.value.expectedSignDate,
       remark: formData.value.remark

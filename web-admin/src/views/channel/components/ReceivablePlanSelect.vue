@@ -26,7 +26,7 @@ defineOptions({ name: 'ChannelReceivablePlanSelect' })
 
 const props = withDefaults(
   defineProps<{
-    modelValue?: number
+    modelValue?: number | null
     disabled?: boolean
     placeholder?: string
     contractId?: number
@@ -34,7 +34,7 @@ const props = withDefaults(
   }>(),
   { disabled: false, placeholder: '搜索应收计划', contractId: undefined, onlyActive: true }
 )
-const emit = defineEmits<{ 'update:modelValue': [value?: number] }>()
+const emit = defineEmits<{ 'update:modelValue': [value?: number | null] }>()
 
 const options = ref<ReceivablePlan[]>([])
 const loading = ref(false)

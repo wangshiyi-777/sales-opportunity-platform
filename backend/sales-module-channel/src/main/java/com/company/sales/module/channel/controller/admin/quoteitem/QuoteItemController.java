@@ -36,6 +36,9 @@ import com.company.sales.module.channel.service.quoteitem.QuoteItemService;
 public class QuoteItemController {
 
     @Resource
+    private com.company.sales.module.channel.service.permission.ChannelPriceMasker priceMasker;
+
+    @Resource
     private QuoteItemService quoteItemService;
 
     @GetMapping("/get")
@@ -44,7 +47,7 @@ public class QuoteItemController {
     @PreAuthorize("@ss.hasPermission('channel:quote-item:query')")
     public CommonResult<QuoteItemRespVO> getQuoteItem(@RequestParam("id") Long id) {
         QuoteItemDO quoteItem = quoteItemService.getQuoteItem(id);
-        return success(BeanUtils.toBean(quoteItem, QuoteItemRespVO.class));
+        return success(priceMasker.mask(BeanUtils.toBean(quoteItem, QuoteItemRespVO.class)));
     }
 
     @GetMapping("/page")
@@ -52,7 +55,9 @@ public class QuoteItemController {
     @PreAuthorize("@ss.hasPermission('channel:quote-item:query')")
     public CommonResult<PageResult<QuoteItemRespVO>> getQuoteItemPage(@Valid QuoteItemPageReqVO pageReqVO) {
         PageResult<QuoteItemDO> pageResult = quoteItemService.getQuoteItemPage(pageReqVO);
-        return success(BeanUtils.toBean(pageResult, QuoteItemRespVO.class));
+        PageResult<QuoteItemRespVO> result = BeanUtils.toBean(pageResult, QuoteItemRespVO.class);
+        result.getList().forEach(priceMasker::mask);
+        return success(result);
     }
 
     @GetMapping("/export-excel")
@@ -65,7 +70,7 @@ public class QuoteItemController {
         List<QuoteItemDO> list = quoteItemService.getQuoteItemPage(pageReqVO).getList();
         // 导出 Excel
         ExcelUtils.write(response, "分层报价明细快照.xls", "数据", QuoteItemRespVO.class,
-                        BeanUtils.toBean(list, QuoteItemRespVO.class));
+                        BeanUtils.toBean(list, QuoteItemRespVO.class).stream().map(priceMasker::mask).toList());
     }
 
 }

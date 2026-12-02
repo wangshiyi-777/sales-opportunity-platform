@@ -441,7 +441,7 @@
       <el-button :loading="addLoading" @click="loadRemoteForAdd">
         <Icon icon="ep:refresh" class="mr-5px" /> 刷新
       </el-button>
-      <div class="flex-1" />
+      <div class="flex-1"></div>
       <el-button @click="openManualModel(addConfigId)">
         <Icon icon="ep:plus" class="mr-5px" /> 手动新增
       </el-button>

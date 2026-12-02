@@ -12,8 +12,8 @@ import { loadChannelPage as load } from '../../components/mergedPage'
 defineOptions({ name: 'ChannelContractMerge' })
 
 const tabs = [
-  { key: 'contract', label: '合同列表', comp: load('contract') },
-  { key: 'contract-adjustment', label: '合同调整', comp: load('contractadjustment') },
-  { key: 'contract-archive', label: '合同归档核对', comp: load('contractarchive') }
+  { key: 'contract', label: '合同列表', comp: load('contract'), perm: ['channel:contract:query'] },
+  { key: 'contract-adjustment', label: '合同调整', comp: load('contractadjustment'), perm: ['channel:contract-adjustment:query'] },
+  { key: 'contract-archive', label: '合同归档核对', comp: load('contractarchive'), perm: ['channel:contract:query'] }
 ]
 </script>

@@ -102,4 +102,12 @@ public class ProjectDO extends TenantBaseDO {
     private Integer lockVersion;
 
 
+    private java.math.BigDecimal budgetManDays;
+    private java.math.BigDecimal manDayFactorSnapshot;
+    private java.math.BigDecimal manDayCostSnapshot;
+    private java.math.BigDecimal manualManDaysOverride;
+    private java.math.BigDecimal frozenUsedManDays;
+    private java.math.BigDecimal frozenInternalLaborCost;
+    private String paymentHandoverNote;
+
 }

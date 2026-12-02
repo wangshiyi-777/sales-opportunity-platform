@@ -42,6 +42,9 @@ public class ChannelDashboardService {
     private ChannelBusinessGuard businessGuard;
     @Resource
     private ChannelReminderService reminderService;
+    /** 四期：历史静态缺漏拆分 */
+    @Resource
+    private com.company.sales.module.channel.service.reminder.ChannelStaleRiskSplitter staleSplitter;
     @Resource
     private ChannelAmountService amountService;
 
@@ -49,8 +52,16 @@ public class ChannelDashboardService {
         return summary(null);
     }
 
-    public ChannelDashboardRespVO summary(Long ownerUserId) {
+    public ChannelDashboardRespVO summary(Long requestedOwnerUserId) {
         businessGuard.requirePermission("channel:dashboard:query");
+        boolean secret = businessGuard.hasPermission("channel:finance:secret");
+        boolean contractAccess = businessGuard.hasPermission("channel:finance:contract");
+        boolean presales = businessGuard.hasPermission("channel:finance:presales");
+        // 四期修复：原来把「有售前能力且没有总控权」的人一律锁成只看自己，
+        // 商务主管（data_scope=4 管全组）也被锁死，看不到下属的单子。
+        // 真正的可见性由 businessGuard.visibility("op", false) 按数据范围算（个人隔离 / 部门范围都已包含），
+        // 这里只在调用方显式指定了负责人时才追加过滤。
+        Long ownerUserId = requestedOwnerUserId;
         Long tenant = ChannelTenantContext.tenantId();
         String scope = " AND " + businessGuard.visibility("op", false)
                 + (ownerUserId == null ? "" : " AND op.owner_user_id=" + ownerUserId.longValue());
@@ -144,10 +155,17 @@ public class ChannelDashboardService {
         }
 
         // 风险明细 + 计数
-        List<ChannelRiskRespVO> risks = reminderService.risksForDashboard();
+        List<ChannelRiskRespVO> allRisks = reminderService.risksForDashboard();
         if (ownerUserId != null) {
-            risks = risks.stream().filter(risk -> Objects.equals(ownerUserId, risk.getOwnerUserId())).toList();
+            allRisks = allRisks.stream().filter(risk -> Objects.equals(ownerUserId, risk.getOwnerUserId())).toList();
         }
+        // 四期：把「超过 60 天的静态缺漏」拆出去，别把近期真待办挤没
+        var riskSplit = staleSplitter.split(allRisks);
+        List<ChannelRiskRespVO> risks = riskSplit.recent();
+        // 四期：历史老账条按方案 §3.2 只给总控 / 商务看；
+        // 纯财务（只有合同权、没有售前权）不显示这条——那是商务侧的补价/补签工作。
+        boolean showStale = secret || presales;
+        vo.setStaleRiskCount(showStale ? (long) riskSplit.stale().size() : 0L);
         Map<Long, String> names = opportunityNames(risks, tenant);
         Map<String, Long> riskCounts = new LinkedHashMap<>();
         List<ChannelDashboardRespVO.Risk> riskList = new ArrayList<>();
@@ -168,7 +186,30 @@ public class ChannelDashboardService {
         vo.setRiskCounts(riskCounts);
         vo.setRisks(riskList);
 
-        vo.setChannels(channelStats(tenant, scope));
+        vo.setChannels(secret ? channelStats(tenant, scope) : List.of());
+        if (!secret) {
+            vo.setUpstreamContractAmount(null);
+        }
+        if (!presales) {
+            stages.forEach(stage -> stage.setBudgetAmount(null));
+        }
+        if (!contractAccess) {
+            vo.setOwnContractAmount(null);
+            vo.setPendingOwnContractCount(null);
+            vo.setPendingOwnContractAmount(null);
+            vo.setWonNotSignedCount(null);
+            vo.setWonNotSignedAmount(null);
+            vo.setSignedNotReceivedCount(null);
+            vo.setUnpaidAmount(null);
+            vo.setUnplannedAmount(null);
+            vo.setInvoicedAmount(null);
+            vo.setUninvoicedAmount(null);
+            vo.setInvoicedUnreceivedAmount(null);
+            vo.setReceivableAmount(null);
+            vo.setReceivedAmount(null);
+            vo.setOverdueAmount(null);
+            vo.setDeliveringAmount(null);
+        }
         return vo;
     }
 

@@ -62,6 +62,10 @@ public class ReceivablePlanSaveReqVO {
     @Max(value = 3650, message = "账期天数不能超过 3650 天")
     private Integer paymentTermDays;
 
+    private String planKind;
+
+    private Integer warrantyDays;
+
     @Schema(description = "计划状态", requiredMode = Schema.RequiredMode.REQUIRED)
     @NotEmpty(message = "计划状态不能为空")
     @Size(max = 16, message = "计划状态长度超限")

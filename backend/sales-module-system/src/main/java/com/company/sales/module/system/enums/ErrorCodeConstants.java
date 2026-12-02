@@ -100,6 +100,7 @@ public interface ErrorCodeConstants {
     ErrorCode SMS_CODE_EXPIRED = new ErrorCode(1_002_014_001, "验证码已过期");
     ErrorCode SMS_CODE_USED = new ErrorCode(1_002_014_002, "验证码已使用");
     ErrorCode SMS_CODE_EXCEED_SEND_MAXIMUM_QUANTITY_PER_DAY = new ErrorCode(1_002_014_004, "超过每日短信发送数量");
+    ErrorCode SMS_CODE_VERIFY_TOO_MANY_TIMES = new ErrorCode(1_002_014_005, "验证码错误次数过多，请重新获取");
     ErrorCode SMS_CODE_SEND_TOO_FAST = new ErrorCode(1_002_014_005, "短信发送过于频繁");
 
     // ========== 租户信息 1-002-015-000 ==========

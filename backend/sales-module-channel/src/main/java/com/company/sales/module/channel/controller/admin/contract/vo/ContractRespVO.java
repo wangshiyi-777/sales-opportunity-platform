@@ -104,4 +104,8 @@ public class ContractRespVO {
     @ExcelProperty("创建时间")
     private LocalDateTime createTime;
 
+    private java.math.BigDecimal defaultTaxRate;
+    private String defaultInvoiceType;
+    private java.math.BigDecimal warrantyRatio;
+    private Integer warrantyMonths;
 }

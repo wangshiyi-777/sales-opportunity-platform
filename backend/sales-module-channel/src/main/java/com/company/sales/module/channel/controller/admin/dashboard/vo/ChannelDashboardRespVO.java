@@ -64,6 +64,8 @@ public class ChannelDashboardRespVO {
     private Map<String, Long> riskCounts;
     /** 风险明细 */
     private List<Risk> risks;
+    /** 四期：被折叠的「超过 60 天静态缺漏」条数（0 表示没有，前端据此决定是否显示折叠条） */
+    private Long staleRiskCount;
     /** 按渠道汇总 */
     private List<ChannelStat> channels;
 

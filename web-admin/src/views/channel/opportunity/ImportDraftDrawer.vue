@@ -313,9 +313,26 @@ const load = async (draftId?: number) => {
     loading.value = false
   }
 }
+/**
+ * 四期（W-1）：轮询要跟着当前草稿走。
+ *
+ * <p>原来 `if (timer) return`——换一个草稿还在轮询旧的；关掉抽屉也不停；
+ * setInterval 遇到慢请求还会叠加。现在：每次启动先停旧的；用一个「进行中」标记防止叠加；
+ * 卸载 / 关闭时统一清理。
+ */
+let polling = false
 const startPolling = (id: number) => {
-  if (timer) return
-  timer = window.setInterval(() => load(id), 3000)
+  stopPolling()
+  timer = window.setInterval(async () => {
+    // 上一次还没回来就跳过这一轮，避免请求叠加
+    if (polling) return
+    polling = true
+    try {
+      await load(id)
+    } finally {
+      polling = false
+    }
+  }, 3000)
 }
 const stopPolling = () => {
   if (timer) {
@@ -397,6 +414,11 @@ const cancel = async () => {
   await ImportDraftApi.cancel(draft.value!.id)
   visible.value = false
 }
+
+// 四期（W-1）：关掉抽屉也停掉轮询（原来只有组件卸载才停，抽屉是复用的，卸载很少发生）
+watch(visible, (open) => {
+  if (!open) stopPolling()
+})
 
 onUnmounted(stopPolling)
 defineExpose({ open })

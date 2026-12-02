@@ -125,6 +125,49 @@
       </el-table>
     </el-card>
 
+    <!-- Codeup 折算参数 -->
+    <el-card shadow="never" class="dev-setting__card">
+      <template #header><b>Codeup 折算参数</b></template>
+      <div class="dev-setting__status">
+        <span class="dev-setting__hint-text">
+          零日报填报：按关联仓库的去重活跃人·日 × 折算系数算投入人天，再乘内部单价折算人力成本。
+          这两个参数只影响<strong>之后的新立项</strong>——立项时把当时的值快照进项目，历史与已结项项目按快照算，改这里不会让老项目利润漂移。
+        </span>
+      </div>
+      <el-form :model="laborConfig" label-width="140px" class="dev-setting" v-loading="laborLoading">
+        <el-form-item label="活跃天折算系数">
+          <el-input-number
+            v-model="laborConfig.activeDayFactor"
+            :min="0.01"
+            :max="9999.99"
+            :step="0.1"
+            :precision="2"
+            :controls="false"
+            class="!w-220px"
+          />
+          <span class="dev-setting__hint">1 个去重活跃人·日折算多少人天，默认 1.2</span>
+        </el-form-item>
+        <!-- 内部人力单价是内部底账金额：仅总控（channel:finance:secret）可见/可改（§1.1 红线） -->
+        <el-form-item v-if="canSecret" label="内部人力单价">
+          <el-input-number
+            v-model="laborConfig.manDayCost"
+            :min="0.01"
+            :max="99999999"
+            :step="100"
+            :precision="2"
+            :controls="false"
+            class="!w-220px"
+          />
+          <span class="dev-setting__hint">元/人天，默认 1200；项目结项后成本按立项快照冻结</span>
+        </el-form-item>
+        <el-form-item>
+          <el-button type="primary" :loading="laborSaving" v-hasPermi="['channel:dev-setting:update']" @click="saveLaborConfig">
+            保存折算参数
+          </el-button>
+        </el-form-item>
+      </el-form>
+    </el-card>
+
     <!-- 本地代码副本 -->
     <el-card shadow="never" class="dev-setting__card">
       <template #header><b>本地代码副本</b></template>
@@ -212,6 +255,7 @@ import { DevSettingApi, type DevSetting } from '@/api/channel/devsetting'
 import { DevRunLogApi, type DevStatusBar } from '@/api/channel/devrunlog'
 import { DevRepositoryApi } from '@/api/channel/devrepository'
 import { formatDateTime } from '../components/useChannelFormat'
+import { useChannelPerm } from '../components/useChannelPerm'
 import { ElMessageBox } from 'element-plus'
 
 defineOptions({ name: 'ChannelDevSetting' })
@@ -383,6 +427,42 @@ const load = async () => {
   }
 }
 
+/** Codeup 折算全局参数（研发成本折算）：只影响之后的新立项。单价仅总控可见（后端无 secret 时返回 null）。 */
+const { canSecret } = useChannelPerm()
+const laborConfig = reactive<{ activeDayFactor?: number; manDayCost?: number | null }>({ activeDayFactor: 1.2, manDayCost: 1200 })
+const laborLoading = ref(false)
+const laborSaving = ref(false)
+const loadLaborConfig = async () => {
+  laborLoading.value = true
+  try {
+    const data = await DevSettingApi.getLaborConfig()
+    laborConfig.activeDayFactor = Number(data?.activeDayFactor ?? 1.2)
+    laborConfig.manDayCost = canSecret.value ? Number(data?.manDayCost ?? 1200) : null
+  } catch {
+    // 读不到就用默认值
+  } finally {
+    laborLoading.value = false
+  }
+}
+const saveLaborConfig = async () => {
+  if (!laborConfig.activeDayFactor || laborConfig.activeDayFactor <= 0) {
+    message.warning('折算系数应大于 0')
+    return
+  }
+  laborSaving.value = true
+  try {
+    await DevSettingApi.updateLaborConfig({
+      activeDayFactor: laborConfig.activeDayFactor,
+      // 无 secret 时后端不返回单价：不传（undefined 会被忽略），只改系数
+      manDayCost: canSecret.value && laborConfig.manDayCost ? laborConfig.manDayCost : undefined
+    })
+    message.success('已保存（仅影响之后的新立项）')
+    await loadLaborConfig()
+  } finally {
+    laborSaving.value = false
+  }
+}
+
 const save = async () => {
   saving.value = true
   try {
@@ -427,7 +507,10 @@ const testConnection = async () => {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  load()
+  loadLaborConfig()
+})
 </script>
 
 <style lang="scss" scoped>

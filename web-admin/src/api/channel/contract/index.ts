@@ -3,6 +3,10 @@ import type { ChannelStatusRequest } from '../common'
 
 /** 上游与本方合同信息 */
 export interface Contract {
+  defaultTaxRate?: number
+  defaultInvoiceType?: 'normal' | 'special'
+  warrantyRatio?: number
+  warrantyMonths?: number
   id?: number
   lockVersion?: number
   opportunityId?: number

@@ -79,6 +79,18 @@
       <el-form-item label="付款触发条件" prop="triggerDescription">
         <el-input v-model="formData.triggerDescription" placeholder="可填写付款触发条件描述" />
       </el-form-item>
+      <el-form-item label="收款类型">
+        <el-select v-model="formData.planKind" class="!w-full" placeholder="阶段款">
+          <el-option label="预付款" value="advance" />
+          <el-option label="阶段款" value="progress" />
+          <el-option label="终验款" value="final_accept" />
+          <el-option label="质保尾款" value="warranty" />
+          <el-option label="按年维保费" value="annual" />
+        </el-select>
+      </el-form-item>
+      <el-form-item v-if="formData.planKind === 'warranty'" label="质保期（天）">
+        <el-input-number v-model="formData.warrantyDays" :min="0" placeholder="默认 365" />
+      </el-form-item>
       <el-form-item label="到期日" prop="dueDate">
         <el-date-picker
           v-model="formData.dueDate"

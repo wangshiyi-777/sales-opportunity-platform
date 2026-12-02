@@ -1,5 +1,5 @@
 <template>
-  <template v-if="allowed">
+  <template v-if="allowed || canInbox">
     <el-drawer
       v-model="visible"
       :size="drawerSize"
@@ -13,8 +13,10 @@
         <div class="agent__header">
           <span class="agent__mark"><Icon icon="ep:chat-dot-round" /></span>
           <div class="agent__titles">
-            <span class="agent__title">业务助手</span>
-            <span class="agent__subtitle">问数、记账、出卡片，确认后才写入</span>
+            <span class="agent__title">{{ allowed ? '业务助手' : '记一笔' }}</span>
+            <span class="agent__subtitle">{{
+              allowed ? '问数、记账、出卡片，确认后才写入' : '粘一段聊天记录或拖个文件，AI 拆成待确认卡片'
+            }}</span>
           </div>
           <el-button
             v-if="checkPermi(['channel:debt:query'])"
@@ -34,6 +36,23 @@
           <el-button link title="关闭" @click="visible = false"><Icon icon="ep:close" /></el-button>
         </div>
 
+        <!-- 四期：抽屉内两个页签。没有助手权限的人（现场实施 / 研发）只有「待确认收件」 -->
+        <div v-if="showTabs" class="agent__tabs">
+          <button
+            v-for="tab in tabs"
+            :key="tab.key"
+            type="button"
+            class="agent__tab"
+            :class="{ 'is-active': activeTab === tab.key }"
+            @click="activate(tab.key)"
+          >
+            {{ tab.label
+            }}<span v-if="tab.key === 'inbox' && inboxCount > 0" class="agent__tab-count">{{
+              inboxCount
+            }}</span>
+          </button>
+        </div>
+
         <div v-if="current" class="agent__context">
           <Icon icon="ep:link" class="mr-4px" />
           <span class="truncate">当前商机：{{ current.name || current.id }}</span>
@@ -42,7 +61,7 @@
           >
         </div>
 
-        <div ref="scrollRef" class="agent__body">
+        <div v-show="activeTab === 'chat'" ref="scrollRef" class="agent__body">
           <div v-if="!messages.length" class="agent__welcome">
             <div class="agent__welcome-title">直接说你要做什么</div>
             <div class="agent__welcome-sub">
@@ -63,7 +82,19 @@
           <template v-for="item in messages" :key="item.id">
             <!-- 用户 -->
             <div v-if="item.role === 'user'" class="agent-turn is-user">
-              <div class="agent-bubble">{{ item.text }}</div>
+              <div v-if="item.attachment" class="agent-bubble">
+                <span class="agent-attach">
+                  <Icon icon="ep:document" />
+                  {{ item.attachment.name }}
+                  <span class="agent-attach__meta">{{ item.attachment.chars }} 字</span>
+                </span>
+                <el-collapse class="agent-attach__more">
+                  <el-collapse-item title="查看读到的原文" name="raw">
+                    <div class="agent-attach__raw">{{ item.text }}</div>
+                  </el-collapse-item>
+                </el-collapse>
+              </div>
+              <div v-else class="agent-bubble">{{ item.text }}</div>
             </div>
             <!-- 助手：按到达顺序渲染「工具步骤 + Markdown 回答」 -->
             <div v-else class="agent-turn is-assistant">
@@ -100,7 +131,7 @@
                   {{ item.text }}
                 </div>
                 <div v-if="item.pending" class="agent-card-wrap">
-                  <AgentPendingForm :pending="item.pending" @decided="handleDecided(item)" />
+                  <AgentPendingForm :pending="item.pending" @decided="(accepted) => handleDecided(item, accepted)" />
                 </div>
                 <!-- 回答结束后的操作：复制；23. 问答留痕（附当时的欠款数，之后可对比） -->
                 <div v-if="item.status === 'done' && item.text" class="agent-actions">
@@ -134,7 +165,7 @@
             {{ chip }}
           </button>
         </div>
-        <div class="composer" :class="{ 'is-focus': composerFocus }">
+        <div v-show="activeTab === 'chat'" class="composer" :class="{ 'is-focus': composerFocus }">
           <el-input
             ref="inputRef"
             v-model="input"
@@ -167,13 +198,13 @@
             <el-upload
               :show-file-list="false"
               :http-request="uploadAttachment"
-              accept="image/*,.pdf,.txt,.doc,.docx"
+              accept="image/*,.pdf,.txt,.md,.csv,.doc,.docx,.xls,.xlsx"
               class="composer__upload"
             >
               <button
                 type="button"
                 class="composer__tool"
-                title="上传图片、PDF 或聊天截图，助手识别后出确认卡"
+                title="上传图片、PDF、Word、Excel、txt 等，助手读出内容后拆成可确认的记录"
               >
                 <Icon icon="ep:paperclip" /> 附件
               </button>
@@ -204,6 +235,11 @@
             </el-button>
           </div>
         </div>
+        <ChannelAgentInboxPanel
+          v-if="activeTab === 'inbox'"
+          ref="inboxRef"
+          @changed="notifyChanged()"
+        />
       </div>
     </el-drawer>
 
@@ -217,13 +253,16 @@
 <script setup lang="ts">
 import { useWindowSize } from '@vueuse/core'
 import { checkPermi } from '@/utils/permission'
+import { useChannelPerm } from '../useChannelPerm'
 import { AgentApi, AgentCard, AgentPending, PipelineEvent, toolCard } from '@/api/channel/agent'
 import { useAgentContext } from './useAgentContext'
 import AgentResultCard from './AgentResultCard.vue'
 import AgentPendingForm from './AgentPendingForm.vue'
 import AgentMarkdown from './AgentMarkdown.vue'
+import ChannelAgentInboxPanel from './ChannelAgentInboxPanel.vue'
 import { openProjectDetail } from '../useOpenProject'
-import { uploadChannelFile } from '../useChannelFiles'
+import { uploadChannelFile, serializeFileIds } from '../useChannelFiles'
+import request from '@/config/axios'
 import { QaLogApi } from '@/api/channel/qalog'
 import { DebtApi } from '@/api/channel/debt'
 import QaLogPage from '../../qalog/index.vue'
@@ -245,6 +284,8 @@ interface ChatItem {
   lastBlockId?: string
   /** 正在执行的工具名，用于“正在查询…”提示 */
   activeTool?: string
+  /** 四期：这条用户消息来自附件时记录文件名与字数（气泡里折叠显示，不铺原文） */
+  attachment?: { name: string; chars: number }
 }
 
 type Segment = { kind: 'text'; text: string } | { kind: 'tool'; name: string; card?: AgentCard }
@@ -260,7 +301,28 @@ const appendText = (item: ChatItem, text: string) => {
 }
 
 const { current, visible, pendingPrompt, setOpportunity, notifyChanged } = useAgentContext()
+
 const allowed = computed(() => checkPermi(['channel:assistant:query']))
+/** 四期：没有助手权限的现场实施 / 研发也要能记一笔，抽屉对他们只提供「收件拆卡」 */
+const canInbox = computed(() => checkPermi(['channel:inbox:create']))
+const canListInbox = computed(() => checkPermi(['channel:inbox:query']))
+const activeTab = ref<'chat' | 'inbox'>('chat')
+const inboxRef = ref<{ pendingCount: number; load: () => void }>()
+const inboxCount = ref(0)
+const tabs = computed(() => [
+  ...(allowed.value ? [{ key: 'chat' as const, label: '对话问数' }] : []),
+  ...(canListInbox.value ? [{ key: 'inbox' as const, label: '待确认收件' }] : [])
+])
+const showTabs = computed(() => tabs.value.length > 1)
+/** 切页签：进收件时刷新一次（条数要准） */
+const activate = async (key: 'chat' | 'inbox') => {
+  activeTab.value = key
+  if (key === 'inbox') {
+    await nextTick()
+    await inboxRef.value?.load()
+    inboxCount.value = inboxRef.value?.pendingCount ?? 0
+  }
+}
 const { width } = useWindowSize()
 const drawerSize = computed(() => (width.value < 768 ? '100%' : '460px'))
 
@@ -340,31 +402,79 @@ const TOOL_LABELS: Record<string, string> = {
   query_debt: '计算电信欠款'
 }
 
-const examples = [
-  '电信一共欠我们多少？开发成本差额和实际收款差额分别多少？',
-  '哪些项目电信签了，还没跟我们签合同？',
-  '哪些签了合同还没收完款？',
-  '所有合同总额多少，已收多少，未收多少？'
-]
-const chips = computed(() =>
-  current.value
-    ? [
-        '记跟进：',
-        '这个项目现在什么情况？',
-        '这个项目成本价、约定价：',
-        '这个项目开了多少票、收了多少款？'
-      ]
-    : ['电信欠我们多少', '电信签了我们没签', '签了没收完款', '合同总额已收未收', '开票未收款']
-)
+/** 空对话首屏的大卡片示例：同样按能力生成（三期 §3.4），非总控不再看到电信欠款提问 */
+const examples = computed(() => {
+  const list: string[] = []
+  if (agentPerm.capSecret.value) {
+    list.push('电信一共欠我们多少？开发成本差额和实际收款差额分别多少？')
+    list.push('哪些项目电信签了，还没跟我们签合同？')
+  }
+  if (agentPerm.capPresales.value) {
+    list.push('我有哪些超过 14 天没推进的商机？')
+  }
+  if (agentPerm.capContractView.value) {
+    list.push('哪些签了合同还没收完款？')
+    list.push('所有合同总额多少，已收多少，未收多少？')
+  }
+  if (agentPerm.capDeliveryExec.value) {
+    list.push('我名下还有哪些没做完的交付事项？')
+  }
+  if (agentPerm.capFinanceOps.value) {
+    list.push('今天有哪些待处理的开票和查账指令？')
+  }
+  return list
+})
+/**
+ * 三期 §3.4：快捷词按当前登录人的能力生成。
+ * 之前写死了「电信欠我们多少 / 约定价」这类老板词，非总控角色会看到自己无权问的内容。
+ */
+const agentPerm = useChannelPerm()
+const chips = computed(() => {
+  const list: string[] = []
+  if (current.value) {
+    if (agentPerm.capPresales.value) list.push('记跟进：')
+    list.push('这个项目现在什么情况？')
+    // 底价 / 约定价只有总控能问
+    if (agentPerm.capSecret.value) list.push('这个项目成本价、约定价：')
+    if (agentPerm.capContractView.value) list.push('这个项目开了多少票、收了多少款？')
+    if (agentPerm.capDeliveryExec.value) list.push('我这个项目还有哪些没做完的事项？')
+    return list
+  }
+  // 全局快捷问题
+  if (agentPerm.capSecret.value) {
+    list.push('电信欠我们多少', '电信签了我们没签', '签了没收完款', '合同总额已收未收')
+  }
+  if (agentPerm.capPresales.value) {
+    list.push('我有哪些超过 14 天没推进的商机？', '哪些签了合同还没回完款？')
+  }
+  if (agentPerm.capDeliveryManage.value || agentPerm.capDeliveryExec.value) {
+    list.push('查我负责项目的超期里程碑')
+  }
+  if (agentPerm.capFinanceOps.value) {
+    list.push('今天有哪些待处理的开票和查账指令？', '列出本月已开票未回款项目')
+  }
+  return list
+})
 
-/** 手机一句话记账的快捷句式 */
-const quickPhrases = [
-  { label: '还款', text: '登记电信还款：' },
-  { label: '回款', text: '登记回款：' },
-  { label: '承诺', text: '记录还款承诺：' },
-  { label: '成本', text: '登记实际成本：' },
-  { label: '跟进', text: '记跟进：' }
-]
+/** 一句话记账的快捷句式：同样是能力并集，不写死老板词 */
+const quickPhrases = computed(() => {
+  const list: { label: string; text: string }[] = []
+  if (agentPerm.capSecret.value) {
+    list.push({ label: '还款', text: '登记电信还款：' })
+    list.push({ label: '承诺', text: '记录还款承诺：' })
+    list.push({ label: '成本', text: '登记实际成本：' })
+  }
+  if (agentPerm.capPresales.value || agentPerm.capDeliveryExec.value) {
+    list.push({ label: '跟进', text: '记跟进：' })
+  }
+  if (agentPerm.capFinanceOps.value) {
+    list.push({ label: '回款', text: '登记回款：' })
+  }
+  if (agentPerm.capDeliveryExec.value) {
+    list.push({ label: '现场反馈', text: '记客户现场反馈：' })
+  }
+  return list
+})
 
 const applyPhrase = (text: string) => {
   input.value = text
@@ -407,20 +517,40 @@ const toggleVoice = () => {
   recognition.start()
 }
 
-/** 转发即录入：上传图片/PDF/文本，作为附件交给助手识别 */
+/** 四期：上传附件 → 先转成文字 → 作为这一轮的输入发进对话（与手打文字同一条链路） */
 const uploadAttachment = async (options: any) => {
+  const file: File = options.file
+  const message = useMessage()
   try {
-    const item = await uploadChannelFile(options.file)
+    const item = await uploadChannelFile(file)
     if (!item) {
-      useMessage().warning('上传失败，请重试')
+      message.warning('上传失败，请重试')
       return
     }
-    useMessage().success('已上传，助手开始识别')
+    message.info(`正在读取「${file.name}」…`)
+    const result: any = await request.post({
+      url: '/channel/inbox/extract',
+      data: { fileIds: serializeFileIds([item.id]) }
+    })
+    const text: string = result?.text ?? ''
+    if (result?.files?.[0]?.denied) {
+      message.error(`「${file.name}」不是当前账号上传的文件，无法读取`)
+      return
+    }
+    if (!text.trim()) {
+      message.warning(`「${file.name}」里没读到文字（可能是扫描件或图片），请直接说明内容`)
+      return
+    }
+    message.success(`已读取「${file.name}」${text.length} 字，正在分析`)
+    // 把附件文字和一句明确的指令一起发进对话；文件编号也带上，确认入账时能挂凭证
     await send(
-      `[转发录入] 我上传了附件「${item.name}」（文件编号 ${item.id}），请识别其中的金额、日期、项目等信息，生成确认卡让我核对后再入账，原文件作为凭证附件挂到对应记录。`
+      `【附件：${file.name}（文件编号 ${item.id}）】\n${text}\n\n` +
+        '以上是我上传的附件内容。请据此整理出要记录的事（金额、日期、项目、对手方等），' +
+        '能识别归属商机的就关联，识别不了先不要乱猜，直接出确认卡让我核对。',
+      { name: file.name, chars: text.length }
     )
   } catch {
-    useMessage().warning('上传失败，请重试')
+    message.warning('上传失败，请重试')
   }
 }
 
@@ -524,7 +654,7 @@ const consume = async (item: ChatItem, start: (signal: AbortSignal) => Promise<v
   }
 }
 
-const send = async (text?: string) => {
+const send = async (text?: string, attachment?: { name: string; chars: number }) => {
   const content = (text ?? input.value).trim()
   if (!content || busy.value) return
   if (content.endsWith('：')) {
@@ -539,7 +669,8 @@ const send = async (text?: string) => {
     segments: [],
     cards: [],
     status: 'done',
-    lastSequence: 0
+    lastSequence: 0,
+    attachment
   })
   messages.value.push({
     id: ++seq,
@@ -569,10 +700,13 @@ const send = async (text?: string) => {
 }
 
 /** 卡片确认/取消后，新起一条回复，从上次的序号继续接收助手的后续输出 */
-const handleDecided = async (item: ChatItem) => {
+const handleDecided = async (item: ChatItem, accepted: boolean) => {
   if (!item.runId) return
   const runId = item.runId
   item.status = 'done'
+  // 确认完成后这张卡片就交出去了：清掉待确认数据，避免卡片一直挂在会话里
+  // （之前不清，卡片会一直留在原消息上，看起来像「卡住」）
+  item.pending = undefined
   messages.value.push({
     id: ++seq,
     role: 'assistant',
@@ -588,6 +722,11 @@ const handleDecided = async (item: ChatItem) => {
   await consume(next, (signal) =>
     AgentApi.reconnect(runId, next.lastSequence, (event) => handleEvent(next, event), signal)
   )
+  // 后端确认后没有继续产出（运行就地结束）时，给一句明确的回执，不留一个空消息
+  if (!next.text && !next.cards.length) {
+    next.text = accepted ? '已按你的确认处理完成。' : '已取消，未执行任何写操作。'
+  }
+  scrollToBottom()
 }
 
 const handleWriteDone = (result: { opportunityId?: number; toolName?: string }) => {
@@ -620,23 +759,37 @@ const reset = () => {
   conversationId.value = undefined
 }
 
-watch(visible, (open) => {
-  if (open && pendingPrompt.value) {
+watch(visible, async (open) => {
+  if (!open) return
+  // 没有助手权限的人只有收件页签，直接落到那里
+  activeTab.value = allowed.value ? 'chat' : 'inbox'
+  if (activeTab.value === 'inbox') {
+    await nextTick()
+    await inboxRef.value?.load()
+    inboxCount.value = inboxRef.value?.pendingCount ?? 0
+    return
+  }
+  if (pendingPrompt.value) {
     const prompt = pendingPrompt.value
     pendingPrompt.value = ''
     send(prompt)
   }
-  if (open) nextTick(() => inputRef.value?.focus())
+  nextTick(() => inputRef.value?.focus())
 })
 
 onBeforeUnmount(() => controller?.abort())
 </script>
 
 <style scoped>
+/* 四期：抽屉主体撑满高度，避免 with-header=false 时 body 的 padding 把内容顶出可视区。
+   append-to-body 的抽屉不在本组件根内，scoped 的 :deep() 作用不到，必须用全局选择器（带本组件专属类名隔离）。 */
+
 .agent {
   display: flex;
+  flex: 1;
   flex-direction: column;
-  height: 100%;
+  min-height: 0;
+  overflow: hidden;
 }
 
 /* 头部 */
@@ -677,6 +830,48 @@ onBeforeUnmount(() => controller?.abort())
   color: var(--el-text-color-secondary);
 }
 
+/* 四期：抽屉内的双页签——下划线式，与商机详情页的分组页签同一套视觉 */
+.agent__tabs {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 20px;
+  align-items: stretch;
+  margin-top: 12px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+.agent__tab {
+  padding: 7px 0;
+  margin-bottom: -1px;
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.agent__tab:hover {
+  color: var(--el-color-primary);
+}
+
+.agent__tab.is-active {
+  color: var(--el-color-primary);
+  border-bottom-color: var(--el-color-primary);
+}
+
+.agent__tab-count {
+  margin-left: 4px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--el-text-color-secondary);
+}
+
+.agent__tab.is-active .agent__tab-count {
+  color: var(--el-color-primary);
+}
+
 .agent__context {
   display: flex;
   align-items: center;
@@ -688,10 +883,66 @@ onBeforeUnmount(() => controller?.abort())
   border-radius: 6px;
 }
 
+/* 四期：附件消息气泡（只显示文件名 + 字数，原文折叠） */
+.agent-attach {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 13px;
+}
+
+.agent-attach__meta {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-attach__more {
+  margin-top: 6px;
+  --el-collapse-header-height: 28px;
+  --el-collapse-border-color: transparent;
+}
+
+.agent-attach__more :deep(.el-collapse-item__header) {
+  height: 28px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  background: transparent;
+  border-bottom: none;
+}
+
+.agent-attach__more :deep(.el-collapse-item__wrap) {
+  background: transparent;
+  border-bottom: none;
+}
+
+.agent-attach__more :deep(.el-collapse-item__content) {
+  padding-bottom: 0;
+}
+
+.agent-attach__raw {
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--el-text-color-regular);
+  white-space: pre-wrap;
+  background: var(--el-fill-color-lighter);
+  border-radius: 6px;
+}
+
 .agent__body {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
-  padding: 16px 2px 8px;
+  padding: 14px 2px 8px;
+}
+
+/* 收件页签内嵌面板也要撑满剩余高度（composer 只在对话页签出现，收件页签直接占满） */
+.agent > .inbox-panel {
+  flex: 1;
+  min-height: 0;
 }
 
 /* 欢迎 */
@@ -954,5 +1205,24 @@ onBeforeUnmount(() => controller?.abort())
   .composer__send {
     margin-left: auto;
   }
+}
+</style>
+
+<!-- 非 scoped：抽屉 append-to-body 后不在组件根内，scoped 样式作用不到 -->
+<style>
+.el-drawer.agent-drawer .el-drawer__body {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 16px;
+  overflow: hidden;
+}
+
+.el-drawer.agent-drawer .agent {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
 }
 </style>

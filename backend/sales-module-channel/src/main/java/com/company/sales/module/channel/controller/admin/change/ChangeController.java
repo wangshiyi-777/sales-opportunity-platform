@@ -36,6 +36,9 @@ import com.company.sales.module.channel.service.change.ChangeService;
 public class ChangeController {
 
     @Resource
+    private com.company.sales.module.channel.service.permission.ChannelPriceMasker priceMasker;
+
+    @Resource
     private ChangeService changeService;
 
     @Resource
@@ -60,7 +63,7 @@ public class ChangeController {
     @PreAuthorize("@ss.hasPermission('channel:change:query')")
     public CommonResult<ChangeRespVO> getChange(@RequestParam("id") Long id) {
         ChangeDO change = changeService.getChange(id);
-        return success(BeanUtils.toBean(change, ChangeRespVO.class));
+        return success(priceMasker.mask(BeanUtils.toBean(change, ChangeRespVO.class)));
     }
 
     @GetMapping("/page")
@@ -68,7 +71,9 @@ public class ChangeController {
     @PreAuthorize("@ss.hasPermission('channel:change:query')")
     public CommonResult<PageResult<ChangeRespVO>> getChangePage(@Valid ChangePageReqVO pageReqVO) {
         PageResult<ChangeDO> pageResult = changeService.getChangePage(pageReqVO);
-        return success(BeanUtils.toBean(pageResult, ChangeRespVO.class));
+        PageResult<ChangeRespVO> result = BeanUtils.toBean(pageResult, ChangeRespVO.class);
+        result.getList().forEach(priceMasker::mask);
+        return success(result);
     }
 
     @GetMapping("/export-excel")
@@ -81,7 +86,7 @@ public class ChangeController {
         List<ChangeDO> list = changeService.getChangePage(pageReqVO).getList();
         // 导出 Excel
         ExcelUtils.write(response, "项目需求变更单.xls", "数据", ChangeRespVO.class,
-                        BeanUtils.toBean(list, ChangeRespVO.class));
+                        BeanUtils.toBean(list, ChangeRespVO.class).stream().map(priceMasker::mask).toList());
     }
 
 }

@@ -1,6 +1,7 @@
 package com.company.sales.module.channel.service.receiptallocation;
 
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.company.sales.framework.common.exception.ServiceException;
 import com.company.sales.framework.common.pojo.PageResult;
 import com.company.sales.module.channel.controller.admin.receiptallocation.vo.ReceiptAllocationPageReqVO;
 import com.company.sales.module.channel.controller.admin.receiptallocation.vo.ReceiptAllocationSaveReqVO;
@@ -74,7 +75,7 @@ public class ReceiptAllocationServiceImpl implements ReceiptAllocationService {
         businessGuard.currency(receipt.getCurrency());
         businessGuard.currency(plan.getCurrency());
         BigDecimal receiptUsed = businessGuard.allocated("receipt_id", receipt.getId());
-        BigDecimal planUsed = businessGuard.allocated("receivable_plan_id", plan.getId());
+        BigDecimal planUsed = businessGuard.allocated("receivable_plan_id", plan.getId()).add(businessGuard.deducted(plan.getId()));
         if (receiptUsed.add(request.getAmount()).compareTo(receipt.getAmount()) > 0
                 || planUsed.add(request.getAmount()).compareTo(plan.getAmount()) > 0) {
             throw exception(INVALID_AMOUNT);
@@ -131,6 +132,20 @@ public class ReceiptAllocationServiceImpl implements ReceiptAllocationService {
         }
         if ("reversed".equals(current.getStatus())) {
             return;
+        }
+        // 四期（B-9）：冲销核销会把资金从该商机的资金池里抽走。如果这部分资金已经付了应付，
+        // 资金池会变成负数（付出去的钱没有回款支撑）。按 payable 同一口径（已确认到账核销额 − 已付应付，
+        // 见 ChannelBusinessGuard.availableCash/paidPayable）判断扣掉本次核销后是否还够，不够就拒绝
+        // 并提示先处理已付应付，而不是悄悄把池子做成负数。
+        if ("active".equals(current.getStatus())) {
+            BigDecimal available = businessGuard.availableCash(receipt.getOpportunityId())
+                    .subtract(businessGuard.paidPayable(receipt.getOpportunityId()));
+            if (available.subtract(current.getAmount()).signum() < 0) {
+                throw new ServiceException(INVALID_STATE.getCode(),
+                        "这笔核销的资金已用于付款，冲销后该商机资金池将变为负数（可用 "
+                        + available.toPlainString() + " 元，本次冲销 " + current.getAmount().toPlainString()
+                        + " 元）。请先冲销已付应付或补充回款后再冲销核销");
+            }
         }
         ReceiptAllocationDO update = new ReceiptAllocationDO();
         update.setStatus("reversed");

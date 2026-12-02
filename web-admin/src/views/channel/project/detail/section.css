@@ -1,0 +1,32 @@
+/* 分组内的小节：一页往下排，空小节只占标题这一行 */
+.opp-section {
+  margin-bottom: 18px;
+}
+
+.opp-section__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+.opp-section__title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.opp-section__actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.opp-section__actions::before {
+  content: '·';
+  color: var(--el-text-color-secondary);
+}
+

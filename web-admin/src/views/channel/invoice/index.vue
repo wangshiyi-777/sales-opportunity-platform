@@ -123,6 +123,8 @@
               登记已开票
             </el-button>
           </template>
+          <el-button v-if="scope.row.status === 'issued'" v-hasPermi="['channel:invoice:void']" link type="warning"
+            @click="redOffsetRef.open(scope.row)">红冲</el-button>
           <el-button
             v-if="['draft', 'issued'].includes(scope.row.status)"
             link
@@ -148,6 +150,7 @@
 
   <InvoiceForm ref="formRef" @success="getList" />
   <InvoiceIssueDialog ref="issueRef" @success="getList" />
+  <InvoiceRedOffsetDrawer ref="redOffsetRef" @success="getList" />
   <ChannelStatusDialog
     ref="voidRef"
     title="作废/红冲发票"
@@ -160,6 +163,7 @@
 </template>
 
 <script setup lang="ts">
+import InvoiceRedOffsetDrawer from './InvoiceRedOffsetDrawer.vue'
 import { getStrDictOptions, DICT_TYPE } from '@/utils/dict'
 import { amountFormatter } from '../components/useChannelFormat'
 import { InvoiceApi, Invoice } from '@/api/channel/invoice'
@@ -184,6 +188,7 @@ const queryFormRef = ref()
 const formRef = ref()
 const issueRef = ref()
 const voidRef = ref()
+const redOffsetRef = ref()
 const queryParams = reactive({
   pageNo: 1,
   pageSize: 10,
