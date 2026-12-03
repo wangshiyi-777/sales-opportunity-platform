@@ -1357,7 +1357,11 @@
         const d = new Date(ms)
         const hm = pad(d.getHours()) + ':' + pad(d.getMinutes())
         if (d.toDateString() === new Date().toDateString()) return '今天 ' + hm
-        return d.getMonth() + 1 + '月' + d.getDate() + '日 ' + hm
+        // 跨年要带年份，否则「去年 12-28」和「今年 12-28」看起来一样（H5-21）
+        const ymd = d.getFullYear() === new Date().getFullYear()
+          ? d.getMonth() + 1 + '月' + d.getDate() + '日'
+          : d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())
+        return ymd + ' ' + hm
       }
       const dueTag = (ms) => {
         if (!ms) return ''
