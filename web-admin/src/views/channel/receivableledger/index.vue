@@ -289,7 +289,7 @@ import {
   ReceivableLedgerSummary,
   ReceivableLedgerUnallocated
 } from '@/api/channel/receivableledger'
-import { formatWan } from '../components/useChannelFormat'
+import { formatMoneyExact, formatWan } from '../components/useChannelFormat'
 import PartySelect from '../debt/PartySelect.vue'
 import InvoiceForm from '../invoice/InvoiceForm.vue'
 import ReceiptForm from '../receipt/ReceiptForm.vue'
@@ -383,9 +383,11 @@ const copyFocusList = async () => {
     const total = rows.reduce((sum, row) => sum + meta.amount(row), 0)
     const lines = rows.map(
       (row) =>
-        `· ${row.opportunityName ?? '未命名'}${row.channelName ? '（' + row.channelName + '）' : ''}：${meta.title} ${formatWan(meta.amount(row))}${row.stuckDays ? '，卡 ' + row.stuckDays + ' 天' : ''}`
+        `· ${row.opportunityName ?? '未命名'}${row.channelName ? '（' + row.channelName + '）' : ''}` +
+        `${row.contractCode ? ' 合同 ' + row.contractCode : ''}：${meta.title} ${formatMoneyExact(meta.amount(row))}` +
+        `${row.stuckDays ? '，卡 ' + row.stuckDays + ' 天' : ''}`
     )
-    const text = `【${meta.title}】共 ${rows.length} 单，合计 ${formatWan(total)}\n${lines.join('\n')}`
+    const text = `【${meta.title}】共 ${rows.length} 单，合计 ${formatMoneyExact(total)}\n${lines.join('\n')}`
     try {
       await navigator.clipboard.writeText(text)
       message.success(`「${meta.title}」清单已复制，可直接发群里`)
