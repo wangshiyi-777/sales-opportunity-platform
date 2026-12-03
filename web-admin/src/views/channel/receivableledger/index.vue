@@ -80,6 +80,9 @@
       <el-button link type="primary" size="small" @click="copyUnallocated">复制清单</el-button>
     </div>
     <el-table :data="unallocated" stripe>
+      <template #empty>
+        <div class="ledger-empty">没有挂着没核销的到账。收到的钱都已核到应收期次上了。</div>
+      </template>
       <el-table-column label="项目" prop="opportunityName" min-width="200" />
       <el-table-column label="到账金额" align="right" width="140">
         <template #default="{ row }">{{ formatWan(row.amount) }}</template>
@@ -115,6 +118,9 @@
       <el-button link type="primary" size="small" @click="copyInvoiceNoMissing">复制待补清单</el-button>
     </div>
     <el-table :data="invoiceNoMissing" stripe>
+      <template #empty>
+        <div class="ledger-empty">没有缺发票号的票。导入老账时没记票号的发票会出现在这里。</div>
+      </template>
       <el-table-column label="项目 / 渠道" min-width="220">
         <template #default="{ row }">
           <div>{{ row.opportunityName }}</div>
@@ -644,6 +650,12 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   font-size: 12px;
   color: var(--el-text-color-secondary);
   font-style: normal;
+}
+
+.ledger-empty {
+  padding: 18px 0;
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
 }
 
 .ledger-muted {
