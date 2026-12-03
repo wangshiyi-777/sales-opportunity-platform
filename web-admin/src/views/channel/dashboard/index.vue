@@ -281,13 +281,19 @@
         </div>
 
         <!-- 我这边卡住的合同：商务/财务都能看（按自己可见范围），0 条不渲染 -->
-        <section v-if="canChase && myLedger.overdue > 0" class="panel">
+        <section v-if="canChase && (myLedger.overdue > 0 || myLedger.invoicedUnreceived > 0)" class="panel">
           <div class="panel__head">
-            <h2>我这边逾期未收</h2>
-            <b class="panel__sum is-bad">{{ formatWan(myLedger.overdue) }}</b>
+            <h2>{{ myLedger.overdue > 0 ? '我这边逾期未收' : '我这边开票未收' }}</h2>
+            <b class="panel__sum is-bad">{{
+              formatWan(myLedger.overdue > 0 ? myLedger.overdue : myLedger.invoicedUnreceived)
+            }}</b>
           </div>
           <div class="panel__note">
-            共 {{ myLedger.overdueCount }} 份合同逾期；开票未收 {{ formatWan(myLedger.invoicedUnreceived) }}
+            <template v-if="myLedger.overdueCount">共 {{ myLedger.overdueCount }} 份合同逾期</template>
+            <template v-if="myLedger.overdueCount && myLedger.invoicedCount">；</template>
+            <template v-if="myLedger.invoicedCount"
+              >开票未收 {{ formatWan(myLedger.invoicedUnreceived) }}（{{ myLedger.invoicedCount }} 份）</template
+            >
           </div>
           <!-- 最该先催的三单：按逾期金额倒序，行尾直接复制话术 -->
           <div v-for="row in myLedger.top" :key="String(row.contractId ?? row.opportunityName ?? '')" class="money-row">
@@ -795,8 +801,9 @@ const myLedger = ref<{
   overdue: number
   invoicedUnreceived: number
   overdueCount: number
+  invoicedCount: number
   top: { contractId?: number | null; opportunityName?: string | null; channelName?: string | null; overdue: number; stuckDays?: number | null }[]
-}>({ overdue: 0, invoicedUnreceived: 0, overdueCount: 0, top: [] })
+}>({ overdue: 0, invoicedUnreceived: 0, overdueCount: 0, invoicedCount: 0, top: [] })
 const loadMyLedger = async () => {
   if (!canChase.value) return
   try {
@@ -819,10 +826,11 @@ const loadMyLedger = async () => {
       overdue: Number(data?.overdue ?? 0),
       invoicedUnreceived: Number(data?.invoicedUnreceived ?? 0),
       overdueCount: Number(data?.counts?.overdue ?? 0),
+      invoicedCount: Number(data?.counts?.invoiced_not_received ?? 0),
       top
     }
   } catch {
-    myLedger.value = { overdue: 0, invoicedUnreceived: 0, overdueCount: 0, top: [] }
+    myLedger.value = { overdue: 0, invoicedUnreceived: 0, overdueCount: 0, invoicedCount: 0, top: [] }
   }
 }
 /** 去回款台账，直接落在「逾期」筛选上 */
