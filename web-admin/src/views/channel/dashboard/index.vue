@@ -376,7 +376,7 @@ import { useChannelPerm, useChannelLenses } from '../components/useChannelPerm'
 import FinanceInstructionPool from './FinanceInstructionPool.vue'
 import { CHANNEL_DATA_CHANGED, useAgentContext } from '../components/agent/useAgentContext'
 import { Refresh } from '@element-plus/icons-vue'
-import { formatAmount, formatWan } from '../components/useChannelFormat'
+import { formatAmount, formatWan, sumAmounts } from '../components/useChannelFormat'
 import { DashboardApi, DashboardSummary, DashboardRisk } from '@/api/channel/dashboard'
 import { ReceivableLedgerApi } from '@/api/channel/receivableledger'
 import { AssistantApi } from '@/api/channel/assistant'
@@ -517,7 +517,8 @@ const todoGroups = computed(() => {
       tone: riskMeta(kind)?.tagType === 'danger' ? 'is-danger' : '',
       total: rows.length,
       // 收款类分组给一个金额合计，一眼看出这组「值多少」
-      amount: rows.reduce((sum, row) => sum + Number(row.amount ?? 0), 0),
+      // 与对外清单同一套：按分累加，避免浮点误差
+      amount: sumAmounts(rows.map((row) => row.amount)),
       rows: expandedKinds.has(kind) ? rows : rows.slice(0, TODO_PAGE_SIZE)
     }))
     .sort((a, b) => b.total - a.total)
@@ -574,7 +575,7 @@ const weekCollect = computed(() => {
     rows: rows.slice(0, 5),
     /** 复制清单要用全量，不能只发前 5 笔却给出全量合计 */
     all: rows,
-    total: rows.reduce((sum, row) => sum + row.amount, 0),
+    total: sumAmounts(rows.map((row) => row.amount)),
     moreCount: Math.max(0, rows.length - 5)
   }
 })
