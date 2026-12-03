@@ -1529,7 +1529,7 @@
       const TAB_PAGES = { today: 'home', opps: 'opps', tasks: 'tasks', finance: 'finance', approve: 'approve', inbox: 'inbox', chat: 'chat' }
 
       /** 后端 bootstrap 下发的身份信息（与页面启动函数 boot() 同名会冲突，这里叫 identity） */
-      const identity = { userId: null, caps: {}, lenses: [], multiRole: false, defaultLens: 'all', tabs: [], aiPrompts: [] }
+      const identity = { userId: null, caps: {}, lenses: [], multiRole: false, defaultLens: 'all', tabs: [], extraTabs: [], aiPrompts: [] }
       let activeLens = 'all'
 
       /** 按 bootstrap 渲染底栏 + 视角胶囊（三期 §4.2：能力并集，不再猜权限） */
@@ -3142,6 +3142,8 @@
         accessToken = ''
         refreshToken = ''
         identity.tabs = []
+        identity.userId = null
+        identity.extraTabs = []
         identity.caps = {}
         identity.lenses = []
         identity.multiRole = false
@@ -3152,6 +3154,19 @@
         state.context = null
         const view = $('view')
         if (view) view.innerHTML = ''
+        // 聊天与随手记里未发出去的草稿也要清，下一个人不该看到上一个人的对话（H5-5）
+        const chatInput = $('input')
+        if (chatInput) {
+          chatInput.value = ''
+          chatInput.style.height = ''
+        }
+        const inboxDraft = $('inboxText')
+        if (inboxDraft) inboxDraft.value = ''
+        const inboxBox = $('inboxResult')
+        if (inboxBox) {
+          inboxBox.innerHTML = ''
+          inboxBox.hidden = true
+        }
         const input = $('loginInput') || document.querySelector('.login .input')
         if (input) input.value = ''
         const who = $('who')
