@@ -152,7 +152,13 @@
             </button>
           </div>
         </div>
-        <div v-if="!filteredRisks.length" class="panel__empty">没有要处理的事，安心推进。</div>
+        <div v-if="!filteredRisks.length" class="panel__empty">
+          <template v-if="activeKind">
+            这个类型眼下没有要处理的事。
+            <el-button link type="primary" size="small" @click="activeKind = ''">看全部</el-button>
+          </template>
+          <template v-else>没有要处理的事，安心推进。</template>
+        </div>
         <template v-else>
           <div v-for="group in todoGroups" :key="group.key" class="todo__group">
             <div class="todo__group-head" :class="group.tone">
