@@ -837,6 +837,15 @@
 
 ---
 
+### 2026-12-03 · 手机「添加到主屏幕」用上真正的图标（H5-9）
+
+- **解决痛点**：`manifest.webmanifest` 把一张 128×128 的 GIF 同时声明成 192 与 512 图标，手机加到主屏幕后图标糊成一团；iPhone 更没有 `apple-touch-icon`，只能拿页面截图凑数。
+- **现在**：用原 logo 生成真正的 `icon-192.png`、`icon-512.png`（512 另标 `maskable`）与 `apple-touch-icon.png`（180），manifest 与 HTML 均已指向。
+- **改动文件**：`web-admin/public/m/manifest.webmanifest`、`web-admin/public/m/index.html`、新增 3 个 PNG。
+- **门禁**：`MOBILE_JS_OK`；manifest JSON 校验通过；`ts:check` 0 报错；`check-channel-services.sh` 绿（130 + 7）。
+
+---
+
 ## 三、已淘汰点子墓地（Rejected — 勿再重提）
 
 ### 2026-12-02 本轮（第 1 轮）「提 5 砍 4」
@@ -1536,3 +1545,11 @@
 3. **加相对时间（N 天前）** — 对账还是要绝对日期。
 4. **同时改桌面端时间格式** — 桌面用 Element 的日期组件，本轮只修手机端。
 5. **跨年带年份（本轮唯一落地）** — 通过：够用且不占宽。
+
+### 2026-12-03 第 88 轮「提 5 砍 4」（H5 图标）
+
+1. **新做一套品牌图标设计** — 设计工作超出本轮，先用现有 logo 生成正确尺寸。
+2. **加 Service Worker 离线缓存** — 缓存策略需要严谨设计，先不做半成品。
+3. **把 logo 转成 SVG 图标** — 现有素材是位图。
+4. **同时改桌面 favicon** — 桌面已有可用图标，与本轮无关。
+5. **生成正确尺寸 PNG + apple-touch-icon（本轮唯一落地）** — 通过：一次到底，零逻辑改动。
