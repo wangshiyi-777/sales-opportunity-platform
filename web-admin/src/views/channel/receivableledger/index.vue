@@ -19,9 +19,9 @@
       <div class="ledger-summary__item is-danger">
         <span>逾期</span><b>{{ formatWan(summary?.overdue) }}</b>
       </div>
-      <div v-if="Number(summary?.counts?.overdue ?? 0) > 0" class="ledger-summary__copy">
-        <el-button link type="primary" :loading="copying" @click="copyOverdueList">
-          复制逾期清单（{{ summary?.counts?.overdue }} 单）
+      <div v-if="copyMeta && count(focus) > 0" class="ledger-summary__copy">
+        <el-button link type="primary" :loading="copying" @click="copyFocusList">
+          复制{{ copyMeta.title }}清单（{{ count(focus) }} 单）
         </el-button>
       </div>
     </div>
@@ -270,32 +270,43 @@ const invoiceNoRow = ref<ReceivableLedgerInvoiceNo>()
 
 const count = (value: string) => summary.value?.counts?.[value] ?? 0
 
-/** 一键复制逾期清单：按当前渠道/关键字拉全部逾期（最多 200 单），拼成一段可直接发群里的文字 */
+/** 可复制的三类筛选清单：标题、取数口径、金额列 */
+const COPY_FOCUS: Record<string, { title: string; amount: (row: ReceivableLedger) => number }> = {
+  overdue: { title: '逾期未收', amount: (row) => Number(row.overdue ?? 0) },
+  invoiced_not_received: { title: '开票未收', amount: (row) => Number(row.invoicedUnreceived ?? 0) },
+  signed_not_invoiced: { title: '签了未开票', amount: (row) => Number(row.uninvoiced ?? 0) }
+}
+const copyMeta = computed(() =>
+  COPY_FOCUS[focus.value] ? COPY_FOCUS[focus.value] : undefined
+)
+/** 一键复制当前筛选清单：按渠道/关键字拉全部（最多 200 单），拼成一段可直接发群里的文字 */
 const copying = ref(false)
-const copyOverdueList = async () => {
+const copyFocusList = async () => {
+  const meta = copyMeta.value
+  if (!meta) return
   copying.value = true
   try {
     const data = await ReceivableLedgerApi.list({
       pageNo: 1,
       pageSize: 200,
-      focus: 'overdue',
+      focus: focus.value,
       channelPartyId: channelPartyId.value,
       keyword: keyword.value || undefined
     })
-    const rows = (data.list ?? []).filter((row) => Number(row.overdue) > 0)
+    const rows = (data.list ?? []).filter((row) => meta.amount(row) > 0)
     if (!rows.length) {
-      message.warning('当前筛选没有逾期的合同')
+      message.warning(`当前筛选没有「${meta.title}」的合同`)
       return
     }
-    const total = rows.reduce((sum, row) => sum + Number(row.overdue ?? 0), 0)
+    const total = rows.reduce((sum, row) => sum + meta.amount(row), 0)
     const lines = rows.map(
       (row) =>
-        `· ${row.opportunityName ?? '未命名'}${row.channelName ? '（' + row.channelName + '）' : ''}：逾期 ${formatWan(row.overdue)}${row.stuckDays ? '，卡 ' + row.stuckDays + ' 天' : ''}`
+        `· ${row.opportunityName ?? '未命名'}${row.channelName ? '（' + row.channelName + '）' : ''}：${meta.title} ${formatWan(meta.amount(row))}${row.stuckDays ? '，卡 ' + row.stuckDays + ' 天' : ''}`
     )
-    const text = `【逾期未收】共 ${rows.length} 单，合计 ${formatWan(total)}\n${lines.join('\n')}`
+    const text = `【${meta.title}】共 ${rows.length} 单，合计 ${formatWan(total)}\n${lines.join('\n')}`
     try {
       await navigator.clipboard.writeText(text)
-      message.success('逾期清单已复制，可直接发群里')
+      message.success(`「${meta.title}」清单已复制，可直接发群里`)
     } catch {
       message.warning('复制失败，请手动选择文字复制')
     }
