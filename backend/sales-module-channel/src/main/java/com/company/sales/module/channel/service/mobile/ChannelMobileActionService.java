@@ -76,16 +76,33 @@ public class ChannelMobileActionService {
             Long actor = businessGuard.actor();
             LocalDateTime now = LocalDateTime.now();
             String content = StrUtil.maxLength(result, 2000);
-            jdbcTemplate.update("INSERT INTO channel_follow_up(opportunity_id, method, content, occurred_time, author_user_id,"
-                            + " creator, updater, tenant_id) VALUES(?,?,?,?,?,?,?,?)",
-                    opportunityId, "chat", content, now, actor,
-                    String.valueOf(actor), String.valueOf(actor), ChannelTenantContext.tenantId());
             if (opportunityId != null) {
+                // 商机级待办：记一条跟进（channel_follow_up.opportunity_id 非空）
+                jdbcTemplate.update("INSERT INTO channel_follow_up(opportunity_id, method, content, occurred_time, author_user_id,"
+                                + " creator, updater, tenant_id) VALUES(?,?,?,?,?,?,?,?)",
+                        opportunityId, "chat", content, now, actor,
+                        String.valueOf(actor), String.valueOf(actor), ChannelTenantContext.tenantId());
                 jdbcTemplate.update("UPDATE channel_opportunity SET last_follow_up_time=?, lock_version=lock_version+1, updater=?"
                                 + " WHERE id=? AND tenant_id=? AND deleted=0",
                         now, String.valueOf(actor), opportunityId, ChannelTenantContext.tenantId());
+            } else if (channelPartyId != null) {
+                // 渠道级待办（还款承诺 / 诉讼时效）没有商机，跟进表写不进去：
+                // 改为落一条催款日志，既留下现场说法，也不会因为 opportunity_id 非空而整笔回滚。
+                jdbcTemplate.update("INSERT INTO channel_collection_log(channel_party_id, log_date, way, result, content,"
+                                + " request_key, creator, updater, tenant_id) VALUES(?,?,?,?,?,?,?,?,?)",
+                        channelPartyId, LocalDate.now(), "wechat", "other", content,
+                        fingerprintHash(kind, channelPartyId, actor, fingerprint, now),
+                        String.valueOf(actor), String.valueOf(actor), ChannelTenantContext.tenantId());
             }
         }
+    }
+
+    /** 手机完成渠道级待办时生成催款日志幂等键（同一条待办重复提交不重复写） */
+    private static String fingerprintHash(String kind, Long channelPartyId, Long actor, String fingerprint, LocalDateTime now) {
+        String seed = StrUtil.isNotBlank(fingerprint)
+                ? kind + "|" + channelPartyId + "|" + fingerprint
+                : kind + "|" + channelPartyId + "|" + actor + "|" + now;
+        return "mobile-task-" + Integer.toHexString(seed.hashCode());
     }
 
     /** 手机待办顺延：1 天 / 3 天 / 下周一 */

@@ -183,6 +183,7 @@ class ChannelBusinessMysqlTest {
     @Resource private com.company.sales.module.channel.service.permission.ChannelAccessContext accessContext;
     @Resource private com.company.sales.module.channel.service.mobile.ChannelMobileQueryService queryService;
     @Resource private com.company.sales.module.channel.service.mobile.ChannelMobileService mobileService;
+    @Resource private com.company.sales.module.channel.service.mobile.ChannelMobileActionService mobileActionService;
     @Resource private com.company.sales.module.channel.service.receivableledger.ChannelReceivableLedgerService ledgerService;
 
     @BeforeEach
@@ -3307,6 +3308,28 @@ class ChannelBusinessMysqlTest {
                 Integer.class, projectId).intValue());
     }
 
+    /**
+     * 第 9 轮修复：渠道级待办（还款承诺/诉讼时效）没有商机，手机填结果完成时过去会因
+     * channel_follow_up.opportunity_id 非空而整笔回滚。现在改为落一条催款日志，不再报错。
+     */
+    @Test
+    void mobileCompleteChannelLevelTaskWritesCollectionLog() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_debt_promise(channel_party_id,contact_name,amount,promised_date,made_date,status,request_key,tenant_id)"
+                + " VALUES(1,'季总',50000,DATE_ADD(CURRENT_DATE,INTERVAL 2 DAY),CURRENT_DATE,'open','m9-promise',1)");
+        jdbc.update("INSERT INTO channel_reminder_rule(code,name,kind,threshold_days,repeat_interval_days,notify_channels,tenant_id)"
+                + " VALUES('promise','还款承诺','debt_promise_due',3,1,JSON_ARRAY('internal_task'),1)");
+        String fingerprint = reminderService.risksForDashboard().stream()
+                .filter(risk -> "debt_promise_due".equals(risk.getKind()))
+                .map(com.company.sales.module.channel.service.reminder.ChannelRiskSnoozeService::fingerprint)
+                .findFirst().orElseThrow();
+        mobileActionService.completeTask("debt_promise_due", null, 1L, fingerprint, "电话联系季总，说月底前先还 5 万");
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_collection_log WHERE channel_party_id=1",
+                Integer.class).intValue());
+        assertTrue(jdbc.queryForObject("SELECT content FROM channel_collection_log LIMIT 1", String.class).contains("月底前"));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM channel_follow_up", Integer.class).intValue());
+    }
+
     private void issueInvoice(Long id, String invoiceNo) {
         var issue = new com.company.sales.module.channel.controller.admin.invoice.vo.InvoiceIssueReqVO();
         issue.setId(id);
@@ -3537,6 +3560,7 @@ class ChannelBusinessMysqlTest {
             com.company.sales.module.channel.service.permission.ChannelAccessContext.class,
             com.company.sales.module.channel.service.mobile.ChannelMobileQueryService.class,
             com.company.sales.module.channel.service.mobile.ChannelMobileService.class,
+            com.company.sales.module.channel.service.mobile.ChannelMobileActionService.class,
             ChannelOpportunityAssociationService.class,
             com.company.sales.module.channel.service.invoice.ChannelInvoiceService.class,
             com.company.sales.module.channel.service.pipeline.ChannelPipelineQueryService.class,
