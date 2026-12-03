@@ -319,7 +319,7 @@ import {
   ReceivableLedgerSummary,
   ReceivableLedgerUnallocated
 } from '@/api/channel/receivableledger'
-import { formatMoneyExact, formatWan } from '../components/useChannelFormat'
+import { formatMoneyExact, formatWan, sumAmounts } from '../components/useChannelFormat'
 import PartySelect from '../debt/PartySelect.vue'
 import InvoiceForm from '../invoice/InvoiceForm.vue'
 import ReceiptForm from '../receipt/ReceiptForm.vue'
@@ -474,7 +474,8 @@ const copyFocusList = async () => {
       message.warning(`当前筛选没有「${meta.title}」的合同`)
       return
     }
-    const total = rows.reduce((sum, row) => sum + meta.amount(row), 0)
+    // 按分累加，避免浮点误差让清单合计与逐笔相加对不上
+    const total = sumAmounts(rows.map((row) => meta.amount(row)))
     const lines = rows.map(
       (row) =>
         `· ${row.opportunityName ?? '未命名'}${row.channelName ? '（' + row.channelName + '）' : ''}` +
@@ -529,9 +530,7 @@ const handleQuery = () => {
   refresh()
 }
 /** 到账未核销合计与复制：财务周会/对账要用 */
-const unallocatedTotal = computed(() =>
-  unallocated.value.reduce((sum, row) => sum + Number(row.unallocated ?? 0), 0)
-)
+const unallocatedTotal = computed(() => sumAmounts(unallocated.value.map((row) => row.unallocated)))
 const copyUnallocated = async () => {
   const rows = unallocated.value.filter((row) => Number(row.unallocated ?? 0) > 0)
   if (!rows.length) {
@@ -560,9 +559,7 @@ const daysAgo = (value?: string | null) => {
 }
 
 /** 待补票号合计与复制：导入老账时对账要用 */
-const invoiceNoTotal = computed(() =>
-  invoiceNoMissing.value.reduce((sum, row) => sum + Number(row.amount ?? 0), 0)
-)
+const invoiceNoTotal = computed(() => sumAmounts(invoiceNoMissing.value.map((row) => row.amount)))
 const copyInvoiceNoMissing = async () => {
   const rows = invoiceNoMissing.value
   if (!rows.length) {

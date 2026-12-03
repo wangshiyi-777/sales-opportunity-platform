@@ -66,6 +66,21 @@ export const formatWan = (value?: number | string | null, empty = '—'): string
 }
 
 /**
+ * 金额求和：按「分」做整数累加再换算回元，避免 0.1+0.2 这类浮点误差把合计算成 0.01 偏差。
+ * 发出去的对账清单必须用这个，不要直接 `reduce((a, b) => a + Number(x), 0)`。
+ */
+export const sumAmounts = (values: (number | string | null | undefined)[]): number => {
+  let cents = 0
+  for (const value of values) {
+    if (value === undefined || value === null || value === '') continue
+    const num = Number(value)
+    if (!Number.isFinite(num)) continue
+    cents += Math.round(num * 100)
+  }
+  return cents / 100
+}
+
+/**
  * el-table 金额列 formatter 工厂。
  * 表格中已有独立「币种」列，故默认不追加币种后缀，避免列宽被撑爆截断。
  * @param currency 币种，默认空串（不追加）；传 'CNY' 可显式追加
