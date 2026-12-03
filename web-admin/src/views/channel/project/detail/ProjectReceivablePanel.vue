@@ -32,10 +32,14 @@
             补到期日
           </el-button>
           <span v-else>{{ scope.row.dueDate }}</span>
+          <div v-if="overdueDays(scope.row) > 0" class="plan-late">逾期 {{ overdueDays(scope.row) }} 天</div>
         </template>
       </el-table-column>
-      <el-table-column label="已开票" align="right" min-width="110">
-        <template #default="scope">{{ formatAmount((scope.row.invoicedAmount ?? 0), '') }}</template>
+      <el-table-column label="已开票 / 已收" align="right" min-width="150">
+        <template #default="scope">
+          <div>{{ formatAmount((scope.row.invoicedAmount ?? 0), '') }}</div>
+          <div class="plan-muted">{{ formatAmount((scope.row.allocatedAmount ?? 0), '') }}</div>
+        </template>
       </el-table-column>
       <el-table-column label="操作" align="center" width="300" fixed="right">
         <template #default="scope">
@@ -101,6 +105,30 @@ const emit = defineEmits<{
   chase: [row: ReceivablePlan]
 }>()
 const { canCostAccounting } = useChannelPerm()
+
+/** 这期逾期几天：只对「有效且没收清」的期次算，避免把已收齐的老期次标红 */
+const overdueDays = (row: ReceivablePlan) => {
+  if (row.status !== 'active' || !row.dueDate) return 0
+  const settled = Number(row.allocatedAmount ?? 0) + Number(row.deductedAmount ?? 0)
+  if (settled >= Number(row.amount ?? 0)) return 0
+  const due = new Date(String(row.dueDate).slice(0, 10) + 'T00:00:00')
+  if (Number.isNaN(due.getTime())) return 0
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  return Math.max(0, Math.floor((today.getTime() - due.getTime()) / 86400000))
+}
 </script>
 
 <style scoped src="./section.css"></style>
+
+<style lang="scss" scoped>
+.plan-late {
+  font-size: 12px;
+  color: var(--el-color-danger);
+}
+
+.plan-muted {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+</style>
