@@ -358,7 +358,7 @@
               <b class="fc-row__amount">{{ formatWan(row.amount) }}</b>
             </div>
           </template>
-          <div class="panel__note">应收计划 + 渠道还款承诺，按把握度加权</div>
+          <div class="panel__note">应收计划 + 渠道还款承诺，按承诺兑现情况折算，看趋势用，不当确定金额</div>
         </section>
 
         <!-- 年度目标 -->
