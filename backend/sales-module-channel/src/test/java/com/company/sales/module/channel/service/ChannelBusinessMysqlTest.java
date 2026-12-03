@@ -184,6 +184,7 @@ class ChannelBusinessMysqlTest {
     @Resource private com.company.sales.module.channel.service.mobile.ChannelMobileQueryService queryService;
     @Resource private com.company.sales.module.channel.service.mobile.ChannelMobileService mobileService;
     @Resource private com.company.sales.module.channel.service.mobile.ChannelMobileActionService mobileActionService;
+    @Resource private com.company.sales.module.channel.service.mobile.ChannelMobileBootstrapService bootstrapService;
     @Resource private com.company.sales.module.channel.service.receivableledger.ChannelReceivableLedgerService ledgerService;
 
     @BeforeEach
@@ -3364,6 +3365,26 @@ class ChannelBusinessMysqlTest {
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM channel_follow_up", Integer.class).intValue());
     }
 
+    /**
+     * 第 12 轮：商务兼财务（一人多职）时底栏只有 4 格，被挤掉的「核账」不能静默消失，
+     * 要出现在首页入口胶囊 extraTabs 里。
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void bootstrapKeepsSqueezedFinanceTabInExtraTabs() {
+        login(1L, 1L);
+        permissionApi.allowed = java.util.Set.of("channel:task:query", "channel:finance:presales",
+                "channel:finance:instruction:handle", "channel:delivery-item:update-status");
+        var boot = bootstrapService.bootstrap();
+        var tabs = (java.util.List<Map<String, String>>) boot.get("tabs");
+        var extra = (java.util.List<Map<String, String>>) boot.get("extraTabs");
+        assertTrue(tabs.size() <= 4, () -> "tabs=" + tabs);
+        assertTrue(tabs.stream().anyMatch(t -> "opps".equals(t.get("key"))), () -> "tabs=" + tabs);
+        // 核账被挤下底栏，但必须仍可从这里进去
+        assertTrue(extra.stream().anyMatch(t -> "finance".equals(t.get("key"))), () -> "extra=" + extra);
+        permissionApi.allowed = null;
+    }
+
     private void issueInvoice(Long id, String invoiceNo) {
         var issue = new com.company.sales.module.channel.controller.admin.invoice.vo.InvoiceIssueReqVO();
         issue.setId(id);
@@ -3595,6 +3616,7 @@ class ChannelBusinessMysqlTest {
             com.company.sales.module.channel.service.mobile.ChannelMobileQueryService.class,
             com.company.sales.module.channel.service.mobile.ChannelMobileService.class,
             com.company.sales.module.channel.service.mobile.ChannelMobileActionService.class,
+            com.company.sales.module.channel.service.mobile.ChannelMobileBootstrapService.class,
             ChannelOpportunityAssociationService.class,
             com.company.sales.module.channel.service.invoice.ChannelInvoiceService.class,
             com.company.sales.module.channel.service.pipeline.ChannelPipelineQueryService.class,

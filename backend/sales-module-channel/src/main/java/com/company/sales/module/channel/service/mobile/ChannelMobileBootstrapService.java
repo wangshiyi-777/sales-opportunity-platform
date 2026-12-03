@@ -72,6 +72,7 @@ public class ChannelMobileBootstrapService {
         tabs.add(tab("inbox", "随手记"));
         tabs.add(tab("chat", "助手"));
         // 手机屏放不下太多格：超过 4 个时只保留「今日 + 该角色最主要的一个 + 随手记 + 助手」
+        List<Map<String, String>> extraTabs = new ArrayList<>();
         if (tabs.size() > 4) {
             Map<String, Map<String, String>> byKey = new LinkedHashMap<>();
             tabs.forEach(t -> byKey.put(t.get("key"), t));
@@ -91,6 +92,13 @@ public class ChannelMobileBootstrapService {
             }
             order.add("inbox");
             order.add("chat");
+            // 双维权限：一人多职时，被底栏挤掉的业务格不能凭空消失，
+            // 改为「今日」页上的入口胶囊（场景内浮现，不占底栏格数）。
+            for (String key : List.of("opps", "tasks", "finance", "approve")) {
+                if (byKey.containsKey(key) && !order.contains(key)) {
+                    extraTabs.add(byKey.get(key));
+                }
+            }
             tabs = order.stream().map(byKey::get).filter(java.util.Objects::nonNull).toList();
         }
 
@@ -122,6 +130,7 @@ public class ChannelMobileBootstrapService {
         result.put("multiRole", multiRole);
         result.put("defaultLens", defaultLens);
         result.put("tabs", tabs);
+        result.put("extraTabs", extraTabs);
         result.put("aiPrompts", prompts);
         return result;
     }
