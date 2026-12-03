@@ -283,7 +283,8 @@ public class ChannelReceivableLedgerService {
                 "SELECT c.id, c.opportunity_id, op.name opportunity_name, ch.name channel_name,"
                         + " op.primary_channel_party_id channel_party_id, c.code contract_code, c.signed_date,"
                         + " " + EFFECTIVE_AMOUNT + " contract_amount,"
-                        + " " + CONTRACT_INVOICED + " invoiced"
+                        + " " + CONTRACT_INVOICED + " invoiced,"
+                        + " " + CONTRACT_RECEIVED + " received"
                         + " FROM channel_contract c"
                         + " JOIN channel_opportunity op ON op.id=c.opportunity_id AND op.tenant_id=c.tenant_id AND op.deleted=0"
                         + " LEFT JOIN channel_party ch ON ch.id=op.primary_channel_party_id AND ch.tenant_id=op.tenant_id"
@@ -314,6 +315,12 @@ public class ChannelReceivableLedgerService {
         if (signedDate != null) {
             draft.setSignedDays((int) ChronoUnit.DAYS.between(signedDate, LocalDate.now()));
         }
+        // 催之前先心里有数：这份合同总共多少、已收多少、还差多少（与台账 / 财务指令同一口径）
+        BigDecimal contractAmount = decimal(contract.get("contract_amount"));
+        BigDecimal receivedSoFar = decimal(contract.get("received"));
+        draft.setContractAmount(contractAmount);
+        draft.setReceivedAmount(receivedSoFar);
+        draft.setRemainingAmount(contractAmount.subtract(receivedSoFar).max(BigDecimal.ZERO));
 
         // 已到期且未核销的应收期次（本行要催的金额与天数）；未到期的不打扰
         List<Map<String, Object>> duePlans = jdbcTemplate.queryForList(
@@ -343,12 +350,8 @@ public class ChannelReceivableLedgerService {
 
         // 没有到期计划时退回「已开票未收」，金额取开票未收；连票都没开就提示先开票
         if (amount.signum() <= 0) {
-            BigDecimal received = jdbcTemplate.queryForObject(
-                    "SELECT " + CONTRACT_RECEIVED + " FROM channel_contract c WHERE c.id=? AND c.tenant_id=? AND c.deleted=0",
-                    BigDecimal.class, contractId, tenant);
-            BigDecimal contractAmount = decimal(contract.get("contract_amount"));
             BigDecimal invoiced = decimal(contract.get("invoiced"));
-            BigDecimal invoicedUnreceived = invoiced.subtract(received == null ? BigDecimal.ZERO : received);
+            BigDecimal invoicedUnreceived = invoiced.subtract(receivedSoFar);
             if (invoicedUnreceived.signum() > 0) {
                 draft.setKind("arrears");
                 draft.setAmount(invoicedUnreceived);

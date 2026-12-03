@@ -634,6 +634,11 @@ class ChannelBusinessMysqlTest {
         assertEquals(java.util.List.of("03219988"), draft.getInvoiceNos());
         assertEquals("张经理", draft.getContactName());
         assertEquals("13800001111", draft.getContactPhone());
+        // 催之前先心里有数：合同额 / 已收 / 还差
+        assertEquals(0, new BigDecimal("300000").compareTo(draft.getContractAmount()),
+                () -> "contractAmount=" + draft.getContractAmount());
+        assertEquals(0, new BigDecimal("100").compareTo(draft.getReceivedAmount()));
+        assertEquals(0, new BigDecimal("299900").compareTo(draft.getRemainingAmount()));
         assertNotNull(draft.getLastPromiseDate());
         assertTrue(draft.getText().contains("14.99 万元"), () -> "text=" + draft.getText());
         assertTrue(draft.getText().contains("03219988"));

@@ -72,6 +72,10 @@ export interface ReceivableLedgerChase {
   contractCode?: string | null
   /** 距合同签署天数 */
   signedDays?: number | null
+  /** 合同总额 / 已收 / 还差 */
+  contractAmount?: number | string | null
+  receivedAmount?: number | string | null
+  remainingAmount?: number | string | null
   /** overdue 逾期、due_soon 临期、arrears 已开票未收、signed_not_invoiced 签了未开票 */
   kind?: string | null
   amount?: number | string | null

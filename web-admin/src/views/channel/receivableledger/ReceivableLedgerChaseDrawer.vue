@@ -30,6 +30,13 @@
               dueText(draft.overdueDays, draft.kind)
             }}</span>
           </div>
+          <div v-if="draft.contractAmount != null" class="chase__fact">
+            <span class="chase__fact-label">合同已收</span>
+            <span class="chase__fact-value is-num">
+              {{ formatWan(draft.receivedAmount) }} / {{ formatWan(draft.contractAmount) }}
+              <span class="chase__muted">还差 {{ formatWan(draft.remainingAmount) }}</span>
+            </span>
+          </div>
           <div v-if="draft.invoiceNos?.length" class="chase__fact">
             <span class="chase__fact-label">发票号</span>
             <span class="chase__fact-value">{{ draft.invoiceNos.join('、') }}</span>
@@ -185,6 +192,11 @@ defineExpose({
     font-variant-numeric: tabular-nums;
     font-weight: 600;
   }
+}
+
+.chase__muted {
+  color: var(--el-text-color-secondary);
+  font-weight: 400;
 }
 
 .chase__hint {

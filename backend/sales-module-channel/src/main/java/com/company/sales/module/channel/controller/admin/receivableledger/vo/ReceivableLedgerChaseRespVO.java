@@ -30,6 +30,12 @@ public class ReceivableLedgerChaseRespVO {
     private String contractCode;
     /** 距合同签署多少天；未签为 null */
     private Integer signedDays;
+    /** 合同总额（有效金额，含已确认调整） */
+    private BigDecimal contractAmount;
+    /** 已核销到账 */
+    private BigDecimal receivedAmount;
+    /** 还差多少（合同额 − 已收 − 已批准扣减的下限 0） */
+    private BigDecimal remainingAmount;
     /** overdue 逾期、due_soon 临期未到期、arrears 已开票未到期未收、signed_not_invoiced 签了未开票 */
     private String kind;
 
