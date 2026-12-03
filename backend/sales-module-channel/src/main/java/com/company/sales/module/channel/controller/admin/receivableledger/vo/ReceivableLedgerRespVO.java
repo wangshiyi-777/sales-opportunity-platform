@@ -40,4 +40,7 @@ public class ReceivableLedgerRespVO {
     @Schema(description = "卡住起算日：逾期时是最早到期日，开票未收是最早一张发票的开票日，未开票是合同签署日")
     private LocalDate stuckSince;
 
+    @Schema(description = "距上次催款（催款日志或跟进）多少天；从没催过为 null")
+    private Integer daysSinceLastTouch;
+
 }

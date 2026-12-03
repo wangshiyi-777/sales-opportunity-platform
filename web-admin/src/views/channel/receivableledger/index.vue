@@ -158,6 +158,17 @@
           <div v-if="row.stuckSince" class="ledger-muted">起算 {{ row.stuckSince }}</div>
         </template>
       </el-table-column>
+      <el-table-column label="上次催" align="center" width="100">
+        <template #default="{ row }">
+          <span
+            v-if="row.daysSinceLastTouch != null"
+            :class="row.daysSinceLastTouch >= 30 ? 'ledger-warning' : ''"
+          >
+            {{ row.daysSinceLastTouch }} 天前
+          </span>
+          <span v-else class="ledger-muted">没催过</span>
+        </template>
+      </el-table-column>
       <el-table-column label="操作" align="center" width="150" fixed="right">
         <template #default="{ row }">
           <el-button

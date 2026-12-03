@@ -59,7 +59,14 @@ public class ChannelReceivableLedgerService {
     private static final String INNER = "SELECT c.id contract_id, c.opportunity_id, op.name opportunity_name,"
             + " op.primary_channel_party_id channel_party_id, ch.name channel_name, c.signed_date,"
             + " " + EFFECTIVE_AMOUNT + " contract_amount, " + CONTRACT_INVOICED + " invoiced, " + CONTRACT_RECEIVED + " received, " + CONTRACT_DEDUCTED + " deducted,"
-            + " " + OVERDUE + " overdue, " + EARLIEST_DUE + " earliest_due, " + LAST_INVOICE + " last_invoice_date"
+            + " " + OVERDUE + " overdue, " + EARLIEST_DUE + " earliest_due, " + LAST_INVOICE + " last_invoice_date,"
+            // 最近一次催款：催款日志或跟进，取两者最新
+            + " GREATEST("
+            + " COALESCE((SELECT MAX(cl.log_date) FROM channel_collection_log cl"
+            + "   WHERE cl.opportunity_id=c.opportunity_id AND cl.tenant_id=c.tenant_id AND cl.deleted=0), '1970-01-01'),"
+            + " COALESCE((SELECT DATE(MAX(f.occurred_time)) FROM channel_follow_up f"
+            + "   WHERE f.opportunity_id=c.opportunity_id AND f.tenant_id=c.tenant_id AND f.deleted=0), '1970-01-01')"
+            + " ) last_touch"
             + " FROM channel_contract c"
             + " JOIN channel_opportunity op ON op.id=c.opportunity_id AND op.tenant_id=c.tenant_id AND op.deleted=0"
             + " LEFT JOIN channel_party ch ON ch.id=op.primary_channel_party_id AND ch.tenant_id=op.tenant_id"
@@ -513,6 +520,11 @@ public class ChannelReceivableLedgerService {
             vo.setStuckSince(toLocalDate(row.get("signed_date")));
         } else {
             vo.setStuckWhere("settled");
+        }
+        // 从没催过（哨兵 1970）要显示成空，不能显示成「两万天前催过」
+        LocalDate lastTouch = toLocalDate(row.get("last_touch"));
+        if (lastTouch != null && lastTouch.getYear() > 1970) {
+            vo.setDaysSinceLastTouch((int) Math.max(0, ChronoUnit.DAYS.between(lastTouch, LocalDate.now())));
         }
         return vo;
     }

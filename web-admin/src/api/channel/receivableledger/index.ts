@@ -20,6 +20,8 @@ export interface ReceivableLedger {
   nextAction?: string | null
   /** 卡住起算日：逾期=最早到期日，开票未收=最早开票日，未开票=签署日 */
   stuckSince?: string | null
+  /** 距上次催款（催款日志或跟进）多少天；null 表示从没催过 */
+  daysSinceLastTouch?: number | null
 }
 
 export interface ReceivableLedgerSummary {

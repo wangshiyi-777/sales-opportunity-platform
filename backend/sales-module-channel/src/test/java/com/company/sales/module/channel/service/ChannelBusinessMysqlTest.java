@@ -3436,6 +3436,27 @@ class ChannelBusinessMysqlTest {
         assertEquals(0, again.getOpenPlanCount());
     }
 
+    /** 第 35 轮：台账要能看出「上次催是几天前」，从没催过显示空 */
+    @Test
+    void ledgerRowExposesDaysSinceLastTouch() {
+        login(1L, 1L);
+        jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_SUB(CURRENT_DATE, INTERVAL 9 DAY) WHERE id=1");
+        var req = new com.company.sales.module.channel.controller.admin.receivableledger.vo.ReceivableLedgerPageReqVO();
+        req.setPageNo(1);
+        req.setPageSize(10);
+        req.setFocus("overdue");
+        // 从没催过 → null
+        var before = ledgerService.list(req).getList().stream()
+                .filter(item -> Long.valueOf(1L).equals(item.getContractId())).findFirst().orElseThrow();
+        assertNull(before.getDaysSinceLastTouch());
+        // 记一条 6 天前的跟进 → 距上次催 6 天
+        jdbc.update("INSERT INTO channel_follow_up(opportunity_id,author_user_id,occurred_time,method,content,tenant_id)"
+                + " VALUES(1,1,DATE_SUB(NOW(), INTERVAL 6 DAY),'phone','电话催过',1)");
+        var after = ledgerService.list(req).getList().stream()
+                .filter(item -> Long.valueOf(1L).equals(item.getContractId())).findFirst().orElseThrow();
+        assertEquals(6, after.getDaysSinceLastTouch());
+    }
+
     private void issueInvoice(Long id, String invoiceNo) {
         var issue = new com.company.sales.module.channel.controller.admin.invoice.vo.InvoiceIssueReqVO();
         issue.setId(id);
