@@ -184,9 +184,12 @@ public class ChannelReceivableLedgerService {
         List<Object> args = new ArrayList<>();
         args.add(ChannelTenantContext.tenantId());
         args.add(IMPORTED_INVOICE_NO);
-        StringBuilder sql = new StringBuilder("SELECT i.id, i.opportunity_id, op.name opportunity_name, i.amount, i.issued_date, i.lock_version"
+        StringBuilder sql = new StringBuilder("SELECT i.id, i.opportunity_id, op.name opportunity_name, i.amount, i.issued_date, i.lock_version,"
+                + " ch.name channel_name, c.code contract_code"
                 + " FROM channel_invoice i"
                 + " LEFT JOIN channel_opportunity op ON op.id=i.opportunity_id AND op.tenant_id=i.tenant_id AND op.deleted=0"
+                + " LEFT JOIN channel_party ch ON ch.id=op.primary_channel_party_id AND ch.tenant_id=op.tenant_id"
+                + " LEFT JOIN channel_contract c ON c.id=i.contract_id AND c.tenant_id=i.tenant_id AND c.deleted=0"
                 + " WHERE i.tenant_id=? AND i.deleted=0 AND i.status='issued' AND i.invoice_no=?"
                 + " AND " + businessGuard.visibility("op", false));
         if (channelPartyId != null) {
@@ -203,6 +206,8 @@ public class ChannelReceivableLedgerService {
             vo.setAmount(decimal(row.get("amount")));
             vo.setIssuedDate(row.get("issued_date") == null ? null : ((Date) row.get("issued_date")).toLocalDate());
             vo.setLockVersion(row.get("lock_version") == null ? null : ((Number) row.get("lock_version")).intValue());
+            vo.setChannelName((String) row.get("channel_name"));
+            vo.setContractCode((String) row.get("contract_code"));
             result.add(vo);
         }
         return result;

@@ -80,7 +80,14 @@
     </el-table>
 
     <el-table v-else-if="focus === 'invoice_no_missing'" :data="invoiceNoMissing" stripe>
-      <el-table-column label="项目" prop="opportunityName" min-width="200" />
+      <el-table-column label="项目 / 渠道" min-width="220">
+        <template #default="{ row }">
+          <div>{{ row.opportunityName }}</div>
+          <div class="ledger-muted">
+            {{ row.channelName || '—' }}<span v-if="row.contractCode"> · 合同 {{ row.contractCode }}</span>
+          </div>
+        </template>
+      </el-table-column>
       <el-table-column label="金额" align="right" width="140">
         <template #default="{ row }">{{ formatWan(row.amount) }}</template>
       </el-table-column>

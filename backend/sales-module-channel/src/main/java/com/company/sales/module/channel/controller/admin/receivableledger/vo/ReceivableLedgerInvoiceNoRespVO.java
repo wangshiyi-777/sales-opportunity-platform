@@ -16,5 +16,9 @@ public class ReceivableLedgerInvoiceNoRespVO {
     private BigDecimal amount;
     private LocalDate issuedDate;
     private Integer lockVersion;
+    /** 渠道名，便于对上是谁的票 */
+    private String channelName;
+    /** 本方合同编号，补票号时好核对 */
+    private String contractCode;
 
 }

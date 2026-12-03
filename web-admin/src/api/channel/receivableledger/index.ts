@@ -51,6 +51,8 @@ export interface ReceivableLedgerInvoiceNo {
   amount?: number | string | null
   issuedDate?: string | null
   lockVersion?: number | null
+  channelName?: string | null
+  contractCode?: string | null
 }
 
 /** 合同的应收计划（开票前选择/锁定） */
