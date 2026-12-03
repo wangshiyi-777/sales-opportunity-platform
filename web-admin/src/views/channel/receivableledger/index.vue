@@ -446,9 +446,9 @@ const copyUnallocated = async () => {
   }
   const lines = rows.map(
     (row) =>
-      `· ${row.opportunityName ?? '未命名'}：到账 ${formatWan(row.amount)}，未核销 ${formatWan(row.unallocated)}${row.openPlanCount ? '' : '（还没排应收计划）'}`
+      `· ${row.opportunityName ?? '未命名'}：到账 ${formatMoneyExact(row.amount)}，未核销 ${formatMoneyExact(row.unallocated)}${row.openPlanCount ? '' : '（还没排应收计划）'}`
   )
-  const text = `【到账未核销】共 ${rows.length} 笔，合计 ${formatWan(unallocatedTotal.value)}\n${lines.join('\n')}`
+  const text = `【到账未核销】共 ${rows.length} 笔，合计 ${formatMoneyExact(unallocatedTotal.value)}\n${lines.join('\n')}`
   try {
     await navigator.clipboard.writeText(text)
     message.success('未核销清单已复制')
@@ -469,9 +469,9 @@ const copyInvoiceNoMissing = async () => {
   }
   const lines = rows.map(
     (row) =>
-      `· ${row.opportunityName ?? '未命名'}${row.channelName ? '（' + row.channelName + '）' : ''}${row.contractCode ? ' 合同 ' + row.contractCode : ''}：${formatWan(row.amount)}${row.issuedDate ? '，开票 ' + row.issuedDate : ''}`
+      `· ${row.opportunityName ?? '未命名'}${row.channelName ? '（' + row.channelName + '）' : ''}${row.contractCode ? ' 合同 ' + row.contractCode : ''}：${formatMoneyExact(row.amount)}${row.issuedDate ? '，开票 ' + row.issuedDate : ''}`
   )
-  const text = `【待补发票号】共 ${rows.length} 张，合计 ${formatWan(invoiceNoTotal.value)}\n${lines.join('\n')}`
+  const text = `【待补发票号】共 ${rows.length} 张，合计 ${formatMoneyExact(invoiceNoTotal.value)}\n${lines.join('\n')}`
   try {
     await navigator.clipboard.writeText(text)
     message.success('待补清单已复制')
