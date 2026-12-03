@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 @Schema(description = "管理后台 - 回款台账一行（一份已签本方合同）")
 @Data
@@ -35,5 +36,8 @@ public class ReceivableLedgerRespVO {
     private Integer stuckDays;
     @Schema(description = "下一步操作：invoice 开票、receipt 登记到账、allocation 核销")
     private String nextAction;
+
+    @Schema(description = "卡住起算日：逾期时是最早到期日，开票未收是最早一张发票的开票日，未开票是合同签署日")
+    private LocalDate stuckSince;
 
 }

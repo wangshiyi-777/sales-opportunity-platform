@@ -489,14 +489,17 @@ public class ChannelReceivableLedgerService {
             vo.setStuckWhere("overdue");
             vo.setNextAction("receipt");
             vo.setStuckDays(days(row.get("earliest_due")));
+            vo.setStuckSince(toLocalDate(row.get("earliest_due")));
         } else if (vo.getInvoicedUnreceived().signum() > 0) {
             vo.setStuckWhere("invoiced_not_received");
             vo.setNextAction("receipt");
             vo.setStuckDays(days(row.get("last_invoice_date")));
+            vo.setStuckSince(toLocalDate(row.get("last_invoice_date")));
         } else if (vo.getUninvoiced().signum() > 0) {
             vo.setStuckWhere("signed_not_invoiced");
             vo.setNextAction("invoice");
             vo.setStuckDays(days(row.get("signed_date")));
+            vo.setStuckSince(toLocalDate(row.get("signed_date")));
         } else {
             vo.setStuckWhere("settled");
         }

@@ -3405,6 +3405,22 @@ class ChannelBusinessMysqlTest {
         assertEquals(1L, stuck.getContractId());
     }
 
+    /** 第 23 轮：台账「天数」要能看出从哪天开始卡（逾期=最早到期日） */
+    @Test
+    void ledgerRowExposesStuckSinceDate() {
+        login(1L, 1L);
+        jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_SUB(CURRENT_DATE, INTERVAL 9 DAY) WHERE id=1");
+        var req = new com.company.sales.module.channel.controller.admin.receivableledger.vo.ReceivableLedgerPageReqVO();
+        req.setPageNo(1);
+        req.setPageSize(10);
+        req.setFocus("overdue");
+        var page = ledgerService.list(req);
+        var row = page.getList().stream().filter(item -> Long.valueOf(1L).equals(item.getContractId())).findFirst().orElseThrow();
+        assertEquals("overdue", row.getStuckWhere());
+        assertEquals(java.time.LocalDate.now().minusDays(9), row.getStuckSince());
+        assertEquals(9, row.getStuckDays());
+    }
+
     private void issueInvoice(Long id, String invoiceNo) {
         var issue = new com.company.sales.module.channel.controller.admin.invoice.vo.InvoiceIssueReqVO();
         issue.setId(id);

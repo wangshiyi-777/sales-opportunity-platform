@@ -129,7 +129,7 @@
           }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="天数" align="center" width="90">
+      <el-table-column label="天数" align="center" width="130">
         <template #default="{ row }">
           <span
             v-if="row.stuckDays"
@@ -140,6 +140,7 @@
             {{ row.stuckDays }} 天
           </span>
           <span v-else class="ledger-muted">—</span>
+          <div v-if="row.stuckSince" class="ledger-muted">起算 {{ row.stuckSince }}</div>
         </template>
       </el-table-column>
       <el-table-column label="操作" align="center" width="150" fixed="right">
