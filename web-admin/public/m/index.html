@@ -1708,7 +1708,14 @@
                   : draft.overdueDays === 0
                     ? '今天到期'
                     : '还有 ' + -draft.overdueDays + ' 天到期'
-          const summary = ['要催 ' + money(draft.amount), timing].filter(Boolean).join(' · ')
+          // 顺手带上上次催款间隔：这单是不是拖了很久没碰，一眼就知道
+          const lastTouch =
+            draft.daysSinceLastLog == null
+              ? ''
+              : draft.daysSinceLastLog === 0
+                ? '今天已催过'
+                : '上次催 ' + draft.daysSinceLastLog + ' 天前'
+          const summary = ['要催 ' + money(draft.amount), timing, lastTouch].filter(Boolean).join(' · ')
           mask.innerHTML =
             '<div class="sheet"><h3>' + esc(draft.opportunityName || '催办') + '</h3>' +
             (contact ? '<div class="sheet-sub">' + esc(contact) + '</div>' : '') +
