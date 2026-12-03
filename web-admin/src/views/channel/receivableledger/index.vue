@@ -135,7 +135,14 @@
       <el-table-column label="开票日期" align="center" width="140" prop="issuedDate" />
       <el-table-column label="操作" align="center" width="120">
         <template #default="{ row }">
-          <el-button link type="primary" @click="fillInvoiceNo(row)">填发票号</el-button>
+          <el-button
+            v-if="canUpdateInvoiceNo"
+            link
+            type="primary"
+            @click="fillInvoiceNo(row)"
+            >填发票号</el-button
+          >
+          <span v-else class="ledger-muted">需开票权限</span>
         </template>
       </el-table-column>
     </el-table>
@@ -252,6 +259,7 @@
           <el-button
             v-if="row.stuckWhere && row.stuckWhere !== 'settled'"
             link
+            v-hasPermi="['channel:receivable-plan:query']"
             @click="openChase(row)"
             >催办</el-button
           >
@@ -371,6 +379,7 @@ const invoiceNoRow = ref<ReceivableLedgerInvoiceNo>()
 const canInvoice = computed(() => checkPermi(['channel:invoice:create']))
 const canInstruct = computed(() => checkPermi(['channel:finance:instruction:create']))
 const canReceipt = computed(() => checkPermi(['channel:receipt:create']))
+const canUpdateInvoiceNo = computed(() => checkPermi(['channel:invoice:update']))
 
 /** 通知财务开票：把「这单该开多少」作为指令发出去，财务在指令池处理，商务不直接动账本 */
 const sendIssueInvoiceInstruction = async (row: ReceivableLedger) => {
