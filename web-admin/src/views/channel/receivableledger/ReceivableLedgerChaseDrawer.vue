@@ -55,6 +55,7 @@
 
         <div class="chase__footer">
           <el-button type="primary" @click="copy">复制话术</el-button>
+          <el-button v-if="emitLog" @click="goLog">催完，记一笔</el-button>
           <el-button link @click="visible = false">关闭</el-button>
         </div>
       </template>
@@ -68,6 +69,10 @@ import { ReceivableLedgerApi, ReceivableLedgerChase } from '@/api/channel/receiv
 import { formatWan } from '../components/useChannelFormat'
 
 defineOptions({ name: 'ReceivableLedgerChaseDrawer' })
+
+/** 宿主若接了 @log，就给一个「催完记一笔」的入口（记录仍走既有催款弹层，人工确认才落库） */
+const emit = defineEmits<{ log: [draft: ReceivableLedgerChase] }>()
+const emitLog = ref(false)  // 默认关闭：只有宿主接了记录入口才显示，避免死按钮
 
 const visible = ref(false)
 const loading = ref(false)
@@ -131,7 +136,19 @@ const copy = async () => {
   }
 }
 
-defineExpose({ open })
+const goLog = () => {
+  if (!draft.value) return
+  visible.value = false
+  emit('log', draft.value)
+}
+
+defineExpose({
+  open,
+  /** 宿主没有记录入口时传 false，按钮不出现 */
+  setLogEnabled: (enabled: boolean) => {
+    emitLog.value = enabled
+  }
+})
 </script>
 
 <style lang="scss" scoped>

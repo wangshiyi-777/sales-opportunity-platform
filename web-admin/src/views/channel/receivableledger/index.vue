@@ -191,7 +191,8 @@
     </template>
   </el-dialog>
 
-  <ReceivableLedgerChaseDrawer ref="chaseDrawerRef" />
+  <ReceivableLedgerChaseDrawer ref="chaseDrawerRef" @log="onChaseLog" />
+  <CollectionLogDialog ref="collectionLogRef" @success="refresh" />
 </template>
 
 <script setup lang="ts">
@@ -211,6 +212,7 @@ import InvoiceForm from '../invoice/InvoiceForm.vue'
 import ReceiptForm from '../receipt/ReceiptForm.vue'
 import ReceiptAllocationAllocateDialog from '../receiptallocation/ReceiptAllocationAllocateDialog.vue'
 import ReceivableLedgerChaseDrawer from './ReceivableLedgerChaseDrawer.vue'
+import CollectionLogDialog from '../debt/CollectionLogDialog.vue'
 import { openProjectDetail } from '../components/useOpenProject'
 import { CHANNEL_DATA_CHANGED } from '../components/agent/useAgentContext'
 
@@ -245,6 +247,11 @@ const invoiceFormRef = ref()
 const receiptFormRef = ref()
 const allocateRef = ref()
 const chaseDrawerRef = ref()
+const collectionLogRef = ref()
+/** 催完顺手记一笔催款日志（走既有弹层，人工确认才落库） */
+const onChaseLog = (draft: { opportunityId?: number | null; channelName?: string | null }) => {
+  collectionLogRef.value?.open({ opportunityId: draft.opportunityId ?? undefined })
+}
 const invoiceNoVisible = ref(false)
 const invoiceNoValue = ref('')
 const invoiceNoRow = ref<ReceivableLedgerInvoiceNo>()
@@ -394,6 +401,7 @@ const allocate = (row: ReceivableLedgerUnallocated) => {
 /** 单行一键催办：按真实到期期次与发票号生成话术 */
 const openChase = (row: ReceivableLedger) => {
   if (!row.contractId) return
+  chaseDrawerRef.value?.setLogEnabled?.(true)
   chaseDrawerRef.value?.open(row.contractId, row.opportunityName)
 }
 const fillInvoiceNo = (row: ReceivableLedgerInvoiceNo) => {
