@@ -554,10 +554,19 @@ const forecastAllZero = computed(
 
 /** 催款清单：复制成一段能直接发微信的文字 */
 const copyCollectList = async () => {
-  const lines = weekCollect.value.all.map(
+  const all = weekCollect.value.all
+  const lines = all.map(
     (row) => `· ${row.name}：${formatWan(row.amount)}${row.sub ? `（${row.sub}）` : ''}`
   )
-  const text = `【要催的钱】合计 ${formatWan(weekCollect.value.total)}\n${lines.join('\n')}`
+  // 拆成两类小计：承诺到期的和已签未收的，群里一眼看清构成
+  const promiseTotal = all.filter((row) => row.key.startsWith('p')).reduce((sum, row) => sum + row.amount, 0)
+  const stuckTotal = all.filter((row) => row.key.startsWith('s')).reduce((sum, row) => sum + row.amount, 0)
+  const parts: string[] = []
+  if (promiseTotal > 0) parts.push(`承诺到期 ${formatWan(promiseTotal)}`)
+  if (stuckTotal > 0) parts.push(`已签未收 ${formatWan(stuckTotal)}`)
+  const text = `【要催的钱】合计 ${formatWan(weekCollect.value.total)}${
+    parts.length ? `（${parts.join(' · ')}）` : ''
+  }\n${lines.join('\n')}`
   try {
     await navigator.clipboard.writeText(text)
     useMessage().success('催款清单已复制，可直接发微信')
