@@ -873,6 +873,15 @@ class ChannelBusinessMysqlTest {
                 .ChannelFinanceInstructionService.Request("check_receipt", 1L, 1L, 1L, new BigDecimal("10"),
                 null, null, null, "客户说打了 10 元", null, null));
 
+        // 财务在待办里就能看到这一期还差多少、合同已收多少，确认前先核数
+        var pending = financeInstructionService.pending(null);
+        assertEquals(1, pending.size());
+        var row = pending.get(0);
+        assertEquals("应收", row.get("plan_name"));
+        assertEquals(0, new BigDecimal("100").compareTo(new BigDecimal(String.valueOf(row.get("plan_outstanding")))));
+        assertNotNull(row.get("contract_amount"));
+        assertNotNull(row.get("contract_received"));
+
         Long receiptId = financeInstructionService.confirmReceipt(instructionId,
                 new com.company.sales.module.channel.service.finance.ChannelFinanceInstructionService
                         .ReceiptConfirmRequest(new BigDecimal("10"), null, 1L, "已核实", false));

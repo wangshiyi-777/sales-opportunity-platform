@@ -29,6 +29,9 @@ import java.util.Map;
 
 import static com.company.sales.framework.common.exception.util.ServiceExceptionUtil.exception;
 import static com.company.sales.module.channel.enums.ErrorCodeConstants.*;
+import static com.company.sales.module.channel.service.amount.ChannelAmountSql.CONTRACT_RECEIVED;
+import static com.company.sales.module.channel.service.amount.ChannelAmountSql.EFFECTIVE_AMOUNT;
+import static com.company.sales.module.channel.service.amount.ChannelAmountSql.PLAN_SETTLED;
 
 /**
  * 财务「待开票 / 待查账」极简指令池（二期 §2.5）。
@@ -105,7 +108,16 @@ public class ChannelFinanceInstructionService {
         String sql = "SELECT i.id, i.instruction_type, i.opportunity_id, i.contract_id, i.receivable_plan_id,"
                 + " i.requester_user_id, i.requested_amount, i.invoice_type, i.tax_rate, i.buyer_snapshot_json,"
                 + " i.requester_note, i.requester_file_ids, i.create_time, op.name AS opportunity_name,"
-                + " c.name AS contract_name, c.code AS contract_code"
+                + " c.name AS contract_name, c.code AS contract_code,"
+                // 核实到账前一眼看清：这份合同总共多少、已收多少、这一期还差多少
+                + " " + CONTRACT_RECEIVED + " contract_received,"
+                + " " + EFFECTIVE_AMOUNT + " contract_amount,"
+                + " (SELECT p.name FROM channel_receivable_plan p WHERE p.id=i.receivable_plan_id"
+                + "   AND p.tenant_id=i.tenant_id AND p.deleted=0) plan_name,"
+                + " (SELECT p.amount FROM channel_receivable_plan p WHERE p.id=i.receivable_plan_id"
+                + "   AND p.tenant_id=i.tenant_id AND p.deleted=0) plan_amount,"
+                + " (SELECT p.amount - " + PLAN_SETTLED + " FROM channel_receivable_plan p WHERE p.id=i.receivable_plan_id"
+                + "   AND p.tenant_id=i.tenant_id AND p.deleted=0) plan_outstanding"
                 + " FROM channel_finance_instruction i"
                 + " JOIN channel_opportunity op ON op.id=i.opportunity_id AND op.tenant_id=i.tenant_id AND op.deleted=0"
                 + " JOIN channel_contract c ON c.id=i.contract_id AND c.tenant_id=i.tenant_id AND c.deleted=0"

@@ -3001,6 +3001,19 @@
       }
 
       /* ---------- 三期：核账视角（财务指令池） ---------- */
+      /** 查账前先看清：这一期是哪笔、还差多少；合同总额与已收 */
+      function receiptContext(item) {
+        const parts = []
+        if (item.plan_name) {
+          parts.push('本期 ' + esc(item.plan_name) + ' 还差 ' + money(item.plan_outstanding))
+        }
+        if (item.contract_amount != null) {
+          parts.push('合同 ' + money(item.contract_amount) + ' · 已收 ' + money(item.contract_received))
+        }
+        if (!parts.length) return ''
+        return '<div class="task-item__meta">' + parts.join('｜') + '</div>'
+      }
+
       async function renderFinance() {
         const gen = beginRender()
         setTitle('核账', false)
@@ -3022,6 +3035,11 @@
                 return `<div class="task-item">
                   <div class="task-item__title">${esc(item.opportunity_name || '')}</div>
                   <div class="task-item__meta">${isReceipt ? '请查到账' : '通知开票'} · ${money(item.requested_amount)}</div>
+                  ${
+                    isReceipt
+                      ? receiptContext(item)
+                      : ''
+                  }
                   <div class="task-item__actions">
                     ${
                       isReceipt

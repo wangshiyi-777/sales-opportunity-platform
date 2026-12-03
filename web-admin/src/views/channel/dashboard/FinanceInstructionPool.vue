@@ -82,6 +82,16 @@
     <el-dialog v-model="receiptVisible" title="确认已到账" width="460px" append-to-body>
       <el-form label-position="top">
         <el-form-item label="项目">{{ current?.opportunity_name }}</el-form-item>
+        <el-form-item v-if="current?.plan_name || current?.contract_amount != null" label="核对金额">
+          <div class="fin-dialog__ctx">
+            <div v-if="current?.plan_name">
+              本期 {{ current.plan_name }}，还差 {{ formatAmount(current.plan_outstanding, '') }}
+            </div>
+            <div v-if="current?.contract_amount != null">
+              合同 {{ formatAmount(current.contract_amount, '') }}，已收 {{ formatAmount(current.contract_received, '') }}
+            </div>
+          </div>
+        </el-form-item>
         <el-form-item label="实际到账金额" required>
           <el-input v-model="receiptForm.receivedAmount" class="!w-220px">
             <template #append>元</template>
@@ -461,6 +471,13 @@ onMounted(load)
 .fin-dialog__tip {
   font-size: 12px;
   color: var(--ch-ink-3);
+}
+
+.fin-dialog__ctx {
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--el-text-color-secondary);
+  font-variant-numeric: tabular-nums;
 }
 
 .fin-dialog__tip {

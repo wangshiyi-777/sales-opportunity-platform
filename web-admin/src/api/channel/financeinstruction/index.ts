@@ -24,6 +24,12 @@ export interface FinanceInstruction {
   opportunity_name?: string | null
   contract_name?: string | null
   contract_code?: string | null
+  /** 核实到账前的上下文（后端只读计算）：合同额/已收/本期名称/本期还差 */
+  contract_amount?: number | string | null
+  contract_received?: number | string | null
+  plan_name?: string | null
+  plan_amount?: number | string | null
+  plan_outstanding?: number | string | null
   create_time?: string
 }
 
