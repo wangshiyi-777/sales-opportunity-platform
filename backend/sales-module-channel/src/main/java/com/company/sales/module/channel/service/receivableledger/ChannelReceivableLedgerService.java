@@ -425,6 +425,27 @@ public class ChannelReceivableLedgerService {
         return draft;
     }
 
+    /**
+     * 按商机生成催办草稿：取该商机「最新一份已签本方合同」再走 {@link #chaseDraft}。
+     *
+     * <p>手机端商机详情与工作台待办只拿得到商机编号，不该再让前端多查一次合同。
+     * 可见性仍然交给 {@link #chaseDraft} 里的 {@code visibility} 判定，不在这里放松。
+     */
+    public ReceivableLedgerChaseRespVO chaseDraftByOpportunity(Long opportunityId) {
+        businessGuard.requirePermission("channel:receivable-plan:query");
+        List<Long> contractIds = jdbcTemplate.queryForList(
+                "SELECT c.id FROM channel_contract c"
+                        + " JOIN channel_opportunity op ON op.id=c.opportunity_id AND op.tenant_id=c.tenant_id AND op.deleted=0"
+                        + " WHERE c.opportunity_id=? AND c.tenant_id=? AND c.deleted=0 AND c.kind='own' AND " + SIGNED
+                        + " AND " + businessGuard.visibility("op", false)
+                        + " ORDER BY c.signed_date DESC, c.id DESC LIMIT 1",
+                Long.class, opportunityId, ChannelTenantContext.tenantId());
+        if (contractIds.isEmpty()) {
+            throw exception(CONTRACT_NOT_EXISTS);
+        }
+        return chaseDraft(contractIds.get(0));
+    }
+
     private static LocalDate toLocalDate(Object value) {
         if (value == null) {
             return null;

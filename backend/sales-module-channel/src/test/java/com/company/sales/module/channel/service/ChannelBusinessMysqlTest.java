@@ -3282,6 +3282,23 @@ class ChannelBusinessMysqlTest {
     }
 
     @Test
+    void chaseDraftByOpportunityPicksLatestSignedContract() {
+        // 再造一份更晚签署的本方合同，按商机取「最新签署」的那份
+        jdbc.update("INSERT INTO channel_contract(id,opportunity_id,code,name,kind,owner_user_id,status,amount,currency,signed_date,tenant_id)"
+                + " VALUES(2,1,'C2','第二份本方合同','own',1,'signed',500,'CNY',DATE_ADD(CURRENT_DATE, INTERVAL 1 DAY),1)");
+        jdbc.update("INSERT INTO channel_receivable_plan(id,contract_id,installment_no,name,amount,currency,trigger_type,due_date,owner_user_id,tenant_id)"
+                + " VALUES(11,2,1,'尾款',500,'CNY','date',DATE_SUB(CURRENT_DATE, INTERVAL 3 DAY),1,1)");
+        var draft = ledgerService.chaseDraftByOpportunity(1L);
+        assertEquals(2L, draft.getContractId());
+        assertEquals("C2", draft.getContractCode());
+        assertEquals(0, new BigDecimal("500").compareTo(draft.getAmount()), () -> "amount=" + draft.getAmount());
+
+        // 没有已签本方合同的商机：按「合同不存在」处理
+        jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,tenant_id) VALUES(3,'O3','无合同商机',1,10,1)");
+        assertError(CONTRACT_NOT_EXISTS.getCode(), () -> ledgerService.chaseDraftByOpportunity(3L));
+    }
+
+    @Test
     void chaseDraftSignedNotInvoicedMentionsContractCodeAndDays() {
         // 清掉应收计划与到账 → 合同 1000 已签、未开票 → signed_not_invoiced 分支
         jdbc.update("DELETE FROM channel_receivable_plan WHERE contract_id=1");

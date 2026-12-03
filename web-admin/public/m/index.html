@@ -1671,10 +1671,12 @@
       }
 
       /** 手机端一键催办：拉取按账本实数拼好的话术，只读弹层里一键复制，不自动外发 */
-      async function openChase(contractId) {
-        if (!contractId) return
+      async function openChase(contractId, opportunityId) {
+        if (!contractId && !opportunityId) return
         try {
-          const draft = await api('/channel/receivable-ledger/chase-draft?contractId=' + contractId)
+          const draft = contractId
+            ? await api('/channel/receivable-ledger/chase-draft?contractId=' + contractId)
+            : await api('/channel/receivable-ledger/chase-draft?opportunityId=' + opportunityId)
           const text = (draft && draft.text) || ''
           if (!text) {
             toast('这单没有要催的金额')
@@ -2015,6 +2017,7 @@
             (d.canEditCommercial && (identity.caps.capFinanceOps || identity.caps.capPresales)
               ? '<button class="btn" id="btnInstruct">通知财务</button>'
               : '') +
+            (d.canEditCommercial ? '<button class="btn" id="btnChase">催办</button>' : '') +
             (identity.caps.capDeliveryManage || identity.caps.capDeliveryExec ? '<button class="btn" id="btnAccept">传验收单</button>' : '') +
             '<button class="btn" id="btnAsk">问助手</button></div></section>' +
             (d.pendingRequirementCount
@@ -2034,6 +2037,7 @@
           if ($('btnOnsite')) $('btnOnsite').onclick = () => recordOnsiteFeedback(o)
           if ($('btnCall')) $('btnCall').onclick = () => callCustomer(o.id)
           if ($('btnInstruct')) $('btnInstruct').onclick = () => sendInstruction(o)
+          if ($('btnChase')) $('btnChase').onclick = () => openChase(null, o.id)
           if ($('btnAccept')) $('btnAccept').onclick = () => uploadAcceptance(o)
           $('btnAsk').onclick = () => {
             state.context = { id: o.id, name: o.name }

@@ -65,11 +65,22 @@ public class ReceivableLedgerController {
     }
 
     @GetMapping("/chase-draft")
-    @Operation(summary = "单行一键催办：按真实应收期次与发票号生成催办话术（只读，不落库）")
-    @Parameter(name = "contractId", description = "本方合同编号", required = true)
+    @Operation(summary = "单行一键催办：按真实应收期次与发票号生成催办话术（只读，不落库）；传合同号或商机号二选一")
+    @Parameter(name = "contractId", description = "本方合同编号；与 opportunityId 二选一")
+    @Parameter(name = "opportunityId", description = "商机编号：取该商机最新已签本方合同；与 contractId 二选一")
     @PreAuthorize("@ss.hasPermission('channel:receivable-plan:query')")
-    public CommonResult<ReceivableLedgerChaseRespVO> chaseDraft(@RequestParam("contractId") Long contractId) {
-        return success(ledgerService.chaseDraft(contractId));
+    public CommonResult<ReceivableLedgerChaseRespVO> chaseDraft(
+            @RequestParam(value = "contractId", required = false) Long contractId,
+            @RequestParam(value = "opportunityId", required = false) Long opportunityId) {
+        if (contractId != null) {
+            return success(ledgerService.chaseDraft(contractId));
+        }
+        if (opportunityId != null) {
+            return success(ledgerService.chaseDraftByOpportunity(opportunityId));
+        }
+        throw new com.company.sales.framework.common.exception.ServiceException(
+                com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_CONFIGURATION.getCode(),
+                "请传合同编号或商机编号");
     }
 
     @GetMapping("/invoice-plans")
