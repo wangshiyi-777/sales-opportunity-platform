@@ -1443,12 +1443,32 @@
         if (!el) {
           el = document.createElement('div')
           el.className = 'toast'
+          // 读屏软件要能念出操作结果（H5-22）
+          el.setAttribute('role', 'status')
+          el.setAttribute('aria-live', 'polite')
           document.body.appendChild(el)
         }
         el.textContent = text
         el.hidden = false
         clearTimeout(toastTimer)
         toastTimer = setTimeout(() => (el.hidden = true), 2200)
+      }
+
+      /**
+       * 弹层的无障碍增强（H5-22）：读屏能识别为对话框，Esc 可关闭。
+       * 所有 .sheet-mask 都走这一处，避免每个手写弹层各漏一处。
+       */
+      function bindSheetA11y(mask, close) {
+        mask.setAttribute('role', 'dialog')
+        mask.setAttribute('aria-modal', 'true')
+        const onKey = (e) => {
+          if (e.key === 'Escape') {
+            document.removeEventListener('keydown', onKey)
+            close()
+          }
+        }
+        document.addEventListener('keydown', onKey)
+        return () => document.removeEventListener('keydown', onKey)
       }
 
       /** 底部弹层表单：resolve 表单值，取消时 resolve null */
@@ -1467,10 +1487,13 @@
             esc(submitText || '保存') +
             '</button></div></form>'
           const form = mask.querySelector('form')
+          let unbindKey = () => {}
           const close = (value) => {
+            unbindKey()
             mask.remove()
             resolve(value)
           }
+          unbindKey = bindSheetA11y(mask, () => close(null))
           mask.addEventListener('click', (e) => {
             if (e.target === mask) close(null)
           })
@@ -1742,7 +1765,12 @@
             '<div class="btns" style="justify-content:flex-end">' +
             '<button type="button" class="btn" data-close>关闭</button>' +
             '<button type="button" class="btn primary" data-copy>复制话术</button></div></div>'
-          const close = () => mask.remove()
+          let unbindKey = () => {}
+          const close = () => {
+            unbindKey()
+            mask.remove()
+          }
+          unbindKey = bindSheetA11y(mask, close)
           mask.addEventListener('click', (e) => {
             if (e.target === mask) close()
           })
