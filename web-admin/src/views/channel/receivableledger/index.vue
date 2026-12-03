@@ -19,6 +19,11 @@
       <div class="ledger-summary__item is-danger">
         <span>逾期</span><b>{{ formatWan(summary?.overdue) }}</b>
       </div>
+      <div v-if="Number(summary?.counts?.overdue ?? 0) > 0" class="ledger-summary__copy">
+        <el-button link type="primary" :loading="copying" @click="copyOverdueList">
+          复制逾期清单（{{ summary?.counts?.overdue }} 单）
+        </el-button>
+      </div>
     </div>
 
     <!-- 快捷筛选 -->
@@ -246,6 +251,40 @@ const invoiceNoRow = ref<ReceivableLedgerInvoiceNo>()
 
 const count = (value: string) => summary.value?.counts?.[value] ?? 0
 
+/** 一键复制逾期清单：按当前渠道/关键字拉全部逾期（最多 200 单），拼成一段可直接发群里的文字 */
+const copying = ref(false)
+const copyOverdueList = async () => {
+  copying.value = true
+  try {
+    const data = await ReceivableLedgerApi.list({
+      pageNo: 1,
+      pageSize: 200,
+      focus: 'overdue',
+      channelPartyId: channelPartyId.value,
+      keyword: keyword.value || undefined
+    })
+    const rows = (data.list ?? []).filter((row) => Number(row.overdue) > 0)
+    if (!rows.length) {
+      message.warning('当前筛选没有逾期的合同')
+      return
+    }
+    const total = rows.reduce((sum, row) => sum + Number(row.overdue ?? 0), 0)
+    const lines = rows.map(
+      (row) =>
+        `· ${row.opportunityName ?? '未命名'}${row.channelName ? '（' + row.channelName + '）' : ''}：逾期 ${formatWan(row.overdue)}${row.stuckDays ? '，卡 ' + row.stuckDays + ' 天' : ''}`
+    )
+    const text = `【逾期未收】共 ${rows.length} 单，合计 ${formatWan(total)}\n${lines.join('\n')}`
+    try {
+      await navigator.clipboard.writeText(text)
+      message.success('逾期清单已复制，可直接发群里')
+    } catch {
+      message.warning('复制失败，请手动选择文字复制')
+    }
+  } finally {
+    copying.value = false
+  }
+}
+
 const getList = async () => {
   loading.value = true
   try {
@@ -385,8 +424,15 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
 <style lang="scss" scoped>
 .ledger-summary {
   display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
   gap: 24px;
   margin-bottom: 16px;
+}
+
+.ledger-summary__copy {
+  display: flex;
+  align-items: center;
 }
 
 .ledger-summary__item {
