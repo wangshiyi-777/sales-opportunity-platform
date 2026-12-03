@@ -2,6 +2,11 @@
   <section id="opp-section-receivable" class="opp-section">
     <div class="opp-section__head">
       <span class="opp-section__title">应收计划 {{ receivablePlans.length }}</span>
+      <span v-if="receivablePlans.length" class="plan-sum">
+        合计 {{ formatAmount(totals.total, '') }} · 已收 {{ formatAmount(totals.received, '') }}
+        <span v-if="totals.remaining > 0" class="plan-muted">· 未收 {{ formatAmount(totals.remaining, '') }}</span>
+        <span v-else class="plan-muted">· 已收齐</span>
+      </span>
     </div>
     <el-table v-if="receivablePlans.length" :data="receivablePlans" :stripe="true" size="small">
       <el-table-column label="期次" align="center" prop="installmentNo" width="80" />
@@ -94,7 +99,19 @@ import { DICT_TYPE } from '@/utils/dict'
 import { formatAmount } from '../../components/useChannelFormat'
 import { useChannelPerm } from '../../components/useChannelPerm'
 
-defineProps<{ receivablePlans: ReceivablePlan[]; contractName: (id?: number) => string }>()
+const props = defineProps<{ receivablePlans: ReceivablePlan[]; contractName: (id?: number) => string }>()
+
+/** 这几个数只是把表格里的数加总，不改任何口径（已收 = 已核销 + 已批准扣减） */
+const totals = computed(() => {
+  let total = 0
+  let received = 0
+  for (const row of props.receivablePlans) {
+    if (row.status !== 'active') continue
+    total += Number(row.amount ?? 0)
+    received += Number(row.allocatedAmount ?? 0) + Number(row.deductedAmount ?? 0)
+  }
+  return { total, received, remaining: Math.max(0, total - received) }
+})
 const emit = defineEmits<{
   collection: [row: ReceivablePlan, tab?: string]
   edit: [id: number]
@@ -122,6 +139,13 @@ const overdueDays = (row: ReceivablePlan) => {
 <style scoped src="./section.css"></style>
 
 <style lang="scss" scoped>
+.plan-sum {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
 .plan-late {
   font-size: 12px;
   color: var(--el-color-danger);
