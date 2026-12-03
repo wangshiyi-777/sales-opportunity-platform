@@ -68,6 +68,13 @@
     </div>
 
     <!-- 到账未核销 / 发票号待补：按记录列出 -->
+    <div v-if="focus === 'unallocated' && unallocated.length" class="ledger-by-channel">
+      <span class="ledger-muted">
+        共 {{ unallocated.length }} 笔，未核销合计
+        <b>{{ formatWan(unallocatedTotal) }}</b>
+      </span>
+      <el-button link type="primary" size="small" @click="copyUnallocated">复制清单</el-button>
+    </div>
     <el-table v-if="focus === 'unallocated'" :data="unallocated" stripe>
       <el-table-column label="项目" prop="opportunityName" min-width="200" />
       <el-table-column label="到账金额" align="right" width="140">
@@ -130,7 +137,10 @@
       </el-table-column>
       <el-table-column label="已开票 / 已收" align="right" width="180">
         <template #default="{ row }">
-          <div>{{ formatWan(row.invoiced) }} / {{ formatWan(row.received) }}</div>
+          <div>
+            {{ formatWan(row.invoiced) }} / {{ formatWan(row.received) }}
+            <span class="ledger-muted">回收 {{ percent(row.received, row.contractAmount) }}%</span>
+          </div>
           <el-progress
             :percentage="percent(row.received, row.contractAmount)"
             :show-text="false"
@@ -391,6 +401,29 @@ const handleQuery = () => {
   queryParams.pageNo = 1
   refresh()
 }
+/** 到账未核销合计与复制：财务周会/对账要用 */
+const unallocatedTotal = computed(() =>
+  unallocated.value.reduce((sum, row) => sum + Number(row.unallocated ?? 0), 0)
+)
+const copyUnallocated = async () => {
+  const rows = unallocated.value.filter((row) => Number(row.unallocated ?? 0) > 0)
+  if (!rows.length) {
+    message.warning('没有未核销的到账')
+    return
+  }
+  const lines = rows.map(
+    (row) =>
+      `· ${row.opportunityName ?? '未命名'}：到账 ${formatWan(row.amount)}，未核销 ${formatWan(row.unallocated)}${row.openPlanCount ? '' : '（还没排应收计划）'}`
+  )
+  const text = `【到账未核销】共 ${rows.length} 笔，合计 ${formatWan(unallocatedTotal.value)}\n${lines.join('\n')}`
+  try {
+    await navigator.clipboard.writeText(text)
+    message.success('未核销清单已复制')
+  } catch {
+    message.warning('复制失败，请手动选择文字复制')
+  }
+}
+
 /** 从逾期分布点渠道：切到「逾期」筛选并筛该渠道 */
 const pickChannel = (channelId?: number) => {
   channelPartyId.value = channelId
