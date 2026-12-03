@@ -2031,7 +2031,9 @@
               : '',
             a.upstreamContractAmount == null ? '' : ledgerRow('渠道/客户合同', amt(a.upstreamContractAmount)),
             a.ownContractAmount == null ? '' : ledgerRow('本方合同', amt(a.ownContractAmount),
-              a.pendingOwnContractCount ? '另有 ' + a.pendingOwnContractCount + ' 份待签' : '', 'total'),
+              [a.pendingOwnContractCount ? '另有 ' + a.pendingOwnContractCount + ' 份待签' : '',
+                a.receivedAmount == null ? '' : '已收 ' + Math.round(pct(a.receivedAmount, a.ownContractAmount)) + '%'
+              ].filter(Boolean).join(' · '), 'total'),
             a.invoicedAmount == null ? '' : ledgerRow('已开票', amt(a.invoicedAmount)),
             a.receivedAmount == null ? '' : ledgerRow('已回款', amt(a.receivedAmount)),
             a.unpaidAmount == null ? '' : ledgerRow('未收', amt(a.unpaidAmount),
