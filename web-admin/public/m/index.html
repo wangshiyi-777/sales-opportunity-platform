@@ -3211,6 +3211,16 @@
       }
 
       /* ---------- 三期：审批视角（总控待拍板） ---------- */
+      /** 平账申请压了几天：超过 3 天标出来，别让老单静静躺着 */
+      function pendingAge(createTime) {
+        if (!createTime) return ''
+        const t = new Date(createTime).getTime()
+        if (Number.isNaN(t)) return ''
+        const days = Math.max(0, Math.floor((Date.now() - t) / 86400000))
+        if (days === 0) return ' · 今天提交'
+        return days >= 3 ? ' · 已等 ' + days + ' 天' : ' · ' + days + ' 天前提交'
+      }
+
       async function renderApprove() {
         const gen = beginRender()
         setTitle('待我拍板', false)
@@ -3227,7 +3237,7 @@
                   .map(
                     (item) => `<div class="task-item">
                       <div class="task-item__title">${esc(item.opportunityName || item.opportunity_name || '')}</div>
-                      <div class="task-item__meta">${esc((item.deductionType || item.deduction_type) === 'bank_fee' ? '银行手续费' : '结算折让')} · ${money(item.amount)}</div>
+                      <div class="task-item__meta">${esc((item.deductionType || item.deduction_type) === 'bank_fee' ? '银行手续费' : '结算折让')} · ${money(item.amount)}${pendingAge(item.createTime)}</div>
                       ${item.reason ? '<div class="task-item__meta">' + esc(item.reason) + '</div>' : ''}
                       <div class="task-item__actions">
                         <button class="btn small" data-ap="ok" data-id="${item.id}">通过</button>
