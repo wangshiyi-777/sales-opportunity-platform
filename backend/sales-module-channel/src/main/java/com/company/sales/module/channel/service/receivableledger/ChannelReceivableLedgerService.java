@@ -147,8 +147,9 @@ public class ChannelReceivableLedgerService {
                 ChannelTenantContext.tenantId());
         vo.setDelivering(decimal(delivering.get("amount")));
         vo.setDeliveringProjects(intOf(delivering.get("projects")));
-        counts.put("unallocated", unallocated(null).size());
-        counts.put("invoice_no_missing", invoiceNoMissing(null).size());
+        // 只要条数：不再为了计数把整张列表（含「能核到哪」子查询）拉回来
+        counts.put("unallocated", unallocatedCount());
+        counts.put("invoice_no_missing", invoiceNoMissingCount());
         vo.setCounts(counts);
         // 逾期分布：前 3 个渠道，让财务一眼看出该先找谁
         vo.setOverdueByChannel(jdbcTemplate.query("SELECT t.channel_party_id, t.channel_name, SUM(t.overdue) overdue,"
@@ -163,6 +164,30 @@ public class ChannelReceivableLedgerService {
                     return item;
                 }, ChannelTenantContext.tenantId()));
         return vo;
+    }
+
+    /** 到账未核销的条数：与 {@link #unallocated} 同一过滤条件，但不取明细 */
+    public int unallocatedCount() {
+        businessGuard.requirePermission("channel:receivable-plan:query");
+        Long count = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM ("
+                + " SELECT r.id, (r.amount - COALESCE((SELECT SUM(a.amount) FROM channel_receipt_allocation a"
+                + "   WHERE a.receipt_id=r.id AND a.tenant_id=r.tenant_id AND a.deleted=0 AND a.status='active'),0)) unallocated"
+                + " FROM channel_receipt r"
+                + " LEFT JOIN channel_opportunity op ON op.id=r.opportunity_id AND op.tenant_id=r.tenant_id AND op.deleted=0"
+                + " WHERE r.tenant_id=? AND r.deleted=0 AND r.status='confirmed' AND " + businessGuard.visibility("op", false)
+                + " HAVING unallocated > 0) t", Long.class, ChannelTenantContext.tenantId());
+        return count == null ? 0 : count.intValue();
+    }
+
+    /** 发票号待补的条数：与 {@link #invoiceNoMissing} 同一过滤条件，但不取明细 */
+    public int invoiceNoMissingCount() {
+        businessGuard.requirePermission("channel:receivable-plan:query");
+        Long count = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_invoice i"
+                + " LEFT JOIN channel_opportunity op ON op.id=i.opportunity_id AND op.tenant_id=i.tenant_id AND op.deleted=0"
+                + " WHERE i.tenant_id=? AND i.deleted=0 AND i.status='issued' AND i.invoice_no=?"
+                + " AND " + businessGuard.visibility("op", false),
+                Long.class, ChannelTenantContext.tenantId(), IMPORTED_INVOICE_NO);
+        return count == null ? 0 : count.intValue();
     }
 
     /** 到账未核销：到账金额 − active 核销合计 > 0，按到账记录列出 */

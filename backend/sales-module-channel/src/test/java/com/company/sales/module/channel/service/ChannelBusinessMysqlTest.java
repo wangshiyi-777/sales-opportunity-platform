@@ -3442,6 +3442,9 @@ class ChannelBusinessMysqlTest {
         var rows = ledgerService.unallocated(null);
         var row = rows.stream().filter(item -> Long.valueOf(1L).equals(item.getReceiptId())).findFirst().orElseThrow();
         assertEquals(1, row.getOpenPlanCount());
+        // 汇总里的条数走轻量 COUNT，必须与列表长度一致
+        assertEquals(rows.size(), ledgerService.unallocatedCount());
+        assertEquals(1, ledgerService.summary().getCounts().get("unallocated").intValue());
         // 把这期冲掉（改金额为 0 不合法，改为取消）→ 可核期次变 0
         jdbc.update("UPDATE channel_receivable_plan SET status='cancelled' WHERE id=1");
         var again = ledgerService.unallocated(null).stream()
