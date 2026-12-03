@@ -398,7 +398,7 @@ public class ChannelReminderService {
                 }
                 case "overdue_receivable", "receivable_due_soon" -> {
                     resource = "receivable_plan"; table = "p";
-                    select = "p.id,COALESCE(p.owner_user_id,op.owner_user_id),p.name,c.id contract_id,p.amount risk_amount";
+                    select = "p.id,COALESCE(p.owner_user_id,op.owner_user_id),p.name,c.id contract_id, (p.amount - " + PLAN_SETTLED + ") risk_amount";
                     joins = " JOIN channel_contract c ON c.opportunity_id=op.id AND c.tenant_id=op.tenant_id"
                             + " JOIN channel_receivable_plan p ON p.contract_id=c.id AND p.tenant_id=op.tenant_id";
                     condition = "c.deleted=0 AND c.kind='own' AND " + SIGNED

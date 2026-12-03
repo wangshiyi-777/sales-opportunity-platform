@@ -2002,7 +2002,9 @@ class ChannelBusinessMysqlTest {
     void overdueRiskCarriesContractIdForOneClickChase() {
         jdbc.update("INSERT INTO channel_reminder_rule(code,name,kind,threshold_days,repeat_interval_days,notify_channels,tenant_id)"
                 + " VALUES('overdue','催收','overdue_receivable',0,1,JSON_ARRAY('internal_task'),1)");
-        jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_SUB(CURRENT_DATE,INTERVAL 5 DAY) WHERE id=1");
+        // 期次 500，已核销 100 → 未收余额 400。标题金额必须是「还差的部分」，不是整期 500
+        jdbc.update("UPDATE channel_receivable_plan SET amount=500, due_date=DATE_SUB(CURRENT_DATE,INTERVAL 5 DAY) WHERE id=1");
+        allocationService.allocate(allocation("overdue-balance-100", "100"));
         var summary = dashboardService.summary(null);
         var overdue = summary.getRisks().stream()
                 .filter(risk -> "overdue_receivable".equals(risk.getKind()))
@@ -2011,7 +2013,8 @@ class ChannelBusinessMysqlTest {
         assertEquals(1L, overdue.getContractId());
         // 收款类待办要带出金额，标题里能一眼看到「哪笔最贵」
         assertNotNull(overdue.getAmount());
-        assertTrue(overdue.getTitle().contains("100"), () -> "title=" + overdue.getTitle());
+        assertEquals(0, new BigDecimal("400").compareTo(overdue.getAmount()), () -> "amount=" + overdue.getAmount());
+        assertTrue(overdue.getTitle().contains("400"), () -> "title=" + overdue.getTitle());
         // 非收款类风险不应乱带合同号
         summary.getRisks().stream()
                 .filter(risk -> !Set.of("overdue_receivable", "invoiced_not_received").contains(risk.getKind()))
