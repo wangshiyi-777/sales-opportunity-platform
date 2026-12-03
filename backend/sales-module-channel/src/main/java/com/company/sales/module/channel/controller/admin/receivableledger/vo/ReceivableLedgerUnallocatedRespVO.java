@@ -18,5 +18,7 @@ public class ReceivableLedgerUnallocatedRespVO {
     @Schema(description = "未核销余额")
     private BigDecimal unallocated;
     private LocalDateTime receivedTime;
+    @Schema(description = "这个项目还有几期没收清（可核销目标）；0 表示还没排应收计划")
+    private Integer openPlanCount;
 
 }

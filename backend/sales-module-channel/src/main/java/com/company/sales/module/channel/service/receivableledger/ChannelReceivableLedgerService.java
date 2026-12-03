@@ -149,7 +149,12 @@ public class ChannelReceivableLedgerService {
         args.add(ChannelTenantContext.tenantId());
         StringBuilder sql = new StringBuilder("SELECT r.id, r.opportunity_id, op.name opportunity_name, r.amount, r.received_time,"
                 + " (r.amount - COALESCE((SELECT SUM(a.amount) FROM channel_receipt_allocation a WHERE a.receipt_id=r.id"
-                + " AND a.tenant_id=r.tenant_id AND a.deleted=0 AND a.status='active'),0)) unallocated"
+                + " AND a.tenant_id=r.tenant_id AND a.deleted=0 AND a.status='active'),0)) unallocated,"
+                // 还没核销时，财务最想知道「这单有没有可核的期次」：0 说明要先排应收计划
+                + " (SELECT COUNT(*) FROM channel_receivable_plan p"
+                + "   JOIN channel_contract c ON c.id=p.contract_id AND c.tenant_id=p.tenant_id AND c.deleted=0 AND c.kind='own'"
+                + "   WHERE c.opportunity_id=r.opportunity_id AND p.tenant_id=r.tenant_id AND p.deleted=0"
+                + "   AND p.status='active' AND p.amount > " + PLAN_SETTLED + ") open_plan_count"
                 + " FROM channel_receipt r"
                 + " LEFT JOIN channel_opportunity op ON op.id=r.opportunity_id AND op.tenant_id=r.tenant_id AND op.deleted=0"
                 + " WHERE r.tenant_id=? AND r.deleted=0 AND r.status='confirmed' AND " + businessGuard.visibility("op", false));
@@ -167,6 +172,7 @@ public class ChannelReceivableLedgerService {
             vo.setAmount(decimal(row.get("amount")));
             vo.setUnallocated(decimal(row.get("unallocated")));
             vo.setReceivedTime(dateTime(row.get("received_time")));
+            vo.setOpenPlanCount(intOf(row.get("open_plan_count")));
             result.add(vo);
         }
         return result;

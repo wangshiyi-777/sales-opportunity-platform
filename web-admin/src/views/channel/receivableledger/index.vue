@@ -63,6 +63,14 @@
           <span class="ledger-danger">{{ formatWan(row.unallocated) }}</span>
         </template>
       </el-table-column>
+      <el-table-column label="能核到哪" align="center" width="150">
+        <template #default="{ row }">
+          <span v-if="Number(row.openPlanCount) > 0" class="ledger-muted">
+            还有 {{ row.openPlanCount }} 期没收清
+          </span>
+          <span v-else class="ledger-warning">还没排应收计划</span>
+        </template>
+      </el-table-column>
       <el-table-column label="到账时间" align="center" width="180" prop="receivedTime" />
       <el-table-column label="操作" align="center" width="100">
         <template #default="{ row }">

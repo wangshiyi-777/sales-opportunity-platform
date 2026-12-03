@@ -3421,6 +3421,21 @@ class ChannelBusinessMysqlTest {
         assertEquals(9, row.getStuckDays());
     }
 
+    /** 第 27 轮：到账未核销要能看出「这单还有几期可核」，0 则提示先排应收计划 */
+    @Test
+    void unallocatedReceiptShowsOpenPlanCount() {
+        login(1L, 1L);
+        // seed：到账 100 全部未核销；plan1 应收 100 未收清 → 可核期次 1
+        var rows = ledgerService.unallocated(null);
+        var row = rows.stream().filter(item -> Long.valueOf(1L).equals(item.getReceiptId())).findFirst().orElseThrow();
+        assertEquals(1, row.getOpenPlanCount());
+        // 把这期冲掉（改金额为 0 不合法，改为取消）→ 可核期次变 0
+        jdbc.update("UPDATE channel_receivable_plan SET status='cancelled' WHERE id=1");
+        var again = ledgerService.unallocated(null).stream()
+                .filter(item -> Long.valueOf(1L).equals(item.getReceiptId())).findFirst().orElseThrow();
+        assertEquals(0, again.getOpenPlanCount());
+    }
+
     private void issueInvoice(Long id, String invoiceNo) {
         var issue = new com.company.sales.module.channel.controller.admin.invoice.vo.InvoiceIssueReqVO();
         issue.setId(id);

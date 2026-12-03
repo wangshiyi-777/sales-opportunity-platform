@@ -40,6 +40,8 @@ export interface ReceivableLedgerUnallocated {
   amount?: number | string | null
   unallocated?: number | string | null
   receivedTime?: string | null
+  /** 这个项目还有几期没收清（可核销目标）；0 表示还没排应收计划 */
+  openPlanCount?: number | null
 }
 
 export interface ReceivableLedgerInvoiceNo {
