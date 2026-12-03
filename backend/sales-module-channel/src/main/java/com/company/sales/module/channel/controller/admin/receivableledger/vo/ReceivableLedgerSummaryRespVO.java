@@ -24,4 +24,15 @@ public class ReceivableLedgerSummaryRespVO {
     @Schema(description = "各筛选的条数：all / signed_not_invoiced / invoiced_not_received / overdue / unallocated / invoice_no_missing")
     private Map<String, Integer> counts;
 
+    @Schema(description = "逾期金额最高的前几个渠道，点一下可直接筛到该渠道催收")
+    private java.util.List<ChannelOverdue> overdueByChannel;
+
+    @Data
+    public static class ChannelOverdue {
+        private Long channelPartyId;
+        private String channelName;
+        private BigDecimal overdue;
+        private Integer contractCount;
+    }
+
 }

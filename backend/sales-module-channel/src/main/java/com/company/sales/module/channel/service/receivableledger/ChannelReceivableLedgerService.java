@@ -146,6 +146,18 @@ public class ChannelReceivableLedgerService {
         counts.put("unallocated", unallocated(null).size());
         counts.put("invoice_no_missing", invoiceNoMissing(null).size());
         vo.setCounts(counts);
+        // 逾期分布：前 3 个渠道，让财务一眼看出该先找谁
+        vo.setOverdueByChannel(jdbcTemplate.query("SELECT t.channel_party_id, t.channel_name, SUM(t.overdue) overdue,"
+                + " COUNT(*) contract_count FROM (" + inner() + ") t WHERE t.overdue > 0"
+                + " GROUP BY t.channel_party_id, t.channel_name ORDER BY overdue DESC LIMIT 3",
+                (rs, index) -> {
+                    ReceivableLedgerSummaryRespVO.ChannelOverdue item = new ReceivableLedgerSummaryRespVO.ChannelOverdue();
+                    item.setChannelPartyId(rs.getObject("channel_party_id") == null ? null : rs.getLong("channel_party_id"));
+                    item.setChannelName(rs.getString("channel_name"));
+                    item.setOverdue(rs.getBigDecimal("overdue"));
+                    item.setContractCount(rs.getInt("contract_count"));
+                    return item;
+                }, ChannelTenantContext.tenantId()));
         return vo;
     }
 

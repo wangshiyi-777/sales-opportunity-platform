@@ -26,6 +26,21 @@
       </div>
     </div>
 
+    <!-- 逾期集中在这几个渠道：点一下筛到该渠道 -->
+    <div v-if="summary?.overdueByChannel?.length" class="ledger-by-channel">
+      <span class="ledger-muted">逾期最多的渠道：</span>
+      <el-button
+        v-for="item in summary.overdueByChannel"
+        :key="String(item.channelPartyId ?? item.channelName)"
+        link
+        type="primary"
+        size="small"
+        @click="pickChannel(item.channelPartyId ?? undefined)"
+      >
+        {{ item.channelName || '未指定渠道' }} {{ formatWan(item.overdue) }}（{{ item.contractCount }} 份）
+      </el-button>
+    </div>
+
     <!-- 快捷筛选 -->
     <el-radio-group v-model="focus" class="ledger-focus" @change="handleQuery">
       <el-radio-button v-for="item in FOCUS" :key="item.value" :value="item.value">
@@ -376,6 +391,12 @@ const handleQuery = () => {
   queryParams.pageNo = 1
   refresh()
 }
+/** 从逾期分布点渠道：切到「逾期」筛选并筛该渠道 */
+const pickChannel = (channelId?: number) => {
+  channelPartyId.value = channelId
+  focus.value = 'overdue'
+  handleQuery()
+}
 const resetQuery = () => {
   channelPartyId.value = undefined
   keyword.value = ''
@@ -507,6 +528,15 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   &.is-danger b {
     color: var(--el-color-danger);
   }
+}
+
+.ledger-by-channel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 10px;
+  font-size: 12px;
 }
 
 .ledger-focus {

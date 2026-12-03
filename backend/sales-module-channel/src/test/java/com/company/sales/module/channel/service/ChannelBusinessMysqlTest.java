@@ -3464,6 +3464,22 @@ class ChannelBusinessMysqlTest {
         assertEquals(6, after.getDaysSinceLastTouch());
     }
 
+    /** 第 37 轮：台账汇总要给出「逾期最多的渠道」，并按逾期金额倒序 */
+    @Test
+    void ledgerSummaryBreaksDownOverdueByChannel() {
+        login(1L, 1L);
+        jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_SUB(CURRENT_DATE, INTERVAL 9 DAY) WHERE id=1");
+        jdbc.update("UPDATE channel_opportunity SET primary_channel_party_id=1 WHERE id=1");
+        var summary = ledgerService.summary();
+        assertNotNull(summary.getOverdueByChannel());
+        assertEquals(1, summary.getOverdueByChannel().size());
+        var row = summary.getOverdueByChannel().get(0);
+        assertEquals(1L, row.getChannelPartyId().longValue());
+        assertEquals("付款方", row.getChannelName());
+        assertEquals(1, row.getContractCount().intValue());
+        assertTrue(row.getOverdue().signum() > 0);
+    }
+
     private void issueInvoice(Long id, String invoiceNo) {
         var issue = new com.company.sales.module.channel.controller.admin.invoice.vo.InvoiceIssueReqVO();
         issue.setId(id);
