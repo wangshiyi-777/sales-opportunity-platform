@@ -11,7 +11,14 @@
           <span>约定价</span><b>{{ formatAmount(data.agreedPrice, '-') }}</b>
         </div>
         <div v-if="data.expiresTime" class="share-row">
-          <span>链接有效期至</span><b>{{ formatDate(data.expiresTime, 'YYYY-MM-DD HH:mm') }}</b>
+          <span>链接有效期至</span>
+          <b :class="{ 'share-expiring': expiresSoon }">
+            {{ formatDate(data.expiresTime, 'YYYY-MM-DD HH:mm') }}
+            <span v-if="expiresSoon" class="share-tip">（即将到期）</span>
+          </b>
+        </div>
+        <div v-if="data.viewCount" class="share-row">
+          <span>被查看</span><b>{{ data.viewCount }} 次</b>
         </div>
         <div v-if="data.watermark" class="share-mark">{{ data.watermark }}</div>
       </template>
@@ -38,6 +45,13 @@ const STAGE: Record<string, string> = {
   lost: '未中标'
 }
 
+/** 48 小时内到期就提示一句，免得对方拿着快过期的链接再转发 */
+const expiresSoon = computed(() => {
+  const t = data.value?.expiresTime
+  if (!t) return false
+  return t - Date.now() <= 48 * 3600 * 1000
+})
+
 const route = useRoute()
 const loading = ref(true)
 const data = ref<ShareLinkView>()
@@ -55,6 +69,14 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.share-expiring {
+  color: var(--el-color-warning);
+}
+
+.share-tip {
+  font-weight: 400;
+}
+
 .share-page {
   display: flex;
   min-height: 100vh;
