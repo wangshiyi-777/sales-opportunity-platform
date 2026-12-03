@@ -1697,9 +1697,22 @@
               ? '对接人 ' + draft.contactName + ' · ' + draft.contactPhone
               : '对接人 ' + draft.contactName
             : ''
+          // 开口前核对一眼：要催多少、拖了多久（与桌面抽屉同一口径）
+          const timing =
+            draft.kind === 'signed_not_invoiced'
+              ? '还没开票'
+              : draft.overdueDays == null
+                ? ''
+                : draft.overdueDays > 0
+                  ? '已逾期 ' + draft.overdueDays + ' 天'
+                  : draft.overdueDays === 0
+                    ? '今天到期'
+                    : '还有 ' + -draft.overdueDays + ' 天到期'
+          const summary = ['要催 ' + money(draft.amount), timing].filter(Boolean).join(' · ')
           mask.innerHTML =
             '<div class="sheet"><h3>' + esc(draft.opportunityName || '催办') + '</h3>' +
             (contact ? '<div class="sheet-sub">' + esc(contact) + '</div>' : '') +
+            (summary ? '<div class="sheet-sub">' + esc(summary) + '</div>' : '') +
             '<div class="field"><label>催办话术</label><textarea class="textarea" rows="7" readonly>' + esc(text) + '</textarea></div>' +
             '<div class="btns" style="justify-content:flex-end">' +
             '<button type="button" class="btn" data-close>关闭</button>' +
