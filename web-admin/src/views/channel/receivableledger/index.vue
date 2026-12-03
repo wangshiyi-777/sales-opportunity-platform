@@ -218,12 +218,20 @@
       </el-table-column>
       <el-table-column label="操作" align="center" width="150" fixed="right">
         <template #default="{ row }">
+          <!-- 没有开票权限的商务（通常只有指令权）也能把这件事推给财务，不再是死胡同 -->
           <el-button
-            v-if="row.nextAction === 'invoice'"
+            v-if="row.nextAction === 'invoice' && canInvoice"
             link
             type="primary"
             @click="openInvoice(row)"
             >开票</el-button
+          >
+          <el-button
+            v-else-if="row.nextAction === 'invoice' && canInstruct"
+            link
+            type="primary"
+            @click="sendIssueInvoiceInstruction(row)"
+            >通知开票</el-button
           >
           <el-button
             v-else-if="row.nextAction === 'receipt'"
@@ -297,6 +305,9 @@ import ReceiptAllocationAllocateDialog from '../receiptallocation/ReceiptAllocat
 import ReceivableLedgerChaseDrawer from './ReceivableLedgerChaseDrawer.vue'
 import CollectionLogDialog from '../debt/CollectionLogDialog.vue'
 import { openProjectDetail } from '../components/useOpenProject'
+import { checkPermi } from '@/utils/permission'
+import { FinanceInstructionApi } from '@/api/channel/financeinstruction'
+import { generateUUID } from '@/utils'
 import { CHANNEL_DATA_CHANGED } from '../components/agent/useAgentContext'
 
 defineOptions({ name: 'ChannelReceivableLedger' })
@@ -349,6 +360,37 @@ const onChaseLog = (draft: { opportunityId?: number | null; channelName?: string
 const invoiceNoVisible = ref(false)
 const invoiceNoValue = ref('')
 const invoiceNoRow = ref<ReceivableLedgerInvoiceNo>()
+
+const canInvoice = computed(() => checkPermi(['channel:invoice:create']))
+const canInstruct = computed(() => checkPermi(['channel:finance:instruction:create']))
+
+/** 通知财务开票：把「这单该开多少」作为指令发出去，财务在指令池处理，商务不直接动账本 */
+const sendIssueInvoiceInstruction = async (row: ReceivableLedger) => {
+  if (!row.opportunityId || !row.contractId) return
+  const amount = Number(row.uninvoiced ?? 0)
+  if (!(amount > 0)) {
+    message.warning('这单没有可开票的金额')
+    return
+  }
+  try {
+    await ElMessageBox.confirm(
+      `把「${row.opportunityName ?? '该合同'}」未开票的 ${formatMoneyExact(amount)} 通知财务开票？`,
+      '通知财务开票',
+      { confirmButtonText: '发给财务', cancelButtonText: '取消' }
+    )
+  } catch {
+    return
+  }
+  await FinanceInstructionApi.create({
+    instructionType: 'issue_invoice',
+    opportunityId: row.opportunityId,
+    contractId: row.contractId,
+    requestedAmount: amount,
+    requestKey: generateUUID()
+  })
+  message.success('已通知财务，去财务指令池处理')
+  refresh()
+}
 
 const count = (value: string) => summary.value?.counts?.[value] ?? 0
 

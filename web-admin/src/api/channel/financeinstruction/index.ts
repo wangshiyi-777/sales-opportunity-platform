@@ -44,6 +44,8 @@ export interface InstructionCreateRequest {
   buyerSnapshotJson?: string | null
   requesterNote?: string | null
   requesterFileIds?: string | null
+  /** 幂等键：重试或连点不会生成重复指令 */
+  requestKey?: string | null
 }
 
 export interface ReceiptConfirmRequest {
