@@ -234,11 +234,18 @@
             >通知开票</el-button
           >
           <el-button
-            v-else-if="row.nextAction === 'receipt'"
+            v-else-if="row.nextAction === 'receipt' && canReceipt"
             link
             type="primary"
             @click="openReceipt(row)"
             >登记到账</el-button
+          >
+          <el-button
+            v-else-if="row.nextAction === 'receipt' && canInstruct"
+            link
+            type="primary"
+            @click="sendCheckReceiptInstruction(row)"
+            >请查到账</el-button
           >
           <el-button v-else link type="primary" @click="openOpportunity(row)">查看</el-button>
           <!-- 场景内按需浮现：只有还欠着钱的行才出现「催办」 -->
@@ -363,6 +370,7 @@ const invoiceNoRow = ref<ReceivableLedgerInvoiceNo>()
 
 const canInvoice = computed(() => checkPermi(['channel:invoice:create']))
 const canInstruct = computed(() => checkPermi(['channel:finance:instruction:create']))
+const canReceipt = computed(() => checkPermi(['channel:receipt:create']))
 
 /** 通知财务开票：把「这单该开多少」作为指令发出去，财务在指令池处理，商务不直接动账本 */
 const sendIssueInvoiceInstruction = async (row: ReceivableLedger) => {
@@ -389,6 +397,34 @@ const sendIssueInvoiceInstruction = async (row: ReceivableLedger) => {
     requestKey: generateUUID()
   })
   message.success('已通知财务，去财务指令池处理')
+  refresh()
+}
+
+/** 请查到账：没有登记到账权限的商务，把「该查这笔钱到没到」推给财务 */
+const sendCheckReceiptInstruction = async (row: ReceivableLedger) => {
+  if (!row.opportunityId || !row.contractId) return
+  const amount = Number(row.overdue) > 0 ? Number(row.overdue) : Number(row.invoicedUnreceived ?? 0)
+  if (!(amount > 0)) {
+    message.warning('这单没有需要核对的金额')
+    return
+  }
+  try {
+    await ElMessageBox.confirm(
+      `请财务核对「${row.opportunityName ?? '该合同'}」的到账（${formatMoneyExact(amount)}）？`,
+      '请财务查到账',
+      { confirmButtonText: '发给财务', cancelButtonText: '取消' }
+    )
+  } catch {
+    return
+  }
+  await FinanceInstructionApi.create({
+    instructionType: 'check_receipt',
+    opportunityId: row.opportunityId,
+    contractId: row.contractId,
+    requestedAmount: amount,
+    requestKey: generateUUID()
+  })
+  message.success('已通知财务查账，去财务指令池处理')
   refresh()
 }
 
