@@ -1706,16 +1706,25 @@
       }
 
       function bindTaskButtons(root, tasks) {
+        // 优先按指纹定位：后端 id 在部分风险类型上是兜底值，可能撞到同一商机下的另一条（H5-14）
+        const findTask = (el, attr) => {
+          const fp = el.dataset.taskFp
+          if (fp) {
+            const byFp = tasks.find((t) => t.fingerprint && t.fingerprint === fp)
+            if (byFp) return byFp
+          }
+          return tasks.find((t) => String(t.id) === el.dataset[attr] && t.kind === el.dataset.taskKind)
+        }
         root.querySelectorAll('[data-task-done]').forEach((btn) => {
           btn.onclick = (e) => {
             e.stopPropagation()
-            completeTask(tasks.find((t) => String(t.id) === btn.dataset.taskDone && t.kind === btn.dataset.taskKind))
+            completeTask(findTask(btn, 'taskDone'))
           }
         })
         root.querySelectorAll('[data-task-later]').forEach((btn) => {
           btn.onclick = (e) => {
             e.stopPropagation()
-            postponeTask(tasks.find((t) => String(t.id) === btn.dataset.taskLater && t.kind === btn.dataset.taskKind))
+            postponeTask(findTask(btn, 'taskLater'))
           }
         })
         root.querySelectorAll('[data-task-chase]').forEach((btn) => {
@@ -1953,8 +1962,8 @@
         (t.contractId && CHASE_KINDS.indexOf(t.kind) >= 0
           ? '<button class="btn small" data-task-chase="' + t.contractId + '">催办</button>'
           : '') +
-        '<button class="btn small" data-task-done="' + t.id + '" data-task-kind="' + esc(t.kind || '') + '">处理完成</button>' +
-        '<button class="btn small" data-task-later="' + t.id + '" data-task-kind="' + esc(t.kind || '') + '">顺延</button></div></div>'
+        '<button class="btn small" data-task-done="' + t.id + '" data-task-kind="' + esc(t.kind || '') + '" data-task-fp="' + esc(t.fingerprint || '') + '">处理完成</button>' +
+        '<button class="btn small" data-task-later="' + t.id + '" data-task-kind="' + esc(t.kind || '') + '" data-task-fp="' + esc(t.fingerprint || '') + '">顺延</button></div></div>'
 
       const followCard = (o) =>
         '<div class="item tap" data-opp="' + o.id + '">' +
@@ -2159,8 +2168,8 @@
               ? group('待办', tasks.length, tasks.map((t) =>
                   '<div class="item"><div class="item-top"><span class="item-title">' + esc(t.title) + '</span>' + dueTag(t.dueTime) + '</div>' +
                   '<div class="item-foot"><span class="item-sub">' + esc(KIND[t.kind] || '') + '</span>' +
-                  '<button class="btn small" data-task-done="' + t.id + '" data-task-kind="' + esc(t.kind || '') + '">处理完成</button>' +
-        '<button class="btn small" data-task-later="' + t.id + '" data-task-kind="' + esc(t.kind || '') + '">顺延</button></div></div>').join(''))
+                  '<button class="btn small" data-task-done="' + t.id + '" data-task-kind="' + esc(t.kind || '') + '" data-task-fp="' + esc(t.fingerprint || '') + '">处理完成</button>' +
+        '<button class="btn small" data-task-later="' + t.id + '" data-task-kind="' + esc(t.kind || '') + '" data-task-fp="' + esc(t.fingerprint || '') + '">顺延</button></div></div>').join(''))
               : '') +
             (ledger ? '<section class="group"><div class="group-head">金额</div><div class="list ledger">' + ledger + '</div></section>' : '') +
             group('跟进记录', follows.length,
