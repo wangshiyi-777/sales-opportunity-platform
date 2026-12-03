@@ -26,7 +26,20 @@ const whiteList = [
 ]
 
 const channelHome = (roles: string[]) => {
-  if (roles.some((role) => ['channel_boss', 'channel_sales', 'channel_pm', 'channel_finance'].includes(role))) {
+  // 四期（W-25）：七个标准角色里原来漏了商务主管（channel_sales_mgr）与现场实施（channel_impl），
+  // 这两个角色登录后落到框架自带首页，看不到渠道业务。现在七个角色都能落到工作台。
+  if (
+    roles.some((role) =>
+      [
+        'channel_boss',
+        'channel_sales_mgr',
+        'channel_sales',
+        'channel_pm',
+        'channel_impl',
+        'channel_finance'
+      ].includes(role)
+    )
+  ) {
     return '/channel/workbench'
   }
   return roles.includes('channel_dev') ? '/dev-space/dev-repository' : undefined
