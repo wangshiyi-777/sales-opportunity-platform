@@ -1318,11 +1318,18 @@
       }
 
       async function api(path, options = {}, retried = false) {
-        const res = await fetch(API + path, {
-          method: options.method || 'GET',
-          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + accessToken },
-          body: options.body ? JSON.stringify(options.body) : undefined
-        })
+        let res
+        try {
+          res = await fetch(API + path, {
+            method: options.method || 'GET',
+            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + accessToken },
+            body: options.body ? JSON.stringify(options.body) : undefined
+          })
+        } catch (e) {
+          // 网络层异常原来直接把 "Failed to fetch" 丢给用户（H5-10）：
+          // 断开网络和服务不可用要分开说，用户才知道是重试还是换个地方
+          throw new Error(navigator.onLine === false ? '手机好像断网了，连上网后再试' : '连不上服务器，请稍后重试')
+        }
         let data
         try {
           data = await res.json()
@@ -2496,15 +2503,22 @@
        * 读取 SSE：逐条回调事件，流结束时返回。令牌过期（返回 JSON 401）时刷新令牌后重试一次。
        */
       async function readStream(path, init, onEvent, signal, retried) {
-        const res = await fetch(API + path, {
-          method: init.method || 'GET',
-          headers: Object.assign(
-            { Accept: 'text/event-stream', Authorization: 'Bearer ' + accessToken },
-            init.body ? { 'Content-Type': 'application/json' } : {}
-          ),
-          body: init.body ? JSON.stringify(init.body) : undefined,
-          signal
-        })
+        let res
+        try {
+          res = await fetch(API + path, {
+            method: init.method || 'GET',
+            headers: Object.assign(
+              { Accept: 'text/event-stream', Authorization: 'Bearer ' + accessToken },
+              init.body ? { 'Content-Type': 'application/json' } : {}
+            ),
+            body: init.body ? JSON.stringify(init.body) : undefined,
+            signal
+          })
+        } catch (e) {
+          // 用户主动中止（切页/停止）不算错误，原样抛出交给上层忽略
+          if (e && e.name === 'AbortError') throw e
+          throw new Error(navigator.onLine === false ? '手机好像断网了，连上网后再试' : '连不上服务器，请稍后重试')
+        }
         const type = res.headers.get('content-type') || ''
         if (!res.ok || type.indexOf('application/json') >= 0) {
           let data = null
