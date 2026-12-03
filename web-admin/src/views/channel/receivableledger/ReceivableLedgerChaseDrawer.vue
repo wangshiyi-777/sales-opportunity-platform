@@ -16,7 +16,11 @@
           </div>
           <div class="chase__fact">
             <span class="chase__fact-label">这次要催</span>
-            <span class="chase__fact-value is-num">{{ formatWan(draft.amount) }}</span>
+            <span class="chase__fact-value is-num">
+              {{ formatWan(draft.amount) }}
+              <!-- 催款要能报准数：万元缩写之外给出精确到分的金额 -->
+              <span class="chase__muted">（{{ formatMoneyExact(draft.amount) }}）</span>
+            </span>
           </div>
           <div class="chase__fact">
             <span class="chase__fact-label">对应期次</span>
@@ -85,7 +89,7 @@
 
 <script setup lang="ts">
 import { ReceivableLedgerApi, ReceivableLedgerChase } from '@/api/channel/receivableledger'
-import { formatWan } from '../components/useChannelFormat'
+import { formatMoneyExact, formatWan } from '../components/useChannelFormat'
 
 defineOptions({ name: 'ReceivableLedgerChaseDrawer' })
 
