@@ -3515,14 +3515,37 @@
           }</div>${cards}<div class="row"><button class="btn primary" id="inboxSave">存进收件箱</button></div>`
           result.hidden = false
           $('inboxSave').onclick = async () => {
-            alert('已存进待确认收件箱，稍后在电脑端勾选入库')
-            $('inboxText').value = ''
-            $('inboxFile').value = ''
-            inboxFileId = ''
-            inboxPending = null
-            result.hidden = true
-            $('inboxPick').textContent = '选聊天截图'
-            loadInbox()
+            const btn = $('inboxSave')
+            if (btn.disabled) return
+            btn.disabled = true
+            try {
+              // 有入库权限的人点一下就真入库；没有权限的人保险起见只留在「待确认」，
+              // 两种都明确告诉用户结果，不再弹一句其实什么都没做的提示（H5-19）
+              if (inboxPending && inboxPending.id) {
+                try {
+                  await api('/channel/inbox/adopt', {
+                    method: 'PUT',
+                    body: {
+                      id: inboxPending.id,
+                      opportunityId: inboxPending.matchedOpportunityId || null,
+                      cards: inboxPending.cards || []
+                    }
+                  })
+                  alert('已入库')
+                } catch (e) {
+                  alert('已存进待确认收件箱，稍后在电脑端勾选入库（' + (e.message || '无入库权限') + '）')
+                }
+              }
+              $('inboxText').value = ''
+              $('inboxFile').value = ''
+              inboxFileId = ''
+              inboxPending = null
+              result.hidden = true
+              $('inboxPick').textContent = '选聊天截图'
+              loadInbox()
+            } finally {
+              btn.disabled = false
+            }
           }
         } catch (e) {
           alert(e.message || '拆解失败')
