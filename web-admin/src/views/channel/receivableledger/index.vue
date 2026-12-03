@@ -238,7 +238,16 @@
   <ReceiptForm ref="receiptFormRef" @success="refresh" />
   <ReceiptAllocationAllocateDialog ref="allocateRef" @success="refresh" />
 
-  <el-dialog v-model="invoiceNoVisible" title="补录发票号" width="420px">
+  <el-dialog v-model="invoiceNoVisible" title="补录发票号" width="440px">
+    <div v-if="invoiceNoRow" class="invoice-no-ctx">
+      <div>{{ invoiceNoRow.opportunityName }}</div>
+      <div class="ledger-muted">
+        {{ invoiceNoRow.channelName || '—' }}
+        <span v-if="invoiceNoRow.contractCode"> · 合同 {{ invoiceNoRow.contractCode }}</span>
+        <span v-if="invoiceNoRow.issuedDate"> · 开票 {{ invoiceNoRow.issuedDate }}</span>
+      </div>
+      <div class="invoice-no-amt">金额 {{ formatWan(invoiceNoRow.amount) }}</div>
+    </div>
     <el-input v-model="invoiceNoValue" placeholder="请输入发票号" />
     <template #footer>
       <el-button @click="invoiceNoVisible = false">取消</el-button>
@@ -564,6 +573,17 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   &.is-danger b {
     color: var(--el-color-danger);
   }
+}
+
+.invoice-no-ctx {
+  margin-bottom: 10px;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.invoice-no-amt {
+  font-variant-numeric: tabular-nums;
+  color: var(--el-text-color-regular);
 }
 
 .ledger-by-channel {
