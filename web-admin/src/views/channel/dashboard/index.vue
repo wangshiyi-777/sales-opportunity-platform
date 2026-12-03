@@ -110,7 +110,8 @@
     </section>
 
     <!-- 四期：顶部「＋ 记一笔」素白录入条（点击直接开三合一抽屉的记账页） -->
-    <div class="record-bar" @click="openRecord">
+    <!-- 没有任何收件/助手能力的人（如纯现场实施）不显示这条，免得点开是空的 -->
+    <div v-if="canRecord" class="record-bar" @click="openRecord">
       <Icon icon="ep:plus" class="record-bar__icon" />
       <span class="record-bar__text">记一笔：粘微信记录 / 拖入 Word、Excel、PDF、截图</span>
     </div>
@@ -448,6 +449,10 @@ const promiseReminders = ref<DebtPromiseReminder[]>([])
 /** 四期：顶部「＋ 记一笔」直接开三合一抽屉的记账页 */
 const { openAgent } = useAgentContext()
 const openRecord = () => openAgent()
+/** 收件箱投递或业务助手至少有一项，才值得给这条入口 */
+const canRecord = computed(
+  () => checkPermi(['channel:inbox:create']) || checkPermi(['channel:assistant:query'])
+)
 
 /** 四期：被折叠的「60 天以上静态缺漏」条数 */
 const staleRiskCount = computed(() => Number(summary.value?.staleRiskCount ?? 0))
