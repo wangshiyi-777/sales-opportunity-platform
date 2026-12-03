@@ -178,6 +178,8 @@
                 <div class="todo__main">
                   <div class="todo__title">
                     {{ rowTitle(row) }}
+                    <!-- 「全部」视图里各类型混排，补一个类型小标签，别让人分不清是在催钱还是催签 -->
+                    <span v-if="!activeKind" class="todo__kind">{{ riskMeta(row.kind)?.label ?? row.kind }}</span>
                     <span v-if="row.amount != null && Number(row.amount) > 0" class="todo__amount">{{
                       formatWan(row.amount)
                     }}</span>
@@ -1512,6 +1514,13 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   margin-top: 2px;
   font-size: 12px;
   color: var(--dash-muted);
+}
+
+.todo__kind {
+  margin-left: 6px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--el-text-color-secondary);
 }
 
 .todo__group-sum {
