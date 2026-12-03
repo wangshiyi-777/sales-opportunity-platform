@@ -3393,6 +3393,18 @@ class ChannelBusinessMysqlTest {
         permissionApi.allowed = null;
     }
 
+    /** 第 21 轮：工作台「这周要催的钱」行尾催办——已签未收的卡单要能带出本方合同编号 */
+    @Test
+    void stuckDealCarriesSignedContractId() {
+        login(1L, 1L);
+        // seed 合同 1 已签、已收 100 / 合同额 1000 → 属于「已签未收」
+        var stuck = collectionService.stuckDeals(null).stream()
+                .filter(item -> "signed_not_received".equals(item.getType())
+                        && Long.valueOf(1L).equals(item.getOpportunityId()))
+                .findFirst().orElseThrow();
+        assertEquals(1L, stuck.getContractId());
+    }
+
     private void issueInvoice(Long id, String invoiceNo) {
         var issue = new com.company.sales.module.channel.controller.admin.invoice.vo.InvoiceIssueReqVO();
         issue.setId(id);

@@ -26,4 +26,6 @@ public class StuckDealRespVO {
     private Integer daysSinceProgress;
     private LocalDate sinceDate;
     private String ownerName;
+    /** 已签未收时对应的本方合同编号，供「一键催办」直接带出 */
+    private Long contractId;
 }

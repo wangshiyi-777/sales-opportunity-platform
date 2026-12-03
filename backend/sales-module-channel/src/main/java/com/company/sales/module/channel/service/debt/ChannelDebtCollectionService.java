@@ -98,7 +98,11 @@ public class ChannelDebtCollectionService {
                 + "   FROM channel_contract c WHERE c.opportunity_id=op.id AND c.tenant_id=op.tenant_id AND c.deleted=0 AND c.kind='own'"
                 + "   AND " + com.company.sales.module.channel.service.amount.ChannelAmountSql.SIGNED + ") AS received_amount,"
                 + " (SELECT MIN(c.signed_date) FROM channel_contract c WHERE c.opportunity_id=op.id AND c.tenant_id=op.tenant_id"
-                + "   AND c.deleted=0 AND c.kind='own' AND " + com.company.sales.module.channel.service.amount.ChannelAmountSql.SIGNED + ") AS signed_date"
+                + "   AND c.deleted=0 AND c.kind='own' AND " + com.company.sales.module.channel.service.amount.ChannelAmountSql.SIGNED + ") AS signed_date,"
+                // 工作台「这周要催的钱」行尾直接催办：带上最新已签本方合同编号
+                + " (SELECT c.id FROM channel_contract c WHERE c.opportunity_id=op.id AND c.tenant_id=op.tenant_id"
+                + "   AND c.deleted=0 AND c.kind='own' AND " + com.company.sales.module.channel.service.amount.ChannelAmountSql.SIGNED
+                + " ORDER BY c.signed_date DESC, c.id DESC LIMIT 1) AS contract_id"
                 + " FROM channel_opportunity op WHERE op.tenant_id=? AND op.deleted=0 AND op.stage<>'lost'" + channelFilter + " AND " + vis;
         for (Map<String, Object> row : jdbcTemplate.queryForList(unpaidSql, tenant)) {
             BigDecimal contract = decimal(row.get("contract_amount"));
@@ -113,6 +117,7 @@ public class ChannelDebtCollectionService {
             StuckDealRespVO vo = new StuckDealRespVO();
             vo.setType("signed_not_received");
             vo.setOpportunityId(((Number) row.get("id")).longValue());
+            vo.setContractId(row.get("contract_id") == null ? null : ((Number) row.get("contract_id")).longValue());
             vo.setOpportunityName((String) row.get("name"));
             vo.setStage((String) row.get("stage"));
             vo.setChannelPartyId(row.get("primary_channel_party_id") == null ? null : ((Number) row.get("primary_channel_party_id")).longValue());

@@ -233,6 +233,15 @@
             <div class="money-row__right">
               <b>{{ formatWan(row.amount) }}</b>
               <span v-if="row.due">{{ row.due }}</span>
+              <el-button
+                v-if="row.contractId && canChase"
+                link
+                type="primary"
+                size="small"
+                @click.stop="openChaseByContract(row.contractId!, row.name)"
+              >
+                催办
+              </el-button>
             </div>
           </div>
           <el-button
@@ -460,7 +469,7 @@ const rowTitle = (row: DashboardRisk) => {
 
 /** 这周要催的钱：承诺到期的 + 签了没收完卡住的 */
 const weekCollect = computed(() => {
-  const rows: { key: string; name: string; sub: string; amount: number; due: string }[] = []
+  const rows: { key: string; name: string; sub: string; amount: number; due: string; contractId?: number | null }[] = []
   for (const item of promiseReminders.value) {
     rows.push({
       key: `p${item.id}`,
@@ -477,7 +486,8 @@ const weekCollect = computed(() => {
       name: item.opportunityName,
       sub: `${item.channelName ?? ''} · 卡 ${item.stuckDays} 天`,
       amount: Number(item.unpaidAmount ?? 0),
-      due: ''
+      due: '',
+      contractId: item.contractId ?? null
     })
   }
   rows.sort((a, b) => b.amount - a.amount)
@@ -660,6 +670,11 @@ const canChase = computed(() => checkPermi(['channel:receivable-plan:query']))
 const openChase = (row: DashboardRisk) => {
   if (!row.contractId) return
   chaseDrawerRef.value?.open(row.contractId, row.opportunityName)
+}
+/** 「这周要催的钱」行尾催办：合同号已在后端带出，不用再查 */
+const openChaseByContract = (contractId: number, name?: string) => {
+  chaseDrawerRef.value?.setLogEnabled?.(false)
+  chaseDrawerRef.value?.open(contractId, name)
 }
 const handleRisk = (row: DashboardRisk) => {
   const action = riskAction(row)

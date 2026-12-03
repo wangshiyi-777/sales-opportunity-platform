@@ -213,6 +213,8 @@ export interface StuckDeal {
   daysSinceProgress: number
   sinceDate?: string | null
   ownerName?: string | null
+  /** 已签未收对应的本方合同编号，供一键催办 */
+  contractId?: number | null
 }
 
 /** 欠款账龄分组 */
