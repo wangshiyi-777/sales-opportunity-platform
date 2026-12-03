@@ -2696,6 +2696,8 @@
         const text = (message === undefined ? $('input').value : message).trim()
         if (!text) return
         $('input').value = ''
+        // 发出去后把输入框收回到 1 行高
+        if (typeof autoGrowInput === 'function') autoGrowInput()
         addMsg('user', text)
         const reply = newReply()
         const body = { message: text, conversationId: chat.conversationId || undefined }
@@ -2977,6 +2979,20 @@
       }
 
       $('sendBtn').onclick = () => send()
+      // 输入框随内容长高（最多 5 行），长句子不用在一行里左右滚；发出去后收回到 1 行
+      const autoGrowInput = () => {
+        const el = $('input')
+        if (!el) return
+        el.style.height = 'auto'
+        const line = 24
+        const max = line * 5 + 20
+        el.style.height = Math.min(el.scrollHeight, max) + 'px'
+      }
+      $('input').addEventListener('input', autoGrowInput)
+      $('input').addEventListener('keydown', (e) => {
+        // Shift+Enter 换行，Enter 仍发送
+        if (e.key === 'Enter' && !e.shiftKey) setTimeout(autoGrowInput, 0)
+      })
       $('input').addEventListener('keydown', (e) => {
         if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
           e.preventDefault()
