@@ -18,6 +18,9 @@
       </div>
       <div class="ledger-summary__item is-danger">
         <span>逾期</span><b>{{ formatWan(summary?.overdue) }}</b>
+        <i v-if="Number(summary?.overdueOver90 ?? 0) > 0" class="ledger-over90">
+          其中 90 天以上 {{ formatWan(summary?.overdueOver90) }}
+        </i>
       </div>
       <div v-if="copyMeta && count(focus) > 0" class="ledger-summary__copy">
         <el-button link type="primary" :loading="copying" @click="copyFocusList">
@@ -580,6 +583,13 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   display: flex;
   gap: 8px;
   margin-bottom: 12px;
+}
+
+.ledger-over90 {
+  display: block;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  font-style: normal;
 }
 
 .ledger-muted {

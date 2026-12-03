@@ -119,7 +119,10 @@ public class ChannelReceivableLedgerService {
                 + " SUM(CASE WHEN t.received + t.deducted < t.contract_amount THEN 1 ELSE 0 END) c_all,"
                 + " SUM(CASE WHEN t.invoiced = 0 THEN 1 ELSE 0 END) c_signed_not_invoiced,"
                 + " SUM(CASE WHEN t.invoiced > t.received + t.deducted THEN 1 ELSE 0 END) c_invoiced_not_received,"
-                + " SUM(CASE WHEN t.overdue > 0 THEN 1 ELSE 0 END) c_overdue"
+                + " SUM(CASE WHEN t.overdue > 0 THEN 1 ELSE 0 END) c_overdue,"
+                // 逾期里拖了 90 天以上的部分：这是最容易被忘掉、也最该优先追的钱
+                + " COALESCE(SUM(CASE WHEN t.overdue > 0 AND t.earliest_due < DATE_SUB(CURRENT_DATE, INTERVAL 90 DAY)"
+                + "   THEN t.overdue ELSE 0 END),0) overdue_90"
                 + " FROM (" + inner() + ") t", ChannelTenantContext.tenantId());
         ReceivableLedgerSummaryRespVO vo = new ReceivableLedgerSummaryRespVO();
         vo.setContractAmount(decimal(row.get("contract_amount")));
@@ -127,6 +130,7 @@ public class ChannelReceivableLedgerService {
         vo.setDeducted(decimal(row.get("deducted")));
         vo.setInvoicedUnreceived(decimal(row.get("invoiced_unreceived")));
         vo.setOverdue(decimal(row.get("overdue")));
+        vo.setOverdueOver90(decimal(row.get("overdue_90")));
         Map<String, Integer> counts = new LinkedHashMap<>();
         counts.put("all", intOf(row.get("c_all")));
         counts.put("signed_not_invoiced", intOf(row.get("c_signed_not_invoiced")));

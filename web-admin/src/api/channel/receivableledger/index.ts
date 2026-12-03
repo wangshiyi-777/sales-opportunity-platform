@@ -32,6 +32,8 @@ export interface ReceivableLedgerSummary {
   received?: number | string | null
   invoicedUnreceived?: number | string | null
   overdue?: number | string | null
+  /** 逾期里超过 90 天仍未收的部分 */
+  overdueOver90?: number | string | null
   counts?: Record<string, number>
   /** 逾期金额最高的前几个渠道 */
   overdueByChannel?: { channelPartyId?: number | null; channelName?: string | null; overdue?: number | string | null; contractCount?: number | null }[]

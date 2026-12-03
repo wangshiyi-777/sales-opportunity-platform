@@ -16,6 +16,9 @@ public class ReceivableLedgerSummaryRespVO {
     private BigDecimal invoicedUnreceived;
     private BigDecimal overdue;
 
+    @Schema(description = "逾期里超过 90 天仍未收的部分")
+    private BigDecimal overdueOver90;
+
     @Schema(description = "交付中：按验收付款、项目还没验收的应收金额（签约与开票之间的那一段）")
     private BigDecimal delivering;
     @Schema(description = "交付中的项目数")

@@ -3480,6 +3480,20 @@ class ChannelBusinessMysqlTest {
         assertTrue(row.getOverdue().signum() > 0);
     }
 
+    /** 第 40 轮：逾期汇总要单独标出「拖了 90 天以上」的那部分 */
+    @Test
+    void ledgerSummarySeparatesOverdueOver90Days() {
+        login(1L, 1L);
+        jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_SUB(CURRENT_DATE, INTERVAL 120 DAY) WHERE id=1");
+        var summary = ledgerService.summary();
+        assertTrue(summary.getOverdue().signum() > 0);
+        assertEquals(0, summary.getOverdue().compareTo(summary.getOverdueOver90()),
+                () -> "overdue=" + summary.getOverdue() + " over90=" + summary.getOverdueOver90());
+        // 未满 90 天时不应计入 90 天以上
+        jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_SUB(CURRENT_DATE, INTERVAL 20 DAY) WHERE id=1");
+        assertEquals(0, ledgerService.summary().getOverdueOver90().signum());
+    }
+
     private void issueInvoice(Long id, String invoiceNo) {
         var issue = new com.company.sales.module.channel.controller.admin.invoice.vo.InvoiceIssueReqVO();
         issue.setId(id);
