@@ -10,6 +10,7 @@ import { ChangeApi, Change } from '@/api/channel/change'
 import { ReceiptApi, Receipt } from '@/api/channel/receipt'
 import { ReceivablePlanApi, ReceivablePlan } from '@/api/channel/receivableplan'
 import { ChannelCommonApi, ChannelNameType } from '@/api/channel/common'
+import { formatWan } from './useChannelFormat'
 
 /**
  * 渠道业务外键名称解析：把列表中的外键 ID 解析为业务名称展示。
@@ -101,8 +102,9 @@ export const invalidateChannelNames = (type?: ChannelNameType) => {
 }
 
 const solutionLabel = (item: SolutionVersion) => `v${item.versionNo} · ${item.title ?? ''}`
+// 结算价按全站统一的万元格式展示，不要直接拼原始数字（W-21）
 const quoteLabel = (item: QuoteVersion) =>
-  `v${item.versionNo} · 结算${item.channelSettlementAmount ?? '未知'}`
+  `v${item.versionNo} · 结算${item.channelSettlementAmount == null ? '未知' : formatWan(item.channelSettlementAmount)}`
 
 /**
  * 四期（W-12）：清空名称缓存。
