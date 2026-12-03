@@ -1803,7 +1803,9 @@
           '<div class="flow-steps">' +
           '<div class="s-inv"><span>已开票</span>' + amt(a.invoicedAmount) + '</div>' +
           '<div class="s-rcv"><span>已回款</span>' + amt(a.receivedAmount) + '</div>' +
-          '<div class="s-due' + (overdue ? ' on' : '') + '"><span>逾期未收</span>' + amt(a.overdueAmount) + '</div>' +
+          '<div class="s-due' + (overdue ? ' on' : '') + '"' +
+          (overdue ? ' id="flowDue" role="button" tabindex="0"' : '') + '><span>逾期未收</span>' +
+          amt(a.overdueAmount) + '</div>' +
           '</div></section>'
         )
       }
@@ -1879,6 +1881,11 @@
           bindOppLinks(view)
           bindTaskButtons(view, tasks)
           bindExtraTabs(view)
+          // 有逾期时点这一格直接去核账（没有财务权限的人这一格本来就不会显示）
+          if ($('flowDue') && (identity.caps || {}).capFinanceOps) {
+            $('flowDue').onclick = () => switchTab('finance')
+            $('flowDue').style.cursor = 'pointer'
+          }
           if ($('debtMissing')) {
             $('debtMissing').onclick = () => {
               switchTab('chat')
