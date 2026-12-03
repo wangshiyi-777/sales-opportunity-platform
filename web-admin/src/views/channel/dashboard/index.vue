@@ -244,6 +244,9 @@
               </el-button>
             </div>
           </div>
+          <div v-if="weekCollect.moreCount > 0" class="panel__note">
+            另有 {{ weekCollect.moreCount }} 笔未列出（已计入合计）
+          </div>
           <el-button
             v-if="weekCollect.rows.length"
             link
@@ -516,7 +519,14 @@ const weekCollect = computed(() => {
     })
   }
   rows.sort((a, b) => b.amount - a.amount)
-  return { rows: rows.slice(0, 5), total: rows.reduce((sum, row) => sum + row.amount, 0) }
+  // 列表只显示金额最大的 5 笔，但要告诉用户「还有几笔没列出来」，否则会以为就这些
+  return {
+    rows: rows.slice(0, 5),
+    /** 复制清单要用全量，不能只发前 5 笔却给出全量合计 */
+    all: rows,
+    total: rows.reduce((sum, row) => sum + row.amount, 0),
+    moreCount: Math.max(0, rows.length - 5)
+  }
 })
 
 /** 未来 3 个月要收的钱（应收计划 + 承诺，按把握度加权） */
@@ -538,7 +548,7 @@ const forecastAllZero = computed(
 
 /** 催款清单：复制成一段能直接发微信的文字 */
 const copyCollectList = async () => {
-  const lines = weekCollect.value.rows.map(
+  const lines = weekCollect.value.all.map(
     (row) => `· ${row.name}：${formatWan(row.amount)}${row.sub ? `（${row.sub}）` : ''}`
   )
   const text = `【要催的钱】合计 ${formatWan(weekCollect.value.total)}\n${lines.join('\n')}`
