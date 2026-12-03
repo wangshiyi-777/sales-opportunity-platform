@@ -457,7 +457,9 @@ public class ChannelReminderService {
                 }
                 case "accepted_not_invoiced" -> {
                     resource = "receivable_plan"; table = "p";
-                    select = "p.id,COALESCE(" + assignedFinance + ",p.owner_user_id,op.owner_user_id),p.name";
+                    select = "p.id,COALESCE(" + assignedFinance + ",p.owner_user_id,op.owner_user_id),p.name,"
+                            // 催开票也要说清「还差多少票没开」：本期应收减去本期已开票
+                            + " (p.amount - " + PLAN_INVOICED + ") risk_amount";
                     joins = " JOIN channel_contract c ON c.opportunity_id=op.id AND c.tenant_id=op.tenant_id AND c.deleted=0"
                             + " JOIN channel_receivable_plan p ON p.contract_id=c.id AND p.tenant_id=op.tenant_id"
                             + " JOIN channel_acceptance acceptance ON acceptance.id=p.acceptance_id AND acceptance.tenant_id=op.tenant_id AND acceptance.deleted=0";

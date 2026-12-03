@@ -3521,6 +3521,35 @@ class ChannelBusinessMysqlTest {
         assertTrue(risk.getTitle().contains("500"), () -> "title=" + risk.getTitle());
     }
 
+    /** 第 44 轮：「验收了未开票」待办标题要带待开票金额（本期应收 − 本期已开票） */
+    @Test
+    void acceptedNotInvoicedRiskCarriesPendingInvoiceAmount() {
+        login(1L, 1L);
+        Long projectId = createProject();
+        jdbc.update("UPDATE channel_receivable_plan SET amount=800, trigger_type='milestone' WHERE id=1");
+        jdbc.update("UPDATE channel_project SET own_contract_id=1 WHERE id=?", projectId);
+        // 造一条终验里程碑并标记通过，再把应收计划挂到它上面
+        jdbc.update("INSERT INTO channel_acceptance(id,project_id,kind,name,status,planned_date,completed_time,sort_no,confirmed_by,tenant_id)"
+                + " VALUES(9001,?,'final','终验','passed',DATE_SUB(CURRENT_DATE, INTERVAL 2 DAY),DATE_SUB(NOW(), INTERVAL 2 DAY),1,1,1)",
+                projectId);
+        jdbc.update("UPDATE channel_receivable_plan SET acceptance_id=9001 WHERE id=1");
+        // 本期已开票 300 → 待开票 500
+        var issue = new com.company.sales.module.channel.controller.admin.invoice.vo.InvoiceIssueReqVO();
+        issue.setId(invoiceService.saveDraft(invoice("acc-inv-1", "300")));
+        issue.setLockVersion(0);
+        issue.setInvoiceNo("INV-ACC-1");
+        issue.setIssuedDate(java.time.LocalDate.now());
+        invoiceService.issue(issue);
+        jdbc.update("INSERT INTO channel_reminder_rule(code,name,kind,threshold_days,repeat_interval_days,notify_channels,tenant_id)"
+                + " VALUES('acc','验收待开票','accepted_not_invoiced',0,1,JSON_ARRAY('internal_task'),1)");
+        var risk = reminderService.risksForDashboard().stream()
+                .filter(item -> "accepted_not_invoiced".equals(item.getKind()))
+                .findFirst().orElseThrow();
+        assertNotNull(risk.getAmount());
+        assertEquals(0, new BigDecimal("500").compareTo(risk.getAmount()), () -> "amount=" + risk.getAmount());
+        assertTrue(risk.getTitle().contains("500"), () -> "title=" + risk.getTitle());
+    }
+
     private void issueInvoice(Long id, String invoiceNo) {
         var issue = new com.company.sales.module.channel.controller.admin.invoice.vo.InvoiceIssueReqVO();
         issue.setId(id);
