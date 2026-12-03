@@ -245,7 +245,10 @@
             <h2>这周要催的钱</h2>
             <b class="panel__sum is-bad">{{ formatWan(weekCollect.total) }}</b>
           </div>
-          <div v-if="!weekCollect.rows.length" class="panel__empty">这周没有要催的。</div>
+          <div v-if="!weekCollect.rows.length" class="panel__empty">
+            这周没有要催的。
+            <div class="panel__note">有「还款承诺快到期」或「签了还没收完」的单子会出现在这里。</div>
+          </div>
           <div v-for="row in weekCollect.rows" :key="row.key" class="money-row">
             <div class="money-row__main">
               <div class="money-row__name">{{ row.name }}</div>
