@@ -1,7 +1,7 @@
 <template>
   <!-- 合并页：一个路由下面用一层页签装若干个原独立页面（全站改版「6 个页面合成 1 个」的做法） -->
   <div class="merged-page">
-    <el-tabs v-model="active" class="merged-page__tabs">
+    <el-tabs v-model="active" class="merged-page__tabs" @tab-change="syncQuery">
       <el-tab-pane v-for="tab in visibleTabs" :key="tab.key" :label="tab.label" :name="tab.key">
         <component :is="tab.comp" v-if="active === tab.key" />
       </el-tab-pane>
@@ -53,6 +53,18 @@ const resolveTab = (key?: unknown) =>
 
 // 支持 ?tab=xxx 直接落到某个页签（全局搜索、旧网址跳转都用得上）
 const active = ref(resolveTab(route.query.tab))
+
+const router = useRouter()
+/**
+ * 手动切页签时把 ?tab= 同步到地址栏：
+ * useChannelColumns 的存储键是按「路由 + 页签」拼的（W-2），
+ * 不同步 query 的话三个页签仍会共用一份列设置。
+ */
+const syncQuery = (key: string | number) => {
+  const next = String(key)
+  if (String(route.query.tab ?? '') === next) return
+  router.replace({ path: route.path, query: { ...route.query, tab: next } })
+}
 
 /** 权限变化（登录用户切换）后，当前页签可能已不可见，回落到第一个可见页签 */
 watch(visibleTabs, () => {
