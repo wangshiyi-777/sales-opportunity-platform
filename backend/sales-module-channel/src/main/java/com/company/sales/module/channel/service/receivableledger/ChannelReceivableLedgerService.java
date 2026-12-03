@@ -120,10 +120,16 @@ public class ChannelReceivableLedgerService {
                 + " SUM(CASE WHEN t.invoiced = 0 THEN 1 ELSE 0 END) c_signed_not_invoiced,"
                 + " SUM(CASE WHEN t.invoiced > t.received + t.deducted THEN 1 ELSE 0 END) c_invoiced_not_received,"
                 + " SUM(CASE WHEN t.overdue > 0 THEN 1 ELSE 0 END) c_overdue,"
-                // 逾期里拖了 90 天以上的部分：这是最容易被忘掉、也最该优先追的钱
-                + " COALESCE(SUM(CASE WHEN t.overdue > 0 AND t.earliest_due < DATE_SUB(CURRENT_DATE, INTERVAL 90 DAY)"
-                + "   THEN t.overdue ELSE 0 END),0) overdue_90"
-                + " FROM (" + inner() + ") t", ChannelTenantContext.tenantId());
+                // 逾期里拖了 90 天以上的部分：按「期次」逐条判断，
+                // 同一合同里刚到期的那几期不能被算进老账（用合同最早的到期日会多算）。
+                + " COALESCE((SELECT SUM(p.amount - " + PLAN_SETTLED + ") FROM channel_receivable_plan p"
+                + "   JOIN channel_contract c ON c.id=p.contract_id AND c.tenant_id=p.tenant_id AND c.deleted=0"
+                + "   JOIN channel_opportunity op ON op.id=c.opportunity_id AND op.tenant_id=c.tenant_id AND op.deleted=0"
+                + "   WHERE p.tenant_id=? AND p.deleted=0 AND p.status='active' AND c.kind='own' AND " + SIGNED
+                + "   AND p.due_date IS NOT NULL AND p.due_date < DATE_SUB(CURRENT_DATE, INTERVAL 90 DAY)"
+                + "   AND p.amount > " + PLAN_SETTLED
+                + "   AND " + businessGuard.visibility("op", false) + "),0) overdue_90"
+                + " FROM (" + inner() + ") t", ChannelTenantContext.tenantId(), ChannelTenantContext.tenantId());
         ReceivableLedgerSummaryRespVO vo = new ReceivableLedgerSummaryRespVO();
         vo.setContractAmount(decimal(row.get("contract_amount")));
         vo.setReceived(decimal(row.get("received")));

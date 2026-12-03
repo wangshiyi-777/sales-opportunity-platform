@@ -3558,6 +3558,46 @@ class ChannelBusinessMysqlTest {
         assertFalse(risk.getTitle().contains("500"), () -> "title=" + risk.getTitle());
     }
 
+    /**
+     * 第 100 轮收口：台账汇总里的各个数要互相自洽——
+     * 逾期总额 ≥ 90 天以上部分、筛选项条数与明细一致、渠道分布合计等于逾期总额。
+     */
+    @Test
+    void ledgerSummaryNumbersAreSelfConsistent() {
+        login(1L, 1L);
+        jdbc.update("UPDATE channel_opportunity SET primary_channel_party_id=1 WHERE id=1");
+        jdbc.update("UPDATE channel_receivable_plan SET amount=500, due_date=DATE_SUB(CURRENT_DATE, INTERVAL 120 DAY) WHERE id=1");
+        allocationService.allocate(allocation("sum-consistency-100", "100"));
+        jdbc.update("INSERT INTO channel_receivable_plan(id,contract_id,installment_no,name,amount,trigger_type,due_date,owner_user_id,tenant_id)"
+                + " VALUES(2,1,2,'近期逾期',200,'date',DATE_SUB(CURRENT_DATE, INTERVAL 5 DAY),1,1)");
+
+        var summary = ledgerService.summary();
+        // 明细：到期未核销的两期
+        var pageReq = new com.company.sales.module.channel.controller.admin.receivableledger.vo.ReceivableLedgerPageReqVO();
+        pageReq.setPageNo(1);
+        pageReq.setPageSize(10);
+        pageReq.setFocus("overdue");
+        var overdueRows = ledgerService.list(pageReq);
+        assertEquals(summary.getCounts().get("overdue").intValue(), overdueRows.getTotal().intValue());
+        // 逾期总额 = 明细里各行逾期之和
+        var sum = overdueRows.getList().stream()
+                .map(item -> item.getOverdue())
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertEquals(0, summary.getOverdue().compareTo(sum), () -> "summary=" + summary.getOverdue() + " detail=" + sum);
+        // 90 天以上部分不超过逾期总额，且这里恰好等于最早那期（400）
+        assertTrue(summary.getOverdueOver90().compareTo(summary.getOverdue()) <= 0);
+        assertEquals(0, new BigDecimal("400").compareTo(summary.getOverdueOver90()),
+                () -> "over90=" + summary.getOverdueOver90());
+        // 渠道分布合计等于逾期总额
+        var byChannel = summary.getOverdueByChannel().stream()
+                .map(item -> item.getOverdue())
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertEquals(0, summary.getOverdue().compareTo(byChannel), () -> "channel=" + byChannel);
+        // 筛选项条数与明细方法一致
+        assertEquals(ledgerService.unallocatedCount(), summary.getCounts().get("unallocated").intValue());
+        assertEquals(ledgerService.invoiceNoMissingCount(), summary.getCounts().get("invoice_no_missing").intValue());
+    }
+
     private void issueInvoice(Long id, String invoiceNo) {
         var issue = new com.company.sales.module.channel.controller.admin.invoice.vo.InvoiceIssueReqVO();
         issue.setId(id);
