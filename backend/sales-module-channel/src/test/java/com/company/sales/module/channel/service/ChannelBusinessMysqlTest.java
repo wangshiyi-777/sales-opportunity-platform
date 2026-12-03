@@ -1997,6 +1997,9 @@ class ChannelBusinessMysqlTest {
                 .findFirst().orElseThrow();
         // 工作台行要能直接带出合同号，前端点「催办」才不用再去搜合同
         assertEquals(1L, overdue.getContractId());
+        // 收款类待办要带出金额，标题里能一眼看到「哪笔最贵」
+        assertNotNull(overdue.getAmount());
+        assertTrue(overdue.getTitle().contains("100"), () -> "title=" + overdue.getTitle());
         // 非收款类风险不应乱带合同号
         summary.getRisks().stream()
                 .filter(risk -> !Set.of("overdue_receivable", "invoiced_not_received").contains(risk.getKind()))

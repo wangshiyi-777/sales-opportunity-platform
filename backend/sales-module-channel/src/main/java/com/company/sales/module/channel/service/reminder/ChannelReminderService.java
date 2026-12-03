@@ -398,7 +398,7 @@ public class ChannelReminderService {
                 }
                 case "overdue_receivable", "receivable_due_soon" -> {
                     resource = "receivable_plan"; table = "p";
-                    select = "p.id,COALESCE(p.owner_user_id,op.owner_user_id),p.name,c.id contract_id";
+                    select = "p.id,COALESCE(p.owner_user_id,op.owner_user_id),p.name,c.id contract_id,p.amount risk_amount";
                     joins = " JOIN channel_contract c ON c.opportunity_id=op.id AND c.tenant_id=op.tenant_id"
                             + " JOIN channel_receivable_plan p ON p.contract_id=c.id AND p.tenant_id=op.tenant_id";
                     condition = "c.deleted=0 AND c.kind='own' AND " + SIGNED
@@ -562,6 +562,19 @@ public class ChannelReminderService {
                 risk.setTargetId(row.getLong(1));
                 risk.setOwnerUserId(row.getLong(2));
                 String title = rule.getName() + "：" + row.getString(3);
+                // 收款类待办把金额写进标题：「逾期回款：首款 13.5 万」一眼看出哪笔最急最贵
+                java.math.BigDecimal riskAmount = null;
+                try {
+                    riskAmount = row.getBigDecimal("risk_amount");
+                } catch (java.sql.SQLException ignored) {
+                    // 非收款类风险没有这一列
+                }
+                if (riskAmount != null) {
+                    risk.setAmount(riskAmount);
+                    if (riskAmount.signum() > 0) {
+                        title = title + " " + riskAmount.stripTrailingZeros().toPlainString() + " 元";
+                    }
+                }
                 risk.setTitle(title.substring(0, Math.min(200, title.length())));
                 risk.setOpportunityId(row.getLong("opportunity_id"));
                 try {

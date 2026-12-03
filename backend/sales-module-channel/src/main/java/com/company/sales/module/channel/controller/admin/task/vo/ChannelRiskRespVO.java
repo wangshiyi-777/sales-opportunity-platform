@@ -21,4 +21,6 @@ public class ChannelRiskRespVO {
     private String fingerprint;
     /** 收款类待办（逾期回款/开票未收）对应的本方合同编号，点「催办」直接带出；其他类型为空 */
     private Long contractId;
+    /** 收款类待办的应收金额（元），其余为空 */
+    private java.math.BigDecimal amount;
 }

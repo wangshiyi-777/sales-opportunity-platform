@@ -84,6 +84,8 @@ public class ChannelDashboardRespVO {
         private Long targetId;
         /** 收款类待办（逾期回款/开票未收）对应的本方合同编号，供「一键催办」直接带出 */
         private Long contractId;
+        /** 收款类待办的应收金额（元） */
+        private BigDecimal amount;
     }
 
     @Data
