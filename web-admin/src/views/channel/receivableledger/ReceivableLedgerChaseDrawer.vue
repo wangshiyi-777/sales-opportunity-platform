@@ -51,6 +51,12 @@
             <span class="chase__fact-label">上次承诺</span>
             <span class="chase__fact-value">{{ draft.lastPromiseDate }}</span>
           </div>
+          <div v-if="draft.daysSinceLastLog != null" class="chase__fact">
+            <span class="chase__fact-label">上次催款</span>
+            <span class="chase__fact-value">
+              {{ draft.daysSinceLastLog === 0 ? '今天已经催过' : draft.daysSinceLastLog + ' 天前' }}
+            </span>
+          </div>
           <div v-if="lines.length" class="chase__fact">
             <span class="chase__fact-label">对账提示</span>
             <span class="chase__fact-value">{{ lines }}</span>

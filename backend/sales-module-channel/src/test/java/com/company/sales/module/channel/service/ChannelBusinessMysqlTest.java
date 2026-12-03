@@ -634,6 +634,13 @@ class ChannelBusinessMysqlTest {
         assertEquals(java.util.List.of("03219988"), draft.getInvoiceNos());
         assertEquals("张经理", draft.getContactName());
         assertEquals("13800001111", draft.getContactPhone());
+        // 上次催款按「这一单」算：别的项目催过不算；没有 channel:debt:query 时不带出
+        jdbc.update("INSERT INTO channel_follow_up(opportunity_id,author_user_id,occurred_time,method,content,tenant_id)"
+                + " VALUES(1,1,DATE_SUB(NOW(), INTERVAL 4 DAY),'phone','打过一个电话',1)");
+        assertEquals(4, ledgerService.chaseDraft(1L).getDaysSinceLastLog());
+        permissionApi.denied = "channel:debt:query";
+        assertNull(ledgerService.chaseDraft(1L).getDaysSinceLastLog());
+        permissionApi.denied = null;
         // 催之前先心里有数：合同额 / 已收 / 还差
         assertEquals(0, new BigDecimal("300000").compareTo(draft.getContractAmount()),
                 () -> "contractAmount=" + draft.getContractAmount());

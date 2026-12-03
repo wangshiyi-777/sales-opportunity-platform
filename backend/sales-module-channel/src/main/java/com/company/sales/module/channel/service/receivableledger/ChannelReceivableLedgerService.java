@@ -417,16 +417,22 @@ public class ChannelReceivableLedgerService {
                 if (!promises.isEmpty()) {
                     draft.setLastPromiseDate(toLocalDate(promises.get(0).get("promised_date")));
                 }
-                // 最近一次催款沟通距今天数
-                List<Map<String, Object>> logs = jdbcTemplate.queryForList(
-                        "SELECT MAX(l.log_date) last_date FROM channel_collection_log l"
-                                + " WHERE l.channel_party_id=? AND l.tenant_id=? AND l.deleted=0",
-                        channelPartyId, tenant);
-                LocalDate lastLog = logs.isEmpty() ? null : toLocalDate(logs.get(0).get("last_date"));
-                if (lastLog != null) {
-                    draft.setDaysSinceLastLog((int) Math.max(0, ChronoUnit.DAYS.between(lastLog, LocalDate.now())));
-                }
             }
+        }
+        // 最近一次催款沟通距今天数：按「这一单」算（催款日志或跟进取最新）。
+        // 原来按渠道算，别的项目催过也会算进来，催话术会误说「上次催过」。直客没有渠道也算得出。
+        // 催款记录属敏感账目：与「上次承诺」同一道闸门，只有具备 channel:debt:query 才带出。
+        List<Map<String, Object>> logs = businessGuard.hasPermission("channel:debt:query") ? jdbcTemplate.queryForList(
+                "SELECT GREATEST("
+                        + " COALESCE((SELECT MAX(cl.log_date) FROM channel_collection_log cl"
+                        + "   WHERE cl.opportunity_id=? AND cl.tenant_id=? AND cl.deleted=0), '1970-01-01'),"
+                        + " COALESCE((SELECT DATE(MAX(f.occurred_time)) FROM channel_follow_up f"
+                        + "   WHERE f.opportunity_id=? AND f.tenant_id=? AND f.deleted=0), '1970-01-01')"
+                        + " ) last_date",
+                opportunityId, tenant, opportunityId, tenant) : List.of();
+        LocalDate lastLog = logs.isEmpty() ? null : toLocalDate(logs.get(0).get("last_date"));
+        if (lastLog != null && lastLog.getYear() > 1970) {
+            draft.setDaysSinceLastLog((int) Math.max(0, ChronoUnit.DAYS.between(lastLog, LocalDate.now())));
         }
 
         // 对接人：渠道主联系人
