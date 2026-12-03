@@ -3497,6 +3497,30 @@ class ChannelBusinessMysqlTest {
         assertEquals(0, ledgerService.summary().getOverdueOver90().signum());
     }
 
+    /** 第 43 轮：「开票未收」待办标题也要带金额（这张发票还差多少） */
+    @Test
+    void invoicedNotReceivedRiskCarriesInvoiceAmount() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_reminder_rule(code,name,kind,threshold_days,repeat_interval_days,notify_channels,tenant_id)"
+                + " VALUES('inv','开票未收','invoiced_not_received',0,1,JSON_ARRAY('internal_task'),1)");
+        jdbc.update("UPDATE channel_receivable_plan SET amount=600, due_date=DATE_SUB(CURRENT_DATE, INTERVAL 3 DAY) WHERE id=1");
+        jdbc.update("UPDATE channel_contract SET amount=600 WHERE id=1");
+        var issue = new com.company.sales.module.channel.controller.admin.invoice.vo.InvoiceIssueReqVO();
+        issue.setId(invoiceService.saveDraft(invoice("risk-inv-1", "500")));
+        issue.setLockVersion(0);
+        issue.setInvoiceNo("INV-RISK-1");
+        issue.setIssuedDate(java.time.LocalDate.now().minusDays(10));
+        invoiceService.issue(issue);
+        var summary = dashboardService.summary(null);
+        var risk = summary.getRisks().stream()
+                .filter(item -> "invoiced_not_received".equals(item.getKind()))
+                .findFirst().orElseThrow();
+        assertEquals(1L, risk.getContractId());
+        assertNotNull(risk.getAmount());
+        assertEquals(0, new BigDecimal("500").compareTo(risk.getAmount()), () -> "amount=" + risk.getAmount());
+        assertTrue(risk.getTitle().contains("500"), () -> "title=" + risk.getTitle());
+    }
+
     private void issueInvoice(Long id, String invoiceNo) {
         var issue = new com.company.sales.module.channel.controller.admin.invoice.vo.InvoiceIssueReqVO();
         issue.setId(id);

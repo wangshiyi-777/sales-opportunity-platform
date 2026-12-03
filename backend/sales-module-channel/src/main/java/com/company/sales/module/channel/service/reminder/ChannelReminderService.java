@@ -439,7 +439,11 @@ public class ChannelReminderService {
                 }
                 case "invoiced_not_received" -> {
                     resource = "invoice"; table = "invoice";
-                    select = "invoice.id,COALESCE(op.owner_user_id,invoice.owner_user_id),invoice.code,c.id contract_id";
+                    select = "invoice.id,COALESCE(op.owner_user_id,invoice.owner_user_id),invoice.code,c.id contract_id,"
+                            // 标题里给「这张发票还差多少」：发票金额扣掉已红冲的部分
+                            + " (invoice.amount - COALESCE((SELECT SUM(red.amount) FROM channel_invoice red"
+                            + "   WHERE red.red_of_invoice_id=invoice.id AND red.tenant_id=op.tenant_id AND red.deleted=0"
+                            + "   AND red.status='red_offset'),0)) risk_amount";
                     joins = " JOIN channel_invoice invoice ON invoice.opportunity_id=op.id AND invoice.tenant_id=op.tenant_id"
                             + " JOIN channel_contract c ON c.id=invoice.contract_id AND c.tenant_id=invoice.tenant_id";
                     condition = "c.deleted=0 AND c.kind='own' AND " + SIGNED + " AND invoice.deleted=0 AND invoice.status='issued'"
