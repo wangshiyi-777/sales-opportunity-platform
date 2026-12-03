@@ -203,14 +203,11 @@ const eventGroups = computed(() => {
   background: var(--el-fill-color-blank);
   border: 1px solid var(--el-border-color-lighter);
   border-radius: 8px;
-  transition:
-    box-shadow 0.2s,
-    border-color 0.2s;
+  transition: border-color 0.2s;
 }
 
 .tl-card:hover {
   border-color: var(--el-color-primary-light-5);
-  box-shadow: 0 2px 10px rgb(0 0 0 / 6%);
 }
 
 .tl-head {

@@ -73,7 +73,7 @@ onMounted(async () => {
   border-radius: 10px;
   overflow: hidden;
   background: var(--el-bg-color);
-  box-shadow: var(--el-box-shadow-light);
+  border: 1px solid var(--el-border-color-light);
 }
 
 .share-title {

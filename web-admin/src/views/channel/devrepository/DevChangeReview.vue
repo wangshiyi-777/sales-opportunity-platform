@@ -23,7 +23,7 @@
             <span class="dev-cr__bad">{{ item.issueCount }} 个问题</span>
             <span v-if="item.blockerCount">（严重 {{ item.blockerCount }}）</span>
           </template>
-          <template v-else-if="item.reviewStatus === 'completed'">✓ 无问题</template>
+          <template v-else-if="item.reviewStatus === 'completed'">无问题</template>
           <template v-else-if="item.reviewStatus">审查失败</template>
           <template v-else>未审</template>
         </div>

@@ -1107,14 +1107,11 @@ onMounted(async () => {
   background: var(--el-bg-color);
   border: 1px solid var(--el-border-color-lighter);
   border-radius: 10px;
-  transition:
-    border-color 0.2s,
-    box-shadow 0.2s;
+  transition: border-color 0.2s;
 }
 
 .preset-card:hover {
   border-color: var(--el-color-primary-light-5);
-  box-shadow: var(--el-box-shadow-light);
 }
 
 .preset-card.is-connected {

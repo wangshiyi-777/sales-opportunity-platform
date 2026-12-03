@@ -94,7 +94,7 @@
             v-hasPermi="['channel:contract:update']"
             @click="emit('annual', scope.row)"
           >
-            {{ scope.row.annual ? '按年 ✓' : '设为按年' }}
+            {{ scope.row.annual ? '按年合同' : '设为按年' }}
           </el-button>
           <el-dropdown
             v-if="scope.row.status === 'signed'"

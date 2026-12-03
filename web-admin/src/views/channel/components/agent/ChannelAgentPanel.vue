@@ -1127,9 +1127,7 @@ onBeforeUnmount(() => controller?.abort())
 .composer {
   border: 1px solid var(--el-border-color);
   border-radius: 12px;
-  transition:
-    border-color 0.15s,
-    box-shadow 0.15s;
+  transition: border-color 0.15s;
 }
 
 .composer.is-focus {

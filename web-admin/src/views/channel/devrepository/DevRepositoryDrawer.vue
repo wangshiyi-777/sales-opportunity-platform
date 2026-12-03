@@ -19,7 +19,7 @@
             <span class="dev-detail__nav-idx">{{ navIndex + 1 }}/{{ navList.length }}</span>
             <el-button size="small" :disabled="!hasNext" @click="goNext">下一个 ›</el-button>
           </el-button-group>
-          <el-button link @click="visible = false">✕</el-button>
+          <el-button link @click="visible = false">关闭</el-button>
         </div>
         <div class="dev-detail__sub">
           {{ repository.pathWithNamespace }} · 默认分支 {{ repository.defaultBranch || '—' }} · 最近活动
