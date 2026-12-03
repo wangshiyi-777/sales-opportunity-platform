@@ -273,6 +273,27 @@
           <div class="panel__note">
             共 {{ myLedger.overdueCount }} 份合同逾期；开票未收 {{ formatWan(myLedger.invoicedUnreceived) }}
           </div>
+          <!-- 最该先催的三单：按逾期金额倒序，行尾直接复制话术 -->
+          <div v-for="row in myLedger.top" :key="String(row.contractId ?? row.opportunityName ?? '')" class="money-row">
+            <div class="money-row__main">
+              <div class="money-row__name">{{ row.opportunityName }}</div>
+              <div class="money-row__sub">
+                {{ row.channelName || '—' }}<span v-if="row.stuckDays"> · 卡 {{ row.stuckDays }} 天</span>
+              </div>
+            </div>
+            <div class="money-row__right">
+              <b>{{ formatWan(row.overdue) }}</b>
+              <el-button
+                v-if="row.contractId"
+                link
+                type="primary"
+                size="small"
+                @click="openChaseByContract(row.contractId!, row.opportunityName ?? undefined)"
+              >
+                催办
+              </el-button>
+            </div>
+          </div>
           <el-button link type="primary" size="small" class="mt-6px" @click="goLedgerOverdue">
             去回款台账逐单催办 ›
           </el-button>
@@ -730,18 +751,38 @@ const openOpportunity = (row: DashboardRisk) => {
 }
 
 /** 我这边逾期/开票未收（按自己可见范围，与回款台账同口径）；0 条不渲染 */
-const myLedger = ref({ overdue: 0, invoicedUnreceived: 0, overdueCount: 0 })
+const myLedger = ref<{
+  overdue: number
+  invoicedUnreceived: number
+  overdueCount: number
+  top: { contractId?: number | null; opportunityName?: string | null; channelName?: string | null; overdue: number; stuckDays?: number | null }[]
+}>({ overdue: 0, invoicedUnreceived: 0, overdueCount: 0, top: [] })
 const loadMyLedger = async () => {
   if (!canChase.value) return
   try {
     const data = await ReceivableLedgerApi.summary()
+    const top: typeof myLedger.value.top = []
+    if (Number(data?.counts?.overdue ?? 0) > 0) {
+      const page = await ReceivableLedgerApi.list({ pageNo: 1, pageSize: 3, focus: 'overdue' })
+      for (const row of page.list ?? []) {
+        if (!(Number(row.overdue) > 0)) continue
+        top.push({
+          contractId: row.contractId,
+          opportunityName: row.opportunityName,
+          channelName: row.channelName,
+          overdue: Number(row.overdue),
+          stuckDays: row.stuckDays
+        })
+      }
+    }
     myLedger.value = {
       overdue: Number(data?.overdue ?? 0),
       invoicedUnreceived: Number(data?.invoicedUnreceived ?? 0),
-      overdueCount: Number(data?.counts?.overdue ?? 0)
+      overdueCount: Number(data?.counts?.overdue ?? 0),
+      top
     }
   } catch {
-    myLedger.value = { overdue: 0, invoicedUnreceived: 0, overdueCount: 0 }
+    myLedger.value = { overdue: 0, invoicedUnreceived: 0, overdueCount: 0, top: [] }
   }
 }
 /** 去回款台账，直接落在「逾期」筛选上 */
