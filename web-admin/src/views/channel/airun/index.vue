@@ -56,7 +56,7 @@
         type="daterange"
         start-placeholder="开始时间"
         end-placeholder="结束时间"
-        :default-time="[new Date('1 00:00:00'), new Date('1 23:59:59')]"
+        :default-time="[new Date(1970, 0, 1, 0, 0, 0), new Date(1970, 0, 1, 23, 59, 59)]"
         class="!w-240px"
       />
       <el-button @click="handleCallQuery"><Icon icon="ep:search" class="mr-5px" /> 搜索</el-button>
@@ -117,7 +117,7 @@
         type="daterange"
         start-placeholder="开始日期"
         end-placeholder="结束日期"
-        :default-time="[new Date('1 00:00:00'), new Date('1 23:59:59')]"
+        :default-time="[new Date(1970, 0, 1, 0, 0, 0), new Date(1970, 0, 1, 23, 59, 59)]"
         class="!w-240px"
       />
       <el-button @click="handleQuery"><Icon icon="ep:search" class="mr-5px" /> 搜索</el-button>

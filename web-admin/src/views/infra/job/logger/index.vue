@@ -38,7 +38,7 @@
           value-format="YYYY-MM-DD HH:mm:ss"
           placeholder="选择结束执行时间"
           clearable
-          :default-time="new Date('1 23:59:59')"
+          :default-time="new Date(1970, 0, 1, 23, 59, 59)"
           class="!w-240px"
         />
       </el-form-item>
