@@ -68,6 +68,10 @@ export interface ReceivableLedgerChase {
   contactName?: string | null
   /** 对接人电话，发话术前核对找对人 */
   contactPhone?: string | null
+  /** 本方合同编号（code） */
+  contractCode?: string | null
+  /** 距合同签署天数 */
+  signedDays?: number | null
   /** overdue 逾期、due_soon 临期、arrears 已开票未收、signed_not_invoiced 签了未开票 */
   kind?: string | null
   amount?: number | string | null

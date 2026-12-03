@@ -26,9 +26,15 @@ public final class ChannelChaseDraftText {
         StringBuilder sb = new StringBuilder();
         sb.append(who).append("，");
         if ("signed_not_invoiced".equals(draft.getKind())) {
-            sb.append("关于「").append(nvl(draft.getOpportunityName())).append("」")
-                    .append("，合同已签但还没开票，").append(wan(draft.getAmount()))
-                    .append("，麻烦您确认一下开票信息。");
+            sb.append("关于「").append(nvl(draft.getOpportunityName())).append("」");
+            if (draft.getContractCode() != null && !draft.getContractCode().isBlank()) {
+                sb.append("（合同号 ").append(draft.getContractCode()).append("）");
+            }
+            sb.append("，合同已签但还没开票，待开 ").append(wan(draft.getAmount()));
+            if (draft.getSignedDays() != null && draft.getSignedDays() > 0) {
+                sb.append("，签约已 ").append(draft.getSignedDays()).append(" 天");
+            }
+            sb.append("，麻烦您确认一下开票信息。");
             return sb.toString();
         }
         sb.append("关于「").append(nvl(draft.getOpportunityName())).append("」").append(installmentPhrase(draft.getInstallments()))

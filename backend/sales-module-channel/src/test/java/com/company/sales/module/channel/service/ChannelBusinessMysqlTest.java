@@ -3281,6 +3281,23 @@ class ChannelBusinessMysqlTest {
         assertNotNull(adjustmentService.saveDraft(ok));
     }
 
+    @Test
+    void chaseDraftSignedNotInvoicedMentionsContractCodeAndDays() {
+        // 清掉应收计划与到账 → 合同 1000 已签、未开票 → signed_not_invoiced 分支
+        jdbc.update("DELETE FROM channel_receivable_plan WHERE contract_id=1");
+        jdbc.update("DELETE FROM channel_receipt_allocation");
+        jdbc.update("DELETE FROM channel_receipt");
+        jdbc.update("UPDATE channel_contract SET signed_date=DATE_SUB(CURRENT_DATE, INTERVAL 40 DAY) WHERE id=1");
+        var draft = ledgerService.chaseDraft(1L);
+        assertEquals("signed_not_invoiced", draft.getKind());
+        assertEquals("C", draft.getContractCode());
+        assertEquals(40, draft.getSignedDays());
+        assertEquals(0, new BigDecimal("1000").compareTo(draft.getAmount()), () -> "amount=" + draft.getAmount());
+        assertTrue(draft.getText().contains("合同号 C"), () -> "text=" + draft.getText());
+        assertTrue(draft.getText().contains("签约已 40 天"), () -> "text=" + draft.getText());
+        assertTrue(draft.getText().contains("还没开票"));
+    }
+
     /**
      * 第 6 轮：立项派单时按「已确认方案」自动带入交付范围，且重复派单不重复写入。
      */

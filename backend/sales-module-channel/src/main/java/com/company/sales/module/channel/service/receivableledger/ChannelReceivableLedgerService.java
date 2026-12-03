@@ -281,7 +281,8 @@ public class ChannelReceivableLedgerService {
         Long tenant = ChannelTenantContext.tenantId();
         List<Map<String, Object>> contracts = jdbcTemplate.queryForList(
                 "SELECT c.id, c.opportunity_id, op.name opportunity_name, ch.name channel_name,"
-                        + " op.primary_channel_party_id channel_party_id, " + EFFECTIVE_AMOUNT + " contract_amount,"
+                        + " op.primary_channel_party_id channel_party_id, c.code contract_code, c.signed_date,"
+                        + " " + EFFECTIVE_AMOUNT + " contract_amount,"
                         + " " + CONTRACT_INVOICED + " invoiced"
                         + " FROM channel_contract c"
                         + " JOIN channel_opportunity op ON op.id=c.opportunity_id AND op.tenant_id=c.tenant_id AND op.deleted=0"
@@ -308,6 +309,11 @@ public class ChannelReceivableLedgerService {
         draft.setOpportunityId(opportunityId);
         draft.setOpportunityName((String) contract.get("opportunity_name"));
         draft.setChannelName((String) contract.get("channel_name"));
+        draft.setContractCode((String) contract.get("contract_code"));
+        java.time.LocalDate signedDate = toLocalDate(contract.get("signed_date"));
+        if (signedDate != null) {
+            draft.setSignedDays((int) ChronoUnit.DAYS.between(signedDate, LocalDate.now()));
+        }
 
         // 已到期且未核销的应收期次（本行要催的金额与天数）；未到期的不打扰
         List<Map<String, Object>> duePlans = jdbcTemplate.queryForList(

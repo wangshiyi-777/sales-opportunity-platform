@@ -26,6 +26,10 @@ public class ReceivableLedgerChaseRespVO {
     private String contactName;
     /** 对接人电话：发话术前核对找对人，没有则空 */
     private String contactPhone;
+    /** 本方合同编号（给人看的 code，不是主键） */
+    private String contractCode;
+    /** 距合同签署多少天；未签为 null */
+    private Integer signedDays;
     /** overdue 逾期、due_soon 临期未到期、arrears 已开票未到期未收、signed_not_invoiced 签了未开票 */
     private String kind;
 
