@@ -42,9 +42,13 @@
           </div>
           <div v-if="draft.contractAmount != null" class="chase__fact">
             <span class="chase__fact-label">合同已收</span>
-            <span class="chase__fact-value is-num">
+            <span
+              class="chase__fact-value is-num"
+              :title="`已收 ${formatMoneyExact(draft.receivedAmount)} / 合同 ${formatMoneyExact(draft.contractAmount)}`"
+            >
               {{ formatWan(draft.receivedAmount) }} / {{ formatWan(draft.contractAmount) }}
-              <span class="chase__muted">（已收 {{ receivedPercent }}%，还差 {{ formatWan(draft.remainingAmount) }}）</span>
+              <span class="chase__muted">（已收 {{ receivedPercent }}%）</span>
+              <div class="chase__muted">还差 {{ formatMoneyExact(draft.remainingAmount) }}</div>
             </span>
           </div>
           <div v-if="draft.invoiceNos?.length" class="chase__fact">
