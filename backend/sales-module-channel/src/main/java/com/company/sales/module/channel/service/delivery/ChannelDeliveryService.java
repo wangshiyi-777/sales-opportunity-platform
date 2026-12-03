@@ -25,6 +25,7 @@ import com.company.sales.module.channel.dal.dataobject.changeitem.ChangeItemDO;
 import com.company.sales.module.channel.dal.dataobject.project.ProjectDO;
 import com.company.sales.module.channel.dal.dataobject.projectscope.ProjectScopeDO;
 import com.company.sales.module.channel.dal.dataobject.solutionitem.SolutionItemDO;
+import com.company.sales.module.channel.dal.dataobject.solutionversion.SolutionVersionDO;
 import com.company.sales.module.channel.dal.mysql.acceptance.AcceptanceMapper;
 import com.company.sales.module.channel.dal.mysql.change.ChangeMapper;
 import com.company.sales.module.channel.dal.mysql.changeitem.ChangeItemMapper;
@@ -154,7 +155,56 @@ public class ChannelDeliveryService {
                         baseDate, project.getId(), tenant());
             }
         }
+        // 立项即带入交付范围：该商机若有「已确认方案」，把功能明细一次性写进范围基线，
+        // PM 不需要再手敲一遍。已有范围（含变更后的）不动，保持幂等。
+        syncScopeFromConfirmedSolution(project.getId(), request.opportunityId());
         return project.getId();
+    }
+
+    /**
+     * 按该商机最新一份「已确认方案」把功能明细写入交付范围（仅当项目还没有任何有效范围时）。
+     *
+     * @return 写入条数；无确认方案或已有范围时返回 0
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public int syncScopeFromConfirmedSolution(Long projectId, Long opportunityId) {
+        Long existing = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_project_scope"
+                + " WHERE project_id=? AND tenant_id=? AND deleted=0 AND status='active'", Long.class, projectId, tenant());
+        if (existing != null && existing > 0) {
+            return 0;
+        }
+        List<SolutionVersionDO> versions = solutionMapper.selectList(new LambdaQueryWrapperX<SolutionVersionDO>()
+                .eq(SolutionVersionDO::getOpportunityId, opportunityId)
+                .eq(SolutionVersionDO::getStatus, "confirmed")
+                .orderByDesc(SolutionVersionDO::getVersionNo));
+        if (versions.isEmpty()) {
+            return 0;
+        }
+        List<SolutionItemDO> items = solutionItemMapper.selectList(new LambdaQueryWrapperX<SolutionItemDO>()
+                .eq(SolutionItemDO::getSolutionVersionId, versions.get(0).getId())
+                .orderByAsc(SolutionItemDO::getItemNo));
+        int created = 0;
+        for (SolutionItemDO item : items) {
+            addScope(projectId, "solution", item.getId(), item.getName(), item.getDescription(), item.getAcceptanceCriteria());
+            created++;
+        }
+        if (created > 0) {
+            businessGuard.record(opportunityId, "project", projectId, "scope_sync", null,
+                    Map.of("solutionVersionId", versions.get(0).getId(), "scopeCount", created),
+                    "立项时按已确认方案带入交付范围 " + created + " 条");
+        }
+        return created;
+    }
+
+    /** 立项前预览：该商机最新确认方案的功能条数（供前端提示「将带入 N 条交付范围」） */
+    public int confirmedSolutionItemCount(Long opportunityId) {
+        Long count = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_solution_item i"
+                + " JOIN channel_solution_version v ON v.id=i.solution_version_id AND v.tenant_id=i.tenant_id"
+                + " WHERE v.opportunity_id=? AND v.tenant_id=? AND v.deleted=0 AND i.deleted=0 AND v.status='confirmed'"
+                + " AND v.version_no=(SELECT MAX(v2.version_no) FROM channel_solution_version v2"
+                + "   WHERE v2.opportunity_id=v.opportunity_id AND v2.tenant_id=v.tenant_id AND v2.deleted=0 AND v2.status='confirmed')",
+                Long.class, opportunityId, tenant());
+        return count == null ? 0 : count.intValue();
     }
 
     private void snapshotManDayRates(ProjectDO project) {

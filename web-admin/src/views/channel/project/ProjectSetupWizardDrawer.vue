@@ -26,6 +26,9 @@
       <el-form-item label="付款条款交接说明" required>
         <el-input v-model="form.paymentHandoverNote" type="textarea" :rows="4" maxlength="1000" show-word-limit />
       </el-form-item>
+      <div v-if="scopePreview > 0" class="setup-scope-tip">
+        该商机已有确认方案，派单后会按方案自动带入 {{ scopePreview }} 条交付范围，不用再手敲。
+      </div>
     </el-form>
     <template #footer>
       <el-button type="primary" :loading="saving" @click="submit">确认派单</el-button>
@@ -57,6 +60,8 @@ const form = reactive({
   baseDate: undefined as string | undefined,
   paymentHandoverNote: ''
 })
+/** 该商机确认方案可带入的交付范围条数（0 不提示） */
+const scopePreview = ref(0)
 
 const open = async (opportunityId: number) => {
   Object.assign(form, {
@@ -65,6 +70,7 @@ const open = async (opportunityId: number) => {
   })
   visible.value = true
   loading.value = true
+  scopePreview.value = 0
   try {
     const [page, options] = await Promise.all([
       ContractApi.getContractPage({ opportunityId, kind: 'own', status: 'signed', pageNo: 1, pageSize: 100 }),
@@ -74,6 +80,10 @@ const open = async (opportunityId: number) => {
     templates.value = options
     form.ownContractId = contracts.value[0]?.id
     form.milestoneTemplateId = options.find((item) => item.isDefault)?.id
+    // 预览带入条数失败不影响立项
+    scopePreview.value = await request
+      .get({ url: '/channel/project/setup/scope-preview', params: { opportunityId } })
+      .catch(() => 0)
   } finally {
     loading.value = false
   }
@@ -87,7 +97,11 @@ const submit = async () => {
   saving.value = true
   try {
     await request.post({ url: '/channel/project/setup', data: form })
-    message.success('项目已派单')
+    message.success(
+      scopePreview.value > 0
+        ? `项目已派单，已按方案带入 ${scopePreview.value} 条交付范围`
+        : '项目已派单'
+    )
     visible.value = false
     emit('success')
   } finally {
@@ -97,3 +111,12 @@ const submit = async () => {
 
 defineExpose({ open })
 </script>
+
+<style lang="scss" scoped>
+.setup-scope-tip {
+  margin: -6px 0 4px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  line-height: 1.6;
+}
+</style>

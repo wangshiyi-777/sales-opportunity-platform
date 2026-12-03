@@ -67,6 +67,14 @@ public class ProjectController {
         return success(true);
     }
 
+    @GetMapping("/setup/scope-preview")
+    @Operation(summary = "立项前预览：该商机最新确认方案可带入的交付范围条数")
+    @Parameter(name = "opportunityId", description = "商机编号", required = true)
+    @PreAuthorize("@ss.hasPermission('channel:project:assign')")
+    public CommonResult<Integer> scopePreview(@RequestParam("opportunityId") Long opportunityId) {
+        return success(workflowService.confirmedSolutionItemCount(opportunityId));
+    }
+
     @PostMapping("/setup")
     @PreAuthorize("@ss.hasPermission('channel:project:assign')")
     public CommonResult<Long> setup(@Valid @RequestBody com.company.sales.module.channel.controller.admin.project.vo.ProjectSetupReqVO request) {

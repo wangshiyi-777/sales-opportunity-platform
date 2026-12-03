@@ -3271,6 +3271,33 @@ class ChannelBusinessMysqlTest {
         assertNotNull(adjustmentService.saveDraft(ok));
     }
 
+    /**
+     * 第 6 轮：立项派单时按「已确认方案」自动带入交付范围，且重复派单不重复写入。
+     */
+    @Test
+    void setupProjectBringsConfirmedSolutionScopeOnce() {
+        jdbc.update("UPDATE channel_opportunity SET owner_user_id=1, owner_dept_id=10 WHERE id=1");
+        // 造一份确认方案 + 两条功能明细
+        jdbc.update("INSERT INTO channel_solution_version(id,opportunity_id,version_no,title,status,tenant_id)"
+                + " VALUES(801,1,1,'方案A','confirmed',1)");
+        jdbc.update("INSERT INTO channel_solution_item(solution_version_id,item_no,module_name,name,description,acceptance_criteria,tenant_id)"
+                + " VALUES(801,1,'基础','患者建档','录入患者基本信息','能建档并查询',1),"
+                + " (801,2,'基础','费用结算','按项目计费','账单金额正确',1)");
+        assertEquals(2, deliveryService.confirmedSolutionItemCount(1L));
+
+        var request = new com.company.sales.module.channel.controller.admin.project.vo.ProjectSetupReqVO(
+                1L, 1L, 1L, false, new BigDecimal("30"), null, null, null, "按首款/验收交接");
+        Long projectId = deliveryService.setupProject(request);
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM channel_project_scope WHERE project_id=? AND status='active'",
+                Integer.class, projectId).intValue());
+
+        // 再次派单：范围已存在，不重复写入
+        Long again = deliveryService.setupProject(request);
+        assertEquals(projectId, again);
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM channel_project_scope WHERE project_id=? AND status='active'",
+                Integer.class, projectId).intValue());
+    }
+
     private void issueInvoice(Long id, String invoiceNo) {
         var issue = new com.company.sales.module.channel.controller.admin.invoice.vo.InvoiceIssueReqVO();
         issue.setId(id);
