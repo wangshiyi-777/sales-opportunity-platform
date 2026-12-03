@@ -471,10 +471,14 @@ const rowTitle = (row: DashboardRisk) => {
 const weekCollect = computed(() => {
   const rows: { key: string; name: string; sub: string; amount: number; due: string; contractId?: number | null }[] = []
   for (const item of promiseReminders.value) {
+    // 承诺到期：把「还剩几天 / 已经超几天」说清楚，催的时候才知道谁违约在先
+    const left = item.daysLeft
+    const timing =
+      left == null ? '' : left > 0 ? `还剩 ${left} 天` : left === 0 ? '今天到期' : `已超 ${-left} 天`
     rows.push({
       key: `p${item.id}`,
       name: item.channelName ?? '渠道',
-      sub: '承诺还款',
+      sub: ['承诺还款', timing].filter(Boolean).join(' · '),
       amount: Number(item.amount ?? 0),
       due: item.promisedDate ?? ''
     })
