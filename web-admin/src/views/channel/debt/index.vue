@@ -876,6 +876,17 @@ const selectChannel = (value?: number) => {
   channel.value = value
   getData()
 }
+// 四期（W-17）：页面被缓存后，从看板带新的 ?channel= 再进来也要生效
+watch(
+  () => route.query.channel,
+  (value) => {
+    const next = value && !Number.isNaN(Number(value)) ? Number(value) : undefined
+    if (next !== channel.value) {
+      channel.value = next
+      getData()
+    }
+  }
+)
 const projects = ref<DebtProject[]>([])
 const repayments = ref<DebtRepayment[]>([])
 const filter = ref<'all' | 'gap' | 'missing' | 'noEvidence'>('all')

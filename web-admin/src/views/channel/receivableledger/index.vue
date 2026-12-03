@@ -238,6 +238,17 @@ const summary = ref<ReceivableLedgerSummary>()
 const route = useRoute()
 const startFocus = typeof route.query.focus === 'string' ? route.query.focus : 'all'
 const focus = ref(FOCUS.some((item) => item.value === startFocus) ? startFocus : 'all')
+// 页面被缓存后，从工作台「逾期未收」带新的 ?focus= 再进来也要生效
+watch(
+  () => route.query.focus,
+  (value) => {
+    const next = typeof value === 'string' && FOCUS.some((item) => item.value === value) ? value : 'all'
+    if (next !== focus.value) {
+      focus.value = next
+      handleQuery()
+    }
+  }
+)
 const channelPartyId = ref<number>()
 const keyword = ref('')
 const queryParams = reactive({ pageNo: 1, pageSize: 10 })
