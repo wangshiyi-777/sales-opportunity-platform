@@ -3324,6 +3324,8 @@
 
       /* ---------- 三期：我的任务（实施/研发视角） ---------- */
       const NEXT_STATUS = { todo: ['doing', '开始处理'], doing: ['to_verify', '提请验证'], to_verify: ['closed', '已完成'] }
+      /** 推进后给一句人话反馈，别让人不确定点没点上 */
+      const STATUS_DONE_TEXT = { doing: '已标记为处理中', to_verify: '已提请验证，等待确认', closed: '已标记完成' }
 
       async function loadTasks() {
         const box = $('taskList')
@@ -3361,6 +3363,7 @@
               b.disabled = true
               try {
                 await api('/channel/mobile/delivery-item/status?id=' + b.dataset.id + '&status=' + b.dataset.status, { method: 'PUT' })
+                toast(STATUS_DONE_TEXT[b.dataset.status] || '已更新')
                 await loadTasks()
               } catch (e) {
                 alert(e.message || '操作失败')
