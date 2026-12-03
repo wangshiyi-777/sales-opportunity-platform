@@ -1957,6 +1957,20 @@
       }
 
       /** 待办顺延：1 天 / 3 天 / 下周一 */
+      /** 顺延预设对应的具体日期：与后端 preset 语义保持一致（1d/3d/下周一） */
+      function postponeDate(preset) {
+        const d = new Date()
+        d.setHours(0, 0, 0, 0)
+        if (preset === '3d') d.setDate(d.getDate() + 3)
+        else if (preset === 'next_mon') {
+          const delta = ((8 - d.getDay()) % 7) || 7
+          d.setDate(d.getDate() + delta)
+        } else d.setDate(d.getDate() + 1)
+        const mm = String(d.getMonth() + 1).padStart(2, '0')
+        const dd = String(d.getDate()).padStart(2, '0')
+        return mm + '-' + dd
+      }
+
       async function postponeTask(task) {
         if (!task) return
         const busyKey = 'later:' + (task.fingerprint || task.id)
@@ -1965,7 +1979,9 @@
           '顺延待办',
           '<div class="sheet-sub">' + esc(task.title) + '</div>' +
             '<div class="field"><label>顺延到</label><select class="select" name="preset">' +
-            '<option value="1d">明天</option><option value="3d">三天后</option><option value="next_mon">下周一</option></select></div>',
+            '<option value="1d">明天（' + postponeDate('1d') + '）</option>' +
+            '<option value="3d">三天后（' + postponeDate('3d') + '）</option>' +
+            '<option value="next_mon">下周一（' + postponeDate('next_mon') + '）</option></select></div>',
           '顺延'
         )
         if (!form) return
@@ -1979,7 +1995,7 @@
               '&preset=' + encodeURIComponent(form.preset || '1d'),
             { method: 'POST' }
           )
-          toast('已顺延')
+          toast('已顺延到 ' + postponeDate(form.preset || '1d'))
           render()
         } catch (e) {
           toast(e.message)
