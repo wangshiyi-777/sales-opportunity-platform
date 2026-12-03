@@ -56,7 +56,7 @@ public class ChannelReceivableLedgerService {
     private static final String LAST_INVOICE = "(SELECT MAX(i.issued_date) FROM channel_invoice i"
             + " WHERE i.contract_id=c.id AND i.tenant_id=c.tenant_id AND i.deleted=0 AND i.status='issued')";
 
-    private static final String INNER = "SELECT c.id contract_id, c.opportunity_id, op.name opportunity_name,"
+    private static final String INNER = "SELECT c.id contract_id, c.code contract_code, c.opportunity_id, op.name opportunity_name,"
             + " op.primary_channel_party_id channel_party_id, ch.name channel_name, c.signed_date,"
             + " " + EFFECTIVE_AMOUNT + " contract_amount, " + CONTRACT_INVOICED + " invoiced, " + CONTRACT_RECEIVED + " received, " + CONTRACT_DEDUCTED + " deducted,"
             + " " + OVERDUE + " overdue, " + EARLIEST_DUE + " earliest_due, " + LAST_INVOICE + " last_invoice_date,"
@@ -514,6 +514,7 @@ public class ChannelReceivableLedgerService {
     private ReceivableLedgerRespVO vo(Map<String, Object> row) {
         ReceivableLedgerRespVO vo = new ReceivableLedgerRespVO();
         vo.setContractId(((Number) row.get("contract_id")).longValue());
+        vo.setContractCode((String) row.get("contract_code"));
         vo.setOpportunityId(row.get("opportunity_id") == null ? null : ((Number) row.get("opportunity_id")).longValue());
         vo.setOpportunityName((String) row.get("opportunity_name"));
         vo.setChannelPartyId(row.get("channel_party_id") == null ? null : ((Number) row.get("channel_party_id")).longValue());

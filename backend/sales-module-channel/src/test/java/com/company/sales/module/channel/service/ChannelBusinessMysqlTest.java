@@ -3427,6 +3427,8 @@ class ChannelBusinessMysqlTest {
         req.setFocus("overdue");
         var page = ledgerService.list(req);
         var row = page.getList().stream().filter(item -> Long.valueOf(1L).equals(item.getContractId())).findFirst().orElseThrow();
+        // 对账时要对着合同找单：列表必须带出合同编号
+        assertEquals("C", row.getContractCode());
         assertEquals("overdue", row.getStuckWhere());
         assertEquals(java.time.LocalDate.now().minusDays(9), row.getStuckSince());
         assertEquals(9, row.getStuckDays());

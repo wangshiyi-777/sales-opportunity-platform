@@ -149,7 +149,9 @@
           <el-button link type="primary" @click="openOpportunity(row)">{{
             row.opportunityName
           }}</el-button>
-          <div class="ledger-muted">{{ row.channelName || '—' }}</div>
+          <div class="ledger-muted">
+            {{ row.channelName || '—' }}<span v-if="row.contractCode"> · 合同 {{ row.contractCode }}</span>
+          </div>
         </template>
       </el-table-column>
       <el-table-column label="合同额" align="right" width="120">

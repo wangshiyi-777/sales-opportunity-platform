@@ -11,6 +11,8 @@ import java.time.LocalDate;
 public class ReceivableLedgerRespVO {
 
     private Long contractId;
+    /** 本方合同编号（给人看的 code），对账时对着合同找单 */
+    private String contractCode;
     private Long opportunityId;
     private String opportunityName;
     private Long channelPartyId;

@@ -3,6 +3,8 @@ import request from '@/config/axios'
 /** 回款台账一行（一份已签本方合同） */
 export interface ReceivableLedger {
   contractId: number
+  /** 本方合同编号（code） */
+  contractCode?: string | null
   opportunityId?: number | null
   opportunityName?: string | null
   channelPartyId?: number | null
