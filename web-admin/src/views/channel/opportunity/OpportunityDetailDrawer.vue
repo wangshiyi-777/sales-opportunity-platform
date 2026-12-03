@@ -873,7 +873,7 @@
     :transitions="{ draft: ['assessing'], assessing: ['pending_confirmation'], pending_confirmation: ['confirmed', 'rejected'], confirmed: ['implemented'] }"
     :require-evidence-for="['confirmed']" :api="ChangeApi.changeChangeStatus" enable-change-settlement @success="reload" />
   <InvoiceForm ref="invoiceFormRef" @success="reload" />
-  <ReceivableLedgerChaseDrawer ref="chaseDrawerRef" />
+  <ReceivableLedgerChaseDrawer ref="chaseDrawerRef" @log="onChaseLog" />
   <InvoiceIssueDialog ref="invoiceIssueRef" @success="reload" />
   <MilestoneFormDrawer ref="milestoneFormRef" @success="reloadMilestones" />
   <MilestoneProgressDrawer ref="milestoneProgressRef" @success="reloadMilestones" />
@@ -1501,7 +1501,15 @@ const chaseDrawerRef = ref()
 /** 项目详情「收」面板行尾一键催办：按合同生成话术，商务也能用（不依赖左栏财务菜单） */
 const openChase = (row: ReceivablePlan) => {
   if (!row.contractId) return
+  chasePlan.value = row
+  // 催完能顺手记一笔：打开同一期的催收抽屉，由那个弹层负责落库
+  chaseDrawerRef.value?.setLogEnabled?.(true)
   chaseDrawerRef.value?.open(row.contractId, opportunity.value?.name)
+}
+/** 「催完记一笔」落到哪一期：从「收」面板点进来时就在这里 */
+const chasePlan = ref<ReceivablePlan>()
+const onChaseLog = () => {
+  if (chasePlan.value) collectionRef.value?.open(chasePlan.value, opportunityId)
 }
 const receiptFormRef = ref()
 const allocateRef = ref()
