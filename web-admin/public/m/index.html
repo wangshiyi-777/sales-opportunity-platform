@@ -1560,11 +1560,17 @@
        * 待办按当前视角过滤。必须是模块级函数——首页和「商机详情」都要用，
        * 之前写在 renderHome() 内部，详情页调用时直接 ReferenceError。
        */
+      // 四期（H5-12）：商务视角原来和「全部」一样不过滤，点「跑单」看到的仍是交付/财务的活。
+      // 现在三个视角各自只留本职能相关的待办；「全部」才看全量。
+      const LENS_PATTERNS = {
+        sales: /stale_opportunity|solution_feedback|quote_feedback|own_contract_unsigned|planned_follow_up|unplanned_receivable|annual_fee|unconfirmed_change/,
+        delivery: /milestone|delivery|acceptance|dev|review/,
+        finance: /receivable|invoice|receipt|deduction|payable|collection|debt/
+      }
       const filteredTasks = (list) => {
         const rows = list || []
-        if (activeLens === 'delivery') return rows.filter((t) => String(t.kind || '').match(/milestone|delivery|acceptance|dev|review/))
-        if (activeLens === 'finance') return rows.filter((t) => String(t.kind || '').match(/receivable|invoice|receipt|deduction|payable|collection/))
-        return rows
+        const pattern = LENS_PATTERNS[activeLens]
+        return pattern ? rows.filter((t) => String(t.kind || '').match(pattern)) : rows
       }
 
       async function loadBootstrap() {
