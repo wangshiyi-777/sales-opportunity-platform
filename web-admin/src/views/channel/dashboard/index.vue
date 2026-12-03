@@ -157,6 +157,7 @@
           <div v-for="group in todoGroups" :key="group.key" class="todo__group">
             <div class="todo__group-head" :class="group.tone">
               {{ group.label }} {{ group.total }}
+              <span v-if="group.amount > 0" class="todo__group-sum">· {{ formatWan(group.amount) }}</span>
             </div>
             <ul class="todo__list">
               <li
@@ -480,6 +481,8 @@ const todoGroups = computed(() => {
       label: riskMeta(kind)?.label ?? kind,
       tone: riskMeta(kind)?.tagType === 'danger' ? 'is-danger' : '',
       total: rows.length,
+      // 收款类分组给一个金额合计，一眼看出这组「值多少」
+      amount: rows.reduce((sum, row) => sum + Number(row.amount ?? 0), 0),
       rows: expandedKinds.has(kind) ? rows : rows.slice(0, TODO_PAGE_SIZE)
     }))
     .sort((a, b) => b.total - a.total)
@@ -1453,6 +1456,11 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   margin-top: 2px;
   font-size: 12px;
   color: var(--dash-muted);
+}
+
+.todo__group-sum {
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
 }
 
 .todo__amount {
