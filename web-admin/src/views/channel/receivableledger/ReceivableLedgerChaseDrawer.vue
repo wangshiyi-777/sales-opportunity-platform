@@ -40,7 +40,7 @@
             <span class="chase__fact-label">合同已收</span>
             <span class="chase__fact-value is-num">
               {{ formatWan(draft.receivedAmount) }} / {{ formatWan(draft.contractAmount) }}
-              <span class="chase__muted">还差 {{ formatWan(draft.remainingAmount) }}</span>
+              <span class="chase__muted">（已收 {{ receivedPercent }}%，还差 {{ formatWan(draft.remainingAmount) }}）</span>
             </span>
           </div>
           <div v-if="draft.invoiceNos?.length" class="chase__fact">
@@ -104,6 +104,14 @@ const lines = computed(() => {
     )
   }
   return parts.join(' · ')
+})
+
+/** 已收占合同额的比例：所有接口都回 0 时显示 0 而不是 NaN */
+const receivedPercent = computed(() => {
+  const total = Number(draft.value?.contractAmount ?? 0)
+  if (!(total > 0)) return 0
+  const received = Number(draft.value?.receivedAmount ?? 0)
+  return Math.max(0, Math.min(100, Math.round((received / total) * 100)))
 })
 
 const dueText = (days?: number | null, kind?: string | null) => {
