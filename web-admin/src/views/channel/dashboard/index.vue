@@ -193,6 +193,15 @@
                   {{ riskAction(row)!.label }}
                 </el-button>
                 <el-button
+                  v-if="row.contractId && row.opportunityId"
+                  link
+                  size="small"
+                  class="todo__act"
+                  @click.stop="openProjectDetail(row.opportunityId!)"
+                >
+                  看项目
+                </el-button>
+                <el-button
                   v-if="row.contractId && canChase"
                   size="small"
                   class="todo__act"
@@ -764,6 +773,12 @@ const loadRiskScores = async () => {
 }
 
 const openOpportunity = (row: DashboardRisk) => {
+  // 收款类待办（带合同号）点整行就直接催办：这类人点进来十有八九是要催钱，
+  // 再让他进详情找按钮是多余的。其余类型仍按原来的路径走。
+  if (row.contractId && canChase.value) {
+    openChase(row)
+    return
+  }
   // 渠道级待办（还款承诺、诉讼时效）没有商机，去「回款与欠款」的电信欠款页签处理
   if (!row.opportunityId) {
     router.push({
