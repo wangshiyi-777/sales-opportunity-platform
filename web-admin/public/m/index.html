@@ -3355,6 +3355,16 @@
           }
           if (!cards.length) cards = [{ kind: 'follow_up', title: form.title.trim(), content: form.title.trim() }]
           else if (cards.length === 1) cards = [{ ...cards[0], title: form.title.trim() }]
+          else {
+            // 多卡时标题原来被完全忽略（H5-20）：把用户写的标题放在首卡，
+            // 另外生成一条跟进便于找回这段原话，其余卡片保持 AI 拆解的内容不变。
+            const first = { ...cards[0] }
+            const extra = []
+            if (first.title !== form.title.trim()) {
+              extra.push({ kind: 'follow_up', title: form.title.trim(), content: first.title || form.title.trim() })
+            }
+            cards = [first, ...extra, ...cards.slice(1)]
+          }
           await api('/channel/inbox/adopt', {
             method: 'PUT',
             body: { id: Number(id), opportunityId: item.matched_opportunity_id, cards }
