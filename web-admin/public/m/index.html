@@ -1867,7 +1867,8 @@
         // 渠道级待办（还款承诺、诉讼时效）没有商机，不可点进商机
         (t.opportunityId ? '<div class="item tap" data-opp="' + t.opportunityId + '">' : '<div class="item">') +
         '<div class="item-top"><span class="item-title">' + esc(t.title) + '</span>' + dueTag(t.dueTime) + '</div>' +
-        '<div class="item-foot"><span class="item-sub">' + esc(KIND[t.kind] || t.kind) + sep + esc(t.opportunityName || '') + '</span>' +
+        '<div class="item-foot"><span class="item-sub">' + esc(KIND[t.kind] || t.kind) + sep + esc(t.opportunityName || '') +
+        (t.amount ? sep + money(t.amount) : '') + '</span>' +
         (t.contractId && CHASE_KINDS.indexOf(t.kind) >= 0
           ? '<button class="btn small" data-task-chase="' + t.contractId + '">催办</button>'
           : '') +
