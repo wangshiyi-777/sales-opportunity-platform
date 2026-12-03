@@ -16,6 +16,8 @@ export interface DashboardRisk {
   targetId?: number | null
   /** 收款类待办对应的本方合同编号，供「一键催办」直接带出 */
   contractId?: number | null
+  /** 收款类待办的金额（元）：逾期=该期还差多少，开票未收=发票净额，验收未开票=待开票额 */
+  amount?: number | string | null
 }
 
 export interface DashboardChannel {

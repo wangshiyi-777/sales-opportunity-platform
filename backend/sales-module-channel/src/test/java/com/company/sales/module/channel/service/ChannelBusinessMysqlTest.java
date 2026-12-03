@@ -2014,7 +2014,8 @@ class ChannelBusinessMysqlTest {
         // 收款类待办要带出金额，标题里能一眼看到「哪笔最贵」
         assertNotNull(overdue.getAmount());
         assertEquals(0, new BigDecimal("400").compareTo(overdue.getAmount()), () -> "amount=" + overdue.getAmount());
-        assertTrue(overdue.getTitle().contains("400"), () -> "title=" + overdue.getTitle());
+        // 金额走 amount 字段由前端统一格式化，标题不再拼数字
+        assertFalse(overdue.getTitle().contains("400"), () -> "title=" + overdue.getTitle());
         // 非收款类风险不应乱带合同号
         summary.getRisks().stream()
                 .filter(risk -> !Set.of("overdue_receivable", "invoiced_not_received").contains(risk.getKind()))
@@ -3518,7 +3519,8 @@ class ChannelBusinessMysqlTest {
         assertEquals(1L, risk.getContractId());
         assertNotNull(risk.getAmount());
         assertEquals(0, new BigDecimal("500").compareTo(risk.getAmount()), () -> "amount=" + risk.getAmount());
-        assertTrue(risk.getTitle().contains("500"), () -> "title=" + risk.getTitle());
+        // 金额走 amount 字段由前端统一格式化，标题不再拼数字
+        assertFalse(risk.getTitle().contains("500"), () -> "title=" + risk.getTitle());
     }
 
     /** 第 44 轮：「验收了未开票」待办标题要带待开票金额（本期应收 − 本期已开票） */
@@ -3547,7 +3549,8 @@ class ChannelBusinessMysqlTest {
                 .findFirst().orElseThrow();
         assertNotNull(risk.getAmount());
         assertEquals(0, new BigDecimal("500").compareTo(risk.getAmount()), () -> "amount=" + risk.getAmount());
-        assertTrue(risk.getTitle().contains("500"), () -> "title=" + risk.getTitle());
+        // 金额走 amount 字段由前端统一格式化，标题不再拼数字
+        assertFalse(risk.getTitle().contains("500"), () -> "title=" + risk.getTitle());
     }
 
     private void issueInvoice(Long id, String invoiceNo) {

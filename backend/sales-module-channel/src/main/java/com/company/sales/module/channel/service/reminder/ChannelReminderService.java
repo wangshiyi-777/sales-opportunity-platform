@@ -575,11 +575,10 @@ public class ChannelReminderService {
                 } catch (java.sql.SQLException ignored) {
                     // 非收款类风险没有这一列
                 }
-                if (riskAmount != null) {
+                // 金额只放进 amount 字段，不再拼进标题：标题保持业务语义，
+                // 由前端按统一格式（万元缩写、千分位）渲染，避免两端文案口径不一致。
+                if (riskAmount != null && riskAmount.signum() > 0) {
                     risk.setAmount(riskAmount);
-                    if (riskAmount.signum() > 0) {
-                        title = title + " " + riskAmount.stripTrailingZeros().toPlainString() + " 元";
-                    }
                 }
                 risk.setTitle(title.substring(0, Math.min(200, title.length())));
                 risk.setOpportunityId(row.getLong("opportunity_id"));

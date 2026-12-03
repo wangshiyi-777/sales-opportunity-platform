@@ -171,6 +171,9 @@
                 <div class="todo__main">
                   <div class="todo__title">
                     {{ rowTitle(row) }}
+                    <span v-if="row.amount != null && Number(row.amount) > 0" class="todo__amount">{{
+                      formatWan(row.amount)
+                    }}</span>
                     <span
                       v-if="row.opportunityId && riskScores[row.opportunityId]"
                       class="todo__score"
@@ -1450,6 +1453,13 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   margin-top: 2px;
   font-size: 12px;
   color: var(--dash-muted);
+}
+
+.todo__amount {
+  margin-left: 6px;
+  font-variant-numeric: tabular-nums;
+  color: var(--el-text-color-regular);
+  font-weight: 600;
 }
 
 .todo__score {
