@@ -3095,12 +3095,26 @@
           const list = await api('/channel/finance-instruction/pending')
           if (!isCurrentRender(gen)) return
           const rows = list || []
+          // 到账挂着没核销是财务最常漏的一步：拿不到就静默跳过，不影响主列表
+          let allocHint = ''
+          try {
+            const allocs = await api('/channel/receivable-ledger/unallocated').catch(() => [])
+            const arr = allocs || []
+            const total = arr.reduce((sum, x) => sum + Number(x.unallocated || 0), 0)
+            if (arr.length) {
+              allocHint =
+                '<div class="page-hint">另有 ' + arr.length + ' 笔到账还没核销，合计 ' + money(total) +
+                '，到电脑端回款台账「到账未核销」里处理。</div>'
+            }
+          } catch (e) {
+            allocHint = ''
+          }
           if (!rows.length) {
-            view.innerHTML = '<div class="page-hint">没有待处理的指令。</div>'
+            view.innerHTML = '<div class="page-hint">没有待处理的指令。</div>' + allocHint
             return
           }
           view.innerHTML =
-            '<h2 class="page-title">待处理指令</h2>' +
+            '<h2 class="page-title">待处理指令</h2>' + allocHint +
             rows
               .map((item) => {
                 const isReceipt = item.instruction_type === 'check_receipt'
