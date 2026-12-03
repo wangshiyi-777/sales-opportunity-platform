@@ -100,7 +100,14 @@
           <span v-else class="ledger-warning">还没排应收计划</span>
         </template>
       </el-table-column>
-      <el-table-column label="到账时间" align="center" width="180" prop="receivedTime" />
+      <el-table-column label="到账时间" align="center" width="180">
+        <template #default="{ row }">
+          <div>{{ row.receivedTime }}</div>
+          <div v-if="daysAgo(row.receivedTime) != null" class="ledger-muted">
+            {{ daysAgo(row.receivedTime) === 0 ? '今天' : daysAgo(row.receivedTime) + ' 天前' }}
+          </div>
+        </template>
+      </el-table-column>
       <el-table-column label="操作" align="center" width="100">
         <template #default="{ row }">
           <el-button link type="primary" @click="allocate(row)">核销</el-button>
@@ -542,6 +549,14 @@ const copyUnallocated = async () => {
   } catch {
     message.warning('复制失败，请手动选择文字复制')
   }
+}
+
+/** 到账距今天数：财务判断哪笔压得最久 */
+const daysAgo = (value?: string | null) => {
+  if (!value) return null
+  const t = new Date(String(value).replace(' ', 'T')).getTime()
+  if (Number.isNaN(t)) return null
+  return Math.max(0, Math.floor((Date.now() - t) / 86400000))
 }
 
 /** 待补票号合计与复制：导入老账时对账要用 */
