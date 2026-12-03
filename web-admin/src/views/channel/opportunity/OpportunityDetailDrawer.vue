@@ -49,37 +49,29 @@
     </el-tabs>
     <div v-loading="loading" class="opp-panes">
       <section v-if="isGroupTab('overview')" id="opp-section-overview" class="opp-section">
-        <!-- 缺价格提示（仅「项目详情」整页内嵌的精简形态）：点一下直接去补 -->
-        <template v-if="compact && canSecret">
-          <el-alert
-            v-if="prices.cost === null"
-            type="warning"
-            :closable="false"
-            class="opp-missing-alert"
-            @click="openPriceEvidence"
-          >
-            <template #title>缺成本价 → 补</template>
-          </el-alert>
-          <el-alert
-            v-if="prices.agreed === null"
-            type="warning"
-            :closable="false"
-            class="opp-missing-alert"
-            @click="openPriceEvidence"
-          >
-            <template #title>缺约定价 → 补</template>
-          </el-alert>
-          <el-alert
-            v-if="missingDebtSince"
-            v-hasPermi="['channel:opportunity:update']"
-            type="warning"
-            :closable="false"
-            class="opp-missing-alert"
-            @click="openDebtSince"
-          >
-            <template #title>缺欠款起算日 → 补</template>
-          </el-alert>
-        </template>
+        <!-- 四期（W-29）：缺项不再用橙色横幅占版面，改成一行小字，点哪项补哪项 -->
+        <div v-if="compact && canSecret" class="opp-missing-hint">
+          <template v-if="prices.cost === null">
+            <span>缺成本价</span>
+            <el-button link type="primary" size="small" @click="openPriceEvidence">补齐</el-button>
+          </template>
+          <template v-if="prices.agreed === null">
+            <span>缺约定价</span>
+            <el-button link type="primary" size="small" @click="openPriceEvidence">补齐</el-button>
+          </template>
+          <template v-if="missingDebtSince">
+            <span v-hasPermi="['channel:opportunity:update']">缺欠款起算日</span>
+            <el-button
+              v-hasPermi="['channel:opportunity:update']"
+              link
+              type="primary"
+              size="small"
+              @click="openDebtSince"
+            >
+              补齐
+            </el-button>
+          </template>
+        </div>
         <!--
           「待确认线索」按新方案删掉：它只从 Excel 备注里来，系统做主账本以后不会再有新的
           （已有的在迁移时转成跟进或待办）。这里先隐藏入口，代码留着。
@@ -2244,12 +2236,6 @@ defineExpose({ open })
 
 .collect-node__status.is-done {
   color: var(--el-color-success);
-}
-
-/* 概览顶部的缺价格提示条：整条可点，点一下去补 */
-.opp-missing-alert {
-  margin-bottom: 8px;
-  cursor: pointer;
 }
 
 .chain-steps {
