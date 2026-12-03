@@ -71,14 +71,15 @@
     </div>
 
     <!-- 到账未核销 / 发票号待补：按记录列出 -->
-    <div v-if="focus === 'unallocated' && unallocated.length" class="ledger-by-channel">
+    <template v-if="focus === 'unallocated'">
+    <div v-if="unallocated.length" class="ledger-by-channel">
       <span class="ledger-muted">
         共 {{ unallocated.length }} 笔，未核销合计
         <b>{{ formatWan(unallocatedTotal) }}</b>
       </span>
       <el-button link type="primary" size="small" @click="copyUnallocated">复制清单</el-button>
     </div>
-    <el-table v-if="focus === 'unallocated'" :data="unallocated" stripe>
+    <el-table :data="unallocated" stripe>
       <el-table-column label="项目" prop="opportunityName" min-width="200" />
       <el-table-column label="到账金额" align="right" width="140">
         <template #default="{ row }">{{ formatWan(row.amount) }}</template>
@@ -103,8 +104,17 @@
         </template>
       </el-table-column>
     </el-table>
+    </template>
 
-    <el-table v-else-if="focus === 'invoice_no_missing'" :data="invoiceNoMissing" stripe>
+    <template v-else-if="focus === 'invoice_no_missing'">
+    <div v-if="invoiceNoMissing.length" class="ledger-by-channel">
+      <span class="ledger-muted">
+        共 {{ invoiceNoMissing.length }} 张票待补，合计
+        <b>{{ formatWan(invoiceNoTotal) }}</b>
+      </span>
+      <el-button link type="primary" size="small" @click="copyInvoiceNoMissing">复制待补清单</el-button>
+    </div>
+    <el-table :data="invoiceNoMissing" stripe>
       <el-table-column label="项目 / 渠道" min-width="220">
         <template #default="{ row }">
           <div>{{ row.opportunityName }}</div>
@@ -123,6 +133,7 @@
         </template>
       </el-table-column>
     </el-table>
+    </template>
 
     <!-- 台账：每行一份已签本方合同 -->
     <el-skeleton v-else-if="firstLoading" :rows="8" animated />
@@ -431,6 +442,29 @@ const copyUnallocated = async () => {
   try {
     await navigator.clipboard.writeText(text)
     message.success('未核销清单已复制')
+  } catch {
+    message.warning('复制失败，请手动选择文字复制')
+  }
+}
+
+/** 待补票号合计与复制：导入老账时对账要用 */
+const invoiceNoTotal = computed(() =>
+  invoiceNoMissing.value.reduce((sum, row) => sum + Number(row.amount ?? 0), 0)
+)
+const copyInvoiceNoMissing = async () => {
+  const rows = invoiceNoMissing.value
+  if (!rows.length) {
+    message.warning('没有待补发票号的记录')
+    return
+  }
+  const lines = rows.map(
+    (row) =>
+      `· ${row.opportunityName ?? '未命名'}${row.channelName ? '（' + row.channelName + '）' : ''}${row.contractCode ? ' 合同 ' + row.contractCode : ''}：${formatWan(row.amount)}${row.issuedDate ? '，开票 ' + row.issuedDate : ''}`
+  )
+  const text = `【待补发票号】共 ${rows.length} 张，合计 ${formatWan(invoiceNoTotal.value)}\n${lines.join('\n')}`
+  try {
+    await navigator.clipboard.writeText(text)
+    message.success('待补清单已复制')
   } catch {
     message.warning('复制失败，请手动选择文字复制')
   }
