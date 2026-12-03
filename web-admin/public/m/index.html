@@ -3129,7 +3129,10 @@
             $('loginErr').textContent = data.msg || '登录失败'
           }
         } catch (e) {
-          $('loginErr').textContent = '网络错误'
+          // 与 api() 同口径：断网和服务不可用分开说，用户才知道该查什么
+          $('loginErr').textContent = navigator.onLine === false
+            ? '手机好像断网了，连上网后再登录'
+            : '连不上服务器，请稍后再试'
         } finally {
           $('loginBtn').disabled = false
         }
