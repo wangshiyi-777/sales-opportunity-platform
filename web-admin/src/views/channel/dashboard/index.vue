@@ -255,6 +255,15 @@
               >
                 催办
               </el-button>
+              <!-- 承诺是渠道级的，没有合同可催：给「记催款」，人工确认后落催款日志 -->
+              <el-button
+                v-else-if="row.channelPartyId && checkPermi(['channel:debt:create'])"
+                link
+                size="small"
+                @click.stop="collectionRef?.open({ channelPartyId: row.channelPartyId! })"
+              >
+                记催款
+              </el-button>
             </div>
           </div>
           <div v-if="weekCollect.moreCount > 0" class="panel__note">
@@ -514,7 +523,15 @@ const rowTitle = (row: DashboardRisk) => {
 
 /** 这周要催的钱：承诺到期的 + 签了没收完卡住的 */
 const weekCollect = computed(() => {
-  const rows: { key: string; name: string; sub: string; amount: number; due: string; contractId?: number | null }[] = []
+  const rows: {
+    key: string
+    name: string
+    sub: string
+    amount: number
+    due: string
+    contractId?: number | null
+    channelPartyId?: number | null
+  }[] = []
   for (const item of promiseReminders.value) {
     // 承诺到期：把「还剩几天 / 已经超几天」说清楚，催的时候才知道谁违约在先
     const left = item.daysLeft
@@ -525,7 +542,8 @@ const weekCollect = computed(() => {
       name: item.channelName ?? '渠道',
       sub: ['承诺还款', timing].filter(Boolean).join(' · '),
       amount: Number(item.amount ?? 0),
-      due: item.promisedDate ?? ''
+      due: item.promisedDate ?? '',
+      channelPartyId: item.channelPartyId ?? null
     })
   }
   for (const item of stuckDeals.value) {
