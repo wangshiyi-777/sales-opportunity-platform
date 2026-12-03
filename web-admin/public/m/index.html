@@ -1567,6 +1567,12 @@
         delivery: /milestone|delivery|acceptance|dev|review/,
         finance: /receivable|invoice|receipt|deduction|payable|collection|debt/
       }
+      /** 视角过滤掉的其他职能待办：给一句提示，免得以为漏了（「全部」视角不显示） */
+      const hiddenTasksHint = (list) => {
+        if (!LENS_PATTERNS[activeLens]) return ''
+        const hidden = (list || []).length - filteredTasks(list).length
+        return hidden > 0 ? '<div class="item-empty">另有 ' + hidden + ' 条其他职能的待办，切到「全部」查看</div>' : ''
+      }
       const filteredTasks = (list) => {
         const rows = list || []
         const pattern = LENS_PATTERNS[activeLens]
@@ -1862,7 +1868,8 @@
             group(
               activeLens === 'delivery' ? '交付待办' : '待办',
               filteredTasks(tasks).length,
-              filteredTasks(tasks).length ? filteredTasks(tasks).map(taskCard).join('') : '<div class="item-empty">当前视角没有待办</div>'
+              (filteredTasks(tasks).length ? filteredTasks(tasks).map(taskCard).join('') : '<div class="item-empty">当前视角没有待办</div>') +
+                hiddenTasksHint(tasks)
             ) +
             group(
               '今天该跟进',
