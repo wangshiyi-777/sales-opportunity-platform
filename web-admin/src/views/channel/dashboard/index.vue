@@ -255,6 +255,20 @@
           <el-button link type="primary" size="small" @click="goStaleProjects">去集中补录 ›</el-button>
         </div>
 
+        <!-- 我这边卡住的合同：商务/财务都能看（按自己可见范围），0 条不渲染 -->
+        <section v-if="canChase && myLedger.overdue > 0" class="panel">
+          <div class="panel__head">
+            <h2>我这边逾期未收</h2>
+            <b class="panel__sum is-bad">{{ formatWan(myLedger.overdue) }}</b>
+          </div>
+          <div class="panel__note">
+            共 {{ myLedger.overdueCount }} 份合同逾期；开票未收 {{ formatWan(myLedger.invoicedUnreceived) }}
+          </div>
+          <el-button link type="primary" size="small" class="mt-6px" @click="goLedgerOverdue">
+            去回款台账逐单催办 ›
+          </el-button>
+        </section>
+
         <!-- 未来 3 个月要收的钱 -->
         <section v-if="checkPermi(['channel:debt:query'])" class="panel">
           <div class="panel__head">
@@ -292,6 +306,7 @@ import { CHANNEL_DATA_CHANGED, useAgentContext } from '../components/agent/useAg
 import { Refresh } from '@element-plus/icons-vue'
 import { formatAmount, formatWan } from '../components/useChannelFormat'
 import { DashboardApi, DashboardSummary, DashboardRisk } from '@/api/channel/dashboard'
+import { ReceivableLedgerApi } from '@/api/channel/receivableledger'
 import { AssistantApi } from '@/api/channel/assistant'
 import { useChannelNames } from '../components/useChannelNames'
 import { openProjectDetail } from '../components/useOpenProject'
@@ -695,6 +710,24 @@ const openOpportunity = (row: DashboardRisk) => {
   openProjectDetail(row.opportunityId)
 }
 
+/** 我这边逾期/开票未收（按自己可见范围，与回款台账同口径）；0 条不渲染 */
+const myLedger = ref({ overdue: 0, invoicedUnreceived: 0, overdueCount: 0 })
+const loadMyLedger = async () => {
+  if (!canChase.value) return
+  try {
+    const data = await ReceivableLedgerApi.summary()
+    myLedger.value = {
+      overdue: Number(data?.overdue ?? 0),
+      invoicedUnreceived: Number(data?.invoicedUnreceived ?? 0),
+      overdueCount: Number(data?.counts?.overdue ?? 0)
+    }
+  } catch {
+    myLedger.value = { overdue: 0, invoicedUnreceived: 0, overdueCount: 0 }
+  }
+}
+/** 去回款台账，直接落在「逾期」筛选上 */
+const goLedgerOverdue = () => router.push({ path: '/channel/receivable-ledger', query: { focus: 'overdue' } })
+
 const getData = async () => {
   loading.value = true
   try {
@@ -714,6 +747,7 @@ const getData = async () => {
     stuckDeals.value = stuck ?? []
     forecast.value = fc
     promiseReminders.value = reminders ?? []
+    await loadMyLedger()
   } finally {
     loading.value = false
   }

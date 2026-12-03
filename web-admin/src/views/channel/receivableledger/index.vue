@@ -227,7 +227,10 @@ const firstLoading = ref(true)
 const list = ref<ReceivableLedger[]>([])
 const total = ref(0)
 const summary = ref<ReceivableLedgerSummary>()
-const focus = ref('all')
+/** 从工作台「我这边逾期未收」跳过来时落在对应筛选上 */
+const route = useRoute()
+const startFocus = typeof route.query.focus === 'string' ? route.query.focus : 'all'
+const focus = ref(FOCUS.some((item) => item.value === startFocus) ? startFocus : 'all')
 const channelPartyId = ref<number>()
 const keyword = ref('')
 const queryParams = reactive({ pageNo: 1, pageSize: 10 })
