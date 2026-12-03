@@ -21,7 +21,13 @@
           <div class="chase__fact">
             <span class="chase__fact-label">对应期次</span>
             <span class="chase__fact-value">{{
-              draft.installments?.length ? draft.installments.join('、') : '—'
+              draft.installments?.length
+                ? draft.installments.join('、')
+                : draft.kind === 'arrears'
+                  ? '已开票未收'
+                  : draft.kind === 'signed_not_invoiced'
+                    ? '整份合同未开票'
+                    : '—'
             }}</span>
           </div>
           <div class="chase__fact">
