@@ -1499,7 +1499,7 @@
       const TAB_PAGES = { today: 'home', opps: 'opps', tasks: 'tasks', finance: 'finance', approve: 'approve', inbox: 'inbox', chat: 'chat' }
 
       /** 后端 bootstrap 下发的身份信息（与页面启动函数 boot() 同名会冲突，这里叫 identity） */
-      const identity = { caps: {}, lenses: [], multiRole: false, defaultLens: 'all', tabs: [], aiPrompts: [] }
+      const identity = { userId: null, caps: {}, lenses: [], multiRole: false, defaultLens: 'all', tabs: [], aiPrompts: [] }
       let activeLens = 'all'
 
       /** 按 bootstrap 渲染底栏 + 视角胶囊（三期 §4.2：能力并集，不再猜权限） */
@@ -1588,6 +1588,7 @@
         try {
           const data = await api('/channel/mobile/bootstrap')
           if (data) {
+            identity.userId = data.userId == null ? null : Number(data.userId)
             identity.caps = data.capabilities || {}
             identity.lenses = data.lenses || []
             identity.multiRole = !!data.multiRole
@@ -3459,11 +3460,16 @@
             .map((item) => {
               const title = (item.raw_text || '（附件）').slice(0, 60)
               const name = item.opportunity_name || '未认领项目'
+              // 只有自己投递的才能「忽略」（后端同口径），别人的条目别摆一个点了会报错的按钮（H5-20）
+              const mine =
+                identity.userId != null &&
+                item.submitter_user_id != null &&
+                Number(item.submitter_user_id) === Number(identity.userId)
               return `<div class="item" data-inbox="${item.id}">
                 <b>${esc(name)}</b><br/>${esc(title)}
                 <div class="item-actions">
                   <button class="btn small" data-inbox-adopt="${item.id}">确认入库</button>
-                  <button class="btn small" data-inbox-ignore="${item.id}">忽略</button>
+                  ${mine ? `<button class="btn small" data-inbox-ignore="${item.id}">忽略</button>` : '<span class="page-hint">他人投递</span>'}
                 </div>
               </div>`
             })
