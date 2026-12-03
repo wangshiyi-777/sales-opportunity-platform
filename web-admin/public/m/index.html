@@ -3128,6 +3128,8 @@
                   const form = await sheet(
                     '确认已到账',
                     '<div class="sheet-sub">' + esc(row.opportunity_name || '') + '</div>' +
+                      // 与桌面一致：确认前先看清这一期还差多少、合同已收多少（第 8 / 47 轮）
+                      receiptContext(row) +
                       '<div class="field"><label>实际到账金额</label><input class="input" name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" value="' + row.requested_amount + '" /></div>' +
                       '<div class="field"><label>到账日期</label><input class="input" name="date" type="date" /></div>',
                     '确认到账'
