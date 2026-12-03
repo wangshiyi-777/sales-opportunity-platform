@@ -1609,11 +1609,10 @@
         $('backBtn').hidden = !canBack
       }
 
-      /** 对话区节点常驻内存（见 chatRoot），切页签无需保存快照 */
-      function saveChat() {}
+      /** 每个主标签页的标题：切过去时先立好，避免「随手记/任务」还顶着上一页标题与返回键 */
+      const TAB_TITLES = { home: '渠道助手', opps: '商机', tasks: '我的任务', finance: '核账', approve: '待我拍板', inbox: '随手记', chat: '助手' }
 
       function switchTab(tab) {
-        saveChat()
         state.tab = tab
         state.stack = []
         document
@@ -1623,6 +1622,8 @@
         $('view').hidden = tab === 'inbox' || tab === 'tasks'
         $('tab-inbox').hidden = tab !== 'inbox'
         $('tab-tasks').hidden = tab !== 'tasks'
+        // 先按目标页立标题、收起返回键（详情页由各自 render 再置 canBack=true）
+        setTitle(TAB_TITLES[tab] || '渠道助手', false)
         if (tab === 'inbox') loadInbox()
         if (tab === 'tasks') loadTasks()
         render()
