@@ -3303,6 +3303,11 @@
                         ? `<button class="btn" data-id="${item.id}" data-status="${next[0]}">${next[1]}</button>`
                         : ''
                     }
+                    ${
+                      gated
+                        ? '<div class="task-item__meta">超出已确认范围，等项目经理拍板后才能继续；先拍照/写清原因发群里或记一条现场反馈。</div>'
+                        : ''
+                    }
                   </div>`
                 })
                 .join('')
