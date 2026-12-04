@@ -111,6 +111,8 @@ export const ReceivableLedgerApi = {
     focus?: string
     channelPartyId?: number
     keyword?: string
+    /** 只看从没催过的单 */
+    neverTouched?: boolean
   }) => await request.get({ url: '/channel/receivable-ledger/list', params }),
   summary: async (): Promise<ReceivableLedgerSummary> =>
     await request.get({ url: '/channel/receivable-ledger/summary' }),

@@ -3598,6 +3598,26 @@ class ChannelBusinessMysqlTest {
         assertEquals(ledgerService.invoiceNoMissingCount(), summary.getCounts().get("invoice_no_missing").intValue());
     }
 
+    /** 第 101 轮：台账「只看从没催过」——有跟进或催款日志后就不再命中 */
+    @Test
+    void ledgerNeverTouchedFilterExcludesTouchedContracts() {
+        login(1L, 1L);
+        jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_SUB(CURRENT_DATE, INTERVAL 9 DAY) WHERE id=1");
+        var req = new com.company.sales.module.channel.controller.admin.receivableledger.vo.ReceivableLedgerPageReqVO();
+        req.setPageNo(1);
+        req.setPageSize(10);
+        req.setFocus("overdue");
+        req.setNeverTouched(true);
+        assertEquals(1L, ledgerService.list(req).getTotal());
+        // 记一条跟进之后就不再是「从没催过」
+        jdbc.update("INSERT INTO channel_follow_up(opportunity_id,author_user_id,occurred_time,method,content,tenant_id)"
+                + " VALUES(1,1,DATE_SUB(NOW(), INTERVAL 3 DAY),'phone','电话联系过',1)");
+        assertEquals(0L, ledgerService.list(req).getTotal());
+        // 不加这个开关时照常能查到
+        req.setNeverTouched(null);
+        assertEquals(1L, ledgerService.list(req).getTotal());
+    }
+
     private void issueInvoice(Long id, String invoiceNo) {
         var issue = new com.company.sales.module.channel.controller.admin.invoice.vo.InvoiceIssueReqVO();
         issue.setId(id);

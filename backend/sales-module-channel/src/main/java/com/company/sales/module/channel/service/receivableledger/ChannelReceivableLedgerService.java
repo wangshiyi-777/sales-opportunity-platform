@@ -97,6 +97,15 @@ public class ChannelReceivableLedgerService {
             args.add("%" + request.getKeyword().trim() + "%");
         }
         String where = focusWhere(request.getFocus());
+        // 只看「从没催过」：这一单既没有催款日志，也没有跟进记录
+        if (Boolean.TRUE.equals(request.getNeverTouched())) {
+            String tenant = String.valueOf(ChannelTenantContext.tenantId());
+            where += (where.contains(" WHERE") ? " AND " : " WHERE ")
+                    + "NOT EXISTS (SELECT 1 FROM channel_collection_log cl"
+                    + "   WHERE cl.opportunity_id=t.opportunity_id AND cl.tenant_id=" + tenant + " AND cl.deleted=0)"
+                    + " AND NOT EXISTS (SELECT 1 FROM channel_follow_up f"
+                    + "   WHERE f.opportunity_id=t.opportunity_id AND f.tenant_id=" + tenant + " AND f.deleted=0)";
+        }
         Long total = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM (" + inner + ") t" + where, Long.class, args.toArray());
         int pageNo = request.getPageNo() == null || request.getPageNo() < 1 ? 1 : request.getPageNo();
         int pageSize = request.getPageSize() == null || request.getPageSize() < 1 ? 10 : request.getPageSize();

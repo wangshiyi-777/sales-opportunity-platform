@@ -19,4 +19,7 @@ public class ReceivableLedgerPageReqVO extends PageParam {
     @Schema(description = "关键字：商机名称或合同编号")
     private String keyword;
 
+    @Schema(description = "只看从没催过的单（既没有催款日志也没有跟进记录）")
+    private Boolean neverTouched;
+
 }

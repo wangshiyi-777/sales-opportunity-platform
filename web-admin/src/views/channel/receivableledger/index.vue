@@ -66,6 +66,9 @@
         class="!w-240px"
         @keyup.enter="handleQuery"
       />
+      <el-checkbox v-model="neverTouched" class="ledger-never" @change="handleQuery">
+        只看从没催过
+      </el-checkbox>
       <el-button @click="handleQuery"><Icon icon="ep:search" class="mr-5px" /> 搜索</el-button>
       <el-button @click="resetQuery"><Icon icon="ep:refresh" class="mr-5px" /> 重置</el-button>
     </div>
@@ -367,6 +370,8 @@ watch(
 )
 const channelPartyId = ref<number>()
 const keyword = ref('')
+/** 只看从没催过：既没催款日志也没跟进记录的单 */
+const neverTouched = ref(false)
 const queryParams = reactive({ pageNo: 1, pageSize: 10 })
 const unallocated = ref<ReceivableLedgerUnallocated[]>([])
 const invoiceNoMissing = ref<ReceivableLedgerInvoiceNo[]>([])
@@ -510,7 +515,8 @@ const getList = async () => {
       ...queryParams,
       focus: focus.value,
       channelPartyId: channelPartyId.value,
-      keyword: keyword.value || undefined
+      keyword: keyword.value || undefined,
+      neverTouched: neverTouched.value || undefined
     })
     list.value = data.list ?? []
     total.value = data.total ?? 0
@@ -727,6 +733,10 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
 .invoice-no-amt {
   font-variant-numeric: tabular-nums;
   color: var(--el-text-color-regular);
+}
+
+.ledger-never {
+  margin-right: 4px;
 }
 
 .ledger-by-channel {
