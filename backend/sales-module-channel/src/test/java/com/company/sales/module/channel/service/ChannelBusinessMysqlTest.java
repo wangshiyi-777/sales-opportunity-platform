@@ -3618,6 +3618,42 @@ class ChannelBusinessMysqlTest {
         assertEquals(1L, ledgerService.list(req).getTotal());
     }
 
+    /** 第 115 轮：只看从没催过 与渠道/关键字叠加时不会串行——筛选组合要各管各的 */
+    @Test
+    void neverTouchedCombinesWithChannelAndKeywordFilters() {
+        login(1L, 1L);
+        jdbc.update("UPDATE channel_opportunity SET primary_channel_party_id=1 WHERE id=1");
+        jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_SUB(CURRENT_DATE, INTERVAL 9 DAY) WHERE id=1");
+        jdbc.update("INSERT INTO channel_party(id,code,name,kind,owner_user_id,tenant_id) VALUES(2,'P2','另一渠道','organization',1,1)");
+        // 第二个渠道下的逾期单，带一条跟进（已催过）
+        jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,primary_channel_party_id,tenant_id)"
+                + " VALUES(2,'O2','另一商机',1,10,2,1)");
+        jdbc.update("INSERT INTO channel_contract(id,opportunity_id,code,name,kind,owner_user_id,status,amount,currency,signed_date,tenant_id)"
+                + " VALUES(2,2,'C2','另一合同','own',1,'signed',1000,'CNY',CURRENT_DATE,1)");
+        jdbc.update("INSERT INTO channel_receivable_plan(id,contract_id,installment_no,name,amount,currency,trigger_type,due_date,owner_user_id,tenant_id)"
+                + " VALUES(2,2,1,'应收','100','CNY','date',DATE_SUB(CURRENT_DATE, INTERVAL 9 DAY),1,1)");
+        jdbc.update("INSERT INTO channel_follow_up(opportunity_id,author_user_id,occurred_time,method,content,tenant_id)"
+                + " VALUES(2,1,NOW(),'phone','已联系',1)");
+
+        var req = new com.company.sales.module.channel.controller.admin.receivableledger.vo.ReceivableLedgerPageReqVO();
+        req.setPageNo(1);
+        req.setPageSize(10);
+        req.setFocus("overdue");
+        req.setNeverTouched(true);
+        // 不限渠道：只有商机 1 命中（商机 2 已催过）
+        assertEquals(1L, ledgerService.list(req).getTotal());
+        // 限定到渠道 2：该渠道下的单都催过了，应为 0
+        req.setChannelPartyId(2L);
+        assertEquals(0L, ledgerService.list(req).getTotal());
+        // 关键字也要照常生效
+        req.setChannelPartyId(null);
+        req.setKeyword("另一");
+        assertEquals(0L, ledgerService.list(req).getTotal());
+        // 关掉「从没催过」后，关键字能查出商机 2
+        req.setNeverTouched(null);
+        assertEquals(1L, ledgerService.list(req).getTotal());
+    }
+
     private void issueInvoice(Long id, String invoiceNo) {
         var issue = new com.company.sales.module.channel.controller.admin.invoice.vo.InvoiceIssueReqVO();
         issue.setId(id);
