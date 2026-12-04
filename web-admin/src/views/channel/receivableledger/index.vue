@@ -83,6 +83,7 @@
       </span>
       <el-button link type="primary" size="small" @click="copyUnallocated">复制清单</el-button>
       <el-button link size="small" @click="exportUnallocated">导出表格</el-button>
+      <span v-if="unallocated.length >= RECORD_LIMIT" class="ledger-muted">（已达 {{ RECORD_LIMIT }} 条上限，请先处理一部分）</span>
     </div>
     <el-table :data="unallocated" stripe>
       <template #empty>
@@ -129,6 +130,7 @@
       </span>
       <el-button link type="primary" size="small" @click="copyInvoiceNoMissing">复制待补清单</el-button>
       <el-button link size="small" @click="exportInvoiceNoMissing">导出表格</el-button>
+      <span v-if="invoiceNoMissing.length >= RECORD_LIMIT" class="ledger-muted">（已达 {{ RECORD_LIMIT }} 条上限）</span>
     </div>
     <el-table :data="invoiceNoMissing" stripe>
       <template #empty>
@@ -524,6 +526,8 @@ const exportFocusCsv = async () => {
 
 /** 导出与复制的单次上限：超过时必须提示，避免静默截断让人以为导全了 */
 const EXPORT_LIMIT = 1000
+/** 与后端 LEDGER_RECORD_LIMIT 对齐：记录型列表的单次上限 */
+const RECORD_LIMIT = 500
 const COPY_LIMIT = 200
 
 const count = (value: string) => summary.value?.counts?.[value] ?? 0

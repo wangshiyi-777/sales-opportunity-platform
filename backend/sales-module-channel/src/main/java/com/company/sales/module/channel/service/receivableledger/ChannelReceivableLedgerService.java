@@ -48,6 +48,9 @@ public class ChannelReceivableLedgerService {
     /** 导入补登发票的占位发票号 */
     public static final String IMPORTED_INVOICE_NO = "原表未记录";
 
+    /** 记录型列表（到账未核销、发票号待补）单次返回上限 */
+    public static final int LEDGER_RECORD_LIMIT = 500;
+
     private static final String OVERDUE = "(SELECT COALESCE(SUM(p.amount - " + PLAN_SETTLED + "),0)"
             + " FROM channel_receivable_plan p WHERE p.contract_id=c.id AND p.tenant_id=c.tenant_id AND p.deleted=0"
             + " AND p.status='active' AND (" + PLAN_OVERDUE + "))";
@@ -237,7 +240,8 @@ public class ChannelReceivableLedgerService {
             sql.append(" AND op.primary_channel_party_id=?");
             args.add(channelPartyId);
         }
-        sql.append(" HAVING unallocated > 0 ORDER BY unallocated DESC");
+        // 加上限：这两类是「记录列表」不是分页台账，防止一次性拉回来把页面拖住
+        sql.append(" HAVING unallocated > 0 ORDER BY unallocated DESC LIMIT ").append(LEDGER_RECORD_LIMIT);
         List<ReceivableLedgerUnallocatedRespVO> result = new ArrayList<>();
         for (Map<String, Object> row : jdbcTemplate.queryForList(sql.toString(), args.toArray())) {
             ReceivableLedgerUnallocatedRespVO vo = new ReceivableLedgerUnallocatedRespVO();
@@ -271,7 +275,7 @@ public class ChannelReceivableLedgerService {
             sql.append(" AND op.primary_channel_party_id=?");
             args.add(channelPartyId);
         }
-        sql.append(" ORDER BY i.issued_date, i.id");
+        sql.append(" ORDER BY i.issued_date, i.id LIMIT ").append(LEDGER_RECORD_LIMIT);
         List<ReceivableLedgerInvoiceNoRespVO> result = new ArrayList<>();
         for (Map<String, Object> row : jdbcTemplate.queryForList(sql.toString(), args.toArray())) {
             ReceivableLedgerInvoiceNoRespVO vo = new ReceivableLedgerInvoiceNoRespVO();
