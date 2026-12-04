@@ -165,6 +165,7 @@ import {
   InvoiceIssuedRequest,
   INSTRUCTION_TYPE_LABELS
 } from '@/api/channel/financeinstruction'
+import { OpportunityPartyApi } from '@/api/channel/opportunityparty'
 import ChannelUploadFile from '../components/ChannelUploadFile.vue'
 import ChannelPartySelect from '../components/ChannelPartySelect.vue'
 import { formatAmount, formatDateTime } from '../components/useChannelFormat'
@@ -255,7 +256,7 @@ const receiptForm = reactive<ReceiptConfirmRequest & { withBankFee: boolean; ded
 const shortfall = () =>
   Math.round(((current.value?.requested_amount ?? 0) - Number(receiptForm.receivedAmount || 0)) * 100) / 100
 
-const openReceipt = (item: FinanceInstruction) => {
+const openReceipt = async (item: FinanceInstruction) => {
   current.value = item
   Object.assign(receiptForm, {
     receivedAmount: item.requested_amount,
@@ -266,6 +267,22 @@ const openReceipt = (item: FinanceInstruction) => {
     deductionFileIds: ''
   })
   receiptVisible.value = true
+  // 付款方只有一家时直接带出来，财务不用每次都点一下；多家时仍让人选
+  try {
+    const parties = (
+      await OpportunityPartyApi.getOpportunityPartyPage({
+        pageNo: 1,
+        pageSize: 100,
+        opportunityId: item.opportunity_id,
+        role: 'payer'
+      })
+    ).list
+    if (parties.length === 1 && parties[0].partyId) {
+      receiptForm.payerPartyId = parties[0].partyId
+    }
+  } catch (error) {
+    // 取不到就让用户自己选，不影响流程
+  }
 }
 
 const submitReceipt = async () => {
