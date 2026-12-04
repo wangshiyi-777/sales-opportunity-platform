@@ -322,6 +322,10 @@
               <div class="money-row__name">{{ row.opportunityName }}</div>
               <div class="money-row__sub">
                 {{ row.channelName || '—' }}<span v-if="row.stuckDays"> · 卡 {{ row.stuckDays }} 天</span>
+                <!-- 有权限拿到催款间隔时才写；拿不到时留空，不猜「从没催过」 -->
+                <span v-if="row.daysSinceLastTouch != null" class="todo__kind"
+                  >上次催 {{ row.daysSinceLastTouch }} 天前</span
+                >
               </div>
             </div>
             <div class="money-row__right">
@@ -837,7 +841,14 @@ const myLedger = ref<{
   invoicedUnreceived: number
   overdueCount: number
   invoicedCount: number
-  top: { contractId?: number | null; opportunityName?: string | null; channelName?: string | null; overdue: number; stuckDays?: number | null }[]
+  top: {
+    contractId?: number | null
+    opportunityName?: string | null
+    channelName?: string | null
+    overdue: number
+    stuckDays?: number | null
+    daysSinceLastTouch?: number | null
+  }[]
 }>({ overdue: 0, invoicedUnreceived: 0, overdueCount: 0, invoicedCount: 0, top: [] })
 const loadMyLedger = async () => {
   if (!canChase.value) return
@@ -853,7 +864,8 @@ const loadMyLedger = async () => {
           opportunityName: row.opportunityName,
           channelName: row.channelName,
           overdue: Number(row.overdue),
-          stuckDays: row.stuckDays
+          stuckDays: row.stuckDays,
+          daysSinceLastTouch: row.daysSinceLastTouch ?? null
         })
       }
     }
