@@ -344,6 +344,9 @@
           <el-button link type="primary" size="small" class="mt-6px" @click="goLedgerOverdue">
             去回款台账逐单催办 ›
           </el-button>
+          <el-button link size="small" class="mt-6px" @click="goLedgerNeverTouched">
+            只看从没催过的 ›
+          </el-button>
         </section>
 
         <!-- 未来 3 个月要收的钱 -->
@@ -882,6 +885,9 @@ const loadMyLedger = async () => {
 }
 /** 去回款台账，直接落在「逾期」筛选上 */
 const goLedgerOverdue = () => router.push({ path: '/channel/receivable-ledger', query: { focus: 'overdue' } })
+/** 直接落到「逾期 + 只看从没催过」，省得进台账再勾一遍 */
+const goLedgerNeverTouched = () =>
+  router.push({ path: '/channel/receivable-ledger', query: { focus: 'overdue', neverTouched: '1' } })
 
 const getData = async () => {
   loading.value = true

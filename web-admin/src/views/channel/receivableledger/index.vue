@@ -359,11 +359,13 @@ const startFocus = typeof route.query.focus === 'string' ? route.query.focus : '
 const focus = ref(FOCUS.some((item) => item.value === startFocus) ? startFocus : 'all')
 // 页面被缓存后，从工作台「逾期未收」带新的 ?focus= 再进来也要生效
 watch(
-  () => route.query.focus,
-  (value) => {
-    const next = typeof value === 'string' && FOCUS.some((item) => item.value === value) ? value : 'all'
-    if (next !== focus.value) {
+  () => [route.query.focus, route.query.neverTouched],
+  ([focusValue, neverValue]) => {
+    const next = typeof focusValue === 'string' && FOCUS.some((item) => item.value === focusValue) ? focusValue : 'all'
+    const nextNever = neverValue === '1'
+    if (next !== focus.value || nextNever !== neverTouched.value) {
       focus.value = next
+      neverTouched.value = nextNever
       handleQuery()
     }
   }
@@ -371,7 +373,7 @@ watch(
 const channelPartyId = ref<number>()
 const keyword = ref('')
 /** 只看从没催过：既没催款日志也没跟进记录的单 */
-const neverTouched = ref(false)
+const neverTouched = ref(route.query.neverTouched === '1')
 const queryParams = reactive({ pageNo: 1, pageSize: 10 })
 const unallocated = ref<ReceivableLedgerUnallocated[]>([])
 const invoiceNoMissing = ref<ReceivableLedgerInvoiceNo[]>([])
