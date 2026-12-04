@@ -3657,6 +3657,18 @@
         if (window.confirm('退出登录？')) logout()
       }
 
+      // 手机常常一直挂在后台、隔天再点开：日期变了就重拉当前页，别让首页停在昨天
+      let lastRenderedDay = new Date().toDateString()
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState !== 'visible') return
+        const today = new Date().toDateString()
+        if (today === lastRenderedDay) return
+        lastRenderedDay = today
+        if (!accessToken) return
+        // 详情页（stack 非空）不打断用户，只刷主标签页
+        if (state.stack.length === 0) render()
+      })
+
       if (accessToken) boot()
       else $('login').hidden = false
     </script>
