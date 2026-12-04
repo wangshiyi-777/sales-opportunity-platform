@@ -492,8 +492,12 @@ const exportFocusCsv = async () => {
     }
     // 达到上限说明还有没导出的：必须明确告诉用户，不能让人以为已经导全
     const truncated = Number(data.total ?? 0) > LIMIT
+    // 文件名带上筛选条件：不同筛选导出后不会互相覆盖
+    const nameParts = [meta.title]
+    if (neverTouched.value) nameParts.push('从没催过')
+    if (keyword.value.trim()) nameParts.push(keyword.value.trim().slice(0, 12))
     downloadCsv(
-      meta.title,
+      nameParts.join('-'),
       ['项目', '渠道', '合同编号', '对接人', '联系电话', '合同额', '已收', meta.title, '起算日', '上次催(天前)'],
       rows.map((row) => [
         row.opportunityName,
