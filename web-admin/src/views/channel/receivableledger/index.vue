@@ -164,6 +164,13 @@
     <!-- 台账：每行一份已签本方合同 -->
     <el-skeleton v-else-if="firstLoading" :rows="8" animated />
     <el-table v-else v-loading="loading" :data="list" stripe>
+      <template #empty>
+        <div v-if="neverTouched" class="ledger-empty">
+          这些条件下每一单都催过了。
+          <el-button link type="primary" size="small" @click="neverTouched = false; handleQuery()">看全部</el-button>
+        </div>
+        <div v-else class="ledger-empty">当前筛选没有合同。换个筛选或清空关键字试试。</div>
+      </template>
       <el-table-column label="项目 / 渠道" min-width="220">
         <template #default="{ row }">
           <el-button link type="primary" @click="openOpportunity(row)">{{
