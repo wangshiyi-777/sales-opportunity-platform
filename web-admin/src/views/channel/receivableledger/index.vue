@@ -82,6 +82,7 @@
         <b>{{ formatWan(unallocatedTotal) }}</b>
       </span>
       <el-button link type="primary" size="small" @click="copyUnallocated">复制清单</el-button>
+      <el-button link size="small" @click="exportUnallocated">导出表格</el-button>
     </div>
     <el-table :data="unallocated" stripe>
       <template #empty>
@@ -127,6 +128,7 @@
         <b>{{ formatWan(invoiceNoTotal) }}</b>
       </span>
       <el-button link type="primary" size="small" @click="copyInvoiceNoMissing">复制待补清单</el-button>
+      <el-button link size="small" @click="exportInvoiceNoMissing">导出表格</el-button>
     </div>
     <el-table :data="invoiceNoMissing" stripe>
       <template #empty>
@@ -324,6 +326,7 @@ import {
   ReceivableLedgerUnallocated
 } from '@/api/channel/receivableledger'
 import { formatMoneyExact, formatWan, sumAmounts } from '../components/useChannelFormat'
+import { downloadCsv } from '../components/useChannelCsv'
 import PartySelect from '../debt/PartySelect.vue'
 import InvoiceForm from '../invoice/InvoiceForm.vue'
 import ReceiptForm from '../receipt/ReceiptForm.vue'
@@ -471,36 +474,20 @@ const exportFocusCsv = async () => {
       message.warning(`当前筛选没有「${meta.title}」的合同`)
       return
     }
-    const header = ['项目', '渠道', '合同编号', '合同额', '已收', meta.title, '起算日', '上次催(天前)']
-    const esc = (value: unknown) => {
-      const text = value === null || value === undefined ? '' : String(value)
-      return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
-    }
-    const lines = [
-      header.map(esc).join(','),
-      ...rows.map((row) =>
-        [
-          row.opportunityName,
-          row.channelName,
-          row.contractCode,
-          Number(row.contractAmount ?? 0).toFixed(2),
-          Number(row.received ?? 0).toFixed(2),
-          meta.amount(row).toFixed(2),
-          row.stuckSince ?? '',
-          row.daysSinceLastTouch ?? ''
-        ]
-          .map(esc)
-          .join(',')
-      )
-    ]
-    // 加 BOM，Excel 双击打开中文不乱码
-    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `${meta.title}-${new Date().toISOString().slice(0, 10)}.csv`
-    link.click()
-    URL.revokeObjectURL(url)
+    downloadCsv(
+      meta.title,
+      ['项目', '渠道', '合同编号', '合同额', '已收', meta.title, '起算日', '上次催(天前)'],
+      rows.map((row) => [
+        row.opportunityName,
+        row.channelName,
+        row.contractCode,
+        Number(row.contractAmount ?? 0).toFixed(2),
+        Number(row.received ?? 0).toFixed(2),
+        meta.amount(row).toFixed(2),
+        row.stuckSince ?? '',
+        row.daysSinceLastTouch ?? ''
+      ])
+    )
     message.success('已导出，可用 Excel 打开')
   } finally {
     copying.value = false
@@ -649,6 +636,48 @@ const copyInvoiceNoMissing = async () => {
   } catch {
     message.warning('复制失败，请手动选择文字复制')
   }
+}
+
+/** 到账未核销导出：财务逐笔核到账要落到 Excel */
+const exportUnallocated = () => {
+  const rows = unallocated.value.filter((row) => Number(row.unallocated ?? 0) > 0)
+  if (!rows.length) {
+    message.warning('没有未核销的到账')
+    return
+  }
+  downloadCsv(
+    '到账未核销',
+    ['项目', '到账金额', '未核销', '能核到哪', '到账时间'],
+    rows.map((row) => [
+      row.opportunityName,
+      Number(row.amount ?? 0).toFixed(2),
+      Number(row.unallocated ?? 0).toFixed(2),
+      Number(row.openPlanCount) > 0 ? `还有 ${row.openPlanCount} 期没收清` : '还没排应收计划',
+      row.receivedTime ?? ''
+    ])
+  )
+  message.success('已导出，可用 Excel 打开')
+}
+
+/** 待补发票号导出：补票号时按表核对更省事 */
+const exportInvoiceNoMissing = () => {
+  const rows = invoiceNoMissing.value
+  if (!rows.length) {
+    message.warning('没有待补发票号的记录')
+    return
+  }
+  downloadCsv(
+    '待补发票号',
+    ['项目', '渠道', '合同编号', '金额', '开票日期'],
+    rows.map((row) => [
+      row.opportunityName,
+      row.channelName,
+      row.contractCode,
+      Number(row.amount ?? 0).toFixed(2),
+      row.issuedDate ?? ''
+    ])
+  )
+  message.success('已导出，可用 Excel 打开')
 }
 
 /** 从逾期分布点渠道：切到「逾期」筛选并筛该渠道 */
