@@ -3673,6 +3673,34 @@ class ChannelBusinessMysqlTest {
         assertEquals("13900002222", row.getContactPhone());
     }
 
+    /** 第 126 轮：只看从没催过 也不能看见别人的单（行级可见性优先于筛选条件） */
+    @Test
+    void neverTouchedRespectsVisibility() {
+        // 另一个部门、别人的商机，同样逾期且从未催过
+        jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,tenant_id)"
+                + " VALUES(3,'O3','别人部门商机',9,20,1)");
+        jdbc.update("INSERT INTO channel_contract(id,opportunity_id,code,name,kind,owner_user_id,status,amount,currency,signed_date,tenant_id)"
+                + " VALUES(3,3,'C3','别人合同','own',9,'signed',1000,'CNY',CURRENT_DATE,1)");
+        jdbc.update("INSERT INTO channel_receivable_plan(id,contract_id,installment_no,name,amount,currency,trigger_type,due_date,owner_user_id,tenant_id)"
+                + " VALUES(3,3,1,'应收','100','CNY','date',DATE_SUB(CURRENT_DATE, INTERVAL 9 DAY),9,1)");
+        jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_SUB(CURRENT_DATE, INTERVAL 9 DAY) WHERE id=1");
+
+        login(2L, 1L);
+        var req = new com.company.sales.module.channel.controller.admin.receivableledger.vo.ReceivableLedgerPageReqVO();
+        req.setPageNo(1);
+        req.setPageSize(10);
+        req.setFocus("overdue");
+        req.setNeverTouched(true);
+        // 用户 2 看不见这两单（不是本人、不是部门 10 以外的范围、也不是协作成员）
+        assertEquals(0L, ledgerService.list(req).getTotal());
+        // 不加筛选也看不见，说明是可见性在起作用，而不是筛选把它挡住了
+        req.setNeverTouched(null);
+        assertEquals(0L, ledgerService.list(req).getTotal());
+        // 明确关掉 focus 也一样
+        req.setFocus(null);
+        assertEquals(0L, ledgerService.list(req).getTotal());
+    }
+
     private void issueInvoice(Long id, String invoiceNo) {
         var issue = new com.company.sales.module.channel.controller.admin.invoice.vo.InvoiceIssueReqVO();
         issue.setId(id);
