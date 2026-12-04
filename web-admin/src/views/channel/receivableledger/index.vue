@@ -67,7 +67,7 @@
         @keyup.enter="handleQuery"
       />
       <el-checkbox v-model="neverTouched" class="ledger-never" @change="handleQuery">
-        只看从没催过
+        只看从没催过<span v-if="neverTouched" class="ledger-muted">（{{ total }}）</span>
       </el-checkbox>
       <el-button @click="handleQuery"><Icon icon="ep:search" class="mr-5px" /> 搜索</el-button>
       <el-button @click="resetQuery"><Icon icon="ep:refresh" class="mr-5px" /> 重置</el-button>
