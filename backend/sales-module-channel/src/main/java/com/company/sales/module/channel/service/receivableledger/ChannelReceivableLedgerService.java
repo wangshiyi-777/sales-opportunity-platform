@@ -97,19 +97,24 @@ public class ChannelReceivableLedgerService {
             args.add("%" + request.getKeyword().trim() + "%");
         }
         String where = focusWhere(request.getFocus());
-        // 只看「从没催过」：这一单既没有催款日志，也没有跟进记录
+        // 只看「从没催过」：这一单既没有催款日志，也没有跟进记录。
+        // 租户值走参数绑定而不是拼字符串，避免给未来留注入面。
+        List<Object> whereArgs = new ArrayList<>();
         if (Boolean.TRUE.equals(request.getNeverTouched())) {
-            String tenant = String.valueOf(ChannelTenantContext.tenantId());
             where += (where.contains(" WHERE") ? " AND " : " WHERE ")
                     + "NOT EXISTS (SELECT 1 FROM channel_collection_log cl"
-                    + "   WHERE cl.opportunity_id=t.opportunity_id AND cl.tenant_id=" + tenant + " AND cl.deleted=0)"
+                    + "   WHERE cl.opportunity_id=t.opportunity_id AND cl.tenant_id=? AND cl.deleted=0)"
                     + " AND NOT EXISTS (SELECT 1 FROM channel_follow_up f"
-                    + "   WHERE f.opportunity_id=t.opportunity_id AND f.tenant_id=" + tenant + " AND f.deleted=0)";
+                    + "   WHERE f.opportunity_id=t.opportunity_id AND f.tenant_id=? AND f.deleted=0)";
+            whereArgs.add(ChannelTenantContext.tenantId());
+            whereArgs.add(ChannelTenantContext.tenantId());
         }
-        Long total = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM (" + inner + ") t" + where, Long.class, args.toArray());
+        List<Object> countArgs = new ArrayList<>(args);
+        countArgs.addAll(whereArgs);
+        Long total = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM (" + inner + ") t" + where, Long.class, countArgs.toArray());
         int pageNo = request.getPageNo() == null || request.getPageNo() < 1 ? 1 : request.getPageNo();
         int pageSize = request.getPageSize() == null || request.getPageSize() < 1 ? 10 : request.getPageSize();
-        List<Object> pageArgs = new ArrayList<>(args);
+        List<Object> pageArgs = new ArrayList<>(countArgs);
         pageArgs.add(pageSize);
         pageArgs.add((pageNo - 1) * pageSize);
         List<ReceivableLedgerRespVO> rows = new ArrayList<>();
