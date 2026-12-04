@@ -26,6 +26,7 @@
         <el-button link type="primary" :loading="copying" @click="copyFocusList">
           复制{{ copyMeta.title }}清单（{{ count(focus) }} 单）
         </el-button>
+        <el-button link :loading="copying" @click="exportFocusCsv">导出表格</el-button>
       </div>
     </div>
 
@@ -449,6 +450,61 @@ const sendCheckReceiptInstruction = async (row: ReceivableLedger) => {
   })
   message.success('已通知财务查账，去财务指令池处理')
   refresh()
+}
+
+/** 导出当前筛选为 CSV：财务月末对账要落到 Excel 里逐笔核，复制文字不够用 */
+const exportFocusCsv = async () => {
+  const meta = copyMeta.value
+  if (!meta) return
+  copying.value = true
+  try {
+    const data = await ReceivableLedgerApi.list({
+      pageNo: 1,
+      pageSize: 200,
+      focus: focus.value,
+      channelPartyId: channelPartyId.value,
+      keyword: keyword.value || undefined,
+      neverTouched: neverTouched.value || undefined
+    })
+    const rows = (data.list ?? []).filter((row) => meta.amount(row) > 0)
+    if (!rows.length) {
+      message.warning(`当前筛选没有「${meta.title}」的合同`)
+      return
+    }
+    const header = ['项目', '渠道', '合同编号', '合同额', '已收', meta.title, '起算日', '上次催(天前)']
+    const esc = (value: unknown) => {
+      const text = value === null || value === undefined ? '' : String(value)
+      return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+    }
+    const lines = [
+      header.map(esc).join(','),
+      ...rows.map((row) =>
+        [
+          row.opportunityName,
+          row.channelName,
+          row.contractCode,
+          Number(row.contractAmount ?? 0).toFixed(2),
+          Number(row.received ?? 0).toFixed(2),
+          meta.amount(row).toFixed(2),
+          row.stuckSince ?? '',
+          row.daysSinceLastTouch ?? ''
+        ]
+          .map(esc)
+          .join(',')
+      )
+    ]
+    // 加 BOM，Excel 双击打开中文不乱码
+    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `${meta.title}-${new Date().toISOString().slice(0, 10)}.csv`
+    link.click()
+    URL.revokeObjectURL(url)
+    message.success('已导出，可用 Excel 打开')
+  } finally {
+    copying.value = false
+  }
 }
 
 const count = (value: string) => summary.value?.counts?.[value] ?? 0
