@@ -539,6 +539,10 @@ const refresh = async () => {
 }
 const handleQuery = () => {
   queryParams.pageNo = 1
+  // 「到账未核销 / 发票号待补」这两类是记录列表，不走台账筛选，勾选也无效，切过去时复位
+  if (['unallocated', 'invoice_no_missing'].includes(focus.value)) {
+    neverTouched.value = false
+  }
   refresh()
 }
 /** 到账未核销合计与复制：财务周会/对账要用 */
@@ -601,6 +605,8 @@ const resetQuery = () => {
   channelPartyId.value = undefined
   keyword.value = ''
   focus.value = 'all'
+  // 第 101 轮加了这个勾选框后漏了复位，点「重置」后仍被「只看从没催过」限制着
+  neverTouched.value = false
   handleQuery()
 }
 
