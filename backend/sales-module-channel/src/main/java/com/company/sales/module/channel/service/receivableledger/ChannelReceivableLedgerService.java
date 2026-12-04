@@ -60,11 +60,8 @@ public class ChannelReceivableLedgerService {
             + " op.primary_channel_party_id channel_party_id, ch.name channel_name, c.signed_date,"
             + " " + EFFECTIVE_AMOUNT + " contract_amount, " + CONTRACT_INVOICED + " invoiced, " + CONTRACT_RECEIVED + " received, " + CONTRACT_DEDUCTED + " deducted,"
             + " " + OVERDUE + " overdue, " + EARLIEST_DUE + " earliest_due, " + LAST_INVOICE + " last_invoice_date,"
-            // 渠道主联系人（有就带出来，复制清单时直接知道找谁）
-            + " (SELECT pc.name FROM channel_party_contact pc WHERE pc.party_id=op.primary_channel_party_id"
-            + "   AND pc.tenant_id=op.tenant_id AND pc.deleted=0 ORDER BY pc.is_primary DESC, pc.id LIMIT 1) contact_name,"
-            + " (SELECT pc.phone FROM channel_party_contact pc WHERE pc.party_id=op.primary_channel_party_id"
-            + "   AND pc.tenant_id=op.tenant_id AND pc.deleted=0 ORDER BY pc.is_primary DESC, pc.id LIMIT 1) contact_phone,"
+            // 渠道主联系人：一次 LEFT JOIN 取到，避免每行两次相关子查询
+            + " main_contact.name contact_name, main_contact.phone contact_phone,"
             // 最近一次催款：催款日志或跟进，取两者最新
             + " GREATEST("
             + " COALESCE((SELECT MAX(cl.log_date) FROM channel_collection_log cl"
@@ -75,6 +72,11 @@ public class ChannelReceivableLedgerService {
             + " FROM channel_contract c"
             + " JOIN channel_opportunity op ON op.id=c.opportunity_id AND op.tenant_id=c.tenant_id AND op.deleted=0"
             + " LEFT JOIN channel_party ch ON ch.id=op.primary_channel_party_id AND ch.tenant_id=op.tenant_id"
+            + " LEFT JOIN (SELECT pc.party_id, pc.tenant_id, pc.name, pc.phone FROM channel_party_contact pc"
+            + "   WHERE pc.deleted=0 AND NOT EXISTS (SELECT 1 FROM channel_party_contact newer"
+            + "     WHERE newer.party_id=pc.party_id AND newer.tenant_id=pc.tenant_id AND newer.deleted=0"
+            + "     AND (newer.is_primary > pc.is_primary OR (newer.is_primary = pc.is_primary AND newer.id < pc.id)))) main_contact"
+            + "   ON main_contact.party_id=op.primary_channel_party_id AND main_contact.tenant_id=op.tenant_id"
             + " WHERE c.tenant_id=? AND c.deleted=0 AND c.kind='own' AND " + SIGNED;
 
     @Resource private JdbcTemplate jdbcTemplate;
