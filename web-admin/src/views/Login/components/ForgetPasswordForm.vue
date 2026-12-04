@@ -188,8 +188,8 @@ const redirect = ref<string>('')
 
 // 获取验证码
 const getCode = async () => {
-  // 情况一，未开启：则直接发送验证码
-  if (resetPasswordData.captchaEnable === 'false') {
+  // 未配置一律视为关闭验证码，避免点击后无任何反应
+  if (resetPasswordData.captchaEnable !== 'true') {
     await getSmsCode({})
   } else {
     // 情况二，已开启：则展示验证码；只有完成验证码的情况，才进行发送验证码

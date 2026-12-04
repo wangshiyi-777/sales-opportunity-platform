@@ -180,8 +180,8 @@ const socialList = [
 
 // 获取验证码
 const getCode = async () => {
-  // 情况一，未开启：则直接登录
-  if (loginData.captchaEnable === 'false') {
+  // 未配置（undefined）一律按「关闭验证码」处理：否则点登录既不发请求也不报错，静默失效
+  if (loginData.captchaEnable !== 'true') {
     await handleLogin({})
   } else {
     // 情况二，已开启：则展示验证码；只有完成验证码的情况，才进行登录

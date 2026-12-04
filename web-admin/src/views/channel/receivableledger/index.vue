@@ -461,9 +461,10 @@ const exportFocusCsv = async () => {
   if (!meta) return
   copying.value = true
   try {
+    const LIMIT = EXPORT_LIMIT
     const data = await ReceivableLedgerApi.list({
       pageNo: 1,
-      pageSize: 200,
+      pageSize: LIMIT,
       focus: focus.value,
       channelPartyId: channelPartyId.value,
       keyword: keyword.value || undefined,
@@ -474,6 +475,8 @@ const exportFocusCsv = async () => {
       message.warning(`当前筛选没有「${meta.title}」的合同`)
       return
     }
+    // 达到上限说明还有没导出的：必须明确告诉用户，不能让人以为已经导全
+    const truncated = Number(data.total ?? 0) > LIMIT
     downloadCsv(
       meta.title,
       ['项目', '渠道', '合同编号', '合同额', '已收', meta.title, '起算日', '上次催(天前)'],
@@ -488,11 +491,19 @@ const exportFocusCsv = async () => {
         row.daysSinceLastTouch ?? ''
       ])
     )
-    message.success('已导出，可用 Excel 打开')
+    if (truncated) {
+      message.warning(`总数超过 ${LIMIT}，本次只导出前 ${LIMIT} 笔；请先按渠道或关键字缩小范围再导出`)
+    } else {
+      message.success('已导出，可用 Excel 打开')
+    }
   } finally {
     copying.value = false
   }
 }
+
+/** 导出与复制的单次上限：超过时必须提示，避免静默截断让人以为导全了 */
+const EXPORT_LIMIT = 1000
+const COPY_LIMIT = 200
 
 const count = (value: string) => summary.value?.counts?.[value] ?? 0
 
@@ -515,7 +526,7 @@ const copyFocusList = async () => {
     // 复制清单必须与屏幕上的筛选一致，否则勾了「只看从没催过」复制出来还是全量
     const data = await ReceivableLedgerApi.list({
       pageNo: 1,
-      pageSize: 200,
+      pageSize: COPY_LIMIT,
       focus: focus.value,
       channelPartyId: channelPartyId.value,
       keyword: keyword.value || undefined,
@@ -536,7 +547,10 @@ const copyFocusList = async () => {
         `${row.daysSinceLastTouch != null ? '，上次催 ' + row.daysSinceLastTouch + ' 天前' : ''}` +
         `${row.stuckDays ? '，卡 ' + row.stuckDays + ' 天' : ''}`
     )
-    const text = `【${meta.title}】共 ${rows.length} 单，合计 ${formatMoneyExact(total)}\n${lines.join('\n')}`
+    const truncated = Number(data.total ?? 0) > COPY_LIMIT
+    const text =
+      `【${meta.title}】共 ${rows.length} 单${truncated ? `（仅前 ${COPY_LIMIT} 笔，实际 ${data.total} 笔）` : ''}，` +
+      `合计 ${formatMoneyExact(total)}\n${lines.join('\n')}`
     try {
       await navigator.clipboard.writeText(text)
       message.success(`「${meta.title}」清单已复制，可直接发群里`)
