@@ -215,8 +215,8 @@ const handleRegister = async (params: any) => {
 
 // 获取验证码
 const getCode = async () => {
-  // 情况一，未开启：则直接注册
-  if (registerData.captchaEnable === 'false') {
+  // 未配置一律视为关闭验证码，避免点击后无任何反应
+  if (registerData.captchaEnable !== 'true') {
     await handleRegister({})
   } else {
     // 情况二，已开启：则展示验证码；只有完成验证码的情况，才进行注册
