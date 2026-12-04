@@ -150,9 +150,19 @@ const open = async (contractId: number, opportunityName?: string | null) => {
     const data = await ReceivableLedgerApi.chaseDraft(contractId)
     draft.value = data
     text.value = data?.text ?? ''
-  } catch {
+  } catch (error: any) {
     draft.value = undefined
-    useMessage().error('生成催办话术失败，请稍后再试')
+    // 把后端给的原因（没有已签合同 / 没有要催的金额 / 无权查看）如实说出来；
+    // 这类是「这一单本来就不能催」，不必留一个空抽屉让人反复点。
+    const reason = String(error?.message || error?.msg || '').trim()
+    // 只把「业务原因」说给用户；框架的通用报错（带 status code / Network Error）不展示
+    const isBusinessReason = reason && !/status code|Network Error|timeout/i.test(reason)
+    if (isBusinessReason) {
+      useMessage().warning(reason)
+      visible.value = false
+    } else {
+      useMessage().error('生成催办话术失败，请稍后再试')
+    }
   } finally {
     loading.value = false
   }
