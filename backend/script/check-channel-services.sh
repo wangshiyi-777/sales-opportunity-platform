@@ -71,6 +71,8 @@ task_mysql "$task_database" < "${task_backend_dir}/sql/mysql/channel-business-up
 # afv_ 表（AI 模型 / API 配置等）：业务现在只认这套配置，测试要覆盖「选标了默认的那个模型」。
 # 整份导入而不是只挑建表语句：后面的 ALTER 会补 auto_append_v1_path 等列，少了它查询会直接报错。
 task_mysql "$task_database" < "${task_backend_dir}/sql/mysql/agent-module.sql"
+# 权限码守卫：前端用到的 channel:* 必须都在迁移脚本里定义过（AGENTS.md 硬约束）
+bash "${task_script_dir}/check-channel-permissions.sh"
 cd "$task_backend_dir"
 CHANNEL_TEST_JDBC_URL="jdbc:mysql://127.0.0.1:${task_port}/${task_database}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai" \
 CHANNEL_TEST_DB_PASSWORD="$task_password" \
