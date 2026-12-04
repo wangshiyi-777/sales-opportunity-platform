@@ -494,11 +494,13 @@ const exportFocusCsv = async () => {
     const truncated = Number(data.total ?? 0) > LIMIT
     downloadCsv(
       meta.title,
-      ['项目', '渠道', '合同编号', '合同额', '已收', meta.title, '起算日', '上次催(天前)'],
+      ['项目', '渠道', '合同编号', '对接人', '联系电话', '合同额', '已收', meta.title, '起算日', '上次催(天前)'],
       rows.map((row) => [
         row.opportunityName,
         row.channelName,
         row.contractCode,
+        row.contactName ?? '',
+        row.contactPhone ?? '',
         Number(row.contractAmount ?? 0).toFixed(2),
         Number(row.received ?? 0).toFixed(2),
         meta.amount(row).toFixed(2),
