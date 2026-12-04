@@ -467,12 +467,14 @@ const copyFocusList = async () => {
   if (!meta) return
   copying.value = true
   try {
+    // 复制清单必须与屏幕上的筛选一致，否则勾了「只看从没催过」复制出来还是全量
     const data = await ReceivableLedgerApi.list({
       pageNo: 1,
       pageSize: 200,
       focus: focus.value,
       channelPartyId: channelPartyId.value,
-      keyword: keyword.value || undefined
+      keyword: keyword.value || undefined,
+      neverTouched: neverTouched.value || undefined
     })
     const rows = (data.list ?? []).filter((row) => meta.amount(row) > 0)
     if (!rows.length) {
