@@ -1,14 +1,24 @@
 <template>
   <section id="opp-section-receivable" class="opp-section">
     <div class="opp-section__head">
-      <span class="opp-section__title">应收计划 {{ receivablePlans.length }}</span>
+      <span class="opp-section__title">
+        应收计划 {{ visiblePlans.length }}
+        <el-button
+          v-if="cancelledCount"
+          link
+          size="small"
+          class="plan-muted"
+          @click="showCancelled = !showCancelled"
+          >{{ showCancelled ? '收起已取消' : '另有 ' + cancelledCount + ' 条已取消' }}</el-button
+        >
+      </span>
       <span v-if="receivablePlans.length" class="plan-sum">
         合计 {{ formatAmount(totals.total, '') }} · 已收 {{ formatAmount(totals.received, '') }}
         <span v-if="totals.remaining > 0" class="plan-muted">· 未收 {{ formatAmount(totals.remaining, '') }}</span>
         <span v-else class="plan-muted">· 已收齐</span>
       </span>
     </div>
-    <el-table v-if="receivablePlans.length" :data="receivablePlans" :stripe="true" size="small">
+    <el-table v-if="visiblePlans.length" :data="visiblePlans" :stripe="true" size="small">
       <el-table-column label="期次" align="center" prop="installmentNo" width="80" />
       <el-table-column label="名称" align="left" prop="name" min-width="180" />
       <el-table-column label="合同" align="left" min-width="160">
@@ -102,6 +112,13 @@ import { useChannelPerm } from '../../components/useChannelPerm'
 const props = defineProps<{ receivablePlans: ReceivablePlan[]; contractName: (id?: number) => string }>()
 
 /** 这几个数只是把表格里的数加总，不改任何口径（已收 = 已核销 + 已批准扣减） */
+/** 已取消的期次默认折叠：每天要看的是真正还在收的钱，历史期次不该占位 */
+const showCancelled = ref(false)
+const cancelledCount = computed(() => props.receivablePlans.filter((row) => row.status !== 'active').length)
+const visiblePlans = computed(() =>
+  showCancelled.value ? props.receivablePlans : props.receivablePlans.filter((row) => row.status === 'active')
+)
+
 const totals = computed(() => {
   let total = 0
   let received = 0
