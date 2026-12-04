@@ -211,7 +211,15 @@
           }}</el-tag>
         </template>
       </el-table-column>
+      <!-- 三种状态各有起算口径，列头写清，避免和对方对不上 -->
       <el-table-column label="天数" align="center" width="130">
+        <template #header>
+          <span
+            class="ledger-help__label"
+            title="逾期：从最早到期日算；开票未收：从最早一张发票的日期算；签了未开票：从合同签署日算"
+            >天数</span
+          >
+        </template>
         <template #default="{ row }">
           <span
             v-if="row.stuckDays"
@@ -880,6 +888,11 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   padding: 18px 0;
   font-size: 13px;
   color: var(--el-text-color-secondary);
+}
+
+.ledger-help__label {
+  cursor: help;
+  border-bottom: 1px dashed var(--el-border-color);
 }
 
 .ledger-muted {
