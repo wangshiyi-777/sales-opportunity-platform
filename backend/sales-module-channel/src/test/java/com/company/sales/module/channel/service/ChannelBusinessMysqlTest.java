@@ -3654,6 +3654,25 @@ class ChannelBusinessMysqlTest {
         assertEquals(1L, ledgerService.list(req).getTotal());
     }
 
+    /** 第 121 轮：台账行带出渠道主联系人，复制清单时知道找谁 */
+    @Test
+    void ledgerRowCarriesPrimaryContact() {
+        login(1L, 1L);
+        jdbc.update("UPDATE channel_opportunity SET primary_channel_party_id=1 WHERE id=1");
+        jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_SUB(CURRENT_DATE, INTERVAL 9 DAY) WHERE id=1");
+        jdbc.update("INSERT INTO channel_party_contact(party_id,name,phone,is_primary,tenant_id) VALUES(1,'张经理','13800001111',b'0',1)");
+        jdbc.update("INSERT INTO channel_party_contact(party_id,name,phone,is_primary,tenant_id) VALUES(1,'李总','13900002222',b'1',1)");
+        var req = new com.company.sales.module.channel.controller.admin.receivableledger.vo.ReceivableLedgerPageReqVO();
+        req.setPageNo(1);
+        req.setPageSize(10);
+        req.setFocus("overdue");
+        var row = ledgerService.list(req).getList().stream()
+                .filter(item -> Long.valueOf(1L).equals(item.getContractId())).findFirst().orElseThrow();
+        // 主联系人优先
+        assertEquals("李总", row.getContactName());
+        assertEquals("13900002222", row.getContactPhone());
+    }
+
     private void issueInvoice(Long id, String invoiceNo) {
         var issue = new com.company.sales.module.channel.controller.admin.invoice.vo.InvoiceIssueReqVO();
         issue.setId(id);

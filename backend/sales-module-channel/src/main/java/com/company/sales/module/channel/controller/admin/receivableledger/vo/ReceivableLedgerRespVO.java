@@ -13,6 +13,10 @@ public class ReceivableLedgerRespVO {
     private Long contractId;
     /** 本方合同编号（给人看的 code），对账时对着合同找单 */
     private String contractCode;
+    /** 渠道主联系人姓名（有才返回），复制清单时可直接带上找谁 */
+    private String contactName;
+    /** 渠道主联系人电话（有才返回） */
+    private String contactPhone;
     private Long opportunityId;
     private String opportunityName;
     private Long channelPartyId;

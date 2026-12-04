@@ -5,6 +5,9 @@ export interface ReceivableLedger {
   contractId: number
   /** 本方合同编号（code） */
   contractCode?: string | null
+  /** 渠道主联系人（有才返回） */
+  contactName?: string | null
+  contactPhone?: string | null
   opportunityId?: number | null
   opportunityName?: string | null
   channelPartyId?: number | null

@@ -60,6 +60,11 @@ public class ChannelReceivableLedgerService {
             + " op.primary_channel_party_id channel_party_id, ch.name channel_name, c.signed_date,"
             + " " + EFFECTIVE_AMOUNT + " contract_amount, " + CONTRACT_INVOICED + " invoiced, " + CONTRACT_RECEIVED + " received, " + CONTRACT_DEDUCTED + " deducted,"
             + " " + OVERDUE + " overdue, " + EARLIEST_DUE + " earliest_due, " + LAST_INVOICE + " last_invoice_date,"
+            // 渠道主联系人（有就带出来，复制清单时直接知道找谁）
+            + " (SELECT pc.name FROM channel_party_contact pc WHERE pc.party_id=op.primary_channel_party_id"
+            + "   AND pc.tenant_id=op.tenant_id AND pc.deleted=0 ORDER BY pc.is_primary DESC, pc.id LIMIT 1) contact_name,"
+            + " (SELECT pc.phone FROM channel_party_contact pc WHERE pc.party_id=op.primary_channel_party_id"
+            + "   AND pc.tenant_id=op.tenant_id AND pc.deleted=0 ORDER BY pc.is_primary DESC, pc.id LIMIT 1) contact_phone,"
             // 最近一次催款：催款日志或跟进，取两者最新
             + " GREATEST("
             + " COALESCE((SELECT MAX(cl.log_date) FROM channel_collection_log cl"
@@ -560,6 +565,8 @@ public class ChannelReceivableLedgerService {
         ReceivableLedgerRespVO vo = new ReceivableLedgerRespVO();
         vo.setContractId(((Number) row.get("contract_id")).longValue());
         vo.setContractCode((String) row.get("contract_code"));
+        vo.setContactName((String) row.get("contact_name"));
+        vo.setContactPhone((String) row.get("contact_phone"));
         vo.setOpportunityId(row.get("opportunity_id") == null ? null : ((Number) row.get("opportunity_id")).longValue());
         vo.setOpportunityName((String) row.get("opportunity_name"));
         vo.setChannelPartyId(row.get("channel_party_id") == null ? null : ((Number) row.get("channel_party_id")).longValue());

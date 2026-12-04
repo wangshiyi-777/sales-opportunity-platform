@@ -557,7 +557,9 @@ const copyFocusList = async () => {
     const lines = rows.map(
       (row) =>
         `· ${row.opportunityName ?? '未命名'}${row.channelName ? '（' + row.channelName + '）' : ''}` +
-        `${row.contractCode ? ' 合同 ' + row.contractCode : ''}：${meta.title} ${formatMoneyExact(meta.amount(row))}` +
+        `${row.contractCode ? ' 合同 ' + row.contractCode : ''}` +
+        `${row.contactName ? ' 对接 ' + row.contactName + (row.contactPhone ? '(' + row.contactPhone + ')' : '') : ''}` +
+        `：${meta.title} ${formatMoneyExact(meta.amount(row))}` +
         // 无 channel:debt:query 的人拿不到这一列，此时不写，避免误报「从没催过」
         `${row.daysSinceLastTouch != null ? '，上次催 ' + row.daysSinceLastTouch + ' 天前' : ''}` +
         `${row.stuckDays ? '，卡 ' + row.stuckDays + ' 天' : ''}`
