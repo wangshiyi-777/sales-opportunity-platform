@@ -108,6 +108,10 @@
       >
         <template #default="scope">
           <dict-tag :type="DICT_TYPE.CHANNEL_NOTIFICATION_DRAFT_STATUS" :value="scope.row.status" />
+          <!-- 发送失败时把后端给的原因挂在这里，不用点进去才看得到 -->
+          <div v-if="scope.row.status === 'failed' && scope.row.errorSummary" class="notify-error">
+            {{ scope.row.errorSummary }}
+          </div>
         </template>
       </el-table-column>
       <el-table-column v-if="!isHidden('approvedBy')" label="确认人" align="left" width="120">
@@ -282,3 +286,10 @@ onMounted(() => {
   getList()
 })
 </script>
+.notify-error {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--el-color-danger);
+  line-height: 1.5;
+}
+
