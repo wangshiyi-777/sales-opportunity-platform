@@ -29,7 +29,13 @@
           <div v-if="expiresIn(row)" class="share-expiry">{{ expiresIn(row) }}</div>
         </template>
       </el-table-column>
-      <el-table-column label="查看次数" prop="viewCount" width="100" align="center" />
+      <el-table-column label="查看次数" width="100" align="center">
+        <template #default="{ row }">
+          <span v-if="Number(row.viewCount) > 0">{{ row.viewCount }}</span>
+          <!-- 一次都没被打开过：客户可能没收到或没点，这比「看过几次」更该盯 -->
+          <span v-else class="share-never">一次都没打开</span>
+        </template>
+      </el-table-column>
       <el-table-column label="最近查看" prop="lastViewTime" min-width="170">
         <template #default="{ row }">{{ row.lastViewTime || '-' }}</template>
       </el-table-column>
@@ -195,3 +201,8 @@ const revoke = async (row: ShareLink) => {
 
 onMounted(getList)
 </script>
+.share-never {
+  font-size: 12px;
+  color: var(--el-color-warning-dark-2);
+}
+
