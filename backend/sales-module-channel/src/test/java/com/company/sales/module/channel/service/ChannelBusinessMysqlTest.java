@@ -3008,6 +3008,23 @@ class ChannelBusinessMysqlTest {
         assertEquals(0, new BigDecimal("200").compareTo(profile.getCurrentDebt()));
     }
 
+    /** 回款预测不能把「本月之前就已到期」的钱整笔漏掉：按到���月份算进最近一个月，并给出笔数 */
+    @Test
+    void forecastIncludesAlreadyOverdueAmounts() {
+        login(1L, 1L);
+        // 本月 1 号之前就到期的应收（仍未核销）+ 承诺日已过的承诺
+        jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_SUB(DATE_FORMAT(CURRENT_DATE,'%Y-%m-01'), INTERVAL 20 DAY) WHERE id=1");
+        jdbc.update("INSERT INTO channel_debt_promise(channel_party_id,amount,promised_date,made_date,status,fulfilled_amount,request_key,tenant_id)"
+                + " VALUES(1,700,DATE_SUB(CURRENT_DATE,INTERVAL 15 DAY),DATE_SUB(CURRENT_DATE,INTERVAL 45 DAY),'open',0,'forecast-overdue-promise',1)");
+        login(1L, 1L);
+        var forecast = forecastService.forecast(3, null);
+        var first = forecast.getBuckets().get(0);
+        assertTrue(first.getPlanAmount().signum() > 0, "本月首格应包含此前就到期的应收");
+        assertTrue(first.getPromiseAmount().signum() > 0, "本月首格应包含已过期的承诺");
+        assertTrue(forecast.getOverduePlanCount() > 0, () -> "overduePlanCount=" + forecast.getOverduePlanCount());
+        assertEquals(1, forecast.getOverduePromiseCount(), () -> "overduePromiseCount=" + forecast.getOverduePromiseCount());
+    }
+
     @Test
     void stageFourForecastActualCostAndEndCustomerPayment() {
         jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_ADD(CURRENT_DATE, INTERVAL 5 DAY) WHERE id=1");

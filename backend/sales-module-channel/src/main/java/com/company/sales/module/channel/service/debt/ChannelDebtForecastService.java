@@ -127,6 +127,11 @@ public class ChannelDebtForecastService {
                     outstanding, date(row.get("promised_date")), "还款承诺待兑现"));
         }
 
+        // 已经到期还在催的（应收计划很早以前就到期、承诺日子早已过）：按日子分进对应月份，
+        // 否则它们因为「不在未来窗口里」被整笔丢掉，合计比欠款少一截，还让人以为没这笔钱。
+        int overduePlan = overduePlan(tenant, start, channelPartyId, buckets);
+        int overduePromise = overduePromise(tenant, start, channelPartyId, buckets);
+
         risks.sort(Comparator.comparing(DebtForecastRespVO.RiskItem::getAmount).reversed());
         DebtForecastRespVO vo = new DebtForecastRespVO();
         vo.setMonths(window);
@@ -135,7 +140,71 @@ public class ChannelDebtForecastService {
         vo.setPromiseTotal(promiseTotal);
         vo.setWeightedTotal(weightedTotal);
         vo.setTopRisks(risks.stream().limit(5).toList());
+        vo.setOverduePlanCount(overduePlan);
+        vo.setOverduePromiseCount(overduePromise);
         return vo;
+    }
+
+    /**
+     * 本月 1 号之前就已到期的应收（仍未收清）：按到期月份归入窗口首月。
+     * 窗口只有未来几个月时，这类钱原本会被整笔漏掉。
+     */
+    private int overduePlan(Long tenant, LocalDate start, Long channelPartyId, Map<String, DebtForecastRespVO.MonthForecast> buckets) {
+        DebtForecastRespVO.MonthForecast first = buckets.values().iterator().next();
+        String expectedDue = "COALESCE(rp.due_date, CASE WHEN rp.trigger_type='milestone' THEN"
+                + " DATE_ADD(acceptance.planned_date,INTERVAL COALESCE(rp.payment_term_days,0) DAY) END)";
+        StringBuilder sql = new StringBuilder("SELECT " + expectedDue + " due_date,rp.amount,"
+                + " (SELECT COALESCE(SUM(a.amount),0) FROM channel_receipt_allocation a WHERE a.receivable_plan_id=rp.id"
+                + "   AND a.tenant_id=rp.tenant_id AND a.deleted=0 AND a.status='active') AS allocated"
+                + " FROM channel_receivable_plan rp"
+                + " JOIN channel_contract c ON c.id=rp.contract_id AND c.tenant_id=rp.tenant_id"
+                + " LEFT JOIN channel_opportunity op ON op.id=c.opportunity_id AND op.tenant_id=c.tenant_id"
+                + " LEFT JOIN channel_acceptance acceptance ON acceptance.id=rp.acceptance_id AND acceptance.tenant_id=rp.tenant_id AND acceptance.deleted=0"
+                + " WHERE rp.tenant_id=? AND rp.deleted=0 AND rp.status='active' AND " + expectedDue + "< ?");
+        List<Object> args = new ArrayList<>(List.of(tenant, java.sql.Date.valueOf(start)));
+        if (channelPartyId != null) {
+            sql.append(" AND op.primary_channel_party_id=?");
+            args.add(channelPartyId);
+        }
+        int count = 0;
+        for (Map<String, Object> row : jdbcTemplate.queryForList(sql.toString(), args.toArray())) {
+            BigDecimal outstanding = decimal(row.get("amount")).subtract(decimal(row.get("allocated")));
+            if (outstanding.signum() <= 0) {
+                continue;
+            }
+            count++;
+            first.setPlanAmount(first.getPlanAmount().add(outstanding));
+            first.setTotalAmount(first.getTotalAmount().add(outstanding));
+            first.setWeightedAmount(first.getWeightedAmount().add(outstanding));
+        }
+        return count;
+    }
+
+    /** 承诺日已过仍未兑现的还款承诺：同样按「本月」归入窗口首月 */
+    private int overduePromise(Long tenant, LocalDate start, Long channelPartyId, Map<String, DebtForecastRespVO.MonthForecast> buckets) {
+        DebtForecastRespVO.MonthForecast first = buckets.values().iterator().next();
+        StringBuilder sql = new StringBuilder("SELECT pr.channel_party_id,pr.amount,pr.fulfilled_amount FROM channel_debt_promise pr"
+                + " WHERE pr.tenant_id=? AND pr.deleted=0 AND pr.status IN ('open','partial') AND pr.promised_date < ?");
+        List<Object> args = new ArrayList<>(List.of(tenant, java.sql.Date.valueOf(start)));
+        if (channelPartyId != null) {
+            sql.append(" AND pr.channel_party_id=?");
+            args.add(channelPartyId);
+        }
+        Map<Long, BigDecimal> rates = fulfillRates(tenant);
+        int count = 0;
+        for (Map<String, Object> row : jdbcTemplate.queryForList(sql.toString(), args.toArray())) {
+            BigDecimal outstanding = decimal(row.get("amount")).subtract(decimal(row.get("fulfilled_amount")));
+            if (outstanding.signum() <= 0) {
+                continue;
+            }
+            count++;
+            Long partyId = row.get("channel_party_id") == null ? null : ((Number) row.get("channel_party_id")).longValue();
+            BigDecimal rate = partyId == null ? DEFAULT_FULFILL_RATE : rates.getOrDefault(partyId, DEFAULT_FULFILL_RATE);
+            first.setPromiseAmount(first.getPromiseAmount().add(outstanding));
+            first.setTotalAmount(first.getTotalAmount().add(outstanding));
+            first.setWeightedAmount(first.getWeightedAmount().add(outstanding.multiply(rate).setScale(2, RoundingMode.HALF_UP)));
+        }
+        return count;
     }
 
     private Map<Long, BigDecimal> fulfillRates(Long tenant) {

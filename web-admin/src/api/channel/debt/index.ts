@@ -343,6 +343,10 @@ export interface DebtForecast {
   planTotal: number
   promiseTotal: number
   weightedTotal: number
+  /** 本月之前就已到期、仍未收清的应收笔数（已算进最近一个月的计划回款） */
+  overduePlanCount?: number | null
+  /** 承诺日已过、仍未兑现的承诺笔数（已算进最近一个月的承诺回款） */
+  overduePromiseCount?: number | null
   topRisks: {
     source: string
     opportunityId?: number | null

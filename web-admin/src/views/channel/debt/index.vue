@@ -167,6 +167,17 @@
       <span class="debt-forecast__total"
         >加权预计合计 <b>{{ formatAmount(forecast.weightedTotal, '') }}</b></span
       >
+      <!-- 窗口从本月算起：之前就到期、还挂着的钱也已算进第一格，这里说清笔数，别让人以为漏了 -->
+      <span
+        v-if="Number(forecast.overduePlanCount ?? 0) + Number(forecast.overduePromiseCount ?? 0) > 0"
+        class="debt-forecast__total"
+        title="本月之前就已到期、还没收的钱，已按到期算进第一格，不会因为不在未来窗口里被漏掉"
+      >
+        含此前已到期：<b
+          >应收 {{ Number(forecast.overduePlanCount ?? 0) }} 笔 · 承诺
+          {{ Number(forecast.overduePromiseCount ?? 0) }} 笔</b
+        >
+      </span>
     </div>
 
     <div v-if="summary?.missingCount" class="debt-missing">

@@ -23,6 +23,10 @@ public class DebtForecastRespVO {
     private BigDecimal weightedTotal;
     @Schema(description = "风险最大的 5 笔")
     private List<RiskItem> topRisks;
+    @Schema(description = "本月之前就已到期、仍未收清的应收笔数（已按到期月份算进最近一个月的计划回款）")
+    private Integer overduePlanCount;
+    @Schema(description = "承诺日已过、仍未兑现的还款承诺笔数（已算进最近一个月的承诺回款）")
+    private Integer overduePromiseCount;
 
     @Schema(description = "按月预测")
     @Data
