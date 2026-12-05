@@ -13,6 +13,8 @@ export interface PartyProfile {
   avgCollectionDays?: number | null
   currentDebt: number
   promiseFulfillRate?: number | null
+  /** 兑现率的样本量（已到期或已结案的承诺笔数） */
+  promiseSampleCount?: number | null
   lastRepaymentDate?: string | null
 }
 

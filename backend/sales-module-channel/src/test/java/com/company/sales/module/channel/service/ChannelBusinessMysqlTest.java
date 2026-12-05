@@ -3628,6 +3628,29 @@ class ChannelBusinessMysqlTest {
                 "都只有新逾期时不该算成老账");
     }
 
+    /**
+     * 承诺兑现率：部分兑现要算兑现，过去那种口径会把「还了一部分」永远算成没兑现，比率被系统性压低；
+     * 已到期仍挂着的未兑现承诺要计入分母。同时给出样本量。
+     */
+    @Test
+    void promiseFulfillRateCountsPartialAndOverdueOpen() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_debt_promise(channel_party_id,amount,promised_date,made_date,status,fulfilled_amount,request_key,tenant_id)"
+                + " VALUES(1,1000,DATE_SUB(CURRENT_DATE,INTERVAL 30 DAY),DATE_SUB(CURRENT_DATE,INTERVAL 60 DAY),'fulfilled',1000,'p-ful',1)");
+        jdbc.update("INSERT INTO channel_debt_promise(channel_party_id,amount,promised_date,made_date,status,fulfilled_amount,request_key,tenant_id)"
+                + " VALUES(1,1000,DATE_SUB(CURRENT_DATE,INTERVAL 20 DAY),DATE_SUB(CURRENT_DATE,INTERVAL 60 DAY),'partial',400,'p-par',1)");
+        jdbc.update("INSERT INTO channel_debt_promise(channel_party_id,amount,promised_date,made_date,status,fulfilled_amount,request_key,tenant_id)"
+                + " VALUES(1,1000,DATE_SUB(CURRENT_DATE,INTERVAL 10 DAY),DATE_SUB(CURRENT_DATE,INTERVAL 60 DAY),'open',0,'p-open',1)");
+        // 还没到期、还挂着的承诺不计入样本
+        jdbc.update("INSERT INTO channel_debt_promise(channel_party_id,amount,promised_date,made_date,status,fulfilled_amount,request_key,tenant_id)"
+                + " VALUES(1,1000,DATE_ADD(CURRENT_DATE,INTERVAL 30 DAY),CURRENT_DATE,'open',0,'p-future',1)");
+        login(1L, 1L);
+        var profile = profileService.get(1L);
+        // 样本 3：已兑 + 部分兑 + 已到期未兑；兑現 2 笔 → 2/3 = 66.67%
+        assertEquals(3, profile.getPromiseSampleCount(), () -> "sample=" + profile.getPromiseSampleCount());
+        assertEquals(0, new BigDecimal("0.6667").compareTo(profile.getPromiseFulfillRate()), () -> "rate=" + profile.getPromiseFulfillRate());
+    }
+
     /** 第 23 轮：台账「天数」要能看出从哪天开始卡（逾期=最早到期日） */
     @Test
     void ledgerRowExposesStuckSinceDate() {

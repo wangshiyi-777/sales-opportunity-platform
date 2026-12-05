@@ -130,8 +130,11 @@
       <span v-if="profile.avgPriceCut != null"
         >平均压价 <b>{{ (Number(profile.avgPriceCut) * 100).toFixed(1) }}%</b></span
       >
-      <span v-if="profile.promiseFulfillRate != null"
-        >承诺兑现率 <b>{{ (Number(profile.promiseFulfillRate) * 100).toFixed(0) }}%</b></span
+      <span
+        v-if="profile.promiseFulfillRate != null && Number(profile.promiseSampleCount ?? 0) > 0"
+        :title="`按 ${profile.promiseSampleCount} 笔已到期/已结案的承诺算；样本少的渠道别看百分比`"
+        >承诺兑现率 <b>{{ (Number(profile.promiseFulfillRate) * 100).toFixed(0) }}%</b>
+        <em class="debt-profile__sample">{{ profile.promiseSampleCount }} 笔</em></span
       >
       <span v-if="profile.lastRepaymentDate"
         >最近还款 <b>{{ profile.lastRepaymentDate }}</b></span
@@ -1451,6 +1454,13 @@ onBeforeUnmount(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOn
 
 .contact-call:hover {
   text-decoration: underline;
+}
+
+.debt-profile__sample {
+  margin-left: 4px;
+  font-size: 12px;
+  font-style: normal;
+  color: var(--el-text-color-secondary);
 }
 
 .debt-totals__neg {

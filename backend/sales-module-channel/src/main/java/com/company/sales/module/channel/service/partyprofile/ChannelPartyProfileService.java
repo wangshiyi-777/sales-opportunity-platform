@@ -122,14 +122,19 @@ public class ChannelPartyProfileService {
                         Date date = rs.getDate(1);
                         return date == null ? null : date.toLocalDate();
                     }, tenant, channelPartyId).stream().filter(java.util.Objects::nonNull).findFirst().orElse(null));
+            // 兑现率的分母要包含「部分兑现」：过去只把 fulfilled / broken / partial 里 fulfilled 算成兑现，
+            // partial（还了一部分）永远算不兑现，兑现率被系统性压低。这里与「还款承诺」页同一口径：
+            // 已兑现 + 部分兑现记为兑现，未兑现 / 已到期仍在挂的不记为兑现。
             Integer due = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_debt_promise WHERE tenant_id=? AND deleted=0"
-                    + " AND channel_party_id=? AND status IN ('fulfilled','broken','partial')", Integer.class, tenant, channelPartyId);
+                    + " AND channel_party_id=? AND status IN ('fulfilled','broken','partial','open')"
+                    + " AND (status<>'open' OR promised_date<=CURRENT_DATE)", Integer.class, tenant, channelPartyId);
             Integer fulfilled = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_debt_promise WHERE tenant_id=? AND deleted=0"
-                    + " AND channel_party_id=? AND status='fulfilled'", Integer.class, tenant, channelPartyId);
+                    + " AND channel_party_id=? AND status IN ('fulfilled','partial')", Integer.class, tenant, channelPartyId);
             if (due != null && due > 0) {
-                vo.setPromiseFulfillRate(BigDecimal.valueOf(fulfilled == null ? 0 : fulfilled)
+                vo.setPromiseFulfillRate(BigDecimal.valueOf(Math.min(fulfilled == null ? 0 : fulfilled, due))
                         .divide(BigDecimal.valueOf(due), 4, RoundingMode.HALF_UP));
             }
+            vo.setPromiseSampleCount(due == null ? 0 : due);
         }
         return vo;
     }
