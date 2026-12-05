@@ -97,6 +97,7 @@ class ChannelBusinessMysqlTest {
     @Resource private OpportunityServiceImpl opportunityService;
     @Resource private FollowUpServiceImpl followUpService;
     @Resource private RequirementServiceImpl requirementService;
+    @Resource private com.company.sales.module.channel.service.similarproject.ChannelSimilarProjectService similarProjectService;
     @Resource private ContractServiceImpl contractService;
     @Resource private ReceiptServiceImpl receiptService;
     @Resource private ReceivablePlanServiceImpl planService;
@@ -1098,6 +1099,28 @@ class ChannelBusinessMysqlTest {
         assertTrue(again.stream().filter(t -> "overdue_receivable".equals(t.get("kind")))
                 .allMatch(t -> t.get("contractId") == null));
         permissionApi.denied = null;
+    }
+
+    /** 相似项目只给看得见的：别人负责、自己无协作关系的单不能出现在这里 */
+    @Test
+    void similarProjectsRespectVisibility() {
+        login(1L, 1L);
+        jdbc.update("UPDATE channel_opportunity SET primary_channel_party_id=1, owner_user_id=1 WHERE id=1");
+        // 同渠道、名字相近，但负责人是别人、也没有协作关系（不在当前账号可见范围）
+        jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,stage,primary_channel_party_id,tenant_id)"
+                + " VALUES(2,'O2','商机二期扩容',9,99,'negotiation',1,1)");
+        login(1L, 1L);
+        // 打上售前能力，但用「不在本单」的账号调用：测试订阅者口径下，8 号只能看见自己的单
+        permissionApi.allowed = java.util.Set.of("channel:finance:presales", "channel:opportunity:query");
+        login(8L, 1L);
+        // 8 号自己发起的单：先把商机 2 归到 8 号名下，才能作为「基准项目」被详情打开
+        jdbc.update("UPDATE channel_opportunity SET owner_user_id=8, owner_dept_id=10 WHERE id=2");
+        login(8L, 1L);
+        var list = similarProjectService.list(2L);
+        // 商机 1 的负责人是 1 号、8 号既无协作关系也不在它的部门：不该出现在 8 号的相似项目里
+        assertTrue(list.stream().noneMatch(item -> Long.valueOf(1L).equals(item.getOpportunityId())),
+                () -> "看不见的商机不该出现在相似项目里：" + list);
+        permissionApi.allowed = null;
     }
 
     @Test
@@ -4296,6 +4319,7 @@ class ChannelBusinessMysqlTest {
             com.company.sales.module.channel.service.payable.ChannelPayableService.class,
             com.company.sales.module.channel.service.invoicerecognition.ChannelInvoiceRecognitionService.class,
             com.company.sales.module.channel.service.collection.ChannelReceivableCollectionService.class,
+            com.company.sales.module.channel.service.similarproject.ChannelSimilarProjectService.class,
             com.company.sales.module.channel.service.pnl.ChannelProjectPnlService.class,
             com.company.sales.module.channel.service.permission.ChannelPriceMasker.class,
             com.company.sales.module.channel.service.finance.ChannelReceivableDeductionService.class,

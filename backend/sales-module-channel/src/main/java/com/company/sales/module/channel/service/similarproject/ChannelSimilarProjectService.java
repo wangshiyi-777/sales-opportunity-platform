@@ -76,7 +76,9 @@ public class ChannelSimilarProjectService {
             sql.append(" OR op.name LIKE ?");
             args.add("%" + token + "%");
         }
-        sql.append(") ORDER BY same_channel DESC, op.closed_time IS NULL, op.closed_time DESC, op.id DESC LIMIT ").append(MAX_RESULT);
+        // 只给「当前账号看得见」的商机：以前这里只按租户过滤，别人的单也会出现在「相似项目」里
+        sql.append(") AND ").append(businessGuard.visibility("op", false));
+        sql.append(" ORDER BY same_channel DESC, op.closed_time IS NULL, op.closed_time DESC, op.id DESC LIMIT ").append(MAX_RESULT);
 
         List<SimilarProjectRespVO> result = new ArrayList<>();
         for (Map<String, Object> row : jdbcTemplate.queryForList(sql.toString(), args.toArray())) {
