@@ -45,6 +45,11 @@
                   : `还剩 ${remainDays(risk.dueTime)} 天`
               }}
             </span>
+            <!-- 和工作台一致：这单晾了多久、上次怎么联系的，逐条待办里也能看到 -->
+            <span v-if="risk.daysSinceProgress != null && risk.daysSinceProgress >= 14"
+              >{{ risk.daysSinceProgress }} 天没动</span
+            >
+            <span v-if="risk.lastTouchSummary">{{ risk.lastTouchSummary }}</span>
           </div>
         </div>
         <el-button v-if="action(risk.kind)" link type="primary" @click="handleRisk(risk)">{{

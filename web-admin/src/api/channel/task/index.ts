@@ -38,6 +38,10 @@ export interface ChannelRisk {
   dedupKey?: string
   /** 静默指纹，由后端生成，原样回传 */
   fingerprint?: string
+  /** 这单上次有人动是几天前；晾满两周才在待办里提示 */
+  daysSinceProgress?: number | null
+  /** 最近一次跟进的方式（如「上次电话」） */
+  lastTouchSummary?: string | null
 }
 
 // 内部跟进与催办待办 API
