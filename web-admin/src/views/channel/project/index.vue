@@ -106,7 +106,10 @@
       :show-overflow-tooltip="true"
       :max-height="tableMaxHeight"
     >
-      <el-table-column v-if="!isHidden('id')" label="编号" align="center" prop="id" width="80" />
+      <!-- 编号是数据库流水号，填单要填的是「项目编码」：列头写清，免得对着两串数字填错 -->
+      <el-table-column v-if="!isHidden('id')" label="编号" align="center" prop="id" width="80">
+        <template #header><span title="数据库流水号，不是项目编码">项目号</span></template>
+      </el-table-column>
       <el-table-column
         v-if="!isHidden('opportunity')"
         label="所属商机"
