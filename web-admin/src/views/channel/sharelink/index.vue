@@ -79,6 +79,20 @@
           :disabled-date="disabledDate"
           class="!w-full"
         />
+        <!-- 常设 7 / 30 / 90 天三个常用档，挑一个就完，不用手动开日历 -->
+        <div class="expiry-presets">
+          <el-button
+            v-for="preset in EXPIRY_PRESETS"
+            :key="preset.days"
+            link
+            size="small"
+            :type="presetActive(preset.days) ? 'primary' : 'default'"
+            @click="form.expiresTime = Date.now() + preset.days * DAY_MS"
+          >
+            {{ preset.label }}
+          </el-button>
+          <span class="expiry-hint">按天算，选完可再精确到时刻</span>
+        </div>
       </el-form-item>
       <el-form-item label="水印文字">
         <el-input v-model="form.watermark" maxlength="200" placeholder="留空自动生成" />
@@ -114,6 +128,18 @@ const visible = ref(false)
 const MAX_VALID_DAYS = 90
 const DAY_MS = 86400000
 const defaultExpires = () => Date.now() + 7 * DAY_MS
+/** 常用有效期档位：报价单 7 天、对账单 30 天、长期合作渠道 90 天（后端上限） */
+const EXPIRY_PRESETS = [
+  { days: 7, label: '7 天' },
+  { days: 30, label: '30 天' },
+  { days: 90, label: '90 天' }
+]
+/** 当前选的到期时间是否就是某一档（同一天算命中，便于高亮） */
+const presetActive = (days: number) => {
+  if (!form.expiresTime) return false
+  const diff = Number(form.expiresTime) - Date.now()
+  return diff > (days - 1) * DAY_MS && diff <= days * DAY_MS
+}
 const disabledDate = (date: Date) => {
   const today = new Date()
   today.setHours(0, 0, 0, 0)
@@ -204,5 +230,19 @@ onMounted(getList)
 .share-never {
   font-size: 12px;
   color: var(--el-color-warning-dark-2);
+}
+
+.expiry-presets {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.expiry-hint {
+  margin-left: 6px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 
