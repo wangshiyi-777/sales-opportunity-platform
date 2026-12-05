@@ -64,7 +64,9 @@ public class ChannelQuoteAdviceService {
                 + " (SELECT SUM(" + EFFECTIVE_AMOUNT + ") FROM channel_contract c WHERE c.opportunity_id=op.id"
                 + "   AND c.tenant_id=op.tenant_id AND c.deleted=0 AND c.kind='own' AND " + SIGNED + ") AS contract_amount"
                 + " FROM channel_opportunity op WHERE op.tenant_id=? AND op.deleted=0 AND op.id<>?"
-                + " AND op.cost_price IS NOT NULL AND op.cost_price>0");
+                + " AND op.cost_price IS NOT NULL AND op.cost_price>0"
+                // 历史报价要用自己看得见的历史：别人负责的商机成本价不能拿来当参考
+                + " AND " + businessGuard.visibility("op", false));
         List<Object> args = new ArrayList<>(List.of(tenant, opportunityId));
         if (vo.getChannelPartyId() != null) {
             sql.append(" AND op.primary_channel_party_id=?");

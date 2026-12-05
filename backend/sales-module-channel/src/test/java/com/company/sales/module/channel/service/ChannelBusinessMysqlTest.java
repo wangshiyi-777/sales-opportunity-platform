@@ -99,6 +99,7 @@ class ChannelBusinessMysqlTest {
     @Resource private RequirementServiceImpl requirementService;
     @Resource private com.company.sales.module.channel.service.similarproject.ChannelSimilarProjectService similarProjectService;
     @Resource private com.company.sales.module.channel.service.bidcalendar.ChannelBidCalendarService bidCalendarService;
+    @Resource private com.company.sales.module.channel.service.quoteadvice.ChannelQuoteAdviceService quoteAdviceService;
     @Resource private ContractServiceImpl contractService;
     @Resource private ReceiptServiceImpl receiptService;
     @Resource private ReceivablePlanServiceImpl planService;
@@ -1137,6 +1138,20 @@ class ChannelBusinessMysqlTest {
         var events = bidCalendarService.events(java.time.LocalDate.now().minusDays(1), java.time.LocalDate.now().plusDays(1));
         assertTrue(events.stream().noneMatch(item -> "opportunity_sign".equals(item.getType())
                 && Long.valueOf(2L).equals(item.getRefId())), () -> "别人的签约日不该出现在我的日历：" + events);
+        permissionApi.allowed = null;
+    }
+
+    /** 报价参考只用自己看得见的历史（别人商机的成本价不能拿来当参考） */
+    @Test
+    void quoteAdviceOnlyUsesVisibleHistory() {
+        login(1L, 1L);
+        jdbc.update("UPDATE channel_opportunity SET owner_user_id=8, owner_dept_id=10, cost_price=1000, stage='negotiation' WHERE id=1");
+        jdbc.update("UPDATE channel_opportunity SET expected_sign_date=NULL WHERE id=1");
+        permissionApi.allowed = java.util.Set.of("channel:finance:presales");
+        login(8L, 1L);
+        var vo = quoteAdviceService.advice(1L);
+        // 只有商机 1 自己有成本价，且查询会排除自身：看不见的历史不该被算进参考价
+        assertNull(vo.getAvgCutRate(), () -> "看不见的历史不该参与参考价：" + vo);
         permissionApi.allowed = null;
     }
 
@@ -4338,6 +4353,7 @@ class ChannelBusinessMysqlTest {
             com.company.sales.module.channel.service.collection.ChannelReceivableCollectionService.class,
             com.company.sales.module.channel.service.similarproject.ChannelSimilarProjectService.class,
             com.company.sales.module.channel.service.bidcalendar.ChannelBidCalendarService.class,
+            com.company.sales.module.channel.service.quoteadvice.ChannelQuoteAdviceService.class,
             com.company.sales.module.channel.service.pnl.ChannelProjectPnlService.class,
             com.company.sales.module.channel.service.permission.ChannelPriceMasker.class,
             com.company.sales.module.channel.service.finance.ChannelReceivableDeductionService.class,
