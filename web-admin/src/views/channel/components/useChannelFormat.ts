@@ -100,7 +100,11 @@ export const formatDateTime = (value?: string | number | null): string => {
   if (value === undefined || value === null || value === '') return '—'
   const d = dayjs(value)
   if (!d.isValid()) return '—'
-  return d.year() === dayjs().year() ? d.format('MM-DD HH:mm') : d.format('YYYY-MM-DD')
+  const now = dayjs()
+  // 跨年必须带年份：去年 12-28 和今年 12-28 只差一个数字，对账时最容易把去年的当成今年的
+  if (d.year() !== now.year()) return d.format('YYYY-MM-DD HH:mm')
+  if (d.isSame(now, 'day')) return '今天 ' + d.format('HH:mm')
+  return d.format('MM-DD HH:mm')
 }
 
 /** el-table 日期时间列 formatter，空值返回 `—` */
