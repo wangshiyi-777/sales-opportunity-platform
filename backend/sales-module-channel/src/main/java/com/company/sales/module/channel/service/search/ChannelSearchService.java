@@ -55,6 +55,8 @@ public class ChannelSearchService {
                         + " LEFT JOIN channel_party cp ON cp.id = o.collection_party_id AND cp.tenant_id = o.tenant_id"
                         + " LEFT JOIN channel_party ch ON ch.id = o.primary_channel_party_id AND ch.tenant_id = o.tenant_id"
                         + " WHERE o.tenant_id=? AND o.deleted=0 AND (o.name LIKE ? OR o.code LIKE ?)"
+                        // 原生 SQL 自帯可见性：搜商机只认真能打开的，点进去 403 的搜索结果等于没有
+                        + " AND " + businessGuard.visibility("o", false)
                         + " ORDER BY o.id DESC LIMIT ?", tenant, like, like, PER_TYPE_LIMIT),
                 row -> StrUtil.join(" · ", nonBlank(row.get("customer_name"), row.get("channel_name")))));
 
@@ -75,9 +77,12 @@ public class ChannelSearchService {
 
         // 交付项目
         result.addAll(rows("project", "交付项目", ROUTE_PROJECT,
-                jdbcTemplate.queryForList("SELECT id, name, code, status FROM channel_project"
-                        + " WHERE tenant_id=? AND deleted=0 AND (name LIKE ? OR code LIKE ?)"
-                        + " ORDER BY id DESC LIMIT ?", tenant, like, like, PER_TYPE_LIMIT),
+                jdbcTemplate.queryForList("SELECT p.id, p.name, p.code, p.status FROM channel_project p"
+                        + " LEFT JOIN channel_opportunity op ON op.id=p.opportunity_id AND op.tenant_id=p.tenant_id AND op.deleted=0"
+                        + " WHERE p.tenant_id=? AND p.deleted=0 AND (p.name LIKE ? OR p.code LIKE ?)"
+                        // 内部项目（没有商机）人人可搜；外部项目按所属商机可见性过滤
+                        + " AND (op.id IS NULL OR " + businessGuard.visibility("op", false) + ")"
+                        + " ORDER BY p.id DESC LIMIT ?", tenant, like, like, PER_TYPE_LIMIT),
                 row -> null));
 
         return result;

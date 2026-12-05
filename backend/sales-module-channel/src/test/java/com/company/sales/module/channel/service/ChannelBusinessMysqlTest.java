@@ -1155,6 +1155,22 @@ class ChannelBusinessMysqlTest {
         permissionApi.allowed = null;
     }
 
+    /** 全局搜索只返回自己看得见的商机：别人负责的单搜到了点开也是 403 */
+    @Test
+    void globalSearchRespectsVisibility() {
+        login(1L, 1L);
+        jdbc.update("UPDATE channel_opportunity SET name='蓝色医院信息化', owner_user_id=1 WHERE id=1");
+        jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,stage,tenant_id)"
+                + " VALUES(2,'O2','蓝色电信专网',9,99,'negotiation',1)");
+        permissionApi.allowed = java.util.Set.of("channel:opportunity:query");
+        login(8L, 1L);
+        var hits = channelSearchService.search("蓝色");
+        assertTrue(hits.stream().filter(item -> "opportunity".equals(item.get("type")))
+                        .noneMatch(item -> Long.valueOf(2L).equals(item.get("id"))),
+                () -> "看不见的商机不该出现在搜索结果：" + hits);
+        permissionApi.allowed = null;
+    }
+
     @Test
     void skippingStagesNeedsReasonAndLostOpportunityCanBeReopened() {
         ChannelStatusReqVO skip = action(1L, 0, "quotation");
