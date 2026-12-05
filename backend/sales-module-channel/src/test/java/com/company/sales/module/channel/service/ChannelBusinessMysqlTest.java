@@ -1999,8 +1999,7 @@ class ChannelBusinessMysqlTest {
     }
 
     @Test
-    void overdueRiskCarriesContractIdForOneClickChase() {
-        jdbc.update("INSERT INTO channel_reminder_rule(code,name,kind,threshold_days,repeat_interval_days,notify_channels,tenant_id)"
+    void overdueRiskCarriesContractIdForOneClickChase() {        jdbc.update("INSERT INTO channel_reminder_rule(code,name,kind,threshold_days,repeat_interval_days,notify_channels,tenant_id)"
                 + " VALUES('overdue','催收','overdue_receivable',0,1,JSON_ARRAY('internal_task'),1)");
         // 期次 500，已核销 100 → 未收余额 400。标题金额必须是「还差的部分」，不是整期 500
         jdbc.update("UPDATE channel_receivable_plan SET amount=500, due_date=DATE_SUB(CURRENT_DATE,INTERVAL 5 DAY) WHERE id=1");
@@ -2020,6 +2019,30 @@ class ChannelBusinessMysqlTest {
         summary.getRisks().stream()
                 .filter(risk -> !Set.of("overdue_receivable", "invoiced_not_received").contains(risk.getKind()))
                 .forEach(risk -> assertNull(risk.getContractId()));
+    }
+
+    /**
+     * 没有「看渠道欠款」权限的人，工作台原本会把还款承诺/诉讼时效整类静默掉，看起来像今天没事。
+     * 至少要让前端知道「有几件被挡掉了」，同时不能泄露渠道名与金额。
+     */
+    @Test
+    void dashboardCountsHiddenChannelDebtTasks() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_reminder_rule(code,name,kind,threshold_days,repeat_interval_days,notify_channels,tenant_id)"
+                + " VALUES('promise','承诺到期','debt_promise_due',3,1,JSON_ARRAY('internal_task'),1)");
+        // 10 天前就答应还、至今没还：早就在提醒窗口里（seed 只有未来日期的承诺，不算到期）
+        jdbc.update("INSERT INTO channel_debt_promise(channel_party_id,contact_name,amount,promised_date,made_date,status,request_key,tenant_id)"
+                + " VALUES(1,'张经理',50000,DATE_SUB(CURRENT_DATE,INTERVAL 10 DAY),DATE_SUB(CURRENT_DATE,INTERVAL 40 DAY),'open','hidden-promise',1)");
+        login(1L, 1L);
+        permissionApi.denied = "channel:finance:secret";
+        var hidden = dashboardService.summary(null).getHidden();
+        assertNotNull(hidden, "被权限挡掉时要给出条数");
+        assertEquals(1L, hidden.getChannelTaskCount(), () -> "承诺已到期 1 家渠道，应提示 1 件被挡");
+
+        // 有权限时不再提示「被挡」，避免重复
+        permissionApi.denied = null;
+        login(1L, 1L);
+        assertEquals(0L, dashboardService.summary(null).getHidden().getChannelTaskCount());
     }
 
     @Test

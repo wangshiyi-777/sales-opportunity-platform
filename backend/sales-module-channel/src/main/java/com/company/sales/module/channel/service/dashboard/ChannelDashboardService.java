@@ -187,6 +187,11 @@ public class ChannelDashboardService {
         }
         vo.setRiskCounts(riskCounts);
         vo.setRisks(riskList);
+        // 被权限挡掉的渠道级待办（欠款承诺 / 诉讼时效）：只给条数，让工作台说清「不是没有，是没权限看」
+        // 只统计确实该提醒的渠道，数字才会和承诺台账对得上；不给任何渠道名
+        ChannelDashboardRespVO.HiddenRiskCountsPermission hidden = new ChannelDashboardRespVO.HiddenRiskCountsPermission();
+        hidden.setChannelTaskCount(secret ? 0L : countHiddenChannelTasks());
+        vo.setHidden(hidden);
 
         vo.setChannels(secret ? channelStats(tenant, scope) : List.of());
         if (!secret) {
@@ -299,6 +304,82 @@ public class ChannelDashboardService {
                     names.put(rs.getLong("id"), rs.getString("name"));
                 }, args.toArray());
         return names;
+    }
+
+    /**
+     * 没有「查看渠道欠款」权限时，工作台原本会把还款承诺 / 诉讼时效整类静默掉，看起来像清空了。
+     * 这里只数「确实该提醒」的渠道，口径与提醒规则一致：
+     * 承诺 = 提醒规则「debt_promise_due」的提前天数内仍为待兑现/部分兑现；诉讼时效 = 规则「debt_limitation」的提前天数内。
+     * 只回条数，不回渠道名与金额。
+     */
+    private long countHiddenChannelTasks() {
+        Long tenant = ChannelTenantContext.tenantId();
+        long total = 0;
+        for (Map<String, Object> rule : jdbcTemplate.queryForList("SELECT kind, threshold_days FROM channel_reminder_rule"
+                + " WHERE tenant_id=? AND deleted=0 AND enabled=b'1' AND kind IN ('debt_promise_due','debt_limitation')", tenant)) {
+            int days = rule.get("threshold_days") == null ? 0 : ((Number) rule.get("threshold_days")).intValue();
+            if ("debt_promise_due".equals(rule.get("kind"))) {
+                Long count = jdbcTemplate.queryForObject("SELECT COUNT(DISTINCT p.channel_party_id) FROM channel_debt_promise p"
+                        + " WHERE p.tenant_id=? AND p.deleted=0 AND p.channel_party_id IS NOT NULL"
+                        + " AND p.status IN ('open','partial') AND p.promised_date<=DATE_ADD(CURRENT_DATE,INTERVAL ? DAY)",
+                        Long.class, tenant, days);
+                total += count == null ? 0 : count;
+            } else {
+                Long channels = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM (SELECT p.channel_party_id FROM channel_debt_promise p"
+                        + " WHERE p.tenant_id=? AND p.deleted=0 AND p.channel_party_id IS NOT NULL"
+                        + " GROUP BY p.channel_party_id) t", Long.class, tenant);
+                if (channels == null || channels == 0) {
+                    continue;
+                }
+                // 与「诉讼时效」页的临近判定同一口径：剩余月数 < 6（按自然月 floor）
+                java.time.LocalDate near = java.time.LocalDate.now().plusMonths(6);
+                long urgent = limitationDueByChannel(tenant).values().stream()
+                        .filter(due -> due != null && due.isBefore(near))
+                        .count();
+                total += urgent;
+            }
+        }
+        return total;
+    }
+
+    /**
+     * 每个渠道的诉讼时效参考到期日（与「诉讼时效」页同一算法）：取欠款产生、对账确认、书面承诺、催款、最近还款里最近的一个 + 3 年。
+     * 这里只按渠道聚合，不含任何商机明细。
+     */
+    private Map<Long, java.time.LocalDate> limitationDueByChannel(Long tenant) {
+        Map<Long, java.time.LocalDate> due = new HashMap<>();
+        for (Map<String, Object> row : jdbcTemplate.queryForList(
+                "SELECT p.channel_party_id AS party_id,"
+                        + " GREATEST("
+                        + " MIN(COALESCE(c.signed_date, op.closed_time)),"
+                        + " COALESCE((SELECT MAX(s.confirmed_date) FROM channel_debt_statement s WHERE s.tenant_id=p.tenant_id"
+                        + "   AND s.deleted=0 AND s.channel_party_id=p.channel_party_id), '1970-01-01'),"
+                        + " COALESCE((SELECT MAX(w.made_date) FROM channel_debt_promise w WHERE w.tenant_id=p.tenant_id"
+                        + "   AND w.deleted=0 AND w.written=1 AND w.channel_party_id=p.channel_party_id), '1970-01-01'),"
+                        + " COALESCE((SELECT MAX(ce.event_date) FROM channel_debt_claim_event ce WHERE ce.tenant_id=p.tenant_id"
+                        + "   AND ce.deleted=0 AND ce.channel_party_id=p.channel_party_id), '1970-01-01'),"
+                        + " COALESCE((SELECT MAX(cl.log_date) FROM channel_collection_log cl WHERE cl.tenant_id=p.tenant_id"
+                        + "   AND cl.deleted=0 AND cl.channel_party_id=p.channel_party_id), '1970-01-01'),"
+                        + " COALESCE((SELECT MAX(r.repaid_date) FROM channel_debt_repayment r WHERE r.tenant_id=p.tenant_id"
+                        + "   AND r.deleted=0 AND r.channel_party_id=p.channel_party_id), '1970-01-01')"
+                        + " ) AS start_date"
+                        + " FROM channel_debt_promise p"
+                        + " LEFT JOIN channel_opportunity op ON op.primary_channel_party_id=p.channel_party_id"
+                        + "   AND op.tenant_id=p.tenant_id AND op.deleted=0 AND op.stage<>'lost' AND op.debt_exempt=0"
+                        + " LEFT JOIN channel_contract c ON c.opportunity_id=op.id AND c.tenant_id=op.tenant_id AND c.deleted=0"
+                        + "   AND c.kind='own' AND c.status IN ('signed','terminated')"
+                        + " WHERE p.tenant_id=? AND p.deleted=0 AND p.channel_party_id IS NOT NULL"
+                        + " GROUP BY p.channel_party_id, p.tenant_id", tenant)) {
+            Object start = row.get("start_date");
+            if (start == null) {
+                continue;
+            }
+            java.time.LocalDate date = start instanceof java.sql.Date d ? d.toLocalDate() : java.time.LocalDate.parse(start.toString().substring(0, 10));
+            if (!date.equals(java.time.LocalDate.of(1970, 1, 1))) {
+                due.put(((Number) row.get("party_id")).longValue(), date.plusYears(3));
+            }
+        }
+        return due;
     }
 
     private BigDecimal nz(BigDecimal value) {

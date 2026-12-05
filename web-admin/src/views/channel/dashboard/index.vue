@@ -221,6 +221,24 @@
                 </el-button>
               </li>
             </ul>
+            <!-- 没有「看渠道欠款」权限时：承诺/诉讼时效照样占位，但遮掉名字与金额，并把去路说清 -->
+            <ul v-if="lockedChannels > 0" class="todo__list">
+              <li v-for="n in lockedChannels" :key="'locked-' + n" class="todo__row is-locked">
+                <span class="todo__due">—</span>
+                <div class="todo__main">
+                  <div class="todo__title">
+                    某渠道的还款承诺 / 诉讼时效
+                    <span class="todo__kind">需查看渠道欠款权限</span>
+                  </div>
+                </div>
+                <el-button size="small" class="todo__act" @click.stop="askForDebtAccess"
+                  >去要权限</el-button
+                >
+              </li>
+            </ul>
+            <div v-if="lockedChannelMore > 0" class="todo__more is-static">
+              另有 {{ lockedChannelMore }} 家渠道的承诺/诉讼时效同样看不到
+            </div>
             <div
               v-if="group.total > group.rows.length"
               class="todo__more"
@@ -384,6 +402,7 @@ import { useChannelPerm, useChannelLenses } from '../components/useChannelPerm'
 import FinanceInstructionPool from './FinanceInstructionPool.vue'
 import { CHANNEL_DATA_CHANGED, useAgentContext } from '../components/agent/useAgentContext'
 import { Refresh } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
 import { formatAmount, formatWan, sumAmounts } from '../components/useChannelFormat'
 import { DashboardApi, DashboardSummary, DashboardRisk } from '@/api/channel/dashboard'
 import { ReceivableLedgerApi } from '@/api/channel/receivableledger'
@@ -760,6 +779,19 @@ const riskChips = computed(() =>
     (item) => item.count > 0
   )
 )
+
+/** 没有「查看渠道欠款」权限时被挡掉的渠道级待办：给几条占位行，条数照实说，名字与金额一律不露 */
+const lockedChannels = computed(() => {
+  if (activeKind.value && activeKind.value !== 'debt_promise_due' && activeKind.value !== 'debt_limitation') {
+    return 0
+  }
+  const count = Number(summary.value?.hidden?.channelTaskCount ?? 0)
+  return Math.min(Math.max(count, 0), 3)
+})
+const lockedChannelMore = computed(() => Math.max(0, Number(summary.value?.hidden?.channelTaskCount ?? 0) - 3))
+const askForDebtAccess = () => {
+  ElMessage.info('还款承诺和诉讼时效属于渠道欠款，要「查看渠道欠款」权限；请找总控在用户权限里加一下')
+}
 
 const riskAction = (row: DashboardRisk) => {
   const action = RISK_ACTIONS[row.kind]
@@ -1491,6 +1523,25 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
 
 .todo__more:hover {
   text-decoration: underline;
+}
+
+/* 只是说明，点了没动作：不要假装可点 */
+.todo__more.is-static {
+  color: var(--dash-muted);
+  cursor: default;
+}
+
+.todo__more.is-static:hover {
+  text-decoration: none;
+}
+
+/* 没权限看到的待办：占位说明，不可点、不悬停高亮 */
+.todo__row.is-locked {
+  cursor: default;
+}
+
+.todo__row.is-locked:hover {
+  background: none;
 }
 
 .todo__row {

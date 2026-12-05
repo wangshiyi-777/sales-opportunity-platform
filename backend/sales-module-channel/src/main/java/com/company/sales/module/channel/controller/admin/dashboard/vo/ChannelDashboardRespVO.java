@@ -66,6 +66,8 @@ public class ChannelDashboardRespVO {
     private List<Risk> risks;
     /** 四期：被折叠的「超过 60 天静态缺漏」条数（0 表示没有，前端据此决定是否显示折叠条） */
     private Long staleRiskCount;
+    /** 按权限被挡掉的待办：让工作台说清「不是没有了，是你没权限看」，而不是悄悄不显示 */
+    private HiddenRiskCountsPermission hidden;
     /** 按渠道汇总 */
     private List<ChannelStat> channels;
 
@@ -86,6 +88,15 @@ public class ChannelDashboardRespVO {
         private Long contractId;
         /** 收款类待办的应收金额（元） */
         private BigDecimal amount;
+    }
+
+    /** 被权限挡掉的待办数量（只给条数，不给任何客户名与金额） */
+    @Data
+    public static class HiddenRiskCountsPermission {
+        /** 渠道级待办（欠款承诺、诉讼时效）被挡掉的渠道数；需要 channel:debt:query */
+        private Long channelTaskCount;
+        /** 收款类待办（逾期回款、开票未收）被挡掉的条数；需要 channel:receivable-plan:query */
+        private Long receivableTaskCount;
     }
 
     @Data
