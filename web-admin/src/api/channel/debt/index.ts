@@ -36,6 +36,8 @@ export interface DebtProject {
   contractFeeAmount?: number | null
   /** 回款时扣的通道费 */
   receiptFeeAmount?: number | null
+  /** 渠道主联系人电话（本单可见范围内才会给），逾期行可直接一点拨号 */
+  contactPhone?: string | null
   receivedAmount?: number | null
   /** 实际成本合计（第 33 条） */
   actualCost?: number | null

@@ -218,6 +218,27 @@
               min-width="160"
               show-overflow-tooltip
             />
+            <!-- 催款前先找人：有主联系人电话就一点拨号，没有就点开补 -->
+            <el-table-column label="对接人" min-width="120">
+              <template #default="{ row }">
+                <a
+                  v-if="row.contactPhone"
+                  :href="telHref(row.contactPhone)"
+                  class="contact-call"
+                  :title="'拨打 ' + row.contactPhone"
+                  @click.stop
+                  >{{ row.contactPhone }}</a
+                >
+                <el-button
+                  v-else
+                  link
+                  type="warning"
+                  size="small"
+                  @click.stop="openDetail(row)"
+                  >没留电话</el-button
+                >
+              </template>
+            </el-table-column>
             <el-table-column
               v-if="channel === undefined"
               label="渠道"
@@ -1097,6 +1118,9 @@ const getData = async () => {
 const openDetail = (row: DebtProject) =>
   openProjectDetail(row.opportunityId)
 
+/** 主联系人电话只去掉空格与连字符，不臆造国家码，也不拼分机 */
+const telHref = (phone?: string | null) => 'tel:' + String(phone ?? '').replace(/[\s-]/g, '')
+
 const repayVisible = ref(false)
 const repaySaving = ref(false)
 const repayForm = reactive<{
@@ -1366,6 +1390,16 @@ onBeforeUnmount(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOn
   flex-wrap: wrap;
   gap: 4px 12px;
   margin-top: 4px;
+}
+
+.contact-call {
+  font-variant-numeric: tabular-nums;
+  color: var(--el-color-primary);
+  text-decoration: none;
+}
+
+.contact-call:hover {
+  text-decoration: underline;
 }
 
 .debt-totals__neg {

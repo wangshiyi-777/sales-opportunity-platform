@@ -62,6 +62,9 @@ public class DebtProjectRespVO {
     @Schema(description = "回款时扣的通道费（实收少于应收），不计欠款")
     private BigDecimal receiptFeeAmount;
 
+    @Schema(description = "渠道主联系人电话（本单可见范围内才会给），逾期行可直接一点拨号")
+    private String contactPhone;
+
     @Schema(description = "已收（本方合同核销到账）")
     private BigDecimal receivedAmount;
 

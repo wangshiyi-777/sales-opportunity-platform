@@ -129,6 +129,10 @@ public class ChannelDebtService {
                 + " op.settlement_method, op.collection_party_id, op.retained_profit, op.debt_since_date,"
                 + " (SELECT p.name FROM channel_party p WHERE p.id=op.primary_channel_party_id AND p.tenant_id=op.tenant_id) AS channel_name,"
                 + " (SELECT p.name FROM channel_party p WHERE p.id=op.collection_party_id AND p.tenant_id=op.tenant_id) AS collection_name,"
+                // 渠道主联系人电话：逾期行可直接一点拨号（只给本单可见范围内的人）
+                + " (SELECT pc.phone FROM channel_party_contact pc WHERE pc.party_id=op.primary_channel_party_id AND pc.tenant_id=op.tenant_id"
+                + "   AND pc.deleted=0 AND pc.phone IS NOT NULL AND pc.phone<>''"
+                + "   ORDER BY pc.is_primary DESC, pc.id LIMIT 1) AS contact_phone,"
                 + " " + fee("contract") + " AS contract_fee, " + fee("receipt") + " AS receipt_fee,"
                 + " " + quoteCost + " AS quote_cost, " + quoteAgreed + " AS quote_agreed,"
                 + " (SELECT SUM(" + EFFECTIVE_AMOUNT + ") FROM channel_contract c WHERE c.opportunity_id=op.id AND c.tenant_id=op.tenant_id"
@@ -208,6 +212,7 @@ public class ChannelDebtService {
         BigDecimal receiptFee = zero(decimal(row.get("receipt_fee")));
         vo.setContractFeeAmount(contractFee);
         vo.setReceiptFeeAmount(receiptFee);
+        vo.setContactPhone(StrUtil.blankToDefault((String) row.get("contact_phone"), null));
         List<String> missing = new ArrayList<>();
         if (agreed != null && contract != null) {
             BigDecimal raw = agreed.subtract(contract);

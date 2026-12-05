@@ -3487,6 +3487,20 @@ class ChannelBusinessMysqlTest {
         assertEquals(1L, stuck.getContractId());
     }
 
+    /** 欠款页催款前先找人：主联系人电话要带出来，没电话给空不要造假 */
+    @Test
+    void debtProjectCarriesPrimaryContactPhone() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_party_contact(party_id,name,phone,is_primary,tenant_id) VALUES(1,'张经理','13800000000',b'1',1)");
+        jdbc.update("INSERT INTO channel_party_contact(party_id,name,phone,is_primary,tenant_id) VALUES(1,'备用','13900000000',b'0',1)");
+        // 商机 1 在主渠道 1 名下才算进该渠道的欠款
+        jdbc.update("UPDATE channel_opportunity SET primary_channel_party_id=1 WHERE id=1");
+        login(1L, 1L);
+        var project = debtService.projects(1L).stream()
+                .filter(item -> Long.valueOf(1L).equals(item.getOpportunityId())).findFirst().orElseThrow();
+        assertEquals("13800000000", project.getContactPhone(), "主联系人电话要优先带出");
+    }
+
     /**
      * 卡单「已签未收」要和欠款台账同口径：回款时被渠道扣掉的通道费不算未收。
      * 合同 1000、已收 0、回款时扣通道费 1000 → 实际已收完，不应再天天挂在「这周要催的钱」里。
