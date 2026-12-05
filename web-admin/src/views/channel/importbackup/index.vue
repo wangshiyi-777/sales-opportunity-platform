@@ -101,12 +101,21 @@
       </template>
 
       <el-table v-loading="loading" :data="files" :stripe="true">
-        <el-table-column label="文件名" prop="name" min-width="280" show-overflow-tooltip />
+        <el-table-column label="文件名" min-width="280" show-overflow-tooltip>
+          <template #default="{ row }">
+            <span>{{ row.name }}</span>
+            <el-tag v-if="row.name === files[0]?.name" size="small" type="success" class="ml-6px">最新</el-tag>
+          </template>
+        </el-table-column>
         <el-table-column label="大小" width="110" align="right">
           <template #default="{ row }">{{ formatSize(row.size) }}</template>
         </el-table-column>
-        <el-table-column label="导出时间" width="180" align="center">
-          <template #default="{ row }">{{ formatTime(row.time) }}</template>
+        <el-table-column label="导出时间" width="200" align="center">
+          <template #default="{ row }">
+            <div>{{ formatTime(row.time) }}</div>
+            <!-- 备份太久没更新，签子上的数只是几天前的：下载前先说清 -->
+            <div v-if="ageHint(row.time)" class="backup-age">{{ ageHint(row.time) }}</div>
+          </template>
         </el-table-column>
         <el-table-column label="操作" width="100" align="center" fixed="right">
           <template #default="{ row }">
@@ -162,6 +171,15 @@ const formatTime = (time?: number) => {
   return formatDateTime(time)
 }
 
+/** 备份距今多久：超过 9 天（每周导一次 + 一天余量）就提示「这份不新了」 */
+const ageHint = (time?: number) => {
+  if (!time) return ''
+  const days = Math.floor((Date.now() - time) / 86400000)
+  if (days <= 0) return '今天导的'
+  if (days <= 9) return `${days} 天前`
+  return `${days} 天前导的，已经不新了，建议先「立即导一份」`
+}
+
 const load = async () => {
   loading.value = true
   try {
@@ -194,3 +212,10 @@ const handleDownload = async (name: string) => {
 
 onMounted(load)
 </script>
+
+<style scoped>
+.backup-age {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+</style>
