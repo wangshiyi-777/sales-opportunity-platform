@@ -22,4 +22,7 @@ public class ReceivableLedgerPageReqVO extends PageParam {
     @Schema(description = "只看从没催过的单（既没有催款日志也没有跟进记录）")
     private Boolean neverTouched;
 
+    @Schema(description = "只看 90 天以上的老逾期（最早到期日在 90 天前且仍未收清），与汇总里「其中 90 天以上」同一口径")
+    private Boolean over90;
+
 }

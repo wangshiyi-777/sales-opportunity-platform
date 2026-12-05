@@ -119,6 +119,16 @@ public class ChannelReceivableLedgerService {
             whereArgs.add(ChannelTenantContext.tenantId());
             whereArgs.add(ChannelTenantContext.tenantId());
         }
+        // 只看 90 天以上的老逾期：与汇总「其中 90 天以上」逐期同口径——
+        // 这一单里存在「90 天前就已到期且仍未收清」的期次。用合同最早到期日会把同合同里刚到期的一期也带上，金额会虚高。
+        if (Boolean.TRUE.equals(request.getOver90())) {
+            where += (where.contains(" WHERE") ? " AND " : " WHERE ")
+                    + "EXISTS (SELECT 1 FROM channel_receivable_plan p"
+                    + "   WHERE p.contract_id=t.contract_id AND p.tenant_id=? AND p.deleted=0 AND p.status='active'"
+                    + "   AND p.due_date IS NOT NULL AND p.due_date < DATE_SUB(CURRENT_DATE, INTERVAL 90 DAY)"
+                    + "   AND p.amount > " + PLAN_SETTLED + ")";
+            whereArgs.add(ChannelTenantContext.tenantId());
+        }
         List<Object> countArgs = new ArrayList<>(args);
         countArgs.addAll(whereArgs);
         Long total = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM (" + inner + ") t" + where, Long.class, countArgs.toArray());

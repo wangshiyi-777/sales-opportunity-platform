@@ -18,7 +18,12 @@
       </div>
       <div class="ledger-summary__item is-danger">
         <span>逾期</span><b>{{ formatWan(summary?.overdue) }}</b>
-        <i v-if="Number(summary?.overdueOver90 ?? 0) > 0" class="ledger-over90">
+        <i
+          v-if="Number(summary?.overdueOver90 ?? 0) > 0"
+          class="ledger-over90 is-clickable"
+          title="只列 90 天前就已到期还没收清的单"
+          @click="over90 = true; handleQuery()"
+        >
           其中 90 天以上 {{ formatWan(summary?.overdueOver90) }}
         </i>
       </div>
@@ -69,6 +74,10 @@
       />
       <el-checkbox v-model="neverTouched" class="ledger-never" @change="handleQuery">
         只看从没催过<span v-if="neverTouched" class="ledger-muted">（{{ total }}）</span>
+      </el-checkbox>
+      <!-- 汇总里说「其中 90 天以上」多少，这里一点就筛出来，不用在列表里找哪几笔是老账 -->
+      <el-checkbox v-model="over90" class="ledger-never" @change="handleQuery">
+        只看 90 天以上的老逾期<span v-if="over90" class="ledger-muted">（{{ total }}）</span>
       </el-checkbox>
       <el-button @click="handleQuery"><Icon icon="ep:search" class="mr-5px" /> 搜索</el-button>
       <el-button @click="resetQuery"><Icon icon="ep:refresh" class="mr-5px" /> 重置</el-button>
@@ -387,13 +396,15 @@ const startFocus = typeof route.query.focus === 'string' ? route.query.focus : '
 const focus = ref(FOCUS.some((item) => item.value === startFocus) ? startFocus : 'all')
 // 页面被缓存后，从工作台「逾期未收」带新的 ?focus= 再进来也要生效
 watch(
-  () => [route.query.focus, route.query.neverTouched],
-  ([focusValue, neverValue]) => {
+  () => [route.query.focus, route.query.neverTouched, route.query.over90],
+  ([focusValue, neverValue, over90Value]) => {
     const next = typeof focusValue === 'string' && FOCUS.some((item) => item.value === focusValue) ? focusValue : 'all'
     const nextNever = neverValue === '1'
-    if (next !== focus.value || nextNever !== neverTouched.value) {
+    const nextOver90 = over90Value === '1'
+    if (next !== focus.value || nextNever !== neverTouched.value || nextOver90 !== over90.value) {
       focus.value = next
       neverTouched.value = nextNever
+      over90.value = nextOver90
       handleQuery()
     }
   }
@@ -402,6 +413,8 @@ const channelPartyId = ref<number>()
 const keyword = ref('')
 /** 只看从没催过：既没催款日志也没跟进记录的单 */
 const neverTouched = ref(route.query.neverTouched === '1')
+/** 只看 90 天以上的老逾期：与汇总「其中 90 天以上」同口径 */
+const over90 = ref(route.query.over90 === '1')
 const queryParams = reactive({ pageNo: 1, pageSize: 10 })
 const unallocated = ref<ReceivableLedgerUnallocated[]>([])
 const invoiceNoMissing = ref<ReceivableLedgerInvoiceNo[]>([])
@@ -492,7 +505,8 @@ const exportFocusCsv = async () => {
       focus: focus.value,
       channelPartyId: channelPartyId.value,
       keyword: keyword.value || undefined,
-      neverTouched: neverTouched.value || undefined
+      neverTouched: neverTouched.value || undefined,
+      over90: over90.value || undefined
     })
     const rows = (data.list ?? []).filter((row) => meta.amount(row) > 0)
     if (!rows.length) {
@@ -743,6 +757,7 @@ const resetQuery = () => {
   focus.value = 'all'
   // 第 101 轮加了这个勾选框后漏了复位，点「重置」后仍被「只看从没催过」限制着
   neverTouched.value = false
+  over90.value = false
   handleQuery()
 }
 
@@ -912,6 +927,15 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   font-size: 12px;
   color: var(--el-text-color-secondary);
   font-style: normal;
+}
+
+/* 汇总里的「其中 90 天以上」可直接点进筛选，给个手型 */
+.ledger-over90.is-clickable {
+  cursor: pointer;
+}
+
+.ledger-over90.is-clickable:hover {
+  color: var(--el-color-primary);
 }
 
 .ledger-empty {

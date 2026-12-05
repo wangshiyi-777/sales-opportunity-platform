@@ -120,6 +120,8 @@ export const ReceivableLedgerApi = {
     keyword?: string
     /** 只看从没催过的单 */
     neverTouched?: boolean
+    /** 只看 90 天以上的老逾期（与汇总「其中 90 天以上」同口径） */
+    over90?: boolean
   }) => await request.get({ url: '/channel/receivable-ledger/list', params }),
   summary: async (): Promise<ReceivableLedgerSummary> =>
     await request.get({ url: '/channel/receivable-ledger/summary' }),

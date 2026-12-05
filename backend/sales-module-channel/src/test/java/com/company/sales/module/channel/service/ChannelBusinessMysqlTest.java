@@ -3583,6 +3583,30 @@ class ChannelBusinessMysqlTest {
                 .allMatch(row -> row.getDuplicateNo() == null), "已拒绝的不参与比对");
     }
 
+    /** 台账能直接筛出「90 天以上的老逾期」：逐期判断，同合同里刚到期的一期不能把整单变成老账 */
+    @Test
+    void ledgerOver90FocusFiltersByPlanAge() {
+        login(1L, 1L);
+        // 第 1 期：120 天前到期（老账）；第 2 期：5 天前到期（新逾期）
+        jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_SUB(CURRENT_DATE, INTERVAL 120 DAY) WHERE id=1");
+        jdbc.update("INSERT INTO channel_receivable_plan(id,contract_id,installment_no,name,amount,trigger_type,due_date,owner_user_id,tenant_id)"
+                + " VALUES(90,1,9,'新逾期期',500,'date',DATE_SUB(CURRENT_DATE, INTERVAL 5 DAY),1,1)");
+        var req = new com.company.sales.module.channel.controller.admin.receivableledger.vo.ReceivableLedgerPageReqVO();
+        req.setPageNo(1);
+        req.setPageSize(10);
+        req.setOver90(true);
+        var rows = ledgerService.list(req).getList();
+        assertTrue(rows.stream().anyMatch(row -> Long.valueOf(1L).equals(row.getContractId())), "有 120 天到期的期次，应能筛出来");
+        // 只放新逾期期的合同不应出现在老账里
+        jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_SUB(CURRENT_DATE, INTERVAL 5 DAY) WHERE id=1");
+        jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_SUB(CURRENT_DATE, INTERVAL 100 DAY) WHERE id=90");
+        var again = ledgerService.list(req).getList();
+        assertTrue(again.stream().anyMatch(row -> Long.valueOf(1L).equals(row.getContractId())));
+        jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_SUB(CURRENT_DATE, INTERVAL 5 DAY) WHERE id IN (1,90)");
+        assertTrue(ledgerService.list(req).getList().stream().noneMatch(row -> Long.valueOf(1L).equals(row.getContractId())),
+                "都只有新逾期时不该算成老账");
+    }
+
     /** 第 23 轮：台账「天数」要能看出从哪天开始卡（逾期=最早到期日） */
     @Test
     void ledgerRowExposesStuckSinceDate() {
