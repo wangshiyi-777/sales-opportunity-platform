@@ -3416,6 +3416,29 @@ class ChannelBusinessMysqlTest {
         assertEquals(1L, stuck.getContractId());
     }
 
+    /**
+     * 卡单「已签未收」要和欠款台账同口径：回款时被渠道扣掉的通道费不算未收。
+     * 合同 1000、已收 0、回款时扣通道费 1000 → 实际已收完，不应再天天挂在「这周要催的钱」里。
+     */
+    @Test
+    void stuckDealDeductionsCoveredByReceiptFee() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_collection_fee (opportunity_id,collection_party_id,deduct_mode,base_amount,amount,"
+                + " occurred_date,request_key,tenant_id) VALUES (1,1,'receipt',1000,1000,CURRENT_DATE,'fee-stuck-1',1)");
+        assertFalse(collectionService.stuckDeals(null).stream()
+                        .anyMatch(item -> "signed_not_received".equals(item.getType())
+                                && Long.valueOf(1L).equals(item.getOpportunityId())),
+                () -> "扣完通道费已收齐的单不应再算卡单");
+        // 扣得少时仍应列出，且未收额扣掉通道费，与台账一致
+        jdbc.update("UPDATE channel_collection_fee SET amount=400 WHERE request_key='fee-stuck-1'");
+        login(1L, 1L);
+        var stuck = collectionService.stuckDeals(null).stream()
+                .filter(item -> "signed_not_received".equals(item.getType())
+                        && Long.valueOf(1L).equals(item.getOpportunityId()))
+                .findFirst().orElseThrow();
+        assertEquals(0, new BigDecimal("600").compareTo(stuck.getUnpaidAmount()));
+    }
+
     /** 第 23 轮：台账「天数」要能看出从哪天开始卡（逾期=最早到期日） */
     @Test
     void ledgerRowExposesStuckSinceDate() {

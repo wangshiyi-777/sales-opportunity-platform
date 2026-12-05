@@ -105,18 +105,21 @@ public class ChannelDebtCollectionService {
                 + " ORDER BY c.signed_date DESC, c.id DESC LIMIT 1) AS contract_id"
                 + " FROM channel_opportunity op WHERE op.tenant_id=? AND op.deleted=0 AND op.stage<>'lost'" + channelFilter + " AND " + vis;
         for (Map<String, Object> row : jdbcTemplate.queryForList(unpaidSql, tenant)) {
+            Long opportunityId = ((Number) row.get("id")).longValue();
             BigDecimal contract = decimal(row.get("contract_amount"));
             BigDecimal received = decimal(row.get("received_amount"));
             if (contract == null || contract.signum() <= 0) {
                 continue;
             }
-            BigDecimal unpaid = contract.subtract(received == null ? BigDecimal.ZERO : received);
+            // 与欠款台账同一口径：回款时被渠道扣掉的通道费不算「未收」，否则扣了费的单永远收不完、天天挂在这里
+            BigDecimal receiptFee = receiptFee(opportunityId, tenant);
+            BigDecimal unpaid = contract.subtract(received == null ? BigDecimal.ZERO : received).subtract(receiptFee);
             if (unpaid.signum() <= 0) {
                 continue;
             }
             StuckDealRespVO vo = new StuckDealRespVO();
             vo.setType("signed_not_received");
-            vo.setOpportunityId(((Number) row.get("id")).longValue());
+            vo.setOpportunityId(opportunityId);
             vo.setContractId(row.get("contract_id") == null ? null : ((Number) row.get("contract_id")).longValue());
             vo.setOpportunityName((String) row.get("name"));
             vo.setStage((String) row.get("stage"));
@@ -135,6 +138,20 @@ public class ChannelDebtCollectionService {
 
         result.sort((a, b) -> Integer.compare(b.getStuckDays() == null ? 0 : b.getStuckDays(), a.getStuckDays() == null ? 0 : a.getStuckDays()));
         return result;
+    }
+
+    /**
+     * 该项目「回款时扣」的通道费合计（季总等扣，实收少于应收）。
+     * 与欠款台账 receiptFee 同源：channel_collection_fee，deduct_mode='receipt'，只算这一个项目。
+     */
+    private BigDecimal receiptFee(Long opportunityId, Long tenant) {
+        if (opportunityId == null) {
+            return BigDecimal.ZERO;
+        }
+        BigDecimal fee = jdbcTemplate.queryForObject("SELECT COALESCE(SUM(f.amount),0) FROM channel_collection_fee f"
+                + " WHERE f.opportunity_id=? AND f.tenant_id=? AND f.deleted=0 AND f.deduct_mode='receipt'",
+                BigDecimal.class, opportunityId, tenant);
+        return fee == null ? BigDecimal.ZERO : fee;
     }
 
     /** 最近真实进展距今天数：取最新跟进时间与最新业务事件时间的较大者 */
