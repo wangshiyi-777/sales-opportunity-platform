@@ -18,7 +18,7 @@
       >
         生成并保存复盘
       </el-button>
-      <el-button plain @click="copy(review?.content || '')">
+      <el-button plain :disabled="!review?.content" @click="copy(review?.content || '')">
         <Icon icon="ep:document-copy" class="mr-5px" /> 复制文字版
       </el-button>
       <el-tag v-if="review" size="small" :type="review.saved ? 'success' : 'info'" effect="plain">
