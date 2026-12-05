@@ -149,6 +149,14 @@ public class ChannelDeliveryService {
             if (request.steps() != null && !request.steps().isEmpty()) {
                 generateMilestones(project.getId(), com.company.sales.framework.common.util.json.JsonUtils.toJsonString(request.steps()), baseDate);
             } else {
+                // 模板里中间某步没写天数：从这步起后面都不排计划日期（见 generateMilestones）。
+                // 立项时当场点出来，别让 PM 以为里程碑都排好了、后面才发现全无日期。
+                int gapIndex = firstStepWithoutDays(request.milestoneTemplateId());
+                if (gapIndex > 0) {
+                    throw new com.company.sales.framework.common.exception.ServiceException(
+                            com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_CONFIGURATION.getCode(),
+                            "里程碑模板第 " + gapIndex + " 步没写天数，从这一步起后面的计划日期都排不出来；请先补齐模板，或在派单里直接写步骤。");
+                }
                 generateMilestones(project.getId(), request.milestoneTemplateId());
                 jdbcTemplate.update("UPDATE channel_acceptance SET planned_date=DATE_ADD(?,INTERVAL offset_days DAY)"
                                 + " WHERE project_id=? AND tenant_id=? AND deleted=0 AND offset_days IS NOT NULL",
@@ -1296,6 +1304,33 @@ public class ChannelDeliveryService {
      * 每步取 name、days（可空）。最后一步 kind=final，其余 milestone；sort_no=(index+1)*10；
      * offset_days 为从第一步到当前步 days 的累计和，一旦某步 days 为空，从该步起 offset_days 都留空。
      */
+    /** 按派单即将使用的模板，找出第一个没写天数的步骤序号（从 1 开始）；没断档返回 0 */
+    private int firstStepWithoutDays(Long templateId) {
+        String stepsJson = null;
+        if (templateId != null) {
+            List<String> byId = jdbcTemplate.queryForList("SELECT steps FROM channel_milestone_template"
+                    + " WHERE id=? AND tenant_id=? AND deleted=0", String.class, templateId, tenant());
+            stepsJson = byId.isEmpty() ? null : byId.get(0);
+        }
+        if (stepsJson == null) {
+            List<String> byDefault = jdbcTemplate.queryForList("SELECT steps FROM channel_milestone_template"
+                    + " WHERE tenant_id=? AND deleted=0 AND is_default=b'1' ORDER BY id LIMIT 1", String.class, tenant());
+            stepsJson = byDefault.isEmpty() ? null : byDefault.get(0);
+        }
+        if (stepsJson == null || stepsJson.isBlank()) {
+            return 0;
+        }
+        JSONArray steps = JSONUtil.parseArray(stepsJson);
+        // 最后一步是终验：天数本来就留空（默认模板就如此），闸门没意义，只看中间有没有断档
+        for (int index = 0; index < steps.size() - 1; index++) {
+            Integer days = steps.getJSONObject(index).getInt("days");
+            if (days == null) {
+                return index + 1;
+            }
+        }
+        return 0;
+    }
+
     private int generateMilestones(Long projectId, Long templateId) {
         String stepsJson = null;
         if (templateId != null) {

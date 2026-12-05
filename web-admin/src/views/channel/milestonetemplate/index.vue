@@ -101,6 +101,15 @@
           <div class="mt-4px text-12px text-[var(--el-text-color-secondary)]">
             最后一步是终验；天数留空表示不自动排日期。
           </div>
+          <!-- 中间某步没写天数：后面里程碑都排不出日期，派单时会直接被拦下，这里先提醒 -->
+          <el-alert
+            v-if="gapStepNo > 0"
+            type="warning"
+            :closable="false"
+            show-icon
+            class="mt-6px"
+            :title="`第 ${gapStepNo} 步没写天数，从这一步起后面的里程碑都不会有计划日期，立项派单时会被拒绝`"
+          />
         </div>
       </el-form-item>
     </el-form>
@@ -169,6 +178,14 @@ const parseSteps = (raw: MilestoneTemplate['steps']): StepRow[] => {
  * 中途有一��没写天数，从这一步起就不再自动排日期了（后端 offset_days 留空），
  * 这里也要如实标出来，免得有人以为后面还会自己算。
  */
+/** 编辑时第一个没写天数的中间步骤（最后一步是终验，允许为空）；0 表示没有断档 */
+const gapStepNo = computed(() => {
+  for (let index = 0; index < steps.value.length - 1; index++) {
+    if (steps.value[index].days == null) return index + 1
+  }
+  return 0
+})
+
 const stepsText = (row: MilestoneTemplate) => {
   const arr = parseSteps(row.steps)
   if (!arr.length) return '-'

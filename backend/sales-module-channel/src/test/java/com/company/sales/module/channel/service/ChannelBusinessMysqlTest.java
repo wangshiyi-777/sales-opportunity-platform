@@ -3446,6 +3446,29 @@ class ChannelBusinessMysqlTest {
     }
 
     /**
+     * 派单用的里程碑模板中间某步没写天数：后面里程碑的日期根本排不出来，
+     * 立项时当场拒绝并说清第几步，而不是悄悄生成一堆没有计划日期的里程碑。
+     */
+    @Test
+    void setupRejectsMilestoneTemplateWithGap() {
+        jdbc.update("UPDATE channel_opportunity SET owner_user_id=1, owner_dept_id=10 WHERE id=1");
+        jdbc.update("INSERT INTO channel_milestone_template(name,steps,is_default,remark,creator,updater,tenant_id)"
+                + " VALUES('断档模板', JSON_ARRAY(JSON_OBJECT('name','需求','days',5), JSON_OBJECT('name','开发','days',NULL),"
+                + " JSON_OBJECT('name','终验','days',10)), b'0','测试','system','system',1)");
+        Long templateId = jdbc.queryForObject("SELECT id FROM channel_milestone_template WHERE name='断档模板'", Long.class);
+        var request = new com.company.sales.module.channel.controller.admin.project.vo.ProjectSetupReqVO(
+                1L, 1L, 1L, false, new BigDecimal("30"), templateId, null, null, "按首款/验收交接");
+        assertError(INVALID_CONFIGURATION.getCode(), () -> deliveryService.setupProject(request));
+        // 补齐天数后同一张模板可以正常派单
+        jdbc.update("UPDATE channel_milestone_template SET steps=JSON_ARRAY(JSON_OBJECT('name','需求','days',5),"
+                + " JSON_OBJECT('name','开发','days',10), JSON_OBJECT('name','终验','days',10)) WHERE id=?", templateId);
+        Long projectId = deliveryService.setupProject(request);
+        assertNotNull(projectId);
+        assertEquals(3, jdbc.queryForObject("SELECT COUNT(*) FROM channel_acceptance WHERE project_id=? AND planned_date IS NOT NULL",
+                Integer.class, projectId).intValue());
+    }
+
+    /**
      * 第 6 轮：立项派单时按「已确认方案」自动带入交付范围，且重复派单不重复写入。
      */
     @Test
