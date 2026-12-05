@@ -184,6 +184,13 @@
                     <span v-if="row.amount != null && Number(row.amount) > 0" class="todo__amount">{{
                       formatWan(row.amount)
                     }}</span>
+                    <!-- 金额不大但三个月没人碰，才是最怕烂在手里的：晾到 14 天起才提示，平时不占版面 -->
+                    <span
+                      v-if="row.daysSinceProgress != null && row.daysSinceProgress >= 14"
+                      class="todo__idle"
+                      :title="`这单上次有人动（跟进/改状态/收付款）是 ${row.daysSinceProgress} 天前`"
+                      >{{ row.daysSinceProgress }} 天没动</span
+                    >
                     <span
                       v-if="row.opportunityId && riskScores[row.opportunityId]"
                       class="todo__score"
@@ -1511,6 +1518,13 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* 「N 天没动」：灰字，比金额弱，只作为提醒 */
+.todo__idle {
+  margin-left: 6px;
+  font-size: 12px;
+  color: var(--dash-muted);
 }
 
 /* 每组默认只显示前几条，其余折叠成一行 */

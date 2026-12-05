@@ -23,4 +23,6 @@ public class ChannelRiskRespVO {
     private Long contractId;
     /** 收款类待办的应收金额（元），其余为空 */
     private java.math.BigDecimal amount;
+    /** 这单上次有人动（跟进/改状态/合同/收款）是几天前；从没动过时为可登记起始日起算的空值 */
+    private Integer daysSinceProgress;
 }

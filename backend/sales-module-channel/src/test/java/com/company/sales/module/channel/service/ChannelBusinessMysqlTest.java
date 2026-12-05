@@ -2045,6 +2045,29 @@ class ChannelBusinessMysqlTest {
         assertEquals(0L, dashboardService.summary(null).getHidden().getChannelTaskCount());
     }
 
+    /** 催款单上要能看出这单晾了多久：跟进/事件/建单取最近一次，只给天数 */
+    @Test
+    void riskCarriesDaysSinceLastProgress() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_reminder_rule(code,name,kind,threshold_days,repeat_interval_days,notify_channels,tenant_id)"
+                + " VALUES('overdue','催收','overdue_receivable',0,1,JSON_ARRAY('internal_task'),1)");
+        jdbc.update("UPDATE channel_opportunity SET create_time=DATE_SUB(NOW(), INTERVAL 40 DAY) WHERE id=1");
+        jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_SUB(CURRENT_DATE,INTERVAL 5 DAY) WHERE id=1");
+        var risk = dashboardService.summary(null).getRisks().stream()
+                .filter(item -> "overdue_receivable".equals(item.getKind()) && Long.valueOf(1L).equals(item.getOpportunityId()))
+                .findFirst().orElseThrow();
+        // 什么也没动过：从建单算起，40 天
+        assertEquals(40, risk.getDaysSinceProgress(), () -> "days=" + risk.getDaysSinceProgress());
+        // 三天前记过跟进：只剩 3 天，赖在「没人管」名单里没意义
+        jdbc.update("INSERT INTO channel_follow_up(opportunity_id,author_user_id,occurred_time,method,content,tenant_id)"
+                + " VALUES(1,1,DATE_SUB(NOW(), INTERVAL 3 DAY),'phone','客户说月底安排',1)");
+        login(1L, 1L);
+        var again = dashboardService.summary(null).getRisks().stream()
+                .filter(item -> "overdue_receivable".equals(item.getKind()) && Long.valueOf(1L).equals(item.getOpportunityId()))
+                .findFirst().orElseThrow();
+        assertEquals(3, again.getDaysSinceProgress(), () -> "days=" + again.getDaysSinceProgress());
+    }
+
     @Test
     void riskScanDeduplicatesAndCancelsResolvedRisksEvenOnWonOpportunity() {
         jdbc.update("INSERT INTO channel_reminder_rule(code,name,kind,threshold_days,repeat_interval_days,notify_channels,tenant_id) VALUES('overdue','催收','overdue_receivable',0,1,JSON_ARRAY('internal_task'),1)");

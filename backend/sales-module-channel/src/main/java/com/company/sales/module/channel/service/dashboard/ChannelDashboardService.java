@@ -183,6 +183,7 @@ public class ChannelDashboardService {
             item.setTargetId(risk.getTargetId());
             item.setContractId(risk.getContractId());
             item.setAmount(risk.getAmount());
+            item.setDaysSinceProgress(risk.getDaysSinceProgress());
             riskList.add(item);
         }
         vo.setRiskCounts(riskCounts);

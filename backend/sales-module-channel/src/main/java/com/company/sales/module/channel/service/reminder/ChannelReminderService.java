@@ -20,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -605,7 +606,48 @@ public class ChannelReminderService {
         }
         // 待办箱按紧急程度：到期越早越靠前（已逾期的在最前）
         risks.sort(Comparator.comparing(ChannelRiskRespVO::getDueTime, Comparator.nullsLast(Comparator.naturalOrder())));
+        stampDaysSinceProgress(risks);
         return risks;
+    }
+
+    /**
+     * 「这单上次有人动是几天前」：取该商机最近一次跟进、最近一条业务事件、以及建单时间的最大者。
+     * 逾期金额再大，只要上周刚催过一遍，催款单上就不该还像没人管；
+     * 反过来金额不大但三个月没人碰，才是最怕烂在手里的。只给天数，不给具体事件内容（敏感）。
+     */
+    private void stampDaysSinceProgress(List<ChannelRiskRespVO> risks) {
+        List<Long> ids = risks.stream().map(ChannelRiskRespVO::getOpportunityId)
+                .filter(java.util.Objects::nonNull).distinct().toList();
+        if (ids.isEmpty()) {
+            return;
+        }
+        java.time.LocalDate today = java.time.LocalDate.now();
+        Map<Long, java.time.LocalDate> latest = new java.util.HashMap<>();
+        String placeholders = ids.stream().map(id -> "?").collect(java.util.stream.Collectors.joining(","));
+        List<Object> args = new ArrayList<>(ids);
+        args.add(ChannelTenantContext.tenantId());
+        jdbcTemplate.query("SELECT op.id, op.create_time,"
+                + " (SELECT MAX(f.occurred_time) FROM channel_follow_up f WHERE f.opportunity_id=op.id AND f.tenant_id=op.tenant_id AND f.deleted=0) follow_time,"
+                + " (SELECT MAX(e.occurred_time) FROM channel_event e WHERE e.opportunity_id=op.id AND e.tenant_id=op.tenant_id AND e.deleted=0) event_time"
+                + " FROM channel_opportunity op WHERE op.id IN (" + placeholders + ") AND op.tenant_id=? AND op.deleted=0",
+                rs -> {
+                    java.sql.Timestamp create = rs.getTimestamp("create_time");
+                    java.sql.Timestamp follow = rs.getTimestamp("follow_time");
+                    java.sql.Timestamp event = rs.getTimestamp("event_time");
+                    java.time.LocalDate date = create == null ? null : create.toLocalDateTime().toLocalDate();
+                    for (java.sql.Timestamp ts : new java.sql.Timestamp[]{follow, event}) {
+                        if (ts != null && (date == null || ts.toLocalDateTime().toLocalDate().isAfter(date))) {
+                            date = ts.toLocalDateTime().toLocalDate();
+                        }
+                    }
+                    latest.put(rs.getLong("id"), date);
+                }, args.toArray());
+        for (ChannelRiskRespVO risk : risks) {
+            java.time.LocalDate date = latest.get(risk.getOpportunityId());
+            if (date != null) {
+                risk.setDaysSinceProgress((int) ChronoUnit.DAYS.between(date, today));
+            }
+        }
     }
 
     private List<ChannelRiskRespVO> promiseRisks(ReminderRuleDO rule, LocalDateTime now) {

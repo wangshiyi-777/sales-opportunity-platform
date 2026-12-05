@@ -18,6 +18,8 @@ export interface DashboardRisk {
   contractId?: number | null
   /** 收款类待办的金额（元）：逾期=该期还差多少，开票未收=发票净额，验收未开票=待开票额 */
   amount?: number | string | null
+  /** 这单上次有人动（跟进/改状态/收付款）是几天前；越久没动越该先打这个电话 */
+  daysSinceProgress?: number | null
 }
 
 export interface DashboardChannel {

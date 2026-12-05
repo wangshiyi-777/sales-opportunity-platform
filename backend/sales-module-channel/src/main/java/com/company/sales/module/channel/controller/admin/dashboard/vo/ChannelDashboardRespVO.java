@@ -88,6 +88,8 @@ public class ChannelDashboardRespVO {
         private Long contractId;
         /** 收款类待办的应收金额（元） */
         private BigDecimal amount;
+        /** 这单上次有人动是几天前，一眼看出哪些催款单已经晾了很久 */
+        private Integer daysSinceProgress;
     }
 
     /** 被权限挡掉的待办数量（只给条数，不给任何客户名与金额） */
