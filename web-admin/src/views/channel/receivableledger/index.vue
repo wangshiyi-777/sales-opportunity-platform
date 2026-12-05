@@ -599,8 +599,14 @@ const copyFocusList = async () => {
         `${row.stuckDays ? '，卡 ' + row.stuckDays + ' 天' : ''}`
     )
     const truncated = Number(data.total ?? 0) > COPY_LIMIT
+    // 抬头写清这份清单是按什么筛出来的：「这一批」与「全部」是两回事，收到的人得知道
+    const scopes: string[] = []
+    if (keyword.value.trim()) scopes.push(`含「${keyword.value.trim()}」`)
+    if (neverTouched.value) scopes.push('均未催过')
+    if (over90.value) scopes.push('均逾期 90 天以上')
+    const scopeText = scopes.length ? `（${scopes.join('，')}）` : ''
     const text =
-      `【${meta.title}】共 ${rows.length} 单${truncated ? `（仅前 ${COPY_LIMIT} 笔，实际 ${data.total} 笔）` : ''}，` +
+      `【${meta.title}】共 ${rows.length} 单${scopeText}${truncated ? `（仅前 ${COPY_LIMIT} 笔，实际 ${data.total} 笔）` : ''}，` +
       `合计 ${formatMoneyExact(total)}\n${lines.join('\n')}`
     try {
       await navigator.clipboard.writeText(text)
