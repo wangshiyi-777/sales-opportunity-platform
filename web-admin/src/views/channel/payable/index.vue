@@ -46,7 +46,27 @@
           <el-tag v-if="row.status === 'paid'" type="success" size="small">已付</el-tag>
           <el-tag v-else-if="row.cashSufficient" type="warning" size="small">可付款</el-tag>
           <el-tag v-else-if="row.conditionMet === false" type="info" size="small">等待关联期次核销</el-tag>
-      <el-tag v-else type="info" size="small">可用资金差 {{ formatAmount(row.cashShortfall) }}</el-tag>
+          <el-tag v-else type="info" size="small">可用资金差 {{ formatAmount(row.cashShortfall) }}</el-tag>
+        </template>
+      </el-table-column>
+      <!-- 约定了付款日却迟迟没付：最该先处理的，单独一列，不抢「资金够不够」这列的位置 -->
+      <el-table-column label="约期" min-width="110" align="center">
+        <template #default="{ row }">
+          <el-tooltip
+            v-if="row.status === 'open' && overdueDays(row.dueDate) > 0"
+            :content="`约定 ${row.dueDate} 付款，已过 ${overdueDays(row.dueDate)} 天还没付`"
+          >
+            <el-tag type="danger" size="small">逾期 {{ overdueDays(row.dueDate) }} 天</el-tag>
+          </el-tooltip>
+          <el-button
+            v-else-if="row.status === 'open' && !row.dueDate"
+            link
+            type="warning"
+            size="small"
+            v-hasPermi="['channel:payable:update']"
+            @click="openForm(row)"
+            >未约付款日</el-button
+          >
         </template>
       </el-table-column>
       <el-table-column label="操作" width="140" align="center" fixed="right">
@@ -209,6 +229,16 @@ const form = reactive<Payable>({
   paidDate: null,
   remark: ''
 })
+
+/** 已过约定付款日几天：只对未付且有约定付款日的算，避免把已付的单标红 */
+const overdueDays = (dueDate?: string | null) => {
+  if (!dueDate) return 0
+  const due = new Date(String(dueDate).slice(0, 10) + 'T00:00:00')
+  if (Number.isNaN(due.getTime())) return 0
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  return Math.max(0, Math.floor((today.getTime() - due.getTime()) / 86400000))
+}
 
 /** 金额实时换算成「万」，避免用户数位数（25 的表单规范） */
 const amountWan = computed(() => {
