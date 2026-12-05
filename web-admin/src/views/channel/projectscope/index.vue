@@ -140,7 +140,14 @@ const loading = ref(true) // 列表的加载中
 const firstLoading = ref(true)
 const list = ref<ProjectScope[]>([]) // 列表的数据
 const total = ref(0) // 列表的总页数
-const queryParams = reactive({
+const queryParams = reactive<{
+  pageNo: number
+  pageSize: number
+  projectId?: number
+  name?: string
+  status?: string
+  createTime: string[]
+}>({
   pageNo: 1,
   pageSize: 10,
   projectId: undefined,
@@ -192,7 +199,12 @@ const handleExport = async () => {
 }
 
 /** 初始化 **/
+/** 从项目详情「交付范围 N 条 ›」点进来时带 ?projectId=，直接筛到这个项目（书签/新标签页打开也生效） */
 onMounted(() => {
+  const fromQuery = Number(useRoute().query.projectId)
+  if (Number.isInteger(fromQuery) && fromQuery > 0) {
+    queryParams.projectId = fromQuery
+  }
   getList()
 })
 </script>
