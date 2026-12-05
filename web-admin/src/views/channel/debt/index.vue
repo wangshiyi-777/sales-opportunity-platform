@@ -305,12 +305,14 @@
             </el-table-column>
             <el-table-column label="毛利" align="right" min-width="100">
               <template #default="{ row }">
-                <span
-                  v-if="Number(row.actualCost) > 0"
-                  :class="grossProfit(row) < 0 ? 'gap-owed' : 'gap-negative'"
-                >
-                  {{ formatAmount(grossProfit(row), '') }}
-                </span>
+                <template v-if="grossProfit(row) !== null">
+                  <span :class="Number(grossProfit(row)) < 0 ? 'gap-owed' : 'gap-negative'">
+                    {{ formatAmount(grossProfit(row), '') }}
+                  </span>
+                </template>
+                <el-tooltip v-else content="这个项目还没录实际成本，毛利算不准；在项目成本里补上就能看到">
+                  <span class="text-muted">未录成本</span>
+                </el-tooltip>
               </template>
             </el-table-column>
             <el-table-column label="最终客户已付" align="right" min-width="110">
@@ -796,7 +798,7 @@
 
 <script setup lang="ts">
 import { CHANNEL_DATA_CHANGED } from '../components/agent/useAgentContext'
-import { formatAmount } from '../components/useChannelFormat'
+import { formatAmount, sumAmounts } from '../components/useChannelFormat'
 import {
   CollectionChannel,
   CollectionFee,
@@ -906,12 +908,14 @@ const collectionChannels = ref<CollectionChannel[]>([])
 const fees = ref<CollectionFee[]>([])
 const projectFee = (row: DebtProject) =>
   Number(row.contractFeeAmount ?? 0) + Number(row.receiptFeeAmount ?? 0)
+/** 毛利率只在有成本时才有意义：没有成本记录时返回 null，展示层写「未录成本」而不是假装 100% */
 const grossProfit = (row: DebtProject) => {
+  if (!(Number(row.actualCost ?? 0) > 0)) return null
   const base =
     Number(row.receivedAmount ?? 0) > 0
       ? Number(row.receivedAmount)
       : Number(row.contractAmount ?? 0)
-  return base - Number(row.actualCost ?? 0)
+  return sumAmounts([base, -Number(row.actualCost ?? 0)])
 }
 
 // ============================== 阶段六：收款闭环 ==============================

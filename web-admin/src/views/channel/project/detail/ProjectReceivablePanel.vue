@@ -106,7 +106,7 @@
 <script setup lang="ts">
 import type { ReceivablePlan } from '@/api/channel/receivableplan'
 import { DICT_TYPE } from '@/utils/dict'
-import { formatAmount } from '../../components/useChannelFormat'
+import { formatAmount, sumAmounts } from '../../components/useChannelFormat'
 import { useChannelPerm } from '../../components/useChannelPerm'
 
 const props = defineProps<{ receivablePlans: ReceivablePlan[]; contractName: (id?: number) => string }>()
@@ -120,14 +120,13 @@ const visiblePlans = computed(() =>
 )
 
 const totals = computed(() => {
-  let total = 0
-  let received = 0
-  for (const row of props.receivablePlans) {
-    if (row.status !== 'active') continue
-    total += Number(row.amount ?? 0)
-    received += Number(row.allocatedAmount ?? 0) + Number(row.deductedAmount ?? 0)
-  }
-  return { total, received, remaining: Math.max(0, total - received) }
+  const active = props.receivablePlans.filter((row) => row.status === 'active')
+  // 按「分」累加，几十期的带小数金额不会众出 0.01 偏差（与台账清单同一口径）
+  const total = sumAmounts(active.map((row) => row.amount))
+  const received = sumAmounts(
+    active.flatMap((row) => [row.allocatedAmount, row.deductedAmount])
+  )
+  return { total, received, remaining: Math.max(0, sumAmounts([total, -received])) }
 })
 const emit = defineEmits<{
   collection: [row: ReceivablePlan, tab?: string]
