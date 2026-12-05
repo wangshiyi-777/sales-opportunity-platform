@@ -42,12 +42,16 @@ public class ChannelBidCalendarService {
                 + " SELECT op.expected_sign_date AS event_date, 'opportunity_sign' AS event_type, op.name AS title, op.id AS ref_id"
                 + "   FROM channel_opportunity op"
                 + "   WHERE op.tenant_id=? AND op.deleted=0 AND op.expected_sign_date IS NOT NULL"
+                // 原生 SQL 必须自己带可见性：以前只按租户，别人负责的商机签约日期也会出现在我的日历里
+                + "     AND " + businessGuard.visibility("op", false)
                 + " UNION ALL"
                 + " SELECT plan.due_date, 'receivable_due', plan.name, plan.id"
                 + "   FROM channel_receivable_plan plan"
                 + "   JOIN channel_contract c ON c.id=plan.contract_id AND c.tenant_id=plan.tenant_id AND c.deleted=0"
                 + "     AND c.kind='own' AND c.status IN ('signed','terminated')"
+                + "   JOIN channel_opportunity op ON op.id=c.opportunity_id AND op.tenant_id=c.tenant_id AND op.deleted=0"
                 + "   WHERE plan.tenant_id=? AND plan.deleted=0 AND plan.status='active' AND plan.due_date IS NOT NULL"
+                + "     AND " + businessGuard.visibility("op", false)
                 + " UNION ALL"
                 + " SELECT pr.promised_date, 'promise_due',"
                 + "   TRIM(CONCAT(COALESCE(p.name,''), ' ', COALESCE(pr.contact_name,''))) AS title, pr.id"
@@ -57,8 +61,10 @@ public class ChannelBidCalendarService {
                 + " UNION ALL"
                 + " SELECT c.signed_date, 'contract_signed', c.name, c.id"
                 + "   FROM channel_contract c"
+                + "   JOIN channel_opportunity op ON op.id=c.opportunity_id AND op.tenant_id=c.tenant_id AND op.deleted=0"
                 + "   WHERE c.tenant_id=? AND c.deleted=0 AND c.kind='own' AND c.status IN ('signed','terminated')"
                 + "     AND c.signed_date IS NOT NULL"
+                + "     AND " + businessGuard.visibility("op", false)
                 + " ) d WHERE d.event_date BETWEEN ? AND ? ORDER BY d.event_date, d.event_type, d.ref_id";
         return jdbcTemplate.query(sql, (rs, index) -> {
             BidCalendarEventRespVO vo = new BidCalendarEventRespVO();

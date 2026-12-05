@@ -98,6 +98,7 @@ class ChannelBusinessMysqlTest {
     @Resource private FollowUpServiceImpl followUpService;
     @Resource private RequirementServiceImpl requirementService;
     @Resource private com.company.sales.module.channel.service.similarproject.ChannelSimilarProjectService similarProjectService;
+    @Resource private com.company.sales.module.channel.service.bidcalendar.ChannelBidCalendarService bidCalendarService;
     @Resource private ContractServiceImpl contractService;
     @Resource private ReceiptServiceImpl receiptService;
     @Resource private ReceivablePlanServiceImpl planService;
@@ -1120,6 +1121,22 @@ class ChannelBusinessMysqlTest {
         // 商机 1 的负责人是 1 号、8 号既无协作关系也不在它的部门：不该出现在 8 号的相似项目里
         assertTrue(list.stream().noneMatch(item -> Long.valueOf(1L).equals(item.getOpportunityId())),
                 () -> "看不见的商机不该出现在相似项目里：" + list);
+        permissionApi.allowed = null;
+    }
+
+    /** 日历只排自己看得见的：别人负责商机的预计签约日不能出现在我的日历里 */
+    @Test
+    void bidCalendarRespectsVisibility() {
+        login(1L, 1L);
+        jdbc.update("UPDATE channel_opportunity SET expected_sign_date=" + TODAY_SQL + ", owner_user_id=1 WHERE id=1");
+        // 别人负责、与当前账号无协作关系
+        jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,stage,expected_sign_date,tenant_id)"
+                + " VALUES(2,'O2','别人负责的单',9,99,'negotiation'," + TODAY_SQL + ",1)");
+        permissionApi.allowed = java.util.Set.of("channel:debt:query");
+        login(8L, 1L);
+        var events = bidCalendarService.events(java.time.LocalDate.now().minusDays(1), java.time.LocalDate.now().plusDays(1));
+        assertTrue(events.stream().noneMatch(item -> "opportunity_sign".equals(item.getType())
+                && Long.valueOf(2L).equals(item.getRefId())), () -> "别人的签约日不该出现在我的日历：" + events);
         permissionApi.allowed = null;
     }
 
@@ -4320,6 +4337,7 @@ class ChannelBusinessMysqlTest {
             com.company.sales.module.channel.service.invoicerecognition.ChannelInvoiceRecognitionService.class,
             com.company.sales.module.channel.service.collection.ChannelReceivableCollectionService.class,
             com.company.sales.module.channel.service.similarproject.ChannelSimilarProjectService.class,
+            com.company.sales.module.channel.service.bidcalendar.ChannelBidCalendarService.class,
             com.company.sales.module.channel.service.pnl.ChannelProjectPnlService.class,
             com.company.sales.module.channel.service.permission.ChannelPriceMasker.class,
             com.company.sales.module.channel.service.finance.ChannelReceivableDeductionService.class,
