@@ -71,12 +71,12 @@ public class ChannelPartyRuleService {
         businessGuard.requirePermission("channel:party-rule:query");
         validate(request);
         String actor = businessGuard.actor().toString();
-        jdbcTemplate.update("INSERT INTO channel_party_rule(channel_party_id,rule_type,threshold,enabled,remark,creator,updater,tenant_id)"
+        return com.company.sales.module.channel.util.ChannelJdbc.insertReturningId(jdbcTemplate,
+                "INSERT INTO channel_party_rule(channel_party_id,rule_type,threshold,enabled,remark,creator,updater,tenant_id)"
                         + " VALUES(?,?,?,?,?,?,?,?)",
                 request.getChannelPartyId(), request.getRuleType(), request.getThreshold(),
                 request.getEnabled() == null || request.getEnabled(), StrUtil.maxLength(StrUtil.trimToNull(request.getRemark()), 490),
                 actor, actor, ChannelTenantContext.tenantId());
-        return jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
     }
 
     @Transactional(rollbackFor = Exception.class)

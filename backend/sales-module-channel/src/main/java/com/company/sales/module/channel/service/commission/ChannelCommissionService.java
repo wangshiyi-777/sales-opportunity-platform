@@ -66,11 +66,11 @@ public class ChannelCommissionService {
         businessGuard.requirePermission("channel:commission-rule:query");
         validate(request);
         String actor = businessGuard.actor().toString();
-        jdbcTemplate.update("INSERT INTO channel_commission_rule(user_id,rate,base,remark,creator,updater,tenant_id)"
+        return com.company.sales.module.channel.util.ChannelJdbc.insertReturningId(jdbcTemplate,
+                "INSERT INTO channel_commission_rule(user_id,rate,base,remark,creator,updater,tenant_id)"
                         + " VALUES(?,?,?,?,?,?,?)",
                 request.getUserId(), request.getRate(), request.getBase(),
                 StrUtil.maxLength(StrUtil.trimToNull(request.getRemark()), 490), actor, actor, ChannelTenantContext.tenantId());
-        return jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
     }
 
     @Transactional(rollbackFor = Exception.class)

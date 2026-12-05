@@ -109,8 +109,10 @@ public class ChannelPayableService {
         if (!existing.isEmpty()) {
             return existing.get(0);
         }
+        Long id;
         try {
-            jdbcTemplate.update("INSERT INTO channel_payable(opportunity_id,contract_id,payee,amount,due_date,status,paid_date,remark,"
+            id = com.company.sales.module.channel.util.ChannelJdbc.insertReturningId(jdbcTemplate,
+                    "INSERT INTO channel_payable(opportunity_id,contract_id,payee,amount,due_date,status,paid_date,remark,"
                             + "request_key,creator,updater,tenant_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
                     request.getOpportunityId(), request.getContractId(), StrUtil.maxLength(request.getPayee().trim(), 190),
                     request.getAmount(), toDate(request.getDueDate()), status, toDate(paidDate(request, status)),
@@ -126,7 +128,6 @@ public class ChannelPayableService {
             }
             throw duplicate;
         }
-        Long id = jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
         businessGuard.record(request.getOpportunityId(), "payable", id, "create",
                 null, Map.of("amount", request.getAmount(), "status", status), "登记应付");
         writeFinancialDetails(id, request);

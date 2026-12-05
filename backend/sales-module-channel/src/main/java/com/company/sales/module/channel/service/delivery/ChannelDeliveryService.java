@@ -601,9 +601,9 @@ public class ChannelDeliveryService {
                 throw exception(INVALID_STATE);
             }
             String code = "CHG-" + current.getId();
-            jdbcTemplate.update("INSERT INTO channel_contract_adjustment (contract_id,change_id,code,amount_delta,reason,status,creator,updater,tenant_id)"
-                            + " VALUES(?,?,?,?,?,'draft',?,?,?)", contract.getId(), current.getId(), code, amount, current.getTitle(), actorText(), actorText(), tenant());
-            update.setAdjustmentId(jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class));
+            update.setAdjustmentId(com.company.sales.module.channel.util.ChannelJdbc.insertReturningId(jdbcTemplate,
+                    "INSERT INTO channel_contract_adjustment (contract_id,change_id,code,amount_delta,reason,status,creator,updater,tenant_id)"
+                            + " VALUES(?,?,?,?,?,'draft',?,?,?)", contract.getId(), current.getId(), code, amount, current.getTitle(), actorText(), actorText(), tenant()));
         }
         if ("agreed_price_delta".equals(mode) && !Boolean.TRUE.equals(current.getPriceApplied())) {
             businessGuard.requirePermission("channel:finance:secret");

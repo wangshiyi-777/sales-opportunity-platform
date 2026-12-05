@@ -62,11 +62,11 @@ public class ChannelAnnualTargetService {
         businessGuard.requirePermission("channel:annual-target:query");
         validate(request);
         String actor = businessGuard.actor().toString();
-        jdbcTemplate.update("INSERT INTO channel_annual_target(year,user_id,channel_party_id,sign_target,receipt_target,debt_target,"
+        return com.company.sales.module.channel.util.ChannelJdbc.insertReturningId(jdbcTemplate,
+                "INSERT INTO channel_annual_target(year,user_id,channel_party_id,sign_target,receipt_target,debt_target,"
                         + "creator,updater,tenant_id) VALUES(?,?,?,?,?,?,?,?,?)",
                 request.getYear(), request.getUserId(), request.getChannelPartyId(), request.getSignTarget(),
                 request.getReceiptTarget(), request.getDebtTarget(), actor, actor, ChannelTenantContext.tenantId());
-        return jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
     }
 
     @Transactional(rollbackFor = Exception.class)

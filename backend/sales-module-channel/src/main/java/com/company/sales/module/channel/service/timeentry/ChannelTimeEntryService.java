@@ -84,11 +84,11 @@ public class ChannelTimeEntryService {
         adminUserApi.validateUser(userId);
         LocalDate week = weekStart(request.getWeekStart() == null ? LocalDate.now() : request.getWeekStart());
         String actor = businessGuard.actor().toString();
-        jdbcTemplate.update("INSERT INTO channel_time_entry(user_id,week_start,hours,category,remark,creator,updater,tenant_id)"
+        return com.company.sales.module.channel.util.ChannelJdbc.insertReturningId(jdbcTemplate,
+                "INSERT INTO channel_time_entry(user_id,week_start,hours,category,remark,creator,updater,tenant_id)"
                         + " VALUES(?,?,?,?,?,?,?,?)",
                 userId, Date.valueOf(week), request.getHours(), request.getCategory(),
                 StrUtil.maxLength(StrUtil.trimToNull(request.getRemark()), 490), actor, actor, ChannelTenantContext.tenantId());
-        return jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
     }
 
     public void delete(Long id) {

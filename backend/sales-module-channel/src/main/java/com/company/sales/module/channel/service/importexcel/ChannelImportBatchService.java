@@ -95,14 +95,14 @@ public class ChannelImportBatchService {
             stats.putAll(result.getStats());
         }
         return new TransactionTemplate(transactionManager).execute(status -> {
-            jdbcTemplate.update("INSERT INTO channel_import_batch(file_name, file_hash, status, row_count, stats, debt_before, debt_after,"
+            Long batchId = com.company.sales.module.channel.util.ChannelJdbc.insertReturningId(jdbcTemplate,
+                    "INSERT INTO channel_import_batch(file_name, file_hash, status, row_count, stats, debt_before, debt_after,"
                             + " excel_totals, applied_time, creator, updater, tenant_id) VALUES(?,?,'applied',?,?,?,?,?,?,?,?,?)",
                     StrUtil.maxLength(StrUtil.blankToDefault(fileName, "upload.xlsx"), 250), hash, result.getTotal(),
                     JSONUtil.toJsonStr(stats), debtBefore == null ? null : JSONUtil.toJsonStr(debtBefore),
                     debtAfter == null ? null : JSONUtil.toJsonStr(debtAfter),
                     result.getExcelTotals() == null ? null : JSONUtil.toJsonStr(result.getExcelTotals()),
                     Timestamp.valueOf(LocalDateTime.now()), actor, actor, tenant());
-            Long batchId = jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
             for (ImportJournal.Change change : changes) {
                 jdbcTemplate.update("INSERT INTO channel_import_change(batch_id, seq, opportunity_id, import_key, change_type, target_type,"
                                 + " target_id, before_value, after_value, message, creator, updater, tenant_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",

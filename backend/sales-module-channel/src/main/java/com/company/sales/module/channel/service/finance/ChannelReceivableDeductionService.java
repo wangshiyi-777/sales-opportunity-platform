@@ -86,14 +86,14 @@ public class ChannelReceivableDeductionService {
         }
         String actor = businessGuard.actor().toString();
         try {
-            jdbcTemplate.update("INSERT INTO channel_receivable_deduction (opportunity_id,contract_id,receivable_plan_id,"
+            return com.company.sales.module.channel.util.ChannelJdbc.insertReturningId(jdbcTemplate,
+                    "INSERT INTO channel_receivable_deduction (opportunity_id,contract_id,receivable_plan_id,"
                             + " deduction_type,amount,reason,file_ids,request_key,creator,updater,tenant_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                     opportunityId, plan.getContractId(), plan.getId(), request.deductionType(), request.amount(),
                     request.reason().trim(), request.fileIds(), request.requestKey(), actor, actor, tenant());
         } catch (DuplicateKeyException error) {
             throw exception(IDEMPOTENCY_CONFLICT);
         }
-        return jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
     }
 
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)

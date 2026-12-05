@@ -86,7 +86,8 @@ public class ChannelFinanceInstructionService {
                 ? request.requestKey()
                 : "fin-ins-" + java.util.UUID.randomUUID();
         String actor = String.valueOf(businessGuard.actor());
-        jdbcTemplate.update("INSERT INTO channel_finance_instruction(instruction_type, opportunity_id, contract_id,"
+        Long id = com.company.sales.module.channel.util.ChannelJdbc.insertReturningId(jdbcTemplate,
+                "INSERT INTO channel_finance_instruction(instruction_type, opportunity_id, contract_id,"
                         + " receivable_plan_id, requester_user_id, requested_amount, invoice_type, tax_rate,"
                         + " buyer_snapshot_json, requester_note, requester_file_ids, status, request_key,"
                         + " creator, updater, tenant_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,'pending',?,?,?,?)",
@@ -95,7 +96,6 @@ public class ChannelFinanceInstructionService {
                 request.buyerSnapshotJson(), StrUtil.maxLength(StrUtil.trimToNull(request.requesterNote()), 490),
                 request.requesterFileIds(), requestKey, actor, actor,
                 ChannelTenantContext.tenantId());
-        Long id = jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
         businessGuard.record(request.opportunityId(), "finance_instruction", id, "create",
                 null, Map.of("type", request.instructionType(), "amount", request.requestedAmount()),
                 "发起" + ("issue_invoice".equals(request.instructionType()) ? "开票" : "查账") + "指令");
