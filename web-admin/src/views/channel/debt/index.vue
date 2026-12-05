@@ -152,6 +152,15 @@
       </span>
     </div>
 
+    <div v-if="scopedRules.length" class="debt-profile">
+      <span class="debt-profile__title">合作底线</span>
+      <span v-for="rule in scopedRules" :key="rule.id ?? rule.ruleType">
+        {{ rule.channelPartyId ? rule.ruleLabel || rule.ruleType : '全局' + (rule.ruleLabel || rule.ruleType) }}
+        <b>{{ thresholdText(rule) }}</b>
+        <el-tag v-if="rule.enabled === false" size="small" type="info">未启用</el-tag>
+      </span>
+    </div>
+
     <div v-if="forecast" class="debt-forecast">
       <span class="debt-forecast__title">回款预测（未来 {{ forecast.months }} 个月）</span>
       <div class="debt-forecast__buckets">
@@ -868,6 +877,7 @@ import WriteoffDialog from './WriteoffDialog.vue'
 import ProjectCostDialog from './ProjectCostDialog.vue'
 import EndCustomerPaymentDialog from './EndCustomerPaymentDialog.vue'
 import ChannelOpportunitySelect from '../components/OpportunitySelect.vue'
+import { PartyRule, PartyRuleApi } from '@/api/channel/partyrule'
 import type { PartyProfile } from '@/api/channel/partyprofile'
 import { evidenceLabel } from '@/api/channel/evidence'
 import { PartyHealth, partyHealthLevel } from '@/api/channel/partyhealth'
@@ -915,6 +925,8 @@ const visibleRepayments = computed(() =>
 )
 const selectChannel = (value?: number) => {
   channel.value = value
+  // 换渠道时先把上一家的底线清掉，别在新渠道加载前短暂显示成别人的底线
+  rules.value = []
   getData()
 }
 // 四期（W-17）：页面被缓存后，从看板带新的 ?channel= 再进来也要生效
@@ -1120,6 +1132,7 @@ const getData = async () => {
     profile.value = data.profile ?? undefined
     health.value = data.health ?? undefined
     forecast.value = data.forecast
+    await loadRules()
   } finally {
     loading.value = false
     firstLoading.value = false
@@ -1128,6 +1141,33 @@ const getData = async () => {
 
 const openDetail = (row: DebtProject) =>
   openProjectDetail(row.opportunityId)
+
+/**
+ * 给这家渠道配过的合作底线（只展示，不计算）：当面谈价/催款时
+ * 能立刻说出「我们给自己定的底线是多少、现在是什么水平」，不再凭印象。
+ * 没配过就不显示；按当前渠道取，看全部渠道时不出（那是别的渠道的底线，混着看没意义）。
+ */
+const rules = ref<PartyRule[]>([])
+const scopedRules = computed(() => (channel.value === undefined ? [] : rules.value))
+const thresholdText = (rule: PartyRule) => {
+  const value = Number(rule.threshold)
+  if (!Number.isFinite(value)) return '—'
+  if (rule.ruleType === 'party_debt_cap' || rule.ruleType === 'project_gap_cap') {
+    return formatAmount(value, ' 元')
+  }
+  return (value * 100).toFixed(1).replace(/\.0$/, '') + '%'
+}
+const loadRules = async () => {
+  if (channel.value === undefined || !checkPermi(['channel:party-rule:query'])) {
+    rules.value = []
+    return
+  }
+  try {
+    rules.value = await PartyRuleApi.list(channel.value)
+  } catch {
+    rules.value = []
+  }
+}
 
 /** 主联系人电话只去掉空格与连字符，不臆造国家码，也不拼分机 */
 const telHref = (phone?: string | null) => 'tel:' + String(phone ?? '').replace(/[\s-]/g, '')
