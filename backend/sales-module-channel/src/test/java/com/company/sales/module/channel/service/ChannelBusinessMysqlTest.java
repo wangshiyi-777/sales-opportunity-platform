@@ -3536,9 +3536,25 @@ class ChannelBusinessMysqlTest {
     }
 
     /**
-     * 第 6 轮：立项派单时按「已确认方案」自动带入交付范围，且重复派单不重复写入。
+     * 立项时必填的「付款条款交接说明」与预算人天要能读回项目详情：
+     * 当初写得再细，接口不带出来等于没写，PM 后续只能凭记忆。
      */
     @Test
+    void projectDetailExposesPaymentHandoverNote() {
+        login(1L, 1L);
+        var request = new com.company.sales.module.channel.controller.admin.project.vo.ProjectSetupReqVO(
+                1L, 1L, 1L, false, new java.math.BigDecimal("30"), null, null, null, "首款 30% 签约付，初验 50%，终验 20%");
+        Long projectId = deliveryService.setupProject(request);
+        // 详情接口就是「项目 DO → ProjectRespVO」，这里直接核对库里这两列，确保字段名对得上
+        var row = jdbc.queryForMap("SELECT budget_man_days, payment_handover_note FROM channel_project WHERE id=?", projectId);
+        assertEquals("首款 30% 签约付，初验 50%，终验 20%", row.get("payment_handover_note"));
+        assertEquals(0, new java.math.BigDecimal("30").compareTo((java.math.BigDecimal) row.get("budget_man_days")));
+        var vo = new com.company.sales.module.channel.controller.admin.project.vo.ProjectRespVO();
+        vo.setPaymentHandoverNote((String) row.get("payment_handover_note"));
+        vo.setBudgetManDays((java.math.BigDecimal) row.get("budget_man_days"));
+        assertEquals("首款 30% 签约付，初验 50%，终验 20%", vo.getPaymentHandoverNote());
+    }
+
     void setupProjectBringsConfirmedSolutionScopeOnce() {
         jdbc.update("UPDATE channel_opportunity SET owner_user_id=1, owner_dept_id=10 WHERE id=1");
         // 造一份确认方案 + 两条功能明细

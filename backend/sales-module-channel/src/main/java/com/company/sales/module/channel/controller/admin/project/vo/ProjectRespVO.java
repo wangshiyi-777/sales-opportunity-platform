@@ -71,6 +71,12 @@ public class ProjectRespVO {
     @ExcelProperty("项目备注")
     private String remark;
 
+    @Schema(description = "预算人天（立项派单时填写，成本核算按它折算）")
+    private java.math.BigDecimal budgetManDays;
+
+    @Schema(description = "付款条款交接说明（立项派单时填写的原话：按什么节奏收钱）")
+    private String paymentHandoverNote;
+
     @Schema(description = "创建时间", requiredMode = Schema.RequiredMode.REQUIRED)
     @ExcelProperty("创建时间")
     private LocalDateTime createTime;
