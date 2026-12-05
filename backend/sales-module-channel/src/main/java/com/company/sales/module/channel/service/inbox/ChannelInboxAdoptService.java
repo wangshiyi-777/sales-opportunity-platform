@@ -91,7 +91,7 @@ public class ChannelInboxAdoptService {
         }
 
         jdbcTemplate.update("UPDATE channel_inbox_item SET status='adopted', matched_opportunity_id=?, adopted_summary=?,"
-                        + " updater=? WHERE id=? AND tenant_id=? AND deleted=0",
+                        + " updater=?, update_time=NOW() WHERE id=? AND tenant_id=? AND deleted=0",
                 request.opportunityId(), new JSONArray(adopted).toString(),
                 String.valueOf(businessGuard.actor()), request.id(), ChannelTenantContext.tenantId());
         businessGuard.record(request.opportunityId(), "inbox_item", request.id(), "adopt",

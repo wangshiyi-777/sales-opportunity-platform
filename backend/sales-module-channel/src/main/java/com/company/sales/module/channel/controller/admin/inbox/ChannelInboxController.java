@@ -88,6 +88,15 @@ public class ChannelInboxController {
         return success(inboxService.list(status));
     }
 
+    @GetMapping("/handled")
+    @Operation(summary = "最近处理过的收件（已入库 / 已忽略），只读")
+    @Parameter(name = "limit", description = "最多几条，默认 10，上限 50")
+    @PreAuthorize("@ss.hasPermission('channel:inbox:query')")
+    public CommonResult<List<Map<String, Object>>> handled(
+            @RequestParam(value = "limit", required = false) Integer limit) {
+        return success(inboxService.handled(limit == null ? 10 : limit));
+    }
+
     @PutMapping("/ignore")
     @Operation(summary = "忽略一条收件")
     @Parameter(name = "id", description = "收件编号", required = true)

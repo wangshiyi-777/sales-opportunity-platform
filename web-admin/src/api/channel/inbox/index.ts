@@ -31,6 +31,8 @@ export interface InboxItem {
   parsed_payload?: InboxCard[] | string | null
   status: string
   create_time?: string
+  /** 处理时间（入库/忽略那一刻；待确认时为空） */
+  update_time?: string
 }
 
 export const INBOX_KIND_LABELS: Record<InboxCard['kind'], string> = {
@@ -49,6 +51,9 @@ export const InboxApi = {
     await request.post({ url: '/channel/inbox/submit', data }),
   list: async (status?: string): Promise<InboxItem[]> =>
     await request.get({ url: '/channel/inbox/list', params: { status } }),
+  /** 最近处理过的（只列自己入库/忽略过的），只读留痕 */
+  handled: async (limit = 10): Promise<InboxItem[]> =>
+    await request.get({ url: '/channel/inbox/handled', params: { limit } }),
   ignore: async (id: number): Promise<boolean> =>
     await request.put({ url: '/channel/inbox/ignore', params: { id } }),
   /** 确认入库：把勾选的卡片写进对应业务表 */

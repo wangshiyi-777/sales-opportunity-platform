@@ -878,6 +878,27 @@ class ChannelBusinessMysqlTest {
         permissionApi.denied = null;
     }
 
+    /** 收件箱：处理过的（入库/忽略）要留一条可查的记录，并且别人看不到 */
+    @Test
+    void inboxHandledKeepsTraceAndRespectsVisibility() {
+        login(1L, 1L);
+        // AI 拆解在本机测试环境没有模型，会同步等待且不返回主键，所以这里直接落一条待确认收件
+        jdbc.update("INSERT INTO channel_inbox_item(source_channel,submitter_user_id,raw_text,status,creator,updater,tenant_id)"
+                + " VALUES('web',1,'客户说这单先不做了','pending_confirm','1','1',1)");
+        Long inboxId = jdbc.queryForObject("SELECT id FROM channel_inbox_item WHERE raw_text LIKE '%先不做%'", Long.class);
+        inboxService.ignore(inboxId);
+        var handled = inboxService.handled(10);
+        assertTrue(handled.stream().anyMatch(row -> Long.valueOf(inboxId).equals(((Number) row.get("id")).longValue())
+                && "ignored".equals(row.get("status"))), () -> "handled=" + handled);
+        // 待确认列表里已经没了（list(null) 等于不过滤状态，所以只按「仍在等确认」核对，不拿它当过滤结果）
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM channel_inbox_item WHERE id=? AND status='pending_confirm'",
+                Integer.class, inboxId).intValue());
+
+        // 别人看不到我处理过的这条：这一段只给「我自己」看，不因总控权限放开
+        login(8L, 1L);
+        assertTrue(inboxService.handled(10).stream().noneMatch(row -> Long.valueOf(inboxId).equals(((Number) row.get("id")).longValue())));
+    }
+
     /**
      * 二期财务指令池：商务发起查账 → 财务确认到账，一步生成到账单并核销。
      */

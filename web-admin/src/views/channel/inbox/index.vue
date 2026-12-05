@@ -7,7 +7,7 @@
     </div>
 
     <el-skeleton v-if="loading && !list.length" :rows="6" animated />
-    <div v-else-if="!list.length" class="inbox-empty">
+    <div v-else-if="!list.length" class="inbox-empty" style="margin-bottom: 8px">
       收件箱是空的。新的记录请点顶部<b>「记一笔 / 助手」</b>，直接粘贴聊天记录或拖入附件，助手会当场拆成可确认的卡片。
     </div>
 
@@ -41,6 +41,22 @@
         <el-button size="small" type="primary" :loading="savingId === item.id" @click="adopt(item)">
           确认入库
         </el-button>
+      </div>
+    </div>
+
+    <!-- 处理过的收件：一忽略就消失，事后说不清是不是误点；这里按需展开，只列自己的 -->
+    <div v-if="handled.length" class="inbox-handled">
+      <el-button link size="small" @click="showHandled = !showHandled">
+        {{ showHandled ? '收起' : '我最近处理过的（' + handled.length + '）' }}
+      </el-button>
+      <div v-if="showHandled" class="inbox-handled__list">
+        <div v-for="item in handled" :key="'h-' + item.id" class="inbox-handled__row">
+          <el-tag size="small" :type="item.status === 'adopted' ? 'success' : 'info'">
+            {{ item.status === 'adopted' ? '已入库' : '已忽略' }}
+          </el-tag>
+          <span class="inbox-handled__text">{{ (item.raw_text || '').slice(0, 60) }}</span>
+          <span class="ch-text-muted ch-num ml-auto">{{ formatDateTime(item.update_time) }}</span>
+        </div>
       </div>
     </div>
   </ContentWrap>
@@ -93,9 +109,21 @@ const parseCards = (item: InboxItem): InboxCard[] => {
   return cards.map((card) => ({ ...card, checked: card.checked !== false }))
 }
 
+const handled = ref<InboxItem[]>([])
+const showHandled = ref(false)
+/** 处理过的记录：失败不影响主列表，静默留空 */
+const loadHandled = async () => {
+  try {
+    handled.value = await InboxApi.handled(10)
+  } catch {
+    handled.value = []
+  }
+}
+
 const load = async () => {
   loading.value = true
   try {
+    await loadHandled()
     const items = await InboxApi.list('pending_confirm')
     // 卡片只在加载时解析一次，之后勾选直接改这份响应式数据
     list.value = items.map((item) => {
@@ -140,6 +168,34 @@ onMounted(load)
 </script>
 
 <style scoped>
+.inbox-handled {
+  margin-top: 12px;
+}
+
+.inbox-handled__list {
+  margin-top: 6px;
+  border-top: 1px solid var(--el-border-color-lighter);
+}
+
+.inbox-handled__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 2px;
+  font-size: 13px;
+}
+
+.inbox-handled__row + .inbox-handled__row {
+  border-top: 1px solid var(--el-border-color-lighter);
+}
+
+.inbox-handled__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--el-text-color-regular);
+}
+
 .inbox-head {
   margin-bottom: 12px;
 }

@@ -157,13 +157,34 @@ public class ChannelInboxService {
                 ChannelTenantContext.tenantId(), status, status, secret, actor);
     }
 
+    /**
+     * 已经处理掉的收件（已入库 / 已忽略），最近 N 条。
+     *
+     * <p>为什么要有：收件箱列表只列待确认，一按「忽略」那条就凭空消失，谁也说不清当时处理没处理、
+     * 是不是被误点掉的。这里给一段只读的「我最近处理过的」：只列自己这条线上动过的
+     * （入库人/忽略人是当前账号），别人的处理记录不展示——收件原文可能带报价与客户，不需要给旁人看。
+     */
+    public List<Map<String, Object>> handled(int limit) {
+        businessGuard.requirePermission("channel:inbox:query");
+        Long actor = businessGuard.actor();
+        int size = Math.max(1, Math.min(limit, 50));
+        return jdbcTemplate.queryForList("SELECT i.id, i.source_channel, i.submitter_user_id, i.raw_text, i.status,"
+                        + " i.matched_opportunity_id, i.create_time, i.update_time, op.name AS opportunity_name"
+                        + " FROM channel_inbox_item i"
+                        + " LEFT JOIN channel_opportunity op ON op.id=i.matched_opportunity_id AND op.tenant_id=i.tenant_id"
+                        + " AND op.deleted=0"
+                        + " WHERE i.tenant_id=? AND i.deleted=0 AND i.status IN ('adopted','ignored') AND i.updater=?"
+                        + " ORDER BY i.update_time DESC, i.id DESC LIMIT ?",
+                ChannelTenantContext.tenantId(), String.valueOf(actor), size);
+    }
+
     /** 忽略一条 */
     @Transactional(rollbackFor = Exception.class)
     public void ignore(Long id) {
         businessGuard.requirePermission("channel:inbox:ignore");
         boolean secret = businessGuard.hasPermission("channel:finance:secret");
         // 只能忽略自己投递的（总控可忽略任意）；与 list() 的可见口径保持一致
-        int updated = jdbcTemplate.update("UPDATE channel_inbox_item SET status='ignored', updater=?"
+        int updated = jdbcTemplate.update("UPDATE channel_inbox_item SET status='ignored', updater=?, update_time=NOW()"
                         + " WHERE id=? AND tenant_id=? AND deleted=0 AND status='pending_confirm'"
                         + " AND (? OR submitter_user_id=?)",
                 String.valueOf(businessGuard.actor()), id, ChannelTenantContext.tenantId(),
