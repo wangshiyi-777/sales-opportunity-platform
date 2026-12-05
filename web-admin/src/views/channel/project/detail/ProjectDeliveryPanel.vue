@@ -6,6 +6,15 @@
         <el-button link type="primary" size="small" @click="openScope">
           交付范围 {{ scopeCount }} 条{{ scopeFromSolution ? '· 按确认方案带入' : '' }} ›
         </el-button>
+        <!-- 现场开工会/客户确认范围时，直接把范围清单发出去，不再截图或手抄 -->
+        <el-button
+          link
+          size="small"
+          v-hasPermi="['channel:project-scope:query']"
+          @click="copyScope"
+        >
+          复制清单
+        </el-button>
       </span>
     </div>
     <el-table v-if="projects.length" :data="projects" :stripe="true" size="small">
@@ -53,6 +62,7 @@ import type { Project } from '@/api/channel/project'
 import { DICT_TYPE } from '@/utils/dict'
 import { dateFormatter2 } from '../../components/useChannelFormat'
 import { ProjectScopeApi } from '@/api/channel/projectscope'
+import { ElMessage } from 'element-plus'
 
 const props = defineProps<{ projects: Project[] }>()
 
@@ -79,6 +89,35 @@ const loadScope = async () => {
     scopeFromSolution.value = scopeCount.value > 0 && first?.sourceType === 'solution'
   } catch {
     scopeCount.value = 0
+  }
+}
+
+/** 一次取全量有效范围（上限 200 条），拼成能直接发群的清单 */
+const copyScope = async () => {
+  const projectId = props.projects[0]?.id
+  if (!projectId) return
+  try {
+    const page = await ProjectScopeApi.getProjectScopePage({
+      projectId,
+      status: 'active',
+      pageNo: 1,
+      pageSize: 200
+    })
+    const rows: any[] = page?.list ?? []
+    if (!rows.length) {
+      ElMessage.warning('这个项目还没有交付范围，先把确认方案带进来或手工加')
+      return
+    }
+    const lines = rows.map(
+      (row, index) =>
+        `${index + 1}. ${row.name ?? '未命名'}${row.acceptanceCriteria ? '（验收：' + row.acceptanceCriteria + '）' : ''}`
+    )
+    const more = Number(page?.total ?? rows.length) > rows.length ? `（另有 ${Number(page.total) - rows.length} 条未列出）` : ''
+    const text = [`【交付范围】共 ${Number(page?.total ?? rows.length)} 条${more}`, ...lines].join('\n')
+    await navigator.clipboard.writeText(text)
+    ElMessage.success(`已复制 ${rows.length} 条交付范围`)
+  } catch {
+    ElMessage.warning('当前浏览器不允许直接复制，请手动选中文字复制')
   }
 }
 
