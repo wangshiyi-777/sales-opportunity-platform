@@ -604,13 +604,12 @@ public class ChannelDebtService {
         }
         String actor = businessGuard.actor().toString();
         LocalDate date = request.getRepaidDate() == null ? LocalDate.now() : request.getRepaidDate();
-        jdbcTemplate.update("INSERT INTO channel_debt_repayment(channel_party_id, amount, repaid_date, repay_kind, non_cash,"
+        Long repaymentId = com.company.sales.module.channel.util.ChannelJdbc.insertReturningId(jdbcTemplate,
+                "INSERT INTO channel_debt_repayment(channel_party_id, amount, repaid_date, repay_kind, non_cash,"
                         + " offset_opportunity_id, request_key, remark, creator, updater, tenant_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                 request.getChannelPartyId(), request.getAmount(), Date.valueOf(date), offset ? "offset" : "cash", offset,
                 offset ? request.getOffsetOpportunityId() : null, key,
                 StrUtil.maxLength(StrUtil.trimToNull(request.getRemark()), 490), actor, actor, tenant);
-        Long repaymentId = jdbcTemplate.queryForObject("SELECT id FROM channel_debt_repayment WHERE tenant_id=? AND request_key=?",
-                Long.class, tenant, key);
         // 还了钱自动兑现该渠道的承诺（按承诺日期先后）
         promiseSettlement.apply(repaymentId, request.getChannelPartyId(), request.getAmount(), date, actor);
         return repaymentId;
@@ -745,13 +744,12 @@ public class ChannelDebtService {
         }
         String actor = businessGuard.actor().toString();
         LocalDate date = request.getOccurredDate() == null ? LocalDate.now() : request.getOccurredDate();
-        jdbcTemplate.update("INSERT INTO channel_retained_profit_entry(channel_party_id, opportunity_id, direction, amount, occurred_date,"
+        Long id = com.company.sales.module.channel.util.ChannelJdbc.insertReturningId(jdbcTemplate,
+                "INSERT INTO channel_retained_profit_entry(channel_party_id, opportunity_id, direction, amount, occurred_date,"
                         + " purpose, source, request_key, creator, updater, tenant_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                 channel, request.getOpportunityId(), request.getDirection(), request.getAmount(), Date.valueOf(date),
                 StrUtil.maxLength(StrUtil.trimToNull(request.getPurpose()), 190), StrUtil.maxLength(StrUtil.trimToNull(request.getSource()), 990),
                 key, actor, actor, tenant);
-        Long id = jdbcTemplate.queryForObject("SELECT id FROM channel_retained_profit_entry WHERE tenant_id=? AND request_key=?",
-                Long.class, tenant, key);
         if (request.getOpportunityId() != null) {
             businessGuard.record(request.getOpportunityId(), "retained_profit", id, "create", null,
                     Map.of("direction", request.getDirection(), "amount", request.getAmount()),
@@ -990,12 +988,12 @@ public class ChannelDebtService {
         businessGuard.amount(amount, true);
         String actor = businessGuard.actor().toString();
         LocalDate date = request.getOccurredDate() == null ? LocalDate.now() : request.getOccurredDate();
-        jdbcTemplate.update("INSERT INTO channel_collection_fee(opportunity_id, collection_party_id, deduct_mode, rate, base_amount, amount,"
+        Long id = com.company.sales.module.channel.util.ChannelJdbc.insertReturningId(jdbcTemplate,
+                "INSERT INTO channel_collection_fee(opportunity_id, collection_party_id, deduct_mode, rate, base_amount, amount,"
                         + " occurred_date, request_key, source, remark, creator, updater, tenant_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 request.getOpportunityId(), party, request.getDeductMode(), rate, rate == null ? null : base, amount, Date.valueOf(date), key,
                 StrUtil.maxLength(StrUtil.trimToNull(request.getSource()), 990), StrUtil.maxLength(StrUtil.trimToNull(request.getRemark()), 490),
                 actor, actor, tenant);
-        Long id = jdbcTemplate.queryForObject("SELECT id FROM channel_collection_fee WHERE tenant_id=? AND request_key=?", Long.class, tenant, key);
         Map<String, Object> after = new java.util.HashMap<>();
         after.put("deductMode", request.getDeductMode());
         after.put("rate", rate);

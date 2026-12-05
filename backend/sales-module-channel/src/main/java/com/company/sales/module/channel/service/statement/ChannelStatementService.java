@@ -76,10 +76,11 @@ public class ChannelStatementService {
         Map<String, Object> totals = (Map<String, Object>) snapshot.get("totals");
         String actor = businessGuard.actor().toString();
         Long channel = request.getChannelPartyId() == null || request.getChannelPartyId() == 0L ? null : request.getChannelPartyId();
-        jdbcTemplate.update("INSERT INTO channel_debt_statement(statement_no, channel_party_id, as_of_date, snapshot, total_owed, status, request_key,"
+        // 直接取这次插入的主键：再按 request_key 查回来多一次往返，并发时还可能撞上别人刚插的
+        return com.company.sales.module.channel.util.ChannelJdbc.insertReturningId(jdbcTemplate,
+                "INSERT INTO channel_debt_statement(statement_no, channel_party_id, as_of_date, snapshot, total_owed, status, request_key,"
                         + " creator, updater, tenant_id) VALUES(?,?,?,?,?,'draft',?,?,?,?)", statementNo, channel, Date.valueOf(asOf),
                 JSONUtil.toJsonStr(snapshot), totals.get("outstanding"), key, actor, actor, tenant);
-        return jdbcTemplate.queryForObject("SELECT id FROM channel_debt_statement WHERE tenant_id=? AND request_key=?", Long.class, tenant, key);
     }
 
     /** 对账单内容（快照） */

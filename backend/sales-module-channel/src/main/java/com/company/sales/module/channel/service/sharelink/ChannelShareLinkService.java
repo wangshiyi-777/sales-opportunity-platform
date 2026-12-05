@@ -76,13 +76,12 @@ public class ChannelShareLinkService {
                 "仅供查看 · 生成于 " + LocalDate.now());
         LocalDateTime expiresTime = resolveExpiresTime(request.getExpiresTime());
         String actor = businessGuard.actor().toString();
-        jdbcTemplate.update("INSERT INTO channel_share_link(opportunity_id, token, expires_time, watermark, view_count,"
+        Long id = com.company.sales.module.channel.util.ChannelJdbc.insertReturningId(jdbcTemplate,
+                "INSERT INTO channel_share_link(opportunity_id, token, expires_time, watermark, view_count,"
                         + " status, request_key, creator, updater, tenant_id) VALUES(?,?,?,?,?,?,?,?,?,?)",
                 request.getOpportunityId(), token,
                 Timestamp.valueOf(expiresTime),
                 StrUtil.maxLength(watermark, 190), 0, "active", key, actor, actor, tenant);
-        Long id = jdbcTemplate.queryForObject("SELECT id FROM channel_share_link WHERE tenant_id=? AND request_key=?",
-                Long.class, tenant, key);
         // 四期（P-19）：令牌不写进事件表（事件表可被只读角色看到）
         businessGuard.record(request.getOpportunityId(), "share_link", id, "create", null,
                 Map.of("expiresTime", expiresTime.toString()), "创建分享链接");
