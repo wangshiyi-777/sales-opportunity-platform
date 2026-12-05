@@ -23,17 +23,21 @@
       </el-table-column>
       <el-table-column label="水印" prop="watermark" min-width="180" show-overflow-tooltip />
       <el-table-column label="过期时间" min-width="170">
-        <template #default="{ row }">{{ row.expiresTime ? formatDate(row.expiresTime, 'YYYY-MM-DD HH:mm') : '—' }}</template>
+        <template #default="{ row }">
+          {{ row.expiresTime ? formatDate(row.expiresTime, 'YYYY-MM-DD HH:mm') : '—' }}
+          <!-- 过期了但状态还写着「有效」，对方点开是打不开的：说清，别再拿这条链接去发 -->
+          <div v-if="expiresIn(row)" class="share-expiry">{{ expiresIn(row) }}</div>
+        </template>
       </el-table-column>
       <el-table-column label="查看次数" prop="viewCount" width="100" align="center" />
       <el-table-column label="最近查看" prop="lastViewTime" min-width="170">
         <template #default="{ row }">{{ row.lastViewTime || '-' }}</template>
       </el-table-column>
-      <el-table-column label="状态" width="90" align="center">
+      <el-table-column label="状态" width="110" align="center">
         <template #default="{ row }">
-          <el-tag size="small" :type="row.status === 'active' ? 'success' : 'info'">
-            {{ row.status === 'active' ? '有效' : '已撤销' }}
-          </el-tag>
+          <el-tag v-if="row.status !== 'active'" size="small" type="info">已撤销</el-tag>
+          <el-tag v-else-if="isExpired(row)" size="small" type="danger">已过期</el-tag>
+          <el-tag v-else size="small" type="success">有效</el-tag>
         </template>
       </el-table-column>
       <el-table-column label="操作" width="100" align="center" fixed="right">
@@ -116,6 +120,24 @@ const form = reactive<{
   expiresTime?: number
   watermark: string
 }>({ opportunityId: undefined, expiresTime: defaultExpires(), watermark: '' })
+
+/** 过期时间已过：链接实际打不开了，状态列不能还写「有效」 */
+const isExpired = (row: { expiresTime?: string | null }) => {
+  if (!row.expiresTime) return false
+  const time = new Date(row.expiresTime).getTime()
+  return Number.isFinite(time) && time < Date.now()
+}
+/** 有效链接的剩余时间：48 小时内标黄，已过就写「已过期 N 天」 */
+const expiresIn = (row: { expiresTime?: string | null; status?: string }) => {
+  if (!row.expiresTime) return ''
+  const time = new Date(row.expiresTime).getTime()
+  if (!Number.isFinite(time)) return ''
+  const diff = time - Date.now()
+  const days = Math.ceil(Math.abs(diff) / 86400000)
+  if (diff < 0) return `已过期 ${days} 天`
+  if (row.status !== 'active') return ''
+  return diff <= 2 * 86400000 ? `还剩 ${days} 天，记得续发` : ''
+}
 
 const getList = async () => {
   loading.value = true
