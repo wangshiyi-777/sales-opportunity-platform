@@ -120,7 +120,7 @@ const readStream = async (
   signal?: AbortSignal,
   retried = false
 ): Promise<void> => {
-  let response = await fetch(url, {
+  const response = await fetch(url, {
     ...init,
     signal,
     headers: { ...headers(), ...(init.headers as any) }

@@ -1530,6 +1530,14 @@
 
 ---
 
+### 2026-12-06 · 修掉前端 lint 唯一一个 error（助手流式请求里的多余 let）
+
+- **为什么做**：`backend/script/verify-all.sh` 一并跑 `web-lint`，此前一直红：`web-admin/src/api/channel/agent/index.ts` 里 `let response` 从未被重新赋值。红灯久了，这道门就没人看了。
+- **现在**：改为 `const`（刷新令牌走的是递归重试，不需要重新赋值），`verify-all.sh` 全部项 exit=0。
+- **门禁**：`verify-all.sh` 全部通过（含 backend-tests、backend-rule-tests、web-typecheck、web-lint）。
+
+---
+
 ## 三、已淘汰点子墓地（Rejected — 勿再重提）
 
 ### 2026-12-02 本轮（第 1 轮）「提 5 砍 4」
