@@ -23,4 +23,7 @@ public class InvoiceRecognitionRespVO {
     private String remark;
     private String creator;
     private LocalDateTime createTime;
+
+    @Schema(description = "这个发票号以前出现过时给出（另一张待确认照片或已有的正式发票），前端提醒别再生成一张；为空表示没有重复")
+    private String duplicateNo;
 }

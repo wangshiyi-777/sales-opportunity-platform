@@ -31,8 +31,12 @@
           row.recognizedAmount ? formatAmount(row.recognizedAmount, '') : '-'
         }}</template>
       </el-table-column>
-      <el-table-column label="发票号码" min-width="140">
-        <template #default="{ row }">{{ row.recognizedNo || '-' }}</template>
+      <el-table-column label="发票号码" min-width="160">
+        <template #default="{ row }">
+          <span>{{ row.recognizedNo || '-' }}</span>
+          <!-- 同一张票拍了两遍：提前点出来，别等生成两张正式发票才发现 -->
+          <el-tag v-if="row.duplicateNo" type="danger" size="small" class="ml-4px">号已录过</el-tag>
+        </template>
       </el-table-column>
       <el-table-column label="开票日期" width="120">
         <template #default="{ row }">{{ row.recognizedDate || '-' }}</template>
@@ -102,6 +106,15 @@
         <div v-if="confirmForm.buyerName">购买方：{{ confirmForm.buyerName }}</div>
         <div v-if="confirmForm.sellerName">销售方：{{ confirmForm.sellerName }}</div>
       </div>
+      <el-alert
+        v-if="confirmDuplicate"
+        type="warning"
+        :closable="false"
+        show-icon
+        class="mb-8px"
+        :title="`发票号 ${confirmForm.invoiceNo.trim()} 以前录过，再确认会多出一张发票`"
+        description="先核对一下是不是同一张票拍了两遍；确认是另一张（如作废重开）再继续。"
+      />
       <div class="text-12px text-[var(--el-text-color-secondary)]">
         确认后将生成一张状态为「已开票」的正式开票记录，并挂上这张发票照片。
       </div>
@@ -172,6 +185,14 @@ const getList = async () => {
 const openCreate = () => {
   uploadRef.value?.open()
 }
+
+/** 确认时按当前填写的号再查一遍：识别结果里的号已标记重复，或行本身带了重复提示 */
+const confirmDuplicate = computed(() => {
+  const no = confirmForm.invoiceNo.trim()
+  if (!no) return false
+  const row = list.value.find((item) => item.id === confirmForm.id)
+  return row?.duplicateNo === no
+})
 
 const openConfirm = (row: InvoiceRecognition) => {
   Object.assign(confirmForm, {

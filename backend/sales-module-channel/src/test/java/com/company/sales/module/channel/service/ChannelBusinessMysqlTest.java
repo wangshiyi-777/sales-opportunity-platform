@@ -139,6 +139,7 @@ class ChannelBusinessMysqlTest {
     @Resource private ChannelOpportunityAssociationService associationService;
     @Resource private TestPermissionApi permissionApi;
     @Resource private com.company.sales.module.channel.service.invoice.ChannelInvoiceService invoiceService;
+    @Resource private com.company.sales.module.channel.service.invoicerecognition.ChannelInvoiceRecognitionService recognitionService;
     @Resource private com.company.sales.module.channel.service.pipeline.ChannelPipelineQueryService pipelineService;
     @Resource private com.company.sales.module.channel.service.amount.ChannelAmountService amountService;
     @Resource private com.company.sales.module.channel.service.agent.ChannelAgentOperations agentOperations;
@@ -3557,6 +3558,31 @@ class ChannelBusinessMysqlTest {
         assertTrue(Set.of("overdue", "invoiced_not_received", "signed_not_invoiced", "due_soon").contains(row.getPrimaryAction()));
     }
 
+    /**
+     * 同一张发票拍了两遍照片 / 录了两遍号：列表要提前点出来，别等生成两张正式发票才发现。
+     * 只跟「待确认」和「已开票的正式发票」比，已拒绝的不算。
+     */
+    @Test
+    void invoiceRecognitionFlagsDuplicateNumber() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_invoice(opportunity_id,contract_id,receivable_plan_id,code,request_key,invoice_no,amount,status,issued_date,owner_user_id,tenant_id)"
+                + " VALUES(1,1,1,'INV-DUP','dup-inv','03219999',100,'issued',CURRENT_DATE,1,1)");
+        jdbc.update("INSERT INTO channel_invoice_recognition(opportunity_id,file_id,status,recognized_no,tenant_id)"
+                + " VALUES(1,1,'pending','03219999',1)");
+        jdbc.update("INSERT INTO channel_invoice_recognition(opportunity_id,file_id,status,recognized_no,tenant_id)"
+                + " VALUES(1,1,'pending','03218888',1)");
+        jdbc.update("INSERT INTO channel_invoice_recognition(opportunity_id,file_id,status,recognized_no,tenant_id)"
+                + " VALUES(1,1,'rejected','03219999',1)");
+        login(1L, 1L);
+        var rows = recognitionService.list();
+        assertTrue(rows.stream().filter(row -> "03219999".equals(row.getRecognizedNo()) && "pending".equals(row.getStatus()))
+                .allMatch(row -> "03219999".equals(row.getDuplicateNo())), () -> "重复号必须被点出来");
+        assertTrue(rows.stream().filter(row -> "03218888".equals(row.getRecognizedNo()))
+                .allMatch(row -> row.getDuplicateNo() == null), "没出现过的号不能瞎标");
+        assertTrue(rows.stream().filter(row -> "rejected".equals(row.getStatus()))
+                .allMatch(row -> row.getDuplicateNo() == null), "已拒绝的不参与比对");
+    }
+
     /** 第 23 轮：台账「天数」要能看出从哪天开始卡（逾期=最早到期日） */
     @Test
     void ledgerRowExposesStuckSinceDate() {
@@ -4059,6 +4085,7 @@ class ChannelBusinessMysqlTest {
             ReceiptServiceImpl.class, ReceivablePlanServiceImpl.class, ReceiptAllocationServiceImpl.class, ChannelProposalService.class,
             ChannelDeliveryService.class, ChannelContractAdjustmentService.class, ChannelReminderService.class,
             com.company.sales.module.channel.service.payable.ChannelPayableService.class,
+            com.company.sales.module.channel.service.invoicerecognition.ChannelInvoiceRecognitionService.class,
             com.company.sales.module.channel.service.pnl.ChannelProjectPnlService.class,
             com.company.sales.module.channel.service.permission.ChannelPriceMasker.class,
             com.company.sales.module.channel.service.finance.ChannelReceivableDeductionService.class,
@@ -4143,6 +4170,13 @@ class ChannelBusinessMysqlTest {
         @Bean JdbcTemplate jdbcTemplate(DataSource dataSource) { return new JdbcTemplate(dataSource); }
         @Bean DataSourceTransactionManager transactionManager(DataSource dataSource) { return new DataSourceTransactionManager(dataSource); }
         @Bean TestPermissionApi permissionApi() { return new TestPermissionApi(); }
+        /** 发票照片看图识别：这个用例只验重复号提示，不走模型，给个空实现即可 */
+        @Bean com.company.sales.module.channel.service.ai.ChannelVisionRecognizer channelVisionRecognizer() {
+            return new com.company.sales.module.channel.service.ai.ChannelVisionRecognizer();
+        }
+        @Bean com.company.sales.module.infra.api.file.FileApi fileApi() {
+            return mock(com.company.sales.module.infra.api.file.FileApi.class);
+        }
 
         /**
          * 智能体侧的真实模型服务：选模型用例要读 afv_ai_model。

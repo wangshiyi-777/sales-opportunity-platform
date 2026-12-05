@@ -18,6 +18,8 @@ export interface InvoiceRecognition {
   remark?: string | null
   creator?: string
   createTime?: string
+  /** 这个发票号以前出现过（另一张待确认照片或已有正式发票）时给出，提醒别再生成一张 */
+  duplicateNo?: string | null
 }
 
 /** 看图识别结果：recognized=false 时 message 说明原因（如没配看图模型），由人工填写 */

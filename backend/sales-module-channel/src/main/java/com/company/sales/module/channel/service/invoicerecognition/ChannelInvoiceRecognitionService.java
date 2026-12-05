@@ -72,7 +72,29 @@ public class ChannelInvoiceRecognitionService {
                     Timestamp created = rs.getTimestamp("create_time");
                     vo.setCreateTime(created == null ? null : created.toLocalDateTime());
                     return vo;
-                }, ChannelTenantContext.tenantId());
+                }, ChannelTenantContext.tenantId()).stream().peek(this::stampDuplicateNo).toList();
+    }
+
+    /**
+     * 同一个发票号以前录过没有：录重了会把同一张票算两次，开票额虚高、回款对不上。
+     * 这里只跟「待确认的照片」和「已有正式发票」比，不跟已拒绝的比；也不看金额，
+     * 因为号一样就是同一张票，两张连号或金额相同是另一回事。只给外部提示，不拦人。
+     */
+    private void stampDuplicateNo(InvoiceRecognitionRespVO vo) {
+        if (StrUtil.isBlank(vo.getRecognizedNo()) || "rejected".equals(vo.getStatus())) {
+            return;
+        }
+        String no = vo.getRecognizedNo().trim();
+        Long otherPending = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_invoice_recognition r"
+                + " WHERE r.tenant_id=? AND r.deleted=0 AND r.id<>? AND r.status='pending' AND r.recognized_no=?",
+                Long.class, ChannelTenantContext.tenantId(), vo.getId(), no);
+        Long issued = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_invoice i"
+                + " WHERE i.tenant_id=? AND i.deleted=0 AND i.status='issued' AND i.invoice_no=?",
+                Long.class, ChannelTenantContext.tenantId(), no);
+        long total = (otherPending == null ? 0 : otherPending) + (issued == null ? 0 : issued);
+        if (total > 0) {
+            vo.setDuplicateNo(no);
+        }
     }
 
     /** 上传发票照片，登记一条待确认记录（识别字段留空待确认时填写 / 由识别结果预填） */
