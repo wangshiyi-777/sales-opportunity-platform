@@ -100,6 +100,7 @@ class ChannelBusinessMysqlTest {
     @Resource private ContractServiceImpl contractService;
     @Resource private ReceiptServiceImpl receiptService;
     @Resource private ReceivablePlanServiceImpl planService;
+    @Resource private com.company.sales.module.channel.service.collection.ChannelReceivableCollectionService receivableCollectionService;
     @Resource private ReceiptAllocationServiceImpl allocationService;
     @Resource private ReceiptAllocationMapper allocationMapper;
     @Resource private OpportunityMapper opportunityMapper;
@@ -3696,6 +3697,29 @@ class ChannelBusinessMysqlTest {
         assertEquals(0, new BigDecimal("0.6667").compareTo(profile.getPromiseFulfillRate()), () -> "rate=" + profile.getPromiseFulfillRate());
     }
 
+    /**
+     * 这一期已经收清了，再记「下个月给」只是口头，不能写成一笔 fulfilled 的还款承诺——
+     * 列表里看着像已兑现，实际根本没有可兑的钱。
+     */
+    @Test
+    void collectionPromiseOnSettledPlanIsRejected() {
+        login(1L, 1L);
+        // 期次 1 应收 100，全部核销 → outstanding = 0
+        allocationService.allocate(allocation("settled-plan-alloc", "100"));
+        login(1L, 1L);
+        var request = new com.company.sales.module.channel.service.collection.ChannelReceivableCollectionService.SaveRequest(
+                1L, null, java.time.LocalDate.now(), "wechat", "promised", "季总说下个月给",
+                java.time.LocalDate.now().plusDays(20), null, "settled-promise-1");
+        assertError(com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_STATE.getCode(),
+                () -> receivableCollectionService.create(request));
+        // 不带承诺日的催收记录照样能记（只是留痕，不涉及承诺）
+        var plain = new com.company.sales.module.channel.service.collection.ChannelReceivableCollectionService.SaveRequest(
+                1L, null, java.time.LocalDate.now(), "wechat", "other", "问了一下进展", null, null, "settled-log-1");
+        assertNotNull(receivableCollectionService.create(plain));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM channel_receivable_collection WHERE promise_status='fulfilled'",
+                Integer.class).intValue());
+    }
+
     /** 第 23 轮：台账「天数」要能看出从哪天开始卡（逾期=最早到期日） */
     @Test
     void ledgerRowExposesStuckSinceDate() {
@@ -4206,6 +4230,7 @@ class ChannelBusinessMysqlTest {
             ChannelDeliveryService.class, ChannelContractAdjustmentService.class, ChannelReminderService.class,
             com.company.sales.module.channel.service.payable.ChannelPayableService.class,
             com.company.sales.module.channel.service.invoicerecognition.ChannelInvoiceRecognitionService.class,
+            com.company.sales.module.channel.service.collection.ChannelReceivableCollectionService.class,
             com.company.sales.module.channel.service.pnl.ChannelProjectPnlService.class,
             com.company.sales.module.channel.service.permission.ChannelPriceMasker.class,
             com.company.sales.module.channel.service.finance.ChannelReceivableDeductionService.class,

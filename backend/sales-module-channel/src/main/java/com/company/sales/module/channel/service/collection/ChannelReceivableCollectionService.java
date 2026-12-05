@@ -74,7 +74,14 @@ public class ChannelReceivableCollectionService {
         }
         String actor = businessGuard.actor().toString();
         var amount = (java.math.BigDecimal) plan.get("outstanding");
-        String status = request.promisedPayDate() == null ? null : amount.signum() > 0 ? "open" : "fulfilled";
+        // 这一期已经收清（或全部被扣减）：对方再说「下个月给」只是口头，不是一笔真承诺。
+        // 以前这里直接记 fulfilled，列表看着像「已兑现」，实际是压根没有可兑的钱。
+        if (request.promisedPayDate() != null && amount.signum() <= 0) {
+            throw new com.company.sales.framework.common.exception.ServiceException(
+                    INVALID_STATE.getCode(),
+                    "这一期已经收清了，记不下还款承诺；如果对方说的是别的期次，换到那一期再记");
+        }
+        String status = request.promisedPayDate() == null ? null : "open";
         // GeneratedKeyHolder 已经验证可用（ChannelJdbc），这里用它代替「再 SELECT LAST_INSERT_ID()」：
         // 多一次往返、还依赖连接在同一事务上，没必要。
         Long id = com.company.sales.module.channel.util.ChannelJdbc.insertReturningId(jdbcTemplate,
