@@ -98,6 +98,12 @@
       </span>
       <span>
         未收 <b>{{ formatAmount(summary?.unreceivedAmount, '') }}</b>
+        <i
+          v-if="Number(summary?.receiptFeeAmount ?? 0) > 0"
+          class="debt-totals__muted"
+          title="未收 = 合同总额 − 已收 − 回款时被渠道扣掉的通道费，与「未收」同源"
+          >已扣回款通道费 {{ formatAmount(summary?.receiptFeeAmount, '') }}</i
+        >
       </span>
       <span v-if="Number(summary?.feeAmount) > 0" class="debt-totals__fee">
         通道费（季总等扣，不计欠款）<b>{{ formatAmount(summary?.feeAmount, '') }}</b>
@@ -1454,6 +1460,13 @@ onBeforeUnmount(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOn
 
 .contact-call:hover {
   text-decoration: underline;
+}
+
+.debt-totals__muted {
+  margin-left: 4px;
+  font-size: 12px;
+  font-style: normal;
+  color: var(--el-text-color-secondary);
 }
 
 .debt-profile__sample {
