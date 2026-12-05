@@ -387,6 +387,8 @@
                 <span v-else-if="Number(row.endCustomerPaid) > 0">{{
                   formatAmount(row.endCustomerPaid, '')
                 }}</span>
+                <!-- 客户已经付了大部分、我们却只收到小头：中间差的钱就是该催的那笔 -->
+                <div v-if="paidGap(row) > 0" class="paid-gap">{{ paidGap(row) }}%</div>
               </template>
             </el-table-column>
             <el-table-column label="通道费" align="right" min-width="96">
@@ -969,6 +971,19 @@ const fees = ref<CollectionFee[]>([])
 const projectFee = (row: DebtProject) =>
   Number(row.contractFeeAmount ?? 0) + Number(row.receiptFeeAmount ?? 0)
 /** 毛利率只在有成本时才有意义：没有成本记录时返回 null，展示层写「未录成本」而不是假装 100% */
+/**
+ * 客户已付 vs 我们已收的差距（百分点）：客户付得比我们收得多，说明钱卡在我们这一侧（或渠道截留），
+ * 催收时这就是最该先追的那笔。数字小或合同额缺失时不显示。
+ */
+const paidGap = (row: DebtProject) => {
+  const contract = Number(row.contractAmount ?? 0)
+  if (!(contract > 0)) return 0
+  const paid = (Number(row.endCustomerPaid ?? 0) / contract) * 100
+  const got = (Number(row.receivedAmount ?? 0) / contract) * 100
+  const gap = Math.round(paid - got)
+  return gap >= 10 ? gap : 0
+}
+
 const grossProfit = (row: DebtProject) => {
   if (!(Number(row.actualCost ?? 0) > 0)) return null
   const base =
@@ -1460,6 +1475,12 @@ onBeforeUnmount(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOn
 
 .contact-call:hover {
   text-decoration: underline;
+}
+
+.paid-gap {
+  font-size: 12px;
+  color: var(--el-color-warning-dark-2);
+  font-variant-numeric: tabular-nums;
 }
 
 .debt-totals__muted {
