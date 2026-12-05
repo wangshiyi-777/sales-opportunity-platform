@@ -162,12 +162,27 @@ const parseSteps = (raw: MilestoneTemplate['steps']): StepRow[] => {
     .filter((item: StepRow) => item.name !== '' || item.days != null)
 }
 
-/** 列表里展示：需求设计(5天) → 开发 → 测试 → 试运行 → 终验 */
+/**
+ * 列表里展示：需求设计(签约+5天) → 开发(+12天) → 测试 → 试运行 → 终验
+ *
+ * 与后端生成里程碑同一算法：天数是从上一步（第一天从签约日）再往后加几天，累计；
+ * 中途有一��没写天数，从这一步起就不再自动排日期了（后端 offset_days 留空），
+ * 这里也要如实标出来，免得有人以为后面还会自己算。
+ */
 const stepsText = (row: MilestoneTemplate) => {
   const arr = parseSteps(row.steps)
   if (!arr.length) return '-'
+  let cumulative = 0
+  let broken = false
   return arr
-    .map((item) => (item.days != null ? `${item.name}(${item.days}天)` : item.name))
+    .map((item) => {
+      if (item.days == null) {
+        broken = true
+        return `${item.name}(未写天数，之后不再自动排日期)`
+      }
+      cumulative += item.days
+      return broken ? `${item.name}(${item.days}天)` : `${item.name}(签约+${cumulative}天)`
+    })
     .join(' → ')
 }
 
