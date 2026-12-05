@@ -112,6 +112,13 @@
           formatAmount(summary?.collectionGapNegativeAmount, '')
         }}
       </span>
+      <span
+        v-if="Number(summary?.overduePromiseAmount) > 0"
+        class="debt-totals__warn"
+        title="承诺日期已过、对方还没还的钱。它本来就算在还欠里，这里单独列出来，免得被最近的一笔还款盖住"
+      >
+        其中已到期没还的承诺 <b>{{ formatAmount(summary?.overduePromiseAmount, '') }}</b>
+      </span>
     </div>
 
     <div v-if="profile" class="debt-profile">

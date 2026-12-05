@@ -40,6 +40,10 @@ public class DebtSummaryRespVO {
     @Schema(description = "还欠 = 欠款合计 − 已还")
     private BigDecimal outstandingAmount;
 
+    @Schema(description = "其中已经到期、承诺过但还没还的部分（承诺日已过、按承诺金额 − 已兑现算）；"
+            + "这部分已经算在还欠里，单独列出来是为了避免被「已还」掩盖")
+    private BigDecimal overduePromiseAmount;
+
     @Schema(description = "负的开发成本差额合计（约定价高于成本价），单独列出不抵扣，为负数")
     private BigDecimal costGapNegativeAmount;
 

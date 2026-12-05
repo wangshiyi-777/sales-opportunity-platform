@@ -2246,6 +2246,20 @@ class ChannelBusinessMysqlTest {
         prices.setAgreedPrice(new BigDecimal("600"));
         opportunityService.updatePrices(prices);
         assertEquals(0, new BigDecimal("200").compareTo(debtService.summary().getCostGapAmount()));
+        // 已到期没还的承诺：承诺日已过、状态仍为 open → 未兑现部分（500 − 已兑现 120）单独列出
+        jdbc.update("INSERT INTO channel_debt_promise(channel_party_id,amount,promised_date,made_date,written,status,fulfilled_amount,request_key,tenant_id)"
+                + " VALUES(1,500,DATE_SUB(CURRENT_DATE,INTERVAL 3 DAY),DATE_SUB(CURRENT_DATE,INTERVAL 20 DAY),b'1','partial',120,'promise-overdue-sum',1)");
+        // 还有 5 天才到期、已兑现、没写金额的都不算
+        jdbc.update("INSERT INTO channel_debt_promise(channel_party_id,amount,promised_date,made_date,written,status,fulfilled_amount,request_key,tenant_id)"
+                + " VALUES(1,900,DATE_ADD(CURRENT_DATE,INTERVAL 5 DAY),CURRENT_DATE,b'0','open',0,'promise-future-sum',1)");
+        jdbc.update("INSERT INTO channel_debt_promise(channel_party_id,amount,promised_date,made_date,written,status,fulfilled_amount,request_key,tenant_id)"
+                + " VALUES(1,300,DATE_SUB(CURRENT_DATE,INTERVAL 3 DAY),DATE_SUB(CURRENT_DATE,INTERVAL 20 DAY),b'1','fulfilled',300,'promise-done-sum',1)");
+        jdbc.update("INSERT INTO channel_debt_promise(channel_party_id,amount,promised_date,made_date,written,status,fulfilled_amount,request_key,tenant_id)"
+                + " VALUES(1,NULL,DATE_SUB(CURRENT_DATE,INTERVAL 3 DAY),DATE_SUB(CURRENT_DATE,INTERVAL 20 DAY),b'1','open',0,'promise-noamount-sum',1)");
+        assertEquals(0, new BigDecimal("380").compareTo(debtService.summary().getOverduePromiseAmount()));
+        // 换成别的渠道汇总时不能把这笔算进去
+        assertEquals(0, BigDecimal.ZERO.compareTo(debtService.summary(2L).getOverduePromiseAmount()));
+        assertEquals(0, new BigDecimal("380").compareTo(debtService.summary(1L).getOverduePromiseAmount()));
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_event WHERE opportunity_id=2 AND action='update_prices'", Integer.class));
 
         debtService.deleteRepayment(first);

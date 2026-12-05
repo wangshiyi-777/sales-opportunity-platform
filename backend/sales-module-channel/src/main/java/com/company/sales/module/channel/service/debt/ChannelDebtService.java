@@ -233,12 +233,52 @@ public class ChannelDebtService {
     }
 
     public DebtSummaryRespVO summary() {
-        return summaryOf(projects());
+        DebtSummaryRespVO vo = summaryOf(projects());
+        vo.setOverduePromiseAmount(overduePromise(null));
+        return vo;
     }
 
     /** 供系统任务与统一指标（老板四个数）使用，跳过登录用户权限校验；口径与 {@link #summary()} 完全相同 */
     public DebtSummaryRespVO summaryAsSystem() {
-        return summaryOf(queryProjects());
+        DebtSummaryRespVO vo = summaryOf(queryProjects());
+        vo.setOverduePromiseAmount(overduePromise(null));
+        return vo;
+    }
+
+    /**
+     * 已经到期、承诺过但还没还的钱：承诺日已过，且状态仍为 open / partial。
+     * 金额按「承诺金额 − 已兑现」算；没写金额的承诺（如「年底前处理」）不参与求和，但会体现在 {@link #overduePromiseCount}。
+     * 这部分钱本来就躺在「还欠」里，单独列出来是为了不让近期的一笔还款把它盖住。
+     *
+     * @param channelPartyId 渠道主体编号，null 表示全部；0 表示未指定渠道
+     */
+    private BigDecimal overduePromise(Long channelPartyId) {
+        Long tenant = ChannelTenantContext.tenantId();
+        StringBuilder sql = new StringBuilder("SELECT p.channel_party_id, p.amount, p.fulfilled_amount FROM channel_debt_promise p"
+                + " WHERE p.tenant_id=? AND p.deleted=0 AND p.status IN ('open','partial') AND p.promised_date<=CURRENT_DATE");
+        List<Object> args = new ArrayList<>();
+        args.add(tenant);
+        if (channelPartyId != null) {
+            if (channelPartyId == 0L) {
+                sql.append(" AND p.channel_party_id IS NULL");
+            } else {
+                sql.append(" AND p.channel_party_id=?");
+                args.add(channelPartyId);
+            }
+        }
+        BigDecimal total = BigDecimal.ZERO;
+        for (Map<String, Object> row : jdbcTemplate.queryForList(sql.toString(), args.toArray())) {
+            BigDecimal amount = decimal(row.get("amount"));
+            if (amount == null) {
+                continue;
+            }
+            // 兑现得比承诺还多时不能倒扣别的承诺，这一段按 0 计
+            BigDecimal open = amount.subtract(zero(decimal(row.get("fulfilled_amount"))));
+            if (open.signum() > 0) {
+                total = total.add(open);
+            }
+        }
+        return total;
     }
 
     private DebtSummaryRespVO summaryOf(List<DebtProjectRespVO> projects) {
@@ -290,12 +330,14 @@ public class ChannelDebtService {
         if (channelPartyId == null) {
             return summary();
         }
-        return byChannel().stream().filter(item -> channelPartyId.equals(item.getChannelPartyId())).findFirst()
+        DebtSummaryRespVO vo = byChannel().stream().filter(item -> channelPartyId.equals(item.getChannelPartyId())).findFirst()
                 .orElseGet(() -> {
                     DebtSummaryRespVO empty = summarize(List.of(), BigDecimal.ZERO);
                     empty.setChannelPartyId(channelPartyId);
                     return empty;
                 });
+        vo.setOverduePromiseAmount(overduePromise(channelPartyId));
+        return vo;
     }
 
     public List<DebtProjectRespVO> projects(Long channelPartyId) {
