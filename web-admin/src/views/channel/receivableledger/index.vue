@@ -507,7 +507,7 @@ const exportFocusCsv = async () => {
     if (keyword.value.trim()) nameParts.push(keyword.value.trim().slice(0, 12))
     downloadCsv(
       nameParts.join('-'),
-      ['项目', '渠道', '合同编号', '对接人', '联系电话', '合同额', '已收', meta.title, '起算日', '上次催(天前)'],
+      ['项目', '渠道', '合同编号', '对接人', '联系电话', '合同额', '已收', meta.title, '起算日', '上次催(天前)', '卡在哪', '先催'],
       rows.map((row) => [
         row.opportunityName,
         row.channelName,
@@ -518,7 +518,10 @@ const exportFocusCsv = async () => {
         Number(row.received ?? 0).toFixed(2),
         meta.amount(row).toFixed(2),
         row.stuckSince ?? '',
-        row.daysSinceLastTouch ?? ''
+        row.daysSinceLastTouch ?? '',
+        // 导出给人看的是可回话的文案，不是 overdue / invoiced_not_received 这种代码
+        stuckLabel(row.stuckWhere),
+        row.primaryAction ? '先催' + stuckLabel(row.primaryAction) : ''
       ])
     )
     if (truncated) {
