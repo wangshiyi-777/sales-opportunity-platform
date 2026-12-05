@@ -65,6 +65,15 @@
             <el-empty description="暂无欠款数据" :image-size="80" />
           </template>
         </el-table>
+        <!-- 有欠款却总数为负：说明某渠道「已还」超过了「应还」，多半是还款记多了或是重复登记 -->
+        <el-alert
+          v-if="negativeParents.length"
+          type="warning"
+          :closable="false"
+          show-icon
+          class="mt-8px"
+          :title="negativeParents.join('、') + ' 的合计还欠为负，去欠款页核对一下「已还」是不是记多了'"
+        />
       </el-col>
     </el-row>
   </ContentWrap>
@@ -77,6 +86,13 @@ import {
   PartyHierarchyNode
 } from '@/api/channel/partyhierarchy'
 import { formatAmount } from '../components/useChannelFormat'
+
+/** 合计还欠为负的上级：已还超过应还，通常是还款登记多了 */
+const negativeParents = computed(() =>
+  debt.value
+    .filter((row) => Number(row.totalOutstanding ?? 0) < 0)
+    .map((row) => row.channelName || '未命名渠道')
+)
 
 defineOptions({ name: 'ChannelPartyHierarchy' })
 
