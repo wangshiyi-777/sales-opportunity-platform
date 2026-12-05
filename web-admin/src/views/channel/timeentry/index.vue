@@ -10,6 +10,10 @@
           class="!w-180px"
           @change="load"
         />
+        <!-- 选周内任意一天都按那一周（周一起）统计：把实际查询的那一周写出来，避免以为选了 12-03 就只看 12-03 -->
+        <span v-if="weekRange" class="text-12px text-[var(--el-text-color-secondary)]">
+          {{ weekRange }}
+        </span>
         <span class="text-13px text-[var(--el-text-color-secondary)]">按所选日期所在周汇总</span>
       </div>
       <el-button type="primary" plain @click="openForm()" v-hasPermi="['channel:time-entry:query']">
@@ -104,6 +108,20 @@ defineOptions({ name: 'ChannelTimeEntry' })
 
 const message = useMessage()
 const week = ref(new Date().toISOString().slice(0, 10))
+/** 实际统计的范围：选周内任意一天都归到那一周（周一起，周日止），这里写出来免得误解 */
+const weekRange = computed(() => {
+  const picked = week.value
+  if (!picked) return ''
+  const d = new Date(picked + 'T00:00:00')
+  if (Number.isNaN(d.getTime())) return ''
+  const dow = (d.getDay() + 6) % 7
+  const start = new Date(d)
+  start.setDate(d.getDate() - dow)
+  const end = new Date(start)
+  end.setDate(start.getDate() + 6)
+  const fmt = (x: Date) => `${x.getMonth() + 1}-${String(x.getDate()).padStart(2, '0')}`
+  return `统计这一周：${fmt(start)} ~ ${fmt(end)}`
+})
 const list = ref<TimeEntry[]>([])
 const summary = ref<TimeEntrySummary | null>(null)
 const loading = ref(false)
