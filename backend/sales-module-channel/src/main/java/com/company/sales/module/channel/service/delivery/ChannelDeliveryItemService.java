@@ -105,7 +105,10 @@ public class ChannelDeliveryItemService {
             businessGuard.amount(input.estimatedManDays() == null ? BigDecimal.ZERO : input.estimatedManDays(), false);
             String gate = gateStatus(request.projectId(), input.kind(), input.estimatedManDays());
             String actor = String.valueOf(businessGuard.actor());
-            jdbcTemplate.update("INSERT INTO channel_delivery_item(project_id, opportunity_id, milestone_id, source_inbox_id,"
+            // 批量登记时更要用 KeyHolder：连续 INSERT 后取 LAST_INSERT_ID() 一旦落到别的连接，
+            // 返回的编号就会张冠李戴（勾了几条、后面跟进就挂到别的交付事项上）。
+            ids.add(com.company.sales.module.channel.util.ChannelJdbc.insertReturningId(jdbcTemplate,
+                    "INSERT INTO channel_delivery_item(project_id, opportunity_id, milestone_id, source_inbox_id,"
                             + " code, title, description, file_ids, item_kind, scope_gate_status, assignee_user_id,"
                             + " verifier_user_id, estimated_man_days, due_date, status, lock_version, creator, updater, tenant_id)"
                             + " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?)",
@@ -115,8 +118,7 @@ public class ChannelDeliveryItemService {
                     input.kind(), gate, input.assigneeUserId(), input.verifierUserId(),
                     input.estimatedManDays() == null ? new BigDecimal("0.50") : input.estimatedManDays(),
                     input.dueDate() == null ? null : java.sql.Date.valueOf(input.dueDate()),
-                    "todo", actor, actor, ChannelTenantContext.tenantId());
-            ids.add(jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class));
+                    "todo", actor, actor, ChannelTenantContext.tenantId()));
         }
         if (opportunityId != null) {
             businessGuard.record(opportunityId, "project", request.projectId(), "delivery_item_create",
@@ -163,7 +165,8 @@ public class ChannelDeliveryItemService {
         // 范围门禁照常跑：新增功能进池即锁，微调累计超阈值也锁
         String gate = gateStatus(projectId, kind, manDays);
         String actor = String.valueOf(businessGuard.actor());
-        jdbcTemplate.update("INSERT INTO channel_delivery_item(project_id, opportunity_id, milestone_id, source_inbox_id,"
+        Long id = com.company.sales.module.channel.util.ChannelJdbc.insertReturningId(jdbcTemplate,
+                "INSERT INTO channel_delivery_item(project_id, opportunity_id, milestone_id, source_inbox_id,"
                         + " code, title, description, file_ids, item_kind, scope_gate_status, assignee_user_id,"
                         + " verifier_user_id, estimated_man_days, due_date, status, lock_version, creator, updater, tenant_id)"
                         + " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?)",
@@ -173,7 +176,6 @@ public class ChannelDeliveryItemService {
                 kind, gate, null, null,
                 manDays == null ? new BigDecimal("0.50") : manDays,
                 null, "todo", actor, actor, ChannelTenantContext.tenantId());
-        Long id = jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
         if (projectOpportunityId != null) {
             businessGuard.record(projectOpportunityId, "project", projectId, "delivery_item_from_inbox",
                     null, Map.of("itemId", id, "inboxId", inboxId), "收件箱采纳交付事项");

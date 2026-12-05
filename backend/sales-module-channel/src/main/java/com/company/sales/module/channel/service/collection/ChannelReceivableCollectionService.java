@@ -75,12 +75,14 @@ public class ChannelReceivableCollectionService {
         String actor = businessGuard.actor().toString();
         var amount = (java.math.BigDecimal) plan.get("outstanding");
         String status = request.promisedPayDate() == null ? null : amount.signum() > 0 ? "open" : "fulfilled";
-        jdbcTemplate.update("INSERT INTO channel_receivable_collection (opportunity_id,contract_id,receivable_plan_id,contact_id,"
+        // GeneratedKeyHolder 已经验证可用（ChannelJdbc），这里用它代替「再 SELECT LAST_INSERT_ID()」：
+        // 多一次往返、还依赖连接在同一事务上，没必要。
+        Long id = com.company.sales.module.channel.util.ChannelJdbc.insertReturningId(jdbcTemplate,
+                "INSERT INTO channel_receivable_collection (opportunity_id,contract_id,receivable_plan_id,contact_id,"
                         + " log_date,way,result,content,promised_pay_date,promise_status,file_ids,request_key,creator,updater,tenant_id)"
                         + " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 opportunityId, contractId, request.receivablePlanId(), request.contactId(), request.logDate(), request.way(),
                 request.result(), request.content(), request.promisedPayDate(), status, request.fileIds(), request.requestKey(), actor, actor, tenant());
-        Long id = jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
         businessGuard.record(opportunityId, "receivable_collection", id, "create", null, null, "登记正式合同催收记录");
         return id;
     }

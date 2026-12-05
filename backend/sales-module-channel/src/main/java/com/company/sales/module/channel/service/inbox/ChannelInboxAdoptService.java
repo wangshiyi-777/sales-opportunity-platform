@@ -120,13 +120,15 @@ public class ChannelInboxAdoptService {
         LocalDateTime now = LocalDateTime.now();
         String content = StrUtil.maxLength(
                 StrUtil.blankToDefault(card.content(), card.title()), 2000);
-        jdbcTemplate.update("INSERT INTO channel_follow_up(opportunity_id, method, content, next_action,"
+        // 用 KeyHolder 取主键：LAST_INSERT_ID() 只在同一条连接上有效，拆成两次 JdbcTemplate 调用
+        // 可能落到不同连接上，取回来就是错的（会把上一笔跟进当成刚插的，业务事件也挂错编号）。
+        Long followUpId = com.company.sales.module.channel.util.ChannelJdbc.insertReturningId(jdbcTemplate,
+                "INSERT INTO channel_follow_up(opportunity_id, method, content, next_action,"
                         + " attachment_file_ids, occurred_time, author_user_id, creator, updater, tenant_id)"
                         + " VALUES(?,?,?,?,?,?,?,?,?,?)",
                 request.opportunityId(), "chat", content,
                 StrUtil.maxLength(card.title(), 200), fileIds, now, actor,
                 String.valueOf(actor), String.valueOf(actor), ChannelTenantContext.tenantId());
-        Long followUpId = jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
         // 同步刷新最后跟进时间，让「停滞」提醒自然消失
         jdbcTemplate.update("UPDATE channel_opportunity SET last_follow_up_time=?, lock_version=lock_version+1, updater=?"
                         + " WHERE id=? AND tenant_id=? AND deleted=0",

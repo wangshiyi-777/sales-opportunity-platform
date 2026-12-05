@@ -610,7 +610,7 @@ class ChannelBusinessMysqlTest {
     @org.junit.jupiter.api.Test
     void chaseDraftUsesRealOverdueInstallmentsAndInvoiceNumbers() {
         jdbc.update("UPDATE channel_contract SET amount=300000 WHERE id=1");
-        jdbc.update("UPDATE channel_receivable_plan SET amount=90000, due_date=DATE_SUB(CURRENT_DATE, INTERVAL 23 DAY) WHERE id=1");
+        jdbc.update("UPDATE channel_receivable_plan SET amount=90000, due_date=DATE_SUB(" + TODAY_SQL + ", INTERVAL 23 DAY) WHERE id=1");
         jdbc.update("INSERT INTO channel_receivable_plan(id,contract_id,installment_no,name,amount,trigger_type,due_date,owner_user_id,tenant_id)"
                 + " VALUES(2,1,2,'初验款',60000,'date',DATE_SUB(CURRENT_DATE, INTERVAL 5 DAY),1,1)");
         jdbc.update("INSERT INTO channel_receivable_plan(id,contract_id,installment_no,name,amount,trigger_type,due_date,owner_user_id,tenant_id)"
@@ -637,7 +637,7 @@ class ChannelBusinessMysqlTest {
         assertEquals("13800001111", draft.getContactPhone());
         // 上次催款按「这一单」算：别的项目催过不算；没有 channel:debt:query 时不带出
         jdbc.update("INSERT INTO channel_follow_up(opportunity_id,author_user_id,occurred_time,method,content,tenant_id)"
-                + " VALUES(1,1,DATE_SUB(NOW(), INTERVAL 4 DAY),'phone','打过一个电话',1)");
+                + " VALUES(1,1,DATE_SUB(" + TODAY_SQL + ", INTERVAL 4 DAY),'phone','打过一个电话',1)");
         assertEquals(4, ledgerService.chaseDraft(1L).getDaysSinceLastLog());
         permissionApi.denied = "channel:debt:query";
         assertNull(ledgerService.chaseDraft(1L).getDaysSinceLastLog());
@@ -803,6 +803,28 @@ class ChannelBusinessMysqlTest {
         assertError(INVALID_CONFIGURATION.getCode(), () -> winCardService.save(
                 new com.company.sales.module.channel.service.opportunity.ChannelWinCardService.WinCardRequest(
                         1L, 70, null, null, null)));
+    }
+
+    /**
+     * 批量登记交付事项时，返回的编号必须对应刚插的那几条。
+     * 以前 INSERT 之后再查 LAST_INSERT_ID()，换到另一条连接就会张冠李戴。
+     */
+    @Test
+    void deliveryItemBatchCreateReturnsMatchingIds() {
+        Long projectId = createProject();
+        login(1L, 1L);
+        var ids = deliveryItemService.create(new com.company.sales.module.channel.service.delivery
+                .ChannelDeliveryItemService.CreateRequest(projectId, null, List.of(
+                new com.company.sales.module.channel.service.delivery.ChannelDeliveryItemService.ItemInput(
+                        "impl_task", "第一条", null, null, null, 1L, null, new BigDecimal("1"), null),
+                new com.company.sales.module.channel.service.delivery.ChannelDeliveryItemService.ItemInput(
+                        "impl_task", "第二条", null, null, null, 1L, null, new BigDecimal("1"), null))));
+        assertEquals(2, ids.size());
+        for (Long id : ids) {
+            assertNotNull(jdbc.queryForObject("SELECT id FROM channel_delivery_item WHERE id=? AND project_id=? AND deleted=0",
+                    Long.class, id, projectId), () -> "返回的编号必须真实存在：" + id);
+        }
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM channel_delivery_item WHERE project_id=?", Integer.class, projectId));
     }
 
     /**
@@ -1998,7 +2020,7 @@ class ChannelBusinessMysqlTest {
         jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_ADD(CURRENT_DATE, INTERVAL 90 DAY) WHERE id=1");
         allocationService.allocate(allocation("chase-arrears-paid", "100"));
         jdbc.update("INSERT INTO channel_invoice(opportunity_id,contract_id,receivable_plan_id,code,request_key,invoice_no,amount,status,issued_date,owner_user_id,tenant_id)"
-                + " VALUES(1,1,1,'INV-A','chase-arrears','02120001',300,'issued',DATE_SUB(CURRENT_DATE, INTERVAL 5 DAY),1,1)");
+                + " VALUES(1,1,1,'INV-A','chase-arrears','02120001',300,'issued',DATE_SUB(" + TODAY_SQL + ", INTERVAL 5 DAY),1,1)");
         var draft = ledgerService.chaseDraft(1L);
         assertEquals("arrears", draft.getKind());
         assertEquals(0, new BigDecimal("200").compareTo(draft.getAmount()), () -> "amount=" + draft.getAmount());
@@ -2073,7 +2095,7 @@ class ChannelBusinessMysqlTest {
         login(1L, 1L);
         jdbc.update("INSERT INTO channel_reminder_rule(code,name,kind,threshold_days,repeat_interval_days,notify_channels,tenant_id)"
                 + " VALUES('overdue','催收','overdue_receivable',0,1,JSON_ARRAY('internal_task'),1)");
-        jdbc.update("UPDATE channel_opportunity SET create_time=DATE_SUB(NOW(), INTERVAL 40 DAY) WHERE id=1");
+        jdbc.update("UPDATE channel_opportunity SET create_time=DATE_SUB(" + TODAY_SQL + ", INTERVAL 40 DAY) WHERE id=1");
         jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_SUB(CURRENT_DATE,INTERVAL 5 DAY) WHERE id=1");
         var risk = dashboardService.summary(null).getRisks().stream()
                 .filter(item -> "overdue_receivable".equals(item.getKind()) && Long.valueOf(1L).equals(item.getOpportunityId()))
@@ -2082,7 +2104,7 @@ class ChannelBusinessMysqlTest {
         assertEquals(40, risk.getDaysSinceProgress(), () -> "days=" + risk.getDaysSinceProgress());
         // 三天前记过跟进：只剩 3 天，赖在「没人管」名单里没意义
         jdbc.update("INSERT INTO channel_follow_up(opportunity_id,author_user_id,occurred_time,method,content,tenant_id)"
-                + " VALUES(1,1,DATE_SUB(NOW(), INTERVAL 3 DAY),'phone','客户说月底安排',1)");
+                + " VALUES(1,1,DATE_SUB(" + TODAY_SQL + ", INTERVAL 3 DAY),'phone','客户说月底安排',1)");
         login(1L, 1L);
         var again = dashboardService.summary(null).getRisks().stream()
                 .filter(item -> "overdue_receivable".equals(item.getKind()) && Long.valueOf(1L).equals(item.getOpportunityId()))
@@ -3434,7 +3456,7 @@ class ChannelBusinessMysqlTest {
         jdbc.update("DELETE FROM channel_receivable_plan WHERE contract_id=1");
         jdbc.update("DELETE FROM channel_receipt_allocation");
         jdbc.update("DELETE FROM channel_receipt");
-        jdbc.update("UPDATE channel_contract SET signed_date=DATE_SUB(CURRENT_DATE, INTERVAL 40 DAY) WHERE id=1");
+        jdbc.update("UPDATE channel_contract SET signed_date=DATE_SUB(" + TODAY_SQL + ", INTERVAL 40 DAY) WHERE id=1");
         var draft = ledgerService.chaseDraft(1L);
         assertEquals("signed_not_invoiced", draft.getKind());
         assertEquals("C", draft.getContractCode());
@@ -3678,7 +3700,7 @@ class ChannelBusinessMysqlTest {
     @Test
     void ledgerRowExposesStuckSinceDate() {
         login(1L, 1L);
-        jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_SUB(CURRENT_DATE, INTERVAL 9 DAY) WHERE id=1");
+        jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_SUB(" + TODAY_SQL + ", INTERVAL 9 DAY) WHERE id=1");
         var req = new com.company.sales.module.channel.controller.admin.receivableledger.vo.ReceivableLedgerPageReqVO();
         req.setPageNo(1);
         req.setPageSize(10);
@@ -3714,7 +3736,7 @@ class ChannelBusinessMysqlTest {
     @Test
     void ledgerRowExposesDaysSinceLastTouch() {
         login(1L, 1L);
-        jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_SUB(CURRENT_DATE, INTERVAL 9 DAY) WHERE id=1");
+        jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_SUB(" + TODAY_SQL + ", INTERVAL 9 DAY) WHERE id=1");
         var req = new com.company.sales.module.channel.controller.admin.receivableledger.vo.ReceivableLedgerPageReqVO();
         req.setPageNo(1);
         req.setPageSize(10);
@@ -3725,7 +3747,7 @@ class ChannelBusinessMysqlTest {
         assertNull(before.getDaysSinceLastTouch());
         // 记一条 6 天前的跟进 → 距上次催 6 天
         jdbc.update("INSERT INTO channel_follow_up(opportunity_id,author_user_id,occurred_time,method,content,tenant_id)"
-                + " VALUES(1,1,DATE_SUB(NOW(), INTERVAL 6 DAY),'phone','电话催过',1)");
+                + " VALUES(1,1,DATE_SUB(" + TODAY_SQL + ", INTERVAL 6 DAY),'phone','电话催过',1)");
         var after = ledgerService.list(req).getList().stream()
                 .filter(item -> Long.valueOf(1L).equals(item.getContractId())).findFirst().orElseThrow();
         assertEquals(6, after.getDaysSinceLastTouch());
@@ -3860,7 +3882,7 @@ class ChannelBusinessMysqlTest {
     @Test
     void ledgerNeverTouchedFilterExcludesTouchedContracts() {
         login(1L, 1L);
-        jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_SUB(CURRENT_DATE, INTERVAL 9 DAY) WHERE id=1");
+        jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_SUB(" + TODAY_SQL + ", INTERVAL 9 DAY) WHERE id=1");
         var req = new com.company.sales.module.channel.controller.admin.receivableledger.vo.ReceivableLedgerPageReqVO();
         req.setPageNo(1);
         req.setPageSize(10);
@@ -4107,6 +4129,13 @@ class ChannelBusinessMysqlTest {
     private void assertError(Integer code, org.junit.jupiter.api.function.Executable operation) {
         assertEquals(code, assertThrows(ServiceException.class, operation).getCode());
     }
+
+    /**
+     * 「今天」按 JVM 时区算，再从��里推日期。
+     * 测试容器的 MySQL 是 UTC、JVM 是东八区，凌晨跑 CURRENT_DATE 会差一天；
+     * 业务的「今天」认的是 JVM，所以造数锚点也统一用这个，断言才不会被机器时区牵着走。
+     */
+    private static final String TODAY_SQL = "DATE(CONVERT_TZ(UTC_TIMESTAMP(),'+00:00','+08:00'))";
 
     private static void login(Long userId, Long tenantId) {
         LoginUser user = new LoginUser();

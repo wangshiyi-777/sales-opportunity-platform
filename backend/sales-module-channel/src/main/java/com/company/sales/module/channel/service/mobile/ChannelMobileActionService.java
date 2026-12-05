@@ -150,11 +150,13 @@ public class ChannelMobileActionService {
         // 实施/研发会被拦。这里直接落一条跟进记录，并用事件留痕。
         Long actor = businessGuard.actor();
         String content = StrUtil.maxLength("【现场反馈】" + text.trim(), 2000);
-        jdbcTemplate.update("INSERT INTO channel_follow_up(opportunity_id, method, content, occurred_time, author_user_id,"
+        // 用 KeyHolder 取主键：拆成两次 JdbcTemplate 调用时 LAST_INSERT_ID() 可能落到另一条连接，
+        // 会把上一条跟进当成刚插的，事件与返回编号都挂错。
+        Long followUpId = com.company.sales.module.channel.util.ChannelJdbc.insertReturningId(jdbcTemplate,
+                "INSERT INTO channel_follow_up(opportunity_id, method, content, occurred_time, author_user_id,"
                         + " creator, updater, tenant_id) VALUES(?,?,?,?,?,?,?,?)",
                 opportunityId, "chat", content, LocalDateTime.now(), actor,
                 String.valueOf(actor), String.valueOf(actor), ChannelTenantContext.tenantId());
-        Long followUpId = jdbcTemplate.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
         // 同步刷新商机的最后跟进时间，让「停滞」提醒自然消失
         jdbcTemplate.update("UPDATE channel_opportunity SET last_follow_up_time=?, lock_version=lock_version+1, updater=?"
                         + " WHERE id=? AND tenant_id=? AND deleted=0",
