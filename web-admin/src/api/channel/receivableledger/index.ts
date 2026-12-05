@@ -27,6 +27,10 @@ export interface ReceivableLedger {
   stuckSince?: string | null
   /** 距上次催款（催款日志或跟进）多少天；null 表示从没催过 */
   daysSinceLastTouch?: number | null
+  /** 两件事撞在一起时先催哪个：overdue 逾期 / due_soon 快到期 / invoiced_not_received 开票未收 / signed_not_invoiced 签了未开票 */
+  primaryAction?: string | null
+  /** 先催的那件事从哪天算起 */
+  primarySince?: string | null
 }
 
 export interface ReceivableLedgerSummary {

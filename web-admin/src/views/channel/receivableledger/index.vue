@@ -218,6 +218,13 @@
           <el-tag size="small" :type="stuckTagType(row.stuckWhere)">{{
             stuckLabel(row.stuckWhere)
           }}</el-tag>
+          <!-- 一单同时逾期又有票没收回时，别让人自己排先后：按发生先后标出「先催哪个」 -->
+          <div
+            v-if="row.primaryAction && row.primaryAction !== row.stuckWhere"
+            class="ledger-muted"
+            :title="row.primarySince ? '从 ' + row.primarySince + ' 算起，这件事更早' : ''"
+            >先催{{ stuckLabel(row.primaryAction) }}</div
+          >
         </template>
       </el-table-column>
       <!-- 三种状态各有起算口径，列头写清，避免和对方对不上 -->
@@ -746,6 +753,7 @@ const stuckLabel = (where?: string | null) =>
       signed_not_invoiced: '签了未开票',
       invoiced_not_received: '开票未收',
       overdue: '逾期',
+      due_soon: '快到期',
       settled: '已收齐'
     }) as Record<string, string>
   )[where ?? ''] ?? '—'

@@ -49,4 +49,8 @@ public class ReceivableLedgerRespVO {
     @Schema(description = "距上次催款（催款日志或跟进）多少天；从没催过为 null")
     private Integer daysSinceLastTouch;
 
+    @Schema(description = "两件事撞在一起时先催哪个：earliest_due 逾期未收、receivable_due_soon 快到期、invoiced_not_received 开票未收、signed_not_invoiced 签了未开票；按发生先后取第一个")
+    private String primaryAction;
+    @Schema(description = "先催的那件事从哪天算起：逾期=最早到期日，快到期=到期日，开票未收=最早一张票的开票日，签了未开票=签约日")
+    private java.time.LocalDate primarySince;
 }

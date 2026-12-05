@@ -602,6 +602,28 @@ public class ChannelReceivableLedgerService {
         } else {
             vo.setStuckWhere("settled");
         }
+        // 两件事撞在一起时先催哪个：按「从哪天算起」发生先后取第一个，状态列不再一格里挤三条
+        LocalDate earliestDue = toLocalDate(row.get("earliest_due"));
+        LocalDate invoiceDate = toLocalDate(row.get("last_invoice_date"));
+        LocalDate signedDate = toLocalDate(row.get("signed_date"));
+        java.util.LinkedHashMap<String, LocalDate> order = new java.util.LinkedHashMap<>();
+        if (vo.getOverdue().signum() > 0 && earliestDue != null) {
+            order.put("overdue", earliestDue);
+        } else if (vo.getOverdue().signum() == 0 && earliestDue != null && !earliestDue.isBefore(LocalDate.now())) {
+            // 还没到期的最近一期：不算逾期，但快到期时也该先看一眼
+            order.put("due_soon", earliestDue);
+        }
+        if (vo.getInvoicedUnreceived().signum() > 0 && invoiceDate != null) {
+            order.put("invoiced_not_received", invoiceDate);
+        }
+        if (vo.getUninvoiced().signum() > 0 && signedDate != null) {
+            order.put("signed_not_invoiced", signedDate);
+        }
+        order.entrySet().stream().min(java.util.Map.Entry.comparingByValue()).ifPresent(first -> {
+            vo.setPrimaryAction(first.getKey());
+            vo.setPrimarySince(first.getValue());
+        });
+
         // 从没催过（哨兵 1970）要显示成空，不能显示成「两万天前催过」
         LocalDate lastTouch = toLocalDate(row.get("last_touch"));
         if (lastTouch != null && lastTouch.getYear() > 1970) {

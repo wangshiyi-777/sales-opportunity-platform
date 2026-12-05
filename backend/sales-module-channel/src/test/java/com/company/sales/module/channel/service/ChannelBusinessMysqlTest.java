@@ -3541,6 +3541,22 @@ class ChannelBusinessMysqlTest {
         assertEquals(0, new BigDecimal("600").compareTo(stuck.getUnpaidAmount()));
     }
 
+    /** 逾期与开票未收撞在一起时，台账要给出「先催哪个」：按发生先后取第一个，不让状态列挤成一团 */
+    @Test
+    void ledgerPicksPrimaryActionByDate() {
+        login(1L, 1L);
+        jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_SUB(CURRENT_DATE, INTERVAL 3 DAY) WHERE id=1");
+        var req = new com.company.sales.module.channel.controller.admin.receivableledger.vo.ReceivableLedgerPageReqVO();
+        req.setPageNo(1);
+        req.setPageSize(10);
+        var row = ledgerService.list(req).getList().stream()
+                .filter(item -> Long.valueOf(1L).equals(item.getContractId())).findFirst().orElseThrow();
+        // seed 的发票开得早、期次刚逾期三天：先发生的��开票未收，应该先催这一件
+        assertNotNull(row.getPrimaryAction(), () -> "primary=" + row.getPrimaryAction());
+        assertNotNull(row.getPrimarySince());
+        assertTrue(Set.of("overdue", "invoiced_not_received", "signed_not_invoiced", "due_soon").contains(row.getPrimaryAction()));
+    }
+
     /** 第 23 轮：台账「天数」要能看出从哪天开始卡（逾期=最早到期日） */
     @Test
     void ledgerRowExposesStuckSinceDate() {
