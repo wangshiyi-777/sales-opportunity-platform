@@ -8,8 +8,12 @@
             <el-timeline-item v-for="log in logs" :key="log.id" :timestamp="log.logDate">
               <b>{{ collectionWays.find((item) => item.value === log.way)?.label ?? log.way }}</b>
               <p class="whitespace-pre-wrap">{{ log.content }}</p>
-              <el-tag v-if="log.promisedPayDate" size="small">
-                承诺 {{ log.promisedPayDate }} · {{ log.promiseStatus === 'fulfilled' ? '已兑现' : log.promiseStatus === 'broken' ? '未兑现' : '待打款' }}
+              <el-tag
+                v-if="log.promisedPayDate"
+                size="small"
+                :type="promiseTagType(log.promisedPayDate, log.promiseStatus)"
+              >
+                承诺 {{ log.promisedPayDate }} · {{ promiseLabel(log.promisedPayDate, log.promiseStatus) }}
               </el-tag>
             </el-timeline-item>
           </el-timeline>
@@ -109,6 +113,33 @@ const deductions = ref<Deduction[]>([])
 const collectionWays = [{ value: 'phone', label: '电话' }, { value: 'wechat', label: '微信' },
   { value: 'email', label: '邮件' }, { value: 'meeting', label: '面谈' }]
 const deductionStatus: Record<string, string> = { pending_approval: '待审批', approved: '已批准', rejected: '已驳回', reversed: '已冲销' }
+/**
+ * 承诺状态别只写「待打款」：日子已经过了还是「待打款」，会让人以为还有时间。
+ * 已兑现 / 未兑现按状态走；待打款再按日期拆成「今天到期 / 已超 N 天 / 还有 N 天」。
+ */
+const promiseLabel = (date: string, status?: string | null) => {
+  if (status === 'fulfilled') return '已兑现'
+  if (status === 'broken') return '未兑现'
+  const due = new Date(String(date).slice(0, 10) + 'T00:00:00')
+  if (Number.isNaN(due.getTime())) return '待打款'
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const days = Math.round((today.getTime() - due.getTime()) / 86400000)
+  if (days > 0) return `已超 ${days} 天未还`
+  if (days === 0) return '今天到期'
+  return `还有 ${-days} 天`
+}
+const promiseTagType = (date: string, status?: string | null) => {
+  if (status === 'fulfilled') return 'success'
+  if (status === 'broken') return 'danger'
+  const due = new Date(String(date).slice(0, 10) + 'T00:00:00')
+  if (Number.isNaN(due.getTime())) return 'info'
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const days = Math.round((today.getTime() - due.getTime()) / 86400000)
+  return days > 0 ? 'danger' : days === 0 ? 'warning' : 'info'
+}
+
 const form = reactive({ logDate: '', way: 'phone', content: '', promisedPayDate: '', fileIds: '' })
 const deduction = reactive({ deductionType: 'bank_fee', amount: '', reason: '', fileIds: '' })
 
