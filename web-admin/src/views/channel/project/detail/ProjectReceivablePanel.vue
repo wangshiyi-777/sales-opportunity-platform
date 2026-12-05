@@ -47,6 +47,8 @@
             补到期日
           </el-button>
           <span v-else>{{ scope.row.dueDate }}</span>
+          <!-- 按里程碑触发的期次：到期日是验收通过后再按账期算出来的，说清楚免得被当成排错 -->
+          <div v-if="scope.row.triggerType === 'milestone'" class="plan-muted">按里程碑验收后起算</div>
           <div v-if="overdueDays(scope.row) > 0" class="plan-late">逾期 {{ overdueDays(scope.row) }} 天</div>
         </template>
       </el-table-column>
