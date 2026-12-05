@@ -2968,6 +2968,17 @@ class ChannelBusinessMysqlTest {
         partyRuleService.create(rule);
         assertTrue(debtService.simulate(sim).getWarnings().stream().anyMatch(w -> w.contains("约定价/成本价")));
 
+        // 渠道欠款触线也按万元说：接单后还欠 500 元，上限 100 元 → 两侧都不许出现 500.00 / 100 这种原始元数
+        var cap = new com.company.sales.module.channel.controller.admin.partyrule.vo.PartyRuleSaveReqVO();
+        cap.setChannelPartyId(1L);
+        cap.setRuleType("party_debt_cap");
+        cap.setThreshold(new BigDecimal("100"));
+        partyRuleService.create(cap);
+        var capWarning = debtService.simulate(sim).getWarnings().stream()
+                .filter(w -> w.contains("接单后该渠道还欠")).findFirst().orElseThrow();
+        assertTrue(capWarning.contains("元") && !capWarning.contains("500.00") && !capWarning.contains("100.00"),
+                () -> "触线提示要用万元口径：" + capWarning);
+
         var profile = profileService.get(1L);
         assertEquals(1, profile.getProjectCount());
         assertEquals(0, new BigDecimal("1000").compareTo(profile.getContractAmount()));

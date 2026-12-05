@@ -164,8 +164,9 @@ public class ChannelPartyRuleService {
                 }
                 case "party_debt_cap" -> {
                     if (afterChannelDebt != null && afterChannelDebt.compareTo(threshold) > 0) {
-                        warnings.add("接单后该渠道欠款 " + afterChannelDebt.toPlainString() + " 超过上限 "
-                                + threshold.toPlainString() + "（" + rule.getRuleLabel() + "）");
+                        // 老板看的是万元，这里也按万元说，别两个数差四个数量级
+                        warnings.add("接单后该渠道还欠 " + amountWan(afterChannelDebt)
+                                + " 超过这类单子的上限 " + amountWan(threshold) + "（" + rule.getRuleLabel() + "）");
                     }
                 }
                 default -> {
@@ -179,8 +180,14 @@ public class ChannelPartyRuleService {
         return value != null && value.signum() > 0;
     }
 
-    private static String percent(BigDecimal ratio) {
-        return ratio.multiply(BigDecimal.valueOf(100)).setScale(1, RoundingMode.HALF_UP).toPlainString() + "%";
+    /** 金额按万元口径说（与全站展示一致）；不足 1 万保留整数元，避免出现「0.05 万」 */
+    private static String amountWan(BigDecimal amount) {
+        BigDecimal wan = amount.divide(BigDecimal.valueOf(10000), 2, RoundingMode.HALF_UP).stripTrailingZeros();
+        return wan.abs().compareTo(BigDecimal.ONE) < 0 ? amount.setScale(0, RoundingMode.HALF_UP).toPlainString() + " 元"
+                : wan.toPlainString() + " 万元";
+    }
+
+    private static String percent(BigDecimal ratio) {        return ratio.multiply(BigDecimal.valueOf(100)).setScale(1, RoundingMode.HALF_UP).toPlainString() + "%";
     }
 
     /** MySQL bit(1) 通过 JDBC 返回 Boolean，其它场景可能是 Number */
