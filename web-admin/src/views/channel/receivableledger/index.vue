@@ -518,6 +518,7 @@ const exportFocusCsv = async () => {
     // 文件名带上筛选条件：不同筛选导出后不会互相覆盖
     const nameParts = [meta.title]
     if (neverTouched.value) nameParts.push('从没催过')
+    if (over90.value) nameParts.push('90天以上')
     if (keyword.value.trim()) nameParts.push(keyword.value.trim().slice(0, 12))
     downloadCsv(
       nameParts.join('-'),
@@ -579,7 +580,8 @@ const copyFocusList = async () => {
       focus: focus.value,
       channelPartyId: channelPartyId.value,
       keyword: keyword.value || undefined,
-      neverTouched: neverTouched.value || undefined
+      neverTouched: neverTouched.value || undefined,
+      over90: over90.value || undefined
     })
     const rows = (data.list ?? []).filter((row) => meta.amount(row) > 0)
     if (!rows.length) {
