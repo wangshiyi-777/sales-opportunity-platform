@@ -84,6 +84,9 @@ public class ChannelMobileQueryService {
             // 收款类待办带出本方合同号，手机端可直接「复制催办话术」
             task.put("contractId", risk.getContractId());
             task.put("amount", risk.getAmount());
+            // 和 PC 待办同一口径：这单晾了几天、上次是怎么联系的，手机上也能一眼看到
+            task.put("daysSinceProgress", risk.getDaysSinceProgress());
+            task.put("lastTouchSummary", risk.getLastTouchSummary());
             tasks.add(task);
             if (risk.getDueTime() != null && risk.getDueTime().isBefore(now)) {
                 overdue++;

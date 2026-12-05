@@ -2111,6 +2111,27 @@ class ChannelBusinessMysqlTest {
                 .filter(item -> "overdue_receivable".equals(item.getKind()) && Long.valueOf(1L).equals(item.getOpportunityId()))
                 .findFirst().orElseThrow();
         assertEquals(3, again.getDaysSinceProgress(), () -> "days=" + again.getDaysSinceProgress());
+        // 催之前先知道上次是怎么联系的：只给方式，不带正文
+        assertEquals("上次电话", again.getLastTouchSummary(), () -> "summary=" + again.getLastTouchSummary());
+    }
+
+    /** 手机首页待办与电脑端同一口径：晾了几天、上次怎么联系的都带出去 */
+    @Test
+    void mobileHomeTaskCarriesIdleAndLastTouch() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_reminder_rule(code,name,kind,threshold_days,repeat_interval_days,notify_channels,tenant_id)"
+                + " VALUES('overdue','催收','overdue_receivable',0,1,JSON_ARRAY('internal_task'),1)");
+        jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_SUB(" + TODAY_SQL + ", INTERVAL 5 DAY) WHERE id=1");
+        // 商机建档时间也往前推：否则「上次有人动」会取刚建档的时刻，跟进再新也更不出 2 天
+        jdbc.update("UPDATE channel_opportunity SET create_time=" + timestampLiteral(java.time.LocalDateTime.now().minusDays(30)) + " WHERE id=1");
+        jdbc.update("INSERT INTO channel_follow_up(opportunity_id,author_user_id,occurred_time,method,content,tenant_id)"
+                + " VALUES(1,1," + timestampLiteral(java.time.LocalDateTime.now().minusDays(2)) + ",'chat','发过微信',1)");
+        login(1L, 1L);
+        @SuppressWarnings("unchecked")
+        var tasks = (java.util.List<java.util.Map<String, Object>>) queryService.home().get("tasks");
+        var task = tasks.stream().filter(t -> "overdue_receivable".equals(t.get("kind"))).findFirst().orElseThrow();
+        assertEquals(2, task.get("daysSinceProgress"));
+        assertEquals("上次微信", task.get("lastTouchSummary"));
     }
 
     @Test
@@ -4152,6 +4173,11 @@ class ChannelBusinessMysqlTest {
 
     private void assertError(Integer code, org.junit.jupiter.api.function.Executable operation) {
         assertEquals(code, assertThrows(ServiceException.class, operation).getCode());
+    }
+
+    /** JVM 侧时间点按字面量写进 SQL（测试库时区与 JVM 可能不同，字面量才是两边都认的那个时刻） */
+    private static String timestampLiteral(java.time.LocalDateTime time) {
+        return "'" + time.format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")) + "'";
     }
 
     /**

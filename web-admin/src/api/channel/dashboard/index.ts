@@ -20,6 +20,8 @@ export interface DashboardRisk {
   amount?: number | string | null
   /** 这单上次有人动（跟进/改状态/收付款）是几天前；越久没动越该先打这个电话 */
   daysSinceProgress?: number | null
+  /** 最近一次跟进的方式（如「上次电话」）；没跟进过为空 */
+  lastTouchSummary?: string | null
 }
 
 export interface DashboardChannel {

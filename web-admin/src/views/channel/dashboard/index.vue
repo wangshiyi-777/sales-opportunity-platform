@@ -191,6 +191,8 @@
                       :title="`这单上次有人动（跟进/改状态/收付款）是 ${row.daysSinceProgress} 天前`"
                       >{{ row.daysSinceProgress }} 天没动</span
                     >
+                    <!-- 上次是打电话还是发的微信：这次换个方式，或者顺着上次的话头接着说 -->
+                    <span v-if="row.lastTouchSummary" class="todo__idle">{{ row.lastTouchSummary }}</span>
                     <span
                       v-if="row.opportunityId && riskScores[row.opportunityId]"
                       class="todo__score"

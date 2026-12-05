@@ -606,16 +606,16 @@ public class ChannelReminderService {
         }
         // 待办箱按紧急程度：到期越早越靠前（已逾期的在最前）
         risks.sort(Comparator.comparing(ChannelRiskRespVO::getDueTime, Comparator.nullsLast(Comparator.naturalOrder())));
-        stampDaysSinceProgress(risks);
+        stampLastTouch(risks);
         return risks;
     }
 
     /**
-     * 「这单上次有人动是几天前」：取该商机最近一次跟进、最近一条业务事件、以及建单时间的最大者。
+     * 「这单上次有人动是几天前、上次怎么联系的」：天数取最近一次跟进、最近一条业务事件、以及建单时间的最大者。
      * 逾期金额再大，只要上周刚催过一遍，催款单上就不该还像没人管；
-     * 反过来金额不大但三个月没人碰，才是最怕烂在手里的。只给天数，不给具体事件内容（敏感）。
+     * 反过来金额不大但三个月没人碰，才是最怕烂在手里的。联系方式只给「电话/微信」这类方式，不带正文（敏感）。
      */
-    private void stampDaysSinceProgress(List<ChannelRiskRespVO> risks) {
+    private void stampLastTouch(List<ChannelRiskRespVO> risks) {
         List<Long> ids = risks.stream().map(ChannelRiskRespVO::getOpportunityId)
                 .filter(java.util.Objects::nonNull).distinct().toList();
         if (ids.isEmpty()) {
@@ -626,6 +626,19 @@ public class ChannelReminderService {
         String placeholders = ids.stream().map(id -> "?").collect(java.util.stream.Collectors.joining(","));
         List<Object> args = new ArrayList<>(ids);
         args.add(ChannelTenantContext.tenantId());
+        // 「上次怎么联系的」按商机批量取一条：跟进表没有「结果」列，只取方式，不猜内容。
+        // 不用 JOIN 派生表（原生 SQL 里 JOIN 容易与租户/软删条件打架），直接按最近一次跟进时间取。
+        Map<Long, String> lastSummary = new java.util.HashMap<>();
+        jdbcTemplate.query("SELECT f.opportunity_id AS opp_id, f.method AS follow_method FROM channel_follow_up f"
+                + " WHERE f.tenant_id=? AND f.deleted=0 AND f.occurred_time=("
+                + "   SELECT MAX(g.occurred_time) FROM channel_follow_up g"
+                + "   WHERE g.opportunity_id=f.opportunity_id AND g.tenant_id=f.tenant_id AND g.deleted=0)",
+                rs -> {
+                    String method = rs.getString("follow_method");
+                    if (method != null && !method.isBlank()) {
+                        lastSummary.put(rs.getLong("opp_id"), "上次" + methodLabel(method));
+                    }
+                }, ChannelTenantContext.tenantId());
         jdbcTemplate.query("SELECT op.id, op.create_time,"
                 + " (SELECT MAX(f.occurred_time) FROM channel_follow_up f WHERE f.opportunity_id=op.id AND f.tenant_id=op.tenant_id AND f.deleted=0) follow_time,"
                 + " (SELECT MAX(e.occurred_time) FROM channel_event e WHERE e.opportunity_id=op.id AND e.tenant_id=op.tenant_id AND e.deleted=0) event_time"
@@ -647,8 +660,25 @@ public class ChannelReminderService {
             if (date != null) {
                 risk.setDaysSinceProgress((int) ChronoUnit.DAYS.between(date, today));
             }
+            String summary = lastSummary.get(risk.getOpportunityId());
+            if (summary != null) {
+                risk.setLastTouchSummary(summary);
+            }
         }
     }
+
+    /** 跟进方式转人话 */
+    private static String methodLabel(String method) {
+        String raw = method == null || method.isBlank() ? "other" : method;
+        return switch (raw) {
+            case "phone" -> "电话";
+            case "chat", "wechat" -> "微信";
+            case "meeting" -> "面谈";
+            case "email" -> "邮件";
+            default -> "其他";
+        };
+    }
+
 
     private List<ChannelRiskRespVO> promiseRisks(ReminderRuleDO rule, LocalDateTime now) {
         long days = rule.getThresholdDays();

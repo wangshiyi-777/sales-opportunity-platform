@@ -25,4 +25,6 @@ public class ChannelRiskRespVO {
     private java.math.BigDecimal amount;
     /** 这单上次有人动（跟进/改状态/合同/收款）是几天前；从没动过时为可登记起始日起算的空值 */
     private Integer daysSinceProgress;
+    /** 最近一次跟进的方式（如「上次电话」）；没有跟进过为空 */
+    private String lastTouchSummary;
 }

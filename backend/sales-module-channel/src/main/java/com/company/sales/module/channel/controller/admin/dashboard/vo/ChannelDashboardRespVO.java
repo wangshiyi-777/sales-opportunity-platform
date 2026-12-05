@@ -90,6 +90,8 @@ public class ChannelDashboardRespVO {
         private BigDecimal amount;
         /** 这单上次有人动是几天前，一眼看出哪些催款单已经晾了很久 */
         private Integer daysSinceProgress;
+        /** 最近一次跟进的方式（如「上次电话」）；没跟进过为空 */
+        private String lastTouchSummary;
     }
 
     /** 被权限挡掉的待办数量（只给条数，不给任何客户名与金额） */

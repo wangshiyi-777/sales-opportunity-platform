@@ -1953,12 +1953,20 @@
         }
       }
 
+      /** 和电脑端一致：晾满 14 天补一句「N 天没动」，再带一句上次是怎么联系的 */
+      const idleHint = (t) => {
+        const parts = []
+        if (typeof t.daysSinceProgress === 'number' && t.daysSinceProgress >= 14) parts.push(t.daysSinceProgress + ' 天没动')
+        if (t.lastTouchSummary) parts.push(t.lastTouchSummary)
+        return parts.length ? sep + esc(parts.join(' · ')) : ''
+      }
+
       const taskCard = (t) =>
         // 渠道级待办（还款承诺、诉讼时效）没有商机，不可点进商机
         (t.opportunityId ? '<div class="item tap" data-opp="' + t.opportunityId + '">' : '<div class="item">') +
         '<div class="item-top"><span class="item-title">' + esc(t.title) + '</span>' + dueTag(t.dueTime) + '</div>' +
         '<div class="item-foot"><span class="item-sub">' + esc(KIND[t.kind] || t.kind) + sep + esc(t.opportunityName || '') +
-        (t.amount ? sep + money(t.amount) : '') + '</span>' +
+        (t.amount ? sep + money(t.amount) : '') + idleHint(t) + '</span>' +
         (t.contractId && CHASE_KINDS.indexOf(t.kind) >= 0
           ? '<button class="btn small" data-task-chase="' + t.contractId + '">催办</button>'
           : '') +
