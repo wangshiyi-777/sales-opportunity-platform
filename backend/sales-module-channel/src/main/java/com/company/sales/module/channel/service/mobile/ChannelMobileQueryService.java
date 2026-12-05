@@ -191,6 +191,19 @@ public class ChannelMobileQueryService {
             task.put("fingerprint", com.company.sales.module.channel.service.reminder.ChannelRiskSnoozeService.fingerprint(risk));
             detailTasks.add(task);
         }
+        // 商机详情里的待办也一样能一键催办：带出本方合同号，和首页待办同一口径。
+        // 点「催办」调的是回款台账接口，没有台账权限的人不给按钮，免得点了报无权限。
+        if (!detailTasks.isEmpty() && businessGuard.hasPermission("channel:receivable-plan:query")) {
+            Long contractId = firstSignedOwnContractId(id, tenant);
+            if (contractId != null) {
+                for (Map<String, Object> task : detailTasks) {
+                    String kind = String.valueOf(task.get("kind"));
+                    if ("overdue_receivable".equals(kind) || "invoiced_not_received".equals(kind)) {
+                        task.put("contractId", contractId);
+                    }
+                }
+            }
+        }
         detail.put("tasks", detailTasks);
         detail.put("pendingRequirementCount", jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_requirement WHERE opportunity_id=?"
                 + " AND tenant_id=? AND deleted=0 AND status='pending'", Long.class, id, tenant));
@@ -235,6 +248,13 @@ public class ChannelMobileQueryService {
         });
         priceMasker.maskOpportunityMap(target);
         return target;
+    }
+
+    /** 该商机最新一份已签本方合同；没有返回 null */
+    private Long firstSignedOwnContractId(Long opportunityId, Long tenant) {
+        return jdbcTemplate.query("SELECT id FROM channel_contract WHERE opportunity_id=? AND tenant_id=? AND deleted=0"
+                        + " AND kind='own' AND status='signed' AND signed_date IS NOT NULL ORDER BY signed_date DESC, id DESC LIMIT 1",
+                (rs, i) -> rs.getLong(1), opportunityId, tenant).stream().findFirst().orElse(null);
     }
 
     private Long tenant() {

@@ -2176,6 +2176,9 @@
               ? group('待办', tasks.length, tasks.map((t) =>
                   '<div class="item"><div class="item-top"><span class="item-title">' + esc(t.title) + '</span>' + dueTag(t.dueTime) + '</div>' +
                   '<div class="item-foot"><span class="item-sub">' + esc(KIND[t.kind] || '') + '</span>' +
+                  (t.contractId && CHASE_KINDS.indexOf(t.kind) >= 0
+                    ? '<button class="btn small" data-task-chase="' + t.contractId + '">催办</button>'
+                    : '') +
                   '<button class="btn small" data-task-done="' + t.id + '" data-task-kind="' + esc(t.kind || '') + '" data-task-fp="' + esc(t.fingerprint || '') + '">处理完成</button>' +
         '<button class="btn small" data-task-later="' + t.id + '" data-task-kind="' + esc(t.kind || '') + '" data-task-fp="' + esc(t.fingerprint || '') + '">顺延</button></div></div>').join(''))
               : '') +

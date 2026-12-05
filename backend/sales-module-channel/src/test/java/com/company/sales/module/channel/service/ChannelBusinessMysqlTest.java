@@ -1077,6 +1077,29 @@ class ChannelBusinessMysqlTest {
         }
     }
 
+    /** 商机详情的待办也能一键催办：收款类待办要带出本方合同号；没台账权限的人不给，免得点了报错 */
+    @Test
+    void mobileOpportunityDetailTaskCarriesChaseContract() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_reminder_rule(code,name,kind,threshold_days,repeat_interval_days,notify_channels,tenant_id)"
+                + " VALUES('overdue','催收','overdue_receivable',0,1,JSON_ARRAY('internal_task'),1)");
+        jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_SUB(" + TODAY_SQL + ", INTERVAL 5 DAY) WHERE id=1");
+        login(1L, 1L);
+        @SuppressWarnings("unchecked")
+        var tasks = (java.util.List<java.util.Map<String, Object>>) queryService.opportunity(1L).get("tasks");
+        var overdue = tasks.stream().filter(t -> "overdue_receivable".equals(t.get("kind"))).findFirst().orElseThrow();
+        assertEquals(1L, ((Number) overdue.get("contractId")).longValue());
+
+        // 没有台账权限：不给按钮，避免点开弹「无权限」
+        login(1L, 1L);
+        permissionApi.denied = "channel:receivable-plan:query";
+        @SuppressWarnings("unchecked")
+        var again = (java.util.List<java.util.Map<String, Object>>) queryService.opportunity(1L).get("tasks");
+        assertTrue(again.stream().filter(t -> "overdue_receivable".equals(t.get("kind")))
+                .allMatch(t -> t.get("contractId") == null));
+        permissionApi.denied = null;
+    }
+
     @Test
     void skippingStagesNeedsReasonAndLostOpportunityCanBeReopened() {
         ChannelStatusReqVO skip = action(1L, 0, "quotation");
