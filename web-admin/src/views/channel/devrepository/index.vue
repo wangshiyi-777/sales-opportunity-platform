@@ -183,12 +183,16 @@
           <span v-else class="dev-repo__muted">没有把握的候选</span>
         </template>
       </el-table-column>
-      <el-table-column label="最近活动" align="center" width="150">
+      <el-table-column label="最近活动" align="center" width="170">
         <template #default="{ row }">
           <el-tooltip v-if="row.lastActivityAt" :content="fullTime(row.lastActivityAt)" placement="top">
             <span>{{ relativeTime(row.lastActivityAt) }}<template v-if="row.lastCommitter"> · {{ row.lastCommitter }}</template></span>
           </el-tooltip>
           <span v-else class="dev-repo__muted">—</span>
+          <!-- 已挂上项目却半年没提交：多半是交付完没人关或挂错了，冒出来让人处理 -->
+          <div v-if="idleDays(row.lastActivityAt) >= 180" class="dev-repo__idle">
+            已停 {{ relativeTime(row.lastActivityAt) }}
+          </div>
         </template>
       </el-table-column>
       <el-table-column label="状态 / 操作" align="left" width="200" fixed="right">
@@ -318,6 +322,14 @@ import { usePoll } from '../dev/usePoll'
 defineOptions({ name: 'ChannelDevRepository' })
 
 const message = useMessage()
+
+/** 最近活动距今天数；半年内、没有时间或解析不出都返回 0 */
+const idleDays = (value?: string | null): number => {
+  if (!value) return 0
+  const at = new Date(value)
+  if (Number.isNaN(at.getTime())) return 0
+  return Math.max(0, Math.floor((Date.now() - at.getTime()) / 86_400_000))
+}
 const route = useRoute()
 const router = useRouter()
 const drawerRef = ref()
@@ -765,5 +777,13 @@ defineExpose({ confirmTopBatch, selectedIds })
   justify-content: space-between;
   padding: 8px 0;
   border-bottom: 1px solid var(--el-border-color-lighter);
+}
+</style>
+
+<style lang="scss" scoped>
+.dev-repo__idle {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--el-color-warning-dark-2);
 }
 </style>
