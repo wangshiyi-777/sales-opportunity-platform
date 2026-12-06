@@ -76,8 +76,11 @@ public class ChannelProjectPnlService {
                         + " FROM channel_contract c WHERE c.opportunity_id=? AND c.tenant_id=? AND c.deleted=0 AND c.kind='own' AND " + SIGNED
                         + " AND (? IS NULL OR c.id=?)",
                 opportunityId, tenant, project.getOwnContractId(), project.getOwnContractId());
+        // 四期（B-18）：其他类应付（软件授权、差旅代付等）同样是项目花的钱，一并算进外部成本；
+        // 只有外包和采购按进项税率换算不含税成本，其他类通常拿不到进项票，原样计入。
         var payables = jdbcTemplate.queryForMap("SELECT COALESCE(SUM(CASE WHEN cost_category IN ('outsource','purchase')"
-                        + " THEN amount/(1+COALESCE(input_tax_rate,0)/100) ELSE 0 END),0) estimated,"
+                        + " THEN amount/(1+COALESCE(input_tax_rate,0)/100) WHEN cost_category='other' THEN amount"
+                        + " ELSE 0 END),0) estimated,"
                         + " COALESCE(SUM(CASE WHEN status='paid' THEN amount ELSE 0 END),0) paid FROM channel_payable"
                         + " WHERE opportunity_id=? AND tenant_id=? AND deleted=0 AND (contract_id IS NULL OR ? IS NULL OR contract_id=?)",
                 opportunityId, tenant, project.getOwnContractId(), project.getOwnContractId());

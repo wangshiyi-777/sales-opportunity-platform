@@ -3030,3 +3030,15 @@
 
 - **落地**：`ChannelReceivableCollectionService.writePack` 最多带 200 个附件、合计 60MB；每个附件读进来写完立刻丢掉（同一时刻内存只有一个附件）；被跳过的附件数写进 zip 里的「说明.txt」，告诉人去哪单独下载。`FileApi` 新增只读元信息 `getFile`（大小字段），供出包前先判断大小。
 - **门禁**：`check-channel-services.sh` 绿（MysqlTest 157 + RulesTest 7）。
+
+### 2026-12-06 第 167 轮「提 5 砍 4」（其他类应付也算成本）
+
+1. **把所有类别都按进项税率换算** — 其他类通常没进项票，税率是空的，换算等于没算。
+2. **在应付登记时强制类别必填** — 存量数据大多为空，会打挂录入。
+3. **前端在损益面板补一句「不含其他类」** — 等于承认毛利算高了，钱的事不能靠文案糊。
+4. **只算已付的其他类** — 应计口径就该算开了票没付的，只算已付会让月底毛利忽高忽低。
+5. **其他类原样计入外部成本（本轮唯一落地）** — 通过：口径简单、与外包采购并列、单测锁死。
+
+- **落地**：`ChannelProjectPnlService.summary` 的外部成本估算把 `cost_category='other'` 的应付按原额计入（外包/采购仍按进项税率换算不含税）。
+- **单测**：`projectPnlCountsOtherPayablesAsExternalCost` —— 外包 1000 + 其他 600 → 外部成本 1600。
+- **门禁**：`check-channel-services.sh` 绿（MysqlTest 158 + RulesTest 7）。

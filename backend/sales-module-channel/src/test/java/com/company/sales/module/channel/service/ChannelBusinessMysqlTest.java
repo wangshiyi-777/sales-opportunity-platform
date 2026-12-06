@@ -1106,6 +1106,24 @@ class ChannelBusinessMysqlTest {
     }
 
     /**
+     * 四期（B-18）：按项目算损益的外部成本要算上「其他」类应付。
+     * 原来只算外包和采购，其他类（如软件授权、差旅代付）付了钱也不进成本，毛利看起来偏高。
+     */
+    @Test
+    void projectPnlCountsOtherPayablesAsExternalCost() {
+        Long projectId = createProject();
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_payable(opportunity_id,payee,amount,status,cost_category,request_key,tenant_id)"
+                + " VALUES(1,'外包甲',1000,'open','outsource','pnl-pay-1',1)");
+        jdbc.update("INSERT INTO channel_payable(opportunity_id,payee,amount,status,cost_category,request_key,tenant_id)"
+                + " VALUES(1,'软件授权',600,'open','other','pnl-pay-2',1)");
+        BigDecimal external = (BigDecimal) pnlService.summary(projectId).get("externalCost");
+        // 1000 + 600（其他类没填税率，原样计入）
+        assertEquals(0, new BigDecimal("1600.00").compareTo(external),
+                () -> "其他类应付要算进外部成本：" + external);
+    }
+
+    /**
      * 别人把一条提醒顺延了，不该从我的待办里一起消失；总控仍按全租户看。
      */
     @Test
