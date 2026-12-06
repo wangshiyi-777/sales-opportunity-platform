@@ -124,6 +124,11 @@
         </el-empty>
       </template>
     </el-table>
+    <!-- 有人问「一共改了多少次」时，点页码不如直接看到总数：这里补一句 -->
+    <div v-if="!firstLoading && total > 0" class="ev-total">
+      共 <b class="ev-total__num">{{ total }}</b> 条改动记录
+      <span v-if="hasFilter" class="ev-total__scope">（{{ scopeLabel }} · {{ timeScopeLabel }}）</span>
+    </div>
     <Pagination
       :total="total"
       v-model:page="queryParams.pageNo"
@@ -173,6 +178,11 @@ const SCOPE_LABEL: Record<string, string> = {
   system: '系统自动'
 }
 const TIME_LABEL: Record<string, string> = { '7': '最近 7 天', '30': '最近 30 天', all: '全部时间' }
+/** 当前是否带筛选：空状态提示与总数说明都据此判断 */
+const hasFilter = computed(
+  () => scope.value !== 'all' || timeScope.value !== 'all' || !!queryParams.opportunityId
+)
+
 const scopeLabel = computed(() => SCOPE_LABEL[scope.value] ?? '全部')
 const timeScopeLabel = computed(() => TIME_LABEL[timeScope.value] ?? '')
 
@@ -343,5 +353,22 @@ onMounted(async () => {
 }
 .tl-to {
   color: var(--el-color-primary);
+}
+</style>
+
+<style lang="scss" scoped>
+.ev-total {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.ev-total__num {
+  font-variant-numeric: tabular-nums;
+  color: var(--el-text-color-regular);
+}
+
+.ev-total__scope {
+  margin-left: 4px;
 }
 </style>
