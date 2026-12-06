@@ -95,15 +95,16 @@
       </span>
       <span>
         已收 <b>{{ formatAmount(summary?.receivedAmount, '') }}</b>
-      </span>
-      <span>
-        未收 <b>{{ formatAmount(summary?.unreceivedAmount, '') }}</b>
+        <!-- 回款时被渠道扣掉的通道费也是发生了的钱：单独点明，免得「已收 + 未收」对不上合同总额 -->
         <i
           v-if="Number(summary?.receiptFeeAmount ?? 0) > 0"
           class="debt-totals__muted"
-          title="未收 = 合同总额 − 已收 − 回款时被渠道扣掉的通道费，与「未收」同源"
-          >已扣回款通道费 {{ formatAmount(summary?.receiptFeeAmount, '') }}</i
+          title="回款时被渠道扣掉的通道费不算进已收，但确实发生了；合同总额 − 已收 − 通道费 = 未收"
+          >回款时通道费扣了 {{ formatAmount(summary?.receiptFeeAmount, '') }}</i
         >
+      </span>
+      <span>
+        未收 <b>{{ formatAmount(summary?.unreceivedAmount, '') }}</b>
       </span>
       <span v-if="Number(summary?.feeAmount) > 0" class="debt-totals__fee">
         通道费（季总等扣，不计欠款）<b>{{ formatAmount(summary?.feeAmount, '') }}</b>
