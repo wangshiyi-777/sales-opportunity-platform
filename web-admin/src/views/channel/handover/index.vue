@@ -91,6 +91,15 @@
               <template #default="{ row }">{{ formatAmount(row.outstandingAmount, '') }}</template>
             </el-table-column>
             <el-table-column label="承诺日期" prop="promisedDate" min-width="120" />
+            <!-- 接手的人第一眼要知道「这几条已经拖了几天」，而不是自己去拿日期减 -->
+            <el-table-column label="到期情况" min-width="110">
+              <template #default="{ row }">
+                <span v-if="promiseDueTone(row.promisedDate)" :class="promiseDueTone(row.promisedDate)!.cls">
+                  {{ promiseDueTone(row.promisedDate)!.text }}
+                </span>
+                <span v-else>—</span>
+              </template>
+            </el-table-column>
             <el-table-column label="状态" prop="status" width="100" />
           </el-table>
         </el-tab-pane>
@@ -154,6 +163,24 @@ const loading = ref(false)
 const firstLoading = ref(true)
 const exporting = ref(false)
 const channelPartyId = ref<number | null>(props.channelPartyId ?? null)
+
+/**
+ * 承诺到期情况：接手的人要一眼看出「已经拖了几天」还是「还有几天」。
+ * 口径与提醒里的到期日一致（承诺日期当天算今天到期），解析不出日期就不显示。
+ */
+const promiseDueTone = (
+  promisedDate?: string | null
+): { text: string; cls: string } | null => {
+  if (!promisedDate) return null
+  const target = new Date(`${String(promisedDate).slice(0, 10)}T00:00:00`)
+  if (Number.isNaN(target.getTime())) return null
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const days = Math.round((target.getTime() - today.getTime()) / 86_400_000)
+  if (days < 0) return { text: `已拖 ${-days} 天`, cls: 'promise-due is-late' }
+  if (days === 0) return { text: '今天到期', cls: 'promise-due is-late' }
+  return { text: `${days} 天后到期`, cls: 'promise-due' }
+}
 const pack = ref<HandoverPackage | null>(null)
 
 const load = async () => {
@@ -187,3 +214,15 @@ const handleExport = async () => {
 watch(channelPartyId, () => load())
 onMounted(load)
 </script>
+
+<style lang="scss" scoped>
+.promise-due {
+  color: var(--el-text-color-secondary);
+}
+
+.promise-due.is-late {
+  color: var(--el-color-danger);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+</style>
