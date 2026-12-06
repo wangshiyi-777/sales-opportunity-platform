@@ -37,7 +37,9 @@
           :placeholder="item.opportunity_name ? '可改认领项目' : '选一个项目'"
           class="inbox-item__pick"
         />
-        <el-button size="small" @click="ignore(item)">忽略</el-button>
+        <el-button size="small" :loading="ignoringId === item.id" :disabled="!!ignoringId" @click="ignore(item)"
+          >忽略</el-button
+        >
         <el-button size="small" type="primary" :loading="savingId === item.id" @click="adopt(item)">
           确认入库
         </el-button>
@@ -158,10 +160,18 @@ const adopt = async (item: InboxItem) => {
   }
 }
 
+/** 正在忽略的那一条：连点两次会各发一次请求，第二条回来时列表已经刷新，会弹一个「不存在」的错 */
+const ignoringId = ref<number | null>(null)
 const ignore = async (item: InboxItem) => {
-  await InboxApi.ignore(item.id)
-  message.success('已忽略')
-  await load()
+  if (ignoringId.value) return
+  ignoringId.value = item.id
+  try {
+    await InboxApi.ignore(item.id)
+    message.success('已忽略')
+    await load()
+  } finally {
+    ignoringId.value = null
+  }
 }
 
 onMounted(load)
