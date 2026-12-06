@@ -123,14 +123,13 @@
           <dict-tag :type="DICT_TYPE.CHANNEL_ACCEPTANCE_STATUS" :value="scope.row.status" />
         </template>
       </el-table-column>
-      <el-table-column
-        v-if="!isHidden('plannedDate')"
-        label="计划验收日期"
-        align="center"
-        prop="plannedDate"
-        :formatter="dateFormatter2"
-        width="120"
-      />
+      <el-table-column v-if="!isHidden('plannedDate')" label="计划验收日期" align="center" width="120">
+        <template #default="scope">
+          {{ scope.row.plannedDate || '-' }}
+          <!-- 还没通过的里程碑过了计划日期：红色「已过 N 天」比一个日期更能提醒人去推进 -->
+          <div v-if="lateDays(scope.row) > 0" class="acc-late">已过 {{ lateDays(scope.row) }} 天</div>
+        </template>
+      </el-table-column>
       <el-table-column
         v-if="!isHidden('completedTime')"
         label="实际验收时间"
@@ -204,7 +203,7 @@
 
 <script setup lang="ts">
 import { getStrDictOptions, DICT_TYPE } from '@/utils/dict'
-import { dateFormatter, dateFormatter2 } from '../components/useChannelFormat'
+import { dateFormatter } from '../components/useChannelFormat'
 import download from '@/utils/download'
 import { AcceptanceApi, Acceptance } from '@/api/channel/acceptance'
 import AcceptanceForm from './AcceptanceForm.vue'
@@ -220,6 +219,17 @@ import ChannelColumnSetting from '../components/ChannelColumnSetting.vue'
 defineOptions({ name: 'ChannelAcceptance' })
 
 const message = useMessage() // 消息弹窗
+/** 未通过（未开始 / 进行中）的里程碑过了计划日期几天；已通过、无日期或不超期返回 0 */
+const lateDays = (row: { plannedDate?: string | null; status?: string | null }): number => {
+  if (!row.plannedDate || ['passed'].includes(String(row.status ?? ''))) return 0
+  const planned = new Date(`${String(row.plannedDate).slice(0, 10)}T00:00:00`)
+  if (Number.isNaN(planned.getTime())) return 0
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const days = Math.floor((today.getTime() - planned.getTime()) / 86_400_000)
+  return days > 0 ? days : 0
+}
+
 const { userName, projectName, loadUsers, loadProjects } = useChannelNames()
 
 const loading = ref(true) // 列表的加载中
@@ -309,3 +319,12 @@ onMounted(async () => {
   getList()
 })
 </script>
+
+<style lang="scss" scoped>
+.acc-late {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--el-color-danger);
+  font-variant-numeric: tabular-nums;
+}
+</style>
