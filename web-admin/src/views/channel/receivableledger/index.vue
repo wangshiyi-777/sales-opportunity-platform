@@ -173,6 +173,13 @@
     </template>
 
     <!-- 台账：每行一份已签本方合同 -->
+    <!-- 当前筛选下的合计：逐行看金额、合计要自己加，这里直接给（与逐行同一批数据） -->
+    <div v-if="!firstLoading && list.length" class="ledger-totals">
+      <span>共 {{ ledgerTotals.count }} 份合同</span>
+      <span>合同额 <b>{{ formatWan(ledgerTotals.contract) }}</b></span>
+      <span>已收 <b>{{ formatWan(ledgerTotals.received) }}</b></span>
+      <span>逾期 <b :class="{ 'ledger-danger': ledgerTotals.overdue > 0 }">{{ formatWan(ledgerTotals.overdue) }}</b></span>
+    </div>
     <el-skeleton v-else-if="firstLoading" :rows="8" animated />
     <el-table v-else v-loading="loading" :data="list" stripe>
       <template #empty>
@@ -769,6 +776,17 @@ const resetQuery = () => {
   handleQuery()
 }
 
+// 当前列表的合同额 / 已收 / 逾期合计：逐行看金额，合计要自己加，这里直接给
+const ledgerTotals = computed(() => {
+  const rows = list.value
+  return {
+    count: rows.length,
+    contract: sumAmounts(rows.map((row) => row.contractAmount)),
+    received: sumAmounts(rows.map((row) => row.received)),
+    overdue: sumAmounts(rows.map((row) => row.overdue))
+  }
+})
+
 const percent = (value?: number | string | null, base?: number | string | null) => {
   const total = Number(base ?? 0)
   return total > 0 ? Math.min(100, Math.round((Number(value ?? 0) / total) * 100)) : 0
@@ -968,5 +986,17 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
 
 .ledger-warning {
   color: var(--el-color-warning);
+}
+</style>
+
+<style lang="scss" scoped>
+.ledger-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  font-variant-numeric: tabular-nums;
 }
 </style>
