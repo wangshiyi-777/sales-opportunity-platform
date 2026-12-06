@@ -37,6 +37,10 @@
         <el-empty description="还没有合作底线规则" :image-size="80" />
       </template>
     </el-table>
+    <!-- 有渠道配了专属规则、其余走全局规则：说清楚各管多少家，免得以为全局规则没生效 -->
+    <div v-if="list.length && channelRuleCount > 0 && globalRuleCount > 0" class="rule-scope">
+      当前 {{ globalRuleCount }} 条全局规则、{{ channelRuleCount }} 条渠道专属规则；全局规则对所有渠道都生效，渠道专属规则只在该渠道接单时追加检查。
+    </div>
   </ContentWrap>
 
   <Drawer v-model="visible" title="合作底线规则" width="480px">
@@ -90,6 +94,10 @@ const loading = ref(false)
 const firstLoading = ref(true)
 const saving = ref(false)
 const list = ref<PartyRule[]>([])
+// 全局规则与渠道专属规则各几条（用于在表格下方说明生效顺序）
+const globalRuleCount = computed(() => list.value.filter((rule) => !rule.channelPartyId).length)
+const channelRuleCount = computed(() => list.value.filter((rule) => !!rule.channelPartyId).length)
+
 const visible = ref(false)
 const form = reactive<PartyRule>({
   channelPartyId: null,
@@ -179,6 +187,14 @@ onMounted(getList)
 
 <style scoped>
 .rule-hint {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+</style>
+
+<style lang="scss" scoped>
+.rule-scope {
+  margin-top: 8px;
   font-size: 12px;
   color: var(--el-text-color-secondary);
 }
