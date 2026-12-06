@@ -52,6 +52,7 @@
 
 <script setup lang="ts">
 import { NotificationDraftApi, NotificationDraft } from '@/api/channel/notificationdraft'
+import { generateUUID } from '@/utils'
 import OpportunitySelect from '../components/OpportunitySelect.vue'
 import PartyContactSelect from '../components/PartyContactSelect.vue'
 
@@ -72,6 +73,8 @@ const dialogVisible = ref(false)
 const dialogTitle = ref('')
 const formLoading = ref(false)
 const formType = ref('')
+/** 本次打开的幂等键（打开时生成，提交时复用） */
+const draftKey = ref('')
 const formData = ref<NotificationDraft & { lockVersion?: number }>({
   id: undefined,
   lockVersion: undefined,
@@ -95,6 +98,8 @@ const open = async (type: string, id?: number) => {
   dialogTitle.value = t('action.' + type)
   formType.value = type
   resetForm()
+  // 每次新开草稿 = 新的一条；提交时复用，连点或超时重试不会生成两份外发消息
+  draftKey.value = `draft-${generateUUID()}`
   if (id) {
     formLoading.value = true
     try {
@@ -118,7 +123,7 @@ const submitForm = async () => {
         recipientContactId: formData.value.recipientContactId,
         recipientSnapshot: formData.value.recipientSnapshot,
         content: formData.value.content,
-        requestKey: `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`
+        requestKey: draftKey.value
       })
       message.success(t('common.createSuccess'))
     } else {
