@@ -1265,6 +1265,8 @@ const submitRepay = async () => {
     })
     message.success('已登记还款')
     repayVisible.value = false
+    // 这一笔已落库：下次打开对话框会重新生成键，避免沿用
+    repayForm.requestKey = ''
     await getData()
   } finally {
     repaySaving.value = false
