@@ -28,7 +28,13 @@
         <el-descriptions-item label="不含税净收入">{{ formatAmount(summary.netIncome) }}</el-descriptions-item>
         <el-descriptions-item label="法定外部成本">{{ formatAmount(summary.externalCost) }}</el-descriptions-item>
         <el-descriptions-item label="其中手续费">{{ formatAmount(summary.bankFee) }}</el-descriptions-item>
-        <el-descriptions-item label="账面毛利">{{ formatAmount(summary.grossProfit) }}</el-descriptions-item>
+        <el-descriptions-item label="账面毛利">
+          <span class="pnl-gross" :class="{ 'is-loss': Number(summary.grossProfit) < 0 }">{{
+            formatAmount(summary.grossProfit)
+          }}</span>
+          <!-- 负数是一笔亏钱的单，扫一眼就要发现，不用自己去比大小 -->
+          <span v-if="Number(summary.grossProfit) < 0" class="pnl-loss">这单预计亏钱</span>
+        </el-descriptions-item>
       </el-descriptions>
       <el-descriptions title="现金流与垫税" :column="1" border>
         <el-descriptions-item label="净现金流">{{ formatAmount(summary.netCashFlow) }}</el-descriptions-item>
@@ -148,4 +154,19 @@ const clearAndSave = () => doSave(undefined)
 .pnl-labor__row { display: flex; align-items: center; gap: 10px; font-size: 13px; }
 .pnl-labor__help { color: var(--el-text-color-secondary); cursor: help; }
 .pnl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+
+.pnl-gross {
+  font-variant-numeric: tabular-nums;
+}
+
+.pnl-gross.is-loss {
+  color: var(--el-color-danger);
+  font-weight: 600;
+}
+
+.pnl-loss {
+  margin-left: 6px;
+  color: var(--el-color-danger);
+  font-size: 12px;
+}
 </style>
