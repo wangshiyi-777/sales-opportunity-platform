@@ -118,6 +118,10 @@
       >
         <template #default="scope">
           <dict-tag :type="DICT_TYPE.CHANNEL_SOLUTION_VERSION_STATUS" :value="scope.row.status" />
+          <!-- 发出去 7 天还没回音：方案等越久越容易黄，与报价列表同一口径 -->
+          <div v-if="noFeedbackDays(scope.row) >= 7" class="ver-no-feedback">
+            发出 {{ noFeedbackDays(scope.row) }} 天无反馈
+          </div>
         </template>
       </el-table-column>
       <el-table-column
@@ -233,6 +237,14 @@ import ChannelColumnSetting from '../components/ChannelColumnSetting.vue'
 /** 方案及功能清单版本 列表 */
 defineOptions({ name: 'ChannelSolutionVersion' })
 
+// 已发出且仍在「已发送」状态的方案，发出到现在几天；其它状态或解析不出返回 0
+const noFeedbackDays = (row: { sentTime?: string | null; status?: string | null }): number => {
+  if (!row.sentTime || String(row.status ?? '') !== 'sent') return 0
+  const at = new Date(row.sentTime)
+  if (Number.isNaN(at.getTime())) return 0
+  return Math.max(0, Math.floor((Date.now() - at.getTime()) / 86_400_000))
+}
+
 const message = useMessage() // 消息弹窗
 const { userName, opportunityName, loadUsers, loadOpportunities } = useChannelNames()
 const { tableMaxHeight } = useChannelTableHeight() // 表格高度自适应
@@ -325,3 +337,12 @@ onMounted(async () => {
   getList()
 })
 </script>
+
+<style lang="scss" scoped>
+.ver-no-feedback {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--el-color-warning-dark-2);
+  font-variant-numeric: tabular-nums;
+}
+</style>
