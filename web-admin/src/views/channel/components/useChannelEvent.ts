@@ -180,7 +180,11 @@ export const STATE_LABEL: Record<string, string> = {
   thresholdDays: '阈值天数',
   repeatIntervalDays: '重复间隔',
   enabled: '启用',
-  nextFollowUpTime: '下次跟进时间'
+  nextFollowUpTime: '下次跟进时间',
+  // 事件快照里实际会出现的其余字段：不补中文名，它们会因「只显示登记过的字段」被整行吞掉
+  reason: '原因',
+  version: '版本',
+  count: '数量'
 }
 
 export const parseState = (json?: string | null): Record<string, any> => {
@@ -210,6 +214,8 @@ export const friendlyValue = (
   if (key === 'contractId') return resolve.contractName(value)
   // 提醒类型：别把 stale_opportunity 这种英文码漏到界面上
   if (key === 'type') return RISK_META[String(value)]?.label ?? String(value)
+  // 布尔值别出 true / false
+  if (typeof value === 'boolean') return value ? '是' : '否'
   return String(value)
 }
 
