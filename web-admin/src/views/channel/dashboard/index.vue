@@ -76,7 +76,9 @@
         </div>
       </template>
 
-      <template v-if="inLens('sales') && capContractView && !capFinanceOps">
+      <!-- 一人多职（商务兼财务）时，「核账」视角下这格会消失：设置财务经办并不等于放弃回款，
+           所以「我的待回款」不看视角，有合同查看权就显示 -->
+      <template v-if="capContractView">
         <div class="ask__item">
           <div class="ask__label">我的待回款</div>
           <div class="ask__value">{{ formatWan(summary.unpaidAmount) }}</div>
