@@ -3218,3 +3218,15 @@
 - **落地**：`ChannelReceivableDeductionService.list` 补 `create_time createTime`；「平账扣减」页签在原因后补一列「申请时间」，审批人先看这笔晾了多久。
 - **单测**：`deductionListCarriesCreateTime` —— 扣减列表带出申请时间。
 - **门禁**：`check-channel-services.sh` 绿（MysqlTest 163 + RulesTest 7）；`pnpm ts:check` 0 报错；该页 eslint 0 error。
+
+### 2026-12-06 第 183 轮「提 5 砍 4」（助手确认卡写清是哪一单、哪一步）
+
+1. **卡片上再加一栏「客户」「渠道」** — 卡片字段已经不少，先解决「认错单」这一件事。
+2. **只在改价格那一张卡上加阶段** — 登记凭证、通道费、留存都用同一个 `opportunityFields`，改一半等于没改。
+3. **由模型在话术里复述单子名称** — 模型可能说错，卡片上白纸黑字的才是可核对的。
+4. **给阶段加颜色标签** — 卡片是纯文本只读字段，加颜色要靠前端另做样式，收益不抵成本。
+5. **`opportunityFields` 统一改成「名称（阶段）」（本轮唯一落地）** — 通过：一处改动覆盖全部写操作卡，口径与页面下拉一致。
+
+- **落地**：`ChannelAgentOperations.opportunityFields` 的只读「商机」字段由「只有名称」改成「名称（阶段）」，复用已有 `stageLabel`（与页面阶段下拉同一套叫法）。助手要「给二期改成本价」时，人一眼能核对是不是这单、是不是这个阶段。
+- **单测**：`agentCardShowsOpportunityNameAndStage` —— 修改价格卡的商机字段为「城市大脑二期（招标/谈判）」。
+- **门禁**：`check-channel-services.sh` 绿（MysqlTest 164 + RulesTest 7）；`pnpm ts:check` 0 报错。

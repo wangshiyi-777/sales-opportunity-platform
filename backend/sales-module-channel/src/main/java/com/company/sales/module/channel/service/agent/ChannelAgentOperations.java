@@ -684,8 +684,16 @@ public class ChannelAgentOperations {
 
     private void opportunityFields(List<Field> fields, Long opportunityId) {
         fields.add(Field.of("opportunityId", "商机", "hidden", opportunityId, true));
-        fields.add(Field.of("opportunityName", "商机", "readonly", opportunityName(opportunityId), false));
+        // 卡片上要让人看见这单真正叫什么、在哪个阶段：「改价格」「登记凭证」都是按商机编号定位的，
+        // 只写编号的话，让助手「给二期这个单改成本价」时，人没法判断它认错了没有。
+        String stage = opportunityStage(opportunityId);
+        String label = opportunityName(opportunityId);
+        if (stage != null) {
+            label += "（" + stageLabel(stage) + "）";
+        }
+        fields.add(Field.of("opportunityName", "商机", "readonly", label, false));
     }
+
 
     public String opportunityName(Long id) {
         List<String> names = jdbcTemplate.queryForList("SELECT name FROM channel_opportunity WHERE id=? AND tenant_id=? AND deleted=0",

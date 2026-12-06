@@ -1109,6 +1109,19 @@ class ChannelBusinessMysqlTest {
     }
 
     /**
+     * 助手写操作卡片上的「商机」要写明名称与阶段：只给编号，人没法判断助手认错了没有。
+     */
+    @Test
+    void agentCardShowsOpportunityNameAndStage() {
+        login(1L, 1L);
+        jdbc.update("UPDATE channel_opportunity SET name='城市大脑二期', stage='negotiation' WHERE id=1");
+        var card = agentOperations.preview(com.company.sales.module.channel.service.agent.ChannelAgentOperations.UPDATE_PRICES,
+                Map.of("opportunityId", 1L));
+        var field = card.getFields().stream().filter(f -> "opportunityName".equals(f.getKey())).findFirst().orElseThrow();
+        assertEquals("城市大脑二期（招标/谈判）", field.getValue());
+    }
+
+    /**
      * 平账扣减列表要带「申请时间」：审批人先看晾了多久，不看的话没法排先后。
      */
     @Test
