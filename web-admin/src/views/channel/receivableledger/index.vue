@@ -160,7 +160,15 @@
       <el-table-column label="金额" align="right" width="140">
         <template #default="{ row }">{{ formatWan(row.amount) }}</template>
       </el-table-column>
-      <el-table-column label="开票日期" align="center" width="140" prop="issuedDate" />
+      <el-table-column label="开票日期" align="center" width="180">
+        <template #default="{ row }">
+          <div>{{ row.issuedDate || '-' }}</div>
+          <!-- 越老的票越该先补号：跨年票补号晚了对账要翻两年的账 -->
+          <div v-if="daysAgo(row.issuedDate) != null && daysAgo(row.issuedDate)! >= 30" class="ledger-warning">
+            已过 {{ daysAgo(row.issuedDate) }} 天
+          </div>
+        </template>
+      </el-table-column>
       <el-table-column label="操作" align="center" width="120">
         <template #default="{ row }">
           <el-button
