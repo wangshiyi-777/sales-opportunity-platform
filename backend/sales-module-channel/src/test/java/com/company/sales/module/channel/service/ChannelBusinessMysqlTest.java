@@ -1107,6 +1107,28 @@ class ChannelBusinessMysqlTest {
     }
 
     /**
+     * 「指派给我的」交付事项要带出关联商机，工作台才能按商机打开项目详情；
+     * 内部项目（无商机）值为空，前端据此不给死按钮。
+     */
+    @Test
+    void myDeliveryItemsCarryOpportunityId() {
+        Long projectId = createProject();
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_delivery_item(project_id,opportunity_id,title,assignee_user_id,status,tenant_id)"
+                + " VALUES(?,1,'现场调试',1,'todo',1)", projectId);
+        jdbc.update("INSERT INTO channel_project(code,name,owner_user_id,status,internal,tenant_id)"
+                + " VALUES('INNER-1','内部工具',1,'delivering',b'1',1)");
+        Long internalId = jdbc.queryForObject("SELECT MAX(id) FROM channel_project", Long.class);
+        jdbc.update("INSERT INTO channel_delivery_item(project_id,opportunity_id,title,assignee_user_id,status,tenant_id)"
+                + " VALUES(?,NULL,'内部改造',1,'todo',1)", internalId);
+        var mine = deliveryItemService.mine();
+        var withOpp = mine.stream().filter(row -> "现场调试".equals(row.get("title"))).findFirst().orElseThrow();
+        assertEquals(1L, ((Number) withOpp.get("opportunity_id")).longValue());
+        var without = mine.stream().filter(row -> "内部改造".equals(row.get("title"))).findFirst().orElseThrow();
+        assertNull(without.get("opportunity_id"), "内部项目没有商机，不该带出编号");
+    }
+
+    /**
      * 催款材料包带去对账时，要能直接看到渠道承诺过什么、我们实际收到多少。
      */
     @Test

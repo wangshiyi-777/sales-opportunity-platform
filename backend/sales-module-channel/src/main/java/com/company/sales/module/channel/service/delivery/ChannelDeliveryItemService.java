@@ -74,7 +74,9 @@ public class ChannelDeliveryItemService {
     /** 指派给我的（研发/实施个人工作台） */
     public List<Map<String, Object>> mine() {
         businessGuard.requirePermission("channel:delivery-item:query");
-        return jdbcTemplate.queryForList("SELECT i.*, p.name AS project_name"
+        // 带上关联商机编号：工作台的风险列表点「看研发 / 看问题」要按商机打开项目详情，
+        // 内部项目（没有商机）返回 null，前端据此不亮一个点了没反应的按钮
+        return jdbcTemplate.queryForList("SELECT i.*, p.name AS project_name, p.opportunity_id"
                         + " FROM channel_delivery_item i"
                         + " LEFT JOIN channel_project p ON p.id=i.project_id AND p.tenant_id=i.tenant_id AND p.deleted=0"
                         + " WHERE i.tenant_id=? AND i.deleted=0 AND i.assignee_user_id=?"

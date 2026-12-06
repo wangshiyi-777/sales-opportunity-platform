@@ -814,8 +814,8 @@ const riskAction = (row: DashboardRisk) => {
   const action = RISK_ACTIONS[row.kind]
   if (!action) return undefined
   if (action.collection) return checkPermi(['channel:debt:create']) ? action : undefined
-  // 研发类提醒：内部项目没有商机也允许点（去代码仓库页）
-  if (action.tab === 'dev') return action
+  // 研发类提醒同样按商机打开项目详情：内部项目没有商机，点了不会有任何反应，
+  // 这类单上就不给按钮，避免死按钮（服务端 /mine 已带 opportunity_id，可按需补齐入口）
   return row.opportunityId ? action : undefined
 }
 const collectionRef = ref()
