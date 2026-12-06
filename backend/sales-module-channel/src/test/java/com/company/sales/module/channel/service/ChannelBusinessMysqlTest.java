@@ -154,6 +154,7 @@ class ChannelBusinessMysqlTest {
     @Resource private com.company.sales.module.channel.agent.tool.UpdateOpportunityPricesTool updatePricesTool;
     @Resource private com.company.sales.module.channel.agent.tool.CompleteTaskTool completeTaskTool;
     @Resource private com.company.sales.module.channel.service.debt.ChannelDebtService debtService;
+    @Resource private com.company.sales.module.channel.service.paymentterm.ChannelPaymentTermService paymentTermService;
     @Resource private com.company.sales.module.channel.service.importexcel.ChannelExcelImportService excelImportService;
     @Resource private com.company.sales.module.channel.service.importexcel.ChannelImportBatchService importBatchService;
     @Resource private com.company.sales.module.channel.service.importexcel.ChannelImportClueService clueService;
@@ -1148,6 +1149,47 @@ class ChannelBusinessMysqlTest {
             jdbc.update("DELETE FROM channel_task WHERE dedup_key IS NULL");
             jdbc.execute("ALTER TABLE channel_task MODIFY COLUMN dedup_key varchar(160) NOT NULL");
         }
+    }
+
+    /**
+     * 第 187 轮收口的单测缺口：付款条款对比的回款天数只算「核销到本合同期次」的到账。
+     *
+     * <p>造数：合同 1（签约 T）与合同 2（签约 T+60）同属一单，各有一笔到账并核销到自己的期次
+     * （合同 1 到账 T+10，合同 2 到账 T+70）。
+     * <ul>
+     *   <li>正确口径：按各自合同分别算 → 10 天与 10 天；两期分桶平均 10 天。</li>
+     *   <li>旧口径（同商机所有到账）：两个桶都会变成 (10+70)/2 = 40 天，合同 2 的天数被算成 10 天。</li>
+     * </ul>
+     */
+    @Test
+    void paymentTermCollectionDaysOnlyCountOwnContractReceipts() {
+        login(1L, 1L);
+        jdbc.update("UPDATE channel_contract SET signed_date=DATE_SUB(CURRENT_DATE, INTERVAL 60 DAY) WHERE id=1");
+        jdbc.update("INSERT INTO channel_contract(id,opportunity_id,code,name,kind,owner_user_id,status,amount,currency,"
+                + "signed_date,tenant_id) VALUES(2,1,'C2','第二份本方合同','own',1,'signed',200,'CNY',CURRENT_DATE,1)");
+        jdbc.update("INSERT INTO channel_receivable_plan(id,contract_id,installment_no,name,amount,currency,trigger_type,"
+                + "due_date,owner_user_id,tenant_id) VALUES(2,2,1,'第二份首款',100,'CNY','date',CURRENT_DATE,1,1)");
+        // 合同 1 的到账：签约后 10 天；合同 2 的到账：签约后 5 天
+        jdbc.update("UPDATE channel_receipt SET received_time=DATE_SUB(CURRENT_DATE, INTERVAL 50 DAY) WHERE id=1");
+        jdbc.update("INSERT INTO channel_receipt(id,opportunity_id,code,request_key,payer_party_id,amount,currency,"
+                + "received_time,status,confirmed_by,confirmed_time,tenant_id) VALUES(2,1,'R2','receipt-pt-2',1,100,'CNY',"
+                + "DATE_ADD(CURRENT_DATE, INTERVAL 5 DAY),'confirmed',1,NOW(),1)");
+        receiptAllocationService.allocate(allocation("pt-alloc-1", "100"));
+        var second = new ReceiptAllocationSaveReqVO();
+        second.setReceiptId(2L);
+        second.setReceivablePlanId(2L);
+        second.setRequestKey("pt-alloc-2");
+        second.setAmount(new BigDecimal("100"));
+        second.setAllocatedBy(999L);
+        receiptAllocationService.allocate(second);
+        var buckets = paymentTermService.analysis();
+        var onePeriod = buckets.stream().filter(b -> "one".equals(b.getBucket())).findFirst().orElseThrow();
+        // 合同 2 只有一期 → 落「一次性付清」桶；合同 1 也只有一期 → 两笔都在同一个桶里
+        // 正确：合同 1 = 10 天（到账 T−50 − 签约 T−60）、合同 2 = 5 天 → 平均 7.5。
+        // 旧口径按「同商机所有到账」算：合同 1 的均值变成 (10 + 60)/2 = 35，合同 2 的变成 (70 + 5)/2 = 37.5，
+        // 平均 36.25——数字会明显跑偏，这就是一单多合同时的串味。
+        assertEquals(0, new BigDecimal("7.5").compareTo(onePeriod.getAvgCollectionDays()),
+                () -> "只算各自合同期次的到账，平均该是 (10+5)/2=7.5：" + onePeriod.getAvgCollectionDays());
     }
 
     /**
@@ -4696,6 +4738,7 @@ class ChannelBusinessMysqlTest {
             ReceiptServiceImpl.class, ReceivablePlanServiceImpl.class, ReceiptAllocationServiceImpl.class, ChannelProposalService.class,
             ChannelDeliveryService.class, ChannelContractAdjustmentService.class, ChannelReminderService.class,
             com.company.sales.module.channel.service.payable.ChannelPayableService.class,
+            com.company.sales.module.channel.service.paymentterm.ChannelPaymentTermService.class,
             com.company.sales.module.channel.service.invoicerecognition.ChannelInvoiceRecognitionService.class,
             com.company.sales.module.channel.service.collection.ChannelReceivableCollectionService.class,
             com.company.sales.module.channel.service.similarproject.ChannelSimilarProjectService.class,

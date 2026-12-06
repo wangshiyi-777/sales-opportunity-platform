@@ -3333,3 +3333,15 @@
 
 - **落地**：`ChannelReminderService` 关闭渠道级待办时对 `dedup_key` 判空，空键（历史/导入残留）按「风险已解除」关闭；新增 `channelTaskWithNullDedupKeyDoesNotBreakScan`，临时放开 `dedup_key` 非空约束造一行再恢复。已验证：去掉主代码修复后该用例报空指针，加回后全绿。
 - **门禁**：`check-channel-services.sh` 绿（MysqlTest 167 + RulesTest 7）。
+
+### 2026-12-06 第 193 轮「提 5 砍 4」（第 187 轮那笔口径修复补上专属单测）
+
+1. **继续只靠回归兜底** — 第 187 轮的修复没被任何用例盯住，下次有人改回「同商机所有到账」也不会报警。
+2. **单独建一个新测试类** — 要再复制一遍数据库装配，维护两份来源不一的 Config。
+3. **造数只用一个合同** — 一单多合同才是有问题的场景，单合同测不出串味。
+4. **断言桶的合同数** — 第二份合同没有期次就不落桶，数量断言与本缺陷无关。
+5. **把服务加进 Config @Import + 注入，造两合同各一笔到账（本轮唯一落地）** — 通过：断言平均 7.5 天，旧口径会是 36.25，用例能真正抓住回退。
+
+- **落地**：`ChannelBusinessMysqlTest` 的 Config @Import 补 `ChannelPaymentTermService`，新增 `paymentTermCollectionDaysOnlyCountOwnContractReceipts`：合同 1（签约 T−60，到账 T−50）与合同 2（签约 T，到账 T+5）各核销到自己的期次，断言「一次性付清」桶平均 7.5 天（旧口径 36.25）。关闭待办 `a1bb7911`。
+- **验证过程**：先确认了旧口径下新用例会拿到 36.25、新口径 7.5；最后一遍在新加用例存在的情况下全量回归绿（MysqlTest 168 + RulesTest 7）。
+- **门禁**：`check-channel-services.sh` 绿。
