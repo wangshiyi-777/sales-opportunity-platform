@@ -1103,7 +1103,65 @@ class ChannelBusinessMysqlTest {
         permissionApi.denied = null;
     }
 
-    /** 相似项目只给看得见的：别人负责、自己无协作关系的单不能出现在这里 */
+    /**
+     * 四期（P-7）：纯交付关系看同事的商机时，渠道名那一栏已经抹了，
+     * 跟进正文和联系人里的渠道方名称不能还留着把渠道名「读回来」。
+     */
+    @Test
+    void mobileDetailMasksChannelNameForDeliveryOnly() {
+        login(1L, 1L);
+        // 渠道方名称在正文里就是「太仓电信」四个字，必须和主数据里的名称完全一致才认得出
+        jdbc.update("UPDATE channel_party SET name='太仓电信' WHERE id=1");
+        jdbc.update("UPDATE channel_opportunity SET primary_channel_party_id=1 WHERE id=1");
+        jdbc.update("INSERT INTO channel_party_contact(id,party_id,name,position,phone,is_primary,tenant_id)"
+                + " VALUES(1,1,'王经理','商务','13800000000',b'1',1)");
+        jdbc.update("INSERT INTO channel_opportunity_party(opportunity_id,party_id,contact_id,role,tenant_id)"
+                + " VALUES(1,1,1,'channel',1)");
+        jdbc.update("INSERT INTO channel_follow_up(id,opportunity_id,method,content,occurred_time,author_user_id,creator,updater,tenant_id)"
+                + " VALUES(1,1,'phone','跟太仓电信王经理对过价，周五再确认','2026-12-01 10:00:00',1,'1','1',1)");
+
+        // 商务关系（自己是负责人）：原样看得到
+        login(1L, 1L);
+        @SuppressWarnings("unchecked")
+        var own = (java.util.List<Map<String, Object>>) queryService.opportunity(1L).get("followUps");
+        assertTrue(own.get(0).get("content").toString().contains("太仓电信"), "商务自己该看到原文");
+
+        // 商务兼实施看同事的单：只读协作，渠道名必须一起抹掉。
+        // 先把他挂成这单的交付成员（不是协作成员），这样他看得见单子，但 relation 仍是纯交付。
+        Long projectId = createProject();
+        jdbc.update("UPDATE channel_project SET owner_user_id=2 WHERE id=?", projectId);
+        jdbc.update("INSERT INTO channel_delivery_item(id,project_id,opportunity_id,title,assignee_user_id,status,tenant_id)"
+                + " VALUES(1,?,1,'现场部署',8,'todo',1)", projectId);
+        jdbc.update("UPDATE channel_opportunity SET owner_user_id=9, owner_dept_id=10, primary_channel_party_id=1 WHERE id=1");
+        permissionApi.allowed = java.util.Set.of("channel:opportunity:query", "channel:follow-up:query",
+                "channel:party-contact:query", "channel:customer-contact:view");
+        login(8L, 1L);
+        Map<String, Object> detail = queryService.opportunity(1L);
+        @SuppressWarnings("unchecked")
+        var opportunityRow = (Map<String, Object>) detail.get("opportunity");
+        assertNull(opportunityRow.get("channelName"), "纯交付关系不给渠道名");
+        @SuppressWarnings("unchecked")
+        var followUps = (java.util.List<Map<String, Object>>) detail.get("followUps");
+        assertFalse(followUps.isEmpty(), "现场说法仍要给，只是把渠道名换掉");
+        assertFalse(followUps.get(0).get("content").toString().contains("太仓电信"),
+                () -> "跟进正文不该把已经抹掉的渠道名带回来：" + followUps);
+        assertTrue(followUps.get(0).get("content").toString().contains("王经理"), "人和事要留着");
+        @SuppressWarnings("unchecked")
+        var contacts = (java.util.List<Map<String, Object>>) detail.get("contacts");
+        assertTrue(contacts.stream().noneMatch(row -> String.valueOf(row.get("partyName")).contains("太仓电信")),
+                () -> "联系人里的渠道方名称也要抹：" + contacts);
+
+        // 没有「客户联系方式」能力的账号（纯研发）：联系人整块不给
+        permissionApi.allowed = java.util.Set.of("channel:opportunity:query", "channel:follow-up:query",
+                "channel:party-contact:query");
+        login(8L, 1L);
+        @SuppressWarnings("unchecked")
+        var hiddenContacts = (java.util.List<Map<String, Object>>) queryService.opportunity(1L).get("contacts");
+        assertTrue(hiddenContacts.isEmpty(), () -> "没有客户联系方式能力就不该拿到联系人：" + hiddenContacts);
+        permissionApi.allowed = null;
+    }
+
+    /** 相似项目只给看得见的：别人负责、自己无协作关系的商机不能出现在这里 */
     @Test
     void similarProjectsRespectVisibility() {
         login(1L, 1L);

@@ -2972,3 +2972,15 @@
 
 - **落地**：`useAgentContext.ts` 新增 `CHANNEL_DATA_VIEW` / `matchesChannelData`；商机详情自己「挂仓库」「采纳费率提醒」后只通知「这一单的研发块 / 提醒块」，监听里命中同块直接返回，不再重拉整条商机（原来一次十几个接口）。助手通用写入（不带 view）仍按 `opportunityId` 整页刷新，口径不变。
 - **门禁**：`pnpm ts:check` 0 报错；渠道三文件 eslint 0 error；`check-channel-services.sh` 绿（MysqlTest 154 + RulesTest 7）；未改 H5。
+
+### 2026-12-06 第 162 轮「提 5 砍 4」（纯交付看不到渠道名）
+
+1. **只抹跟进正文、联系人照旧** — 联系人那栏本来就是「电信 · 王经理」，留一半等于没抹。
+2. **把跟进整块清空** — 实施要凭现场说法交差，清空比泄露更伤业务。
+3. **按账号能力（有没有 presales）决定抹不抹** — 正是三期要防的「兼职人员凭全局能力串单」，必须按这一单的关系。
+4. **在接口里直接报错拒绝打开** — 实施本来就是被派来干活的，看不到单据就没法干。
+5. **渠道名换成「渠道方」、纯研发不给联系人（本轮唯一落地）** — 通过：只读协作仍能看现场说法，渠道身份不外泄。
+
+- **落地**：`ChannelMobileQueryService.opportunity` 对非商务关系，把跟进正文与联系人 `partyName` 里的渠道方名称替换为「渠道方」（原文字数、句意不动）；渠道名原文只在服务端参与替换、`rawChannelName` 不下发；没有 `channel:customer-contact:view` 的账号（纯研发）联系人整块不返回。
+- **单测**：`mobileDetailMasksChannelNameForDeliveryOnly` —— 负责人看原文；交付成员看「渠道方 王经理」；无客户联系方式能力则联系人列表为空。
+- **门禁**：`check-channel-services.sh` 绿（MysqlTest 155 + RulesTest 7）；`pnpm ts:check` 0 报错。

@@ -152,9 +152,12 @@ public class ChannelMobileQueryService {
         Map<String, Object> detail = new LinkedHashMap<>();
         var opportunityRow = row(jdbcTemplate.queryForMap("SELECT op.id, op.code, op.name, op.stage, op.owner_user_id, op.source,"
                 + " op.customer_budget, op.awarded_amount, op.expected_sign_date, op.last_follow_up_time, op.next_follow_up_time,"
-                + " op.next_action, op.lock_version, party.name AS channel_name FROM channel_opportunity op"
+                + " op.next_action, op.lock_version, party.name AS channel_name, party.name AS raw_channel_name"
+                + " FROM channel_opportunity op"
                 + " LEFT JOIN channel_party party ON party.id=op.primary_channel_party_id AND party.tenant_id=op.tenant_id AND party.deleted=0"
                 + " WHERE op.id=? AND op.tenant_id=? AND op.deleted=0", id, tenant));
+        // 渠道名原文只在服务端用（抹掉跟进正文与联系人里的渠道方名称），不下发
+        Object rawChannelName = opportunityRow.remove("rawChannelName");
         // 三期：按「这一单」的关系脱敏——非商务关系不给渠道名与售前下一步
         var relation = accessContext.relation(id, businessGuard.actor());
         boolean commercial = relation == com.company.sales.module.channel.service.permission
@@ -223,7 +226,47 @@ public class ChannelMobileQueryService {
         if (!businessGuard.hasPermission("channel:party-contact:query")) {
             detail.put("contacts", List.of());
         }
+        // 四期（P-7）：只读协作（商务兼实施看同事的单）只看交付，不该从跟进正文和联系人里把渠道名读回来。
+        // 渠道名那一栏已经抹掉了，跟进正文里常写着「跟电信王经理对过价」、联系人那栏带着渠道方名称——
+        // 不一起抹，等于留了一扇后门。客户联系方式能力（实施/PM）保留跟进的现场说法，只去掉渠道方名称。
+        if (!commercial) {
+            String channelName = rawChannelName == null ? null : String.valueOf(rawChannelName);
+            if (channelName != null && !channelName.isBlank()) {
+                Object followUps = detail.get("followUps");
+                if (followUps instanceof List<?> list) {
+                    for (Object item : list) {
+                        if (item instanceof Map<?, ?> followUp) {
+                            @SuppressWarnings("unchecked")
+                            Map<String, Object> row = (Map<String, Object>) followUp;
+                            row.computeIfPresent("content", (key, text) -> maskChannelName(String.valueOf(text), channelName));
+                        }
+                    }
+                }
+                Object contacts = detail.get("contacts");
+                if (contacts instanceof List<?> list) {
+                    for (Object item : list) {
+                        if (item instanceof Map<?, ?> contact) {
+                            @SuppressWarnings("unchecked")
+                            Map<String, Object> row = (Map<String, Object>) contact;
+                            row.computeIfPresent("partyName", (key, text) -> maskChannelName(String.valueOf(text), channelName));
+                        }
+                    }
+                }
+            }
+            // 联系人里本来就带着渠道方名称（「电信 · 王经理」）：没写明客户选择权的账号，整块不给
+            if (!businessGuard.hasPermission("channel:customer-contact:view")) {
+                detail.put("contacts", List.of());
+            }
+        }
         return detail;
+    }
+
+    /** 把正文里的渠道方名称换成「渠道方」，其余原样保留（不删句、不改意思） */
+    static String maskChannelName(String text, String channelName) {
+        if (text == null || channelName == null || channelName.isBlank() || text.isEmpty()) {
+            return text;
+        }
+        return text.replace(channelName, "渠道方");
     }
 
     /** 列名转驼峰、时间转毫秒，方便前端直接使用 */
