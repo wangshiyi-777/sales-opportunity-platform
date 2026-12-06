@@ -1125,6 +1125,32 @@ class ChannelBusinessMysqlTest {
     }
 
     /**
+     * 历史数据里 dedup_key 为空的渠道级待办（导入 / 早期版本可能残留），
+     * 扫描不能因为一个空指针把整轮「自动关闭已解除提醒」停掉。
+     *
+     * <p>现表已 NOT NULL，只能临时放开约束造一行出来，测完立刻恢复，不影响其它用例。
+     */
+    @Test
+    void channelTaskWithNullDedupKeyDoesNotBreakScan() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_reminder_rule(code,name,kind,threshold_days,repeat_interval_days,notify_channels,tenant_id)"
+                + " VALUES('lim','时效','debt_limitation',30,7,JSON_ARRAY('internal_task'),1)");
+        Long ruleId = jdbc.queryForObject("SELECT id FROM channel_reminder_rule WHERE code='lim'", Long.class);
+        jdbc.execute("ALTER TABLE channel_task MODIFY COLUMN dedup_key varchar(160) NULL");
+        try {
+            jdbc.update("INSERT INTO channel_task(rule_id,owner_user_id,kind,target_type,target_id,title,dedup_key,status,tenant_id)"
+                    + " VALUES(?,1,'debt_limitation','party',1,'旧的时效提醒',NULL,'pending',1)", ruleId);
+            // 扫描不应抛异常；失去判定依据的那条按「风险已解除」关掉
+            reminderService.scan();
+            String status = jdbc.queryForObject("SELECT status FROM channel_task WHERE dedup_key IS NULL", String.class);
+            assertEquals("cancelled", status, "空幂等键的残留待办要能自动关闭，而不是让整轮扫描挂掉");
+        } finally {
+            jdbc.update("DELETE FROM channel_task WHERE dedup_key IS NULL");
+            jdbc.execute("ALTER TABLE channel_task MODIFY COLUMN dedup_key varchar(160) NOT NULL");
+        }
+    }
+
+    /**
      * 「已到期没还的承诺」既给金额也给笔数：一笔 5 万和十笔各 5 千，催法不一样。
      */
     @Test

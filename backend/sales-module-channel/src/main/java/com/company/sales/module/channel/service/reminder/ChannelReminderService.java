@@ -244,7 +244,10 @@ public class ChannelReminderService {
         for (Map<String, Object> row : jdbcTemplate.queryForList("SELECT id,dedup_key FROM channel_task WHERE rule_id IS NOT NULL"
                 + " AND opportunity_id IS NULL AND tenant_id=? AND deleted=0 AND status IN ('pending','processing')",
                 ChannelTenantContext.tenantId())) {
-            if (!keys.contains(row.get("dedup_key").toString())) {
+            // 历史数据里 dedup_key 可能为空（早期版本 / 导入）：空指针会让整轮「自动关闭」停掉，
+            // 空键说明这条待办已失去判定依据，按「风险已解除」关掉即可。
+            Object dedupKey = row.get("dedup_key");
+            if (dedupKey == null || !keys.contains(dedupKey.toString())) {
                 jdbcTemplate.update("UPDATE channel_task SET status='cancelled',result=?,lock_version=lock_version+1,updater=?"
                         + " WHERE id=? AND tenant_id=? AND status IN ('pending','processing')", RESULT_AUTO_RESOLVED,
                         updaterLabel, ((Number) row.get("id")).longValue(), ChannelTenantContext.tenantId());
