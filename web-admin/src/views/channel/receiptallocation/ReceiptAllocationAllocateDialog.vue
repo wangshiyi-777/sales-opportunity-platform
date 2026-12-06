@@ -33,6 +33,7 @@ import ReceiptSelect from '../components/ReceiptSelect.vue'
 import ReceivablePlanSelect from '../components/ReceivablePlanSelect.vue'
 import type { FormRules } from 'element-plus'
 import { formatAmountWan } from '../components/useChannelFormat'
+import { generateUUID } from '@/utils'
 
 defineOptions({ name: 'ChannelReceiptAllocationAllocateDialog' })
 const message = useMessage()
@@ -71,9 +72,13 @@ const open = (preset?: {
   formData.receiptId = preset?.receiptId
   formData.receivablePlanId = preset?.receivablePlanId
   formData.amount = preset?.amount
+  // 每次打开核销 = 一次新的核销；提交时复用，连点或超时重试不会核销两次
+  allocateKey.value = `allocate-${generateUUID()}`
   nextTick(() => formRef.value?.clearValidate())
 }
 const emit = defineEmits<{ success: [] }>()
+/** 本次打开的幂等键（打开时生成，提交时复用） */
+const allocateKey = ref('')
 const submitForm = async () => {
   await formRef.value.validate()
   if (!formData.receiptId || !formData.receivablePlanId || formData.amount === undefined) return
@@ -83,7 +88,7 @@ const submitForm = async () => {
       receiptId: formData.receiptId,
       receivablePlanId: formData.receivablePlanId,
       amount: formData.amount,
-      requestKey: `allocate-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+      requestKey: allocateKey.value
     }
     await ReceiptAllocationApi.allocateReceiptAllocation(data)
     message.success('核销成功')
