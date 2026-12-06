@@ -3053,3 +3053,4 @@
 
 - **落地**：`riskActions.riskOutstanding` 统一判断；待办页副行在「几天没动 / 上次电话」之后补一句「还差 13.5 万」，仅当服务端带出金额时出现；`ChannelRisk` 类型补 `amount`。待办页直接显示金额，不必点进台账去查这一期还剩多少。
 - **门禁**：`pnpm ts:check` 0 报错；三文件 eslint 0 error；未改后端、未改 H5。
+- **已完成（8/100）**：本会话累计 `64defa9`、`9f431f8`、`6fcb3a2`、`e94ea09`、`20fd0ea`、`f05add9`、`c06d42c`、`fb87686`，每笔均跑绿 `check-channel-services.sh` 与 `ts:check`。
