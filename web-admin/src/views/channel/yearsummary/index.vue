@@ -44,6 +44,10 @@
         </div>
       </div>
       <el-card shadow="never" class="mt-12px">
+        <div class="flex items-center justify-between">
+          <b>总结正文</b>
+          <el-button link type="primary" size="small" @click="copyText">复制全文</el-button>
+        </div>
         <pre class="report-text">{{ summary.reportText }}</pre>
       </el-card>
     </template>
@@ -61,6 +65,18 @@ const message = useMessage()
 const loading = ref(false)
 const year = ref<string>(String(new Date().getFullYear()))
 const summary = ref<YearSummary>()
+
+/** 复制整段年终总结：要发群或填周报名，"全选再复制"经常漏掉后面的段落 */
+const copyText = async () => {
+  const text = summary.value?.reportText
+  if (!text) return
+  try {
+    await navigator.clipboard.writeText(text)
+    message.success('已复制')
+  } catch {
+    message.warning('浏览器不允许复制，请手动选择文本')
+  }
+}
 
 const getData = async () => {
   if (!year.value) {
