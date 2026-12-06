@@ -854,6 +854,8 @@ const handleRisk = (row: DashboardRisk) => {
     }
     return
   }
+  // 研发类提醒（开发停滞 / 审查问题）：目标就是「记录 → 研发」这一块，
+  // 带上 tab 直接落过去，不再先落在概览让人自己找
   openProjectDetail(row.opportunityId, { tab: action.tab, action: action.action })
 }
 
