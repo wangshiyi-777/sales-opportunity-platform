@@ -38,6 +38,15 @@
       </el-table-column>
       <el-table-column label="冻结时间" prop="freezeTime" min-width="170" />
       <el-table-column label="冻结人" prop="creator" width="120" />
+      <!-- 跨年对比要一眼看出涨跌：同列的「较上年」小字比另做图表更省地方 -->
+      <el-table-column label="合同额（较上年）" min-width="170">
+        <template #default="{ row, $index }">
+          <div>{{ formatAmount(row.contractAmount, '') }}</div>
+          <div v-if="yoyText(row.contractAmount, $index)" class="snap-yoy">
+            {{ yoyText(row.contractAmount, $index) }}
+          </div>
+        </template>
+      </el-table-column>
       <template #empty>
         <el-empty description="还没有年度快照，选择年度后点「冻结该年度」" :image-size="80" />
       </template>
@@ -52,6 +61,22 @@ import { formatAmount } from '../components/useChannelFormat'
 defineOptions({ name: 'ChannelYearSnapshot' })
 
 const message = useMessage()
+/**
+ * 与「上一条快照」（表里上一行，按年度倒序即为上一年）比增减。
+ * 按分求差再换算，避免 0.01 尾差把「持平」写成涨一点。
+ * 没有上一年或上一年为 0 时不比较（除以 0 没有意义）。
+ */
+const yoyText = (value?: number | string | null, index?: number): string => {
+  if (index == null || index <= 0) return ''
+  const prev = Number(list.value[index - 1]?.contractAmount ?? 0)
+  const now = Number(value ?? 0)
+  if (!prev) return ''
+  const diff = Math.round(now * 100) - Math.round(prev * 100)
+  if (diff === 0) return '与上年持平'
+  const pct = ((diff / 100 / prev) * 100).toFixed(1)
+  return `${diff > 0 ? '+' : ''}${pct}% 较上年`
+}
+
 const loading = ref(false)
 /** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */
 const firstLoading = ref(true)
@@ -93,3 +118,11 @@ const freeze = async () => {
 
 onMounted(getList)
 </script>
+
+<style lang="scss" scoped>
+.snap-yoy {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  font-variant-numeric: tabular-nums;
+}
+</style>
