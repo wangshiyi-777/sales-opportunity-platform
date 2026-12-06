@@ -3008,3 +3008,14 @@
 - **落地**：`ChannelRiskSnoozeService.filter` 只拿「自己关的」静默指纹，总控（`channel:finance:secret`）仍按全租户；原来商务 A 把某单顺延 3 天，商务 B 的待办里那条提醒也跟着消失，现在不会了。
 - **单测**：`snoozeOnlyHidesForThePersonWhoSnoozed` —— 协作成员顺延后自己看不到、同部门同事仍看得到、收尾删静默后提醒回来。
 - **门禁**：`check-channel-services.sh` 绿（MysqlTest 157 + RulesTest 7）。
+
+### 2026-12-06 第 165 轮「提 5 砍 4」（两个控制器补齐权限码）
+
+1. **只在服务层校验、控制器保持一致不动** — 正是这条被列为隐患：漏写一次就没人拦得住。
+2. **改成操作级权限码（collection:manage / debt:writeoff）** — 要新造权限码与迁移，AGENTS.md 明令禁止臆造。
+3. **把材料包也要求 secret** — 材料包本来只给合同经办，加上 secret 会让财务自己都打不开。
+4. **顺手给导出也加一套** — 导出面另有 26 个接口，单开一轮更稳。
+5. **按服务层已有的真实权限码补 @PreAuthorize（本轮唯一落地）** — 通过：内外层校验一致、不新增权限码。
+
+- **落地**：`ChannelReceivableCollectionController`（list / create / pack）与 `ChannelReceivableDeductionController`（list / pending / apply / 审批）补齐 `@PreAuthorize`，权限码与 Service 里 `requirePermission` 完全一致；服务层校验保留（供非 HTTP 调用）。
+- **门禁**：`check-channel-services.sh` 绿（MysqlTest 157 + RulesTest 7）。

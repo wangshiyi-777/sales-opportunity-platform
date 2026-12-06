@@ -62,4 +62,12 @@ public interface FileApi {
      */
     byte[] getFileContent(Long id);
 
+    /**
+     * 只读文件元信息（不读内容）：给需要先判断大小再决定要不要流的调用方用。
+     *
+     * @param id 文件编号（infra_file）
+     * @return 文件元信息；不存在返回 {@code null}
+     */
+    com.company.sales.module.infra.dal.dataobject.file.FileDO getFile(Long id);
+
 }

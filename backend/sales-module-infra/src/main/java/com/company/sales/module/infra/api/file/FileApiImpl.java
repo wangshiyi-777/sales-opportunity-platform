@@ -31,6 +31,11 @@ public class FileApiImpl implements FileApi {
     }
 
     @Override
+    public com.company.sales.module.infra.dal.dataobject.file.FileDO getFile(Long id) {
+        return id == null ? null : fileService.getFile(id);
+    }
+
+    @Override
     public byte[] getFileContent(Long id) {
         if (id == null) {
             return null;

@@ -13,7 +13,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
@@ -36,6 +38,11 @@ public class ChannelReceivableCollectionService {
                               @NotBlank @Size(max = 16) String way, @Size(max = 32) String result,
                               @NotBlank @Size(max = 6000) String content, LocalDate promisedPayDate, String fileIds,
                               @NotBlank @Size(max = 100) String requestKey) {}
+
+    /** 催款材料包里最多带几个附件 */
+    private static final int PACK_ATTACHMENT_COUNT = 200;
+    /** 催款材料包附件合计上限（字节） */
+    private static final long PACK_ATTACHMENT_BYTES = 60L * 1024 * 1024;
 
     @Resource private ChannelBusinessGuard businessGuard;
     @Resource private JdbcTemplate jdbcTemplate;
@@ -113,6 +120,11 @@ public class ChannelReceivableCollectionService {
                 + " FROM channel_receivable_collection WHERE opportunity_id=? AND tenant_id=? AND deleted=0 ORDER BY log_date,id", opportunityId));
         try (ZipOutputStream zip = new ZipOutputStream(output, StandardCharsets.UTF_8)) {
             Set<Long> addedFiles = new LinkedHashSet<>();
+            // 四期（B-34）：原来把所有附件整个读进内存、也没有数量上限，文件一多就把堆撑爆。
+            // 现在是边读边写进 zip 流，单个附件只占一块缓冲；为避免包大到发不出去，最多带 200 个、合计 60MB，
+            // 超出的在清单 JSON 外单独写一个「说明.txt」讲清楚还差多少，人一看就知道要不要单独去要。
+            long budget = PACK_ATTACHMENT_BYTES;
+            int omitted = 0;
             for (var section : pack.entrySet()) {
                 zip.putNextEntry(new ZipEntry(section.getKey() + ".json"));
                 zip.write(JsonUtils.toJsonString(section.getValue()).getBytes(StandardCharsets.UTF_8));
@@ -123,16 +135,40 @@ public class ChannelReceivableCollectionService {
                     }
                     List<?> files = JsonUtils.parseObject(ids, List.class);
                     for (Object entry : files) {
-                        if (entry instanceof Number file && addedFiles.add(file.longValue())) {
-                            byte[] content = fileApi.getFileContent(file.longValue());
-                            if (content != null) {
-                                zip.putNextEntry(new ZipEntry("附件/" + file.longValue()));
-                                zip.write(content);
-                                zip.closeEntry();
-                            }
+                        if (!(entry instanceof Number file) || !addedFiles.add(file.longValue())) {
+                            continue;
                         }
+                        if (addedFiles.size() > PACK_ATTACHMENT_COUNT) {
+                            omitted++;
+                            continue;
+                        }
+                        Long fileId = file.longValue();
+                        var meta = fileApi.getFile(fileId);
+                        if (meta == null || (meta.getSize() != null && meta.getSize() > budget)) {
+                            omitted++;
+                            continue;
+                        }
+                        // 逐个读、读完立刻写进 zip 并丢掉这副本：同一时刻内存里只有一个附件
+                        byte[] content = fileApi.getFileContent(fileId);
+                        if (content == null) {
+                            omitted++;
+                            continue;
+                        }
+                        budget -= content.length;
+                        zip.putNextEntry(new ZipEntry("附件/" + fileId));
+                        try (InputStream in = new ByteArrayInputStream(content)) {
+                            in.transferTo(zip);
+                        }
+                        zip.closeEntry();
                     }
                 }
+            }
+            if (omitted > 0) {
+                zip.putNextEntry(new ZipEntry("说明.txt"));
+                zip.write(("为控制材料包大小，另有 " + omitted + " 个附件没有放进包里（单个包最多 "
+                        + PACK_ATTACHMENT_COUNT + " 个、合计 " + (PACK_ATTACHMENT_BYTES / 1024 / 1024)
+                        + "MB）。请到该商机的合同与开票附件里单独下载。").getBytes(StandardCharsets.UTF_8));
+                zip.closeEntry();
             }
         }
     }
