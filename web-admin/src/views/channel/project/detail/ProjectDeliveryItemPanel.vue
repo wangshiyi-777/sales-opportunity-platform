@@ -55,6 +55,8 @@
             {{ nextLabel(item.status) }}
           </el-button>
         </template>
+        <!-- 待验证但自己不能拍板：说清楚在等谁，免得以为系统卡住 -->
+        <span v-else-if="item.status === 'to_verify'" class="ch-text-amber">等验证人确认</span>
       </span>
     </div>
 
