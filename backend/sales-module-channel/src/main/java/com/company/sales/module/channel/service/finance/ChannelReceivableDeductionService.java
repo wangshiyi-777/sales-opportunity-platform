@@ -40,7 +40,8 @@ public class ChannelReceivableDeductionService {
         Long opportunityId = opportunityId(planId);
         businessGuard.requireOpportunity(opportunityId, false);
         return jdbcTemplate.queryForList("SELECT id, deduction_type deductionType, amount, reason, status, file_ids fileIds,"
-                        + " approved_by approvedBy, approved_time approvedTime, reject_reason rejectReason, reversal_reason reversalReason"
+                        + " create_time createTime, approved_by approvedBy, approved_time approvedTime,"
+                        + " reject_reason rejectReason, reversal_reason reversalReason"
                         + " FROM channel_receivable_deduction WHERE receivable_plan_id=? AND tenant_id=? AND deleted=0 ORDER BY id DESC", planId, tenant());
     }
 

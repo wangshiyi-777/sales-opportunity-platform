@@ -42,6 +42,9 @@
               <template #default="{ row }">{{ formatAmount(row.amount) }}</template>
             </el-table-column>
             <el-table-column label="原因" prop="reason" />
+            <el-table-column label="申请时间" width="150">
+              <template #default="{ row }">{{ formatDate(row.createTime) }}</template>
+            </el-table-column>
             <el-table-column label="状态" width="100">
               <template #default="{ row }">{{ deductionStatus[row.status] ?? row.status }}</template>
             </el-table-column>
@@ -107,6 +110,8 @@ interface Deduction {
   amount: number
   reason: string
   status: string
+  /** 这条扣减是财务什么时候提的：审批时先看晾了多久 */
+  createTime?: string | null
 }
 const logs = ref<CollectionLog[]>([])
 const deductions = ref<Deduction[]>([])

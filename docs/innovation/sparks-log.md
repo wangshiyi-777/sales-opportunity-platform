@@ -3206,3 +3206,15 @@
 4. **只改前端不亮按钮** — 按钮本来在「交付」组里，是点进去 403，前端改不了。
 
 - **放弃原因**：把 `requireProjectVisible` 改成 LEFT JOIN + `internalProjectVisibility` 后，`lockProjectForDelivery`（按商机加锁）对内部项目仍直接报「无权访问」，连带 22 个用例报错。要干净收敛得同时动加锁链路，超出「最小侵入」范围，本轮 `git checkout --` 回滚并记入待办。
+
+### 2026-12-06 第 182 轮「提 5 砍 4」（平账扣减看得到是几天前提的）
+
+1. **在后端算「已等 N 天」** — 只是展示，前端按申请时间算即可，接口不必多一个派生字段。
+2. **在待审批列表里加排序依据** — 后端本来就按申请时间排，缺的是「看得见」。
+3. **把申请时间塞进原因那一列** — 原因常很长，混在一起两边都看不清。
+4. **只给总控显示时间** — 财务也想知道自己提的单排到哪了。
+5. **列表补一列「申请时间」，接口带出 createTime（本轮唯一落地）** — 通过：一次查询多取一列、两端同口径。
+
+- **落地**：`ChannelReceivableDeductionService.list` 补 `create_time createTime`；「平账扣减」页签在原因后补一列「申请时间」，审批人先看这笔晾了多久。
+- **单测**：`deductionListCarriesCreateTime` —— 扣减列表带出申请时间。
+- **门禁**：`check-channel-services.sh` 绿（MysqlTest 163 + RulesTest 7）；`pnpm ts:check` 0 报错；该页 eslint 0 error。

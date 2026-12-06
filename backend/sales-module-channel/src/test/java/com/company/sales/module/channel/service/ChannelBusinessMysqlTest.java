@@ -1109,6 +1109,20 @@ class ChannelBusinessMysqlTest {
     }
 
     /**
+     * 平账扣减列表要带「申请时间」：审批人先看晾了多久，不看的话没法排先后。
+     */
+    @Test
+    void deductionListCarriesCreateTime() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_receivable_deduction(receivable_plan_id,contract_id,opportunity_id,deduction_type,"
+                + "amount,reason,file_ids,status,request_key,tenant_id)"
+                + " VALUES(1,1,1,'bank_fee',10,'银行手续费',JSON_ARRAY(),'pending_approval','ded-time-1',1)");
+        var rows = deductionService.list(1L);
+        assertFalse(rows.isEmpty(), "至少一条扣减");
+        assertNotNull(rows.get(0).get("createTime"), () -> "扣减要带申请时间：" + rows.get(0));
+    }
+
+    /**
      * 待付应付关联的期次已经收清了：清单要标「条件已成立，待付款」，别让人以为还在等钱。
      * 期次没收到账的，不给这句提示。
      */
