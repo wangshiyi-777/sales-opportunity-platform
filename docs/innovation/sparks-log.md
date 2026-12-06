@@ -2984,3 +2984,15 @@
 - **落地**：`ChannelMobileQueryService.opportunity` 对非商务关系，把跟进正文与联系人 `partyName` 里的渠道方名称替换为「渠道方」（原文字数、句意不动）；渠道名原文只在服务端参与替换、`rawChannelName` 不下发；没有 `channel:customer-contact:view` 的账号（纯研发）联系人整块不返回。
 - **单测**：`mobileDetailMasksChannelNameForDeliveryOnly` —— 负责人看原文；交付成员看「渠道方 王经理」；无客户联系方式能力则联系人列表为空。
 - **门禁**：`check-channel-services.sh` 绿（MysqlTest 155 + RulesTest 7）；`pnpm ts:check` 0 报错。
+
+### 2026-12-06 第 163 轮「提 5 砍 4」（删主体不再一查就崩）
+
+1. **把这几张表补上 deleted 列** — 关联关系表本来就没有软删语义，为一处校验改表结构，影响面大。
+2. **遇到报错就当成「没引用」放行** — 会把「确实被引用」的主体也删掉，正好制造脏数据。
+3. **只改这一次删除入口** — 联系人删除、联系人换主体用的是同一段检查，留着下次照崩。
+4. **把引用表清单写死哪张有 deleted** — 后人加表又会踩同一个坑。
+5. **按表结构判断有没有 deleted，查一次缓存（本轮唯一落地）** — 通过：一次调用同时修好主体与联系人两条删除链。
+
+- **落地**：`ChannelBasicDataGuard.assertNoReferences` 逐表判断是否带软删列，无软删列的表去掉 `deleted=b'0'` 条件；判断结果按表名缓存（表结构运行时不变）。
+- **单测**：`partyDeleteChecksReferenceTablesWithoutSoftDelete` —— 有引用时给出「已被业务数据引用」的业务错误（而不是 SQL 异常），解除后能正常删除。
+- **门禁**：`check-channel-services.sh` 绿（MysqlTest 156 + RulesTest 7）。

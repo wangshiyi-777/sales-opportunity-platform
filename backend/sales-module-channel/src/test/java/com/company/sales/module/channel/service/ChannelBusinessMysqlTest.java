@@ -191,6 +191,7 @@ class ChannelBusinessMysqlTest {
     @Resource private com.company.sales.module.channel.service.mobile.ChannelMobileActionService mobileActionService;
     @Resource private com.company.sales.module.channel.service.mobile.ChannelMobileBootstrapService bootstrapService;
     @Resource private com.company.sales.module.channel.service.receivableledger.ChannelReceivableLedgerService ledgerService;
+    @Resource private com.company.sales.module.channel.service.party.PartyService partyService;
 
     @BeforeEach
     void seed() {
@@ -1101,6 +1102,29 @@ class ChannelBusinessMysqlTest {
         assertTrue(again.stream().filter(t -> "overdue_receivable".equals(t.get("kind")))
                 .allMatch(t -> t.get("contractId") == null));
         permissionApi.denied = null;
+    }
+
+    /**
+     * 四期（B-14）：删主体前的引用检查要逐表查。少数关联表没有 deleted 列，
+     * 原来统一拼 deleted=b'0'，一查到就报 Unknown column，删主体直接 500。
+     */
+    @Test
+    void partyDeleteChecksReferenceTablesWithoutSoftDelete() {
+        login(1L, 1L);
+        // 先清掉种子数据里对主体 1 的引用，只留下「还款承诺」这一张引用表
+        jdbc.update("DELETE FROM channel_receipt WHERE payer_party_id=1");
+        jdbc.update("UPDATE channel_contract SET settlement_channel_party_id=NULL WHERE settlement_channel_party_id=1");
+        jdbc.update("INSERT INTO channel_debt_promise(id,channel_party_id,amount,promised_date,made_date,status,request_key,tenant_id)"
+                + " VALUES(1,1,100,CURRENT_DATE,CURRENT_DATE,'open','promise-test-1',1)");
+
+        // 关键：引用检查必须走到「已被引用」这一条，而不是因为某张表没有 deleted 列直接抛 SQL 错
+        assertError(com.company.sales.module.channel.enums.ErrorCodeConstants.RECORD_REFERENCED.getCode(),
+                () -> partyService.deleteParty(1L));
+
+        // 引用解除后能正常删掉（说明检查本身没有误伤）
+        jdbc.update("DELETE FROM channel_debt_promise WHERE id=1");
+        partyService.deleteParty(1L);
+        assertNull(partyService.getParty(1L));
     }
 
     /**

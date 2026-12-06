@@ -106,12 +106,29 @@ public class ChannelBasicDataGuard {
         }
     }
 
+    /**
+     * 有 deleted 列的表（绝大多数）。少数几张物流意义的关联表没有 deleted 列，
+     * 统一按 deleted=b'0' 过滤会直接报 Unknown column，删除校验整条挂掉。
+     */
+    private static final java.util.concurrent.ConcurrentMap<String, Boolean> SOFT_DELETE_TABLES =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** 这张表有没有软删列；查一次缓存起来（表结构不会在运行时变） */
+    private boolean hasSoftDelete(String table) {
+        return SOFT_DELETE_TABLES.computeIfAbsent(table, name -> {
+            Long count = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name=?"
+                            + " AND column_name='deleted'", Long.class, name);
+            return count != null && count > 0;
+        });
+    }
+
     private void assertNoReferences(List<String[]> references, Long resourceId) {
         Long tenantId = ChannelTenantContext.tenantId();
         for (String[] reference : references) {
             Long count = jdbcTemplate.queryForObject(
                     "SELECT COUNT(*) FROM " + reference[0] + " WHERE " + reference[1]
-                            + "=? AND tenant_id=? AND deleted=b'0'",
+                            + "=? AND tenant_id=?" + (hasSoftDelete(reference[0]) ? " AND deleted=b'0'" : ""),
                     Long.class, resourceId, tenantId);
             if (count != null && count > 0) {
                 throw exception(RECORD_REFERENCED);
