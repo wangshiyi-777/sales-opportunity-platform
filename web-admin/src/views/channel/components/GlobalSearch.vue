@@ -39,7 +39,15 @@
           </div>
         </div>
       </template>
-      <el-empty v-else-if="keyword && !loading" description="没搜到，换个词试试" :image-size="60" />
+      <el-empty
+        v-else-if="keyword && !loading && !searchFailed"
+        description="没搜到，换个词试试"
+        :image-size="60"
+      />
+      <!-- 网络或服务出问题与「没搜到」是两件事：否则用户会以为系统里真的没有 -->
+      <div v-else-if="keyword && !loading && searchFailed" class="gs-tip">
+        搜索没成功，可能是网络不稳，请再试一次
+      </div>
       <div v-else class="gs-tip">输入名称或编号开始搜索</div>
     </div>
   </ElDialog>
@@ -61,6 +69,8 @@ const keyword = ref('')
 const list = ref<ChannelSearchItem[]>([])
 const inputRef = ref<HTMLInputElement>()
 const activeKey = ref('')
+/** 上一次搜索是否失败（网络/服务异常），与「没搜到」分开提示 */
+const searchFailed = ref(false)
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
 const shortcutLabel = computed(() => (isMac ? '⌘ K' : 'Ctrl K'))
@@ -97,11 +107,15 @@ watch(keyword, (value) => {
     // 四期（W-14）：请求序号。慢的旧响应不能覆盖新关键字的结果
     const seq = ++searchSeq
     loading.value = true
+    searchFailed.value = false
     try {
       const data = (await ChannelSearchApi.search(text)) ?? []
       if (seq === searchSeq) list.value = data
     } catch {
-      if (seq === searchSeq) list.value = []
+      if (seq === searchSeq) {
+        list.value = []
+        searchFailed.value = true
+      }
     } finally {
       if (seq === searchSeq) loading.value = false
     }
@@ -112,6 +126,7 @@ const open = () => {
   visible.value = true
   keyword.value = ''
   list.value = []
+  searchFailed.value = false
   nextTick(() => inputRef.value?.focus())
 }
 
