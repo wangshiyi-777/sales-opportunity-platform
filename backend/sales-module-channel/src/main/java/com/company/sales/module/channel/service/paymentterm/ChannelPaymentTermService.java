@@ -98,9 +98,18 @@ public class ChannelPaymentTermService {
                 + "   AND rp.tenant_id=c.tenant_id AND rp.deleted=0 AND rp.payment_term_days IS NOT NULL) AS avg_term_days,";
     }
 
+    /**
+     * 回款天数 = 到账时间 − 签约日期。
+     *
+     * <p>以前取 {@code r.opportunity_id=c.opportunity_id}：一单有多份本方合同时，别的合同的到账也被算进来，
+     * 平均天数会被签得早的那份拉长（甚至出现负数）。只取「核销到本合同期次」的到账，
+     * 与应收计划、核销记录同一口径。
+     */
     private static String avgDaysSelect() {
         return " (SELECT AVG(DATEDIFF(r.received_time, c.signed_date)) FROM channel_receipt r"
-                + "   WHERE r.opportunity_id=c.opportunity_id AND r.tenant_id=c.tenant_id AND r.deleted=0"
+                + "   JOIN channel_receipt_allocation a ON a.receipt_id=r.id AND a.tenant_id=r.tenant_id AND a.deleted=0"
+                + "   JOIN channel_receivable_plan p ON p.id=a.receivable_plan_id AND p.tenant_id=a.tenant_id AND p.deleted=0"
+                + "   WHERE p.contract_id=c.id AND r.tenant_id=c.tenant_id AND r.deleted=0"
                 + "   AND r.status='confirmed' AND c.signed_date IS NOT NULL) AS avg_days";
     }
 
