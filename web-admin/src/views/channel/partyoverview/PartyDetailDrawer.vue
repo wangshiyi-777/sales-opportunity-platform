@@ -32,6 +32,8 @@
       <!-- 联系人 -->
       <div class="pv-section-head">
         <span>联系人（{{ contacts.length }}）</span>
+        <!-- 没有联系人 = 打不通电话，催款时最先卡住，点一句 -->
+        <span v-if="!contacts.length" class="pv-no-contact">还没有联系人，催款前先加一个</span>
         <el-button
           link
           type="primary"
@@ -204,5 +206,11 @@ defineExpose({ open })
 
 .pv-danger {
   color: var(--el-color-danger);
+}
+
+.pv-no-contact {
+  margin-left: 8px;
+  font-size: 12px;
+  color: var(--el-color-warning-dark-2);
 }
 </style>
