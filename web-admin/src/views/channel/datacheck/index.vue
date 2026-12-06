@@ -14,6 +14,11 @@
       </el-col>
     </el-row>
 
+    <!-- 只说一句总体结论：几项达标、几项要补，翻不翻表都心里有数 -->
+    <div v-if="!firstLoading && summary" class="check-overall" :class="{ 'is-warn': pendingCount > 0 }">
+      {{ overallText }}
+    </div>
+
     <el-skeleton v-if="firstLoading" :rows="8" animated />
     <el-table v-else :data="summary?.checks ?? []" :stripe="true">
       <el-table-column label="自检项" prop="label" min-width="200" />
@@ -55,6 +60,17 @@ const counters = computed(() => [
   { label: '还款承诺', value: summary.value?.promiseCount ?? 0 }
 ])
 
+/** 还需补录的自检项数量；0 表示全部达标 */
+const pendingCount = computed(() => (summary.value?.checks ?? []).filter((item) => item.level !== 'ok').length)
+const okCount = computed(() => (summary.value?.checks ?? []).filter((item) => item.level === 'ok').length)
+const overallText = computed(() => {
+  const checks = summary.value?.checks ?? []
+  if (!checks.length) return '还没有可自检的数据'
+  return pendingCount.value === 0
+    ? `自检 ${checks.length} 项全部达标，系统里已有的是完整的一份。`
+    : `自检 ${checks.length} 项：${okCount.value} 项达标、${pendingCount.value} 项还需补录（见下表）。`
+})
+
 const load = async () => {
   loading.value = true
   try {
@@ -67,3 +83,15 @@ const load = async () => {
 
 onMounted(load)
 </script>
+
+<style lang="scss" scoped>
+.check-overall {
+  margin-bottom: 10px;
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+}
+
+.check-overall.is-warn {
+  color: var(--el-color-warning-dark-2);
+}
+</style>
