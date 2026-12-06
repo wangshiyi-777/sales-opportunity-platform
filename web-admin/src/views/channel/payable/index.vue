@@ -71,6 +71,11 @@
             @click="openForm(row)"
             >未约付款日</el-button
           >
+          <!-- 已付 / 没有约期的待付：这里原本是一片空白，把「还有几天到期」补上，不用自己去数 -->
+          <span v-else-if="row.status === 'open'" class="payable-due-soon">
+            {{ dueSoonText(row.dueDate) }}
+          </span>
+          <span v-else class="payable-due-muted">已付</span>
         </template>
       </el-table-column>
       <el-table-column label="操作" width="140" align="center" fixed="right">
@@ -263,6 +268,18 @@ const load = async () => {
   }
 }
 
+/** 待付且已约付款日、还没到期：还剩几天 / 就是今天；解析不出日期就不显示 */
+const dueSoonText = (dueDate?: string | null): string => {
+  if (!dueDate) return ''
+  const due = new Date(`${String(dueDate).slice(0, 10)}T00:00:00`)
+  if (Number.isNaN(due.getTime())) return ''
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const days = Math.round((due.getTime() - today.getTime()) / 86_400_000)
+  if (days === 0) return '今天到期'
+  return `${days} 天后到期`
+}
+
 const openForm = (row?: Payable) => {
   Object.assign(form, {
     id: row?.id,
@@ -351,3 +368,16 @@ const remove = async (row: Payable) => {
 
 onMounted(load)
 </script>
+
+<style lang="scss" scoped>
+.payable-due-soon {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.payable-due-muted {
+  font-size: 12px;
+  color: var(--el-text-color-placeholder);
+}
+</style>
