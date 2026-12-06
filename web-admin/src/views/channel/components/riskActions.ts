@@ -47,7 +47,8 @@ export const RISK_META: Record<string, { label: string; tagType: string }> = {
   signed_not_invoiced: { label: '签了未开票', tagType: 'warning' },
   unconfirmed_change: { label: '变更未确认', tagType: 'info' },
   annual_fee: { label: '年费续签', tagType: 'warning' },
-  payable_due: { label: '应付可付款', tagType: 'info' },
+  // 这是花钱的提醒，不是要回钱：灰蓝而不是「好消息」的绿，免得和进账类混成一个颜色
+  payable_due: { label: '应付可付款', tagType: 'primary' },
   debt_promise_due: { label: '还款承诺到期', tagType: 'warning' },
   debt_limitation: { label: '诉讼时效', tagType: 'danger' },
   // 研发闭环新增三类
