@@ -147,6 +147,10 @@
       >
         <template #default="scope">
           <dict-tag :type="DICT_TYPE.CHANNEL_REQUIREMENT_STATUS" :value="scope.row.status" />
+          <!-- 待确认的需求/问题挂太久最容易烂尾：超过 3 天就说一句 -->
+          <div v-if="waitingDays(scope.row) >= 3" class="req-waiting">
+            待确认 {{ waitingDays(scope.row) }} 天
+          </div>
         </template>
       </el-table-column>
       <el-table-column v-if="!isHidden('owner')" label="确认负责人" align="left" min-width="150">
@@ -264,6 +268,14 @@ import ChannelColumnSetting from '../components/ChannelColumnSetting.vue'
 defineOptions({ name: 'ChannelRequirement' })
 
 const message = useMessage() // 消息弹窗
+/** 待确认的需求 / 问题已经等了多少天；其它状态返回 0。3 天内不打扰，超过才显示 */
+const waitingDays = (row: { createTime?: string | null; status?: string | null }): number => {
+  if (!row.createTime || String(row.status ?? '') !== 'pending') return 0
+  const at = new Date(row.createTime)
+  if (Number.isNaN(at.getTime())) return 0
+  return Math.max(0, Math.floor((Date.now() - at.getTime()) / 86_400_000))
+}
+
 const { userName, opportunityName, loadUsers, loadOpportunities } = useChannelNames()
 const { tableMaxHeight } = useChannelTableHeight() // 表格高度自适应
 const { hidden, isHidden } = useChannelColumns() // 列显隐
@@ -397,3 +409,12 @@ onMounted(async () => {
   getList()
 })
 </script>
+
+<style lang="scss" scoped>
+.req-waiting {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--el-color-warning-dark-2);
+  font-variant-numeric: tabular-nums;
+}
+</style>
