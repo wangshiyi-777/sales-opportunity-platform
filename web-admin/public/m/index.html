@@ -1638,7 +1638,9 @@
         stack: [],
         oppKeyword: '',
         oppMine: true,
-        context: null
+        context: null,
+        /** H5-17：从详情返回时，把商机列表/首页滚回原来的位置 */
+        scrollMemo: {}
       }
 
       /**
@@ -1694,6 +1696,11 @@
         view()
       }
 
+      // H5-17：进详情前记下当前页滚到哪了，返回时回到原位（列表仍是重拉的，但人不会一下跳到顶）
+      const rememberScroll = () => {
+        if (state.tab === 'opps') state.scrollMemo.opps = $('view').scrollTop
+      }
+
       $('backBtn').onclick = () => {
         state.stack.pop()
         render()
@@ -1701,7 +1708,10 @@
 
       function bindOppLinks(root) {
         root.querySelectorAll('[data-opp]').forEach((el) => {
-          el.onclick = () => push(() => renderOpportunity(Number(el.dataset.opp)))
+          el.onclick = () => {
+            rememberScroll()
+            push(() => renderOpportunity(Number(el.dataset.opp)))
+          }
         })
       }
 
@@ -2069,6 +2079,8 @@
       function renderOpps() {
         setTitle('商机', false)
         const view = $('view')
+        // 返回时列表已经重拉过，DOM 一换高度归零：先把位置记下来，渲染完再滚回去
+        const keepTop = state.scrollMemo.opps
         view.innerHTML =
           '<div class="search"><label class="search-box">' + SEARCH_ICON +
           '<input class="input" id="oppSearch" type="search" placeholder="搜索名称或编码" value="' + esc(state.oppKeyword) + '" /></label>' +
@@ -2090,6 +2102,10 @@
           }
         })
         loadOpps()
+        if (keepTop) {
+          view.scrollTop = keepTop
+          delete state.scrollMemo.opps
+        }
       }
 
       /** 四期（H5-15）：商机搜索请求序号，旧的慢响应不能覆盖新关键字的结果 */
