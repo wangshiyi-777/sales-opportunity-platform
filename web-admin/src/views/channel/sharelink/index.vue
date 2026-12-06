@@ -106,6 +106,7 @@
 </template>
 
 <script setup lang="ts">
+import { generateUUID } from '@/utils'
 import { ShareLink, ShareLinkApi } from '@/api/channel/sharelink'
 import { formatDate } from '@/utils/formatTime'
 import ChannelOpportunitySelect from '../components/OpportunitySelect.vue'
@@ -117,6 +118,8 @@ const loading = ref(false)
 /** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */
 const firstLoading = ref(true)
 const saving = ref(false)
+/** 本次填写的幂等键：连点只生成一条链接，成功后换新键 */
+let shareKey = 'share-' + generateUUID()
 const list = ref<ShareLink[]>([])
 const opportunityId = ref<number>()
 const visible = ref(false)
@@ -182,6 +185,8 @@ const getList = async () => {
 }
 
 const openForm = () => {
+  // 新开一次创建 = 一条新链接：换新键，避免沿用上一次的
+  shareKey = 'share-' + generateUUID()
   Object.assign(form, { opportunityId: opportunityId.value, expiresTime: defaultExpires(), watermark: '' })
   visible.value = true
 }
@@ -196,8 +201,10 @@ const submit = async () => {
     const link = await ShareLinkApi.create({
       opportunityId: form.opportunityId,
       expiresTime: form.expiresTime || null,
-      watermark: form.watermark || undefined
+      watermark: form.watermark || undefined,
+      requestKey: shareKey
     })
+    shareKey = 'share-' + generateUUID()
     await copy(link.url)
     message.success('已创建并复制链接')
     visible.value = false

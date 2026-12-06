@@ -67,6 +67,7 @@
 </template>
 
 <script setup lang="ts">
+import { generateUUID } from '@/utils'
 import { ShareLink, ShareLinkApi } from '@/api/channel/sharelink'
 import { formatDate } from '@/utils/formatTime'
 
@@ -105,9 +106,13 @@ const load = async () => {
   }
 }
 
+/** 本次打开生成的幂等键：连点「创建」只会生成一条链接，成功后换新键 */
+let shareKey = 'share-' + generateUUID()
+
 const open = async (id: number, projectName?: string) => {
   opportunityId.value = id
   name.value = projectName || ''
+  shareKey = 'share-' + generateUUID()
   Object.assign(form, { expiresTime: defaultExpires(), watermark: '' })
   visible.value = true
   await load()
@@ -132,8 +137,10 @@ const create = async () => {
     const link = await ShareLinkApi.create({
       opportunityId: opportunityId.value!,
       expiresTime: form.expiresTime || null,
-      watermark: form.watermark || undefined
+      watermark: form.watermark || undefined,
+      requestKey: shareKey
     })
+    shareKey = 'share-' + generateUUID()
     await copy(link.url)
     await load()
   } finally {
