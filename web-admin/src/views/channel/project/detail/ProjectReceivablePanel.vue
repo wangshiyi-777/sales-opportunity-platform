@@ -16,6 +16,8 @@
         合计 {{ formatAmount(totals.total, '') }} · 已收 {{ formatAmount(totals.received, '') }}
         <span v-if="totals.remaining > 0" class="plan-muted">· 未收 {{ formatAmount(totals.remaining, '') }}</span>
         <span v-else class="plan-muted">· 已收齐</span>
+        <!-- 有期次没填到期日：逾期和催收都算不出来，单独点一句 -->
+        <span v-if="noDueCount > 0" class="plan-warn">· {{ noDueCount }} 期还没填到期日</span>
       </span>
     </div>
     <el-table v-if="visiblePlans.length" :data="visiblePlans" :stripe="true" size="small">
@@ -130,6 +132,11 @@ const totals = computed(() => {
   )
   return { total, received, remaining: Math.max(0, sumAmounts([total, -received])) }
 })
+/** 有效期内还没填到期日的期次数：这类期次不会进逾期与催收口径 */
+const noDueCount = computed(
+  () => props.receivablePlans.filter((row) => row.status === 'active' && !row.dueDate).length
+)
+
 const emit = defineEmits<{
   collection: [row: ReceivablePlan, tab?: string]
   edit: [id: number]
@@ -172,5 +179,11 @@ const overdueDays = (row: ReceivablePlan) => {
 .plan-muted {
   font-size: 12px;
   color: var(--el-text-color-secondary);
+}
+</style>
+
+<style lang="scss" scoped>
+.plan-warn {
+  color: var(--el-color-warning-dark-2);
 }
 </style>
