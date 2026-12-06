@@ -22,7 +22,7 @@
           <el-tag size="small" type="primary" effect="plain">一句话</el-tag>
         </div>
       </template>
-      <div v-loading="loading" class="brief-content">{{ today?.content || '暂无简报' }}</div>
+      <div v-loading="loading" class="brief-content">{{ today?.content || todayEmptyText }}</div>
     </el-card>
 
     <el-skeleton v-if="firstLoading" :rows="8" animated />
@@ -66,6 +66,18 @@ const load = async () => {
     firstLoading.value = false
   }
 }
+
+/**
+ * 今天还没生成时别说「暂无简报」：8 点才自动生成，早上 7 点看就成了「没有」，
+ * 而且周末 / 节假日可能压根没有简报。说清楚是「还没到时间」还是「今天没有」。
+ */
+const todayEmptyText = computed(() => {
+  const hour = new Date().getHours()
+  const weekend = [0, 6].includes(new Date().getDay())
+  if (weekend) return '周末不自动生成简报；工作日 8:00 会有当日汇总。'
+  if (hour < 8) return '今天的简报 8:00 自动生成，还没到时间。'
+  return '今天还没有简报（可能到点任务未执行），可稍后再刷新。'
+})
 
 const copy = async (content: string) => {
   if (!content) return
