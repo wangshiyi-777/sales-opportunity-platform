@@ -190,7 +190,10 @@
           </el-tooltip>
           <span v-else class="dev-repo__muted">—</span>
           <!-- 已挂上项目却半年没提交：多半是交付完没人关或挂错了，冒出来让人处理 -->
-          <div v-if="idleDays(row.lastActivityAt) >= 180" class="dev-repo__idle">
+          <div
+            v-if="row.projectId && idleDays(row.lastActivityAt) >= 180"
+            class="dev-repo__idle"
+          >
             已停 {{ relativeTime(row.lastActivityAt) }}
           </div>
         </template>
