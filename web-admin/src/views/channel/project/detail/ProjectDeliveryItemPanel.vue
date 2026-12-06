@@ -38,6 +38,8 @@
       <span class="deliv__assignee ch-text-muted">{{ item.assignee_name || '未派单' }}</span>
       <span class="deliv__status ch-text-muted">{{ DELIVERY_STATUS_LABELS[item.status] }}</span>
       <span class="ch-num deliv__days ch-text-muted">{{ item.estimated_man_days }} 人天</span>
+      <!-- 这条拖了就先说出来：交付池里几十条，光看「待处理」不知道哪条已经误期 -->
+      <span v-if="overdueDays(item) > 0" class="deliv__overdue">拖了 {{ overdueDays(item) }} 天</span>
 
       <span class="deliv__actions">
         <template v-if="item.scope_gate_status === 'pending_decision'">
@@ -161,6 +163,19 @@ const loaded = ref(false)
 const userStore = useUserStore()
 
 const canCreate = computed(() => checkPermi(['channel:delivery-item:create']))
+
+/**
+ * 未关闭的事项过了期望完成日几天；没写日期或在期限内、已关闭都返回 0。
+ * 按天算，不按小时，免得同一天里来回跳。
+ */
+const overdueDays = (item: DeliveryItem): number => {
+  if (!item.due_date || item.status === 'closed') return 0
+  const due = new Date(`${String(item.due_date).slice(0, 10)}T00:00:00`)
+  if (Number.isNaN(due.getTime())) return 0
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  return Math.max(0, Math.floor((today.getTime() - due.getTime()) / 86_400_000))
+}
 // 流转：派单权限或流转权限任一即可（研发/实施只有后者）
 const canUpdate = computed(() =>
   checkPermi(['channel:delivery-item:update', 'channel:delivery-item:update-status'])
@@ -403,6 +418,12 @@ const exportExcel = async () => {
 .deliv__status,
 .deliv__days {
   font-size: 12px;
+}
+
+.deliv__overdue {
+  font-size: 12px;
+  color: var(--el-color-danger);
+  font-variant-numeric: tabular-nums;
 }
 
 .deliv__actions {
