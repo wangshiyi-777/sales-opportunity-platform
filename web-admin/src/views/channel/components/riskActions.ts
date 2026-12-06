@@ -24,6 +24,18 @@ export const RISK_ACTIONS: Record<
   milestone_overdue: { label: '更新进度', tab: 'deliver' }
 }
 
+/**
+ * 这条提醒还差多少钱才算收完。
+ *
+ * <p>收款类风险（逾期、开票未收）的金额由服务端按「这一期的剩余额」算好；
+ * 前端只做展示，不自己拿合同减回款。没有金额的风险返回 null，页面就不显示这一段。
+ */
+export const riskOutstanding = (amount?: number | string | null): number | null => {
+  if (amount === undefined || amount === null || amount === '') return null
+  const num = Number(amount)
+  return Number.isFinite(num) && num > 0 ? num : null
+}
+
 /** 提醒类型中文名（看板与待办页共用） */
 export const RISK_META: Record<string, { label: string; tagType: string }> = {
   stale_opportunity: { label: '跟进超期', tagType: 'info' },

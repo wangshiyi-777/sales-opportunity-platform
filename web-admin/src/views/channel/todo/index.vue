@@ -50,6 +50,8 @@
               >{{ risk.daysSinceProgress }} 天没动</span
             >
             <span v-if="risk.lastTouchSummary">{{ risk.lastTouchSummary }}</span>
+            <!-- 还差多少钱才收完：只给收款类（服务端算好的期次剩余），平时不占版面 -->
+            <span v-if="outstanding(risk)" class="todo-item__amount">还差 {{ formatWan(outstanding(risk)) }}</span>
           </div>
         </div>
         <el-button v-if="action(risk.kind)" link type="primary" @click="handleRisk(risk)">{{
@@ -79,7 +81,8 @@
 <script setup lang="ts">
 import { TaskApi, type ChannelRisk } from '@/api/channel/task'
 import { OpportunityApi } from '@/api/channel/opportunity'
-import { RISK_ACTIONS, RISK_META } from '../components/riskActions'
+import { RISK_ACTIONS, RISK_META, riskOutstanding } from '../components/riskActions'
+import { formatWan } from '../components/useChannelFormat'
 import TodoSettingsDrawer from './TodoSettingsDrawer.vue'
 import { openProjectDetail } from '../components/useOpenProject'
 import CollectionLogDialog from '../debt/CollectionLogDialog.vue'
@@ -103,6 +106,7 @@ const collectionRef = ref()
 const metaLabel = (kind?: string) => RISK_META[kind ?? '']?.label ?? kind ?? ''
 const tagType = (kind?: string) => RISK_META[kind ?? '']?.tagType ?? 'info'
 const action = (kind?: string) => RISK_ACTIONS[kind ?? '']
+const outstanding = (risk: ChannelRisk) => riskOutstanding(risk.amount)
 const chips = computed(() =>
   Object.keys(RISK_META)
     .map((kind) => ({
@@ -222,5 +226,10 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   color: var(--el-text-color-secondary);
   display: flex;
   gap: 12px;
+}
+
+.todo-item__amount {
+  font-variant-numeric: tabular-nums;
+  color: var(--el-color-danger);
 }
 </style>

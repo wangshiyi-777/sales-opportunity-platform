@@ -42,6 +42,8 @@ export interface ChannelRisk {
   daysSinceProgress?: number | null
   /** 最近一次跟进的方式（如「上次电话」） */
   lastTouchSummary?: string | null
+  /** 收款类风险：这一期还没收的钱（服务端算好，前端不自己减） */
+  amount?: number | string | null
 }
 
 // 内部跟进与催办待办 API
