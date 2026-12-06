@@ -2,6 +2,10 @@
   <div class="reminder-rule">
     <el-skeleton v-if="firstLoading" :rows="5" animated />
     <template v-else>
+      <!-- 全关掉了最容易被忽略：待办就再也不会自动冒出来，先点一句 -->
+      <div v-if="list.length && disabledCount === list.length" class="reminder-rule__off">
+        所有提醒规则都已关闭，待办不会再自动生成
+      </div>
       <div v-for="rule in list" :key="rule.id" class="reminder-rule__row">
         <div class="reminder-rule__main">
           <div class="reminder-rule__text">
@@ -54,6 +58,9 @@ const message = useMessage()
 const firstLoading = ref(true)
 const loading = ref(false)
 const list = ref<ReminderRule[]>([])
+// 已关闭的规则条数（用于判断是不是全关了）
+const disabledCount = computed(() => list.value.filter((rule) => !rule.enabled).length)
+
 
 const getList = async () => {
   loading.value = true
@@ -133,5 +140,16 @@ onMounted(getList)
   margin-top: 4px;
   font-size: 12px;
   color: var(--el-text-color-secondary);
+}
+</style>
+
+<style lang="scss" scoped>
+.reminder-rule__off {
+  margin-bottom: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--el-color-warning-dark-2);
+  border: 1px solid var(--el-color-warning-light-5);
+  border-radius: var(--el-border-radius-base);
 }
 </style>
