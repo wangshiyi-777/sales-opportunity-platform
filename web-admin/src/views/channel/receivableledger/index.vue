@@ -90,6 +90,10 @@
         共 {{ unallocated.length }} 笔，未核销合计
         <b>{{ formatWan(unallocatedTotal) }}</b>
       </span>
+      <!-- 拖得最久的一笔挂了多少天：钱到账没核销，越久越容易在对账时被漏掉 -->
+      <span v-if="oldestUnallocatedDays > 0" class="ledger-warning">
+        最长一笔已挂 {{ oldestUnallocatedDays }} 天
+      </span>
       <el-button link type="primary" size="small" @click="copyUnallocated">复制清单</el-button>
       <el-button link size="small" @click="exportUnallocated">导出表格</el-button>
       <span v-if="unallocated.length >= RECORD_LIMIT" class="ledger-muted">（已达 {{ RECORD_LIMIT }} 条上限，请先处理一部分）</span>
@@ -670,6 +674,15 @@ const handleQuery = () => {
 }
 /** 到账未核销合计与复制：财务周会/对账要用 */
 const unallocatedTotal = computed(() => sumAmounts(unallocated.value.map((row) => row.unallocated)))
+// 未核销到账里拖得最久的那笔挂了几天：从到账日算起，越久越该先核
+const oldestUnallocatedDays = computed(() => {
+  let max = 0
+  for (const row of unallocated.value) {
+    const days = daysAgo(row.receivedTime)
+    if (days != null && days > max) max = days
+  }
+  return max
+})
 const copyUnallocated = async () => {
   const rows = unallocated.value.filter((row) => Number(row.unallocated ?? 0) > 0)
   if (!rows.length) {
