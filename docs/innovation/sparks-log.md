@@ -3019,3 +3019,14 @@
 
 - **落地**：`ChannelReceivableCollectionController`（list / create / pack）与 `ChannelReceivableDeductionController`（list / pending / apply / 审批）补齐 `@PreAuthorize`，权限码与 Service 里 `requirePermission` 完全一致；服务层校验保留（供非 HTTP 调用）。
 - **门禁**：`check-channel-services.sh` 绿（MysqlTest 157 + RulesTest 7）。
+
+### 2026-12-06 第 166 轮「提 5 砍 4」（催款材料包不再把内存撑爆）
+
+1. **只加文件数量上限** — 单个 80MB 的扫描件照样一次读进内存，堆一样爆。
+2. **超出就直接报错拒绝出包** — 财务出一份材料包是为了去催款，报错等于干不了活。
+3. **给 FileApi 加真正的流式接口** — 要透传存储客户端分块读，改动面覆盖 infra 模块，风险大。
+4. **前端分页下载再合并** — 改下载链路，且手机端没法合并 zip。
+5. **出包时限量 + 逐个读、读完即丢 + 写一份说明（本轮唯一落地）** — 通过：不报错、不撑爆、少带了什么一目了然。
+
+- **落地**：`ChannelReceivableCollectionService.writePack` 最多带 200 个附件、合计 60MB；每个附件读进来写完立刻丢掉（同一时刻内存只有一个附件）；被跳过的附件数写进 zip 里的「说明.txt」，告诉人去哪单独下载。`FileApi` 新增只读元信息 `getFile`（大小字段），供出包前先判断大小。
+- **门禁**：`check-channel-services.sh` 绿（MysqlTest 157 + RulesTest 7）。
