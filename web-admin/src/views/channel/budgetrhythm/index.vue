@@ -30,7 +30,15 @@
       <el-table-column label="签约额" min-width="130">
         <template #default="{ row }">{{ formatAmount(row.signAmount, '') }}</template>
       </el-table-column>
-      <el-table-column label="最终客户付款笔数" prop="paymentCount" width="150" />
+      <el-table-column label="最终客户付款笔数" width="170">
+        <template #default="{ row }">
+          {{ row.paymentCount }}
+          <!-- 光有笔数看不出钱多不多：平均每笔写清楚，方便判断是不是小单凑数 -->
+          <div v-if="Number(row.paymentCount) > 0" class="pay-avg">
+            均 {{ formatAmount(paymentAvg(row), '') }}
+          </div>
+        </template>
+      </el-table-column>
       <el-table-column label="付款额" min-width="130">
         <template #default="{ row }">{{ formatAmount(row.paymentAmount, '') }}</template>
       </el-table-column>
@@ -64,6 +72,13 @@ const maxSign = computed(() =>
 )
 
 /** 签约额最高的月份（并列都算）：看客户的签单节奏用 */
+// 该月最终客户平均每笔付款额；没有笔数返回 null（不显示），避免除 0
+const paymentAvg = (row: BudgetRhythmBucket): string | null => {
+  const count = Number(row.paymentCount ?? 0)
+  if (!count) return null
+  return (Math.round(Number(row.paymentAmount ?? 0) * 100) / count / 100).toFixed(2)
+}
+
 const peakMonths = computed(() => {
   if (!maxSign.value) return [] as number[]
   return buckets.value
@@ -103,5 +118,14 @@ onMounted(getData)
   height: 100%;
   border-radius: 5px;
   background: var(--el-color-primary);
+}
+</style>
+
+<style lang="scss" scoped>
+.pay-avg {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  font-variant-numeric: tabular-nums;
 }
 </style>
