@@ -48,6 +48,11 @@
         <el-button size="small" @click="settleMode = false">取消</el-button>
         <el-button size="small" type="primary" :loading="saving" @click="saveSettle">保存核定</el-button>
       </div>
+      <!-- 占比是「谁干了多少」的核心，但它默认每人一行看不清合计对不对：先给一行合计 -->
+      <div v-if="rows.length" class="share__sum">
+        合计 <b class="ch-num">{{ totalDays }}</b> 人天 ·
+        占比合计 <b class="ch-num" :class="{ 'is-off': percentOff }">{{ totalPercent }}%</b>
+      </div>
       <div v-if="frozen" class="share__frozen">项目已结项，人天与人工成本已冻结，不再变动。</div>
     </template>
   </section>
@@ -65,6 +70,16 @@ import { checkPermi } from '@/utils/permission'
  * 三段可见性由服务端裁剪：PM 看不到金额列（字段为 null），研发只看自己一行。
  */
 defineOptions({ name: 'ProjectMemberSharePanel' })
+
+/** 人天合计（按两位小数，与列表展示一致） */
+const totalDays = computed(() =>
+  rows.value.reduce((sum, row) => sum + Number(row.settledManDays ?? 0), 0).toFixed(2)
+)
+/** 占比合计：正常应为 100%，四舍五入后可能差 1，明显偏离说明有人没算进去 */
+const totalPercent = computed(() =>
+  Math.round(rows.value.reduce((sum, row) => sum + Number(row.contributionPercent ?? 0), 0))
+)
+const percentOff = computed(() => totalPercent.value !== 100)
 
 const props = defineProps<{ projectId?: number }>()
 const message = useMessage()
@@ -192,5 +207,16 @@ const saveSettle = async () => {
   margin-top: 6px;
   font-size: 12px;
   color: var(--ch-ink-3);
+}
+
+.share__sum {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.share__sum .is-off {
+  color: var(--el-color-danger);
 }
 </style>
