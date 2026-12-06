@@ -36,8 +36,14 @@
           <span v-else class="share-never">一次都没打开</span>
         </template>
       </el-table-column>
-      <el-table-column label="最近查看" prop="lastViewTime" min-width="170">
-        <template #default="{ row }">{{ row.lastViewTime || '-' }}</template>
+      <el-table-column label="最近查看" prop="lastViewTime" min-width="180">
+        <template #default="{ row }">
+          {{ row.lastViewTime || '-' }}
+          <!-- 最后一次打开是一周前：对方看过就搁着了，别再等回音，直接问一句 -->
+          <div v-if="silentViewDays(row) >= 7" class="share-silent">
+            已 {{ silentViewDays(row) }} 天没人再看
+          </div>
+        </template>
       </el-table-column>
       <el-table-column label="状态" width="110" align="center">
         <template #default="{ row }">
@@ -163,6 +169,14 @@ const isExpired = (row: { expiresTime?: string | null }) => {
   return Number.isFinite(time) && time < Date.now()
 }
 /** 有效链接的剩余时间：48 小时内标黄，已过就写「已过期 N 天」 */
+// 最近一次被打开距今几天；从没打开过或解析不出返回 0（未打开由「查看次数」那列负责说）
+const silentViewDays = (row: { lastViewTime?: string | null }): number => {
+  if (!row.lastViewTime) return 0
+  const at = new Date(row.lastViewTime).getTime()
+  if (!Number.isFinite(at)) return 0
+  return Math.max(0, Math.floor((Date.now() - at) / 86_400_000))
+}
+
 const expiresIn = (row: { expiresTime?: string | null; status?: string }) => {
   if (!row.expiresTime) return ''
   const time = new Date(row.expiresTime).getTime()
@@ -253,3 +267,11 @@ onMounted(getList)
   color: var(--el-text-color-secondary);
 }
 
+<style lang="scss" scoped>
+.share-silent {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  font-variant-numeric: tabular-nums;
+}
+</style>
