@@ -1419,7 +1419,12 @@
         annual_fee: '年费与续签',
         debt_promise_due: '还款承诺到期',
         debt_limitation: '诉讼时效',
-        payable_due: '应付可付款'
+        payable_due: '应付可付款',
+        // 下面四类是电脑端早就有、手机上原来直接显示英文代码的（H5）
+        planned_follow_up: '计划跟进',
+        unplanned_receivable: '待排应收',
+        receivable_due_soon: '应收临期',
+        contract_promise_due: '承诺打款到期'
       }
       /** 收款类待办才带本方合同号，才有「催办」；与后端 contractId 输出口径一致 */
       const CHASE_KINDS = ['overdue_receivable', 'invoiced_not_received']
