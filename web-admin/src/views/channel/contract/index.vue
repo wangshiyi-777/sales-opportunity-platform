@@ -236,6 +236,15 @@
             :title="`合同 ${scope.row.endDate} 到期，已过 ${expiredDays(scope.row)} 天`"
             >已到期 {{ expiredDays(scope.row) }} 天</el-tag
           >
+          <!-- 快到期也要先说：续签和收尾都要提前安排，等到过期再提醒就晚了 -->
+          <el-tag
+            v-else-if="dueSoonDays(scope.row) !== null"
+            type="warning"
+            size="small"
+            class="ml-4px"
+            :title="`合同 ${scope.row.endDate} 到期，还有 ${dueSoonDays(scope.row)} 天`"
+            >{{ dueSoonDays(scope.row) === 0 ? '今天到期' : `${dueSoonDays(scope.row)} 天后到期` }}</el-tag
+          >
         </template>
       </el-table-column>
       <el-table-column
@@ -361,6 +370,16 @@ const expiredDays = (row: Contract): number => {
   today.setHours(0, 0, 0, 0)
   const days = Math.floor((today.getTime() - due.getTime()) / 86_400_000)
   return days > 0 ? days : 0
+}
+/** 已签合同的到期日还剩几天：只在 60 天内（含今天）给提示，再远不打扰；已过期交给 expiredDays */
+const dueSoonDays = (row: Contract): number | null => {
+  if (!row.endDate || String(row.status ?? '') !== 'signed') return null
+  const due = new Date(`${String(row.endDate).slice(0, 10)}T00:00:00`)
+  if (Number.isNaN(due.getTime())) return null
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const days = Math.round((due.getTime() - today.getTime()) / 86_400_000)
+  return days >= 0 && days <= 60 ? days : null
 }
 import { useChannelTableHeight } from '../components/useChannelTableHeight'
 import { useChannelColumns } from '../components/useChannelColumns'
