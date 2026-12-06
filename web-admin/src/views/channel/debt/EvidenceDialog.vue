@@ -197,6 +197,7 @@
 </template>
 
 <script setup lang="ts">
+import { generateUUID } from '@/utils'
 import {
   EVIDENCE_TYPES,
   EvidenceApi,
@@ -324,7 +325,9 @@ const form = reactive({
   counterpart: '',
   content: '',
   fileIds: '',
-  updatePrice: true
+  updatePrice: true,
+  /** 幂等键：同一次存证重复提交只落一笔（后端按它去重） */
+  requestKey: ''
 })
 
 const amountWan = computed(() => {
@@ -441,7 +444,9 @@ const startAdd = () => {
     counterpart: '',
     content: '',
     fileIds: '',
-    updatePrice: true
+    updatePrice: true,
+    // 每次新开存证 = 新的一条；提交时复用，连点或超时重试不会存成两份
+    requestKey: 'evidence-' + generateUUID()
   })
   adding.value = true
 }
@@ -471,7 +476,8 @@ const submit = async () => {
       counterpart: form.counterpart || undefined,
       content: form.content || undefined,
       fileIds: form.fileIds || undefined,
-      updatePrice: form.priceType !== 'contract' && form.updatePrice
+      updatePrice: form.priceType !== 'contract' && form.updatePrice,
+      requestKey: form.requestKey
     })
     message.success('已保存凭证')
     adding.value = false
