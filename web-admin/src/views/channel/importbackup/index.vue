@@ -14,7 +14,9 @@
           <b>一次性 Excel 迁移</b>
           <div class="flex items-center gap-8px">
             <el-tag v-if="reconcile?.balanced" type="success" size="small">已对平</el-tag>
-            <el-tag v-else-if="reconcile?.batch" type="warning" size="small">还有差额</el-tag>
+            <el-tag v-else-if="reconcile?.batch" type="warning" size="small"
+              >还有 {{ diffRowCount }} 个渠道有差额</el-tag
+            >
             <el-tag v-else type="info" size="small">还没导入过</el-tag>
             <el-button type="primary" size="small" @click="goImport">
               <Icon icon="ep:upload" class="mr-4px" /> 导入 Excel
@@ -142,6 +144,11 @@ import { ChannelBackupApi, BackupFile, ReconcileResult } from '@/api/channel/bac
  * 系统侧是当前实时合计，两边按渠道比合同额 / 已收 / 还欠。
  */
 defineOptions({ name: 'ChannelImportBackup' })
+
+/** 有差额的渠道数：光写「还有差额」看不出差多少家，迁移到哪一步没概念 */
+const diffRowCount = computed(
+  () => (reconcile.value?.rows ?? []).filter((row: any) => row.balanced === false).length
+)
 
 const message = useMessage()
 const router = useRouter()
