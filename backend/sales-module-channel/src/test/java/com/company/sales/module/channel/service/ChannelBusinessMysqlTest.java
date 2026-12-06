@@ -1109,6 +1109,27 @@ class ChannelBusinessMysqlTest {
     }
 
     /**
+     * 「已到期没还的承诺」既给金额也给笔数：一笔 5 万和十笔各 5 千，催法不一样。
+     */
+    @Test
+    void debtSummaryCarriesOverduePromiseCount() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_debt_promise(id,channel_party_id,amount,promised_date,made_date,status,request_key,tenant_id)"
+                + " VALUES(1,1,500,DATE_SUB(CURRENT_DATE, INTERVAL 5 DAY),DATE_SUB(CURRENT_DATE, INTERVAL 20 DAY),'open','ovc-1',1)");
+        jdbc.update("INSERT INTO channel_debt_promise(id,channel_party_id,amount,promised_date,made_date,status,request_key,tenant_id)"
+                + " VALUES(2,1,300,DATE_SUB(CURRENT_DATE, INTERVAL 2 DAY),DATE_SUB(CURRENT_DATE, INTERVAL 20 DAY),'open','ovc-2',1)");
+        // 没写金额的「年底前处理」也算一笔，但不进金额
+        jdbc.update("INSERT INTO channel_debt_promise(id,channel_party_id,amount,promised_date,made_date,status,request_key,tenant_id)"
+                + " VALUES(3,1,NULL,DATE_SUB(CURRENT_DATE, INTERVAL 1 DAY),DATE_SUB(CURRENT_DATE, INTERVAL 20 DAY),'open','ovc-3',1)");
+        // 还没到期的承诺不算
+        jdbc.update("INSERT INTO channel_debt_promise(id,channel_party_id,amount,promised_date,made_date,status,request_key,tenant_id)"
+                + " VALUES(4,1,900,DATE_ADD(CURRENT_DATE, INTERVAL 5 DAY),CURRENT_DATE,'open','ovc-4',1)");
+        var summary = debtService.summary();
+        assertEquals(3, summary.getOverduePromiseCount(), "已到期没还的承诺共 3 笔（含没写金额的）");
+        assertEquals(0, new BigDecimal("800").compareTo(summary.getOverduePromiseAmount()), "金额只算写了金额的两笔");
+    }
+
+    /**
      * 助手写操作卡片上的「商机」要写明名称与阶段：只给编号，人没法判断助手认错了没有。
      */
     @Test

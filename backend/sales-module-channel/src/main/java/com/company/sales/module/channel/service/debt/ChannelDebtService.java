@@ -239,15 +239,27 @@ public class ChannelDebtService {
 
     public DebtSummaryRespVO summary() {
         DebtSummaryRespVO vo = summaryOf(projects());
-        vo.setOverduePromiseAmount(overduePromise(null));
+        fillOverduePromise(vo, null);
         return vo;
     }
 
     /** 供系统任务与统一指标（老板四个数）使用，跳过登录用户权限校验；口径与 {@link #summary()} 完全相同 */
     public DebtSummaryRespVO summaryAsSystem() {
         DebtSummaryRespVO vo = summaryOf(queryProjects());
-        vo.setOverduePromiseAmount(overduePromise(null));
+        fillOverduePromise(vo, null);
         return vo;
+    }
+
+    /**
+     * 「已到期没还的承诺」金额与条数一次算清。
+     *
+     * <p>条数要和金额同一口径（承诺日已过、仍挂着 open/partial）：页面写的「其中已到期没还的承诺 X」
+     * 如果只有金额，看不出一共几笔——一笔 5 万和十笔各 5 千，催法完全不同。
+     */
+    private void fillOverduePromise(DebtSummaryRespVO vo, Long channelPartyId) {
+        BigDecimal[] result = overduePromise(channelPartyId);
+        vo.setOverduePromiseAmount(result[0]);
+        vo.setOverduePromiseCount(result[1].intValue());
     }
 
     /**
@@ -257,7 +269,7 @@ public class ChannelDebtService {
      *
      * @param channelPartyId 渠道主体编号，null 表示全部；0 表示未指定渠道
      */
-    private BigDecimal overduePromise(Long channelPartyId) {
+    private BigDecimal[] overduePromise(Long channelPartyId) {
         Long tenant = ChannelTenantContext.tenantId();
         StringBuilder sql = new StringBuilder("SELECT p.channel_party_id, p.amount, p.fulfilled_amount FROM channel_debt_promise p"
                 + " WHERE p.tenant_id=? AND p.deleted=0 AND p.status IN ('open','partial') AND p.promised_date<=CURRENT_DATE");
@@ -272,7 +284,9 @@ public class ChannelDebtService {
             }
         }
         BigDecimal total = BigDecimal.ZERO;
+        BigDecimal count = BigDecimal.ZERO;
         for (Map<String, Object> row : jdbcTemplate.queryForList(sql.toString(), args.toArray())) {
+            count = count.add(BigDecimal.ONE);
             BigDecimal amount = decimal(row.get("amount"));
             if (amount == null) {
                 continue;
@@ -283,7 +297,7 @@ public class ChannelDebtService {
                 total = total.add(open);
             }
         }
-        return total;
+        return new BigDecimal[]{total, count};
     }
 
     private DebtSummaryRespVO summaryOf(List<DebtProjectRespVO> projects) {
@@ -341,7 +355,7 @@ public class ChannelDebtService {
                     empty.setChannelPartyId(channelPartyId);
                     return empty;
                 });
-        vo.setOverduePromiseAmount(overduePromise(channelPartyId));
+        fillOverduePromise(vo, channelPartyId);
         return vo;
     }
 

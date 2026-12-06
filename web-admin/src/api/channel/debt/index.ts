@@ -65,6 +65,8 @@ export interface DebtSummary {
   outstandingAmount: number
   /** 其中已到期、承诺过但还没还的部分（已算在 outstandingAmount 里，单独列出避免被「已还」掩盖） */
   overduePromiseAmount?: number
+  /** 上述已到期没还的承诺笔数（含没写金额的） */
+  overduePromiseCount?: number
   costGapNegativeAmount: number
   collectionGapNegativeAmount: number
   missingCount: number

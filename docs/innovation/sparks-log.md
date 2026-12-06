@@ -3230,3 +3230,15 @@
 - **落地**：`ChannelAgentOperations.opportunityFields` 的只读「商机」字段由「只有名称」改成「名称（阶段）」，复用已有 `stageLabel`（与页面阶段下拉同一套叫法）。助手要「给二期改成本价」时，人一眼能核对是不是这单、是不是这个阶段。
 - **单测**：`agentCardShowsOpportunityNameAndStage` —— 修改价格卡的商机字段为「城市大脑二期（招标/谈判）」。
 - **门禁**：`check-channel-services.sh` 绿（MysqlTest 164 + RulesTest 7）；`pnpm ts:check` 0 报错。
+
+### 2026-12-06 第 184 轮「提 5 砍 4」（到期没还的承诺有几笔）
+
+1. **在前端拿承诺明细分页去数** — 欠款页只取汇总，为一条数字再拉一页清单不划算。
+2. **只算写了金额的条数** — 会和提醒口径打架（「年底前处理」也到期没还，也是要催的一笔）。
+3. **把笔数拼进悬停提示** — 得悬停才看得见，扫一眼读不到。
+4. **在汇总里再加一格** — 顶部汇总已经有一行灰字，不必新开格。
+5. **汇总补 `overduePromiseCount`，就在那句话后面写「（N 笔）」（本轮唯一落地）** — 通过：一次查询同时算出金额与笔数，口径一致。
+
+- **落地**：`ChannelDebtService.overduePromise` 一次遍历同时给出金额与笔数，`DebtSummaryRespVO` 新增 `overduePromiseCount`（全部渠道 / 按渠道两条路径都填）；欠款页「其中已到期没还的承诺 X」后面补「（N 笔）」。
+- **单测**：`debtSummaryCarriesOverduePromiseCount` —— 两笔有金额 + 一笔无金额 = 3 笔，金额只算 800。
+- **门禁**：`check-channel-services.sh` 绿（MysqlTest 165 + RulesTest 7）；`pnpm ts:check` 0 报错；欠款页 eslint 0 error。
