@@ -636,7 +636,8 @@ public class ChannelReminderService {
                 rs -> {
                     String method = rs.getString("follow_method");
                     if (method != null && !method.isBlank()) {
-                        lastSummary.put(rs.getLong("opp_id"), "上次" + methodLabel(method));
+                        // 方式是「怎么联系」，别说成「上次电话」：那条跟进可能已经是半年前，读起来像刚打过
+                        lastSummary.put(rs.getLong("opp_id"), "上次是" + methodLabel(method) + "联系");
                     }
                 }, ChannelTenantContext.tenantId());
         jdbcTemplate.query("SELECT op.id, op.create_time,"

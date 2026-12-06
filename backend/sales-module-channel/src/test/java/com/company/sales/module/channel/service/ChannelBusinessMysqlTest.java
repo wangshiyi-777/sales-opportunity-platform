@@ -2511,7 +2511,7 @@ class ChannelBusinessMysqlTest {
                 .findFirst().orElseThrow();
         assertEquals(3, again.getDaysSinceProgress(), () -> "days=" + again.getDaysSinceProgress());
         // 催之前先知道上次是怎么联系的：只给方式，不带正文
-        assertEquals("上次电话", again.getLastTouchSummary(), () -> "summary=" + again.getLastTouchSummary());
+        assertEquals("上次是电话联系", again.getLastTouchSummary(), () -> "summary=" + again.getLastTouchSummary());
     }
 
     /** 手机首页待办与电脑端同一口径：晾了几天、上次怎么联系的都带出去 */
@@ -2530,7 +2530,7 @@ class ChannelBusinessMysqlTest {
         var tasks = (java.util.List<java.util.Map<String, Object>>) queryService.home().get("tasks");
         var task = tasks.stream().filter(t -> "overdue_receivable".equals(t.get("kind"))).findFirst().orElseThrow();
         assertEquals(2, task.get("daysSinceProgress"));
-        assertEquals("上次微信", task.get("lastTouchSummary"));
+        assertEquals("上次是微信联系", task.get("lastTouchSummary"));
     }
 
     @Test
