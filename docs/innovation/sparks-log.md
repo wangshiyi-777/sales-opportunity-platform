@@ -3549,3 +3549,14 @@
 
 - **落地**：项目实际成本登记对话框每次打开生成 `requestKey = 'cost-' + generateUUID()` 并随请求提交；后端按 `(tenant_id, request_key)` 去重，连点或重试只落一笔。`ProjectCost` 类型补 `requestKey`。
 - **门禁**：`pnpm ts:check` 0 报错；该对话框与 API 文件 eslint 0 error。
+
+### 2026-12-06 第 212 轮「提 5 砍 4」（最终客户回款补上幂等键）
+
+1. **后端改前缀兜底** — 已按 `ecp-` 处理，缺的是前端把键传上来。
+2. **只在按钮加 loading** — 超时重试照样重复，客户回款多记一笔会直接抬高「客户已付」。
+3. **每次提交重新生成键** — 等于没做幂等。
+4. **只改成本、不改客户回款** — 两者都在损益口径里，漏一个就还会重复。
+5. **打开对话框生成 `ecp-…` 并随请求提交（本轮唯一落地）** — 通过：与还款 / 核销 / 成本四处一致、不动后端。
+
+- **落地**：最终客户回款对话框每次打开生成 `requestKey = 'ecp-' + generateUUID()` 并随请求提交；后端按 `(tenant_id, request_key)` 去重。`EndCustomerPayment` 类型补 `requestKey`（可选），表单内必填。
+- **门禁**：`pnpm ts:check` 0 报错；该对话框与 API 文件 eslint 0 error。

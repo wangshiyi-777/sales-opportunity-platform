@@ -12,6 +12,8 @@ export interface EndCustomerPayment {
   fileIds?: string | null
   creator?: string
   createTime?: string
+  /** 幂等键：同一次登记重复提交只落一笔（后端按它去重） */
+  requestKey?: string
 }
 
 export type EndCustomerSource = 'telecom' | 'public' | 'customer'

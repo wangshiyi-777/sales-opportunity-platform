@@ -64,6 +64,7 @@
 </template>
 
 <script setup lang="ts">
+import { generateUUID } from '@/utils'
 import {
   END_CUSTOMER_SOURCES,
   EndCustomerPayment,
@@ -89,7 +90,9 @@ const form = reactive<{
   payDate: string
   source: EndCustomerSource
   remark: string
-}>({ amount: '', payDate: '', source: 'telecom', remark: '' })
+  /** 幂等键：同一次登记重复提交只落一笔（后端按它去重） */
+  requestKey: string
+}>({ amount: '', payDate: '', source: 'telecom', remark: '', requestKey: '' })
 
 /** 金额实时换算成「万」，避免用户数位数（25 的表单规范） */
 const amountWan = computed(() => {
@@ -116,7 +119,14 @@ const load = async () => {
 const open = async (id: number, name: string) => {
   opportunityId.value = id
   opportunityName.value = name
-  Object.assign(form, { amount: '', payDate: today(), source: 'telecom', remark: '' })
+  // 每次新开 = 新的一笔；提交时复用，连点或超时重试不会记成两笔回款
+  Object.assign(form, {
+    amount: '',
+    payDate: today(),
+    source: 'telecom',
+    remark: '',
+    requestKey: 'ecp-' + generateUUID()
+  })
   visible.value = true
   await load()
 }
@@ -135,7 +145,8 @@ const submit = async () => {
       amount,
       payDate: form.payDate,
       source: form.source,
-      remark: form.remark || undefined
+      remark: form.remark || undefined,
+      requestKey: form.requestKey
     })
     message.success('已登记')
     Object.assign(form, { amount: '', remark: '' })
