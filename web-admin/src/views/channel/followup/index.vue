@@ -133,9 +133,16 @@
         label="建议下次跟进时间"
         align="center"
         prop="nextFollowUpTime"
-        :formatter="dateFormatter"
         width="180"
-      />
+      >
+        <template #default="scope">
+          {{ scope.row.nextFollowUpTime || '-' }}
+          <!-- 约好的跟进日已经过了：最该提醒的场景，一行红字比一个日期更有用 -->
+          <div v-if="followLateDays(scope.row.nextFollowUpTime) > 0" class="fu-late">
+            已过 {{ followLateDays(scope.row.nextFollowUpTime) }} 天
+          </div>
+        </template>
+      </el-table-column>
       <el-table-column
         v-if="!isHidden('task')"
         label="关联待办"
@@ -206,7 +213,17 @@ import ChannelColumnSetting from '../components/ChannelColumnSetting.vue'
 /** 商机跟进记录 列表 */
 defineOptions({ name: 'ChannelFollowUp' })
 
-const message = useMessage() // 消息弹窗
+const message = useMessage()
+
+/** 建议下次跟进时间离今天几天；没填或还在未来返回 0，只看逾期 */
+const followLateDays = (value?: string | null): number => {
+  if (!value) return 0
+  const at = new Date(String(value).slice(0, 10) + 'T00:00:00')
+  if (Number.isNaN(at.getTime())) return 0
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  return Math.max(0, Math.floor((today.getTime() - at.getTime()) / 86_400_000))
+} // 消息弹窗
 const { opportunityName, userName, loadOpportunities, loadUsers } = useChannelNames() // 外键名称解析
 const { tableMaxHeight } = useChannelTableHeight() // 表格高度自适应
 const { hidden, isHidden } = useChannelColumns() // 列显隐
@@ -333,3 +350,12 @@ onMounted(() => {
   getList()
 })
 </script>
+
+<style lang="scss" scoped>
+.fu-late {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--el-color-danger);
+  font-variant-numeric: tabular-nums;
+}
+</style>
