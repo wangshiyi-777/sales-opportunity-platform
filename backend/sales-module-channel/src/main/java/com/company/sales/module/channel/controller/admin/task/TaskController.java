@@ -62,8 +62,9 @@ public class TaskController {
     @GetMapping("/snooze/list")
     @Operation(summary = "看已静默的")
     @PreAuthorize("@ss.hasPermission('channel:task:query')")
-    public CommonResult<List<com.company.sales.module.channel.dal.dataobject.risksnooze.RiskSnoozeDO>> snoozeList() {
-        return success(snoozeService.list());
+    public CommonResult<List<java.util.Map<String, Object>>> snoozeList() {
+        // 带上被关掉那件事的标题：「还款承诺到期 · 3 天后恢复」看不出是哪家渠道、哪一期
+        return success(snoozeService.listWithTitle());
     }
 
     @DeleteMapping("/snooze/delete")

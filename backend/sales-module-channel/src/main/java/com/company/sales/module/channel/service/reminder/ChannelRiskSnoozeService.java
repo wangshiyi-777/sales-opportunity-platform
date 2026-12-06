@@ -113,6 +113,40 @@ public class ChannelRiskSnoozeService {
         return snoozeMapper.selectActive();
     }
 
+    /**
+     * 「看已静默的」列表：每条带上它被关掉的那件事是什么。
+     *
+     * <p>原来只返回类型和日期——满屏「还款承诺到期 · 3 天后恢复」，看不出是哪家渠道、哪一期。
+     * 指纹是服务端算的（{@code kind|targetType|targetId|dueTime}），这里反过来找到对应风险，
+     * 带上标题与商机/渠道编号，前端就能写清「是哪一件事」。
+     * 找不到（情况已经变了）的条目不丢，标成「情况已变」，免得人以为记录没了。
+     */
+    public List<java.util.Map<String, Object>> listWithTitle() {
+        businessGuard.requirePermission("channel:task:query");
+        List<RiskSnoozeDO> rows = snoozeMapper.selectActive();
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        java.util.Map<String, ChannelRiskRespVO> byFingerprint = new java.util.HashMap<>();
+        for (ChannelRiskRespVO risk : reminderService.visibleRisksIncludingSnoozed()) {
+            byFingerprint.putIfAbsent(fingerprint(risk), risk);
+        }
+        List<java.util.Map<String, Object>> result = new java.util.ArrayList<>(rows.size());
+        for (RiskSnoozeDO row : rows) {
+            ChannelRiskRespVO risk = byFingerprint.get(row.getFingerprint());
+            java.util.Map<String, Object> item = new java.util.LinkedHashMap<>();
+            item.put("id", row.getId());
+            item.put("kind", row.getKind());
+            item.put("untilDate", row.getUntilDate());
+            item.put("opportunityId", risk == null ? row.getOpportunityId() : risk.getOpportunityId());
+            item.put("channelPartyId", risk == null ? row.getChannelPartyId() : risk.getChannelPartyId());
+            item.put("title", risk == null ? null : risk.getTitle());
+            item.put("stale", risk == null);
+            result.add(item);
+        }
+        return result;
+    }
+
     @Transactional(rollbackFor = Exception.class)
     public void resume(Long id) {
         businessGuard.requirePermission("channel:task:update");

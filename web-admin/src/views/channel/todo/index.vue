@@ -17,7 +17,12 @@
 
     <el-table v-if="showSnoozed" :data="snoozed" stripe>
       <el-table-column label="类型" width="160">
-        <template #default="{ row }">{{ metaLabel(row.kind) }}</template>
+        <template #default="{ row }">
+          {{ metaLabel(row.kind) }}
+          <!-- 是哪一件事：满屏「还款承诺到期」看不出是哪家渠道、哪一期 -->
+          <div v-if="row.title" class="todo-item__title-sub">{{ row.title }}</div>
+          <div v-else-if="row.stale" class="todo-item__title-sub">情况已变（原标题找不回来了）</div>
+        </template>
       </el-table-column>
       <el-table-column label="静默到" width="160">
         <template #default="{ row }">
@@ -108,7 +113,17 @@ const loading = ref(false)
 /** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */
 const firstLoading = ref(true)
 const risks = ref<ChannelRisk[]>([])
-const snoozed = ref<{ id: number; kind: string; untilDate?: string | null }[]>([])
+/** 已静默的待办：带上被关掉那件事的标题（服务端按指纹反查），查不到时 stale=true */
+interface SnoozedRisk {
+  id: number
+  kind: string
+  untilDate?: string | null
+  title?: string | null
+  opportunityId?: number | null
+  channelPartyId?: number | null
+  stale?: boolean
+}
+const snoozed = ref<SnoozedRisk[]>([])
 const activeKind = ref('')
 const showSnoozed = ref(false)
 const settingsRef = ref()
@@ -246,6 +261,12 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   color: var(--el-text-color-secondary);
   display: flex;
   gap: 12px;
+}
+
+.todo-item__title-sub {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 
 .todo-item__snooze {

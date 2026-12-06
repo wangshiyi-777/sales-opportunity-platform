@@ -1110,6 +1110,28 @@ class ChannelBusinessMysqlTest {
     }
 
     /**
+     * 「看已静默的」要带上被关掉那件事的标题：原来只有类型和日期，看不出是哪家渠道、哪一期。
+     */
+    @Test
+    void snoozeListCarriesRiskTitle() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_reminder_rule(code,name,kind,threshold_days,repeat_interval_days,notify_channels,tenant_id)"
+                + " VALUES('stale-title','停滞','stale_opportunity',7,7,JSON_ARRAY('internal_task'),1)");
+        jdbc.update("UPDATE channel_opportunity SET name='城市大脑二期', owner_user_id=1, stage='negotiation',"
+                + " last_follow_up_time=DATE_SUB(NOW(), INTERVAL 40 DAY) WHERE id=1");
+        snoozeService.snooze("stale_opportunity", 1L, null, null, LocalDate.now().plusDays(3));
+        var rows = snoozeService.listWithTitle();
+        assertEquals(1, rows.size());
+        var row = rows.get(0);
+        assertEquals(false, row.get("stale"), "情况还在，不该标成已变");
+        assertTrue(String.valueOf(row.get("title")).contains("城市大脑二期"),
+                () -> "静默条目要带出是哪一件事：" + row.get("title"));
+        assertEquals(1L, ((Number) row.get("opportunityId")).longValue());
+        jdbc.update("DELETE FROM channel_risk_snooze");
+        jdbc.update("DELETE FROM channel_reminder_rule WHERE code='stale-title'");
+    }
+
+    /**
      * 诉讼时效：已经过了参考日的要能被识别（剩余天数为负），不能再写「N 个月」。
      */
     @Test
