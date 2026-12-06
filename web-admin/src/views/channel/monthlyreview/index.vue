@@ -68,6 +68,8 @@
         <template #header><b>风险</b></template>
         <ul class="risk-list">
           <li v-for="(risk, index) in review?.risks || []" :key="index">{{ risk }}</li>
+          <!-- 一条风险都没有时给一句明确的话：空白区域会被当成「没加载出来」 -->
+          <li v-if="!review?.risks?.length" class="risk-empty">这个月没有需要单独说的风险。</li>
         </ul>
       </el-card>
 
@@ -161,5 +163,11 @@ onMounted(load)
   font-size: 14px;
   line-height: 1.8;
   white-space: pre-wrap;
+}
+</style>
+
+<style lang="scss" scoped>
+.risk-empty {
+  color: var(--el-text-color-secondary);
 }
 </style>

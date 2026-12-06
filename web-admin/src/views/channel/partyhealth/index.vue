@@ -4,6 +4,11 @@
       <span class="text-13px text-[var(--el-text-color-secondary)]"
         >健康度由平均压价、当前欠款、承诺兑现率、回款周期加权合成，按日留存快照，下降超过阈值标记预警。</span
       >
+      <!-- 一屏几十个渠道时，先告诉人最差的是哪几家：不用自己按分数扫一遍 -->
+      <span v-if="worst" class="health-worst">
+        最需要盯：<b>{{ worst.channelName || '未指定渠道' }}</b>（{{ worst.score }} 分）
+        <template v-if="warnCount > 0">· 共 {{ warnCount }} 家预警</template>
+      </span>
       <el-button
         type="primary"
         plain
@@ -81,6 +86,14 @@ const loading = ref(false)
 const firstLoading = ref(true)
 const list = ref<PartyHealth[]>([])
 
+/** 分数最低的一家（同分取名字靠前的，保证排序稳定） */
+const worst = computed(() => {
+  const rows = list.value.filter((item) => item.score != null)
+  if (!rows.length) return null
+  return [...rows].sort((a, b) => Number(a.score) - Number(b.score))[0]
+})
+const warnCount = computed(() => list.value.filter((item) => item.warn).length)
+
 const percent = (value?: number | null) =>
   value === undefined || value === null ? '-' : (value * 100).toFixed(1) + '%'
 
@@ -96,3 +109,12 @@ const getList = async () => {
 
 onMounted(getList)
 </script>
+
+<style lang="scss" scoped>
+.health-worst {
+  margin-left: 12px;
+  font-size: 13px;
+  color: var(--el-color-danger);
+  font-variant-numeric: tabular-nums;
+}
+</style>
