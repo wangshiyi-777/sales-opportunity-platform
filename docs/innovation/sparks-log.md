@@ -3242,3 +3242,15 @@
 - **落地**：`ChannelDebtService.overduePromise` 一次遍历同时给出金额与笔数，`DebtSummaryRespVO` 新增 `overduePromiseCount`（全部渠道 / 按渠道两条路径都填）；欠款页「其中已到期没还的承诺 X」后面补「（N 笔）」。
 - **单测**：`debtSummaryCarriesOverduePromiseCount` —— 两笔有金额 + 一笔无金额 = 3 笔，金额只算 800。
 - **门禁**：`check-channel-services.sh` 绿（MysqlTest 165 + RulesTest 7）；`pnpm ts:check` 0 报错；欠款页 eslint 0 error。
+
+### 2026-12-06 第 185 轮「提 5 砍 4」（诉讼时效过期就写已过几天）
+
+1. **在前端按到期参考日自己算** — 前端拿得到 dueDate，但「临近」的红字与后端 urgent 得一致，重算会分叉。
+2. **把过期行从列表里去掉** — 过了时效反而最要人看，去掉等于藏风险。
+3. **把剩余月数改成负数** — 「−2 个月」读起来最容易懵。
+4. **在汇总里加一格「已过时效 N 家」** — 这张表本来就只有临期与过期两类，行内写清就够。
+5. **补 `remainingDays`，过期行写「已过 N 天」，临期行补天数（本轮唯一落地）** — 通过：口径在后端、红字与 urgent 一致、不改既有字段语义。
+
+- **落地**：`ChannelDebtLimitationService` 同时给出剩余天数（可为负）；诉讼时效表「剩余」列：已过参考日写红字「已过 N 天」，未过写「N 个月（剩 M 天）」（不足 60 天才补天数，避免噪音）。
+- **单测**：`debtLimitationReportsNegativeRemainingDaysWhenExpired` —— 签约日挪前 4 年 → 剩余天数为负且标记临近。
+- **门禁**：`check-channel-services.sh` 绿（MysqlTest 166 + RulesTest 7）；`pnpm ts:check` 0 报错；该页 eslint 0 error。

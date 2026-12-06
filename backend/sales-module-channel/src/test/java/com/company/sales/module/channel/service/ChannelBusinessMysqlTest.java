@@ -1109,6 +1109,22 @@ class ChannelBusinessMysqlTest {
     }
 
     /**
+     * 诉讼时效：已经过了参考日的要能被识别（剩余天数为负），不能再写「N 个月」。
+     */
+    @Test
+    void debtLimitationReportsNegativeRemainingDaysWhenExpired() {
+        login(1L, 1L);
+        jdbc.update("UPDATE channel_opportunity SET primary_channel_party_id=1, stage='won' WHERE id=1");
+        // 最早一笔「欠款产生日」定的合同签约日往前挪 4 年：时效参考日（+3 年）已过
+        jdbc.update("UPDATE channel_contract SET signed_date=DATE_SUB(CURRENT_DATE, INTERVAL 4 YEAR) WHERE id=1");
+        var rows = limitationService.summary();
+        var row = rows.stream().filter(item -> Long.valueOf(1L).equals(item.getChannelPartyId())).findFirst().orElseThrow();
+        assertNotNull(row.getRemainingDays(), "要给出剩余天数");
+        assertTrue(row.getRemainingDays() < 0, () -> "已过参考日应为负天数：" + row.getRemainingDays());
+        assertTrue(Boolean.TRUE.equals(row.getUrgent()), "已过参考日要算临近");
+    }
+
+    /**
      * 「已到期没还的承诺」既给金额也给笔数：一笔 5 万和十笔各 5 千，催法不一样。
      */
     @Test

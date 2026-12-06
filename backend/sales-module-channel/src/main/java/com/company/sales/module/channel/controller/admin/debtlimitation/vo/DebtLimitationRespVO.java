@@ -19,8 +19,10 @@ public class DebtLimitationRespVO {
     private LocalDate startDate;
     @Schema(description = "到期参考日 = 起点 + 3 年")
     private LocalDate dueDate;
-    @Schema(description = "剩余月数")
+    @Schema(description = "剩余月数（向下取整）")
     private Integer remainingMonths;
+    @Schema(description = "剩余天数；为负表示已经过了到期参考日")
+    private Integer remainingDays;
     @Schema(description = "是否临近（少于 6 个月）")
     private Boolean urgent;
 

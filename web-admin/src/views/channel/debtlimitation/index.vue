@@ -16,8 +16,15 @@
       <el-table-column label="到期参考日" prop="dueDate" width="120" />
       <el-table-column label="剩余" width="120" align="right">
         <template #default="{ row }">
-          <span v-if="row.remainingMonths != null" :class="row.urgent ? 'is-urgent' : ''">
+          <!-- 已经过了参考日还写「6 个月」是最误导的一种说法：过期直接写「已过 N 天」 -->
+          <span v-if="row.remainingDays != null && row.remainingDays < 0" class="is-urgent">
+            已过 {{ -row.remainingDays }} 天
+          </span>
+          <span v-else-if="row.remainingMonths != null" :class="row.urgent ? 'is-urgent' : ''">
             {{ row.remainingMonths }} 个月
+            <template v-if="row.remainingDays != null && row.remainingDays < 60"
+              >（{{ row.remainingDays }} 天）</template
+            >
           </span>
           <span v-else class="text-[var(--el-text-color-secondary)]">缺日期</span>
         </template>

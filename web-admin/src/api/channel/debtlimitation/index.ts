@@ -8,6 +8,8 @@ export interface DebtLimitation {
   startDate?: string | null
   dueDate?: string | null
   remainingMonths?: number | null
+  /** 剩余天数；为负表示已经过了到期参考日 */
+  remainingDays?: number | null
   urgent?: boolean | null
   debtSince?: string | null
   statementConfirmed?: string | null

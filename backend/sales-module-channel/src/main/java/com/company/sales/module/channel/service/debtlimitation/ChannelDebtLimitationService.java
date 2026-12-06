@@ -90,8 +90,12 @@ public class ChannelDebtLimitationService {
             if (start != null) {
                 LocalDate due = start.plusYears(LIMITATION_YEARS);
                 vo.setDueDate(due);
+                // 按整月截断：只剩 2 个月零 20 天时，说「3 个月」会让人以为还宽裕
                 long months = ChronoUnit.MONTHS.between(LocalDate.now(), due);
+                long days = ChronoUnit.DAYS.between(LocalDate.now(), due);
                 vo.setRemainingMonths((int) months);
+                vo.setRemainingDays((int) days);
+                // 不到 6 个月、或已经过了到期参考日，都算临近：过了还要写「6 个月」是最误导的一种说法
                 vo.setUrgent(months < URGENT_MONTHS);
             }
             result.add(vo);
