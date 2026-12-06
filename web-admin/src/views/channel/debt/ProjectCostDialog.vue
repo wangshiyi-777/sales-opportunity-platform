@@ -88,6 +88,7 @@
 </template>
 
 <script setup lang="ts">
+import { generateUUID } from '@/utils'
 import {
   PROJECT_COST_TYPES,
   ProjectCost,
@@ -117,6 +118,8 @@ const form = reactive<{
   occurredDate: string
   payee: string
   remark: string
+  /** 幂等键：同一次登记重复提交只落一笔（后端按它去重） */
+  requestKey: string
 }>({
   costType: 'labor',
   amount: '',
@@ -124,7 +127,8 @@ const form = reactive<{
   unitPrice: '',
   occurredDate: '',
   payee: '',
-  remark: ''
+  remark: '',
+  requestKey: ''
 })
 /** 金额实时换算成「万」，避免用户数位数（25 的表单规范） */
 const amountWan = computed(() => {
@@ -163,7 +167,9 @@ const open = async (id: number, name: string) => {
     unitPrice: '',
     occurredDate: today(),
     payee: '',
-    remark: ''
+    remark: '',
+    // 每次新开 = 新的一笔；提交时复用，连点或超时重试不会记成两笔成本
+    requestKey: 'cost-' + generateUUID()
   })
   visible.value = true
   await load()
@@ -188,7 +194,8 @@ const submit = async () => {
       unitPrice: form.costType === 'labor' && unitPrice ? unitPrice : null,
       occurredDate: form.occurredDate,
       payee: form.payee || undefined,
-      remark: form.remark || undefined
+      remark: form.remark || undefined,
+      requestKey: form.requestKey
     })
     message.success('已登记')
     Object.assign(form, { amount: '', manDays: '', unitPrice: '', payee: '', remark: '' })
