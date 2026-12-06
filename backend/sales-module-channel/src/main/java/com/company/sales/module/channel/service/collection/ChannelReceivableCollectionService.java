@@ -118,6 +118,22 @@ public class ChannelReceivableCollectionService {
                 + " WHERE opportunity_id=? AND tenant_id=? AND deleted=0 AND status IN ('issued','red_offset')", opportunityId));
         pack.put("催收记录", records("SELECT id,receivable_plan_id,log_date,way,result,content,promised_pay_date,promise_status,file_ids"
                 + " FROM channel_receivable_collection WHERE opportunity_id=? AND tenant_id=? AND deleted=0 ORDER BY log_date,id", opportunityId));
+        // 去对账时对方最常问「我上次说的什么时候还、你说我们欠多少」：把还款承诺与已收一并带上，
+        // 免得财务再开另一个页面手工抄。金额口径与欠款页一致（通道费只解释差额、还款只冲减总额）。
+        // 承诺是按渠道记的：取这单主渠道在该租户下的全部承诺（原生 SQL 显式带租户与软删）
+        Long channelPartyId = jdbcTemplate.queryForList("SELECT primary_channel_party_id FROM channel_opportunity"
+                + " WHERE id=? AND tenant_id=? AND deleted=0", Long.class, opportunityId, tenant())
+                .stream().filter(java.util.Objects::nonNull).findFirst().orElse(null);
+        List<Map<String, Object>> promises = channelPartyId != null && businessGuard.hasPermission("channel:debt:query")
+                ? records("SELECT dp.id,dp.contact_name,dp.amount,dp.promised_date,dp.made_date,dp.status,"
+                        + "dp.fulfilled_amount,dp.fulfilled_date,dp.source FROM channel_debt_promise dp"
+                        + " WHERE dp.channel_party_id=? AND dp.tenant_id=? AND dp.deleted=0"
+                        + " ORDER BY dp.promised_date,dp.id", channelPartyId)
+                : List.of();
+        pack.put("还款承诺", promises);
+        pack.put("到账", records("SELECT r.id,r.code,r.amount,r.received_time,r.status FROM channel_receipt r"
+                + " WHERE r.opportunity_id=? AND r.tenant_id=? AND r.deleted=0 AND r.status='confirmed'"
+                + " ORDER BY r.received_time,r.id", opportunityId));
         try (ZipOutputStream zip = new ZipOutputStream(output, StandardCharsets.UTF_8)) {
             Set<Long> addedFiles = new LinkedHashSet<>();
             // 四期（B-34）：原来把所有附件整个读进内存、也没有数量上限，文件一多就把堆撑爆。

@@ -192,6 +192,7 @@ class ChannelBusinessMysqlTest {
     @Resource private com.company.sales.module.channel.service.mobile.ChannelMobileBootstrapService bootstrapService;
     @Resource private com.company.sales.module.channel.service.receivableledger.ChannelReceivableLedgerService ledgerService;
     @Resource private com.company.sales.module.channel.service.party.PartyService partyService;
+    @Resource private com.company.sales.module.channel.service.collection.ChannelReceivableCollectionService collectionPackService;
     @Resource private com.company.sales.module.channel.service.reminder.ChannelRiskSnoozeService snoozeService;
 
     @BeforeEach
@@ -1103,6 +1104,31 @@ class ChannelBusinessMysqlTest {
         assertTrue(again.stream().filter(t -> "overdue_receivable".equals(t.get("kind")))
                 .allMatch(t -> t.get("contractId") == null));
         permissionApi.denied = null;
+    }
+
+    /**
+     * 催款材料包带去对账时，要能直接看到渠道承诺过什么、我们实际收到多少。
+     */
+    @Test
+    void collectionPackCarriesPromisesAndReceipts() throws Exception {
+        login(1L, 1L);
+        jdbc.update("UPDATE channel_opportunity SET primary_channel_party_id=1 WHERE id=1");
+        jdbc.update("INSERT INTO channel_debt_promise(id,channel_party_id,amount,promised_date,made_date,status,request_key,tenant_id)"
+                + " VALUES(1,1,500,CURRENT_DATE,CURRENT_DATE,'open','pack-promise-1',1)");
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        collectionPackService.writePack(1L, out);
+        Map<String, String> entries = new java.util.LinkedHashMap<>();
+        try (java.util.zip.ZipInputStream zip = new java.util.zip.ZipInputStream(
+                new java.io.ByteArrayInputStream(out.toByteArray()))) {
+            java.util.zip.ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null) {
+                entries.put(entry.getName(), new String(zip.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+            }
+        }
+        assertTrue(entries.containsKey("还款承诺.json"), () -> "材料包要带还款承诺：" + entries.keySet());
+        assertTrue(entries.get("还款承诺.json").contains("\"amount\":500"), () -> entries.get("还款承诺.json"));
+        assertTrue(entries.containsKey("到账.json"), () -> "材料包要带到账：" + entries.keySet());
+        assertTrue(entries.get("到账.json").contains("R"), "到账要带上编号");
     }
 
     /**
