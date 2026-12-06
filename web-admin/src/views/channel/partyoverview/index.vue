@@ -51,9 +51,15 @@
           <span v-else>{{ (Number(row.promiseFulfillRate) * 100).toFixed(0) }}%</span>
         </template>
       </el-table-column>
-      <el-table-column label="最近联系" align="center" width="120">
+      <el-table-column label="最近联系" align="center" width="130">
         <template #default="{ row }">
-          <span v-if="row.lastContactDate">{{ row.lastContactDate }}</span>
+          <template v-if="row.lastContactDate">
+            <div>{{ row.lastContactDate }}</div>
+            <!-- 多久没联系也要写出来：一年多没联系过的渠道，打电话前心里得有数 -->
+            <div v-if="silentDays(row.lastContactDate) >= 60" class="pv-silent">
+              {{ silentDays(row.lastContactDate) }} 天没联系
+            </div>
+          </template>
           <span v-else class="pv-muted">—</span>
         </template>
       </el-table-column>
@@ -79,6 +85,18 @@ import { openProjectDetail } from '../components/useOpenProject'
 import { CHANNEL_DATA_CHANGED } from '../components/agent/useAgentContext'
 
 defineOptions({ name: 'ChannelPartyOverview' })
+
+
+/** 最近一次联系距今多少天；60 天内不打扰，超过才在日期下写一句 */
+const silentDays = (date?: string | null): number => {
+  if (!date) return 0
+  const at = new Date(`${String(date).slice(0, 10)}T00:00:00`)
+  if (Number.isNaN(at.getTime())) return 0
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  return Math.max(0, Math.floor((today.getTime() - at.getTime()) / 86_400_000))
+}
+
 
 const loading = ref(false)
 /** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */
@@ -114,5 +132,14 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
 
 .pv-danger {
   color: var(--el-color-danger);
+}
+</style>
+
+<style lang="scss" scoped>
+.pv-silent {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--el-color-warning-dark-2);
+  font-variant-numeric: tabular-nums;
 }
 </style>
