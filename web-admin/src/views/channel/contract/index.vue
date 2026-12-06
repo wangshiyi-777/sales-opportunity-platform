@@ -224,14 +224,20 @@
         :formatter="dateFormatter2"
         width="120"
       />
-      <el-table-column
-        v-if="!isHidden('endDate')"
-        label="约定到期日期"
-        align="center"
-        prop="endDate"
-        :formatter="dateFormatter2"
-        width="120"
-      />
+      <el-table-column v-if="!isHidden('endDate')" label="约定到期日期" align="center" width="120">
+        <template #default="scope">
+          {{ scope.row.endDate || '-' }}
+          <!-- 已签的合同到期了还没续/没终止，是实打实的风险；终止的合同不再提醒 -->
+          <el-tag
+            v-if="expiredDays(scope.row) > 0"
+            type="danger"
+            size="small"
+            class="ml-4px"
+            :title="`合同 ${scope.row.endDate} 到期，已过 ${expiredDays(scope.row)} 天`"
+            >已到期 {{ expiredDays(scope.row) }} 天</el-tag
+          >
+        </template>
+      </el-table-column>
       <el-table-column
         v-if="!isHidden('remark')"
         label="合同备注"
@@ -342,6 +348,20 @@ import OpportunitySelect from '../components/OpportunitySelect.vue'
 import UserSelect from '../components/UserSelect.vue'
 import ChannelAttachment from '../components/ChannelAttachment.vue'
 import { useChannelNames } from '../components/useChannelNames'
+
+/**
+ * 已签的合同过了约定到期日就是逾期：几天没续、没终止，等于裸奔（按年合同同样是 signed）。
+ * 草稿 / 待签 / 已终止不提醒（还没生效或已经收口），没填到期日也不提醒。
+ */
+const expiredDays = (row: Contract): number => {
+  if (!row.endDate || String(row.status ?? '') !== 'signed') return 0
+  const due = new Date(`${String(row.endDate).slice(0, 10)}T00:00:00`)
+  if (Number.isNaN(due.getTime())) return 0
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const days = Math.floor((today.getTime() - due.getTime()) / 86_400_000)
+  return days > 0 ? days : 0
+}
 import { useChannelTableHeight } from '../components/useChannelTableHeight'
 import { useChannelColumns } from '../components/useChannelColumns'
 import ChannelColumnSetting from '../components/ChannelColumnSetting.vue'
