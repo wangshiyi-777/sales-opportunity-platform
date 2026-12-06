@@ -30,6 +30,19 @@
         </template>
       </el-table-column>
       <el-table-column label="建议" prop="hint" min-width="280" show-overflow-tooltip />
+      <el-table-column label="操作" width="90" align="center">
+        <template #default="{ row }">
+          <!-- 需补录的项一点就去对应的列表，不用自己找入口 -->
+          <el-button
+            v-if="row.level !== 'ok' && checkLink(row.key)"
+            link
+            type="primary"
+            @click="router.push(checkLink(row.key)!)"
+            >去补</el-button
+          >
+          <span v-else>-</span>
+        </template>
+      </el-table-column>
     </el-table>
 
     <div class="mt-12px flex items-center justify-between">
@@ -48,6 +61,7 @@ import { DataCheckApi, DataCheckSummary } from '@/api/channel/datacheck'
 
 defineOptions({ name: 'ChannelDataCheck' })
 
+const router = useRouter()
 const loading = ref(false)
 /** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */
 const firstLoading = ref(true)
@@ -70,6 +84,18 @@ const overallText = computed(() => {
     ? `自检 ${checks.length} 项全部达标，系统里已有的是完整的一份。`
     : `自检 ${checks.length} 项：${okCount.value} 项达标、${pendingCount.value} 项还需补录（见下表）。`
 })
+
+/**
+ * 自检项 → 去哪补。只给确实有对应页面的几项；其余留空，不给一个点不到地方的按钮。
+ * 缺成本价 / 约定价、赢单未签合同都在商机列表里按「有欠款」筛；无跟进记录在商机列表按名称/阶段找。
+ */
+const checkLink = (key: string): string | null => {
+  if (!key) return null
+  if (['missingCost', 'missingAgreed', 'wonWithoutContract', 'noFollowUp'].includes(key)) {
+    return '/channel/opportunity'
+  }
+  return null
+}
 
 const load = async () => {
   loading.value = true
