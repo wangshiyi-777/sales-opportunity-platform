@@ -130,9 +130,17 @@ public class ChannelRiskSnoozeService {
         }
     }
 
-    /** 过滤掉静默中的风险（看板和待办页共用） */
+    /**
+     * 过滤掉静默中的风险（看板和待办页共用）。
+     *
+     * <p>静默按「谁关的」生效：别人把一条提醒顺延到下周一，不该让这条提醒从我自己的待办里消失。
+     * 只有总控（能看老板私账的人）才按全租户的静默算——他本来就是统一调度的那个人。
+     */
     public List<ChannelRiskRespVO> filter(List<ChannelRiskRespVO> risks) {
+        boolean all = businessGuard.hasPermission("channel:finance:secret");
+        String actor = String.valueOf(businessGuard.actor());
         Set<String> muted = snoozeMapper.selectActive().stream()
+                .filter(row -> all || actor.equals(row.getCreator()))
                 .map(RiskSnoozeDO::getFingerprint).collect(Collectors.toSet());
         if (muted.isEmpty()) {
             return risks;

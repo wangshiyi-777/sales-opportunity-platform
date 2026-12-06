@@ -192,6 +192,7 @@ class ChannelBusinessMysqlTest {
     @Resource private com.company.sales.module.channel.service.mobile.ChannelMobileBootstrapService bootstrapService;
     @Resource private com.company.sales.module.channel.service.receivableledger.ChannelReceivableLedgerService ledgerService;
     @Resource private com.company.sales.module.channel.service.party.PartyService partyService;
+    @Resource private com.company.sales.module.channel.service.reminder.ChannelRiskSnoozeService snoozeService;
 
     @BeforeEach
     void seed() {
@@ -1102,6 +1103,56 @@ class ChannelBusinessMysqlTest {
         assertTrue(again.stream().filter(t -> "overdue_receivable".equals(t.get("kind")))
                 .allMatch(t -> t.get("contractId") == null));
         permissionApi.denied = null;
+    }
+
+    /**
+     * 别人把一条提醒顺延了，不该从我的待办里一起消失；总控仍按全租户看。
+     */
+    @Test
+    void snoozeOnlyHidesForThePersonWhoSnoozed() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_reminder_rule(code,name,kind,threshold_days,repeat_interval_days,notify_channels,tenant_id)"
+                + " VALUES('stale','停滞','stale_opportunity',7,7,JSON_ARRAY('internal_task'),1)");
+        jdbc.update("UPDATE channel_opportunity SET stage='negotiation',"
+                + " last_follow_up_time=DATE_SUB(NOW(), INTERVAL 40 DAY) WHERE id=1");
+        // 8 号是这单的协作成员（看得见），9 号是同部门的另一位商务。
+        // 权限用 allowed 白名单，但测试桩对「多权限一次问」是 any，这里只要挂上两个账号的部门即可。
+        jdbc.update("INSERT INTO system_users(id,username,nickname,dept_id,tenant_id) VALUES(8,'s8','八号',10,1)");
+        jdbc.update("INSERT INTO system_users(id,username,nickname,dept_id,tenant_id) VALUES(9,'s9','九号',10,1)");
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_opportunity_member(id,opportunity_id,user_id,access_level,granted_by,granted_time,tenant_id)"
+                + " VALUES(1,1,8,'read',1,NOW(),1)");
+        login(8L, 1L);
+        assertTrue(reminderService.visibleRisksIncludingSnoozed().stream()
+                        .anyMatch(risk -> "stale_opportunity".equals(risk.getKind())
+                                && Long.valueOf(1L).equals(risk.getOpportunityId())),
+                "顺延之前这条提醒要在待办里");
+        snoozeService.snooze("stale_opportunity", 1L, null, null, LocalDate.now().plusDays(3));
+        login(8L, 1L);
+        // 静默按指纹生效（含到期日）：待办列表里那条要消失
+        assertTrue(reminderService.getRisks().stream()
+                        .noneMatch(risk -> "stale_opportunity".equals(risk.getKind())
+                                && Long.valueOf(1L).equals(risk.getOpportunityId())),
+                "自己顺延的那条应该从自己的待办里消失");
+        // 另一个人（同部门协同，也看得到这单）不该被别人的顺延影响
+        jdbc.update("UPDATE channel_opportunity SET owner_user_id=9 WHERE id=1");
+        login(9L, 1L);
+        permissionApi.allowed = null;
+        assertTrue(reminderService.visibleRisksIncludingSnoozed().stream()
+                        .anyMatch(risk -> "stale_opportunity".equals(risk.getKind())
+                                && Long.valueOf(1L).equals(risk.getOpportunityId())),
+                "别人顺延不影响我的待办");
+        // 收尾：删掉静默，提醒应当回来（也给后面的用例留干净的库）
+        jdbc.update("DELETE FROM channel_opportunity_member WHERE id=1");
+        jdbc.update("DELETE FROM system_users WHERE id IN (8,9)");
+        jdbc.update("DELETE FROM channel_risk_snooze");
+        jdbc.update("UPDATE channel_opportunity SET owner_user_id=1 WHERE id=1");
+        login(1L, 1L);
+        assertTrue(reminderService.visibleRisksIncludingSnoozed().stream()
+                        .anyMatch(risk -> "stale_opportunity".equals(risk.getKind())
+                                && Long.valueOf(1L).equals(risk.getOpportunityId())),
+                "静默删掉后提醒回来了，给后面的用例留干净的库");
+        permissionApi.allowed = null;
     }
 
     /**

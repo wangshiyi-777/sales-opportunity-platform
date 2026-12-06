@@ -2996,3 +2996,15 @@
 - **落地**：`ChannelBasicDataGuard.assertNoReferences` 逐表判断是否带软删列，无软删列的表去掉 `deleted=b'0'` 条件；判断结果按表名缓存（表结构运行时不变）。
 - **单测**：`partyDeleteChecksReferenceTablesWithoutSoftDelete` —— 有引用时给出「已被业务数据引用」的业务错误（而不是 SQL 异常），解除后能正常删除。
 - **门禁**：`check-channel-services.sh` 绿（MysqlTest 156 + RulesTest 7）。
+
+### 2026-12-06 第 164 轮「提 5 砍 4」（别人顺延不替我做主）
+
+1. **改成按人存一条静默** — 要动唯一键与迁移，面太大，先用现有数据按人过滤。
+2. **让普通商务也能删别人的静默** — 越权面更大。
+3. **在前端按人过滤** — 接口返回的就是已过滤结果，前端根本拿不到被静默的那条，改前端没用。
+4. **连带把「静默写权限」降级** — 静默会改状态，写权限必须保留。
+5. **过滤时只认自己关的、总控仍按全租户（本轮唯一落地）** — 通过：一句话改动、口径明确、不新增字段。
+
+- **落地**：`ChannelRiskSnoozeService.filter` 只拿「自己关的」静默指纹，总控（`channel:finance:secret`）仍按全租户；原来商务 A 把某单顺延 3 天，商务 B 的待办里那条提醒也跟着消失，现在不会了。
+- **单测**：`snoozeOnlyHidesForThePersonWhoSnoozed` —— 协作成员顺延后自己看不到、同部门同事仍看得到、收尾删静默后提醒回来。
+- **门禁**：`check-channel-services.sh` 绿（MysqlTest 157 + RulesTest 7）。
