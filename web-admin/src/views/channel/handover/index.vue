@@ -129,8 +129,12 @@
               show-overflow-tooltip
             />
             <el-table-column label="对接人" prop="contactName" min-width="110" />
-            <el-table-column label="方式" prop="way" width="90" />
-            <el-table-column label="结果" prop="result" width="90" />
+            <el-table-column label="方式" width="90">
+              <template #default="{ row }">{{ wayLabel(row.way) }}</template>
+            </el-table-column>
+            <el-table-column label="结果" width="90">
+              <template #default="{ row }">{{ resultLabel(row.result) }}</template>
+            </el-table-column>
             <el-table-column
               label="下一步"
               prop="nextAction"
@@ -163,6 +167,26 @@ const loading = ref(false)
 const firstLoading = ref(true)
 const exporting = ref(false)
 const channelPartyId = ref<number | null>(props.channelPartyId ?? null)
+// 催款日志里的 way / result 是英文码（phone、promised…），交接包别露给接手的人
+const WAY_LABELS: Record<string, string> = {
+  phone: '电话',
+  wechat: '微信',
+  visit: '拜访',
+  letter: '函件',
+  email: '邮件',
+  other: '其他'
+}
+const RESULT_LABELS: Record<string, string> = {
+  promised: '答应还',
+  paid: '已还',
+  rejected: '不认',
+  no_answer: '未接',
+  pushed: '推诿',
+  other: '其他'
+}
+const wayLabel = (value?: string | null) => (value ? (WAY_LABELS[value] ?? value) : '—')
+const resultLabel = (value?: string | null) => (value ? (RESULT_LABELS[value] ?? value) : '—')
+
 
 /**
  * 承诺到期情况：接手的人要一眼看出「已经拖了几天」还是「还有几天」。
