@@ -3275,5 +3275,5 @@
 5. **回款天数只取核销到本合同期次的到账（本轮唯一落地）** — 通过：与应收计划、核销记录同一口径，一单多合同不再串。
 
 - **落地**：`ChannelPaymentTermService.avgDaysSelect` 由「同商机的所有到账」改为「经核销、属本合同期次的到账」，与应收计划同一口径。
-- **单测**：本轮未新增（给整类注入该 Service 会让测试上下文起不来，需单独调整装配）；已在真实图数据上用 `check-channel-services.sh` 回归既有 166 + 7 全绿。
+- **单测**：尝试给整类注入该 Service，167 个用例全部因测试上下文起不来报错（`ChannelBusinessMysqlTest` 的装配不含它），故回退注入与测试、只提交口径修复；回归靠 `check-channel-services.sh` 既有 166 + 7 全绿。专属单测缺口已登记待办。
 - **门禁**：`check-channel-services.sh` 绿（MysqlTest 166 + RulesTest 7）；纯后端改动，前端未改。
