@@ -959,7 +959,8 @@ import {
   formatAmount,
   formatDateTime,
   formatWan,
-  dateTimeFormatter
+  dateTimeFormatter,
+  sumAmounts
 } from '../components/useChannelFormat'
 import { OpportunityApi, Opportunity, OpportunityAmountSummary } from '@/api/channel/opportunity'
 import { DevRepositoryApi } from '@/api/channel/devrepository'
@@ -1787,9 +1788,10 @@ const prices = computed(() => {
   const signed = Number(amounts.value?.ownContractAmount) > 0
   const contract = signed ? toNum(amounts.value?.ownContractAmount) : null
   const round = (value: number) => Math.round(value * 100) / 100
-  const contractFee = projectFees.value
-    .filter((item) => item.deductMode === 'contract')
-    .reduce((sum, item) => sum + Number(item.amount), 0)
+  // 按分累加：几笔带小数的签约扣费加起来出现 0.01 尾差，会把「刚好抵平」算成还欠一点点
+  const contractFee = sumAmounts(
+    projectFees.value.filter((item) => item.deductMode === 'contract').map((item) => item.amount)
+  )
   return {
     cost,
     agreed,
@@ -1805,7 +1807,7 @@ const prices = computed(() => {
               (agreed - contract >= 0 ? Math.min(contractFee, agreed - contract) : 0)
           )
         : null,
-    fee: round(projectFees.value.reduce((sum, item) => sum + Number(item.amount), 0))
+    fee: sumAmounts(projectFees.value.map((item) => item.amount))
   }
 })
 const gapTone = (value: number | null) =>

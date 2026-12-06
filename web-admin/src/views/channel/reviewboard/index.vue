@@ -206,7 +206,7 @@
 </template>
 
 <script setup lang="ts">
-import { formatWan } from '../components/useChannelFormat'
+import { formatWan, sumAmounts } from '../components/useChannelFormat'
 import { MonthlyReviewApi, MonthlyReview } from '@/api/channel/monthlyreview'
 import { KpiApi, ChannelWeeklyReport } from '@/api/channel/kpi'
 import { AnnualTargetApi, AnnualTargetProgress } from '@/api/channel/annualtarget'
@@ -376,10 +376,11 @@ const targetProgress = computed(() => {
   if (rows.length === 0) {
     return { text: '未设目标', hint: '去「年度目标」设一下', tone: '' }
   }
-  const signTarget = rows.reduce((sum, row) => sum + Number(row.signTarget ?? 0), 0)
-  const signed = rows.reduce((sum, row) => sum + Number(row.signedAmount ?? 0), 0)
-  const receiptTarget = rows.reduce((sum, row) => sum + Number(row.receiptTarget ?? 0), 0)
-  const received = rows.reduce((sum, row) => sum + Number(row.receivedAmount ?? 0), 0)
+  // 按分累加再比较：浮点尾差会让「刚好达标」算成差一点（与全站合计同一工具）
+  const signTarget = sumAmounts(rows.map((row) => row.signTarget))
+  const signed = sumAmounts(rows.map((row) => row.signedAmount))
+  const receiptTarget = sumAmounts(rows.map((row) => row.receiptTarget))
+  const received = sumAmounts(rows.map((row) => row.receivedAmount))
   const signRate = signTarget > 0 ? signed / signTarget : 0
   const receiptRate = receiptTarget > 0 ? received / receiptTarget : 0
 
