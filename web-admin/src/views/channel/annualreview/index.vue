@@ -42,6 +42,10 @@
         <div class="metric">
           <div class="metric__label">承诺兑现率</div>
           <div class="metric__value">{{ percent(report.promiseFulfillRate) }}</div>
+          <!-- 一个比率不带样本量最容易骗人：2 笔全兑现和 20 笔兑现 16 笔不是一回事 -->
+          <div v-if="Number(report.promiseTotal ?? 0) > 0" class="metric__sub">
+            按 {{ report.promiseTotal }} 笔算
+          </div>
         </div>
         <div class="metric">
           <div class="metric__label">触线次数</div>
@@ -133,5 +137,12 @@ onMounted(getData)
   white-space: pre-wrap;
   font-family: inherit;
   line-height: 1.8;
+}
+
+.metric__sub {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  font-variant-numeric: tabular-nums;
 }
 </style>
