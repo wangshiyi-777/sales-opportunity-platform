@@ -28,6 +28,10 @@
       <el-table-column label="备注" prop="remark" min-width="180" show-overflow-tooltip />
       <template #empty><el-empty description="还没配置员工日成本，结项时按立项快照单价算" :image-size="80" /></template>
     </el-table>
+    <!-- 没配日成本的人按立项快照单价折算，年初定的价沿用一整年最常说不过去：提醒一句 -->
+    <div v-if="list.length" class="cost-hint">
+      已配置 {{ list.length }} 人。日成本改动只影响之后立项的快照，已立项的项目仍按立项当时的单价算。
+    </div>
 
     <el-dialog v-model="visible" title="员工日成本" width="420px" append-to-body>
       <el-form label-position="top">
@@ -126,5 +130,13 @@ onMounted(load)
 <style scoped>
 .cost-head {
   margin-bottom: 10px;
+}
+</style>
+
+<style lang="scss" scoped>
+.cost-hint {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 </style>
