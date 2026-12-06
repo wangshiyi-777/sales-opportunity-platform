@@ -886,6 +886,7 @@ import RetainedPanel from './RetainedPanel.vue'
 import DebtLimitationPanel from '../debtlimitation/index.vue'
 import DebtPromisePanel from '../debtpromise/index.vue'
 import { checkPermi } from '@/utils/permission'
+import { generateUUID } from '@/utils'
 import EvidenceDialog from './EvidenceDialog.vue'
 import StatementDrawer from './StatementDrawer.vue'
 import CollectionPackDrawer from './CollectionPackDrawer.vue'
@@ -1211,12 +1212,15 @@ const repayForm = reactive<{
   channelPartyId?: number
   repayKind: 'cash' | 'offset'
   offsetOpportunityId?: number
+  /** 幂等键：同一次登记重复提交只会落一笔（后端按它去重） */
+  requestKey: string
 }>({
   amount: '',
   repaidDate: '',
   remark: '',
   repayKind: 'cash',
-  offsetOpportunityId: undefined
+  offsetOpportunityId: undefined,
+  requestKey: ''
 })
 const today = () => {
   const d = new Date()
@@ -1225,6 +1229,8 @@ const today = () => {
 const openRepay = () => {
   repayForm.amount = ''
   repayForm.repaidDate = today()
+  // 新开一次登记 = 新的一笔：换一个新的幂等键
+  repayForm.requestKey = generateUUID()
   repayForm.remark = ''
   repayForm.repayKind = 'cash'
   repayForm.offsetOpportunityId = undefined
@@ -1245,6 +1251,8 @@ const submitRepay = async () => {
   }
   repaySaving.value = true
   try {
+    // 每次「打开抽屉」生成一个幂等键并复用：手快点两下或超时重试都不会变成两笔还款
+    repayForm.requestKey = repayForm.requestKey || generateUUID()
     await DebtApi.createRepayment({
       amount,
       repaidDate: repayForm.repaidDate,
@@ -1252,7 +1260,8 @@ const submitRepay = async () => {
       channelPartyId: repayForm.channelPartyId || undefined,
       repayKind: repayForm.repayKind,
       offsetOpportunityId:
-        repayForm.repayKind === 'offset' ? repayForm.offsetOpportunityId : undefined
+        repayForm.repayKind === 'offset' ? repayForm.offsetOpportunityId : undefined,
+      requestKey: repayForm.requestKey
     })
     message.success('已登记还款')
     repayVisible.value = false
