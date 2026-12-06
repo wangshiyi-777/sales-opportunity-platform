@@ -652,8 +652,9 @@ const copyCollectList = async () => {
     (row) => `· ${row.name}：${formatWan(row.amount)}${row.sub ? `（${row.sub}）` : ''}`
   )
   // 拆成两类小计：承诺到期的和已签未收的，群里一眼看清构成
-  const promiseTotal = all.filter((row) => row.key.startsWith('p')).reduce((sum, row) => sum + row.amount, 0)
-  const stuckTotal = all.filter((row) => row.key.startsWith('s')).reduce((sum, row) => sum + row.amount, 0)
+  // 按分累加：发到群里的小计必须和合计对得上，浮点尾差会让对方一眼看出差 1 分
+  const promiseTotal = sumAmounts(all.filter((row) => row.key.startsWith('p')).map((row) => row.amount))
+  const stuckTotal = sumAmounts(all.filter((row) => row.key.startsWith('s')).map((row) => row.amount))
   const parts: string[] = []
   if (promiseTotal > 0) parts.push(`承诺到期 ${formatWan(promiseTotal)}`)
   if (stuckTotal > 0) parts.push(`已签未收 ${formatWan(stuckTotal)}`)

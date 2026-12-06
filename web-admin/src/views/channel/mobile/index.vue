@@ -145,7 +145,7 @@
 </template>
 
 <script setup lang="ts">
-import { formatWan, formatDateTime } from '../components/useChannelFormat'
+import { formatWan, formatDateTime, sumAmounts } from '../components/useChannelFormat'
 import { MobileApi, MobileHome, MobileProject, MobileTask } from '@/api/channel/mobile'
 import { DebtApi, DebtSummary } from '@/api/channel/debt'
 import { DashboardApi, DashboardSummary } from '@/api/channel/dashboard'
@@ -199,9 +199,8 @@ const today = computed(() => {
 })
 
 const tasks = computed<MobileTask[]>(() => home.value?.tasks ?? [])
-const channelTotal = computed(() =>
-  channels.value.reduce((sum, item) => sum + Number(item.outstandingAmount ?? 0), 0)
-)
+// 按分累加：多行渠道合计与类型里的小计要对得上
+const channelTotal = computed(() => sumAmounts(channels.value.map((item) => item.outstandingAmount)))
 const filteredProjects = computed(() => {
   const key = keyword.value.trim().toLowerCase()
   if (!key) return projects.value
