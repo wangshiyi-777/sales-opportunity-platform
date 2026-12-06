@@ -20,7 +20,18 @@
         <template #default="{ row }">{{ metaLabel(row.kind) }}</template>
       </el-table-column>
       <el-table-column label="静默到" width="160">
-        <template #default="{ row }">{{ row.untilDate || '不再提醒' }}</template>
+        <template #default="{ row }">
+          <!-- 顺延的会写明还剩几天；「不再提醒」是永久关掉，容易一关就忘，单独标一句 -->
+          <template v-if="row.untilDate">
+            {{ row.untilDate }}
+            <span v-if="snoozeLeft(row.untilDate) !== null" class="todo-item__snooze">
+              {{ snoozeLeft(row.untilDate)! <= 0 ? '今天恢复' : `${snoozeLeft(row.untilDate)} 天后恢复` }}
+            </span>
+          </template>
+          <template v-else>
+            <span class="todo-item__snooze is-forever">不再提醒</span>
+          </template>
+        </template>
       </el-table-column>
       <el-table-column label="操作" align="center" width="120">
         <template #default="{ row }">
@@ -107,6 +118,15 @@ const metaLabel = (kind?: string) => RISK_META[kind ?? '']?.label ?? kind ?? ''
 const tagType = (kind?: string) => RISK_META[kind ?? '']?.tagType ?? 'info'
 const action = (kind?: string) => RISK_ACTIONS[kind ?? '']
 const outstanding = (risk: ChannelRisk) => riskOutstanding(risk.amount)
+/** 顺延到哪天还有几天；解析不出来就不显示 */
+const snoozeLeft = (untilDate?: string | null): number | null => {
+  if (!untilDate) return null
+  const target = new Date(`${untilDate}T00:00:00`)
+  if (Number.isNaN(target.getTime())) return null
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  return Math.round((target.getTime() - today.getTime()) / 86_400_000)
+}
 const chips = computed(() =>
   Object.keys(RISK_META)
     .map((kind) => ({
@@ -226,6 +246,15 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   color: var(--el-text-color-secondary);
   display: flex;
   gap: 12px;
+}
+
+.todo-item__snooze {
+  margin-left: 4px;
+  color: var(--el-text-color-secondary);
+}
+
+.todo-item__snooze.is-forever {
+  color: var(--el-color-warning);
 }
 
 .todo-item__amount {
