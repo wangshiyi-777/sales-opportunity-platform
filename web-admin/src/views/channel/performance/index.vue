@@ -47,7 +47,7 @@
     </el-table>
     <!-- 合计放在表下方：算提成的人要的是总额，不是逐行相加 -->
     <div v-if="performance.length" class="perf-total">
-      <span>合计</span>
+      <span>合计 · {{ performance.length }} 人</span>
       <span class="perf-total__item">回款额 <b>{{ formatWan(totalOf('receiptAmount')) }}</b></span>
       <span class="perf-total__item">合同额 <b>{{ formatWan(totalOf('contractAmount')) }}</b></span>
       <span class="perf-total__item">提成 <b>{{ formatWan(totalOf('commissionAmount')) }}</b></span>
