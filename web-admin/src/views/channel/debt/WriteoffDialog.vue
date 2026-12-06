@@ -46,6 +46,7 @@
 </template>
 
 <script setup lang="ts">
+import { generateUUID } from '@/utils'
 import { DebtApi } from '@/api/channel/debt'
 import ChannelPartySelect from './PartySelect.vue'
 import ChannelOpportunitySelect from '../components/OpportunitySelect.vue'
@@ -65,13 +66,16 @@ const form = reactive<{
   writeoffDate: string
   reason: string
   approveNote: string
+  /** 幂等键：同一次登记重复提交只落一笔（后端按它去重） */
+  requestKey: string
 }>({
   channelPartyId: null,
   opportunityId: undefined,
   amount: '',
   writeoffDate: '',
   reason: '',
-  approveNote: ''
+  approveNote: '',
+  requestKey: ''
 })
 
 /** 金额实时换算成「万」，避免用户数位数（25 的表单规范） */
@@ -98,7 +102,9 @@ const open = (preset?: {
     amount: preset?.amount ? String(preset.amount) : '',
     writeoffDate: today(),
     reason: '',
-    approveNote: ''
+    approveNote: '',
+    // 每次新开登记 = 新的一笔；提交时复用，连点/超时重试不会变成两笔坏账
+    requestKey: 'wo-' + generateUUID()
   })
   visible.value = true
 }
@@ -122,7 +128,8 @@ const submit = async () => {
       amount,
       reason: form.reason,
       approveNote: form.approveNote || undefined,
-      writeoffDate: form.writeoffDate
+      writeoffDate: form.writeoffDate,
+      requestKey: form.requestKey
     })
     message.success('已登记核销')
     visible.value = false
