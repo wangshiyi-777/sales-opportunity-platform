@@ -60,6 +60,7 @@ import PartySelect from '../components/PartySelect.vue'
 import ChannelUploadFile from '../components/ChannelUploadFile.vue'
 import { formatAmountWan } from '../components/useChannelFormat'
 import { useChannelNames } from '../components/useChannelNames'
+import { generateUUID } from '@/utils'
 defineOptions({ name: 'ChannelReceiptForm' })
 const { t } = useI18n()
 const message = useMessage()
@@ -134,7 +135,12 @@ watch(
   }
 )
 
+/** 本次填写的幂等键：打开时生成、提交复用，连点或重试只建一条到账 */
+let receiptKey = 'receipt-' + generateUUID()
+
 const open = async (type: 'create' | 'update', id?: number, defaults?: Record<string, any>) => {
+  // 新开一次 = 一条新到账；换新键，避免沿用上一次
+  receiptKey = 'receipt-' + generateUUID()
   dialogVisible.value = true
   formType.value = type
   resetForm()
@@ -161,8 +167,8 @@ const submitForm = async () => {
     if (formType.value === 'create') {
       // 到账记录编码由系统生成，不让人填
       data.code = data.code || `R${dayjs().format('YYYYMMDDHHmmss')}${Math.floor(Math.random() * 90 + 10)}`
-      data.requestKey =
-        data.requestKey || `receipt-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+      // 打开表单时生成、提交时复用：连点或超时重试只建一条到账
+      data.requestKey = data.requestKey || receiptKey
       await ReceiptApi.createReceipt(data)
       message.success(t('common.createSuccess'))
     } else {

@@ -90,6 +90,7 @@ import ReceivablePlanSelect from '../components/ReceivablePlanSelect.vue'
 import PartySelect from '../components/PartySelect.vue'
 import UserSelect from '../components/UserSelect.vue'
 import { formatAmountWan } from '../components/useChannelFormat'
+import { generateUUID } from '@/utils'
 
 defineOptions({ name: 'ChannelInvoiceForm' })
 
@@ -130,7 +131,12 @@ watch(() => formData.value.contractId, async (id) => {
   }
 })
 
+/** 本次填写的幂等键：按次生成，避免每次提交现生成导致重复草稿 */
+let invoiceKey = 'invoice-' + generateUUID()
+
 const open = async (type: 'create' | 'update', id?: number, defaults?: Partial<Invoice>) => {
+  // 新开一次 = 一张新票；换新键，避免沿用上一次
+  invoiceKey = 'invoice-' + generateUUID()
   dialogVisible.value = true
   formType.value = type
   fixedPlan.value = !!defaults?.receivablePlanId
@@ -140,7 +146,8 @@ const open = async (type: 'create' | 'update', id?: number, defaults?: Partial<I
     invoiceType: 'special',
     taxRate: 6,
     ownerUserId: useUserStore().getUser.id,
-    requestKey: `invoice-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    // 打开表单时生成、提交时复用：连点或超时重试只建一张发票草稿
+    requestKey: invoiceKey,
     ...(defaults ?? {})
   }
   nextTick(() => formRef.value?.clearValidate())
