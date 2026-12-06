@@ -1886,6 +1886,10 @@
           ledgerRow('开发成本差额', amt(s.costGapAmount), '成本价 − 约定价') +
           ledgerRow('实际收款差额', amt(s.collectionGapAmount), '约定价 − 合同价 − 通道费') +
           perChannel +
+          // 到期没还的承诺本来就含在「还欠」里，单独点一句，免得被最近一笔还款盖住
+          (Number(s.overduePromiseAmount) > 0
+            ? ledgerRow('其中到期没还的承诺', amt(s.overduePromiseAmount), (Number(s.overduePromiseCount) > 0 ? s.overduePromiseCount + ' 笔 · ' : '') + '本来就含在还欠里', 'danger')
+            : '') +
           (Number(s.feeAmount) > 0
             ? '<div class="item-empty">通道费（季总等扣）' + money(s.feeAmount) + '，单独留存，不计欠款</div>'
             : '') +
