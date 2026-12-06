@@ -80,6 +80,12 @@
         <div class="ask__item">
           <div class="ask__label">我的待回款</div>
           <div class="ask__value">{{ formatWan(summary.unpaidAmount) }}</div>
+          <!-- 「未收」里有相当一部分是签了还没排进应收计划，单看数字会以为催一下就能到；
+               这里点一句是哪种口径，让商务去催之前心里有数 -->
+          <div v-if="Number(summary.unplannedAmount) > 0" class="ask__hint">
+            其中 {{ formatWan(summary.unplannedAmount) }} 是对账口径，还没排进应收计划，
+            要等收款节点到期才会变成「逾期」
+          </div>
         </div>
       </template>
 
@@ -1173,6 +1179,14 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
 .ask__label {
   font-size: 13px;
   color: var(--dash-muted);
+}
+
+.ask__hint {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--dash-muted);
+  max-width: 220px;
 }
 
 .ask__value {
