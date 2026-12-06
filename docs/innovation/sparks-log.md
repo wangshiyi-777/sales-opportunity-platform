@@ -3545,5 +3545,7 @@
 4. **只改回报与核销、不改成本** — 成本会进损益，重复一份会直接算错毛利。
 5. **打开对话框生成 `cost-…` 并随请求提交（本轮唯一落地）** — 通过：一处补齐、与另两处一致、不动后端。
 
+- **过程记录**：第一次用 `python` 批量替换时把「接口声明的 `requestKey?` 字段」误替换成了「表单里的必填字段」，`grep` 核对时发现（声明行变成 `requestKey: string` 且无提交值），已改为接口保持可选、表单必填，再跑门禁通过。
+
 - **落地**：项目实际成本登记对话框每次打开生成 `requestKey = 'cost-' + generateUUID()` 并随请求提交；后端按 `(tenant_id, request_key)` 去重，连点或重试只落一笔。`ProjectCost` 类型补 `requestKey`。
 - **门禁**：`pnpm ts:check` 0 报错；该对话框与 API 文件 eslint 0 error。
