@@ -93,6 +93,12 @@ import { formatAmount } from '../../components/useChannelFormat'
 import { generateUUID } from '@/utils'
 
 const emit = defineEmits<{ success: [] }>()
+/**
+ * 催收记录与平账扣减的幂等键：按「这一次填写」生成，提交失败重试仍用同一把。
+ * 原来每次提交现生成，连点两次就会记两条。
+ */
+let collectionKey = 'collection-' + generateUUID()
+let deductionKey = 'deduction-' + generateUUID()
 const { canSecret, canCostAccounting } = useChannelPerm()
 const message = useMessage()
 const visible = ref(false)
@@ -187,11 +193,15 @@ const saveCollection = async () => {
   saving.value = true
   try {
     await request.post({ url: '/channel/receivable-collection/create', data: {
-      ...form, promisedPayDate: form.promisedPayDate || undefined, receivablePlanId: plan.value?.id, requestKey: generateUUID()
+      ...form, promisedPayDate: form.promisedPayDate || undefined, receivablePlanId: plan.value?.id,
+      // 同一次填写重复提交（连点 / 超时重试）只记一条催收记录
+      requestKey: collectionKey
     } })
     form.content = ''
     form.promisedPayDate = ''
     form.fileIds = ''
+    // 这一笔已经落库：下一次填写换一把新键
+    collectionKey = 'collection-' + generateUUID()
     await load()
   } finally {
     saving.value = false
@@ -204,9 +214,12 @@ const apply = async () => {
   saving.value = true
   try {
     await request.post({ url: '/channel/receivable-deduction/apply', data: {
-      ...deduction, receivablePlanId: plan.value?.id, requestKey: generateUUID()
+      ...deduction, receivablePlanId: plan.value?.id,
+      // 同一次提交只落一条平账扣减，避免重复冲抵
+      requestKey: deductionKey
     } })
     Object.assign(deduction, { amount: '', reason: '', fileIds: '' })
+    deductionKey = 'deduction-' + generateUUID()
     await load()
   } finally {
     saving.value = false
