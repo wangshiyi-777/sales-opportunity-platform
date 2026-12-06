@@ -176,6 +176,7 @@ class ChannelBusinessMysqlTest {
     @Resource private com.company.sales.module.channel.service.importexcel.ChannelImportDraftService draftService;
 
     @Resource private com.company.sales.module.channel.service.payable.ChannelPayableService payableService;
+    @Resource private com.company.sales.module.channel.service.receiptallocation.ReceiptAllocationService receiptAllocationService;
     @Resource private com.company.sales.module.channel.service.finance.ChannelReceivableDeductionService deductionService;
     @Resource private com.company.sales.module.channel.service.pnl.ChannelProjectPnlService pnlService;
     @Resource private com.company.sales.module.channel.service.permission.ChannelPriceMasker priceMasker;
@@ -1105,6 +1106,29 @@ class ChannelBusinessMysqlTest {
         assertTrue(again.stream().filter(t -> "overdue_receivable".equals(t.get("kind")))
                 .allMatch(t -> t.get("contractId") == null));
         permissionApi.denied = null;
+    }
+
+    /**
+     * 待付应付关联的期次已经收清了：清单要标「条件已成立，待付款」，别让人以为还在等钱。
+     * 期次没收到账的，不给这句提示。
+     */
+    @Test
+    void payableFlagsClearedLinkedPlan() {
+        login(1L, 1L);
+        // 把种子里的到账 100 核销到第 1 期（100/100），期次收清
+        receiptAllocationService.allocate(allocation("pay-link-alloc", "100"));
+        jdbc.update("INSERT INTO channel_payable(opportunity_id,payee,amount,status,cost_category,linked_receivable_plan_id,"
+                + "request_key,tenant_id) VALUES(1,'外包乙',50,'open','outsource',1,'pay-link-1',1)");
+        jdbc.update("INSERT INTO channel_receivable_plan(id,contract_id,installment_no,name,amount,currency,trigger_type,due_date,"
+                + "owner_user_id,tenant_id) VALUES(2,1,2,'第二期',100,'CNY','date',CURRENT_DATE,1,1)");
+        jdbc.update("INSERT INTO channel_payable(opportunity_id,payee,amount,status,cost_category,linked_receivable_plan_id,"
+                + "request_key,tenant_id) VALUES(1,'外包丙',50,'open','outsource',2,'pay-link-2',1)");
+        var list = payableService.list("open");
+        var cleared = list.stream().filter(row -> "外包乙".equals(row.getPayee())).findFirst().orElseThrow();
+        assertNotNull(cleared.getLinkWarning(), "期次收清后要提示可以付款");
+        assertTrue(cleared.getLinkWarning().contains("第 1 期"), () -> cleared.getLinkWarning());
+        var waiting = list.stream().filter(row -> "外包丙".equals(row.getPayee())).findFirst().orElseThrow();
+        assertNull(waiting.getLinkWarning(), "期次没收到账不该提示");
     }
 
     /**

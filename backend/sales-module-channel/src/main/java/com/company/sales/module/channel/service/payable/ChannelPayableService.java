@@ -26,6 +26,7 @@ import java.util.stream.Collectors;
 import static com.company.sales.framework.common.exception.util.ServiceExceptionUtil.exception;
 import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_CONFIGURATION;
 import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_REFERENCE;
+import static com.company.sales.module.channel.service.amount.ChannelAmountSql.PLAN_SETTLED;
 
 /**
  * 背靠背应付：外包/供应商应付款，与对应项目收款关联，回款后提醒付款。
@@ -42,7 +43,33 @@ public class ChannelPayableService {
         businessGuard.requirePermission("channel:payable:query");
         businessGuard.requirePermission("channel:finance:cost-accounting");
         return listVisible().stream().filter(row ->
-                status == null || status.isBlank() || status.equals(row.getStatus())).toList();
+                status == null || status.isBlank() || status.equals(row.getStatus())).map(this::withLinkWarning).toList();
+    }
+
+    /**
+     * 待付应付关联了「已经收清的应收期次」时给一句提示。
+     *
+     * <p>「关联收款期次」就是背靠背条件：那一期到账了才付这笔。期次早收清了，条件其实早就成立，
+     * 但这笔应付还挂着待付——多半是「回款够了没人去点付款」，也可能是当年挂错了期次。
+     * 确认付款本来就会校验资金，这里只提醒，不拦人。
+     */
+    private PayableRespVO withLinkWarning(PayableRespVO row) {
+        Long planId = row.getLinkedReceivablePlanId();
+        if (planId == null || !"open".equals(row.getStatus())) {
+            return row;
+        }
+        BigDecimal outstanding = jdbcTemplate.queryForList("SELECT GREATEST(p.amount - " + PLAN_SETTLED + ", 0)"
+                        + " FROM channel_receivable_plan p JOIN channel_contract c ON c.id=p.contract_id AND c.tenant_id=p.tenant_id"
+                        + " AND c.deleted=0 AND c.kind='own'"
+                        + " WHERE p.id=? AND p.tenant_id=? AND p.deleted=0 AND p.status='active'",
+                BigDecimal.class, planId, ChannelTenantContext.tenantId()).stream().findFirst().orElse(null);
+        if (outstanding != null && outstanding.signum() == 0) {
+            row.setLinkWarning("关联的第 " + jdbcTemplate.query("SELECT installment_no FROM channel_receivable_plan"
+                            + " WHERE id=? AND tenant_id=? AND deleted=0", (rs, i) -> rs.getInt(1),
+                    planId, ChannelTenantContext.tenantId()).stream().findFirst().orElse(0)
+                    + " 期已经收清，付款条件早成立，可以安排付款");
+        }
+        return row;
     }
 
     public List<PayableRespVO> due() {

@@ -46,6 +46,10 @@
           <el-tag v-if="row.status === 'paid'" type="success" size="small">已付</el-tag>
           <el-tag v-else-if="row.cashSufficient" type="warning" size="small">可付款</el-tag>
           <el-tag v-else-if="row.conditionMet === false" type="info" size="small">等待关联期次核销</el-tag>
+          <!-- 期次早就收清了、这笔还没付：提醒一句，付款按钮本来就会校验资金，不拦人 -->
+          <el-tooltip v-else-if="row.linkWarning" :content="row.linkWarning" placement="top">
+            <el-tag type="warning" size="small">条件已成立，待付款</el-tag>
+          </el-tooltip>
           <el-tag v-else type="info" size="small">可用资金差 {{ formatAmount(row.cashShortfall) }}</el-tag>
         </template>
       </el-table-column>

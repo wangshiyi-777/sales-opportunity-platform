@@ -3175,3 +3175,15 @@
 - **落地**：`ChannelPartyOverviewService` 把画像的 `promiseSampleCount` 带进 `PartyOverviewRespVO`；渠道画像抽屉在兑现率后显示「（N 笔）」并带悬停说明，和欠款页画像同一口径。关闭待办 `e239c6f7`。
 - **单测**：`partyOverviewCarriesPromiseSampleCount` —— 一条已兑现 + 一条未兑现 → 样本 2、兑现率 50%。
 - **门禁**：`check-channel-services.sh` 绿（MysqlTest 161 + RulesTest 7）；`pnpm ts:check` 0 报错。
+
+### 2026-12-06 第 179 轮「提 5 砍 4」（期次收清了，这笔应付还在等）
+
+1. **自动把这笔应付标成「可付款」** — 可付款还要求资金池够，硬改会和资金瀑布打架。
+2. **在列表里新加一列「付款条件」** — 列已经很多，状态格里一句话就够。
+3. **每次进页面全量刷一遍条件** — 列表本来就在算同一批数据，顺手判断即可。
+4. **用前端拿期次金额减核销自己算** — 口径在后端 `ChannelAmountSql.PLAN_SETTLED`，前端重算会偏。
+5. **后端给 `linkWarning`、前端状态格改一句话标签（本轮唯一落地）** — 通过：口径单一、只在有问题时出现、不拦人。
+
+- **落地**：`ChannelPayableService.list` 对「待付且关联了应收期次」的应付判断该期是否已收清，收清就给 `linkWarning`（写明第几期）；应付页状态格在「等待关联期次核销」之后补一句「条件已成立，待付款」（悬停看原因）。付款仍按原规则校验资金，只提醒不拦。
+- **单测**：`payableFlagsClearedLinkedPlan` —— 期次核销满额 → 有提示；期次没到账 → 无提示。
+- **门禁**：`check-channel-services.sh` 绿（MysqlTest 162 + RulesTest 7）；`pnpm ts:check` 0 报错；应付页 eslint 0 error。

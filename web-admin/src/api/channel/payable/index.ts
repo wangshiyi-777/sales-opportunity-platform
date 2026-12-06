@@ -21,6 +21,8 @@ export interface Payable {
   availableCashPool?: number
   /** 未绑定时为 null：绑定后该期核销到账才允许付款 */
   linkedReceivablePlanId?: number | null
+  /** 关联期次已收清、这笔还挂着待付时的提示；没有则不给 */
+  linkWarning?: string | null
   costCategory?: 'outsource' | 'purchase' | 'other'
   inputInvoiceStatus?: 'none' | 'pending' | 'received'
   inputTaxRate?: number | null

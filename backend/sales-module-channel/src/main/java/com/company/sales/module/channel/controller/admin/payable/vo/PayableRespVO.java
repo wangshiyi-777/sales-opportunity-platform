@@ -43,6 +43,8 @@ public class PayableRespVO {
     private BigDecimal availableCashPool;
     private BigDecimal cashShortfall;
     private Long linkedReceivablePlanId;
+    /** 关联的收款期次已经收清、这笔还挂着待付时的提示；没有就不给 */
+    private String linkWarning;
     private String costCategory;
     private String inputInvoiceStatus;
     private BigDecimal inputTaxRate;
