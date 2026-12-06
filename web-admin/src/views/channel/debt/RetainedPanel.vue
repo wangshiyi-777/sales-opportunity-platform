@@ -4,6 +4,10 @@
       <div>
         <div class="retained-label">留存利润余额</div>
         <b class="retained-balance">{{ formatAmount(ledger?.balance, '') }}</b>
+        <!-- 余额为负 = 花超过了存下的：这钱本来不能抵扣欠款，负了要人知道 -->
+        <div v-if="Number(ledger?.balance) < 0" class="retained-negative">
+          支出已超过留存，需核对
+        </div>
       </div>
       <el-button
         size="small"
@@ -300,6 +304,12 @@ const remove = async (item: RetainedEntry) => {
 }
 
 .is-out {
+  color: var(--el-color-danger);
+}
+
+.retained-negative {
+  margin-top: 2px;
+  font-size: 12px;
   color: var(--el-color-danger);
 }
 </style>
