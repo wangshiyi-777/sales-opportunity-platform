@@ -31,12 +31,15 @@
         <template #default="{ row }">
           <div>{{ formatAmount(row.signedAmount) }} / {{ formatAmount(row.signTarget) }}</div>
           <el-progress :percentage="percent(row.signRate)" :stroke-width="8" />
+          <!-- 差多少才够：百分比看不出「还差多少万」，而那是要不要冲刺的唯一依据 -->
+          <div class="target-gap">{{ gapText(row.signedAmount, row.signTarget) }}</div>
         </template>
       </el-table-column>
       <el-table-column label="回款" min-width="220">
         <template #default="{ row }">
           <div>{{ formatAmount(row.receivedAmount) }} / {{ formatAmount(row.receiptTarget) }}</div>
           <el-progress :percentage="percent(row.receiptRate)" :stroke-width="8" />
+          <div class="target-gap">{{ gapText(row.receivedAmount, row.receiptTarget) }}</div>
         </template>
       </el-table-column>
       <el-table-column label="追欠" min-width="220">
@@ -45,6 +48,7 @@
             >{{ formatAmount(row.debtRecoveredAmount) }} / {{ formatAmount(row.debtTarget) }}</div
           >
           <el-progress :percentage="percent(row.debtRate)" :stroke-width="8" />
+          <div class="target-gap">{{ gapText(row.debtRecoveredAmount, row.debtTarget) }}</div>
         </template>
       </el-table-column>
       <el-table-column label="操作" width="140" align="center" fixed="right">
@@ -113,6 +117,17 @@ const form = reactive<AnnualTarget>({
 const percent = (rate?: number | null) =>
   rate == null ? 0 : Math.min(100, Math.max(0, Number(rate)))
 
+/**
+ * 离目标还差多少：够了就写「已达成本期目标」，没够写「还差 X」。
+ * 按分做差（×100 取整再除），避免浮点尾差把「刚好达标」写成差 0.01。
+ */
+const gapText = (actual?: number | null, target?: number | null): string => {
+  if (target == null || Number(target) <= 0) return '未设目标'
+  const gapCents = Math.round(Number(target) * 100) - Math.round(Number(actual ?? 0) * 100)
+  if (gapCents <= 0) return '已达成'
+  return `还差 ${formatAmount(gapCents / 100, '')}`
+}
+
 const toNumber = (value: any): number | null => {
   if (value === undefined || value === null || value === '') return null
   const num = Number(String(value).replace(/,/g, ''))
@@ -180,3 +195,12 @@ const remove = async (row: AnnualTargetProgress) => {
 watch(year, () => load())
 onMounted(load)
 </script>
+
+<style lang="scss" scoped>
+.target-gap {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  font-variant-numeric: tabular-nums;
+}
+</style>
