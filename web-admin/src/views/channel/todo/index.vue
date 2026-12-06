@@ -15,6 +15,10 @@
       </div>
     </div>
 
+    <!-- 顺延过的待办在这里点完就不会马上回来：给一句「明天几点能看到它」，免得以为弄丢了 -->
+    <div v-if="showSnoozed && snoozed.length" class="todo-snooze-hint">
+      顺延或「不再提醒」的待办不会从列表消失，会在这里留着；到日子后自动回到上面的待办里。
+    </div>
     <el-table v-if="showSnoozed" :data="snoozed" stripe>
       <el-table-column label="类型" width="160">
         <template #default="{ row }">
@@ -261,6 +265,12 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   color: var(--el-text-color-secondary);
   display: flex;
   gap: 12px;
+}
+
+.todo-snooze-hint {
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 
 .todo-item__title-sub {
