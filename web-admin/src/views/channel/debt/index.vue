@@ -1080,8 +1080,9 @@ const openTool = (key: string) => {
   toolComponent.value = tool.component
   toolVisible.value = true
 }
+// 按分累加再换算：浮点直接加会出现 0.01 的尾差，坏账合计被对账的人挑出来
 const writeoffTotal = computed(() =>
-  writeoffs.value.reduce((sum, item) => sum + Number(item.amount ?? 0), 0)
+  sumAmounts(writeoffs.value.map((item) => item.amount))
 )
 const visibleLogs = computed(() =>
   channel.value === undefined
