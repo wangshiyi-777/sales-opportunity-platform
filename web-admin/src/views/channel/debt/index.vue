@@ -564,6 +564,8 @@
                 抵债项目：{{ item.offsetOpportunityName }}
               </div>
               <div v-if="item.remark" class="repay__remark">{{ item.remark }}</div>
+              <!-- 还款日是业务日期，可能是补录的：同一天补几笔时，靠登记时间分清先后 -->
+              <div v-if="item.createTime" class="repay__remark">登记于 {{ formatDateTime(item.createTime) }}</div>
               <el-button
                 link
                 type="danger"
@@ -861,7 +863,7 @@
 
 <script setup lang="ts">
 import { CHANNEL_DATA_CHANGED } from '../components/agent/useAgentContext'
-import { formatAmount, sumAmounts } from '../components/useChannelFormat'
+import { formatAmount, formatDateTime, sumAmounts } from '../components/useChannelFormat'
 import {
   CollectionChannel,
   CollectionFee,
