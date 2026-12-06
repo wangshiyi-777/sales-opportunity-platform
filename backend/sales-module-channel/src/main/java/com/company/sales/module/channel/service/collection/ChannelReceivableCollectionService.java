@@ -52,8 +52,10 @@ public class ChannelReceivableCollectionService {
         businessGuard.requirePermission("channel:collection:query");
         var plan = plan(planId);
         businessGuard.requireOpportunity(((Number) plan.get("opportunity_id")).longValue(), false);
+        // 带上登记时间，不只是「哪天催的」：同一天补录几条时，先看时间顺序才分得清前后
         return jdbcTemplate.queryForList("SELECT id, contact_id contactId, log_date logDate, way, result, content,"
-                        + " promised_pay_date promisedPayDate, promise_status promiseStatus, file_ids fileIds, creator"
+                        + " promised_pay_date promisedPayDate, promise_status promiseStatus, file_ids fileIds, creator,"
+                        + " create_time createTime"
                         + " FROM channel_receivable_collection WHERE receivable_plan_id=? AND tenant_id=? AND deleted=0"
                         + " ORDER BY log_date DESC,id DESC", planId, tenant());
     }

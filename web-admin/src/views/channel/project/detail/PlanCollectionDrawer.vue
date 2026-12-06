@@ -5,7 +5,11 @@
         <el-tab-pane label="正式催收" name="collection">
           <el-button v-if="opportunityId" link type="primary" @click="downloadPack">下载正式催款材料包</el-button>
           <el-timeline v-if="logs.length" class="mt-12px">
-            <el-timeline-item v-for="log in logs" :key="log.id" :timestamp="log.logDate">
+            <el-timeline-item
+              v-for="log in logs"
+              :key="log.id"
+              :timestamp="log.logDate + (log.createTime ? ` 登记于 ${formatDateTime(log.createTime)}` : '')"
+            >
               <b>{{ collectionWays.find((item) => item.value === log.way)?.label ?? log.way }}</b>
               <p class="whitespace-pre-wrap">{{ log.content }}</p>
               <el-tag
@@ -81,6 +85,7 @@ import { ElMessageBox } from 'element-plus'
 import request from '@/config/axios'
 import download from '@/utils/download'
 import { formatDate } from '@/utils/formatTime'
+import { formatDateTime } from '../../components/useChannelFormat'
 import type { ReceivablePlan } from '@/api/channel/receivableplan'
 import ChannelUploadFile from '../../components/ChannelUploadFile.vue'
 import { useChannelPerm } from '../../components/useChannelPerm'
@@ -103,6 +108,8 @@ interface CollectionLog {
   content: string
   promisedPayDate?: string
   promiseStatus?: string
+  /** 登记时间：同一天补录几条时，靠它分前后 */
+  createTime?: string | null
 }
 interface Deduction {
   id: number

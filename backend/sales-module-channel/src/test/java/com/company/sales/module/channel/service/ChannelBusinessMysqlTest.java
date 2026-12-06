@@ -4224,6 +4224,18 @@ class ChannelBusinessMysqlTest {
                 Integer.class).intValue());
     }
 
+    /** 正式催收记录要带登记时间：同一天补录几条时，光有「催收日期」分不出先后 */
+    @Test
+    void collectionLogListCarriesCreateTime() {
+        login(1L, 1L);
+        var request = new com.company.sales.module.channel.service.collection.ChannelReceivableCollectionService.SaveRequest(
+                1L, null, java.time.LocalDate.now(), "wechat", "other", "问了一下进展", null, null, "log-time-1");
+        receivableCollectionService.create(request);
+        var rows = receivableCollectionService.list(1L);
+        assertFalse(rows.isEmpty(), "至少一条催收记录");
+        assertNotNull(rows.get(0).get("createTime"), () -> "催收记录要带登记时间：" + rows.get(0));
+    }
+
     /** 第 23 轮：台账「天数」要能看出从哪天开始卡（逾期=最早到期日） */
     @Test
     void ledgerRowExposesStuckSinceDate() {

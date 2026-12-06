@@ -3345,3 +3345,15 @@
 - **落地**：`ChannelBusinessMysqlTest` 的 Config @Import 补 `ChannelPaymentTermService`，新增 `paymentTermCollectionDaysOnlyCountOwnContractReceipts`：合同 1（签约 T−60，到账 T−50）与合同 2（签约 T，到账 T+5）各核销到自己的期次，断言「一次性付清」桶平均 7.5 天（旧口径 36.25）。关闭待办 `a1bb7911`。
 - **验证过程**：先确认了旧口径下新用例会拿到 36.25、新口径 7.5；最后一遍在新加用例存在的情况下全量回归绿（MysqlTest 168 + RulesTest 7）。
 - **门禁**：`check-channel-services.sh` 绿。
+
+### 2026-12-06 第 194 轮「提 5 砍 4」（催收记录看得到是几点登记的）
+
+1. **再加一列「登记时间」** — 时间轴本来就带时间戳，塞进同一个时间戳更省地方。
+2. **把催收日期换成登记时间** — 催了哪一天才是对账用的日期，不能换。
+3. **只在当天多条时才显示** — 判断逻辑多了，读的人也看不出为什么有的有有的没有。
+4. **前端自己按 id 推先后** — id 是自增但含义不是时间，推出来也可能错。
+5. **接口带出 createTime，时间戳里补「登记于 时:分」（本轮唯一落地）** — 通过：一次查询多取一列、时间轴不新增行。
+
+- **落地**：`ChannelReceivableCollectionService.list` 补 `create_time createTime`；「正式催收」时间轴的时间戳写成「催收日期 + 登记于 时:分」，同一天补录几条也能分清先后。
+- **单测**：`collectionLogListCarriesCreateTime` —— 催收记录带出登记时间。
+- **门禁**：`check-channel-services.sh` 绿（MysqlTest 169 + RulesTest 7）；`pnpm ts:check` 0 报错；该抽屉 eslint 0 error。
