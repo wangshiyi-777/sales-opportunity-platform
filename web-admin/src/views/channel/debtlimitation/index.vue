@@ -4,6 +4,13 @@
       时效参考起点取「欠款产生日、对账确认日、书面承诺日、催款/发函日、最近还款日」中最近的一个，到期参考日
       = 起点 + 3 年；少于 6 个月标红。本条只做提醒，不构成法律意见。
     </div>
+    <!-- 先给结论：几家已过参考日、几家临近、涉及多少钱，不用自己逐行数 -->
+    <div v-if="!firstLoading && list.length" class="lim-sum" :class="{ 'is-bad': expiredCount > 0 }">
+      <span>共 {{ list.length }} 条</span>
+      <span v-if="expiredCount > 0" class="is-urgent">已过参考日 {{ expiredCount }} 条</span>
+      <span v-if="urgentCount > 0">临近 {{ urgentCount }} 条</span>
+      <span>涉及欠款 {{ formatAmount(sumAmounts(list.map((row) => row.owedAmount)), '') }}</span>
+    </div>
     <el-skeleton v-if="firstLoading" :rows="8" animated />
     <el-table v-else v-loading="loading" :data="list" :stripe="true">
       <el-table-column label="渠道" min-width="140">
@@ -43,7 +50,7 @@
 
 <script setup lang="ts">
 import { DebtLimitation, DebtLimitationApi } from '@/api/channel/debtlimitation'
-import { formatAmount } from '../components/useChannelFormat'
+import { formatAmount, sumAmounts } from '../components/useChannelFormat'
 
 defineOptions({ name: 'ChannelDebtLimitation' })
 
@@ -51,6 +58,14 @@ const loading = ref(false)
 /** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */
 const firstLoading = ref(true)
 const list = ref<DebtLimitation[]>([])
+
+// 已过参考日 / 临近（不足 6 个月且未过期）各几条
+const expiredCount = computed(
+  () => list.value.filter((row) => row.remainingDays != null && row.remainingDays < 0).length
+)
+const urgentCount = computed(
+  () => list.value.filter((row) => row.urgent && (row.remainingDays == null || row.remainingDays >= 0)).length
+)
 
 const sourceText = (row: DebtLimitation) => {
   const parts: string[] = []
@@ -84,5 +99,21 @@ onMounted(getList)
 .src {
   font-size: 12px;
   color: var(--el-text-color-secondary);
+}
+</style>
+
+<style lang="scss" scoped>
+.lim-sum {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.lim-sum .is-urgent {
+  color: var(--el-color-danger);
 }
 </style>
