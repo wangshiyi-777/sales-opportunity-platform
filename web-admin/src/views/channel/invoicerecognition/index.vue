@@ -41,9 +41,11 @@
       <el-table-column label="开票日期" width="120">
         <template #default="{ row }">{{ row.recognizedDate || '-' }}</template>
       </el-table-column>
-      <el-table-column label="状态" width="100" align="center">
+      <el-table-column label="状态" width="110" align="center">
         <template #default="{ row }">
           <el-tag size="small" :type="statusTag(row.status)">{{ statusLabel(row.status) }}</el-tag>
+          <!-- 识别出来一直没确认：发票号没进账，回款就对不上；挂满 3 天说一句 -->
+          <div v-if="pendingDays(row) >= 3" class="rec-pending">等了 {{ pendingDays(row) }} 天</div>
         </template>
       </el-table-column>
       <el-table-column label="开票记录" width="100" align="center">
@@ -167,6 +169,14 @@ const today = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
+/** 识别结果待确认挂了多少天；已确认 / 已拒绝或解析不出返回 0 */
+const pendingDays = (row: { createTime?: string | null; status?: string | null }): number => {
+  if (!row.createTime || String(row.status ?? '') !== 'pending') return 0
+  const at = new Date(row.createTime)
+  if (Number.isNaN(at.getTime())) return 0
+  return Math.max(0, Math.floor((Date.now() - at.getTime()) / 86_400_000))
+}
+
 const statusLabel = (status: string) =>
   ({ pending: '待确认', confirmed: '已确认', rejected: '已拒绝' })[status] || status
 const statusTag = (status: string) =>
@@ -280,3 +290,12 @@ const reject = async (row: InvoiceRecognition) => {
 
 onMounted(getList)
 </script>
+
+<style lang="scss" scoped>
+.rec-pending {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--el-color-warning-dark-2);
+  font-variant-numeric: tabular-nums;
+}
+</style>
