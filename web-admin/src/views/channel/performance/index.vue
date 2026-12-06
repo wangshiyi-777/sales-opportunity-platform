@@ -45,6 +45,13 @@
       </el-table-column>
       <template #empty><el-empty description="暂无业绩数据" :image-size="80" /></template>
     </el-table>
+    <!-- 合计放在表下方：算提成的人要的是总额，不是逐行相加 -->
+    <div v-if="performance.length" class="perf-total">
+      <span>合计</span>
+      <span class="perf-total__item">回款额 <b>{{ formatWan(totalOf('receiptAmount')) }}</b></span>
+      <span class="perf-total__item">合同额 <b>{{ formatWan(totalOf('contractAmount')) }}</b></span>
+      <span class="perf-total__item">提成 <b>{{ formatWan(totalOf('commissionAmount')) }}</b></span>
+    </div>
   </ContentWrap>
 
   <ContentWrap>
@@ -106,7 +113,7 @@ import {
   PerformanceSummary
 } from '@/api/channel/performance'
 import UserSelect from '../components/UserSelect.vue'
-import { formatAmount } from '../components/useChannelFormat'
+import { formatAmount, formatWan, sumAmounts } from '../components/useChannelFormat'
 
 defineOptions({ name: 'ChannelPerformance' })
 
@@ -114,6 +121,11 @@ const message = useMessage()
 const year = ref(String(new Date().getFullYear()))
 const performance = ref<PerformanceSummary[]>([])
 const performanceLoading = ref(false)
+
+// 按分累加：几行带小数的提成加起来不能差 1 分
+const totalOf = (key: 'receiptAmount' | 'contractAmount' | 'commissionAmount'): number =>
+  sumAmounts(performance.value.map((row: any) => row[key]))
+
 const rules = ref<CommissionRule[]>([])
 const ruleLoading = ref(false)
 const ruleVisible = ref(false)
@@ -185,3 +197,19 @@ onMounted(() => {
   getRules()
 })
 </script>
+
+<style lang="scss" scoped>
+.perf-total {
+  display: flex;
+  gap: 24px;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+  border-top: 1px solid var(--el-border-color-lighter);
+  font-variant-numeric: tabular-nums;
+}
+
+.perf-total__item b {
+  font-weight: 600;
+}
+</style>
