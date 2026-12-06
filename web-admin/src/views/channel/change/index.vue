@@ -132,10 +132,14 @@
         label="状态"
         align="center"
         prop="status"
-        width="110"
+        width="130"
       >
         <template #default="scope">
           <dict-tag :type="DICT_TYPE.CHANNEL_CHANGE_STATUS" :value="scope.row.status" />
+          <!-- 提出多久了：变更拖得越久越容易烂尾，比只写「草稿 / 评估中」更早暴露风险 -->
+          <div v-if="pendingDays(scope.row) > 0" class="change-pending">
+            已挂 {{ pendingDays(scope.row) }} 天
+          </div>
         </template>
       </el-table-column>
       <el-table-column
@@ -291,6 +295,14 @@ import ChannelColumnSetting from '../components/ChannelColumnSetting.vue'
 defineOptions({ name: 'ChannelChange' })
 
 const message = useMessage() // 消息弹窗
+/** 还没走完流程（草稿 / 评估中 / 待确认）的变更从提出到现在挂了多少天；其余状态返回 0 */
+const pendingDays = (row: { requestedTime?: string | null; status?: string | null }): number => {
+  if (!row.requestedTime || !['draft', 'assessing', 'pending_confirmation'].includes(String(row.status ?? ''))) return 0
+  const at = new Date(row.requestedTime)
+  if (Number.isNaN(at.getTime())) return 0
+  return Math.max(0, Math.floor((Date.now() - at.getTime()) / 86_400_000))
+}
+
 const { userName, projectName, loadUsers, loadProjects } = useChannelNames()
 
 const changeStatusApi = (data: any) => ChangeApi.changeChangeStatus(data)
@@ -396,3 +408,12 @@ onMounted(async () => {
   getList()
 })
 </script>
+
+<style lang="scss" scoped>
+.change-pending {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  font-variant-numeric: tabular-nums;
+}
+</style>
