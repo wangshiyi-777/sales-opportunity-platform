@@ -18,7 +18,15 @@
       <el-table-column label="月份" width="80">
         <template #default="{ row }">{{ row.month }} 月</template>
       </el-table-column>
-      <el-table-column label="签约数" prop="signCount" width="90" />
+      <el-table-column label="签约数" width="110">
+        <template #default="{ row }">
+          {{ row.signCount }}
+          <!-- 光有数字看不出自己习惯在几月签单：最高的那几个月标一下 -->
+          <el-tag v-if="peakMonths.includes(row.month)" size="small" type="info" class="ml-4px"
+            >签得最多</el-tag
+          >
+        </template>
+      </el-table-column>
       <el-table-column label="签约额" min-width="130">
         <template #default="{ row }">{{ formatAmount(row.signAmount, '') }}</template>
       </el-table-column>
@@ -54,6 +62,14 @@ const buckets = ref<BudgetRhythmBucket[]>([])
 const maxSign = computed(() =>
   buckets.value.reduce((max, item) => Math.max(max, Number(item.signAmount) || 0), 0)
 )
+
+/** 签约额最高的月份（并列都算）：看客户的签单节奏用 */
+const peakMonths = computed(() => {
+  if (!maxSign.value) return [] as number[]
+  return buckets.value
+    .filter((item) => Number(item.signAmount) === maxSign.value)
+    .map((item) => item.month)
+})
 
 const barWidth = (amount: number) => {
   if (!maxSign.value) return '0%'
