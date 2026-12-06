@@ -126,6 +126,10 @@
             :type="DICT_TYPE.CHANNEL_CONTRACT_ADJUSTMENT_STATUS"
             :value="scope.row.status"
           />
+          <!-- 草稿拖了 7 天还没确认：合同金额就一直悬着，副行点一句 -->
+          <div v-if="draftDays(scope.row) >= 7" class="adj-draft-waiting">
+            草稿已挂 {{ draftDays(scope.row) }} 天
+          </div>
         </template>
       </el-table-column>
       <el-table-column
@@ -233,6 +237,14 @@ import ChannelColumnSetting from '../components/ChannelColumnSetting.vue'
 defineOptions({ name: 'ChannelContractAdjustment' })
 
 const message = useMessage() // 消息弹窗
+// 仍是草稿的合同调整单，从创建到现在几天；其它状态或解析不出返回 0
+const draftDays = (row: { createTime?: string | null; status?: string | null }): number => {
+  if (!row.createTime || String(row.status ?? '') !== 'draft') return 0
+  const at = new Date(row.createTime)
+  if (Number.isNaN(at.getTime())) return 0
+  return Math.max(0, Math.floor((Date.now() - at.getTime()) / 86_400_000))
+}
+
 const { userName, contractName, loadUsers, loadContracts } = useChannelNames()
 
 const confirmApi = (data: any) => ContractAdjustmentApi.confirmContractAdjustment(data)
@@ -325,3 +337,12 @@ onMounted(async () => {
   getList()
 })
 </script>
+
+<style lang="scss" scoped>
+.adj-draft-waiting {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--el-color-warning-dark-2);
+  font-variant-numeric: tabular-nums;
+}
+</style>
