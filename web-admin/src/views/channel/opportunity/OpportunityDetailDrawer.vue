@@ -995,7 +995,12 @@ import {
   SolutionDraftResult
 } from '@/api/channel/assistant'
 import { useChannelNames } from '../components/useChannelNames'
-import { useAgentContext, CHANNEL_DATA_CHANGED } from '../components/agent/useAgentContext'
+import {
+  useAgentContext,
+  CHANNEL_DATA_CHANGED,
+  CHANNEL_DATA_VIEW,
+  matchesChannelData
+} from '../components/agent/useAgentContext'
 import { ClueApi, CLUE_LABEL, type ImportClue } from '@/api/channel/import'
 import ClueAdoptDialog from '../components/ClueAdoptDialog.vue'
 import FollowUpForm from '../followup/FollowUpForm.vue'
@@ -1239,7 +1244,7 @@ const doAttachRepos = async () => {
   message.success('已挂上')
   attachReposVisible.value = false
   await loadDev()
-  window.dispatchEvent(new CustomEvent(CHANNEL_DATA_CHANGED))
+  notifyDevChanged()
 }
 const attachSuggested = async (item: any) => {
   await DevRepositoryApi.attach({
@@ -1250,7 +1255,20 @@ const attachSuggested = async (item: any) => {
   message.success('已挂上')
   suggestedRepos.value = suggestedRepos.value.filter((row) => row.repositoryId !== item.repositoryId)
   await loadDev()
-  window.dispatchEvent(new CustomEvent(CHANNEL_DATA_CHANGED))
+  notifyDevChanged()
+}
+
+/**
+ * 挂上仓库后只需要通知「这一单的研发块」刷新：
+ * 原来发一个不带范围的全量变更事件，本页自己的监听会因此重拉整条商机（十几个接口）。
+ */
+const notifyDevChanged = () => {
+  const id = opportunityId.value
+  window.dispatchEvent(
+    new CustomEvent(CHANNEL_DATA_CHANGED, {
+      detail: id ? { opportunityId: id, view: CHANNEL_DATA_VIEW.dev, id } : undefined
+    })
+  )
 }
 
 /** 研发页签：该商机下项目挂的仓库 + 汇总 + 跨仓库最近提交 + 待处理问题 */
@@ -2119,10 +2137,16 @@ const handleOpen = async () => {
 /** 助手执行写操作后，如果涉及当前商机则刷新详情 */
 const onChannelChanged = (event: globalThis.Event) => {
   const detail = (event as CustomEvent).detail
+  if (!props.inline) return
+  const id = opportunity.value?.id
+  // 本页自己挂过仓库 / 采纳过提醒：那一块已经就地刷过，不再重拉整条商机（十几个接口）
   if (
-    props.inline &&
-    (!detail?.opportunityId || detail.opportunityId === opportunity.value?.id)
+    matchesChannelData(detail, CHANNEL_DATA_VIEW.dev, id) ||
+    matchesChannelData(detail, CHANNEL_DATA_VIEW.clue, id)
   ) {
+    return
+  }
+  if (!detail?.opportunityId || detail.opportunityId === id) {
     handleOpen()
   }
 }

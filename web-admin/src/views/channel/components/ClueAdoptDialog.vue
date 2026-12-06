@@ -68,7 +68,7 @@
 <script setup lang="ts">
 import { ElMessage } from 'element-plus'
 import { ClueApi, CLUE_LABEL, type ImportClue } from '@/api/channel/import'
-import { useAgentContext } from './agent/useAgentContext'
+import { useAgentContext, CHANNEL_DATA_VIEW } from './agent/useAgentContext'
 import { formatAmountWan } from './useChannelFormat'
 
 defineOptions({ name: 'ClueAdoptDialog' })
@@ -125,7 +125,11 @@ const handleConfirm = async () => {
       rate: form.rate
     })
     ElMessage.success(result || '已采纳')
-    notifyChanged({ opportunityId: clue.value.opportunityId })
+    notifyChanged({
+      opportunityId: clue.value.opportunityId,
+      view: CHANNEL_DATA_VIEW.clue,
+      id: clue.value.opportunityId
+    })
     emit('success', clue.value)
     visible.value = false
   } finally {
