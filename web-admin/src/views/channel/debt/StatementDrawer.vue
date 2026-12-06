@@ -308,9 +308,19 @@ const voidIt = async () => {
     title: '作废这份对账单？',
     action: '作废'
   })
-  await StatementApi.status({ id: current.value!.id, status: 'void' })
+  const voidedId = current.value!.id
+  await StatementApi.status({ id: voidedId, status: 'void' })
   message.success('已作废')
   await refreshCurrent()
+  // 刚作废这份已经不能再用：自动跳到同一渠道最新一份仍有效的对账单，省得人自己去列表里找
+  if (current.value?.id === voidedId) {
+    const next = statements.value.find((item) => item.id !== voidedId && item.status !== 'void')
+    if (next) {
+      await open(next)
+    } else {
+      current.value = undefined
+    }
+  }
 }
 </script>
 
