@@ -30,6 +30,9 @@ public class PartyOverviewRespVO {
     @Schema(description = "承诺兑现率")
     private BigDecimal promiseFulfillRate;
 
+    @Schema(description = "兑现率的样本量（已到期或已结案的承诺笔数）；太少时别把比率当结论")
+    private Integer promiseSampleCount;
+
     @Schema(description = "最近联系（跟进或催款）")
     private LocalDate lastContactDate;
     private String mainContactName;

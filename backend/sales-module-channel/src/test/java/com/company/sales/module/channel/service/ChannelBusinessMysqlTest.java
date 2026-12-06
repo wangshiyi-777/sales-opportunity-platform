@@ -193,6 +193,7 @@ class ChannelBusinessMysqlTest {
     @Resource private com.company.sales.module.channel.service.receivableledger.ChannelReceivableLedgerService ledgerService;
     @Resource private com.company.sales.module.channel.service.party.PartyService partyService;
     @Resource private com.company.sales.module.channel.service.collection.ChannelReceivableCollectionService collectionPackService;
+    @Resource private com.company.sales.module.channel.service.party.ChannelPartyOverviewService partyOverviewService;
     @Resource private com.company.sales.module.channel.service.reminder.ChannelRiskSnoozeService snoozeService;
 
     @BeforeEach
@@ -1104,6 +1105,23 @@ class ChannelBusinessMysqlTest {
         assertTrue(again.stream().filter(t -> "overdue_receivable".equals(t.get("kind")))
                 .allMatch(t -> t.get("contractId") == null));
         permissionApi.denied = null;
+    }
+
+    /**
+     * 渠道总览的「承诺兑现率」要带样本量：2 笔全兑现和 20 笔兑现 16 笔不是一回事。
+     */
+    @Test
+    void partyOverviewCarriesPromiseSampleCount() {
+        login(1L, 1L);
+        jdbc.update("UPDATE channel_opportunity SET primary_channel_party_id=1, stage='won' WHERE id=1");
+        jdbc.update("INSERT INTO channel_debt_promise(id,channel_party_id,amount,promised_date,made_date,status,request_key,tenant_id)"
+                + " VALUES(1,1,100,DATE_SUB(CURRENT_DATE, INTERVAL 3 DAY),DATE_SUB(CURRENT_DATE, INTERVAL 10 DAY),'fulfilled','ov-p-1',1)");
+        jdbc.update("INSERT INTO channel_debt_promise(id,channel_party_id,amount,promised_date,made_date,status,request_key,tenant_id)"
+                + " VALUES(2,1,100,DATE_SUB(CURRENT_DATE, INTERVAL 2 DAY),DATE_SUB(CURRENT_DATE, INTERVAL 10 DAY),'broken','ov-p-2',1)");
+        var row = partyOverviewService.overview("all").stream()
+                .filter(item -> Long.valueOf(1L).equals(item.getPartyId())).findFirst().orElseThrow();
+        assertEquals(2, row.getPromiseSampleCount(), "两条已结案的承诺都算样本");
+        assertEquals(0, new BigDecimal("0.5000").compareTo(row.getPromiseFulfillRate()));
     }
 
     /**

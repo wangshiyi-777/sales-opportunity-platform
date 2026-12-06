@@ -13,6 +13,8 @@ export interface PartyOverview {
   received?: number | string | null
   owed?: number | string | null
   promiseFulfillRate?: number | string | null
+  /** 兑现率的样本量（已到期或已结案的承诺笔数）；为 0 或空时比率没有意义 */
+  promiseSampleCount?: number | null
   lastContactDate?: string | null
   mainContactName?: string | null
   mainContactPhone?: string | null

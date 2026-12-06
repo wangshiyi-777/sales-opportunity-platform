@@ -18,6 +18,13 @@
             >—</span
           >
           <span v-else>{{ (Number(current?.promiseFulfillRate) * 100).toFixed(0) }}%</span>
+          <!-- 一个比率不带样本量最容易骗人：2 笔全兑现和 20 笔兑现 16 笔不是一回事 -->
+          <span
+            v-if="Number(current?.promiseSampleCount ?? 0) > 0"
+            class="pv-sample"
+            :title="`按 ${current?.promiseSampleCount} 笔已到期或已结案的承诺算；样本少的渠道别看百分比`"
+            >（{{ current?.promiseSampleCount }} 笔）</span
+          >
         </el-descriptions-item>
       </el-descriptions>
       <el-button link type="primary" class="mb-12px" @click="goDebt">去欠款页看明细 →</el-button>

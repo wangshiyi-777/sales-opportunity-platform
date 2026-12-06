@@ -3163,3 +3163,15 @@
 - **落地**：`ChannelDeliveryItemService.mine()` 的 LEFT JOIN 补 `p.opportunity_id`；工作台 `riskAction` 对研发类提醒改为「有商机才给按钮」，内部项目（无商机）不再出现点了没反应的「看研发 / 看问题」（待办 `8f50b6c1` 随之关闭）。
 - **单测**：`myDeliveryItemsCarryOpportunityId` —— 有商机的事项带出编号，内部项目为空。
 - **门禁**：`check-channel-services.sh` 绿（MysqlTest 160 + RulesTest 7）；`pnpm ts:check` 0 报错。
+
+### 2026-12-06 第 178 轮「提 5 砍 4」（渠道画像的兑现率带上样本量）
+
+1. **前端自己查一次承诺列表数条数** — 画像接口已算过分母，前端再查一遍等于两套口径。
+2. **低于 5 笔就隐藏百分比** — 阈值是拍的，反而让人以为没这一栏。
+3. **只在欠款页画像里加** — 渠道总览的画像抽屉是主管翻渠道的主场，漏了等于没修。
+4. **改比率算法（加权重）** — 会和「还款承诺」页口径打架，本轮只补样本量。
+5. **画像 VO 复用既有 `promiseSampleCount`，总览一路带出（本轮唯一落地）** — 通过：口径单一、两端一致、不新增算法。
+
+- **落地**：`ChannelPartyOverviewService` 把画像的 `promiseSampleCount` 带进 `PartyOverviewRespVO`；渠道画像抽屉在兑现率后显示「（N 笔）」并带悬停说明，和欠款页画像同一口径。关闭待办 `e239c6f7`。
+- **单测**：`partyOverviewCarriesPromiseSampleCount` —— 一条已兑现 + 一条未兑现 → 样本 2、兑现率 50%。
+- **门禁**：`check-channel-services.sh` 绿（MysqlTest 161 + RulesTest 7）；`pnpm ts:check` 0 报错。

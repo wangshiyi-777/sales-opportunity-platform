@@ -52,12 +52,14 @@ public class ChannelPartyOverviewService {
         String value = StrUtil.isBlank(type) ? "all" : type.trim();
         Map<Long, BigDecimal> owed = new HashMap<>();
         Map<Long, BigDecimal> fulfill = new HashMap<>();
+        Map<Long, Integer> fulfillSample = new HashMap<>();
         if (money) {
             for (DebtSummaryRespVO summary : debtService.byChannel()) {
                 owed.put(summary.getChannelPartyId(), summary.getOutstandingAmount());
             }
             for (PartyProfileRespVO profile : profileService.list()) {
                 fulfill.put(profile.getChannelPartyId(), profile.getPromiseFulfillRate());
+                fulfillSample.put(profile.getChannelPartyId(), profile.getPromiseSampleCount());
             }
         }
         Long tenant = ChannelTenantContext.tenantId();
@@ -87,6 +89,7 @@ public class ChannelPartyOverviewService {
                 vo.setReceived(decimal(row.get("received")));
                 vo.setOwed(owed.getOrDefault(vo.getPartyId(), BigDecimal.ZERO));
                 vo.setPromiseFulfillRate(fulfill.get(vo.getPartyId()));
+                vo.setPromiseSampleCount(fulfillSample.get(vo.getPartyId()));
             }
             result.add(vo);
         }
