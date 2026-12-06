@@ -431,7 +431,7 @@
 import { formatWan } from '../components/useChannelFormat'
 import { generateUUID } from '@/utils'
 import { DebtApi, DebtOverview, DebtSummary, DebtProject } from '@/api/channel/debt'
-import { DebtPromiseApi, DebtPromise } from '@/api/channel/debtpromise'
+import { DebtPromiseApi, DebtPromise, debtPromiseStatusLabel } from '@/api/channel/debtpromise'
 import { StatementApi, Statement } from '@/api/channel/statement'
 import { PartyApi, Party } from '@/api/channel/party'
 import { PartyContactApi, PartyContact } from '@/api/channel/partycontact'
@@ -731,7 +731,9 @@ const promiseTone = (item: DebtPromise) => {
 const promiseSideText = (item: DebtPromise) => {
   if (item.status === 'fulfilled') return `${item.fulfilledDate ?? ''} 已兑现`
   if (item.daysLeft != null) return item.daysLeft >= 0 ? `还有 ${item.daysLeft} 天` : `逾期 ${-item.daysLeft} 天`
-  return item.displayStatus ?? ''
+  // 没有剩余天数（承诺日都填了但算不出、或后端只给了状态）时，别再露出 open / partial 这类英文码
+  if (item.displayStatus === 'overdue') return '已逾期'
+  return debtPromiseStatusLabel(item.displayStatus ?? item.status)
 }
 const ruleLabel = (type?: string) =>
   PARTY_RULE_TYPES.find((item) => item.value === type)?.label ?? type ?? ''
