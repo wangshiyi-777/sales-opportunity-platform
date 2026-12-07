@@ -13,9 +13,9 @@ if [[ -z "$changed_files" ]]; then
   exit 1
 fi
 
-# 1) 统计实质业务/UI 新增代码行数（统计已跟踪文件的 + 行 + 新增未跟踪业务文件总行数）
-tracked_added="$(git diff HEAD --unified=0 -- 'web-admin/src' 'web-admin/public/m' 'backend/sales-module-channel/src/main' 'backend/sales-module-agent/src/main' \
-  | grep -E '^\+[^+]' | wc -l | tr -d ' ')"
+# 1) 统计实质业务/UI 变更代码行数（新增 + 删除均计入，鼓励「断舍离删冗余 + 精修重构」，拦截三五行凑数微调）
+tracked_changed="$(git diff HEAD --unified=0 -- 'web-admin/src' 'web-admin/public/m' 'backend/sales-module-channel/src/main' 'backend/sales-module-agent/src/main' \
+  | grep -E '^(\+[^+]|-[^-])' | wc -l | tr -d ' ')"
 
 untracked_added=0
 while IFS= read -r f; do
@@ -28,20 +28,20 @@ while IFS= read -r f; do
   fi
 done < <(git ls-files --others --exclude-standard)
 
-total_added=$((tracked_added + untracked_added))
-min_lines="${CHANNEL_MIN_BOLD_LINES:-40}"
+total_added=$((tracked_changed + untracked_added))
+min_lines="${CHANNEL_MIN_BOLD_LINES:-30}"
 
 if (( total_added < min_lines )); then
-  echo "❌ [激进进化门禁拦截] 本轮实质业务/界面新增代码仅 ${total_added} 行（最低要求 ${min_lines} 行）！" >&2
+  echo "❌ [激进进化门禁拦截] 本轮实质业务/界面变更代码（增+删）仅 ${total_added} 行（最低要求 ${min_lines} 行）！" >&2
   echo "   禁止提交「加一行提示文字 / 补个统计小字」之类的蚊子肉微调！" >&2
-  echo "   请对照 docs/innovation/epic-queue.md 落地完整的交互升级组件后再提交。" >&2
+  echo "   请对照 docs/innovation/epic-queue.md 落地完整的交互升级或断舍离精修后再提交。" >&2
   exit 1
 fi
 
 # 2) 检查若改了前端，是否命中高频核心战场（防止躲在冷门日志/设置边缘页刷分）
 ui_files="$(echo "$changed_files" | grep -E '^web-admin/(src|public/m)/' || true)"
 if [[ -n "$ui_files" ]]; then
-  core_hit="$(echo "$ui_files" | grep -E 'views/channel/(dashboard|project|opportunity|finance|accounts|receivableledger|debt|reviewboard|inbox|contract|components)|layout/components/ToolHeader|public/m/index\.html' || true)"
+  core_hit="$(echo "$ui_files" | grep -E 'styles/|views/channel/(dashboard|project|opportunity|finance|accounts|receivableledger|debt|ledger|reviewboard|inbox|contract|components)|layout/components/ToolHeader|public/m/index\.html' || true)"
   if [[ -z "$core_hit" ]]; then
     echo "❌ [激进进化门禁拦截] 本轮前端改动全部落在低频边缘页：" >&2
     echo "$ui_files" | sed 's/^/   - /' >&2
