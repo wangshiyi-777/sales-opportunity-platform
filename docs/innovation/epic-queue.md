@@ -71,3 +71,27 @@
 | **E-33** | ✅ 已落地 (ceb9ca6) | `web-admin/src/components/RouterSearch/index.vue`、`views/channel/components/command/CommandPalette.vue` | **命令台「最近动作 + 当前页面上下文动作」**：命令台在渠道页面上时把当前页能做的动作（如项目详情里的记跟进 / 登记到账）排到最前，并显示「来源：当前页」。 | 上下文动作必须复用页面自身权限判断，不另行硬编码。 |
 | **E-34** | ✅ 已落地 (106590c) | `web-admin/src/views/channel/projectrisk/index.vue` | **项目风险页「风险矩阵 + 排序切换」**：风险按「金额 × 停滞天数」两维给出四象限小矩阵，点象限筛出对应项目，列表可切换按金额 / 天数排序。 | 仅 `channel:debt:query` 可见金额维度；纯交付只看天数。 |
 | **E-35** | ✅ 已落地 (7ba52b3) | `web-admin/src/views/channel/dashboard/index.vue`、`dashboard/useBatchChase.ts` | **工作台待办「按渠道合并复制」增强**：批量条复制清单时支持选择「只看逾期」或「含开票未收」，并在复制前给出可编辑预览抽屉。 | 复用既有权限；预览抽屉只读，不外发。 |
+
+---
+
+## 第四阶段：数据一致性与闭环作业队列（E-36 ~ E-50）
+
+> **续写依据**：调研 Sage / Hayat 的银行对账「差异与异常」面板、Stripe 的付款失败重试、Ramp 的审批与例外复核、Linear 的行内校验后，换成这套系统里真正缺的「数据对了没有」：对账差异、重复录入、附件缺失、期次与合同不吻合。每条都是「一眼看到哪块数据不对 + 一键去修」，不是加提示语。
+
+| 编号 | 状态 | 主战场文件 | 重磅交互/智能改造规格（必须完整做透） | 权限与边界铁律 |
+| :--- | :--- | :--- | :--- | :--- |
+| **E-36** | 待落地 | `web-admin/src/views/channel/datacheck/index.vue` | **数据体检页「差异卡片 + 一键去修」**：每类问题一张卡（缺底价 / 未补合同 / 应收计划与合同额不符 / 到账未核销），显示件数与金额、最近一次检查时间，点卡直接跳对应页并带上筛条件。 | 仅 `channel:debt:query` 或有对应能力者看到金额类卡片；检查本身只读。 |
+| **E-37** | 待落地 | `web-admin/src/views/channel/importbackup/index.vue` | **导入「重复行预检」**：导入前先按项目名 + 金额 + 签约日判重，把疑似重复的行标黄并允许逐行「跳过 / 仍然导入」，导入后再给「本次新增 / 跳过 / 失败」三行小结。 | 导入仍走原权限 `channel:opportunity:import`；不自动覆盖已有数据。 |
+| **E-38** | 待落地 | `web-admin/src/views/channel/project/detail/ProjectReceivablePanel.vue` | **应收窗口「关账前检查」**：面板头一键「关账前检查」：各期合计 ≠ 合同额、有期次缺到期日、已开票未收超 90 天，逐条列出并给修复入口。 | 只读检查；修复入口沿用既有权限。 |
+| **E-39** | 待落地 | `web-admin/src/views/channel/dashboard/index.vue` | **工作台「本周该做的事」三问条**：顶部一条精简三问——本周必签几单 / 必收几笔 / 必交付几件，各带跳转，点开即筛。 | 按能力并集给数；渠道私账不在此条出现。 |
+| **E-40** | 待落地 | `web-admin/src/views/channel/opportunity/OpportunityForm.vue` | **新建商机「必填体检」**：保存前按「渠道 / 最终客户 / 预算 / 预计签约日」四项给一张体检清单，缺哪项在下拉旁直接提示并允许一键跳去补，不弹出吓人的长提示。 | 校验规则与后端保持一致，仅前端提前告诉。 |
+| **E-41** | 待落地 | `web-admin/src/views/channel/receipt/ReceiptForm.vue` | **登记到账「金额与发票对齐」**：填金额时实时比对所选期次的还差、发票净额，偏差超过 1 元即标黄并给一句「可能是手续费 / 可能是分期」的提示。 | 金额校验仍以后端为准。 |
+| **E-42** | 待落地 | `web-admin/src/views/channel/project/detail/ProjectMilestonePanel.vue` | **里程碑「逾期与下一节点」条**：面板顶部一行「已完成 X/Y · 下一个：名称（计划日，已过 N 天）」，逾期节点行左侧红条。 | 只读；完成操作沿用既有权限。 |
+| **E-43** | 待落地 | `web-admin/src/views/channel/debtpromise/index.vue` | **还款承诺「兑现率与最近承诺」摘要条**：顶部一行「承诺 N 笔 · 已兑现 X% · 最近一次承诺 Y 天前」，点条筛出未兑现的。 | 页面级缺款权限不变。 |
+| **E-44** | 待落地 | `web-admin/src/views/channel/contract/ContractForm.vue` | **合同表单「保存前自检」**：保存前检查金额、签署日、附件、签约主体四项，逐项给勾/叉，未通过项直接定位到对应字段。 | 不改变后端校验。 |
+| **E-45** | 待落地 | `web-admin/src/views/channel/reviewboard/index.vue` | **复盘「目标 vs 实际」对比条**：年度目标进度条旁加「按当前节奏预计达成 %」，低于 80% 转警示色。 | 目标数据沿用年度目标接口权限。 |
+| **E-46** | 待落地 | `web-admin/src/views/channel/invoice/index.vue` | **开票台账「待补票号」快捷条**：顶部一行「N 张票已开未填票号」，点开只列这些行，行内直接补票号回车保存。 | 需 `channel:invoice:update`。 |
+| **E-47** | 待落地 | `web-admin/src/views/channel/project/detail/ProjectTimelinePanel.vue` | **时间线「按人筛选」下拉**：在「只看我的」旁加人员下拉（头像色块），选人只看这个人的动作；再点一次取消。 | 人员列表只来自本单事件里出现过的操作人。 |
+| **E-48** | 待落地 | `web-admin/src/views/channel/finance/index.vue`、`finance/FinanceQueueBoard.vue` | **财务看板「最久等待告警」**：任一队列最久 ≥ 3 天时卡片转警示色并显示「该催一下了」，点击跳到该队列。 | 仅处理权限可见。 |
+| **E-49** | 待落地 | `web-admin/src/views/channel/project/board.vue` | **看板「保存视图」**：把当前页签 + 预设 + 筛选组合存成命名视图（本机），顶栏下拉一键切回。 | 本机保存，不上传；仍按当前账号能力过滤。 |
+| **E-50** | 待落地 | `web-admin/public/m/index.html` | **移动端「商机搜索」**：手机首页顶部加搜索框，按项目名 / 渠道搜商机（调已有搜索接口），结果点开进详情。 | 结果按后端可见范围返回；输入框 ≥16px。 |
