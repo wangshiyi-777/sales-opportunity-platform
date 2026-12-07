@@ -2,21 +2,37 @@
   <ContentWrap>
     <!-- 汇总 -->
     <div class="ledger-summary">
+      <!-- P-07：指标带可点，点了直接筛到对应行；激活态底部 2px 主色线 -->
       <div class="ledger-summary__item">
         <span>合同额</span><b>{{ formatWan(summary?.contractAmount) }}</b>
       </div>
       <div class="ledger-summary__item">
         <span>已收</span><b>{{ formatWan(summary?.received) }}</b>
       </div>
-      <div class="ledger-summary__item is-warning">
+      <div
+        class="ledger-summary__item is-warning is-clickable"
+        :class="{ 'is-active': focus === 'invoiced_not_received' }"
+        title="点这里只看开票未收的单"
+        @click="pickFocus('invoiced_not_received')"
+      >
         <span>开票未收</span><b>{{ formatWan(summary?.invoicedUnreceived) }}</b>
       </div>
-      <div class="ledger-summary__item">
+      <div
+        class="ledger-summary__item is-clickable"
+        :class="{ 'is-active': focus === 'signed_not_invoiced' }"
+        title="点这里只看签了还没开票的单"
+        @click="pickFocus('signed_not_invoiced')"
+      >
         <span>交付中</span>
         <b>{{ formatWan(summary?.delivering) }}</b>
         <i v-if="summary?.deliveringProjects">（{{ summary.deliveringProjects }} 个项目待验收）</i>
       </div>
-      <div class="ledger-summary__item is-danger">
+      <div
+        class="ledger-summary__item is-danger is-clickable"
+        :class="{ 'is-active': focus === 'overdue' }"
+        title="点这里只看逾期未收的单"
+        @click="pickFocus('overdue')"
+      >
         <span>逾期</span><b>{{ formatWan(summary?.overdue) }}</b>
         <i
           v-if="Number(summary?.overdueOver90 ?? 0) > 0"
@@ -220,10 +236,15 @@
             {{ formatWan(row.invoiced) }} / {{ formatWan(row.received) }}
             <span class="ledger-muted">回收 {{ percent(row.received, row.contractAmount) }}%</span>
           </div>
-          <el-progress
-            :percentage="percent(row.received, row.contractAmount)"
-            :show-text="false"
-            :stroke-width="4"
+          <!-- P-07：与项目看板同一套 5px 三段微刻度（合同 / 已开票 / 已收 + 逾期尾段） -->
+          <ContractMicroBar
+            :row="{
+              opportunityId: row.opportunityId ?? row.contractId,
+              contractAmount: Number(row.contractAmount ?? 0),
+              invoicedAmount: Number(row.invoiced ?? 0),
+              receivedAmount: Number(row.received ?? 0),
+              overdueAmount: Number(row.overdue ?? 0)
+            }"
           />
         </template>
       </el-table-column>
@@ -384,6 +405,7 @@ import InvoiceForm from '../invoice/InvoiceForm.vue'
 import ReceiptForm from '../receipt/ReceiptForm.vue'
 import ReceiptAllocationAllocateDialog from '../receiptallocation/ReceiptAllocationAllocateDialog.vue'
 import ReceivableLedgerChaseDrawer from './ReceivableLedgerChaseDrawer.vue'
+import ContractMicroBar from '../project/ContractMicroBar.vue'
 import CollectionLogDialog from '../debt/CollectionLogDialog.vue'
 import { openProjectDetail } from '../components/useOpenProject'
 import { checkPermi } from '@/utils/permission'
@@ -392,6 +414,12 @@ import { generateUUID } from '@/utils'
 import { CHANNEL_DATA_CHANGED } from '../components/agent/useAgentContext'
 
 defineOptions({ name: 'ChannelReceivableLedger' })
+
+/** P-07：点指标带 = 切到对应筛选（再点一次回到全部） */
+const pickFocus = (value: string) => {
+  focus.value = focus.value === value ? 'all' : value
+  handleQuery()
+}
 
 const FOCUS = [
   { value: 'all', label: '全部未收齐' },
@@ -916,6 +944,25 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
 .ledger-summary__copy {
   display: flex;
   align-items: center;
+}
+
+/* P-07：指标带——可点的格加悬停与激活下划线 */
+.ledger-summary__item.is-clickable {
+  cursor: pointer;
+  padding-bottom: 4px;
+  border-bottom: 2px solid transparent;
+
+  &:hover span {
+    color: var(--el-color-primary);
+  }
+
+  &.is-active {
+    border-bottom-color: var(--el-color-primary);
+
+    span {
+      color: var(--el-color-primary);
+    }
+  }
 }
 
 .ledger-summary__item {
