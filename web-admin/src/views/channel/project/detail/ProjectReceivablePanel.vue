@@ -16,6 +16,10 @@
         合计 {{ formatAmount(totals.total, '') }} · 已收 {{ formatAmount(totals.received, '') }}
         <span v-if="totals.remaining > 0" class="plan-muted">· 未收 {{ formatAmount(totals.remaining, '') }}</span>
         <span v-else class="plan-muted">· 已收齐</span>
+        <!-- E-09：状态分布一眼看清，不用一行行数 -->
+        <span v-for="item in stateBuckets" :key="item.key" class="plan-bucket" :class="`is-${item.tone}`">
+          {{ item.label }} {{ item.count }}
+        </span>
         <!-- 有期次没填到期日：逾期和催收都算不出来，单独点一句 -->
         <span v-if="noDueCount > 0" class="plan-warn">· {{ noDueCount }} 期还没填到期日</span>
       </span>
@@ -29,12 +33,9 @@
       <el-table-column label="金额" align="right" prop="amount">
         <template #default="scope">{{ formatAmount(scope.row.amount) }}</template>
       </el-table-column>
-      <el-table-column label="状态" align="center" prop="status">
+      <el-table-column label="进展" align="left" min-width="130">
         <template #default="scope">
-          <dict-tag
-            :type="DICT_TYPE.CHANNEL_RECEIVABLE_PLAN_STATUS"
-            :value="scope.row.status"
-          />
+          <ReceivablePlanState :plan="scope.row" />
         </template>
       </el-table-column>
       <el-table-column label="到期日" align="center" min-width="120">
@@ -60,47 +61,66 @@
           <div class="plan-muted">{{ formatAmount((scope.row.allocatedAmount ?? 0), '') }}</div>
         </template>
       </el-table-column>
-      <el-table-column label="操作" align="center" width="300" fixed="right">
+      <el-table-column label="下一步" align="center" width="220" fixed="right">
         <template #default="scope">
-          <el-button v-if="scope.row.status === 'active'" v-hasPermi="['channel:collection:query']"
-            link type="primary" @click="emit('collection', scope.row)">催收</el-button>
-          <el-button v-if="scope.row.status === 'active' && scope.row.contractId" link type="primary"
-            v-hasPermi="['channel:receivable-plan:query']" @click="emit('chase', scope.row)">催办</el-button>
-          <el-button v-if="scope.row.status === 'active' && canCostAccounting" link type="primary"
-            @click="emit('collection', scope.row, 'deduction')">平账</el-button>
-          <!-- 二期：给财务下指令（不直接开票/核销，交给财务在工作台处理） -->
-          <el-button
-            v-if="scope.row.status === 'active'"
-            link
-            type="primary"
-            v-hasPermi="['channel:finance:instruction:create']"
-            @click="emit('instruction', scope.row, 'issue_invoice')"
-          >
-            通知开票
-          </el-button>
-          <el-button
-            v-if="scope.row.status === 'active'"
-            link
-            type="primary"
-            v-hasPermi="['channel:finance:instruction:create']"
-            @click="emit('instruction', scope.row, 'check_receipt')"
-          >
-            请查到账
-          </el-button>
-          <el-button
-            v-if="
-              scope.row.status === 'active' &&
-              (scope.row.invoicedAmount ?? 0) < Number(scope.row.amount)
-            "
-            link
-            type="primary"
-            v-hasPermi="['channel:invoice:create']"
-            @click="
-              emit('invoice', scope.row)
-            "
-          >
-            开票
-          </el-button>
+          <!--
+            E-09：一期的「下一步」按状态给出最该做的那一件（主按钮），其余收进「更多」，
+            不让一行摊开五六个同色链接。按钮显隐仍按真实权限码 + 本单关系（父级已按关系收起整个面板）。
+          -->
+          <div class="plan-next">
+            <el-button
+              v-if="primaryActionOf(scope.row).key === 'chase'"
+              size="small"
+              type="primary"
+              plain
+              v-hasPermi="['channel:receivable-plan:query']"
+              @click="emit('chase', scope.row)"
+            >
+              催办
+            </el-button>
+            <el-button
+              v-else-if="primaryActionOf(scope.row).key === 'invoice'"
+              size="small"
+              type="primary"
+              plain
+              v-hasPermi="['channel:invoice:create']"
+              @click="emit('invoice', scope.row)"
+            >
+              去开票
+            </el-button>
+            <el-button
+              v-else-if="primaryActionOf(scope.row).key === 'check_receipt'"
+              size="small"
+              type="primary"
+              plain
+              v-hasPermi="['channel:finance:instruction:create']"
+              @click="emit('instruction', scope.row, 'check_receipt')"
+            >
+              请财务查账
+            </el-button>
+            <el-button
+              v-else-if="primaryActionOf(scope.row).key === 'collection'"
+              size="small"
+              type="primary"
+              plain
+              v-hasPermi="['channel:collection:query']"
+              @click="emit('collection', scope.row)"
+            >
+              登记催收
+            </el-button>
+            <span v-else class="plan-muted">—</span>
+
+            <el-dropdown v-if="secondaryActionsOf(scope.row).length" trigger="click" placement="bottom-end" @command="onCommand(scope.row, $event)">
+              <el-button size="small" link>更多</el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item v-for="action in secondaryActionsOf(scope.row)" :key="action.key" :command="action.key">
+                    {{ action.label }}
+                  </el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
+          </div>
         </template>
       </el-table-column>
     </el-table>
@@ -109,9 +129,10 @@
 
 <script setup lang="ts">
 import type { ReceivablePlan } from '@/api/channel/receivableplan'
-import { DICT_TYPE } from '@/utils/dict'
 import { formatAmount, sumAmounts } from '../../components/useChannelFormat'
 import { useChannelPerm } from '../../components/useChannelPerm'
+import { checkPermi } from '@/utils/permission'
+import ReceivablePlanState from './ReceivablePlanState.vue'
 
 const props = defineProps<{ receivablePlans: ReceivablePlan[]; contractName: (id?: number) => string }>()
 
@@ -136,6 +157,102 @@ const totals = computed(() => {
 const noDueCount = computed(
   () => props.receivablePlans.filter((row) => row.status === 'active' && !row.dueDate).length
 )
+
+/**
+ * 状态分布：逾期 / 已开票待收 / 待开票 / 未到期，个数直接标在汇总行右边。
+ * 口径与每行的 ReceivablePlanState 一致（同一套判断，不另算一遍）。
+ */
+const stateBuckets = computed(() => {
+  const buckets = [
+    { key: 'overdue', label: '逾期', tone: 'danger', count: 0 },
+    { key: 'invoiced', label: '已开票待收', tone: 'warning', count: 0 },
+    { key: 'todo', label: '待开票', tone: 'primary', count: 0 }
+  ]
+  for (const row of props.receivablePlans) {
+    if (row.status !== 'active') continue
+    const amount = Number(row.amount ?? 0)
+    const received = Number(row.allocatedAmount ?? 0) + Number(row.deductedAmount ?? 0)
+    if (amount > 0 && received >= amount) continue
+    if (overdueDays(row) > 0) {
+      buckets[0].count += 1
+    } else if (Number(row.invoicedAmount ?? 0) > received) {
+      buckets[1].count += 1
+    } else if (row.dueDate) {
+      buckets[2].count += 1
+    }
+  }
+  return buckets.filter((item) => item.count > 0)
+})
+
+type ActionKey = 'chase' | 'invoice' | 'check_receipt' | 'collection' | 'deduction' | 'issue_invoice'
+interface PlanAction {
+  key: ActionKey
+  label: string
+}
+
+/**
+ * 这一期「下一步最该做什么」（只给主按钮，二选不过三）：
+ *  - 逾期 / 已开票待收：催办（有合同号且能看台账）；
+ *  - 到期了还没开票：去开票；开发票权限不在手上就「请财务开票」；
+ *  - 开票金额已满但钱没到：请财务查账；
+ *  - 其余（未到期 / 已收齐）：不给主动作。
+ */
+const primaryActionOf = (row: ReceivablePlan): PlanAction => {
+  if (row.status !== 'active') return { key: 'collection', label: '—' }
+  const amount = Number(row.amount ?? 0)
+  const received = Number(row.allocatedAmount ?? 0) + Number(row.deductedAmount ?? 0)
+  const invoiced = Number(row.invoicedAmount ?? 0)
+  const settled = received >= amount && amount > 0
+  if (settled) return { key: 'collection', label: '—' }
+  const days = overdueDays(row)
+  if (days > 0 || invoiced > received) {
+    if (row.contractId) return { key: 'chase', label: '催办' }
+    return { key: 'collection', label: '登记催收' }
+  }
+  const hasDue = !!row.dueDate && new Date(`${String(row.dueDate).slice(0, 10)}T00:00:00`).getTime() <= Date.now()
+  if (hasDue && invoiced < amount) {
+    if (checkPermi(['channel:invoice:create'])) return { key: 'invoice', label: '去开票' }
+    if (checkPermi(['channel:finance:instruction:create'])) return { key: 'check_receipt', label: '请财务开票' }
+  }
+  return { key: 'collection', label: '—' }
+}
+
+/**
+ * 其余动作收进「更多」：只收这一期真的能用得上的，且都校验真实权限码。
+ * 主按钮已经占用的那个不再重复出现。
+ */
+const secondaryActionsOf = (row: ReceivablePlan): PlanAction[] => {
+  if (row.status !== 'active') return []
+  const primary = primaryActionOf(row).key
+  const amount = Number(row.amount ?? 0)
+  const invoiced = Number(row.invoicedAmount ?? 0)
+  const list: PlanAction[] = []
+  if (primary !== 'chase' && row.contractId && checkPermi(['channel:receivable-plan:query'])) {
+    list.push({ key: 'chase', label: '催办话术' })
+  }
+  if (primary !== 'collection' && checkPermi(['channel:collection:query'])) {
+    list.push({ key: 'collection', label: '登记催收' })
+  }
+  if (primary !== 'invoice' && invoiced < amount && checkPermi(['channel:invoice:create'])) {
+    list.push({ key: 'invoice', label: '直接开票' })
+  }
+  if (primary !== 'check_receipt' && checkPermi(['channel:finance:instruction:create'])) {
+    list.push({ key: 'check_receipt', label: '请财务查账' })
+    if (invoiced < amount) list.push({ key: 'issue_invoice', label: '通知财务开票' })
+  }
+  if (canCostAccounting.value) {
+    list.push({ key: 'deduction', label: '平账（扣减 / 抹零）' })
+  }
+  return list
+}
+
+const onCommand = (row: ReceivablePlan, command: ActionKey) => {
+  if (command === 'chase') emit('chase', row)
+  else if (command === 'collection') emit('collection', row)
+  else if (command === 'deduction') emit('collection', row, 'deduction')
+  else if (command === 'invoice') emit('invoice', row)
+  else emit('instruction', row, command)
+}
 
 const emit = defineEmits<{
   collection: [row: ReceivablePlan, tab?: string]
@@ -171,6 +288,13 @@ const overdueDays = (row: ReceivablePlan) => {
   font-variant-numeric: tabular-nums;
 }
 
+.plan-next {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: center;
+}
+
 .plan-late {
   font-size: 12px;
   color: var(--el-color-danger);
@@ -185,5 +309,30 @@ const overdueDays = (row: ReceivablePlan) => {
 <style lang="scss" scoped>
 .plan-warn {
   color: var(--el-color-warning-dark-2);
+}
+
+/* E-09：汇总行右侧的状态分布小标 */
+.plan-bucket {
+  margin-left: 8px;
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 16px;
+  border-radius: 3px;
+  font-variant-numeric: tabular-nums;
+
+  &.is-danger {
+    color: var(--el-color-danger);
+    background: var(--el-color-danger-light-9);
+  }
+
+  &.is-warning {
+    color: var(--el-color-warning-dark-2);
+    background: var(--el-color-warning-light-9);
+  }
+
+  &.is-primary {
+    color: var(--el-color-primary);
+    background: var(--el-color-primary-light-9);
+  }
 }
 </style>
