@@ -413,6 +413,12 @@
         gap: 10px;
         margin-top: 8px;
       }
+      /* 待办卡改成「正文在上、单手操作栏在下」：副标题占满一行，按钮不再挤在同一行 */
+      .item-foot:has(.task-actions) {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0;
+      }
       .item-empty {
         padding: 22px 16px;
         color: var(--ink-3);
@@ -1169,7 +1175,71 @@
       [hidden] {
         display: none !important;
       }
-    </style>
+    
+      /* ---------- E-15 待办快筛胶囊与单手操作栏 ---------- */
+      .tfilter {
+        display: flex;
+        gap: 8px;
+        overflow-x: auto;
+        margin: 0 4px 10px;
+        padding-bottom: 2px;
+        scrollbar-width: none;
+      }
+      .tfilter::-webkit-scrollbar {
+        display: none;
+      }
+      .tfilter-chip {
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        height: 30px;
+        padding: 0 12px;
+        border-radius: 15px;
+        border: 1px solid var(--rule);
+        background: var(--sheet);
+        color: var(--ink-2);
+        font-size: 13px;
+      }
+      .tfilter-chip.on {
+        border-color: var(--brand, #1677ff);
+        color: var(--brand, #1677ff);
+        background: var(--brand-weak, rgba(22, 119, 255, 0.08));
+        font-weight: 600;
+      }
+      .tfilter-count {
+        font-family: var(--num);
+        font-size: 12px;
+        color: var(--ink-3);
+      }
+      .tfilter-chip.on .tfilter-count {
+        color: var(--brand, #1677ff);
+      }
+      .task-actions {
+        display: flex;
+        gap: 6px;
+        margin-top: 8px;
+        flex-wrap: wrap;
+      }
+      .tbtn {
+        height: 32px;
+        padding: 0 12px;
+        border-radius: 16px;
+        border: 1px solid var(--rule);
+        background: var(--sheet);
+        color: var(--ink-2);
+        font-size: 13px;
+      }
+      .tbtn.primary {
+        border-color: var(--brand, #1677ff);
+        color: var(--brand, #1677ff);
+        background: var(--brand-weak, rgba(22, 119, 255, 0.08));
+        font-weight: 600;
+      }
+      .tbtn:active {
+        opacity: 0.7;
+      }
+</style>
   </head>
   <body>
     <div id="app">
@@ -1613,10 +1683,71 @@
         const hidden = (list || []).length - filteredTasks(list).length
         return hidden > 0 ? '<div class="item-empty">另有 ' + hidden + ' 条其他职能的待办，切到「全部」查看</div>' : ''
       }
+      /**
+       * E-15：待办分类快筛。「全部 / 逾期催款 / 待补合同 / 交付临期」四个胶囊，
+       * 与电脑端的风险类型同源；只做前端过滤，不打接口。
+       */
+      const TASK_FILTERS = [
+        { key: 'all', label: '全部', kinds: null },
+        { key: 'chase', label: '逾期催款', kinds: ['overdue_receivable', 'invoiced_not_received', 'debt_promise_due', 'receivable_due_soon', 'planned_follow_up'] },
+        { key: 'contract', label: '待补合同', kinds: ['signed_not_invoiced', 'unsigned_contract', 'contract_promise_due', 'accepted_not_invoiced'] },
+        { key: 'delivery', label: '交付临期', kinds: ['milestone_due', 'milestone_overdue', 'delivery_overdue', 'delivery_item_due'] }
+      ]
+      let taskFilter = 'all'
+      const taskMatchesFilter = (t) => {
+        const def = TASK_FILTERS.find((item) => item.key === taskFilter)
+        if (!def || !def.kinds) return true
+        const kind = String(t.kind || '')
+        const pattern = new RegExp(def.kinds.join('|'))
+        if (pattern.test(kind)) return true
+        // 认得不准的类型按关键字兜底：免得新风险类型在手机上一筛就消失
+        if (taskFilter === 'chase') return /receivable|receipt|debt|chase/i.test(kind) && (t.amount || t.contractId)
+        if (taskFilter === 'contract') return /contract|sign|invoice/i.test(kind)
+        if (taskFilter === 'delivery') return /milestone|delivery/i.test(kind)
+        return false
+      }
       const filteredTasks = (list) => {
         const rows = list || []
         const pattern = LENS_PATTERNS[activeLens]
-        return pattern ? rows.filter((t) => String(t.kind || '').match(pattern)) : rows
+        const lensed = pattern ? rows.filter((t) => String(t.kind || '').match(pattern)) : rows
+        return lensed.filter(taskMatchesFilter)
+      }
+      /** 快筛胶囊：带条数，选中态高亮；横滑不换行 */
+      function taskFilterBar(tasks) {
+        const rows = filteredByLens(tasks)
+        const defs = TASK_FILTERS.map((item) => {
+          const save = taskFilter
+          taskFilter = item.key
+          const count = rows.filter(taskMatchesFilter).length
+          taskFilter = save
+          return { key: item.key, label: item.label, count }
+        }).filter((item) => item.key === 'all' || item.count > 0)
+        if (defs.length <= 1) return ''
+        return (
+          '<div class="tfilter">' +
+          defs
+            .map(
+              (item) =>
+                '<button class="tfilter-chip' + (taskFilter === item.key ? ' on' : '') + '" data-tfilter="' + item.key + '">' +
+                esc(item.label) + '<span class="tfilter-count">' + item.count + '</span></button>'
+            )
+            .join('') +
+          '</div>'
+        )
+      }
+      /** 只看视角内的（快筛计数不含别的视角的行） */
+      function filteredByLens(list) {
+        const pattern = LENS_PATTERNS[activeLens]
+        return pattern ? list.filter((t) => String(t.kind || '').match(pattern)) : list
+      }
+      function bindTaskFilters(root) {
+        root.querySelectorAll('[data-tfilter]').forEach((btn) => {
+          btn.onclick = (e) => {
+            e.stopPropagation()
+            taskFilter = btn.dataset.tfilter || 'all'
+            render()
+          }
+        })
       }
 
       async function loadBootstrap() {
@@ -1740,6 +1871,13 @@
           btn.onclick = (e) => {
             e.stopPropagation()
             postponeTask(findTask(btn, 'taskLater'))
+          }
+        })
+        // E-15：单手一按顺延 1 天，不弹选择框（要别的天数仍可点整张卡进详情再顺延）
+        root.querySelectorAll('[data-task-quick-later]').forEach((btn) => {
+          btn.onclick = (e) => {
+            e.stopPropagation()
+            quickPostpone(findTask(btn, 'taskId'))
           }
         })
         root.querySelectorAll('[data-task-chase]').forEach((btn) => {
@@ -1939,7 +2077,8 @@
             group(
               activeLens === 'delivery' ? '交付待办' : '待办',
               filteredTasks(tasks).length,
-              (filteredTasks(tasks).length ? filteredTasks(tasks).map(taskCard).join('') : '<div class="item-empty">当前视角没有待办</div>') +
+              taskFilterBar(tasks) +
+                (filteredTasks(tasks).length ? filteredTasks(tasks).map(taskCard).join('') : '<div class="item-empty">' + (taskFilter === 'all' ? '当前视角没有待办' : '这一类眼下没有待办，换个快筛看看') + '</div>') +
                 hiddenTasksHint(tasks)
             ) +
             group(
@@ -1949,6 +2088,7 @@
             )
           bindOppLinks(view)
           bindTaskButtons(view, tasks)
+          bindTaskFilters(view)
           bindExtraTabs(view)
           // 有逾期时点这一格直接去核账（没有财务权限的人这一格本来就不会显示）
           if ($('flowDue') && (identity.caps || {}).capFinanceOps) {
@@ -1986,11 +2126,15 @@
         '<div class="item-top"><span class="item-title">' + esc(t.title) + '</span>' + dueTag(t.dueTime) + '</div>' +
         '<div class="item-foot"><span class="item-sub">' + esc(KIND[t.kind] || t.kind) + sep + esc(t.opportunityName || '') +
         (t.amount ? sep + money(t.amount) : '') + idleHint(t) + '</span>' +
-        (t.contractId && CHASE_KINDS.indexOf(t.kind) >= 0
-          ? '<button class="btn small" data-task-chase="' + t.contractId + '">催办</button>'
+        '<span class="task-actions">' +
+        (t.fingerprint
+          ? '<button class="tbtn" data-task-quick-later="' + esc(t.fingerprint) + '" data-task-kind="' + esc(t.kind || '') + '" data-task-id="' + t.id + '">顺延 1 天</button>'
           : '') +
-        '<button class="btn small" data-task-done="' + t.id + '" data-task-kind="' + esc(t.kind || '') + '" data-task-fp="' + esc(t.fingerprint || '') + '">处理完成</button>' +
-        '<button class="btn small" data-task-later="' + t.id + '" data-task-kind="' + esc(t.kind || '') + '" data-task-fp="' + esc(t.fingerprint || '') + '">顺延</button></div></div>'
+        '<button class="tbtn" data-task-done="' + t.id + '" data-task-kind="' + esc(t.kind || '') + '" data-task-fp="' + esc(t.fingerprint || '') + '">完成</button>' +
+        (t.contractId && CHASE_KINDS.indexOf(t.kind) >= 0
+          ? '<button class="tbtn primary" data-task-chase="' + t.contractId + '">催办话术</button>'
+          : '') +
+        '</span></div></div>'
 
       const followCard = (o) =>
         '<div class="item tap" data-opp="' + o.id + '">' +
@@ -2046,6 +2190,29 @@
         const mm = String(d.getMonth() + 1).padStart(2, '0')
         const dd = String(d.getDate()).padStart(2, '0')
         return mm + '-' + dd
+      }
+
+      /** 一按即顺延 1 天：不弹层，成功后原地刷新；同一指纹防连点 */
+      async function quickPostpone(task) {
+        if (!task || !task.fingerprint) return
+        const busyKey = 'quick:' + task.fingerprint
+        if (taskBusy.has(busyKey)) return
+        taskBusy.add(busyKey)
+        try {
+          await api(
+            '/channel/mobile/task/postpone?kind=' + encodeURIComponent(task.kind) +
+              '&opportunityId=' + task.opportunityId +
+              '&fingerprint=' + encodeURIComponent(task.fingerprint) +
+              '&preset=1d',
+            { method: 'POST' }
+          )
+          toast('已顺延到 ' + postponeDate('1d'))
+          render()
+        } catch (e) {
+          toast(e.message)
+        } finally {
+          taskBusy.delete(busyKey)
+        }
       }
 
       async function postponeTask(task) {
