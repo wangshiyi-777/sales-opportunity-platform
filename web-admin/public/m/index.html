@@ -1176,7 +1176,174 @@
         display: none !important;
       }
     
-      /* ---------- E-15 待办快筛胶囊与单手操作栏 ---------- */
+            /* ---------- E-16 商机详情一屏沙盘 ---------- */
+      .ostrip {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 6px;
+        margin-top: 12px;
+      }
+      .ostrip-cell {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        min-width: 0;
+      }
+      .ostrip-bar {
+        height: 5px;
+        border-radius: 3px;
+        background: var(--rule);
+      }
+      .ostrip-cell.is-done .ostrip-bar {
+        background: #2f9e44;
+      }
+      .ostrip-cell.is-doing .ostrip-bar {
+        background: var(--brand, #1677ff);
+      }
+      .ostrip-cell.is-todo .ostrip-bar {
+        background: var(--rule);
+      }
+      .ostrip-cell b {
+        font-size: 12px;
+        color: var(--ink-2);
+      }
+      .ostrip-cell span:last-child {
+        font-size: 12px;
+        color: var(--ink-3);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .ogrid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+        margin-top: 12px;
+      }
+      .ogrid-cell {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 10px 12px;
+        border-radius: var(--r-md);
+        background: var(--sheet);
+        box-shadow: var(--shadow);
+        min-width: 0;
+      }
+      .ogrid-label {
+        font-size: 12px;
+        color: var(--ink-3);
+      }
+      .ogrid-value {
+        font-family: var(--num);
+        font-size: 18px;
+        font-weight: 700;
+        color: var(--ink);
+        text-align: left;
+        font-variant-numeric: tabular-nums;
+      }
+      .ogrid-cell.is-ok .ogrid-value {
+        color: #2f9e44;
+      }
+      .ogrid-cell.is-bad .ogrid-value {
+        color: #e03131;
+      }
+      .ogrid-extra {
+        font-size: 12px;
+        color: var(--ink-3);
+      }
+      .ogrid-cell.is-bad .ogrid-extra {
+        color: #e03131;
+      }
+      .ocall {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-top: 10px;
+        padding: 10px 12px;
+        border-radius: var(--r-md);
+        background: var(--sheet);
+        box-shadow: var(--shadow);
+      }
+      .ocall-main {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+      }
+      .ocall-label,
+      .ocall-phone {
+        font-size: 12px;
+        color: var(--ink-3);
+      }
+      .ocall-main b {
+        font-size: 15px;
+      }
+      .ocall-btn {
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        height: 38px;
+        padding: 0 18px;
+        border-radius: 19px;
+        background: var(--brand, #1677ff);
+        color: #fff;
+        font-size: 14px;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      .omile {
+        margin-top: 10px;
+        padding: 10px 12px;
+        border-radius: var(--r-md);
+        background: var(--sheet);
+        box-shadow: var(--shadow);
+      }
+      .omile-head {
+        display: flex;
+        justify-content: space-between;
+        font-size: 13px;
+        color: var(--ink-2);
+      }
+      .omile-head b {
+        font-family: var(--num);
+      }
+      .omile-bar {
+        display: flex;
+        gap: 4px;
+        margin: 8px 0 6px;
+      }
+      .omile-bar i {
+        flex: 1;
+        height: 6px;
+        border-radius: 3px;
+        background: var(--rule);
+      }
+      .omile-bar i.ok {
+        background: #2f9e44;
+      }
+      .omile-bar i.bad {
+        background: #e03131;
+      }
+      .omile-now {
+        font-size: 12px;
+        color: var(--ink-3);
+      }
+      .omile-now .is-late {
+        margin-left: 6px;
+        color: #e03131;
+      }
+      .obtns {
+        display: flex;
+        gap: 8px;
+        margin-top: 12px;
+        flex-wrap: wrap;
+      }
+      .obtn-more {
+        margin-top: 8px;
+      }
+/* ---------- E-15 待办快筛胶囊与单手操作栏 ---------- */
       .tfilter {
         display: flex;
         gap: 8px;
@@ -2317,6 +2484,74 @@
         '<div class="item ' + (cls || '') + '"><span>' + esc(label) + '</span><span class="amt-wrap">' + value +
         (extra ? '<span class="note">' + extra + '</span>' : '') + '</span></div>'
 
+      /**
+       * E-16：一屏作战沙盘。
+       * 顶部四格阶段胶囊条（谈 · 签 · 交付 · 收）→ 关键金额双列（只放有权限看得到的）
+       * → 最终客户一键拨号卡 → 里程碑进度 → 时间轴跟进。
+       * 金额口径与电脑端一致：NULL 显示「—」，不拿 0 充数。
+       */
+      /** 沙盘构建时临时共享的两个派生值（避免每个 builder 再传一堆参数） */
+      const OPP_STATE = { hasProject: false, received: null }
+
+      function oppStageStrip(o) {
+        const stage = String(o.stage || '')
+        const signed = stage === 'won'
+        const RAIL_STAGES = ['new', 'discovery', 'proposal', 'quotation', 'negotiation']
+        const talk = RAIL_STAGES.indexOf(stage) >= 0 ? 'doing' : signed || stage === 'lost' ? 'done' : 'todo'
+        const sign = signed ? 'done' : 'todo'
+        const deliver = OPP_STATE.hasProject ? 'done' : 'todo'
+        const collect = Number(OPP_STATE.received) > 0 ? 'doing' : 'todo'
+        const cells = [
+          { key: 'talk', label: '谈', state: talk, text: STAGE[stage] || stage },
+          { key: 'sign', label: '签', state: sign, text: signed ? '已定' : '未定' },
+          { key: 'deliver', label: '交付', state: deliver, text: OPP_STATE.hasProject ? '已立项' : '未立项' },
+          { key: 'collect', label: '收', state: collect, text: Number(OPP_STATE.received) > 0 ? '已收' : '未收' }
+        ]
+        return '<div class="ostrip">' + cells.map((c) =>
+          '<div class="ostrip-cell is-' + c.state + '"><span class="ostrip-bar"></span>' +
+          '<b>' + esc(c.label) + '</b><span>' + esc(c.text) + '</span></div>'
+        ).join('') + '</div>'
+      }
+
+      /** 双列金额栅格：每格 label + 大号金额 + 小字补充；null 留空不显示 */
+      function oppMoneyGrid(rows) {
+        const cells = rows.filter(Boolean)
+        if (!cells.length) return ''
+        return '<div class="ogrid">' + cells.map((c) =>
+          '<div class="ogrid-cell' + (c.tone ? ' ' + c.tone : '') + '"><span class="ogrid-label">' + esc(c.label) + '</span>' +
+          '<b class="ogrid-value">' + (c.value == null ? '—' : esc(c.value)) + '</b>' +
+          (c.extra ? '<span class="ogrid-extra">' + esc(c.extra) + '</span>' : '') + '</div>'
+        ).join('') + '</div>'
+      }
+
+      /** 最终客户一键拨号卡：只有 capCustomerContact 才有；号码没有就只显示名字 */
+      function oppCallCard(contacts, oppId) {
+        const list = (contacts || []).filter((c) => c.phone)
+        if (!identity.caps.capCustomerContact || !list.length) return ''
+        const first = list[0]
+        return '<section class="ocall">' +
+          '<div class="ocall-main"><span class="ocall-label">最终客户' + (list.length > 1 ? '（另有 ' + (list.length - 1) + ' 位）' : '') + '</span>' +
+          '<b>' + esc(first.name || '') + '</b><span class="ocall-phone">' + esc(first.phone) + '</span></div>' +
+          '<a class="ocall-btn" href="tel:' + encodeURIComponent(first.phone) + '">拨号</a>' +
+          '</section>'
+      }
+
+      /** 里程碑进度：已通过 / 总数 + 当前一个的名字与超期天数 */
+      function oppMilestones(milestones) {
+        const rows = milestones || []
+        if (!rows.length) return ''
+        const passed = rows.filter((m) => m.status === 'passed').length
+        const current = rows.find((m) => m.status !== 'passed') || rows[rows.length - 1]
+        const days = current.plannedDate && current.status !== 'passed'
+          ? Math.floor((Date.now() - new Date(String(current.plannedDate).slice(0, 10) + 'T00:00:00').getTime()) / 86400000)
+          : 0
+        return '<section class="omile"><div class="omile-head"><span>里程碑</span><b>' + passed + ' / ' + rows.length + '</b></div>' +
+          '<div class="omile-bar">' + rows.map((m) => '<i class="' + (m.status === 'passed' ? 'ok' : m.status === 'failed' ? 'bad' : '') + '"></i>').join('') + '</div>' +
+          '<div class="omile-now">下一个：' + esc(current.name || '') +
+          (days > 0 ? '<span class="is-late">计划 ' + esc(String(current.plannedDate).slice(5, 10)) + '，已过 ' + days + ' 天</span>' : '') +
+          '</div></section>'
+      }
+
       async function renderOpportunity(id) {
         const gen = beginRender()
         setTitle('商机', true)
@@ -2346,21 +2581,44 @@
               Number(a.overdueAmount) > 0 ? '其中逾期 ' + money(a.overdueAmount) : '',
               Number(a.overdueAmount) > 0 ? 'danger' : '')
           ].join('')
-          view.innerHTML =
-            '<section class="hero"><h2 class="hero-name">' + esc(o.name) + '</h2>' +
-            '<div class="hero-meta">' + esc(o.code) + (o.channelName ? sep + '渠道 ' + esc(o.channelName) : '') + '</div>' +
-            stageTag(o.stage) +
-            '<div class="next"><b>下一步' + (o.nextFollowUpTime ? '（' + fmtTime(o.nextFollowUpTime) + '）' : '') + '</b>' +
-            esc(o.nextAction || '还没写下一步') + '</div>' +
-            '<div class="btns">' + (d.canEditCommercial ? '<button class="btn primary" id="btnFollow">记跟进</button>' : '') +
+          // E-16：沙盘用的几个派生值（只用已下发的字段，自己不再猜一个价格）
+          // 后端没单独下发 projectId：有里程碑即说明已立项；没有里程碑再看需求（立项后才会有需求）
+          OPP_STATE.hasProject = (d.milestones || []).length > 0 || Number(d.pendingRequirementCount || 0) > 0
+          OPP_STATE.received = a.receivedAmount
+          const owe = a.unpaidAmount
+          const moneyRows = [
+            a.customerBudget == null ? null : { label: '客户预算', value: amt(a.customerBudget) },
+            a.ownContractAmount == null ? null : { label: '本方合同', value: amt(a.ownContractAmount) },
+            a.invoicedAmount == null ? null : { label: '已开票', value: amt(a.invoicedAmount) },
+            a.receivedAmount == null ? null : { label: '已收', value: amt(a.receivedAmount), tone: 'is-ok' },
+            owe == null ? null : { label: '还欠', value: amt(owe), tone: Number(a.overdueAmount) > 0 ? 'is-bad' : '',
+              extra: Number(a.overdueAmount) > 0 ? '逾期 ' + money(a.overdueAmount) : '' },
+            a.confirmedQuoteVersionNo ? { label: '确认报价 v' + a.confirmedQuoteVersionNo, value: amt(a.quoteChannelSettlementAmount) } : null
+          ].filter(Boolean)
+          const primaryBtns =
+            (d.canEditCommercial ? '<button class="btn primary" id="btnFollow">记跟进</button>' : '') +
             (identity.caps.capDeliveryExec ? '<button class="btn" id="btnOnsite">记现场反馈</button>' : '') +
+            (d.canEditCommercial ? '<button class="btn" id="btnChase">催办</button>' : '')
+          const moreBtns =
             (identity.caps.capCustomerContact ? '<button class="btn" id="btnCall">拨打客户</button>' : '') +
             (d.canEditCommercial && (identity.caps.capFinanceOps || identity.caps.capPresales)
               ? '<button class="btn" id="btnInstruct">通知财务</button>'
               : '') +
-            (d.canEditCommercial ? '<button class="btn" id="btnChase">催办</button>' : '') +
             (identity.caps.capDeliveryManage || identity.caps.capDeliveryExec ? '<button class="btn" id="btnAccept">传验收单</button>' : '') +
-            '<button class="btn" id="btnAsk">问助手</button></div></section>' +
+            '<button class="btn" id="btnAsk">问助手</button>'
+          view.innerHTML =
+            '<section class="hero"><h2 class="hero-name">' + esc(o.name) + '</h2>' +
+            '<div class="hero-meta">' + esc(o.code) + (o.channelName ? sep + '渠道 ' + esc(o.channelName) : '') + '</div>' +
+            oppStageStrip(o) +
+            // 金额双列：只放本单有权限看的（canEditCommercial 之外的人后端已脱敏，null 自动不显示）
+            oppMoneyGrid(moneyRows) +
+            oppCallCard(d.contacts, o.id) +
+            oppMilestones(d.milestones) +
+            '<div class="next"><b>下一步' + (o.nextFollowUpTime ? '（' + fmtTime(o.nextFollowUpTime) + '）' : '') + '</b>' +
+            esc(o.nextAction || '还没写下一步') + '</div>' +
+            '<div class="obtns">' + primaryBtns +
+            '<button class="btn more" id="btnMoreOpp">更多</button></div>' +
+            '<div class="obtns obtn-more" id="oppMore" hidden>' + moreBtns + '</div></section>' +
             (d.pendingRequirementCount
               ? '<div class="notice">有 ' + d.pendingRequirementCount + ' 条需求或问题在等客户确认</div>'
               : '') +
@@ -2368,15 +2626,29 @@
               ? group('待办', tasks.length, tasks.map((t) =>
                   '<div class="item"><div class="item-top"><span class="item-title">' + esc(t.title) + '</span>' + dueTag(t.dueTime) + '</div>' +
                   '<div class="item-foot"><span class="item-sub">' + esc(KIND[t.kind] || '') + '</span>' +
-                  (t.contractId && CHASE_KINDS.indexOf(t.kind) >= 0
-                    ? '<button class="btn small" data-task-chase="' + t.contractId + '">催办</button>'
+                  '<span class="task-actions">' +
+                  (t.fingerprint
+                    ? '<button class="tbtn" data-task-quick-later="' + esc(t.fingerprint) + '" data-task-kind="' + esc(t.kind || '') + '" data-task-id="' + t.id + '">顺延 1 天</button>'
                     : '') +
-                  '<button class="btn small" data-task-done="' + t.id + '" data-task-kind="' + esc(t.kind || '') + '" data-task-fp="' + esc(t.fingerprint || '') + '">处理完成</button>' +
-        '<button class="btn small" data-task-later="' + t.id + '" data-task-kind="' + esc(t.kind || '') + '" data-task-fp="' + esc(t.fingerprint || '') + '">顺延</button></div></div>').join(''))
+                  '<button class="tbtn" data-task-done="' + t.id + '" data-task-kind="' + esc(t.kind || '') + '" data-task-fp="' + esc(t.fingerprint || '') + '">完成</button>' +
+                  (t.contractId && CHASE_KINDS.indexOf(t.kind) >= 0
+                    ? '<button class="tbtn primary" data-task-chase="' + t.contractId + '">催办话术</button>'
+                    : '') +
+                  '</span></div></div>').join(''))
               : '') +
-            (ledger ? '<section class="group"><div class="group-head">金额</div><div class="list ledger">' + ledger + '</div></section>' : '') +
-            group('跟进记录', follows.length,
-              follows.length ? '<div class="timeline">' + follows.map(followItem).join('') + '</div>' : '<div class="item-empty">还没有跟进，点上面的「记跟进」</div>')
+            (ledger
+              ? group('金额明细', '', '<div class="list ledger">' + ledger + '</div>')
+              : '') +
+            (follows.length
+              ? group('跟进时间轴', follows.length, '<div class="timeline">' + follows.map(followItem).join('') + '</div>')
+              : group('跟进时间轴', 0, '<div class="item-empty">还没有跟进，点上面的「记跟进」</div>'))
+          if ($('btnMoreOpp')) {
+            $('btnMoreOpp').onclick = () => {
+              const box = $('oppMore')
+              box.hidden = !box.hidden
+              $('btnMoreOpp').textContent = box.hidden ? '更多' : '收起'
+            }
+          }
           if ($('btnFollow')) $('btnFollow').onclick = () => recordFollowUp(o, d.contacts || [])
           if ($('btnOnsite')) $('btnOnsite').onclick = () => recordOnsiteFeedback(o)
           if ($('btnCall')) $('btnCall').onclick = () => callCustomer(o.id)
