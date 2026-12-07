@@ -23,11 +23,22 @@ public class ChannelPartyProfileController {
     @Resource
     private ChannelPartyProfileService profileService;
 
+    @Resource
+    private com.company.sales.module.channel.service.partyprofile.ChannelPartyCooperationService cooperationService;
+
     @GetMapping("/get")
     @Operation(summary = "单个渠道画像：项目数、合同额、平均压价、当前欠款、承诺兑现率")
     @PreAuthorize("@ss.hasPermission('channel:debt:query')")
     public CommonResult<PartyProfileRespVO> get(@RequestParam("channelPartyId") Long channelPartyId) {
         return success(profileService.get(channelPartyId));
+    }
+
+    @GetMapping("/cooperation-body")
+    @Operation(summary = "渠道历史合作体质：合作几单 / 赢单后几天补签 / 开票后几天回款（欠款额仅欠款权限可见）")
+    @PreAuthorize("@ss.hasPermission('channel:party:query')")
+    public CommonResult<com.company.sales.module.channel.controller.admin.partyprofile.vo.PartyCooperationBodyVO> body(
+            @RequestParam("channelPartyId") Long channelPartyId) {
+        return success(cooperationService.body(channelPartyId));
     }
 
     @GetMapping("/list")

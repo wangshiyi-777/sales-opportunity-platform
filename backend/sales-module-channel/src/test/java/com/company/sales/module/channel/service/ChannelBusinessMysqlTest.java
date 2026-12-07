@@ -141,6 +141,7 @@ class ChannelBusinessMysqlTest {
     @Resource private ChannelReminderService reminderService;
     @Resource private ChannelBusinessGuard businessGuard;
     @Resource private com.company.sales.module.channel.service.project.ChannelProjectBoardService boardService;
+    @Resource private com.company.sales.module.channel.service.partyprofile.ChannelPartyCooperationService cooperationService;
     @Resource private ChannelOpportunityAssociationService associationService;
     @Resource private TestPermissionApi permissionApi;
     @Resource private com.company.sales.module.channel.service.invoice.ChannelInvoiceService invoiceService;
@@ -1085,6 +1086,38 @@ class ChannelBusinessMysqlTest {
             assertEquals(Long.valueOf(1L), Long.valueOf(((Number) task.get("opportunityId")).longValue()), "待办必须带 opportunityId");
             assertNotNull(task.get("fingerprint"), "待办必须带 fingerprint");
         }
+    }
+
+    /**
+     * E-10：渠道历史合作体质一行事实。
+     * ① 合作单数 / 补签天数按渠道算得出来；
+     * ② 欠款额只在有 channel:debt:query 时返回，没权限时字段就是 null（不是 0）；
+     * ③ 没有欠款权限的人仍然能看前三条（商务选渠道时要用）。
+     */
+    @Test
+    void cooperationBodyShowsFactsAndHidesDebtWithoutPermission() {
+        login(1L, 1L);
+        // 渠道 1 名下的商机 1 已有本方合同（seed）；再补一份上游合同，签在上游之后 5 天
+        jdbc.update("INSERT INTO channel_contract(opportunity_id, code, name, kind, owner_user_id, status, amount, currency, signed_date, tenant_id)"
+                + " VALUES(1,'UP-1','上游合同','upstream',1,'signed',1000,'CNY',DATE_SUB(CURRENT_DATE, INTERVAL 15 DAY),1)");
+        jdbc.update("UPDATE channel_contract SET signed_date=DATE_SUB(CURRENT_DATE, INTERVAL 10 DAY) WHERE id=1");
+        jdbc.update("UPDATE channel_opportunity SET primary_channel_party_id=1 WHERE id=1");
+
+        var body = cooperationService.body(1L);
+        assertEquals("付款方", body.getChannelName());
+        assertEquals(1, body.getDealCount().intValue());
+        // 只有一份补签样本：按规矩不到 2 单不说「平均」
+        assertEquals(1, body.getSignSampleCount().intValue());
+        assertNull(body.getAvgSignDelayDays(), "单一样本不给平均值");
+        assertNotNull(body.getCurrentDebt(), "有欠款权限时给欠款额");
+
+        // 没有欠款权限：仍能拿到合作单数，但欠款字段物理为空
+        permissionApi.denied = "channel:debt:query";
+        var masked = cooperationService.body(1L);
+        assertEquals(1, masked.getDealCount().intValue());
+        assertNull(masked.getCurrentDebt(), "没欠款权限时不得返回欠款");
+        permissionApi.denied = null;
+        permissionApi.allowed = null;
     }
 
     /**
@@ -5120,6 +5153,7 @@ class ChannelBusinessMysqlTest {
             com.company.sales.module.channel.service.pnl.ChannelProjectPnlService.class,
             com.company.sales.module.channel.service.permission.ChannelPriceMasker.class,
             com.company.sales.module.channel.service.project.ChannelProjectBoardService.class,
+            com.company.sales.module.channel.service.partyprofile.ChannelPartyCooperationService.class,
             com.company.sales.module.channel.service.finance.ChannelReceivableDeductionService.class,
             com.company.sales.module.channel.service.finance.ChannelFinanceInstructionService.class,
             com.company.sales.module.channel.service.opportunity.ChannelWinCardService.class,

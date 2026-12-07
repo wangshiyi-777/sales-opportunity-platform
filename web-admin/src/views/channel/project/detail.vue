@@ -19,6 +19,11 @@
         <span v-if="canPresales" class="detail-sub">
           {{ channelName }}<template v-if="customerName"> · {{ customerName }}</template>
         </span>
+        <!-- E-10：渠道历史合作体质，谈单报价那一刻心里有底 -->
+        <ChannelCooperationBody
+          v-if="canPresales && channelPartyId"
+          :channel-id="channelPartyId"
+        />
       </div>
       <el-tag v-if="stageLabel && canPresales" size="small" type="info">{{ stageLabel }}</el-tag>
     </div>
@@ -111,6 +116,7 @@ import { PartyApi } from '@/api/channel/party'
 import { EvidenceApi } from '@/api/channel/evidence'
 import OpportunityDetailDrawer from '../opportunity/OpportunityDetailDrawer.vue'
 import ProjectDropOverlay from './ProjectDropOverlay.vue'
+import ChannelCooperationBody from '../components/ChannelCooperationBody.vue'
 import { useGlobalDropzone } from './useGlobalDropzone'
 import { uploadChannelFile, serializeFileIds, parseFileIds } from '../components/useChannelFiles'
 import { InboxApi } from '@/api/channel/inbox'
@@ -141,6 +147,8 @@ const chain = ref<OpportunityChainStatus>()
 const projectStatus = ref<string>()
 const projectId = ref<number>()
 const channelName = ref('')
+/** 主渠道编号：用来查「合作几单 / 几天补签 / 几天回款」 */
+const channelPartyId = ref<number>()
 const customerName = ref('')
 const evidenceCount = ref(0)
 const navList = ref<Opportunity[]>([])
@@ -331,6 +339,7 @@ const resolveNames = async (parties: any[]) => {
       }
     })
   )
+  channelPartyId.value = channelId ?? undefined
   channelName.value = channelId ? names[channelId] || '未指定渠道' : '未指定渠道'
   customerName.value = customerParty ? names[customerParty.partyId] || '' : ''
 }

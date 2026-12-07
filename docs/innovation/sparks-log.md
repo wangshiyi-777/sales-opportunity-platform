@@ -19,6 +19,15 @@
 
 ## 二、已落地亮点记录（Shipped）
 
+### 2026-12-07 「重磅 Epic 马拉松」第 10 轮（E-10 渠道历史合作体质一行事实）
+
+- 摩擦：选渠道 / 报底价那一秒，凭感觉记「这家渠道回款慢」，手上没有事实。
+- 落地：
+  - 后端 `GET /channel/party-profile/cooperation-body`（`ChannelPartyCooperationService`）：合作几单（有已签本方合同的商机数）、赢单后平均几天补签（上游签署 → 本方签署）、开票后平均几天回款（有效发票 → 最后一笔核销）；样本少于 2 单不说「平均」；`currentDebt` 只在 `channel:debt:query` 下由服务端计算返回，没权限字段物理为 null。
+  - 前端 `components/ChannelCooperationBody.vue`：一行灰字，补签 > 14 天 / 回款 > 45 天转警示色；挂在商机建单「主渠道」下拉下方与项目详情顶栏渠道名旁（仅售前能力可见）。
+- 单测：`cooperationBodyShowsFactsAndHidesDebtWithoutPermission` —— 单数/样本数正确、单样本不给平均、无欠款权限时欠款为 null。
+- 门禁：`check-ux-boldness.sh` 通过；`pnpm ts:check` 0 报错；`check-channel-services.sh` 绿（178 + 7）。
+
 ### 2026-12-07 「重磅 Epic 马拉松」第 9 轮（E-09 收款面板期次状态流 + 单期一键下一步）
 
 - 摩擦：应收计划只有一行「有效 / 已取消」，哪一期逾期、开到票没收、还没开票全靠心算；行尾五六个同色链接不知道点哪个。

@@ -30,6 +30,7 @@
           />
         </el-select>
       </el-form-item>
+        <ChannelCooperationBody :channel-id="formData.primaryChannelPartyId" />
       <el-form-item label="来源" prop="source"><el-input v-model="formData.source" /></el-form-item>
       <el-form-item v-if="canPresales" label="客户预算" prop="customerBudget"
         ><el-input v-model="formData.customerBudget" placeholder="未知可留空，最多两位小数"
@@ -97,6 +98,7 @@ import dayjs from 'dayjs'
 import { useUserStore } from '@/store/modules/user'
 import { OpportunityApi, Opportunity } from '@/api/channel/opportunity'
 import { PartyApi, Party } from '@/api/channel/party'
+import ChannelCooperationBody from '../components/ChannelCooperationBody.vue'
 import { getSimpleUserList, UserVO } from '@/api/system/user'
 import { DebtApi, DebtSimulate } from '@/api/channel/debt'
 import { formatAmount } from '../components/useChannelFormat'
