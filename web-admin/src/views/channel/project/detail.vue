@@ -128,6 +128,15 @@
       </div>
     </div>
 
+    <!--
+      E-41：钱对不齐时一句话说清——开票比合同多出来的、已收比开票多出来的、逾期占比过高，
+      直接在金额带下面点明「差在哪一类钱」，比让人自己拿计算器比三列数字可信。
+    -->
+    <div v-if="moneyBalance" class="money-balance" :class="`is-${moneyBalance.tone}`">
+      <span class="money-balance__label">{{ moneyBalance.label }}</span>
+      <span class="money-balance__text">{{ moneyBalance.text }}</span>
+    </div>
+
     <!-- E-21：金额体检——把这一单钱上的毛病排一排，点一下直接去处理 -->
     <ProjectMoneyAnomalyStrip
       v-if="canContract || canSecret"
@@ -517,6 +526,45 @@ const handleDroppedFiles = async (files: File[]) => {
 }
 
 /** 拆完卡片后助手抽屉会盖在商机详情上，关掉抽屉时回到项目详情本身 */
+// ---------------------------------------------------------------- E-41 钱对不齐说明
+
+/**
+ * 三列钱（合同 / 已开票 / 已收）之间最常见的三种对不齐：
+ *  ① 已开票 > 合同：多开的票要么退，要么补合同；
+ *  ② 已收 > 已开票：有到账没开票（先收后票），报税与对账时要有说明；
+ *  ③ 逾期占比 > 30%：这单回款结构偏坏，催收优先级要提上来。
+ * 都正常时不出这一行（不占版面）。
+ */
+const moneyBalance = computed(() => {
+  const contract = Number(amounts.value?.ownContractAmount ?? 0)
+  const invoiced = Number(amounts.value?.invoicedAmount ?? 0)
+  const received = Number(amounts.value?.receivedAmount ?? 0)
+  const overdue = Number(amounts.value?.overdueAmount ?? 0)
+  if (contract <= 0) return null
+  if (invoiced > contract + 0.01) {
+    return {
+      tone: 'warn',
+      label: '开票超合同',
+      text: `已开票比合同多 ${formatWan(invoiced - contract)}：要么红冲，要么补合同金额`
+    }
+  }
+  if (received > invoiced + 0.01) {
+    return {
+      tone: 'info',
+      label: '先收后票',
+      text: `已收比已开票多 ${formatWan(received - invoiced)}：有到账还没开发票，报税前记得补票`
+    }
+  }
+  if (overdue > 0 && overdue / contract > 0.3) {
+    return {
+      tone: 'danger',
+      label: '逾期偏重',
+      text: `逾期 ${formatWan(overdue)}，占合同 ${Math.round((overdue / contract) * 100)}%：优先级提上来`
+    }
+  }
+  return null
+})
+
 // ---------------------------------------------------------------- E-21 金额体检
 
 /**
@@ -838,5 +886,46 @@ watch(id, async () => {
       color: var(--el-color-danger);
     }
   }
+}
+
+/* E-41：钱对不齐说明 */
+.money-balance {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: -6px 0 10px;
+  padding: 6px 10px;
+  font-size: 12px;
+  border-radius: 6px;
+  background: var(--el-fill-color-lighter);
+
+  &.is-warn {
+    background: var(--el-color-warning-light-9);
+  }
+
+  &.is-danger {
+    background: var(--el-color-danger-light-9);
+  }
+}
+
+.money-balance__label {
+  flex: none;
+  font-weight: 600;
+}
+
+.is-warn .money-balance__label {
+  color: var(--el-color-warning-dark-2);
+}
+
+.is-danger .money-balance__label {
+  color: var(--el-color-danger);
+}
+
+.is-info .money-balance__label {
+  color: var(--el-color-primary);
+}
+
+.money-balance__text {
+  color: var(--el-text-color-regular);
 }
 </style>
