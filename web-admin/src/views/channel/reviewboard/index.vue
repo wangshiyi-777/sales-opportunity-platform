@@ -47,14 +47,15 @@
 
     <!-- 五张卡 -->
     <div class="rv-cards" v-loading="loading">
-      <div class="rv-card">
+      <!-- E-17：点数字下钻，列出组成这笔钱的每一笔 -->
+      <div class="rv-card is-drill" title="点开看这笔钱由哪些合同组成" @click="openDrill('signed')">
         <span class="rv-card__label">签约</span>
         <b class="rv-card__value">{{ formatWan(cards.signed) }}</b>
         <span v-if="cards.signedDelta" class="rv-card__delta" :class="cards.signedDeltaTone">
           {{ cards.signedDelta }}
         </span>
       </div>
-      <div class="rv-card">
+      <div class="rv-card is-drill" title="点开看这笔钱由哪些到账组成" @click="openDrill('received')">
         <span class="rv-card__label">回款</span>
         <b class="rv-card__value is-success">{{ formatWan(cards.received) }}</b>
         <span v-if="cards.receivedDelta" class="rv-card__delta" :class="cards.receivedDeltaTone">
@@ -99,10 +100,14 @@
               </template>
             </el-table-column>
             <el-table-column label="签约" align="right" width="110">
-              <template #default="{ row }">{{ formatWan(row.contractAmount) }}</template>
+              <template #default="{ row }">
+                <span class="drill-num" @click="openChannelDrill(row)">{{ formatWan(row.contractAmount) }}</span>
+              </template>
             </el-table-column>
             <el-table-column label="回款" align="right" width="110">
-              <template #default="{ row }">{{ formatWan(row.receivedAmount) }}</template>
+              <template #default="{ row }">
+                <span class="drill-num" @click="openChannelDrill(row)">{{ formatWan(row.receivedAmount) }}</span>
+              </template>
             </el-table-column>
             <el-table-column v-if="canLedger" label="电信还款" align="right" width="110">
               <template #default="{ row }">{{ formatWan(row.repaidAmount) }}</template>
@@ -202,6 +207,8 @@
         </section>
       </aside>
     </div>
+
+    <ReviewDrillDrawer ref="drillRef" @open="openDrillTarget" />
   </ContentWrap>
 </template>
 
@@ -218,6 +225,8 @@ import { ReviewNoteApi } from '@/api/channel/reviewnote'
 import { useChannelNames } from '../components/useChannelNames'
 import { useChannelPerm } from '../components/useChannelPerm'
 import { checkPermi } from '@/utils/permission'
+import ReviewDrillDrawer from './ReviewDrillDrawer.vue'
+import { drillChannel, drillWeek, weekRange } from './useDrillDown'
 
 /**
  * 复盘：一份报告切周 / 月 / 年。
@@ -477,6 +486,55 @@ const whatGroups = computed(() => {
  * 四期：商务主管能看「复盘」但没有渠道账数据权限（channel:debt:query），
  * 原来固定跳 /channel/ledger 会被后端拦下。没有权限时不跳转，渠道名按普通文本展示。
  */
+// ---------------------------------------------------------------- E-17 下钻
+
+const drillRef = ref()
+/** 点「签约 / 回款」卡：把周报区间里的合同 / 到账列出来 */
+const openDrill = (kind: 'signed' | 'received') => {
+  const range = weekRange(weekly.value)
+  const [start, end] = mode.value === 'week' ? [range.start, range.end] : rangeOf.value
+  drillRef.value?.open(
+    drillWeek({
+      kind,
+      contracts: signedContracts.value,
+      receipts: receipts.value,
+      start: String(start).slice(0, 10),
+      end: String(end).slice(0, 10)
+    })
+  )
+}
+
+/**
+ * 点渠道表某行的金额：列出这个渠道在这段时间的签约与到账。
+ * 到账行没带渠道时，用商机在「签约合同」里反查渠道（复盘本来就是按渠道表算的）。
+ */
+const channelOfOpportunity = (opportunityId?: number | null) => {
+  if (!opportunityId) return null
+  return signedContracts.value.find((row) => row.opportunityId === opportunityId)?.settlementChannelPartyId ?? null
+}
+const openChannelDrill = (row: {
+  channelPartyId?: number | null
+  channelName?: string
+  contractAmount?: number
+  receivedAmount?: number
+}) => {
+  const result = drillChannel({
+    channelPartyId: row.channelPartyId,
+    contracts: signedContracts.value,
+    receipts: receipts.value,
+    month: mode.value === 'week' ? rangeOf.value[0].slice(0, 7) : month.value,
+    channelOfOpportunity
+  })
+  drillRef.value?.open({ ...result, title: `${row.channelName || '未指定渠道'}：签约与回款` })
+}
+
+/** 下钻里再点一笔：进项目详情 */
+const openDrillTarget = (target: { type: 'opportunity' | 'receipt' | 'contract'; id: number }) => {
+  if (target.type === 'opportunity') {
+    router.push({ path: '/channel/project/detail', query: { id: target.id } })
+  }
+}
+
 const openLedger = (channelPartyId?: number | null) => {
   if (!canLedger.value) return
   router.push({ path: '/channel/ledger', query: channelPartyId ? { channel: String(channelPartyId) } : {} })
@@ -589,6 +647,24 @@ onMounted(load)
 @media (max-width: 1100px) {
   .rv-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.rv-card.is-drill {
+  cursor: pointer;
+
+  &:hover .rv-card__value {
+    color: var(--el-color-primary);
+  }
+}
+
+.drill-num {
+  cursor: pointer;
+  border-bottom: 1px dashed transparent;
+
+  &:hover {
+    color: var(--el-color-primary);
+    border-bottom-color: var(--el-color-primary-light-5);
   }
 }
 
