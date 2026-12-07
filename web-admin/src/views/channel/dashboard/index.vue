@@ -84,9 +84,13 @@
           <div class="ask__value">{{ formatWan(summary.unpaidAmount) }}</div>
           <!-- 「未收」里有相当一部分是签了还没排进应收计划，单看数字会以为催一下就能到；
                这里点一句是哪种口径，让商务去催之前心里有数 -->
-          <div v-if="Number(summary.unplannedAmount) > 0" class="ask__hint">
-            其中 {{ formatWan(summary.unplannedAmount) }} 是对账口径，还没排进应收计划，
-            要等收款节点到期才会变成「逾期」
+          <!-- P-03：单行副提示，完整说明放悬停 -->
+          <div
+            v-if="Number(summary.unplannedAmount) > 0"
+            class="ask__hint"
+            title="这部分是对账口径，还没排进应收计划，要等收款节点到期才会变成「逾期」"
+          >
+            含未排期 {{ formatWan(summary.unplannedAmount) }}
           </div>
         </div>
       </template>
@@ -278,57 +282,121 @@
       </section>
 
       <aside class="dash-side">
-        <!-- 这周要催的钱 -->
-        <section v-if="checkPermi(['channel:debt:query'])" class="panel">
+        <!-- P-03：右栏唯一一块《待催回款》。
+             总控（有欠款权限）：本周必催（承诺到期/签了没收完）｜逾期合同（本人可见范围）胶囊切换；
+             非总控（有台账权限）：直接看本人逾期 / 开票未收 Top 5 一键催办。 -->
+        <section v-if="showCollectPanel" class="panel collect">
           <div class="panel__head">
-            <h2>这周要催的钱</h2>
-            <b class="panel__sum is-bad">{{ formatWan(weekCollect.total) }}</b>
+            <h2>待催回款</h2>
+            <b class="panel__sum is-bad">{{ formatWan(collectTotal) }}</b>
           </div>
-          <div v-if="!weekCollect.rows.length" class="panel__empty">
-            这周没有要催的。
-            <div class="panel__note">有「还款承诺快到期」或「签了还没收完」的单子会出现在这里。</div>
+          <div v-if="canPrivateDebt" class="collect__tabs">
+            <button
+              type="button"
+              class="collect__tab"
+              :class="{ 'is-active': collectTab === 'week' }"
+              @click="collectTab = 'week'"
+            >
+              本周必催 {{ weekCollect.rows.length ? weekCollect.rows.length : '' }}
+            </button>
+            <button
+              type="button"
+              class="collect__tab"
+              :class="{ 'is-active': collectTab === 'overdue' }"
+              @click="collectTab = 'overdue'"
+            >
+              逾期合同 {{ myLedger.overdueCount || '' }}
+            </button>
           </div>
-          <div v-for="row in weekCollect.rows" :key="row.key" class="money-row">
-            <div class="money-row__main">
-              <div class="money-row__name">{{ row.name }}</div>
-              <div class="money-row__sub">{{ row.sub }}</div>
+
+          <!-- 本周必催 -->
+          <template v-if="!canPrivateDebt || collectTab === 'week'">
+            <div v-if="!weekCollect.rows.length" class="panel__empty">
+              {{ canPrivateDebt ? '这周没有承诺到期或签了没收完的单子。' : '你这边没有逾期或开票未收。' }}
             </div>
-            <div class="money-row__right">
-              <b>{{ formatWan(row.amount) }}</b>
-              <span v-if="row.due">{{ row.due }}</span>
-              <el-button
-                v-if="row.contractId && canChase"
-                link
-                type="primary"
-                size="small"
-                @click.stop="openChaseByContract(row.contractId!, row.name)"
-              >
-                催办
-              </el-button>
-              <!-- 承诺是渠道级的，没有合同可催：给「记催款」，人工确认后落催款日志 -->
-              <el-button
-                v-else-if="row.channelPartyId && checkPermi(['channel:debt:create'])"
-                link
-                size="small"
-                @click.stop="collectionRef?.open({ channelPartyId: row.channelPartyId! })"
-              >
-                记催款
-              </el-button>
+            <div v-for="row in weekCollect.rows" :key="row.key" class="money-row">
+              <div class="money-row__main">
+                <div class="money-row__name">{{ row.name }}</div>
+                <div class="money-row__sub">
+                  {{ row.sub }}<span v-if="row.due"> · {{ row.due }}</span>
+                </div>
+              </div>
+              <div class="money-row__right">
+                <b>{{ formatWan(row.amount) }}</b>
+                <el-button
+                  v-if="row.contractId && canChase"
+                  link
+                  type="primary"
+                  size="small"
+                  @click.stop="openChaseByContract(row.contractId!, row.name)"
+                >
+                  催办
+                </el-button>
+                <el-button
+                  v-else-if="row.channelPartyId && checkPermi(['channel:debt:create'])"
+                  link
+                  size="small"
+                  @click.stop="collectionRef?.open({ channelPartyId: row.channelPartyId! })"
+                >
+                  记催款
+                </el-button>
+              </div>
             </div>
-          </div>
-          <div v-if="weekCollect.moreCount > 0" class="panel__note">
-            另有 {{ weekCollect.moreCount }} 笔未列出（已计入合计）
-          </div>
-          <el-button
-            v-if="weekCollect.rows.length"
-            link
-            type="primary"
-            size="small"
-            class="mt-6px"
-            @click="copyCollectList"
-          >
-            生成催款清单（复制发微信）
-          </el-button>
+            <div v-if="weekCollect.moreCount > 0" class="panel__note">
+              另有 {{ weekCollect.moreCount }} 笔未列出（已计入合计）
+            </div>
+            <el-button
+              v-if="weekCollect.rows.length && canPrivateDebt"
+              link
+              type="primary"
+              size="small"
+              class="mt-6px"
+              @click="copyCollectList"
+            >
+              生成催款清单（复制发微信）
+            </el-button>
+          </template>
+
+          <!-- 逾期合同（本人可见范围） -->
+          <template v-else>
+            <div v-if="!myLedger.top.length" class="panel__empty">你这边没有逾期或开票未收的合同。</div>
+            <div
+              v-for="row in myLedger.top"
+              :key="String(row.contractId ?? row.opportunityName ?? '')"
+              class="money-row"
+            >
+              <div class="money-row__main">
+                <div class="money-row__name">{{ row.opportunityName }}</div>
+                <div class="money-row__sub">
+                  {{ row.channelName || '—' }}<span v-if="row.stuckDays"> · 卡 {{ row.stuckDays }} 天</span>
+                  <span v-if="row.daysSinceLastTouch != null"> · 上次催 {{ row.daysSinceLastTouch }} 天前</span>
+                </div>
+              </div>
+              <div class="money-row__right">
+                <b>{{ formatWan(row.overdue) }}</b>
+                <el-button
+                  v-if="row.contractId"
+                  link
+                  type="primary"
+                  size="small"
+                  @click="openChaseByContract(row.contractId!, row.opportunityName ?? undefined)"
+                >
+                  催办
+                </el-button>
+              </div>
+            </div>
+            <div class="panel__note">
+              <template v-if="myLedger.overdueCount">共 {{ myLedger.overdueCount }} 份合同逾期</template>
+              <template v-if="myLedger.overdueCount && myLedger.invoicedCount">；</template>
+              <template v-if="myLedger.invoicedCount"
+                >开票未收 {{ formatWan(myLedger.invoicedUnreceived) }}（{{ myLedger.invoicedCount }} 份）</template
+              >
+            </div>
+            <div class="collect__links">
+              <el-button link type="primary" size="small" @click="goLedgerOverdue">去回款台账逐单催办 ›</el-button>
+              <el-button link size="small" @click="goLedgerNeverTouched">只看从没催过的 ›</el-button>
+            </div>
+          </template>
         </section>
 
         <!-- 四期：超过 60 天的静态缺漏折叠条（0 条不渲染；PM/实施/研发/纯财务不显示） -->
@@ -338,54 +406,6 @@
           </span>
           <el-button link type="primary" size="small" @click="goStaleProjects">去集中补录 ›</el-button>
         </div>
-
-        <!-- 我这边卡住的合同：商务/财务都能看（按自己可见范围），0 条不渲染 -->
-        <section v-if="canChase && (myLedger.overdue > 0 || myLedger.invoicedUnreceived > 0)" class="panel">
-          <div class="panel__head">
-            <h2>{{ myLedger.overdue > 0 ? '我这边逾期未收' : '我这边开票未收' }}</h2>
-            <b class="panel__sum is-bad">{{
-              formatWan(myLedger.overdue > 0 ? myLedger.overdue : myLedger.invoicedUnreceived)
-            }}</b>
-          </div>
-          <div class="panel__note">
-            <template v-if="myLedger.overdueCount">共 {{ myLedger.overdueCount }} 份合同逾期</template>
-            <template v-if="myLedger.overdueCount && myLedger.invoicedCount">；</template>
-            <template v-if="myLedger.invoicedCount"
-              >开票未收 {{ formatWan(myLedger.invoicedUnreceived) }}（{{ myLedger.invoicedCount }} 份）</template
-            >
-          </div>
-          <!-- 最该先催的三单：按逾期金额倒序，行尾直接复制话术 -->
-          <div v-for="row in myLedger.top" :key="String(row.contractId ?? row.opportunityName ?? '')" class="money-row">
-            <div class="money-row__main">
-              <div class="money-row__name">{{ row.opportunityName }}</div>
-              <div class="money-row__sub">
-                {{ row.channelName || '—' }}<span v-if="row.stuckDays"> · 卡 {{ row.stuckDays }} 天</span>
-                <!-- 有权限拿到催款间隔时才写；拿不到时留空，不猜「从没催过」 -->
-                <span v-if="row.daysSinceLastTouch != null" class="todo__kind"
-                  >上次催 {{ row.daysSinceLastTouch }} 天前</span
-                >
-              </div>
-            </div>
-            <div class="money-row__right">
-              <b>{{ formatWan(row.overdue) }}</b>
-              <el-button
-                v-if="row.contractId"
-                link
-                type="primary"
-                size="small"
-                @click="openChaseByContract(row.contractId!, row.opportunityName ?? undefined)"
-              >
-                催办
-              </el-button>
-            </div>
-          </div>
-          <el-button link type="primary" size="small" class="mt-6px" @click="goLedgerOverdue">
-            去回款台账逐单催办 ›
-          </el-button>
-          <el-button link size="small" class="mt-6px" @click="goLedgerNeverTouched">
-            只看从没催过的 ›
-          </el-button>
-        </section>
 
         <!-- 未来 3 个月要收的钱 -->
         <section v-if="checkPermi(['channel:debt:query'])" class="panel">
@@ -887,6 +907,19 @@ const milestoneProgressRef = ref()
 const chaseDrawerRef = ref()
 /** 工作台待办行「催办」：只在有台账权限时出现，按该行带出的合同号生成话术 */
 const canChase = computed(() => checkPermi(['channel:receivable-plan:query']))
+/** P-03：右栏合二为一——总控可切「本周必催 / 逾期合同」，商务直接看本人逾期 */
+const collectTab = ref<'week' | 'overdue'>('week')
+/** 渠道私账（承诺到期）只有有 channel:debt:query 的人可见 */
+const canPrivateDebt = computed(() => checkPermi(['channel:debt:query']))
+const showCollectPanel = computed(
+  () => (canPrivateDebt.value && weekCollect.value.rows.length > 0) || (canChase.value && myLedger.value.top.length > 0)
+)
+const collectTotal = computed(() =>
+  canPrivateDebt.value && collectTab.value === 'week'
+    ? Number(weekCollect.value.total ?? 0)
+    : Number(myLedger.value.overdue > 0 ? myLedger.value.overdue : myLedger.value.invoicedUnreceived)
+)
+
 const openChase = (row: DashboardRisk) => {
   if (!row.contractId) return
   chaseDrawerRef.value?.open(row.contractId, row.opportunityName)
@@ -1534,8 +1567,32 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   color: var(--el-color-primary);
 }
 
-.ask__item.is-link:hover .ask__label {
+.ask__item.is-link:hover /* P-03：KPI 指标带：统一白底细边框、16/20 内边距、26px 等宽大字、副提示单行 */
+.ask {
+  border: 1px solid var(--ch-border, var(--el-border-color));
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.ask__item {
+  padding: 16px 20px;
+  min-width: 0;
+}
+
+.ask__label {
   color: var(--el-color-primary);
+}
+
+/* P-03：KPI 指标带：统一白底细边框、16/20 内边距、26px 等宽大字、副提示单行 */
+.ask {
+  border: 1px solid var(--ch-border, var(--el-border-color));
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.ask__item {
+  padding: 16px 20px;
+  min-width: 0;
 }
 
 .ask__label {
@@ -1548,15 +1605,18 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   font-size: 12px;
   line-height: 1.5;
   color: var(--dash-muted);
-  max-width: 220px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ask__value {
   margin-top: 6px;
-  font-size: 28px;
+  font-size: 26px;
   font-weight: 600;
-  line-height: 1.15;
+  line-height: 1.2;
   letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
 }
 
 .ask__value small {
@@ -2360,6 +2420,33 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
 
   .chan {
     grid-template-columns: 72px minmax(0, 1fr) 110px;
+  }
+}
+
+/* P-03：《待催回款》胶囊切换 */
+.collect__tabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  margin-bottom: 6px;
+  background: var(--el-fill-color-light);
+  border-radius: 6px;
+}
+
+.collect__tab {
+  height: 24px;
+  padding: 0 10px;
+  font-size: 12px;
+  color: var(--el-text-color-regular);
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+
+  &.is-active {
+    color: var(--el-color-primary);
+    background: var(--el-bg-color);
+    font-weight: 500;
   }
 }
 </style>
