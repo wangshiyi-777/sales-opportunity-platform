@@ -28,9 +28,11 @@
       <el-tag v-else-if="row.conditionMet === false" type="info" size="small">等待关联期次核销</el-tag>
       <el-tag v-else type="info" size="small">可用资金差 {{ formatAmount(row.cashShortfall) }}</el-tag>
       <span class="ml-auto"></span>
-      <el-button v-if="row.status === 'open' && row.cashSufficient" v-hasPermi="['channel:payable:update']"
+      <el-button
+v-if="row.status === 'open' && row.cashSufficient" v-hasPermi="['channel:payable:update']"
         link type="success" @click="confirmPay(row)">确认付款</el-button>
-      <el-button v-if="row.status === 'open' && !row.cashSufficient && canSecret"
+      <el-button
+v-if="row.status === 'open' && !row.cashSufficient && canSecret"
         v-hasPermi="['channel:payable:update']" link type="warning" @click="confirmPay(row, true)">特批垫付</el-button>
       <el-button link size="small" type="primary" v-hasPermi="['channel:payable:update']" @click="openForm(row)">编辑</el-button>
       <el-button link size="small" type="danger" v-hasPermi="['channel:payable:delete']" @click="remove(row)">删除</el-button>

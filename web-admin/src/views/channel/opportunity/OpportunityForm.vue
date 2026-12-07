@@ -7,11 +7,20 @@
       label-position="top"
       v-loading="formLoading"
     >
+      <!-- E-40：新建时给一张四项体检，不弹长提示；缺哪项点哪项直接滚过去 -->
+      <OpportunityReadinessCheck
+        v-if="formType === 'create'"
+        :channel-party-id="formData.primaryChannelPartyId"
+        :customer-budget="formData.customerBudget"
+        :expected-sign-date="formData.expectedSignDate"
+        :has-customer-contact="hasCustomerContact"
+        @focus="focusField"
+      />
       <el-form-item label="商机名称" prop="name"><el-input v-model="formData.name" /></el-form-item>
       <el-form-item label="阶段"
         ><dict-tag :type="DICT_TYPE.CHANNEL_OPPORTUNITY_STAGE" :value="formData.stage ?? 'new'"
       /></el-form-item>
-      <el-form-item v-if="formType === 'create'" label="主渠道" prop="primaryChannelPartyId">
+      <el-form-item v-if="formType === 'create'" label="主渠道" prop="primaryChannelPartyId" class="opp-field-channel">
         <el-select
           v-model="formData.primaryChannelPartyId"
           filterable
@@ -32,7 +41,7 @@
       </el-form-item>
         <ChannelCooperationBody :channel-id="formData.primaryChannelPartyId" />
       <el-form-item label="来源" prop="source"><el-input v-model="formData.source" /></el-form-item>
-      <el-form-item v-if="canPresales" label="客户预算" prop="customerBudget"
+      <el-form-item v-if="canPresales" label="客户预算" prop="customerBudget" class="opp-field-budget"
         ><el-input v-model="formData.customerBudget" placeholder="未知可留空，最多两位小数"
           ><template #append>元</template></el-input
         ></el-form-item
@@ -76,7 +85,7 @@
           {{ warn }}
         </div>
       </div>
-      <el-form-item label="预计签约日期" prop="expectedSignDate"
+      <el-form-item label="预计签约日期" prop="expectedSignDate" class="opp-field-date"
         ><el-date-picker v-model="formData.expectedSignDate" value-format="YYYY-MM-DD" type="date"
       /></el-form-item>
       <el-form-item label="备注" prop="remark"
@@ -99,6 +108,7 @@ import { useUserStore } from '@/store/modules/user'
 import { OpportunityApi, Opportunity } from '@/api/channel/opportunity'
 import { PartyApi, Party } from '@/api/channel/party'
 import ChannelCooperationBody from '../components/ChannelCooperationBody.vue'
+import OpportunityReadinessCheck from './OpportunityReadinessCheck.vue'
 import { getSimpleUserList, UserVO } from '@/api/system/user'
 import { DebtApi, DebtSimulate } from '@/api/channel/debt'
 import { formatAmount } from '../components/useChannelFormat'
@@ -126,6 +136,22 @@ const formData = ref<Opportunity>({
   stage: 'new',
   ownerUserId: useUserStore().getUser.id
 })
+/** E-40：新单里已经登记的最终客户联系人（没有就是 0） */
+const hasCustomerContact = ref(false)
+/** 点体检项：滚到对应字段并聚焦（渠道下拉 / 预算 / 日期各有各的元素） */
+const focusField = (field: 'channel' | 'budget' | 'date' | 'contact') => {
+  const SELECTOR: Record<typeof field, string> = {
+    channel: '.opp-field-channel',
+    budget: '.opp-field-budget',
+    date: '.opp-field-date',
+    contact: '.opp-field-contact'
+  }
+  const el = document.querySelector<HTMLElement>(SELECTOR[field])
+  el?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  const input = el?.querySelector<HTMLInputElement>('input')
+  input?.focus()
+}
+
 const formRules = {
   name: [{ required: true, message: '商机名称不能为空', trigger: 'blur' }],
   customerBudget: [moneyRule],
