@@ -1,7 +1,10 @@
 <template>
   <div v-if="inline" :class="{ 'opp-inline': inline }">
-    <!-- 常用操作：主操作留在外面，次要的收进「更多」（「问助手」走顶栏入口，这里不再放） -->
-    <div class="opp-actions">
+    <!--
+      P-06：inline 嵌入项目详情时，这排「记跟进 / 登记到账 / 更多」已上移到 detail.vue 标题行右侧，
+      这里不再重复渲染（原来顶栏下面隔一条线又冒出一排孤零零的按钮）。
+    -->
+    <div v-if="!compact" class="opp-actions">
       <el-button
         size="small"
         type="primary"
@@ -520,7 +523,8 @@
               >
                 登记已开票
               </el-button>
-              <el-button v-if="scope.row.status === 'issued'" v-hasPermi="['channel:invoice:void']"
+              <el-button
+v-if="scope.row.status === 'issued'" v-hasPermi="['channel:invoice:void']"
                 link type="warning" @click="redOffsetRef.open(scope.row)">红冲</el-button>
             </template>
           </el-table-column>
@@ -855,7 +859,8 @@
         <el-input v-model="instructionForm.amount" class="!w-220px"><template #append>元</template></el-input>
       </el-form-item>
       <el-form-item label="补充说明">
-        <el-input v-model="instructionForm.note" type="textarea" :rows="2"
+        <el-input
+v-model="instructionForm.note" type="textarea" :rows="2"
           :placeholder="instructionForm.type === 'issue_invoice' ? '如：客户要求本周内开票' : '如：季总说刚打了 20 万到公户'" />
       </el-form-item>
     </el-form>
@@ -869,7 +874,8 @@
   </el-dialog>
 
   <ChangeForm ref="changeFormRef" @success="reload" />
-  <ChannelStatusDialog ref="changeStatusRef" title="处理项目变更" :dict-type="DICT_TYPE.CHANNEL_CHANGE_STATUS"
+  <ChannelStatusDialog
+ref="changeStatusRef" title="处理项目变更" :dict-type="DICT_TYPE.CHANNEL_CHANGE_STATUS"
     :transitions="{ draft: ['assessing'], assessing: ['pending_confirmation'], pending_confirmation: ['confirmed', 'rejected'], confirmed: ['implemented'] }"
     :require-evidence-for="['confirmed']" :api="ChangeApi.changeChangeStatus" enable-change-settlement @success="reload" />
   <InvoiceForm ref="invoiceFormRef" @success="reload" />
@@ -2183,7 +2189,13 @@ const open = async (_row: Opportunity, tab?: string, action?: 'followup' | 'rece
     receiptFormRef.value?.open('create', undefined, { opportunityId: opportunityId.value })
   }
 }
-defineExpose({ open })
+/** P-06：项目详情抬头借这组方法，把「记跟进 / 登记到账 / 价格与凭证」放在标题行 */
+defineExpose({
+  open,
+  openFollowUp: () => followUpFormRef.value?.open('create', undefined, opportunityId.value),
+  openReceipt: () => receiptFormRef.value?.open('create', undefined, { opportunityId: opportunityId.value }),
+  openPriceEvidence: () => openPriceEvidence()
+})
 </script>
 
 <style scoped src="../project/detail/section.css"></style>

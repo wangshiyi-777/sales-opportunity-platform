@@ -21,8 +21,15 @@
         <el-button size="small" type="primary" :loading="saving" @click="save">保存</el-button>
       </div>
     </template>
-    <button v-else type="button" class="quick-fix__btn" :title="`${label}还没填，点这里直接补`" @click="start">
-      去补齐{{ label }}
+    <button
+      v-else
+      type="button"
+      class="quick-fix__btn"
+      :class="{ 'is-compact': compact }"
+      :title="`${label}还没填，点这里直接补`"
+      @click="start"
+    >
+      {{ compact ? '+ 补齐' : `去补齐${label}` }}
     </button>
   </div>
 </template>
@@ -36,6 +43,8 @@ const props = defineProps<{
   /** 已有值（点开时预填） */
   current?: number | string | null
   saving?: boolean
+  /** 指标带里用：只显示一枚「+ 补齐」淡蓝虚线小按钮 */
+  compact?: boolean
 }>()
 
 const emit = defineEmits<{ (e: 'save', value: number): void }>()
@@ -85,6 +94,15 @@ const save = () => {
   &:hover {
     border-color: var(--el-color-primary-light-5);
   }
+}
+
+.quick-fix__btn.is-compact {
+  height: 22px;
+  padding: 0 8px;
+  font-size: 12px;
+  color: var(--el-color-primary);
+  background: transparent;
+  border: 1px dashed var(--el-color-primary-light-5);
 }
 
 .quick-fix__edit {

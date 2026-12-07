@@ -19,6 +19,13 @@
 
 ## 二、已落地亮点记录（Shipped）
 
+### 2026-12-07 「五期精修」P-06 项目详情抬头一体化 + 拆卡入口显性化
+
+- 必删旧冗余：删掉详情中部生硬的 `<el-divider />`；inline 嵌入时 `OpportunityDetailDrawer` 顶部的「记跟进 / 登记到账 / 更多」整排不再重复渲染。
+- 重构：这三个动作上移到 `detail.vue` 标题行右侧（「更多 → 价格与凭证」保留，仅 `canSecret`）；新增虚线轻胶囊「拖入或点选合同 / 水单拆卡」（点一下选文件，走与拖拽同一条 上传 → 拆卡 → 待确认 链路，仅 `channel:inbox:create` 可见）。
+- 金额从 6 张散排小圆角块改为一条白底细边框指标带（格间 1px 竖线），缺约定价 / 成本价时渲染淡蓝虚线「+ 补齐」（`MoneyQuickFix` compact 模式，入口仍仅 `canSecret`）。
+- 门禁：`check-ux-boldness.sh` / `pnpm ts:check` / `check-channel-services.sh` 全绿；eslint 0 error。
+
 ### 2026-12-07 「五期精修」P-05 看板顶栏与筛选区 Linear 一体化工具栏
 
 - 必删旧冗余：删掉筛选栏开头的「再筛：」、删掉表格下方两行 `.board-note` 静态说明（连同样式），快捷键说明收成筛选条最右侧 28px 方形「?」按钮。

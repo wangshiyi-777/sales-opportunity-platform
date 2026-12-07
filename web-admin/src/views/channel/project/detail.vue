@@ -30,7 +30,34 @@
           :channel-id="channelPartyId"
         />
       </div>
-      <el-tag v-if="stageLabel && canPresales" size="small" type="info">{{ stageLabel }}</el-tag>
+      <!-- P-06：常用动作上移到标题行（内嵌详情的重复按钮行已隐藏），加一枚显性的「拖入拆卡」虚线胶囊 -->
+      <div class="detail-head__ops">
+        <el-tag v-if="stageLabel && canPresales" size="small" type="info">{{ stageLabel }}</el-tag>
+        <el-button size="small" type="primary" v-hasPermi="['channel:follow-up:create']" @click="openFollowUp">
+          <Icon icon="ep:edit-pen" class="mr-4px" /> 记跟进
+        </el-button>
+        <el-button size="small" v-hasPermi="['channel:receipt:create']" @click="openReceipt">
+          <Icon icon="ep:money" class="mr-4px" /> 登记到账
+        </el-button>
+        <el-dropdown v-if="canSecret" trigger="click" @command="onHeadAction">
+          <el-button size="small">更多<Icon icon="ep:arrow-down" class="ml-4px" /></el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="price">价格与凭证</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+        <button
+          v-if="canDropInbox"
+          type="button"
+          class="detail-drop"
+          title="点此处选文件，或把合同 / 水单直接拖进页面"
+          @click="pickFiles"
+        >
+          <Icon icon="ep:upload-filled" :size="13" /> 拖入或点选合同 / 水单拆卡
+        </button>
+        <input ref="fileInputRef" type="file" multiple class="detail-drop__input" @change="onFilePicked" />
+      </div>
     </div>
 
     <!-- 阶段条：谈 · 签 · 交付 · 收 -->
@@ -44,67 +71,65 @@
       </div>
     </div>
 
-    <!-- 钱：客户预算 / 约定价 / 本方合同 / 已开票 / 已收 / 还欠 -->
-    <div v-if="canPresales || canContract || canSecret" class="money-cards">
-      <div v-if="canPresales" class="money-card">
-        <span class="money-card__label">客户预算</span>
-        <b class="money-card__value">{{ formatWan(amounts?.customerBudget) }}</b>
+    <!-- 钱：白底细边框一条指标带，格间 1px 竖线分隔；缺约定价 / 成本价时给一枚淡蓝虚线「+ 补齐」 -->
+    <div v-if="canPresales || canContract || canSecret" class="money-strip">
+      <div v-if="canPresales" class="money-strip__cell">
+        <span class="money-strip__label">客户预算</span>
+        <b class="money-strip__value">{{ formatWan(amounts?.customerBudget) }}</b>
       </div>
-      <div v-if="canSecret" class="money-card">
-        <span class="money-card__label">约定价</span>
-        <!-- E-18：缺了就地补，不另开表单（省钱与错单都从「懒得补」开始） -->
+      <div v-if="canSecret" class="money-strip__cell">
+        <span class="money-strip__label">约定价</span>
         <MoneyQuickFix
           v-if="opp && opp.agreedPrice == null"
           label="约定价"
           :current="opp.agreedPrice"
           :saving="priceSaving"
+          compact
           @save="(value) => savePrice('agreedPrice', value)"
         />
-        <b v-else class="money-card__value">{{ formatWan(opp?.agreedPrice) }}</b>
-        <span v-if="evidenceCount > 0" class="money-card__hint is-success">有凭证</span>
+        <b v-else class="money-strip__value">{{ formatWan(opp?.agreedPrice) }}</b>
+        <span v-if="evidenceCount > 0" class="money-strip__hint is-success">有凭证</span>
       </div>
-      <div v-if="canSecret" class="money-card">
-        <span class="money-card__label">成本价</span>
+      <div v-if="canSecret" class="money-strip__cell">
+        <span class="money-strip__label">成本价</span>
         <MoneyQuickFix
           v-if="opp && opp.costPrice == null"
           label="成本价"
           :current="opp.costPrice"
           :saving="priceSaving"
+          compact
           @save="(value) => savePrice('costPrice', value)"
         />
-        <b v-else class="money-card__value">{{ formatWan(opp?.costPrice) }}</b>
+        <b v-else class="money-strip__value">{{ formatWan(opp?.costPrice) }}</b>
       </div>
-      <div v-if="canContract" class="money-card">
-        <span class="money-card__label">本方合同</span>
-        <b class="money-card__value">{{ formatWan(amounts?.ownContractAmount) }}</b>
-        <span v-if="pendingContractCount > 0" class="money-card__hint">
-          待签 {{ pendingContractCount }} 份
-        </span>
+      <div v-if="canContract" class="money-strip__cell">
+        <span class="money-strip__label">本方合同</span>
+        <b class="money-strip__value">{{ formatWan(amounts?.ownContractAmount) }}</b>
+        <span v-if="pendingContractCount > 0" class="money-strip__hint">待签 {{ pendingContractCount }} 份</span>
       </div>
-      <div v-if="canContract" class="money-card">
-        <span class="money-card__label">已开票</span>
-        <b class="money-card__value">{{ formatWan(amounts?.invoicedAmount) }}</b>
+      <div v-if="canContract" class="money-strip__cell">
+        <span class="money-strip__label">已开票</span>
+        <b class="money-strip__value">{{ formatWan(amounts?.invoicedAmount) }}</b>
       </div>
-      <div v-if="canContract" class="money-card">
-        <span class="money-card__label">已收</span>
-        <b class="money-card__value is-success">{{ formatWan(amounts?.receivedAmount) }}</b>
+      <div v-if="canContract" class="money-strip__cell">
+        <span class="money-strip__label">已收</span>
+        <b class="money-strip__value is-success">{{ formatWan(amounts?.receivedAmount) }}</b>
       </div>
-      <div v-if="canContract" class="money-card" :class="{ 'is-warn': Number(amounts?.unpaidAmount) > 0 }">
-        <span class="money-card__label">还欠</span>
-        <b class="money-card__value">{{ formatWan(amounts?.unpaidAmount) }}</b>
-        <span v-if="Number(amounts?.overdueAmount) > 0" class="money-card__hint is-danger">
+      <div v-if="canContract" class="money-strip__cell" :class="{ 'is-warn': Number(amounts?.unpaidAmount) > 0 }">
+        <span class="money-strip__label">还欠</span>
+        <b class="money-strip__value">{{ formatWan(amounts?.unpaidAmount) }}</b>
+        <span v-if="Number(amounts?.overdueAmount) > 0" class="money-strip__hint is-danger">
           逾期 {{ formatWan(amounts?.overdueAmount) }}
         </span>
       </div>
-      <div v-if="canContract && Number(amounts?.deductedAmount) > 0" class="money-card">
-        <span class="money-card__label">已批扣减</span>
-        <b class="money-card__value">{{ formatWan(amounts?.deductedAmount) }}</b>
+      <div v-if="canContract && Number(amounts?.deductedAmount) > 0" class="money-strip__cell">
+        <span class="money-strip__label">已批扣减</span>
+        <b class="money-strip__value">{{ formatWan(amounts?.deductedAmount) }}</b>
       </div>
     </div>
 
     <!-- 一页到底：谈 / 签 / 收 / 记录 直接复用商机详情（inline 形态，不弹抽屉） -->
     <!-- 四期：三块常驻面板（拿单卡 / 损益 / 成员产出）已移入详情页签内，不再压在这里 -->
-    <el-divider />
     <OpportunityDetailDrawer
       ref="bodyRef"
       inline
@@ -484,6 +509,27 @@ const handleDroppedFiles = async (files: File[]) => {
 }
 
 /** 拆完卡片后助手抽屉会盖在商机详情上，关掉抽屉时回到项目详情本身 */
+// ---------------------------------------------------------------- P-06 抬头动作
+
+const fileInputRef = ref<HTMLInputElement>()
+
+/** 记跟进 / 登记到账：转给内嵌的商机详情（它持有表单与校验） */
+const openFollowUp = () => bodyRef.value?.openFollowUp?.()
+const openReceipt = () => bodyRef.value?.openReceipt?.()
+/** 更多 → 价格与凭证 */
+const onHeadAction = (command: string) => {
+  if (command === 'price') bodyRef.value?.openPriceEvidence?.()
+}
+
+/** 显性拆卡入口：点选文件走与拖拽完全同一条链路（上传 → 收件拆卡 → 打开待确认） */
+const pickFiles = () => fileInputRef.value?.click()
+const onFilePicked = async (event: Event) => {
+  const input = event.target as HTMLInputElement
+  const files = Array.from(input.files ?? []).slice(0, maxFiles)
+  input.value = ''
+  if (files.length) await handleDroppedFiles(files)
+}
+
 const closeBody = () => {
   bodyRef.value?.close?.()
 }
@@ -606,10 +652,95 @@ watch(id, async () => {
   }
 }
 
-.money-cards {
+/* P-06：金额指标带——白底细边框容器，格间 1px 竖线分隔，不再散排小圆角块 */
+.money-strip {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  margin-bottom: 14px;
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.money-strip__cell {
+  flex: 1 1 120px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 14px;
+  border-left: 1px solid var(--el-border-color-lighter);
+
+  &:first-child {
+    border-left: none;
+  }
+
+  &.is-warn .money-strip__value {
+    color: var(--el-color-danger);
+  }
+}
+
+.money-strip__label {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.money-strip__value {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+  &.is-success {
+    color: var(--el-color-success);
+  }
+}
+
+.money-strip__hint {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+
+  &.is-success {
+    color: var(--el-color-success);
+  }
+
+  &.is-danger {
+    color: var(--el-color-danger);
+  }
+}
+
+/* 标题行右侧操作区 + 显性的「拖入/点选拆卡」虚线胶囊 */
+.detail-head__ops {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.detail-drop {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  color: var(--el-color-primary);
+  background: transparent;
+  border: 1px dashed var(--el-color-primary-light-5);
+  border-radius: 14px;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--el-color-primary-light-9);
+  }
+}
+
+.detail-drop__input {
+  display: none;
 }
 
 .money-card {
