@@ -56,19 +56,23 @@ description: 专为 Flash 模型定制的激进 100 轮进化巡航（按 epic-q
      ```bash
      node -e 'const fs=require("fs"),h=fs.readFileSync("web-admin/public/m/index.html","utf8"),m=h.match(/<script>([\s\S]*?)<\/script>/);new Function(m[1]);console.log("MOBILE_JS_OK")'
      ```
-5. **更新蓝图状态并独立 Commit**：
+5. **更新蓝图状态、独立 Commit 并自动部署上线（用户要随时在线上看效果！）**：
    - 将 `docs/innovation/epic-queue.md` 中本轮完成的 Epic 状态改为 `✅ 已落地`，并在 `docs/innovation/sparks-log.md` 记一笔摘要；
    - 执行 `git add -A && git commit -m "feat(ux): [E-XX] <一句话直白说明页面展示或操作上的重磅升级>"`；
+   - **立即把最新成果部署上线并验活**（自动按本轮改动范围构建发布前后端、备份旧版并校验 `110.40.203.68:13712` / `sj.letoak.top:8443` 返回 200；若首次将本分支整批新改动推上线，传 `--all` 确保前后端完全对齐）：
+     ```bash
+     bash deploy/deploy-live.sh
+     ```
    - 计算 `K=$(git rev-list --count "$(cat .rvtmp/marathon-goal-start.sha)..HEAD")`。
-6. **结束本轮回复，交给 OpenChamber 3 秒后自动触发下一轮**（每轮只专注吃透 1 个 Epic！）。
+6. **结束本轮回复，交给 OpenChamber 3 秒后自动触发下一轮**（每轮只专注吃透 1 个 Epic 并完成上线！）。
 
 ---
 
 ### 核心续跑尾块（直接对接 OpenChamber Goal Auditor，严禁违背！）
 
-- **严禁向用户提问或请求确认**，严禁触碰线上服务器（`110.40.203.68`）。
-- 当 `K < 100` 时，回复最末尾必须原样按此四行结构输出（**`Remaining` 绝对禁止写 `nothing`，禁止提 `main` 历史累计提交数**）：
-  - `Done: 本轮已完成本次新目标的第 K/100 个重磅提交（已完成 Epic 编号及核心交互升级点）。`
-  - `Verified: check-ux-boldness.sh exit 0; pnpm run ts:check exit 0; check-channel-services.sh exit 0`
-  - `Remaining: 本次新目标要求完成 100 个重磅页面交互升级提交，当前仅完成 K/100，还剩 (100-K) 个未完成；下一轮将立即从 epic-queue.md 认领下一个待落地 Epic 自动推进。`
+- **严禁向用户提问或请求确认**。
+- 当 `K < 100`（或用户指定的目标轮数 `N`）时，回复最末尾必须原样按此四行结构输出（**`Remaining` 绝对禁止写 `nothing`，禁止提 `main` 历史累计提交数**）：
+  - `Done: 本轮已完成本次新目标的第 K/N 个重磅提交并已自动部署上线（已完成 Epic 编号及核心交互升级点）。`
+  - `Verified: check-ux-boldness.sh exit 0; pnpm run ts:check exit 0; check-channel-services.sh exit 0; deploy-live.sh HTTP 200`
+  - `Remaining: 本次新目标要求完成 N 个重磅页面交互升级提交并部署上线，当前仅完成 K/N，还剩 (N-K) 个未完成；下一轮将立即从 epic-queue.md 认领下一个待落地 Epic 自动推进。`
   - `Needs from the user: nothing`
