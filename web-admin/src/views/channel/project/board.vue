@@ -153,22 +153,31 @@ v-if="canPresales" class="board-chip" :class="{ 'is-active': query.flag === 'fol
         </template>
       </el-table-column>
 
-      <el-table-column v-if="canContract" label="合同额" width="120" align="right">
+      <!--
+        E-04：合同 / 开票 / 实收 三段微刻度条。
+        金额仍在上面右对齐等宽显示，刻度条压在金额下方，一眼扫全表就能看出「签了没开票」与「开票没回款」。
+        只在本行没被脱敏（contractAmount != null）时出现；NULL 不当 0 画空条。
+      -->
+      <el-table-column v-if="canContract" label="合同 / 已收" width="168" align="right">
         <template #default="{ row }">
-          <span v-if="Number(row.contractAmount) > 0">{{ formatWan(row.contractAmount) }}</span>
-          <span v-else-if="canPresales && estimateOf(row)" class="proj-muted">
-            预计 {{ formatWan(estimateOf(row)!.expected) }}
-          </span>
-          <span v-else class="proj-muted">—</span>
-        </template>
-      </el-table-column>
-
-      <el-table-column v-if="canContract" label="已收" width="110" align="right">
-        <template #default="{ row }">
-          <span v-if="Number(row.contractAmount) > 0" class="proj-received">
-            {{ formatWan(row.receivedAmount) }}
-          </span>
-          <span v-else class="proj-muted">—</span>
+          <div class="money-cell">
+            <div class="money-cell__row">
+              <span v-if="Number(row.contractAmount) > 0" class="money-cell__amount">
+                {{ formatWan(row.contractAmount) }}
+              </span>
+              <span v-else-if="canPresales && estimateOf(row)" class="proj-muted">
+                预计 {{ formatWan(estimateOf(row)!.expected) }}
+              </span>
+              <span v-else class="proj-muted">—</span>
+              <span v-if="Number(row.contractAmount) > 0" class="money-cell__sep">/</span>
+              <span
+                v-if="Number(row.contractAmount) > 0"
+                class="money-cell__amount"
+                :class="receivedTone(row)"
+              >{{ formatWan(row.receivedAmount) }}</span>
+            </div>
+            <ContractMicroBar :row="row" />
+          </div>
         </template>
       </el-table-column>
 
@@ -328,6 +337,7 @@ import OpportunityForm from '../opportunity/OpportunityForm.vue'
 import MilestoneProgressDrawer from '../components/MilestoneProgressDrawer.vue'
 import InlineFollowCell from './InlineFollowCell.vue'
 import ProjectQuickPeekDrawer from './ProjectQuickPeekDrawer.vue'
+import ContractMicroBar from './ContractMicroBar.vue'
 import { applyQuickFollowPatch } from './useInlineFollow'
 import { FOCUS_BOARD_SEARCH } from '../components/command/useCommandPalette'
 
@@ -589,6 +599,15 @@ const formatFollowDate = (time?: number | null) => {
 }
 
 const openForm = (type: 'create' | 'update', id?: number) => formRef.value?.open(type, id)
+
+/** 已收那半格的语气：收齐绿、逾期红、其余正常色 */
+const receivedTone = (row: ProjectBoardRow) => {
+  if (Number(row.overdueAmount) > 0) return 'is-danger'
+  if (Number(row.receivedAmount) >= Number(row.contractAmount) && Number(row.contractAmount) > 0) {
+    return 'is-ok'
+  }
+  return ''
+}
 
 /** 更新进度：按商机找到本项目，打开里程碑进度抽屉（取不到就退回项目详情交付页签） */
 const milestoneProgressRef = ref()
@@ -1015,6 +1034,40 @@ onUnmounted(() => {
 
 .proj-received {
   color: var(--el-color-success);
+}
+
+/* E-04：金额 + 刻度条上下叠；金额仍右对齐、等宽数字；给刻度条留一点空气 */
+.money-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+
+  &__row {
+    display: flex;
+    align-items: baseline;
+    justify-content: flex-end;
+    gap: 2px;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  &__amount {
+    color: var(--el-text-color-primary);
+
+    &.is-ok {
+      color: var(--el-color-success);
+    }
+
+    &.is-danger {
+      color: var(--el-color-danger);
+    }
+  }
+
+  &__sep {
+    color: var(--el-text-color-placeholder);
+  }
 }
 
 .proj-owed {
