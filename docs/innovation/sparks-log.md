@@ -19,6 +19,13 @@
 
 ## 二、已落地亮点记录（Shipped）
 
+### 2026-12-07 「第三阶段」E-25 财务首屏今日待办看板
+
+- 摩擦：财务打开财务页先看到台账表格，得自己数「还有几件开票、几件查账、最久的等了多久」。
+- 落地：`finance/FinanceQueueBoard.vue` 在容器页顶部放两张卡（待开票指令 / 待查账指令）：件数、金额合计、最久等了几天、最急一条的项目名；点卡直接切到「开票台账 / 回款台账」子页。`SideNavPage` 暴露 `select` 让外层能切页。
+- 边界：仅 `channel:finance:instruction:handle` 渲染，数据走已有 `pending` 接口。
+- 门禁：`check-ux-boldness.sh` / `pnpm ts:check` / `check-channel-services.sh` 全绿；eslint 0 error。
+
 ### 2026-12-07 「第三阶段」E-24 待办行内催办话术预览
 
 - 摩擦：看到「逾期 3.2 万」想催，得点「催办」→ 弹抽屉 → 看话术 → 复制 → 关抽屉，四步只为拿一段字。

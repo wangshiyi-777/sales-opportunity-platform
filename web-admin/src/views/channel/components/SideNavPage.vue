@@ -73,6 +73,8 @@ watch(
     }
   }
 )
+/** 让外层（如财务容器页的今日待办看板）能切到指定子页 */
+defineExpose({ select, current: active })
 </script>
 
 <style scoped>

@@ -1,6 +1,10 @@
 <template>
-  <!-- E-12：财务容器页带左侧子导航 + 待处理角标（待开票 / 待查账 / 待补票号） -->
-  <SideNavPage :tabs="tabs" default-tab="receivable-ledger" />
+  <div>
+    <!-- E-25：先看今天要处理什么，再进台账 -->
+    <FinanceQueueBoard @open="onQueueOpen" />
+    <!-- E-12：财务容器页带左侧子导航 + 待处理角标（待开票 / 待查账 / 待补票号） -->
+    <SideNavPage ref="navRef" :tabs="tabs" default-tab="receivable-ledger" />
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -10,6 +14,11 @@ import { loadChannelPage as load } from '../components/mergedPage'
 import { FinanceInstructionApi } from '@/api/channel/financeinstruction'
 import { ReceivableLedgerApi } from '@/api/channel/receivableledger'
 import { checkPermi } from '@/utils/permission'
+import FinanceQueueBoard from './FinanceQueueBoard.vue'
+
+const navRef = ref()
+/** 点今日待办卡：切到对应子页（开票台账 / 回款台账） */
+const onQueueOpen = (key: 'invoice' | 'receivable-ledger') => navRef.value?.select?.(key)
 
 /**
  * 四期：财务合并页（容器页，不物理合并）。
