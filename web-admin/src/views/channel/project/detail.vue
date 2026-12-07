@@ -188,7 +188,7 @@ import { InboxApi } from '@/api/channel/inbox'
  */
 defineOptions({ name: 'ChannelProjectDetail' })
 
-const { openAgent } = useAgentContext()
+const { openAgent, setActiveRecord } = useAgentContext()
 
 const { canSecret, canPresales, canContract } = useChannelPerm()
 
@@ -594,7 +594,17 @@ const {
 onMounted(() => {
   window.addEventListener('keydown', onDetailKeydown)
 })
-onBeforeUnmount(() => window.removeEventListener('keydown', onDetailKeydown))
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onDetailKeydown)
+  // E-33：离开这一单就清掉「当前页」，命令台不再给出这一单的上下文动作
+  setActiveRecord(null)
+})
+
+// E-33：告诉命令台「现在在看哪一单」
+watch(
+  () => opp.value?.id,
+  (value) => setActiveRecord(value ? { id: value, name: opp.value?.name } : null)
+)
 
 onMounted(async () => {
   await load()

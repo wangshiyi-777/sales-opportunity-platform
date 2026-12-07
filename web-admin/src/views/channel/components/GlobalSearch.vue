@@ -27,7 +27,7 @@ withDefaults(defineProps<{ color?: string }>(), { color: 'var(--top-header-text-
 
 const router = useRouter()
 const appStore = useAppStore()
-const { openAgent } = useAgentContext()
+const { openAgent, activeRecord } = useAgentContext()
 const visible = ref(false)
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
@@ -109,7 +109,53 @@ const deps: PaletteDeps = {
   }
 }
 
-const commands = computed<PaletteAction[]>(() => buildChannelCommands(deps))
+/**
+ * E-33：当前页上下文动作。在项目详情里按 ⌘K，先给这一单能做的事，
+ * 并标「来源：当前页」；点了跳回该单详情并按动作唤起对应表单（detail.vue 认 ?action）。
+ */
+const contextCommands = computed<PaletteAction[]>(() => {
+  const record = activeRecord.value
+  if (!record) return []
+  const base = { path: '/channel/project/detail', query: { id: record.id } }
+  const label = (text: string) => `${text}（当前页：${record.name ?? record.id}）`
+  return [
+    {
+      key: 'ctx-follow',
+      label: label('在这一单记跟进'),
+      hint: '打开当前项目的跟进表单',
+      icon: 'ep:edit-pen',
+      group: '当前页',
+      keywords: 'current context followup',
+      visible: () => checkPermi(['channel:follow-up:create']),
+      run: async () => {
+        await router.push({ ...base, query: { ...base.query, tab: 'followup', action: 'followup' } })
+      }
+    },
+    {
+      key: 'ctx-receipt',
+      label: label('在这单登记到账'),
+      hint: '记一笔回款并核销',
+      icon: 'ep:money',
+      group: '当前页',
+      keywords: 'current context receipt',
+      visible: () => checkPermi(['channel:receipt:create']),
+      run: async () => {
+        await router.push({ ...base, query: { ...base.query, tab: 'receipt', action: 'receipt' } })
+      }
+    },
+    {
+      key: 'ctx-board',
+      label: label('回看板找同渠道的单'),
+      hint: '带着这个渠道回项目看板',
+      icon: 'ep:grid',
+      group: '当前页',
+      keywords: 'current context board',
+      run: () => deps.goRoute('/channel/project')
+    }
+  ]
+})
+
+const commands = computed<PaletteAction[]>(() => [...contextCommands.value, ...buildChannelCommands(deps)])
 
 const onOpen = () => {
   visible.value = true

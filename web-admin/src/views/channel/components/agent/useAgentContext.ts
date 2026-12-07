@@ -5,6 +5,11 @@
  * 四期：收件已并进对话，全站只有这一个入口——打字、粘微信记录、拖文件都进同一条对话。
  */
 const current = ref<{ id: number; name?: string } | null>(null)
+/**
+ * E-33：当前打开的「一页详情」是哪一单。命令台据此把这一单能做的动作排到最前，
+ * 并标「来源：当前页」——在项目详情里按 ⌘K，第一眼看到的就是「记跟进 / 登记到账」。
+ */
+const activeRecord = ref<{ id: number; name?: string; page: 'project-detail' } | null>(null)
 const visible = ref(false)
 const pendingPrompt = ref('')
 
@@ -67,8 +72,11 @@ export const useAgentContext = () => {
     pendingPrompt.value = prompt ?? ''
     visible.value = true
   }
+  const setActiveRecord = (record?: { id?: number; name?: string } | null) => {
+    activeRecord.value = record?.id ? { id: record.id, name: record.name, page: 'project-detail' } : null
+  }
   const notifyChanged = (detail?: ChannelDataChangedDetail) => {
     window.dispatchEvent(new CustomEvent(CHANNEL_DATA_CHANGED, { detail }))
   }
-  return { current, visible, pendingPrompt, setOpportunity, openAgent, notifyChanged }
+  return { current, activeRecord, visible, pendingPrompt, setOpportunity, setActiveRecord, openAgent, notifyChanged }
 }
