@@ -19,6 +19,12 @@
 
 ## 二、已落地亮点记录（Shipped）
 
+### 2026-12-07 「第三阶段」E-26 欠款页渠道主从联动
+
+- 落地：`debt/DebtChannelMasterDetail.vue`——左列渠道卡（欠款额 + 30 天内 / 31–90 天 / 90 天以上三段小条 + 老账金额），右侧选中渠道的项目明细（按欠款倒序）与最近一次催款；`↑ / ↓` 切渠道（同时把整页数据切到该渠道），`Enter` 打开第一个项目。原按项目大宽表保留在下方做逐项目核价。
+- 数据：渠道分组与账龄折算全部来自已有 `overview.projects`（按 `debtSinceDate` 估算），未新增接口；页面级 `channel:debt:query` + `channel:finance:secret` 不变。
+- 门禁：`check-ux-boldness.sh` / `pnpm ts:check` / `check-channel-services.sh` 全绿；eslint 0 error。
+
 ### 2026-12-07 「第三阶段」E-25 财务首屏今日待办看板
 
 - 摩擦：财务打开财务页先看到台账表格，得自己数「还有几件开票、几件查账、最久的等了多久」。

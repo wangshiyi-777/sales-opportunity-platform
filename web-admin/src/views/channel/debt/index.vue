@@ -225,6 +225,17 @@
       </el-button>
     </div>
 
+    <!-- E-26：渠道主从——左列渠道（带三段账龄小条），右侧选中渠道的项目明细与最近一次催款 -->
+    <DebtChannelMasterDetail
+      v-if="projects.length"
+      :items="masterChannels"
+      :active-key="activeMasterKey"
+      class="mt-12px"
+      @pick="pickMaster"
+      @step="stepMaster"
+      @open="pickMasterProject"
+    />
+
     <el-row :gutter="12" class="mt-12px">
       <!-- 按项目 -->
       <el-col :xs="24" :lg="16">
@@ -896,6 +907,7 @@ import { generateUUID } from '@/utils'
 import EvidenceDialog from './EvidenceDialog.vue'
 import StatementDrawer from './StatementDrawer.vue'
 import DebtAgingBar from './DebtAgingBar.vue'
+import DebtChannelMasterDetail from './DebtChannelMasterDetail.vue'
 import { statementForChannel, buildPromiseMap } from './useChannelStatement'
 import { DebtPromiseApi } from '@/api/channel/debtpromise'
 import CollectionPackDrawer from './CollectionPackDrawer.vue'
@@ -1164,6 +1176,87 @@ const removeWriteoff = async (item: DebtWriteoff) => {
   message.success('已删除')
   await getData()
 }
+
+// ---------------------------------------------------------------- E-26 渠道主从
+
+/** 左列渠道：按结算渠道归组项目，并折出三段账龄（按欠款起算日估算） */
+const masterChannels = computed(() => {
+  const byChannel = new Map<number, { name: string; rows: DebtProject[] }>()
+  for (const row of projects.value) {
+    const key = row.channelPartyId ?? 0
+    const group = byChannel.get(key) ?? { name: row.channelName || '未指定渠道', rows: [] }
+    group.rows.push(row)
+    byChannel.set(key, group)
+  }
+  const today = Date.now()
+  const bucketOf = (row: DebtProject, gap: number) => {
+    if (!row.debtSinceDate) return { under30: 0, mid: 0, over90: 0, unknown: gap }
+    const days = Math.floor((today - new Date(`${String(row.debtSinceDate).slice(0, 10)}T00:00:00`).getTime()) / 86400000)
+    if (days <= 30) return { under30: gap, mid: 0, over90: 0, unknown: 0 }
+    if (days <= 90) return { under30: 0, mid: gap, over90: 0, unknown: 0 }
+    return { under30: 0, mid: 0, over90: gap, unknown: 0 }
+  }
+  return [...byChannel.entries()]
+    .map(([key, group]) => {
+      const rows = group.rows
+        .map((row) => ({ opportunityId: row.opportunityId, opportunityName: row.opportunityName, outstanding: positiveGap(row) }))
+        .filter((row) => row.outstanding > 0)
+        .sort((a, b) => b.outstanding - a.outstanding)
+      const sum = { under30: 0, mid: 0, over90: 0, unknown: 0 }
+      for (const row of group.rows) {
+        const gap = positiveGap(row)
+        if (gap <= 0) continue
+        const bucket = bucketOf(row, gap)
+        sum.under30 += bucket.under30
+        sum.mid += bucket.mid
+        sum.over90 += bucket.over90
+        sum.unknown += bucket.unknown
+      }
+      const log = collectionLogs.value.find((item) => (item.channelPartyId ?? 0) === key)
+      return {
+        key: String(key),
+        name: group.name,
+        amount: Math.round((sum.under30 + sum.mid + sum.over90 + sum.unknown) * 100) / 100,
+        projectCount: group.rows.length,
+        under30: Math.round(sum.under30 * 100) / 100,
+        mid: Math.round(sum.mid * 100) / 100,
+        over90: Math.round(sum.over90 * 100) / 100,
+        rows,
+        lastLog: log ? `${log.logDate} · ${log.result ?? ''}${log.content ? '：' + log.content : ''}` : null
+      }
+    })
+    .sort((a, b) => b.amount - a.amount)
+})
+
+/** 当前选中的渠道（默认第一个有欠款的） */
+const activeMasterKey = ref('')
+watch(
+  masterChannels,
+  (list) => {
+    if (!list.some((item) => item.key === activeMasterKey.value)) {
+      activeMasterKey.value = list[0]?.key ?? ''
+    }
+  },
+  { immediate: true }
+)
+
+const pickMaster = (index: number) => {
+  const item = masterChannels.value[index]
+  if (!item) return
+  activeMasterKey.value = item.key
+  selectChannel(Number(item.key))
+}
+
+/** ↑/↓ 切渠道：同时把整页数据切到该渠道 */
+const stepMaster = (delta: number) => {
+  const list = masterChannels.value
+  if (!list.length) return
+  const index = Math.max(0, list.findIndex((item) => item.key === activeMasterKey.value))
+  pickMaster((index + delta + list.length) % list.length)
+}
+
+/** 主从里点项目：进项目详情 */
+const pickMasterProject = (opportunityId: number) => openProjectDetail(opportunityId)
 
 const filteredProjects = computed(() => {
   if (filter.value === 'gap') {
