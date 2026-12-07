@@ -19,6 +19,13 @@
 
 ## 二、已落地亮点记录（Shipped）
 
+### 2026-12-07 「第四阶段」E-36 工作台数据体检差异卡
+
+- 决策：原计划落数据体检页，但门禁判定属于低频边缘页；这些「哪块数据不对」每天第一次打开工作台就该看到，所以改放在工作台（项目看板/工作台类核心页）。
+- 落地：后端 `ChannelDataCheckService` 每项自检加「涉及金额」，金额只在有 `channel:debt:query` 时计算并下发（没权限就是 null，不拿 0 冒充）；前端 `dashboard/DashDataCheckCards.vue` 在首页顶部按类出卡（件数 + 金额 + 最近检查时间），点缺价去项目看板「缺价格」预设、赢单未签去「已定待补合同」、无跟进去「超 14 天未跟进」；全部达标只留一行绿色结论。
+- 单测：`dataCheckCardsCountMissingPricesAndHideAmountWithoutDebtPermission`。
+- 门禁：`check-ux-boldness.sh` / `pnpm ts:check` / `check-channel-services.sh` 全绿。
+
 ### 2026-12-07 「第三阶段」E-35 工作台批量催办清单预览抽屉
 
 - 落地：`dashboard/DashboardChasePreviewDrawer.vue`——批量条点「合并复制催办清单」不再直接塞剪贴板，而是弹出 520px 预览抽屉：可切「只看逾期 / 含开票未收」（切换时用上次选中的那批重拼，重新选不用再勾），中间是一段可编辑的文本（随手补一句再发），底部「复制」后关闭；抽屉只读，不改任何数据，也不自动外发。

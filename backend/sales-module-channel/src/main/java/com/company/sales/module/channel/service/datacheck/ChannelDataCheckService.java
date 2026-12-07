@@ -49,21 +49,43 @@ public class ChannelDataCheckService {
                 + " AND op.stage NOT IN ('won','lost') AND NOT EXISTS (SELECT 1 FROM channel_follow_up f WHERE f.opportunity_id=op.id"
                 + "   AND f.tenant_id=op.tenant_id AND f.deleted=0)", tenant);
 
-        vo.getChecks().add(check("missingCost", "缺成本价的项目", missingCost, "补录成本价或确认报价的我方成本，欠款才算得准"));
-        vo.getChecks().add(check("missingAgreed", "缺约定价的项目", missingAgreed, "补录约定价或确认报价的给渠道结算价，欠款才算得准"));
+        // E-36：金额类卡片只在有欠款权限时算——没权限的人连「这几单值多少钱」都不该看到
+        boolean showAmount = businessGuard.hasPermission("channel:debt:query");
+        vo.getChecks().add(check("missingCost", "缺成本价的项目", missingCost, "补录成本价或确认报价的我方成本，欠款才算得准",
+                showAmount ? amountOf(scope + " AND op.cost_price IS NULL"
+                        + " AND NOT EXISTS (SELECT 1 FROM channel_quote_version q WHERE q.opportunity_id=op.id AND q.tenant_id=op.tenant_id"
+                        + "   AND q.deleted=0 AND q.status='confirmed' AND q.our_cost_amount IS NOT NULL)", tenant) : null));
+        vo.getChecks().add(check("missingAgreed", "缺约定价的项目", missingAgreed, "补录约定价或确认报价的给渠道结算价，欠款才算得准",
+                showAmount ? amountOf(scope + " AND op.agreed_price IS NULL"
+                        + " AND NOT EXISTS (SELECT 1 FROM channel_quote_version q WHERE q.opportunity_id=op.id AND q.tenant_id=op.tenant_id"
+                        + "   AND q.deleted=0 AND q.status='confirmed' AND q.channel_settlement_amount IS NOT NULL)", tenant) : null));
         vo.getChecks().add(check("wonWithoutContract", "赢单但未签本方合同", wonWithoutContract, "补签合同或标记「不计欠款」，避免漏记"));
         vo.getChecks().add(check("noFollowUp", "跟进中但无跟进记录", opportunityWithoutFollowUp, "补一次跟进，数据留痕后才不必再维护 Excel"));
         return vo;
     }
 
     private DataCheckSummaryRespVO.CheckItem check(String key, String label, long count, String hint) {
+        return check(key, label, count, hint, null);
+    }
+
+    private DataCheckSummaryRespVO.CheckItem check(String key, String label, long count, String hint, java.math.BigDecimal amount) {
         DataCheckSummaryRespVO.CheckItem item = new DataCheckSummaryRespVO.CheckItem();
         item.setKey(key);
         item.setLabel(label);
         item.setCount(count);
         item.setLevel(count == 0 ? "ok" : "warn");
         item.setHint(hint);
+        item.setAmount(amount);
         return item;
+    }
+
+    /** 这批项目涉及的金额（成本价或约定价已有值才计入；没有就为 0） */
+    private java.math.BigDecimal amountOf(String fromWhere, Long tenant) {
+        String sum = fromWhere.contains("op.cost_price IS NULL")
+                ? "SELECT COALESCE(SUM(op.agreed_price),0)" + fromWhere
+                : "SELECT COALESCE(SUM(op.cost_price),0)" + fromWhere;
+        java.math.BigDecimal value = jdbcTemplate.queryForObject(sum, java.math.BigDecimal.class, tenant);
+        return value == null ? java.math.BigDecimal.ZERO : value;
     }
 
     private long count(String table, Long tenant) {

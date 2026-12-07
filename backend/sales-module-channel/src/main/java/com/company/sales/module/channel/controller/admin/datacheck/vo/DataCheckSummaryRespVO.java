@@ -50,5 +50,7 @@ public class DataCheckSummaryRespVO {
 
         @Schema(description = "说明与建议")
         private String hint;
+        @Schema(description = "这批项目涉及金额（仅欠款权限有值）")
+        private java.math.BigDecimal amount;
     }
 }

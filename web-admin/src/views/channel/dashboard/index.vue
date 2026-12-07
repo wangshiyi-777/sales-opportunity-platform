@@ -43,6 +43,9 @@
     <!-- E-23：晨会三分钟——近 7 天真的发生了什么（没有变化自动隐藏） -->
     <DashMorningBrief :brief="changeBrief" @open="(id) => openProjectDetail(id)" @go="goRoute" />
 
+    <!-- E-36：数据体检差异卡——钱上对不上/缺东西的，先在这里说清，点卡直达去补 -->
+    <DashDataCheckCards :checks="dataCheck?.checks" :as-of-date="dataCheck?.asOfDate ?? undefined" @go="onDataCheckCard" />
+
     <!-- 老板四问：一块面板，电信还欠最醒目 -->
     <section v-if="canSecret" class="ask">      <div
         v-for="item in asks"
@@ -497,6 +500,8 @@ import { KpiApi, ChannelWeeklyReport } from '@/api/channel/kpi'
 import { RISK_ACTIONS } from '../components/riskActions'
 import TodoRowActionDock from './TodoRowActionDock.vue'
 import DashMorningBrief from './DashMorningBrief.vue'
+import DashDataCheckCards from './DashDataCheckCards.vue'
+import { DataCheckApi, type DataCheckSummary } from '@/api/channel/datacheck'
 import DashboardChasePreviewDrawer from './DashboardChasePreviewDrawer.vue'
 import TodoBatchBar from './TodoBatchBar.vue'
 import {
@@ -1431,9 +1436,37 @@ const goRoute = (route: string) => {
   router.push({ path, query })
 }
 
+/** E-36：数据体检（只在有 data-check 查询权时拉；拿不到就不渲染） */
+const dataCheck = ref<DataCheckSummary | null>(null)
+const loadDataCheck = async () => {
+  if (!checkPermi(['channel:data-check:query'])) return
+  try {
+    dataCheck.value = await DataCheckApi.summary()
+  } catch {
+    dataCheck.value = null
+  }
+}
+/** 点差异卡：缺价 / 未补合同 / 无跟进都去项目看板（带上对应预设或筛选） */
+const onDataCheckCard = (card: { key: string; label: string; hint?: string | null }) => {
+  if (['missingCost', 'missingAgreed'].includes(card.key)) {
+    router.push({ path: '/channel/project', query: { flag: 'missing-price' } })
+    return
+  }
+  if (card.key === 'wonWithoutContract') {
+    router.push({ path: '/channel/project', query: { tab: 'pending_contract' } })
+    return
+  }
+  if (card.key === 'noFollowUp') {
+    router.push({ path: '/channel/project', query: { flag: 'stale-follow' } })
+    return
+  }
+  ElMessage.info(`${card.label}：${card.hint ?? '请到对应页面补录'}`)
+}
+
 const getData = async () => {
   loading.value = true
   loadChanges()
+  loadDataCheck()
   try {
     const canDebt = canSecret.value && checkPermi(['channel:debt:query'])
     const [dash, d, w, stuck, fc, reminders] = await Promise.all([
