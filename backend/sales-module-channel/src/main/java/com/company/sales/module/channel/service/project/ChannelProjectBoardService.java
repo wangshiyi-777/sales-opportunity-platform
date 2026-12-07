@@ -143,7 +143,7 @@ public class ChannelProjectBoardService {
                 + " ON p.id=opp.party_id AND p.tenant_id=opp.tenant_id WHERE opp.opportunity_id=op.id AND opp.tenant_id=op.tenant_id"
                 + " AND opp.deleted=0 AND opp.role='end_customer' ORDER BY opp.id LIMIT 1)";
 
-        String sql = "SELECT op.id, op.code, op.name, op.stage, op.owner_user_id, op.primary_channel_party_id,"
+        String sql = "SELECT op.id, op.lock_version, op.code, op.name, op.stage, op.owner_user_id, op.primary_channel_party_id,"
                 + " op.next_action, op.next_follow_up_time, op.last_follow_up_time, op.customer_budget, op.expected_contract_amount,"
                 + " (SELECT p.name FROM channel_party p WHERE p.id=op.primary_channel_party_id AND p.tenant_id=op.tenant_id) AS channel_name,"
                 + " " + customerName + " AS customer_name,"
@@ -171,6 +171,8 @@ public class ChannelProjectBoardService {
         for (Map<String, Object> data : jdbcTemplate.queryForList(sql, ChannelTenantContext.tenantId())) {
             ChannelProjectBoardRespVO.Row row = new ChannelProjectBoardRespVO.Row();
             row.setOpportunityId(number(data.get("id")));
+            // 行内推进阶段要带版本：用 0 会被乐观锁当脏读拒掉
+            row.setLockVersion(integer(data.get("lock_version")));
             row.setCode((String) data.get("code"));
             row.setName((String) data.get("name"));
             row.setStage((String) data.get("stage"));

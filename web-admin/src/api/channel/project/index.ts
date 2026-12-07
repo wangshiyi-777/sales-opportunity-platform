@@ -7,6 +7,8 @@ export type ProjectSegmentState = 'done' | 'doing' | 'stuck' | 'todo'
 /** 项目列表的一行：一个商机的全貌（谈 / 签 / 交付 / 收 + 卡在哪 + 下一步） */
 export interface ProjectBoardRow {
   opportunityId: number
+  /** 商机乐观锁版本（行内推进阶段用） */
+  lockVersion?: number | null
   code?: string
   name?: string
   stage?: string

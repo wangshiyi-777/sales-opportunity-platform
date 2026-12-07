@@ -19,6 +19,13 @@
 
 ## 二、已落地亮点记录（Shipped）
 
+### 2026-12-07 「第五阶段 E-53」看板行内「推进到下一阶段」
+
+- 落地：`project/BoardStageAdvance.vue` 在阶段文字后给一行「推进到 X」（谈单五阶段按顺序），只对 `canWriteCommercial === true` 的行出现；成功后只补当前行（阶段文字 + 谈格转「做完」）不重拉整表；后端要求写原因的场景（跳过中间阶段 / 回退）自动弹一句原因再重提，其余错误原样带回给用户。后端看板行补下发 `lock_version`，否则按 0 提交会被乐观锁拒掉。
+- 单测：`boardRowsCarryLockVersionForInlineStageAdvance` —— 行带版本、用该版本推进阶段成功。
+- 边界：仍按 `channel:opportunity:change-stage` + 本单写权限收口，跨单只读不出现按钮。
+- 门禁：`check-ux-boldness.sh` / `pnpm ts:check` / `check-channel-services.sh` 全绿（180 + 7）。
+
 ### 2026-12-07 「第五阶段 E-52」工作台待办「批量完成 + 统一回执」
 
 - 落地：`TodoBatchBar` 增加「批量完成」按钮；工作台弹一行统一回执（如「已电话催收一轮，客户承诺月底前付款」），确认后逐条静默、淡出移除，最后汇总「办掉几件 / 几件没关掉」，没关掉的留在列表里单独处理。

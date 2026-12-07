@@ -34,6 +34,8 @@ public class ChannelProjectBoardRespVO {
     public static class Row {
 
         private Long opportunityId;
+        @Schema(description = "商机乐观锁版本（行内推进阶段用）")
+        private Integer lockVersion;
         private String code;
         private String name;
 

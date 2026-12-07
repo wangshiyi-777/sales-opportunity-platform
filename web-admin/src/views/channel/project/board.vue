@@ -177,7 +177,11 @@ v-if="canPresales" class="board-chip" :class="{ 'is-active': query.flag === 'fol
               :title="step.label"
             ></span>
           </div>
-          <div class="stage-text">{{ stageText(row) }}</div>
+          <div class="stage-text">
+            {{ stageText(row) }}
+            <!-- E-53：可写的行直接给「推进到下一阶段」，不用进详情 -->
+            <BoardStageAdvance :row="row" :writable="row.canWriteCommercial === true" @advanced="onStageAdvanced(row, $event)" />
+          </div>
           <div v-if="row.currentMilestone" class="stage-milestone">
             {{ row.currentMilestone }}
             <span v-if="Number(row.milestoneOverdueDays) > 0" class="is-danger">
@@ -386,6 +390,7 @@ import InlineFollowCell from './InlineFollowCell.vue'
 import ProjectQuickPeekDrawer from './ProjectQuickPeekDrawer.vue'
 import ContractMicroBar from './ContractMicroBar.vue'
 import BoardSavedViews from './BoardSavedViews.vue'
+import BoardStageAdvance from './BoardStageAdvance.vue'
 import { applyQuickFollowPatch } from './useInlineFollow'
 import { FOCUS_BOARD_SEARCH } from '../components/command/useCommandPalette'
 import { useWindowSize } from '@vueuse/core'
@@ -495,6 +500,19 @@ const switchTab = (tab: string) => {
 const toggleFlag = (flag: string) => {
   query.flag = query.flag === flag ? undefined : flag
   reload()
+}
+
+// ---------------------------------------------------------------- E-53 行内推进阶段
+
+/**
+ * 推进成功后只补当前行：阶段文字 + 谈那一格变成「做完」。
+ * 不整表重拉——重拉会让列表滚回顶部、也更慢。
+ */
+const onStageAdvanced = (row: ProjectBoardRow, payload: { stage: string; label: string }) => {
+  row.stage = payload.stage
+  row.stageLabel = payload.label
+  if (row.segments) row.segments = { ...row.segments, talk: 'done' }
+  ElMessage.success(`已推进到「${payload.label}」`)
 }
 
 // ---------------------------------------------------------------- E-49 保存视图
