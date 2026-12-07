@@ -135,6 +135,31 @@
       </span>
     </div>
 
+    <!--
+      E-43：还款承诺摘要——「承诺 N 笔 · 已兑现 X% · 最近一次承诺 Y 天前」。
+      这一单渠道有到期没还的承诺时整条转警示色；点条切到「还款承诺」页签只看到期未还的。
+    -->
+    <div
+      v-if="promiseSummary.total > 0"
+      class="promise-strip"
+      :class="{ 'is-warn': promiseSummary.overdueCount > 0 }"
+      :title="promiseSummary.overdueCount > 0 ? '有到期没还的承诺：点一下去看明细' : '点一下看还款承诺明细'"
+      @click="openPromiseTab"
+    >
+      <span class="promise-strip__label">还款承诺</span>
+      <span>承诺 <b>{{ promiseSummary.total }}</b> 笔</span>
+      <span v-if="promiseSummary.fulfillRate != null" class="promise-strip__rate">
+        已兑现 <b>{{ Math.round(promiseSummary.fulfillRate * 100) }}%</b>
+        <em>（按 {{ promiseSummary.sampleCount }} 笔已到期/已结案算）</em>
+      </span>
+      <span v-if="promiseSummary.overdueCount > 0" class="promise-strip__bad">
+        {{ promiseSummary.overdueCount }} 笔到期没还
+      </span>
+      <span v-if="promiseSummary.lastPromiseDays != null" class="promise-strip__last">
+        最近一次承诺 {{ promiseSummary.lastPromiseDays === 0 ? '今天' : promiseSummary.lastPromiseDays + ' 天前' }}
+      </span>
+    </div>
+
     <div v-if="profile" class="debt-profile">
       <span class="debt-profile__title">渠道画像</span>
       <span>项目 {{ profile.projectCount }} 个</span>
@@ -983,9 +1008,12 @@ const projects = ref<DebtProject[]>([])
 
 /** 还款承诺：渠道级列表，按「渠道 + 项目名」挂到对账单的「上次承诺」上（拉不到就不写） */
 const promiseMap = ref<Record<string, string>>({})
+/** E-43：承诺原始清单（摘要条用；不额外打接口，与对账单共用一次请求） */
+const promises = ref<{ promisedDate?: string | null; amount?: number | null; status?: string | null; channelPartyId?: number | null }[]>([])
 const loadPromises = async () => {
   try {
     const list = await DebtPromiseApi.list({})
+    promises.value = list ?? []
     promiseMap.value = buildPromiseMap(list ?? [])
   } catch {
     promiseMap.value = {}
@@ -1175,6 +1203,43 @@ const removeWriteoff = async (item: DebtWriteoff) => {
   await DebtApi.deleteWriteoff(item.id)
   message.success('已删除')
   await getData()
+}
+
+// ---------------------------------------------------------------- E-43 承诺摘要
+
+/**
+ * 承诺摘要：只算当前选中渠道（全部渠道时算全部）。
+ * 兑现率只按「已到期 / 已结案」的承诺算——未到期的承诺说兑现率没意义。
+ */
+const promiseSummary = computed(() => {
+  const rows =
+    channel.value === undefined ? promises.value : promises.value.filter((row) => (row.channelPartyId ?? 0) === channel.value)
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const dueRows = rows.filter((row) => row.promisedDate && new Date(`${String(row.promisedDate).slice(0, 10)}T00:00:00`) <= today)
+  const fulfilled = dueRows.filter((row) => row.status === 'fulfilled').length
+  const overdueRows = rows.filter(
+    (row) => row.status === 'open' && row.promisedDate && new Date(`${String(row.promisedDate).slice(0, 10)}T00:00:00`) < today
+  )
+  const latest = rows
+    .map((row) => (row.promisedDate ? new Date(`${String(row.promisedDate).slice(0, 10)}T00:00:00`).getTime() : null))
+    .filter((time): time is number => time != null)
+    .sort((a, b) => b - a)[0]
+  return {
+    total: rows.length,
+    overdueCount: overdueRows.length,
+    sampleCount: dueRows.length,
+    fulfillRate: dueRows.length ? fulfilled / dueRows.length : null,
+    lastPromiseDays: latest == null ? null : Math.floor((today.getTime() - latest) / 86400000)
+  }
+})
+
+/** 点摘要条：切到「还款承诺」页签 */
+const openPromiseTab = () => {
+  // 页内锚点：直接滚到「还款承诺」那一块（Tab 用 name="promise" 定位）
+  const tab = document.querySelector<HTMLElement>('#tab-promise')
+  tab?.click()
+  document.querySelector('#debt-collection-tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
 // ---------------------------------------------------------------- E-26 渠道主从
@@ -1881,5 +1946,48 @@ onBeforeUnmount(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOn
 
 .debt-channel:hover .debt-channel__copy {
   opacity: 1;
+}
+
+/* E-43：还款承诺摘要条 */
+.promise-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 8px 12px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--el-color-primary-light-5);
+  }
+
+  &.is-warn {
+    border-color: var(--el-color-warning-light-5);
+    background: var(--el-color-warning-light-9);
+  }
+
+  b {
+    color: var(--el-text-color-primary);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.promise-strip__label {
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.promise-strip__rate em {
+  font-style: normal;
+  color: var(--el-text-color-placeholder);
+}
+
+.promise-strip__bad {
+  color: var(--el-color-warning-dark-2);
 }
 </style>
