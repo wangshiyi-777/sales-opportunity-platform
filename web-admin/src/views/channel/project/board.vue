@@ -120,7 +120,8 @@ v-if="canPresales" class="board-chip" :class="{ 'is-active': query.flag === 'fol
       :row-class-name="rowClassName"
       @row-click="openPeek"
     >
-      <el-table-column label="项目" min-width="230">
+      <!-- P-04：右栏速览打开时左表自动收成 3 列目录（项目 / 阶段 / 合同与已收），避免 8 列挤扁 -->
+      <el-table-column label="项目" :min-width="isSplitOpen ? 210 : 230">
         <template #default="{ row }">
           <!-- 点名字 = 进整页详情；点行空白处 = 右侧速览（两者分开，避免误触） -->
           <div
@@ -139,7 +140,7 @@ v-if="canPresales" class="board-chip" :class="{ 'is-active': query.flag === 'fol
         </template>
       </el-table-column>
 
-      <el-table-column label="阶段" min-width="220">
+      <el-table-column label="阶段" :min-width="isSplitOpen ? 170 : 220">
         <template #header>
           <span>阶段</span>
           <el-tooltip
@@ -174,7 +175,7 @@ v-if="canPresales" class="board-chip" :class="{ 'is-active': query.flag === 'fol
         金额仍在上面右对齐等宽显示，刻度条压在金额下方，一眼扫全表就能看出「签了没开票」与「开票没回款」。
         只在本行没被脱敏（contractAmount != null）时出现；NULL 不当 0 画空条。
       -->
-      <el-table-column v-if="canContract" label="合同 / 已收" width="168" align="right">
+      <el-table-column v-if="canContract" label="合同 / 已收" :width="isSplitOpen ? 156 : 168" align="right">
         <template #default="{ row }">
           <div class="money-cell">
             <div class="money-cell__row">
@@ -197,7 +198,7 @@ v-if="canPresales" class="board-chip" :class="{ 'is-active': query.flag === 'fol
         </template>
       </el-table-column>
 
-      <el-table-column v-if="canSecret" label="还欠" width="110" align="right">
+      <el-table-column v-if="canSecret && !isSplitOpen" label="还欠" width="110" align="right">
         <template #default="{ row }">
           <span v-if="Number(row.owedAmount) > 0" class="proj-owed">
             {{ formatWan(row.owedAmount) }}
@@ -206,7 +207,7 @@ v-if="canPresales" class="board-chip" :class="{ 'is-active': query.flag === 'fol
         </template>
       </el-table-column>
 
-      <el-table-column label="卡在哪" min-width="150">
+      <el-table-column v-if="!isSplitOpen" label="卡在哪" min-width="150">
         <template #default="{ row }">
           <span v-if="stuckOf(row)" class="stuck proj-ellipsis" :class="'is-' + stuckOf(row)!.tone">
             {{ stuckOf(row)!.text }}
@@ -215,14 +216,14 @@ v-if="canPresales" class="board-chip" :class="{ 'is-active': query.flag === 'fol
         </template>
       </el-table-column>
 
-      <el-table-column v-if="canPresales" label="最近跟进" width="120">
+      <el-table-column v-if="canPresales && !isSplitOpen" label="最近跟进" width="120">
         <template #default="{ row }">
           <span v-if="row.lastFollowUpTime">{{ formatFollowDate(row.lastFollowUpTime) }}</span>
           <span v-else class="proj-muted">—</span>
         </template>
       </el-table-column>
 
-      <el-table-column label="下一步 / 计划跟进" min-width="180">
+      <el-table-column v-if="!isSplitOpen" label="下一步 / 计划跟进" min-width="180">
         <template #default="{ row }">
           <InlineFollowCell :row="row" :writable="row.canWriteCommercial === true" @saved="onQuickFollowSaved" />
         </template>
@@ -233,7 +234,7 @@ v-if="canPresales" class="board-chip" :class="{ 'is-active': query.flag === 'fol
         兼职人员（商务+实施）看同事的单子时，自己只是交付成员，后端会给 canWriteCommercial=false，
         这里就不该再亮「记跟进 / 立项派单 / 记催款」，否则点下去必然 403。
       -->
-      <el-table-column label="操作" width="110" align="center" fixed="right">
+      <el-table-column v-if="!isSplitOpen" label="操作" width="110" align="center" fixed="right">
         <template #default="{ row }">
           <el-button
             v-if="['talking', 'pending_contract'].includes(row.tab) && row.canWriteCommercial === true"
@@ -294,8 +295,27 @@ v-if="canPresales" class="board-chip" :class="{ 'is-active': query.flag === 'fol
     </el-table>
 
     <!-- E-03：右侧无遮罩速览。点行空白处打开；点项目名照样进整页详情 -->
+    <el-drawer
+      v-if="isNarrowScreen"
+      :model-value="!!peekRowId"
+      size="92%"
+      :with-header="false"
+      @close="closePeek"
+    >
+      <ProjectQuickPeekDrawer
+        v-if="peekRowId"
+        :row="peekRow"
+        :position="peekPosition"
+        :can-prev="peekIndex > 0 || query.pageNo > 1"
+        :can-next="peekIndex < rows.length - 1 || query.pageNo * query.pageSize < total"
+        @close="closePeek"
+        @open="(id) => id && router.push({ path: '/channel/project/detail', query: { id } })"
+        @step="stepPeek"
+        @saved="onPeekSaved"
+      />
+    </el-drawer>
     <ProjectQuickPeekDrawer
-      v-if="peekRowId"
+      v-else-if="peekRowId"
       :row="peekRow"
       :position="peekPosition"
       :can-prev="peekIndex > 0 || query.pageNo > 1"
@@ -356,6 +376,7 @@ import ProjectQuickPeekDrawer from './ProjectQuickPeekDrawer.vue'
 import ContractMicroBar from './ContractMicroBar.vue'
 import { applyQuickFollowPatch } from './useInlineFollow'
 import { FOCUS_BOARD_SEARCH } from '../components/command/useCommandPalette'
+import { useWindowSize } from '@vueuse/core'
 
 /**
  * 项目列表（新方案主入口）。
@@ -742,6 +763,11 @@ const openMilestoneProgress = (row: ProjectBoardRow) => {
 // ---------------------------------------------------------------- 右侧速览 + J/K 切单
 
 const peekRowId = ref<number | null>(null)
+/** 窄屏（< 1100px）不并排收列，改用抽屉；宽度变化实时跟随 */
+const { width: windowWidth } = useWindowSize()
+const isNarrowScreen = computed(() => (windowWidth.value ?? 1440) < 1100)
+/** 分栏打开：只有宽屏且选中某一行才算，这时左表收成 3 列 */
+const isSplitOpen = computed(() => !!peekRowId.value && !isNarrowScreen.value)
 const tableRef = ref()
 const peekIndex = computed(() => rows.value.findIndex((row) => row.opportunityId === peekRowId.value))
 const peekRow = computed<ProjectBoardRow | null>(() => rows.value[peekIndex.value] ?? null)
@@ -1180,14 +1206,13 @@ onUnmounted(() => {
   }
 }
 
-@media (max-width: 1200px) {
-  .board-split :deep(.peek) {
-    display: none;
-  }
-}
-
-.board-row.is-peeked :deep(.el-table__cell) {
-  background: var(--el-color-primary-light-9);
+/* P-04：右栏速览固定 440px、吸附一屏内独立滚动 */
+.board-split :deep(.peek) {
+  flex: 0 0 440px;
+  position: sticky;
+  top: 12px;
+  max-height: calc(100vh - 110px);
+  overflow-y: auto;
 }
 
 

@@ -19,6 +19,13 @@
 
 ## 二、已落地亮点记录（Shipped）
 
+### 2026-12-07 「五期精修」P-04 看板主从分栏收列 + 窄屏抽屉兜底 + 未签预计槽
+
+- 必改缺陷：删掉 `@media (max-width: 1200px) { .peek { display: none } }`（窄屏直接吞功能），也删掉手写的 `.board-row.is-peeked` 背景（交给 `.ch-table`）。
+- 重构：`isSplitOpen`（宽屏且选中某行）时左表自动隐藏「还欠 / 卡在哪 / 最近跟进 / 下一步 / 操作」五列，只留「项目 / 阶段 / 合同与已收」三列；右栏 `flex: 0 0 440px` + `sticky` + 一屏内独立滚动；`< 1100px`（`useWindowSize`）改用 92% 宽 `el-drawer` 承载速览，J/K 切单照旧。
+- `ContractMicroBar` 对未签但有约定价 / 客户预算的行渲染极淡虚线「预计槽 + 预计 XX 万 · 待签」，在谈与待补合同页签不再一片空白；`DELIVERY_ONLY` 行两份金额都是 null，预计槽也不会出现。
+- 门禁：`check-ux-boldness.sh` / `pnpm ts:check` / `check-channel-services.sh` 全绿；eslint 0 error。
+
 ### 2026-12-07 「五期精修」P-03 工作台右栏双催款面板二合一 + KPI 指标带拉齐
 
 - 断舍离：「这周要催的钱」与「我这边逾期未收 / 开票未收」两块高度重叠的面板合并为唯一《待催回款》；原两段面板代码整体删除，副提示从两行啰嗦话改成单行「含未排期 X 万」，完整说明移进 `title`。

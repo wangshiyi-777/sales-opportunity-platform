@@ -48,6 +48,19 @@
       <span class="micro-bar__hit" @click.stop></span>
     </el-tooltip>
   </div>
+
+  <!--
+    P-04：还没签本方合同（在谈 / 已定待补），但已有约定价或客户预算时，
+    给一条极淡的虚线「预计槽」，金额列不至于一片空白；不画成刻度（没签就没有进度）。
+  -->
+  <div
+    v-else-if="estimate"
+    class="micro-bar micro-bar--estimate"
+    :title="`预计 / 预算 ${formatWan(estimate.amount)} · 待签本方合同`"
+  >
+    <div class="micro-bar__track micro-bar__track--estimate"></div>
+    <span class="micro-bar__estimate-text">预计 {{ formatWan(estimate.amount) }} · 待签</span>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -99,6 +112,13 @@ const stats = computed<Stats | null>(() => {
     overduePct: clamp(Math.min(overdue, Math.max(0, total - received))),
     overReceived: received > total
   }
+})
+
+/** 未签时用约定价优先、其次客户预算；两个都没有就不画预计槽 */
+const estimate = computed(() => {
+  if (props.row.contractAmount != null && Number(props.row.contractAmount) > 0) return null
+  const amount = Number(props.row.agreedPrice ?? props.row.expectedContractAmount ?? props.row.customerBudget ?? 0)
+  return amount > 0 ? { amount } : null
 })
 
 const ariaText = computed(() => {
@@ -154,6 +174,23 @@ const ariaText = computed(() => {
     position: absolute;
     inset: -4px 0 -4px 0;
     cursor: default;
+  }
+
+  /* 预计槽：虚线不动，只是提示「这里将来会有刻度」 */
+  &__track--estimate {
+    background: var(--el-fill-color-lighter);
+    border: 1px dashed var(--el-border-color);
+    box-sizing: border-box;
+  }
+
+  &__estimate-text {
+    display: block;
+    margin-top: 2px;
+    font-size: 11px;
+    line-height: 1.2;
+    color: var(--el-text-color-placeholder);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
   }
 
   &.is-over &__track {
