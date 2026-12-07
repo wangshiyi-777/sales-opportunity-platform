@@ -43,6 +43,14 @@
     <!-- E-23：晨会三分钟——近 7 天真的发生了什么（没有变化自动隐藏） -->
     <DashMorningBrief :brief="changeBrief" @open="(id) => openProjectDetail(id)" @go="goRoute" />
 
+    <!-- E-39：本周三问——必签 / 必收 / 必交付，点一下直接筛 -->
+    <DashWeekThreeQuestions
+      :to-sign="Number(summary?.wonNotSignedCount ?? 0)"
+      :to-collect="weekToCollect"
+      :to-deliver="weekToDeliver"
+      @go="onWeekGo"
+    />
+
     <!-- E-36：数据体检差异卡——钱上对不上/缺东西的，先在这里说清，点卡直达去补 -->
     <DashDataCheckCards :checks="dataCheck?.checks" :as-of-date="dataCheck?.asOfDate ?? undefined" @go="onDataCheckCard" />
 
@@ -501,6 +509,7 @@ import { RISK_ACTIONS } from '../components/riskActions'
 import TodoRowActionDock from './TodoRowActionDock.vue'
 import DashMorningBrief from './DashMorningBrief.vue'
 import DashDataCheckCards from './DashDataCheckCards.vue'
+import DashWeekThreeQuestions from './DashWeekThreeQuestions.vue'
 import { DataCheckApi, type DataCheckSummary } from '@/api/channel/datacheck'
 import DashboardChasePreviewDrawer from './DashboardChasePreviewDrawer.vue'
 import TodoBatchBar from './TodoBatchBar.vue'
@@ -1434,6 +1443,30 @@ const goRoute = (route: string) => {
     }
   }
   router.push({ path, query })
+}
+
+/** E-39：本周到期的应收期次笔数（来自风险清单中的应收临期/逾期） */
+const weekToCollect = computed(
+  () =>
+    risks.value.filter((row) =>
+      ['overdue_receivable', 'receivable_due_soon', 'invoiced_not_received', 'contract_promise_due', 'debt_promise_due'].includes(
+        String(row.kind)
+      )
+    ).length
+)
+/** E-39：本周到期的交付节点数（里程碑 + 交付事项临期） */
+const weekToDeliver = computed(
+  () => risks.value.filter((row) => String(row.kind).includes('milestone') || String(row.kind).startsWith('delivery')).length
+)
+/** E-39：三问点去哪 */
+const onWeekGo = (key: 'sign' | 'collect' | 'deliver') => {
+  if (key === 'sign') router.push({ path: '/channel/project', query: { tab: 'pending_contract' } })
+  else if (key === 'collect') router.push({ path: '/channel/receivable-ledger', query: { focus: 'overdue' } })
+  else goDeliver()
+}
+/** 交付：有「我的任务」标签页的人去任务页，其余人回项目看板交付中 */
+const goDeliver = () => {
+  router.push({ path: '/channel/project', query: { tab: 'delivering' } })
 }
 
 /** E-36：数据体检（只在有 data-check 查询权时拉；拿不到就不渲染） */
