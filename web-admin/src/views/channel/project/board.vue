@@ -344,7 +344,8 @@ v-if="canPresales" class="board-chip" :class="{ 'is-active': query.flag === 'fol
       @size-change="reload"
     />
 
-    <el-dialog v-model="shortcutsVisible" title="键盘快捷键" width="380px" append-to-body>
+    <el-dialog v-model="shortcutsVisible" title="键盘快捷键" width="400px" append-to-body>
+      <div v-if="chordPending === 'g'" class="chord-hint">G 已按下：再按 T / C / D / S 跳阶段</div>
       <div class="shortcut-list">
         <div v-for="item in boardShortcuts" :key="item.keys" class="shortcut-list__row">
           <kbd class="shortcut-list__key">{{ item.keys }}</kbd>
@@ -825,6 +826,30 @@ const onPeekSaved = (payload: { opportunityId: number; content: string }) => {
  * 看板快捷键：J / ↓ 下一单、K / ↑ 上一单、Esc 关速览、/ 聚焦搜索、N 新建、Ctrl/⌘K 命令台、? 速查。
  * 输入框、弹层里一律不响应，免得打字打到一半被切走。
  */
+/**
+ * E-22 看板键盘流：
+ *   J/K 切单（速览打开时）、Shift+J/K 跨页切单、Enter 打开速览那一单的整页详情、
+ *   G 开头连按 T/C/D/S 跳阶段页签（T 在谈、C 待收款、D 交付中、S 已结清，没有就忽略）、
+ *   Esc 先关速览、再清预设；? 弹出速查。输入框 / 弹层里一律不响应。
+ */
+const CHORD_TIMEOUT = 900
+let chordTimer: ReturnType<typeof setTimeout> | undefined
+const chordPending = ref('')
+
+const jumpTab = (key: string) => {
+  const MEMBERS: Record<string, string[]> = {
+    t: ['talking'],
+    c: ['collecting'],
+    d: ['delivering', 'signed'],
+    s: ['settled']
+  }
+  const keys = MEMBERS[key] ?? []
+  const target = visibleTabs.value.find((tab) => keys.includes(tab.key))
+  if (!target) return false
+  switchTab(target.key)
+  return true
+}
+
 const onBoardKeydown = (event: KeyboardEvent) => {
   if (event.metaKey || event.ctrlKey || event.altKey) return
   const target = event.target as HTMLElement | null
@@ -836,20 +861,54 @@ const onBoardKeydown = (event: KeyboardEvent) => {
       !!target.closest('.el-dialog, .el-drawer, .el-picker-panel, .el-select-dropdown'))
   if (typing) return
   const key = event.key
-  if (key === 'j' || key === 'J' || key === 'ArrowDown') {
+  const lower = key.toLowerCase()
+
+  // G 之后的一键：跳阶段页签
+  if (chordPending.value === 'g') {
+    clearTimeout(chordTimer)
+    chordPending.value = ''
+    if ('tcds'.includes(lower)) {
+      event.preventDefault()
+      jumpTab(lower)
+      return
+    }
+  }
+
+  if (key === 'g' || key === 'G') {
     event.preventDefault()
-    if (peekRowId.value) stepPeek(1)
-  } else if (key === 'k' || key === 'K' || key === 'ArrowUp') {
+    chordPending.value = 'g'
+    chordTimer = setTimeout(() => (chordPending.value = ''), CHORD_TIMEOUT)
+    return
+  }
+
+  if (key === 'j' || key === 'J' || key === 'ArrowDown' || key === 'k' || key === 'K' || key === 'ArrowUp') {
     event.preventDefault()
-    if (peekRowId.value) stepPeek(-1)
-  } else if (key === 'Escape' && peekRowId.value) {
+    if (!peekRowId.value) return
+    const delta = key === 'j' || key === 'J' || key === 'ArrowDown' ? 1 : -1
+    if (event.shiftKey) {
+      // Shift + J/K：直接跨页，不用按到底再翻
+      stepPeekPage(delta)
+      return
+    }
+    stepPeek(delta)
+  } else if (key === 'Enter' && peekRowId.value) {
     event.preventDefault()
-    closePeek()
-  } else if (key === '/' || (key === 'n' && checkPermi(['channel:opportunity:create']))) {
+    router.push({ path: '/channel/project/detail', query: { id: peekRowId.value } })
+  } else if (key === 'Escape') {
+    event.preventDefault()
+    if (peekRowId.value) {
+      closePeek()
+    } else if (activePreset.value) {
+      resetPreset(activePreset.value)
+      activePreset.value = ''
+      localStorage.setItem(PRESET_KEY, '')
+      reload()
+    }
+  } else if (key === '/' || (lower === 'n' && checkPermi(['channel:opportunity:create']))) {
     event.preventDefault()
     if (key === '/') focusSearch()
     else openForm('create')
-  } else if (key === 'p' || key === 'P') {
+  } else if (lower === 'p') {
     const big = visiblePresets.value.find((preset) => preset.key === 'big')
     if (big) {
       event.preventDefault()
@@ -861,11 +920,29 @@ const onBoardKeydown = (event: KeyboardEvent) => {
   }
 }
 
+/** Shift + J/K：整页翻（并落在新页的第一/最后一行上） */
+const stepPeekPage = (delta: number) => {
+  const pageCount = Math.max(1, Math.ceil(total.value / query.pageSize))
+  const nextPage = query.pageNo + delta
+  if (nextPage < 1 || nextPage > pageCount) return
+  query.pageNo = nextPage
+  load().then(() => {
+    const landing = delta > 0 ? rows.value[0] : rows.value[rows.value.length - 1]
+    if (landing) {
+      openPeek(landing)
+      nextTick(() => scrollToPeeked())
+    }
+  })
+}
+
 const shortcutsVisible = ref(false)
 const boardShortcuts = computed(() => [
   { keys: 'J / ↓', text: '下一单（速览打开时）' },
   { keys: 'K / ↑', text: '上一单（速览打开时）' },
-  { keys: 'Esc', text: '关掉速览' },
+  { keys: 'Shift + J / K', text: '整页翻上 / 下一批' },
+  { keys: 'Enter', text: '打开速览那一单的整页详情' },
+  { keys: 'G 再 T / C / D / S', text: '跳到在谈 / 待收款 / 交付中 / 已结清' },
+  { keys: 'Esc', text: '先关速览，再清掉作战预设' },
   { keys: '/', text: '聚焦搜索' },
   { keys: 'P', text: '切「大额重点单」预设' },
   { keys: 'N', text: checkPermi(['channel:opportunity:create']) ? '新建项目' : '（无权限）' },
@@ -1218,7 +1295,16 @@ onUnmounted(() => {
 }
 
 
-.shortcut-list {
+.chord-hint {
+  margin-bottom: 8px;
+  padding: 4px 8px;
+  font-size: 12px;
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+  border-radius: 4px;
+}
+
+.chord-hint + .shortcut-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
