@@ -209,7 +209,15 @@
       <span>逾期 <b :class="{ 'ledger-danger': ledgerTotals.overdue > 0 }">{{ formatWan(ledgerTotals.overdue) }}</b></span>
     </div>
     <el-skeleton v-else-if="firstLoading" :rows="8" animated />
-    <el-table v-else v-loading="loading" :data="list" class="ch-table">
+    <el-table
+      v-else
+      v-loading="loading"
+      :data="list"
+      class="ch-table"
+      row-key="contractId"
+      @selection-change="onSelectionChange"
+    >
+      <el-table-column type="selection" width="42" reserve-selection />
       <template #empty>
         <div v-if="neverTouched" class="ledger-empty">
           这些条件下每一单都催过了。
@@ -222,6 +230,7 @@
           <el-button link type="primary" @click="openOpportunity(row)">{{
             row.opportunityName
           }}</el-button>
+          <span v-if="touchedThisWeek(row.contractId)" class="ledger-touched" title="本周已标为催过">本周已催</span>
           <div class="ledger-muted">
             {{ row.channelName || '—' }}<span v-if="row.contractCode"> · 合同 {{ row.contractCode }}</span>
           </div>
@@ -385,10 +394,19 @@
 
   <ReceivableLedgerChaseDrawer ref="chaseDrawerRef" @log="onChaseLog" />
   <CollectionLogDialog ref="collectionLogRef" @success="refresh" />
+  <!-- E-29：勾选多份后批量催办 -->
+  <LedgerBatchChaseBar
+    :count="selectedRows.length"
+    :amount="selectedOverdue"
+    :busy="batchBusy"
+    @copy="batchCopyChase"
+    @mark="batchMarkTouched"
+    @clear="clearSelection"
+  />
 </template>
 
 <script setup lang="ts">
-import { ElMessageBox } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { OpportunityApi } from '@/api/channel/opportunity'
 import { InvoiceApi } from '@/api/channel/invoice'
 import {
@@ -405,6 +423,7 @@ import InvoiceForm from '../invoice/InvoiceForm.vue'
 import ReceiptForm from '../receipt/ReceiptForm.vue'
 import ReceiptAllocationAllocateDialog from '../receiptallocation/ReceiptAllocationAllocateDialog.vue'
 import ReceivableLedgerChaseDrawer from './ReceivableLedgerChaseDrawer.vue'
+import LedgerBatchChaseBar from './LedgerBatchChaseBar.vue'
 import ContractMicroBar from '../project/ContractMicroBar.vue'
 import CollectionLogDialog from '../debt/CollectionLogDialog.vue'
 import { openProjectDetail } from '../components/useOpenProject'
@@ -470,6 +489,101 @@ const receiptFormRef = ref()
 const allocateRef = ref()
 const chaseDrawerRef = ref()
 const collectionLogRef = ref()
+
+// E-29 批量催办：勾选若干份合同后底部浮出操作条
+interface BatchRow {
+  contractId: number
+  opportunityName?: string
+  channelName?: string
+  overdue?: number | string | null
+  received?: number | string | null
+  contractAmount?: number | string | null
+}
+const selectedRows = ref<BatchRow[]>([])
+const batchBusy = ref(false)
+const selectedOverdue = computed(() =>
+  selectedRows.value.reduce((acc, row) => {
+    const overdue = Number(row.overdue ?? 0)
+    if (overdue > 0) return acc + overdue
+    return acc + Math.max(0, Number(row.contractAmount ?? 0) - Number(row.received ?? 0))
+  }, 0)
+)
+const onSelectionChange = (rows: BatchRow[]) => {
+  selectedRows.value = rows ?? []
+}
+const clearSelection = () => {
+  selectedRows.value = []
+}
+
+const TOUCH_KEY = 'channel-ledger-touched-v1'
+const readTouched = (): Record<string, string> => {
+  try {
+    return JSON.parse(localStorage.getItem(TOUCH_KEY) ?? '{}') || {}
+  } catch {
+    return {}
+  }
+}
+const isoWeekKey = (date: Date) => {
+  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()))
+  const dayNum = d.getUTCDay() || 7
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum)
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1))
+  const week = Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7)
+  return `${d.getUTCFullYear()}-W${week}`
+}
+const touchedThisWeek = (contractId?: number | null) =>
+  !!contractId && readTouched()[String(contractId)] === isoWeekKey(new Date())
+
+/** 合并复制：逐份拿 chase-draft，按渠道分组拼成一段；单份失败不影响整体 */
+const batchCopyChase = async () => {
+  if (!selectedRows.value.length || batchBusy.value) return
+  batchBusy.value = true
+  try {
+    const rows = selectedRows.value.slice()
+    const drafts = await Promise.all(rows.map((row) => ReceivableLedgerApi.chaseDraft(row.contractId).catch(() => null)))
+    const groups = new Map<string, string[]>()
+    drafts.forEach((draft, index) => {
+      if (!draft?.text) return
+      const key = rows[index].channelName || '未指定渠道'
+      groups.set(key, [...(groups.get(key) ?? []), draft.text])
+    })
+    if (!groups.size) {
+      ElMessage.info('选中的合同眼下都没有要催的金额')
+      return
+    }
+    const lines: string[] = [`本周催款（${rows.length} 份合同）`, '']
+    for (const [channelName, texts] of groups) {
+      lines.push(`【${channelName}】`)
+      lines.push(...texts, '')
+    }
+    const content = lines.join('\n')
+    try {
+      await navigator.clipboard.writeText(content)
+    } catch {
+      const area = document.createElement('textarea')
+      area.value = content
+      area.style.position = 'fixed'
+      area.style.opacity = '0'
+      document.body.appendChild(area)
+      area.select()
+      document.execCommand('copy')
+      document.body.removeChild(area)
+    }
+    ElMessage.success(`已复制 ${groups.size} 个渠道、${rows.length} 份合同的催款话术`)
+  } finally {
+    batchBusy.value = false
+  }
+}
+
+/** 标为本周已催：只记在本机（提醒自己今天不再重复催），不改台账数据 */
+const batchMarkTouched = () => {
+  const touched = readTouched()
+  const week = isoWeekKey(new Date())
+  for (const row of selectedRows.value) touched[String(row.contractId)] = week
+  localStorage.setItem(TOUCH_KEY, JSON.stringify(touched))
+  ElMessage.success(`已标记 ${selectedRows.value.length} 份合同为本周已催`)
+  selectedRows.value = []
+}
 /** 催完顺手记一笔催款日志（走既有弹层，人工确认才落库） */
 const onChaseLog = (draft: { opportunityId?: number | null; channelName?: string | null }) => {
   collectionLogRef.value?.open({ opportunityId: draft.opportunityId ?? undefined })
@@ -1066,5 +1180,16 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   font-size: 12px;
   color: var(--el-text-color-secondary);
   font-variant-numeric: tabular-nums;
+}
+
+/* E-29：本周已催小标记 */
+.ledger-touched {
+  margin-left: 6px;
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--el-color-success);
+  background: var(--el-color-success-light-9);
+  border-radius: 3px;
 }
 </style>
