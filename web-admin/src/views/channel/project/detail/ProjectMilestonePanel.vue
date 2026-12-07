@@ -18,6 +18,36 @@
       </span>
     </div>
 
+    <!--
+      E-42：一屏看到「做到哪、下一步是谁、哪一步已经超期」。
+      不在表格里逐行找：已完成 X/Y、下一个节点（名称 + 计划日 + 已过 N 天）。
+    -->
+    <div v-if="acceptances.length" class="ms-summary">
+      <div class="ms-summary__progress">
+        <span class="ms-summary__label">已完成</span>
+        <b class="ms-summary__count">{{ milestoneDoneCount }} / {{ acceptances.length }}</b>
+        <div class="ms-summary__bar">
+          <i :style="{ width: (acceptances.length ? (milestoneDoneCount / acceptances.length) * 100 : 0) + '%' }"></i>
+        </div>
+      </div>
+      <div v-if="nextMilestone" class="ms-summary__next">
+        <span class="ms-summary__label">下一个</span>
+        <span class="ms-summary__name">{{ nextMilestone.name }}</span>
+        <span v-if="nextMilestone.plannedDate" class="ms-summary__date">
+          计划 {{ String(nextMilestone.plannedDate).slice(5, 10) }}
+        </span>
+        <span v-if="milestoneOverdue(nextMilestone) > 0" class="ms-summary__late">
+          已过 {{ milestoneOverdue(nextMilestone) }} 天
+        </span>
+      </div>
+      <div v-if="overdueMilestones.length" class="ms-summary__overdue">
+        <span class="ms-summary__label">超期</span>
+        <span v-for="milestone in overdueMilestones" :key="milestone.id" class="ms-summary__tag">
+          {{ milestone.name }} · {{ milestoneOverdue(milestone) }} 天
+        </span>
+      </div>
+    </div>
+
     <el-alert
       v-if="showScheduleHint"
       type="info"
@@ -238,6 +268,15 @@ const milestoneOverdue = (milestone?: Acceptance) => {
   return Math.round((Date.parse(today) - Date.parse(milestone.plannedDate)) / 86400000)
 }
 
+/** E-42：下一个未完成节点（进行中优先，其次第一个未开始） */
+const nextMilestone = computed(
+  () =>
+    props.acceptances.find((item) => item.status === 'in_progress') ??
+    props.acceptances.find((item) => item.status === 'not_started')
+)
+/** E-42：所有已超期且未完成的节点 */
+const overdueMilestones = computed(() => props.acceptances.filter((item) => milestoneOverdue(item) > 0))
+
 const milestoneDoneCount = computed(
   () => props.acceptances.filter((item) => item.status === 'passed').length
 )
@@ -391,5 +430,72 @@ const planTermText = (plan: ReceivablePlan) =>
 
 .milestone-table .is-muted {
   color: var(--el-text-color-secondary);
+}
+
+/* E-42：里程碑概览条 */
+.ms-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  font-size: 12px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+  background: var(--el-bg-color);
+}
+
+.ms-summary__progress,
+.ms-summary__next,
+.ms-summary__overdue {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ms-summary__label {
+  color: var(--el-text-color-secondary);
+}
+
+.ms-summary__count {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  color: var(--el-text-color-primary);
+}
+
+.ms-summary__bar {
+  width: 96px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--el-fill-color-dark);
+  overflow: hidden;
+
+  i {
+    display: block;
+    height: 100%;
+    background: var(--el-color-success);
+  }
+}
+
+.ms-summary__name {
+  color: var(--el-text-color-primary);
+}
+
+.ms-summary__date {
+  color: var(--el-text-color-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.ms-summary__late,
+.ms-summary__tag {
+  color: var(--el-color-danger);
+}
+
+.ms-summary__tag {
+  padding: 0 6px;
+  line-height: 18px;
+  background: var(--el-color-danger-light-9);
+  border-radius: 3px;
 }
 </style>
