@@ -546,6 +546,9 @@ public class ChannelProjectBoardService {
             counts.put(tab, 0);
         }
         counts.put("overdue", 0);
+        // 作战预设的实时条数（与 match() 同一口径，否则胶囊上的数字和点开后的行数对不上）
+        counts.put("stale", 0);
+        counts.put("big", 0);
         for (ChannelProjectBoardRespVO.Row row : rows) {
             if (!"lost".equals(row.getTab())) {
                 counts.merge("all", 1, Integer::sum);
@@ -553,6 +556,12 @@ public class ChannelProjectBoardService {
             counts.merge(row.getTab(), 1, Integer::sum);
             if (zero(row.getOverdueAmount()).signum() > 0) {
                 counts.merge("overdue", 1, Integer::sum);
+            }
+            if (staleFollow(row)) {
+                counts.merge("stale", 1, Integer::sum);
+            }
+            if (bigDeal(row)) {
+                counts.merge("big", 1, Integer::sum);
             }
         }
         return counts;
@@ -579,6 +588,21 @@ public class ChannelProjectBoardService {
         if ("missing-price".equals(request.getFlag()) && (!priceMasker.secret() || StrUtil.isBlank(row.getMissing()))) {
             return false;
         }
+        if ("stale-follow".equals(request.getFlag()) && !staleFollow(row)) {
+            return false;
+        }
+        if ("big-deal".equals(request.getFlag()) && !bigDeal(row)) {
+            return false;
+        }
+        if (Boolean.TRUE.equals(request.getMine())) {
+            Long me = com.company.sales.framework.security.core.util.SecurityFrameworkUtils.getLoginUserId();
+            if (me == null || !me.equals(row.getOwnerUserId())) {
+                return false;
+            }
+        }
+        if (Boolean.TRUE.equals(request.getOverdueOnly()) && zero(row.getOverdueAmount()).signum() <= 0) {
+            return false;
+        }
         if (Boolean.TRUE.equals(request.getMilestoneOverdue()) && intValue(row.getOverdueMilestoneCount()) == 0) {
             return false;
         }
@@ -588,6 +612,29 @@ public class ChannelProjectBoardService {
         }
         return contains(row.getName(), keyword) || contains(row.getCode(), keyword)
                 || contains(row.getChannelName(), keyword) || contains(row.getCustomerName(), keyword);
+    }
+
+    /**
+     * 超 14 天没跟进：没填过跟进日与赢单日时按建单日算。
+     * 已结清与丢单不算——这两类本来就不用跟进。
+     */
+    private static boolean staleFollow(ChannelProjectBoardRespVO.Row row) {
+        if ("settled".equals(row.getTab()) || "lost".equals(row.getTab())) {
+            return false;
+        }
+        java.time.LocalDateTime last = row.getLastFollowUpTime();
+        if (last == null) {
+            return false;
+        }
+        return java.time.Duration.between(last, java.time.LocalDateTime.now()).toDays() >= 14;
+    }
+
+    /** 大额重点单：本方合同额 ≥ 50 万，或（未签时）预计额 ≥ 50 万；与看板金额口径一致 */
+    private static boolean bigDeal(ChannelProjectBoardRespVO.Row row) {
+        BigDecimal amount = row.getContractAmount() != null && row.getContractAmount().signum() > 0
+                ? row.getContractAmount()
+                : (row.getAgreedPrice() != null ? row.getAgreedPrice() : row.getExpectedContractAmount());
+        return amount != null && amount.compareTo(new BigDecimal("500000")) >= 0;
     }
 
     private static boolean contains(String text, String keyword) {

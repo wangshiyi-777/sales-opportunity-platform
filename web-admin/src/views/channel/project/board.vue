@@ -32,6 +32,23 @@
       </button>
     </div>
 
+    <!-- E-20：高频作战预设（带实时条数、刷新后仍在）；没有权限的预设直接不出现 -->
+    <div v-if="visiblePresets.length" class="presets">
+      <button
+        v-for="preset in visiblePresets"
+        :key="preset.key"
+        type="button"
+        class="preset"
+        :class="{ 'is-active': activePreset === preset.key }"
+        :title="preset.hint"
+        @click="applyPreset(preset)"
+      >
+        {{ preset.label }}
+        <span v-if="preset.count != null" class="preset__count">{{ preset.count }}</span>
+      </button>
+      <span class="presets__hint">按 <kbd>/</kbd> 搜 <kbd>N</kbd> 新建 <kbd>?</kbd> 快捷键</span>
+    </div>
+
     <!-- 再筛 -->
     <div class="board-filters">
       <span class="board-filters__label">再筛：</span>
@@ -398,6 +415,9 @@ const query = reactive({
   channelPartyId: undefined as number | undefined,
   keyword: '',
   milestoneOverdue: undefined as boolean | undefined,
+  /** E-20：作战预设用到的两个参数（后端已支持） */
+  mine: false as boolean | undefined,
+  overdueOnly: undefined as boolean | undefined,
   pageNo: 1,
   pageSize: 20
 })
@@ -443,6 +463,111 @@ const switchTab = (tab: string) => {
 const toggleFlag = (flag: string) => {
   query.flag = query.flag === flag ? undefined : flag
   reload()
+}
+
+// ---------------------------------------------------------------- E-20 作战预设
+
+/**
+ * 四个高频预设，全部落成看板已有的筛选参数：
+ *  - mine：只看我负责（query.mine）
+ *  - overdue：逾期待催收 = 待收款页签（有合同权才出现）
+ *  - stale：超 14 天未跟进（后端 flag=stale-follow）
+ *  - big：大额重点单（后端 flag=big-deal，金额阈值由后端定）
+ *
+ * 选中的预设存 localStorage：明天打开还是这一屏。
+ */
+const PRESET_KEY = 'channel-board-preset-v1'
+
+interface Preset {
+  key: string
+  label: string
+  hint: string
+  /** 需要的能力，缺一个就不出现 */
+  needs?: string[]
+  apply: () => void
+}
+
+const activePreset = ref<string>(localStorage.getItem(PRESET_KEY) ?? '')
+
+const PRESETS: Preset[] = [
+  {
+    key: 'mine',
+    label: '只看我负责',
+    hint: '只列我是负责人的单',
+    apply: () => {
+      query.mine = !query.mine
+    }
+  },
+  {
+    key: 'overdue',
+    label: '逾期待催收',
+    hint: '已签合同、过了约定日期还没收的钱',
+    needs: ['channel:finance:contract'],
+    apply: () => {
+      const on = query.tab !== 'collecting' || !query.overdueOnly
+      query.tab = on ? 'collecting' : 'all'
+      query.overdueOnly = on
+    }
+  },
+  {
+    key: 'stale',
+    label: '超 14 天未跟进',
+    hint: '两周没人碰过的单子，最怕烂在手里',
+    needs: ['channel:finance:presales'],
+    apply: () => {
+      query.flag = query.flag === 'stale-follow' ? undefined : 'stale-follow'
+    }
+  },
+  {
+    key: 'big',
+    label: '大额重点单',
+    hint: '合同额排前列的单子，先盯这些',
+    apply: () => {
+      query.flag = query.flag === 'big-deal' ? undefined : 'big-deal'
+    }
+  }
+]
+
+const visiblePresets = computed(() =>
+  PRESETS.filter(
+    (preset) =>
+      !preset.needs?.length ||
+      preset.needs.some((perm) =>
+        perm === 'channel:finance:contract'
+          ? capContractView.value
+          : perm === 'channel:finance:presales'
+            ? capPresales.value
+            : checkPermi([perm])
+      )
+  ).map((preset) => ({
+    ...preset,
+    // 条数用当前 counts 里对应的口径；我的 / 大额没有单独计数就不显示数字
+    count:
+      preset.key === 'overdue'
+        ? (counts.value.overdue ?? 0)
+        : preset.key === 'stale'
+          ? (counts.value.stale ?? 0)
+          : preset.key === 'big'
+            ? (counts.value.big ?? 0)
+            : null
+  }))
+)
+
+const applyPreset = (preset: Preset) => {
+  const turningOn = activePreset.value !== preset.key
+  // 先清掉上一个预设留下的标记，再应用新的
+  if (activePreset.value && activePreset.value !== preset.key) resetPreset(activePreset.value)
+  preset.apply()
+  activePreset.value = turningOn ? preset.key : ''
+  localStorage.setItem(PRESET_KEY, activePreset.value)
+  reload()
+}
+
+/** 关掉某个预设留下的查询参数 */
+const resetPreset = (key: string) => {
+  if (key === 'mine') query.mine = false
+  if (key === 'overdue') query.overdueOnly = false
+  if (key === 'stale' || key === 'big') query.flag = undefined
 }
 
 /** 只看里程碑超期的行 */
@@ -701,6 +826,12 @@ const onBoardKeydown = (event: KeyboardEvent) => {
     event.preventDefault()
     if (key === '/') focusSearch()
     else openForm('create')
+  } else if (key === 'p' || key === 'P') {
+    const big = visiblePresets.value.find((preset) => preset.key === 'big')
+    if (big) {
+      event.preventDefault()
+      applyPreset(big)
+    }
   } else if (key === '?') {
     event.preventDefault()
     shortcutsVisible.value = true
@@ -713,6 +844,7 @@ const boardShortcuts = computed(() => [
   { keys: 'K / ↑', text: '上一单（速览打开时）' },
   { keys: 'Esc', text: '关掉速览' },
   { keys: '/', text: '聚焦搜索' },
+  { keys: 'P', text: '切「大额重点单」预设' },
   { keys: 'N', text: checkPermi(['channel:opportunity:create']) ? '新建项目' : '（无权限）' },
   { keys: isMac ? '⌘K' : 'Ctrl K', text: '打开命令台' },
   { keys: '?', text: '看这张速查' }
@@ -829,6 +961,70 @@ onUnmounted(() => {
     color: var(--el-color-danger);
     background: var(--el-color-danger-light-9);
     border-radius: 9px;
+  }
+}
+
+/* E-20：作战预设胶囊（带条数），压在「再筛」上方一行 */
+.presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 4px;
+}
+
+.preset {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
+  color: var(--el-text-color-regular);
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+
+  &:hover {
+    color: var(--el-color-primary);
+    border-color: var(--el-color-primary-light-5);
+  }
+
+  &.is-active {
+    color: var(--el-color-primary);
+    background: var(--el-color-primary-light-9);
+    border-color: var(--el-color-primary-light-5);
+  }
+
+  &__count {
+    font-size: 11px;
+    line-height: 16px;
+    padding: 0 5px;
+    border-radius: 8px;
+    color: var(--el-text-color-secondary);
+    background: var(--el-fill-color-light);
+    font-variant-numeric: tabular-nums;
+  }
+
+  &.is-active &__count {
+    color: var(--el-color-primary);
+    background: var(--el-bg-color);
+  }
+}
+
+.presets__hint {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--el-text-color-placeholder);
+
+  kbd {
+    padding: 0 4px;
+    font-family: inherit;
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: 3px;
+    color: var(--el-text-color-secondary);
   }
 }
 

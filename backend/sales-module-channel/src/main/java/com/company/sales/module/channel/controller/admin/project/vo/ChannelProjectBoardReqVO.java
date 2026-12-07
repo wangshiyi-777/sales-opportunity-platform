@@ -23,8 +23,14 @@ public class ChannelProjectBoardReqVO {
     @Schema(description = "按渠道筛选")
     private Long channelPartyId;
 
-    @Schema(description = "再筛：stuck 卡住 30 天以上、missing-price 缺价格")
+    @Schema(description = "再筛：stuck 卡住 30 天以上、missing-price 缺价格、stale-follow 超 14 天未跟进、big-deal 大额重点单")
     private String flag;
+
+    @Schema(description = "只看我负责的单（与「作战预设」里的「只看我负责」对应）")
+    private Boolean mine;
+
+    @Schema(description = "只列逾期未收的单")
+    private Boolean overdueOnly;
 
     @Schema(description = "只看有里程碑超期的行")
     private Boolean milestoneOverdue;
