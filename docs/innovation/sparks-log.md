@@ -19,6 +19,16 @@
 
 ## 二、已落地亮点记录（Shipped）
 
+### 2026-12-07 「重磅 Epic 马拉松」第 12 轮（E-12 财务导航角标 + 查账自动配对期次）
+
+- 摩擦：财务打开财务页不知道还有几件要开票/查账；核销时系统默认收「最早一期」，钱其实是某一期验收款时只能事后去台账改。
+- 落地：
+  - `SideNavPage.vue` 支持每项一个 `badge()`；财务容器页给「回款台账 = 待查账指令数」「开票台账 = 待开票指令数」「合同归档 = 待补票号数」，只对有 `finance:instruction:handle` 的账号拉。
+  - 新 `finance/useReceiptMatch.ts`：按「未收部分」在合同各期里配对（完全吻合 → 差 ≤1 元（手续费） → 按到期），分维度比较零尾差；`ReceiptPlanMatcher.vue` 在「确认已到账」抽屉里高亮最吻合的一期并自动选中，可点别的期。
+  - 后端 `ReceiptConfirmRequest` 新增可选 `planId`：手动指定也校验「同合同 + 有效 + 未收清」，其余按原规则自动选。
+- 单测：`financeConfirmHonoursChosenPlanAndRejectsWrongOnes` —— 别家合同的期次被拒且不落核销、已收期次超收被拒、指定第二期时核销就落在第二期。
+- 门禁：`check-ux-boldness.sh` 通过；`pnpm ts:check` 0 报错；`check-channel-services.sh` 绿（180 + 7）。
+
 ### 2026-12-07 「重磅 Epic 马拉松」第 11 轮（E-11 交付事项池分组视图 + 行内指派/流转）
 
 - 摩擦：几十条 Bug 和微调平铺一列，看不清哪条卡在待拍板；改一个责任人要重开登记框，PM 每天点几十次。

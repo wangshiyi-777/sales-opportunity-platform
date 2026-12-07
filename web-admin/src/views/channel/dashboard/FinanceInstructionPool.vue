@@ -108,6 +108,13 @@
           <el-input v-model="receiptForm.note" type="textarea" :rows="2" placeholder="如：建行基本户 15:20 入账" />
         </el-form-item>
       </el-form>
+      <!-- E-12：这笔钱核销到哪一期——自动配对最吻合的一期，也可手动点别的期 -->
+      <ReceiptPlanMatcher
+        v-if="receiptPlans.length"
+        v-model="receiptForm.planId"
+        :plans="receiptPlans"
+        :requested-amount="Number(receiptForm.receivedAmount) || 0"
+      />
       <el-form-item v-if="shortfall() > 0" label="差额处理">
         <el-checkbox v-model="receiptForm.withBankFee">
           差额 {{ formatAmount(shortfall(), '') }} 元记为银行手续费，同步发起平账申请给老板审批
@@ -168,6 +175,8 @@ import {
 import { OpportunityPartyApi } from '@/api/channel/opportunityparty'
 import ChannelUploadFile from '../components/ChannelUploadFile.vue'
 import ChannelPartySelect from '../components/ChannelPartySelect.vue'
+import ReceiptPlanMatcher from '../finance/ReceiptPlanMatcher.vue'
+import { useContractPlans } from '../finance/useContractPlans'
 import { formatAmount, formatDateTime } from '../components/useChannelFormat'
 import { checkPermi } from '@/utils/permission'
 import { resolveChannelFile } from '../components/useChannelFiles'
@@ -242,6 +251,8 @@ const load = async () => {
 }
 
 const receiptVisible = ref(false)
+/** 这一单还没收清的期次（选核销目标用） */
+const { plans: receiptPlans, load: loadReceiptPlans } = useContractPlans()
 const receiptForm = reactive<ReceiptConfirmRequest & { withBankFee: boolean; deductionFileIds: string }>({
   receivedAmount: 0,
   receivedDate: null,
@@ -249,7 +260,9 @@ const receiptForm = reactive<ReceiptConfirmRequest & { withBankFee: boolean; ded
   note: '',
   withBankFee: false,
   // 手续费平账的凭证（平账申请必填附件）
-  deductionFileIds: ''
+  deductionFileIds: '',
+  // E-12：核销到哪一期（不选则后端按最早未收清自动选）
+  planId: null
 })
 
 /** 报称金额与实际到账的差额（常见是银行手续费） */
@@ -264,9 +277,12 @@ const openReceipt = async (item: FinanceInstruction) => {
     payerPartyId: null,
     note: '',
     withBankFee: false,
-    deductionFileIds: ''
+    deductionFileIds: '',
+    planId: item.receivable_plan_id ?? null
   })
   receiptVisible.value = true
+  // 先把这一单的期次拉下来，配对结果出来会自动选中「金额最吻合」的那期
+  loadReceiptPlans(item.contract_id)
   // 付款方只有一家时直接带出来，财务不用每次都点一下；多家时仍让人选
   try {
     const parties = (

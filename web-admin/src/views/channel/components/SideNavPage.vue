@@ -6,6 +6,7 @@
   -->
   <div class="sidenav-page">
     <nav class="sidenav-page__nav">
+      <!-- 每项可以带一枚「待处理」角标（如财务的待开票 / 待查账条数），没角标就不占位 -->
       <div
         v-for="item in visibleTabs"
         :key="item.key"
@@ -13,7 +14,8 @@
         :class="{ 'is-active': active === item.key }"
         @click="select(item.key)"
       >
-        {{ item.label }}
+        <span class="sidenav-page__label">{{ item.label }}</span>
+        <span v-if="item.badge && item.badge() > 0" class="sidenav-page__badge">{{ item.badge() > 99 ? '99+' : item.badge() }}</span>
       </div>
     </nav>
     <div class="sidenav-page__body">
@@ -33,7 +35,7 @@ defineOptions({ name: 'ChannelSideNavPage' })
 
 const props = defineProps<{
   /** 每项：key + 标题 + 组件（用 defineAsyncComponent 按需加载）。一项可以装多个组件，依次往下排 */
-  tabs: { key: string; label: string; comp: Component | Component[]; perm?: string[] }[]
+  tabs: { key: string; label: string; comp: Component | Component[]; perm?: string[]; badge?: () => number }[]
   /** 默认选中的项 */
   defaultTab?: string
 }>()
@@ -90,6 +92,10 @@ watch(
 }
 
 .sidenav-page__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   padding: 8px 12px;
   border-radius: 6px;
   font-size: 14px;

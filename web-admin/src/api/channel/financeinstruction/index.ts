@@ -50,6 +50,8 @@ export interface InstructionCreateRequest {
 
 export interface ReceiptConfirmRequest {
   receivedAmount: number
+  /** 核销到哪一期；不传按「最早未收清」自动选 */
+  planId?: number | null
   receivedDate?: string | null
   payerPartyId?: number | null
   note?: string | null

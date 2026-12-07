@@ -161,7 +161,7 @@ public class ChannelFinanceInstructionService {
         businessGuard.lockOpportunity(opportunityId);
         businessGuard.amount(request.receivedAmount(), true);
 
-        Long planId = planId(instruction);
+        Long planId = resolveTargetPlan(instruction, request.planId());
         ReceiptSaveReqVO receipt = new ReceiptSaveReqVO();
         receipt.setOpportunityId(opportunityId);
         receipt.setCode("FIN-" + id + "-" + LocalDate.now().toString().replace("-", ""));
@@ -317,6 +317,36 @@ public class ChannelFinanceInstructionService {
                 .stream().findFirst().orElseThrow(() -> exception(INVALID_REFERENCE));
     }
 
+    /**
+     * 核销目标期次：财务在面板里点了「这一笔核到第 N 期」就用它，否则沿用自动规则。
+     *
+     * <p>手动指定也要校验：必须是同一份合同的、有效、且确实还没收清——
+     * 否则财务手滑点到已收齐的期次，核销会因超收被拒，报错还看不出是选错了哪一期。
+     */
+    private Long resolveTargetPlan(Map<String, Object> instruction, Long requestedPlanId) {
+        if (requestedPlanId == null) {
+            return planId(instruction);
+        }
+        Long contractId = ((Number) instruction.get("contract_id")).longValue();
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
+                "SELECT p.id, p.amount - COALESCE((SELECT SUM(a.amount) FROM channel_receipt_allocation a"
+                        + "   WHERE a.receivable_plan_id=p.id AND a.tenant_id=p.tenant_id AND a.deleted=0 AND a.status='active'),0)"
+                        + " - COALESCE((SELECT SUM(d.amount) FROM channel_receivable_deduction d"
+                        + "   WHERE d.receivable_plan_id=p.id AND d.tenant_id=p.tenant_id AND d.deleted=0"
+                        + "   AND d.status='approved'),0) AS outstanding"
+                        + " FROM channel_receivable_plan p WHERE p.id=? AND p.contract_id=? AND p.tenant_id=?"
+                        + " AND p.deleted=0 AND p.status='active'",
+                requestedPlanId, contractId, ChannelTenantContext.tenantId());
+        if (rows.isEmpty()) {
+            throw new ServiceException(INVALID_REFERENCE.getCode(), "这一期不属于该合同，或已取消，请重新选");
+        }
+        BigDecimal outstanding = (BigDecimal) rows.getFirst().get("outstanding");
+        if (outstanding == null || outstanding.signum() <= 0) {
+            throw new ServiceException(INVALID_STATE.getCode(), "这一期已经收清了，请选还没收清的那一期");
+        }
+        return requestedPlanId;
+    }
+
     private Long planId(Map<String, Object> instruction) {
         Object planId = instruction.get("receivable_plan_id");
         if (planId != null) {
@@ -362,12 +392,14 @@ public class ChannelFinanceInstructionService {
      * 不传就不自动发起平账，只在指令备注里提示财务手工补一张。
      */
     public record ReceiptConfirmRequest(BigDecimal receivedAmount, LocalDate receivedDate, Long payerPartyId,
-                                       String note, Boolean withBankFee, String deductionFileIds) {
+                                       String note, Boolean withBankFee, String deductionFileIds,
+                                       /** 财务核对后手动指定核销到哪一期；不传按「最早未收清」自动选 */
+                                       Long planId) {
 
         /** 兼容老调用方：不带凭证时不会自动发起手续费平账 */
         public ReceiptConfirmRequest(BigDecimal receivedAmount, LocalDate receivedDate, Long payerPartyId,
                                      String note, Boolean withBankFee) {
-            this(receivedAmount, receivedDate, payerPartyId, note, withBankFee, null);
+            this(receivedAmount, receivedDate, payerPartyId, note, withBankFee, null, null);
         }
     }
 

@@ -935,6 +935,55 @@ class ChannelBusinessMysqlTest {
     }
 
     /**
+     * E-12：财务确认到账时可以手动指定「核销到哪一期」。
+     * ① 指定同合同的有效期次 → 核销到这一期（而不是系统默认的最早一期）；
+     * ② 指定别家合同的期次 → 拒；③ 指定已收清的期次 → 拒（报错说清是期次问题）。
+     */
+    @Test
+    void financeConfirmHonoursChosenPlanAndRejectsWrongOnes() {
+        login(1L, 1L);
+        // 第二期：还没收
+        jdbc.update("INSERT INTO channel_receivable_plan(id, contract_id, installment_no, name, amount, currency, trigger_type, due_date, owner_user_id, status, tenant_id)"
+                + " VALUES(2,1,2,'终验款',200,'CNY','date',CURRENT_DATE,1,'active',1)");
+        Long instructionId = financeInstructionService.create(new com.company.sales.module.channel.service.finance
+                .ChannelFinanceInstructionService.Request("check_receipt", 1L, 1L, null, new BigDecimal("200"),
+                null, null, null, "终验款到了", null, null));
+
+        // 指到别的商机的期次：拒（先走商机可见性，报「无权访问或操作此商机数据」）
+        jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,tenant_id) VALUES(2,'O2','另一单',1,10,1)");
+        jdbc.update("INSERT INTO channel_contract(id,opportunity_id,code,name,kind,owner_user_id,status,amount,currency,signed_date,tenant_id)"
+                + " VALUES(2,2,'C2','另一份合同','own',1,'signed',500,'CNY',CURRENT_DATE,1)");
+        jdbc.update("INSERT INTO channel_receivable_plan(id, contract_id, installment_no, name, amount, currency, trigger_type, due_date, owner_user_id, status, tenant_id)"
+                + " VALUES(3,2,1,'别家',500,'CNY','date',CURRENT_DATE,1,'active',1)");
+        // 别的合同的期次会被核销层拦下（INVALID_REFERENCE），不写进任何一期
+        assertError(INVALID_REFERENCE.getCode(), () -> financeInstructionService.confirmReceipt(instructionId,
+                new com.company.sales.module.channel.service.finance.ChannelFinanceInstructionService
+                        .ReceiptConfirmRequest(new BigDecimal("200"), null, 1L, null, false, null, 3L)));
+        assertEquals(0, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM channel_receipt_allocation WHERE receivable_plan_id IN (1,2,3)", Integer.class).intValue());
+
+        // 指到已收清的期次：拒（1 号期收齐后再核销 200 会超期，核销层报金额无效）
+        assertError(INVALID_AMOUNT.getCode(), () -> financeInstructionService.confirmReceipt(instructionId,
+                new com.company.sales.module.channel.service.finance.ChannelFinanceInstructionService
+                        .ReceiptConfirmRequest(new BigDecimal("200"), null, 1L, null, false, null, 1L)));
+        // 以上均未写入：到账与核销都不该发生
+        assertEquals(0, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM channel_receipt WHERE id<>1 AND status='confirmed'", Integer.class).intValue());
+
+        // 指到还没收的第二期：核销就落在这一期
+        Long receiptId = financeInstructionService.confirmReceipt(instructionId,
+                new com.company.sales.module.channel.service.finance.ChannelFinanceInstructionService
+                        .ReceiptConfirmRequest(new BigDecimal("200"), null, 1L, null, false, null, 2L));
+        assertNotNull(receiptId);
+        assertEquals(2L, jdbc.queryForObject(
+                "SELECT receivable_plan_id FROM channel_receipt_allocation WHERE receipt_id=? AND status='active'",
+                Long.class, receiptId).longValue());
+        assertEquals(0, new BigDecimal("200").compareTo(jdbc.queryForObject(
+                "SELECT SUM(amount) FROM channel_receipt_allocation WHERE receivable_plan_id=2 AND status='active'",
+                BigDecimal.class)));
+    }
+
+    /**
      * 二期财务指令池：商务发起查账 → 财务确认到账，一步生成到账单并核销。
      */
     @Test

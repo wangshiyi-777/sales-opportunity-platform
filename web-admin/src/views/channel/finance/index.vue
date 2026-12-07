@@ -1,10 +1,15 @@
 <template>
+  <!-- E-12：财务容器页带左侧子导航 + 待处理角标（待开票 / 待查账 / 待补票号） -->
   <SideNavPage :tabs="tabs" default-tab="receivable-ledger" />
 </template>
 
 <script setup lang="ts">
+import { ref } from 'vue'
 import SideNavPage from '../components/SideNavPage.vue'
 import { loadChannelPage as load } from '../components/mergedPage'
+import { FinanceInstructionApi } from '@/api/channel/financeinstruction'
+import { ReceivableLedgerApi } from '@/api/channel/receivableledger'
+import { checkPermi } from '@/utils/permission'
 
 /**
  * 四期：财务合并页（容器页，不物理合并）。
@@ -15,10 +20,52 @@ import { loadChannelPage as load } from '../components/mergedPage'
  */
 defineOptions({ name: 'ChannelFinanceGroup' })
 
+/**
+ * 待处理角标：财务每天打开这个页第一件事就是看「还有几件要开票 / 查账」。
+ * 只对有处理权限的账号拉，普通商务不看财务队列（也不该多打两个请求）。
+ */
+const invoicePending = ref(0)
+const receiptPending = ref(0)
+const missingInvoiceNo = ref(0)
+
+const refreshBadges = async () => {
+  if (!checkPermi(['channel:finance:instruction:handle'])) return
+  try {
+    const [pending, missing] = await Promise.all([
+      FinanceInstructionApi.pending(),
+      ReceivableLedgerApi.invoiceNoMissing().catch(() => [])
+    ])
+    invoicePending.value = (pending ?? []).filter((row) => row.instruction_type === 'issue_invoice').length
+    receiptPending.value = (pending ?? []).filter((row) => row.instruction_type === 'check_receipt').length
+    missingInvoiceNo.value = (missing ?? []).length
+  } catch {
+    // 角标拿不到不影响进页面
+  }
+}
+refreshBadges()
+
 const tabs = [
-  { key: 'receivable-ledger', label: '回款台账', comp: load('receivableledger'), perm: ['channel:receivable-plan:query'] },
-  { key: 'invoice', label: '开票台账', comp: load('invoice'), perm: ['channel:invoice:query'] },
+  {
+    key: 'receivable-ledger',
+    label: '回款台账',
+    comp: load('receivableledger'),
+    perm: ['channel:receivable-plan:query'],
+    badge: () => receiptPending.value
+  },
+  {
+    key: 'invoice',
+    label: '开票台账',
+    comp: load('invoice'),
+    perm: ['channel:invoice:query'],
+    badge: () => invoicePending.value
+  },
   { key: 'payable', label: '应付台账', comp: load('payable'), perm: ['channel:payable:query'] },
-  { key: 'contract-archive', label: '合同归档', comp: load('contractarchive'), perm: ['channel:contract:query'] }
+  {
+    key: 'contract-archive',
+    label: '合同归档',
+    comp: load('contractarchive'),
+    perm: ['channel:contract:query'],
+    badge: () => missingInvoiceNo.value
+  }
 ]
 </script>
