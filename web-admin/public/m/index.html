@@ -1343,6 +1343,25 @@
       .obtn-more {
         margin-top: 8px;
       }
+      /* ---------- E-50 首页商机搜索 ---------- */
+      .hsearch {
+        margin: 4px 4px 10px;
+      }
+      .hsearch-result {
+        margin-top: 6px;
+      }
+      .hsearch-row .item-title {
+        font-size: 14px;
+      }
+      .hsearch-type {
+        flex: none;
+        font-size: 11px;
+        color: var(--ink-3);
+        border: 1px solid var(--rule);
+        border-radius: 3px;
+        padding: 0 4px;
+      }
+
       /* ---------- E-32 底部安全区 + 轻触反馈 ---------- */
       .tbtn,
       .tfilter-chip,
@@ -2316,6 +2335,77 @@
         )
       }
 
+      /**
+       * E-50：首页商机搜索。
+       * 调的是桌面同一个全局搜索接口（商机 / 客户 / 渠道 / 合同），手机只看商机与渠道结果；
+       * 防抖 300ms、请求序号防乱序，点结果进该商机详情。
+       */
+      let homeSearchSeq = 0
+      let homeSearchTimer
+      function oppSearchBar() {
+        return (
+          '<div class="hsearch"><label class="search-box">' + SEARCH_ICON +
+          '<input class="input" id="homeSearch" type="search" placeholder="搜项目、客户或渠道" autocomplete="off" /></label>' +
+          '<div id="homeSearchResult" class="hsearch-result" hidden></div></div>'
+        )
+      }
+      function bindHomeSearch(root) {
+        const input = root.querySelector('#homeSearch')
+        const box = root.querySelector('#homeSearchResult')
+        if (!input || !box) return
+        input.oninput = () => {
+          const keyword = input.value.trim()
+          clearTimeout(homeSearchTimer)
+          if (!keyword) {
+            box.hidden = true
+            box.innerHTML = ''
+            return
+          }
+          homeSearchTimer = setTimeout(async () => {
+            const seq = ++homeSearchSeq
+            box.hidden = false
+            box.innerHTML = '<div class="item-empty">正在搜…</div>'
+            try {
+              const rows = await api('/channel/search?keyword=' + encodeURIComponent(keyword))
+              if (seq !== homeSearchSeq) return
+              // 手机上只留「商机 / 渠道」两类：客户与合同点进去也是同一张单，列出来反而长
+              const picked = (rows || []).filter((row) => row.type === 'opportunity' || row.type === 'party').slice(0, 8)
+              box.innerHTML = picked.length
+                ? '<div class="list">' + picked.map((row) =>
+                    '<div class="item tap hsearch-row" data-route="' + esc(row.route || '') + '">' +
+                    '<div class="item-top"><span class="item-title">' + esc(row.title) + '</span>' +
+                    '<span class="hsearch-type">' + esc(row.typeLabel || '') + '</span></div>' +
+                    (row.subtitle ? '<div class="item-sub">' + esc(row.subtitle) + '</div>' : '') + '</div>'
+                  ).join('') + '</div>'
+                : '<div class="item-empty">没搜到「' + esc(keyword) + '」</div>'
+              box.querySelectorAll('[data-route]').forEach((el) => {
+                el.onclick = () => openSearchResult(el.dataset.route)
+              })
+            } catch (e) {
+              if (seq !== homeSearchSeq) return
+              box.innerHTML = '<div class="item-empty">' + esc(e.message) + '</div>'
+            }
+          }, 300)
+        }
+      }
+      /** 搜索结果点开：商机直接进详情；渠道 / 客户进商机页并按名字筛 */
+      function openSearchResult(route) {
+        if (!route) return
+        const [path, search] = route.split('?')
+        const params = new URLSearchParams(search || '')
+        const name = params.get('name') || ''
+        const id = params.get('id')
+        if (id) {
+          // 搜到的商机：按「列表页 → 详情」的既有导航进详情，返回键能回到列表
+          switchTab('opps')
+          rememberScroll()
+          push(() => renderOpportunity(Number(id)))
+          return
+        }
+        state.oppKeyword = name
+        switchTab('opps')
+      }
+
       async function renderHome() {
         const gen = beginRender()
         setTitle('渠道助手', false)
@@ -2336,6 +2426,8 @@
           view.innerHTML =
             '<div class="today">' + (d.getMonth() + 1) + '月' + d.getDate() + '日 星期' + WEEK[d.getDay()] + '</div>' +
             extraTabsBar() +
+            // E-50：首页顶部商机搜索（按名称/渠道/客户），结果点开直接进详情
+            oppSearchBar() +
             flowPanel(a) +
             (debt ? debtGroup(debt, debtChannels || []) : '') +
             group(
@@ -2353,6 +2445,7 @@
           bindOppLinks(view)
           bindTaskButtons(view, tasks)
           bindTaskFilters(view)
+          bindHomeSearch(view)
           bindExtraTabs(view)
           // 有逾期时点这一格直接去核账（没有财务权限的人这一格本来就不会显示）
           if ($('flowDue') && (identity.caps || {}).capFinanceOps) {
