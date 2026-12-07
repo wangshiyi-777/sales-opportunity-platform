@@ -19,6 +19,12 @@
 
 ## 二、已落地亮点记录（Shipped）
 
+### 2026-12-07 「新目标 E-48」财务看板「最久等待」告警 + 前三件清单
+
+- 落地：`finance/FinanceQueueBoard.vue`——任一队列最久一件 ≥ 3 天时整卡转警示色、角标反白、行内写「该催一下了」；每张卡补一张「等了最久的前三件」清单（项目名 / 等了几天 / 多少钱），财务不用点开台账就知道先处理哪几件。
+- 边界：仅 `channel:finance:instruction:handle` 渲染；数据仍来自既有 `pending` 接口（按创建时间算等待天数）。
+- 门禁：`check-ux-boldness.sh` / `pnpm ts:check` / `check-channel-services.sh` 全绿；eslint 0 error。
+
 ### 2026-12-07 「新目标 E-47」项目时间线「按人筛选」
 
 - 落地：`ProjectTimelinePanel.vue` 把原来只做装饰的一排人员小点换成人员下拉（带头像色块与各自条数）：选谁只看谁的动作，clearable 再点一次取消；「只看我的动作」与按人互斥，点按人会自动放开「只看我的」。

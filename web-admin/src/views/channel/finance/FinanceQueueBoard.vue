@@ -15,7 +15,7 @@
         :key="card.key"
         type="button"
         class="qcard"
-        :class="{ 'is-empty': card.count === 0 }"
+        :class="{ 'is-empty': card.count === 0, 'is-late': card.late }"
         @click="emit('open', card.key)"
       >
         <div class="qcard__top">
@@ -27,10 +27,18 @@
           <template v-if="card.count > 0">
             <span v-if="card.oldestDays != null">最久等了 {{ card.oldestDays }} 天</span>
             <span v-else>刚交过来</span>
-            <span v-if="card.sample" class="qcard__sample">· {{ card.sample }}</span>
+            <span v-if="card.late" class="qcard__late-inline">该催一下了</span>
           </template>
           <template v-else>没有待处理</template>
         </div>
+        <!-- E-48：前三件是谁提的、多少钱：财务看一眼就知道先从哪件下手 -->
+        <ul v-if="card.top.length" class="qcard__list">
+          <li v-for="item in card.top" :key="item.id" class="qcard__item">
+            <span class="qcard__item-name">{{ item.name }}</span>
+            <span class="qcard__item-days">{{ item.days == null ? '' : `${item.days} 天` }}</span>
+            <span class="qcard__item-amount">{{ item.amount == null ? '—' : formatWan(item.amount) }}</span>
+          </li>
+        </ul>
       </button>
     </div>
   </div>
@@ -76,13 +84,26 @@ const cardOf = (type: 'issue_invoice' | 'check_receipt', key: 'invoice' | 'recei
     .map((row) => daysSince(row.create_time))
     .filter((days): days is number => days != null)
     .sort((a, b) => b - a)[0]
+  // E-48：按「等了最久」排，前三件列出来；同一件不必重复出现
+  const top = rows
+    .map((row) => ({
+      id: row.id,
+      name: row.opportunity_name || row.contract_name || '未命名项目',
+      amount: row.requested_amount == null ? null : Number(row.requested_amount),
+      days: daysSince(row.create_time)
+    }))
+    .sort((a, b) => (b.days ?? 0) - (a.days ?? 0))
+    .slice(0, 3)
   return {
     key,
     label,
     count: rows.length,
     amount: rows.length ? Math.round(amount * 100) / 100 : null,
     oldestDays: oldest ?? null,
-    sample: rows[0]?.opportunity_name ?? null
+    // E-48：超过 3 天没处理就是该提醒的程度（财务隔天都会看一次）
+    late: oldest != null && oldest >= 3,
+    sample: rows[0]?.opportunity_name ?? null,
+    top
   }
 }
 
@@ -143,6 +164,16 @@ defineExpose({ reload: load })
     cursor: default;
     opacity: 0.75;
   }
+
+  &.is-late {
+    border-color: var(--el-color-danger-light-5);
+    background: var(--el-color-danger-light-9);
+
+    .qcard__badge {
+      color: var(--el-color-danger);
+      background: var(--el-bg-color);
+    }
+  }
 }
 
 .qcard__top {
@@ -181,6 +212,46 @@ defineExpose({ reload: load })
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.qcard__late-inline {
+  margin-left: 6px;
+  color: var(--el-color-danger);
+}
+
+/* E-48：前三件清单（左名 / 中等天 / 右钱） */
+.qcard__list {
+  margin: 4px 0 0;
+  padding: 4px 0 0;
+  list-style: none;
+  border-top: 1px dashed var(--el-border-color-lighter);
+}
+
+.qcard__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 48px 92px;
+  gap: 8px;
+  align-items: baseline;
+  padding: 2px 0;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.qcard__item-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--el-text-color-regular);
+}
+
+.qcard__item-days,
+.qcard__item-amount {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.qcard__item-amount {
+  color: var(--el-text-color-primary);
 }
 
 .qcard__sample {
