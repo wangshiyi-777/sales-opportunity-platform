@@ -19,6 +19,15 @@
 
 ## 二、已落地亮点记录（Shipped）
 
+### 2026-12-07 「重磅 Epic 马拉松」第 7 轮（E-07 项目详情整页拖入文件自动拆卡）
+
+- 摩擦：合同、回单、微信截图拿到手，要先点「记一笔」、选文件、再找对项目，三步才进得了账本。
+- 落地：
+  - `project/useGlobalDropzone.ts`：计数器式 dragDepth（子元素间来回不闪）、只认 `dataTransfer.types` 带 `Files` 的拖拽、`dragover` 再挡一次防止 WebKit 吞 drop；无 `channel:inbox:create` 不挂监听。
+  - `project/ProjectDropOverlay.vue`：克制的虚线引导浮层（不是铺满颜色的全屏卡），说清「松手会怎样、拆出来的要人工确认」，并显示本次文件数 / 超量提示。
+  - `project/detail.vue`：逐个上传 → fileIds → `InboxApi.submit`（附「来自项目 X 拖入」的说明）→ 打开助手待确认列表当场核对；上传失败的单独列出文件名。
+- 门禁：`check-ux-boldness.sh` 通过；`pnpm ts:check` 0 报错；`check-channel-services.sh` 绿。
+
 ### 2026-12-07 「重磅 Epic 马拉松」第 6 轮（E-06 工作台待办批量闪电操作坞）
 
 - 摩擦：逾期/开票未收一天十几条，逐条催一遍要开十几个抽屉；想「这批都明天再说」只能一条条点。

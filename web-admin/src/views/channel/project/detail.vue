@@ -83,12 +83,19 @@
       :inline-id="id"
       :nav-list="navList"
       @changed="reload"
+      @close="closeBody"
     />
+
+    <!-- E-07：整页拖入文件自动拆卡。松手先上传，再交给收件 API 拆成待确认卡片 -->
+    <ProjectDropOverlay :active="dragging" :count="fileCount" :max-files="maxFiles" />
   </ContentWrap>
 </template>
 
 <script setup lang="ts">
+import { checkPermi } from '@/utils/permission'
 import { useChannelPerm } from '../components/useChannelPerm'
+import { useAgentContext } from '../components/agent/useAgentContext'
+import { ElMessage } from 'element-plus'
 import { formatWan } from '../components/useChannelFormat'
 import { DICT_TYPE, getStrDictOptions } from '@/utils/dict'
 import {
@@ -103,6 +110,10 @@ import { OpportunityPartyApi } from '@/api/channel/opportunityparty'
 import { PartyApi } from '@/api/channel/party'
 import { EvidenceApi } from '@/api/channel/evidence'
 import OpportunityDetailDrawer from '../opportunity/OpportunityDetailDrawer.vue'
+import ProjectDropOverlay from './ProjectDropOverlay.vue'
+import { useGlobalDropzone } from './useGlobalDropzone'
+import { uploadChannelFile, serializeFileIds, parseFileIds } from '../components/useChannelFiles'
+import { InboxApi } from '@/api/channel/inbox'
 
 /**
  * 项目详情：从线索到收完钱一页到底。
@@ -111,6 +122,8 @@ import OpportunityDetailDrawer from '../opportunity/OpportunityDetailDrawer.vue'
  * （inline 形态，不弹抽屉），所以商机、合同、交付、应收的明细都在同一页里。
  */
 defineOptions({ name: 'ChannelProjectDetail' })
+
+const { openAgent } = useAgentContext()
 
 const { canSecret, canPresales, canContract } = useChannelPerm()
 
@@ -336,10 +349,98 @@ const applyJump = async () => {
   bodyRef.value?.open({ id: id.value, name: opp.value?.name }, tab, action)
 }
 
+// ---------------------------------------------------------------- E-07 整页拖入拆卡
+
+const canDropInbox = computed(() => checkPermi(['channel:inbox:create']))
+
+/**
+ * 拖进来之后：逐个上传 → 拼成 fileIds → 调收件 submit。
+ * 后端会按内容拆出「跟进 / 交付修改 / 查账 / 开票」四类卡片，写账本仍要人工点「确认入库」。
+ * 拆完自动打开助手抽屉的待确认列表，让用户当场核对；这里不替他点确认。
+ */
+const handleDroppedFiles = async (files: File[]) => {
+  const loadingRef = ElMessage({
+    message: `正在读取 ${files.length} 个文件…`,
+    type: 'info',
+    duration: 0,
+    showClose: false
+  })
+  try {
+    const ids: number[] = []
+    const failed: string[] = []
+    for (const file of files) {
+      try {
+        const item = await uploadChannelFile(file)
+        if (item) ids.push(item.id)
+        else failed.push(file.name)
+      } catch {
+        failed.push(file.name)
+      }
+    }
+    if (!ids.length) {
+      ElMessage.error('文件都没能上传，可能是格式或网络问题')
+      return
+    }
+    const result = await InboxApi.submit({
+      fileIds: serializeFileIds([...parseFileIds(null), ...ids].slice(0, maxFiles)),
+      rawText: `来自项目「${opp.value?.name ?? ''}」拖入的 ${files.length} 个文件`,
+      sourceChannel: 'web'
+    })
+    const cardCount = result?.cards?.length ?? 0
+    if (result?.degraded && cardCount <= 1) {
+      ElMessage.warning('没认出具体事项，已按原文收下，可在待确认里手工核对')
+    } else {
+      ElMessage.success(`拆出 ${cardCount} 件事，请在待确认卡片里核对后入库`)
+    }
+    if (failed.length) {
+      ElMessage.warning(`有 ${failed.length} 个文件没上传成功：${failed.join('、')}`)
+    }
+    // 打开助手，用户当场确认；不自动入库是铁律
+    openAgent('我刚把文件拖进了这个项目，帮我把拆出来的事项列出来')
+  } catch {
+    ElMessage.error('读取文件失败，稍后再试')
+  } finally {
+    loadingRef.close()
+  }
+}
+
+/** 拆完卡片后助手抽屉会盖在商机详情上，关掉抽屉时回到项目详情本身 */
+const closeBody = () => {
+  bodyRef.value?.close?.()
+}
+
+const {
+  dragging,
+  fileCount,
+  maxFiles,
+  onDragEnter,
+  onDragOver,
+  onDragLeave,
+  onDrop
+} = useGlobalDropzone({
+  enabled: () => canDropInbox.value && !!id.value,
+  maxFiles: 5,
+  onDrop: handleDroppedFiles
+})
+
 onMounted(async () => {
   await load()
   loadNav()
   await applyJump()
+  // 只有有收件权限的人才挂整页拖拽；其他人拖文件仍走浏览器默认（下载/打开）
+  if (canDropInbox.value) {
+    window.addEventListener('dragenter', onDragEnter)
+    window.addEventListener('dragover', onDragOver)
+    window.addEventListener('dragleave', onDragLeave)
+    window.addEventListener('drop', onDrop)
+  }
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('dragenter', onDragEnter)
+  window.removeEventListener('dragover', onDragOver)
+  window.removeEventListener('dragleave', onDragLeave)
+  window.removeEventListener('drop', onDrop)
 })
 watch(id, async () => {
   await load()
