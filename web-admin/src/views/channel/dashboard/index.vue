@@ -18,7 +18,14 @@
             </button>
           </div>
         </div>
-        <div class="dash-head__date">{{ headline }}</div>
+        <!-- E-44：一句话 + 三个可点的今日数字 -->
+        <DashTodayLine
+          :headline="headline"
+          :overdue-count="todayOverdueCount"
+          :follow-today-count="Number(todayFollowCount ?? 0)"
+          :week-collect-count="weekToCollect"
+          @go="onTodayGo"
+        />
       </div>
       <div class="dash-head__actions">
         <el-button :icon="Refresh" circle title="刷新" @click="getData" />
@@ -510,6 +517,7 @@ import TodoRowActionDock from './TodoRowActionDock.vue'
 import DashMorningBrief from './DashMorningBrief.vue'
 import DashDataCheckCards from './DashDataCheckCards.vue'
 import DashWeekThreeQuestions from './DashWeekThreeQuestions.vue'
+import DashTodayLine from './DashTodayLine.vue'
 import { DataCheckApi, type DataCheckSummary } from '@/api/channel/datacheck'
 import DashboardChasePreviewDrawer from './DashboardChasePreviewDrawer.vue'
 import TodoBatchBar from './TodoBatchBar.vue'
@@ -1443,6 +1451,18 @@ const goRoute = (route: string) => {
     }
   }
   router.push({ path, query })
+}
+
+/** E-44：今天已过期还没办掉的件数（与 headline 同口径） */
+const todayOverdueCount = computed(() => filteredRisks.value.filter((row) => overdueDays(row.dueTime) > 0).length)
+/** E-44：今日线三个数字点去哪 */
+const onTodayGo = (key: 'overdue' | 'follow' | 'collect') => {
+  if (key === 'collect') router.push({ path: '/channel/receivable-ledger', query: { focus: 'overdue' } })
+  else if (key === 'follow') router.push({ path: '/channel/project', query: { flag: 'follow-today' } })
+  else {
+    // 过期未处理：就在本页，滚到待办区
+    document.querySelector('.todo')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
 }
 
 /** E-39：本周到期的应收期次笔数（来自风险清单中的应收临期/逾期） */

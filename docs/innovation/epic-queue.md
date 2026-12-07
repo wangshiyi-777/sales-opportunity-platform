@@ -88,7 +88,7 @@
 | **E-41** | ✅ 已落地 (927ec0b) | `web-admin/src/views/channel/project/detail.vue` | **登记到账「金额与发票对齐」**：填金额时实时比对所选期次的还差、发票净额，偏差超过 1 元即标黄并给一句「可能是手续费 / 可能是分期」的提示。 | 金额校验仍以后端为准。 |
 | **E-42** | ✅ 已落地 (590840c) | `web-admin/src/views/channel/project/detail/ProjectMilestonePanel.vue` | **里程碑「逾期与下一节点」条**：面板顶部一行「已完成 X/Y · 下一个：名称（计划日，已过 N 天）」，逾期节点行左侧红条。 | 只读；完成操作沿用既有权限。 |
 | **E-43** | ✅ 已落地 (ec0d68e) | `web-admin/src/views/channel/debt/index.vue` | **还款承诺「兑现率与最近承诺」摘要条**：顶部一行「承诺 N 笔 · 已兑现 X% · 最近一次承诺 Y 天前」，点条筛出未兑现的。 | 页面级缺款权限不变。 |
-| **E-44** | 待落地 | `web-admin/src/views/channel/contract/ContractForm.vue` | **合同表单「保存前自检」**：保存前检查金额、签署日、附件、签约主体四项，逐项给勾/叉，未通过项直接定位到对应字段。 | 不改变后端校验。 |
+| **E-44** | ✅ 已落地 | `web-admin/src/views/channel/dashboard/index.vue`、新 `dashboard/DashTodayLine.vue` | **合同表单「保存前自检」**：保存前检查金额、签署日、附件、签约主体四项，逐项给勾/叉，未通过项直接定位到对应字段。 | 不改变后端校验。 |
 | **E-45** | 待落地 | `web-admin/src/views/channel/reviewboard/index.vue` | **复盘「目标 vs 实际」对比条**：年度目标进度条旁加「按当前节奏预计达成 %」，低于 80% 转警示色。 | 目标数据沿用年度目标接口权限。 |
 | **E-46** | 待落地 | `web-admin/src/views/channel/invoice/index.vue` | **开票台账「待补票号」快捷条**：顶部一行「N 张票已开未填票号」，点开只列这些行，行内直接补票号回车保存。 | 需 `channel:invoice:update`。 |
 | **E-47** | 待落地 | `web-admin/src/views/channel/project/detail/ProjectTimelinePanel.vue` | **时间线「按人筛选」下拉**：在「只看我的」旁加人员下拉（头像色块），选人只看这个人的动作；再点一次取消。 | 人员列表只来自本单事件里出现过的操作人。 |
