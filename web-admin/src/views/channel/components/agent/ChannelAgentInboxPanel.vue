@@ -39,6 +39,22 @@
       </div>
     </div>
 
+    <!-- E-19：已认领项目的一键全部入库（没认领的留在原位，点选项目后再入库） -->
+    <div v-if="items.length && canAdopt" class="ai-inbox__bulk">
+      <span class="ai-inbox__bulk-text">
+        已认领 {{ claimableCount }} 件<span v-if="claimableCount < items.length"> · 另有 {{ items.length - claimableCount }} 件还没选项目</span>
+      </span>
+      <el-button
+        v-if="claimableCount"
+        size="small"
+        type="primary"
+        :loading="adoptAllLoading"
+        @click="adoptAll"
+      >
+        一键全部确认入库
+      </el-button>
+    </div>
+
     <div v-if="!items.length && !loading" class="ai-inbox__empty">
       没有待确认的收件。粘贴一段聊天记录，或拖入图片 / Word / Excel / txt，AI 会拆成卡片放这里。
     </div>
@@ -52,11 +68,54 @@
 
       <div v-if="item.raw_text" class="ai-inbox__text">{{ item.raw_text }}</div>
 
+      <!--
+        E-19：卡片原位改字改类型改金额。点标题 / 类型 / 金额就地变成输入，
+        回车或失焦即保存到这张卡（只用改，不额外打接口；确认入库时才落库）。
+      -->
       <div v-for="(card, index) in item.cards" :key="index" class="ai-inbox__card">
         <el-checkbox v-model="card.checked" />
-        <span class="ai-inbox__kind">{{ INBOX_KIND_LABELS[card.kind] ?? card.kind }}</span>
-        <span class="ai-inbox__title">{{ card.title }}</span>
-        <span v-if="card.amount != null" class="ai-inbox__amount">{{ formatAmount(card.amount, '') }}</span>
+        <el-select
+          v-model="card.kind"
+          size="small"
+          class="ai-inbox__kind-pick"
+          @change="markDirty(item)"
+        >
+          <el-option
+            v-for="(label, kind) in INBOX_KIND_LABELS"
+            :key="kind"
+            :label="label"
+            :value="kind"
+          />
+        </el-select>
+        <input
+          v-if="editingCard === `${item.id}:${index}:title`"
+          :ref="(el) => setEditRef(el, `${item.id}:${index}:title`)"
+          v-model="card.title"
+          class="ai-inbox__edit"
+          @keydown.enter.prevent="editingCard = ''"
+          @blur="editingCard = ''"
+        />
+        <span
+          v-else
+          class="ai-inbox__title"
+          :title="'点一下直接改'"
+          @click="startEdit(`${item.id}:${index}:title`)"
+        >{{ card.title || '（点一下补标题）' }}</span>
+        <input
+          v-if="editingCard === `${item.id}:${index}:amount`"
+          :ref="(el) => setEditRef(el, `${item.id}:${index}:amount`)"
+          :value="card.amount ?? ''"
+          class="ai-inbox__edit is-num"
+          inputmode="decimal"
+          @keydown.enter.prevent="commitAmount(card, $event)"
+          @blur="commitAmount(card, $event)"
+        />
+        <span
+          v-else
+          class="ai-inbox__amount"
+          :class="{ 'is-empty': card.amount == null }"
+          @click="startEdit(`${item.id}:${index}:amount`)"
+        >{{ card.amount == null ? '填金额' : formatAmount(card.amount, '') }}</span>
       </div>
 
       <div class="ai-inbox__foot">
@@ -82,6 +141,7 @@
 </template>
 
 <script setup lang="ts">
+import type { ComponentPublicInstance } from 'vue'
 import { InboxApi, InboxItem, INBOX_KIND_LABELS } from '@/api/channel/inbox'
 import OpportunitySelect from '../OpportunitySelect.vue'
 import { formatAmount, formatDateTime } from '../useChannelFormat'
@@ -113,6 +173,67 @@ const submitting = ref(false)
 const items = ref<InboxItem[]>([])
 const picked = reactive<Record<number, number | undefined>>({})
 const savingId = ref<number>()
+const adoptAllLoading = ref(false)
+
+/** 正在原位编辑的格子：`${itemId}:${index}:${field}` */
+const editingCard = ref('')
+const editRefs = new Map<string, HTMLInputElement>()
+const setEditRef = (el: Element | ComponentPublicInstance | null, key: string) => {
+  if (el instanceof HTMLInputElement) editRefs.set(key, el)
+}
+const startEdit = (key: string) => {
+  editingCard.value = key
+  nextTick(() => editRefs.get(key)?.focus())
+}
+
+/** 改金额：允许「1.2万」这种写法，落成元；清空表示没有金额 */
+const commitAmount = (card: { amount?: number | null }, event: Event) => {
+  const raw = (event.target as HTMLInputElement).value.trim()
+  const match = /^(\d+(?:\.\d+)?)\s*(万|w|W)?$/.exec(raw)
+  card.amount = match ? Math.round(Number(match[1]) * (match[2] ? 10000 : 1) * 100) / 100 : null
+  editingCard.value = ''
+}
+
+const markDirty = (_item: InboxItem) => {
+  // 只用于触发一次渲染，不落库：卡片本身是待确认草稿
+  void _item
+}
+
+/** 已认领项目（能一键入库）的件数 */
+const claimableCount = computed(
+  () => items.value.filter((item) => Number(picked[item.id] ?? item.matched_opportunity_id) > 0).length
+)
+
+/**
+ * 一键全部入库：按件顺序逐条采纳，每件的勾选卡片各自落库；
+ * 单件失败不影响其它件，最后统一报「成功几件、失败几件」。
+ */
+const adoptAll = async () => {
+  if (adoptAllLoading.value) return
+  adoptAllLoading.value = true
+  let done = 0
+  let failed = 0
+  try {
+    for (const item of items.value) {
+      const opportunityId = Number(picked[item.id] ?? item.matched_opportunity_id)
+      if (!opportunityId) continue
+      const cards = (item.cards ?? []).filter((card) => card.checked)
+      if (!cards.length) continue
+      try {
+        await InboxApi.adopt({ id: item.id, opportunityId, cards })
+        done += 1
+      } catch {
+        failed += 1
+      }
+    }
+    if (done) message.success(`已入库 ${done} 件${failed ? `，${failed} 件没成功` : ''}`)
+    else if (failed) message.error(`${failed} 件都没入库，检查一下项目与权限`)
+    await load()
+    emit('changed')
+  } finally {
+    adoptAllLoading.value = false
+  }
+}
 
 const normalize = (item: InboxItem): InboxItem => {
   let cards = item.parsed_payload
@@ -290,6 +411,69 @@ defineExpose({ load, pendingCount })
 .ai-inbox__compose.is-dragging :deep(.el-textarea__inner) {
   border-color: var(--el-color-primary);
   background: var(--el-color-primary-light-9);
+}
+
+/* E-19：批量入库条 + 卡片原位改 */
+.ai-inbox__bulk {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 2px 10px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+.ai-inbox__bulk-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.ai-inbox__kind-pick {
+  width: 92px;
+  flex: none;
+}
+
+.ai-inbox__edit {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px;
+  font-size: 13px;
+  color: var(--el-text-color-primary);
+  border: 1px solid var(--el-color-primary);
+  border-radius: 4px;
+  outline: none;
+
+  &.is-num {
+    flex: none;
+    width: 96px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.ai-inbox__amount.is-empty {
+  color: var(--el-text-color-placeholder);
+  border-bottom: 1px dashed var(--el-border-color);
+  cursor: text;
+}
+
+.ai-inbox__title {
+  cursor: text;
+  border-bottom: 1px dashed transparent;
+
+  &:hover {
+    border-bottom-color: var(--el-border-color);
+  }
+}
+
+.ai-inbox__amount {
+  cursor: text;
+
+  &:hover {
+    color: var(--el-color-primary);
+  }
 }
 
 .ai-inbox__empty {
