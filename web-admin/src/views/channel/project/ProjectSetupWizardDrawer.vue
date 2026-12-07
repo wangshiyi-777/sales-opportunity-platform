@@ -26,9 +26,8 @@
       <el-form-item label="付款条款交接说明" required>
         <el-input v-model="form.paymentHandoverNote" type="textarea" :rows="4" maxlength="1000" show-word-limit />
       </el-form-item>
-      <div v-if="scopePreview > 0" class="setup-scope-tip">
-        该商机已有确认方案，派单后会按方案自动带入 {{ scopePreview }} 条交付范围，不用再手敲。
-      </div>
+      <!-- E-14：预检——会带入哪份方案几条、默认里程碑几步、是否已立过项 -->
+      <ProjectSetupPreview :preview="preview" :loading="previewLoading" class="mb-10px" />
     </el-form>
     <template #footer>
       <el-button type="primary" :loading="saving" @click="submit">确认派单</el-button>
@@ -42,6 +41,7 @@ import request from '@/config/axios'
 import { ContractApi, type Contract } from '@/api/channel/contract'
 import { MilestoneTemplateApi, type MilestoneTemplate } from '@/api/channel/milestonetemplate'
 import UserSelect from '../components/UserSelect.vue'
+import ProjectSetupPreview from './ProjectSetupPreview.vue'
 
 const emit = defineEmits<{ success: [] }>()
 const message = useMessage()
@@ -62,6 +62,22 @@ const form = reactive({
 })
 /** 该商机确认方案可带入的交付范围条数（0 不提示） */
 const scopePreview = ref(0)
+/** 立项预检：方案 / 里程碑 / 是否已立过项（打开抽屉就拉，争取在用户填表前显示） */
+const preview = ref<any>(null)
+const previewLoading = ref(false)
+const loadPreview = async (opportunityId: number, ownContractId?: number) => {
+  previewLoading.value = true
+  try {
+    preview.value = await request.get({
+      url: '/channel/project/setup/preview',
+      params: { opportunityId, ownContractId }
+    })
+  } catch {
+    preview.value = null
+  } finally {
+    previewLoading.value = false
+  }
+}
 
 const open = async (opportunityId: number) => {
   Object.assign(form, {
@@ -80,6 +96,8 @@ const open = async (opportunityId: number) => {
     templates.value = options
     form.ownContractId = contracts.value[0]?.id
     form.milestoneTemplateId = options.find((item) => item.isDefault)?.id
+    // 预检与取合同并行：不阻塞表单，先出下拉再补预检
+    loadPreview(opportunityId, contracts.value[0]?.id)
     // 预览带入条数失败不影响立项
     scopePreview.value = await request
       .get({ url: '/channel/project/setup/scope-preview', params: { opportunityId } })
@@ -108,6 +126,13 @@ const submit = async () => {
     saving.value = false
   }
 }
+
+watch(
+  () => form.ownContractId,
+  (id) => {
+    if (visible.value && form.opportunityId) loadPreview(form.opportunityId, id)
+  }
+)
 
 defineExpose({ open })
 </script>

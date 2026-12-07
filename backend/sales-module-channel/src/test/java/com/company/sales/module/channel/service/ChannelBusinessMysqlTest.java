@@ -143,6 +143,7 @@ class ChannelBusinessMysqlTest {
     @Resource private com.company.sales.module.channel.service.project.ChannelProjectBoardService boardService;
     @Resource private com.company.sales.module.channel.service.partyprofile.ChannelPartyCooperationService cooperationService;
     @Resource private com.company.sales.module.channel.service.delivery.ChannelDeliveryItemQuickService deliveryQuickService;
+    @Resource private com.company.sales.module.channel.service.delivery.ChannelProjectSetupPreviewService setupPreviewService;
     @Resource private ChannelOpportunityAssociationService associationService;
     @Resource private TestPermissionApi permissionApi;
     @Resource private com.company.sales.module.channel.service.invoice.ChannelInvoiceService invoiceService;
@@ -5267,6 +5268,8 @@ class ChannelBusinessMysqlTest {
             com.company.sales.module.channel.service.project.ChannelProjectBoardService.class,
             com.company.sales.module.channel.service.partyprofile.ChannelPartyCooperationService.class,
             com.company.sales.module.channel.service.delivery.ChannelDeliveryItemQuickService.class,
+            com.company.sales.module.channel.service.delivery.ChannelProjectSetupPreviewService.class,
+            com.company.sales.module.channel.service.milestonetemplate.MilestoneTemplateServiceImpl.class,
             com.company.sales.module.channel.service.finance.ChannelReceivableDeductionService.class,
             com.company.sales.module.channel.service.finance.ChannelFinanceInstructionService.class,
             com.company.sales.module.channel.service.opportunity.ChannelWinCardService.class,

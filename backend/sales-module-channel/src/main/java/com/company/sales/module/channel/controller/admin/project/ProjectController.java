@@ -45,6 +45,9 @@ public class ProjectController {
     private com.company.sales.module.channel.service.project.ChannelProjectBoardService boardService;
 
     @Resource
+    private com.company.sales.module.channel.service.delivery.ChannelProjectSetupPreviewService projectSetupPreviewService;
+
+    @Resource
     private com.company.sales.module.channel.service.delivery.ChannelProjectSetupService projectSetupService;
 
     @Resource
@@ -65,6 +68,17 @@ public class ProjectController {
             @RequestParam(value = "manualManDays", required = false) java.math.BigDecimal manualManDays) {
         projectPnlService.calibrateManDays(id, manualManDays);
         return success(true);
+    }
+
+    @GetMapping("/setup/preview")
+    @Operation(summary = "立项向导预检：会带入哪份方案多少条、默认里程碑几步、是否已立过项")
+    @Parameter(name = "opportunityId", description = "商机编号", required = true)
+    @Parameter(name = "ownContractId", description = "选中的本方合同（可选；不传按没挂合同的老项目判）")
+    @PreAuthorize("@ss.hasPermission('channel:project:assign')")
+    public CommonResult<com.company.sales.module.channel.controller.admin.project.vo.ProjectSetupPreviewRespVO> setupPreview(
+            @RequestParam("opportunityId") Long opportunityId,
+            @RequestParam(value = "ownContractId", required = false) Long ownContractId) {
+        return success(projectSetupPreviewService.preview(opportunityId, ownContractId));
     }
 
     @GetMapping("/setup/scope-preview")

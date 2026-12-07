@@ -19,6 +19,15 @@
 
 ## 二、已落地亮点记录（Shipped）
 
+### 2026-12-07 「重磅 Epic 马拉松」第 14 轮（E-14 立项向导预检：会带入什么先说清）
+
+- 摩擦：立项派单时只看到一句「将带入 N 条」，到底带的是哪版方案、里程碑几步、这一单是不是已经立过项，全靠猜；拿草稿方案立项范围基线还会变。
+- 落地：
+  - 后端 `GET /channel/project/setup/preview`（`ChannelProjectSetupPreviewService`）：优先已确认的最新方案（没有就给最新一版并带状态）、条目数、默认里程碑模板逐步累计天数、是否已立过项与已有范围条数；权限 `channel:project:assign` + 本单写可见性。
+  - 前端 `ProjectSetupPreview.vue`：抽屉顶部一块预检（方案版本 + 条数、里程碑步数与「第 N 天」、已立过项警示），草稿方案整行转警示色；换合同重新预检。
+- 单测：`setupPreviewTellsSolutionMilestonesAndExistingProject`。
+- 门禁：`check-ux-boldness.sh` 通过；`pnpm ts:check` 0 报错；`check-channel-services.sh` 绿（180 + 7）。
+
 ### 2026-12-07 「重磅 Epic 马拉松」第 13 轮（E-13 欠款页三段账龄热力条 + 一键复制渠道对账单）
 
 - 摩擦：欠款页只看得到每家渠道一个总额，看不出「哪家是三个月以上的老账」；要跟渠道负责人对账得开抽屉一条条抄。
