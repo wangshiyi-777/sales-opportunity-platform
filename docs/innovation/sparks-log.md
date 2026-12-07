@@ -19,6 +19,16 @@
 
 ## 二、已落地亮点记录（Shipped）
 
+### 2026-12-07 「重磅 Epic 马拉松」第 1 轮（E-02 看板行内直改下一步 / 计划跟进日）
+
+- 摩擦：改一句「下一步」或挪一下跟进日，要横穿到详情页开大抽屉、填沟通方式/正文，三行单子改五分钟。
+- 落地：
+  - 后端新增 `PUT /channel/opportunity/quick-follow`（`channel:follow-up:create` 权限 + `lockOpportunity` 写权限可见性）→ `FollowUpServiceImpl.quickFollow`：只改两格，落一条 `method=other` 的跟进留痕并同步商机 last/next 三字段；两格无实际变化不堆痕。跨单 `DELIVERY_ONLY` 直接 403，不许覆盖商务的下一步。
+  - 前端新组件 `project/InlineFollowCell.vue` + `project/useInlineFollow.ts`：悬停浮出细铅笔，点一下原地变紧凑输入框 + 日期胶囊（明天 / 3 天后 / 下周一 MM-DD / 自选），Enter 保存、Esc 取消、点外部失焦保存（排除日期面板），输入法组合态不误触；保存后只 patch 当前行，不整表重拉。
+  - 列从「仅售前可见」改为全员可见（跨单只读），交付/财务也能看到这单下一步。
+- 单测：`quickFollowWritesTraceAndRejectsDeliveryOnly` —— 留痕同步、重复提交不重复记、DELIVERY_ONLY 被拒。
+- 门禁：`check-ux-boldness.sh` 通过；`pnpm ts:check` 0 报错；`check-channel-services.sh` 绿（MysqlTest 174 + RulesTest 7）。
+
 ### 2026-12-02 · 回款台账「单行一键催办」话术（对标 S-02 的按单落地版）
 
 - **解决痛点**：财务/商务在回款台账看到某份合同「逾期 X 天 / 开票未收」，要催款还得自己翻是哪几期到期、开的是哪张发票、上次承诺几号——5 分钟对数字。现在行尾点「催办」，直接按账本真实数字拼好一段能发微信的话，复制即发。

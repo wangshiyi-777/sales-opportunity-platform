@@ -5,6 +5,7 @@ import com.company.sales.framework.common.pojo.PageResult;
 import com.company.sales.framework.common.util.object.BeanUtils;
 import com.company.sales.module.channel.controller.admin.followup.vo.FollowUpPageReqVO;
 import com.company.sales.module.channel.controller.admin.followup.vo.FollowUpSaveReqVO;
+import com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunityQuickFollowReqVO;
 import com.company.sales.module.channel.dal.dataobject.followup.FollowUpDO;
 import com.company.sales.module.channel.dal.dataobject.opportunity.OpportunityDO;
 import com.company.sales.module.channel.dal.mysql.followup.FollowUpMapper;
@@ -15,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 
+import java.time.LocalDateTime;
 import java.util.Objects;
 import java.util.Set;
 import java.util.Map;
@@ -96,6 +98,77 @@ public class FollowUpServiceImpl implements FollowUpService {
         followUpMapper.deleteById(id);
         syncOpportunity(current.getOpportunityId());
         businessGuard.record(current.getOpportunityId(), "follow_up", id, "delete", null, null, "删除未被需求引用的跟进");
+    }
+
+    /**
+     * 看板行内直改「下一步 / 计划跟进日」：一句话就能改，顺手留一条跟进痕。
+     *
+     * <p>和建跟进是同一把锁（{@code lockOpportunity}）、同一套可见性：
+     * 跨单兼职拿到的是 {@code DELIVERY_ONLY}，写权限判断会直接拒绝；
+     * 不在这里退回“只读可见”，否则实施/研发点一下反而把商务的下一步覆盖掉。
+     *
+     * <p>落库顺序：先写一条跟进（不要把用户原文塞进正文，正文只说改了哪一格），
+     * 再走 {@link #syncOpportunity} 让商机的 last/next 三字段与最新跟进保持一致，
+     * 这样看板刷新后读到的是同一条事实。
+     *
+     * @return 这次留痕的跟进编号
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Long quickFollow(OpportunityQuickFollowReqVO request) {
+        businessGuard.requirePermission("channel:follow-up:create");
+        if (request.getOpportunityId() == null || !request.hasChange()) {
+            throw exception(INVALID_CONFIGURATION);
+        }
+        businessGuard.lockOpportunity(request.getOpportunityId());
+        OpportunityDO opportunity = opportunityMapper.selectById(request.getOpportunityId());
+        if (opportunity == null) {
+            throw exception(OPPORTUNITY_NOT_EXISTS);
+        }
+        LocalDateTime now = LocalDateTime.now();
+        String action = request.getNextAction() == null ? null : request.getNextAction().trim();
+        LocalDateTime nextTime = request.getNextFollowUpDate() == null
+                ? null
+                : request.getNextFollowUpDate().atTime(9, 0);
+        // 两格都没动就不必留痕；只把日期回填成旧值也算“没动”
+        boolean actionChanged = action != null && !Objects.equals(action, nullToEmpty(opportunity.getNextAction()));
+        boolean dateChanged = request.getNextFollowUpDate() != null
+                && !(opportunity.getNextFollowUpTime() != null
+                && opportunity.getNextFollowUpTime().toLocalDate().equals(request.getNextFollowUpDate()));
+        if (!actionChanged && !dateChanged) {
+            return null;
+        }
+        String note = request.getNote() == null ? "" : request.getNote().trim();
+        StringBuilder content = new StringBuilder("看板快速更新：");
+        if (actionChanged) {
+            content.append(action.isEmpty() ? "清空下一步" : "下一步改为「" + action + "」");
+        }
+        if (dateChanged) {
+            if (actionChanged) {
+                content.append("，");
+            }
+            content.append("计划跟进 ").append(request.getNextFollowUpDate());
+        }
+        if (!note.isEmpty()) {
+            content.append("；").append(note);
+        }
+        FollowUpDO followUp = new FollowUpDO();
+        followUp.setOpportunityId(request.getOpportunityId());
+        followUp.setAuthorUserId(businessGuard.actor());
+        followUp.setOccurredTime(now);
+        followUp.setMethod("other");
+        followUp.setContent(content.toString());
+        followUp.setNextAction(action == null || action.isEmpty() ? null : action);
+        followUp.setNextFollowUpTime(nextTime);
+        followUpMapper.insert(followUp);
+        syncOpportunity(request.getOpportunityId());
+        businessGuard.record(request.getOpportunityId(), "follow_up", followUp.getId(), "create", null,
+                Map.of("quick", true), "看板快速更新下一步");
+        return followUp.getId();
+    }
+
+    private static String nullToEmpty(String value) {
+        return value == null ? "" : value;
     }
 
     @Override

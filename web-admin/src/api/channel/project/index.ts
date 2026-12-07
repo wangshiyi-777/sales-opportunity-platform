@@ -126,5 +126,15 @@ export const ProjectApi = {
   // 项目列表：商机 / 合同 / 交付 / 应收合成一行，按阶段切视图
   getBoard: async (params: any): Promise<ProjectBoardResult> => {
     return await request.get({ url: `/channel/project/board`, params })
+  },
+
+  // 看板行内直改「下一步 / 计划跟进日」：后端顺手记一条跟进留痕，返回是否有实际变化
+  quickFollow: async (data: {
+    opportunityId: number
+    nextAction?: string | null
+    nextFollowUpDate?: string | null
+    note?: string | null
+  }): Promise<boolean> => {
+    return await request.put({ url: '/channel/opportunity/quick-follow', data })
   }
 }

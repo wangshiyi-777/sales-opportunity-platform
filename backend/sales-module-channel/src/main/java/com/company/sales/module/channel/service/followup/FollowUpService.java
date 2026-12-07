@@ -3,6 +3,7 @@ package com.company.sales.module.channel.service.followup;
 import java.util.*;
 import jakarta.validation.*;
 import com.company.sales.module.channel.controller.admin.followup.vo.*;
+import com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunityQuickFollowReqVO;
 import com.company.sales.module.channel.dal.dataobject.followup.FollowUpDO;
 import com.company.sales.framework.common.pojo.PageResult;
 import com.company.sales.framework.common.pojo.PageParam;
@@ -15,6 +16,13 @@ import com.company.sales.framework.common.pojo.PageParam;
 public interface FollowUpService {
 
     Long createFollowUp(@Valid FollowUpSaveReqVO createReqVO);
+
+    /**
+     * 看板行内直改「下一步 / 计划跟进日」，顺手留一条跟进痕。
+     *
+     * @return 留痕的跟进编号；两格都没实际变化时返回 {@code null}
+     */
+    Long quickFollow(@Valid OpportunityQuickFollowReqVO request);
 
     void updateFollowUp(@Valid FollowUpSaveReqVO updateReqVO);
 

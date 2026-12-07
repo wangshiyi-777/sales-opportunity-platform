@@ -42,6 +42,9 @@ public class OpportunityController {
     private OpportunityService opportunityService;
 
     @Resource
+    private com.company.sales.module.channel.service.followup.FollowUpService followUpService;
+
+    @Resource
     private com.company.sales.module.channel.service.opportunity.ChannelWinCardService winCardService;
 
     @Resource
@@ -156,6 +159,13 @@ public class OpportunityController {
     @PreAuthorize("@ss.hasPermission('channel:opportunity:query')")
     public CommonResult<List<OpportunityInsightRespVO>> getInsight(@RequestParam("ids") List<Long> ids) {
         return success(insightService.insights(ids).stream().map(priceMasker::mask).toList());
+    }
+
+    @PutMapping("/quick-follow")
+    @Operation(summary = "看板行内直改下一步动作/计划跟进日（自动记一条跟进留痕）")
+    @PreAuthorize("@ss.hasPermission('channel:follow-up:create')")
+    public CommonResult<Boolean> quickFollow(@Valid @RequestBody OpportunityQuickFollowReqVO request) {
+        return success(followUpService.quickFollow(request) != null);
     }
 
     @GetMapping("/amount-summary")

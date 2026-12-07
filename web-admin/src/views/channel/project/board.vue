@@ -188,10 +188,9 @@
         </template>
       </el-table-column>
 
-      <el-table-column v-if="canPresales" label="下一步 / 计划跟进" min-width="180">
+      <el-table-column label="下一步 / 计划跟进" min-width="180">
         <template #default="{ row }">
-          <div>{{ row.nextAction || '—' }}</div>
-          <div v-if="row.nextFollowUpTime" class="proj-muted">{{ formatFollowDate(row.nextFollowUpTime) }}</div>
+          <InlineFollowCell :row="row" :writable="row.canWriteCommercial === true" @saved="onQuickFollowSaved" />
         </template>
       </el-table-column>
 
@@ -284,6 +283,7 @@
 
 <script setup lang="ts">
 import { checkPermi } from '@/utils/permission'
+import { ElMessage } from 'element-plus'
 import ProjectSetupWizardDrawer from './ProjectSetupWizardDrawer.vue'
 import { useChannelPerm } from '../components/useChannelPerm'
 import { formatWan } from '../components/useChannelFormat'
@@ -291,6 +291,8 @@ import { ProjectApi, ProjectBoardRow } from '@/api/channel/project'
 import { PartyApi, Party } from '@/api/channel/party'
 import OpportunityForm from '../opportunity/OpportunityForm.vue'
 import MilestoneProgressDrawer from '../components/MilestoneProgressDrawer.vue'
+import InlineFollowCell from './InlineFollowCell.vue'
+import { applyQuickFollowPatch } from './useInlineFollow'
 
 /**
  * 项目列表（新方案主入口）。
@@ -309,6 +311,8 @@ const {
 
 const setupRef = ref()
 const router = useRouter()
+
+/** 点开一行 = 进项目详情（从线索到收完钱一页到底） */
 
 const openAction = (row: ProjectBoardRow, tab: string, action?: string) =>
   router.push({ path: '/channel/project/detail', query: { id: row.opportunityId, tab, action } })
@@ -552,6 +556,19 @@ const openForm = (type: 'create' | 'update', id?: number) => formRef.value?.open
 const milestoneProgressRef = ref()
 const openMilestoneProgress = (row: ProjectBoardRow) => {
   milestoneProgressRef.value?.open({ opportunityId: row.opportunityId, name: row.name })
+}
+
+/**
+ * 行内直改「下一步 / 计划跟进」保存成功：只补当前行，不整表重拉。
+ * 整表重拉会把列表滚动条和分页跳回去，商务连改三行就得重新找位置。
+ */
+const onQuickFollowSaved = (payload: {
+  opportunityId: number
+  nextAction: string | null
+  nextFollowUpDate: string | null
+}) => {
+  applyQuickFollowPatch(rows.value, payload.opportunityId, payload)
+  ElMessage.success('已保存，顺手记了一条跟进')
 }
 
 /** 点开一行 = 进项目详情（从线索到收完钱一页到底） */

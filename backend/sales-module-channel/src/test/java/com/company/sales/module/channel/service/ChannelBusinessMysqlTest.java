@@ -1086,8 +1086,57 @@ class ChannelBusinessMysqlTest {
         }
     }
 
-    /** 商机详情的待办也能一键催办：收款类待办要带出本方合同号；没台账权限的人不给，免得点了报错 */
+    /**
+     * 看板行内直改下一步 / 计划跟进日：
+     * ① 改动落成跟进留痕，商机的 next_action / next_follow_up_time 同步；
+     * ② 两格都没动不重复留痕；
+     * ③ 跨单纯交付（DELIVERY_ONLY）即便挂着跟进权限也被拒，不许覆盖商务的下一步。
+     */
     @Test
+    void quickFollowWritesTraceAndRejectsDeliveryOnly() {
+        login(1L, 1L);
+        LocalDate plan = LocalDate.now().plusDays(3);
+        var request = new com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunityQuickFollowReqVO();
+        request.setOpportunityId(1L);
+        request.setNextAction("催季总走采购流程");
+        request.setNextFollowUpDate(plan);
+        Long followUpId = followUpService.quickFollow(request);
+        assertNotNull(followUpId, "改动应当留一条跟进痕");
+
+        var opportunity = opportunityService.getOpportunity(1L);
+        assertEquals("催季总走采购流程", opportunity.getNextAction());
+        assertNotNull(opportunity.getNextFollowUpTime());
+        assertEquals(plan, opportunity.getNextFollowUpTime().toLocalDate());
+
+        var trace = followUpService.getFollowUp(followUpId);
+        assertTrue(trace.getContent().contains("催季总走采购流程"), () -> "留痕要写清改成什么：" + trace.getContent());
+        assertTrue(trace.getContent().contains("计划跟进"), "留痕要包含日期改动");
+
+        // 同一组值再提交一次：没有任何实际变化，不再堆一条
+        assertNull(followUpService.quickFollow(request), "没变化不该重复留痕");
+        assertEquals(1, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM channel_follow_up WHERE opportunity_id=1 AND content LIKE '看板快速更新%'",
+                Integer.class).intValue());
+
+        // 换人：把商务本人挪开，只给 8 号派交付事项，模拟「同事的单，我只是实施」
+        permissionApi.allowed = null;
+        Long projectId = createProject();
+        jdbc.update("UPDATE channel_opportunity SET owner_user_id=9 WHERE id=1");
+        jdbc.update("INSERT INTO channel_delivery_item(project_id, opportunity_id, title, item_kind, scope_gate_status,"
+                + " assignee_user_id, estimated_man_days, status, tenant_id)"
+                + " VALUES(?,1,'联调','bug','not_required',8,0.5,'todo',1)", projectId);
+        login(8L, 1L);
+        // 手上只留「流转自己的交付事项」与建跟进的能力，不留售前/财务 -> DELIVERY_ONLY
+        permissionApi.allowed = Set.of("channel:follow-up:create", "channel:delivery-item:update-status");
+        var intrude = new com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunityQuickFollowReqVO();
+        intrude.setOpportunityId(1L);
+        intrude.setNextAction("实施顺手改掉");
+        assertError(BUSINESS_ACCESS_DENIED.getCode(), () -> followUpService.quickFollow(intrude));
+        permissionApi.allowed = null;
+        permissionApi.denied = null;
+    }
+
+    /** 商机详情的待办也能一键催办：收款类待办要带出本方合同号；没台账权限的人不给，免得点了报错 */    @Test
     void mobileOpportunityDetailTaskCarriesChaseContract() {
         login(1L, 1L);
         jdbc.update("INSERT INTO channel_reminder_rule(code,name,kind,threshold_days,repeat_interval_days,notify_channels,tenant_id)"
