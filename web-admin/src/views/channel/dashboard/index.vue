@@ -171,8 +171,18 @@
         <template v-else>
           <div v-for="group in todoGroups" :key="group.key" class="todo__group">
             <div class="todo__group-head" :class="group.tone">
-              {{ group.label }} {{ group.total }}
-              <span v-if="group.amount > 0" class="todo__group-sum">· {{ formatWan(group.amount) }}</span>
+              <span>
+                {{ group.label }} {{ group.total }}
+                <span v-if="group.amount > 0" class="todo__group-sum">· {{ formatWan(group.amount) }}</span>
+              </span>
+              <button
+                v-if="group.pickable > 0"
+                type="button"
+                class="todo__pick-all"
+                @click="toggleGroup(group.rows)"
+              >
+                {{ groupAllPicked(group.rows) ? '取消全选' : `全选这组 ${group.pickable}` }}
+              </button>
             </div>
             <ul v-if="closedGroups.has(group.key)" class="todo__list is-collapsed">
               <li class="todo__collapsed" @click="closedGroups.delete(group.key)">
@@ -190,9 +200,17 @@
                 @mouseleave="leaveRow(todoKey(row, index))"
                 @focusin="hoverKey = todoKey(row, index)"
               >
-                <span class="todo__due" :class="dueTone(row.dueTime)">{{
-                  dueText(row.dueTime)
-                }}</span>
+                <span class="todo__pick" @click.stop>
+                  <input
+                    v-if="canBatch(row)"
+                    type="checkbox"
+                    class="todo__check"
+                    :checked="selected.has(todoKey(row, index))"
+                    :aria-label="`选择 ${rowTitle(row)}`"
+                    @change="toggleSelect(todoKey(row, index))"
+                  />
+                  <span class="todo__due" :class="dueTone(row.dueTime)">{{ dueText(row.dueTime) }}</span>
+                </span>
                 <div class="todo__main">
                   <div class="todo__title">
                     {{ rowTitle(row) }}
@@ -431,6 +449,17 @@
 
     <CollectionLogDialog ref="collectionRef" @success="getData" />
     <MilestoneProgressDrawer ref="milestoneProgressRef" @success="getData" />
+    <!-- E-06：多选后底部批量操作条 -->
+    <TodoBatchBar
+      :count="selectedRows.length"
+      :amount="batchAmount"
+      :locked-count="selected.size - selectedRows.length"
+      :busy="batchBusy"
+      @snooze="batchSnooze"
+      @copy="batchCopyChase"
+      @clear="clearSelection"
+    />
+
     <!-- E-05：办掉 / 顺延后的撤销条（6 秒内可反悔） -->
     <transition name="snack">
       <div v-if="removedSnack" class="undo-snack" role="status">
@@ -468,10 +497,19 @@ import { DebtPromiseApi, DebtPromiseReminder } from '@/api/channel/debtpromise'
 import { KpiApi, ChannelWeeklyReport } from '@/api/channel/kpi'
 import { RISK_ACTIONS } from '../components/riskActions'
 import TodoRowActionDock from './TodoRowActionDock.vue'
+import TodoBatchBar from './TodoBatchBar.vue'
+import {
+  buildBatchChaseText,
+  chaseableRisks,
+  sumRiskCents,
+  type ChaseGroupInput
+} from './useBatchChase'
 import {
   canDockRisk,
   isChaseRisk,
+  nextMondayTarget,
   riskRowKey,
+  snoozeTarget,
   type SnoozeChoice
 } from './useRiskRowActions'
 import { TaskApi } from '@/api/channel/task'
@@ -607,6 +645,8 @@ const todoGroups = computed(() => {
       // 收款类分组给一个金额合计，一眼看出这组「值多少」
       // 与对外清单同一套：按分累加，避免浮点误差
       amount: sumAmounts(rows.map((row) => row.amount)),
+      // 这一组里有多少条能勾（有指纹、且不是被权限挡住的占位行）
+      pickable: rows.filter((row) => canBatch(row)).length,
       rows: expandedKinds.has(kind) ? rows : rows.slice(0, TODO_PAGE_SIZE)
     }))
     .sort((a, b) => b.total - a.total)
@@ -959,6 +999,163 @@ const dropRiskLocally = (row: DashboardRisk) => {
     closedGroups.set(row.kind ?? '', (closedGroups.get(row.kind ?? '') ?? 0) + 1)
   }
   summary.value = { ...current, risks: next }
+}
+
+// ---------------------------------------------------------------- E-06 批量闪电操作坞
+
+/** 选中的行（键是 todoKey，换页 / 分组重排都不会串行） */
+const selected = reactive(new Set<string>())
+const batchBusy = ref(false)
+
+/** 能勾的行：有指纹（后端能静默）才允许批量动，否则点了必然失败 */
+const canBatch = (row: DashboardRisk) => canDockRisk(row)
+
+const selectedRows = computed(() =>
+  filteredRisks.value.filter((row) => selected.has(riskRowKey(row)))
+)
+
+/** 批量条上的金额：只累加选中行里真的带着金额的（收款类），按分累加 */
+const batchAmount = computed(() => sumRiskCents(selectedRows.value))
+
+const toggleSelect = (key: string) => {
+  if (selected.has(key)) selected.delete(key)
+  else selected.add(key)
+}
+
+const groupAllPicked = (rows: DashboardRisk[]) =>
+  rows.filter((row) => canBatch(row)).every((row) => selected.has(riskRowKey(row)))
+
+/** 点分组头「全选这组」：已全选就取消，否则把这一组能勾的都勾上（分组行只含当前展开的条目） */
+const toggleGroup = (rows: DashboardRisk[]) => {
+  const pickable = rows.filter((row) => canBatch(row))
+  if (!pickable.length) return
+  if (groupAllPicked(pickable)) {
+    pickable.forEach((row) => selected.delete(riskRowKey(row)))
+  } else {
+    pickable.forEach((row) => selected.add(riskRowKey(row)))
+  }
+}
+
+const clearSelection = () => selected.clear()
+
+/** 批量顺延：days = -1 表示「下周一」，其余为「N 天后」；失败的单独计数，成功的先淡出移除 */
+const batchSnooze = async (days: number) => {
+  const rows = selectedRows.value
+  if (!rows.length || batchBusy.value) return
+  const choice = days === -1 ? nextMondayTarget() : snoozeTarget(days)
+  batchBusy.value = true
+  let done = 0
+  let failed = 0
+  for (const row of rows) {
+    const key = riskRowKey(row)
+    try {
+      await silenceRisk(row, choice.untilDate)
+      done += 1
+      removedKeys.add(key)
+      setTimeout(() => {
+        removedKeys.delete(key)
+        dropRiskLocally(row)
+      }, 160)
+    } catch {
+      failed += 1
+    }
+  }
+  batchBusy.value = false
+  clearSelection()
+  if (done > 0) {
+    showSnack(rows[0], `已顺延 ${done} 条到 ${choice.label}${failed ? `（${failed} 条没动）` : ''}`)
+  } else {
+    ElMessage.error('这批都没顺延成功，可能已经不在你名下了')
+  }
+}
+
+/** 渠道名：首页 channels 里带名字，没带就落「直客 / 未指定渠道」 */
+const channelNameOf = (id?: number | null) => {
+  if (id == null) return ''
+  return channels.value.find((item: any) => Number(item.channelPartyId) === Number(id))?.channelName ?? ''
+}
+
+/**
+ * 合并复制催办清单：只取选中里「收款类 + 有合同号」的那些，按渠道归组拼成一段话。
+ * 金额优先用后端按单生成的催办话术里的「还差多少」，取不到才退回行上的 amount；
+ * 拼好的文字复制进剪贴板，同时把这批待办静默（默认 3 天后再说），别让它们一直顶着首页。
+ */
+const batchCopyChase = async () => {
+  const rows = selectedRows.value
+  if (!rows.length || batchBusy.value) return
+  const targets = chaseableRisks(rows, canChase.value)
+  if (!targets.length) {
+    ElMessage.info('选中的待办里没有可催的收款单（需要带合同号的逾期 / 开票未收）')
+    return
+  }
+  batchBusy.value = true
+  try {
+    // 逐单生成话术：并行取，单条失败不拖垮整批
+    const drafts = await Promise.all(
+      targets.map((risk) =>
+        risk.contractId
+          ? ReceivableLedgerApi.chaseDraft(risk.contractId).catch(() => null)
+          : Promise.resolve(null)
+      )
+    )
+    const inputs: ChaseGroupInput[] = targets.map((risk, index) => {
+      const draft = drafts[index]
+      const remaining = draft ? Number(draft.remainingAmount ?? 0) : 0
+      return { risk, amount: remaining > 0 ? remaining : Number(risk.amount ?? 0) }
+    })
+    const text = buildBatchChaseText(inputs, { channelNameOf })
+    if (!text) {
+      ElMessage.info('这批待办没有可累加的金额，改用单条催办更合适')
+      return
+    }
+    const ok = await copyText(text)
+    // 催过就静默 3 天：同一批单子不会连着几天顶着首页（失败了不影响复制结果）
+    const choice = snoozeTarget(3)
+    for (const risk of targets) {
+      const key = riskRowKey(risk)
+      try {
+        await silenceRisk(risk, choice.untilDate)
+        removedKeys.add(key)
+        setTimeout(() => {
+          removedKeys.delete(key)
+          dropRiskLocally(risk)
+        }, 160)
+      } catch {
+        // 单条静默失败不算整批失败
+      }
+    }
+    clearSelection()
+    showSnack(targets[0], `已复制 ${targets.length} 笔催办清单（按渠道分组），这批顺延到 ${choice.label}`)
+    if (!ok) {
+      ElMessage.warning('浏览器不给复制权限，清单已生成但没进剪贴板')
+    }
+  } catch {
+    ElMessage.error('生成催办清单失败，稍后再试')
+  } finally {
+    batchBusy.value = false
+  }
+}
+
+/** 剪贴板：HTTPS 用 clipboard API，HTTP 测试站退回临时 textarea */
+const copyText = async (text: string) => {
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    try {
+      const area = document.createElement('textarea')
+      area.value = text
+      area.style.position = 'fixed'
+      area.style.opacity = '0'
+      document.body.appendChild(area)
+      area.select()
+      document.execCommand('copy')
+      document.body.removeChild(area)
+      return true
+    } catch {
+      return false
+    }
+  }
 }
 
 /**
@@ -1800,6 +1997,46 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
 }
 
 /* 一组全办完：留一行「已办掉 N 条 · 展开」，而不是整块消失让人以为出错了 */
+.todo__group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* 勾选框占在「到期」那 64px 里，勾了也不会把正文挤歪 */
+.todo__pick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: default;
+}
+
+.todo__check {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--el-color-primary);
+  cursor: pointer;
+}
+
+.todo__pick-all {
+  padding: 0 6px;
+  height: 20px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.todo__group-head:hover .todo__pick-all {
+  border-color: var(--el-border-color-lighter);
+  color: var(--el-color-primary);
+}
+
 .todo__collapsed {
   padding: 8px 6px;
   font-size: 13px;
