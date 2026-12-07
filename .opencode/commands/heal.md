@@ -15,9 +15,10 @@ description: 按代码审查清单分批自动清底债（复现单测 → 修�
 3. **实施修复并补回归测试**：
    - 后端数据/状态机/权限类修复，尽量在 `ChannelBusinessMysqlTest` 或 `ChannelBusinessRulesTest` 中补充能卡住该 Bug 的断言。
    - 若新增了升级 SQL，同步检查 `backend/script/check-channel-services.sh` 是否需要纳入执行序列，并确保脚本可幂等重跑。
-4. **实跑硬门禁（未全绿不准停）**：
+4. **实跑硬门禁并自动部署上线（未全绿不准停）**：
    - `bash backend/script/check-channel-services.sh`
    - `cd web-admin && pnpm run ts:check`
    - 若涉及 `/m/`：校验 `web-admin/public/m/index.html` 脚本语法 0 报错。
+   - 门禁通过后执行 `bash deploy/deploy-live.sh` 自动部署到线上环境并验证 HTTP 200。
 5. **回写审查清单**：
    - 在 `docs/代码审查问题清单-20261202.md` 对应条目旁标注 `✅ 已修复（日期 + 简述修法）`，并在对话中汇报本轮解决的编号、根因与验证结果。

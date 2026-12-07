@@ -6,7 +6,7 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$repo_root"
 
 # 收集工作区与暂存区相对 HEAD 的实质业务代码变更（排除测试、文档、配置、锁文件）
-changed_files="$( { git diff --name-only HEAD; git ls-files --others --exclude-standard; } | sort -u | grep -Ev '^(docs/|\.opencode/|AGENTS\.md|opencode\.json|backend/script/|.*Test\.java$|.*pnpm-lock\.yaml$)' || true )"
+changed_files="$( { git diff --name-only HEAD; git ls-files --others --exclude-standard; } | sort -u | grep -Ev '^(docs/|\.opencode/|AGENTS\.md|opencode\.json|backend/script/|deploy/|.*Test\.java$|.*pnpm-lock\.yaml$)' || true )"
 
 if [[ -z "$changed_files" ]]; then
   echo "❌ [激进进化门禁拦截] 未检测到任何业务或界面源码改动！禁止空提交或纯文档提交凑数。" >&2

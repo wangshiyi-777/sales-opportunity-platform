@@ -51,16 +51,18 @@
 
 ## 4. 安全边界与多会话禁令
 
-- **禁止触碰**：`backend/sales-module-bpm`、未经用户明确口令不得直接部署或修改线上服务器（`110.40.203.68`）及生产数据库。
+- **禁止触碰**：`backend/sales-module-bpm`；严禁在线上库执行删表/清空业务数据等破坏性 SQL（所有增量 SQL 必须幂等可重跑）。
+- **自动部署上线要求**：用户要求每次跑完改动必须同步部署到线上环境（`110.40.203.68:13712` / `https://sj.letoak.top:8443`）以便随时打开浏览器看真实效果。统一通过 `bash deploy/deploy-live.sh` 执行备份、原子发布与 HTTP 200 健康检查（启动异常会自动回滚上一版 jar）。
 - **多 Worktree 安全**：严禁使用 `git stash`、`git reset --hard` 清空未跟踪文件或强推 `main`。
 - **兼容路由**：收敛旧页面只改菜单 `visible = b'0'`，不要物理删除路由组件导致书签 404。
 - **HTTP 环境兼容**：前端生成幂等键统一用 `@/utils` 的 `generateUUID()`，严禁裸调 `crypto.randomUUID()`（非 HTTPS 测试站会报错）。
+- **大文件拆分原则**：超过 600 行的 `.vue` / `.java` 文件，新增复杂交互必须拆分为职责单一的独立子组件/辅助类，禁止把大文件越堆越臃肿。
 
 ---
 
-## 5. 完工必跑门禁（Definition of Done）
+## 5. 完工必跑门禁与自动上线（Definition of Done）
 
-任何代码修改在宣告完成前，必须本地实跑通过以下全部门禁（不可跳步、不可口头声称通过）：
+任何代码修改在宣告完成前，必须依次实跑通过以下本地门禁并完成自动部署上线（不可跳步、不可口头声称通过）：
 
 1. **后端编译与服务集成回归**（需本地 `local-mysql8` 容器运行）：
    ```bash
@@ -73,6 +75,10 @@
 3. **移动端 `/m/` 脚本语法检查**（若改动了 `web-admin/public/m/index.html`）：
    ```bash
    node -e 'const fs=require("fs"),h=fs.readFileSync("web-admin/public/m/index.html","utf8"),m=h.match(/<script>([\s\S]*?)<\/script>/);new Function(m[1]);console.log("MOBILE_JS_OK")'
+   ```
+4. **自动部署上线并校验 HTTP 200**：
+   ```bash
+   bash deploy/deploy-live.sh
    ```
 
 ---
