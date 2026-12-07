@@ -15,17 +15,26 @@
           class="tl-filter"
           :class="{ 'is-active': onlyMine }"
           title="只看我自己做的动作（跟单时常用来回顾自己做过什么）"
-          @click="onlyMine = true"
+          @click="onlyMine = true; pickedPerson = undefined"
         >只看我的动作</button>
-        <span v-if="people.length > 1" class="tl-people">
-          <span
-            v-for="person in people"
-            :key="person.id"
-            class="tl-people__dot"
-            :style="{ background: person.color }"
-            :title="`${person.name}：${person.count} 条`"
-          ></span>
-        </span>
+        <!-- E-47：按人看——下拉里带每人头像色块与条数，选谁只看谁；再选一次取消 -->
+        <el-select
+          v-if="people.length > 1"
+          :model-value="pickedPerson"
+          size="small"
+          class="tl-person-filter"
+          placeholder="看某个人的动作"
+          clearable
+          @change="(value: number | undefined) => pickPerson(value)"
+        >
+          <el-option v-for="person in people" :key="person.id" :label="`${person.name}（${person.count}）`" :value="person.id">
+            <span class="tl-person-option">
+              <span class="tl-person-option__dot" :style="{ background: person.color }"></span>
+              {{ person.name }}
+              <span class="tl-person-option__count">{{ person.count }} 条</span>
+            </span>
+          </el-option>
+        </el-select>
       </div>
     </div>
     <div v-if="events.length" class="channel-timeline">
@@ -93,11 +102,23 @@ const props = defineProps<{
  */
 const userStore = useUserStore()
 const onlyMine = ref(false)
+/** E-47：按人筛选的操作人编号；空 = 不按人筛 */
+const pickedPerson = ref<number>()
 const myId = computed(() => Number(userStore.user?.id ?? 0))
 
-const visibleEvents = computed(() =>
-  onlyMine.value ? props.events.filter((event) => Number(event.actorUserId ?? 0) === myId.value) : props.events
-)
+const visibleEvents = computed(() => {
+  // 按人优先：「只看我的」与按人互斥，点按人时自动把「只看我的」放开，避免两个条件打架
+  if (pickedPerson.value) {
+    return props.events.filter((event) => Number(event.actorUserId ?? 0) === pickedPerson.value)
+  }
+  return onlyMine.value ? props.events.filter((event) => Number(event.actorUserId ?? 0) === myId.value) : props.events
+})
+
+/** E-47：选人 / 清空 */
+const pickPerson = (value?: number) => {
+  pickedPerson.value = value ?? undefined
+  if (value) onlyMine.value = false
+}
 
 /** 人 → 条数，按条数倒序；同一人颜色稳定（按 id 取色） */
 const people = computed(() => {
@@ -205,6 +226,27 @@ const eventGroups = computed(() => {
     background: var(--el-color-primary-light-9);
     border-color: var(--el-color-primary-light-5);
   }
+}
+
+.tl-person-filter {
+  width: 160px;
+}
+
+.tl-person-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tl-person-option__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.tl-person-option__count {
+  color: var(--el-text-color-placeholder);
+  font-size: 12px;
 }
 
 .tl-people {
