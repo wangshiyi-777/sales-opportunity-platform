@@ -218,8 +218,11 @@ const snooze = async (risk: ChannelRisk, command: string) => {
   load()
 }
 const resume = async (row: { id: number }) => {
-  await TaskApi.snoozeDelete(row.id)
-  loadSnoozed()
+  // 失败提示统一由请求层弹（含「不是你静默的」这类后端原因），这里只负责成功刷新
+  const ok = await TaskApi.snoozeDelete(row.id)
+    .then(() => true)
+    .catch(() => false)
+  if (ok) loadSnoozed()
 }
 
 const refreshOnChange = () => load()

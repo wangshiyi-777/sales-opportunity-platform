@@ -19,6 +19,8 @@ import java.util.stream.Collectors;
 import static com.company.sales.framework.common.exception.util.ServiceExceptionUtil.exception;
 import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_CONFIGURATION;
 import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_REFERENCE;
+import static com.company.sales.module.channel.enums.ErrorCodeConstants.NOT_SNOOZED_BY_ME;
+import static com.company.sales.module.channel.enums.ErrorCodeConstants.SNOOZE_NOT_VISIBLE;
 
 /**
  * 待办静默：稍后提醒（3 天 / 7 天 / 到月底）与不再提醒这件事。
@@ -150,18 +152,66 @@ public class ChannelRiskSnoozeService {
     @Transactional(rollbackFor = Exception.class)
     public void resume(Long id) {
         businessGuard.requirePermission("channel:task:update");
+        Long tenantId = ChannelTenantContext.tenantId();
+        RiskSnoozeDO row = jdbcTemplate.query(
+                "SELECT id, kind, opportunity_id, channel_party_id, fingerprint FROM channel_risk_snooze"
+                        + " WHERE id=? AND tenant_id=? AND deleted=b'0'",
+                rs -> rs.next() ? RiskSnoozeDO.builder()
+                        .id(rs.getLong("id"))
+                        .kind(rs.getString("kind"))
+                        .opportunityId(rs.getObject("opportunity_id", Long.class))
+                        .channelPartyId(rs.getObject("channel_party_id", Long.class))
+                        .fingerprint(rs.getString("fingerprint"))
+                        .build() : null,
+                id, tenantId);
+        if (row == null) {
+            throw exception(INVALID_REFERENCE);
+        }
         // 四期安全修复：原来只按编号删除，谁都能把别人静默的提醒恢复（或反过来把别人的记录删掉）。
-        // 只有总控可以恢复任意一条，其他人只能恢复自己静默的。
+        // 只有总控可以恢复任意一条，其他人只能恢复自己静默的、且这单自己看得见的。
         boolean secret = businessGuard.hasPermission("channel:finance:secret");
+        if (!secret) {
+            // 先查后删：原来「creator=?」写在 DELETE 里，命中不到就报「引用不存在」，
+            // 页面拿不到原因——点「恢复」失败时人以为系统坏了。
+            Integer owner = jdbcTemplate.query(
+                    "SELECT COUNT(*) FROM channel_risk_snooze WHERE id=? AND tenant_id=? AND creator=?",
+                    rs -> rs.next() ? rs.getInt(1) : 0,
+                    id, tenantId, String.valueOf(businessGuard.actor()));
+            if (owner == null || owner == 0) {
+                throw exception(NOT_SNOOZED_BY_ME);
+            }
+            if (!visibleToMe(row)) {
+                throw exception(SNOOZE_NOT_VISIBLE);
+            }
+        }
         // 物理删除：逻辑删除会让 (tenant_id, fingerprint) 继续占位，导致再静默同一件事时报唯一键冲突
-        int deleted = jdbcTemplate.update("DELETE FROM channel_risk_snooze WHERE id=? AND tenant_id=?"
-                        + (secret ? "" : " AND creator=?"),
-                secret
-                        ? new Object[]{id, ChannelTenantContext.tenantId()}
-                        : new Object[]{id, ChannelTenantContext.tenantId(), String.valueOf(businessGuard.actor())});
+        int deleted = jdbcTemplate.update("DELETE FROM channel_risk_snooze WHERE id=? AND tenant_id=?",
+                id, tenantId);
         if (deleted == 0) {
             throw exception(INVALID_REFERENCE);
         }
+    }
+
+    /**
+     * 这条被静默的风险，现在这个人还看得见吗。
+     *
+     * <p>「看已静默的」会把整租户的静默都列出来，某条对当前这个人不可见时仍标标题（情况已变）。
+     * 恢复是写操作：别人按别的角色建的那条，不该让我把它的静默解掉。
+     * 用与静默同一套「服务端算出的可见风险」判断，内外层口径一致。
+     */
+    private boolean visibleToMe(RiskSnoozeDO row) {
+        if (row.getOpportunityId() == null && row.getChannelPartyId() == null) {
+            return false;
+        }
+        List<ChannelRiskRespVO> risks = row.getOpportunityId() != null
+                ? reminderService.risksForOpportunity(row.getOpportunityId())
+                : reminderService.visibleRisksIncludingSnoozed();
+        for (ChannelRiskRespVO risk : risks) {
+            if (fingerprint(risk).equals(row.getFingerprint())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

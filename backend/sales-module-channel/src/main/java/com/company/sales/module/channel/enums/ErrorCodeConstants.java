@@ -52,4 +52,6 @@ public interface ErrorCodeConstants {
     ErrorCode INVOICE_NOT_EXISTS = new ErrorCode(1020030000, "开票记录不存在");
     ErrorCode INVOICE_EXCEEDS_PLAN = new ErrorCode(1020030001, "开票金额超过该期应收的可开票余额");
     ErrorCode AI_RUN_MISMATCH = new ErrorCode(1020099017, "AI 结果不属于当前商机、发起人或助手，或已被处理");
+    ErrorCode NOT_SNOOZED_BY_ME = new ErrorCode(1020099018, "这条提醒不是你静默的，只有你自己（或总控）能恢复");
+    ErrorCode SNOOZE_NOT_VISIBLE = new ErrorCode(1020099019, "这条提醒所属的单子你已看不到，无法恢复；如需处理请联系总控");
 }

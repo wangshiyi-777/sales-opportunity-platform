@@ -1132,6 +1132,49 @@ class ChannelBusinessMysqlTest {
     }
 
     /**
+     * 「恢复」两件事要说清：自己的静默能恢复；不是自己静默的，报「不是你静默的」，不是含糊的「引用不存在」。
+     *
+     * <p>原来 creator 条件写在 DELETE 里，命中 0 行统一报 INVALID_REFERENCE，页面只能显示「关联记录不存在」，
+     * 人以为系统坏了。现在先查后删，按原因给不同错误码。
+     */
+    @Test
+    void resumeSnoozeTellsWhyItCannotRestore() {
+        try {
+            permissionApi.allowed = null;
+            login(1L, 1L);
+            jdbc.update("DELETE FROM channel_risk_snooze");
+            jdbc.update("INSERT INTO channel_reminder_rule(code,name,kind,threshold_days,repeat_interval_days,notify_channels,tenant_id)"
+                    + " VALUES('resume-rule','停滞','stale_opportunity',7,7,JSON_ARRAY('internal_task'),1)");
+            jdbc.update("UPDATE channel_opportunity SET owner_user_id=1, stage='negotiation',"
+                    + " last_follow_up_time=DATE_SUB(NOW(), INTERVAL 40 DAY) WHERE id=1");
+            snoozeService.snooze("stale_opportunity", 1L, null, null, LocalDate.now().plusDays(3));
+            Long id = jdbc.queryForObject("SELECT id FROM channel_risk_snooze WHERE tenant_id=1 AND deleted=b'0'", Long.class);
+            assertNotNull(id, "先要有这条静默");
+
+            // 别人（编号 2 的账号，普通商务）来恢复：不是他静默的，要给出能看懂的原因
+            permissionApi.allowed = java.util.Set.of("channel:task:query", "channel:task:update");
+            login(2L, 1L);
+            ServiceException other = assertThrows(ServiceException.class, () -> snoozeService.resume(id));
+            assertTrue(String.valueOf(other.getMessage()).contains("不是你静默的"),
+                    () -> "应写明不是本人静默的：" + other.getMessage());
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_risk_snooze WHERE id=?", Integer.class, id),
+                    "恢复失败不能把别人的记录删掉");
+
+            // 本人恢复：记录真的被删掉
+            permissionApi.allowed = null;
+            login(1L, 1L);
+            snoozeService.resume(id);
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM channel_risk_snooze WHERE id=?", Integer.class, id),
+                    "自己的静默应能被恢复（物理删除）");
+        } finally {
+            permissionApi.allowed = null;
+            login(1L, 1L);
+            jdbc.update("DELETE FROM channel_risk_snooze");
+            jdbc.update("DELETE FROM channel_reminder_rule WHERE code='resume-rule'");
+        }
+    }
+
+    /**
      * 诉讼时效：已经过了参考日的要能被识别（剩余天数为负），不能再写「N 个月」。
      */
     @Test
