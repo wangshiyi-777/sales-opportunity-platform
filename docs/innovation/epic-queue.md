@@ -47,3 +47,27 @@
 | **P-06** | ✅ 已落地 (1a987ae) | `web-admin/src/views/channel/project/detail.vue`、`OpportunityDetailDrawer.vue` | **项目一页详情「抬头总览卡一体化 + 拖拽拆卡显性化入口」**：按图纸 §P-06 删掉中间生硬的 `<el-divider />`，将内嵌详情的「记跟进 / 登记到账 / 更多」上移合并至 `detail.vue` 顶栏右侧，并新增虚线轻胶囊 `+ 拖入或点选合同/水单拆卡`（点击可选文件上传拆卡，拖拽唤醒全页浮层）；顶部金额卡改为竖线分隔的统一等宽指标条。 | 拆卡按钮仅 `channel:inbox:create` 可见；补底价按钮仅 `canSecret` 可见。 |
 | **P-07** | ✅ 已落地 (d752d05) | `web-admin/src/views/channel/receivableledger/index.vue`、`accounts/index.vue` | **财务对账与渠道账本「微刻度条与可点击指标带视觉大一统」**：按图纸 §P-07 将回款台账行内臃肿的 `<el-progress>` 统一替换为 5px `<ContractMicroBar>`；顶部汇总升级为可点击原地过滤的统一等宽指标带（激活态底边 2px 主色线）。 | 严格遵守财务与渠道名录权限边界。 |
 | **P-08** | ✅ 已落地 (944bb86) | `web-admin/public/m/index.html` | **移动端 `/m/`「卡片两段式呼吸感精修与暗色模式零白块收口」**：按图纸 §P-08 清理 `/m/` 中残留的写死浅色背景；将首页待办卡统一为「上标题+右等宽金额 / 下超期标签+34px等高三键操作栏」两段式清爽结构，消除拥挤小字堆叠。 | 实跑通过 `MOBILE_JS_OK`，输入框字号 `≥16px`。 |
+
+---
+
+## 第三阶段：业务闭环与高密度作战队列（E-21 ~ E-35）
+
+> **本轮续写依据**：调研 Linear（时间线 / 内联撰写 / 键盘流）、Attio（记录页关系面）、Stripe 与 Ramp（待审收件箱 / 异常复核 / 批量审批）后的公开交互模式，逐条落成本系统的具体改造。每条同样是「单轮实质 UI 或业务改动 ≥ 60 行、直击高频页、权限边界写死」。执行顺序严格按编号；全部 E-21~E-35 落地后继续续写。
+
+| 编号 | 状态 | 主战场文件 | 重磅交互/智能改造规格（必须完整做透） | 权限与边界铁律 |
+| :--- | :--- | :--- | :--- | :--- |
+| **E-21** | 待落地 | `web-admin/src/views/channel/project/detail.vue`、新 `ProjectMoneyAnomalyStrip.vue` | **项目详情金额带「异常体检」**：在 `money-strip` 下方按后端一次算好的体检结果渲染一排极简异常胶囊（未排应收 / 开票未收 / 逾期 / 成本价高于约定价 / 约定价高于合同），点任一胶囊直接切到对应页签或筛出对应行；无异常时整条不渲染。 | 后端按本单关系脱敏后再判定，`DELIVERY_ONLY` 一律看不到金额类异常；只用已有金额字段，不新造口径。 |
+| **E-22** | 待落地 | `web-admin/src/views/channel/project/board.vue` | **看板键盘流**：`G` 再按 `T/C/D/S` 跳到对应阶段页签、`Shift+J/K` 跨页切单、`Enter` 打开已打开速览那一单的整页详情、`Esc` 先关速览再清预设；`?` 速查浮层同步更新键位表。 | 快捷键仅在焦点不处于输入框 / 弹层时生效；跨页切单仍走看板原有列表口径。 |
+| **E-23** | 待落地 | `web-admin/src/views/channel/dashboard/index.vue`、新 `dashboard/DashMorningBrief.vue` | **工作台晨会三分钟变化条**：顶部一行可展开的「距上次看发生了什么」（新签约 / 新到账 / 新逾期 / 新丢单，均为近 7 天增量），展开显示逐条明细并可点进项目；无变化自动隐藏。 | 只统计当前账号可见范围；渠道私账类变化仅 `channel:debt:query` 可见。 |
+| **E-24** | 待落地 | `web-admin/src/views/channel/dashboard/index.vue`、`dashboard/TodoRowActionDock.vue` | **待办行内「催办话术一键预览复制」**：收款类待办在动作坞里直接拉 `chase-draft` 并在行下展开一行预览 + 「复制」，不弹抽屉；关闭后行高复原。 | 需 `channel:receivable-plan:query` 且有合同号；话术只读不外发。 |
+| **E-25** | 待落地 | `web-admin/src/views/channel/finance/index.vue`、新 `finance/FinanceQueueBoard.vue` | **财务首屏「今日待办看板」**：进入财务容器页先看到两块队列（待开票 / 待查账）各自的件数、金额合计与最久的等待天数，点卡片直接跳到对应子页并带筛选。 | 仅 `channel:finance:instruction:handle` 渲染；数据走已有 pending 接口。 |
+| **E-26** | 待落地 | `web-admin/src/views/channel/debt/index.vue` | **欠款页「渠道列表 + 项目明细」主从联动**：左列渠道卡片列表（含欠款额与账龄小条），右侧显示选中渠道的项目明细与最近一次催款；支持上下键在渠道间切换。 | 页面级 `channel:debt:query` + `channel:finance:secret` 不变；未指定渠道归「未指定渠道」。 |
+| **E-27** | 待落地 | `web-admin/src/views/channel/contract/index.vue` | **合同列表「状态流筛选 + 待补合同快捷修复」**：顶部一体筛选带（草稿 / 待签 / 已签 / 已终止）可点过滤，行内对「草稿 / 待签」给直接「补签日期并转已签」的轻量操作。 | 需 `channel:contract:update`；仅本方合同可快捷转签，上游合同走原表单。 |
+| **E-28** | 待落地 | `web-admin/src/views/channel/opportunity/OpportunityDetailDrawer.vue` | **商机详情「记录页时间线统一」**：记录页签把跟进 / 事件 / 出账出票合并成一条按时间倒序的流，每项带用户头像色块与动作标签，可筛选「只看我参与的」。 | 事件类型按 `hiddenEventTypes` 过滤；跨单只读成员不出现商务金额类事件。 |
+| **E-29** | 待落地 | `web-admin/src/views/channel/receivableledger/index.vue` | **回款台账「一屏批量催办」**：勾选多份合同后在底部浮出操作条，一键生成合并催款话术（按渠道分组）并复制，可同时把这批合同标为「本周已催」。 | 需 `channel:receivable-plan:query`；金额仅取本角色可见字段。 |
+| **E-30** | 待落地 | `web-admin/src/views/channel/project/detail/ProjectContractPanel.vue` | **合同面板「上下游对照」**：同一商机下上游与本公司合同并排展示金额 / 签署日 / 状态，差额与「本方还没签」用一行小字点明，点击任一侧直接打开合同详情。 | 仅 `channel:finance:contract` 可见金额；上游合同金额对无售前能力者隐藏。 |
+| **E-31** | 待落地 | `web-admin/src/views/channel/project/detail/ProjectDeliveryItemPanel.vue` | **交付事项「超期分组置顶 + 一键顺延一周」**：分组视图顶部固定「已超期」组并给批量顺延；顺延只改截止日并留痕。 | 仅派单权 `channel:delivery-item:create` 可批量顺延。 |
+| **E-32** | 待落地 | `web-admin/public/m/index.html` | **移动端「底部安全区 + 触达反馈」精修**：所有底部操作条避让 `safe-area-inset-bottom`，按钮点击给出 100ms 轻触反馈；待办快筛胶囊记住上次选择。 | 输入框 ≥16px；跑 `MOBILE_JS_OK`。 |
+| **E-33** | 待落地 | `web-admin/src/components/RouterSearch/index.vue`、`views/channel/components/command/CommandPalette.vue` | **命令台「最近动作 + 当前页面上下文动作」**：命令台在渠道页面上时把当前页能做的动作（如项目详情里的记跟进 / 登记到账）排到最前，并显示「来源：当前页」。 | 上下文动作必须复用页面自身权限判断，不另行硬编码。 |
+| **E-34** | 待落地 | `web-admin/src/views/channel/projectrisk/index.vue` | **项目风险页「风险矩阵 + 排序切换」**：风险按「金额 × 停滞天数」两维给出四象限小矩阵，点象限筛出对应项目，列表可切换按金额 / 天数排序。 | 仅 `channel:debt:query` 可见金额维度；纯交付只看天数。 |
+| **E-35** | 待落地 | `web-admin/src/views/channel/dashboard/index.vue`、`dashboard/useBatchChase.ts` | **工作台待办「按渠道合并复制」增强**：批量条复制清单时支持选择「只看逾期」或「含开票未收」，并在复制前给出可编辑预览抽屉。 | 复用既有权限；预览抽屉只读，不外发。 |
