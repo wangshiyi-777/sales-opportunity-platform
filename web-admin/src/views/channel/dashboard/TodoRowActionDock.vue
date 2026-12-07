@@ -4,6 +4,10 @@
     宽度预留好了（flex 尾部固定 168px），出现时不挤动左边正文，鼠标不会「跑掉」。
   -->
   <div v-show="visible" class="dock" @click.stop>
+    <!-- 主色轻量「去处理」：交给原来的 handleRisk（按风险类型决定进哪一块） -->
+    <button v-if="handlable" type="button" class="dock__btn is-primary" :disabled="busy" title="按这条待办的类型去处理" @click="emit('handle')">
+      <Icon icon="ep:right" :size="13" /><span>去处理</span>
+    </button>
     <el-dropdown trigger="click" placement="bottom-end" popper-class="todo-dock-menu" @command="onSnooze">
       <button type="button" class="dock__btn" :disabled="busy" title="往后挪一挪，提醒会暂时消失">
         <Icon icon="ep:alarm-clock" :size="13" /><span>顺延</span>
@@ -60,10 +64,13 @@ const props = defineProps<{
   visible: boolean
   /** 有合同号且具台账权限才出「催办」 */
   chaseable?: boolean
+  /** 有对应的处理动作（handleRisk 认得这条的类型）才出「去处理」 */
+  handlable?: boolean
   busy?: boolean
 }>()
 
 const emit = defineEmits<{
+  (e: 'handle'): void
   (e: 'snooze', choice: SnoozeChoice): void
   (e: 'done', text: string): void
   (e: 'chase'): void
@@ -152,6 +159,16 @@ onBeforeUnmount(() => {
   &:disabled {
     opacity: 0.5;
     cursor: default;
+  }
+
+  &.is-primary {
+    color: var(--el-color-primary);
+    background: var(--el-color-primary-light-9);
+    border-color: var(--el-color-primary-light-7);
+
+    &:hover:not(:disabled) {
+      border-color: var(--el-color-primary-light-5);
+    }
   }
 }
 

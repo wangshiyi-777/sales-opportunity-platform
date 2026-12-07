@@ -200,6 +200,7 @@
                 @mouseleave="leaveRow(todoKey(row, index))"
                 @focusin="hoverKey = todoKey(row, index)"
               >
+                <!-- 左区：复选框 + 到期/超期（固定 84px，不换行） -->
                 <span class="todo__pick" @click.stop>
                   <input
                     v-if="canBatch(row)"
@@ -211,59 +212,19 @@
                   />
                   <span class="todo__due" :class="dueTone(row.dueTime)">{{ dueText(row.dueTime) }}</span>
                 </span>
+                <!-- 中区：主标题一行 +「 · 」连接的浅灰副信息一行（零彩色标签堆叠） -->
                 <div class="todo__main">
-                  <div class="todo__title">
-                    {{ rowTitle(row) }}
-                    <!-- 「全部」视图里各类型混排，补一个类型小标签，别让人分不清是在催钱还是催签 -->
-                    <span v-if="!activeKind" class="todo__kind">{{ riskMeta(row.kind)?.label ?? row.kind }}</span>
-                    <span v-if="row.amount != null && Number(row.amount) > 0" class="todo__amount">{{
-                      formatWan(row.amount)
-                    }}</span>
-                    <!-- 金额不大但三个月没人碰，才是最怕烂在手里的：晾到 14 天起才提示，平时不占版面 -->
-                    <span
-                      v-if="row.daysSinceProgress != null && row.daysSinceProgress >= 14"
-                      class="todo__idle"
-                      :title="`这单上次有人动（跟进/改状态/收付款）是 ${row.daysSinceProgress} 天前`"
-                      >{{ row.daysSinceProgress }} 天没动</span
-                    >
-                    <!-- 上次是打电话还是发的微信：这次换个方式，或者顺着上次的话头接着说 -->
-                    <span v-if="row.lastTouchSummary" class="todo__idle">{{ row.lastTouchSummary }}</span>
-                    <span
-                      v-if="row.opportunityId && riskScores[row.opportunityId]"
-                      class="todo__score"
-                      :class="`is-${riskScores[row.opportunityId].level}`"
-                      :title="riskScores[row.opportunityId].reason"
-                      >风险 {{ Math.round(Number(riskScores[row.opportunityId].score)) }}</span
-                    >
+                  <div class="todo__title">{{ rowTitle(row) }}</div>
+                  <div v-if="todoMeta(row).length" class="todo__meta" :title="todoMetaTitle(row)">
+                    {{ todoMeta(row).join(' · ') }}
                   </div>
                 </div>
-                <el-button
-                  v-if="riskAction(row)"
-                  size="small"
-                  class="todo__act"
-                  @click.stop="handleRisk(row)"
-                >
-                  {{ riskAction(row)!.label }}
-                </el-button>
-                <el-button
-                  v-if="row.contractId && row.opportunityId"
-                  link
-                  size="small"
-                  class="todo__act"
-                  @click.stop="openProjectDetail(row.opportunityId!)"
-                >
-                  看项目
-                </el-button>
-                <el-button
-                  v-if="row.contractId && canChase"
-                  size="small"
-                  class="todo__act"
-                  v-hasPermi="['channel:receivable-plan:query']"
-                  @click.stop="openChase(row)"
-                >
-                  催办
-                </el-button>
-                <!-- E-05：行尾原地办结坞（顺延 / 一句话完成 / 催办）。宽度预留，出现时不挤动正文 -->
+                <!-- 右区：默认只显示金额；悬停/聚焦时原地换成唯一一组动作坞 -->
+                <div class="todo__right">
+                  <b v-show="hoverKey !== todoKey(row, index)" class="todo__money">
+                    {{ row.amount != null && Number(row.amount) > 0 ? formatWan(row.amount) : '' }}
+                  </b>
+                  <!-- E-05：行尾原地办结坞（与金额同格：悬停时原地换成动作，不挪位） -->（顺延 / 一句话完成 / 催办）。宽度预留，出现时不挤动正文 -->
                 <TodoRowActionDock
                   v-if="canDockRisk(row)"
                   class="todo__dock"
@@ -271,10 +232,13 @@
                   :visible="hoverKey === todoKey(row, index)"
                   :chaseable="!!row.contractId && canChase && isChaseRisk(row.kind)"
                   :busy="rowBusy === todoKey(row, index)"
+                  :handlable="!!riskAction(row)"
                   @snooze="(choice) => snoozeRow(row, index, choice)"
                   @done="(text) => completeRow(row, index, text)"
                   @chase="row.contractId && openChase(row)"
+                  @handle="handleRisk(row)"
                 />
+                </div>
               </li>
             </ul>
             <!-- 没有「看渠道欠款」权限时：承诺/诉讼时效照样占位，但遮掉名字与金额，并把去路说清 -->
@@ -856,6 +820,25 @@ const dueText = (due?: number | string) => {
   if (!due) return '-'
   const days = overdueDays(due)
   return days > 0 ? `超 ${days} 天` : days === 0 ? '今天' : `${-days} 天后`
+}
+
+/**
+ * P-02：副信息一行——类型名（全部视图下）· N 天没动 · 上次沟通。
+ * 用「 · 」连成一条浅灰文字，不再每项套彩色小标签。
+ */
+const todoMeta = (row: DashboardRisk) => {
+  const parts: string[] = []
+  if (!activeKind.value) parts.push(riskMeta(row.kind)?.label ?? row.kind)
+  if (row.daysSinceProgress != null && row.daysSinceProgress >= 14) parts.push(`${row.daysSinceProgress} 天没动`)
+  if (row.lastTouchSummary) parts.push(row.lastTouchSummary)
+  return parts
+}
+const todoMetaTitle = (row: DashboardRisk) => {
+  const parts: string[] = []
+  if (row.daysSinceProgress != null) parts.push(`上次有人动是 ${row.daysSinceProgress} 天前`)
+  const score = row.opportunityId ? riskScores.value[row.opportunityId] : undefined
+  if (score) parts.push(`风险 ${Math.round(Number(score.score))} 分：${score.reason}`)
+  return parts.join('\n')
 }
 
 const dueTone = (due?: number | string) => {
@@ -1955,8 +1938,8 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
 
 .todo__row {
   display: grid;
-  /* 第四列 176px 永远留着给行尾办结坞：悬停浮出按钮时正文不挪窝 */
-  grid-template-columns: 64px minmax(0, 1fr) auto 176px;
+  /* 三区：左 84px 时间 / 中自适应 / 右固定 176px（金额与动作坞共用同一格，切换不挪位） */
+  grid-template-columns: 84px minmax(0, 1fr) 176px;
   gap: 12px;
   align-items: center;
   padding: 10px 6px;
@@ -1975,19 +1958,44 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
 
 @media (max-width: 1280px) {
   .todo__row {
-    /* 窄一点就把坞收进第三列，避免正文被挤成一条缝 */
-    grid-template-columns: 64px minmax(0, 1fr) auto;
-  }
-
-  .todo__dock {
-    display: none;
+    grid-template-columns: 72px minmax(0, 1fr) 150px;
   }
 }
 
 .todo__dock {
+  grid-column: 3;
   justify-self: end;
   opacity: 0;
   transition: opacity 0.12s ease;
+}
+
+/* 中区：主标题 + 一条浅灰副信息 */
+.todo__meta {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--ch-ink-3, var(--el-text-color-secondary));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 右区：金额与动作坞叠在同一格，默认只露金额 */
+.todo__right {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  min-width: 0;
+}
+
+.todo__money {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 /* 悬停 / 键盘焦点落到行里时，坞才出现；focus-within 保证键盘也能点到 */

@@ -19,6 +19,13 @@
 
 ## 二、已落地亮点记录（Shipped）
 
+### 2026-12-07 「五期精修」P-02 工作台待办行断舍离
+
+- 必删旧冗余：删掉行尾常驻的「去处理 / 看项目 / 催办」三个旧按钮（与动作坞重复、且整行已可点），删掉标题后的「风险 XX 分」徽章，类型 / 几天没动 / 上次沟通不再挤在标题同一行。
+- 重构：每行只留三区——左 84px（勾选框 + 超期/今天/临期）、中区（14px 主标题 + 一条「 · 」连接的 12px 浅灰副信息）、右区 176px（默认等宽金额；悬停/聚焦原地换成唯一动作坞，坞最左新增主色「去处理」）。
+- 鼠标移入移出零排版抖动（金额与坞同格切换）；「去处理」仍按原 `handleRisk` 走，权限逻辑未变。
+- 门禁：`check-ux-boldness.sh` / `pnpm ts:check` / `check-channel-services.sh` 全绿；eslint 0 error。
+
 ### 2026-12-07 「五期精修」P-01 全站核心表格去 ERP 斑马纹
 
 - 断舍离：删掉 `board.vue` / `receivableledger` / `reviewboard` / `ProjectReceivablePanel` / `ledger` 上全部 `:stripe` / `stripe`，删掉看板 `.proj-name.is-peeked` 的下划线。
