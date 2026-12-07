@@ -23,14 +23,6 @@
         </el-input>
         <!-- 25 的规则：金额按元输入，旁边实时换算成「万」，不用自己数位数 -->
         <div v-if="amountWan" class="mt-2px text-12px text-[#5C6066]">= {{ amountWan }}</div>
-        <!--
-          E-41：填金额时顺手比对「这一单还差多少 / 开票多少」——
-          差得多就说明不是这一单的款，或者只是个手续费；给一句人话，不拦保存。
-        -->
-        <div v-if="amountCheck" class="receipt-check" :class="`is-${amountCheck.tone}`">
-          <span class="receipt-check__label">{{ amountCheck.label }}</span>
-          <span class="receipt-check__text">{{ amountCheck.text }}</span>
-        </div>
       </el-form-item>
       <el-form-item label="实际到账时间" prop="receivedTime">
         <el-date-picker
@@ -66,7 +58,7 @@ import OpportunitySelect from '../components/OpportunitySelect.vue'
 import PartySelect from '../components/PartySelect.vue'
 
 import ChannelUploadFile from '../components/ChannelUploadFile.vue'
-import { formatAmount, formatAmountWan } from '../components/useChannelFormat'
+import { formatAmountWan } from '../components/useChannelFormat'
 import { useChannelNames } from '../components/useChannelNames'
 import { generateUUID } from '@/utils'
 defineOptions({ name: 'ChannelReceiptForm' })
@@ -112,35 +104,6 @@ const resetForm = () => {
   formRef.value?.resetFields()
 }
 
-/** E-41：最近一次取到的这个商机的金额概览（与上面带默认值共用同一次请求） */
-const summaryFor = reactive<{ today: Awaited<ReturnType<typeof OpportunityApi.getAmountSummary>> | null }>({ today: null })
-
-/** E-41：到账金额与「这一单还差 / 已开票未收」的比对结论 */
-const amountCheck = computed(() => {
-  const amount = Number(String(formData.value.amount ?? '').replace(/,/g, ''))
-  if (!Number.isFinite(amount) || amount <= 0 || !summaryFor.today) return null
-  const summary = summaryFor.today
-  const unpaid = Number(summary.unpaidAmount ?? 0)
-  const invoicedUnreceived = Number(summary.invoicedUnreceivedAmount ?? 0)
-  const cents = (value: number) => Math.round(value * 100)
-  if (invoicedUnreceived > 0 && Math.abs(cents(amount) - cents(invoicedUnreceived)) <= 100) {
-    return { tone: 'ok', label: '对上了', text: `与已开票未收一致（${formatAmount(invoicedUnreceived, '')}）` }
-  }
-  if (unpaid > 0 && Math.abs(cents(amount) - cents(unpaid)) <= 100) {
-    return { tone: 'ok', label: '对上了', text: `与这一单还差一致（${formatAmount(unpaid, '')}）` }
-  }
-  if (unpaid > 0 && cents(amount) < cents(unpaid) && cents(amount) >= cents(unpaid) - 3000) {
-    return { tone: 'warn', label: '差额小', text: `比还差少的这一点像银行手续费（还差 ${formatAmount(unpaid, '')}）` }
-  }
-  if (unpaid > 0 && cents(amount) > cents(unpaid)) {
-    return { tone: 'warn', label: '多收了', text: `比这一单还差 ${formatAmount(amount - unpaid, '')}：可能是分期款或别单的款，确认后再核销` }
-  }
-  if (unpaid > 0) {
-    return { tone: 'info', label: '少于还差', text: `还差 ${formatAmount(unpaid, '')}，这笔只核销一部分` }
-  }
-  return { tone: 'info', label: '这单没有未收', text: '这一单的应收都已收齐，确认是不是别的单的款' }
-})
-
 /** 新增时按所选商机带默认：金额默认「还欠」、付款主体默认最终客户（可改成渠道） */
 const applyOpportunityDefaults = async (opportunityId: number) => {
   try {
@@ -153,7 +116,6 @@ const applyOpportunityDefaults = async (opportunityId: number) => {
         role: 'end_customer'
       }).catch(() => ({ list: [] }))
     ])
-    summaryFor.today = summary ?? null
     if (!formData.value.amount && summary && Number(summary.unpaidAmount) > 0) {
       formData.value.amount = Number(summary.unpaidAmount)
     }
@@ -221,32 +183,3 @@ const submitForm = async () => {
 }
 defineExpose({ open })
 </script>
-/* E-41：到账金额比对提示 */
-.receipt-check {
-  display: flex;
-  gap: 6px;
-  margin-top: 4px;
-  font-size: 12px;
-
-  &.is-ok .receipt-check__label {
-    color: var(--el-color-success);
-  }
-
-  &.is-warn .receipt-check__label {
-    color: var(--el-color-warning-dark-2);
-  }
-
-  &.is-info .receipt-check__label {
-    color: var(--el-text-color-secondary);
-  }
-}
-
-.receipt-check__label {
-  flex: none;
-  font-weight: 500;
-}
-
-.receipt-check__text {
-  color: var(--el-text-color-secondary);
-}
-
