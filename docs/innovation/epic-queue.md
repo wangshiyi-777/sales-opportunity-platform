@@ -70,4 +70,4 @@
 | **E-32** | ✅ 已落地 (88eb8d2) | `web-admin/public/m/index.html` | **移动端「底部安全区 + 触达反馈」精修**：所有底部操作条避让 `safe-area-inset-bottom`，按钮点击给出 100ms 轻触反馈；待办快筛胶囊记住上次选择。 | 输入框 ≥16px；跑 `MOBILE_JS_OK`。 |
 | **E-33** | ✅ 已落地 (ceb9ca6) | `web-admin/src/components/RouterSearch/index.vue`、`views/channel/components/command/CommandPalette.vue` | **命令台「最近动作 + 当前页面上下文动作」**：命令台在渠道页面上时把当前页能做的动作（如项目详情里的记跟进 / 登记到账）排到最前，并显示「来源：当前页」。 | 上下文动作必须复用页面自身权限判断，不另行硬编码。 |
 | **E-34** | ✅ 已落地 (106590c) | `web-admin/src/views/channel/projectrisk/index.vue` | **项目风险页「风险矩阵 + 排序切换」**：风险按「金额 × 停滞天数」两维给出四象限小矩阵，点象限筛出对应项目，列表可切换按金额 / 天数排序。 | 仅 `channel:debt:query` 可见金额维度；纯交付只看天数。 |
-| **E-35** | 待落地 | `web-admin/src/views/channel/dashboard/index.vue`、`dashboard/useBatchChase.ts` | **工作台待办「按渠道合并复制」增强**：批量条复制清单时支持选择「只看逾期」或「含开票未收」，并在复制前给出可编辑预览抽屉。 | 复用既有权限；预览抽屉只读，不外发。 |
+| **E-35** | ✅ 已落地 | `web-admin/src/views/channel/dashboard/index.vue`、`dashboard/useBatchChase.ts` | **工作台待办「按渠道合并复制」增强**：批量条复制清单时支持选择「只看逾期」或「含开票未收」，并在复制前给出可编辑预览抽屉。 | 复用既有权限；预览抽屉只读，不外发。 |

@@ -453,7 +453,7 @@
       :locked-count="selected.size - selectedRows.length"
       :busy="batchBusy"
       @snooze="batchSnooze"
-      @copy="batchCopyChase"
+      @copy="batchCopyChase('overdue')"
       @clear="clearSelection"
     />
 
@@ -469,6 +469,8 @@
     </transition>
 
     <ReceivableLedgerChaseDrawer ref="chaseDrawerRef" />
+    <!-- E-35：合并催办清单预览（可改范围、可编辑再复制） -->
+    <DashboardChasePreviewDrawer ref="chaseDrawerRef2" @reload="batchCopyChaseForAll" />
   </div>
 </template>
 
@@ -495,6 +497,7 @@ import { KpiApi, ChannelWeeklyReport } from '@/api/channel/kpi'
 import { RISK_ACTIONS } from '../components/riskActions'
 import TodoRowActionDock from './TodoRowActionDock.vue'
 import DashMorningBrief from './DashMorningBrief.vue'
+import DashboardChasePreviewDrawer from './DashboardChasePreviewDrawer.vue'
 import TodoBatchBar from './TodoBatchBar.vue'
 import {
   buildBatchChaseText,
@@ -1150,15 +1153,60 @@ const channelNameOf = (id?: number | null) => {
  * 金额优先用后端按单生成的催办话术里的「还差多少」，取不到才退回行上的 amount；
  * 拼好的文字复制进剪贴板，同时把这批待办静默（默认 3 天后再说），别让它们一直顶着首页。
  */
-const batchCopyChase = async () => {
+/** 只重拼抽屉文本（切范围用）：不打静默、不关选择 */
+const renderChasePreview = async (targets: DashboardRisk[], scope: 'overdue' | 'all') => {
+  chaseDrawerRef2.value?.setLoading?.(true)
+  const drafts = await Promise.all(
+    targets.map((risk) => (risk.contractId ? ReceivableLedgerApi.chaseDraft(risk.contractId).catch(() => null) : Promise.resolve(null)))
+  )
+  const inputs: ChaseGroupInput[] = targets.map((risk, index) => {
+    const draft = drafts[index]
+    const remaining = draft ? Number(draft.remainingAmount ?? 0) : 0
+    return { risk, amount: remaining > 0 ? remaining : Number(risk.amount ?? 0) }
+  })
+  const text = buildBatchChaseText(inputs, { channelNameOf })
+  const channelCount = new Set(targets.map((risk) => risk.channelPartyId ?? 'direct')).size
+  chaseDrawerRef2.value?.open?.({
+    text: text || '这个范围里没有可累加的金额，换个范围试试',
+    count: targets.length,
+    channelCount,
+    scope
+  })
+}
+
+/**
+ * E-35：先拼好清单放进预览抽屉（允许改一句话再复制），复制后这批静默 3 天。
+ * 范围可切「只看逾期 / 含开票未收」：逾期类优先，含开票未收时把两类都拼进来。
+ */
+const chaseDrawerRef2 = ref()
+/** 上一批可催的收款单：抽屉里切换范围时不用重新选，直接重拼 */
+const lastChaseTargets = ref<DashboardRisk[]>([])
+/** 抽屉里切范围：用上一批重拼，不弹提示、不重复静默 */
+const batchCopyChaseForAll = (scope: 'overdue' | 'all') => {
+  const chaseable = lastChaseTargets.value
+  const targets =
+    scope === 'overdue' ? chaseable.filter((risk) => risk.kind === 'overdue_receivable' || risk.kind === 'receivable_due_soon') : chaseable
+  if (!targets.length) {
+    chaseDrawerRef2.value?.open?.({ text: '这个范围里没有可催的单，换个范围试试', count: 0, channelCount: 0, scope })
+    return
+  }
+  void renderChasePreview(targets, scope)
+}
+const batchCopyChase = async (scope: 'overdue' | 'all' = 'overdue') => {
   const rows = selectedRows.value
   if (!rows.length || batchBusy.value) return
-  const targets = chaseableRisks(rows, canChase.value)
+  // 先按「能催的收款单」收口，再按范围细分：只看逾期时排除开票未收
+  const chaseable = chaseableRisks(rows, canChase.value)
+  const targets =
+    scope === 'overdue' ? chaseable.filter((risk) => risk.kind === 'overdue_receivable' || risk.kind === 'receivable_due_soon') : chaseable
   if (!targets.length) {
-    ElMessage.info('选中的待办里没有可催的收款单（需要带合同号的逾期 / 开票未收）')
+    ElMessage.info(scope === 'overdue' ? '选中的待办里没有逾期的收款单，试试「含开票未收」' : '选中的待办里没有可催的收款单（需要带合同号的逾期 / 开票未收）')
     return
   }
   batchBusy.value = true
+  lastChaseTargets.value = chaseable
+  chaseDrawerRef2.value?.open?.({ text: '', count: targets.length, channelCount: 0, scope })
+  chaseDrawerRef2.value?.setLoading?.(true)
   try {
     // 逐单生成话术：并行取，单条失败不拖垮整批
     const drafts = await Promise.all(
@@ -1175,11 +1223,12 @@ const batchCopyChase = async () => {
     })
     const text = buildBatchChaseText(inputs, { channelNameOf })
     if (!text) {
-      ElMessage.info('这批待办没有可累加的金额，改用单条催办更合适')
+      chaseDrawerRef2.value?.open?.({ text: '这批待办没有可累加的金额，改用单条催办更合适', count: 0, channelCount: 0, scope })
       return
     }
-    const ok = await copyText(text)
-    // 催过就静默 3 天：同一批单子不会连着几天顶着首页（失败了不影响复制结果）
+    const channelCount = new Set(targets.map((risk) => risk.channelPartyId ?? 'direct')).size
+    chaseDrawerRef2.value?.open?.({ text, count: targets.length, channelCount, scope })
+    // 催过就静默 3 天：同一批单子不会连着几天顶着首页
     const choice = snoozeTarget(3)
     for (const risk of targets) {
       const key = riskRowKey(risk)
@@ -1195,36 +1244,11 @@ const batchCopyChase = async () => {
       }
     }
     clearSelection()
-    showSnack(targets[0], `已复制 ${targets.length} 笔催办清单（按渠道分组），这批顺延到 ${choice.label}`)
-    if (!ok) {
-      ElMessage.warning('浏览器不给复制权限，清单已生成但没进剪贴板')
-    }
+    showSnack(targets[0], `已生成 ${targets.length} 笔催办清单（按渠道分组），这批顺延到 ${choice.label}`)
   } catch {
     ElMessage.error('生成催办清单失败，稍后再试')
   } finally {
     batchBusy.value = false
-  }
-}
-
-/** 剪贴板：HTTPS 用 clipboard API，HTTP 测试站退回临时 textarea */
-const copyText = async (text: string) => {
-  try {
-    await navigator.clipboard.writeText(text)
-    return true
-  } catch {
-    try {
-      const area = document.createElement('textarea')
-      area.value = text
-      area.style.position = 'fixed'
-      area.style.opacity = '0'
-      document.body.appendChild(area)
-      area.select()
-      document.execCommand('copy')
-      document.body.removeChild(area)
-      return true
-    } catch {
-      return false
-    }
   }
 }
 
