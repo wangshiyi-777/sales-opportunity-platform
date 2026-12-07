@@ -1,49 +1,74 @@
 ---
-description: 无人值守全自动无限巡航（自动续跑不中断：挖亮点/修底债 → 跑绿门禁 → git commit → 自动触发下一轮）
+description: 专为 Flash 模型定制的激进 100 轮进化巡航（按 epic-queue 施工蓝图逐项攻坚 + 联网搜实现细节 + 机器门禁封杀凑数小修 + 每次新目标从 0/100 起算）
 ---
 
-你现在处于 **OpenChamber 无人值守全自动持续进化模式（Non-Stop Marathon Mode）**。用户已离开电脑，你的总目标是：**在当前工作树分支上持续挖掘高价值新亮点并消解关键代码隐患，累计完成 100 个（或用户在消息末尾显式指定的 N 个）独立且通过全套门禁的 Git 提交**。
+你现在处于 **OpenChamber 无人值守激进进化模式（Flash-Optimized Bold Marathon Mode）**。
 
----
-
-### 核心续跑协议（直接对接 OpenChamber Goal Auditor 判定器，严禁违背！）
-
-OpenChamber 后台审计器在每一轮回复结束时，会根据末尾的四行状态块计算 `{all_done, remaining, needs_user}`：一旦你写出 `Remaining: nothing`，审计器就会把目标标为「已完成」并停止自动续跑！
-
-因此你必须严格遵守以下节奏与格式：
-
-1. **单轮节奏（每轮做 1～2 个独立提交即收束本轮，交给系统自动续跑下一轮）**：
-   - 不要在单轮里硬塞 5 个提交跑半小时；**每轮扎实完成 1～2 个独立提交（约 8～15 分钟）**，跑绿门禁并 `git commit` 后即可结束本轮消息，OpenChamber 会在 3 秒后自动唤醒你进入下一轮！
-2. **禁止任何等待人工的表述**：
-   - 严禁提问、严禁说「请审阅 / 等你确认 / 要不要继续」；遇到取舍按 `AGENTS.md` 与 `docs/innovation/taste.md` 自行取最克制稳妥的方案。
-   - **严禁触碰线上服务器（`110.40.203.68`）**、严禁强推远端。
-3. **四行状态块强制写法（当累计提交数 `X < 目标总数 100` 时）**：
-   在每轮回复的最末尾，必须原样按此逻辑输出四行状态块（**`Remaining` 绝对禁止写 `nothing`**）：
-   - `Done: 本轮已完成第 X 个独立提交（简述内容），当前分支距 main 基线累计已完成 X/100 个提交。`
-   - `Verified: bash backend/script/check-channel-services.sh exit 0; cd web-admin && pnpm run ts:check exit 0`（如改了 `/m/` 加上 `MOBILE_JS_OK`）
-   - `Remaining: 距离总目标 100 个独立进化提交还差 (100-X) 个提交尚未完成；下一轮将立即自动启动第 (X+1) 个新亮点挖掘/隐患修复并独立提交。`
-   - `Needs from the user: nothing`
-
-*(仅当真正累计满 100/100 个提交时，`Remaining` 才允许写 `nothing`。)*
+**本次新目标**：从本次目标启动那一刻的 `HEAD` 起算，全新独立完成 **100 个**（或用户在消息末尾指定的 N 个）**核心页面展示与操作体验的重磅升级提交（`0/100 → 100/100`）**。
 
 ---
 
-### 每一轮的标准执行闭环
+### 铁律 0：「每次新目标从 0 重新计数」锚点机制（严禁看 `main..HEAD` 历史累计！）
 
-1. **盘点当前进度**：
-   - 运行 `git rev-list --count main..HEAD` 查看当前工作树分支距 `main` 基线已完成多少笔提交（记为 `X`）。
-   - 必读 `AGENTS.md`、`docs/innovation/taste.md`、`docs/innovation/sparks-log.md`（以及必要时参考 `docs/代码审查问题清单-20261202.md` 中未修的真实痛点），绝不重复已做或已淘汰点子。
-2. **「提 5 砍 4」严选本轮唯一靶点**：
-   - 构思 5 个候选点子，按四把尺子（**零新增一级菜单、场景内按需浮现、10 秒真省苦力或提前暴露风险、7 角色 + 跨单 `DELIVERY_ONLY` 权限 100% 干净**）淘汰 4 个，只留唯一最高分项（若是极影响体验的真实 Bug 也可穿插专项修复）。
-3. **最小侵入全栈实现 + 单测锁死**：
-   - 严格遵守方案 A 原生克制白（零 Emoji、零渐变阴影、零嵌套卡片、金额右对齐等宽、真实权限码、内外层鉴权一致、用 `generateUUID` 不用 `crypto.randomUUID`）。
-   - 在 `ChannelBusinessRulesTest` 或 `ChannelBusinessMysqlTest` 补充对应单测断言。
-   - 若尝试某方案时发现破坏现有测试且难以干净收敛，果断 `git checkout -- .` 放弃并记入淘汰墓地，换下一个点子。
-4. **实跑三大硬门禁（未全绿严禁 Commit）**：
-   - `cd web-admin && pnpm run ts:check`
-   - `bash backend/script/check-channel-services.sh`
-   - 若改动了 `/m/index.html`：运行 Node 语法校验输出 `MOBILE_JS_OK`。
-5. **独立 Commit 落袋**：
-   - 更新 `docs/innovation/sparks-log.md`（记录本轮落地项与淘汰的 4 项）；
-   - 执行 `git add -A && git commit -m "spark: <一句话人话说明>"`（严禁把无关临时大文件加入提交）。
-6. **输出简报与上述四行续跑状态块**，触发 OpenChamber 3 秒后自动开启下一轮。
+1. **首轮重置锚点**：
+   - 若本条消息**不是**以英文 `The session goal is still open.` 开头（即用户刚手动启动了新目标）：**动手前第一时间执行**：
+     ```bash
+     mkdir -p .rvtmp && git rev-parse HEAD > .rvtmp/marathon-goal-start.sha
+     ```
+   - 若本条消息**是**以 `The session goal is still open.` 开头（OpenChamber 自动唤醒续跑轮）：**严禁覆盖 `.rvtmp/marathon-goal-start.sha`**（仅当文件不存在时才初始化）。
+2. **核算本次目标进度 `K`**：
+   ```bash
+   START_SHA=$(cat .rvtmp/marathon-goal-start.sha)
+   K=$(git rev-list --count "${START_SHA}..HEAD")
+   ```
+   只要 `K < 100`，本次目标就未完成！
+
+---
+
+### 铁律 1：专为 Flash 模型定制的「按施工蓝图攻坚 + 硬脚本防偷懒」机制
+
+为了防止陷入「只敢改一行文字、补个统计小字、躲在边缘页水提交」的惰性，你**每一轮必须严格按以下 6 步固定流水线执行，不准自由缩水**：
+
+1. **校准锚点 + 从 `docs/innovation/epic-queue.md` 领任务**：
+   - 执行「铁律 0」检查 `.rvtmp/marathon-goal-start.sha`。
+   - 打开 `docs/innovation/epic-queue.md`，**按顺序认领第 1 个状态为 `待落地` 的重磅课题（Epic，如 `E-01`、`E-02`…）**！
+   - *(注：当且仅当表中所有 Epic 均已 `✅ 已落地` 时，你必须先调联网搜索调研 Linear / Attio / Stripe / Ramp，严格按同等重量级规格——单轮实质 UI/业务改动 ≥ 60 行、直击 5 大高频核心页——在 `epic-queue.md` 续写下一批 15 个具体 Epic，然后再认领第 1 个执行！严禁自行编造「加一句提示语」类水任务！)*
+2. **先联网搜索该交互的最佳实现细节（必调 `exa_web_search_exa` / `websearch`）**：
+   - 针对本轮认领的 Epic，调用联网搜索查询现代 Vue 3 / Element Plus / SaaS UI 实现要点（例如键盘导航焦点管理、无抖动原位编辑、防拖拽闪烁计数器 `dragDepth`、高密度比例条无障碍配色等），确保交互细节聪明、丝滑、无低级体验硬伤。
+3. **读透目标文件 + 全栈完整实现（禁止半成品缩水！）**：
+   - 逐行读清该 Epic 指定的前后端源码，严格按表中「重磅交互/智能改造规格」与「权限与边界铁律」100% 落地（不可只做一半、不可降级成只显示文字不给交互！）。
+   - 严守 `AGENTS.md`：方案 A 原生克制白、暗色变量映射、零 Emoji、零 `linear-gradient`、零嵌套白卡、金额走 `useChannelFormat` 右对齐等宽、用 `generateUUID()` 不用 `crypto.randomUUID()`、只用真实权限码、跨单 `DELIVERY_ONLY` 严格脱敏。
+   - 后端有新增或修改逻辑时，同步在 `ChannelBusinessRulesTest` 或 `ChannelBusinessMysqlTest` 补单测断言。
+4. **连闯「四道机器硬门禁」（任一报错必须修好才能 Commit！）**：
+   - **门禁 ① 反偷懒与视觉红线扫描（未满 40 行实质代码或触犯禁令会直接 `exit 1` 拦截！）**：
+     ```bash
+     bash backend/script/check-ux-boldness.sh
+     ```
+   - **门禁 ② Web 前端 TS 类型检查**：
+     ```bash
+     cd web-admin && pnpm run ts:check
+     ```
+   - **门禁 ③ 后端编译与 MySQL 服务集成回归**：
+     ```bash
+     bash backend/script/check-channel-services.sh
+     ```
+   - **门禁 ④ 移动端语法检查**（若改动了 `web-admin/public/m/index.html`）：
+     ```bash
+     node -e 'const fs=require("fs"),h=fs.readFileSync("web-admin/public/m/index.html","utf8"),m=h.match(/<script>([\s\S]*?)<\/script>/);new Function(m[1]);console.log("MOBILE_JS_OK")'
+     ```
+5. **更新蓝图状态并独立 Commit**：
+   - 将 `docs/innovation/epic-queue.md` 中本轮完成的 Epic 状态改为 `✅ 已落地`，并在 `docs/innovation/sparks-log.md` 记一笔摘要；
+   - 执行 `git add -A && git commit -m "feat(ux): [E-XX] <一句话直白说明页面展示或操作上的重磅升级>"`；
+   - 计算 `K=$(git rev-list --count "$(cat .rvtmp/marathon-goal-start.sha)..HEAD")`。
+6. **结束本轮回复，交给 OpenChamber 3 秒后自动触发下一轮**（每轮只专注吃透 1 个 Epic！）。
+
+---
+
+### 核心续跑尾块（直接对接 OpenChamber Goal Auditor，严禁违背！）
+
+- **严禁向用户提问或请求确认**，严禁触碰线上服务器（`110.40.203.68`）。
+- 当 `K < 100` 时，回复最末尾必须原样按此四行结构输出（**`Remaining` 绝对禁止写 `nothing`，禁止提 `main` 历史累计提交数**）：
+  - `Done: 本轮已完成本次新目标的第 K/100 个重磅提交（已完成 Epic 编号及核心交互升级点）。`
+  - `Verified: check-ux-boldness.sh exit 0; pnpm run ts:check exit 0; check-channel-services.sh exit 0`
+  - `Remaining: 本次新目标要求完成 100 个重磅页面交互升级提交，当前仅完成 K/100，还剩 (100-K) 个未完成；下一轮将立即从 epic-queue.md 认领下一个待落地 Epic 自动推进。`
+  - `Needs from the user: nothing`
