@@ -61,9 +61,20 @@
     </template>
     <template v-else>
       <div v-for="group in groupedItems" :key="group.key" class="deliv__group">
-        <div class="deliv__group-head" :class="{ 'is-gate': group.key === 'gate' }">
+        <div class="deliv__group-head" :class="{ 'is-overdue': group.key === 'overdue' }">
           {{ group.label }} {{ group.rows.length }}
           <span v-if="group.key === 'gate'" class="ch-text-muted">未拍板前研发不排期</span>
+          <span v-if="group.key === 'overdue'" class="ch-text-muted">超过期望完成日还没关的，先排期或顺延</span>
+          <button
+            v-if="group.key === 'overdue' && canCreate && group.rows.length"
+            type="button"
+            class="deliv__batch-later"
+            :disabled="batchLaterBusy"
+            title="把这组超期的期望完成日整体往后推 7 天，逐条留痕"
+            @click="batchPostpone(group.rows)"
+          >
+            {{ batchLaterBusy ? '处理中…' : '全部顺延一周' }}
+          </button>
         </div>
         <DeliveryItemRow
           v-for="item in group.rows"
@@ -224,7 +235,7 @@ const canGate = computed(() => checkPermi(['channel:delivery-item:gate']))
 
 // ---------------------------------------------------------------- E-11 分组视图
 
-type GroupKey = 'todo' | 'doing' | 'to_verify' | 'gate'
+type GroupKey = 'overdue' | 'gate' | 'todo' | 'doing' | 'to_verify'
 const VIEWS: { key: 'list' | 'grouped'; label: string; countKey?: GroupKey }[] = [
   { key: 'list', label: '列表' },
   { key: 'grouped', label: '按状态分组' }
@@ -237,7 +248,7 @@ const viewMode = ref<'list' | 'grouped'>('list')
  *  - 其余按状态：待办（todo）/ 处理中（doing）/ 待验证（to_verify），已关闭不出现。
  */
 const groupCounts = computed(() => {
-  const counts: Record<GroupKey, number> = { todo: 0, doing: 0, to_verify: 0, gate: 0 }
+  const counts: Record<GroupKey, number> = { overdue: 0, todo: 0, doing: 0, to_verify: 0, gate: 0 }
   for (const item of items.value) {
     const key = groupOf(item)
     if (key) counts[key] += 1
@@ -247,6 +258,8 @@ const groupCounts = computed(() => {
 
 const groupOf = (item: DeliveryItem): GroupKey | null => {
   if (item.status === 'closed') return null
+  // E-31：已超期的置顶——几十条里最该先处理的就是这些
+  if (overdueDays(item) > 0) return 'overdue'
   if (item.scope_gate_status === 'pending_decision') return 'gate'
   if (item.status === 'doing') return 'doing'
   if (item.status === 'to_verify') return 'to_verify'
@@ -255,15 +268,44 @@ const groupOf = (item: DeliveryItem): GroupKey | null => {
 
 const groupedItems = computed(() => {
   const labels: Record<GroupKey, string> = {
+    overdue: '已超期',
     gate: '超范围待拍板',
     todo: '待办',
     doing: '处理中',
     to_verify: '待验证'
   }
-  return (['gate', 'todo', 'doing', 'to_verify'] as GroupKey[])
+  return (['overdue', 'gate', 'todo', 'doing', 'to_verify'] as GroupKey[])
     .map((key) => ({ key, label: labels[key], rows: items.value.filter((item) => groupOf(item) === key) }))
     .filter((group) => group.rows.length > 0)
 })
+
+/** E-31：把一组超期事项整体顺延 7 天（只改截止日，逐条留痕；单条失败不影响其它条） */
+const batchLaterBusy = ref(false)
+const batchPostpone = async (rows: DeliveryItem[]) => {
+  if (batchLaterBusy.value || !rows.length) return
+  batchLaterBusy.value = true
+  let done = 0
+  let failed = 0
+  try {
+    for (const row of rows) {
+      // 以「今天 + 7 天」为新期望完成日：超过截止日很多天的也不会一次推得太远
+      const base = new Date()
+      base.setDate(base.getDate() + 7)
+      const due = `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, '0')}-${String(base.getDate()).padStart(2, '0')}`
+      try {
+        await DeliveryItemApi.assign({ id: row.id, dueDate: due })
+        row.due_date = due
+        done += 1
+      } catch {
+        failed += 1
+      }
+    }
+    if (done) message.success(`已顺延 ${done} 条${failed ? `，${failed} 条没成功` : ''}`)
+    else message.error('这批都没顺延成功，检查一下权限')
+  } finally {
+    batchLaterBusy.value = false
+  }
+}
 
 /** 行内改完责任人 / 截止日：只补这一行，不重拉整池，避免滚动位置跳动 */
 const onRowSaved = (payload: { id: number; assigneeUserId?: number | null; dueDate?: string | null }) => {
@@ -503,6 +545,27 @@ const exportExcel = async () => {
 
   &.is-gate {
     color: var(--el-color-danger);
+  }
+
+  &.is-overdue {
+    color: var(--el-color-warning-dark-2);
+  }
+}
+
+.deliv__batch-later {
+  margin-left: auto;
+  height: 22px;
+  padding: 0 8px;
+  font-size: 12px;
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+  border: 1px solid var(--el-color-primary-light-5);
+  border-radius: 4px;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
   }
 }
 
