@@ -20,6 +20,10 @@
         <span>{{ item.channelName }}</span>
         <b>{{ formatAmount(item.outstandingAmount, '') }}</b>
         <em>{{ item.projectCount }} 个项目</em>
+        <!-- E-13：任意渠道悬浮出「复制对账单」，按项目拼好可直接发渠道负责人 -->
+        <span class="debt-channel__copy" title="复制这个渠道的对账核对单" @click.stop="copyStatement(item)">
+          复制对账单
+        </span>
       </div>
       <div class="ml-auto flex gap-8px">
         <el-button
@@ -657,6 +661,8 @@
 
         <!-- 11. 欠款账龄 -->
         <el-tab-pane label="欠款账龄" name="aging">
+          <!-- E-13：三段热力比例条（30 天内 / 31–90 天 / 90 天以上），扫一眼就知道哪个渠道该施压 -->
+          <DebtAgingBar :buckets="aging" class="mb-10px" />
           <el-table :data="aging" size="small" row-key="bucket" :max-height="420">
             <template #empty>
               <el-empty description="没有欠款账龄数据" :image-size="60" />
@@ -889,6 +895,9 @@ import { checkPermi } from '@/utils/permission'
 import { generateUUID } from '@/utils'
 import EvidenceDialog from './EvidenceDialog.vue'
 import StatementDrawer from './StatementDrawer.vue'
+import DebtAgingBar from './DebtAgingBar.vue'
+import { statementForChannel, buildPromiseMap } from './useChannelStatement'
+import { DebtPromiseApi } from '@/api/channel/debtpromise'
 import CollectionPackDrawer from './CollectionPackDrawer.vue'
 import CollectionLogDialog from './CollectionLogDialog.vue'
 import WriteoffDialog from './WriteoffDialog.vue'
@@ -959,6 +968,42 @@ watch(
   }
 )
 const projects = ref<DebtProject[]>([])
+
+/** 还款承诺：渠道级列表，按「渠道 + 项目名」挂到对账单的「上次承诺」上（拉不到就不写） */
+const promiseMap = ref<Record<string, string>>({})
+const loadPromises = async () => {
+  try {
+    const list = await DebtPromiseApi.list({})
+    promiseMap.value = buildPromiseMap(list ?? [])
+  } catch {
+    promiseMap.value = {}
+  }
+}
+/** 复制某渠道的对账核对单：按项目拼纯文本，复制进剪贴板；HTTP 站点退回临时 textarea */
+const copyStatement = async (item: { channelPartyId?: number | null; channelName?: string | null }) => {
+  const channelPartyId = item.channelPartyId ?? 0
+  const name = item.channelName || '未指定渠道'
+  const text = statementForChannel(projects.value, channelPartyId, name, promiseMap.value)
+  const lines = text.split('\n').length
+  if (lines <= 4) {
+    message.info('这家渠道眼下没有还欠着的项目')
+    return
+  }
+  try {
+    await navigator.clipboard.writeText(text)
+    message.success(`${name} 的对账单已复制，可直接粘贴给负责人`)
+  } catch {
+    const area = document.createElement('textarea')
+    area.value = text
+    area.style.position = 'fixed'
+    area.style.opacity = '0'
+    document.body.appendChild(area)
+    area.select()
+    const ok = document.execCommand('copy')
+    document.body.removeChild(area)
+    message[ok ? 'success' : 'warning'](ok ? `${name} 的对账单已复制` : '浏览器不给复制权限，请打开「对账单」抽屉复制')
+  }
+}
 const repayments = ref<DebtRepayment[]>([])
 const filter = ref<'all' | 'gap' | 'missing' | 'noEvidence'>('all')
 const priceRef = ref()
@@ -1153,6 +1198,7 @@ const getData = async () => {
     total.value = data.total
     summary.value = data.summary
     projects.value = data.projects
+    if (!Object.keys(promiseMap.value).length) loadPromises()
     repayments.value = data.repayments
     channels.value = data.channels
     collectionChannels.value = data.collectionChannels
@@ -1322,6 +1368,8 @@ onBeforeUnmount(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOn
 }
 
 .debt-channel {
+  position: relative;
+
   display: flex;
   align-items: baseline;
   gap: 8px;
@@ -1719,5 +1767,26 @@ onBeforeUnmount(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOn
   .debt-main {
     grid-column: 1 / -1;
   }
+}
+
+/* E-13：渠道卡片悬停出「复制对账单」（位置预留，不挤动金额） */
+.debt-channel__copy {
+  position: absolute;
+  right: 8px;
+  bottom: 4px;
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--el-color-primary);
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-color-primary-light-5);
+  border-radius: 3px;
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 0.12s ease;
+}
+
+.debt-channel:hover .debt-channel__copy {
+  opacity: 1;
 }
 </style>
