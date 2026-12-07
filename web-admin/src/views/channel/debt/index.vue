@@ -245,7 +245,7 @@
             </div>
           </template>
           <el-skeleton v-if="firstLoading" :rows="8" animated />
-          <el-table v-else :data="filteredProjects" :max-height="560" size="small" @row-click="openDetail">
+          <el-table v-else :data="filteredProjects" class="ch-table" :max-height="560" size="small" @row-click="openDetail">
             <template #empty>
               <el-empty description="还没有已赢单或已签合同的项目" :image-size="60" />
             </template>

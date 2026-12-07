@@ -19,6 +19,12 @@
 
 ## 二、已落地亮点记录（Shipped）
 
+### 2026-12-07 「五期精修」P-01 全站核心表格去 ERP 斑马纹
+
+- 断舍离：删掉 `board.vue` / `receivableledger` / `reviewboard` / `ProjectReceivablePanel` / `ledger` 上全部 `:stripe` / `stripe`，删掉看板 `.proj-name.is-peeked` 的下划线。
+- 重构：`channel-tokens.css` 新增 `.ch-table`（38px 弱化表头、11px 行距、极淡下边线、悬停整行微亮），「正在速览的行」改为左侧 3px 主色竖线 + 极淡主色底；`debt/index.vue` 的项目表也挂上，七张核心表风格统一；颜色全走 `--ch-*`，暗色模式同一套。
+- 门禁：`check-ux-boldness.sh` / `pnpm ts:check` / `check-channel-services.sh` 全绿；eslint 0 error。
+
 ### 2026-12-07 「重磅 Epic 马拉松」第 20 轮（E-20 看板作战预设胶囊 + 键盘导览）
 
 - 摩擦：看板每天点同样的「待收款 + 逾期 + 我负责」组合；新同事不知道有快捷键。

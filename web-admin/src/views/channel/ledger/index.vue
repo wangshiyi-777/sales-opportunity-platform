@@ -179,7 +179,7 @@
               <span class="card-head__hint">还款只冲总额，不分项目</span>
             </div>
 
-            <el-table v-if="ledgerTab === 'flow'" :data="ledgerRows" :stripe="true" size="small">
+            <el-table v-if="ledgerTab === 'flow'" :data="ledgerRows" class="ch-table" size="small">
               <el-table-column label="日期" width="100" prop="date" />
               <el-table-column label="类型" width="120">
                 <template #default="{ row }">
@@ -209,7 +209,7 @@
               </template>
             </el-table>
 
-            <el-table v-else :data="projects" :stripe="true" size="small">
+            <el-table v-else :data="projects" class="ch-table" size="small">
               <el-table-column label="项目" min-width="200">
                 <template #default="{ row }">
                   <span class="proj-link" @click="openProject(row.opportunityId)">

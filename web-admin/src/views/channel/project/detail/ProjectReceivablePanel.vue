@@ -24,7 +24,7 @@
         <span v-if="noDueCount > 0" class="plan-warn">· {{ noDueCount }} 期还没填到期日</span>
       </span>
     </div>
-    <el-table v-if="visiblePlans.length" :data="visiblePlans" :stripe="true" size="small">
+    <el-table v-if="visiblePlans.length" :data="visiblePlans" class="ch-table" size="small">
       <el-table-column label="期次" align="center" prop="installmentNo" width="80" />
       <el-table-column label="名称" align="left" prop="name" min-width="180" />
       <el-table-column label="合同" align="left" min-width="160">

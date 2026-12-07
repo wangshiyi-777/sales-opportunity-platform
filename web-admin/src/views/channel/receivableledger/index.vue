@@ -98,7 +98,7 @@
       <el-button link size="small" @click="exportUnallocated">导出表格</el-button>
       <span v-if="unallocated.length >= RECORD_LIMIT" class="ledger-muted">（已达 {{ RECORD_LIMIT }} 条上限，请先处理一部分）</span>
     </div>
-    <el-table :data="unallocated" stripe>
+    <el-table :data="unallocated" class="ch-table">
       <template #empty>
         <div class="ledger-empty">没有挂着没核销的到账。收到的钱都已核到应收期次上了。</div>
       </template>
@@ -145,7 +145,7 @@
       <el-button link size="small" @click="exportInvoiceNoMissing">导出表格</el-button>
       <span v-if="invoiceNoMissing.length >= RECORD_LIMIT" class="ledger-muted">（已达 {{ RECORD_LIMIT }} 条上限）</span>
     </div>
-    <el-table :data="invoiceNoMissing" stripe>
+    <el-table :data="invoiceNoMissing" class="ch-table">
       <template #empty>
         <div class="ledger-empty">没有缺发票号的票。导入老账时没记票号的发票会出现在这里。</div>
       </template>
@@ -193,7 +193,7 @@
       <span>逾期 <b :class="{ 'ledger-danger': ledgerTotals.overdue > 0 }">{{ formatWan(ledgerTotals.overdue) }}</b></span>
     </div>
     <el-skeleton v-else-if="firstLoading" :rows="8" animated />
-    <el-table v-else v-loading="loading" :data="list" stripe>
+    <el-table v-else v-loading="loading" :data="list" class="ch-table">
       <template #empty>
         <div v-if="neverTouched" class="ledger-empty">
           这些条件下每一单都催过了。

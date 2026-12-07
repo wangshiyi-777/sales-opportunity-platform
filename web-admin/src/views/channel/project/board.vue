@@ -114,8 +114,7 @@ v-if="canPresales" class="board-chip" :class="{ 'is-active': query.flag === 'fol
       v-else
       v-loading="loading"
       :data="rows"
-      :stripe="true"
-      class="board-table"
+      class="board-table ch-table"
       row-key="opportunityId"
       ref="tableRef"
       :row-class-name="rowClassName"
@@ -1191,10 +1190,6 @@ onUnmounted(() => {
   background: var(--el-color-primary-light-9);
 }
 
-.proj-name.is-peeked {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
 
 .shortcut-list {
   display: flex;

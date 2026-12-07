@@ -153,3 +153,44 @@ html.dark .ch-tag {
 .el-descriptions__content.is-right {
   font-variant-numeric: tabular-nums;
 }
+
+/* ------------------------------------------------------------------
+   P-01：Linear / Stripe 风格高呼吸感数据表
+   去斑马纹、弱化表头、拉宽行距、悬停整行微亮；
+   「正在速览的行」左侧 2px 主色竖线 + 极淡主色底，替代旧的下划线。
+   所有颜色走 --ch-* 变量，暗色模式下同一套规则自动生效。
+   ------------------------------------------------------------------ */
+.ch-table.el-table {
+  --el-table-border-color: var(--ch-border-light);
+  --el-table-header-bg-color: var(--ch-surface);
+  --el-table-row-hover-bg-color: var(--ch-surface-subtle);
+  background: var(--ch-surface);
+}
+
+.ch-table.el-table th.el-table__cell {
+  height: 38px;
+  padding: 6px 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ch-ink-3);
+  background: var(--ch-surface) !important;
+  border-bottom: 1px solid var(--ch-border);
+}
+
+.ch-table.el-table td.el-table__cell {
+  padding: 11px 0;
+  border-bottom: 1px solid var(--ch-border-light);
+}
+
+.ch-table.el-table tr.is-peeked td.el-table__cell {
+  background: var(--ch-primary-soft) !important;
+}
+
+.ch-table.el-table tr.is-peeked td.el-table__cell:first-child {
+  box-shadow: inset 3px 0 0 var(--ch-primary);
+}
+
+/* 窄屏用：表格外层的横向滚动条收成细条，不抢视线 */
+.ch-table.el-table .el-scrollbar__bar {
+  opacity: 0.6;
+}

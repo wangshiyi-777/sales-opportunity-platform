@@ -91,7 +91,7 @@
             <b>按渠道</b>
             <span class="card-head__hint">{{ canLedger ? '累计口径：本方合同 / 已收 / 渠道还款 / 还欠' : '累计口径：本方合同 / 已收' }}</span>
           </div>
-          <el-table :data="channelRows" :stripe="true" size="small">
+          <el-table :data="channelRows" class="ch-table" size="small">
             <el-table-column label="渠道" min-width="140">
               <template #default="{ row }">
                 <span class="chan-link" :class="{ 'is-plain': !canLedger }" @click="openLedger(row.channelPartyId)">
