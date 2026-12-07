@@ -72,6 +72,15 @@ export const DeliveryItemApi = {
     await request.put({ url: '/channel/delivery-item/change-status', data }),
   decideGate: async (data: { id: number; outcome: 'free_gift' | 'formal_change'; changeId?: number }): Promise<boolean> =>
     await request.put({ url: '/channel/delivery-item/decide-gate', data }),
+  /** 行内极速指派 / 改截止日（派单权）；空值表示清空 */
+  assign: async (data: { id: number; assigneeUserId?: number | null; dueDate?: string | null }): Promise<boolean> =>
+    await request.put({ url: '/channel/delivery-item/assign', data }),
+  /** 行内一键流转：本人凭 update-status，替别人需派单权（后端再校验一次） */
+  advance: async (data: { id: number; status: DeliveryItemStatus; actualManDays?: number }): Promise<boolean> =>
+    await request.put({ url: '/channel/delivery-item/advance', data }),
+  /** 按状态分组计数 */
+  counts: async (projectId: number): Promise<Record<'todo' | 'doing' | 'to_verify' | 'gate', number>> =>
+    await request.get({ url: '/channel/delivery-item/counts', params: { projectId } }),
   dueRisks: async (projectId: number): Promise<{ milestone_id: number; milestone_name: string; planned_date: string; open_count: number }[]> =>
     await request.get({ url: '/channel/delivery-item/due-risks', params: { projectId } }),
   customerReply: async (projectId: number): Promise<{ text: string }> =>

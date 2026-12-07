@@ -142,6 +142,7 @@ class ChannelBusinessMysqlTest {
     @Resource private ChannelBusinessGuard businessGuard;
     @Resource private com.company.sales.module.channel.service.project.ChannelProjectBoardService boardService;
     @Resource private com.company.sales.module.channel.service.partyprofile.ChannelPartyCooperationService cooperationService;
+    @Resource private com.company.sales.module.channel.service.delivery.ChannelDeliveryItemQuickService deliveryQuickService;
     @Resource private ChannelOpportunityAssociationService associationService;
     @Resource private TestPermissionApi permissionApi;
     @Resource private com.company.sales.module.channel.service.invoice.ChannelInvoiceService invoiceService;
@@ -1086,6 +1087,68 @@ class ChannelBusinessMysqlTest {
             assertEquals(Long.valueOf(1L), Long.valueOf(((Number) task.get("opportunityId")).longValue()), "待办必须带 opportunityId");
             assertNotNull(task.get("fingerprint"), "待办必须带 fingerprint");
         }
+    }
+
+    /**
+     * E-11：交付事项行内快改。
+     * ① 派单权才能改责任人与截止日；
+     * ② 本人凭 update-status 能流转自己的事项，替别人流转被拒；
+     * ③ 分组计数把「超范围待拍板」单列，而非算进待办。
+     */
+    @Test
+    void deliveryQuickAssignAndAdvanceRespectPermissions() {
+        login(1L, 1L);
+        // 指派要校验被指派人真实存在；测试环境的种子用户不一定在 system_users 里，这里按主键补齐
+        jdbc.update("INSERT INTO system_users(id,username,nickname,dept_id,tenant_id) VALUES(1,'s1','一号',10,1)"
+                + " ON DUPLICATE KEY UPDATE nickname=VALUES(nickname)");
+        jdbc.update("INSERT INTO system_users(id,username,nickname,dept_id,tenant_id) VALUES(8,'s8','八号',10,1)"
+                + " ON DUPLICATE KEY UPDATE nickname=VALUES(nickname)");
+        jdbc.update("INSERT INTO system_users(id,username,nickname,dept_id,tenant_id) VALUES(9,'s9','九号',10,1)"
+                + " ON DUPLICATE KEY UPDATE nickname=VALUES(nickname)");
+        Long projectId = createProject();
+        Long itemId = deliveryItemService.create(new com.company.sales.module.channel.service.delivery
+                .ChannelDeliveryItemService.CreateRequest(projectId, null, List.of(
+                new com.company.sales.module.channel.service.delivery.ChannelDeliveryItemService.ItemInput(
+                        "bug", "联调报错", null, null, null, 8L, null, new BigDecimal("1"), null)))).get(0);
+
+        // 改截止日 + 换人：需要派单权
+        deliveryQuickService.assign(itemId, 9L, LocalDate.now().plusDays(2).toString());
+        Map<String, Object> row = jdbc.queryForMap("SELECT assignee_user_id, due_date FROM channel_delivery_item WHERE id=?", itemId);
+        assertEquals(9L, ((Number) row.get("assignee_user_id")).longValue());
+        assertEquals(LocalDate.now().plusDays(2), ((java.sql.Date) row.get("due_date")).toLocalDate());
+
+        permissionApi.allowed = Set.of("channel:delivery-item:update-status");
+        try {
+            // 只留流转权：改责任人与替别人流转都要被拒（能力集用完立刻恢复，不污染后面的用例）
+            assertError(BUSINESS_ACCESS_DENIED.getCode(), () -> deliveryQuickService.assign(itemId, 8L, null));
+            // 别人的事项也不能替他流转
+            assertError(BUSINESS_ACCESS_DENIED.getCode(), () -> deliveryQuickService.advance(itemId, "doing", null));
+        } finally {
+            permissionApi.allowed = null;
+            permissionApi.denied = null;
+        }
+
+        // 派给自己的：凭 update-status 就能推进
+        permissionApi.allowed = null;
+        permissionApi.denied = null;
+        deliveryQuickService.assign(itemId, 1L, null);
+        permissionApi.allowed = Set.of("channel:delivery-item:update-status");
+        deliveryQuickService.advance(itemId, "doing", null);
+        assertEquals("doing", jdbc.queryForObject("SELECT status FROM channel_delivery_item WHERE id=?", String.class, itemId));
+
+        // 分组计数：再塞一条超范围待拍板的，它必须进 gate 而不是 todo
+        permissionApi.allowed = null;
+        permissionApi.denied = null;
+        jdbc.update("UPDATE channel_delivery_item SET scope_gate_status='pending_decision' WHERE id=?", itemId);
+        deliveryItemService.create(new com.company.sales.module.channel.service.delivery
+                .ChannelDeliveryItemService.CreateRequest(projectId, null, List.of(
+                new com.company.sales.module.channel.service.delivery.ChannelDeliveryItemService.ItemInput(
+                        "impl_task", "部署到客户机房", null, null, null, 8L, null, new BigDecimal("0.5"), null))));
+        var counts = deliveryQuickService.counts(projectId);
+        assertEquals(1, counts.get("gate").intValue());
+        assertTrue(counts.get("todo") >= 1, () -> "普通待办仍要算进 todo：" + counts);
+        permissionApi.allowed = null;
+        permissionApi.denied = null;
     }
 
     /**
@@ -5154,6 +5217,7 @@ class ChannelBusinessMysqlTest {
             com.company.sales.module.channel.service.permission.ChannelPriceMasker.class,
             com.company.sales.module.channel.service.project.ChannelProjectBoardService.class,
             com.company.sales.module.channel.service.partyprofile.ChannelPartyCooperationService.class,
+            com.company.sales.module.channel.service.delivery.ChannelDeliveryItemQuickService.class,
             com.company.sales.module.channel.service.finance.ChannelReceivableDeductionService.class,
             com.company.sales.module.channel.service.finance.ChannelFinanceInstructionService.class,
             com.company.sales.module.channel.service.opportunity.ChannelWinCardService.class,

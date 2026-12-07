@@ -19,6 +19,20 @@
       <el-button class="deliv__btn" link type="primary" size="small" @click="exportExcel">
         导出核对表
       </el-button>
+      <!-- E-11：列表 / 按状态分组 一键切换 -->
+      <div class="deliv__views">
+        <button
+          v-for="view in VIEWS"
+          :key="view.key"
+          type="button"
+          class="deliv__view"
+          :class="{ 'is-active': viewMode === view.key }"
+          @click="viewMode = view.key"
+        >
+          {{ view.label }}
+          <span v-if="view.countKey && groupCounts[view.countKey]" class="deliv__view-count">{{ groupCounts[view.countKey] }}</span>
+        </button>
+      </div>
     </div>
 
     <!-- 交期风险 -->
@@ -29,36 +43,43 @@
 
     <div v-if="!items.length" class="deliv__empty">还没有事项。客户测试期提的意见都可以记在这里。</div>
 
-    <div v-for="item in items" :key="item.id" class="deliv__row">
-      <span class="ch-tag">{{ DELIVERY_KIND_LABELS[item.item_kind] }}</span>
-      <span class="deliv__title" :class="{ 'is-closed': item.status === 'closed' }">{{ item.title }}</span>
-      <span v-if="item.scope_gate_status === 'pending_decision'" class="deliv__gate">超合同范围待拍板</span>
-      <span v-else-if="item.scope_gate_status === 'approved_free_gift'" class="ch-text-muted">已批免费赠送</span>
-      <span v-else-if="item.scope_gate_status === 'to_formal_change'" class="ch-text-muted">已转正式变更</span>
-      <span class="deliv__assignee ch-text-muted">{{ item.assignee_name || '未派单' }}</span>
-      <span class="deliv__status ch-text-muted">{{ DELIVERY_STATUS_LABELS[item.status] }}</span>
-      <span class="ch-num deliv__days ch-text-muted">{{ item.estimated_man_days }} 人天</span>
-      <!-- 这条拖了就先说出来：交付池里几十条，光看「待处理」不知道哪条已经误期 -->
-      <span v-if="overdueDays(item) > 0" class="deliv__overdue">拖了 {{ overdueDays(item) }} 天</span>
-
-      <span class="deliv__actions">
-        <template v-if="item.scope_gate_status === 'pending_decision'">
-          <template v-if="canGate">
-            <el-button link type="primary" size="small" @click="decide(item, 'free_gift')">这次免费送</el-button>
-            <el-button link type="primary" size="small" @click="decide(item, 'formal_change')">算正式变更（加钱）</el-button>
-          </template>
-          <span v-else class="ch-text-amber">未拍板前研发不排期</span>
-        </template>
-        <!-- 四期（W-9）：本人被指派的这条可以直接流转；别人的需要项目交付管理权限 -->
-        <template v-else-if="canAdvance(item) && item.status !== 'closed'">
-          <el-button link type="primary" size="small" @click="advance(item)">
-            {{ nextLabel(item.status) }}
-          </el-button>
-        </template>
-        <!-- 待验证但自己不能拍板：说清楚在等谁，免得以为系统卡住 -->
-        <span v-else-if="item.status === 'to_verify'" class="ch-text-amber">等验证人确认</span>
-      </span>
-    </div>
+    <!-- E-11：分组视图按「待办 / 处理中 / 待验证 / 超范围待拍板」各一段；列表视图平铺 -->
+    <template v-if="viewMode === 'list'">
+      <DeliveryItemRow
+        v-for="item in items"
+        :key="item.id"
+        :item="item"
+        :can-gate="canGate"
+        :can-assign="canCreate"
+        :can-advance="canAdvance(item)"
+        :next-label="nextLabel(item.status)"
+        :overdue-days="overdueDays(item)"
+        @advance="advance"
+        @decide="decide"
+        @saved="onRowSaved"
+      />
+    </template>
+    <template v-else>
+      <div v-for="group in groupedItems" :key="group.key" class="deliv__group">
+        <div class="deliv__group-head" :class="{ 'is-gate': group.key === 'gate' }">
+          {{ group.label }} {{ group.rows.length }}
+          <span v-if="group.key === 'gate'" class="ch-text-muted">未拍板前研发不排期</span>
+        </div>
+        <DeliveryItemRow
+          v-for="item in group.rows"
+          :key="item.id"
+          :item="item"
+          :can-gate="canGate"
+          :can-assign="canCreate"
+          :can-advance="canAdvance(item)"
+          :next-label="nextLabel(item.status)"
+          :overdue-days="overdueDays(item)"
+          @advance="advance"
+          @decide="decide"
+          @saved="onRowSaved"
+        />
+      </div>
+    </template>
 
     <!-- 登记 -->
     <el-dialog v-model="createVisible" title="登记交付事项" width="640px" append-to-body>
@@ -137,8 +158,7 @@ import {
   DeliveryItemApi,
   DeliveryItem,
   DeliveryItemKind,
-  DELIVERY_KIND_LABELS,
-  DELIVERY_STATUS_LABELS
+  DELIVERY_KIND_LABELS
 } from '@/api/channel/deliveryitem'
 import { checkPermi } from '@/utils/permission'
 import { useUserStore } from '@/store/modules/user'
@@ -146,6 +166,7 @@ import { ChangeApi } from '@/api/channel/change'
 import { AcceptanceApi } from '@/api/channel/acceptance'
 import type { Acceptance } from '@/api/channel/acceptance'
 import UserSelect from '../../components/UserSelect.vue'
+import DeliveryItemRow from './DeliveryItemRow.vue'
 import request from '@/config/axios'
 import download from '@/utils/download'
 
@@ -200,6 +221,57 @@ const canAdvance = (item: { assignee_user_id?: number | null }) => {
   return mine || canManageDelivery.value || checkPermi(['channel:delivery-item:update'])
 }
 const canGate = computed(() => checkPermi(['channel:delivery-item:gate']))
+
+// ---------------------------------------------------------------- E-11 分组视图
+
+type GroupKey = 'todo' | 'doing' | 'to_verify' | 'gate'
+const VIEWS: { key: 'list' | 'grouped'; label: string; countKey?: GroupKey }[] = [
+  { key: 'list', label: '列表' },
+  { key: 'grouped', label: '按状态分组' }
+]
+const viewMode = ref<'list' | 'grouped'>('list')
+
+/**
+ * 分组口径：
+ *  - 超范围待拍板单列一组（这些是卡住交付的，必须单独催拍板）；
+ *  - 其余按状态：待办（todo）/ 处理中（doing）/ 待验证（to_verify），已关闭不出现。
+ */
+const groupCounts = computed(() => {
+  const counts: Record<GroupKey, number> = { todo: 0, doing: 0, to_verify: 0, gate: 0 }
+  for (const item of items.value) {
+    const key = groupOf(item)
+    if (key) counts[key] += 1
+  }
+  return counts
+})
+
+const groupOf = (item: DeliveryItem): GroupKey | null => {
+  if (item.status === 'closed') return null
+  if (item.scope_gate_status === 'pending_decision') return 'gate'
+  if (item.status === 'doing') return 'doing'
+  if (item.status === 'to_verify') return 'to_verify'
+  return 'todo'
+}
+
+const groupedItems = computed(() => {
+  const labels: Record<GroupKey, string> = {
+    gate: '超范围待拍板',
+    todo: '待办',
+    doing: '处理中',
+    to_verify: '待验证'
+  }
+  return (['gate', 'todo', 'doing', 'to_verify'] as GroupKey[])
+    .map((key) => ({ key, label: labels[key], rows: items.value.filter((item) => groupOf(item) === key) }))
+    .filter((group) => group.rows.length > 0)
+})
+
+/** 行内改完责任人 / 截止日：只补这一行，不重拉整池，避免滚动位置跳动 */
+const onRowSaved = (payload: { id: number; assigneeUserId?: number | null; dueDate?: string | null }) => {
+  const row = items.value.find((item) => item.id === payload.id)
+  if (!row) return
+  if (payload.assigneeUserId !== undefined) row.assignee_user_id = payload.assigneeUserId
+  if (payload.dueDate !== undefined) row.due_date = payload.dueDate
+}
 
 const load = async () => {
   if (!props.projectId) {
@@ -386,18 +458,52 @@ const exportExcel = async () => {
   text-align: center;
 }
 
-.deliv__row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 0;
-  font-size: 13px;
-  border-bottom: 1px solid var(--ch-border-light);
+.deliv__views {
+  display: inline-flex;
+  gap: 2px;
+  margin-left: auto;
+  padding: 2px;
+  background: var(--el-fill-color-light);
+  border-radius: 6px;
 }
 
-.deliv__row:last-child {
-  border-bottom: none;
+.deliv__view {
+  height: 22px;
+  padding: 0 8px;
+  font-size: 12px;
+  color: var(--el-text-color-regular);
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+
+  &.is-active {
+    color: var(--el-color-primary);
+    background: var(--el-bg-color);
+  }
+}
+
+.deliv__view-count {
+  margin-left: 3px;
+  font-variant-numeric: tabular-nums;
+  color: var(--el-text-color-secondary);
+}
+
+.deliv__group {
+  margin-top: 8px;
+}
+
+.deliv__group-head {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 4px 2px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+
+  &.is-gate {
+    color: var(--el-color-danger);
+  }
 }
 
 .deliv__title {

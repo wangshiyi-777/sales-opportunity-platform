@@ -19,6 +19,15 @@
 
 ## 二、已落地亮点记录（Shipped）
 
+### 2026-12-07 「重磅 Epic 马拉松」第 11 轮（E-11 交付事项池分组视图 + 行内指派/流转）
+
+- 摩擦：几十条 Bug 和微调平铺一列，看不清哪条卡在待拍板；改一个责任人要重开登记框，PM 每天点几十次。
+- 落地：
+  - 后端新服务 `ChannelDeliveryItemQuickService` + `PUT /delivery-item/assign`（**只认派单权 `channel:delivery-item:create`**）、`PUT /delivery-item/advance`（本人凭 `update-status`，替别人需派单/修改权）、`GET /delivery-item/counts`（待办 / 处理中 / 待验证 / 超范围待拍板）；流转仍走主服务状态机，不另写一套；指派留一条 `delivery_item_assign` 时间线。
+  - 前端拆分：`DeliveryStatusFlow.vue` 四段状态流（门禁红边、逾期橙）、`DeliveryQuickEdit.vue` 责任人/截止日原位直改（悬停浮铅笔、选中即存、只改一行）、`DeliveryItemRow.vue` 行内容；`ProjectDeliveryItemPanel` 只剩视图切换与容器，从 466 行瘦到「列表 / 按状态分组」加分组计数。
+- 单测：`deliveryQuickAssignAndAdvanceRespectPermissions` —— 无派单权改人被拒、不能替别人流转、本人可推进、计数把待拍板单列。
+- 门禁：`check-ux-boldness.sh` 通过；`pnpm ts:check` 0 报错；`check-channel-services.sh` 绿（179 + 7）。
+
 ### 2026-12-07 「重磅 Epic 马拉松」第 10 轮（E-10 渠道历史合作体质一行事实）
 
 - 摩擦：选渠道 / 报底价那一秒，凭感觉记「这家渠道回款慢」，手上没有事实。

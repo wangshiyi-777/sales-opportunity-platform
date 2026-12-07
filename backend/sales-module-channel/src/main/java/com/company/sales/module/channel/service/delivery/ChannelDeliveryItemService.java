@@ -401,6 +401,25 @@ public class ChannelDeliveryItemService {
                 .stream().findFirst().orElseThrow(() -> exception(PROJECT_NOT_EXISTS));
     }
 
+    /**
+     * 行内改责任人 / 截止日后的时间线留痕（由 {@link ChannelDeliveryItemQuickService} 调）。
+     * 用与登记 / 拍板同一套 record：before/after 快照、操作人、租户都由它统一处理。
+     */
+    public void recordQuickAssign(Map<String, Object> item, Long assigneeUserId, String dueDate) {
+        Long opportunityId = number(item.get("opportunity_id"));
+        Long projectId = number(item.get("project_id"));
+        businessGuard.record(opportunityId, "project", projectId, "delivery_item_assign",
+                Map.of("assigneeUserId", String.valueOf(item.get("assignee_user_id")),
+                        "dueDate", String.valueOf(item.get("due_date"))),
+                Map.of("assigneeUserId", String.valueOf(assigneeUserId), "dueDate", String.valueOf(dueDate)),
+                "行内改交付事项责任人 / 截止日");
+    }
+
+    /** 行内快改服务（指派 / 改截止日 / 一键流转）复用这一条取数，规则与主流程一致 */
+    public Map<String, Object> loadItemForQuick(Long id) {
+        return loadItem(id);
+    }
+
     private Map<String, Object> loadItem(Long id) {
         return jdbcTemplate.queryForList("SELECT * FROM channel_delivery_item WHERE id=? AND tenant_id=? AND deleted=0",
                         id, ChannelTenantContext.tenantId())
@@ -418,6 +437,15 @@ public class ChannelDeliveryItemService {
     public record ItemInput(String kind, String title, String description, String fileIds,
                             Long milestoneId, Long assigneeUserId, Long verifierUserId,
                             BigDecimal estimatedManDays, LocalDate dueDate) {
+    }
+
+    /** 行内指派 / 改截止日（只动这两格；空值表示清空） */
+    public record AssignRequest(@jakarta.validation.constraints.NotNull Long id, Long assigneeUserId, String dueDate) {
+    }
+
+    /** 行内一键流转：target 必须是下一步（todo→doing→to_verify→closed） */
+    public record AdvanceRequest(@jakarta.validation.constraints.NotNull Long id,
+                                 @jakarta.validation.constraints.NotBlank String status, BigDecimal actualManDays) {
     }
 
     public record StatusRequest(Long id, String status, BigDecimal actualManDays) {

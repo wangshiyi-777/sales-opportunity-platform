@@ -28,6 +28,9 @@ public class ChannelDeliveryItemController {
     @Resource
     private ChannelDeliveryItemService itemService;
 
+    @Resource
+    private com.company.sales.module.channel.service.delivery.ChannelDeliveryItemQuickService quickService;
+
     @GetMapping("/list")
     @Operation(summary = "项目下的交付事项")
     @Parameter(name = "projectId", description = "项目编号", required = true)
@@ -66,6 +69,29 @@ public class ChannelDeliveryItemController {
     public CommonResult<Boolean> decideGate(@Valid @RequestBody ChannelDeliveryItemService.GateRequest request) {
         itemService.decideGate(request);
         return success(true);
+    }
+
+    @PutMapping("/assign")
+    @Operation(summary = "行内极速指派 / 改截止日（需派单权）")
+    @PreAuthorize("@ss.hasPermission('channel:delivery-item:create')")
+    public CommonResult<Boolean> assign(@Valid @RequestBody com.company.sales.module.channel.service.delivery.ChannelDeliveryItemService.AssignRequest request) {
+        quickService.assign(request.id(), request.assigneeUserId(), request.dueDate());
+        return success(true);
+    }
+
+    @PutMapping("/advance")
+    @Operation(summary = "行内一键流转（本人凭 update-status 即可，替别人流转需派单权）")
+    @PreAuthorize("@ss.hasPermission('channel:delivery-item:update-status') or @ss.hasPermission('channel:delivery-item:update') or @ss.hasPermission('channel:delivery-item:create')")
+    public CommonResult<Boolean> advance(@Valid @RequestBody com.company.sales.module.channel.service.delivery.ChannelDeliveryItemService.AdvanceRequest request) {
+        quickService.advance(request.id(), request.status(), request.actualManDays());
+        return success(true);
+    }
+
+    @GetMapping("/counts")
+    @Operation(summary = "交付事项按状态分组计数（待办 / 处理中 / 待验证 / 超范围待拍板）")
+    @PreAuthorize("@ss.hasPermission('channel:delivery-item:query')")
+    public CommonResult<Map<String, Integer>> counts(@RequestParam("projectId") Long projectId) {
+        return success(quickService.counts(projectId));
     }
 
     @GetMapping("/due-risks")
