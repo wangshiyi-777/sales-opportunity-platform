@@ -83,6 +83,9 @@
       </div>
     </div>
 
+    <!-- E-45：目标 vs 实际节奏条（按年度目标；未设目标时整块不出现） -->
+    <ReviewPaceStrip :rows="paceRows" />
+
     <div class="rv-main">
       <div class="rv-main__left">
         <!-- 按渠道 -->
@@ -226,6 +229,7 @@ import { useChannelNames } from '../components/useChannelNames'
 import { useChannelPerm } from '../components/useChannelPerm'
 import { checkPermi } from '@/utils/permission'
 import ReviewDrillDrawer from './ReviewDrillDrawer.vue'
+import ReviewPaceStrip from './ReviewPaceStrip.vue'
 import { drillChannel, drillWeek, weekRange } from './useDrillDown'
 
 /**
@@ -377,6 +381,29 @@ const cards = computed(() => {
     targetHint: target.hint,
     targetTone: target.tone
   }
+})
+
+/**
+ * E-45：节奏条的两行输入（签约 / 收款），全部来自年度目标进度（按分累加，不浮点）。
+ * 目标为 0 的项在组件里自动跳过。
+ */
+const paceRows = computed(() => {
+  const rows = annualRows.value
+  if (!rows.length) return []
+  return [
+    {
+      key: 'sign',
+      label: '签约',
+      actual: sumAmounts(rows.map((row) => row.signedAmount)),
+      target: sumAmounts(rows.map((row) => row.signTarget))
+    },
+    {
+      key: 'receipt',
+      label: '收款',
+      actual: sumAmounts(rows.map((row) => row.receivedAmount)),
+      target: sumAmounts(rows.map((row) => row.receiptTarget))
+    }
+  ]
 })
 
 /** 年度目标进度：签约 / 收款完成率 + 收款落后时间进度多少点 */
