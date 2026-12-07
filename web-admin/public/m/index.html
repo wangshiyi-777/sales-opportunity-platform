@@ -1343,6 +1343,60 @@
       .obtn-more {
         margin-top: 8px;
       }
+      /* ---------- P-08 待办卡两段式呼吸感 ---------- */
+      .item-amount {
+        flex: none;
+        align-self: flex-start;
+        font-family: var(--num);
+        font-size: 15px;
+        font-weight: 700;
+        color: var(--ink);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .due-inline {
+        display: inline-flex;
+        margin-right: 6px;
+      }
+      #view .group .list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      #view .group .item {
+        padding: 12px 14px;
+        background: var(--sheet);
+        border: 1px solid var(--rule);
+        border-radius: var(--r-md);
+      }
+      #view .group .item + .item::before {
+        display: none;
+      }
+      .task-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        margin-top: 10px;
+        padding-top: 10px;
+        border-top: 1px solid var(--rule);
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      .task-actions::-webkit-scrollbar {
+        display: none;
+      }
+      .tbtn {
+        height: 34px;
+        padding: 0 14px;
+        border-radius: 17px;
+        border: 1px solid var(--rule);
+        background: var(--paper);
+        color: var(--ink-2);
+        font-size: 13px;
+        white-space: nowrap;
+      }
+
 /* ---------- E-15 待办快筛胶囊与单手操作栏 ---------- */
       .tfilter {
         display: flex;
@@ -2290,9 +2344,10 @@
       const taskCard = (t) =>
         // 渠道级待办（还款承诺、诉讼时效）没有商机，不可点进商机
         (t.opportunityId ? '<div class="item tap" data-opp="' + t.opportunityId + '">' : '<div class="item">') +
-        '<div class="item-top"><span class="item-title">' + esc(t.title) + '</span>' + dueTag(t.dueTime) + '</div>' +
-        '<div class="item-foot"><span class="item-sub">' + esc(KIND[t.kind] || t.kind) + sep + esc(t.opportunityName || '') +
-        (t.amount ? sep + money(t.amount) : '') + idleHint(t) + '</span>' +
+        '<div class="item-top"><span class="item-title">' + esc(t.title) + '</span>' +
+        (t.amount ? '<b class="item-amount">' + money(t.amount) + '</b>' : '') + '</div>' +
+        '<div class="item-foot"><span class="item-sub"><span class="due-inline">' + dueTag(t.dueTime) + '</span>' +
+        esc(KIND[t.kind] || t.kind) + sep + esc(t.opportunityName || '') + idleHint(t) + '</span>' +
         '<span class="task-actions">' +
         (t.fingerprint
           ? '<button class="tbtn" data-task-quick-later="' + esc(t.fingerprint) + '" data-task-kind="' + esc(t.kind || '') + '" data-task-id="' + t.id + '">顺延 1 天</button>'
@@ -2624,8 +2679,9 @@
               : '') +
             (tasks.length
               ? group('待办', tasks.length, tasks.map((t) =>
-                  '<div class="item"><div class="item-top"><span class="item-title">' + esc(t.title) + '</span>' + dueTag(t.dueTime) + '</div>' +
-                  '<div class="item-foot"><span class="item-sub">' + esc(KIND[t.kind] || '') + '</span>' +
+                  '<div class="item"><div class="item-top"><span class="item-title">' + esc(t.title) + '</span>' +
+                  (t.amount ? '<b class="item-amount">' + money(t.amount) + '</b>' : '') + '</div>' +
+                  '<div class="item-foot"><span class="item-sub"><span class="due-inline">' + dueTag(t.dueTime) + '</span>' + esc(KIND[t.kind] || '') + '</span>' +
                   '<span class="task-actions">' +
                   (t.fingerprint
                     ? '<button class="tbtn" data-task-quick-later="' + esc(t.fingerprint) + '" data-task-kind="' + esc(t.kind || '') + '" data-task-id="' + t.id + '">顺延 1 天</button>'
