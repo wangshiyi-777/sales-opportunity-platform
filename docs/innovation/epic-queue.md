@@ -104,7 +104,7 @@
 
 | 编号 | 状态 | 主战场文件 | 重磅交互/智能改造规格（必须完整做透） | 权限与边界铁律 |
 | :--- | :--- | :--- | :--- | :--- |
-| **E-51** | ✅ 已落地 | `web-admin/src/views/channel/project/detail/ProjectWinCardPanel.vue` | **拿单作战卡「把握度滑杆 + 卡点代填」**：把握度改为 5 档滑杆（20/40/60/80/100）并显示对应阶段提示；卡点输入框旁给「常见卡点」快捷短语（需走流程 / 等预算 / 竞争对手…），点一下插入并记入时间线。 | 沿用 `channel:opportunity:update` 与本单写权限；跨单只见只读。 |
+| **E-51** | ✅ 已落地 (6eb5aa4) | `web-admin/src/views/channel/project/detail/ProjectWinCardPanel.vue` | **拿单作战卡「把握度滑杆 + 卡点代填」**：把握度改为 5 档滑杆（20/40/60/80/100）并显示对应阶段提示；卡点输入框旁给「常见卡点」快捷短语（需走流程 / 等预算 / 竞争对手…），点一下插入并记入时间线。 | 沿用 `channel:opportunity:update` 与本单写权限；跨单只见只读。 |
 | **E-52** | 待落地 | `web-admin/src/views/channel/dashboard/index.vue` | **工作台待办「批量完成 + 统一回执」**：多选后底部操作条加「批量完成」，弹一行统一回执（如「已电话催收一轮」），逐条写回执，成功几条报几条。 | 复用 `channel:task:update` 与本人待办校验。 |
 | **E-53** | 待落地 | `web-admin/src/views/channel/project/board.vue` | **看板「行内阶段推进」**：对可写的行给「推进到下一阶段」小按钮（在谈 → 已定 → 已签），点击后行原地更新状态条并留痕，不重拉整表。 | 需 `channel:opportunity:change-stage` + `canWriteCommercial`。 |
 | **E-54** | 待落地 | `web-admin/src/views/channel/accounts/index.vue` | **渠道名录「健康度与最近合作」两行摘要**：每个渠道卡显示合作单数、最近一次成交、90 天以上欠款条，点击进渠道账；数据来自既有画像接口。 | 金额与欠款仅 `channel:debt:query`。 |
