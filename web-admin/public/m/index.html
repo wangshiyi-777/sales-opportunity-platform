@@ -1343,6 +1343,35 @@
       .obtn-more {
         margin-top: 8px;
       }
+      /* ---------- E-32 底部安全区 + 轻触反馈 ---------- */
+      .tbtn,
+      .tfilter-chip,
+      .tabbar button,
+      .qbtn {
+        -webkit-tap-highlight-color: transparent;
+        transition:
+          background-color 0.1s ease,
+          transform 0.1s ease;
+      }
+      .tbtn:active,
+      .tfilter-chip:active,
+      .qbtn:active {
+        transform: scale(0.97);
+      }
+      /* 页面底部内容给 iPhone 底部指示条留位置，最后一屏不被挡 */
+      #view {
+        padding-bottom: calc(8px + env(safe-area-inset-bottom));
+      }
+      /* 输入框字号 ≥16px：iOS 聚焦时不再自动放大整页 */
+      .input,
+      .textarea,
+      .select,
+      .sheet input,
+      .sheet textarea,
+      .sheet select {
+        font-size: 16px;
+      }
+
       /* ---------- P-08 待办卡两段式呼吸感 ---------- */
       .item-amount {
         flex: none;
@@ -1914,7 +1943,16 @@
         { key: 'contract', label: '待补合同', kinds: ['signed_not_invoiced', 'unsigned_contract', 'contract_promise_due', 'accepted_not_invoiced'] },
         { key: 'delivery', label: '交付临期', kinds: ['milestone_due', 'milestone_overdue', 'delivery_overdue', 'delivery_item_due'] }
       ]
-      let taskFilter = 'all'
+      /** E-32：记住上次用的待办快筛（只记在这台手机上，不跨设备） */
+      const TASK_FILTER_KEY = 'm-task-filter'
+      let taskFilter = (() => {
+        try {
+          const saved = localStorage.getItem(TASK_FILTER_KEY)
+          return TASK_FILTERS.some((item) => item.key === saved) ? saved : 'all'
+        } catch (e) {
+          return 'all'
+        }
+      })()
       const taskMatchesFilter = (t) => {
         const def = TASK_FILTERS.find((item) => item.key === taskFilter)
         if (!def || !def.kinds) return true
@@ -1966,6 +2004,11 @@
           btn.onclick = (e) => {
             e.stopPropagation()
             taskFilter = btn.dataset.tfilter || 'all'
+            try {
+              localStorage.setItem(TASK_FILTER_KEY, taskFilter)
+            } catch (e) {
+              // 隐私模式写不了就不记，不影响筛选本身
+            }
             render()
           }
         })

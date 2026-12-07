@@ -19,6 +19,11 @@
 
 ## 二、已落地亮点记录（Shipped）
 
+### 2026-12-07 「第三阶段」E-32 移动端底部安全区与轻触反馈
+
+- 落地（`web-admin/public/m/index.html`）：页面底部留 `env(safe-area-inset-bottom)`，最后一屏不被 iPhone 指示条压住；操作按钮 / 快筛胶囊 / 底栏统一 `-webkit-tap-highlight-color: transparent` + 100ms 轻触缩放反馈；输入框字号统一提到 16px（iOS 聚焦不再放大整页）；待办快筛胶囊记住上次选择（`localStorage`，隐私模式写不了就降级为不记）。
+- 门禁：`MOBILE_JS_OK`；`check-ux-boldness.sh` / `pnpm ts:check` / `check-channel-services.sh` 全绿。
+
 ### 2026-12-07 「第三阶段」E-31 交付事项「已超期」置顶分组 + 一键顺延一周
 
 - 落地：分组视图新增「已超期」组并固定排第一（超过期望完成日且未关的），组头写一句为什么先看它；派单权（`channel:delivery-item:create`）可点「全部顺延一周」，逐条走 `assign` 只改截止日（为今天 + 7 天，不是叠加），单条失败不影响其它条，最后汇总成功/失败数。
