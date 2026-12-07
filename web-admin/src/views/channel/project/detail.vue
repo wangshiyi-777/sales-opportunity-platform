@@ -6,10 +6,15 @@
         <el-breadcrumb-item :to="{ path: '/channel/project' }">项目</el-breadcrumb-item>
         <el-breadcrumb-item>{{ opp?.name ?? '项目详情' }}</el-breadcrumb-item>
       </el-breadcrumb>
-      <div class="detail-crumb__nav">
-        <el-button link :disabled="!hasPrev" @click="goPrev">‹ 上一个</el-button>
-        <el-button link :disabled="!hasNext" @click="goNext">下一个 ›</el-button>
-      </div>
+      <ProjectDetailNav
+        :position="navPosition"
+        :prev-name="navList[navIndex - 1]?.name"
+        :next-name="navList[navIndex + 1]?.name"
+        :has-prev="hasPrev"
+        :has-next="hasNext"
+        @prev="goPrev"
+        @next="goNext"
+      />
     </div>
 
     <!-- 标题：项目名 + 渠道 · 客户 -->
@@ -47,8 +52,27 @@
       </div>
       <div v-if="canSecret" class="money-card">
         <span class="money-card__label">约定价</span>
-        <b class="money-card__value">{{ formatWan(opp?.agreedPrice) }}</b>
+        <!-- E-18：缺了就地补，不另开表单（省钱与错单都从「懒得补」开始） -->
+        <MoneyQuickFix
+          v-if="opp && opp.agreedPrice == null"
+          label="约定价"
+          :current="opp.agreedPrice"
+          :saving="priceSaving"
+          @save="(value) => savePrice('agreedPrice', value)"
+        />
+        <b v-else class="money-card__value">{{ formatWan(opp?.agreedPrice) }}</b>
         <span v-if="evidenceCount > 0" class="money-card__hint is-success">有凭证</span>
+      </div>
+      <div v-if="canSecret" class="money-card">
+        <span class="money-card__label">成本价</span>
+        <MoneyQuickFix
+          v-if="opp && opp.costPrice == null"
+          label="成本价"
+          :current="opp.costPrice"
+          :saving="priceSaving"
+          @save="(value) => savePrice('costPrice', value)"
+        />
+        <b v-else class="money-card__value">{{ formatWan(opp?.costPrice) }}</b>
       </div>
       <div v-if="canContract" class="money-card">
         <span class="money-card__label">本方合同</span>
@@ -117,6 +141,8 @@ import { EvidenceApi } from '@/api/channel/evidence'
 import OpportunityDetailDrawer from '../opportunity/OpportunityDetailDrawer.vue'
 import ProjectDropOverlay from './ProjectDropOverlay.vue'
 import ChannelCooperationBody from '../components/ChannelCooperationBody.vue'
+import ProjectDetailNav from './ProjectDetailNav.vue'
+import MoneyQuickFix from './MoneyQuickFix.vue'
 import { useGlobalDropzone } from './useGlobalDropzone'
 import { uploadChannelFile, serializeFileIds, parseFileIds } from '../components/useChannelFiles'
 import { InboxApi } from '@/api/channel/inbox'
@@ -158,6 +184,50 @@ const milestones = ref<Acceptance[]>([])
 const navIndex = computed(() => navList.value.findIndex((item) => item.id === id.value))
 const hasPrev = computed(() => navIndex.value > 0)
 const hasNext = computed(() => navIndex.value >= 0 && navIndex.value < navList.value.length - 1)
+
+/** 第 i / N 单：只在看板带过来的列表上下文里显示 */
+const navPosition = computed(() =>
+  navList.value.length > 1 && navIndex.value >= 0
+    ? { index: navIndex.value, total: navList.value.length }
+    : null
+)
+
+// ---------------------------------------------------------------- E-18 顶栏快切 + 金额就地补
+
+/** Alt + ← / → 切上下单：在输入框里不响应，避免和选择文字冲突 */
+const onDetailKeydown = (event: KeyboardEvent) => {
+  if (!event.altKey || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return
+  const target = event.target as HTMLElement | null
+  if (target && ['INPUT', 'TEXTAREA'].includes(target.tagName)) return
+  event.preventDefault()
+  if (event.key === 'ArrowLeft') goPrev()
+  else goNext()
+}
+
+/** 就地补底价：只提交这两格，不把整张商机表单回传（避免旧值覆盖别处刚改的字段） */
+const priceSaving = ref(false)
+const savePrice = async (field: 'agreedPrice' | 'costPrice', value: number) => {
+  const current = opp.value
+  if (!current?.id || current.lockVersion == null) {
+    ElMessage.warning('商机还没加载好，请稍后再试')
+    return
+  }
+  priceSaving.value = true
+  try {
+    await OpportunityApi.updatePrices({
+      id: current.id,
+      lockVersion: current.lockVersion,
+      costPrice: field === 'costPrice' ? value : Number(current.costPrice ?? 0) || null,
+      agreedPrice: field === 'agreedPrice' ? value : Number(current.agreedPrice ?? 0) || null
+    })
+    ElMessage.success(`已补${field === 'costPrice' ? '成本价' : '约定价'}`)
+    await load()
+  } catch {
+    ElMessage.error('没保存上，可能是别处刚改过这一单，刷新后再试')
+  } finally {
+    priceSaving.value = false
+  }
+}
 
 const goPrev = () => {
   const target = navList.value[navIndex.value - 1]
@@ -431,6 +501,11 @@ const {
   maxFiles: 5,
   onDrop: handleDroppedFiles
 })
+
+onMounted(() => {
+  window.addEventListener('keydown', onDetailKeydown)
+})
+onBeforeUnmount(() => window.removeEventListener('keydown', onDetailKeydown))
 
 onMounted(async () => {
   await load()
