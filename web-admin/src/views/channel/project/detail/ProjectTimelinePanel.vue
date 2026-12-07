@@ -1,7 +1,32 @@
 <template>
   <section id="opp-section-timeline" class="opp-section">
     <div class="opp-section__head">
-      <span class="opp-section__title">时间线 {{ events.length }}</span>
+      <span class="opp-section__title">时间线 {{ visibleEvents.length }}</span>
+      <!-- E-28：只在我的动作 / 全部之间切；人多了也能先按人看 -->
+      <div class="tl-filters">
+        <button
+          type="button"
+          class="tl-filter"
+          :class="{ 'is-active': !onlyMine }"
+          @click="onlyMine = false"
+        >全部</button>
+        <button
+          type="button"
+          class="tl-filter"
+          :class="{ 'is-active': onlyMine }"
+          title="只看我自己做的动作（跟单时常用来回顾自己做过什么）"
+          @click="onlyMine = true"
+        >只看我的动作</button>
+        <span v-if="people.length > 1" class="tl-people">
+          <span
+            v-for="person in people"
+            :key="person.id"
+            class="tl-people__dot"
+            :style="{ background: person.color }"
+            :title="`${person.name}：${person.count} 条`"
+          ></span>
+        </span>
+      </div>
     </div>
     <div v-if="events.length" class="channel-timeline">
       <template v-for="group in eventGroups" :key="group.date">
@@ -32,7 +57,10 @@
               </span>
             </div>
             <div class="tl-meta">
-              <Icon icon="ep:user" class="mr-3px" />{{ userName(event.actorUserId) || '系统' }}
+              <span class="tl-avatar" :style="{ background: avatarColor(event.actorUserId) }">
+                {{ avatarText(event.actorUserId) }}
+              </span>
+              {{ userName(event.actorUserId) || '系统' }}
               <span v-if="targetLabel(event.targetType)" class="tl-target">
                 {{ targetLabel(event.targetType) }}
               </span>
@@ -47,6 +75,7 @@
 <script setup lang="ts">
 import type { Event } from '@/api/channel/event'
 import { actionMeta, targetLabel, statePairs as eventStatePairs } from '../../components/useChannelEvent'
+import { useUserStore } from '@/store/modules/user'
 
 const props = defineProps<{
   events: Event[]
@@ -54,6 +83,49 @@ const props = defineProps<{
   partyName: (id?: number) => string
   contractName: (id?: number) => string
 }>()
+
+// ---------------------------------------------------------------- E-28 统一时间线
+
+/**
+ * 统一时间线用到的两件事：
+ *  ① 只看我自己的动作（跟单回顾常用）；
+ *  ② 每个操作人一个稳定的头像色块——同一页面里人多了也能一眼分组。
+ */
+const userStore = useUserStore()
+const onlyMine = ref(false)
+const myId = computed(() => Number(userStore.user?.id ?? 0))
+
+const visibleEvents = computed(() =>
+  onlyMine.value ? props.events.filter((event) => Number(event.actorUserId ?? 0) === myId.value) : props.events
+)
+
+/** 人 → 条数，按条数倒序；同一人颜色稳定（按 id 取色） */
+const people = computed(() => {
+  const map = new Map<number, { id: number; name: string; count: number; color: string }>()
+  for (const event of props.events) {
+    const id = Number(event.actorUserId ?? 0)
+    if (!id) continue
+    const item = map.get(id) ?? { id, name: props.userName(id) || '同事', count: 0, color: avatarColor(id) }
+    item.count += 1
+    map.set(id, item)
+  }
+  return [...map.values()].sort((a, b) => b.count - a.count)
+})
+
+const PALETTE = ['#2F6BDE', '#2F9E44', '#B26A00', '#8E44AD', '#0E7490', '#C2410C', '#4B5563']
+
+/** 按用户编号取一个稳定颜色，同一人在任何页面都是同一色 */
+const avatarColor = (id?: number) => {
+  const key = Number(id ?? 0)
+  return PALETTE[key % PALETTE.length]
+}
+
+/** 头像里放名字最后一个字：中文名显示「司」，英文名显示首字母 */
+const avatarText = (id?: number) => {
+  const name = props.userName(id) ?? ''
+  if (!name) return '系'
+  return name.slice(-1).toUpperCase()
+}
 
 const statePairs = (event: Event) => eventStatePairs(event, { partyName: props.partyName, contractName: props.contractName })
 
@@ -87,7 +159,7 @@ const dayLabel = (day: string) => {
 const eventGroups = computed(() => {
   type GroupedEvent = Event & { count: number }
   const map = new Map<string, GroupedEvent[]>()
-  for (const event of props.events) {
+  for (const event of visibleEvents.value) {
     const day = dayOf(event.occurredTime)
     if (!map.has(day)) map.set(day, [])
     const list = map.get(day)!
@@ -111,6 +183,55 @@ const eventGroups = computed(() => {
 <style scoped src="./section.css"></style>
 
 <style scoped>
+.tl-filters {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tl-filter {
+  height: 22px;
+  padding: 0 8px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  background: transparent;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 4px;
+  cursor: pointer;
+
+  &.is-active {
+    color: var(--el-color-primary);
+    background: var(--el-color-primary-light-9);
+    border-color: var(--el-color-primary-light-5);
+  }
+}
+
+.tl-people {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: 4px;
+}
+
+.tl-people__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.tl-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-right: 4px;
+  font-size: 10px;
+  line-height: 1;
+  color: #fff;
+  border-radius: 50%;
+}
+
 .channel-timeline {
   padding: 4px 4px 20px;
 }
