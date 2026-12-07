@@ -419,6 +419,7 @@
         @annual="toggleAnnual"
         @command="onContractCommand"
         @archive="openContractArchive"
+        @open-side="openContractLedger"
       />
 
       <!-- 交付：里程碑（样稿 ⑨） -->
@@ -1154,6 +1155,7 @@ const visibleGroups = computed(() =>
  * <p>与全局 PM 角色无关——兼职人员挂着 PM 角色、但当前项目 PM 是别人时，不该看到成本与利润。
  */
 const userStore = useUserStore()
+const router = useRouter()
 const currentUserId = computed(() => Number(userStore.user?.id ?? 0))
 const isCurrentProjectOwner = computed(() =>
   projects.value.some((project) => Number(project.ownerUserId) === currentUserId.value)
@@ -1478,6 +1480,11 @@ const openContractArchive = () => {
   contractArchiveRef.value?.open(opportunity.value?.id, opportunity.value?.name)
 }
 /** 合同行「更多」：终止前先二次确认，再走状态迁移表单（原因由表单收集） */
+/** E-30：上下游对照里点任一侧，去合同台账按这一单筛 */
+const openContractLedger = () => {
+  router.push({ path: '/channel/contract', query: { opportunityId: String(opportunity.value?.id ?? '') } })
+}
+
 const onContractCommand = async (command: string, row: Contract) => {
   if (command !== 'terminate') return
   await message.dangerConfirm(
