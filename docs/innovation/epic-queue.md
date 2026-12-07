@@ -84,7 +84,7 @@
 | **E-37** | 已改由 E-38 承接 | — | **导入「重复行预检」**：导入前先按项目名 + 金额 + 签约日判重，把疑似重复的行标黄并允许逐行「跳过 / 仍然导入」，导入后再给「本次新增 / 跳过 / 失败」三行小结。 | 导入仍走原权限 `channel:opportunity:import`；不自动覆盖已有数据。 |
 | **E-38** | ✅ 已落地 (375eab8) | `web-admin/src/views/channel/project/detail/ProjectReceivablePanel.vue` | **应收窗口「关账前检查」**：面板头一键「关账前检查」：各期合计 ≠ 合同额、有期次缺到期日、已开票未收超 90 天，逐条列出并给修复入口。 | 只读检查；修复入口沿用既有权限。 |
 | **E-39** | ✅ 已落地 (ddab284) | `web-admin/src/views/channel/dashboard/index.vue` | **工作台「本周该做的事」三问条**：顶部一条精简三问——本周必签几单 / 必收几笔 / 必交付几件，各带跳转，点开即筛。 | 按能力并集给数；渠道私账不在此条出现。 |
-| **E-40** | ✅ 已落地 | `web-admin/src/views/channel/opportunity/OpportunityForm.vue` | **新建商机「必填体检」**：保存前按「渠道 / 最终客户 / 预算 / 预计签约日」四项给一张体检清单，缺哪项在下拉旁直接提示并允许一键跳去补，不弹出吓人的长提示。 | 校验规则与后端保持一致，仅前端提前告诉。 |
+| **E-40** | ✅ 已落地 (82ff8fa) | `web-admin/src/views/channel/opportunity/OpportunityForm.vue` | **新建商机「必填体检」**：保存前按「渠道 / 最终客户 / 预算 / 预计签约日」四项给一张体检清单，缺哪项在下拉旁直接提示并允许一键跳去补，不弹出吓人的长提示。 | 校验规则与后端保持一致，仅前端提前告诉。 |
 | **E-41** | 待落地 | `web-admin/src/views/channel/receipt/ReceiptForm.vue` | **登记到账「金额与发票对齐」**：填金额时实时比对所选期次的还差、发票净额，偏差超过 1 元即标黄并给一句「可能是手续费 / 可能是分期」的提示。 | 金额校验仍以后端为准。 |
 | **E-42** | 待落地 | `web-admin/src/views/channel/project/detail/ProjectMilestonePanel.vue` | **里程碑「逾期与下一节点」条**：面板顶部一行「已完成 X/Y · 下一个：名称（计划日，已过 N 天）」，逾期节点行左侧红条。 | 只读；完成操作沿用既有权限。 |
 | **E-43** | 待落地 | `web-admin/src/views/channel/debtpromise/index.vue` | **还款承诺「兑现率与最近承诺」摘要条**：顶部一行「承诺 N 笔 · 已兑现 X% · 最近一次承诺 Y 天前」，点条筛出未兑现的。 | 页面级缺款权限不变。 |
