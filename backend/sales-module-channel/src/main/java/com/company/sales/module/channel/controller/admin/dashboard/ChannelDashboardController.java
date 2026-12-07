@@ -24,6 +24,16 @@ public class ChannelDashboardController {
     @Resource
     private ChannelDashboardService channelDashboardService;
 
+    @Resource
+    private com.company.sales.module.channel.service.dashboard.ChannelDashboardChangeBriefService changeBriefService;
+
+    @GetMapping("/changes")
+    @Operation(summary = "工作台近 7 天变化：新签约 / 新到账 / 新逾期 / 新丢单（带逐条明细）")
+    @PreAuthorize("@ss.hasPermission('channel:dashboard:query')")
+    public CommonResult<com.company.sales.module.channel.controller.admin.dashboard.vo.DashboardChangeBriefRespVO> changes() {
+        return success(changeBriefService.brief());
+    }
+
     @GetMapping("/summary")
     @Operation(summary = "获得经营看板汇总（商机、金额口径、风险、按渠道汇总）")
     @PreAuthorize("@ss.hasPermission('channel:dashboard:query')")

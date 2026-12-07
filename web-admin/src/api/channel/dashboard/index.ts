@@ -81,9 +81,25 @@ export interface DashboardSummary {
   channels: DashboardChannel[]
 }
 
+/** E-23：近 7 天变化（新签约 / 新到账 / 新逾期 / 新丢单） */
+export interface DashboardChangeBrief {
+  from?: string
+  to?: string
+  items: {
+    kind: string
+    label: string
+    count: number
+    amount?: number | null
+    route?: string
+    rows: { opportunityId?: number | null; title?: string; sub?: string; amount?: number | null; date?: string }[]
+  }[]
+}
+
 export const DashboardApi = {
   // 查询经营看板汇总
   getSummary: async (params?: { ownerUserId?: number }): Promise<DashboardSummary> => {
     return await request.get({ url: `/channel/dashboard/summary`, params })
-  }
+  },
+  getChanges: async (): Promise<DashboardChangeBrief> =>
+    await request.get({ url: `/channel/dashboard/changes` })
 }

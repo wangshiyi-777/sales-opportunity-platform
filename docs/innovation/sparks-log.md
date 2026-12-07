@@ -19,6 +19,13 @@
 
 ## 二、已落地亮点记录（Shipped）
 
+### 2026-12-07 「第三阶段」E-23 工作台晨会三分钟变化条
+
+- 落地：后端新增 `GET /channel/dashboard/changes`（`ChannelDashboardChangeBriefService`）：近 7 天「新签约 / 新到账 / 新逾期 / 新丢单」四类增量，每类带条数、金额合计与最多 6 条明细（含项目编号可直接点进去）；查询全部带租户与 `businessGuard.visibility`，金额只在有 `channel:finance:contract` 时返回。
+- 前端 `DashMorningBrief.vue`：首页标题下一行 Summary 胶囊，点开逐条明细，每类「查看全部」跳到对应页签/台账筛选；四类都没变化整块不渲染。
+- 单测：`dashboardChangeBriefShowsWeekMovesAndHidesAmountForDeliveryOnly` —— 到账/签约进变化条、纯交付无金额。
+- 门禁：`check-ux-boldness.sh` / `pnpm ts:check` / `check-channel-services.sh` 全绿。
+
 ### 2026-12-07 「第三阶段」E-22 看板键盘流（G 和弦 + Shift 翻页 + Enter 直开 + Esc 分级）
 
 - 落地：`G` 开头 900ms 内再按 `T / C / D / S` 跳「在谈 / 待收款 / 交付中 / 已结清」（没权限的页签自动跳过）；`Shift + J / K` 整页翻一批并落在新页第一/最后一行；`Enter` 打开速览那一单的整页详情；`Esc` 先关速览、再清作战预设；速查浮层补上全部键位并在按下 G 时显示「等你按 T/C/D/S」提示。

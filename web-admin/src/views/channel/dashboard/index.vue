@@ -40,6 +40,9 @@
       <el-button link size="small" @click="aiSummary = ''">收起</el-button>
     </div>
 
+    <!-- E-23：晨会三分钟——近 7 天真的发生了什么（没有变化自动隐藏） -->
+    <DashMorningBrief :brief="changeBrief" @open="(id) => openProjectDetail(id)" @go="goRoute" />
+
     <!-- 老板四问：一块面板，电信还欠最醒目 -->
     <section v-if="canSecret" class="ask">      <div
         v-for="item in asks"
@@ -481,6 +484,7 @@ import { DebtPromiseApi, DebtPromiseReminder } from '@/api/channel/debtpromise'
 import { KpiApi, ChannelWeeklyReport } from '@/api/channel/kpi'
 import { RISK_ACTIONS } from '../components/riskActions'
 import TodoRowActionDock from './TodoRowActionDock.vue'
+import DashMorningBrief from './DashMorningBrief.vue'
 import TodoBatchBar from './TodoBatchBar.vue'
 import {
   buildBatchChaseText,
@@ -1331,8 +1335,31 @@ const goLedgerOverdue = () => router.push({ path: '/channel/receivable-ledger', 
 const goLedgerNeverTouched = () =>
   router.push({ path: '/channel/receivable-ledger', query: { focus: 'overdue', neverTouched: '1' } })
 
+/** E-23：近 7 天变化（拿不到就不显示，不影响首页其它块） */
+const changeBrief = ref<Awaited<ReturnType<typeof DashboardApi.getChanges>> | null>(null)
+const loadChanges = async () => {
+  try {
+    changeBrief.value = await DashboardApi.getChanges()
+  } catch {
+    changeBrief.value = null
+  }
+}
+/** 变化条里「查看全部」：把带 ?tab= 的路由拆成 path + query 再跳 */
+const goRoute = (route: string) => {
+  const [path, search] = route.split('?')
+  const query: Record<string, string> = {}
+  if (search) {
+    for (const pair of search.split('&')) {
+      const [key, value] = pair.split('=')
+      if (key) query[key] = decodeURIComponent(value ?? '')
+    }
+  }
+  router.push({ path, query })
+}
+
 const getData = async () => {
   loading.value = true
+  loadChanges()
   try {
     const canDebt = canSecret.value && checkPermi(['channel:debt:query'])
     const [dash, d, w, stuck, fc, reminders] = await Promise.all([
