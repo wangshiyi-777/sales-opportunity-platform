@@ -47,6 +47,13 @@ public class ReceivablePlanController {
     @PreAuthorize("@ss.hasPermission('channel:receivable-plan:create')")
     public CommonResult<Long> createReceivablePlan(@Valid @RequestBody ReceivablePlanSaveReqVO reqVO) { return success(receivablePlanService.createReceivablePlan(reqVO)); }
 
+    @PostMapping("/apply-template")
+    @Operation(summary = "录合同时按分期模板一次生成多期应收（同一事务，各期之和必须等于合同有效额）")
+    @PreAuthorize("@ss.hasPermission('channel:receivable-plan:create')")
+    public CommonResult<Integer> applyTemplate(@Valid @RequestBody ReceivablePlanTemplateReqVO reqVO) {
+        return success(receivablePlanService.applyTemplate(reqVO));
+    }
+
     @PutMapping("/update")
     @PreAuthorize("@ss.hasPermission('channel:receivable-plan:update')")
     public CommonResult<Boolean> updateReceivablePlan(@Valid @RequestBody ReceivablePlanSaveReqVO reqVO) { receivablePlanService.updateReceivablePlan(reqVO); return success(true); }

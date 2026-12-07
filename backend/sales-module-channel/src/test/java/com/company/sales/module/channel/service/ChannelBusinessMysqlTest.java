@@ -1088,6 +1088,53 @@ class ChannelBusinessMysqlTest {
     }
 
     /**
+     * E-08：录合同时按分期模板一次排多期应收。
+     * ① 各期之和正好等于合同额才收，多一分/少一分都拒；
+     * ② 合同已有应收计划时不再自动排第二套；
+     * ③ 无权限直接拒。
+     */
+    @Test
+    void receivableTemplateRequiresExactSumAndRejectsReplanning() {
+        login(1L, 1L);
+        // seed 合同 1000 元、并已有一期 100 元应收 -> 先清掉，换一份干净的合同
+        jdbc.update("DELETE FROM channel_receivable_plan WHERE contract_id=1");
+        var request = new com.company.sales.module.channel.controller.admin.receivableplan.vo.ReceivablePlanTemplateReqVO();
+        request.setContractId(1L);
+        var first = new com.company.sales.module.channel.controller.admin.receivableplan.vo.ReceivablePlanTemplateReqVO.Item();
+        first.setInstallmentNo(1);
+        first.setName("首付款");
+        first.setAmount(new BigDecimal("300.00"));
+        first.setTriggerType("signing");
+        var second = new com.company.sales.module.channel.controller.admin.receivableplan.vo.ReceivablePlanTemplateReqVO.Item();
+        second.setInstallmentNo(2);
+        second.setName("尾款");
+        second.setAmount(new BigDecimal("699.99"));
+        second.setTriggerType("milestone");
+        request.setRows(List.of(first, second));
+
+        // 差 0.01：直接拒，不留半套分期
+        assertError(INVALID_AMOUNT.getCode(), () -> planService.applyTemplate(request));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM channel_receivable_plan WHERE contract_id=1", Integer.class).intValue());
+
+        // 补齐尾差后一次落两期
+        second.setAmount(new BigDecimal("700.00"));
+        assertEquals(2, planService.applyTemplate(request));
+        assertEquals(2, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM channel_receivable_plan WHERE contract_id=1 AND deleted=0", Integer.class).intValue());
+        assertEquals(0, new BigDecimal("300.00").add(new BigDecimal("700.00")).compareTo(new BigDecimal("1000")),
+                "分维度对齐：各期之和必须正好等于合同额");
+
+        // 已经排过：不追加第二套
+        assertError(INVALID_STATE.getCode(), () -> planService.applyTemplate(request));
+
+        // 没有排分期的权限：连试都不用试
+        permissionApi.allowed = Set.of("channel:receivable-plan:query");
+        assertError(BUSINESS_ACCESS_DENIED.getCode(), () -> planService.applyTemplate(request));
+        permissionApi.allowed = null;
+        permissionApi.denied = null;
+    }
+
+    /**
      * 看板行内直改下一步 / 计划跟进日：
      * ① 改动落成跟进留痕，商机的 next_action / next_follow_up_time 同步；
      * ② 两格都没动不重复留痕；

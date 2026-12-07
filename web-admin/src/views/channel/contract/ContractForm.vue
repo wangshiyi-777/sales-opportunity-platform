@@ -90,6 +90,14 @@
           ><template #append>元</template></el-input
         >
       </el-form-item>
+      <!-- E-08：本方合同 + 还没有应收计划时，可按付款比例一键排分期（新建时保存合同后一起落库） -->
+      <ContractInstallmentPlanner
+        v-if="formData.kind === 'own' && checkPermi(['channel:receivable-plan:create'])"
+        :contract-amount="formData.amount"
+        :has-existing="existingPlanCount > 0"
+        @change="onInstallmentsChange"
+      />
+
       <template v-if="canCostAccounting && formData.kind === 'own'">
         <el-divider content-position="left">合同财务要素</el-divider>
         <el-form-item label="默认税率（%）"><el-input-number v-model="formData.defaultTaxRate" :min="0" :max="100" :precision="2" /></el-form-item>
@@ -129,6 +137,10 @@ import UserSelect from '../components/UserSelect.vue'
 import QuoteVersionSelect from '../components/QuoteVersionSelect.vue'
 import ChannelUploadFile from '../components/ChannelUploadFile.vue'
 import { formatAmountWan } from '../components/useChannelFormat'
+import ContractInstallmentPlanner from './ContractInstallmentPlanner.vue'
+import { ContractApplyApi, type InstallmentDraft } from './contractApply'
+import { ReceivablePlanApi } from '@/api/channel/receivableplan'
+import { checkPermi } from '@/utils/permission'
 
 defineOptions({ name: 'ChannelContractForm' })
 const { t } = useI18n()
@@ -171,11 +183,35 @@ const resetForm = () => {
   formRef.value?.resetFields()
 }
 
+/** 分期模板产出的各期（只在本页暂存，保存合同时一起提交） */
+const installments = ref<InstallmentDraft[]>([])
+const onInstallmentsChange = (rows: InstallmentDraft[]) => {
+  installments.value = rows.map((row) => ({ ...row }))
+}
+
+/** 这份合同是否已经有应收计划：有就不给再排，避免同一份钱排两遍 */
+const existingPlanCount = ref(0)
+const loadExistingPlans = async (contractId?: number) => {
+  existingPlanCount.value = 0
+  if (!contractId) return
+  try {
+    const page = await ReceivablePlanApi.getReceivablePlanPage({
+      pageNo: 1,
+      pageSize: 1,
+      contractId
+    })
+    existingPlanCount.value = page?.total ?? (page?.list?.length ? 1 : 0)
+  } catch {
+    // 查不到就当没有：真正重复时后端还会拦一道
+  }
+}
+
 const open = async (type: 'create' | 'update', id?: number, defaults?: Record<string, any>) => {
   dialogVisible.value = true
   dialogTitle.value = t(`action.${type}`)
   formType.value = type
   resetForm()
+  installments.value = []
   // 从商机详情等上下文发起新增时，预填所属商机/合同等字段
   if (type === 'create' && defaults) Object.assign(formData.value, defaults)
   if (type === 'update' && id) {
@@ -187,6 +223,7 @@ const open = async (type: 'create' | 'update', id?: number, defaults?: Record<st
         quoteVersionId: data.quoteVersionId ?? undefined,
         settlementChannelPartyId: data.settlementChannelPartyId ?? undefined
       }
+      await loadExistingPlans(id)
     } finally {
       formLoading.value = false
     }
@@ -206,12 +243,20 @@ const submitForm = async () => {
       amount: formData.value.amount === '' ? null : formData.value.amount
     }
     if (formType.value === 'create') {
-      await ContractApi.createContract(data)
+      // 合同先建，再按选好的分期一次排应收：分期失败不会让合同白建，会明确告诉用户去补
+      const result = await ContractApplyApi.createWithInstallments(
+        () => ContractApi.createContract(data),
+        (created) => Number(created) || undefined,
+        installments.value
+      )
       message.success(t('common.createSuccess'))
+      if (result.error) message.warning(result.error)
+      else if (result.installments > 0) message.success(`已按模板排好 ${result.installments} 期应收`)
     } else {
       await ContractApi.updateContract(data)
       message.success(t('common.updateSuccess'))
     }
+    installments.value = []
     dialogVisible.value = false
     emit('success')
   } finally {

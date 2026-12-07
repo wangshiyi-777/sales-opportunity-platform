@@ -5,6 +5,7 @@ import com.company.sales.framework.common.pojo.PageResult;
 import com.company.sales.framework.common.util.object.BeanUtils;
 import com.company.sales.module.channel.controller.admin.receivableplan.vo.ReceivablePlanPageReqVO;
 import com.company.sales.module.channel.controller.admin.receivableplan.vo.ReceivablePlanSaveReqVO;
+import com.company.sales.module.channel.controller.admin.receivableplan.vo.ReceivablePlanTemplateReqVO;
 import com.company.sales.module.channel.dal.dataobject.contract.ContractDO;
 import com.company.sales.module.channel.dal.dataobject.receivableplan.ReceivablePlanDO;
 import com.company.sales.module.channel.dal.mysql.contract.ContractMapper;
@@ -17,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 
 import java.math.BigDecimal;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -52,6 +54,67 @@ public class ReceivablePlanServiceImpl implements ReceivablePlanService {
         businessGuard.record(contract.getOpportunityId(), "receivable_plan", plan.getId(), "create", null,
                 Map.of("amount", plan.getAmount(), "contractId", contract.getId()), "创建本方合同应收计划");
         return plan.getId();
+    }
+
+    /**
+     * 录合同时「一键按付款比例排分期」。
+     *
+     * <p>几条硬规矩：
+     *  - 只有本方合同能排（上游合同的应收不是我们的）；
+     *  - 这份合同已经有有效应收计划时不再自动排——重复排会把它算成两份钱；
+     *  - 本批各期之和必须正好等于合同有效额（分维度相等），多一分少一分都拒绝；
+     *  - 期次本批内不能重号；触发依据只认 date / signing / milestone（与单期接口同一口径）。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int applyTemplate(ReceivablePlanTemplateReqVO request) {
+        businessGuard.requirePermission("channel:receivable-plan:create");
+        ContractDO contract = lockContract(request.getContractId());
+        if (!"own".equals(contract.getKind()) || "void".equals(contract.getStatus())) {
+            throw exception(INVALID_STATE);
+        }
+        BigDecimal effectiveAmount = businessGuard.effectiveAmount(contract.getId(), contract.getAmount());
+        if (effectiveAmount == null || effectiveAmount.signum() <= 0) {
+            throw exception(INVALID_AMOUNT);
+        }
+        if (businessGuard.planned(contract.getId()).signum() > 0) {
+            // 已经有分期：不覆盖、不追加，让用户去应收计划里改，避免「同一份钱排两遍」
+            throw exception(INVALID_STATE);
+        }
+        Set<Integer> seenNo = new HashSet<>();
+        BigDecimal total = BigDecimal.ZERO;
+        for (ReceivablePlanTemplateReqVO.Item row : request.getRows()) {
+            if (!seenNo.add(row.getInstallmentNo())
+                    || !Set.of("date", "signing", "milestone").contains(row.getTriggerType())) {
+                throw exception(INVALID_CONFIGURATION);
+            }
+            if (row.getAmount() == null || row.getAmount().signum() <= 0) {
+                throw exception(INVALID_AMOUNT);
+            }
+            total = total.add(row.getAmount());
+        }
+        if (total.compareTo(effectiveAmount) != 0) {
+            // 差一分也不收：账本里最怕的就是「各期加起来不等于合同额」
+            throw exception(INVALID_AMOUNT);
+        }
+        Long owner = contract.getOwnerUserId() == null ? businessGuard.actor() : contract.getOwnerUserId();
+        for (ReceivablePlanTemplateReqVO.Item row : request.getRows()) {
+            ReceivablePlanDO plan = new ReceivablePlanDO();
+            plan.setContractId(contract.getId());
+            plan.setInstallmentNo(row.getInstallmentNo());
+            plan.setName(row.getName());
+            plan.setAmount(row.getAmount());
+            plan.setCurrency(contract.getCurrency() == null ? "CNY" : contract.getCurrency());
+            plan.setTriggerType(row.getTriggerType());
+            plan.setTriggerDescription(row.getTriggerDescription());
+            plan.setOwnerUserId(owner);
+            plan.setStatus("active");
+            plan.setLockVersion(0);
+            receivablePlanMapper.insert(plan);
+            businessGuard.record(contract.getOpportunityId(), "receivable_plan", plan.getId(), "create", null,
+                    Map.of("amount", plan.getAmount(), "contractId", contract.getId()), "按分期模板生成应收计划");
+        }
+        return request.getRows().size();
     }
 
     @Override

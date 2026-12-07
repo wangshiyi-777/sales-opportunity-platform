@@ -19,6 +19,16 @@
 
 ## 二、已落地亮点记录（Shipped）
 
+### 2026-12-07 「重磅 Epic 马拉松」第 8 轮（E-08 录本方合同一键按比例排分期）
+
+- 摩擦：签完合同要在应收计划里手敲三期名称、金额、触发依据，20 分钟起，还常把总额凑不齐。
+- 落地：
+  - 后端 `POST /channel/receivable-plan/apply-template`（`ReceivablePlanServiceImpl.applyTemplate`）：同一事务写多期；只收本方合同、已有分期不再排第二套、各期之和必须**分维度完全等于**合同有效额、期次不重号、触发依据只认 date/signing/milestone。
+  - 前端 `contract/ContractInstallmentPlanner.vue` + `useInstallmentTemplate.ts`：模板胶囊（3-4-3 / 5-5 / 3-6-1(质保金) / 100%），按分钟取整、尾差压最后一期；每期可改金额与触发依据，实时显示「合计 / 合同额 · 对上了 / 差多少」+「把差额放最后一期」。
+  - `ContractForm.vue`：本方合同且无存量计划才出现；新建合同成功后自动按选好的分期落库，失败只提示「合同已建、分期没排上」，不回滚合同。
+- 单测：`receivableTemplateRequiresExactSumAndRejectsReplanning` —— 差 0.01 被拒且不留半套、补齐后一次落两期、重复排被拒、无权限被拒。
+- 门禁：`check-ux-boldness.sh` 通过；`pnpm ts:check` 0 报错；`check-channel-services.sh` 绿（177 + 7）。
+
 ### 2026-12-07 「重磅 Epic 马拉松」第 7 轮（E-07 项目详情整页拖入文件自动拆卡）
 
 - 摩擦：合同、回单、微信截图拿到手，要先点「记一笔」、选文件、再找对项目，三步才进得了账本。

@@ -16,6 +16,13 @@ public interface ReceivablePlanService {
 
     Long createReceivablePlan(ReceivablePlanSaveReqVO reqVO);
 
+    /**
+     * 按分期模板一次生成本方合同的多期应收计划（同一事务）。
+     *
+     * @return 生成的应收计划数
+     */
+    int applyTemplate(ReceivablePlanTemplateReqVO reqVO);
+
     void updateReceivablePlan(ReceivablePlanSaveReqVO reqVO);
 
     void cancelReceivablePlan(Long id, Integer lockVersion, String reason);

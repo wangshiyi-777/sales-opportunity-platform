@@ -49,6 +49,14 @@ export const ReceivablePlanApi = {
     return await request.post({ url: `/channel/receivable-plan/create`, data })
   },
 
+  // 录合同时按分期模板一次生成多期应收（同一事务，各期之和必须等于合同有效额）
+  applyTemplate: async (data: {
+    contractId: number
+    rows: { installmentNo: number; name: string; amount: string; triggerType: string; triggerDescription?: string }[]
+  }): Promise<number> => {
+    return await request.post({ url: '/channel/receivable-plan/apply-template', data })
+  },
+
   // 修改本方合同应收计划
   updateReceivablePlan: async (data: ReceivablePlanSaveRequest) => {
     return await request.put({ url: `/channel/receivable-plan/update`, data })
