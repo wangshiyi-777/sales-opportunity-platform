@@ -1,5 +1,19 @@
 <template>
   <div>
+    <!--
+      E-46：开票台账里「已开票但没填票号」的发票常驻一行快捷条。
+      票号是跟客户和税务对账的唯一凭据，漏填会让后续核销对不上；
+      点「逐张补票号」直接跳到开票台账，那里可以就地补（见 InvoiceNoQuickFix）。
+    -->
+    <div v-if="missingInvoiceNos.length" class="fin-invoice-no">
+      <span class="fin-invoice-no__dot"></span>
+      <span class="fin-invoice-no__text">
+        <b>{{ missingInvoiceNos.length }}</b> 张票已开未填票号
+        <span class="fin-invoice-no__hint">票号是跟客户和税务对账的唯一凭据，补上才能核销对平</span>
+      </span>
+      <el-button size="small" @click="openInvoiceNoFix">逐张补票号</el-button>
+    </div>
+
     <!-- E-25：先看今天要处理什么，再进台账 -->
     <FinanceQueueBoard @open="onQueueOpen" />
     <!-- E-12：财务容器页带左侧子导航 + 待处理角标（待开票 / 待查账 / 待补票号） -->
@@ -13,10 +27,25 @@ import SideNavPage from '../components/SideNavPage.vue'
 import { loadChannelPage as load } from '../components/mergedPage'
 import { FinanceInstructionApi } from '@/api/channel/financeinstruction'
 import { ReceivableLedgerApi } from '@/api/channel/receivableledger'
+import { InvoiceApi } from '@/api/channel/invoice'
 import { checkPermi } from '@/utils/permission'
 import FinanceQueueBoard from './FinanceQueueBoard.vue'
 
 const navRef = ref()
+
+/** E-46：开票台账里已开票但票号空着的发票（与台账自身同一次 pending 数据） */
+const missingInvoiceNos = ref<{ id: number; code?: string | null }[]>([])
+const loadMissingInvoiceNos = async () => {
+  if (!checkPermi(['channel:invoice:query'])) return
+  try {
+    const page = await InvoiceApi.getInvoicePage({ pageNo: 1, pageSize: 200, status: 'issued' })
+    missingInvoiceNos.value = (page?.list ?? []).filter((row) => !String(row.invoiceNo ?? '').trim())
+  } catch {
+    missingInvoiceNos.value = []
+  }
+}
+/** 点「逐张补票号」：切到开票台账（那里顶部有一行可展开的补票号清单） */
+const openInvoiceNoFix = () => navRef.value?.select?.('invoice')
 /** 点今日待办卡：切到对应子页（开票台账 / 回款台账） */
 const onQueueOpen = (key: 'invoice' | 'receivable-ledger') => navRef.value?.select?.(key)
 
@@ -52,6 +81,7 @@ const refreshBadges = async () => {
   }
 }
 refreshBadges()
+loadMissingInvoiceNos()
 
 const tabs = [
   {
@@ -78,3 +108,41 @@ const tabs = [
   }
 ]
 </script>
+
+<style scoped lang="scss">
+/* E-46：待补票号提示条 */
+.fin-invoice-no {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  font-size: 13px;
+  border: 1px solid var(--el-color-warning-light-5);
+  border-radius: 8px;
+  background: var(--el-color-warning-light-9);
+}
+
+.fin-invoice-no__dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--el-color-warning);
+}
+
+.fin-invoice-no__text {
+  flex: 1;
+  min-width: 0;
+  color: var(--el-color-warning-dark-2);
+
+  b {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.fin-invoice-no__hint {
+  margin-left: 6px;
+  color: var(--el-text-color-secondary);
+}
+</style>

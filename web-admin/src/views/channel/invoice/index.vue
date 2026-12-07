@@ -123,7 +123,8 @@
               登记已开票
             </el-button>
           </template>
-          <el-button v-if="scope.row.status === 'issued'" v-hasPermi="['channel:invoice:void']" link type="warning"
+          <el-button
+v-if="scope.row.status === 'issued'" v-hasPermi="['channel:invoice:void']" link type="warning"
             @click="redOffsetRef.open(scope.row)">红冲</el-button>
           <el-button
             v-if="['draft', 'issued'].includes(scope.row.status)"

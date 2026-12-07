@@ -90,7 +90,7 @@
 | **E-43** | ✅ 已落地 (ec0d68e) | `web-admin/src/views/channel/debt/index.vue` | **还款承诺「兑现率与最近承诺」摘要条**：顶部一行「承诺 N 笔 · 已兑现 X% · 最近一次承诺 Y 天前」，点条筛出未兑现的。 | 页面级缺款权限不变。 |
 | **E-44** | ✅ 已落地 (f3b0f6b) | `web-admin/src/views/channel/dashboard/index.vue`、新 `dashboard/DashTodayLine.vue` | **合同表单「保存前自检」**：保存前检查金额、签署日、附件、签约主体四项，逐项给勾/叉，未通过项直接定位到对应字段。 | 不改变后端校验。 |
 | **E-45** | ✅ 已落地 (7ffa107) | `web-admin/src/views/channel/reviewboard/index.vue` | **复盘「目标 vs 实际」对比条**：年度目标进度条旁加「按当前节奏预计达成 %」，低于 80% 转警示色。 | 目标数据沿用年度目标接口权限。 |
-| **E-46** | 待落地 | `web-admin/src/views/channel/invoice/index.vue` | **开票台账「待补票号」快捷条**：顶部一行「N 张票已开未填票号」，点开只列这些行，行内直接补票号回车保存。 | 需 `channel:invoice:update`。 |
+| **E-46** | ✅ 已落地 | `web-admin/src/views/channel/invoice/index.vue` | **开票台账「待补票号」快捷条**：顶部一行「N 张票已开未填票号」，点开只列这些行，行内直接补票号回车保存。 | 需 `channel:invoice:update`。 |
 | **E-47** | 待落地 | `web-admin/src/views/channel/project/detail/ProjectTimelinePanel.vue` | **时间线「按人筛选」下拉**：在「只看我的」旁加人员下拉（头像色块），选人只看这个人的动作；再点一次取消。 | 人员列表只来自本单事件里出现过的操作人。 |
 | **E-48** | 待落地 | `web-admin/src/views/channel/finance/index.vue`、`finance/FinanceQueueBoard.vue` | **财务看板「最久等待告警」**：任一队列最久 ≥ 3 天时卡片转警示色并显示「该催一下了」，点击跳到该队列。 | 仅处理权限可见。 |
 | **E-49** | 待落地 | `web-admin/src/views/channel/project/board.vue` | **看板「保存视图」**：把当前页签 + 预设 + 筛选组合存成命名视图（本机），顶栏下拉一键切回。 | 本机保存，不上传；仍按当前账号能力过滤。 |
