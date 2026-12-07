@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import static com.company.sales.framework.common.exception.util.ServiceExceptionUtil.exception;
+import static com.company.sales.module.channel.enums.ErrorCodeConstants.BUSINESS_ACCESS_DENIED;
 import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_CONFIGURATION;
 import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_REFERENCE;
 import static com.company.sales.module.channel.enums.ErrorCodeConstants.NOT_SNOOZED_BY_ME;
@@ -72,8 +73,14 @@ public class ChannelRiskSnoozeService {
             throw exception(INVALID_CONFIGURATION);
         }
         // 渠道级风险带着商机编号时，仍要确认这单自己看得见
+        // 四期（H-2）：静默对全租户生效，只读可见不够，要写权限或本人是这单的交付负责人
         if (opportunityId != null) {
-            businessGuard.requireOpportunityOrAssignee(opportunityId);
+            businessGuard.requireOpportunityWritableOrAssignee(opportunityId);
+            requireMyListedRisk(kind, opportunityId);
+        } else if (!isPartyDeliverableByMe(channelPartyId)) {
+            // 渠道级风险没有商机可校验，只读用户不能替全租户静默。
+            // 与商机那档一样只报「无权访问」，以免把「这单有没有风险 / 这家渠道你熟不熟」当成探测口
+            throw exception(BUSINESS_ACCESS_DENIED);
         }
         String canonical = resolveFingerprint(kind, opportunityId, channelPartyId);
         String actor = String.valueOf(businessGuard.actor());
@@ -84,6 +91,48 @@ public class ChannelRiskSnoozeService {
                         + " channel_party_id=VALUES(channel_party_id), until_date=VALUES(until_date),"
                         + " deleted=b'0', updater=VALUES(updater), update_time=NOW()",
                 kind, opportunityId, channelPartyId, canonical, untilDate, actor, actor, ChannelTenantContext.tenantId());
+    }
+
+    /**
+     * 四期（H-2）：只能关「自己待办里真的列着」的那一条。
+     *
+     * <p>提醒按收件人过滤：指派给财务的收款类待办，商务跟单能看见这单、也有写权限，
+     * 但那条根本不进他的待办。不比对收件人，就会出现「看不见的提醒被关了、真正的负责人还不知道」。
+     * 与恢复（resume）同口径：finish 列出来的那条，这里也一定列得出来。
+     */
+    private void requireMyListedRisk(String kind, Long opportunityId) {
+        java.util.List<ChannelRiskRespVO> all = reminderService.risksForOpportunity(opportunityId, false);
+        Long actor = businessGuard.actor();
+        boolean seesOthers = businessGuard.hasPermission("channel:finance:secret");
+        for (ChannelRiskRespVO risk : all) {
+            if (!kind.equals(risk.getKind()) || !java.util.Objects.equals(opportunityId, risk.getOpportunityId())) {
+                continue;
+            }
+            // 有老板权限的人本来就看得见全租户的这类提醒；其他人只能关派给自己的。
+            // 收件人为空的（尚未指派到人）不在这里拦，交由后面的可见性与风险命中判定。
+            if (seesOthers || risk.getOwnerUserId() == null || java.util.Objects.equals(actor, risk.getOwnerUserId())) {
+                return;
+            }
+        }
+        // 回「你没这项待办」，不回显这单有哪些风险
+        throw exception(INVALID_REFERENCE);
+    }
+
+    /**
+     * 渠道级静默的落库校验：这名用户在这家渠道下的商机里，至少有这单的写权限或交付指派。
+     *
+     * <p>老板私账（还款承诺、诉讼时效）本来就只算给总控，这里再兜一层：只读角色点了也关不掉。
+     */
+    private boolean isPartyDeliverableByMe(Long channelPartyId) {
+        Long tenant = ChannelTenantContext.tenantId();
+        Long actor = businessGuard.actor();
+        Integer count = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_opportunity op"
+                        + " WHERE op.tenant_id=? AND op.deleted=0 AND op.primary_channel_party_id=? AND ("
+                        + "EXISTS(SELECT 1 FROM channel_delivery_item di WHERE di.opportunity_id=op.id AND di.tenant_id=op.tenant_id"
+                        + " AND di.deleted=0 AND di.assignee_user_id=?) OR "
+                        + businessGuard.visibility("op", true) + ")",
+                Integer.class, tenant, channelPartyId, actor);
+        return count != null && count > 0;
     }
 
     /**

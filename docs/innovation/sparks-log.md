@@ -4153,3 +4153,17 @@
   - 待办页「恢复」不再吞错，失败不刷新、由请求层弹后端给的原因。
 - **单测**：`resumeSnoozeTellsWhyItCannotRestore` —— 别人恢复报「不是你静默的」且记录仍在；本人恢复后记录真的删除。
 - **门禁**：`check-channel-services.sh` 全绿；`pnpm ts:check` 0 报错；待办页 eslint 0 error。
+
+### 2026-12-07 第 266 轮「提 5 砍 4」（待办只有派给我的才能关）
+
+1. **前端隐藏「顺延」按钮** — 按钮本来就在「我的待办」里，但接口仍可被直接调用，等于没堵。
+2. **只把 creator 条件加回 DELETE** — 静默是按指纹全租户生效的，问题不在谁创建的，在「谁的待办」。
+3. **按昵称/标题反查是不是我的** — 标题可重名，不能作权限依据。
+4. **收款类待办一律只给财务** — 商务替同事顺延一条停滞提醒是日常动作，一刀切会把正常协作堵死。
+5. **静默前先按写权限 + 收件人两道判（本轮唯一落地）** — 通过：只读协作看得见关不掉、别人的提醒替别人关不掉、渠道级同样要写权限；报错不泄露「这单有哪些风险」。
+
+- 落地：
+  - `ChannelRiskSnoozeService.snooze`：商机级风险改为 `requireOpportunityWritableOrAssignee`（只读可见不再够），再用新方法 `requireMyListedRisk` 比对「这条提醒的收件人是不是我（或我持有老板权限）」；渠道级风险新增 `isPartyDeliverableByMe`，要求该渠道下至少有写权限或交付指派的商机。
+  - `ChannelReminderService`：新增 `risksForOpportunity(id, narrowToMe)`，把「可见性」与「是不是派给我的」两步拆开，失败原因才分得清。
+- 单测：新增 `snoozeOnlyClosesWhatICanSee`、`snoozeOnlyClosesRisksAddressedToMe`；原 `snoozeOnlyHidesForThePersonWhoSnoozed` 的协作成员由只读改为写权限（口径变更）。
+- 门禁：`check-channel-services.sh` 绿（MysqlTest 173 + RulesTest 7）；`pnpm ts:check` 0 报错。

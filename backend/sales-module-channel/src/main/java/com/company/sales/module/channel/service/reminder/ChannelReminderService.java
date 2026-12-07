@@ -91,6 +91,16 @@ public class ChannelReminderService {
         return stampFingerprint(collect(false, opportunityId));
     }
 
+    /**
+     * 「这条提醒是不是派给我的」：按收件人过滤，但不额外收窄可见性。
+     *
+     * <p>可见性要留给 {@link com.company.sales.module.channel.service.ChannelBusinessGuard#requireOpportunityWritableOrAssignee}
+     * 那一步去判，这里只回答「提醒写给谁」。两步分开，报错才分得清是「不该我看这单」还是「这不是我的待办」。
+     */
+    public List<ChannelRiskRespVO> risksForOpportunity(Long opportunityId, boolean narrowToMe) {
+        return stampFingerprint(collect(false, opportunityId, narrowToMe));
+    }
+
     /** 指纹统一由后端生成，前端原样回传，避免两端拼法/时间格式不一致导致静默失效 */
     private static List<ChannelRiskRespVO> stampFingerprint(List<ChannelRiskRespVO> risks) {
         risks.forEach(risk -> risk.setFingerprint(ChannelRiskSnoozeService.fingerprint(risk)));
@@ -316,6 +326,10 @@ public class ChannelReminderService {
     }
 
     private List<ChannelRiskRespVO> collect(boolean write, Long opportunityId) {
+        return collect(write, opportunityId, true);
+    }
+
+    private List<ChannelRiskRespVO> collect(boolean write, Long opportunityId, boolean narrowToMe) {
         LocalDateTime now = LocalDateTime.now();
         List<ChannelRiskRespVO> risks = new ArrayList<>();
         Long boss = businessGuard.preferredRoleUser("channel_boss");
@@ -603,7 +617,7 @@ public class ChannelReminderService {
                 return risk;
             }, ChannelTenantContext.tenantId(), now));
         }
-        if (!write && !businessGuard.hasPermission("channel:finance:secret")) {
+        if (!write && narrowToMe && !businessGuard.hasPermission("channel:finance:secret")) {
             Long actor = businessGuard.actor();
             risks.removeIf(risk -> !java.util.Objects.equals(risk.getOwnerUserId(), actor));
         }

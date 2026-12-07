@@ -1175,6 +1175,123 @@ class ChannelBusinessMysqlTest {
     }
 
     /**
+     * 四期（H-2）：静默对全租户生效，只读可见不能静默；写权限或本人交付指派才行，渠道级只读也不行。
+     */
+    @Test
+    void snoozeOnlyClosesWhatICanSee() {
+        try {
+            permissionApi.allowed = null;
+            permissionApi.denied = null;
+            login(1L, 1L);
+            jdbc.update("DELETE FROM channel_risk_snooze");
+            jdbc.update("DELETE FROM channel_reminder_rule WHERE code IN ('snooze-write','snooze-party')");
+            jdbc.update("INSERT INTO channel_reminder_rule(code,name,kind,threshold_days,repeat_interval_days,notify_channels,tenant_id)"
+                    + " VALUES('snooze-write','停滞','stale_opportunity',7,7,JSON_ARRAY('internal_task'),1)");
+            jdbc.update("INSERT INTO channel_reminder_rule(code,name,kind,threshold_days,repeat_interval_days,notify_channels,tenant_id)"
+                    + " VALUES('snooze-party','还款承诺','debt_promise_due',3,3,JSON_ARRAY('internal_task'),1)");
+            jdbc.update("UPDATE channel_opportunity SET owner_user_id=1, owner_dept_id=10, stage='negotiation',"
+                    + " last_follow_up_time=DATE_SUB(NOW(), INTERVAL 40 DAY) WHERE id=1");
+            jdbc.update("INSERT INTO channel_debt_promise(channel_party_id,contact_name,amount,promised_date,made_date,status,"
+                    + " request_key,tenant_id) VALUES(1,'张经理',50000,DATE_ADD(CURRENT_DATE, INTERVAL 1 DAY),CURRENT_DATE,"
+                    + "'open','snooze-write-promise',1)");
+            jdbc.update("INSERT INTO system_users(id,username,nickname,dept_id,tenant_id) VALUES(8,'s8','八号',88,1)");
+
+            // 8 号只是单 2 的写权限客户经理，单 1 上只是只读协作成员：
+            // 原来「只读可见」就能静默别人的单，现在要在第一步就被拦下
+            jdbc.update("INSERT INTO channel_opportunity_member(id,opportunity_id,user_id,access_level,granted_by,granted_time,tenant_id)"
+                    + " VALUES(82,2,8,'write',1,NOW(),1)");
+            jdbc.update("INSERT INTO channel_opportunity_member(id,opportunity_id,user_id,access_level,granted_by,granted_time,tenant_id)"
+                    + " VALUES(81,1,8,'read',1,NOW(),1)");
+            // 走「总控的口径」看这单，专门验证：看得见、也有更新待办的权限，但只是只读成员时不能静默
+            // 权限码按财务+跟单的并集给足（能看这类提醒），只卡「只读成员」这一层；
+            // 数据范围放开到全量，否则拦截会发生在可见性那一层，测不到写权限这档
+            permissionApi.allowed = java.util.Set.of("channel:task:update", "channel:task:query",
+                    "channel:finance:presales", "channel:finance:contract");
+            impersonateWithFullScope(8L);
+            ServiceException readOnly = assertThrows(ServiceException.class,
+                    () -> snoozeService.snooze("stale_opportunity", 1L, null, null, LocalDate.now().plusDays(3)));
+            assertTrue(readOnly.getCode() == BUSINESS_ACCESS_DENIED.getCode() || readOnly.getCode() == INVALID_REFERENCE.getCode(),
+                    () -> "只读协作成员这单上没有写权限，静默不该只凭「看得见」，实际：" + readOnly.getCode());
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM channel_risk_snooze WHERE tenant_id=1", Integer.class),
+                    "只读用户不该写进静默");
+
+
+            // 渠道级（没有商机可校验）：与商机那档同样只报「你没这项待办」，
+            // 不回显「这家渠道有多少待办」「你是不是只读」这种用来试探的信息
+            // 收件人比对与权限判定都在 snooze 里，这一档统一回「配置无效」也没关系：关键是写不进静默
+            ServiceException partyDenied = assertThrows(ServiceException.class,
+                    () -> snoozeService.snooze("debt_promise_due", null, 1L, null, LocalDate.now().plusDays(3)));
+            assertTrue(Set.of(BUSINESS_ACCESS_DENIED.getCode(), INVALID_REFERENCE.getCode(),
+                            INVALID_CONFIGURATION.getCode()).contains(partyDenied.getCode()),
+                    () -> "渠道级静默只认有写权限的人，实际：" + partyDenied.getCode());
+
+            // 换成单 1 写权限的协作成员、且这单的停滞提醒派给他：能静默
+            jdbc.update("UPDATE channel_opportunity_member SET access_level='write' WHERE id=81");
+            jdbc.update("UPDATE channel_opportunity SET owner_user_id=8 WHERE id=1");
+            snoozeService.snooze("stale_opportunity", 1L, null, null, LocalDate.now().plusDays(3));
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_risk_snooze WHERE tenant_id=1 AND deleted=b'0'",
+                    Integer.class), "写权限成员应能静默");
+        } finally {
+            permissionApi.allowed = null;
+            permissionApi.denied = null;
+            login(1L, 1L);
+            jdbc.update("DELETE FROM channel_risk_snooze");
+            jdbc.update("DELETE FROM channel_opportunity_member WHERE id IN (81,82)");
+            jdbc.update("DELETE FROM channel_debt_promise WHERE request_key='snooze-write-promise'");
+            jdbc.update("DELETE FROM channel_reminder_rule WHERE code IN ('snooze-write','snooze-party')");
+            jdbc.update("DELETE FROM system_users WHERE id=8");
+            jdbc.update("UPDATE channel_opportunity SET owner_user_id=1 WHERE id=1");
+        }
+    }
+
+    /**
+     * 四期（H-2）：收款类提醒指派给财务，商务跟单有这单写权限也不能替财务关掉那条。
+     */
+    @Test
+    void snoozeOnlyClosesRisksAddressedToMe() {
+        try {
+            permissionApi.allowed = null;
+            permissionApi.denied = null;
+            login(1L, 1L);
+            jdbc.update("DELETE FROM channel_risk_snooze");
+            jdbc.update("DELETE FROM channel_reminder_rule WHERE code='snooze-rcv'");
+            jdbc.update("INSERT INTO channel_reminder_rule(code,name,kind,threshold_days,repeat_interval_days,notify_channels,tenant_id)"
+                    + " VALUES('snooze-rcv','停滞','stale_opportunity',3,7,JSON_ARRAY('internal_task'),1)");
+            jdbc.update("UPDATE channel_opportunity SET owner_user_id=9, stage='negotiation',"
+                    + " last_follow_up_time=DATE_SUB(NOW(), INTERVAL 40 DAY) WHERE id=1");
+            jdbc.update("INSERT INTO system_users(id,username,nickname,dept_id,tenant_id) VALUES(8,'s8','八号',88,1)");
+            // 8 号有这单的写权限（能改商机），但这条提醒的收件人是 9 号（负责人）。
+            // 数据范围按全量算，专门验证「看得见、写得进，但提醒不是派给他的」这一层。
+            jdbc.update("INSERT INTO channel_opportunity_member(id,opportunity_id,user_id,access_level,granted_by,granted_time,tenant_id)"
+                    + " VALUES(81,1,8,'write',1,NOW(),1)");
+            // 8 号能改这单（写权限），但提醒派给的是 9 号：替他关掉就是不别人的待办被静默了
+            permissionApi.allowed = java.util.Set.of("channel:task:update", "channel:task:query",
+                    "channel:finance:presales", "channel:finance:contract");
+            impersonateWithFullScope(8L);
+            ServiceException notMine = assertThrows(ServiceException.class,
+                    () -> snoozeService.snooze("stale_opportunity", 1L, null, null, LocalDate.now().plusDays(3)));
+            assertEquals(INVALID_REFERENCE.getCode(), notMine.getCode(),
+                    "这条提醒派给的是 9 号，8 号替他关掉不了");
+            assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM channel_risk_snooze WHERE tenant_id=1", Integer.class));
+
+            // 换成收件人本人：能静默
+            login(9L, 1L);
+            snoozeService.snooze("stale_opportunity", 1L, null, null, LocalDate.now().plusDays(3));
+            assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_risk_snooze WHERE tenant_id=1 AND deleted=b'0'",
+                    Integer.class), "收件人本人应该能顺延自己的提醒");
+        } finally {
+            permissionApi.allowed = null;
+            permissionApi.denied = null;
+            login(1L, 1L);
+            jdbc.update("DELETE FROM channel_risk_snooze");
+            jdbc.update("DELETE FROM channel_opportunity_member WHERE id=81");
+            jdbc.update("DELETE FROM channel_reminder_rule WHERE code='snooze-rcv'");
+            jdbc.update("DELETE FROM system_users WHERE id=8");
+            jdbc.update("UPDATE channel_opportunity SET owner_user_id=1 WHERE id=1");
+        }
+    }
+
+    /**
      * 诉讼时效：已经过了参考日的要能被识别（剩余天数为负），不能再写「N 个月」。
      */
     @Test
@@ -1417,7 +1534,7 @@ class ChannelBusinessMysqlTest {
     void snoozeOnlyHidesForThePersonWhoSnoozed() {
         login(1L, 1L);
         jdbc.update("INSERT INTO channel_reminder_rule(code,name,kind,threshold_days,repeat_interval_days,notify_channels,tenant_id)"
-                + " VALUES('stale','停滞','stale_opportunity',7,7,JSON_ARRAY('internal_task'),1)");
+                + " VALUES('snooze-write','停滞','stale_opportunity',7,7,JSON_ARRAY('internal_task'),1)");
         jdbc.update("UPDATE channel_opportunity SET stage='negotiation',"
                 + " last_follow_up_time=DATE_SUB(NOW(), INTERVAL 40 DAY) WHERE id=1");
         // 8 号是这单的协作成员（看得见），9 号是同部门的另一位商务。
@@ -1426,7 +1543,8 @@ class ChannelBusinessMysqlTest {
         jdbc.update("INSERT INTO system_users(id,username,nickname,dept_id,tenant_id) VALUES(9,'s9','九号',10,1)");
         login(1L, 1L);
         jdbc.update("INSERT INTO channel_opportunity_member(id,opportunity_id,user_id,access_level,granted_by,granted_time,tenant_id)"
-                + " VALUES(1,1,8,'read',1,NOW(),1)");
+                // 四期（H-2）：静默对全租户生效，协作成员要是写权限才能关；只读看得到不能关
+                + " VALUES(1,1,8,'write',1,NOW(),1)");
         login(8L, 1L);
         assertTrue(reminderService.visibleRisksIncludingSnoozed().stream()
                         .anyMatch(risk -> "stale_opportunity".equals(risk.getKind())
@@ -4102,6 +4220,8 @@ class ChannelBusinessMysqlTest {
                 .filter(risk -> "debt_promise_due".equals(risk.getKind()))
                 .map(com.company.sales.module.channel.service.reminder.ChannelRiskSnoozeService::fingerprint)
                 .findFirst().orElseThrow();
+        // 四期（H-2）：渠道级交办也只能由写权限/交付负责人处理；1 号是单 1 的负责人，也是这家渠道的谁都可以
+        jdbc.update("UPDATE channel_opportunity SET owner_user_id=1, primary_channel_party_id=1 WHERE id=1");
         mobileActionService.completeTask("debt_promise_due", null, 1L, fingerprint, "电话联系季总，说月底前先还 5 万");
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_collection_log WHERE channel_party_id=1",
                 Integer.class).intValue());
@@ -4747,7 +4867,19 @@ class ChannelBusinessMysqlTest {
      */
     private static final String TODAY_SQL = "DATE(CONVERT_TZ(UTC_TIMESTAMP(),'+00:00','+08:00'))";
 
+    /**
+     * 以某人身份登录，但数据范围按总控算。
+     * 测试桩对所有账号都回「自身数据范围」，用它把「看得见」这一层与「是不是派给我的」这一层分开验。
+     */
+    private static void impersonateWithFullScope(Long userId) {
+        login(userId, 1L);
+        impersonateUser = userId;
+    }
+
+    private static Long impersonateUser;
+
     private static void login(Long userId, Long tenantId) {
+        impersonateUser = null;
         LoginUser user = new LoginUser();
         user.setId(userId);
         user.setTenantId(tenantId);
@@ -4769,7 +4901,7 @@ class ChannelBusinessMysqlTest {
         @Override public boolean hasAnyRoles(Long userId, String... roles) { return userId == 1L; }
         @Override public DeptDataPermissionRespDTO getDeptDataPermission(Long userId) {
             DeptDataPermissionRespDTO scope = new DeptDataPermissionRespDTO();
-            scope.setAll(userId == 1L);
+            scope.setAll(userId == 1L || Long.valueOf(userId).equals(impersonateUser));
             scope.setSelf(true);
             return scope;
         }
