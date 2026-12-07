@@ -93,5 +93,5 @@
 | **E-46** | ✅ 已落地 (2b30d23) | `web-admin/src/views/channel/invoice/index.vue` | **开票台账「待补票号」快捷条**：顶部一行「N 张票已开未填票号」，点开只列这些行，行内直接补票号回车保存。 | 需 `channel:invoice:update`。 |
 | **E-47** | ✅ 已落地 (085e4f4) | `web-admin/src/views/channel/project/detail/ProjectTimelinePanel.vue` | **时间线「按人筛选」下拉**：在「只看我的」旁加人员下拉（头像色块），选人只看这个人的动作；再点一次取消。 | 人员列表只来自本单事件里出现过的操作人。 |
 | **E-48** | ✅ 已落地 (e93a4c6) | `web-admin/src/views/channel/finance/index.vue`、`finance/FinanceQueueBoard.vue` | **财务看板「最久等待告警」**：任一队列最久 ≥ 3 天时卡片转警示色并显示「该催一下了」，点击跳到该队列。 | 仅处理权限可见。 |
-| **E-49** | 待落地 | `web-admin/src/views/channel/project/board.vue` | **看板「保存视图」**：把当前页签 + 预设 + 筛选组合存成命名视图（本机），顶栏下拉一键切回。 | 本机保存，不上传；仍按当前账号能力过滤。 |
+| **E-49** | ✅ 已落地 | `web-admin/src/views/channel/project/board.vue` | **看板「保存视图」**：把当前页签 + 预设 + 筛选组合存成命名视图（本机），顶栏下拉一键切回。 | 本机保存，不上传；仍按当前账号能力过滤。 |
 | **E-50** | 待落地 | `web-admin/public/m/index.html` | **移动端「商机搜索」**：手机首页顶部加搜索框，按项目名 / 渠道搜商机（调已有搜索接口），结果点开进详情。 | 结果按后端可见范围返回；输入框 ≥16px。 |

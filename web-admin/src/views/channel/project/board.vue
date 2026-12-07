@@ -43,7 +43,19 @@
         {{ preset.label }}
         <span v-if="preset.count != null" class="preset__count">{{ preset.count }}</span>
       </button>
+      <!-- E-49：把当前页签 + 预设 + 筛选存成命名视图，一键切回 -->
+      <BoardSavedViews
+        v-model="savedViewName"
+        :state="viewState"
+        class="presets__views"
+        @apply="applySavedView"
+      />
       <span class="presets__hint">按 <kbd>/</kbd> 搜 <kbd>N</kbd> 新建 <kbd>?</kbd> 快捷键</span>
+    </div>
+
+    <!-- 没有作战预设的账号（如纯研发）也能存视图：把入口挂到筛选条左侧 -->
+    <div v-if="!visiblePresets.length" class="presets presets--slim">
+      <BoardSavedViews v-model="savedViewName" :state="viewState" @apply="applySavedView" />
     </div>
 
     <!-- 筛选条 -->
@@ -373,6 +385,7 @@ import MilestoneProgressDrawer from '../components/MilestoneProgressDrawer.vue'
 import InlineFollowCell from './InlineFollowCell.vue'
 import ProjectQuickPeekDrawer from './ProjectQuickPeekDrawer.vue'
 import ContractMicroBar from './ContractMicroBar.vue'
+import BoardSavedViews from './BoardSavedViews.vue'
 import { applyQuickFollowPatch } from './useInlineFollow'
 import { FOCUS_BOARD_SEARCH } from '../components/command/useCommandPalette'
 import { useWindowSize } from '@vueuse/core'
@@ -481,6 +494,44 @@ const switchTab = (tab: string) => {
 
 const toggleFlag = (flag: string) => {
   query.flag = query.flag === flag ? undefined : flag
+  reload()
+}
+
+// ---------------------------------------------------------------- E-49 保存视图
+
+/** 当前套用的视图名（空 = 未套用；仅本机记忆） */
+const savedViewName = ref('')
+/** 给保存视图的当前状态快照 */
+const viewState = computed(() => ({
+  tab: query.tab,
+  flag: query.flag,
+  channelPartyId: query.channelPartyId,
+  keyword: query.keyword,
+  milestoneOverdue: query.milestoneOverdue,
+  mine: query.mine,
+  overdueOnly: query.overdueOnly
+}))
+
+/** 套用视图：把状态灌回 query 再重拉（不覆盖分页之外的东西） */
+const applySavedView = (state: {
+  tab: string
+  flag?: string
+  channelPartyId?: number
+  keyword: string
+  milestoneOverdue?: boolean
+  mine?: boolean
+  overdueOnly?: boolean
+}) => {
+  query.tab = state.tab || 'all'
+  query.flag = state.flag
+  query.channelPartyId = state.channelPartyId
+  query.keyword = state.keyword ?? ''
+  query.milestoneOverdue = state.milestoneOverdue
+  query.mine = state.mine
+  query.overdueOnly = state.overdueOnly
+  // 预设胶囊的选中态跟着视图走：重叠的预设标亮，其余熄灭
+  activePreset.value =
+    state.overdueOnly ? 'overdue' : state.flag === 'stale-follow' ? 'stale' : state.flag === 'big-deal' ? 'big' : state.mine ? 'mine' : ''
   reload()
 }
 
@@ -1384,5 +1435,14 @@ onUnmounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* E-49：保存视图入口 */
+.presets__views {
+  margin-left: 8px;
+}
+
+.presets--slim {
+  margin: 10px 0 0;
 }
 </style>
