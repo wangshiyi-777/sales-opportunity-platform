@@ -2833,6 +2833,30 @@ class ChannelBusinessMysqlTest {
         assertEquals(0L, dashboardService.summary(null).getHidden().getChannelTaskCount());
     }
 
+    /**
+     * 首页待办行尾「顺延 / 完成」要用到静默指纹：首页下发的每一条都必须带，
+     * 而且与 /channel/task/risks 用的是同一个（否则按指纹撤销会找不回来）。
+     */
+    @Test
+    void dashboardRisksCarryFingerprintForRowDock() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_reminder_rule(code,name,kind,threshold_days,repeat_interval_days,notify_channels,tenant_id)"
+                + " VALUES('overdue','催收','overdue_receivable',0,1,JSON_ARRAY('internal_task'),1)");
+        jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_SUB(" + TODAY_SQL + ", INTERVAL 5 DAY) WHERE id=1");
+        login(1L, 1L);
+        var risks = dashboardService.summary(null).getRisks();
+        assertFalse(risks.isEmpty(), "逾期应收应出现在首页待办里");
+        for (var risk : risks) {
+            assertNotNull(risk.getFingerprint(), () -> "首页每一条待办都要带指纹：" + risk.getKind());
+        }
+        // 与独立风险接口同一个指纹：两边任何一处改口径，这里都会先报警
+        var fromRisksApi = reminderService.getRisks().stream()
+                .filter(item -> java.util.Objects.equals(item.getKind(), risks.get(0).getKind()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(fromRisksApi.getFingerprint(), risks.get(0).getFingerprint());
+    }
+
     /** 催款单上要能看出这单晾了多久：跟进/事件/建单取最近一次，只给天数 */
     @Test
     void riskCarriesDaysSinceLastProgress() {

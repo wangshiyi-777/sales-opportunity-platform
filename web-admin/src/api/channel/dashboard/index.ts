@@ -22,6 +22,8 @@ export interface DashboardRisk {
   daysSinceProgress?: number | null
   /** 最近一次跟进的方式（如「上次电话」）；没跟进过为空 */
   lastTouchSummary?: string | null
+  /** 静默指纹：行尾「顺延 / 完成」原样回传给 /channel/task/snooze */
+  fingerprint?: string | null
 }
 
 export interface DashboardChannel {

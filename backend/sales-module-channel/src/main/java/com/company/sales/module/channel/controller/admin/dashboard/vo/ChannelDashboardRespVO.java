@@ -92,6 +92,8 @@ public class ChannelDashboardRespVO {
         private Integer daysSinceProgress;
         /** 最近一次跟进的方式（如「上次电话」）；没跟进过为空 */
         private String lastTouchSummary;
+        /** 静默指纹：首页行尾「顺延 / 完成」原样回传给 /channel/task/snooze */
+        private String fingerprint;
     }
 
     /** 被权限挡掉的待办数量（只给条数，不给任何客户名与金额） */

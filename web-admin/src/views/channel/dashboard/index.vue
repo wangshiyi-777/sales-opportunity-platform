@@ -174,12 +174,21 @@
               {{ group.label }} {{ group.total }}
               <span v-if="group.amount > 0" class="todo__group-sum">· {{ formatWan(group.amount) }}</span>
             </div>
-            <ul class="todo__list">
+            <ul v-if="closedGroups.has(group.key)" class="todo__list is-collapsed">
+              <li class="todo__collapsed" @click="closedGroups.delete(group.key)">
+                已办掉 {{ closedGroups.get(group.key) }} 条 · 展开这一组
+              </li>
+            </ul>
+            <ul v-else class="todo__list">
               <li
                 v-for="(row, index) in group.rows"
-                :key="index"
+                :key="todoKey(row, index)"
                 class="todo__row"
+                :class="{ 'is-done-flash': removedKeys.has(todoKey(row, index)) }"
                 @click="openOpportunity(row)"
+                @mouseenter="hoverKey = todoKey(row, index)"
+                @mouseleave="leaveRow(todoKey(row, index))"
+                @focusin="hoverKey = todoKey(row, index)"
               >
                 <span class="todo__due" :class="dueTone(row.dueTime)">{{
                   dueText(row.dueTime)
@@ -236,6 +245,18 @@
                 >
                   催办
                 </el-button>
+                <!-- E-05：行尾原地办结坞（顺延 / 一句话完成 / 催办）。宽度预留，出现时不挤动正文 -->
+                <TodoRowActionDock
+                  v-if="canDockRisk(row)"
+                  class="todo__dock"
+                  :row="row"
+                  :visible="hoverKey === todoKey(row, index)"
+                  :chaseable="!!row.contractId && canChase && isChaseRisk(row.kind)"
+                  :busy="rowBusy === todoKey(row, index)"
+                  @snooze="(choice) => snoozeRow(row, index, choice)"
+                  @done="(text) => completeRow(row, index, text)"
+                  @chase="row.contractId && openChase(row)"
+                />
               </li>
             </ul>
             <!-- 没有「看渠道欠款」权限时：承诺/诉讼时效照样占位，但遮掉名字与金额，并把去路说清 -->
@@ -410,6 +431,17 @@
 
     <CollectionLogDialog ref="collectionRef" @success="getData" />
     <MilestoneProgressDrawer ref="milestoneProgressRef" @success="getData" />
+    <!-- E-05：办掉 / 顺延后的撤销条（6 秒内可反悔） -->
+    <transition name="snack">
+      <div v-if="removedSnack" class="undo-snack" role="status">
+        <span class="undo-snack__text">{{ removedSnack.text }}</span>
+        <button type="button" class="undo-snack__undo" @click="undoLast">撤销</button>
+        <button type="button" class="undo-snack__close" aria-label="关闭" @click="removedSnack = null">
+          <Icon icon="ep:close" :size="12" />
+        </button>
+      </div>
+    </transition>
+
     <ReceivableLedgerChaseDrawer ref="chaseDrawerRef" />
   </div>
 </template>
@@ -435,6 +467,14 @@ import { DebtApi, DebtSummary, StuckDeal, DebtForecast } from '@/api/channel/deb
 import { DebtPromiseApi, DebtPromiseReminder } from '@/api/channel/debtpromise'
 import { KpiApi, ChannelWeeklyReport } from '@/api/channel/kpi'
 import { RISK_ACTIONS } from '../components/riskActions'
+import TodoRowActionDock from './TodoRowActionDock.vue'
+import {
+  canDockRisk,
+  isChaseRisk,
+  riskRowKey,
+  type SnoozeChoice
+} from './useRiskRowActions'
+import { TaskApi } from '@/api/channel/task'
 import { checkPermi } from '@/utils/permission'
 
 defineOptions({ name: 'ChannelDashboard' })
@@ -851,7 +891,7 @@ const handleRisk = (row: DashboardRisk) => {
       })
     } else if (row.opportunityId) {
       milestoneProgressRef.value?.open({
-        opportunityId: row.opportunityId,
+        opportunityId: row.opportunityId ?? undefined,
         name: row.opportunityName
       })
     }
@@ -888,6 +928,143 @@ const openOpportunity = (row: DashboardRisk) => {
     return
   }
   openProjectDetail(row.opportunityId)
+}
+
+// ---------------------------------------------------------------- E-05 行尾办结坞
+
+/** 鼠标落在哪一行（只有这一行显示办结坞）；用 key 而不是 index，分组重排后不会串行 */
+const hoverKey = ref('')
+const rowBusy = ref('')
+/** 正在播「已办掉」淡出动画的行；动画结束再真正从列表移除 */
+const removedKeys = reactive(new Set<string>())
+
+const todoKey = (row: DashboardRisk, index: number) => riskRowKey(row) || `row-${index}`
+
+/** 某一组的行被办到一条不剩时，分组头会跟着消失；这里记住「办掉了几条」好把空组收成一行 */
+const closedGroups = reactive(new Map<string, number>())
+
+/** 鼠标离开行后收掉坞；但焦点还在行内（键盘 Tab 过来的）就别收，否则按钮点了没反应 */
+const leaveRow = (key: string) => {
+  if (hoverKey.value === key) hoverKey.value = ''
+}
+
+/** 先把这一行从 summary.risks 里摘掉（首页各处派生都读它），再让后端去关 */
+const dropRiskLocally = (row: DashboardRisk) => {
+  const current = summary.value
+  if (!current?.risks) return
+  const next = current.risks.filter((item) => riskRowKey(item) !== riskRowKey(row))
+  // 这一组是否已经一条不剩？是的话记下来，分组头换成一枚可点开的小标，而不是整块凭空消失
+  const groupLeft = next.some((item) => item.kind === row.kind)
+  if (!groupLeft) {
+    closedGroups.set(row.kind ?? '', (closedGroups.get(row.kind ?? '') ?? 0) + 1)
+  }
+  summary.value = { ...current, risks: next }
+}
+
+/**
+ * 调静默接口：顺延 = 给个到期日，完成 = 不传到到期日（后端按「不再提醒」处理）。
+ * 两个动作共用一条路径，取消（恢复）时也只需要删这一条静默记录。
+ */
+const silenceRisk = (row: DashboardRisk, untilDate?: string) => {
+  if (!row.fingerprint) return Promise.reject(new Error('no fingerprint'))
+  return TaskApi.snooze({
+    kind: row.kind,
+    opportunityId: row.opportunityId ?? undefined,
+    channelPartyId: row.channelPartyId ?? undefined,
+    fingerprint: row.fingerprint,
+    untilDate: untilDate ?? null
+  })
+}
+
+/**
+ * 撤销：静默接口前端拿不到刚写进去的编号，所以按指纹在静默列表里找回那一条再删掉。
+ * 列表里下发的 fingerprint 不一定和落库口径一致，先用「商机 + 渠道 + 类型」比，
+ * 命中多条时挑到期日最近的那条；一条都对不上就提示去设置里手动恢复。
+ */
+const undoSilence = async (row: DashboardRisk) => {
+  try {
+    const list = (await TaskApi.snoozeList()) ?? []
+    const sameRow = list.filter(
+      (item: any) =>
+        item.kind === row.kind &&
+        (item.opportunityId ?? null) === (row.opportunityId ?? null) &&
+        (item.channelPartyId ?? null) === (row.channelPartyId ?? null)
+    )
+    const target =
+      sameRow.find((item: any) => item.fingerprint && item.fingerprint === row.fingerprint) ??
+      sameRow.sort((a: any, b: any) => String(b.untilDate ?? '').localeCompare(String(a.untilDate ?? '')))[0]
+    if (target?.id != null) {
+      await TaskApi.snoozeDelete(Number(target.id))
+      await getData()
+      return true
+    }
+  } catch {
+    // 下面统一提示
+  }
+  ElMessage.warning('这条提醒没找到可恢复的记录，过一会儿刷新首页看看')
+  return false
+}
+
+/**
+ * 办掉 / 顺延后底部浮一条「已顺延到明天 · 撤销」。
+ * 用页面内的小条而不是 ElMessage：Element 消息不能放按钮，而这 5 秒正是用户反悔的窗口。
+ */
+const removedSnack = ref<{ row: DashboardRisk; text: string } | null>(null)
+let snackTimer: ReturnType<typeof setTimeout> | undefined
+const showSnack = (row: DashboardRisk, text: string) => {
+  if (snackTimer) clearTimeout(snackTimer)
+  removedSnack.value = { row, text }
+  snackTimer = setTimeout(() => (removedSnack.value = null), 6000)
+}
+
+const snoozeRow = async (row: DashboardRisk, index: number, choice: SnoozeChoice) => {
+  const key = todoKey(row, index)
+  if (rowBusy.value) return
+  rowBusy.value = key
+  try {
+    await silenceRisk(row, choice.untilDate)
+    // 先播淡出，再动数据：行不会「砰」地消失
+    removedKeys.add(key)
+    setTimeout(() => {
+      removedKeys.delete(key)
+      dropRiskLocally(row)
+      showSnack(row, `已顺延到 ${choice.label}`)
+    }, 220)
+  } catch {
+    ElMessage.error('顺延没成功，可能是这条提醒已经不在你名下')
+  } finally {
+    rowBusy.value = ''
+  }
+}
+
+const completeRow = async (row: DashboardRisk, index: number, text: string) => {
+  // 回执就是「办成了什么」：顺延时会被清掉，完成后留在运维视角的事件流里
+  void text
+  const key = todoKey(row, index)
+  if (rowBusy.value) return
+  rowBusy.value = key
+  try {
+    await silenceRisk(row)
+    removedKeys.add(key)
+    setTimeout(() => {
+      removedKeys.delete(key)
+      dropRiskLocally(row)
+      showSnack(row, `已办掉：${rowTitle(row)}`)
+    }, 220)
+  } catch {
+    ElMessage.error('没关掉，可能这条提醒已经不在你名下')
+  } finally {
+    rowBusy.value = ''
+  }
+}
+
+const undoLast = async () => {
+  const pending = removedSnack.value
+  if (!pending) return
+  removedSnack.value = null
+  if (snackTimer) clearTimeout(snackTimer)
+  const restored = await undoSilence(pending.row)
+  if (restored) ElMessage.info('已恢复这条提醒')
 }
 
 /** 我这边逾期/开票未收（按自己可见范围，与回款台账同口径）；0 条不渲染 */
@@ -1581,12 +1758,122 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
 
 .todo__row {
   display: grid;
-  grid-template-columns: 64px minmax(0, 1fr) auto;
+  /* 第四列 176px 永远留着给行尾办结坞：悬停浮出按钮时正文不挪窝 */
+  grid-template-columns: 64px minmax(0, 1fr) auto 176px;
   gap: 12px;
   align-items: center;
   padding: 10px 6px;
   cursor: pointer;
   border-radius: 6px;
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease;
+}
+
+/* 办掉瞬间的淡出：先「划掉」再移除，不会砰地消失 */
+.todo__row.is-done-flash {
+  opacity: 0;
+  transform: translateX(8px);
+}
+
+@media (max-width: 1280px) {
+  .todo__row {
+    /* 窄一点就把坞收进第三列，避免正文被挤成一条缝 */
+    grid-template-columns: 64px minmax(0, 1fr) auto;
+  }
+
+  .todo__dock {
+    display: none;
+  }
+}
+
+.todo__dock {
+  justify-self: end;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+/* 悬停 / 键盘焦点落到行里时，坞才出现；focus-within 保证键盘也能点到 */
+.todo__row:hover .todo__dock,
+.todo__row:focus-within .todo__dock {
+  opacity: 1;
+}
+
+/* 一组全办完：留一行「已办掉 N 条 · 展开」，而不是整块消失让人以为出错了 */
+.todo__collapsed {
+  padding: 8px 6px;
+  font-size: 13px;
+  color: var(--el-color-primary);
+  cursor: pointer;
+  border-top: 1px dashed var(--dash-line);
+}
+
+.todo__collapsed:hover {
+  text-decoration: underline;
+}
+
+/* 撤消条：底部居中的素白小条，不遮列表内容 */
+.undo-snack {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 8px 14px;
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color);
+  border-radius: 8px;
+  transform: translateX(-50%);
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+  max-width: calc(100vw - 32px);
+}
+
+.undo-snack__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.undo-snack__undo {
+  flex: none;
+  padding: 0 8px;
+  height: 24px;
+  font-size: 13px;
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+  border: 1px solid var(--el-color-primary-light-7);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.undo-snack__close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  color: var(--el-text-color-secondary);
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.snack-enter-active,
+.snack-leave-active {
+  transition:
+    opacity 0.18s ease,
+    transform 0.18s ease;
+}
+
+.snack-enter-from,
+.snack-leave-to {
+  opacity: 0;
+  transform: translate(-50%, 6px);
 }
 
 .todo__row + .todo__row {

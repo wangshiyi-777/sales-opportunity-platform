@@ -185,6 +185,8 @@ public class ChannelDashboardService {
             item.setAmount(risk.getAmount());
             item.setDaysSinceProgress(risk.getDaysSinceProgress());
             item.setLastTouchSummary(risk.getLastTouchSummary());
+            // 首页行尾办结坞要用它去静默；与 /channel/task/risks 下发的是同一个指纹
+            item.setFingerprint(risk.getFingerprint());
             riskList.add(item);
         }
         vo.setRiskCounts(riskCounts);

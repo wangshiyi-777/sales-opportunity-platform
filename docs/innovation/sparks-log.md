@@ -19,6 +19,16 @@
 
 ## 二、已落地亮点记录（Shipped）
 
+### 2026-12-07 「重磅 Epic 马拉松」第 5 轮（E-05 工作台待办行尾原地办结坞）
+
+- 摩擦：看到「逾期 5 天 3.2 万」想挪到明天，得点进军令页找顺延、或者干脆不管；办完一件事也没地方说一句。
+- 落地：
+  - 后端：首页 summary 的每条 risk 新增 `fingerprint`（与 `/channel/task/risks` 同一口径），行尾办结坞据此静默；单测 `dashboardRisksCarryFingerprintForRowDock`。
+  - 前端新组件 `dashboard/TodoRowActionDock.vue`：悬停 / 键盘聚焦浮出「顺延（明天 / 3 天后 / 下周一 MM-DD）」「完成（行内一句话回执，回车销项）」「催办（仅收款类 + 有台账权）」，第四列 176px 永久预留不挤动正文。
+  - `dashboard/useRiskRowActions.ts`：顺延口径、催办类 kind、行 key 统一在这里；首页 1800 行只加接线。
+  - 办掉 / 顺延先淡出再移除，底部浮「已顺延到明天 · 撤销」小条，6 秒内可撤销（按指纹找回静默记录并删除、刷新首页）；一组全办完留「已办掉 N 条 · 展开」。
+- 门禁：`check-ux-boldness.sh` 通过；`pnpm ts:check` 0 报错；`check-channel-services.sh` 绿（176 + 7）。
+
 ### 2026-12-07 「重磅 Epic 马拉松」第 4 轮（E-04 合同—开票—实收 三段微刻度条）
 
 - 摩擦：全表只看得到「合同额 / 已收 / 还欠」三个数，要判断「签了没开票」还是「开票没回款」得自己心算。
