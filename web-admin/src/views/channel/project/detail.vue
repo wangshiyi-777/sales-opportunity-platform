@@ -128,6 +128,13 @@
       </div>
     </div>
 
+    <!-- E-21：金额体检——把这一单钱上的毛病排一排，点一下直接去处理 -->
+    <ProjectMoneyAnomalyStrip
+      v-if="canContract || canSecret"
+      :input="anomalyInput"
+      @action="onAnomalyAction"
+    />
+
     <!-- 一页到底：谈 / 签 / 收 / 记录 直接复用商机详情（inline 形态，不弹抽屉） -->
     <!-- 四期：三块常驻面板（拿单卡 / 损益 / 成员产出）已移入详情页签内，不再压在这里 -->
     <OpportunityDetailDrawer
@@ -165,6 +172,7 @@ import { PartyApi } from '@/api/channel/party'
 import { EvidenceApi } from '@/api/channel/evidence'
 import OpportunityDetailDrawer from '../opportunity/OpportunityDetailDrawer.vue'
 import ProjectDropOverlay from './ProjectDropOverlay.vue'
+import ProjectMoneyAnomalyStrip from './ProjectMoneyAnomalyStrip.vue'
 import ChannelCooperationBody from '../components/ChannelCooperationBody.vue'
 import ProjectDetailNav from './ProjectDetailNav.vue'
 import MoneyQuickFix from './MoneyQuickFix.vue'
@@ -509,6 +517,41 @@ const handleDroppedFiles = async (files: File[]) => {
 }
 
 /** 拆完卡片后助手抽屉会盖在商机详情上，关掉抽屉时回到项目详情本身 */
+// ---------------------------------------------------------------- E-21 金额体检
+
+/**
+ * 体检输入：只用详情页已经拉到的金额与商机字段，不另打接口。
+ * 没有合同查看能力的人 ownContractAmount 等字段本来就不会给，胶囊自动不出现。
+ */
+const anomalyInput = computed(() => ({
+  ownContractAmount: amounts.value?.ownContractAmount == null ? null : Number(amounts.value.ownContractAmount),
+  receivedAmount: amounts.value?.receivedAmount == null ? null : Number(amounts.value.receivedAmount),
+  unpaidAmount: amounts.value?.unpaidAmount == null ? null : Number(amounts.value.unpaidAmount),
+  overdueAmount: amounts.value?.overdueAmount == null ? null : Number(amounts.value.overdueAmount),
+  unplannedAmount: amounts.value?.unplannedAmount == null ? null : Number(amounts.value.unplannedAmount),
+  invoicedUnreceivedAmount:
+    amounts.value?.invoicedUnreceivedAmount == null ? null : Number(amounts.value.invoicedUnreceivedAmount),
+  invoicedAmount: amounts.value?.invoicedAmount == null ? null : Number(amounts.value.invoicedAmount),
+  agreedPrice: opp.value?.agreedPrice == null ? null : Number(opp.value.agreedPrice),
+  costPrice: opp.value?.costPrice == null ? null : Number(opp.value.costPrice),
+  hasSignedContract: Number(amounts.value?.ownContractAmount ?? 0) > 0
+}))
+
+/** 点体检胶囊：财务类去回款台账对应筛选，价格类就地补 */
+const onAnomalyAction = (action: 'ledger-overdue' | 'ledger-invoiced' | 'collect' | 'fix-agreed' | 'fix-cost' | 'plan-receivable') => {
+  if (action === 'ledger-overdue') {
+    router.push({ path: '/channel/receivable-ledger', query: { focus: 'overdue' } })
+  } else if (action === 'ledger-invoiced') {
+    router.push({ path: '/channel/receivable-ledger', query: { focus: 'invoiced_not_received' } })
+  } else if (action === 'plan-receivable' || action === 'collect') {
+    // 打开商机详情的「收」分组（内嵌详情自己的 open 会按 tab 落到收/合同）
+    bodyRef.value?.open?.({ id: id.value, name: opp.value?.name }, 'receivable')
+  } else if (action === 'fix-agreed' || action === 'fix-cost') {
+    // 价格类：与商机详情里「补齐」同一个入口（价格与凭证抽屉），保存后回来自动刷新
+    bodyRef.value?.openPriceEvidence?.()
+  }
+}
+
 // ---------------------------------------------------------------- P-06 抬头动作
 
 const fileInputRef = ref<HTMLInputElement>()

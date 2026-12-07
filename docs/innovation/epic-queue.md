@@ -56,7 +56,7 @@
 
 | 编号 | 状态 | 主战场文件 | 重磅交互/智能改造规格（必须完整做透） | 权限与边界铁律 |
 | :--- | :--- | :--- | :--- | :--- |
-| **E-21** | 待落地 | `web-admin/src/views/channel/project/detail.vue`、新 `ProjectMoneyAnomalyStrip.vue` | **项目详情金额带「异常体检」**：在 `money-strip` 下方按后端一次算好的体检结果渲染一排极简异常胶囊（未排应收 / 开票未收 / 逾期 / 成本价高于约定价 / 约定价高于合同），点任一胶囊直接切到对应页签或筛出对应行；无异常时整条不渲染。 | 后端按本单关系脱敏后再判定，`DELIVERY_ONLY` 一律看不到金额类异常；只用已有金额字段，不新造口径。 |
+| **E-21** | ✅ 已落地 | `web-admin/src/views/channel/project/detail.vue`、新 `ProjectMoneyAnomalyStrip.vue` | **项目详情金额带「异常体检」**：在 `money-strip` 下方按后端一次算好的体检结果渲染一排极简异常胶囊（未排应收 / 开票未收 / 逾期 / 成本价高于约定价 / 约定价高于合同），点任一胶囊直接切到对应页签或筛出对应行；无异常时整条不渲染。 | 后端按本单关系脱敏后再判定，`DELIVERY_ONLY` 一律看不到金额类异常；只用已有金额字段，不新造口径。 |
 | **E-22** | 待落地 | `web-admin/src/views/channel/project/board.vue` | **看板键盘流**：`G` 再按 `T/C/D/S` 跳到对应阶段页签、`Shift+J/K` 跨页切单、`Enter` 打开已打开速览那一单的整页详情、`Esc` 先关速览再清预设；`?` 速查浮层同步更新键位表。 | 快捷键仅在焦点不处于输入框 / 弹层时生效；跨页切单仍走看板原有列表口径。 |
 | **E-23** | 待落地 | `web-admin/src/views/channel/dashboard/index.vue`、新 `dashboard/DashMorningBrief.vue` | **工作台晨会三分钟变化条**：顶部一行可展开的「距上次看发生了什么」（新签约 / 新到账 / 新逾期 / 新丢单，均为近 7 天增量），展开显示逐条明细并可点进项目；无变化自动隐藏。 | 只统计当前账号可见范围；渠道私账类变化仅 `channel:debt:query` 可见。 |
 | **E-24** | 待落地 | `web-admin/src/views/channel/dashboard/index.vue`、`dashboard/TodoRowActionDock.vue` | **待办行内「催办话术一键预览复制」**：收款类待办在动作坞里直接拉 `chase-draft` 并在行下展开一行预览 + 「复制」，不弹抽屉；关闭后行高复原。 | 需 `channel:receivable-plan:query` 且有合同号；话术只读不外发。 |
