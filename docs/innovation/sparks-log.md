@@ -19,6 +19,12 @@
 
 ## 二、已落地亮点记录（Shipped）
 
+### 2026-12-07 「第三阶段」E-24 待办行内催办话术预览
+
+- 摩擦：看到「逾期 3.2 万」想催，得点「催办」→ 弹抽屉 → 看话术 → 复制 → 关抽屉，四步只为拿一段字。
+- 落地：工作台待办动作坞的「催办」改为在当前行下方展开一行预览（`chase-draft` 按这单实数生成，含逾期天数 / 上次催款间隔），「复制」后自动收起，「收起」手动关；生成中显示占位，失败给一句人话。仍只对「有合同号 + 有台账权限」的收款类待办出现，话术只读不外发。
+- 门禁：`check-ux-boldness.sh` / `pnpm ts:check` / `check-channel-services.sh` 全绿；eslint 0 error。
+
 ### 2026-12-07 「第三阶段」E-23 工作台晨会三分钟变化条
 
 - 落地：后端新增 `GET /channel/dashboard/changes`（`ChannelDashboardChangeBriefService`）：近 7 天「新签约 / 新到账 / 新逾期 / 新丢单」四类增量，每类带条数、金额合计与最多 6 条明细（含项目编号可直接点进去）；查询全部带租户与 `businessGuard.visibility`，金额只在有 `channel:finance:contract` 时返回。

@@ -242,9 +242,19 @@
                   :handlable="!!riskAction(row)"
                   @snooze="(choice) => snoozeRow(row, index, choice)"
                   @done="(text) => completeRow(row, index, text)"
-                  @chase="row.contractId && openChase(row)"
+                  @chase="row.contractId && previewChase(row, todoKey(row, index))"
                   @handle="handleRisk(row)"
                 />
+                </div>
+                <!-- E-24：催办话术行下预览（不弹抽屉），复制后自动收起 -->
+                <div v-if="chasePreview?.key === todoKey(row, index)" class="todo__chase" @click.stop>
+                  <div class="todo__chase-head">
+                    <span>催办话术预览</span>
+                    <el-button link type="primary" size="small" :loading="chasePreview.loading" @click="copyChasePreview">复制</el-button>
+                    <el-button link size="small" @click="chasePreview = null">收起</el-button>
+                  </div>
+                  <div v-if="chasePreview.loading" class="todo__chase-text is-muted">正在按这单的实数生成…</div>
+                  <div v-else class="todo__chase-text">{{ chasePreview.text }}</div>
                 </div>
               </li>
             </ul>
@@ -923,6 +933,46 @@ const collectTotal = computed(() =>
     ? Number(weekCollect.value.total ?? 0)
     : Number(myLedger.value.overdue > 0 ? myLedger.value.overdue : myLedger.value.invoicedUnreceived)
 )
+
+/** E-24：行内催办话术预览（只读，不自动外发） */
+const chasePreview = ref<{ key: string; text: string; loading: boolean } | null>(null)
+const previewChase = async (row: DashboardRisk, key: string) => {
+  if (!row.contractId) return
+  if (chasePreview.value?.key === key) {
+    chasePreview.value = null
+    return
+  }
+  chasePreview.value = { key, text: '', loading: true }
+  try {
+    const draft = await ReceivableLedgerApi.chaseDraft(row.contractId)
+    const text = draft?.text || '这单眼下没有要催的金额（可能已收清）'
+    if (chasePreview.value?.key === key) {
+      chasePreview.value = { key, text, loading: false }
+    }
+  } catch {
+    if (chasePreview.value?.key === key) {
+      chasePreview.value = { key, text: '话术没生成出来，稍后再试', loading: false }
+    }
+  }
+}
+const copyChasePreview = async () => {
+  if (!chasePreview.value || chasePreview.value.loading) return
+  const text = chasePreview.value.text
+  try {
+    await navigator.clipboard.writeText(text)
+  } catch {
+    const area = document.createElement('textarea')
+    area.value = text
+    area.style.position = 'fixed'
+    area.style.opacity = '0'
+    document.body.appendChild(area)
+    area.select()
+    document.execCommand('copy')
+    document.body.removeChild(area)
+  }
+  ElMessage.success('话术已复制，可直接贴给客户')
+  chasePreview.value = null
+}
 
 const openChase = (row: DashboardRisk) => {
   if (!row.contractId) return
@@ -2474,6 +2524,36 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
     color: var(--el-color-primary);
     background: var(--el-bg-color);
     font-weight: 500;
+  }
+}
+
+/* E-24：行下催办话术预览 */
+.todo__chase {
+  list-style: none;
+  margin: -2px 0 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+  background: var(--el-fill-color-lighter);
+}
+
+.todo__chase-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.todo__chase-text {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--el-text-color-regular);
+  white-space: pre-wrap;
+
+  &.is-muted {
+    color: var(--el-text-color-placeholder);
   }
 }
 </style>
