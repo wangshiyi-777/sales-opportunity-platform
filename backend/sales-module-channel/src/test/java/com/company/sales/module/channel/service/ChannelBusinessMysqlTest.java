@@ -140,6 +140,7 @@ class ChannelBusinessMysqlTest {
     @Resource private ChannelContractAdjustmentService adjustmentService;
     @Resource private ChannelReminderService reminderService;
     @Resource private ChannelBusinessGuard businessGuard;
+    @Resource private com.company.sales.module.channel.service.project.ChannelProjectBoardService boardService;
     @Resource private ChannelOpportunityAssociationService associationService;
     @Resource private TestPermissionApi permissionApi;
     @Resource private com.company.sales.module.channel.service.invoice.ChannelInvoiceService invoiceService;
@@ -1132,6 +1133,49 @@ class ChannelBusinessMysqlTest {
         intrude.setOpportunityId(1L);
         intrude.setNextAction("实施顺手改掉");
         assertError(BUSINESS_ACCESS_DENIED.getCode(), () -> followUpService.quickFollow(intrude));
+        permissionApi.allowed = null;
+        permissionApi.denied = null;
+    }
+
+    /**
+     * 看板右侧速览：只给这一单的东西，跨单只看交付的人一处价格都不许出，
+     * 跟进正文里藏着的渠道名也要抹掉（与手机端同一口径）。
+     */
+    @Test
+    void boardPeekShowsOnlyThisOpportunityAndMasksForDeliveryOnly() {
+        login(1L, 1L);
+        // 一单有跟进、有未完成交付项
+        FollowUpSaveReqVO follow = follow(LocalDateTime.now(), "跟太仓电信王经理对过价，下周走流程");
+        followUpService.createFollowUp(follow);
+        Long projectId = createProject();
+        createMilestone(projectId, "milestone", "初验");
+        createMilestone(projectId, "final", "终验");
+        jdbc.update("INSERT INTO channel_delivery_item(project_id, opportunity_id, title, item_kind, scope_gate_status,"
+                + " assignee_user_id, estimated_man_days, status, due_date, tenant_id)"
+                + " VALUES(?,1,'联调网关','bug','not_required',1,1,'doing',DATE_SUB(CURRENT_DATE, INTERVAL 2 DAY),1)", projectId);
+        jdbc.update("INSERT INTO channel_party(id,code,name,kind,owner_user_id,tenant_id) VALUES(3,'CH','太仓电信','organization',1,1)");
+        jdbc.update("UPDATE channel_opportunity SET primary_channel_party_id=3 WHERE id=1");
+
+        var peek = boardService.peek(1L);
+        assertEquals(Long.valueOf(1L), peek.getOpportunityId());
+        assertNotNull(peek.getContractAmount(), "商务看得到本方合同额");
+        assertTrue(peek.getMilestoneTotal() != null && peek.getMilestoneTotal() > 0, "立项后速览要带里程碑总数");
+        assertFalse(peek.getFollowUps().isEmpty(), "商务要看到最近跟进");
+        assertTrue(peek.getTasks().stream().anyMatch(t -> "联调网关".equals(t.getTitle()) && t.getOverdueDays() != null
+                && t.getOverdueDays() == 2), () -> "待办要带逾期天数：" + peek.getTasks());
+
+        // 换个纯实施过来（只被派了交付），这单对他就是 DELIVERY_ONLY
+        jdbc.update("UPDATE channel_opportunity SET owner_user_id=9 WHERE id=1");
+        jdbc.update("INSERT INTO channel_delivery_item(project_id, opportunity_id, title, item_kind, scope_gate_status,"
+                + " assignee_user_id, estimated_man_days, status, tenant_id) VALUES(?,1,'现场实施','bug','not_required',8,0.5,'todo',1)",
+                projectId);
+        login(8L, 1L);
+        permissionApi.allowed = Set.of("channel:opportunity:query", "channel:delivery-item:update-status");
+        var masked = boardService.peek(1L);
+        assertNull(masked.getContractAmount(), "跨单纯交付不许看到合同额");
+        assertNull(masked.getOwedAmount(), "跨单纯交付不许看到欠款");
+        assertTrue(masked.getFollowUps().isEmpty(), "纯交付不给商务跟进正文");
+        assertTrue(masked.getTasks().stream().anyMatch(t -> "现场实施".equals(t.getTitle())), "自己的交付事项仍要看到");
         permissionApi.allowed = null;
         permissionApi.denied = null;
     }
@@ -5004,6 +5048,7 @@ class ChannelBusinessMysqlTest {
             com.company.sales.module.channel.service.quoteadvice.ChannelQuoteAdviceService.class,
             com.company.sales.module.channel.service.pnl.ChannelProjectPnlService.class,
             com.company.sales.module.channel.service.permission.ChannelPriceMasker.class,
+            com.company.sales.module.channel.service.project.ChannelProjectBoardService.class,
             com.company.sales.module.channel.service.finance.ChannelReceivableDeductionService.class,
             com.company.sales.module.channel.service.finance.ChannelFinanceInstructionService.class,
             com.company.sales.module.channel.service.opportunity.ChannelWinCardService.class,

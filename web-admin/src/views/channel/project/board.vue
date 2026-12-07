@@ -59,7 +59,8 @@
       >
         里程碑超期
       </button>
-      <button v-if="canPresales" class="board-chip" :class="{ 'is-active': query.flag === 'follow-today' }"
+      <button
+v-if="canPresales" class="board-chip" :class="{ 'is-active': query.flag === 'follow-today' }"
         @click="toggleFlag('follow-today')">今日待跟进</button>
       <el-select
         v-if="canPresales"
@@ -90,6 +91,7 @@
     </div>
 
     <!-- 列表 -->
+    <div class="board-split">
     <el-skeleton v-if="firstLoading" :rows="8" animated class="mt-10px" />
     <el-table
       v-else
@@ -98,11 +100,18 @@
       :stripe="true"
       class="board-table"
       row-key="opportunityId"
-      @row-click="openDetail"
+      ref="tableRef"
+      :row-class-name="rowClassName"
+      @row-click="openPeek"
     >
       <el-table-column label="项目" min-width="230">
         <template #default="{ row }">
-          <div class="proj-name">{{ row.name }}</div>
+          <!-- 点名字 = 进整页详情；点行空白处 = 右侧速览（两者分开，避免误触） -->
+          <div
+            class="proj-name"
+            :class="{ 'is-peeked': peekRowId === row.opportunityId }"
+            @click.stop="openDetail(row)"
+          >{{ row.name }}</div>
           <!-- 三期：有售前权看渠道+客户；只有客户联系方式能力（实施/PM）时只看最终客户 -->
           <div v-if="canPresales" class="proj-sub">
             {{ row.channelName || '未指定渠道' }}<template v-if="row.customerName">
@@ -259,6 +268,20 @@
       </template>
     </el-table>
 
+    <!-- E-03：右侧无遮罩速览。点行空白处打开；点项目名照样进整页详情 -->
+    <ProjectQuickPeekDrawer
+      v-if="peekRowId"
+      :row="peekRow"
+      :position="peekPosition"
+      :can-prev="peekIndex > 0 || query.pageNo > 1"
+      :can-next="peekIndex < rows.length - 1 || query.pageNo * query.pageSize < total"
+      @close="closePeek"
+      @open="(id) => id && router.push({ path: '/channel/project/detail', query: { id } })"
+      @step="stepPeek"
+      @saved="onPeekSaved"
+    />
+    </div>
+
     <el-pagination
       v-if="total > 0"
       v-model:current-page="query.pageNo"
@@ -271,9 +294,21 @@
       @size-change="reload"
     />
 
-    <div v-if="canContract" class="board-note">
-      阶段条四格依次是：谈 · 签 · 交付 · 收。绿 = 做完，蓝 = 进行中，橙 = 卡住，红 = 逾期或延期。
+    <div class="board-note">
+      <span v-if="canContract">阶段条四格依次是：谈 · 签 · 交付 · 收。绿 = 做完，蓝 = 进行中，橙 = 卡住，红 = 逾期或延期。</span>
+      <span class="board-note__keys">
+        点行右侧速览 · <kbd>J</kbd>/<kbd>K</kbd> 上下切单 · <kbd>?</kbd> 看全部快捷键
+      </span>
     </div>
+
+    <el-dialog v-model="shortcutsVisible" title="键盘快捷键" width="380px" append-to-body>
+      <div class="shortcut-list">
+        <div v-for="item in boardShortcuts" :key="item.keys" class="shortcut-list__row">
+          <kbd class="shortcut-list__key">{{ item.keys }}</kbd>
+          <span>{{ item.text }}</span>
+        </div>
+      </div>
+    </el-dialog>
 
     <ProjectSetupWizardDrawer ref="setupRef" @success="reload" />
     <OpportunityForm ref="formRef" @success="reload" />
@@ -292,7 +327,9 @@ import { PartyApi, Party } from '@/api/channel/party'
 import OpportunityForm from '../opportunity/OpportunityForm.vue'
 import MilestoneProgressDrawer from '../components/MilestoneProgressDrawer.vue'
 import InlineFollowCell from './InlineFollowCell.vue'
+import ProjectQuickPeekDrawer from './ProjectQuickPeekDrawer.vue'
 import { applyQuickFollowPatch } from './useInlineFollow'
+import { FOCUS_BOARD_SEARCH } from '../components/command/useCommandPalette'
 
 /**
  * 项目列表（新方案主入口）。
@@ -311,6 +348,7 @@ const {
 
 const setupRef = ref()
 const router = useRouter()
+const route = useRoute()
 
 /** 点开一行 = 进项目详情（从线索到收完钱一页到底） */
 
@@ -558,6 +596,110 @@ const openMilestoneProgress = (row: ProjectBoardRow) => {
   milestoneProgressRef.value?.open({ opportunityId: row.opportunityId, name: row.name })
 }
 
+// ---------------------------------------------------------------- 右侧速览 + J/K 切单
+
+const peekRowId = ref<number | null>(null)
+const tableRef = ref()
+const peekIndex = computed(() => rows.value.findIndex((row) => row.opportunityId === peekRowId.value))
+const peekRow = computed<ProjectBoardRow | null>(() => rows.value[peekIndex.value] ?? null)
+const peekPosition = computed(() => ({ index: Math.max(peekIndex.value, 0), total: rows.value.length }))
+
+const rowClassName = ({ row }: { row: ProjectBoardRow }) =>
+  row.opportunityId === peekRowId.value ? 'board-row is-peeked' : 'board-row'
+
+/** 点行空白处：打开 / 切换右侧速览，并把命中行高亮出来 */
+const openPeek = (row: ProjectBoardRow) => {
+  peekRowId.value = row.opportunityId
+  tableRef.value?.setCurrentRow?.(row)
+}
+
+const closePeek = () => {
+  peekRowId.value = null
+  tableRef.value?.setCurrentRow?.(undefined)
+}
+
+/** J / ↓ 下一单，K / ↑ 上一单；到头了就换页（不离开筛选条件） */
+const stepPeek = async (delta: number) => {
+  const current = peekIndex.value
+  if (current < 0) return
+  const next = rows.value[current + delta]
+  if (next) {
+    openPeek(next)
+    nextTick(() => scrollToPeeked())
+    return
+  }
+  const nextPage = query.pageNo + delta
+  const pageCount = Math.max(1, Math.ceil(total.value / query.pageSize))
+  if (nextPage < 1 || nextPage > pageCount) return
+  query.pageNo = nextPage
+  await load()
+  const landing = delta > 0 ? rows.value[0] : rows.value[rows.value.length - 1]
+  if (landing) {
+    openPeek(landing)
+    nextTick(() => scrollToPeeked())
+  }
+}
+
+/** 切到的那一行滚进可视区，列表滚动条位置其余不变 */
+const scrollToPeeked = () => {
+  const el = document.querySelector<HTMLElement>('.board-table .board-row.is-peeked')
+  el?.scrollIntoView({ block: 'nearest' })
+}
+
+/** 速览里记了一句跟进：刷新右侧，同时把列表的「最近跟进」也换成今天 */
+const onPeekSaved = (payload: { opportunityId: number; content: string }) => {
+  const index = rows.value.findIndex((row) => row.opportunityId === payload.opportunityId)
+  if (index >= 0) {
+    rows.value[index] = { ...rows.value[index], lastFollowUpTime: Date.now() }
+  }
+}
+
+/**
+ * 看板快捷键：J / ↓ 下一单、K / ↑ 上一单、Esc 关速览、/ 聚焦搜索、N 新建、Ctrl/⌘K 命令台、? 速查。
+ * 输入框、弹层里一律不响应，免得打字打到一半被切走。
+ */
+const onBoardKeydown = (event: KeyboardEvent) => {
+  if (event.metaKey || event.ctrlKey || event.altKey) return
+  const target = event.target as HTMLElement | null
+  const typing =
+    !!target &&
+    (target.tagName === 'INPUT' ||
+      target.tagName === 'TEXTAREA' ||
+      target.isContentEditable ||
+      !!target.closest('.el-dialog, .el-drawer, .el-picker-panel, .el-select-dropdown'))
+  if (typing) return
+  const key = event.key
+  if (key === 'j' || key === 'J' || key === 'ArrowDown') {
+    event.preventDefault()
+    if (peekRowId.value) stepPeek(1)
+  } else if (key === 'k' || key === 'K' || key === 'ArrowUp') {
+    event.preventDefault()
+    if (peekRowId.value) stepPeek(-1)
+  } else if (key === 'Escape' && peekRowId.value) {
+    event.preventDefault()
+    closePeek()
+  } else if (key === '/' || (key === 'n' && checkPermi(['channel:opportunity:create']))) {
+    event.preventDefault()
+    if (key === '/') focusSearch()
+    else openForm('create')
+  } else if (key === '?') {
+    event.preventDefault()
+    shortcutsVisible.value = true
+  }
+}
+
+const shortcutsVisible = ref(false)
+const boardShortcuts = computed(() => [
+  { keys: 'J / ↓', text: '下一单（速览打开时）' },
+  { keys: 'K / ↑', text: '上一单（速览打开时）' },
+  { keys: 'Esc', text: '关掉速览' },
+  { keys: '/', text: '聚焦搜索' },
+  { keys: 'N', text: checkPermi(['channel:opportunity:create']) ? '新建项目' : '（无权限）' },
+  { keys: isMac ? '⌘K' : 'Ctrl K', text: '打开命令台' },
+  { keys: '?', text: '看这张速查' }
+])
+const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
+
 /**
  * 行内直改「下一步 / 计划跟进」保存成功：只补当前行，不整表重拉。
  * 整表重拉会把列表滚动条和分页跳回去，商务连改三行就得重新找位置。
@@ -579,6 +721,31 @@ const openDetail = (row: ProjectBoardRow) => {
 onMounted(() => {
   loadChannels()
   load()
+  // 命令台跳过来时带 action=create：看板自己把建单抽屉打开，不必再让用户找按钮
+  if (String(route.query.action ?? '') === 'create') {
+    const { action: _action, focus: _focus, ...rest } = route.query
+    router.replace({ path: route.path, query: rest })
+    nextTick(() => openForm('create'))
+  }
+  if (String(route.query.focus ?? '') === '1') {
+    nextTick(() => {
+      const input = document.querySelector<HTMLInputElement>('.board-filters .el-input__inner')
+      input?.focus()
+    })
+  }
+  // 命令台「跳到逾期未收」：跳过来后由事件把焦点交给搜索框
+  window.addEventListener(FOCUS_BOARD_SEARCH, focusSearch)
+  window.addEventListener('keydown', onBoardKeydown)
+})
+
+const focusSearch = () => {
+  const input = document.querySelector<HTMLInputElement>('.board-filters .el-input__inner')
+  input?.focus()
+}
+
+onUnmounted(() => {
+  window.removeEventListener(FOCUS_BOARD_SEARCH, focusSearch)
+  window.removeEventListener('keydown', onBoardKeydown)
 })
 </script>
 
@@ -765,9 +932,80 @@ onMounted(() => {
 }
 
 .board-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-top: 12px;
   font-size: 12px;
   color: var(--el-text-color-secondary);
+
+  &__keys kbd {
+    padding: 0 4px;
+    font-family: inherit;
+    font-size: 11px;
+    line-height: 16px;
+    color: var(--el-text-color-secondary);
+    background: var(--el-fill-color-light);
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: 3px;
+  }
+}
+
+/* E-03：列表 + 右侧速览并排；窄屏只留列表（点行直接进详情） */
+.board-split {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+
+  .board-table,
+  .el-skeleton {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 1200px) {
+  .board-split :deep(.peek) {
+    display: none;
+  }
+}
+
+.board-row.is-peeked :deep(.el-table__cell) {
+  background: var(--el-color-primary-light-9);
+}
+
+.proj-name.is-peeked {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.shortcut-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.shortcut-list__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+}
+
+.shortcut-list__key {
+  min-width: 64px;
+  padding: 0 6px;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 20px;
+  text-align: center;
+  color: var(--el-text-color-secondary);
+  background: var(--el-fill-color-light);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 4px;
 }
 
 /* 列表收敛：三列钱各自右对齐；「卡在哪」一行省略 */

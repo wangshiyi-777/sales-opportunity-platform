@@ -145,6 +145,15 @@ public class ProjectController {
         return success(boardService.board(request));
     }
 
+    @GetMapping("/peek")
+    @Operation(summary = "看板右侧速览：阶段进度 / 关键金额 / 最近跟进 / 未完成待办")
+    @Parameter(name = "opportunityId", description = "商机编号", required = true, example = "1024")
+    @PreAuthorize("@ss.hasPermission('channel:opportunity:query')")
+    public CommonResult<com.company.sales.module.channel.controller.admin.project.vo.ProjectPeekRespVO> peek(
+            @RequestParam("opportunityId") Long opportunityId) {
+        return success(boardService.peek(opportunityId));
+    }
+
     @GetMapping("/export-excel")
     @Operation(summary = "导出交付项目 Excel")
     @PreAuthorize("@ss.hasPermission('channel:project:export')")

@@ -117,7 +117,9 @@ public class FollowUpServiceImpl implements FollowUpService {
     @Transactional(rollbackFor = Exception.class)
     public Long quickFollow(OpportunityQuickFollowReqVO request) {
         businessGuard.requirePermission("channel:follow-up:create");
-        if (request.getOpportunityId() == null || !request.hasChange()) {
+        // 改两格，或者只补一句说明（速览里的「记一句跟进」），至少有一样
+        boolean onlyNote = request.getNote() != null && !request.getNote().trim().isEmpty();
+        if (request.getOpportunityId() == null || (!request.hasChange() && !onlyNote)) {
             throw exception(INVALID_CONFIGURATION);
         }
         businessGuard.lockOpportunity(request.getOpportunityId());
@@ -135,11 +137,13 @@ public class FollowUpServiceImpl implements FollowUpService {
         boolean dateChanged = request.getNextFollowUpDate() != null
                 && !(opportunity.getNextFollowUpTime() != null
                 && opportunity.getNextFollowUpTime().toLocalDate().equals(request.getNextFollowUpDate()));
-        if (!actionChanged && !dateChanged) {
+        // 只补一句话（速览里「记一句跟进」）也要落痕：这时候两格没动是正常的
+        if (!actionChanged && !dateChanged && !onlyNote) {
             return null;
         }
         String note = request.getNote() == null ? "" : request.getNote().trim();
-        StringBuilder content = new StringBuilder("看板快速更新：");
+        boolean noteOnly = onlyNote && !actionChanged && !dateChanged;
+        StringBuilder content = new StringBuilder(noteOnly ? "" : "看板快速更新：");
         if (actionChanged) {
             content.append(action.isEmpty() ? "清空下一步" : "下一步改为「" + action + "」");
         }
@@ -150,14 +154,15 @@ public class FollowUpServiceImpl implements FollowUpService {
             content.append("计划跟进 ").append(request.getNextFollowUpDate());
         }
         if (!note.isEmpty()) {
-            content.append("；").append(note);
+            content.append(content.length() > 0 ? "；" : "").append(note);
         }
         FollowUpDO followUp = new FollowUpDO();
         followUp.setOpportunityId(request.getOpportunityId());
         followUp.setAuthorUserId(businessGuard.actor());
         followUp.setOccurredTime(now);
         followUp.setMethod("other");
-        followUp.setContent(content.toString());
+        // 一次跟进没有正文等于没留痕；兜底成说明本身
+        followUp.setContent(content.length() == 0 ? "看板记了一句跟进" : content.toString());
         followUp.setNextAction(action == null || action.isEmpty() ? null : action);
         followUp.setNextFollowUpTime(nextTime);
         followUpMapper.insert(followUp);

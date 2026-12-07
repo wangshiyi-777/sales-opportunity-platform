@@ -65,6 +65,44 @@ export interface ProjectBoardResult {
   rows: ProjectBoardRow[]
 }
 
+/** 速览抽屉里的最近几条跟进（只给看板右侧分栏用，字段比整页详情少） */
+export interface ProjectPeekFollowUp {
+  id: number
+  authorName?: string | null
+  occurredTime?: number | null
+  method?: string | null
+  content?: string | null
+  nextAction?: string | null
+  nextFollowUpTime?: number | null
+}
+
+/** 速览抽屉里的待办（未完成的交付事项 + 风险待办，统一成一张小卡） */
+export interface ProjectPeekTask {
+  id?: number | null
+  title: string
+  kind?: string | null
+  dueDate?: number | null
+  overdueDays?: number | null
+  ownerName?: string | null
+  status?: string | null
+}
+
+/** 一单的速览数据：阶段进度 / 关键金额 / 最近跟进 / 未完成待办 */
+export interface ProjectPeekResult {
+  opportunityId: number
+  name?: string | null
+  code?: string | null
+  stageLabel?: string | null
+  segments?: Record<string, ProjectSegmentState>
+  currentMilestone?: string | null
+  milestoneOverdueDays?: number | null
+  followUps?: ProjectPeekFollowUp[]
+  tasks?: ProjectPeekTask[]
+  /** 里程碑完成数 / 总数 */
+  milestoneDone?: number | null
+  milestoneTotal?: number | null
+}
+
 /** 交付项目信息 */
 export interface Project {
   id?: number
@@ -136,5 +174,13 @@ export const ProjectApi = {
     note?: string | null
   }): Promise<boolean> => {
     return await request.put({ url: '/channel/opportunity/quick-follow', data })
+  },
+
+  /**
+   * 看板右侧速览：一屏要的东西（阶段进度、最近 3 条跟进、未完成待办、里程碑进度）。
+   * 金额列直接复用看板行上的已脱敏值，这里不重复返回价格，避免两处口径打架。
+   */
+  getPeek: async (opportunityId: number): Promise<ProjectPeekResult> => {
+    return await request.get({ url: `/channel/project/peek`, params: { opportunityId } })
   }
 }

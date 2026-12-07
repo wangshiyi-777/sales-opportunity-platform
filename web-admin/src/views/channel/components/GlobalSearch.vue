@@ -1,259 +1,154 @@
 <template>
-  <!-- 顶栏里的搜索入口：点开或按 Ctrl/⌘ K 打开 -->
-  <div class="gs-trigger custom-hover" @click.stop="open">
+  <!-- 顶栏命令台入口：点一下或 Ctrl/⌘ K 打开（快捷键由下级 CommandPalette 监听） -->
+  <div class="cmd-trigger custom-hover" :title="`${shortcutLabel} 打开命令台：搜单据或直接执行动作`" @click.stop="onOpen">
     <Icon icon="ep:search" :color="color" :size="14" />
-    <span class="gs-trigger__text">搜商机、客户、渠道、合同…</span>
-    <kbd class="gs-trigger__kbd">{{ shortcutLabel }}</kbd>
+    <span class="cmd-trigger__text">搜项目、客户，或执行命令</span>
+    <kbd class="cmd-trigger__kbd">{{ shortcutLabel }}</kbd>
   </div>
 
-  <ElDialog v-model="visible" width="620px" :show-close="false" append-to-body class="gs-dialog">
-    <template #header>
-      <div class="gs-head">
-        <Icon icon="ep:search" :size="16" />
-        <input
-          ref="inputRef"
-          v-model="keyword"
-          class="gs-input"
-          placeholder="搜商机、客户、渠道、合同…"
-          @keydown.esc="close"
-          @keydown.enter="goFirst"
-        />
-        <kbd class="gs-trigger__kbd">Esc</kbd>
-      </div>
-    </template>
-
-    <div v-loading="loading" class="gs-body">
-      <template v-if="grouped.length">
-        <div v-for="group in grouped" :key="group.type" class="gs-group">
-          <div class="gs-group__title">{{ group.typeLabel }}</div>
-          <div
-            v-for="item in group.items"
-            :key="item.type + '-' + item.id"
-            class="gs-item"
-            :class="{ 'gs-item--active': activeKey === item.type + '-' + item.id }"
-            @click="go(item)"
-            @mouseenter="activeKey = item.type + '-' + item.id"
-          >
-            <span class="gs-item__title">{{ item.title }}</span>
-            <span v-if="item.subtitle" class="gs-item__sub">{{ item.subtitle }}</span>
-          </div>
-        </div>
-      </template>
-      <el-empty
-        v-else-if="keyword && !loading && !searchFailed"
-        description="没搜到，换个词试试"
-        :image-size="60"
-      />
-      <!-- 网络或服务出问题与「没搜到」是两件事：否则用户会以为系统里真的没有 -->
-      <div v-else-if="keyword && !loading && searchFailed" class="gs-tip">
-        搜索没成功，可能是网络不稳，请再试一次
-      </div>
-      <div v-else class="gs-tip">输入名称或编号开始搜索</div>
-    </div>
-  </ElDialog>
+  <CommandPalette v-model="visible" :actions="commands" @close="onClose" />
 </template>
 
 <script setup lang="ts">
-import { ChannelSearchApi, ChannelSearchItem } from '@/api/channel/search'
 import { Icon } from '@/components/Icon'
 import { useRouter } from 'vue-router'
+import { useAppStore } from '@/store/modules/app'
+import { checkPermi } from '@/utils/permission'
+import { ReceivableLedgerApi } from '@/api/channel/receivableledger'
+import { useAgentContext } from './agent/useAgentContext'
+import CommandPalette from './command/CommandPalette.vue'
+import { buildChannelCommands, PaletteDeps } from './command/channelCommands'
+import { PaletteAction } from './command/useCommandPalette'
+import { FOCUS_BOARD_SEARCH } from './command/useCommandPalette'
 
 defineOptions({ name: 'ChannelGlobalSearch' })
 
 withDefaults(defineProps<{ color?: string }>(), { color: 'var(--top-header-text-color)' })
 
 const router = useRouter()
+const appStore = useAppStore()
+const { openAgent } = useAgentContext()
 const visible = ref(false)
-const loading = ref(false)
-const keyword = ref('')
-const list = ref<ChannelSearchItem[]>([])
-const inputRef = ref<HTMLInputElement>()
-const activeKey = ref('')
-/** 上一次搜索是否失败（网络/服务异常），与「没搜到」分开提示 */
-const searchFailed = ref(false)
 
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
 const shortcutLabel = computed(() => (isMac ? '⌘ K' : 'Ctrl K'))
 
-/** 按类型分组，保持后端返回的顺序 */
-const grouped = computed(() => {
-  const groups: { type: string; typeLabel: string; items: ChannelSearchItem[] }[] = []
-  for (const item of list.value) {
-    let group = groups.find((g) => g.type === item.type)
-    if (!group) {
-      group = { type: item.type, typeLabel: item.typeLabel, items: [] }
-      groups.push(group)
+/**
+ * 命令台真正干活的几件小事。
+ *
+ * 注意不要在这里 import 业务页面组件：顶栏全站共用，拖一个大页面进来会拖慢每次登录首屏。
+ * 「新建项目」走「跳到看板 + action=create」，看板自己识别参数后弹出建单抽屉。
+ */
+const deps: PaletteDeps = {
+  can: (perm) => checkPermi([perm]),
+  goBoard: ({ tab, flag, focusSearch }) => {
+    router.push({
+      path: '/channel/project',
+      query: { ...(tab ? { tab } : {}), ...(flag ? { flag } : {}), focus: '1' }
+    })
+    if (focusSearch) {
+      // router.push 是异步的：等看板渲染完再把焦点交给搜索框
+      setTimeout(() => window.dispatchEvent(new CustomEvent(FOCUS_BOARD_SEARCH)), 400)
     }
-    group.items.push(item)
-  }
-  return groups
-})
-
-const flat = computed(() => grouped.value.flatMap((g) => g.items))
-
-let timer: ReturnType<typeof setTimeout> | undefined
-/** 四期（W-14）：搜索请求序号，慢的旧响应不能覆盖新关键字的结果 */
-let searchSeq = 0
-watch(keyword, (value) => {
-  activeKey.value = ''
-  if (timer) clearTimeout(timer)
-  const text = (value || '').trim()
-  if (!text) {
-    list.value = []
-    return
-  }
-  // 输入时防抖，别每敲一个字打一次接口
-  timer = setTimeout(async () => {
-    // 四期（W-14）：请求序号。慢的旧响应不能覆盖新关键字的结果
-    const seq = ++searchSeq
-    loading.value = true
-    searchFailed.value = false
-    try {
-      const data = (await ChannelSearchApi.search(text)) ?? []
-      if (seq === searchSeq) list.value = data
-    } catch {
-      if (seq === searchSeq) {
-        list.value = []
-        searchFailed.value = true
+  },
+  goRoute: (to) => {
+    const [path, search] = to.split('?')
+    const query: Record<string, string> = {}
+    if (search) {
+      for (const pair of search.split('&')) {
+        const [key, value] = pair.split('=')
+        if (key) query[key] = decodeURIComponent(value ?? '')
       }
-    } finally {
-      if (seq === searchSeq) loading.value = false
     }
-  }, 250)
-})
-
-const open = () => {
-  visible.value = true
-  keyword.value = ''
-  list.value = []
-  searchFailed.value = false
-  nextTick(() => inputRef.value?.focus())
+    router.push({ path, query })
+  },
+  createProject: () => {
+    router.push({ path: '/channel/project', query: { action: 'create' } })
+  },
+  openCapture: () => openAgent(),
+  toggleTheme: () => appStore.setIsDark(!appStore.isDark),
+  copy: async (text) => {
+    try {
+      await navigator.clipboard.writeText(text)
+      return true
+    } catch {
+      // HTTP 测试站没有 clipboard API：退回临时 textarea + execCommand
+      const area = document.createElement('textarea')
+      area.value = text
+      area.style.position = 'fixed'
+      area.style.opacity = '0'
+      document.body.appendChild(area)
+      area.select()
+      try {
+        document.execCommand('copy')
+        return true
+      } catch {
+        return false
+      } finally {
+        document.body.removeChild(area)
+      }
+    }
+  },
+  /**
+   * 本周催款清单：取逾期最狠的前 5 份合同，逐份生成按单催办话术再拼起来。
+   * 金额与渠道名脱敏由后端 chase-draft 算好，这里只做「把几段话接起来」。
+   */
+  buildWeeklyChaseText: async () => {
+    const page = await ReceivableLedgerApi.list({ pageNo: 1, pageSize: 5, focus: 'overdue' })
+    const rows = (page?.list ?? []).filter((row) => Number(row.overdue ?? 0) > 0)
+    if (!rows.length) return null
+    const drafts = await Promise.all(rows.map((row) => ReceivableLedgerApi.chaseDraft(row.contractId).catch(() => null)))
+    const sections = drafts
+      .map((draft, index) => {
+        if (!draft) return ''
+        return `${index + 1}. ${draft.opportunityName ?? '未命名项目'}\n${draft.text ?? ''}`
+      })
+      .filter(Boolean)
+    if (!sections.length) return null
+    return `本周要催的回款（${sections.length} 单）\n\n${sections.join('\n\n')}`
+  }
 }
 
-const close = () => {
+const commands = computed<PaletteAction[]>(() => buildChannelCommands(deps))
+
+const onOpen = () => {
+  visible.value = true
+}
+
+const onClose = () => {
   visible.value = false
 }
 
-/** 点结果：跳到对应列表页，并把名称作为筛选条件带过去 */
-const go = (item: ChannelSearchItem) => {
-  close()
-  // 合并页的路由会带 ?tab=xxx（比如 /channel/relation?tab=party），
-  // router.push 的 path 不解析查询串，得自己拆开
-  const [path, search] = item.route.split('?')
-  const query: Record<string, string> = { name: item.title }
-  if (search) {
-    for (const pair of search.split('&')) {
-      const [key, value] = pair.split('=')
-      if (key) {
-        query[key] = decodeURIComponent(value ?? '')
-      }
-    }
-  }
-  router.push({ path, query })
-}
-
-const goFirst = () => {
-  const first = flat.value[0]
-  if (first) go(first)
-}
-
-/** Ctrl/⌘ K 唤起（在渠道页面上才响应） */
-const onKeydown = (event: KeyboardEvent) => {
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
-    event.preventDefault()
-    open()
-  }
-}
-
-onMounted(() => window.addEventListener('keydown', onKeydown))
-onUnmounted(() => {
-  window.removeEventListener('keydown', onKeydown)
-  if (timer) clearTimeout(timer)
+onBeforeUnmount(() => {
+  visible.value = false
 })
 </script>
 
 <style scoped>
-.gs-trigger {
+.cmd-trigger {
   display: flex;
   align-items: center;
   gap: 6px;
   height: 30px;
+  min-width: 240px;
   padding: 0 8px 0 10px;
   border: 1px solid var(--el-border-color);
   border-radius: 6px;
   cursor: pointer;
-  min-width: 240px;
 }
 
-.gs-trigger__text {
+.cmd-trigger__text {
   flex: 1;
   font-size: 13px;
   color: var(--el-text-color-secondary);
 }
 
-.gs-trigger__kbd {
+.cmd-trigger__kbd {
   font-size: 11px;
   color: var(--el-text-color-secondary);
   border: 1px solid var(--el-border-color);
   border-radius: 4px;
   padding: 0 5px;
   line-height: 16px;
-}
-
-.gs-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.gs-input {
-  flex: 1;
-  border: none;
-  outline: none;
-  font-size: 15px;
-  background: transparent;
-  color: var(--el-text-color-primary);
-}
-
-.gs-body {
-  max-height: 420px;
-  overflow-y: auto;
-}
-
-.gs-group__title {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  padding: 8px 4px 4px;
-}
-
-.gs-item {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 7px 10px;
-  border-radius: 6px;
-  cursor: pointer;
-}
-
-.gs-item--active,
-.gs-item:hover {
-  background: var(--el-fill-color-light);
-}
-
-.gs-item__title {
-  font-size: 14px;
-  color: var(--el-color-primary);
-}
-
-.gs-item__sub {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-}
-
-.gs-tip {
-  padding: 24px 0;
-  text-align: center;
-  font-size: 13px;
-  color: var(--el-text-color-secondary);
 }
 </style>

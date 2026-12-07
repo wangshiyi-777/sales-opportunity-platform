@@ -19,6 +19,25 @@
 
 ## 二、已落地亮点记录（Shipped）
 
+### 2026-12-07 「重磅 Epic 马拉松」第 2 轮（E-01 顶栏超级命令动作台）
+
+- 摩擦：找「新建项目 / 已定待补合同 / 逾期未收 / 本周催款」要在菜单和页面之间来回翻，老手只想要一个键盘框。
+- 落地：
+  - 新组件 `components/command/CommandPalette.vue`：`Ctrl/⌘K` 开合；空输入给「最近用过（localStorage 记 4 条）+ 按能力过滤的快捷命令」；输入时上半区动作模糊匹配、下半区商机/客户/合同实时结果；`↑/↓/Home/End` 选行、`Enter` 执行、`Esc` 关闭，输入法组合态不误触回车；每行右侧标直达键位（N / ⌘K 等）。
+  - `components/command/channelCommands.ts`：命令表严格按真实权限码过滤（新建 `channel:opportunity:create`、欠款 `channel:debt:query`、催款清单 `channel:finance:contract`、记一笔 `channel:assistant:query`/`channel:inbox:create`）；「复制本周催款清单」复用回款台账 `focus=overdue` + `chase-draft` 逐单拼话术。
+  - `GlobalSearch.vue` 改成命令台入口（顶栏常驻 `⌘K` 徽标）；看板识别 `?action=create` 自动开建单抽屉、`?focus=1` 聚焦搜索框。
+- 门禁：`check-ux-boldness.sh` 通过；`pnpm ts:check` 0 报错；`check-channel-services.sh` 绿；eslint 0 error。
+
+### 2026-12-07 「重磅 Epic 马拉松」第 3 轮（E-03 看板右侧速览分栏 + J/K 切单）
+
+- 摩擦：看板一行一行点开整页详情看一眼就退，来回加载十几个接口，列表筛选和滚动条全丢。
+- 落地：
+  - 后端新增 `GET /channel/project/peek`（`ChannelProjectBoardService.peek`）：复用看板同一行的取数与 `maskBoardRowFor`，只补最近 3 条跟进、未完成待办（带逾期天数）、里程碑进度；非商务关系的跟进正文里的渠道名换成「渠道方」；`DELIVERY_ONLY` 的金额一律 null、跟进整块不给。
+  - 前端新组件 `project/ProjectQuickPeekDrawer.vue`：460px 无遮罩分栏，阶段四格、四列关键金额（null 显示「—」）、跟进时间线、未完成待办；`canWriteCommercial` 才有「记一句跟进」输入框（走 quick-follow，只记正文）。
+  - `board.vue`：点行空白处开速览（点项目名仍进整页详情）、行高亮；`J/↓`、`K/↑` 上下切单（跨页自动翻页并滚进可视区）、`Esc` 关闭、`?` 弹出快捷键速查；窄屏（<1200px）自动只留列表。
+- 单测：`boardPeekShowsOnlyThisOpportunityAndMasksForDeliveryOnly` —— 商务看得到合同额/跟进/逾期待办；纯交付看不到金额与跟进、自己的交付事项仍在。
+- 门禁：`check-ux-boldness.sh` 通过；`pnpm ts:check` 0 报错；`check-channel-services.sh` 绿（MysqlTest 175 + RulesTest 7）。
+
 ### 2026-12-07 「重磅 Epic 马拉松」第 1 轮（E-02 看板行内直改下一步 / 计划跟进日）
 
 - 摩擦：改一句「下一步」或挪一下跟进日，要横穿到详情页开大抽屉、填沟通方式/正文，三行单子改五分钟。
