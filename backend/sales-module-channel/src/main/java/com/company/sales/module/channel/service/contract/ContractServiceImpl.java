@@ -141,6 +141,25 @@ public class ContractServiceImpl implements ContractService {
         businessGuard.record(current.getOpportunityId(), "contract", id, "delete", null, null, "删除未引用合同草稿");
     }
 
+    /**
+     * E-27：合同列表行内「补签日期并转已签」。
+     *
+     * <p>本质就是「填签署日 + 走既有 changeStatus」，不另写一套校验：
+     * 合同金额、签署日、签署凭证、签约主体、应收计划不超合同额这些硬条件依然全部生效。
+     * 前端列表只用它省掉「开表单 → 找状态 → 传附件 → 保存」四步，不是在绕开规则。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void quickSign(Long id, java.time.LocalDate signedDate) {
+        if (signedDate == null) {
+            throw exception(INVALID_CONFIGURATION);
+        }
+        ChannelStatusReqVO request = new ChannelStatusReqVO();
+        request.setId(id);
+        request.setStatus("signed");
+        request.setSignedDate(signedDate);
+        changeStatus(request);
+    }
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void changeStatus(ChannelStatusReqVO request) {

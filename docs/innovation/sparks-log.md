@@ -19,6 +19,15 @@
 
 ## 二、已落地亮点记录（Shipped）
 
+### 2026-12-07 「第三阶段」E-27 合同列表状态带 + 补签日期快招
+
+- 落地：
+  - `contract/ContractStatusFlow.vue`：列表顶部「全部 / 草稿 / 待签署 / 已签署 / 已终止」下划线筛选带，带本页条数与悬停说明，点一下直接筛。
+  - 后端 `PUT /channel/contract/quick-sign`（`ContractServiceImpl.quickSign`）：本质是「填签署日 + 走既有 `changeStatus`」，合同金额、签署附件、签约主体、应收计划不超合同额等硬校验全部保留，不另开一套规则。
+  - 前端操作列：本方且草稿 / 待签署的合同多一个「补签署日」，弹 420px 小框选日期即转签，缺附件时提示去编辑里补。
+- 单测：`contractQuickSignStillHonoursStatusMachine` —— 草稿快签被状态机拒、待签缺附件被拒、补附件后成功并写入签署日。
+- 门禁：`check-ux-boldness.sh` / `pnpm ts:check` / `check-channel-services.sh` 全绿（180 + 7）。
+
 ### 2026-12-07 「第三阶段」E-26 欠款页渠道主从联动
 
 - 落地：`debt/DebtChannelMasterDetail.vue`——左列渠道卡（欠款额 + 30 天内 / 31–90 天 / 90 天以上三段小条 + 老账金额），右侧选中渠道的项目明细（按欠款倒序）与最近一次催款；`↑ / ↓` 切渠道（同时把整页数据切到该渠道），`Enter` 打开第一个项目。原按项目大宽表保留在下方做逐项目核价。

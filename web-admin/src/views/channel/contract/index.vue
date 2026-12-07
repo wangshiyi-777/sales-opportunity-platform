@@ -1,5 +1,7 @@
 <template>
   <ContentWrap>
+    <!-- E-27：状态流一体筛选带（带本页条数），点一下筛到对应状态 -->
+    <ContractStatusFlow :status="queryParams.status" :counts="statusCounts" @pick="pickStatus" />
     <!-- 搜索工作栏 -->
     <el-form
       class="-mb-15px"
@@ -275,6 +277,15 @@
       />
       <el-table-column label="操作" align="center" fixed="right" min-width="200">
         <template #default="scope">
+          <!-- E-27：草稿 / 待签署的本方合同，直接补签署日转已签（硬校验仍走状态机） -->
+          <el-button
+            v-if="canQuickSign(scope.row)"
+            link
+            type="warning"
+            @click.stop="openQuickSign(scope.row)"
+            v-hasPermi="['channel:contract:change-status']"
+            >补签署日</el-button
+          >
           <el-button
             link
             type="primary"
@@ -340,6 +351,31 @@
 
   <ContractForm ref="formRef" @success="getList" />
   <ContractStatusDialog ref="statusRef" @success="getList" />
+
+  <!-- E-27：行内补签署日并转已签 -->
+  <el-dialog v-model="quickSignVisible" title="补签署日并转为已签" width="420px" append-to-body>
+    <div class="quick-sign">
+      <div class="quick-sign__name">{{ quickSignTarget?.name }}</div>
+      <el-form label-position="top">
+        <el-form-item label="签署日期" required>
+          <el-date-picker
+            v-model="quickSignDate"
+            type="date"
+            value-format="YYYY-MM-DD"
+            :disabled-date="(d: Date) => d.getTime() > Date.now()"
+            class="!w-full"
+          />
+        </el-form-item>
+      </el-form>
+      <div class="quick-sign__hint">
+        转签会校验合同金额、签署附件与签约主体，缺一项会退回；缺附件的去「编辑」里上传后保存。
+      </div>
+    </div>
+    <template #footer>
+      <el-button @click="quickSignVisible = false">取消</el-button>
+      <el-button type="primary" :loading="quickSignSaving" @click="submitQuickSign">确认转为已签</el-button>
+    </template>
+  </el-dialog>
   <ContractLinkPartyDialog ref="partyRef" @success="getList" />
   <ContractLinkRelationDialog ref="relationRef" @success="getList" />
 </template>
@@ -351,6 +387,9 @@ import download from '@/utils/download'
 import { ContractApi, Contract } from '@/api/channel/contract'
 import ContractForm from './ContractForm.vue'
 import ContractStatusDialog from './ContractStatusDialog.vue'
+import ContractStatusFlow from './ContractStatusFlow.vue'
+import { ContractQuickSignApi } from './useQuickSign'
+import { ElMessage } from 'element-plus'
 import ContractLinkPartyDialog from './ContractLinkPartyDialog.vue'
 import ContractLinkRelationDialog from './ContractLinkRelationDialog.vue'
 import OpportunitySelect from '../components/OpportunitySelect.vue'
@@ -414,7 +453,7 @@ const queryParams = reactive({
   name: undefined as string | undefined,
   kind: undefined,
   ownerUserId: undefined,
-  status: undefined,
+  status: undefined as string | undefined,
   createTime: []
 })
 const queryFormRef = ref() // 搜索的表单
@@ -450,6 +489,51 @@ const columnOptions = [
 const isExpand = ref(false)
 
 /** 查询列表 */
+// ---------------------------------------------------------------- E-27 状态带 + 快签
+
+const statusCounts = computed(() => {
+  const counts: Record<string, number> = {}
+  for (const row of list.value ?? []) {
+    const key = String(row.status ?? '')
+    counts[key] = (counts[key] ?? 0) + 1
+  }
+  return counts
+})
+
+const pickStatus = (status: string) => {
+  queryParams.status = status || undefined
+  queryParams.pageNo = 1
+  getList()
+}
+
+/** 只有本方、且还没签（草稿 / 待签署）的合同给「补签署日」 */
+const canQuickSign = (row: Contract) => row.kind === 'own' && ['draft', 'pending_sign'].includes(String(row.status ?? ''))
+
+const quickSignVisible = ref(false)
+const quickSignSaving = ref(false)
+const quickSignTarget = ref<Contract>()
+const quickSignDate = ref<string>()
+const openQuickSign = (row: Contract) => {
+  quickSignTarget.value = row
+  const today = new Date()
+  quickSignDate.value = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+  quickSignVisible.value = true
+}
+const submitQuickSign = async () => {
+  if (!quickSignTarget.value?.id || !quickSignDate.value) return
+  quickSignSaving.value = true
+  try {
+    await ContractQuickSignApi.signNow({ id: quickSignTarget.value.id, signedDate: quickSignDate.value })
+    ElMessage.success('已转为已签')
+    quickSignVisible.value = false
+    await getList()
+  } catch {
+    // 缺附件 / 缺主体时请求层会弹后端原因，这里不再覆盖
+  } finally {
+    quickSignSaving.value = false
+  }
+}
+
 const getList = async () => {
   loading.value = true
   try {
