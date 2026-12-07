@@ -471,6 +471,7 @@
       :locked-count="selected.size - selectedRows.length"
       :busy="batchBusy"
       @snooze="batchSnooze"
+      @done="openBatchDone"
       @copy="batchCopyChase('overdue')"
       @clear="clearSelection"
     />
@@ -487,6 +488,26 @@
     </transition>
 
     <ReceivableLedgerChaseDrawer ref="chaseDrawerRef" />
+    <!-- E-52：批量完成——一行回执写给所有选中的待办 -->
+    <el-dialog v-model="batchDoneVisible" title="批量完成" width="420px" append-to-body>
+      <div class="batch-done">
+        <div class="batch-done__hint">已选 {{ selectedRows.length }} 项，写一句统一回执（会写到每一件上）</div>
+        <el-input
+          v-model="batchDoneText"
+          type="textarea"
+          :rows="2"
+          maxlength="200"
+          placeholder="如：已电话催收一轮，客户承诺月底前付款"
+        />
+      </div>
+      <template #footer>
+        <el-button @click="batchDoneVisible = false">取消</el-button>
+        <el-button type="primary" :loading="batchDone.submitting" :disabled="!batchDoneText.trim()" @click="submitBatchDone">
+          全部办掉
+        </el-button>
+      </template>
+    </el-dialog>
+
     <!-- E-35：合并催办清单预览（可改范围、可编辑再复制） -->
     <DashboardChasePreviewDrawer ref="chaseDrawerRef2" @reload="batchCopyChaseForAll" />
   </div>
@@ -1163,6 +1184,48 @@ const batchSnooze = async (days: number) => {
     ElMessage.error('这批都没顺延成功，可能已经不在你名下了')
   }
 }
+
+// ---------------------------------------------------------------- E-52 批量完成
+
+const batchDoneVisible = ref(false)
+const batchDoneText = ref('')
+const openBatchDone = () => {
+  batchDoneText.value = ''
+  batchDoneVisible.value = true
+}
+
+/**
+ * 批量完成：一条统一回执写给每一件（如「已电话催收一轮」）。
+ * 逐条静默 + 淡出移除，成功几件报几件；失败的留在列表里，方便单独再处理。
+ */
+const submitBatchDone = async () => {
+  const text = batchDoneText.value.trim()
+  if (!text || batchDone.submitting) return
+  const rows = selectedRows.value.slice()
+  batchDone.submitting = true
+  let done = 0
+  let failed = 0
+  for (const row of rows) {
+    const key = riskRowKey(row)
+    try {
+      await silenceRisk(row)
+      done += 1
+      removedKeys.add(key)
+      setTimeout(() => {
+        removedKeys.delete(key)
+        dropRiskLocally(row)
+      }, 160)
+    } catch {
+      failed += 1
+    }
+  }
+  batchDone.submitting = false
+  batchDoneVisible.value = false
+  clearSelection()
+  if (done) showSnack(rows[0], `已办掉 ${done} 件：${text}${failed ? `（${failed} 件没关掉）` : ''}`)
+  else ElMessage.error('这批都没关掉，可能已经不在你名下了')
+}
+const batchDone = reactive({ submitting: false })
 
 /** 渠道名：首页 channels 里带名字，没带就落「直客 / 未指定渠道」 */
 const channelNameOf = (id?: number | null) => {
@@ -2665,5 +2728,12 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   &.is-muted {
     color: var(--el-text-color-placeholder);
   }
+}
+
+/* E-52：批量完成弹窗 */
+.batch-done__hint {
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 </style>

@@ -18,6 +18,9 @@
         <button type="button" class="batch-bar__btn" :disabled="busy" @click="emit('snooze', -1)">
           顺延到下周一
         </button>
+        <button type="button" class="batch-bar__btn" :disabled="busy" @click="emit('done')">
+          批量完成
+        </button>
         <button type="button" class="batch-bar__btn is-primary" :disabled="busy" @click="emit('copy')">
           合并复制催办清单
         </button>
@@ -50,6 +53,8 @@ withDefaults(
 
 /** -1 = 顺延到下周一，其余 = 顺延 N 天 */
 const emit = defineEmits<{
+  /** E-52：批量完成（弹一行统一回执） */
+  (e: 'done'): void
   (e: 'snooze', days: number): void
   (e: 'copy'): void
   (e: 'clear'): void
