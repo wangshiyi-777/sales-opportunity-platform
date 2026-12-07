@@ -18,8 +18,19 @@
   </ContentWrap>
 
   <ContentWrap>
+    <!-- E-34：四象限小矩阵，点一格筛出那一类 -->
+    <ProjectRiskMatrix :rows="list" :show-amount="showAmount" :active="activeCell" @pick="pickCell" />
+    <div class="risk-sort">
+      <span>排序：</span>
+      <el-radio-group v-model="sortBy" size="small">
+        <el-radio-button value="score">按风险分</el-radio-button>
+        <el-radio-button value="days">按停留天数</el-radio-button>
+        <el-radio-button value="money">按欠款</el-radio-button>
+      </el-radio-group>
+      <span class="risk-sort__hint">没有欠款权限时「按欠款」不显示金额，只用于排序</span>
+    </div>
     <el-skeleton v-if="firstLoading" :rows="8" animated />
-    <el-table v-else v-loading="loading" :data="list" stripe :show-overflow-tooltip="true">
+    <el-table v-else v-loading="loading" :data="sortedRows" class="ch-table" :show-overflow-tooltip="true">
       <el-table-column label="排名" type="index" width="70" align="center" />
       <el-table-column label="项目" prop="opportunityName" min-width="200" />
       <el-table-column label="阶段" prop="stage" width="110" />
@@ -41,7 +52,7 @@
       <el-table-column label="停留天数" align="right" width="110">
         <template #default="{ row }">{{ row.staleDays ?? '-' }}</template>
       </el-table-column>
-      <el-table-column label="欠款" align="right" min-width="130">
+      <el-table-column v-if="showAmount" label="欠款" align="right" min-width="130">
         <template #default="{ row }">{{ formatAmount(row.owed) }}</template>
       </el-table-column>
       <el-table-column label="承诺兑现率" align="right" width="120">
@@ -58,6 +69,8 @@
 <script setup lang="ts">
 import { ProjectRisk, ProjectRiskApi, projectRiskLevel } from '@/api/channel/projectrisk'
 import { formatAmount } from '../components/useChannelFormat'
+import ProjectRiskMatrix from './ProjectRiskMatrix.vue'
+import { checkPermi } from '@/utils/permission'
 
 defineOptions({ name: 'ChannelProjectRisk' })
 
@@ -69,6 +82,43 @@ const list = ref<ProjectRisk[]>([])
 
 const percent = (value?: number | null) =>
   value === undefined || value === null ? '-' : (value * 100).toFixed(1) + '%'
+
+// ---------------------------------------------------------------- E-34 四象限 + 排序
+
+/** 欠款维度只有欠款权限可见（与看板/复盘同口径） */
+const showAmount = computed(() => checkPermi(['channel:debt:query']))
+const activeCell = ref('')
+const sortBy = ref<'score' | 'days' | 'money'>('score')
+
+const pickCell = (key: string) => {
+  activeCell.value = key
+}
+
+const BIG = 500000
+const SLOW = 14
+const LONG = 30
+const dayOf = (row: ProjectRisk) => Number(row.staleDays ?? 0)
+const moneyOf = (row: ProjectRisk) => Number(row.owed ?? 0)
+
+/** 象限筛选 + 排序（排序只在当前象限内做，不改变筛选结果） */
+const sortedRows = computed(() => {
+  const key = activeCell.value
+  const MATCH: Record<string, (row: ProjectRisk) => boolean> = {
+    'big-long': (row) => moneyOf(row) >= BIG && dayOf(row) >= LONG,
+    'big-slow': (row) => moneyOf(row) >= BIG && dayOf(row) >= SLOW && dayOf(row) < LONG,
+    'small-long': (row) => moneyOf(row) < BIG && dayOf(row) >= LONG,
+    other: (row) => !(moneyOf(row) >= BIG && dayOf(row) >= SLOW) && !(moneyOf(row) < BIG && dayOf(row) >= LONG),
+    'slow-30': (row) => dayOf(row) >= LONG,
+    'slow-14': (row) => dayOf(row) >= SLOW && dayOf(row) < LONG,
+    moving: (row) => dayOf(row) < SLOW
+  }
+  const rows = key && MATCH[key] ? list.value.filter(MATCH[key]) : list.value.slice()
+  return rows.sort((a, b) => {
+    if (sortBy.value === 'days') return dayOf(b) - dayOf(a)
+    if (sortBy.value === 'money') return moneyOf(b) - moneyOf(a)
+    return Number(b.score) - Number(a.score)
+  })
+})
 
 const getList = async () => {
   loading.value = true
@@ -82,3 +132,18 @@ const getList = async () => {
 
 onMounted(getList)
 </script>
+
+<style scoped lang="scss">
+.risk-sort {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.risk-sort__hint {
+  color: var(--el-text-color-placeholder);
+}
+</style>
