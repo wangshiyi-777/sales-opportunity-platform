@@ -95,3 +95,27 @@
 | **E-48** | ✅ 已落地 (e93a4c6) | `web-admin/src/views/channel/finance/index.vue`、`finance/FinanceQueueBoard.vue` | **财务看板「最久等待告警」**：任一队列最久 ≥ 3 天时卡片转警示色并显示「该催一下了」，点击跳到该队列。 | 仅处理权限可见。 |
 | **E-49** | ✅ 已落地 (37244ce) | `web-admin/src/views/channel/project/board.vue` | **看板「保存视图」**：把当前页签 + 预设 + 筛选组合存成命名视图（本机），顶栏下拉一键切回。 | 本机保存，不上传；仍按当前账号能力过滤。 |
 | **E-50** | ✅ 已落地 | `web-admin/public/m/index.html` | **移动端「商机搜索」**：手机首页顶部加搜索框，按项目名 / 渠道搜商机（调已有搜索接口），结果点开进详情。 | 结果按后端可见范围返回；输入框 ≥16px。 |
+
+---
+
+## 第五阶段：流程效率与自动化作战队列（E-51 ~ E-65）
+
+> **续写依据**：调研 Aurea/其他 CRM 的 Kanban（列计数、拖拽改阶段、WIP 超限提示、分页加载）、Stripe/Ramp 的收款跟进编排与审批队列、Linear 的批量选择与快捷键后，对应到本系统里仍缺的「流程操作」：阶段推进、催收编排、批量审批、逾期资产处置。
+
+| 编号 | 状态 | 主战场文件 | 重磅交互/智能改造规格（必须完整做透） | 权限与边界铁律 |
+| :--- | :--- | :--- | :--- | :--- |
+| **E-51** | 待落地 | `web-admin/src/views/channel/project/detail/ProjectWinCardPanel.vue` | **拿单作战卡「把握度滑杆 + 卡点代填」**：把握度改为 5 档滑杆（20/40/60/80/100）并显示对应阶段提示；卡点输入框旁给「常见卡点」快捷短语（需走流程 / 等预算 / 竞争对手…），点一下插入并记入时间线。 | 沿用 `channel:opportunity:update` 与本单写权限；跨单只见只读。 |
+| **E-52** | 待落地 | `web-admin/src/views/channel/dashboard/index.vue` | **工作台待办「批量完成 + 统一回执」**：多选后底部操作条加「批量完成」，弹一行统一回执（如「已电话催收一轮」），逐条写回执，成功几条报几条。 | 复用 `channel:task:update` 与本人待办校验。 |
+| **E-53** | 待落地 | `web-admin/src/views/channel/project/board.vue` | **看板「行内阶段推进」**：对可写的行给「推进到下一阶段」小按钮（在谈 → 已定 → 已签），点击后行原地更新状态条并留痕，不重拉整表。 | 需 `channel:opportunity:change-stage` + `canWriteCommercial`。 |
+| **E-54** | 待落地 | `web-admin/src/views/channel/accounts/index.vue` | **渠道名录「健康度与最近合作」两行摘要**：每个渠道卡显示合作单数、最近一次成交、90 天以上欠款条，点击进渠道账；数据来自既有画像接口。 | 金额与欠款仅 `channel:debt:query`。 |
+| **E-55** | 待落地 | `web-admin/src/views/channel/receivableledger/index.vue` | **回款台账「按到期日分组折叠」**：列表可切「按到期周分组」，每周一组头写笔数与金额，默认只展开本周与已逾期，其余折叠。 | 只读分组，沿用台账筛选。 |
+| **E-56** | 待落地 | `web-admin/src/views/channel/project/detail/ProjectAcceptancePanel.vue` | **验收面板「待确认清单 + 附件就绪度」**：每条验收列出附件数量与是否缺客户签字，缺的标黄并给「去补」入口。 | 只读；上传沿用既有权限。 |
+| **E-57** | 待落地 | `web-admin/src/views/channel/project/detail/ProjectChangePanel.vue` | **变更面板「金额影响汇总条」**：顶部一行「进行中变更 N 个 · 预计增加金额 X」，点开展开每单的金额与状态。 | 金额仅 `channel:finance:contract`。 |
+| **E-58** | 待落地 | `web-admin/src/views/channel/finance/FinanceQueueBoard.vue` | **财务看板「队列切换看详情」**：卡内前三件可点开一个右侧详情（项目、报称金额、备注、提交人），可直接「去处理」跳到对应台账。 | 仅处理权限。 |
+| **E-59** | 待落地 | `web-admin/src/views/channel/projectrisk/index.vue` | **风险页「一键复制风险清单」**：把当前筛出的风险拼成一段文字（项目、金额、停留天数、原因）复制，用于周会。 | 金额仅欠款权限；话术只读。 |
+| **E-60** | 待落地 | `web-admin/src/views/channel/debt/index.vue` | **欠款页「催款节奏提示」**：按渠道最后一次催款间隔给一句「该再催一次了 / 上周刚催过」的小标签。 | 页面级欠款权限不变。 |
+| **E-61** | 待落地 | `web-admin/src/views/channel/project/detail/ProjectFollowUpPanel.vue` | **跟进面板「下一步待办生成」**：写跟进时可勾「把下一步生成一条待办」，自动带项目与日期。 | 需 `channel:follow-up:create` 与既有待办权限。 |
+| **E-62** | 待落地 | `web-admin/src/views/channel/dashboard/index.vue` | **工作台「待办排序切换」**：最近要处理的事可按「按到期 / 按金额 / 按风险分」排序（本机记忆）。 | 金额排序仅能看金额的角色。 |
+| **E-63** | 待落地 | `web-admin/src/views/channel/project/board.vue` | **看板「列宽密度切换」**：紧凑 / 舒适两档（本机记忆），紧凑态隐藏次要副信息，一屏多看几行。 | 仅影响展示。 |
+| **E-64** | 待落地 | `web-admin/public/m/index.html` | **移动端「一键拨回上次联系人」**：商机详情顶部展示最近一次跟进方式与联系人，点一下直接拨号。 | 仅 `capCustomerContact` 显示号码。 |
+| **E-65** | 待落地 | `web-admin/src/views/channel/reviewboard/index.vue` | **复盘「上周 vs 本周」对比行**：本周卡片旁显示上周同口径数字与增减百分比。 | 口径与周报同源。 |
