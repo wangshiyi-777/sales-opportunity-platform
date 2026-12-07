@@ -1,35 +1,32 @@
 <template>
   <ContentWrap>
-    <!-- 页头 -->
+    <!-- P-05：抬头与阶段页签合成一行（左下划线页签 + 右上新建项目），省掉首屏 44px 空白 -->
     <div class="board-head">
-      <div>
-        <b class="board-title">项目</b>
+      <div class="board-tabs">
+        <button
+          v-for="tab in visibleTabs"
+          :key="tab.key"
+          class="board-tab"
+          :class="{ 'is-active': query.tab === tab.key }"
+          @click="switchTab(tab.key)"
+        >
+          {{ tab.label }}
+          <span class="board-tab__count">{{ counts[tab.key] ?? 0 }}</span>
+          <span
+            v-if="canContract && tab.key === 'collecting' && counts.overdue"
+            class="board-tab__badge"
+          >逾期 {{ counts.overdue }}</span>
+        </button>
       </div>
       <el-button
         type="primary"
+        size="small"
+        class="board-head__new"
         @click="openForm('create')"
         v-hasPermi="['channel:opportunity:create']"
       >
         <Icon icon="ep:plus" class="mr-5px" /> 新建项目
       </el-button>
-    </div>
-
-    <!-- 阶段视图 -->
-    <div class="board-tabs">
-      <button
-        v-for="tab in visibleTabs"
-        :key="tab.key"
-        class="board-tab"
-        :class="{ 'is-active': query.tab === tab.key }"
-        @click="switchTab(tab.key)"
-      >
-        {{ tab.label }}
-        <span class="board-tab__count">{{ counts[tab.key] ?? 0 }}</span>
-        <span
-          v-if="canContract && tab.key === 'collecting' && counts.overdue"
-          class="board-tab__badge"
-        >逾期 {{ counts.overdue }}</span>
-      </button>
     </div>
 
     <!-- E-20：高频作战预设（带实时条数、刷新后仍在）；没有权限的预设直接不出现 -->
@@ -49,9 +46,8 @@
       <span class="presets__hint">按 <kbd>/</kbd> 搜 <kbd>N</kbd> 新建 <kbd>?</kbd> 快捷键</span>
     </div>
 
-    <!-- 再筛 -->
+    <!-- 筛选条 -->
     <div class="board-filters">
-      <span class="board-filters__label">再筛：</span>
       <!-- 三期：卡点与金额相关，纯交付/研发不显示 -->
       <button
         v-if="capSecret || capPresales || capContractView"
@@ -105,6 +101,15 @@ v-if="canPresales" class="board-chip" :class="{ 'is-active': query.flag === 'fol
       >
         <template #prefix><Icon icon="ep:search" /></template>
       </el-input>
+      <!-- P-05：快捷键速查收成 28px 方形按钮，替换掉表格下方两大行灰字说明 -->
+      <button
+        type="button"
+        class="board-help"
+        title="看键盘快捷键（按 ?）"
+        @click="shortcutsVisible = true"
+      >
+        ?
+      </button>
     </div>
 
     <!-- 列表 -->
@@ -338,13 +343,6 @@ v-if="canPresales" class="board-chip" :class="{ 'is-active': query.flag === 'fol
       @current-change="load"
       @size-change="reload"
     />
-
-    <div class="board-note">
-      <span v-if="canContract">阶段条四格依次是：谈 · 签 · 交付 · 收。绿 = 做完，蓝 = 进行中，橙 = 卡住，红 = 逾期或延期。</span>
-      <span class="board-note__keys">
-        点行右侧速览 · <kbd>J</kbd>/<kbd>K</kbd> 上下切单 · <kbd>?</kbd> 看全部快捷键
-      </span>
-    </div>
 
     <el-dialog v-model="shortcutsVisible" title="键盘快捷键" width="380px" append-to-body>
       <div class="shortcut-list">
@@ -926,21 +924,18 @@ onUnmounted(() => {
 </script>
 
 <style scoped lang="scss">
+/* P-05：一行抬头 —— 左：下划线页签；右：新建项目 */
 .board-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 12px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
 
-  .board-title {
-    font-size: 15px;
-  }
-
-  .board-sub {
-    margin-left: 8px;
-    font-size: 13px;
-    color: var(--el-text-color-secondary);
+  &__new {
+    flex: none;
+    height: 30px;
+    margin-bottom: 6px;
   }
 }
 
@@ -949,12 +944,13 @@ onUnmounted(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: 2px;
-  border-bottom: 1px solid var(--el-border-color-lighter);
+  min-width: 0;
 }
 
 .board-tab {
   position: relative;
-  padding: 8px 12px;
+  height: 38px;
+  padding: 0 12px;
   font-size: 14px;
   color: var(--el-text-color-regular);
   background: none;
@@ -989,7 +985,7 @@ onUnmounted(() => {
   }
 }
 
-/* E-20：作战预设胶囊（带条数），压在「再筛」上方一行 */
+/* E-20：作战预设胶囊（带条数），压在筛选条上方一行 */
 .presets {
   display: flex;
   flex-wrap: wrap;
@@ -1058,7 +1054,13 @@ onUnmounted(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin: 12px 0;
+  margin: 10px 0;
+
+  :deep(.el-select__wrapper),
+  :deep(.el-input__wrapper) {
+    min-height: 30px;
+    border-radius: 6px;
+  }
 
   &__label {
     font-size: 13px;
@@ -1066,22 +1068,42 @@ onUnmounted(() => {
   }
 }
 
+/* P-05：筛选控件统一 30px 高、6px 圆角；选中用 1px 主色边 + 浅蓝底，不再用圆滚滚药丸 */
 .board-chip {
-  padding: 4px 12px;
+  height: 30px;
+  padding: 0 12px;
   font-size: 13px;
   color: var(--el-text-color-regular);
-  background: var(--el-fill-color-light);
-  border: 1px solid transparent;
-  border-radius: 14px;
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
   cursor: pointer;
 
   &:hover {
     color: var(--el-color-primary);
+    border-color: var(--el-color-primary-light-5);
   }
 
   &.is-active {
     color: var(--el-color-primary);
     background: var(--el-color-primary-light-9);
+    border-color: var(--el-color-primary);
+  }
+}
+
+.board-help {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  font-size: 14px;
+  color: var(--el-text-color-secondary);
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--el-color-primary);
     border-color: var(--el-color-primary-light-5);
   }
 }
@@ -1171,27 +1193,7 @@ onUnmounted(() => {
   color: var(--el-text-color-secondary);
 }
 
-.board-note {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 12px;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
 
-  &__keys kbd {
-    padding: 0 4px;
-    font-family: inherit;
-    font-size: 11px;
-    line-height: 16px;
-    color: var(--el-text-color-secondary);
-    background: var(--el-fill-color-light);
-    border: 1px solid var(--el-border-color-lighter);
-    border-radius: 3px;
-  }
-}
 
 /* E-03：列表 + 右侧速览并排；窄屏只留列表（点行直接进详情） */
 .board-split {
