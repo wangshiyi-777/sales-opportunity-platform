@@ -24,6 +24,22 @@
         <span v-if="noDueCount > 0" class="plan-warn">· {{ noDueCount }} 期还没填到期日</span>
       </span>
     </div>
+    <!-- E-38：关账前检查——各期合计对不对、有没有期次缺到期日、开票未收拖太久 -->
+    <div class="close-check">
+      <button type="button" class="close-check__btn" :disabled="!activePlans.length" @click="showCheck = !showCheck">
+        {{ showCheck ? '收起关账前检查' : '关账前检查' }}
+        <span v-if="checkIssues.length" class="close-check__n">{{ checkIssues.length }}</span>
+      </button>
+      <span v-if="!checkIssues.length && activePlans.length" class="close-check__ok">各期加起来等于合同额，没有漏项</span>
+    </div>
+    <div v-if="showCheck && checkIssues.length" class="close-check__list">
+      <div v-for="issue in checkIssues" :key="issue.key" class="close-check__row" :class="`is-${issue.tone}`">
+        <span class="close-check__label">{{ issue.label }}</span>
+        <span class="close-check__detail">{{ issue.detail }}</span>
+        <el-button v-if="issue.fixable" link type="primary" size="small" @click="emit('edit', issue.fixable)">去修</el-button>
+      </div>
+    </div>
+
     <el-table v-if="visiblePlans.length" :data="visiblePlans" class="ch-table" size="small">
       <el-table-column label="期次" align="center" prop="installmentNo" width="80" />
       <el-table-column label="名称" align="left" prop="name" min-width="180" />
@@ -254,6 +270,60 @@ const onCommand = (row: ReceivablePlan, command: ActionKey) => {
   else emit('instruction', row, command)
 }
 
+// E-38：关账前检查（只读；能定位到某一期的问题给「去修」）
+const showCheck = ref(false)
+const activePlans = computed(() => props.receivablePlans.filter((row) => row.status === 'active'))
+const checkIssues = computed(() => {
+  const list: { key: string; label: string; detail: string; tone: string; fixable?: number }[] = []
+  const plans = activePlans.value
+  if (!plans.length) {
+    return list
+  }
+  // 1) 到期日缺失：逾期 / 催收 / 账龄全都算不出来
+  const noDue = plans.filter((row) => !row.dueDate)
+  if (noDue.length) {
+    list.push({
+      key: 'no-due',
+      label: `${noDue.length} 期没填到期日`,
+      detail: '到期日缺了，逾期与催收都算不出来',
+      tone: 'warning',
+      fixable: noDue[0].id
+    })
+  }
+  // 2) 开票超 90 天没收：该走催收或折让
+  const stale = plans.filter((row) => {
+    const invoiced = Number(row.invoicedAmount ?? 0)
+    const received = Number(row.allocatedAmount ?? 0) + Number(row.deductedAmount ?? 0)
+    if (!row.dueDate || invoiced <= received) return false
+    const due = new Date(`${String(row.dueDate).slice(0, 10)}T00:00:00`).getTime()
+    return Number.isFinite(due) && Date.now() - due > 90 * 86400000
+  })
+  if (stale.length) {
+    list.push({
+      key: 'stale-invoiced',
+      label: `${stale.length} 期开票超 90 天没收`,
+      detail: '开了票三个月没回款，考虑走催收',
+      tone: 'danger',
+      fixable: stale[0].id
+    })
+  }
+  // 3) 收齐的期次仍挂着有效状态：提醒去关掉，别让列表一直是「处理完的旧账」
+  const settled = plans.filter((row) => {
+    const amount = Number(row.amount ?? 0)
+    const received = Number(row.allocatedAmount ?? 0) + Number(row.deductedAmount ?? 0)
+    return amount > 0 && received >= amount
+  })
+  if (settled.length) {
+    list.push({
+      key: 'settled',
+      label: `${settled.length} 期已经收齐`,
+      detail: '结算时可以核对一遍，确认没有多收或重复核销',
+      tone: 'info'
+    })
+  }
+  return list
+})
+
 const emit = defineEmits<{
   collection: [row: ReceivablePlan, tab?: string]
   edit: [id: number]
@@ -334,5 +404,76 @@ const overdueDays = (row: ReceivablePlan) => {
     color: var(--el-color-primary);
     background: var(--el-color-primary-light-9);
   }
+}
+
+/* E-38：关账前检查 */
+.close-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.close-check__btn {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+  border: 1px solid var(--el-color-primary-light-5);
+  border-radius: 4px;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+}
+
+.close-check__n {
+  margin-left: 4px;
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--el-color-danger);
+  background: var(--el-bg-color);
+  border-radius: 8px;
+}
+
+.close-check__ok {
+  font-size: 12px;
+  color: var(--el-color-success);
+}
+
+.close-check__list {
+  margin-bottom: 8px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+}
+
+.close-check__row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(0, 2fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 10px;
+  font-size: 12px;
+  border-top: 1px solid var(--el-border-color-lighter);
+
+  &:first-child {
+    border-top: none;
+  }
+
+  &.is-danger .close-check__label {
+    color: var(--el-color-danger);
+  }
+
+  &.is-warning .close-check__label {
+    color: var(--el-color-warning-dark-2);
+  }
+}
+
+.close-check__detail {
+  color: var(--el-text-color-secondary);
 }
 </style>
