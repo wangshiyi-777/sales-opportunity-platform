@@ -14,6 +14,17 @@
       content="商机项目管理平台：商机、方案报价、合同回款与项目交付管理。"
     />
     <title>%VITE_APP_TITLE%</title>
+    <script>
+      /* 七期 A-01：首屏前就把新老版本模式挂到 <html> 上，避免先按老版画一帧再跳新版 */
+      ;(function () {
+        try {
+          var edition = localStorage.getItem('CHANNEL_UI_EDITION') || sessionStorage.getItem('CHANNEL_UI_EDITION')
+          document.documentElement.setAttribute('data-ui-edition', edition === 'classic' ? 'classic' : 'apple')
+        } catch (e) {
+          document.documentElement.setAttribute('data-ui-edition', 'apple')
+        }
+      })()
+    </script>
   </head>
   <body>
     <div id="app">

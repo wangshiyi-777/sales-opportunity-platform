@@ -42,7 +42,9 @@
     </div>
 
     <!-- 老板四问：一块面板，电信还欠最醒目 -->
-    <section v-if="canSecret" class="ask">      <div
+    <!-- V-04：老板四问恒四格等分（数据缺了也渲染 0，不留空列） -->
+    <section v-if="canSecret" class="ask">
+      <div
         v-for="item in asks"
         :key="item.key"
         class="ask__item"
@@ -120,6 +122,13 @@
           <div class="ask__value">{{ myDeliveryCount }}</div>
         </div>
       </template>
+
+      <!-- V-04：能力够不上四格时补「今天到期」这一格，保证指标带总是四等分、不下沉半行 -->
+      <div v-if="askFillers > 0" class="ask__item">
+        <div class="ask__label">今天到期</div>
+        <div class="ask__value">{{ todayDueCount }}</div>
+        <div class="ask__hint">今天到期还没办掉的待办</div>
+      </div>
     </section>
 
     <!-- 四期：财务指令池不再独立占一整块；有数据时以折叠块形式挂在待办区上方，0 条时高度为 0 -->
@@ -763,15 +772,26 @@ const copyCollectList = async () => {
 }
 
 /** 把「138.05 万」拆成数字和单位，单位用小字 */
+/**
+ * V-04：把「数值 + 单位」拆开，保证渲染时单位只缀一次。
+ * formatWan 的结果可能是「46.90 万」，也可能是已经很小的「1.2 千」之类；
+ * 这里统一剥掉尾部的「万」，剩下的单位由调用方给（默认「元」），不会出现「46.9 万 元」。
+ */
 const splitWan = (value?: number | string | null) => {
   const text = formatWan(value)
-  return text.endsWith(' 万')
-    ? { value: text.slice(0, -2), unit: '万' }
-    : { value: text, unit: '元' }
+  if (text.endsWith(' 万') || text.endsWith('万')) {
+    return { value: text.replace(/\s*万$/, ''), unit: '万' }
+  }
+  return { value: text, unit: '' }
 }
 /** 本周变化：钱少了是好事（欠款、未收） */
-const weekDelta = (value?: number | null) =>
-  value ? `本周${Number(value) > 0 ? '多了' : '少了'} ${formatWan(Math.abs(Number(value)))}` : ''
+const weekDelta = (value?: number | null) => {
+  if (!value) return ''
+  const text = formatWan(Math.abs(Number(value)))
+  // 已经带「万」的就不再追加单位；否则补「元」，避免「少了 101」这种缺单位的句子
+  const shown = /万$/.test(text) ? text : `${text} 元`
+  return `本周${Number(value) > 0 ? '多了' : '少了'} ${shown}`
+}
 
 interface AskItem {
   key: string
@@ -787,9 +807,24 @@ interface AskItem {
   linkTab?: string
 }
 /** 「138.05 万」去掉单位，只留数字 */
-const wanNum = (value?: number | string | null) => formatWan(value).replace(/\s*万$/, '')
 
 /** 老板四问：电信签了还没跟我们签 / 签了还没收完 / 合同·已收·未收 / 电信还欠我们 */
+/** V-04：非总控视角下指标不足四格时，用「今天到期」补齐，保证四等分不下沉 */
+const askLightCardCount = computed(() => {
+  let n = 0
+  if (inLens('sales') && capPresales) n += 2
+  if (capContractView) n += 1
+  if (inLens('finance') && capFinanceOps) n += 2
+  if (inLens('delivery') && capDeliveryManage) n += 1
+  if (inLens('delivery') && (capDeliveryExec || capDevCode)) n += 1
+  return n
+})
+const askFillers = computed(() => Math.max(0, Math.min(1, 4 - askLightCardCount.value)))
+/** 今天到期还没办掉的待办条数 */
+const todayDueCount = computed(
+  () => filteredRisks.value.filter((row) => overdueDays(row.dueTime) === 0).length
+)
+
 const asks = computed<AskItem[]>(() => {
   const data = summary.value
   const list: AskItem[] = []
@@ -814,8 +849,7 @@ const asks = computed<AskItem[]>(() => {
   list.push({
     key: 'uncollected',
     label: `签了还没收完（${data?.signedNotReceivedCount ?? 0} 个）`,
-    value: wanNum(data?.unpaidAmount),
-    unit: '万',
+    ...splitWan(data?.unpaidAmount),
     exact: `本方合同 ${formatAmount(data?.ownContractAmount, '元')}，已收 ${formatAmount(
       data?.receivedAmount,
       '元'
@@ -1659,7 +1693,9 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
 /* 老板四问 */
 .ask {
   display: grid;
-  grid-template-columns: 1.35fr 1fr 1fr 1fr;
+  /* V-04：四格等分；只有三项时也不会把第四格挤成空列 */
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-flow: row dense;
   background: var(--dash-panel);
   border: 1px solid var(--dash-line);
   border-radius: 10px;
@@ -1715,14 +1751,16 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   color: var(--dash-muted);
 }
 
+/* V-04：副文案允许两行，不再把「开发成本差额 44.02 万 · 收款差额 2.88 …」腰斩 */
 .ask__hint {
-  margin-top: 4px;
+  margin-top: 8px;
   font-size: 12px;
-  line-height: 1.5;
+  line-height: 1.6;
   color: var(--dash-muted);
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .ask__value {
@@ -1744,13 +1782,6 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
 .ask__item.is-debt .ask__value {
   font-size: 36px;
   color: var(--dash-debt);
-}
-
-.ask__hint {
-  margin-top: 8px;
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--dash-muted);
 }
 
 .ask__delta {

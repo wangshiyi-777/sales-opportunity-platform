@@ -4,6 +4,8 @@ import { useAppStore } from '@/store/modules/app'
 import { Backtop } from '@/components/Backtop'
 import { Setting } from '@/layout/components/Setting'
 import { useRenderLayout } from './components/useRenderLayout'
+import { useRenderAppleLayout } from './components/useRenderAppleLayout'
+import { useUiEdition } from '@/hooks/web/useUiEdition'
 import { useDesign } from '@/hooks/web/useDesign'
 import { getLayoutRenderMode } from '@/utils/layout'
 import ChannelAgentPanel from '@/views/channel/components/agent/ChannelAgentPanel.vue'
@@ -22,6 +24,9 @@ const collapse = computed(() => appStore.getCollapse)
 
 const layout = computed(() => appStore.getLayout)
 
+// 七期 A-01/A-02：apple 模式走 Cupertino 悬浮主舞台壳层；classic 零污染还原老版布局
+const { isApple } = useUiEdition()
+
 // 多页签关闭时，把页签高度归零，避免各布局里的 calc(100% - top-tool - tags-view) 留出空白
 const tagsViewHeight = computed(() => (appStore.getTagsView ? undefined : '0px'))
 
@@ -30,6 +35,10 @@ const handleClickOutside = () => {
 }
 
 const renderLayout = () => {
+  if (unref(isApple)) {
+    const { renderApple } = useRenderAppleLayout()
+    return renderApple()
+  }
   switch (getLayoutRenderMode(unref(layout))) {
     case 'classic':
       const { renderClassic } = useRenderLayout()
