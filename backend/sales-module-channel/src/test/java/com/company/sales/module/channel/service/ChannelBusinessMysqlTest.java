@@ -939,6 +939,25 @@ class ChannelBusinessMysqlTest {
     }
 
     /**
+     * E-69：财务队列按渠道归组，需要渠道名与渠道编号一起下发；
+     * 来源商机指定了主渠道的，指令自带渠道名；没指定渠道的给空，前端归到「未指定渠道」。
+     */
+    @Test
+    void pendingInstructionsCarryChannelNameForGrouping() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_party(id,code,name,kind,owner_user_id,tenant_id) VALUES(9,'P9','华东电信','organization',1,1)");
+        jdbc.update("UPDATE channel_opportunity SET primary_channel_party_id=9 WHERE id=1");
+        financeInstructionService.create(new com.company.sales.module.channel.service.finance
+                .ChannelFinanceInstructionService.Request("check_receipt", 1L, 1L, null, new BigDecimal("100"),
+                null, null, null, "分期到账", null, null));
+        Map<String, Object> row = financeInstructionService.pending(null).stream()
+                .filter(item -> "check_receipt".equals(item.get("instruction_type")))
+                .findFirst().orElseThrow();
+        assertEquals("华东电信", row.get("channel_name"), "指令要带上渠道名，前端按渠道归组");
+        assertEquals(9L, ((Number) row.get("channel_party_id")).longValue());
+    }
+
+    /**
      * E-12：财务确认到账时可以手动指定「核销到哪一期」。
      * ① 指定同合同的有效期次 → 核销到这一期（而不是系统默认的最早一期）；
      * ② 指定别家合同的期次 → 拒；③ 指定已收清的期次 → 拒（报错说清是期次问题）。

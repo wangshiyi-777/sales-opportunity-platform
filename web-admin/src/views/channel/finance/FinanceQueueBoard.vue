@@ -9,7 +9,15 @@
       <span class="queue-board__title">财务今天要处理</span>
       <span class="queue-board__hint">点卡片进入对应台账逐件处理</span>
     </div>
-    <div class="queue-board__cards">
+    <!-- E-69：按渠道看（同渠道一次处理完）；默认收起，需要时才展开 -->
+    <div class="queue-board__mode">
+      <button type="button" :class="{ 'is-active': viewMode === 'card' }" @click="viewMode = 'card'">按指令</button>
+      <button type="button" :class="{ 'is-active': viewMode === 'channel' }" @click="viewMode = 'channel'">按渠道</button>
+    </div>
+
+    <FinanceChannelGroups v-if="viewMode === 'channel'" :rows="pending" @peek="(key, id) => emit('peek', key, id)" />
+
+    <div v-else class="queue-board__cards">
       <button
         v-for="card in cards"
         :key="card.key"
@@ -49,6 +57,13 @@
 import { FinanceInstructionApi, FinanceInstruction } from '@/api/channel/financeinstruction'
 import { formatWan } from '../components/useChannelFormat'
 import { checkPermi } from '@/utils/permission'
+import FinanceChannelGroups from './FinanceChannelGroups.vue'
+
+/** E-69：两种看法（本机记忆）：按指令（卡）/ 按渠道（分组） */
+const viewMode = ref<'card' | 'channel'>(
+  (localStorage.getItem('channel-finance-queue-mode') as 'card' | 'channel') || 'card'
+)
+watch(viewMode, (value) => localStorage.setItem('channel-finance-queue-mode', value))
 
 defineOptions({ name: 'FinanceQueueBoard' })
 
@@ -142,6 +157,33 @@ defineExpose({ reload: load })
 .queue-board__hint {
   font-size: 12px;
   color: var(--el-text-color-secondary);
+}
+
+/* E-69：按指令 / 按渠道 */
+.queue-board__mode {
+  display: inline-flex;
+  gap: 2px;
+  margin-bottom: 8px;
+  padding: 2px;
+  background: var(--el-fill-color-light);
+  border-radius: 6px;
+
+  button {
+    height: 22px;
+    padding: 0 10px;
+    font-size: 12px;
+    color: var(--el-text-color-regular);
+    background: transparent;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+
+    &.is-active {
+      color: var(--el-color-primary);
+      background: var(--el-bg-color);
+      font-weight: 500;
+    }
+  }
 }
 
 .queue-board__cards {

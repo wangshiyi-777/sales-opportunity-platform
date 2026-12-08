@@ -19,6 +19,13 @@
 
 ## 二、已落地亮点记录（Shipped）
 
+### 2026-12-08 「第六阶段 E-69」财务队列「按渠道归组」
+
+- 落地：`FinanceQueueBoard.vue` 加「按指令 / 按渠道」切换（本机记忆）；`FinanceChannelGroups.vue` 把同渠道的待开票 / 待查账指令聚成一组，组头给件数、合计、最久等了几天（超过 3 天标红），展开看明细，行尾「去看」直达指令详情抽屉。后端 `pending` 下发 `channel_name` 与 `channel_party_id`（沿用商机可见性），没认到渠道的归「未指定渠道」并排最后。
+- 单测：`pendingInstructionsCarryChannelNameForGrouping` —— 主渠道有值时指令带渠道名与编号。
+- 边界：整块沿用 `channel:finance:instruction:handle`，渠道名只看得到当前账号可见的商机。
+- 门禁：`check-ux-boldness.sh` / `pnpm ts:check` / `check-channel-services.sh` 全绿（181 + 7）。
+
 ### 2026-12-08 「第六阶段 E-68」工作台「今天先打这三个电话」
 
 - 落地：`DashTopCalls.vue` 在工作台待办区上方给一张紧凑卡：从当前可见待办里按「逾期天数 → 多久没动 → 金额」取前三单，每行给事由、金额（有金额权限才显示）、多久没动、上次怎么谈的；点一行直接打开该单「跟进」页签去记跟进。同一单只出现一次、渠道级待办不进卡。

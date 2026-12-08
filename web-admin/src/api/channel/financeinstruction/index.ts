@@ -30,6 +30,9 @@ export interface FinanceInstruction {
   plan_name?: string | null
   plan_amount?: number | string | null
   plan_outstanding?: number | string | null
+  /** E-69：所属渠道名（后端 pending 一并下发，按可见范围） */
+  channel_name?: string | null
+  channel_party_id?: number | null
   create_time?: string
 }
 

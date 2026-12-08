@@ -109,6 +109,10 @@ public class ChannelFinanceInstructionService {
                 + " i.requester_user_id, i.requested_amount, i.invoice_type, i.tax_rate, i.buyer_snapshot_json,"
                 + " i.requester_note, i.requester_file_ids, i.create_time, op.name AS opportunity_name,"
                 + " c.name AS contract_name, c.code AS contract_code,"
+                // E-69：同渠道的指令聚在一起处理，卡头要报渠道名（可见性沿用下面 op 的规则）
+                + " (SELECT cp.name FROM channel_party cp WHERE cp.id=op.primary_channel_party_id"
+                + "   AND cp.tenant_id=op.tenant_id AND cp.deleted=0) channel_name,"
+                + " op.primary_channel_party_id AS channel_party_id,"
                 // 核实到账前一眼看清：这份合同总共多少、已收多少、这一期还差多少
                 + " " + CONTRACT_RECEIVED + " contract_received,"
                 + " " + EFFECTIVE_AMOUNT + " contract_amount,"
