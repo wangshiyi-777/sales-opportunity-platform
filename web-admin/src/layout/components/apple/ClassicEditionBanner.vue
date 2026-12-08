@@ -24,26 +24,27 @@ const backToApple = () => setEdition('apple')
     @click="backToApple"
   >
     <span class="classic-banner__dot"></span>
-    当前是经典老版
-    <span class="classic-banner__link">回到新版视图 ›</span>
+    <span class="classic-banner__text">经典老版</span>
+    <span class="classic-banner__link">回到新版 ›</span>
   </button>
 </template>
 
 <style scoped>
+/*
+ * 七期：老版提示胶囊固定在「左侧导航栏底部空白区」（宽 210px 那条，右边永远没有内容），
+ * 既不挡列表文字、不盖右上角头像，也不遮挡任何行内点击。
+ * 窄屏（<900px）侧栏收起时改成贴左下角，同样压在外面的空白处。
+ */
 .classic-banner {
   position: fixed;
-  /*
-   * 七期：贴屏幕底边居中（离底 14px），只压在外面的空白处；
-   * 不占顶栏、不挡页面标题、不盖右上角头像与返回键。
-   */
-  bottom: 14px;
-  left: 50%;
-  transform: translateX(-50%);
+  bottom: 16px;
+  left: 14px;
   z-index: 2600;
   display: inline-flex;
   gap: 7px;
   align-items: center;
-  height: 28px;
+  max-width: 186px;
+  height: 30px;
   padding: 0 11px;
   font-size: 12px;
   color: var(--el-color-primary);
@@ -54,9 +55,15 @@ const backToApple = () => setEdition('apple')
   box-shadow: 0 1px 3px rgb(16 24 40 / 8%);
 }
 
-
+.classic-banner__text,
+.classic-banner__link {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 .classic-banner__dot {
+  flex: none;
   width: 5.5px;
   height: 5.5px;
   background: var(--el-color-primary);
@@ -64,6 +71,7 @@ const backToApple = () => setEdition('apple')
 }
 
 .classic-banner__link {
+  flex: none;
   font-weight: 500;
 }
 
