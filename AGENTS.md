@@ -80,11 +80,20 @@
    ```bash
    bash deploy/deploy-live.sh
    ```
+5. **真机浏览器像素几何门禁与双 AI 极省额度把关**（凡涉及 `web-admin/` 前端或 `/m/` 改动）：
+   - 部署后必跑 0 Token 真机无头 Chrome 探针更新线上截图与 DOM 布局 X 光片：
+     ```bash
+     node backend/script/probe-live-ui.mjs
+     ```
+   - 调用 `@visual-eye`（`zai-glm-5-3-flash` 多模态视觉质检员，`steps: 3`）看 `.openchamber/screenshots/latest/*.png` 拦截错位、乱码与违和色块；
+   - **`zai-glm-5-3` 稀缺额度保护铁律**：主力模型 `deepseek-v4-1-flash` 严禁自行在 `epic-queue.md` 编造续写新课题，也严禁每轮调用 `@chief-critic`！`@chief-critic`（`zai-glm-5-3`，硬件锁死 `steps: 3` 且禁读源码，只读 80 行 `.rvtmp/ui-xray-summary.txt`）**仅在每满 5 轮批次收尾或队列清空需派发下一批最多 3 项图纸时调用 1 次**（单次约 3,000 Tokens）。
 
 ---
 
 ## 6. 快捷进化命令索引
 
-- `/spark`（定义于 `.opencode/commands/spark.md`）：自我寻找新亮点——读品味记忆 → 扫描痛点 → 提 5 砍 4 → 落地 Top 1 精品 → 跑绿门禁并登记验收卡。
+- `/marathon`（定义于 `.opencode/commands/marathon.md`）：双 AI 精控 5 轮进化批次（Flash 照图施工上线 + 真机 Chrome 像素探针 + `@visual-eye` 看图 + 第 5 轮收尾呼叫 1 次 `@chief-critic` 毒舌终审）。
+- `/review`（定义于 `.opencode/commands/review.md`）：一键跑真机 Chrome 截屏探针 + `@visual-eye` 看图 + 呼叫 1 次 `@chief-critic`（`zai-glm-5-3`）终审并按「加一必减一」派发下一批最多 3 个精品图纸。
+- `/spark`（定义于 `.opencode/commands/spark.md`）：单轮精品进化（先拆 1 处旧冗余再落 1 处原位新交互 + 真机截图看图验收，零消耗 `zai-glm-5-3` 额度）。
 - `/heal`（定义于 `.opencode/commands/heal.md`）：分批自动消解 `docs/代码审查问题清单-20261202.md` 中的数据/权限/并发隐患并补齐回归单测。
 - `/patrol`（定义于 `.opencode/commands/patrol.md`）：对 7 角色 + 跨单兼职做一轮「零死按钮、零内层 403、零敏感金额泄露」专项巡检。
