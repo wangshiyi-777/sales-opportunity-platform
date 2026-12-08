@@ -112,7 +112,7 @@
 | **E-56** | ✅ 已落地 | `web-admin/src/views/channel/project/detail/ProjectAcceptancePanel.vue` | **验收面板「待确认清单 + 附件就绪度」**：每条验收列出附件数量与是否缺客户签字，缺的标黄并给「去补」入口。 | 只读；上传沿用既有权限。 |
 | **E-57** | ✅ 已落地 (1c07dcf) | `web-admin/src/views/channel/project/detail/ProjectChangePanel.vue` | **变更面板「金额影响汇总条」**：顶部一行「进行中变更 N 个 · 预计增加金额 X」，点开展开每单的金额与状态。 | 金额仅 `channel:finance:contract`。 |
 | **E-58** | ✅ 已落地 | `web-admin/src/views/channel/finance/FinanceQueueBoard.vue` | **财务看板「队列切换看详情」**：卡内前三件可点开一个右侧详情（项目、报称金额、备注、提交人），可直接「去处理」跳到对应台账。 | 仅处理权限。 |
-| **E-59** | 待落地 | `web-admin/src/views/channel/projectrisk/index.vue` | **风险页「一键复制风险清单」**：把当前筛出的风险拼成一段文字（项目、金额、停留天数、原因）复制，用于周会。 | 金额仅欠款权限；话术只读。 |
+| **E-59** | ✅ 已落地 | `web-admin/src/views/channel/projectrisk/index.vue` | **风险页「一键复制风险清单」**：把当前筛出的风险拼成一段文字（项目、金额、停留天数、原因）复制，用于周会。 | 金额仅欠款权限；话术只读。 |
 | **E-60** | 待落地 | `web-admin/src/views/channel/debt/index.vue` | **欠款页「催款节奏提示」**：按渠道最后一次催款间隔给一句「该再催一次了 / 上周刚催过」的小标签。 | 页面级欠款权限不变。 |
 | **E-61** | 待落地 | `web-admin/src/views/channel/project/detail/ProjectFollowUpPanel.vue` | **跟进面板「下一步待办生成」**：写跟进时可勾「把下一步生成一条待办」，自动带项目与日期。 | 需 `channel:follow-up:create` 与既有待办权限。 |
 | **E-62** | 待落地 | `web-admin/src/views/channel/dashboard/index.vue` | **工作台「待办排序切换」**：最近要处理的事可按「按到期 / 按金额 / 按风险分」排序（本机记忆）。 | 金额排序仅能看金额的角色。 |

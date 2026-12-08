@@ -42,6 +42,10 @@
         >
           <Icon icon="ep:document" class="mr-4px" /> 对账单
         </el-button>
+        <!-- E-59：周会用——把当前范围的风险项目拼成一段文字复制 -->
+        <el-button plain title="把当前筛选出的欠款项目拼成一段文字，周会直接念/发群里" @click="copyRiskDigest">
+          <Icon icon="ep:copy-document" class="mr-4px" /> 复制风险清单
+        </el-button>
         <!-- 渠道级工具：都按当前选中的渠道打开，不再各占一个菜单 -->
         <el-dropdown trigger="click" @command="openTool">
           <el-button> 更多 <Icon icon="ep:arrow-down" class="ml-4px" /> </el-button>
@@ -1203,6 +1207,66 @@ const removeWriteoff = async (item: DebtWriteoff) => {
   await DebtApi.deleteWriteoff(item.id)
   message.success('已删除')
   await getData()
+}
+
+// ---------------------------------------------------------------- E-59 风险清单复制
+
+/**
+ * E-59：把欠款页当前筛选出的「风险项目」拼成一段纯文本，周会上直接念/发。
+ * 口径：有欠款的项目（开发成本差额 + 实际收款差额 > 0），按欠款从大到小；
+ * 金额只在有欠款权限时出现（没有就只列项目与原因），零 Emoji、不使用表格符号。
+ */
+const buildRiskDigest = () => {
+  const risky = filteredProjects.value
+    .map((row) => ({ row, gap: positiveGap(row) }))
+    .filter((item) => item.gap > 0)
+    .sort((a, b) => b.gap - a.gap)
+    .slice(0, 20)
+  if (!risky.length) {
+    return ''
+  }
+  const today = new Date()
+  const lines: string[] = [
+    `渠道欠款风险清单（${today.getMonth() + 1} 月 ${today.getDate()} 日，共 ${risky.length} 个）`,
+    ''
+  ]
+  risky.forEach((item, index) => {
+    const parts = [`${index + 1}. ${item.row.opportunityName}`]
+    if (channel.value === undefined && item.row.channelName) parts.push(item.row.channelName)
+    if (Number.isFinite(item.gap)) parts.push(`还欠 ${formatAmount(item.gap, '')} 元`)
+    if (item.row.debtSinceDate) {
+      const days = Math.floor((today.getTime() - new Date(`${String(item.row.debtSinceDate).slice(0, 10)}T00:00:00`).getTime()) / 86400000)
+      if (days > 0) parts.push(`已挂 ${days} 天`)
+    }
+    if (item.row.missing) parts.push(`缺 ${item.row.missing}`)
+    if (item.row.collectionPartyName) parts.push(`经${item.row.collectionPartyName}回款`)
+    lines.push(parts.join('，'))
+  })
+  const sum = risky.reduce((acc, item) => acc + item.gap, 0)
+  lines.push('', `合计 ${formatAmount(sum, '')} 元（前 ${risky.length} 个）`)
+  return lines.join('\n')
+}
+
+/** 复制风险清单：成功后提示条数 */
+const copyRiskDigest = async () => {
+  const text = buildRiskDigest()
+  if (!text) {
+    message.info('当前没有欠款项目，无清单可复制')
+    return
+  }
+  try {
+    await navigator.clipboard.writeText(text)
+  } catch {
+    const area = document.createElement('textarea')
+    area.value = text
+    area.style.position = 'fixed'
+    area.style.opacity = '0'
+    document.body.appendChild(area)
+    area.select()
+    document.execCommand('copy')
+    document.body.removeChild(area)
+  }
+  message.success('风险清单已复制，可直接贴到周会群')
 }
 
 // ---------------------------------------------------------------- E-43 承诺摘要
