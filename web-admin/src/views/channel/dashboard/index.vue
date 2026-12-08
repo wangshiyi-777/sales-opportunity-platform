@@ -1601,10 +1601,10 @@ const loadMyLedger = async () => {
   }
 }
 /** 去回款台账，直接落在「逾期」筛选上 */
-const goLedgerOverdue = () => router.push({ path: '/channel/receivable-ledger', query: { focus: 'overdue' } })
+const goLedgerOverdue = () => router.push({ path: '/channel/finance', query: { tab: 'receivable-ledger', focus: 'overdue' } })
 /** 直接落到「逾期 + 只看从没催过」，省得进台账再勾一遍 */
 const goLedgerNeverTouched = () =>
-  router.push({ path: '/channel/receivable-ledger', query: { focus: 'overdue', neverTouched: '1' } })
+  router.push({ path: '/channel/finance', query: { tab: 'receivable-ledger', focus: 'overdue', neverTouched: '1' } })
 
 /** 把带 ?tab= 的路由拆成 path + query 再跳（空状态向导与右栏老账条共用） */
 const goRoute = (route: string) => {

@@ -739,6 +739,12 @@ async function main() {
       }
       await measureAndCapture(cdp, sessionId, pg, shotDir, failures, xrayLines)
     }
+
+    // 壳层入口实测：逐个点左侧一级导航，任何一项点进 404 兜底页就判失败。
+    // 起因：菜单重组后侧栏写死的旧路径（如 /channel/accounts）与真实路由脱节，
+    // 页面本身探针全绿，但用户一点「渠道」就是 404 —— 这类死入口必须被门禁抓住。
+    const navReport = await auditShellNav(cdp, sessionId, failures, xrayLines).catch(() => null)
+    if (navReport) console.log('   · 壳层入口实测：' + navReport)
   } finally {
     cdp.close()
     proc.kill('SIGKILL')
@@ -755,6 +761,150 @@ async function main() {
   }
 
   console.log(`✅ [全站真机视觉探针完成] 已更新页面与弹窗截图至 .openchamber/screenshots/latest/，视觉 X 光报告已写入 .rvtmp/ui-xray-summary.txt`)
+}
+
+
+/**
+ * 壳层入口实测：把左侧一级入口逐个点一遍，检查是否落到 404 兜底页。
+ * - 新版（.ap-side）与老版（.el-menu）两种壳层都会点；
+ * - 每一项之前都先回到起点页，避免子路由状态互相影响；
+ * - 任一项 404 记入 failures（致命），结果同时写进 X 光报告。
+ * @returns {Promise<string|null>} 一行摘要；没有壳层时返回 null
+ */
+/**
+ * 打开工作台并指定壳层版本。
+ * 必须在导航「之后」再写一次 data-ui-edition：SPA 启动时会按 localStorage 重置一次属性，
+ * 只写在导航前会被覆盖，导致老版那一轮实际量到的是新版侧栏。
+ */
+async function openWorkbench(cdp, sessionId, edition = 'apple') {
+  await cdp
+    .send(
+      'Runtime.evaluate',
+      { expression: `localStorage.setItem('CHANNEL_UI_EDITION', ${JSON.stringify(edition)})` },
+      sessionId
+    )
+    .catch(() => null)
+  await cdp.send('Page.navigate', { url: `${BASE_URL}/channel/workbench` }, sessionId).catch(() => null)
+  await waitForPageReady(cdp, sessionId, 'workbench').catch(() => null)
+  await cdp
+    .send(
+      'Runtime.evaluate',
+      {
+        expression: `(() => {
+          localStorage.setItem('CHANNEL_UI_EDITION', ${JSON.stringify(edition)});
+          document.documentElement.setAttribute('data-ui-edition', ${JSON.stringify(edition)});
+          return document.documentElement.getAttribute('data-ui-edition');
+        })()`
+      },
+      sessionId
+    )
+    .catch(() => null)
+  await sleep(600)
+}
+
+const openWorkbenchWithApple = (cdp, sessionId) => openWorkbench(cdp, sessionId, 'apple')
+
+async function auditShellNav(cdp, sessionId, failures, xrayLines) {
+  const evalJson = (expression) =>
+    cdp
+      .send('Runtime.evaluate', { returnByValue: true, expression }, sessionId)
+      .then((r) => r?.result?.value)
+      .catch(() => null)
+
+  // 新版与经典老版两套壳层都要点：老版菜单树是另一份数据，新版修好不代表老版没死入口。
+  // 先测老版（侧栏最深蓝、菜单最全），再切回新版 —— 与用户实际打开网站的第一屏一致。
+  const reports = []
+  for (const edition of ['classic', 'apple']) {
+    await cdp
+      .send(
+        'Runtime.evaluate',
+        {
+          expression: `(() => {
+            localStorage.setItem('CHANNEL_UI_EDITION', ${JSON.stringify(edition)});
+            document.documentElement.setAttribute('data-ui-edition', ${JSON.stringify(edition)});
+          })()`
+        },
+        sessionId
+      )
+      .catch(() => null)
+    const report = await auditShellNavOnce(cdp, sessionId, edition, failures, xrayLines)
+    if (report) reports.push(`${edition === 'classic' ? '老版' : '新版'} ${report}`)
+  }
+  return reports.length ? reports.join(' | ') : null
+}
+
+/** 单一壳层的一次入口实测 */
+async function auditShellNavOnce(cdp, sessionId, edition, failures, xrayLines) {
+  const evalJson = (expression) =>
+    cdp
+      .send('Runtime.evaluate', { returnByValue: true, expression }, sessionId)
+      .then((r) => r?.result?.value)
+      .catch(() => null)
+
+  // 先落到一个有壳层的页面（按本轮要测的版本）
+  await openWorkbench(cdp, sessionId, edition)
+  await waitForPageReady(cdp, sessionId, 'workbench').catch(() => null)
+  await sleep(500)
+
+  const info = await evalJson(`(() => {
+    // 只认新版壳层的 6 个一级入口；老版菜单的父子项名字会重复，容易点重复项，单独再测一遍
+    const apple = [...document.querySelectorAll('.ap-side__nav .ap-side__item')];
+    if (apple.length) {
+      return {
+        kind: 'apple',
+        labels: apple.map((el) => (el.querySelector('.ap-side__label')?.textContent || '').trim())
+      };
+    }
+    const legacy = [...document.querySelectorAll('.el-sub-menu__title, .el-menu-item')]
+      .filter((el) => el.getBoundingClientRect().height > 8)
+      .slice(0, 9)
+      .map((el) => (el.textContent || '').trim());
+    return legacy.length ? { kind: 'legacy', labels: legacy } : null;
+  })()`)
+  if (!info || !info.labels?.length) return null
+
+  const selector = info.kind === 'apple' ? '.ap-side__nav .ap-side__item' : '.el-sub-menu__title, .el-menu-item'
+  const startUrl = `${BASE_URL}/channel/workbench`
+  const good = []
+  const bad = []
+
+  for (let i = 0; i < info.labels.length; i++) {
+    // 每项之前回到起点页：导航后再写一次壳层版本，避免 SPA 启动覆盖
+    await openWorkbench(cdp, sessionId, edition)
+    await sleep(300)
+    const clicked = await evalJson(`(() => {
+      const items = [...document.querySelectorAll(${JSON.stringify(selector)})].filter(
+        (el) => el.getBoundingClientRect().height > 8
+      );
+      const el = items[${i}];
+      if (!el) return false;
+      el.click();
+      return true;
+    })()`)
+    if (!clicked) continue
+    await sleep(1800)
+    const state = await evalJson(`(() => ({
+      path: location.pathname,
+      notFound: document.body.innerText.includes('抱歉，您访问的页面不存在')
+    }))()`)
+    if (!state) continue
+    if (state.notFound) {
+      bad.push(`${info.labels[i]} → ${state.path}`)
+      failures.push(`[壳层入口 404] 点侧栏「${info.labels[i]}」落到 ${state.path} 的 404 兜底页！`)
+    } else {
+      good.push(`${info.labels[i]} → ${state.path}`)
+    }
+  }
+
+  // 复位，后面的截图不受影响（固定回新版工作台）
+  await openWorkbenchWithApple(cdp, sessionId)
+
+  xrayLines.push('')
+  xrayLines.push(`## [壳层入口实测] ${info.kind === 'apple' ? '新版侧栏' : '经典老版菜单'} · ${bad.length ? `${bad.length} 项 404` : '全部可点'}`)
+  xrayLines.push(`- 通过 ${good.length} 项：${good.join('；') || '无'}`)
+  if (bad.length) xrayLines.push(`- 404 ${bad.length} 项：${bad.join('；')}`)
+
+  return `${good.length} 项可点${bad.length ? `，${bad.length} 项 404：${bad.join('；')}` : '，零 404'}`
 }
 
 main().catch((err) => {

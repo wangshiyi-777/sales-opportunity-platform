@@ -769,7 +769,7 @@ const applyRouteFilter = (fetch = true) => {
   if (changed && fetch) {
     getList()
   }
-  // 侧边栏「导入 Excel」是同一个页面挂在不同路由上（/channel/deal/import），
+  // 侧边栏「导入 Excel」是同一个页面挂在不同路由上（台账明细 › 商机 › 导入 Excel，路径以 /import 结尾），
   // 进来就把导入抽屉打开，不用再点一次
   if (route.path.endsWith('/import') && !route.query.name) {
     nextTick(() => importRef.value?.open())

@@ -588,9 +588,9 @@ const anomalyInput = computed(() => ({
 /** 点体检胶囊：财务类去回款台账对应筛选，价格类就地补 */
 const onAnomalyAction = (action: 'ledger-overdue' | 'ledger-invoiced' | 'collect' | 'fix-agreed' | 'fix-cost' | 'plan-receivable') => {
   if (action === 'ledger-overdue') {
-    router.push({ path: '/channel/receivable-ledger', query: { focus: 'overdue' } })
+    router.push({ path: '/channel/finance', query: { tab: 'receivable-ledger', focus: 'overdue' } })
   } else if (action === 'ledger-invoiced') {
-    router.push({ path: '/channel/receivable-ledger', query: { focus: 'invoiced_not_received' } })
+    router.push({ path: '/channel/finance', query: { tab: 'receivable-ledger', focus: 'invoiced_not_received' } })
   } else if (action === 'plan-receivable' || action === 'collect') {
     // 打开商机详情的「收」分组（内嵌详情自己的 open 会按 tab 落到收/合同）
     bodyRef.value?.open?.({ id: id.value, name: opp.value?.name }, 'receivable')

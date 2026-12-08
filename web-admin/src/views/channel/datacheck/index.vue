@@ -104,7 +104,7 @@ const overallText = computed(() => {
 const checkLink = (key: string): string | null => {
   if (!key) return null
   if (['missingCost', 'missingAgreed', 'wonWithoutContract', 'noFollowUp'].includes(key)) {
-    return '/channel/opportunity'
+    return '/channel/ledger-detail/opportunity'
   }
   return null
 }

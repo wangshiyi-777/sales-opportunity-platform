@@ -4856,3 +4856,13 @@
 - **A-16 PASS**（7a59e37）：自检 / 风险 / 备份 / 复盘 / 应付 / 全站 `el-divider` 收口 / `/m/` 抓手条。
 - **七期队列 A-01 ~ A-16 收官**。总审短板清单（留八期）：存量约 22 处 `el-divider` 仍靠全局收口、`importbackup` 类页面 `el-card` 仍靠全局换肤、`/m/` 抓手条双源死代码（已在收官前清掉，改为单一 `36×4 / radius 2` 定义）、`/m/` 弹层态探针覆盖偏薄。
 - 下一期（八期）建议方向：① 存量带分隔线抽屉逐个换 `ap-form-group` 真模板；② `el-empty` / `el-descriptions` / 分页器 apple 化；③ `/m/` 令牌单一源 + 弹层态 X 光子集探针；④ 把「分组盒>0、气泡=0、fields 算术吻合」写成 `probe-live-ui.mjs` 硬断言。
+
+## 修复（2026-12-09）· 侧栏「渠道」点开是 404
+
+- **根因**：七期壳层重写时把侧栏「渠道」写死成 `/channel/accounts`，菜单重组后该路径已无对应路由（真实页面是 `/channel/ledger` 渠道账）。同批写死的 `/channel/debt`、`/channel/receivable-ledger`、`/channel/project-risk`、`/channel/reviewboard`、`/channel/contract`、`/channel/opportunity`、`/channel/deal/import` 也一并失效。页面本身探针全绿，只有「点入口」这一步没人测，于是 404 一直没被抓到。
+- **修复**：
+  1. 侧栏「渠道」改指 `/channel/ledger`，并把「财务 / 复盘」的命中条件补上台账明细分组下的路径；
+  2. 命令台「渠道欠款」、项目详情「去回款台账」、空状态向导「复盘」、数据自检「去补」、导入与备份「导入 Excel」等 7 处写死旧路径改到真实路由；
+  3. `legacyLeafRoutes.ts` 补 11 条旧路径 → 真实页面的兼容跳转，旧收藏夹不再落 404；
+  4. **门禁补强**：`probe-live-ui.mjs` 新增「壳层入口实测」——分别按新版与经典老版把左侧一级入口逐个点一遍，任何一项落到 404 兜底页直接判致命，结果写进 `.rvtmp/ui-xray-summary.txt`。当前实测：老版 9 项、新版 6 项，零 404。
+- 门禁：`ts:check` exit 0、`check-ux-boldness.sh` exit 0、`deploy-live.sh` PC/H5/API 全 200、`probe-live-ui.mjs` 全绿。

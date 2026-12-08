@@ -21,7 +21,24 @@ export const LEGACY_LEAF_ROUTES: Record<string, string> = {
   '/channel/finance-invoices': '/channel/finance',
   '/channel/finance-payables': '/channel/finance',
   // 合同归档已挪到项目「签」段发起的抽屉
-  '/channel/finance-archive': '/channel/project'
+  '/channel/finance-archive': '/channel/project',
+
+  // ---- 壳层重写后写死过的旧侧栏 / 旧命令台路径（点进去全是 404，统一接回真实页面）----
+  // 侧栏「渠道」曾指向 /channel/accounts，真实页面是渠道账（每个渠道一本账）
+  '/channel/accounts': '/channel/ledger',
+  // 欠款、回款台账、项目风险：真实页面在「台账明细」分组下
+  '/channel/debt': '/channel/ledger-detail/debt',
+  '/channel/receivableledger': '/channel/ledger-detail/receivable-ledger',
+  '/channel/receivable-ledger': '/channel/ledger-detail/receivable-ledger',
+  '/channel/project-risk': '/channel/ledger-detail/project-risk',
+  // 商机 / 合同台账、导入 Excel 的旧路径
+  '/channel/opportunity': '/channel/ledger-detail/opportunity',
+  '/channel/contract': '/channel/ledger-detail/contract',
+  '/channel/deal': '/channel/ledger-detail/deal',
+  '/channel/deal/import': '/channel/ledger-detail/deal/import',
+  // 复盘看板新旧两张皮
+  '/channel/reviewboard': '/channel/review-board',
+  '/channel/review': '/channel/review-detail'
 }
 
 /** 命中补登记的老叶子路径就返回新位置（可能带 tab），否则返回 null */

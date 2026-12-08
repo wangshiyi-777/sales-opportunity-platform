@@ -1501,7 +1501,11 @@ const openContractArchive = () => {
 /** 合同行「更多」：终止前先二次确认，再走状态迁移表单（原因由表单收集） */
 /** E-30：上下游对照里点任一侧，去合同台账按这一单筛 */
 const openContractLedger = () => {
-  router.push({ path: '/channel/contract', query: { opportunityId: String(opportunity.value?.id ?? '') } })
+  // 合同台账已收进「台账明细 › 合同与交付 › 合同」，旧 /channel/contract 路径已无路由
+  router.push({
+    path: '/channel/ledger-detail/contract',
+    query: { opportunityId: String(opportunity.value?.id ?? '') }
+  })
 }
 
 const onContractCommand = async (command: string, row: Contract) => {

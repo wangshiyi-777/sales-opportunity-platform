@@ -56,27 +56,35 @@ const CORE_NAV: AppleNavItem[] = [
     icon: 'folder',
     match: (p) => p.startsWith('/channel/project')
   },
+  // 渠道 = 渠道账（每个渠道一本账）。旧写法 /channel/accounts 在菜单重组后已无对应路由，点进去是 404
   {
     key: 'channel',
     label: '渠道',
-    path: '/channel/accounts',
+    path: '/channel/ledger',
     icon: 'users',
     match: (p) =>
-      p.startsWith('/channel/accounts') || p.startsWith('/channel/ledger') || p.startsWith('/channel/party')
+      p.startsWith('/channel/ledger') || p.startsWith('/channel/party') || p.startsWith('/channel/accounts')
   },
   {
     key: 'finance',
     label: '财务',
     path: '/channel/finance',
     icon: 'wallet',
-    match: (p) => p.startsWith('/channel/finance') || p.startsWith('/channel/receivableledger')
+    match: (p) =>
+      p.startsWith('/channel/finance') ||
+      p.startsWith('/channel/receivableledger') ||
+      p.startsWith('/channel/ledger-detail/finance') ||
+      p.startsWith('/channel/ledger-detail/receivable-ledger')
   },
   {
     key: 'review',
     label: '复盘',
     path: '/channel/review-board',
     icon: 'bar-chart',
-    match: (p) => p.startsWith('/channel/review') || p.startsWith('/channel/project-risk')
+    match: (p) =>
+      p.startsWith('/channel/review') ||
+      p.startsWith('/channel/project-risk') ||
+      p.startsWith('/channel/ledger-detail/project-risk')
   },
   {
     key: 'settings',

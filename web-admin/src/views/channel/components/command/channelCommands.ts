@@ -107,7 +107,7 @@ export const buildChannelCommands = (deps: PaletteDeps): PaletteAction[] => [
     group: '跳转',
     keywords: 'qudao qiankuan debt',
     visible: () => deps.can('channel:debt:query') || deps.can('channel:finance:secret'),
-    run: () => deps.goRoute('/channel/debt')
+    run: () => deps.goRoute('/channel/ledger-detail/debt')
   },
   {
     key: 'go-receivable-ledger',

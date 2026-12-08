@@ -145,8 +145,8 @@ const diffRowCount = computed(
 
 const message = useMessage()
 const router = useRouter()
-/** 「导入 Excel」是商机页挂在另一个路由上的入口（/channel/deal/import），进去会自动打开导入抽屉 */
-const goImport = () => router.push({ path: '/channel/deal/import' })
+/** 「导入 Excel」是商机页挂在另一个路由上的入口（台账明细 › 商机 › 导入 Excel），进去会自动打开导入抽屉 */
+const goImport = () => router.push({ path: '/channel/ledger-detail/deal/import' })
 const loading = ref(false)
 const exporting = ref(false)
 const files = ref<BackupFile[]>([])

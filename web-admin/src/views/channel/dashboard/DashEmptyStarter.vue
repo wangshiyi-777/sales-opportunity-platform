@@ -58,7 +58,7 @@ const entries = computed(() => {
       key: 'review',
       title: '看这周为什么没签下来',
       desc: '本周复盘里能看到卡在哪一步',
-      run: () => emit('go', '/channel/reviewboard')
+      run: () => emit('go', '/channel/review-board')
     })
   }
   return list.slice(0, 3)
