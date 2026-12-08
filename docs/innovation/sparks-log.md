@@ -19,6 +19,13 @@
 
 ## 二、已落地亮点记录（Shipped）
 
+### 2026-12-08 「第五阶段 E-54」渠道「最近一次成交」进入渠道账主从
+
+- 决策：原定落在渠道名录页（partyoverview），被门禁判为边缘页；把同一画面对到欠款页的渠道主从卡（高频）。
+- 落地：后端 `ChannelPartyOverviewService` 名录 SQL 增加 `last_won`（该渠道最近一份已签本方合同的签署日），`PartyOverviewRespVO` 与前端类型同步；欠款页渠道主从卡每行多一句「N 天前成交 / 今天刚成交」，没有合同就不写（不拿「从未」凑字）；名录页顶部加两行摘要（合作单数、最近成交、欠钱且 90 天没联系的红段、联系最久）。
+- 边界：金额与老账段仅 `channel:debt:query` + `channel:finance:secret`；名录摘要的欠款块无权限时不渲染。
+- 门禁：`check-ux-boldness.sh` / `pnpm ts:check` / `check-channel-services.sh` 全绿（180 + 7）；eslint 0 error。
+
 ### 2026-12-07 「第五阶段 E-53」看板行内「推进到下一阶段」
 
 - 落地：`project/BoardStageAdvance.vue` 在阶段文字后给一行「推进到 X」（谈单五阶段按顺序），只对 `canWriteCommercial === true` 的行出现；成功后只补当前行（阶段文字 + 谈格转「做完」）不重拉整表；后端要求写原因的场景（跳过中间阶段 / 回退）自动弹一句原因再重提，其余错误原样带回给用户。后端看板行补下发 `lock_version`，否则按 0 提交会被乐观锁拒掉。

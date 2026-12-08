@@ -7,6 +7,9 @@
       <el-tab-pane label="全部" name="all" />
     </el-tabs>
 
+    <!-- E-54：名录两行摘要——合作规模、最近成交、老账占比、联系最久 -->
+    <PartyDirectoryBrief :rows="list" :can-see-debt="canSeeDebt" />
+
     <el-skeleton v-if="firstLoading" :rows="8" animated />
     <el-table v-else v-loading="loading" :data="list" stripe @row-click="openDetail">
       <el-table-column label="名称" min-width="200">
@@ -81,10 +84,17 @@
 import { PartyOverviewApi, type PartyOverview } from '@/api/channel/partyoverview'
 import { formatWan } from '../components/useChannelFormat'
 import PartyDetailDrawer from './PartyDetailDrawer.vue'
+import PartyDirectoryBrief from './PartyDirectoryBrief.vue'
+import { checkPermi } from '@/utils/permission'
 import { openProjectDetail } from '../components/useOpenProject'
 import { CHANNEL_DATA_CHANGED } from '../components/agent/useAgentContext'
 
 defineOptions({ name: 'ChannelPartyOverview' })
+
+/** E-54：欠款维只给有欠款权限的人（与后端 `debt:query + finance:secret` 同口径） */
+const canSeeDebt = computed(
+  () => checkPermi(['channel:debt:query']) && checkPermi(['channel:finance:secret'])
+)
 
 
 /** 最近一次联系距今多少天；60 天内不打扰，超过才在日期下写一句 */

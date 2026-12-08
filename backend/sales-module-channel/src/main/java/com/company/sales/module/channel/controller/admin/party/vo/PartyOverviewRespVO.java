@@ -35,6 +35,8 @@ public class PartyOverviewRespVO {
 
     @Schema(description = "最近联系（跟进或催款）")
     private LocalDate lastContactDate;
+    /** E-54：最近一次已签本方合同的签署日（名录「最近一次成交」） */
+    private LocalDate lastWonDate;
     private String mainContactName;
     private String mainContactPhone;
 

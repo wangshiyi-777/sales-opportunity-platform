@@ -84,6 +84,7 @@ public class ChannelPartyOverviewService {
             vo.setWonCount(intOf(row.get("won_count")));
             vo.setLostCount(intOf(row.get("lost_count")));
             vo.setLastContactDate(toLocalDate(row.get("last_contact")));
+            vo.setLastWonDate(toLocalDate(row.get("last_won")));
             if (money) {
                 vo.setContractAmount(decimal(row.get("contract_amount")));
                 vo.setReceived(decimal(row.get("received")));
@@ -202,6 +203,11 @@ public class ChannelPartyOverviewService {
             + "   JOIN channel_opportunity o ON o.id=c.opportunity_id AND o.tenant_id=c.tenant_id AND o.deleted=0"
             + "   WHERE c.tenant_id=p.tenant_id AND c.deleted=0 AND c.kind='own' AND " + SIGNED
             + "   AND o.primary_channel_party_id=p.id) received,"
+            // E-54：最近一次成交 = 这个渠道名下最近一份已签本方合同的签署日（名录摘要要显示「多久没成交」）
+            + " (SELECT MAX(c.signed_date) FROM channel_contract c"
+            + "   JOIN channel_opportunity o ON o.id=c.opportunity_id AND o.tenant_id=c.tenant_id AND o.deleted=0"
+            + "   WHERE c.tenant_id=p.tenant_id AND c.deleted=0 AND c.kind='own' AND " + SIGNED
+            + "   AND o.primary_channel_party_id=p.id) last_won,"
             + " (SELECT MAX(f.occurred_time) FROM channel_follow_up f JOIN channel_opportunity o ON o.id=f.opportunity_id AND o.deleted=0"
             + "   WHERE f.tenant_id=p.tenant_id AND f.deleted=0 AND o.primary_channel_party_id=p.id) last_contact,"
             + " (SELECT c2.name FROM channel_party_contact c2 WHERE c2.tenant_id=p.tenant_id AND c2.deleted=0"

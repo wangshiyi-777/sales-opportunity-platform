@@ -24,7 +24,11 @@
           <i class="is-warn" :style="{ width: percent(item, item.mid) + '%' }"></i>
           <i class="is-bad" :style="{ width: percent(item, item.over90) + '%' }"></i>
         </span>
-        <span class="mchan__foot">{{ item.projectCount }} 个项目<span v-if="item.over90 > 0" class="is-bad"> · 90 天以上 {{ formatWan(item.over90) }}</span></span>
+        <span class="mchan__foot">
+          {{ item.projectCount }} 个项目<span v-if="item.over90 > 0" class="is-bad"> · 90 天以上 {{ formatWan(item.over90) }}</span>
+          <!-- E-54：多久没再签过合同——渠道合作是热还是凉，一眼看得出 -->
+          <span v-if="item.lastWonText" class="mchan__won"> · {{ item.lastWonText }}</span>
+        </span>
       </button>
     </div>
     <div class="master__detail">
@@ -58,6 +62,8 @@ export interface MasterChannel {
   over90: number
   rows: { opportunityId: number; opportunityName: string; outstanding: number }[]
   lastLog?: string | null
+  /** E-54：最近一次成交（已签本方合同签署日）的说话方式 */
+  lastWonText?: string | null
 }
 
 const props = defineProps<{
@@ -198,6 +204,10 @@ watch(
 
 .is-bad {
   color: var(--el-color-danger);
+}
+
+.mchan__won {
+  color: var(--el-text-color-placeholder);
 }
 
 .master__detail {

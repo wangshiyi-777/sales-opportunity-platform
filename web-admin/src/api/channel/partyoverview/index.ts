@@ -16,6 +16,8 @@ export interface PartyOverview {
   /** 兑现率的样本量（已到期或已结案的承诺笔数）；为 0 或空时比率没有意义 */
   promiseSampleCount?: number | null
   lastContactDate?: string | null
+  /** E-54：最近一次已签本方合同的签署日（「最近一次成交」） */
+  lastWonDate?: string | null
   mainContactName?: string | null
   mainContactPhone?: string | null
 }

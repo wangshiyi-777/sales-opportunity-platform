@@ -1277,6 +1277,12 @@ const masterChannels = computed(() => {
         sum.over90 += bucket.over90
         sum.unknown += bucket.unknown
       }
+      // E-54：最近一次成交（本项目里该渠道最近一份已签本方合同的签署日）
+      const lastWon = group.rows
+        .map((row) => (row as { lastWonDate?: string | null }).lastWonDate)
+        .filter((date): date is string => !!date)
+        .sort((a, b) => b.localeCompare(a))[0]
+      const wonDays = lastWon ? Math.floor((Date.now() - new Date(`${lastWon.slice(0, 10)}T00:00:00`).getTime()) / 86400000) : null
       const log = collectionLogs.value.find((item) => (item.channelPartyId ?? 0) === key)
       return {
         key: String(key),
@@ -1287,7 +1293,8 @@ const masterChannels = computed(() => {
         mid: Math.round(sum.mid * 100) / 100,
         over90: Math.round(sum.over90 * 100) / 100,
         rows,
-        lastLog: log ? `${log.logDate} · ${log.result ?? ''}${log.content ? '：' + log.content : ''}` : null
+        lastLog: log ? `${log.logDate} · ${log.result ?? ''}${log.content ? '：' + log.content : ''}` : null,
+        lastWonText: wonDays == null ? null : wonDays === 0 ? '今天刚成交' : `${wonDays} 天前成交`
       }
     })
     .sort((a, b) => b.amount - a.amount)
