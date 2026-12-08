@@ -19,6 +19,11 @@
 
 ## 二、已落地亮点记录（Shipped）
 
+### 2026-12-08 「第六阶段 E-79」风险页「本周风险三句话」
+
+- 落地：`ProjectRiskBrief.vue` 在风险榜上方把当前象限 + 排序后的风险拼成三句话：①总数 / 高风险数 / 欠款合计；②停留超两周最久的三单（带天数与欠款）；③承诺兑现率最低的渠道（至少两条记录），一键复制成带编号的播报；没有欠款权限时整段不出现金额。
+- 门禁：`check-ux-boldness.sh` / `pnpm ts:check` / `check-channel-services.sh` 全绿；eslint 0 error。
+
 ### 2026-12-08 「第六阶段 E-78」复盘「渠道贡献前五」
 
 - 落地：后端新增 `GET /channel/kpi/channel-contrib?month=`（`channel:debt:query`，SQL 带 tenant + 可见性），按渠道统计本月与上月已确认到账；前端 `ReviewChannelContrib.vue` 在复盘卡片上方按本月到账排前五，条带深色本月 / 细条上月，右侧较上月增减百分比；渠道无上月数据写「上月无」，无任何到账整块不出。

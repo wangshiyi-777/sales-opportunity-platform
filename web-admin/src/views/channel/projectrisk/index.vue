@@ -29,6 +29,8 @@
       </el-radio-group>
       <span class="risk-sort__hint">没有欠款权限时「按欠款」不显示金额，只用于排序</span>
     </div>
+    <!-- E-79：把当前筛选后的风险拼成周会播报，复制即用 -->
+    <ProjectRiskBrief v-if="!firstLoading && sortedRows.length" :rows="sortedRows" :show-amount="showAmount" />
     <el-skeleton v-if="firstLoading" :rows="8" animated />
     <el-table v-else v-loading="loading" :data="sortedRows" class="ch-table" :show-overflow-tooltip="true">
       <el-table-column label="排名" type="index" width="70" align="center" />
@@ -68,6 +70,7 @@
 
 <script setup lang="ts">
 import { ProjectRisk, ProjectRiskApi, projectRiskLevel } from '@/api/channel/projectrisk'
+import ProjectRiskBrief from './ProjectRiskBrief.vue'
 import { formatAmount } from '../components/useChannelFormat'
 import ProjectRiskMatrix from './ProjectRiskMatrix.vue'
 import { checkPermi } from '@/utils/permission'
