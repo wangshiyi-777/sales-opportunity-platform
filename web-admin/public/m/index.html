@@ -1362,6 +1362,52 @@
         padding: 0 4px;
       }
 
+      /* ---------- E-76 上周 vs 本周 ---------- */
+      .wkbar {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin: 8px 0 2px;
+        padding: 8px 12px;
+        border-radius: var(--r-md);
+        background: var(--sheet);
+        box-shadow: var(--shadow);
+        font-size: 12px;
+      }
+      .wkbar-t {
+        color: var(--ink-3);
+        margin-right: auto;
+      }
+      .wk {
+        display: inline-flex;
+        align-items: baseline;
+        gap: 4px;
+      }
+      .wk-l {
+        color: var(--ink-3);
+      }
+      .wk-v {
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+      }
+      .pct {
+        padding: 0 4px;
+        border-radius: 3px;
+        font-variant-numeric: tabular-nums;
+      }
+      .pct.up {
+        color: #1f8a4c;
+        background: rgba(31, 138, 76, 0.1);
+      }
+      .pct.down {
+        color: #c2410c;
+        background: rgba(194, 65, 12, 0.1);
+      }
+      .pct.mute {
+        color: var(--ink-3);
+      }
+
       /* ---------- E-64 上次怎么谈的 ---------- */
       .ltouch {
         display: flex;
@@ -2342,6 +2388,37 @@
         )
       }
 
+      /**
+       * E-76：本周 vs 上周小条。
+       * 只看「我负责的」同一口径（周报里的签约 / 本周到账），上周取周报历史里 statWeek 不同的上一条；
+       * 上周为 0 时不算百分比（写「上周 0」），没有上周数据就整条不出。
+       */
+      function weekCompareStrip(cur, prev) {
+        if (!cur || !prev) return ''
+        const rows = [
+          { label: '本周签约', now: cur.contractAmount, before: prev.contractAmount },
+          { label: '本周到账', now: cur.weekReceiptAmount, before: prev.weekReceiptAmount }
+        ]
+        const cells = rows
+          .map((row) => {
+            const now = Number(row.now || 0)
+            const before = Number(row.before || 0)
+            let pctText = '<span class="pct mute">上周 0</span>'
+            if (before > 0) {
+              const p = Math.round(((now - before) / before) * 100)
+              pctText = '<span class="pct ' + (p >= 0 ? 'up' : 'down') + '">' + (p >= 0 ? '+' : '−') + Math.abs(p) + '%</span>'
+            }
+            return (
+              '<div class="wk"><span class="wk-l">' + row.label + '</span>' +
+              '<b class="wk-v">' + amt(now) + '</b>' + pctText + '</div>'
+            )
+          })
+          .join('')
+        return (
+          '<div class="wkbar"><span class="wkbar-t">上周 ' + esc(prev.statWeek || '') + ' 对比</span>' + cells + '</div>'
+        )
+      }
+
       /** 电信欠款：两项差额分开，减已还；点开在助手里看明细 */
       function debtGroup(s, channels) {
         const perChannel =
@@ -2464,6 +2541,16 @@
             api('/channel/debt/summary').catch(() => null),
             api('/channel/debt/by-channel').catch(() => [])
           ]) : [null, []]
+          // E-76：本周 vs 上周（与周报同源；没有 debtor 权限的人不请求）
+          let weekCur = null
+          let weekPrev = null
+          if (data.canViewPrivateLedger) {
+            const history = await api('/channel/kpi/history?limit=4').catch(() => [])
+            if (!isCurrentRender(gen)) return
+            const list = Array.isArray(history) ? history : []
+            weekCur = list[0] || null
+            weekPrev = weekCur ? list.find((row) => row.statWeek !== weekCur.statWeek) || null : null
+          }
           if (!isCurrentRender(gen)) return
           const a = data.amounts || {}
           const tasks = data.tasks || []
@@ -2475,6 +2562,7 @@
             // E-50：首页顶部商机搜索（按名称/渠道/客户），结果点开直接进详情
             oppSearchBar() +
             flowPanel(a) +
+            weekCompareStrip(weekCur, weekPrev) +
             (debt ? debtGroup(debt, debtChannels || []) : '') +
             group(
               activeLens === 'delivery' ? '交付待办' : '待办',

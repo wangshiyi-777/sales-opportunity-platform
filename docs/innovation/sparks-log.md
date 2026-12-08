@@ -19,6 +19,11 @@
 
 ## 二、已落地亮点记录（Shipped）
 
+### 2026-12-08 「第六阶段 E-76」手机首页「上週 vs 本周」小条
+
+- 落地：`/m/` 首页在「我负责的已签合同」条下加一条：本周签约 / 本周到账各自显示本周金额与较上周百分比（涨绿跌红），右侧标出对比的是哪一周；上周为 0 写「上周 0」不算百分比，没有上周数据整条不出。数据取 `channel/kpi/history`（本周 = 最新一条，上周 = statWeek 不同的上一条），只在 `canViewPrivateLedger`（`channel:debt:query`）时请求。
+- 门禁：`MOBILE_JS_OK`；`check-ux-boldness.sh` / `pnpm ts:check` / `check-channel-services.sh` 全绿（182 + 7）。
+
 ### 2026-12-08 「第六阶段 E-75」交付事项「按人看板」
 
 - 落地：修改与任务池的视图切换加第三档「按人看」——`DeliveryItemByPerson.vue` 按责任人聚成卡片：未关闭条数、超期条数、最近一个截止日、横向占比条；超期的人先排、没派人的排最后。人天合计只给能派单的 PM / 总控（`channel:delivery-item:create`）或总控底账权（`channel:finance:secret`）。
