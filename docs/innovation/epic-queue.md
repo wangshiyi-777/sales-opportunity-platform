@@ -159,3 +159,17 @@
 | **E-85** | ✅ 已落地 | `web-admin/src/views/channel/finance/FinanceQueueBoard.vue` | **财务看板「本周处理量」**：本周开了几张票、核了几笔账、平均等了几小时，对比上周。 | 仅 `channel:finance:instruction:handle`。 |
 | **R-01** | ✅ 已落地 | `web-admin/src/views/channel/dashboard/index.vue` | **【最高优先 · 必读 `docs/product/六期首页大清场与全站去肿手术图纸.md` §R-01】首页紧急大清场与残缺注释车祸救治**：1）立即删除第 291 行残缺 HTML 注释裸露出的竖排乱码 `（顺延 / 一句话完成 / 催办）... -->` 及第 1917 行粘连损坏的 `.ask` CSS；2）从工作台顶部**彻底移除** 6 层自编重复噪音横幅（`DashTopCalls`、`DashWeekThreeQuestions`、`DashDataCheckCards`、`DashPromiseTrend`、`DashMorningBrief`、`DashTodayLine`、`.record-bar` 以及右栏空洞的 `未来3个月要收的钱`），工作台只保留「页头 + 4格KPI带 + 左右双栏（今天要做的 + 待催回款/年度目标）」黄金三段；3）删掉待办头部拥挤的 `排序` 按钮串，分组改为「钱与合同优先、商机停滞沉底默认限前 5 条」；4）修复右栏 `.money-row__right` 为水平 `inline-flex` 基线对齐（取消 `b { display: block }` 掉行错位）。完工立即 `bash deploy/deploy-live.sh` 上线！ | 严禁保留任何被点名移除的首屏噪音横幅；上线前必过残缺注释扫描门禁。 |
 | **R-02** | ✅ 已落地 | `web-admin/src/views/channel/project/board.vue`、`finance/index.vue` | **【必读 `docs/product/六期首页大清场与全站去肿手术图纸.md` §R-02】项目看板与财务中心顶栏去肿收口**：1）将 `board.vue` 被撑成 3 行的顶栏重新压回 2 行（去掉独立占一行的 `.presets` 外层行与快捷键长尾巴说明，合并进唯一一行 `.board-filters` 工具栏）；2）移除 `finance/index.vue` 容器页头顶占半屏的 `<FinanceQueueBoard>` 大卡片块（保留 `SideNavPage` 左侧待办角标即可），让用户一点进财务页首屏直达干净台账表；3）实跑全站 `.vue` 残缺注释门禁并执行 `bash deploy/deploy-live.sh --all` 部署上线，完成后全队列收官停机（**严禁再自行续写任何 `E-XX` 新模块**）！ | 队列全部 `✅ 已落地` 后立即输出 `Remaining: nothing` 停机等待总设计师下一期图纸！ |
+
+---
+
+## 第八阶段：全站视觉驱动持续优化（V-01 ~ V-05，由 @chief-critic 出图）
+
+> 依据两批真机截图（`@visual-eye`）的肉眼报告出图，施工顺序 **V-01 → V-02 → V-03 → V-04 → V-05 → /m/**（本条按认领顺序执行）。每张完工后跑 `probe-live-ui.mjs` 定向截屏并请两位视觉官复评。
+
+| 编号 | 状态 | 主战场文件 | 设计图规格（必须完整落实） | 边界 |
+| :--- | :--- | :--- | :--- | :--- |
+| **V-01** | 待落地 | `web-admin/src/views/channel/project/board.vue` | **看板列截断与竖排残字**：`.board-filters` / `.board-tabs` 去 wrap 改单行横向滚动、子元素 `flex:none`，渠道下拉收 160、搜索收 180；列宽地板（项目 200 / 阶段 170 / 合同已收 156 / 还欠 96 / 卡在哪 132 + tooltip / 最近跟进 96 / 下一步固定 190 / 操作 110 fixed）；`.stage-text/.stage-milestone/.stuck` 一律 `nowrap + ellipsis`；窄屏（<1280）收起「还欠」「最近跟进」两列。 | 列权限 v-if 链不动；不改请求参数。 |
+| **V-02** | 待落地 | `web-admin/src/views/channel/receivableledger/index.vue` | **台账 13 列瘦到 10 列**：删「未开票」「开票未收」「催收优先」三独立列（数据并进展开行格尾小字 / 「卡在哪」tooltip）；列宽合计 ≤ 1008px；**表格金额一律 `formatAmount` + 等宽右对齐，「万」只留 KPI 汇总带**；补页头「回款台账 + 副文案」，复制/导出挪进页头右端；「已开/已收」格只两层（回收率挪 title）。 | `canSeeAmount` 仍管微条；汇总带 formatWan 保留。 |
+| **V-03** | 待落地 | `web-admin/src/layout/` + 菜单 SQL | **左栏壳层**：去掉重复「首页」（只留「工作台」，另一行幂等 `visible=b'0'`）；灭掉左缘约 20px 深色残条（grep 20px / border-left / box-shadow 定位后删）；「系统 / 台账明细 / 研发空间」收编（幂等置隐，必要入口并入设置）；侧栏 210px 纯白、右缘仅 1px 分隔、菜单项 36px / 13px / 选中浅色底圆角。 | 只改 visible，不物理删路由；暗色只走 var(--ch-*)。 |
+| **V-04** | 待落地 | `web-admin/src/views/channel/dashboard/index.vue` | **KPI 带**：`repeat(4, minmax(0,1fr))` 等分且老板四问恒 4 项（缺数据渲染 0）；`.ask__hint` 合并重复定义并允许两行（line-clamp:2，不再腰斩）；单位只缀一次（value 不带单位、unit 独立）；周环比补单位。 | is-debt 36px 强调保留；点击跳转不动。 |
+| **V-05** | 待落地 | `web-admin/src/views/channel/opportunity/OpportunityForm.vue` | **新建商机抽屉**：footer 上 1px 分割线、body 底部补 28px 呼吸位、按钮「取消 左 / 保存 右」；金额三字段并排一列三格；「阶段」由假按钮改只读文字。 | 金额块仍受 canPresales；提交逻辑零改动。 |
