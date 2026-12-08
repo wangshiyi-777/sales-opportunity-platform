@@ -19,6 +19,12 @@
 
 ## 二、已落地亮点记录（Shipped）
 
+### 2026-12-08 「第五阶段 E-57」变更面板「金额影响汇总条」
+
+- 落地：`ProjectChangePanel.vue` 顶部加一行汇总「进行中 N 个 · 预计增加 X · 已确认 Y」，点开展开逐单（标题 / 状态 / 金额增减 / 工期增减 / 去推进）；表格新增「合同金额增减」列（增红减绿），同类表从旧 `:stripe` 换成 `.ch-table`。
+- 边界：金额列与汇总仅 `channel:finance:contract` 可见；增量优先结算报价、其次对外报价，百分位四舍五入到分。
+- 门禁：`check-ux-boldness.sh` / `pnpm ts:check` / `check-channel-services.sh` 全绿；eslint 0 error。
+
 ### 2026-12-08 「第五阶段 E-56」验收面板「附件就绪度 + 缺结论提醒」
 
 - 落地：`ProjectAcceptancePanel.vue` 头部加「附件就绪 X / N · M 条缺附件或结论」；表格新增「附件」「验收结论」两列（附件 0 个标「缺」、已通过但没结论标「缺结论」），底部一句「验收通过后这些就改不了了」。同类表同时从旧 `:stripe` 换成 `.ch-table`。

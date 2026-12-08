@@ -110,7 +110,7 @@
 | **E-54** | ✅ 已落地 (36c7bc4) | `web-admin/src/views/channel/accounts/index.vue` | **渠道名录「健康度与最近合作」两行摘要**：每个渠道卡显示合作单数、最近一次成交、90 天以上欠款条，点击进渠道账；数据来自既有画像接口。 | 金额与欠款仅 `channel:debt:query`。 |
 | **E-55** | ✅ 已落地 (94f456d) | `web-admin/src/views/channel/receivableledger/index.vue` | **回款台账「按到期日分组折叠」**：列表可切「按到期周分组」，每周一组头写笔数与金额，默认只展开本周与已逾期，其余折叠。 | 只读分组，沿用台账筛选。 |
 | **E-56** | ✅ 已落地 | `web-admin/src/views/channel/project/detail/ProjectAcceptancePanel.vue` | **验收面板「待确认清单 + 附件就绪度」**：每条验收列出附件数量与是否缺客户签字，缺的标黄并给「去补」入口。 | 只读；上传沿用既有权限。 |
-| **E-57** | 待落地 | `web-admin/src/views/channel/project/detail/ProjectChangePanel.vue` | **变更面板「金额影响汇总条」**：顶部一行「进行中变更 N 个 · 预计增加金额 X」，点开展开每单的金额与状态。 | 金额仅 `channel:finance:contract`。 |
+| **E-57** | ✅ 已落地 | `web-admin/src/views/channel/project/detail/ProjectChangePanel.vue` | **变更面板「金额影响汇总条」**：顶部一行「进行中变更 N 个 · 预计增加金额 X」，点开展开每单的金额与状态。 | 金额仅 `channel:finance:contract`。 |
 | **E-58** | 待落地 | `web-admin/src/views/channel/finance/FinanceQueueBoard.vue` | **财务看板「队列切换看详情」**：卡内前三件可点开一个右侧详情（项目、报称金额、备注、提交人），可直接「去处理」跳到对应台账。 | 仅处理权限。 |
 | **E-59** | 待落地 | `web-admin/src/views/channel/projectrisk/index.vue` | **风险页「一键复制风险清单」**：把当前筛出的风险拼成一段文字（项目、金额、停留天数、原因）复制，用于周会。 | 金额仅欠款权限；话术只读。 |
 | **E-60** | 待落地 | `web-admin/src/views/channel/debt/index.vue` | **欠款页「催款节奏提示」**：按渠道最后一次催款间隔给一句「该再催一次了 / 上周刚催过」的小标签。 | 页面级欠款权限不变。 |
