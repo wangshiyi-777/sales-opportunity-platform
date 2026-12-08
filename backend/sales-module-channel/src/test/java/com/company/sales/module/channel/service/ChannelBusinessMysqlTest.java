@@ -939,6 +939,31 @@ class ChannelBusinessMysqlTest {
     }
 
     /**
+     * E-70：看板行内换负责人。
+     * ① 只改负责人，别的字段一概不动；② 版本号对得上才写，返回新版本；
+     * ③ 别人已经改过（版本对不上）→ 版本冲突，而不是悄悄覆盖。
+     */
+    @Test
+    void boardOwnerChangeOnlyTouchesOwnerAndDetectsConflict() {
+        login(1L, 1L);
+        Long projectId = createProject();
+        Map<String, Object> before = jdbc.queryForMap(
+                "SELECT name, owner_user_id, lock_version FROM channel_project WHERE id=?", projectId);
+        Integer lockVersion = ((Number) before.get("lock_version")).intValue();
+        Integer next = deliveryService.changeProjectOwner(projectId, 2L, lockVersion);
+        assertEquals(lockVersion + 1, next);
+        Map<String, Object> after = jdbc.queryForMap(
+                "SELECT name, owner_user_id, lock_version FROM channel_project WHERE id=?", projectId);
+        assertEquals(before.get("name"), after.get("name"), "只换人，不改名字");
+        assertEquals(2L, ((Number) after.get("owner_user_id")).longValue());
+        assertEquals(lockVersion + 1, ((Number) after.get("lock_version")).intValue());
+        // 拿旧版本再改：冲突
+        assertError(VERSION_CONFLICT.getCode(), () -> deliveryService.changeProjectOwner(projectId, 1L, lockVersion));
+        // 拿最新版本换回 1 号人：又 +1
+        assertEquals(lockVersion + 2, deliveryService.changeProjectOwner(projectId, 1L, lockVersion + 1));
+    }
+
+    /**
      * E-69：财务队列按渠道归组，需要渠道名与渠道编号一起下发；
      * 来源商机指定了主渠道的，指令自带渠道名；没指定渠道的给空，前端归到「未指定渠道」。
      */

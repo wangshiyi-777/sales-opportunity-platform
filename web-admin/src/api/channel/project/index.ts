@@ -126,6 +126,13 @@ export interface Project {
 
 // 交付项目 API
 export const ProjectApi = {
+  /** E-70：看板行内换负责人（只改负责人，带版本号防并发覆盖），返回新版本号 */
+  changeOwner: async (id: number, ownerUserId: number, lockVersion?: number | null): Promise<number> =>
+    await request.post({
+      url: '/channel/project/change-owner',
+      params: { id, ownerUserId, ...(lockVersion ? { lockVersion } : {}) }
+    }),
+
   // 新建内部项目（不参与经营统计，只用于绑仓库与 AI Review）
   createInternalProject: async (name: string, ownerUserId: number): Promise<number> =>
     await request.post({

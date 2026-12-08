@@ -286,6 +286,41 @@ public class ChannelDeliveryService {
         businessGuard.record(current.getOpportunityId(), "project", current.getId(), "update", null, null, "更新项目资料或绑定本方合同");
     }
 
+    /**
+     * E-70：看板行内调负责人。
+     *
+     * <p>只改「谁负责这个项目」这一件事：不动名称、合同、日期，所以给的校验也比整表保存宽容——
+     * 已验收 / 已关闭的项目不再换人（换了也没意义，还会让历史归属失真）。
+     *
+     * @param projectId   项目（商机）编号
+     * @param ownerUserId 新负责人
+     * @param lockVersion 前端手里的版本号，防止两个人同时改时后写覆盖先写
+     * @return 新的版本号
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public Integer changeProjectOwner(Long projectId, Long ownerUserId, Integer lockVersion) {
+        businessGuard.requirePermission("channel:project:update");
+        ProjectDO current = lockProject(projectId);
+        businessGuard.lockOpportunity(current.getOpportunityId());
+        if (Set.of("accepted", "closed", "cancelled").contains(current.getStatus())) {
+            throw exception(INVALID_STATE);
+        }
+        if (Objects.equals(current.getOwnerUserId(), ownerUserId)) {
+            return current.getLockVersion();
+        }
+        basicDataGuard.validateOwner(ownerUserId);
+        int expected = businessGuard.version(lockVersion, current.getLockVersion());
+        if (projectMapper.update(null, new LambdaUpdateWrapper<ProjectDO>().eq(ProjectDO::getId, current.getId())
+                .eq(ProjectDO::getLockVersion, expected).set(ProjectDO::getOwnerUserId, ownerUserId)
+                .set(ProjectDO::getLockVersion, expected + 1)) != 1) {
+            throw exception(VERSION_CONFLICT);
+        }
+        // 商机本身也跟着换负责人：不然「我的项目」里还是老的人
+        businessGuard.record(current.getOpportunityId(), "project", current.getId(), "change_owner",
+                current.getOwnerUserId(), ownerUserId, "看板行内换负责人");
+        return expected + 1;
+    }
+
     @Transactional(rollbackFor = Exception.class)
     public void changeProjectStatus(ChannelStatusReqVO request) {
         businessGuard.requirePermission("channel:project:change-status");

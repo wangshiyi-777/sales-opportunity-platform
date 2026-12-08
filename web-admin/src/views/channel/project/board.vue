@@ -152,6 +152,14 @@ v-if="canPresales" class="board-chip" :class="{ 'is-active': query.flag === 'fol
             :class="{ 'is-peeked': peekRowId === row.opportunityId }"
             @click.stop="openDetail(row)"
           >{{ row.name }}</div>
+          <!-- E-70：行内换负责人（可写行才有下拉，其余只显示名字） -->
+          <BoardOwnerPicker
+            v-if="!compact"
+            class="proj-owner"
+            :row="row"
+            :writable="row.canWriteCommercial === true"
+            @changed="(name, version) => onOwnerChanged(row, name, version)"
+          />
           <!-- 三期：有售前权看渠道+客户；只有客户联系方式能力（实施/PM）时只看最终客户 -->
           <div v-if="canPresales && !compact" class="proj-sub">
             {{ row.channelName || '未指定渠道' }}<template v-if="row.customerName">
@@ -397,6 +405,7 @@ import ProjectQuickPeekDrawer from './ProjectQuickPeekDrawer.vue'
 import ContractMicroBar from './ContractMicroBar.vue'
 import BoardSavedViews from './BoardSavedViews.vue'
 import BoardStageAdvance from './BoardStageAdvance.vue'
+import BoardOwnerPicker from './BoardOwnerPicker.vue'
 import { applyQuickFollowPatch } from './useInlineFollow'
 import { FOCUS_BOARD_SEARCH } from '../components/command/useCommandPalette'
 import { useWindowSize } from '@vueuse/core'
@@ -527,6 +536,11 @@ const compact = computed(() => density.value === 'compact')
  * 推进成功后只补当前行：阶段文字 + 谈那一格变成「做完」。
  * 不整表重拉——重拉会让列表滚回顶部、也更慢。
  */
+/** E-70：换完负责人，直接改本行显示，不等整页刷新 */
+const onOwnerChanged = (row: ProjectBoardRow, ownerName: string, lockVersion?: number | null) => {
+  row.ownerName = ownerName
+  if (lockVersion) row.lockVersion = lockVersion
+}
 const onStageAdvanced = (row: ProjectBoardRow, payload: { stage: string; label: string }) => {
   row.stage = payload.stage
   row.stageLabel = payload.label
@@ -1326,6 +1340,10 @@ onUnmounted(() => {
 .proj-name {
   font-weight: 600;
   color: var(--el-color-primary);
+}
+
+.proj-owner {
+  margin: 2px 0 3px;
 }
 
 .proj-sub {

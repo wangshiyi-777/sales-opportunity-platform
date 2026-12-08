@@ -19,6 +19,13 @@
 
 ## 二、已落地亮点记录（Shipped）
 
+### 2026-12-08 「第六阶段 E-70」看板行内换负责人
+
+- 落地：看板项目名下加「负责人 · 姓名」小标签（紧凑密度下隐藏），可写行点开选人即存；新增 `POST /channel/project/change-owner`，只改 `owner_user_id` 并带 `lock_version`，返回新版本供行内同步，时间线记 `change_owner`（前后值）。已验收 / 已关闭的项目不允许换人；选同一个人直接放行不报冲突。
+- 单测：`boardOwnerChangeOnlyTouchesOwnerAndDetectsConflict` —— 只改人、旧版本冲突、最新版本换回 +1。
+- 边界：`channel:project:update` + 本单写权限（`canWriteCommercial` 决定是否有下拉，否则只显示名字）。
+- 门禁：`check-ux-boldness.sh` / `pnpm ts:check` / `check-channel-services.sh` 全绿（182 + 7）。
+
 ### 2026-12-08 「第六阶段 E-69」财务队列「按渠道归组」
 
 - 落地：`FinanceQueueBoard.vue` 加「按指令 / 按渠道」切换（本机记忆）；`FinanceChannelGroups.vue` 把同渠道的待开票 / 待查账指令聚成一组，组头给件数、合计、最久等了几天（超过 3 天标红），展开看明细，行尾「去看」直达指令详情抽屉。后端 `pending` 下发 `channel_name` 与 `channel_party_id`（沿用商机可见性），没认到渠道的归「未指定渠道」并排最后。

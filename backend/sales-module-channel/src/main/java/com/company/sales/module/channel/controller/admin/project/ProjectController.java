@@ -108,6 +108,15 @@ public class ProjectController {
         return success(true);
     }
 
+    @PostMapping("/change-owner")
+    @Operation(summary = "看板行内换项目负责人（只改负责人，带版本号防并发覆盖）")
+    @PreAuthorize("@ss.hasPermission('channel:project:update')")
+    public CommonResult<Integer> changeOwner(@RequestParam("id") Long id,
+                                             @RequestParam("ownerUserId") Long ownerUserId,
+                                             @RequestParam(value = "lockVersion", required = false) Integer lockVersion) {
+        return success(workflowService.changeProjectOwner(id, ownerUserId, lockVersion));
+    }
+
     @PostMapping("/change-status")
     @PreAuthorize("@ss.hasPermission('channel:project:change-status')")
     public CommonResult<Boolean> changeStatus(@Valid @RequestBody com.company.sales.module.channel.controller.admin.common.vo.ChannelStatusReqVO request) {
