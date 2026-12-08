@@ -1068,13 +1068,14 @@
         padding: 10px 16px calc(16px + env(safe-area-inset-bottom));
         animation: rise 0.22s ease-out;
       }
+      /* 抓手条：只此一处定义 36×4 / radius 2，后面的 A-11 段不再重复覆盖 */
       .sheet::before {
         content: '';
         display: block;
         width: 36px;
-        height: 5px;
-        margin: 0 auto 12px;
-        border-radius: 3px;
+        height: 4px;
+        margin: 4px auto 12px;
+        border-radius: 2px;
         background: var(--rule);
       }
       .sheet h3 {
@@ -2191,11 +2192,7 @@
         border-radius: 22px 22px 0 0;
       }
       .sheet::before {
-        width: 36px;
-        height: 4px;
-        margin: 4px auto 12px;
         background: var(--ap-line);
-        border-radius: 2px;
       }
       .sheet h3 {
         font-size: 17px;
