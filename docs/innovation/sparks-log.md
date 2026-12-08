@@ -29,6 +29,7 @@
 - **A-10/A-11 移动端**：先把旧版整份备份为 `/m/classic.html`（顶栏「切换新版 ›」），新版 `/m/` 落地日/夜双模皮肤、顶栏太阳月亮 + 「老版」胶囊、首页白瓷金额卡（勃艮第红大数字 + 钴蓝双段微轨 + 三格竖切线）、悬浮 980px 圆角胶囊底栏、随手记去重标题、半屏抽屉 22px 顶圆角 + 36×4px 抓手条。
 - **A-12 三态终验**：新增 `backend/script/check-edition-switch.mjs` 真机门禁（apple ⇄ classic 零刷新双向切换、经典老版提示胶囊、侧栏传统台账面板、`/m/` 与 `/m/classic.html` 200 与互跳）。经典老版最终零污染：新版字体、圆环胶囊、微轨、图标井全部作用域化，回退后只剩侧栏底部一枚「经典老版 · 回到新版 ›」。
 - **收官复评**：`@visual-eye` 终轮 PASS（三张：新版 `/m/`、老版 `/m/classic.html`、夜间工作台），`@chief-critic` 源码级 VERDICT PASS；唯一保留的可打磨项（手机「拨给客户」按钮仍是老版墨绿描边而非钴蓝）与 chief-critic 建议的「三态截图进共享路径」记入下一期。
+- **追加复评（回款台账定向终验）**：`@visual-eye` 三轮台账复评——首轮发现探针 `--extra` 路由传错（`/channel/receivableledger` 不存在，真路由是 `/channel/finance?tab=receivable-ledger`）拍到 404 兜底页、二轮日间图被探针在 SPA 冷启动 16s 超时后抢拍成 loading 闪屏、夜间图「天数」列「起算 YYYY-MM-DD」末位数字被列边界裁切。当轮修复：① 探针 `waitForPageReady` 放宽到 30s + generic 页面加「正文文字量 >220 且无 `.app-loading`」硬条件；② `.ledger-days__since` 加负边距抵掉单元格 12px 内边距防末位裁切。重拍后日/夜双态 PASS（页头/五格竖切线资金横梁/10 列/等宽金额/曜石三阶全达标）。
 - **视觉复评**：`@visual-eye` 连续 4 轮 POLISH_AGAIN 均当轮修完重发上线（分段器蓝底 → 灰槽白滑块、KPI 空列 → 补第四格、手机副行截断、财务起算日断行、夜间字典白底胶囊与 1px 白灰表格线、经典老版提示胶囊三次移位至侧栏底部空白区），最终 PASS。
 - **门禁**：`check-ux-boldness.sh` / `pnpm ts:check` / `check-channel-services.sh`（Tests run 186 + 7，0 失败）/ `MOBILE_JS_OK` / `deploy-live.sh` HTTP 200 / `probe-live-ui.mjs` / `check-edition-switch.mjs` 全绿。
 
