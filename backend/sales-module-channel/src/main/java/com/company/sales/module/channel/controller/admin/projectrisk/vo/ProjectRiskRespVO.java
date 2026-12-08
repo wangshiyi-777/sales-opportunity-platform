@@ -13,6 +13,10 @@ public class ProjectRiskRespVO {
     private String opportunityName;
     private String stage;
 
+    /** E-84：人工登记的发生概率 / 影响（1~5），为空表示没人工打分 */
+    private Integer riskProbability;
+    private Integer riskImpact;
+
     private Long channelPartyId;
     private String channelName;
 

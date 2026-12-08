@@ -68,6 +68,7 @@ task_mysql "$task_database" < "${task_backend_dir}/sql/mysql/channel-business-up
 task_mysql "$task_database" < "${task_backend_dir}/sql/mysql/channel-business-upgrade-20261202-batch-f-payable-idempotency.sql"
 # 四期：AI 评审反馈按钮权限（AGENTS.md 要求的真实权限码）
 task_mysql "$task_database" < "${task_backend_dir}/sql/mysql/channel-business-upgrade-20261207-batch-g-ai-review-perm.sql"
+task_mysql "$task_database" < "${task_backend_dir}/sql/mysql/channel-business-upgrade-20261208-batch-h-risk-scoring.sql"
 # afv_ 表（AI 模型 / API 配置等）：业务现在只认这套配置，测试要覆盖「选标了默认的那个模型」。
 # 整份导入而不是只挑建表语句：后面的 ALTER 会补 auto_append_v1_path 等列，少了它查询会直接报错。
 task_mysql "$task_database" < "${task_backend_dir}/sql/mysql/agent-module.sql"

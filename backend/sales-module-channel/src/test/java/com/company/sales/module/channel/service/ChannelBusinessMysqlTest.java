@@ -169,6 +169,7 @@ class ChannelBusinessMysqlTest {
     @Resource private com.company.sales.module.channel.service.debt.ChannelDebtCollectionService collectionService;
     @Resource private com.company.sales.module.channel.service.debt.ChannelDebtForecastService forecastService;
     @Resource private com.company.sales.module.channel.service.debt.ChannelDebtPromiseService promiseService;
+    @Resource private com.company.sales.module.channel.service.projectrisk.ChannelProjectRiskService riskScoringService;
     @Resource private com.company.sales.module.channel.service.debtlimitation.ChannelDebtLimitationService limitationService;
     @Resource private com.company.sales.module.channel.service.partyprofile.ChannelPartyProfileService profileService;
     @Resource private com.company.sales.module.channel.service.kpi.ChannelKpiSnapshotService kpiService;
@@ -4319,6 +4320,27 @@ class ChannelBusinessMysqlTest {
         jdbc.update("UPDATE channel_debt_promise SET status='fulfilled', fulfilled_amount=500");
         reminderService.scan();
         assertEquals("cancelled", jdbc.queryForObject("SELECT status FROM channel_task", String.class));
+    }
+
+    /**
+     * E-84：风险登记人工打分（概率 × 影响）。
+     * ① 打分后风险分 = 概率 × 影响 × 4、等级按同口径换算；
+     * ② 清掉（传 0）回到自动分；
+     * ③ 超出 1~5 直接拒。
+     */
+    @Test
+    void riskScoreUsesProbabilityTimesImpact() {
+        login(1L, 1L);
+        com.company.sales.module.channel.service.projectrisk.ChannelProjectRiskService riskService = riskScoringService;
+        riskService.score(1L, 5, 4);
+        var vo = riskService.get(1L);
+        assertEquals(80.0, vo.getScore().doubleValue(), 0.01);
+        assertEquals("high", vo.getLevel());
+        assertEquals(5, vo.getRiskProbability());
+        assertEquals(4, vo.getRiskImpact());
+        riskService.score(1L, 0, 0);
+        assertNull(riskService.get(1L).getRiskProbability(), "清掉后回到自动分");
+        assertError(INVALID_CONFIGURATION.getCode(), () -> riskService.score(1L, 9, 1));
     }
 
     /**

@@ -9,6 +9,7 @@ import jakarta.annotation.Resource;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -31,6 +32,16 @@ public class ChannelProjectRiskController {
     @PreAuthorize("@ss.hasPermission('channel:debt:query')")
     public CommonResult<List<ProjectRiskRespVO>> list(@RequestParam(value = "topN", required = false) Integer topN) {
         return success(projectRiskService.list(topN));
+    }
+
+    @PostMapping("/score")
+    @Operation(summary = "风险登记：人工打分（概率 × 影响，1~5；传 0 表示清掉回到自动分）")
+    @PreAuthorize("@ss.hasPermission('channel:opportunity:update')")
+    public CommonResult<Boolean> score(@RequestParam("opportunityId") Long opportunityId,
+                                       @RequestParam(value = "probability", required = false) Integer probability,
+                                       @RequestParam(value = "impact", required = false) Integer impact) {
+        projectRiskService.score(opportunityId, probability, impact);
+        return success(true);
     }
 
     @GetMapping("/get")

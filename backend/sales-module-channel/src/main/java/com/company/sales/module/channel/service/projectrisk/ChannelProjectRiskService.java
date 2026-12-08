@@ -21,6 +21,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import static com.company.sales.framework.common.exception.util.ServiceExceptionUtil.exception;
+import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_CONFIGURATION;
 import static com.company.sales.module.channel.service.amount.ChannelAmountSql.EFFECTIVE_AMOUNT;
 import static com.company.sales.module.channel.service.amount.ChannelAmountSql.SIGNED;
 
@@ -64,6 +66,29 @@ public class ChannelProjectRiskService {
         return result.size() > limit ? new ArrayList<>(result.subList(0, limit)) : result;
     }
 
+    /**
+     * E-84：风险登记人工打分（概率 / 影响各 1~5，传 0 或 null 表示清掉人工分、回到自动分）。
+     * 与改商机同一条权限 + 本单写可见性；时间线记 who 改成什么。
+     */
+    @org.springframework.transaction.annotation.Transactional(rollbackFor = Exception.class)
+    public void score(Long opportunityId, Integer probability, Integer impact) {
+        businessGuard.requirePermission("channel:opportunity:update");
+        businessGuard.lockOpportunity(opportunityId);
+        for (Integer value : new Integer[]{probability, impact}) {
+            if (value != null && (value < 0 || value > 5)) {
+                throw exception(INVALID_CONFIGURATION);
+            }
+        }
+        Integer p = probability == null || probability == 0 ? null : probability;
+        Integer i = impact == null || impact == 0 ? null : impact;
+        jdbcTemplate.update("UPDATE channel_opportunity SET risk_probability=?, risk_impact=?, updater=?"
+                        + " WHERE id=? AND tenant_id=? AND deleted=0",
+                p, i, businessGuard.actor().toString(), opportunityId, ChannelTenantContext.tenantId());
+        businessGuard.record(opportunityId, "opportunity", opportunityId, "risk_score", null,
+                p == null || i == null ? null : java.util.Map.of("probability", p, "impact", i),
+                p == null || i == null ? "清掉风险人工打分，回到自动分" : "风险登记：概率 " + p + " × 影响 " + i);
+    }
+
     /** 单个项目的风险分（商机详情里显示）；已丢单、豁免或不可见的项目返回 null */
     public ProjectRiskRespVO get(Long opportunityId) {
         businessGuard.requirePermission("channel:debt:query");
@@ -81,6 +106,7 @@ public class ChannelProjectRiskService {
         Long tenant = ChannelTenantContext.tenantId();
 
         String sql = "SELECT op.id, op.name, op.stage, op.primary_channel_party_id, op.cost_price, op.agreed_price,"
+                + " op.risk_probability, op.risk_impact,"
                 + " op.closed_time, op.last_follow_up_time, op.create_time,"
                 + " (SELECT p.name FROM channel_party p WHERE p.id=op.primary_channel_party_id AND p.tenant_id=op.tenant_id) AS channel_name,"
                 + " (SELECT SUM(" + EFFECTIVE_AMOUNT + ") FROM channel_contract c WHERE c.opportunity_id=op.id"
@@ -180,6 +206,14 @@ public class ChannelProjectRiskService {
             vo.setStage((String) row.get("stage"));
             vo.setChannelPartyId(channelPartyId);
             vo.setChannelName((String) row.get("channel_name"));
+            // E-84：按「概率 × 影响」（1~5）登记过的，以人工打分为准：分数 = 概率 × 影响 × 4（满分 100，等级同自动分口径）
+            Integer probability = row.get("risk_probability") == null ? null : ((Number) row.get("risk_probability")).intValue();
+            Integer impact = row.get("risk_impact") == null ? null : ((Number) row.get("risk_impact")).intValue();
+            vo.setRiskProbability(probability);
+            vo.setRiskImpact(impact);
+            if (probability != null && impact != null) {
+                score = Math.min(100, probability * impact * 4);
+            }
             vo.setScore(BigDecimal.valueOf(score).setScale(2, RoundingMode.HALF_UP));
             vo.setLevel(score >= 70 ? "high" : (score >= 45 ? "medium" : "low"));
             vo.setStaleDays(staleDays);

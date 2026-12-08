@@ -39,6 +39,12 @@
       <el-table-column label="渠道" min-width="140">
         <template #default="{ row }">{{ row.channelName || '未指定' }}</template>
       </el-table-column>
+      <!-- E-84：人工登记「概率 × 影响」，有修改权限的人直接改 -->
+      <el-table-column label="概率 × 影响" align="center" width="150">
+        <template #default="{ row }">
+          <RiskScoreCells :row="row" :editable="canScore" @saved="getList" />
+        </template>
+      </el-table-column>
       <el-table-column label="风险分" align="center" width="100">
         <template #default="{ row }">
           <span class="font-600">{{ row.score }}</span>
@@ -71,6 +77,7 @@
 <script setup lang="ts">
 import { ProjectRisk, ProjectRiskApi, projectRiskLevel } from '@/api/channel/projectrisk'
 import ProjectRiskBrief from './ProjectRiskBrief.vue'
+import RiskScoreCells from './RiskScoreCells.vue'
 import { formatAmount } from '../components/useChannelFormat'
 import ProjectRiskMatrix from './ProjectRiskMatrix.vue'
 import { checkPermi } from '@/utils/permission'
@@ -90,6 +97,8 @@ const percent = (value?: number | null) =>
 
 /** 欠款维度只有欠款权限可见（与看板/复盘同口径） */
 const showAmount = computed(() => checkPermi(['channel:debt:query']))
+/** E-84：风险登记人工打分与改商机同一条权限 */
+const canScore = computed(() => checkPermi(['channel:opportunity:update']))
 const activeCell = ref('')
 const sortBy = ref<'score' | 'days' | 'money'>('score')
 

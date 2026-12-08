@@ -19,6 +19,13 @@
 
 ## 二、已落地亮点记录（Shipped）
 
+### 2026-12-08 「第七阶段 E-84」风险登记「概率 × 影响」两维打分
+
+- 落地：新增幂等 DDL（`channel_opportunity.risk_probability / risk_impact`）与 `POST /channel/project-risk/score`；风险分在登记过时 = 概率 × 影响 × 4（满分 100，等级同口径），没登记按原自动分；选「自动」清掉人工分。风险页新增「概率 × 影响」列，两格下拉直接改，改完重排。时间线记 `risk_score`。
+- 单测：`riskScoreUsesProbabilityTimesImpact` —— 5×4=80 高等级、清掉回自动分、超出范围报配置错误。
+- 边界：`channel:opportunity:update` + 本单写可见性；无权限的两格只读。
+- 门禁：`check-ux-boldness.sh` / `pnpm ts:check` / `check-channel-services.sh` 全绿（185 + 7）。
+
 ### 2026-12-08 「第七阶段 E-83」里程碑依赖提示
 
 - 落地：里程碑表头显示「已通过 / 总数」链路进度；前一条没通过的行，名字后给「等前一条」小标（悬停说明在等谁），计划完成列左侧画一条依赖竖线并着橙色——只提示不改状态，允许并行的交付不会被误拦。
@@ -4780,3 +4787,5 @@
   - `ChannelReminderService`：新增 `risksForOpportunity(id, narrowToMe)`，把「可见性」与「是不是派给我的」两步拆开，失败原因才分得清。
 - 单测：新增 `snoozeOnlyClosesWhatICanSee`、`snoozeOnlyClosesRisksAddressedToMe`；原 `snoozeOnlyHidesForThePersonWhoSnoozed` 的协作成员由只读改为写权限（口径变更）。
 - 门禁：`check-channel-services.sh` 绿（MysqlTest 173 + RulesTest 7）；`pnpm ts:check` 0 报错。
+
+> 注：E-83 本轮实际落地为「等前一条」依赖提示 + 链路通过进度（表内标 + 表头计数），不是连线图——表格里连线会挡文字，提示更稳。
