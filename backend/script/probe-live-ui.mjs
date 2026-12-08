@@ -274,6 +274,11 @@ async function measureAndCapture(cdp, sessionId, pg, shotDir, failures, xrayLine
         };
 
         const bodyText = document.body?.innerText || '';
+        const bodyTextLen = bodyText.trim().length;
+        const htmlDisplay = getComputedStyle(document.documentElement).display;
+        const htmlHeight = Math.round(document.documentElement.getBoundingClientRect().height);
+        const bodyDisplay = document.body ? getComputedStyle(document.body).display : '';
+        const isNotFound = bodyText.includes('抱歉，您访问的页面不存在');
         const leakedArrow = bodyText.includes('-->') || bodyText.includes('<!--');
         const leakedObj = bodyText.includes('[object Object]');
         const scrollW = document.documentElement.scrollWidth;
@@ -464,6 +469,11 @@ async function measureAndCapture(cdp, sessionId, pg, shotDir, failures, xrayLine
           bodyBg,
           stageBg,
           bodyFont,
+          htmlDisplay,
+          htmlHeight,
+          bodyDisplay,
+          bodyTextLen,
+          isNotFound,
           leakedArrow,
           leakedObj,
           scrollW,
@@ -489,6 +499,10 @@ async function measureAndCapture(cdp, sessionId, pg, shotDir, failures, xrayLine
 
   const m = evalRes?.result?.value
   if (m) {
+    if (m.htmlDisplay === 'none' || m.bodyDisplay === 'none' || m.htmlHeight < 40 || m.bodyTextLen < 16) {
+      failures.push(`[${pg.name}] 页面白屏或根节点被隐藏 (html.display=${m.htmlDisplay}, h=${m.htmlHeight}, textLen=${m.bodyTextLen})！`)
+    }
+    if (m.isNotFound) failures.push(`[${pg.name}] 路由命中 404 不存在兜底页！`)
     if (m.leakedArrow) failures.push(`[${pg.name}] 页面出现残缺 HTML 注释符号 (--> 或 <!--)！`)
     if (m.leakedObj) failures.push(`[${pg.name}] 页面出现 [object Object] 渲染错误！`)
     if (m.overflowX > 16) failures.push(`[${pg.name}] 视口 ${pg.w}px 下出现整页横向溢出 (scrollWidth=${m.scrollW}px)！`)
@@ -522,7 +536,7 @@ async function measureAndCapture(cdp, sessionId, pg, shotDir, failures, xrayLine
 
     xrayLines.push(`## [${pg.key}.png] ${pg.name} (${pg.w}x${pg.h})`)
     xrayLines.push(
-      `- X光取证: edition=${m.edition}, dark=${m.isDark}, apTheme=${m.apTheme}, bodyBg=${m.bodyBg}, stageBg=${m.stageBg}, classicSidebarBg=${m.classicSidebarBg || 'n/a'}, linkBubbles=${m.linkBubbles.length}, mobileGreenControls=${m.mobileGreenControls.length}, rawEnglishStages=${m.rawEnglishStages.length}, clippedHeaders=${m.clippedHeaders.length}`
+      `- X光取证: edition=${m.edition}, dark=${m.isDark}, apTheme=${m.apTheme}, htmlDisplay=${m.htmlDisplay}, textLen=${m.bodyTextLen}, bodyBg=${m.bodyBg}, stageBg=${m.stageBg}, classicSidebarBg=${m.classicSidebarBg || 'n/a'}, linkBubbles=${m.linkBubbles.length}, mobileGreenControls=${m.mobileGreenControls.length}, rawEnglishStages=${m.rawEnglishStages.length}, clippedHeaders=${m.clippedHeaders.length}`
     )
     xrayLines.push(`- 字体: ${m.bodyFont}`)
     xrayLines.push(`- 横向溢出: ${m.overflowX}px | 表头截断列: ${m.clippedHeaders.length ? JSON.stringify(m.clippedHeaders) : '无'} | 突兀底色块: ${m.loudColorBlocks.length ? m.loudColorBlocks.join('; ') : '无'}`)
