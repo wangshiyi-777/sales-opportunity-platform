@@ -30,16 +30,17 @@ const onlyExtra = args.includes('--only-extra')
 const extraSpecs = []
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--extra' && args[i + 1]) {
-    const [routePath, shotKey, clickSel] = args[++i].split('|')
+    const [routePath, shotKey, clickSel, themeMode] = args[++i].split('|')
     if (routePath && shotKey) {
       extraSpecs.push({
         key: `custom-${shotKey.replace(/[^a-zA-Z0-9_-]/g, '_')}`,
-        name: `定向验收:${shotKey}`,
+        name: `定向验收:${shotKey}${themeMode === 'dark' ? '(夜间)' : ''}`,
         url: routePath.startsWith('http') ? routePath : `${BASE_URL}${routePath.startsWith('/') ? '' : '/'}${routePath}`,
         w: routePath.startsWith('/m') ? 390 : 1440,
         h: routePath.startsWith('/m') ? 844 : 900,
         kind: routePath.startsWith('/m') ? 'mobile' : 'generic',
-        clickSelector: clickSel || ''
+        clickSelector: clickSel || '',
+        dark: themeMode === 'dark'
       })
     }
   }
@@ -328,8 +329,8 @@ async function measureAndCapture(cdp, sessionId, pg, shotDir, failures, xrayLine
             const m = bg.match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)/);
             if (!m) return false;
             const [_, rr, gg, bb] = m.map(Number);
-            // 排除白/浅灰/透明/主色蓝按钮
-            const isNeutral = Math.max(rr, gg, bb) - Math.min(rr, gg, bb) < 18 && rr > 230;
+            // 排除白/浅灰/夜间曜石黑灰/透明/主色蓝按钮
+            const isNeutral = Math.max(rr, gg, bb) - Math.min(rr, gg, bb) < 24;
             const isTransparent = bg.includes('0)');
             return !isNeutral && !isTransparent && (gg > rr + 25 || rr > gg + 25);
           })
@@ -440,36 +441,40 @@ async function main() {
 
     const defaultSuite = tokenData
       ? [
-          { key: '01-workbench', name: '工作台与全局壳层', url: `${BASE_URL}/channel/workbench`, w: 1440, h: 900, kind: 'workbench' },
+          { key: '01-workbench', name: '工作台与全局壳层(日间)', url: `${BASE_URL}/channel/workbench`, w: 1440, h: 900, kind: 'workbench', dark: false },
+          { key: '01b-workbench-night', name: '工作台与全局壳层(夜间)', reuseCurrentPage: true, w: 1440, h: 900, kind: 'workbench', dark: true },
           {
             key: '02-header-popup',
-            name: '顶栏记一笔/助手弹出抽屉',
+            name: '顶栏记一笔/助手弹出抽屉(日间)',
             reuseCurrentPage: true,
             w: 1440,
             h: 900,
             kind: 'popup',
+            dark: false,
             clickExpr: `(() => {
               const btn = Array.from(document.querySelectorAll('header *, .tool-header *, div, button, span')).find(
-                (el) => /记一笔/.test((el.innerText || '').trim()) && el.children.length <= 3
+                (el) => /记一笔|收件箱/.test((el.innerText || '').trim()) && el.children.length <= 4
               );
               if (btn) { btn.click(); return true; }
               return false;
             })()`
           },
-          { key: '03-project-board', name: '项目主看板表格与筛选栏', url: `${BASE_URL}/channel/project`, w: 1440, h: 900, kind: 'board' },
+          { key: '03-project-board', name: '项目主看板表格与筛选栏(日间)', url: `${BASE_URL}/channel/project`, w: 1440, h: 900, kind: 'board', dark: false },
           {
             key: '04-project-create-modal',
-            name: '新建项目弹出窗表单与按钮',
+            name: '新建项目弹出窗表单(日间)',
             reuseCurrentPage: true,
             w: 1440,
             h: 900,
             kind: 'popup',
+            dark: false,
             clickExpr: `(() => {
               const btn = Array.from(document.querySelectorAll('button')).find((b) => /新建项目|新建商机/.test(b.innerText || ''));
               if (btn) { btn.click(); return true; }
               return false;
             })()`
           },
+          { key: '04b-project-create-modal-night', name: '新建项目弹出窗表单(夜间)', reuseCurrentPage: true, w: 1440, h: 900, kind: 'popup', dark: true },
           ...(firstProjectId
             ? [
                 {
@@ -478,14 +483,16 @@ async function main() {
                   url: `${BASE_URL}/channel/project/detail?id=${firstProjectId}`,
                   w: 1440,
                   h: 900,
-                  kind: 'detail'
+                  kind: 'detail',
+                  dark: false
                 }
               ]
             : []),
-          { key: '06-channel-ledger', name: '渠道名录与往来账本', url: `${BASE_URL}/channel/ledger`, w: 1440, h: 900, kind: 'generic' },
-          { key: '07-finance-center', name: '财务中心台账与操作区', url: `${BASE_URL}/channel/finance`, w: 1440, h: 900, kind: 'generic' },
-          { key: '08-review-board', name: '复盘分析与数据看板', url: `${BASE_URL}/channel/review-board`, w: 1440, h: 900, kind: 'generic' },
-          { key: '09-mobile-home', name: '移动端 /m/ 首页卡片与配色', url: `${BASE_URL}/m/`, w: 390, h: 844, kind: 'mobile' },
+          { key: '06-channel-ledger', name: '渠道名录与往来账本', url: `${BASE_URL}/channel/ledger`, w: 1440, h: 900, kind: 'generic', dark: false },
+          { key: '07-finance-center', name: '财务中心台账与操作区', url: `${BASE_URL}/channel/finance`, w: 1440, h: 900, kind: 'generic', dark: false },
+          { key: '08-review-board', name: '复盘分析与数据看板', url: `${BASE_URL}/channel/review-board`, w: 1440, h: 900, kind: 'generic', dark: false },
+          { key: '09-mobile-home', name: '移动端 /m/ 首页(日间)', url: `${BASE_URL}/m/`, w: 390, h: 844, kind: 'mobile', dark: false },
+          { key: '09b-mobile-home-night', name: '移动端 /m/ 首页(夜间)', reuseCurrentPage: true, w: 390, h: 844, kind: 'mobile', dark: true },
           {
             key: '10-mobile-popup-tab',
             name: '移动端 /m/ 随手记/交互页签',
@@ -493,9 +500,10 @@ async function main() {
             w: 390,
             h: 844,
             kind: 'mobile',
+            dark: false,
             clickExpr: `(() => {
-              const tab = Array.from(document.querySelectorAll('nav *, button, a, div')).find(
-                (el) => /^(随手记|记一笔)$/.test((el.innerText || '').trim()) && el.getBoundingClientRect().height > 10
+              const tab = Array.from(document.querySelectorAll('nav *, button, a, div, span')).find(
+                (el) => /^(随手记|记一笔)$/.test((el.innerText || '').trim()) && el.getBoundingClientRect().height > 8
               );
               if (tab) { tab.click(); return true; }
               return false;
@@ -503,8 +511,8 @@ async function main() {
           }
         ]
       : [
-          { key: '01-login', name: 'PC登录页', url: `${BASE_URL}/login`, w: 1440, h: 900, kind: 'public' },
-          { key: '09-mobile-home', name: '移动端 /m/', url: `${BASE_URL}/m/`, w: 390, h: 844, kind: 'mobile' }
+          { key: '01-login', name: 'PC登录页', url: `${BASE_URL}/login`, w: 1440, h: 900, kind: 'public', dark: false },
+          { key: '09-mobile-home', name: '移动端 /m/', url: `${BASE_URL}/m/`, w: 390, h: 844, kind: 'mobile', dark: false }
         ]
 
     const pages = onlyExtra && extraSpecs.length > 0 ? extraSpecs : [...defaultSuite, ...extraSpecs]
@@ -516,10 +524,29 @@ async function main() {
         { width: pg.w, height: pg.h, deviceScaleFactor: 1.5, mobile: pg.kind === 'mobile' },
         sessionId
       )
+      await cdp.send(
+        'Emulation.setEmulatedMedia',
+        { features: [{ name: 'prefers-color-scheme', value: pg.dark ? 'dark' : 'light' }] },
+        sessionId
+      )
       if (!pg.reuseCurrentPage && pg.url) {
         await cdp.send('Page.navigate', { url: pg.url }, sessionId)
         await waitForPageReady(cdp, sessionId, pg.kind)
       }
+      // 同步切换 DOM 级日/夜类名与属性（兼容 Element Plus html.dark 与移动端 /m/ data-theme）
+      await cdp.send(
+        'Runtime.evaluate',
+        {
+          expression: `(() => {
+            const isDark = ${Boolean(pg.dark)};
+            document.documentElement.classList.toggle('dark', isDark);
+            document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+            if (document.body) document.body.classList.toggle('dark', isDark);
+          })()`
+        },
+        sessionId
+      ).catch(() => null)
+      await sleep(250)
       if (pg.clickExpr || pg.clickSelector) {
         await triggerClick(cdp, sessionId, pg.clickExpr || pg.clickSelector)
       }
