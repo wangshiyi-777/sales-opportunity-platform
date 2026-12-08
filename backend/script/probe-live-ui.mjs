@@ -178,7 +178,9 @@ class CdpSession {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 async function waitForPageReady(cdp, sessionId, kind) {
-  const deadline = Date.now() + 16000
+  // --only-extra 单页直跑时首个导航要冷加载整个 SPA（主 bundle 1.5MB+登录态恢复+业务接口），
+  // 16s 在慢网络下会超时抢拍到启动闪屏；放宽到 30s，宁可慢也要等到正文真的进来
+  const deadline = Date.now() + 30000
   while (Date.now() < deadline) {
     try {
       const res = await cdp.send(
@@ -197,6 +199,8 @@ async function waitForPageReady(cdp, sessionId, kind) {
             if (kind === 'workbench') return Boolean(document.querySelector('.dash'));
             if (kind === 'board') return Boolean(document.querySelector('.board-head, .el-table'));
             if (kind === 'mobile') return (document.body?.innerText || '').length > 60;
+            // generic：光有 DOM 容器不够（闪屏期 #app 也有节点），正文文字量上来才算真的进来了
+            if (kind === 'generic') return (document.body?.innerText || '').length > 220 && !document.querySelector('.app-loading');
             return Boolean(document.querySelector('.v-layout, .el-table, .el-card, section, main')) && (document.body?.innerText || '').length > 30;
           })()`
         },

@@ -1561,9 +1561,12 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
 }
 
 /* 七期：起算日整段不可拆行，否则 2026-10-19 会被断成「2026- / 10-19」 */
+/* 真机上 98px 列会裁掉末位数字：负边距抵掉单元格 12px 内边距，让整段完整落格 */
 .ledger-days__since {
   font-size: 11px;
   white-space: nowrap;
+  letter-spacing: 0;
+  margin: 0 -6px;
 }
 
 /* E-66：按金额 / 按优先级 切换 */
