@@ -152,18 +152,21 @@ html[data-ui-edition='apple'] [class*='__amount'] {
    与 ref-1a 工作台「全部 / 跑单 / 交付 / 核账」一致；长文本页签仍保留细底线指示 */
 html[data-ui-edition='apple'] .el-tabs.seg-tabs > .el-tabs__header,
 html[data-ui-edition='apple'] .dash-head .el-tabs > .el-tabs__header,
-html[data-ui-edition='apple'] .board-toolbar .el-tabs > .el-tabs__header {
+html[data-ui-edition='apple'] .board .el-tabs > .el-tabs__header,
+html[data-ui-edition='apple'] .board-head .el-tabs > .el-tabs__header {
   margin-bottom: 0;
 }
 
 html[data-ui-edition='apple'] .dash-head .el-tabs > .el-tabs__header .el-tabs__nav-wrap::after,
-html[data-ui-edition='apple'] .board-toolbar .el-tabs > .el-tabs__header .el-tabs__nav-wrap::after,
+html[data-ui-edition='apple'] .board .el-tabs > .el-tabs__header,
+html[data-ui-edition='apple'] .board-head .el-tabs > .el-tabs__header .el-tabs__nav-wrap::after,
 html[data-ui-edition='apple'] .el-tabs.seg-tabs > .el-tabs__header .el-tabs__nav-wrap::after {
   display: none;
 }
 
 html[data-ui-edition='apple'] .dash-head .el-tabs > .el-tabs__header .el-tabs__nav,
-html[data-ui-edition='apple'] .board-toolbar .el-tabs > .el-tabs__header .el-tabs__nav,
+html[data-ui-edition='apple'] .board .el-tabs > .el-tabs__header,
+html[data-ui-edition='apple'] .board-head .el-tabs > .el-tabs__header .el-tabs__nav,
 html[data-ui-edition='apple'] .el-tabs.seg-tabs > .el-tabs__header .el-tabs__nav {
   gap: 2px;
   padding: 2px;
@@ -172,7 +175,8 @@ html[data-ui-edition='apple'] .el-tabs.seg-tabs > .el-tabs__header .el-tabs__nav
 }
 
 html[data-ui-edition='apple'] .dash-head .el-tabs > .el-tabs__header .el-tabs__item,
-html[data-ui-edition='apple'] .board-toolbar .el-tabs > .el-tabs__header .el-tabs__item,
+html[data-ui-edition='apple'] .board .el-tabs > .el-tabs__header,
+html[data-ui-edition='apple'] .board-head .el-tabs > .el-tabs__header .el-tabs__item,
 html[data-ui-edition='apple'] .el-tabs.seg-tabs > .el-tabs__header .el-tabs__item {
   height: 26px;
   padding: 0 11px;
@@ -183,7 +187,8 @@ html[data-ui-edition='apple'] .el-tabs.seg-tabs > .el-tabs__header .el-tabs__ite
 }
 
 html[data-ui-edition='apple'] .dash-head .el-tabs > .el-tabs__header .el-tabs__item.is-active,
-html[data-ui-edition='apple'] .board-toolbar .el-tabs > .el-tabs__header .el-tabs__item.is-active,
+html[data-ui-edition='apple'] .board .el-tabs > .el-tabs__header,
+html[data-ui-edition='apple'] .board-head .el-tabs > .el-tabs__header .el-tabs__item.is-active,
 html[data-ui-edition='apple'] .el-tabs.seg-tabs > .el-tabs__header .el-tabs__item.is-active {
   font-weight: 500;
   color: var(--ap-ink-1);
@@ -192,7 +197,8 @@ html[data-ui-edition='apple'] .el-tabs.seg-tabs > .el-tabs__header .el-tabs__ite
 }
 
 html[data-ui-edition='apple'] .dash-head .el-tabs > .el-tabs__header .el-tabs__active-bar,
-html[data-ui-edition='apple'] .board-toolbar .el-tabs > .el-tabs__header .el-tabs__active-bar,
+html[data-ui-edition='apple'] .board .el-tabs > .el-tabs__header,
+html[data-ui-edition='apple'] .board-head .el-tabs > .el-tabs__header .el-tabs__active-bar,
 html[data-ui-edition='apple'] .el-tabs.seg-tabs > .el-tabs__header .el-tabs__active-bar {
   display: none;
 }
@@ -511,6 +517,48 @@ html[data-ui-edition='apple'] .el-radio-group:not(.el-radio-group--block) {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
+}
+
+/* ------------------------------------------------------------------ */
+/* 6b. 自定义阶段页签（项目看板 board-tab）：新版走凹槽分段器              */
+/* ------------------------------------------------------------------ */
+html[data-ui-edition='apple'] .board-tabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  background: var(--ap-bg-well);
+  border-radius: 9px;
+}
+
+html[data-ui-edition='apple'] .board-tab {
+  height: 28px;
+  padding: 0 11px;
+  font-size: 12.5px;
+  color: var(--ap-ink-2);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+}
+
+html[data-ui-edition='apple'] .board-tab:hover {
+  color: var(--ap-ink-1);
+}
+
+html[data-ui-edition='apple'] .board-tab.is-active {
+  font-weight: 500;
+  color: var(--ap-ink-1);
+  background: var(--ap-bg-knob);
+  box-shadow: 0 1px 2px rgb(16 24 40 / 6%);
+}
+
+html[data-ui-edition='apple'] .board-tab.is-active::after {
+  display: none;
+}
+
+html[data-ui-edition='apple'] .board-tab__count {
+  color: var(--ap-ink-3);
+  font-variant-numeric: tabular-nums;
 }
 
 /* ------------------------------------------------------------------ */
