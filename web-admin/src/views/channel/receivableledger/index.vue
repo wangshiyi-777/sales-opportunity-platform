@@ -208,6 +208,16 @@
         <button type="button" :class="{ 'is-active': ledgerView === 'list' }" @click="ledgerView = 'list'">列表</button>
         <button type="button" :class="{ 'is-active': ledgerView === 'week' }" @click="ledgerView = 'week'">按到期周</button>
       </div>
+      <!-- E-66：按金额 / 按优先级（催收先后） -->
+      <div class="ledger-sort-toggle">
+        <button type="button" :class="{ 'is-active': ledgerSort === 'amount' }" @click="ledgerSort = 'amount'">按金额</button>
+        <button
+          type="button"
+          :class="{ 'is-active': ledgerSort === 'priority' }"
+          title="综合逾期天数、金额与上次催款时间，分高的先打"
+          @click="ledgerSort = 'priority'"
+        >按优先级</button>
+      </div>
       <span>共 {{ ledgerTotals.count }} 份合同</span>
       <span>合同额 <b>{{ formatWan(ledgerTotals.contract) }}</b></span>
       <span>已收 <b>{{ formatWan(ledgerTotals.received) }}</b></span>
@@ -217,14 +227,14 @@
     <!-- E-55：按到期周分组（逾期 → 本周 → 以后 → 日期未定） -->
     <LedgerDueWeekGroups
       v-else-if="ledgerView === 'week'"
-      :rows="list"
+      :rows="displayRows"
       @open="(row) => openOpportunity(row)"
       @chase="(row) => chaseRow(row)"
     />
     <el-table
       v-else-if="ledgerView === 'list'"
       v-loading="loading"
-      :data="list"
+      :data="displayRows"
       class="ch-table"
       row-key="contractId"
       @selection-change="onSelectionChange"
@@ -281,6 +291,12 @@
             formatWan(row.overdue)
           }}</span>
           <span v-else class="ledger-muted">—</span>
+        </template>
+      </el-table-column>
+      <!-- E-66：催收优先级（分数 + 三条理由） -->
+      <el-table-column label="催收优先" align="center" width="96">
+        <template #default="{ row }">
+          <LedgerPriorityBadge :priority="priorityOf(row)" />
         </template>
       </el-table-column>
       <el-table-column label="卡在哪" align="center" width="120">
@@ -437,6 +453,8 @@ import ReceiptAllocationAllocateDialog from '../receiptallocation/ReceiptAllocat
 import ReceivableLedgerChaseDrawer from './ReceivableLedgerChaseDrawer.vue'
 import LedgerBatchChaseBar from './LedgerBatchChaseBar.vue'
 import LedgerDueWeekGroups from './LedgerDueWeekGroups.vue'
+import LedgerPriorityBadge from './LedgerPriorityBadge.vue'
+import { scoreLedger, sortByPriority } from './useCollectionPriority'
 import ContractMicroBar from '../project/ContractMicroBar.vue'
 import CollectionLogDialog from '../debt/CollectionLogDialog.vue'
 import { openProjectDetail } from '../components/useOpenProject'
@@ -467,6 +485,17 @@ const loading = ref(false)
 /** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */
 const firstLoading = ref(true)
 const list = ref<ReceivableLedger[]>([])
+
+// E-66：排序方式（本机记忆）与催收优先级
+const ledgerSort = ref<'amount' | 'priority'>((localStorage.getItem('channel-ledger-sort') as 'amount' | 'priority') || 'amount')
+watch(ledgerSort, (value) => localStorage.setItem('channel-ledger-sort', value))
+const priorityOf = (row: ReceivableLedger) => scoreLedger(list.value, row, { showAmount: canSeeAmount.value })
+/** 金额维只有合同查看权才参与打分（与台账金额列同一口径） */
+const canSeeAmount = computed(() => checkPermi(['channel:receivable-plan:query']))
+/** 表格与分组都用这一份：按优先级时先排序 */
+const displayRows = computed(() =>
+  ledgerSort.value === 'priority' ? sortByPriority(list.value, canSeeAmount.value) : list.value
+)
 
 /** E-55：展示形态（本机记忆） */
 const ledgerView = ref<'list' | 'week'>((localStorage.getItem('channel-ledger-view') as 'list' | 'week') || 'list')
@@ -1213,6 +1242,33 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   color: var(--el-color-success);
   background: var(--el-color-success-light-9);
   border-radius: 3px;
+}
+
+/* E-66：按金额 / 按优先级 切换 */
+.ledger-sort-toggle {
+  display: inline-flex;
+  gap: 2px;
+  margin-left: 8px;
+  padding: 2px;
+  background: var(--el-fill-color-light);
+  border-radius: 6px;
+
+  button {
+    height: 22px;
+    padding: 0 10px;
+    font-size: 12px;
+    color: var(--el-text-color-regular);
+    background: transparent;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+
+    &.is-active {
+      color: var(--el-color-primary);
+      background: var(--el-bg-color);
+      font-weight: 500;
+    }
+  }
 }
 
 /* E-55：列表 / 按到期周 切换 */
