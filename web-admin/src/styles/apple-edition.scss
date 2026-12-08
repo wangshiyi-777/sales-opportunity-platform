@@ -661,6 +661,69 @@ html[data-ui-edition='apple'] .ap-form-row__value {
 }
 
 /* ------------------------------------------------------------------ */
+/* 10b. 遗留指标格：text-13px / text-22px font-bold 自动收成 Apple 指标chip */
+/* ------------------------------------------------------------------ */
+html[data-ui-edition='apple'] .el-card {
+  border: 0.5px solid var(--ap-line);
+  border-radius: var(--ap-r-group);
+  box-shadow: none;
+}
+
+html[data-ui-edition='apple'] .el-card__header {
+  border-bottom: 0.5px solid var(--ap-line-soft);
+}
+
+/* 数据自检 / 税率 / 模型配置等老页面的「22px bold 数字」统一成 22px 500 SF Pro 等宽 */
+html[data-ui-edition='apple'] .el-card .text-22px,
+html[data-ui-edition='apple'] [class*='text-22px'] {
+  font-family: var(--ap-font-num);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--ap-ink-1);
+}
+
+html[data-ui-edition='apple'] .el-card {
+  background: var(--ap-bg-card);
+}
+
+/* 遗留页面常用 var(--el-border-color) 画框，这里统一收到 0.5px 切线，夜间不漏中性灰 */
+html[data-ui-edition='apple'] [class*='__panel'],
+html[data-ui-edition='apple'] [class*='__box'] {
+  border-color: var(--ap-line);
+}
+
+/* 结论条（数据自检「几项达标」这类）：白瓷横条 + 左侧 2px 语义细条 */
+html[data-ui-edition='apple'] .check-overall {
+  padding: 9px 14px;
+  font-size: 13px;
+  color: var(--ap-ink-2);
+  background: var(--ap-bg-card);
+  border: 0.5px solid var(--ap-line);
+  border-left: 2px solid var(--ap-emerald);
+  border-radius: 10px;
+}
+
+html[data-ui-edition='apple'] .check-overall.is-warn {
+  border-left-color: var(--ap-amber);
+}
+
+/* ------------------------------------------------------------------ */
+/* 10c. 经典老版回退：切回 classic 时不留任何 Apple 分组盒的痕迹         */
+/* ------------------------------------------------------------------ */
+html[data-ui-edition='classic'] .ap-form-group {
+  padding: 0;
+  margin-bottom: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+html[data-ui-edition='classic'] .ap-form-group__title,
+html[data-ui-edition='classic'] .ap-form-group__hint {
+  display: none;
+}
+
+/* ------------------------------------------------------------------ */
 /* 10. 全局壳层：银雾/曜石侧栏 + 15px 同心圆角悬浮主舞台（A-02）        */
 /* ------------------------------------------------------------------ */
 html[data-ui-edition='apple'] {

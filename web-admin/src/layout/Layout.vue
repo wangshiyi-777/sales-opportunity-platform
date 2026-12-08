@@ -9,6 +9,7 @@ import { useUiEdition } from '@/hooks/web/useUiEdition'
 import { useDesign } from '@/hooks/web/useDesign'
 import { getLayoutRenderMode } from '@/utils/layout'
 import ChannelAgentPanel from '@/views/channel/components/agent/ChannelAgentPanel.vue'
+import ClassicEditionBanner from './components/apple/ClassicEditionBanner.vue'
 
 const { getPrefixCls } = useDesign()
 
@@ -84,6 +85,9 @@ export default defineComponent({
         <Setting></Setting>
 
         <ChannelAgentPanel></ChannelAgentPanel>
+
+        {/* 七期：切回经典老版时右上角留一枚「回到新版视图」细胶囊，随时可切回 */}
+        <ClassicEditionBanner />
       </section>
     )
   }

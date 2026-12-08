@@ -88,6 +88,7 @@ defineExpose({ select, current: active })
 </script>
 
 <style scoped>
+/* 七期 A-09：设置 / 财务 / 合并页的左二级导航 —— Apple 侧栏式银雾栏 */
 .sidenav-page {
   display: flex;
   gap: 16px;
@@ -95,35 +96,37 @@ defineExpose({ select, current: active })
 }
 
 .sidenav-page__nav {
-  flex: 0 0 150px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
   position: sticky;
   top: 0;
+  display: flex;
+  flex: 0 0 152px;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px;
 }
 
 .sidenav-page__item {
   display: flex;
+  gap: 8px;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 8px 12px;
-  border-radius: 6px;
-  font-size: 14px;
+  padding: 7px 10px;
+  font-size: 13px;
   color: var(--el-text-color-regular);
   cursor: pointer;
   user-select: none;
+  border-radius: 8px;
 }
 
 .sidenav-page__item:hover {
-  background: var(--el-fill-color-light);
+  color: var(--el-text-color-primary);
+  background: var(--ap-bg-hover, var(--el-fill-color-light));
 }
 
 .sidenav-page__item.is-active {
-  background: var(--el-color-primary-light-9);
-  color: var(--el-color-primary);
-  font-weight: 600;
+  font-weight: 500;
+  color: var(--ap-cobalt, var(--el-color-primary));
+  background: var(--ap-cobalt-bg, var(--el-color-primary-light-9));
 }
 
 /* R-02：子页轻提示——不抢眼的小字，悬停看全句 */
