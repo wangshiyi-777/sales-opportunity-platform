@@ -143,3 +143,27 @@
 | **E-78** | ✅ 已落地 | `web-admin/src/views/channel/reviewboard/index.vue` | **复盘「渠道贡献前五」条**：按回款排前五渠道，横向条带本月与上月对比。 | 渠道名与金额按权限。 |
 | **E-79** | ✅ 已落地 | `web-admin/src/views/channel/projectrisk/index.vue` | **风险页「一键生成周会播报」**：把筛选后的风险拼成「本周风险三句话」，复制即用。 | 金额仅欠款权限。 |
 | **E-80** | ✅ 已落地 | `web-admin/src/views/channel/project/board.vue` | **看板「跨页选中保持」**：切页 / 切页签后顶部提示「上页还选了 N 条」，可一键带回或清空。 | 仅展示。 |
+
+---
+
+## 第七阶段：催收节奏与交付节奏（E-81 ~ E-95）
+
+> **续写依据**：调研 Ramp AR 的「按承诺决定催不催、每封都要人过一眼」、Yaro 的发票审批链、Akollo 的 WIP 上限与风险登记（概率 × 影响）后，结合本系统已有台账 / 台账拼图 / 交付事项 / 承诺登记，续写这一批。每条仍要求单轮 ≥ 60 行实质改动、直击 5 大高频页。
+
+| 编号 | 状态 | 主战场文件 | 重磅交互/智能改造规格（必须完整做透） | 权限与边界铁律 |
+| :--- | :--- | :--- | :--- | :--- |
+| **E-81** | 待落地 | `web-admin/src/views/channel/receivableledger/index.vue` | **台账「承诺到期提醒」条**：选中行的渠道有还款承诺且本周到期的，行顶提示「渠道承诺 X 月 X 日还 Y」并可一键记承诺兑现，避免承诺过了没人跟。 | 承诺金额仅欠款权限。 |
+| **E-82** | 待落地 | `web-admin/src/views/channel/dashboard/index.vue` | **工作台「承诺兑现率」小卡**：最近 8 周承诺兑现率折线 + 本周新承诺条数，点一下去欠款页看明细。 | 仅 `channel:debt:query`。 |
+| **E-83** | 待落地 | `web-admin/src/views/channel/project/detail/ProjectMilestonePanel.vue` | **里程碑依赖箭头**：相邻里程碑之间画依赖线，前一条没通过的给后一条打「等前一条」标记。 | 仅展示。 |
+| **E-84** | 待落地 | `web-admin/src/views/channel/projectrisk/index.vue` | **风险登记「概率 × 影响」两维打分**：评分改为概率 × 影响（各 1~5），表格给两个下拉可改，分数实时重排。 | 需 `channel:opportunity:update` 才可改。 |
+| **E-85** | 待落地 | `web-admin/src/views/channel/finance/FinanceQueueBoard.vue` | **财务看板「本周处理量」**：本周开了几张票、核了几笔账、平均等了几小时，对比上周。 | 仅 `channel:finance:instruction:handle`。 |
+| **E-86** | 待落地 | `web-admin/public/m/index.html` | **移动端「今天先打三个」**：首页待办区上方给三张最该打的单（事由 + 天数 + 一键拨），与电脑同口径。 | 号码仅 `capCustomerContact`。 |
+| **E-87** | 待落地 | `web-admin/src/views/channel/opportunity/OpportunityDetailDrawer.vue` | **商机「阶段停滞提醒」**：在商机详情顶部若本阶段停留超过同行 P75，给一块「卡在 X 天，同类通常 Y 天」提示并可一键记原因。 | 需商机查看权。 |
+| **E-88** | 待落地 | `web-admin/src/views/channel/debt/index.vue` | **欠款页「账龄迁移」**：把各渠道欠款从 30 天前与今天的账龄分布并排比，一眼看哪家恶化了。 | 仅欠款权限。 |
+| **E-89** | 待落地 | `web-admin/src/views/channel/project/board.vue` | **看板「本周新变化」顶部条**：本页数据里上周以来变了阶段的单，给一条「N 单推进了 / N 单退回」，点开看列表。 | 仅展示。 |
+| **E-90** | 待落地 | `web-admin/src/views/channel/reviewboard/index.vue` | **复盘「失败原因分布」**：把本月丢单原因按类型画成横条，并与上月对比。 | 仅欠款权限。 |
+| **E-91** | 待落地 | `web-admin/src/views/channel/project/detail/ProjectDeliveryItemPanel.vue` | **交付「WIP 上限」提示**：某人在办超过 5 条时，按人看板卡上标「超载」，并给出「先关一条再派」的建议。 | 人天仅 PM / 总控。 |
+| **E-92** | 待落地 | `web-admin/src/views/channel/finance/index.vue` | **财务子页签「待我处理 N」角标**：财务首页四个子页签各自带待处理条数，切过去一眼知道先去哪。 | 各页签照旧按权限显隐。 |
+| **E-93** | 待落地 | `web-admin/src/views/channel/projectrisk/index.vue` | **风险页「跟踪状态」**：可把某条风险标「已跟进 / 暂缓」，标过的排后并灰色，刷新后仍保留。 | 需 `channel:opportunity:update`。 |
+| **E-94** | 待落地 | `web-admin/src/views/channel/opportunity/OpportunityDetailDrawer.vue` | **商机「同行报价参考」**：填报价时提示同渠道相似项目的成交价区间（取已签合同），避免报高报低。 | 金额仅能看合同的人。 |
+| **E-95** | 待落地 | `web-admin/public/m/index.html` | **移动端「离线草稿」**：记跟进时若提交失败（弱网），把内容存本机，回来再自动提示补交。 | 仅本人草稿。 |
