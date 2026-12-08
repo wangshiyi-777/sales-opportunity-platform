@@ -131,6 +131,60 @@ public class ChannelFinanceInstructionService {
         return jdbcTemplate.queryForList(sql, ChannelTenantContext.tenantId(), instructionType, instructionType);
     }
 
+    /**
+     * E-85：财务「本周处理量」——本周与上周各开了几张票、核了几笔账、平均等了多久（从提出到处理完）。
+     *
+     * <p>口径与财务队列一致：只算已完成的指令，按 handled_time 归周；平均等待按小时取整（不到 1 小时记 0.1 小时）。
+     */
+    public java.util.Map<String, Object> weeklyThroughput() {
+        businessGuard.requirePermission("channel:finance:instruction:handle");
+        java.time.LocalDate week = java.time.LocalDate.now().with(java.time.DayOfWeek.MONDAY);
+        java.time.LocalDate prev = week.minusWeeks(1);
+        String sql = "SELECT instruction_type,"
+                + " COUNT(*) AS cnt,"
+                + " AVG(TIMESTAMPDIFF(MINUTE, create_time, handled_time)) AS avg_minutes"
+                + " FROM channel_finance_instruction"
+                + " WHERE tenant_id=? AND deleted=0 AND status='completed' AND handled_time>=? AND handled_time<?"
+                + " GROUP BY instruction_type";
+        java.time.LocalDateTime startCur = week.atStartOfDay();
+        java.time.LocalDateTime endCur = week.plusWeeks(1).atStartOfDay();
+        java.time.LocalDateTime startPrev = prev.atStartOfDay();
+        java.util.Map<String, Object> result = new java.util.LinkedHashMap<>();
+        result.put("weekStart", week.toString());
+        result.put("current", summarize(sql, ChannelTenantContext.tenantId(), startCur, endCur));
+        result.put("previous", summarize(sql, ChannelTenantContext.tenantId(), startPrev, startCur));
+        return result;
+    }
+
+    private java.util.Map<String, Object> summarize(String sql, Long tenant, java.time.LocalDateTime start, java.time.LocalDateTime end) {
+        long invoice = 0;
+        long receipt = 0;
+        java.math.BigDecimal invoiceMinutes = java.math.BigDecimal.ZERO;
+        java.math.BigDecimal receiptMinutes = java.math.BigDecimal.ZERO;
+        for (java.util.Map<String, Object> row : jdbcTemplate.queryForList(sql, tenant, start, end)) {
+            long count = ((Number) row.get("cnt")).longValue();
+            java.math.BigDecimal avg = row.get("avg_minutes") == null ? java.math.BigDecimal.ZERO
+                    : new java.math.BigDecimal(row.get("avg_minutes").toString());
+            if ("issue_invoice".equals(row.get("instruction_type"))) {
+                invoice = count;
+                invoiceMinutes = avg;
+            } else if ("check_receipt".equals(row.get("instruction_type"))) {
+                receipt = count;
+                receiptMinutes = avg;
+            }
+        }
+        java.math.BigDecimal total = invoiceMinutes.multiply(java.math.BigDecimal.valueOf(invoice))
+                .add(receiptMinutes.multiply(java.math.BigDecimal.valueOf(receipt)));
+        long totalCount = invoice + receipt;
+        java.math.BigDecimal avgHours = totalCount == 0 ? java.math.BigDecimal.ZERO
+                : total.divide(java.math.BigDecimal.valueOf(totalCount * 60L), 1, java.math.RoundingMode.HALF_UP);
+        java.util.Map<String, Object> item = new java.util.LinkedHashMap<>();
+        item.put("invoiceCount", invoice);
+        item.put("receiptCount", receipt);
+        item.put("avgHours", avgHours);
+        return item;
+    }
+
     /** 我发起的指令与回执（商务看回执） */
     public List<Map<String, Object>> mine() {
         businessGuard.requirePermission("channel:finance:instruction:create");

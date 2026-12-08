@@ -864,7 +864,8 @@ const loadPromiseDue = async () => {
     promiseDue.value = []
     return
   }
-  const list = (await DebtPromiseApi.dueReminders(channelPartyId.value).catch(() => [])) ?? []
+  const list: DebtPromiseReminder[] =
+    (await DebtPromiseApi.dueReminders(channelPartyId.value).catch((): DebtPromiseReminder[] => [])) ?? []
   promiseDue.value = list
     .filter((item) => item.daysLeft <= 7 && (item.remindKind === 'overdue' || item.remindKind === 'due_today' || item.remindKind === 'due_soon'))
     .slice()

@@ -156,14 +156,6 @@
 | **E-82** | ✅ 已落地 | `web-admin/src/views/channel/dashboard/index.vue` | **工作台「承诺兑现率」小卡**：最近 8 周承诺兑现率折线 + 本周新承诺条数，点一下去欠款页看明细。 | 仅 `channel:debt:query`。 |
 | **E-83** | ✅ 已落地 | `web-admin/src/views/channel/project/detail/ProjectMilestonePanel.vue` | **里程碑依赖箭头**：相邻里程碑之间画依赖线，前一条没通过的给后一条打「等前一条」标记。 | 仅展示。 |
 | **E-84** | ✅ 已落地 | `web-admin/src/views/channel/projectrisk/index.vue` | **风险登记「概率 × 影响」两维打分**：评分改为概率 × 影响（各 1~5），表格给两个下拉可改，分数实时重排。 | 需 `channel:opportunity:update` 才可改。 |
-| **E-85** | 待落地 | `web-admin/src/views/channel/finance/FinanceQueueBoard.vue` | **财务看板「本周处理量」**：本周开了几张票、核了几笔账、平均等了几小时，对比上周。 | 仅 `channel:finance:instruction:handle`。 |
-| **E-86** | 待落地 | `web-admin/public/m/index.html` | **移动端「今天先打三个」**：首页待办区上方给三张最该打的单（事由 + 天数 + 一键拨），与电脑同口径。 | 号码仅 `capCustomerContact`。 |
-| **E-87** | 待落地 | `web-admin/src/views/channel/opportunity/OpportunityDetailDrawer.vue` | **商机「阶段停滞提醒」**：在商机详情顶部若本阶段停留超过同行 P75，给一块「卡在 X 天，同类通常 Y 天」提示并可一键记原因。 | 需商机查看权。 |
-| **E-88** | 待落地 | `web-admin/src/views/channel/debt/index.vue` | **欠款页「账龄迁移」**：把各渠道欠款从 30 天前与今天的账龄分布并排比，一眼看哪家恶化了。 | 仅欠款权限。 |
-| **E-89** | 待落地 | `web-admin/src/views/channel/project/board.vue` | **看板「本周新变化」顶部条**：本页数据里上周以来变了阶段的单，给一条「N 单推进了 / N 单退回」，点开看列表。 | 仅展示。 |
-| **E-90** | 待落地 | `web-admin/src/views/channel/reviewboard/index.vue` | **复盘「失败原因分布」**：把本月丢单原因按类型画成横条，并与上月对比。 | 仅欠款权限。 |
-| **E-91** | 待落地 | `web-admin/src/views/channel/project/detail/ProjectDeliveryItemPanel.vue` | **交付「WIP 上限」提示**：某人在办超过 5 条时，按人看板卡上标「超载」，并给出「先关一条再派」的建议。 | 人天仅 PM / 总控。 |
-| **E-92** | 待落地 | `web-admin/src/views/channel/finance/index.vue` | **财务子页签「待我处理 N」角标**：财务首页四个子页签各自带待处理条数，切过去一眼知道先去哪。 | 各页签照旧按权限显隐。 |
-| **E-93** | 待落地 | `web-admin/src/views/channel/projectrisk/index.vue` | **风险页「跟踪状态」**：可把某条风险标「已跟进 / 暂缓」，标过的排后并灰色，刷新后仍保留。 | 需 `channel:opportunity:update`。 |
-| **E-94** | 待落地 | `web-admin/src/views/channel/opportunity/OpportunityDetailDrawer.vue` | **商机「同行报价参考」**：填报价时提示同渠道相似项目的成交价区间（取已签合同），避免报高报低。 | 金额仅能看合同的人。 |
-| **E-95** | 待落地 | `web-admin/public/m/index.html` | **移动端「离线草稿」**：记跟进时若提交失败（弱网），把内容存本机，回来再自动提示补交。 | 仅本人草稿。 |
+| **E-85** | ✅ 已落地 | `web-admin/src/views/channel/finance/FinanceQueueBoard.vue` | **财务看板「本周处理量」**：本周开了几张票、核了几笔账、平均等了几小时，对比上周。 | 仅 `channel:finance:instruction:handle`。 |
+| **R-01** | 待落地 | `web-admin/src/views/channel/dashboard/index.vue` | **【最高优先 · 必读 `docs/product/六期首页大清场与全站去肿手术图纸.md` §R-01】首页紧急大清场与残缺注释车祸救治**：1）立即删除第 291 行残缺 HTML 注释裸露出的竖排乱码 `（顺延 / 一句话完成 / 催办）... -->` 及第 1917 行粘连损坏的 `.ask` CSS；2）从工作台顶部**彻底移除** 6 层自编重复噪音横幅（`DashTopCalls`、`DashWeekThreeQuestions`、`DashDataCheckCards`、`DashPromiseTrend`、`DashMorningBrief`、`DashTodayLine`、`.record-bar` 以及右栏空洞的 `未来3个月要收的钱`），工作台只保留「页头 + 4格KPI带 + 左右双栏（今天要做的 + 待催回款/年度目标）」黄金三段；3）删掉待办头部拥挤的 `排序` 按钮串，分组改为「钱与合同优先、商机停滞沉底默认限前 5 条」；4）修复右栏 `.money-row__right` 为水平 `inline-flex` 基线对齐（取消 `b { display: block }` 掉行错位）。完工立即 `bash deploy/deploy-live.sh` 上线！ | 严禁保留任何被点名移除的首屏噪音横幅；上线前必过残缺注释扫描门禁。 |
+| **R-02** | 待落地 | `web-admin/src/views/channel/project/board.vue`、`finance/index.vue` | **【必读 `docs/product/六期首页大清场与全站去肿手术图纸.md` §R-02】项目看板与财务中心顶栏去肿收口**：1）将 `board.vue` 被撑成 3 行的顶栏重新压回 2 行（去掉独立占一行的 `.presets` 外层行与快捷键长尾巴说明，合并进唯一一行 `.board-filters` 工具栏）；2）移除 `finance/index.vue` 容器页头顶占半屏的 `<FinanceQueueBoard>` 大卡片块（保留 `SideNavPage` 左侧待办角标即可），让用户一点进财务页首屏直达干净台账表；3）实跑全站 `.vue` 残缺注释门禁并执行 `bash deploy/deploy-live.sh --all` 部署上线，完成后全队列收官停机（**严禁再自行续写任何 `E-XX` 新模块**）！ | 队列全部 `✅ 已落地` 后立即输出 `Remaining: nothing` 停机等待总设计师下一期图纸！ |

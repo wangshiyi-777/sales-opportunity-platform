@@ -91,6 +91,12 @@ export const FinanceInstructionApi = {
   create: async (data: InstructionCreateRequest): Promise<number> =>
     await request.post({ url: '/channel/finance-instruction/create', data }),
   /** 财务待办队列；不传类型则两类都返回 */
+  /** E-85：本周 / 上周处理量（开票数、查账数、平均处理小时数） */
+  weeklyThroughput: async (): Promise<{
+    weekStart: string
+    current: { invoiceCount: number; receiptCount: number; avgHours: number }
+    previous: { invoiceCount: number; receiptCount: number; avgHours: number }
+  }> => await request.get({ url: '/channel/finance-instruction/weekly-throughput' }),
   pending: async (instructionType?: InstructionType): Promise<FinanceInstruction[]> =>
     await request.get({ url: '/channel/finance-instruction/pending', params: { instructionType } }),
   /** 我发起的指令与回执（商务看） */

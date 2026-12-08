@@ -15,6 +15,9 @@
       <button type="button" :class="{ 'is-active': viewMode === 'channel' }" @click="viewMode = 'channel'">按渠道</button>
     </div>
 
+    <!-- E-85：本周处理量与上周对比 -->
+    <FinanceWeekThroughput />
+
     <FinanceChannelGroups v-if="viewMode === 'channel'" :rows="pending" @peek="(key, id) => emit('peek', key, id)" />
 
     <div v-else class="queue-board__cards">
@@ -58,6 +61,7 @@ import { FinanceInstructionApi, FinanceInstruction } from '@/api/channel/finance
 import { formatWan } from '../components/useChannelFormat'
 import { checkPermi } from '@/utils/permission'
 import FinanceChannelGroups from './FinanceChannelGroups.vue'
+import FinanceWeekThroughput from './FinanceWeekThroughput.vue'
 
 /** E-69：两种看法（本机记忆）：按指令（卡）/ 按渠道（分组） */
 const viewMode = ref<'card' | 'channel'>(

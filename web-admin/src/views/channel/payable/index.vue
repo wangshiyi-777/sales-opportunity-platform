@@ -80,11 +80,13 @@
       </el-table-column>
       <el-table-column label="操作" width="140" align="center" fixed="right">
         <template #default="{ row }">
-          <el-button v-if="row.status === 'open' && row.cashSufficient" v-hasPermi="['channel:payable:update']"
+          <el-button
+v-if="row.status === 'open' && row.cashSufficient" v-hasPermi="['channel:payable:update']"
         link type="success" @click="confirmPay(row)">确认付款</el-button>
       <el-button link type="primary" v-hasPermi="['channel:payable:update']" @click="openForm(row)">编辑</el-button>
           <el-button link type="danger" v-hasPermi="['channel:payable:delete']" @click="remove(row)">删除</el-button>
-          <el-button v-if="row.status === 'open' && !row.cashSufficient && canSecret"
+          <el-button
+v-if="row.status === 'open' && !row.cashSufficient && canSecret"
             v-hasPermi="['channel:payable:update']" link type="warning" @click="confirmPay(row, true)">
             特批垫付
           </el-button>

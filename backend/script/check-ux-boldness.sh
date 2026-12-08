@@ -72,17 +72,28 @@ if echo "$added_content" | grep -Eq "linear-gradient\s*\("; then
 fi
 
 if python3 -c '
-import sys, re
+import sys, re, glob
 text = sys.stdin.read()
 emoji_re = re.compile("[\U0001F300-\U0001FAFF\U00002702-\U000027B0]")
 m = emoji_re.search(text)
 if m:
     print(f"发现禁用 Emoji 字符: {m.group(0)}", file=sys.stderr)
     sys.exit(1)
+# 全量扫描渠道模块 .vue <template> 是否存在写漏一半的 HTML 注释（如 --> 裸露在页面上变乱码）
+for p in glob.glob("web-admin/src/views/channel/**/*.vue", recursive=True):
+    s = open(p, "r", encoding="utf-8", errors="ignore").read()
+    tm = re.search(r"<template[^>]*>([\s\S]*)</template>", s)
+    if not tm:
+        continue
+    stripped = re.sub(r"<!--[\s\S]*?-->", "", tm.group(1))
+    stripped_no_attr = re.sub(r"\"[^\"]*\"|\x27[^\x27]*\x27", "", stripped)
+    if "-->" in stripped_no_attr or "<!--" in stripped_no_attr:
+        print(f"发现残缺 HTML 注释裸露在模板正文中: {p}", file=sys.stderr)
+        sys.exit(2)
 ' <<< "$added_content"; then
   :
 else
-  echo "❌ [视觉门禁拦截] 新增业务/界面代码中混入了 Emoji 表情符号，违反四零禁令！" >&2
+  echo "❌ [视觉门禁拦截] 新增代码中混入了 Emoji 或 .vue 模板存在残缺 HTML 注释（--> 裸露乱码），请立即修复！" >&2
   exit 1
 fi
 

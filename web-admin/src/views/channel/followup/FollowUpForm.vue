@@ -59,7 +59,8 @@
       <el-form-item label="沟通内容" prop="content"
         ><el-input v-model="formData.content" type="textarea" :rows="4"
       /></el-form-item>
-      <el-button v-if="formData.opportunityId && formData.content?.trim()" v-hasPermi="['channel:assistant:query']"
+      <el-button
+v-if="formData.opportunityId && formData.content?.trim()" v-hasPermi="['channel:assistant:query']"
         link type="primary" :loading="extracting" @click="extractNextActions">AI 提炼下一步</el-button>
       <div v-if="suggestedActions.length" class="mb-12px">
         <el-button v-for="action in suggestedActions" :key="action" size="small" @click="applyNextAction(action)">{{ action }}</el-button>

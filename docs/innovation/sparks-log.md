@@ -19,6 +19,12 @@
 
 ## 二、已落地亮点记录（Shipped）
 
+### 2026-12-08 「第七阶段 E-85」财务「本周处理量」
+
+- 落地：新增 `GET /channel/finance-instruction/weekly-throughput`（`channel:finance:instruction:handle`），按 handled_time 归周统计本周 / 上周的已开票数、已核账数与平均等待小时数；`FinanceWeekThroughput.vue` 在财务看板给三格（张 / 笔 / 小时）并标「比上周多几张、快几小时」。
+- 单测：`financeWeeklyThroughputCountsOnlyThisWeekCompleted` —— 只算本周完成的，上周那笔不进本周，平均小时按件数加权。
+- 门禁：`check-ux-boldness.sh` / `pnpm ts:check` / `check-channel-services.sh` 全绿（186 + 7）。
+
 ### 2026-12-08 「第七阶段 E-84」风险登记「概率 × 影响」两维打分
 
 - 落地：新增幂等 DDL（`channel_opportunity.risk_probability / risk_impact`）与 `POST /channel/project-risk/score`；风险分在登记过时 = 概率 × 影响 × 4（满分 100，等级同口径），没登记按原自动分；选「自动」清掉人工分。风险页新增「概率 × 影响」列，两格下拉直接改，改完重排。时间线记 `risk_score`。

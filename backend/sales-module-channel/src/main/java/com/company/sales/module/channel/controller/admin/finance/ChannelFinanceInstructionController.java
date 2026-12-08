@@ -35,6 +35,13 @@ public class ChannelFinanceInstructionController {
         return success(instructionService.create(request));
     }
 
+    @GetMapping("/weekly-throughput")
+    @Operation(summary = "财务本周处理量：本周 / 上周开票与查账数、平均处理小时数")
+    @PreAuthorize("@ss.hasPermission('channel:finance:instruction:handle')")
+    public CommonResult<java.util.Map<String, Object>> weeklyThroughput() {
+        return success(instructionService.weeklyThroughput());
+    }
+
     @GetMapping("/pending")
     @Operation(summary = "财务待办双队列（instructionType 不传则两类都返回）")
     @Parameter(name = "instructionType", description = "issue_invoice 待开票 / check_receipt 待查账")

@@ -4323,6 +4323,30 @@ class ChannelBusinessMysqlTest {
     }
 
     /**
+     * E-85：财务「本周处理量」。
+     * 本周完成的一张票 + 一笔账各计一次，上周的不算进本周；平均等待按小时（两件各等 1 小时 → 1.0 小时）。
+     */
+    @Test
+    void financeWeeklyThroughputCountsOnlyThisWeekCompleted() {
+        login(1L, 1L);
+        jdbc.update("UPDATE channel_finance_instruction SET deleted=1");
+        jdbc.update("INSERT INTO channel_finance_instruction(id, instruction_type, opportunity_id, contract_id, requester_user_id,"
+                + " requested_amount, status, create_time, handled_time, tenant_id)"
+                + " VALUES(901,'issue_invoice',1,1,1,100,'completed',DATE_SUB(NOW(), INTERVAL 1 HOUR),NOW(),1)");
+        jdbc.update("INSERT INTO channel_finance_instruction(id, instruction_type, opportunity_id, contract_id, requester_user_id,"
+                + " requested_amount, status, create_time, handled_time, tenant_id)"
+                + " VALUES(902,'check_receipt',1,1,1,100,'completed',DATE_SUB(NOW(), INTERVAL 1 HOUR),NOW(),1)");
+        jdbc.update("INSERT INTO channel_finance_instruction(id, instruction_type, opportunity_id, contract_id, requester_user_id,"
+                + " requested_amount, status, create_time, handled_time, tenant_id)"
+                + " VALUES(903,'check_receipt',1,1,1,100,'completed',DATE_SUB(NOW(), INTERVAL 16 DAY),DATE_SUB(NOW(), INTERVAL 15 DAY),1)");
+        Map<String, Object> result = financeInstructionService.weeklyThroughput();
+        Map<?, ?> current = (Map<?, ?>) result.get("current");
+        assertEquals(1L, ((Number) current.get("invoiceCount")).longValue());
+        assertEquals(1L, ((Number) current.get("receiptCount")).longValue(), "上周那笔不算进本周");
+        assertEquals(0, new java.math.BigDecimal("1.0").compareTo(new java.math.BigDecimal(current.get("avgHours").toString())), "两件各等 1 小时，平均 1.0 小时");
+    }
+
+    /**
      * E-84：风险登记人工打分（概率 × 影响）。
      * ① 打分后风险分 = 概率 × 影响 × 4、等级按同口径换算；
      * ② 清掉（传 0）回到自动分；
