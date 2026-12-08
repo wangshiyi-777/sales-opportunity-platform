@@ -18,6 +18,11 @@
           >逾期 {{ counts.overdue }}</span>
         </button>
       </div>
+      <!-- E-63：紧凑 / 舒适（本机记忆） -->
+      <div class="board-density">
+        <button type="button" :class="{ 'is-active': !compact }" title="舒适：显示渠道、里程碑等副信息" @click="density = 'comfortable'">舒适</button>
+        <button type="button" :class="{ 'is-active': compact }" title="紧凑：隐藏副信息，一屏多看几行" @click="density = 'compact'">紧凑</button>
+      </div>
       <el-button
         type="primary"
         size="small"
@@ -132,6 +137,7 @@ v-if="canPresales" class="board-chip" :class="{ 'is-active': query.flag === 'fol
       v-loading="loading"
       :data="rows"
       class="board-table ch-table"
+      :class="{ 'is-compact': compact }"
       row-key="opportunityId"
       ref="tableRef"
       :row-class-name="rowClassName"
@@ -147,11 +153,11 @@ v-if="canPresales" class="board-chip" :class="{ 'is-active': query.flag === 'fol
             @click.stop="openDetail(row)"
           >{{ row.name }}</div>
           <!-- 三期：有售前权看渠道+客户；只有客户联系方式能力（实施/PM）时只看最终客户 -->
-          <div v-if="canPresales" class="proj-sub">
+          <div v-if="canPresales && !compact" class="proj-sub">
             {{ row.channelName || '未指定渠道' }}<template v-if="row.customerName">
               · {{ row.customerName }}</template>
           </div>
-          <div v-else-if="capCustomerContact && row.customerName" class="proj-sub">
+          <div v-else-if="capCustomerContact && row.customerName && !compact" class="proj-sub">
             {{ row.customerName }}
           </div>
         </template>
@@ -182,7 +188,7 @@ v-if="canPresales" class="board-chip" :class="{ 'is-active': query.flag === 'fol
             <!-- E-53：可写的行直接给「推进到下一阶段」，不用进详情 -->
             <BoardStageAdvance :row="row" :writable="row.canWriteCommercial === true" @advanced="onStageAdvanced(row, $event)" />
           </div>
-          <div v-if="row.currentMilestone" class="stage-milestone">
+          <div v-if="row.currentMilestone && !compact" class="stage-milestone">
             {{ row.currentMilestone }}
             <span v-if="Number(row.milestoneOverdueDays) > 0" class="is-danger">
               · 超期 {{ row.milestoneOverdueDays }} 天
@@ -501,6 +507,19 @@ const toggleFlag = (flag: string) => {
   query.flag = query.flag === flag ? undefined : flag
   reload()
 }
+
+// ---------------------------------------------------------------- E-63 列宽密度
+
+/**
+ * 紧凑 / 舒适（本机记忆）。紧凑态：
+ *  - 隐藏项目名下的渠道·客户副标题、阶段下的当前里程碑小字；
+ *  - 阶段条收窄、行内边距更小，一屏能多看几行。
+ * 只影响展示，不改任何数据或权限。
+ */
+const DENSITY_KEY = 'channel-board-density-v1'
+const density = ref<'comfortable' | 'compact'>((localStorage.getItem(DENSITY_KEY) as 'comfortable' | 'compact') || 'comfortable')
+watch(density, (value) => localStorage.setItem(DENSITY_KEY, value))
+const compact = computed(() => density.value === 'compact')
 
 // ---------------------------------------------------------------- E-53 行内推进阶段
 
@@ -1082,6 +1101,50 @@ onUnmounted(() => {
     flex: none;
     height: 30px;
     margin-bottom: 6px;
+  }
+}
+
+/* E-63：紧凑 / 舒适切换 + 紧凑态收行高 */
+.board-density {
+  display: inline-flex;
+  gap: 2px;
+  margin-left: auto;
+  margin-right: 10px;
+  margin-bottom: 6px;
+  padding: 2px;
+  background: var(--el-fill-color-light);
+  border-radius: 6px;
+
+  button {
+    height: 22px;
+    padding: 0 8px;
+    font-size: 12px;
+    color: var(--el-text-color-regular);
+    background: transparent;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+
+    &.is-active {
+      color: var(--el-color-primary);
+      background: var(--el-bg-color);
+      font-weight: 500;
+    }
+  }
+}
+
+.board-table.is-compact {
+  :deep(.el-table__cell) {
+    padding: 5px 0;
+  }
+
+  :deep(th.el-table__cell) {
+    height: 32px;
+    padding: 4px 0;
+  }
+
+  .segments {
+    width: 140px;
   }
 }
 
