@@ -190,8 +190,11 @@ v-if="canPresales" class="board-chip" :class="{ 'is-active': query.flag === 'fol
               :title="step.label"
             ></span>
           </div>
+          <div class="stage-pill" :class="stagePillTone(row)">
+            <ChIcon :name="stageRingName(row)" :progress="stageRingProgress(row)" :size="12" />
+            <span class="stage-pill__text">{{ stageText(row) }}</span>
+          </div>
           <div class="stage-text">
-            {{ stageText(row) }}
             <!-- E-53：可写的行直接给「推进到下一阶段」，不用进详情 -->
             <BoardStageAdvance :row="row" :writable="row.canWriteCommercial === true" @advanced="onStageAdvanced(row, $event)" />
           </div>
@@ -406,6 +409,7 @@ import BoardSavedViews from './BoardSavedViews.vue'
 import BoardStageAdvance from './BoardStageAdvance.vue'
 import BoardOwnerPicker from './BoardOwnerPicker.vue'
 import BoardKeepSelection from './BoardKeepSelection.vue'
+import ChIcon from '../components/ChIcon.vue'
 import { applyQuickFollowPatch } from './useInlineFollow'
 import { FOCUS_BOARD_SEARCH } from '../components/command/useCommandPalette'
 import { useWindowSize } from '@vueuse/core'
@@ -818,6 +822,45 @@ const loadChannels = async () => {
   }
 }
 
+/**
+ * 七期 A-05：阶段列的「微进度圆环 + 细描边丝绒胶囊」
+ *
+ * 圆环画的是这条路走了几步（谈 25 / 待补合同 50 / 交付与待收 75 / 已结清 100），
+ * 底下那行小字仍保留原来的精确子状态；颜色沿用语义（蓝进行中 / 橙卡住 / 绿完成 / 红丢单）。
+ */
+const stageRingProgress = (row: ProjectBoardRow) => {
+  switch (row.tab) {
+    case 'talking':
+      return 25
+    case 'pending_contract':
+      return 50
+    case 'signed':
+    case 'delivering':
+    case 'collecting':
+      return 75
+    case 'settled':
+      return 100
+    default:
+      return 0
+  }
+}
+
+const stageRingName = (row: ProjectBoardRow) => {
+  const value = stageRingProgress(row)
+  if (value >= 100) return 'ring-100'
+  if (value >= 75) return 'ring-75'
+  if (value >= 50) return 'ring-50'
+  return 'ring-25'
+}
+
+const stagePillTone = (row: ProjectBoardRow) => {
+  if (row.tab === 'lost') return 'is-ruby'
+  if (row.tab === 'settled') return 'is-emerald'
+  if (row.tab === 'pending_contract') return 'is-amber'
+  if (Number(row.milestoneOverdueDays) > 0) return 'is-ruby'
+  return 'is-cobalt'
+}
+
 /** 阶段文字：把「在哪一步」说清楚 */
 const stageText = (row: ProjectBoardRow) => {
   switch (row.tab) {
@@ -843,8 +886,7 @@ const stageText = (row: ProjectBoardRow) => {
   }
 }
 
-/** 还没签本方合同时，钱一栏显示「预计 · 客户预算」；两个都没有就不显示 */
-const estimateOf = (row: ProjectBoardRow) => {
+/** 还没签本方合同时，钱一栏显示「预计 · 客户预算」；两个都没有就不显示 */const estimateOf = (row: ProjectBoardRow) => {
   const expected = row.agreedPrice ?? row.expectedContractAmount
   if (expected == null && row.customerBudget == null) {
     return undefined
@@ -1442,8 +1484,53 @@ onUnmounted(() => {
   }
 }
 
+/* 七期 A-05：阶段胶囊（微进度环 + 0.5px 丝绒描边，22px 高） */
+.stage-pill {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  max-width: 100%;
+  height: 22px;
+  padding: 0 8.5px;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1;
+  border: 0.5px solid transparent;
+  border-radius: 999px;
+}
+
+.stage-pill__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stage-pill.is-cobalt {
+  color: var(--ap-cobalt, var(--el-color-primary));
+  background: var(--ap-cobalt-bg, var(--el-color-primary-light-9));
+  border-color: var(--ap-cobalt-bd, transparent);
+}
+
+.stage-pill.is-amber {
+  color: var(--ap-amber, var(--el-color-warning-dark-2));
+  background: var(--ap-amber-bg, var(--el-color-warning-light-9));
+  border-color: var(--ap-amber-bd, transparent);
+}
+
+.stage-pill.is-emerald {
+  color: var(--ap-emerald, var(--el-color-success-dark-2));
+  background: var(--ap-emerald-bg, var(--el-color-success-light-9));
+  border-color: var(--ap-emerald-bd, transparent);
+}
+
+.stage-pill.is-ruby {
+  color: var(--ap-ruby, var(--el-color-danger));
+  background: var(--ap-ruby-bg, var(--el-color-danger-light-9));
+  border-color: var(--ap-ruby-bd, transparent);
+}
+
 .stage-text {
-  margin-top: 5px;
+  margin-top: 4px;
   font-size: 12px;
   color: var(--el-text-color-regular);
 }
