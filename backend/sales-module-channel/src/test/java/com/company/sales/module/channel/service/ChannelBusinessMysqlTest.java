@@ -4321,6 +4321,42 @@ class ChannelBusinessMysqlTest {
         assertEquals("cancelled", jdbc.queryForObject("SELECT status FROM channel_task", String.class));
     }
 
+    /**
+     * E-81：台账里「记没兑现」只改状态与备注，原本登记的渠道 / 金额 / 承诺日不能被冲空。
+     * 改完这条承诺在到期提醒里仍是同一个渠道、同一天、同一笔钱。
+     */
+    @Test
+    void partialPromiseUpdateKeepsOriginalRegistration() {
+        var promise = new com.company.sales.module.channel.controller.admin.debtpromise.vo.DebtPromiseSaveReqVO();
+        promise.setChannelPartyId(1L);
+        promise.setContactName("王科长");
+        promise.setAmount(new BigDecimal("88"));
+        promise.setPromisedDate(LocalDate.now().plusDays(2));
+        promise.setMadeDate(LocalDate.now().minusDays(3));
+        promise.setWritten(true);
+        promise.setRequestKey("promise-partial-1");
+        Long id = promiseService.create(promise);
+        Map<String, Object> before = jdbc.queryForMap(
+                "SELECT channel_party_id, amount, promised_date, made_date FROM channel_debt_promise WHERE id=?", id);
+
+        var patch = new com.company.sales.module.channel.controller.admin.debtpromise.vo.DebtPromiseSaveReqVO();
+        patch.setId(id);
+        patch.setStatus("broken");
+        patch.setSource("没兑现：财务走流程");
+        // 只填状态与备注：承诺日必填，这里原样带回来（前端同款）
+        patch.setPromisedDate(LocalDate.now().plusDays(2));
+        promiseService.update(patch);
+
+        Map<String, Object> after = jdbc.queryForMap("SELECT channel_party_id, amount, promised_date, made_date, status, source"
+                + " FROM channel_debt_promise WHERE id=?", id);
+        assertEquals(before.get("channel_party_id"), after.get("channel_party_id"), "渠道不能被冲空");
+        assertEquals(0, new BigDecimal(before.get("amount").toString()).compareTo(new BigDecimal(after.get("amount").toString())));
+        assertEquals(before.get("promised_date").toString(), after.get("promised_date").toString());
+        assertEquals(before.get("made_date").toString(), after.get("made_date").toString(), "做出承诺的日期保留");
+        assertEquals("broken", after.get("status"));
+        assertEquals("没兑现：财务走流程", after.get("source"));
+    }
+
     @Test
     void debtPromiseLifecycleAndStats() {
         var promise = new com.company.sales.module.channel.controller.admin.debtpromise.vo.DebtPromiseSaveReqVO();

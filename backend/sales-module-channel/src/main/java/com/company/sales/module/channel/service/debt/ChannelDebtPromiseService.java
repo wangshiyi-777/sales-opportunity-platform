@@ -89,12 +89,11 @@ public class ChannelDebtPromiseService {
             return existing.get(0);
         }
         String actor = businessGuard.actor().toString();
-        LocalDate made = request.getMadeDate() == null ? LocalDate.now() : request.getMadeDate();
         jdbcTemplate.update("INSERT INTO channel_debt_promise(channel_party_id, contact_name, amount, promised_date, made_date,"
                         + " written, source, file_ids, status, fulfilled_amount, request_key, creator, updater, tenant_id)"
                         + " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 request.getChannelPartyId(), StrUtil.maxLength(StrUtil.trimToNull(request.getContactName()), 90),
-                request.getAmount(), Date.valueOf(request.getPromisedDate()), Date.valueOf(made),
+                request.getAmount(), Date.valueOf(request.getPromisedDate()), Date.valueOf(LocalDate.now()),
                 Boolean.TRUE.equals(request.getWritten()), StrUtil.maxLength(StrUtil.trimToNull(request.getSource()), 990),
                 fileIds, "open", BigDecimal.ZERO, key, actor, actor, tenant);
         return jdbcTemplate.queryForObject("SELECT id FROM channel_debt_promise WHERE tenant_id=? AND request_key=?", Long.class, tenant, key);
@@ -114,7 +113,8 @@ public class ChannelDebtPromiseService {
             businessGuard.amount(request.getFulfilledAmount(), false);
         }
         Long tenant = ChannelTenantContext.tenantId();
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT status, fulfilled_amount, fulfilled_date, file_ids"
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT channel_party_id, contact_name, amount, promised_date,"
+                + " made_date, written, source, status, fulfilled_amount, fulfilled_date, file_ids"
                 + " FROM channel_debt_promise WHERE id=? AND tenant_id=? AND deleted=0", request.getId(), tenant);
         if (rows.isEmpty()) {
             throw exception(INVALID_REFERENCE);
@@ -129,17 +129,30 @@ public class ChannelDebtPromiseService {
         }
         String fileIds = StrUtil.trimToNull(request.getFileIds());
         businessGuard.attachments(fileIds, String.valueOf(current.get("file_ids") == null ? "" : current.get("file_ids")));
+        // E-81：部分更新（台账里「记没兑现」只改状态与备注）不能把原登记的渠道 / 日期 / 金额冲成空
+        Object promisedValue = request.getPromisedDate() != null ? request.getPromisedDate() : date(current.get("promised_date"));
+        if (promisedValue == null) {
+            throw exception(INVALID_REFERENCE);
+        }
+        Object partyValue = request.getChannelPartyId() != null ? request.getChannelPartyId() : current.get("channel_party_id");
+        Object amountValue = request.getAmount() != null ? request.getAmount() : current.get("amount");
+        Object contactValue = StrUtil.trimToNull(request.getContactName()) != null ? request.getContactName() : current.get("contact_name");
+        Object writtenValue = request.getWritten() != null ? request.getWritten() : current.get("written");
+        Object sourceValue = StrUtil.trimToNull(request.getSource()) != null ? request.getSource() : current.get("source");
         BigDecimal fulfilled = request.getFulfilledAmount() != null ? request.getFulfilledAmount()
                 : decimal(current.get("fulfilled_amount"));
         LocalDate fulfilledDate = request.getFulfilledDate() != null ? request.getFulfilledDate()
                 : date(current.get("fulfilled_date"));
-        LocalDate made = request.getMadeDate() == null ? LocalDate.now() : request.getMadeDate();
+        LocalDate made = request.getMadeDate() != null ? request.getMadeDate() : date(current.get("made_date"));
+        if (made == null) {
+            made = LocalDate.now();
+        }
         int updated = jdbcTemplate.update("UPDATE channel_debt_promise SET channel_party_id=?, contact_name=?, amount=?,"
                         + " promised_date=?, made_date=?, written=?, source=?, file_ids=?, status=?, fulfilled_amount=?,"
                         + " fulfilled_date=?, updater=? WHERE id=? AND tenant_id=? AND deleted=0",
-                request.getChannelPartyId(), StrUtil.maxLength(StrUtil.trimToNull(request.getContactName()), 90),
-                request.getAmount(), Date.valueOf(request.getPromisedDate()), Date.valueOf(made),
-                Boolean.TRUE.equals(request.getWritten()), StrUtil.maxLength(StrUtil.trimToNull(request.getSource()), 990),
+                partyValue, StrUtil.maxLength(contactValue == null ? null : contactValue.toString(), 90),
+                amountValue, promisedValue instanceof LocalDate ? Date.valueOf((LocalDate) promisedValue) : promisedValue, Date.valueOf(made),
+                Boolean.TRUE.equals(writtenValue), StrUtil.maxLength(sourceValue == null ? null : sourceValue.toString(), 990),
                 fileIds, status, fulfilled, fulfilledDate == null ? null : Date.valueOf(fulfilledDate),
                 businessGuard.actor().toString(), request.getId(), tenant);
         if (updated != 1) {

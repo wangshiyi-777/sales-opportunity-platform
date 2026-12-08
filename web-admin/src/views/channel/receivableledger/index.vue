@@ -223,6 +223,14 @@
       <span>已收 <b>{{ formatWan(ledgerTotals.received) }}</b></span>
       <span>逾期 <b :class="{ 'ledger-danger': ledgerTotals.overdue > 0 }">{{ formatWan(ledgerTotals.overdue) }}</b></span>
     </div>
+    <!-- E-81：渠道承诺本周到期（含已逾期）——到点没兑现的一键记没兑现 -->
+    <LedgerPromiseDueBar
+      v-if="!firstLoading && promiseDue.length"
+      :rows="promiseDue"
+      :show-amount="canSeeAmount"
+      :can-promise="checkPermi(['channel:debt:query'])"
+      @changed="loadPromiseDue"
+    />
     <el-skeleton v-else-if="firstLoading" :rows="8" animated />
     <!-- E-55：按到期周分组（逾期 → 本周 → 以后 → 日期未定） -->
     <LedgerDueWeekGroups
@@ -466,6 +474,8 @@ import LedgerBatchChaseBar from './LedgerBatchChaseBar.vue'
 import LedgerDueWeekGroups from './LedgerDueWeekGroups.vue'
 import LedgerPriorityBadge from './LedgerPriorityBadge.vue'
 import LedgerPlanPuzzle from './LedgerPlanPuzzle.vue'
+import LedgerPromiseDueBar from './LedgerPromiseDueBar.vue'
+import { DebtPromiseApi, type DebtPromiseReminder } from '@/api/channel/debtpromise'
 import { scoreLedger, sortByPriority } from './useCollectionPriority'
 import ContractMicroBar from '../project/ContractMicroBar.vue'
 import CollectionLogDialog from '../debt/CollectionLogDialog.vue'
@@ -846,6 +856,22 @@ const copyFocusList = async () => {
   }
 }
 
+// ---------------------------------------------------------------- E-81 承诺到期提醒
+const promiseDue = ref<DebtPromiseReminder[]>([])
+/** 只看渠道级承诺里本周内到期（含已逾期）的；按到期日从早到晚，逾期在前 */
+const loadPromiseDue = async () => {
+  if (!checkPermi(['channel:debt:query'])) {
+    promiseDue.value = []
+    return
+  }
+  const list = (await DebtPromiseApi.dueReminders(channelPartyId.value).catch(() => [])) ?? []
+  promiseDue.value = list
+    .filter((item) => item.daysLeft <= 7 && (item.remindKind === 'overdue' || item.remindKind === 'due_today' || item.remindKind === 'due_soon'))
+    .slice()
+    .sort((a, b) => a.daysLeft - b.daysLeft)
+    .slice(0, 5)
+}
+
 const getList = async () => {
   loading.value = true
   try {
@@ -867,6 +893,7 @@ const getList = async () => {
     })
     list.value = data.list ?? []
     total.value = data.total ?? 0
+    loadPromiseDue()
   } finally {
     loading.value = false
     firstLoading.value = false

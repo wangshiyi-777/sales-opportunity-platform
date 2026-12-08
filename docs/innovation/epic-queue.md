@@ -152,7 +152,7 @@
 
 | 编号 | 状态 | 主战场文件 | 重磅交互/智能改造规格（必须完整做透） | 权限与边界铁律 |
 | :--- | :--- | :--- | :--- | :--- |
-| **E-81** | 待落地 | `web-admin/src/views/channel/receivableledger/index.vue` | **台账「承诺到期提醒」条**：选中行的渠道有还款承诺且本周到期的，行顶提示「渠道承诺 X 月 X 日还 Y」并可一键记承诺兑现，避免承诺过了没人跟。 | 承诺金额仅欠款权限。 |
+| **E-81** | ✅ 已落地 | `web-admin/src/views/channel/receivableledger/index.vue` | **台账「承诺到期提醒」条**：选中行的渠道有还款承诺且本周到期的，行顶提示「渠道承诺 X 月 X 日还 Y」并可一键记承诺兑现，避免承诺过了没人跟。 | 承诺金额仅欠款权限。 |
 | **E-82** | 待落地 | `web-admin/src/views/channel/dashboard/index.vue` | **工作台「承诺兑现率」小卡**：最近 8 周承诺兑现率折线 + 本周新承诺条数，点一下去欠款页看明细。 | 仅 `channel:debt:query`。 |
 | **E-83** | 待落地 | `web-admin/src/views/channel/project/detail/ProjectMilestonePanel.vue` | **里程碑依赖箭头**：相邻里程碑之间画依赖线，前一条没通过的给后一条打「等前一条」标记。 | 仅展示。 |
 | **E-84** | 待落地 | `web-admin/src/views/channel/projectrisk/index.vue` | **风险登记「概率 × 影响」两维打分**：评分改为概率 × 影响（各 1~5），表格给两个下拉可改，分数实时重排。 | 需 `channel:opportunity:update` 才可改。 |
