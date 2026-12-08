@@ -19,6 +19,13 @@
 
 ## 二、已落地亮点记录（Shipped）
 
+### 2026-12-08 「第五阶段 E-61」跟进「下一步一键生成待办」
+
+- 落地：后端 `ChannelFollowUpTaskService` + `POST /channel/follow-up/to-task`：把跟进的下一步落成 `manual_follow_up` 内部待办（收件人 = 跟进人，日期 = 计划下次跟进时间，没填就明天 9 点），幂等键 `follow-up-<id>` 保证同一份跟进只有一条，并留时间线；前端跟进面板「下一步动作」列里，有下一步且未生成过的给「生成待办」，生成过的显示「已是待办」，计划日期跟在下面。
+- 单测：`followUpNextActionBecomesOneTaskIdempotently` —— 有下一步才建、重复只一条、落在本人名下、类型正确。
+- 边界：写待办与建跟进同一条 `channel:follow-up:create` + 本单写可见性。
+- 门禁：`check-ux-boldness.sh` / `pnpm ts:check` / `check-channel-services.sh` 全绿（180 + 7）。
+
 ### 2026-12-08 「第五阶段 E-60」欠款渠道卡「催款节奏提示」
 
 - 落地：`DebtChannelMasterDetail.vue` 每个渠道卡在「几个项目 · 多久前成交」下多一行节奏提示：还没催过 / N 天没催，该再催一次了（> 14 天转红）/ N 天前刚催过（绿）/ 今天刚催过；右侧详情在没催款记录时直接写「先打个电话」。天数由渠道主从在同一次数据里算好（催款日志日期），不额外请求。

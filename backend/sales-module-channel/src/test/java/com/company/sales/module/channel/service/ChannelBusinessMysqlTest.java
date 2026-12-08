@@ -144,6 +144,7 @@ class ChannelBusinessMysqlTest {
     @Resource private com.company.sales.module.channel.service.partyprofile.ChannelPartyCooperationService cooperationService;
     @Resource private com.company.sales.module.channel.service.dashboard.ChannelDashboardChangeBriefService changeBriefService;
     @Resource private com.company.sales.module.channel.service.datacheck.ChannelDataCheckService dataCheckService;
+    @Resource private com.company.sales.module.channel.service.task.ChannelFollowUpTaskService followUpTaskService;
     @Resource private com.company.sales.module.channel.service.delivery.ChannelDeliveryItemQuickService deliveryQuickService;
     @Resource private com.company.sales.module.channel.service.delivery.ChannelProjectSetupPreviewService setupPreviewService;
     @Resource private ChannelOpportunityAssociationService associationService;
@@ -5307,6 +5308,7 @@ class ChannelBusinessMysqlTest {
             com.company.sales.module.channel.service.dashboard.ChannelDashboardService.class,
             com.company.sales.module.channel.service.dashboard.ChannelDashboardChangeBriefService.class,
             com.company.sales.module.channel.service.datacheck.ChannelDataCheckService.class,
+            com.company.sales.module.channel.service.task.ChannelFollowUpTaskService.class,
             com.company.sales.module.channel.service.receivableledger.ChannelReceivableLedgerService.class,
             com.company.sales.module.channel.service.party.ChannelPartyOverviewService.class,
             com.company.sales.module.channel.service.reminder.ChannelRiskSnoozeService.class,

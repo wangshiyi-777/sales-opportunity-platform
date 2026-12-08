@@ -114,7 +114,7 @@
 | **E-58** | ✅ 已落地 | `web-admin/src/views/channel/finance/FinanceQueueBoard.vue` | **财务看板「队列切换看详情」**：卡内前三件可点开一个右侧详情（项目、报称金额、备注、提交人），可直接「去处理」跳到对应台账。 | 仅处理权限。 |
 | **E-59** | ✅ 已落地 (8cd95d1) | `web-admin/src/views/channel/projectrisk/index.vue` | **风险页「一键复制风险清单」**：把当前筛出的风险拼成一段文字（项目、金额、停留天数、原因）复制，用于周会。 | 金额仅欠款权限；话术只读。 |
 | **E-60** | ✅ 已落地 | `web-admin/src/views/channel/debt/index.vue` | **欠款页「催款节奏提示」**：按渠道最后一次催款间隔给一句「该再催一次了 / 上周刚催过」的小标签。 | 页面级欠款权限不变。 |
-| **E-61** | 待落地 | `web-admin/src/views/channel/project/detail/ProjectFollowUpPanel.vue` | **跟进面板「下一步待办生成」**：写跟进时可勾「把下一步生成一条待办」，自动带项目与日期。 | 需 `channel:follow-up:create` 与既有待办权限。 |
+| **E-61** | ✅ 已落地 | `web-admin/src/views/channel/project/detail/ProjectFollowUpPanel.vue` | **跟进面板「下一步待办生成」**：写跟进时可勾「把下一步生成一条待办」，自动带项目与日期。 | 需 `channel:follow-up:create` 与既有待办权限。 |
 | **E-62** | 待落地 | `web-admin/src/views/channel/dashboard/index.vue` | **工作台「待办排序切换」**：最近要处理的事可按「按到期 / 按金额 / 按风险分」排序（本机记忆）。 | 金额排序仅能看金额的角色。 |
 | **E-63** | 待落地 | `web-admin/src/views/channel/project/board.vue` | **看板「列宽密度切换」**：紧凑 / 舒适两档（本机记忆），紧凑态隐藏次要副信息，一屏多看几行。 | 仅影响展示。 |
 | **E-64** | 待落地 | `web-admin/public/m/index.html` | **移动端「一键拨回上次联系人」**：商机详情顶部展示最近一次跟进方式与联系人，点一下直接拨号。 | 仅 `capCustomerContact` 显示号码。 |

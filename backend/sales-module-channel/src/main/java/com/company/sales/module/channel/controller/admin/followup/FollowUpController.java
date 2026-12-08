@@ -37,12 +37,27 @@ public class FollowUpController {
 
     @Resource
     private FollowUpService followUpService;
+    @Resource
+    private com.company.sales.module.channel.service.task.ChannelFollowUpTaskService followUpTaskService;
 
     @PostMapping("/create")
     @Operation(summary = "创建商机跟进记录")
     @PreAuthorize("@ss.hasPermission('channel:follow-up:create')")
     public CommonResult<Long> createFollowUp(@Valid @RequestBody FollowUpSaveReqVO reqVO) {
         return success(followUpService.createFollowUp(reqVO));
+    }
+
+    @PostMapping("/to-task")
+    @Operation(summary = "把这条跟进的下一步生成待办（幂等，同一份跟进只一条）")
+    @Parameter(name = "id", description = "跟进编号", required = true)
+    @PreAuthorize("@ss.hasPermission('channel:follow-up:create')")
+    public CommonResult<Long> toTask(@RequestParam("id") Long id) {
+        FollowUpDO followUp = followUpService.getFollowUp(id);
+        if (followUp == null) {
+            return success((Long) null);
+        }
+        FollowUpSaveReqVO request = BeanUtils.toBean(followUp, FollowUpSaveReqVO.class);
+        return success(followUpTaskService.createForFollowUp(id, request));
     }
 
     @PutMapping("/update")

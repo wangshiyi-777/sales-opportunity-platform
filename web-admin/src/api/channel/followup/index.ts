@@ -20,6 +20,9 @@ export type FollowUpSaveRequest = Omit<FollowUp, 'authorUserId' | 'createTime'>
 
 // 商机跟进记录 API
 export const FollowUpApi = {
+  /** E-61：把这条跟进的下一步生成待办（幂等） */
+  toTask: async (id: number): Promise<number | null> =>
+    await request.post({ url: `/channel/follow-up/to-task`, params: { id } }),
   // 查询商机跟进记录分页
   getFollowUpPage: async (params: any) => {
     return await request.get({ url: `/channel/follow-up/page`, params })

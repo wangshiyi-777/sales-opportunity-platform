@@ -324,7 +324,16 @@
         @changed="reload"
       />
 
-      <ProjectFollowUpPanel v-if="isGroupTab('followup')" :followups="followups" :user-name="userName" @add="followUpFormRef.open('create', undefined, opportunityId)" @edit="(id) => followUpFormRef.open('update', id)" />
+      <ProjectFollowUpPanel
+          v-if="isGroupTab('followup')"
+          :followups="followups"
+          :user-name="userName"
+          :task-follow-up-ids="followUpTaskIds"
+          :busy-id="followUpTaskBusy"
+          @add="followUpFormRef.open('create', undefined, opportunityId)"
+          @edit="(id) => followUpFormRef.open('update', id)"
+          @to-task="toFollowUpTask"
+        />
 
       <section v-if="isGroupTab('requirement')" id="opp-section-requirement" class="opp-section">
         <div class="opp-section__head">
@@ -1518,6 +1527,24 @@ const props = defineProps<{
 
 const opportunityId = computed(() => opportunity.value?.id)
 const followUpFormRef = ref()
+
+// E-61：哪几条跟进已经生成过待办（只在本页会话里记，刷新后重新点也会因幂等只生成一条）
+const followUpTaskIds = ref<number[]>([])
+const followUpTaskBusy = ref<number>()
+const toFollowUpTask = async (id: number) => {
+  followUpTaskBusy.value = id
+  try {
+    const taskId = await FollowUpApi.toTask(id)
+    if (taskId) {
+      followUpTaskIds.value = [...followUpTaskIds.value, id]
+      message.success('已生成待办，按计划日期提醒你')
+    } else {
+      message.info('这条跟进没有下一步，先补一句再生成')
+    }
+  } finally {
+    followUpTaskBusy.value = undefined
+  }
+}
 const collectionRef = ref()
 const changeFormRef = ref()
 const changeStatusRef = ref()
