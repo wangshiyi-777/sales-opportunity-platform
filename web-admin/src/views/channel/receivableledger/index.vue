@@ -238,8 +238,19 @@
       class="ch-table"
       row-key="contractId"
       @selection-change="onSelectionChange"
+      @expand-change="onExpandPlans"
     >
       <el-table-column type="selection" width="42" reserve-selection />
+      <!-- E-71：展开看这一单排了几期、每期到哪一步（只读，点一期去收） -->
+      <el-table-column type="expand" width="32">
+        <template #default="{ row }">
+          <LedgerPlanPuzzle
+            :plans="plansOf(row.contractId)"
+            :show-amount="canSeeAmount"
+            @open="openPlanReceipt"
+          />
+        </template>
+      </el-table-column>
       <template #empty>
         <div v-if="neverTouched" class="ledger-empty">
           这些条件下每一单都催过了。
@@ -454,11 +465,13 @@ import ReceivableLedgerChaseDrawer from './ReceivableLedgerChaseDrawer.vue'
 import LedgerBatchChaseBar from './LedgerBatchChaseBar.vue'
 import LedgerDueWeekGroups from './LedgerDueWeekGroups.vue'
 import LedgerPriorityBadge from './LedgerPriorityBadge.vue'
+import LedgerPlanPuzzle from './LedgerPlanPuzzle.vue'
 import { scoreLedger, sortByPriority } from './useCollectionPriority'
 import ContractMicroBar from '../project/ContractMicroBar.vue'
 import CollectionLogDialog from '../debt/CollectionLogDialog.vue'
 import { openProjectDetail } from '../components/useOpenProject'
 import { checkPermi } from '@/utils/permission'
+import { ReceivablePlanApi, type ReceivablePlan } from '@/api/channel/receivableplan'
 import { FinanceInstructionApi } from '@/api/channel/financeinstruction'
 import { generateUUID } from '@/utils'
 import { CHANNEL_DATA_CHANGED } from '../components/agent/useAgentContext'
@@ -1056,6 +1069,37 @@ const openInvoice = async (row: ReceivableLedger) => {
   message.success('已建一期全款应收计划')
   invoiceFormRef.value?.open('create', undefined, { ...base, receivablePlanId: planId })
 }
+// ---------------------------------------------------------------- E-71 应收拼图
+/** 已展开过的合同 -> 期次（只查一次，不点不查） */
+const contractPlans = ref<Record<number, ReceivablePlan[]>>({})
+const plansOf = (contractId: number) => contractPlans.value[contractId] ?? []
+
+/** 展开行时按合同拉这份合同的全部期次；拉过就不再拉 */
+const onExpandPlans = async (row: ReceivableLedger, expandedRows: ReceivableLedger[]) => {
+  const opened = expandedRows.some((item) => item.contractId === row.contractId)
+  if (!opened || contractPlans.value[row.contractId]) return
+  const page = await ReceivablePlanApi.getReceivablePlanPage({ contractId: row.contractId, pageNo: 1, pageSize: 50 })
+  const list: ReceivablePlan[] = (page?.list ?? []).slice().sort(
+    (a: ReceivablePlan, b: ReceivablePlan) => (a.installmentNo ?? 0) - (b.installmentNo ?? 0)
+  )
+  contractPlans.value = { ...contractPlans.value, [row.contractId]: list }
+}
+
+/** 点拼图里某一期：没开票的直接去开票，开了票的去到账 */
+const openPlanReceipt = (plan: ReceivablePlan) => {
+  const row = list.value.find((item) => item.contractId === plan.contractId)
+  if (!row) return
+  if (Number(plan.invoicedAmount ?? 0) <= 0) {
+    invoiceFormRef.value?.open('create', undefined, {
+      opportunityId: row.opportunityId ?? undefined,
+      contractId: row.contractId,
+      receivablePlanId: plan.id
+    })
+    return
+  }
+  openReceipt(row)
+}
+
 const openReceipt = async (row: ReceivableLedger) => {
   if (!row.opportunityId) return
   receiptFormRef.value?.open('create', undefined, {
