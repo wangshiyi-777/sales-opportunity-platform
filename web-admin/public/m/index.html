@@ -1362,6 +1362,52 @@
         padding: 0 4px;
       }
 
+      /* ---------- E-64 上次怎么谈的 ---------- */
+      .ltouch {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-top: 10px;
+        padding: 10px 12px;
+        border-radius: var(--r-md);
+        background: var(--sheet);
+        box-shadow: var(--shadow);
+      }
+      .ltouch-main {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .ltouch-label {
+        font-size: 12px;
+        color: var(--ink-3);
+      }
+      .ltouch-main b {
+        font-size: 14px;
+      }
+      .ltouch-text {
+        font-size: 12px;
+        color: var(--ink-2);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .ltouch-btn {
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        height: 34px;
+        padding: 0 14px;
+        border-radius: 17px;
+        background: var(--brand, #1677ff);
+        color: #fff;
+        font-size: 13px;
+        font-weight: 600;
+        text-decoration: none;
+      }
+
       /* ---------- E-32 底部安全区 + 轻触反馈 ---------- */
       .tbtn,
       .tfilter-chip,
@@ -2743,6 +2789,29 @@
           '</div></section>'
       }
 
+      /**
+       * E-64：顶部「上次怎么谈的」——最近一次跟进的方式 / 时间 / 对接人，
+       * 再给一个直接拨最近联系人的按钮（只对能看客户号码的人显示号码与拨号）。
+       */
+      function lastTouchCard(follows, customers) {
+        const latest = (follows || [])[0]
+        if (!latest) return ''
+        const when = latest.occurredTime ? fmtTime(latest.occurredTime) : ''
+        const way = METHOD[latest.method] || latest.method || ''
+        const person = customers && customers.length ? customers[0] : null
+        const canCall = !!(person && (person.mobile || person.phone))
+        const phone = person ? (person.mobile || person.phone) : ''
+        return '<div class="ltouch">' +
+          '<div class="ltouch-main"><span class="ltouch-label">上次怎么谈的</span>' +
+          '<b>' + esc(way) + (when ? ' · ' + esc(when) : '') + '</b>' +
+          (latest.content ? '<span class="ltouch-text">' + esc(latest.content) + '</span>' : '') +
+          '</div>' +
+          (canCall
+            ? '<a class="ltouch-btn" href="tel:' + encodeURIComponent(phone) + '">拨 ' + esc(person.name || '联系人') + '</a>'
+            : '') +
+          '</div>'
+      }
+
       async function renderOpportunity(id) {
         const gen = beginRender()
         setTitle('商机', true)
@@ -2797,10 +2866,17 @@
               : '') +
             (identity.caps.capDeliveryManage || identity.caps.capDeliveryExec ? '<button class="btn" id="btnAccept">传验收单</button>' : '') +
             '<button class="btn" id="btnAsk">问助手</button>'
+          // E-64：只有能看客户联系方式的人拿号码（接口本身也会再校验一次）
+          let callableCustomers = []
+          if (identity.caps.capCustomerContact) {
+            callableCustomers = (await api('/channel/mobile/customer-contacts?opportunityId=' + o.id).catch(() => [])) || []
+          }
+          if (!isCurrentRender(gen)) return
           view.innerHTML =
             '<section class="hero"><h2 class="hero-name">' + esc(o.name) + '</h2>' +
             '<div class="hero-meta">' + esc(o.code) + (o.channelName ? sep + '渠道 ' + esc(o.channelName) : '') + '</div>' +
             oppStageStrip(o) +
+            lastTouchCard(follows, callableCustomers) +
             // 金额双列：只放本单有权限看的（canEditCommercial 之外的人后端已脱敏，null 自动不显示）
             oppMoneyGrid(moneyRows) +
             oppCallCard(d.contacts, o.id) +

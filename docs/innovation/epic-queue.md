@@ -117,5 +117,5 @@
 | **E-61** | ✅ 已落地 | `web-admin/src/views/channel/project/detail/ProjectFollowUpPanel.vue` | **跟进面板「下一步待办生成」**：写跟进时可勾「把下一步生成一条待办」，自动带项目与日期。 | 需 `channel:follow-up:create` 与既有待办权限。 |
 | **E-62** | ✅ 已落地 | `web-admin/src/views/channel/dashboard/index.vue` | **工作台「待办排序切换」**：最近要处理的事可按「按到期 / 按金额 / 按风险分」排序（本机记忆）。 | 金额排序仅能看金额的角色。 |
 | **E-63** | ✅ 已落地 | `web-admin/src/views/channel/project/board.vue` | **看板「列宽密度切换」**：紧凑 / 舒适两档（本机记忆），紧凑态隐藏次要副信息，一屏多看几行。 | 仅影响展示。 |
-| **E-64** | 待落地 | `web-admin/public/m/index.html` | **移动端「一键拨回上次联系人」**：商机详情顶部展示最近一次跟进方式与联系人，点一下直接拨号。 | 仅 `capCustomerContact` 显示号码。 |
+| **E-64** | ✅ 已落地 | `web-admin/public/m/index.html` | **移动端「一键拨回上次联系人」**：商机详情顶部展示最近一次跟进方式与联系人，点一下直接拨号。 | 仅 `capCustomerContact` 显示号码。 |
 | **E-65** | 待落地 | `web-admin/src/views/channel/reviewboard/index.vue` | **复盘「上周 vs 本周」对比行**：本周卡片旁显示上周同口径数字与增减百分比。 | 口径与周报同源。 |
