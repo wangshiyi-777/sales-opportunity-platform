@@ -41,8 +41,11 @@
       <el-button link size="small" @click="aiSummary = ''">收起</el-button>
     </div>
 
-    <!-- 老板四问：一块面板，电信还欠最醒目 -->
-    <!-- V-04：老板四问恒四格等分（数据缺了也渲染 0，不留空列） -->
+    <!--
+      七期 A-04：老板四问升级为「无外盒 KPI 横梁」——
+      左上语义线性图标井 + 右上呼吸圆点微标 + 底部 3.5px 圆角细微轨，
+      格与格之间只用 0.5px 半截悬空竖切线分隔，不再是一整块灰盒子。
+    -->
     <section v-if="canSecret" class="ask">
       <div
         v-for="item in asks"
@@ -55,7 +58,15 @@
           router.push({ name: item.link, query: item.linkTab ? { tab: item.linkTab } : undefined })
         "
       >
-        <div class="ask__label">{{ item.label }}</div>
+        <div class="ask__top">
+          <span class="ask__ico" :class="`is-${item.key}`">
+            <ChIcon :name="item.icon" :size="14" />
+          </span>
+          <span class="ask__label">{{ item.label }}</span>
+          <ChBadge v-if="item.tag" :tone="item.tag.tone" :icon="item.tag.icon ?? 'dot'" dense>
+            {{ item.tag.text }}
+          </ChBadge>
+        </div>
         <div class="ask__value">
           {{ item.value }}<small v-if="item.unit">{{ item.unit }}</small>
         </div>
@@ -63,6 +74,9 @@
           {{ item.delta }}
         </div>
         <div class="ask__hint">{{ item.hint }}</div>
+        <div class="ask__rail" :class="`is-${item.key}`">
+          <i :style="{ width: `${item.rail}%` }"></i>
+        </div>
       </div>
     </section>
 
@@ -501,6 +515,9 @@ import { CHANNEL_DATA_CHANGED } from '../components/agent/useAgentContext'
 import { Refresh } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { formatAmount, formatWan, sumAmounts } from '../components/useChannelFormat'
+import ChIcon from '../components/ChIcon.vue'
+import type { ChIconName } from '../components/ChIcon.vue'
+import ChBadge from '../components/ChBadge.vue'
 import { DashboardApi, DashboardSummary, DashboardRisk } from '@/api/channel/dashboard'
 import { ReceivableLedgerApi } from '@/api/channel/receivableledger'
 import { AssistantApi } from '@/api/channel/assistant'
@@ -805,6 +822,20 @@ interface AskItem {
   link?: string
   /** 跳到合并页时带的页签（例如「电信欠款」在「回款与欠款」这一页里） */
   linkTab?: string
+  /** 左上语义线性图标井 */
+  icon: ChIconName
+  /** 右上呼吸圆点微标（「待补签」「高敞口」这类一句话状态） */
+  tag?: { text: string; tone: 'cobalt' | 'ruby' | 'amber' | 'emerald' | 'neutral'; icon?: 'dot' | 'clock' }
+  /** 底部 3.5px 圆角微轨的百分比（按最直接的那个分子/分母算，算不出就给 0） */
+  rail: number
+}
+
+/** 百分比安全计算：分母为 0 或全空时给 0，绝不出现 NaN 画一条满轨 */
+const pct = (part?: number | string | null, whole?: number | string | null) => {
+  const p = Number(part ?? 0)
+  const w = Number(whole ?? 0)
+  if (!w || !Number.isFinite(p) || !Number.isFinite(w)) return 0
+  return Math.max(0, Math.min(100, Math.round((p / w) * 100)))
 }
 /** 「138.05 万」去掉单位，只留数字 */
 
@@ -842,7 +873,10 @@ const asks = computed<AskItem[]>(() => {
         .filter(Boolean)
         .join(' · '),
       link: 'ChannelProjectBoard',
-      linkTab: undefined
+      linkTab: undefined,
+      icon: 'file-text',
+      tag: data.wonNotSignedCount > 0 ? { text: '待补签', tone: 'amber' } : undefined,
+      rail: pct(data.wonNotSignedAmount, data.ownContractAmount)
     })
   }
 
@@ -857,7 +891,10 @@ const asks = computed<AskItem[]>(() => {
     hint: `合同 ${formatWan(data?.ownContractAmount)} · 已收 ${formatWan(
       data?.receivedAmount
     )} · 开票未收 ${formatWan(data?.invoicedUnreceivedAmount)}`,
-    link: 'ChannelProjectBoard'
+    link: 'ChannelProjectBoard',
+    icon: 'coin',
+    tag: Number(data?.invoicedUnreceivedAmount) > 0 ? { text: '待开票回款', tone: 'cobalt' } : undefined,
+    rail: pct(data?.receivedAmount, data?.ownContractAmount)
   })
 
   if (debt.value) {
@@ -879,7 +916,11 @@ const asks = computed<AskItem[]>(() => {
         .join(' · '),
       delta: weekDelta(weekly.value?.outstandingDelta),
       deltaGood: Number(weekly.value?.outstandingDelta) < 0,
-      link: 'ChannelLedger'
+      link: 'ChannelLedger',
+      icon: 'alert-circle',
+      tag: Number(debt.value.outstandingAmount) > 0 ? { text: '高敞口', tone: 'ruby' } : undefined,
+      // 敞口占总欠款的比重：欠得越多轨道越长，一眼看出还欠得凶不凶
+      rail: pct(debt.value.outstandingAmount, debt.value.owedAmount)
     })
   }
 
@@ -1753,14 +1794,14 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
 
 /* V-04：副文案允许两行，不再把「开发成本差额 44.02 万 · 收款差额 2.88 …」腰斩 */
 .ask__hint {
-  margin-top: 8px;
+  display: -webkit-box;
+  margin-top: 6px;
+  overflow: hidden;
   font-size: 12px;
   line-height: 1.6;
   color: var(--dash-muted);
-  display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
-  overflow: hidden;
 }
 
 .ask__value {
@@ -1788,6 +1829,138 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   margin-top: 6px;
   font-size: 12px;
   font-weight: 500;
+}
+
+/*
+ * 七期 A-04：无外盒 KPI 横梁
+ *   格与格之间只留一条 0.5px 半截悬空竖切线（上下各缩 14px），
+ *   「价值」跟「还欠」两块用左侧 3px 语义色小段标识，比整块灰盒子干净。
+ */
+.ask {
+  align-items: stretch;
+  overflow: visible;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.ask__item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 2px 18px 10px 2px;
+  background: transparent;
+  border-radius: 0;
+}
+
+.ask__item + .ask__item {
+  padding-left: 20px;
+  border-left: 0;
+}
+
+.ask__item + .ask__item::before {
+  position: absolute;
+  top: 6px;
+  bottom: 8px;
+  left: 0;
+  width: 0.5px;
+  content: '';
+  background: var(--ap-line, var(--dash-line));
+}
+
+.ask__item.is-debt::after,
+.ask__item.is-unsigned::after {
+  position: absolute;
+  top: 6px;
+  bottom: 10px;
+  left: -12px;
+  width: 2px;
+  content: '';
+  background: var(--ap-amber, var(--dash-muted));
+  border-radius: 2px;
+}
+
+.ask__item.is-debt::after {
+  background: var(--ap-ruby, var(--dash-debt));
+}
+
+.ask__item.is-link:hover {
+  background: transparent;
+}
+
+.ask__top {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  min-height: 22px;
+  margin-bottom: 8px;
+}
+
+/* 语义图标井：16px 四边形浅底 + 1.65px 线性图标 */
+.ask__ico {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  color: var(--ap-ink-3, var(--dash-muted));
+  background: var(--ap-bg-subtle, var(--el-fill-color-light));
+  border: 0.5px solid var(--ap-line, var(--dash-line));
+  border-radius: 7px;
+}
+
+.ask__ico.is-uncollected {
+  color: var(--ap-cobalt, var(--el-color-primary));
+  background: var(--ap-cobalt-bg, var(--el-color-primary-light-9));
+  border-color: var(--ap-cobalt-bd, transparent);
+}
+
+.ask__ico.is-debt {
+  color: var(--ap-ruby, var(--dash-debt));
+  background: var(--ap-ruby-bg, var(--el-color-danger-light-9));
+  border-color: var(--ap-ruby-bd, transparent);
+}
+
+.ask__ico.is-unsigned {
+  color: var(--ap-amber, var(--el-color-warning));
+  background: var(--ap-amber-bg, var(--el-color-warning-light-9));
+  border-color: var(--ap-amber-bd, transparent);
+}
+
+.ask__label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12.5px;
+  color: var(--ap-ink-2, var(--dash-muted));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 底部 3.5px 圆角微轨：浅槽 + 语义色进度 */
+.ask__rail {
+  height: 3.5px;
+  margin-top: 10px;
+  overflow: hidden;
+  background: var(--ap-bg-well, var(--el-fill-color));
+  border-radius: 2px;
+}
+
+.ask__rail i {
+  display: block;
+  height: 100%;
+  background: var(--ap-cobalt, var(--el-color-primary));
+  border-radius: 2px;
+  transition: width 0.3s ease;
+}
+
+.ask__rail.is-debt i {
+  background: var(--ap-ruby, var(--dash-debt));
+}
+
+.ask__rail.is-unsigned i {
+  background: var(--ap-amber, var(--el-color-warning));
 }
 
 .ask__delta + .ask__hint {
@@ -2545,8 +2718,17 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
     border-left: 0;
   }
 
+  .ask__item:nth-child(3)::before {
+    display: none;
+  }
+
   .ask__item:nth-child(n + 3) {
-    border-top: 1px solid var(--dash-line);
+    border-top: 1px solid var(--ap-line, var(--dash-line));
+  }
+
+  /* 两列时上排那行的「半截竖切线」与左侧色条下移，别穿到第二行 */
+  .ask__item:nth-child(n + 3)::before {
+    top: 0;
   }
 
   .dash-bottom {
@@ -2560,8 +2742,19 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   }
 
   .ask__item + .ask__item {
-    border-top: 1px solid var(--dash-line);
+    padding-left: 2px;
+    border-top: 0.5px solid var(--ap-line, var(--dash-line));
     border-left: 0;
+  }
+
+  .ask__item + .ask__item::before {
+    display: none;
+  }
+
+  .ask__item.is-debt::after,
+  .ask__item.is-unsigned::after {
+    top: 2px;
+    left: -6px;
   }
 
   .todo__row {
