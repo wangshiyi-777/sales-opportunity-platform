@@ -34,11 +34,12 @@ const count = computed(() => props.ids.length)
 
 <style scoped lang="scss">
 .keep {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 10px;
+  width: fit-content;
   margin-bottom: 8px;
-  padding: 6px 12px;
+  padding: 4px 10px;
   font-size: 12px;
   color: var(--el-text-color-regular);
   background: var(--el-color-primary-light-9);

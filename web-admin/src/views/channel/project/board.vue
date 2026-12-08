@@ -80,7 +80,7 @@ v-if="canPresales" class="board-chip" :class="{ 'is-active': query.flag === 'fol
         placeholder="按渠道"
         clearable
         filterable
-        class="!w-200px"
+        class="!w-160px"
         @change="reload"
       >
         <el-option
@@ -94,7 +94,7 @@ v-if="canPresales" class="board-chip" :class="{ 'is-active': query.flag === 'fol
         v-model="query.keyword"
         :placeholder="searchPlaceholder"
         clearable
-        class="!w-220px ml-auto"
+        class="board-filters__search ml-auto"
         @keyup.enter="reload"
         @clear="reload"
       >
@@ -170,7 +170,7 @@ v-if="canPresales" class="board-chip" :class="{ 'is-active': query.flag === 'fol
         </template>
       </el-table-column>
 
-      <el-table-column label="阶段" :min-width="isSplitOpen ? 170 : 220">
+      <el-table-column label="阶段" :min-width="isSplitOpen ? 170 : 170">
         <template #header>
           <span>阶段</span>
           <el-tooltip
@@ -209,7 +209,7 @@ v-if="canPresales" class="board-chip" :class="{ 'is-active': query.flag === 'fol
         金额仍在上面右对齐等宽显示，刻度条压在金额下方，一眼扫全表就能看出「签了没开票」与「开票没回款」。
         只在本行没被脱敏（contractAmount != null）时出现；NULL 不当 0 画空条。
       -->
-      <el-table-column v-if="canContract" label="合同 / 已收" :width="isSplitOpen ? 156 : 168" align="right">
+      <el-table-column v-if="canContract" label="合同 / 已收" :width="156" align="right">
         <template #default="{ row }">
           <div class="money-cell">
             <div class="money-cell__row">
@@ -232,7 +232,7 @@ v-if="canPresales" class="board-chip" :class="{ 'is-active': query.flag === 'fol
         </template>
       </el-table-column>
 
-      <el-table-column v-if="canSecret && !isSplitOpen" label="还欠" width="110" align="right">
+      <el-table-column v-if="canSecret && !isSplitOpen && !isTight" label="还欠" width="96" align="right">
         <template #default="{ row }">
           <span v-if="Number(row.owedAmount) > 0" class="proj-owed">
             {{ formatWan(row.owedAmount) }}
@@ -241,7 +241,7 @@ v-if="canPresales" class="board-chip" :class="{ 'is-active': query.flag === 'fol
         </template>
       </el-table-column>
 
-      <el-table-column v-if="!isSplitOpen" label="卡在哪" min-width="150">
+      <el-table-column v-if="!isSplitOpen" label="卡在哪" width="132" show-overflow-tooltip>
         <template #default="{ row }">
           <span v-if="stuckOf(row)" class="stuck proj-ellipsis" :class="'is-' + stuckOf(row)!.tone">
             {{ stuckOf(row)!.text }}
@@ -250,14 +250,14 @@ v-if="canPresales" class="board-chip" :class="{ 'is-active': query.flag === 'fol
         </template>
       </el-table-column>
 
-      <el-table-column v-if="canPresales && !isSplitOpen" label="最近跟进" width="120">
+      <el-table-column v-if="canPresales && !isSplitOpen && !isTight" label="最近跟进" width="96">
         <template #default="{ row }">
           <span v-if="row.lastFollowUpTime">{{ formatFollowDate(row.lastFollowUpTime) }}</span>
           <span v-else class="proj-muted">—</span>
         </template>
       </el-table-column>
 
-      <el-table-column v-if="!isSplitOpen" label="下一步 / 计划跟进" min-width="180">
+      <el-table-column v-if="!isSplitOpen" label="下一步 / 计划跟进" width="190">
         <template #default="{ row }">
           <InlineFollowCell :row="row" :writable="row.canWriteCommercial === true" @saved="onQuickFollowSaved" />
         </template>
@@ -770,9 +770,9 @@ const visibleTabs = computed(() => TABS.filter((tab) => TAB_RULES[tab.key]?.() ?
 
 /** 三期 §3.3：搜索框文案按能力（没售前权就别提「渠道」） */
 const searchPlaceholder = computed(() => {
-  if (capPresales.value) return '搜索项目、客户、渠道'
-  if (capCustomerContact.value) return '搜索项目、客户'
-  return '搜索项目名称或编号'
+  if (capPresales.value) return '搜索项目 / 客户'
+  if (capCustomerContact.value) return '搜索项目 / 客户'
+  return '搜索项目名称'
 })
 const visibleSegments = computed(() =>
   SEGMENTS.filter((step) => {
@@ -829,8 +829,11 @@ const stageText = (row: ProjectBoardRow) => {
       return '上游已定 · 本方合同待补'
     case 'signed':
       return '已签待交付'
-    case 'delivering':
-      return `交付中 · ${PROJECT_STATUS_LABELS[row.projectStatus ?? ''] ?? '推进中'}`
+    case 'delivering': {
+      // 主阶段已经是「交付中」，子状态同词时不再重复拼一次
+      const sub = PROJECT_STATUS_LABELS[row.projectStatus ?? ''] ?? '推进中'
+      return sub === '交付中' ? '交付中' : `交付中 · ${sub}`
+    }
     case 'collecting':
       return '待收款'
     case 'settled':
@@ -891,7 +894,7 @@ const formatFollowDate = (time?: number | null) => {
   if (sameDay(date, today)) return '今天'
   const tomorrow = new Date(today.getTime() + 24 * 3600 * 1000)
   if (sameDay(date, tomorrow)) return '明天'
-  return `${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+  return `${pad(date.getMonth() + 1)}.${pad(date.getDate())}`
 }
 
 const openForm = (type: 'create' | 'update', id?: number) => formRef.value?.open(type, id)
@@ -919,6 +922,8 @@ const { width: windowWidth } = useWindowSize()
 const isNarrowScreen = computed(() => (windowWidth.value ?? 1440) < 1100)
 /** 分栏打开：只有宽屏且选中某一行才算，这时左表收成 3 列 */
 const isSplitOpen = computed(() => !!peekRowId.value && !isNarrowScreen.value)
+/** V-01：中屏（< 1280）收起「还欠 / 最近跟进」两列，保证「下一步」与操作列完整可见 */
+const isTight = computed(() => (windowWidth.value ?? 1440) < 1280)
 /** 表格 ref 提前声明：E-80 勾选回填要借它（下方 P-04 分栏逻辑也用） */
 const peekIndex = computed(() => rows.value.findIndex((row) => row.opportunityId === peekRowId.value))
 const peekRow = computed<ProjectBoardRow | null>(() => rows.value[peekIndex.value] ?? null)
@@ -1209,12 +1214,19 @@ onUnmounted(() => {
   }
 }
 
+/* V-01：页签单行，放不下就横向滚动，绝不折成两行 */
 .board-tabs {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 2px;
   min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 .board-tab {
@@ -1297,12 +1309,23 @@ onUnmounted(() => {
   }
 }
 
+/* V-01：筛选单行（预设 + 筛选 + 搜索 + 视图 + 密度 + ？），放不下横向滚动 */
 .board-filters {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 8px;
-  margin: 10px 0;
+  gap: 6px;
+  margin: 8px 0 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  > * {
+    flex: none;
+  }
 
   :deep(.el-select__wrapper),
   :deep(.el-input__wrapper) {
@@ -1360,6 +1383,22 @@ onUnmounted(() => {
   :deep(.el-table__row) {
     cursor: pointer;
   }
+
+  /* V-01 复评：固定列左边界改用 1px 细线 + 极浅投影，不再用深灰硬线 */
+  :deep(.el-table-fixed-column--right.is-first-column::before),
+  :deep(.el-table-fixed-column--right.is-last-column::after) {
+    box-shadow: none;
+  }
+
+  :deep(.el-table-fixed-column--right) {
+    border-left: 1px solid var(--el-border-color-lighter);
+  }
+}
+
+/* V-01 复评：搜索框给足 200px，提示词完整不截断 */
+.board-filters__search {
+  width: 200px;
+  flex: none;
 }
 
 .proj-name {
@@ -1551,6 +1590,18 @@ onUnmounted(() => {
 
 .proj-owed {
   color: var(--el-color-danger);
+}
+
+/* V-01：中文不许被压成一字一行的竖排；一律单行省略，完整内容走 tooltip */
+.stage-text,
+.stage-milestone,
+.stuck,
+.next-action {
+  display: block;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .proj-ellipsis {
