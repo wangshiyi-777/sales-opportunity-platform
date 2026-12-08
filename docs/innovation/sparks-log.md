@@ -19,6 +19,12 @@
 
 ## 二、已落地亮点记录（Shipped）
 
+### 2026-12-08 「第五阶段 E-58」财务看板「点一条看详情」
+
+- 落地：`finance/FinanceInstructionPeek.vue`（380px 右侧抽屉）展示指令类型、报称金额、项目 / 合同 / 期次、本期还差、提交时间、等了几天、商务说明；底部「去处理」切到对应台账。看板卡内前三件由静态行改为可点，点开即看详情。
+- 边界：仅 `channel:finance:instruction:handle` 渲染看板；详情复用同一次 `pending` 数据，点到没有缓存时才补拉一次。
+- 门禁：`check-ux-boldness.sh` / `pnpm ts:check` / `check-channel-services.sh` 全绿；eslint 0 error。
+
 ### 2026-12-08 「第五阶段 E-57」变更面板「金额影响汇总条」
 
 - 落地：`ProjectChangePanel.vue` 顶部加一行汇总「进行中 N 个 · 预计增加 X · 已确认 Y」，点开展开逐单（标题 / 状态 / 金额增减 / 工期增减 / 去推进）；表格新增「合同金额增减」列（增红减绿），同类表从旧 `:stripe` 换成 `.ch-table`。

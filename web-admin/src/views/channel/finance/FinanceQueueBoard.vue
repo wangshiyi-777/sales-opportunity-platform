@@ -33,7 +33,8 @@
         </div>
         <!-- E-48：前三件是谁提的、多少钱：财务看一眼就知道先从哪件下手 -->
         <ul v-if="card.top.length" class="qcard__list">
-          <li v-for="item in card.top" :key="item.id" class="qcard__item">
+          <!-- E-58：点某一条看详情（项目 / 金额 / 备注 / 等了几天），可直接去处理 -->
+          <li v-for="item in card.top" :key="item.id" class="qcard__item" @click.stop="emit('peek', card.key, item.id)">
             <span class="qcard__item-name">{{ item.name }}</span>
             <span class="qcard__item-days">{{ item.days == null ? '' : `${item.days} 天` }}</span>
             <span class="qcard__item-amount">{{ item.amount == null ? '—' : formatWan(item.amount) }}</span>
@@ -51,7 +52,11 @@ import { checkPermi } from '@/utils/permission'
 
 defineOptions({ name: 'FinanceQueueBoard' })
 
-const emit = defineEmits<{ (e: 'open', key: 'invoice' | 'receivable-ledger'): void }>()
+const emit = defineEmits<{
+  (e: 'open', key: 'invoice' | 'receivable-ledger'): void
+  /** E-58：点卡内某一条，弹右侧详情 */
+  (e: 'peek', key: 'invoice' | 'receivable-ledger', id: number): void
+}>()
 
 const show = computed(() => checkPermi(['channel:finance:instruction:handle']))
 const pending = ref<FinanceInstruction[]>([])
@@ -235,6 +240,14 @@ defineExpose({ reload: load })
   padding: 2px 0;
   font-size: 12px;
   color: var(--el-text-color-secondary);
+}
+
+.qcard__item {
+  cursor: pointer;
+
+  &:hover .qcard__item-name {
+    color: var(--el-color-primary);
+  }
 }
 
 .qcard__item-name {

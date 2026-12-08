@@ -15,9 +15,12 @@
     </div>
 
     <!-- E-25：先看今天要处理什么，再进台账 -->
-    <FinanceQueueBoard @open="onQueueOpen" />
+    <FinanceQueueBoard @open="onQueueOpen" @peek="onQueuePeek" />
     <!-- E-12：财务容器页带左侧子导航 + 待处理角标（待开票 / 待查账 / 待补票号） -->
     <SideNavPage ref="navRef" :tabs="tabs" default-tab="receivable-ledger" />
+
+    <!-- E-58：指令详情（点看板卡内某条） -->
+    <FinanceInstructionPeek ref="peekRef" @go="onQueueOpen" />
   </div>
 </template>
 
@@ -30,8 +33,26 @@ import { ReceivableLedgerApi } from '@/api/channel/receivableledger'
 import { InvoiceApi } from '@/api/channel/invoice'
 import { checkPermi } from '@/utils/permission'
 import FinanceQueueBoard from './FinanceQueueBoard.vue'
+import FinanceInstructionPeek from './FinanceInstructionPeek.vue'
+import type { FinanceInstruction } from '@/api/channel/financeinstruction'
 
 const navRef = ref()
+const peekRef = ref()
+const queueRows = ref<FinanceInstruction[]>([])
+/** E-58：点卡内某条 → 打开详情（数据用看板同一次 pending，不再请求） */
+const onQueuePeek = async (_key: 'invoice' | 'receivable-ledger', id: number) => {
+  const row = queueRows.value.find((item) => item.id === id) ?? (await findInstruction(id))
+  if (row) peekRef.value?.open?.(row)
+}
+const findInstruction = async (id: number): Promise<FinanceInstruction | undefined> => {
+  try {
+    const list = await FinanceInstructionApi.pending()
+    queueRows.value = list ?? []
+    return queueRows.value.find((item) => item.id === id)
+  } catch {
+    return undefined
+  }
+}
 
 /** E-46：开票台账里已开票但票号空着的发票（与台账自身同一次 pending 数据） */
 const missingInvoiceNos = ref<{ id: number; code?: string | null }[]>([])
