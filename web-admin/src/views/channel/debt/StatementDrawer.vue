@@ -377,9 +377,16 @@ const voidIt = async () => {
 }
 
 .st-paper {
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 6px;
   overflow: auto;
-  background: #fff;
+  background: var(--el-bg-color);
+  border: 0.5px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+}
+
+/* 打印时对账单必须保持纸白，不随夜间令牌变深 */
+@media print {
+  .st-paper {
+    background: #fff;
+  }
 }
 </style>

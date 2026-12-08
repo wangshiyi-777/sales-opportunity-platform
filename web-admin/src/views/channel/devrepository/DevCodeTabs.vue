@@ -98,9 +98,10 @@
       </div>
 
       <div v-if="commitDetail" class="dev-code__commit-detail">
-        <el-divider />
+        <!-- 0.5px 切线替代原生分隔线，SHA 走等宽字体 -->
+        <div class="dev-code__detail-rule"></div>
         <div class="dev-code__file-head">
-          <b>{{ commitDetail.commit?.sha?.slice(0, 8) }}</b> {{ commitDetail.commit?.message }}
+          <b class="dev-code__sha">{{ commitDetail.commit?.sha?.slice(0, 8) }}</b> {{ commitDetail.commit?.message }}
           <el-button link type="primary" @click="commitDetail = undefined">收起</el-button>
         </div>
         <div class="dev-code__muted">
@@ -425,6 +426,19 @@ defineExpose({ openFile, openReadme })
 </script>
 
 <style lang="scss" scoped>
+/* 提交详情：0.5px 切线 + 等宽 SHA，夜间随令牌 */
+.dev-code__detail-rule {
+  height: 0;
+  margin: 10px 0;
+  border-top: 0.5px solid var(--ap-line, var(--el-border-color-lighter));
+}
+
+.dev-code__sha {
+  font-family: var(--ap-font-num, ui-monospace, monospace);
+  font-weight: 500;
+  color: var(--ap-cobalt, var(--el-color-primary));
+}
+
 .dev-code__body {
   display: flex;
   gap: 12px;

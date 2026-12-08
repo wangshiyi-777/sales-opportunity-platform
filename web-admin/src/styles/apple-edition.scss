@@ -431,18 +431,32 @@ html[data-ui-edition='apple'] .dict-tag .el-tag--info {
   border-color: var(--ap-cobalt-bd);
 }
 
-/* 详情页里的分割标题：老版是灰底一块，夜间像贴在深色上的补丁，改成「细线 + 文字」 */
+/* 详情页里的分割标题：老版是灰底一块，夜间像贴在深色上的补丁，改成「11.5px 石板灰小标题 + 右侧 0.5px 细线」 */
 html[data-ui-edition='apple'] .el-divider__text {
-  padding: 0 10px;
-  font-size: 12px;
+  padding: 0 8px 0 0;
+  font-size: 11.5px;
   font-weight: 500;
   color: var(--ap-ink-3);
+  letter-spacing: 0.3px;
   background: var(--ap-bg-stage);
 }
 
-html[data-ui-edition='apple'] .el-divider {
-  border-color: var(--ap-line-soft);
-  background-color: var(--ap-line-soft);
+html[data-ui-edition='apple'] .el-divider__text.is-right {
+  padding: 0 0 0 8px;
+}
+
+html[data-ui-edition='apple'] .el-divider,
+html[data-ui-edition='apple'] .el-divider--horizontal {
+  height: auto;
+  margin: 14px 0 8px;
+  background: transparent;
+  border-top: 0.5px solid var(--ap-line-soft);
+}
+
+html[data-ui-edition='apple'] .el-divider--vertical {
+  width: 0.5px;
+  margin: 0 8px;
+  background: var(--ap-line-soft);
 }
 
 /* 表格细线：夜间 #2b2c2e 之类的 1px 白灰条压到 0.5px，靠留白分层 */

@@ -734,7 +734,7 @@ onMounted(load)
 .rv-cards {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 10px;
+  gap: 0;
   margin-bottom: 14px;
 }
 
@@ -762,45 +762,118 @@ onMounted(load)
   }
 }
 
+/* 五张卡：Apple 指标 chip —— 0.5px 描边、无投影无渐变，数值走等宽字体 */
 .rv-card {
-  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px 14px;
   background: var(--el-fill-color-lighter);
+  border: 0.5px solid transparent;
   border-radius: 8px;
 
   &__label {
     display: block;
+    overflow: hidden;
     font-size: 12px;
     color: var(--el-text-color-secondary);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   &__value {
     display: block;
-    margin-top: 6px;
     font-size: 20px;
+    font-weight: 500;
+    line-height: 1.25;
+    color: var(--ap-ink-1, var(--el-text-color-primary));
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 
     &.is-success {
-      color: var(--el-color-success);
+      color: var(--ap-emerald, var(--el-color-success));
     }
   }
 
+  /* 涨跌走丝绒胶囊，不用裸色字 */
   &__delta,
   &__hint {
-    display: block;
-    margin-top: 4px;
-    font-size: 12px;
+    display: inline-flex;
+    gap: 4px;
+    align-items: center;
+    align-self: flex-start;
+    max-width: 100%;
+    padding: 0 7px;
+    margin-top: 2px;
+    overflow: hidden;
+    font-size: 11px;
+    line-height: 18px;
     color: var(--el-text-color-secondary);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    background: transparent;
+    border: 0.5px solid var(--el-border-color-lighter);
+    border-radius: 999px;
   }
 
   &__delta.is-good,
   &__hint.is-good {
-    color: var(--el-color-success);
+    color: var(--ap-emerald, var(--el-color-success));
+    background: var(--ap-emerald-bg, var(--el-color-success-light-9));
+    border-color: var(--ap-emerald-bd, var(--el-color-success-light-7));
   }
 
   &__delta.is-bad,
   &__hint.is-bad {
-    color: var(--el-color-danger);
+    color: var(--ap-ruby, var(--el-color-danger));
+    background: var(--ap-ruby-bg, var(--el-color-danger-light-9));
+    border-color: var(--ap-ruby-bd, var(--el-color-danger-light-7));
   }
+}
+
+/* apple 模式：卡底提到白盒/曜石盒，0.5px 细切线，可下钻的只换悬停底色 */
+/* apple 模式：五卡并成一条指标带——卡间 0.5px 半截竖切线，两端留 14px 内缩，不再五块各自描边 */
+html[data-ui-edition='apple'] .rv-cards {
+  gap: 0;
+}
+
+html[data-ui-edition='apple'] .rv-card {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 4px 18px;
+}
+
+html[data-ui-edition='apple'] .rv-card:first-child {
+  padding-left: 2px;
+}
+
+html[data-ui-edition='apple'] .rv-card + .rv-card {
+  border-left: 0.5px solid var(--ap-line-soft);
+}
+
+html[data-ui-edition='apple'] .rv-card.is-drill:hover {
+  background: var(--ap-bg-hover);
+}
+
+/* 老版：还原原来那块浅灰直角卡 */
+html[data-ui-edition='classic'] .rv-card {
+  gap: 0;
+  padding: 12px;
+  background: var(--el-fill-color-lighter);
+  border-color: transparent;
+}
+
+html[data-ui-edition='classic'] .rv-card .rv-card__delta,
+html[data-ui-edition='classic'] .rv-card .rv-card__hint {
+  display: block;
+  padding: 0;
+  margin-top: 4px;
+  font-size: 12px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
 }
 
 .rv-main {

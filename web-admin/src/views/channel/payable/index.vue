@@ -97,93 +97,173 @@ v-if="row.status === 'open' && !row.cashSufficient && canSecret"
   </ContentWrap>
 
   <Drawer v-model="visible" title="背靠背应付" width="480px">
-    <el-form :model="form" label-width="100px">
-      <el-form-item label="关联商机" required>
-        <OpportunitySelect
-          v-model="form.opportunityId"
-          placeholder="搜索商机"
-          @update:model-value="onOpportunityChange"
-        />
-      </el-form-item>
-      <el-form-item label="关联合同">
-        <ContractSelect
-          v-model="form.contractId"
-          kind="own"
-          :opportunity-id="form.opportunityId ?? undefined"
-          placeholder="先选商机，再选本方合同"
-          @update:model-value="form.linkedReceivablePlanId = null"
-        />
-      </el-form-item>
-      <el-form-item label="收款方" required>
-        <el-input v-model="form.payee" maxlength="200" />
-      </el-form-item>
-      <el-form-item label="成本类别" required>
-        <el-radio-group v-model="form.costCategory">
-          <el-radio-button v-for="(label, key) in COST_CATEGORY_LABELS" :key="key" :value="key">
-            {{ label }}
-          </el-radio-button>
-        </el-radio-group>
-      </el-form-item>
-      <el-form-item label="应付金额" required>
-        <el-input v-model="form.amount"><template #append>元</template></el-input>
-        <div v-if="amountWan" class="mt-2px text-12px text-[var(--ap-ink-3,var(--el-text-color-secondary))]">= {{ amountWan }}</div>
-      </el-form-item>
-      <el-form-item label="上游收款期次">
-        <ReceivablePlanSelect
-          v-if="form.contractId"
-          v-model="form.linkedReceivablePlanId"
-          :contract-id="form.contractId"
-          placeholder="可选，绑定后该期核销到账才允许付款"
-        />
-        <div v-else-if="form.linkedReceivablePlanId" class="text-12px text-[var(--el-text-color-warning)]">
-          已绑定第 {{ form.linkedReceivablePlanId }} 号期次，但缺关联合同；补选合同后可重新绑定。
+    <el-form :model="form" label-position="top" class="payable-form">
+      <section class="ap-form-group">
+        <div class="ap-form-group__title">
+          <ChIcon name="file-text" :size="13" />
+          <span>付给谁、因为哪一单</span>
         </div>
-        <div v-else class="text-12px text-[var(--el-text-color-secondary)]">
-          先选关联合同，才能绑定上游收款期次。
+        <div class="ap-form-grid-2">
+          <div class="af-cell">
+            <div class="af-cell__head"><ChIcon name="folder" :size="13" />关联商机</div>
+            <el-form-item required>
+              <OpportunitySelect
+                v-model="form.opportunityId"
+                placeholder="搜索商机"
+                @update:model-value="onOpportunityChange"
+              />
+            </el-form-item>
+          </div>
+          <div class="af-cell">
+            <div class="af-cell__head"><ChIcon name="file-text" :size="13" />关联合同</div>
+            <el-form-item>
+              <ContractSelect
+                v-model="form.contractId"
+                kind="own"
+                :opportunity-id="form.opportunityId ?? undefined"
+                placeholder="先选商机，再选本方合同"
+                @update:model-value="form.linkedReceivablePlanId = null"
+              />
+            </el-form-item>
+          </div>
         </div>
-      </el-form-item>
-      <el-form-item label="约定付款日">
-        <el-date-picker
-          v-model="form.dueDate"
-          type="date"
-          value-format="YYYY-MM-DD"
-          class="!w-full"
-        />
-      </el-form-item>
-      <el-divider content-position="left">进项发票与水单</el-divider>
-      <el-form-item label="进项票状态">
-        <el-radio-group v-model="form.inputInvoiceStatus">
-          <el-radio v-for="(label, key) in INPUT_INVOICE_STATUS_LABELS" :key="key" :value="key">
-            {{ label }}
-          </el-radio>
-        </el-radio-group>
-      </el-form-item>
-      <el-form-item v-if="form.inputInvoiceStatus !== 'none'" label="进项税率">
-        <el-input v-model="form.inputTaxRate" class="!w-180px"><template #append>%</template></el-input>
-      </el-form-item>
-      <el-form-item v-if="form.inputInvoiceStatus !== 'none'" label="进项票号">
-        <el-input v-model="form.inputInvoiceNo" maxlength="64" placeholder="选填" />
-      </el-form-item>
-      <el-form-item label="付款水单">
-        <ChannelUploadFile v-model="form.fileIds" :limit="10" />
-      </el-form-item>
-      <el-form-item label="状态">
-        <el-radio-group v-model="form.status">
-          <el-radio value="open">待付</el-radio>
-          <el-radio value="paid">已付</el-radio>
-        </el-radio-group>
-      </el-form-item>
-      <el-form-item v-if="form.status === 'paid'" label="付款日">
-        <el-date-picker
-          v-model="form.paidDate"
-          type="date"
-          value-format="YYYY-MM-DD"
-          class="!w-full"
-        />
-      </el-form-item>
-      <el-form-item label="备注">
-        <el-input v-model="form.remark" maxlength="500" />
-      </el-form-item>
+        <div class="ap-form-grid-2">
+          <div class="af-cell">
+            <div class="af-cell__head"><ChIcon name="building" :size="13" />收款方</div>
+            <el-form-item required>
+              <el-input v-model="form.payee" maxlength="200" />
+            </el-form-item>
+          </div>
+          <div class="af-cell">
+            <div class="af-cell__head"><ChIcon name="layers" :size="13" />成本类别</div>
+            <div class="af-cell__body">
+              <el-form-item required>
+                <el-radio-group v-model="form.costCategory">
+                  <el-radio-button v-for="(label, key) in COST_CATEGORY_LABELS" :key="key" :value="key">
+                    {{ label }}
+                  </el-radio-button>
+                </el-radio-group>
+              </el-form-item>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="ap-form-group">
+        <div class="ap-form-group__title">
+          <ChIcon name="coin" :size="13" />
+          <span>付多少、什么时候付</span>
+          <span class="ap-form-group__hint">
+            <ChBadge v-if="amountWan" tone="amber" icon="coin">{{ amountWan }}</ChBadge>
+          </span>
+        </div>
+        <div class="ap-form-grid-2">
+          <div class="af-cell">
+            <div class="af-cell__head"><ChIcon name="coin" :size="13" />应付金额</div>
+            <el-form-item required>
+              <el-input v-model="form.amount"><template #append>元</template></el-input>
+            </el-form-item>
+          </div>
+          <div class="af-cell">
+            <div class="af-cell__head"><ChIcon name="calendar" :size="13" />约定付款日</div>
+            <el-form-item>
+              <el-date-picker
+                v-model="form.dueDate"
+                type="date"
+                value-format="YYYY-MM-DD"
+                class="!w-full"
+              />
+            </el-form-item>
+          </div>
+        </div>
+        <div class="af-cell__body">
+          <div class="af-cell__head"><ChIcon name="layers" :size="13" />上游收款期次</div>
+          <el-form-item>
+            <ReceivablePlanSelect
+              v-if="form.contractId"
+              v-model="form.linkedReceivablePlanId"
+              :contract-id="form.contractId"
+              placeholder="可选，绑定后该期核销到账才允许付款"
+            />
+            <div v-else-if="form.linkedReceivablePlanId" class="payable-form__muted is-warn">
+              已绑定第 {{ form.linkedReceivablePlanId }} 号期次，但缺关联合同；补选合同后可重新绑定。
+            </div>
+            <div v-else class="payable-form__muted">先选关联合同，才能绑定上游收款期次。</div>
+          </el-form-item>
+        </div>
+      </section>
+
+      <section class="ap-form-group">
+        <div class="ap-form-group__title">
+          <ChIcon name="inbox" :size="13" />
+          <span>进项发票与水单</span>
+          <span class="ap-form-group__hint">收到票再登记，没收到先留空</span>
+        </div>
+        <div class="af-cell__body">
+          <div class="af-cell__head"><ChIcon name="file-text" :size="13" />进项票状态</div>
+          <el-form-item>
+            <el-radio-group v-model="form.inputInvoiceStatus">
+              <el-radio v-for="(label, key) in INPUT_INVOICE_STATUS_LABELS" :key="key" :value="key">
+                {{ label }}
+              </el-radio>
+            </el-radio-group>
+          </el-form-item>
+        </div>
+        <div v-if="form.inputInvoiceStatus !== 'none'" class="ap-form-grid-2">
+          <div class="af-cell">
+            <div class="af-cell__head"><ChIcon name="coin" :size="13" />进项税率</div>
+            <el-form-item>
+              <el-input v-model="form.inputTaxRate"><template #append>%</template></el-input>
+            </el-form-item>
+          </div>
+          <div class="af-cell">
+            <div class="af-cell__head"><ChIcon name="file-text" :size="13" />进项票号</div>
+            <el-form-item>
+              <el-input v-model="form.inputInvoiceNo" maxlength="64" placeholder="选填" />
+            </el-form-item>
+          </div>
+        </div>
+        <div class="af-cell__body">
+          <div class="af-cell__head"><ChIcon name="inbox" :size="13" />付款水单</div>
+          <ChannelUploadFile v-model="form.fileIds" :limit="10" />
+        </div>
+      </section>
+
+      <section class="ap-form-group">
+        <div class="ap-form-group__title">
+          <ChIcon name="check" :size="13" />
+          <span>付了没有</span>
+        </div>
+        <div class="af-cell__body">
+          <div class="af-cell__head"><ChIcon name="layers" :size="13" />状态</div>
+          <el-form-item>
+            <el-radio-group v-model="form.status">
+              <el-radio value="open">待付</el-radio>
+              <el-radio value="paid">已付</el-radio>
+            </el-radio-group>
+          </el-form-item>
+        </div>
+        <div class="ap-form-grid-2">
+          <div v-if="form.status === 'paid'" class="af-cell">
+            <div class="af-cell__head"><ChIcon name="calendar" :size="13" />付款日</div>
+            <el-form-item>
+              <el-date-picker
+                v-model="form.paidDate"
+                type="date"
+                value-format="YYYY-MM-DD"
+                class="!w-full"
+              />
+            </el-form-item>
+          </div>
+          <div class="af-cell">
+            <div class="af-cell__head"><ChIcon name="file-text" :size="13" />备注</div>
+            <el-form-item>
+              <el-input v-model="form.remark" maxlength="500" placeholder="可留空" />
+            </el-form-item>
+          </div>
+        </div>
+        <div class="af-foot-note">绑定上游收款期次后，该期核销到账才允许付款；没绑定的按约定付款日提醒。</div>
+      </section>
     </el-form>
     <template #footer>
       <el-button @click="visible = false">取消</el-button>
@@ -198,7 +278,9 @@ import OpportunitySelect from '../components/OpportunitySelect.vue'
 import ContractSelect from '../components/ContractSelect.vue'
 import ReceivablePlanSelect from '../components/ReceivablePlanSelect.vue'
 import ChannelUploadFile from '../components/ChannelUploadFile.vue'
-import { formatAmount, formatAmountWan } from '../components/useChannelFormat'
+import { formatAmount, formatWan } from '../components/useChannelFormat'
+import ChIcon from '../components/ChIcon.vue'
+import ChBadge from '../components/ChBadge.vue'
 import { useChannelPerm } from '../components/useChannelPerm'
 
 defineOptions({ name: 'ChannelPayable' })
@@ -256,7 +338,7 @@ const amountWan = computed(() => {
   const raw = form.amount
   const num = Number(raw)
   if (!raw || Number.isNaN(num)) return ''
-  return formatAmountWan(num)
+  return formatWan(num)
 })
 
 const load = async () => {
@@ -372,6 +454,16 @@ onMounted(load)
 </script>
 
 <style lang="scss" scoped>
+.payable-form__muted {
+  padding: 6px 0;
+  font-size: 12px;
+  color: var(--ap-ink-3, var(--el-text-color-secondary));
+
+  &.is-warn {
+    color: var(--ap-amber, var(--el-color-warning-dark-2));
+  }
+}
+
 .payable-due-soon {
   font-size: 12px;
   color: var(--el-text-color-secondary);
