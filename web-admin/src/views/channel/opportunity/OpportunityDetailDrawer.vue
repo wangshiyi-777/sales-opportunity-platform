@@ -52,28 +52,23 @@
     </el-tabs>
     <div v-loading="loading" class="opp-panes">
       <section v-if="isGroupTab('overview')" id="opp-section-overview" class="opp-section">
-        <!-- 四期（W-29）：缺项不再用橙色横幅占版面，改成一行小字，点哪项补哪项 -->
-        <div v-if="compact && canSecret" class="opp-missing-hint">
-          <template v-if="prices.cost === null">
-            <span>缺成本价</span>
-            <el-button link type="primary" size="small" @click="openPriceEvidence">补齐</el-button>
-          </template>
-          <template v-if="prices.agreed === null">
-            <span>缺约定价</span>
-            <el-button link type="primary" size="small" @click="openPriceEvidence">补齐</el-button>
-          </template>
-          <template v-if="missingDebtSince">
-            <span v-hasPermi="['channel:opportunity:update']">缺欠款起算日</span>
-            <el-button
-              v-hasPermi="['channel:opportunity:update']"
-              link
-              type="primary"
-              size="small"
-              @click="openDebtSince"
-            >
-              补齐
-            </el-button>
-          </template>
+        <!--
+          七期 A-06：inline 嵌进项目详情时，顶部金额带已经有一枚「+ 补齐」胶囊，
+          这里不再重复「缺约定价 + 补齐」那行灰字（同一屏出现三处），
+          只保留一处最关键的提醒：欠款起算日没填（金额带里没有这一格）。
+        -->
+        <div v-if="compact && canSecret && missingDebtSince" class="opp-missing-hint">
+          <span v-hasPermi="['channel:opportunity:update']">欠款还没起算</span>
+          <span class="opp-missing-hint__why">填了起算日才会按天算逾期</span>
+          <el-button
+            v-hasPermi="['channel:opportunity:update']"
+            link
+            type="primary"
+            size="small"
+            @click="openDebtSince"
+          >
+            去补齐
+          </el-button>
         </div>
         <!--
           「待确认线索」按新方案删掉：它只从 Excel 备注里来，系统做主账本以后不会再有新的
@@ -131,7 +126,13 @@
             </div>
           </div>
         </div>
-        <div v-if="canSecret" class="price-strip">
+        <!--
+          七期 A-06：inline 嵌进「项目详情」整页时，顶部金额横梁已经用 formatWan 展示
+          客户预算 / 约定价 / 成本价并在缺值处只留一枚「+ 补齐」胶囊，
+          这里的第二、第三处「成本价 82,000.00缺 → 补 / 约定价 —」灰条整块隐藏，
+          避免同一屏三处重复；独立抽屉形态照旧保留。
+        -->
+        <div v-if="canSecret && !compact" class="price-strip">
           <div
             class="price-strip__item"
             :class="{ 'is-missing': prices.cost === null, 'is-clickable': prices.cost === null }"

@@ -714,10 +714,11 @@ watch(id, async () => {
   color: var(--el-text-color-secondary);
 }
 
+/* 四步阶段：细轨收成 3.5px 圆角微轨，颜色走语义（蓝进行中 / 绿完成 / 红卡住） */
 .stage-bars {
   display: flex;
-  gap: 8px;
-  margin-bottom: 14px;
+  gap: 10px;
+  margin-bottom: 12px;
 }
 
 .stage-bar {
@@ -725,21 +726,22 @@ watch(id, async () => {
   min-width: 0;
 
   &__track {
-    height: 6px;
-    margin-bottom: 6px;
-    background: var(--el-fill-color-dark);
-    border-radius: 3px;
+    height: 3.5px;
+    margin-bottom: 7px;
+    overflow: hidden;
+    background: var(--ap-bg-well, var(--el-fill-color-dark));
+    border-radius: 2px;
 
     &.is-done {
-      background: var(--el-color-success);
+      background: var(--ap-emerald, var(--el-color-success));
     }
 
     &.is-doing {
-      background: var(--el-color-primary);
+      background: var(--ap-cobalt, var(--el-color-primary));
     }
 
     &.is-stuck {
-      background: var(--el-color-danger);
+      background: var(--ap-ruby, var(--el-color-danger));
     }
   }
 
@@ -753,32 +755,56 @@ watch(id, async () => {
   }
 }
 
-/* P-06：金额指标带——白底细边框容器，格间 1px 竖线分隔，不再散排小圆角块 */
+/*
+ * 七期 A-06：金额横梁 —— 无外盒，格与格之间只用 0.5px 半截竖切线分隔（上下各缩 10px），
+ * 「还欠」格左缘一道 2px 语义色竖条点明风险；数字一律 SF Pro 等宽右对齐感。
+ */
 .money-strip {
   display: flex;
   flex-wrap: wrap;
-  margin-bottom: 14px;
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color);
-  border-radius: 8px;
-  overflow: hidden;
+  margin: 0 0 10px;
+  overflow: visible;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
 }
 
 .money-strip__cell {
-  flex: 1 1 120px;
-  min-width: 0;
+  position: relative;
   display: flex;
+  flex: 1 1 118px;
   flex-direction: column;
-  gap: 2px;
-  padding: 10px 14px;
-  border-left: 1px solid var(--el-border-color-lighter);
+  gap: 3px;
+  min-width: 0;
+  padding: 6px 14px 8px;
 
   &:first-child {
-    border-left: none;
+    padding-left: 2px;
+  }
+
+  & + &::before {
+    position: absolute;
+    top: 6px;
+    bottom: 4px;
+    left: 0;
+    width: 0.5px;
+    content: '';
+    background: var(--ap-line, var(--el-border-color-lighter));
+  }
+
+  &.is-warn::after {
+    position: absolute;
+    top: 7px;
+    bottom: 5px;
+    left: 1px;
+    width: 2px;
+    content: '';
+    background: var(--ap-ruby, var(--el-color-danger));
+    border-radius: 2px;
   }
 
   &.is-warn .money-strip__value {
-    color: var(--el-color-danger);
+    color: var(--ap-ruby, var(--el-color-danger));
   }
 }
 
@@ -788,23 +814,23 @@ watch(id, async () => {
 }
 
 .money-strip__value {
-  font-size: 16px;
-  font-weight: 600;
+  overflow: hidden;
+  font-family: var(--ap-font-num, inherit);
+  font-size: 17px;
+  font-weight: 500;
   color: var(--el-text-color-primary);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 
   &.is-success {
-    color: var(--el-color-success);
+    color: var(--ap-emerald, var(--el-color-success));
   }
 }
 
 .money-strip__hint {
   font-size: 12px;
   color: var(--el-text-color-secondary);
-
   &.is-success {
     color: var(--el-color-success);
   }
