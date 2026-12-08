@@ -607,12 +607,10 @@
       }
       .select {
         appearance: none;
-        background-image: linear-gradient(45deg, transparent 50%, var(--ink-3) 50%),
-          linear-gradient(135deg, var(--ink-3) 50%, transparent 50%);
-        background-position:
-          calc(100% - 18px) 50%,
-          calc(100% - 13px) 50%;
-        background-size: 5px 5px;
+        /* 七期：原生下拉箭头改用内联 SVG 细线（零渐变，日/夜自适应当前文字色） */
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%237b8494' stroke-width='1.65' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.4 6 6.1 6-6.1'/%3E%3C/svg%3E");
+        background-position: calc(100% - 12px) 50%;
+        background-size: 12px 12px;
         background-repeat: no-repeat;
         padding-right: 32px;
       }
