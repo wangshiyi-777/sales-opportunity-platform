@@ -2418,7 +2418,9 @@
         if (Math.abs(n) >= 10000) {
           return (n / 10000).toLocaleString('zh-CN', { maximumFractionDigits: 2 }) + ' 万'
         }
-        return n.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+        // 七期：不足一万的金额补上「元」，否则「已还 101.00」看不出单位，和前面的「46.91 万」并排更懵
+        if (Math.abs(n) < 0.005) return '0 元'
+        return n.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' 元'
       }
       const pad = (n) => String(n).padStart(2, '0')
       const fmtTime = (ms) => {
