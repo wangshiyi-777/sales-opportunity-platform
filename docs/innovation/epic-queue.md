@@ -130,7 +130,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | **E-66** | ✅ 已落地 | `web-admin/src/views/channel/receivableledger/index.vue` | **回款台账「催收优先级分」**：行内新增一列优先级（逾期天数 × 金额档 × 最近是否催过），顶部切「按优先级」排序；鼠标悬停给出三条打分理由。 | 金额只对 `channel:receivable-plan:query` 可见；无金额时只按天数打分。 |
 | **E-67** | ✅ 已落地 | `web-admin/src/views/channel/project/detail/ProjectMilestonePanel.vue` | **里程碑「验收即准备开票」提示**：验收通过且对应合同有未收期次的，行尾给「可开票」微标与跳转，未排应收的提示「先补应收计划」。 | 需 `channel:invoice:create` 才显示开票入口。 |
-| **E-68** | 待落地 | `web-admin/src/views/channel/dashboard/index.vue` | **工作台「今天先打哪三个电话」**：按优先级取前三单，给一张紧凑卡（项目 / 金额 / 天数 / 打给谁），点一下打开发起跟进。 | 号码仅 `capCustomerContact`；金额仅能看金额的角色。 |
+| **E-68** | ✅ 已落地 | `web-admin/src/views/channel/dashboard/index.vue` | **工作台「今天先打哪三个电话」**：按优先级取前三单，给一张紧凑卡（项目 / 金额 / 天数 / 打给谁），点一下打开发起跟进。 | 号码仅 `capCustomerContact`；金额仅能看金额的角色。 |
 | **E-69** | 待落地 | `web-admin/src/views/channel/finance/FinanceQueueBoard.vue` | **财务看板「按渠道归组」切换**：两张队列卡可切「按渠道」，把同渠道的指令聚在一起一次处理，组头给条数与合计。 | 仅处理权限；渠道名按可见范围。 |
 | **E-70** | 待落地 | `web-admin/src/views/channel/project/board.vue` | **看板「行内调负责人」**：可写行在项目名右侧给「负责人」小标签，点开后选人即存（轻量接口），并留一条时间线。 | 需 `channel:opportunity:update` + 本单写权限。 |
 | **E-71** | 待落地 | `web-admin/src/views/channel/receivableledger/index.vue` | **回款台账「同一单的应收拼图」**：行展开显示该合同各期的状态点（未触发 / 待开票 / 已开票待收 / 已收），点某期直接跳到「收」面板。 | 只读；沿用台账权限。 |

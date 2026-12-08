@@ -158,6 +158,13 @@
       collapsed
     />
 
+    <!-- E-68：今天先打三个电话（点一行直接去记跟进） -->
+    <DashTopCalls
+      :rows="filteredRisks"
+      :show-amount="canSortByAmount"
+      @open="openTopCall"
+    />
+
     <div class="dash-main">
       <!-- 今天要做的：待办、提醒、任务都在这，按 已过期 / 今天 / 以后 分组 -->
       <section class="panel todo">
@@ -553,6 +560,7 @@ import TodoRowActionDock from './TodoRowActionDock.vue'
 import DashMorningBrief from './DashMorningBrief.vue'
 import DashDataCheckCards from './DashDataCheckCards.vue'
 import DashWeekThreeQuestions from './DashWeekThreeQuestions.vue'
+import DashTopCalls from './DashTopCalls.vue'
 import DashTodayLine from './DashTodayLine.vue'
 import { DataCheckApi, type DataCheckSummary } from '@/api/channel/datacheck'
 import DashboardChasePreviewDrawer from './DashboardChasePreviewDrawer.vue'
@@ -1072,6 +1080,14 @@ const openChase = (row: DashboardRisk) => {
 const openChaseByContract = (contractId: number, name?: string) => {
   chaseDrawerRef.value?.setLogEnabled?.(false)
   chaseDrawerRef.value?.open(contractId, name)
+}
+// E-68：「今天先打这三个电话」点一行直接落到跟进页签，而不是概览再让人自己找
+const openTopCall = (row: DashboardRisk) => {
+  if (row.opportunityId) {
+    openProjectDetail(row.opportunityId, { tab: 'followup' })
+    return
+  }
+  handleRisk(row)
 }
 const handleRisk = (row: DashboardRisk) => {
   const action = riskAction(row)
