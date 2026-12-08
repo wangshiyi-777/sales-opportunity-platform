@@ -80,20 +80,20 @@
    ```bash
    bash deploy/deploy-live.sh
    ```
-5. **真机浏览器像素几何门禁与双 AI 极省额度把关**（凡涉及 `web-admin/` 前端或 `/m/` 改动）：
-   - 部署后必跑 0 Token 真机无头 Chrome 探针更新线上截图与 DOM 布局 X 光片：
+5. **全场景真机视觉驱动与持续复评闭环**（不限模块：整站全局样式/壳层导航、所有页面、弹出框/抽屉、操作按钮、排版布局与移动端 `/m/` 均适用）：
+   - 凡涉及任何界面、弹窗、按钮或全局样式改动，部署后必跑全站+交互态无头 Chrome 探针（若改了特定页面或弹窗，传 `--extra "<路由>|<名称>|<点击打开弹窗选择器>"` 定向截屏）：
      ```bash
      node backend/script/probe-live-ui.mjs
      ```
-   - 调用 `@visual-eye`（`zai-glm-5-3-flash` 多模态视觉质检员，`steps: 3`）看 `.openchamber/screenshots/latest/*.png` 拦截错位、乱码与违和色块；
-   - **`zai-glm-5-3` 稀缺额度保护铁律**：主力模型 `deepseek-v4-1-flash` 严禁自行在 `epic-queue.md` 编造续写新课题，也严禁每轮调用 `@chief-critic`！`@chief-critic`（`zai-glm-5-3`，硬件锁死 `steps: 3` 且禁读源码，只读 80 行 `.rvtmp/ui-xray-summary.txt`）**仅在每满 5 轮批次收尾或队列清空需派发下一批最多 3 项图纸时调用 1 次**（单次约 3,000 Tokens）。
+   - 必调 `@visual-eye`（`zai-glm-5-3-flash` 多模态视觉官）逐张审视 `.openchamber/screenshots/latest/*.png` 真机截图，搭配 `@chief-critic`（`zai-glm-5-3` 全站视觉总设计师，`steps: 16`，可自由查阅 `styles/`、`layout/` 与 `.vue` 源码）做**完工后视觉复评**；
+   - 若真机截图仍有对齐、截断、留白、配色或按钮层级瑕疵（`POLISH_AGAIN`），当轮继续打磨并重发上线；视觉达标（`PASS`）后无缝评估并出下一处全局或局部视觉设计图持续优化（主力模型 `deepseek-v4-1-flash` 只按视觉评估后的设计图施工，严禁脱离视觉瞎编凑数卡片）。
 
 ---
 
 ## 6. 快捷进化命令索引
 
-- `/marathon`（定义于 `.opencode/commands/marathon.md`）：双 AI 精控 5 轮进化批次（Flash 照图施工上线 + 真机 Chrome 像素探针 + `@visual-eye` 看图 + 第 5 轮收尾呼叫 1 次 `@chief-critic` 毒舌终审）。
-- `/review`（定义于 `.opencode/commands/review.md`）：一键跑真机 Chrome 截屏探针 + `@visual-eye` 看图 + 呼叫 1 次 `@chief-critic`（`zai-glm-5-3`）终审并按「加一必减一」派发下一批最多 3 个精品图纸。
-- `/spark`（定义于 `.opencode/commands/spark.md`）：单轮精品进化（先拆 1 处旧冗余再落 1 处原位新交互 + 真机截图看图验收，零消耗 `zai-glm-5-3` 额度）。
+- `/marathon`（定义于 `.opencode/commands/marathon.md`）：全站视觉驱动持续进化（`zai-glm-5-3` 出整站/页面/弹窗/按钮/全局样式设计图 → Flash 落地并自动上线 → 真机截屏页面与弹窗 → 双 AI 视觉复评通过后继续评估下一处，默认连续 10 轮）。
+- `/review`（定义于 `.opencode/commands/review.md`）：全站 10 场景（含弹窗/抽屉）真机截屏大体检 + `@visual-eye` 看图挑刺 + `@chief-critic`（`zai-glm-5-3`）出 5 张系统级与局部精修设计图并启动首轮优化。
+- `/spark`（定义于 `.opencode/commands/spark.md`）：单轮全流程视觉驱动升级（真机看图找痛点 → `zai-glm-5-3` 出方案 → 上线 → 真机截屏复评打磨到位）。
 - `/heal`（定义于 `.opencode/commands/heal.md`）：分批自动消解 `docs/代码审查问题清单-20261202.md` 中的数据/权限/并发隐患并补齐回归单测。
 - `/patrol`（定义于 `.opencode/commands/patrol.md`）：对 7 角色 + 跨单兼职做一轮「零死按钮、零内层 403、零敏感金额泄露」专项巡检。
