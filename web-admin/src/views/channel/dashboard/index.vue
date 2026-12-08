@@ -158,6 +158,14 @@
       collapsed
     />
 
+    <!-- E-82：承诺兑现率走势（只看得到底账的人才有） -->
+    <DashPromiseTrend
+      v-if="canSecret"
+      :promises="promiseList"
+      :stats="promiseStats"
+      @go="router.push('/channel/debt')"
+    />
+
     <!-- E-68：今天先打三个电话（点一行直接去记跟进） -->
     <DashTopCalls
       :rows="filteredRisks"
@@ -562,7 +570,7 @@ import MilestoneProgressDrawer from '../components/MilestoneProgressDrawer.vue'
 import ReceivableLedgerChaseDrawer from '../receivableledger/ReceivableLedgerChaseDrawer.vue'
 import { ProjectRisk, ProjectRiskApi } from '@/api/channel/projectrisk'
 import { DebtApi, DebtSummary, StuckDeal, DebtForecast } from '@/api/channel/debt'
-import { DebtPromiseApi, DebtPromiseReminder } from '@/api/channel/debtpromise'
+import { DebtPromiseApi, DebtPromiseReminder, type DebtPromise, type DebtPromiseStats } from '@/api/channel/debtpromise'
 import { KpiApi, ChannelWeeklyReport } from '@/api/channel/kpi'
 import { RISK_ACTIONS } from '../components/riskActions'
 import TodoRowActionDock from './TodoRowActionDock.vue'
@@ -571,6 +579,7 @@ import DashDataCheckCards from './DashDataCheckCards.vue'
 import DashWeekThreeQuestions from './DashWeekThreeQuestions.vue'
 import DashTopCalls from './DashTopCalls.vue'
 import DashEmptyStarter from './DashEmptyStarter.vue'
+import DashPromiseTrend from './DashPromiseTrend.vue'
 import DashTodayLine from './DashTodayLine.vue'
 import { DataCheckApi, type DataCheckSummary } from '@/api/channel/datacheck'
 import DashboardChasePreviewDrawer from './DashboardChasePreviewDrawer.vue'
@@ -1091,6 +1100,19 @@ const openChaseByContract = (contractId: number, name?: string) => {
   chaseDrawerRef.value?.setLogEnabled?.(false)
   chaseDrawerRef.value?.open(contractId, name)
 }
+// E-82：承诺兑现率（只给底账权；取不到就当没有，不画 0）
+const promiseList = ref<DebtPromise[]>([])
+const promiseStats = ref<DebtPromiseStats[]>([])
+const loadPromises = async () => {
+  if (!canSecret.value) return
+  const [list, stats] = await Promise.all([
+    DebtPromiseApi.list({}).catch(() => []),
+    DebtPromiseApi.stats().catch(() => [])
+  ])
+  promiseList.value = list ?? []
+  promiseStats.value = stats ?? []
+}
+
 /** E-73：最近还在推进的一单，空状态时用它「记一条跟进」 */
 const latestOpportunityId = computed(() => risks.value.find((row) => row.opportunityId)?.opportunityId ?? null)
 /** 空状态「记一条跟进」：直接落到这单的跟进页签 */
@@ -1675,7 +1697,7 @@ const getData = async () => {
     stuckDeals.value = stuck ?? []
     forecast.value = fc
     promiseReminders.value = reminders ?? []
-    await loadMyLedger()
+    await Promise.all([loadMyLedger(), loadPromises()])
   } finally {
     loading.value = false
   }
