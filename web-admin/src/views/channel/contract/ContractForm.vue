@@ -27,7 +27,7 @@
           <ChIcon name="folder" :size="13" />
           <span>合同基本信息</span>
         </div>
-        <div class="ap-form-grid-2 af-grid">
+        <div class="ap-form-grid-2">
           <div class="af-cell">
             <div class="af-cell__head"><ChIcon name="folder" :size="13" />所属商机</div>
             <el-form-item prop="opportunityId">
@@ -52,7 +52,7 @@
             </el-form-item>
           </div>
         </div>
-        <div class="ap-form-grid-2 af-grid">
+        <div class="ap-form-grid-2">
           <div class="af-cell">
             <div class="af-cell__head"><ChIcon name="file-text" :size="13" />内部合同编码</div>
             <el-form-item prop="code">
@@ -77,7 +77,7 @@
           <ChIcon name="users" :size="13" />
           <span>归属与对接</span>
         </div>
-        <div class="ap-form-grid-2 af-grid">
+        <div class="ap-form-grid-2">
           <div class="af-cell">
             <div class="af-cell__head"><ChIcon name="layers" :size="13" />对应报价版本</div>
             <el-form-item prop="quoteVersionId">
@@ -99,7 +99,7 @@
             </el-form-item>
           </div>
         </div>
-        <div class="ap-form-grid-2 af-grid">
+        <div class="ap-form-grid-2">
           <div class="af-cell">
             <div class="af-cell__head"><ChIcon name="user" :size="13" />合同负责人</div>
             <el-form-item prop="ownerUserId">
@@ -124,7 +124,7 @@
           <span>签署与期限</span>
           <span class="ap-form-group__hint">不填日期就不催，填了才进催签提醒</span>
         </div>
-        <div class="ap-form-grid-3 af-grid">
+        <div class="ap-form-grid-3">
           <div class="af-cell">
             <div class="af-cell__head"><ChIcon name="calendar" :size="13" />预期签署截止</div>
             <el-form-item prop="signDueDate">
@@ -160,7 +160,7 @@
             </el-form-item>
           </div>
         </div>
-        <div class="ap-form-grid-2 af-grid">
+        <div class="ap-form-grid-2">
           <div class="af-cell">
             <div class="af-cell__head"><ChIcon name="clock" :size="13" />按年合同</div>
             <div class="af-cell__body">
@@ -203,7 +203,7 @@
           <span>合同财务要素</span>
           <span class="ap-form-group__hint">默认值会带入开票与应收</span>
         </div>
-        <div class="ap-form-grid-2 af-grid">
+        <div class="ap-form-grid-2">
           <div class="af-cell">
             <div class="af-cell__head"><ChIcon name="coin" :size="13" />默认税率</div>
             <el-form-item>
@@ -223,7 +223,7 @@
             </div>
           </div>
         </div>
-        <div class="ap-form-grid-2 af-grid">
+        <div class="ap-form-grid-2">
           <div class="af-cell">
             <div class="af-cell__head"><ChIcon name="clock" :size="13" />质保金比例</div>
             <el-form-item>

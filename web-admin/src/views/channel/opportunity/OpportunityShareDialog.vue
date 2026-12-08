@@ -43,7 +43,7 @@
           <span>共享给谁</span>
           <span class="ap-form-group__hint">成员按最小权限给</span>
         </div>
-        <div class="ap-form-grid-2 af-grid">
+        <div class="ap-form-grid-2">
           <div class="af-cell">
             <div class="af-cell__head"><ChIcon name="user" :size="13" />协作成员</div>
             <el-form-item prop="userId">

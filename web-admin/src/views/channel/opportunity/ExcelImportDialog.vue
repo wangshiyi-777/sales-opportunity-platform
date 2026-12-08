@@ -64,14 +64,10 @@
           >日期未知 {{ result.unknownDateCount }} 笔</ChBadge
         >
       </div>
-      <el-alert
-        v-if="result.duplicateOf && result.preview"
-        type="warning"
-        :closable="false"
-        show-icon
-        class="mb-8px"
-        :title="`这份文件已于 ${result.duplicateOf} 导入过，再次导入只会补上有变化的部分`"
-      />
+      <div v-if="result.duplicateOf && result.preview" class="import-dup">
+        <ChIcon name="alert-circle" :size="12" />
+        这份文件已于 {{ result.duplicateOf }} 导入过，再次导入只会补上有变化的部分
+      </div>
       <div v-if="statChips.length" class="import-stats">
         <span v-for="chip in statChips" :key="chip.key">{{ chip.key }} {{ chip.value }}</span>
       </div>
@@ -83,7 +79,7 @@
       />
       <div v-if="missingProjects.length" class="import-missing">
         <div class="import-missing__head">
-          <Icon icon="ep:question-filled" />
+          <ChIcon name="alert-circle" :size="13" />
           <span
             >上次导入有、这次表里没有的项目 {{ missingProjects.length }} 个（不会自动处理）</span
           >
@@ -587,6 +583,20 @@ const apply = async () => {
   margin-top: 4px;
   font-size: 12px;
   color: var(--el-text-color-secondary);
+}
+
+.import-dup {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 7px 10px;
+  margin-bottom: 8px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ap-amber, var(--el-color-warning-dark-2));
+  background: var(--ap-amber-bg, var(--el-color-warning-light-9));
+  border: 0.5px solid var(--ap-amber-bd, var(--el-color-warning-light-7));
+  border-radius: var(--ap-r-ctrl, 6px);
 }
 
 .import-summary {

@@ -13,7 +13,7 @@
           <ChIcon name="file-text" :size="13" />
           <span>调整哪一份合同</span>
         </div>
-        <div class="ap-form-grid-2 af-grid">
+        <div class="ap-form-grid-2">
           <div class="af-cell">
             <div class="af-cell__head"><ChIcon name="file-text" :size="13" />本方合同</div>
             <el-form-item prop="contractId">

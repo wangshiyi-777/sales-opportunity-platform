@@ -20,7 +20,7 @@
             <ChBadge v-if="amountWan" tone="cobalt" icon="coin">{{ amountWan }}</ChBadge>
           </span>
         </div>
-        <div class="ap-form-grid-2 af-grid">
+        <div class="ap-form-grid-2">
           <div v-if="!fixedPlan" class="af-cell">
             <div class="af-cell__head"><ChIcon name="file-text" :size="13" />本方合同</div>
             <el-form-item required>
@@ -88,7 +88,7 @@
           <span>票面信息</span>
           <span class="ap-form-group__hint">金额按价税合计填</span>
         </div>
-        <div class="ap-form-grid-3 af-grid">
+        <div class="ap-form-grid-3">
           <div class="af-cell">
             <div class="af-cell__head"><ChIcon name="file-text" :size="13" />发票类型</div>
             <div class="af-cell__body">
@@ -123,7 +123,7 @@
             </el-form-item>
           </div>
         </div>
-        <div class="ap-form-grid-2 af-grid">
+        <div class="ap-form-grid-2">
           <div class="af-cell">
             <div class="af-cell__head"><ChIcon name="building" :size="13" />购方主体</div>
             <el-form-item prop="buyerPartyId">

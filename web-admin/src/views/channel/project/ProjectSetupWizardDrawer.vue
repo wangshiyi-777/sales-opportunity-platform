@@ -19,7 +19,7 @@
             <ChBadge tone="emerald" icon="check">已签本方合同 {{ contracts.length }}</ChBadge>
           </span>
         </div>
-        <div class="ap-form-grid-2 af-grid">
+        <div class="ap-form-grid-2">
           <div class="af-cell">
             <div class="af-cell__head"><ChIcon name="file-text" :size="13" />已签本方合同</div>
             <el-form-item required>
@@ -52,7 +52,7 @@
           <span>投入与计划</span>
           <span class="ap-form-group__hint">人天按 8 小时折算</span>
         </div>
-        <div class="ap-form-grid-3 af-grid">
+        <div class="ap-form-grid-3">
           <div class="af-cell">
             <div class="af-cell__head"><ChIcon name="clock" :size="13" />预算人天</div>
             <el-form-item required>
@@ -85,7 +85,7 @@
             </div>
           </div>
         </div>
-        <div class="ap-form-grid-2 af-grid">
+        <div class="ap-form-grid-2">
           <div class="af-cell">
             <div class="af-cell__head"><ChIcon name="layers" :size="13" />里程碑模板</div>
             <el-form-item>

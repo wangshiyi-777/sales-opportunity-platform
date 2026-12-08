@@ -44,7 +44,7 @@
             </div>
           </div>
         </div>
-        <div class="ap-form-grid-3 af-grid">
+        <div class="ap-form-grid-3">
           <div class="af-cell">
             <div class="af-cell__head"><ChIcon name="calendar" :size="13" />跟进时间</div>
             <el-form-item prop="occurredTime">
@@ -140,7 +140,7 @@
           <span>下一步</span>
           <span class="ap-form-group__hint">写清动作 + 哪天再看</span>
         </div>
-        <div class="ap-form-grid-2 af-grid">
+        <div class="ap-form-grid-2">
           <div class="af-cell">
             <div class="af-cell__head"><ChIcon name="check" :size="13" />下一步动作</div>
             <el-form-item prop="nextAction">

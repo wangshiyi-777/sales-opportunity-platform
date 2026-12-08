@@ -22,7 +22,7 @@
           <ChIcon name="file-text" :size="13" />
           <span>红字发票</span>
         </div>
-        <div class="ap-form-grid-2 af-grid">
+        <div class="ap-form-grid-2">
           <div class="af-cell">
             <div class="af-cell__head"><ChIcon name="file-text" :size="13" />红字发票号码</div>
             <el-form-item required>

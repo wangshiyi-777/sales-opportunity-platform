@@ -51,7 +51,7 @@
             </div>
           </div>
         </div>
-        <div class="ap-form-grid-2 af-grid">
+        <div class="ap-form-grid-2">
           <div class="af-cell">
             <div class="af-cell__head"><ChIcon name="layers" :size="13" />验收类型</div>
             <el-form-item prop="kind">

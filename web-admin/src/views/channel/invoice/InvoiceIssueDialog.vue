@@ -34,7 +34,7 @@
           <span>票面登记</span>
           <span class="ap-form-group__hint">登记后金额与内容不可改</span>
         </div>
-        <div class="ap-form-grid-2 af-grid">
+        <div class="ap-form-grid-2">
           <div class="af-cell">
             <div class="af-cell__head"><ChIcon name="file-text" :size="13" />发票号码</div>
             <el-form-item prop="invoiceNo">

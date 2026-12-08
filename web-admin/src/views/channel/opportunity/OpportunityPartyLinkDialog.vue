@@ -34,7 +34,7 @@
           <span>参与主体与角色</span>
           <span class="ap-form-group__hint">渠道、最终客户、集成商都算参与方</span>
         </div>
-        <div class="ap-form-grid-3 af-grid">
+        <div class="ap-form-grid-3">
           <div class="af-cell">
             <div class="af-cell__head"><ChIcon name="building" :size="13" />参与主体</div>
             <el-form-item prop="partyId">

@@ -38,7 +38,7 @@
           <span>目标阶段</span>
           <span class="ap-form-group__hint">可前进、回退或丢单</span>
         </div>
-        <div class="ap-form-grid-2 af-grid">
+        <div class="ap-form-grid-2">
           <div class="af-cell">
             <div class="af-cell__head"><ChIcon name="layers" :size="13" />改成</div>
             <el-form-item prop="status">

@@ -11,7 +11,7 @@
  * 用法：
  *   <div class="ap-form-group">
  *     <div class="ap-form-group__title"><ChIcon name="coin" :size="13" /><span>金额</span></div>
- *     <div class="ap-form-grid-3 af-grid">
+ *     <div class="ap-form-grid-3">
  *       <div class="af-cell">
  *         <div class="af-cell__head"><ChIcon name="coin" :size="13" />约定价</div>
  *         <el-form-item prop="awardedAmount"><el-input /></el-form-item>
@@ -22,6 +22,14 @@
 
 .af-grid {
   align-items: stretch;
+}
+
+/* 盒内分格的每一格都拉满等高：Element 给 el-form-item 的 22px 底边距会把格子撑高，
+   导致相邻格子的 0.5px 竖切线一长一短。这里把每格改成纵向 flex，内容顶对齐、自己撑满。 */
+.ap-form-grid-2.af-grid > .af-cell,
+.ap-form-grid-3.af-grid > .af-cell {
+  display: flex;
+  flex-direction: column;
 }
 
 .af-cell {

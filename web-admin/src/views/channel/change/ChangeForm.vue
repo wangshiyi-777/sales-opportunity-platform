@@ -26,7 +26,7 @@
               </el-form-item>
             </div>
           </div>
-          <div class="ap-form-grid-2 af-grid">
+          <div class="ap-form-grid-2">
             <div class="af-cell af-cell--inline">
               <span class="change-form__label"><ChIcon name="file-text" :size="14" />编码</span>
               <el-form-item prop="code" class="change-form__item">
@@ -104,7 +104,7 @@
             <template v-else>金额允许负数</template>
           </span>
         </div>
-        <div class="ap-form-grid-3 af-grid">
+        <div class="ap-form-grid-3">
           <div class="af-cell">
             <div class="af-cell__head"><ChIcon name="clock" :size="13" />评估人天</div>
             <el-form-item prop="estimatedManDays">
@@ -136,7 +136,7 @@
             </el-form-item>
           </div>
         </div>
-        <div v-if="canSecret || canPresales" class="ap-form-grid-2 af-grid">
+        <div v-if="canSecret || canPresales" class="ap-form-grid-2">
           <div v-if="canSecret" class="af-cell">
             <div class="af-cell__head"><ChIcon name="wallet" :size="13" />结算报价增减</div>
             <el-form-item prop="settlementQuoteDelta">

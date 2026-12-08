@@ -39,7 +39,7 @@
             </div>
           </div>
         </div>
-        <div class="ap-form-grid-2 af-grid">
+        <div class="ap-form-grid-2">
           <div class="af-cell">
             <div class="af-cell__head"><ChIcon name="layers" :size="13" />期次编号</div>
             <el-form-item prop="installmentNo">
@@ -67,7 +67,7 @@
           </el-input>
           <div v-if="amountWan" class="rpf-form__hint">= {{ amountWan }}</div>
         </el-form-item>
-        <div class="ap-form-grid-2 af-grid">
+        <div class="ap-form-grid-2">
           <div class="af-cell">
             <div class="af-cell__head"><ChIcon name="layers" :size="13" />触发依据</div>
             <el-form-item prop="triggerType">
@@ -99,7 +99,7 @@
             </el-form-item>
           </div>
         </div>
-        <div v-if="formData.triggerType === 'milestone'" class="ap-form-grid-2 af-grid">
+        <div v-if="formData.triggerType === 'milestone'" class="ap-form-grid-2">
           <div class="af-cell">
             <div class="af-cell__head"><ChIcon name="check" :size="13" />挂到哪个里程碑</div>
             <el-form-item prop="acceptanceId">
@@ -140,7 +140,7 @@
             </el-form-item>
           </div>
         </div>
-        <div v-else class="ap-form-grid-2 af-grid">
+        <div v-else class="ap-form-grid-2">
           <div class="af-cell">
             <div class="af-cell__head"><ChIcon name="calendar" :size="13" />到期日</div>
             <el-form-item prop="dueDate">
@@ -161,7 +161,7 @@
         </div>
         <div
           v-if="['signing', 'milestone'].includes(formData.triggerType ?? '')"
-          class="ap-form-grid-2 af-grid"
+          class="ap-form-grid-2"
         >
           <div class="af-cell">
             <div class="af-cell__head"><ChIcon name="clock" :size="13" />账期天数</div>
