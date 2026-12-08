@@ -178,7 +178,9 @@ class CdpSession {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 async function waitForPageReady(cdp, sessionId, kind) {
-  const deadline = Date.now() + 16000
+  // --only-extra 单页直跑时首个导航要冷加载整个 SPA（主 bundle 1.5MB+登录态恢复+业务接口），
+  // 16s 在慢网络下会超时抢拍到启动闪屏；放宽到 30s，宁可慢也要等到正文真的进来
+  const deadline = Date.now() + 30000
   while (Date.now() < deadline) {
     try {
       const res = await cdp.send(
@@ -197,6 +199,8 @@ async function waitForPageReady(cdp, sessionId, kind) {
             if (kind === 'workbench') return Boolean(document.querySelector('.dash'));
             if (kind === 'board') return Boolean(document.querySelector('.board-head, .el-table'));
             if (kind === 'mobile') return (document.body?.innerText || '').length > 60;
+            // generic：光有 DOM 容器不够（闪屏期 #app 也有节点），正文文字量上来才算真的进来了
+            if (kind === 'generic') return (document.body?.innerText || '').length > 220 && !document.querySelector('.app-loading');
             return Boolean(document.querySelector('.v-layout, .el-table, .el-card, section, main')) && (document.body?.innerText || '').length > 30;
           })()`
         },
@@ -244,6 +248,31 @@ async function measureAndCapture(cdp, sessionId, pg, shotDir, failures, xrayLine
     {
       returnByValue: true,
       expression: `(() => {
+        const expectedEdition = ${JSON.stringify(pg.edition || 'apple')};
+        const pageKind = ${JSON.stringify(pg.kind || 'generic')};
+        const edition = document.documentElement.getAttribute('data-ui-edition') || 'apple';
+        const isDark =
+          document.documentElement.classList.contains('dark') ||
+          document.documentElement.getAttribute('data-ap-theme') === 'dark';
+        const apTheme =
+          document.documentElement.getAttribute('data-ap-theme') ||
+          (document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+        const bodyBg = document.body ? getComputedStyle(document.body).backgroundColor : '';
+        const stageEl = document.querySelector('.ap-stage, .v-layout-content, .dash, #view, main');
+        const stageBg = stageEl ? getComputedStyle(stageEl).backgroundColor : bodyBg;
+        const bodyFont = document.body ? getComputedStyle(document.body).fontFamily : '';
+
+        const parseRgba = (c) => {
+          const m = String(c || '').match(/rgba?\\(\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)(?:\\s*,\\s*([\\d.]+))?\\s*\\)/i);
+          if (!m) return null;
+          return {
+            r: Number(m[1]),
+            g: Number(m[2]),
+            b: Number(m[3]),
+            a: m[4] === undefined ? 1 : parseFloat(m[4])
+          };
+        };
+
         const bodyText = document.body?.innerText || '';
         const leakedArrow = bodyText.includes('-->') || bodyText.includes('<!--');
         const leakedObj = bodyText.includes('[object Object]');
@@ -277,10 +306,10 @@ async function measureAndCapture(cdp, sessionId, pg, shotDir, failures, xrayLine
 
         // 表格列文字挤压截断检测（表头与单元格被切字或被固定列遮挡）
         const clippedHeaders = Array.from(document.querySelectorAll('.el-table__header th .cell'))
-          .filter((el) => el.getBoundingClientRect().width > 0 && el.scrollWidth > el.clientWidth + 3)
+          .filter((el) => (el.innerText || '').trim().length > 0 && el.getBoundingClientRect().width > 0 && el.scrollWidth > el.clientWidth + 4)
           .map((el) => ({ text: (el.innerText || '').trim(), clientW: el.clientWidth, scrollW: el.scrollWidth }));
 
-        // 打开中的弹窗 / 抽屉几何尺寸与按钮统计
+        // 打开中的弹窗 / 抽屉几何尺寸与分组盒统计
         const activeOverlays = Array.from(document.querySelectorAll('.el-dialog, .el-drawer, .quick-peek, [role="dialog"]'))
           .filter((el) => {
             const r = el.getBoundingClientRect();
@@ -290,7 +319,8 @@ async function measureAndCapture(cdp, sessionId, pg, shotDir, failures, xrayLine
             const r = el.getBoundingClientRect();
             const btns = Array.from(el.querySelectorAll('button')).filter((b) => b.getBoundingClientRect().height > 0).length;
             const inputs = Array.from(el.querySelectorAll('input, textarea, .el-select')).filter((i) => i.getBoundingClientRect().height > 0).length;
-            return \`\${el.className.toString().split(/\\s+/)[0] || 'dialog'} [x=\${Math.round(r.left)}, y=\${Math.round(r.top)}, \${Math.round(r.width)}x\${Math.round(r.height)}, 字段=\${inputs}, 按钮=\${btns}]\`;
+            const groups = el.querySelectorAll('.ap-form-group').length;
+            return \`\${el.className.toString().split(/\\s+/)[0] || 'dialog'} [x=\${Math.round(r.left)}, y=\${Math.round(r.top)}, \${Math.round(r.width)}x\${Math.round(r.height)}, 字段=\${inputs}, 按钮=\${btns}, 分组盒=\${groups}]\`;
           });
 
         // 页面可见主按钮统计（检查满屏主色按钮过多或高度参差不齐）
@@ -300,6 +330,93 @@ async function measureAndCapture(cdp, sessionId, pg, shotDir, failures, xrayLine
             return r.width > 10 && r.height > 10;
           })
           .map((b) => \`"\${(b.innerText || '').replace(/\\s+/g, '')}"(\${Math.round(b.getBoundingClientRect().height)}px)\`);
+
+        // 1) Apple 链接/文字按钮不得套成带底色/带边框的气泡
+        const linkBubbles =
+          edition === 'apple' && pageKind !== 'mobile'
+            ? Array.from(document.querySelectorAll('.el-button.is-link, .el-button.is-text'))
+                .filter((b) => {
+                  if (b.classList.contains('is-plain') || b.closest('.el-picker-panel, .el-date-picker')) return false;
+                  const r = b.getBoundingClientRect();
+                  const cs = getComputedStyle(b);
+                  return r.width > 4 && r.height > 4 && cs.display !== 'none' && cs.visibility !== 'hidden';
+                })
+                .map((b) => {
+                  const cs = getComputedStyle(b);
+                  const bg = parseRgba(cs.backgroundColor);
+                  const bd = parseRgba(cs.borderTopColor);
+                  const hasBg = Boolean(bg && bg.a > 0.05);
+                  const hasBorder = parseFloat(cs.borderTopWidth || '0') >= 0.9 && Boolean(bd && bd.a > 0.05);
+                  if (!hasBg && !hasBorder) return null;
+                  return {
+                    text: (b.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 20),
+                    bg: cs.backgroundColor,
+                    border: \`\${cs.borderTopWidth} \${cs.borderTopColor}\`
+                  };
+                })
+                .filter(Boolean)
+                .slice(0, 5)
+            : [];
+
+        // 2) Classic 老版侧栏底色检查（严禁变成白底）
+        let classicSidebarBg = null;
+        let classicSidebarWhite = false;
+        if (expectedEdition === 'classic') {
+          const sbCandidates = Array.from(document.querySelectorAll('.v-menu, .layout-border__left, aside')).filter((el) => {
+            const r = el.getBoundingClientRect();
+            return r.width > 80 && r.height > 200 && getComputedStyle(el).display !== 'none';
+          });
+          for (const sb of sbCandidates) {
+            const bgStr = getComputedStyle(sb).backgroundColor;
+            const p = parseRgba(bgStr);
+            if (p && p.a > 0.2) {
+              classicSidebarBg = bgStr;
+              if (p.r > 235 && p.g > 235 && p.b > 235) classicSidebarWhite = true;
+              break;
+            }
+          }
+        }
+
+        // 3) /m/ 移动端交互按钮与选项卡不得残留旧墨绿
+        const mobileGreenControls =
+          pageKind === 'mobile'
+            ? Array.from(document.querySelectorAll('button, .btn, .tc-call, .lens button'))
+                .filter((el) => {
+                  if (el.matches('.ap-badge--emerald, .is-good, .ok') || el.closest('.ap-badge--emerald, .is-good, .ok')) {
+                    return false;
+                  }
+                  const r = el.getBoundingClientRect();
+                  const cs = getComputedStyle(el);
+                  return r.width > 8 && r.height > 8 && cs.display !== 'none' && cs.visibility !== 'hidden';
+                })
+                .map((el) => {
+                  const cs = getComputedStyle(el);
+                  const bg = parseRgba(cs.backgroundColor);
+                  const fg = parseRgba(cs.color);
+                  const greenBg = Boolean(bg && bg.a > 0.1 && bg.g > bg.r + 25 && bg.g > bg.b + 10);
+                  const greenFg = Boolean(fg && fg.a > 0.1 && fg.g > fg.r + 25 && fg.g > fg.b + 10);
+                  if (!greenBg && !greenFg) return null;
+                  return {
+                    text: (el.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 20),
+                    bg: cs.backgroundColor,
+                    color: cs.color
+                  };
+                })
+                .filter(Boolean)
+                .slice(0, 5)
+            : [];
+
+        // 4) 表格不得出现未翻译英文阶段原值
+        const rawEnglishStages =
+          pageKind !== 'mobile'
+            ? Array.from(document.querySelectorAll('.el-table__body td .cell'))
+                .filter((el) => {
+                  const r = el.getBoundingClientRect();
+                  return r.width > 4 && r.height > 4 && /^(lead|requirement|proposal|negotiation|won|lost|delivering|closed)$/i.test((el.innerText || '').trim());
+                })
+                .map((el) => (el.innerText || '').trim())
+                .slice(0, 5)
+            : [];
 
         // 待办行撑高与右栏错位检测
         const tallTodos = Array.from(document.querySelectorAll('.todo__row'))
@@ -341,6 +458,12 @@ async function measureAndCapture(cdp, sessionId, pg, shotDir, failures, xrayLine
           });
 
         return {
+          edition,
+          isDark,
+          apTheme,
+          bodyBg,
+          stageBg,
+          bodyFont,
           leakedArrow,
           leakedObj,
           scrollW,
@@ -350,6 +473,11 @@ async function measureAndCapture(cdp, sessionId, pg, shotDir, failures, xrayLine
           clippedHeaders,
           activeOverlays,
           primaryBtns: primaryBtns.slice(0, 8),
+          linkBubbles,
+          classicSidebarBg,
+          classicSidebarWhite,
+          mobileGreenControls,
+          rawEnglishStages,
           tallTodos,
           misalignedMoney,
           loudColorBlocks
@@ -373,8 +501,30 @@ async function measureAndCapture(cdp, sessionId, pg, shotDir, failures, xrayLine
     if (m.misalignedMoney.length > 0) {
       failures.push(`[${pg.name}] 待催回款金额与按钮发生上下错位: ${JSON.stringify(m.misalignedMoney[0])}`)
     }
+    if (m.linkBubbles.length > 0) {
+      failures.push(`[${pg.name}] Apple 模式出现 ${m.linkBubbles.length} 个链接/文字按钮蓝框气泡: ${JSON.stringify(m.linkBubbles[0])}`)
+    }
+    if (pg.edition === 'classic' && m.classicSidebarWhite) {
+      failures.push(`[${pg.name}] 经典老版侧栏被污染为白色 (${m.classicSidebarBg})！`)
+    }
+    if (pg.edition === 'classic' && !pg.dark && m.isDark) {
+      failures.push(`[${pg.name}] 经典老版日间态被误强制切入 dark 暗黑模式！`)
+    }
+    if (m.mobileGreenControls.length > 0) {
+      failures.push(`[${pg.name}] 移动端仍残留 ${m.mobileGreenControls.length} 个旧墨绿控件: ${JSON.stringify(m.mobileGreenControls[0])}`)
+    }
+    if (m.rawEnglishStages.length > 0) {
+      failures.push(`[${pg.name}] 表格出现未汉化英文阶段原值: ${JSON.stringify(m.rawEnglishStages[0])}`)
+    }
+    if (m.clippedHeaders.length > 0) {
+      failures.push(`[${pg.name}] 表格出现表头截断列: ${JSON.stringify(m.clippedHeaders[0])}`)
+    }
 
     xrayLines.push(`## [${pg.key}.png] ${pg.name} (${pg.w}x${pg.h})`)
+    xrayLines.push(
+      `- X光取证: edition=${m.edition}, dark=${m.isDark}, apTheme=${m.apTheme}, bodyBg=${m.bodyBg}, stageBg=${m.stageBg}, classicSidebarBg=${m.classicSidebarBg || 'n/a'}, linkBubbles=${m.linkBubbles.length}, mobileGreenControls=${m.mobileGreenControls.length}, rawEnglishStages=${m.rawEnglishStages.length}, clippedHeaders=${m.clippedHeaders.length}`
+    )
+    xrayLines.push(`- 字体: ${m.bodyFont}`)
     xrayLines.push(`- 横向溢出: ${m.overflowX}px | 表头截断列: ${m.clippedHeaders.length ? JSON.stringify(m.clippedHeaders) : '无'} | 突兀底色块: ${m.loudColorBlocks.length ? m.loudColorBlocks.join('; ') : '无'}`)
     if (pg.key === '01-workbench' && m.sidebarItems.length) {
       xrayLines.push(`- 左侧全局导航可见项: ${m.sidebarItems.join(' | ')}`)
@@ -432,6 +582,7 @@ async function main() {
         localStorage.setItem('ACCESS_TOKEN', wrap(${JSON.stringify(tokenData.accessToken)}));
         localStorage.setItem('REFRESH_TOKEN', wrap(${JSON.stringify(tokenData.refreshToken || '')}));
         localStorage.setItem('tenantId', wrap(1));
+        localStorage.setItem('CHANNEL_UI_EDITION', 'apple');
         localStorage.setItem('channel_mobile_token', ${JSON.stringify(tokenData.accessToken)});
         localStorage.setItem('channel_mobile_refresh', ${JSON.stringify(tokenData.refreshToken || '')});
         return true;
@@ -508,7 +659,9 @@ async function main() {
               if (tab) { tab.click(); return true; }
               return false;
             })()`
-          }
+          },
+          { key: '11-classic-day', name: '经典老版工作台与深蓝侧栏(日间)', url: `${BASE_URL}/channel/workbench`, w: 1440, h: 900, kind: 'workbench', dark: false, edition: 'classic' },
+          { key: '11b-classic-night', name: '经典老版工作台与深蓝侧栏(夜间)', reuseCurrentPage: true, w: 1440, h: 900, kind: 'workbench', dark: true, edition: 'classic' }
         ]
       : [
           { key: '01-login', name: 'PC登录页', url: `${BASE_URL}/login`, w: 1440, h: 900, kind: 'public', dark: false },
@@ -517,8 +670,10 @@ async function main() {
 
     const pages = onlyExtra && extraSpecs.length > 0 ? extraSpecs : [...defaultSuite, ...extraSpecs]
 
+    let currentEdition = 'apple'
     for (const pg of pages) {
       cdp.events.length = 0
+      const targetEdition = pg.edition || 'apple'
       await cdp.send(
         'Emulation.setDeviceMetricsOverride',
         { width: pg.w, height: pg.h, deviceScaleFactor: 1.5, mobile: pg.kind === 'mobile' },
@@ -529,18 +684,36 @@ async function main() {
         { features: [{ name: 'prefers-color-scheme', value: pg.dark ? 'dark' : 'light' }] },
         sessionId
       )
-      if (!pg.reuseCurrentPage && pg.url) {
+      const editionChanged = targetEdition !== currentEdition
+      if (editionChanged) {
+        await cdp.send(
+          'Runtime.evaluate',
+          {
+            expression: `(() => {
+              localStorage.setItem('CHANNEL_UI_EDITION', ${JSON.stringify(targetEdition)});
+              document.documentElement.setAttribute('data-ui-edition', ${JSON.stringify(targetEdition)});
+            })()`
+          },
+          sessionId
+        ).catch(() => null)
+        currentEdition = targetEdition
+      }
+      if ((!pg.reuseCurrentPage || editionChanged) && pg.url) {
         await cdp.send('Page.navigate', { url: pg.url }, sessionId)
         await waitForPageReady(cdp, sessionId, pg.kind)
       }
-      // 同步切换 DOM 级日/夜类名与属性（兼容 Element Plus html.dark 与移动端 /m/ data-theme）
+      // 同步切换 DOM 级日/夜类名与属性（兼容 Element Plus html.dark、Apple data-ap-theme 与移动端 /m/ data-theme）
       await cdp.send(
         'Runtime.evaluate',
         {
           expression: `(() => {
             const isDark = ${Boolean(pg.dark)};
+            const ed = ${JSON.stringify(targetEdition)};
+            localStorage.setItem('CHANNEL_UI_EDITION', ed);
+            document.documentElement.setAttribute('data-ui-edition', ed);
             document.documentElement.classList.toggle('dark', isDark);
             document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+            document.documentElement.setAttribute('data-ap-theme', isDark ? 'dark' : 'light');
             if (document.body) document.body.classList.toggle('dark', isDark);
           })()`
         },

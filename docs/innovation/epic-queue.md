@@ -164,7 +164,7 @@
 
 ## 第八阶段：全站视觉驱动持续优化（V-01 ~ V-05，由 @chief-critic 出图）
 
-> 依据两批真机截图（`@visual-eye`）的肉眼报告出图，施工顺序 **V-01 → V-02 → V-03 → V-04 → V-05 → /m/**（本条按认领顺序执行）。每张完工后跑 `probe-live-ui.mjs` 定向截屏并请两位视觉官复评。
+> 依据两批真机截图与 X 光报告出图，施工顺序 **V-01 → V-02 → V-03 → V-04 → V-05 → /m/**（本条按认领顺序执行）。每张完工后跑 `probe-live-ui.mjs` 定向截屏并提交 `@chief-critic`（`zai-glm-5-3`）+ 逐图自查记录复评。
 
 | 编号 | 状态 | 主战场文件 | 设计图规格（必须完整落实） | 边界 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -179,7 +179,7 @@
 ## 第九阶段：老板钦定 · 七期 Apple 级 `1A + 1B`（日/夜双模 · 全页面全弹窗覆盖 · 保留老版入口）正式施工总队列（`A-01` ~ `A-12`）
 
 > **最高执行指令（必读总图纸与 4 张定稿原图！）**：
-> 1. 每认领下面任意一项 `A-XX`，**动手前必须先精读 `docs/product/七期Apple级1A1B日夜双模全站与全弹窗施工图纸.md` 对应章节**，并在完工部署上线后运行 `node backend/script/probe-live-ui.mjs --extra "<本轮路由>|<验收名>|<弹窗触发选择器>"` 与 `--extra "<本轮路由>|<验收名>-night|<弹窗触发选择器>|dark"`，由 `@visual-eye` 对照 `docs/product/design-refs/ref-1{a,b}-{day,night}.png` 四张定稿原图逐一做日/夜双态真机视觉验收！
+> 1. 每认领下面任意一项 `A-XX`，**动手前必须先精读 `docs/product/七期Apple级1A1B日夜双模全站与全弹窗施工图纸.md` 对应章节**，并在完工部署上线后运行 `node backend/script/probe-live-ui.mjs --extra "<本轮路由>|<验收名>|<弹窗触发选择器>"` 与 `--extra "<本轮路由>|<验收名>-night|<弹窗触发选择器>|dark"`，由多模态执行者逐张对照 `docs/product/design-refs/ref-1{a,b}-{day,night}.png` 撰写客观找茬《真机视觉自查记录》，连同源码改动与 `.rvtmp/ui-xray-summary.txt` 提交唯一总审官 `@chief-critic`（`zai-glm-5-3`）做日/夜/老版三态验收！
 > 2. **确保所有页面与全部 60+ 弹窗/抽屉无一遗漏**，且 **100% 保留双端老版入口**（PC 顶栏 `经典老版 ⇄ 新版视图` 切换开关 + 侧栏底部 `传统台账与系统菜单` 入口 + 移动端 `/m/classic.html` 老版备份与顶栏互切入口）。
 
 | 编号 | 状态 | 主战场文件（页面 + 弹窗全覆盖） | 正式施工图纸规格（详见《七期Apple级1A1B日夜双模全站与全弹窗施工图纸.md》） | 验收与保留老版红线 |
@@ -195,4 +195,8 @@
 | **A-09** | 待落地 | `views/channel/reviewboard/index.vue`、`projectrisk/index.vue`、`task/TaskRiskDialog.vue`、`settings/index.vue`、`importbackup/index.vue`、`datacheck/index.vue`、`reminderrule/index.vue`、`NotificationDraftForm.vue`、`sharelink/*`、`tax/index.vue`、`aiprovider/index.vue`、`devrepository/*`、`merged/**` | **复盘中心、风险矩阵、设置中心、对外分享、研发空间及全部传统台账子页与弹窗收口**：将复盘页与明细下钻抽屉、项目风险页与评分弹窗、设置中心全部页签与提醒/税率/AI 弹窗、分享链接弹窗与 `SharePublic.vue`、研发空间抽屉（`DevRepositoryDrawer` / `DevChangeReview`）及所有 `台账明细` 兼容页全部对齐 `1A + 1B` 日/夜双模圆角、切线与胶囊微标，消除全站任何边缘死角！ | 商务主管下钻抽屉不露私账欠款；全子页夜间零死白块。 |
 | **A-10** | 待落地 | 新建 `web-admin/public/m/classic.html`（老版完整备份）+ 重构 `web-admin/public/m/index.html` | **移动端 `/m/` 第一步：备份保留 `/m/classic.html` 老版入口 + 落地 `1A` 日/夜双模皮肤、矢量图标悬浮胶囊底栏与「今日/核账」页**：严格对照 `ref-1a-day.png` 与 `ref-1a-night.png` 手机画面：1）先把现网稳定 `/m/index.html` 完整备份至 `/m/classic.html`（顶栏加 `新版 ›` 互切链接）；2）新版 `/m/index.html` **彻底清除深绿大色块（`#0D5C46`）**，落地日间 `#F4F5F7 + #FFFFFF` / 夜间 `#11141A + #1D222B` 双模变量，顶栏提供 **太阳/月亮日夜切换键 + `老版` 胶囊入口**；3）汇总卡改为 `0.5px` 三格竖切线 + 双段钴蓝微轨，待办卡改为 `15px` 分组圆角盒 + 微时钟超期胶囊 + 带图标操作键，**底部升级为配齐 4 枚 `1.65px` 线性矢量图标的 `980px` 悬浮圆角胶囊导航栏**！ | 跑过 `MOBILE_JS_OK`；实测 `/m/` 与 `/m/classic.html` 均 HTTP 200 且日/夜截图与 `ref-1a` 一致。 |
 | **A-11** | 待落地 | `web-admin/public/m/index.html` | **移动端 `/m/` 第二步：随手记智能拆卡、项目一屏详情及全部底部半屏圆角抽屉（Bottom Sheets）日/夜精修**：严格对照 `ref-1a/1b` 日/夜手机右屏：1）消除「随手记」双层重复标题，升级输入卡、关联项目钴蓝微标与待入账圆角分组卡片；2）重构手机端项目列表与一屏详情（双格 `0.5px` 竖切线合同/未收卡 + 最终客户拨号卡 + 带微标里程碑卡）；3）将手机端 **所有弹出层（催款话术复制与报账、记跟进、顺延、超范围拍板、登记还款）统一升级为带顶部 `36×4px` 抓手条与 `22px` 同心顶圆角的 iOS 原生半屏抽屉（日/夜双模）**！ | 输入框字号 `≥16px` 防 iOS 放大；严守跨单 `DELIVERY_ONLY` 脱敏；跑过 `MOBILE_JS_OK`。 |
-| **A-12** | 待落地 | 全站 + 全弹窗 + `/m/` 终验打磨 | **全站 + 全弹窗「日间 / 夜间 / 经典老版切换」三态真机截屏总巡检与像素级收官**：运行 `probe-live-ui.mjs` 完整采集全站核心页、子页、打开态弹窗/抽屉及移动端 `/m/` 的日间与夜间截图，并验证 PC `经典老版` 切换与 `/m/classic.html` 完好；由 `@visual-eye` 与 `@chief-critic` 逐张比对 `docs/product/design-refs/` 四张定稿图，消灭任何残余瑕疵并自动部署上线收官！ | 日间、夜间、老版入口三态 100% 达标。 |
+| **A-12** | 待落地 | 全站 + 全弹窗 + `/m/` 终验打磨 | **全站 + 全弹窗「日间 / 夜间 / 经典老版切换」三态真机截屏总巡检与像素级收官**：运行 `probe-live-ui.mjs` 完整采集全站核心页、子页、打开态弹窗/抽屉及移动端 `/m/` 的日间与夜间截图，并验证 PC `经典老版` 切换与 `/m/classic.html` 完好；由 `@chief-critic`（`zai-glm-5-3`）结合 X 光取证与逐图自查记录核验并自动部署上线收官！ | 日间、夜间、老版入口三态 100% 达标。 |
+| **A-13** | 待落地 | `ProjectSetupWizardDrawer.vue`、`ProjectQuickPeekDrawer.vue`、`OpportunityStageForm.vue`、`OpportunityShareDialog.vue`、`OpportunityPartyLinkDialog.vue`、`ExcelImportDialog.vue`、`MilestoneFormDrawer.vue`、`AcceptanceForm.vue`、`ChangeForm.vue`、`FollowUpForm.vue` | **项目子弹窗与抽屉深度 `1B` 模板改造**：逐个在模板内真实落地 `.ap-form-group`、`ap-form-grid-2` / `ap-form-grid-3`、`<ChIcon>` 与 `<ChBadge>`，严禁仅靠全局 CSS 换皮；补齐日/夜定向截屏交 `@chief-critic`（`zai-glm-5-3`）验收。 | 模板结构真改造，X 光 `分组盒 > 0`，0 蓝框气泡，日/夜无死白。 |
+| **A-14** | 待落地 | `ContractForm.vue`、`ContractAdjustmentForm.vue`、`ContractArchiveDrawer.vue`、`InvoiceForm.vue`、`InvoiceIssueDialog.vue`、`InvoiceRedOffsetDrawer.vue`、`InvoiceUploadDrawer.vue`、`ReceiptForm.vue`、`ReceiptAllocationDialog.vue`、`ReceivablePlanForm.vue` | **财务与合同全套子弹窗深度 `1B` 模板改造**：统一分组圆角表单盒（`.ap-form-group` + `.ap-form-grid-2/3`）、`<ChIcon>` 前置线性图标、`<ChBadge>` 微标与等宽右对齐金额，消除夜间漏白与单列冗长表单；日/夜定向截屏交 `@chief-critic`（`zai-glm-5-3`）验收。 | 幂等键全用 `generateUUID()`，X 光 `分组盒 > 0`，日/夜无死白。 |
+| **A-15** | 待落地 | `PartyForm.vue`、`PartyContactForm.vue`、`PartyDetailDrawer.vue`、`PartyContactProfileDrawer.vue`、`debt/*Dialog.vue` & `*Drawer.vue` | **渠道账本与欠款核算 12 弹窗抽屉深度 `1B` 模板改造**：逐个改造渠道主体/联系人及欠款成本核算弹窗模板为 Apple 分组圆角表单盒（`.ap-form-group` + 切线分格 + `<ChIcon>`），严守私账与跨单脱敏边界；日/夜定向截屏交 `@chief-critic`（`zai-glm-5-3`）验收。 | `channel:debt:query` / `channel:finance:secret` 权限零泄露，X 光 `分组盒 > 0`。 |
+| **A-16** | 待落地 | `projectrisk/index.vue`、`reviewboard/index.vue`、`settings/index.vue`、`datacheck/index.vue`、`importbackup/index.vue`、`devrepository/*` + `public/m/index.html` 底部抽屉 | **全站边缘子页与移动端 `/m/` 底部抽屉精雕 + 三态（Apple 日 / Apple 夜 / Classic 老版日夜）终验**：清理所有残余子页截断/英文阶段原值/夜间样式与 `/m/` 半屏抽屉细节，跑全站三态探针（0 英文原值、0 截断表头、0 绿按钮残留、0 老版侧栏污染），全部经 `@chief-critic`（`zai-glm-5-3`）`PASS` 收官！ | 三态截屏与 X 光门禁 100% 绿，老版入口完好零污染。 |
