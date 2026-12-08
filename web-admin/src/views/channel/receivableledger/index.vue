@@ -25,48 +25,63 @@
       </div>
     </div>
 
-    <!-- 汇总 -->
+    <!--
+      七期 A-08：回款台账资金横梁 —— 0.5px 半截悬空竖切线分格（不再是散排一行），
+      每格左上语义线性图标井 + 底部 3.5px 圆角资金微轨（已收 / 合同额）；
+      可点的格激活时底缘一道 2px 主色短线，替掉原来「斜体小字 + 下划线」两套并存。
+    -->
     <div class="ledger-summary">
-      <!-- P-07：指标带可点，点了直接筛到对应行；激活态底部 2px 主色线 -->
-      <div class="ledger-summary__item">
-        <span>合同额</span><b>{{ formatWan(summary?.contractAmount) }}</b>
+      <div class="fund-cell">
+        <span class="fund-cell__label"><ChIcon name="file-text" :size="12" />合同额</span>
+        <b class="fund-cell__value">{{ formatWan(summary?.contractAmount) }}</b>
+        <span class="fund-cell__hint">签了才排期 · 排期才催收</span>
       </div>
-      <div class="ledger-summary__item">
-        <span>已收</span><b>{{ formatWan(summary?.received) }}</b>
+      <div class="fund-cell is-emerald">
+        <span class="fund-cell__label"><ChIcon name="check" :size="12" />已收</span>
+        <b class="fund-cell__value">{{ formatWan(summary?.received) }}</b>
+        <span class="fund-cell__hint">已收占比 {{ collectRate }}%</span>
+        <div class="fund-cell__rail"><i :style="{ width: `${collectRate}%` }"></i></div>
       </div>
       <div
-        class="ledger-summary__item is-warning is-clickable"
+        class="fund-cell is-amber is-clickable"
         :class="{ 'is-active': focus === 'invoiced_not_received' }"
         title="点这里只看开票未收的单"
         @click="pickFocus('invoiced_not_received')"
       >
-        <span>开票未收</span><b>{{ formatWan(summary?.invoicedUnreceived) }}</b>
+        <span class="fund-cell__label"><ChIcon name="coin" :size="12" />开票未收</span>
+        <b class="fund-cell__value">{{ formatWan(summary?.invoicedUnreceived) }}</b>
+        <span class="fund-cell__hint">开票占比 {{ invoicedRate }}%</span>
+        <div class="fund-cell__rail"><i :style="{ width: `${invoicedRate}%` }"></i></div>
       </div>
       <div
-        class="ledger-summary__item is-clickable"
+        class="fund-cell is-clickable"
         :class="{ 'is-active': focus === 'signed_not_invoiced' }"
         title="点这里只看签了还没开票的单"
         @click="pickFocus('signed_not_invoiced')"
       >
-        <span>交付中</span>
-        <b>{{ formatWan(summary?.delivering) }}</b>
-        <i v-if="summary?.deliveringProjects">（{{ summary.deliveringProjects }} 个项目待验收）</i>
+        <span class="fund-cell__label"><ChIcon name="layers" :size="12" />交付中</span>
+        <b class="fund-cell__value">{{ formatWan(summary?.delivering) }}</b>
+        <span v-if="summary?.deliveringProjects" class="fund-cell__hint">
+          {{ summary.deliveringProjects }} 个项目待验收
+        </span>
       </div>
       <div
-        class="ledger-summary__item is-danger is-clickable"
+        class="fund-cell is-ruby is-clickable"
         :class="{ 'is-active': focus === 'overdue' }"
         title="点这里只看逾期未收的单"
         @click="pickFocus('overdue')"
       >
-        <span>逾期</span><b>{{ formatWan(summary?.overdue) }}</b>
-        <i
+        <span class="fund-cell__label"><ChIcon name="clock" :size="12" />逾期</span>
+        <b class="fund-cell__value">{{ formatWan(summary?.overdue) }}</b>
+        <span
           v-if="Number(summary?.overdueOver90 ?? 0) > 0"
-          class="ledger-over90 is-clickable"
+          class="fund-cell__hint is-clickable is-danger"
           title="只列 90 天前就已到期还没收清的单"
-          @click="over90 = true; handleQuery()"
+          @click.stop="over90 = true; handleQuery()"
         >
           其中 90 天以上 {{ formatWan(summary?.overdueOver90) }}
-        </i>
+        </span>
+        <span v-else class="fund-cell__hint">没有超 90 天的老账</span>
       </div>
     </div>
 
@@ -495,6 +510,7 @@ import {
 } from '@/api/channel/receivableledger'
 import { formatAmount, formatMoneyExact, formatWan, sumAmounts } from '../components/useChannelFormat'
 import { downloadCsv } from '../components/useChannelCsv'
+import ChIcon from '../components/ChIcon.vue'
 import PartySelect from '../debt/PartySelect.vue'
 import InvoiceForm from '../invoice/InvoiceForm.vue'
 import ReceiptForm from '../receipt/ReceiptForm.vue'
@@ -818,6 +834,24 @@ const EXPORT_LIMIT = 1000
 /** 与后端 LEDGER_RECORD_LIMIT 对齐：记录型列表的单次上限 */
 const RECORD_LIMIT = 500
 const COPY_LIMIT = 200
+
+/**
+ * 七期 A-08：资金微轨百分比（已收 / 合同额、已开票 / 合同额）。
+ * 分母为空或 0 时给 0，绝不当 0 算出一条满轨。
+ */
+const rateOf = (part?: number | string | null, whole?: number | string | null) => {
+  const p = Number(part ?? 0)
+  const w = Number(whole ?? 0)
+  if (!w || !Number.isFinite(p) || !Number.isFinite(w)) return 0
+  return Math.max(0, Math.min(100, Math.round((p / w) * 100)))
+}
+const collectRate = computed(() => rateOf(summary.value?.received, summary.value?.contractAmount))
+const invoicedRate = computed(() =>
+  rateOf(
+    Number(summary.value?.received ?? 0) + Number(summary.value?.invoicedUnreceived ?? 0),
+    summary.value?.contractAmount
+  )
+)
 
 const count = (value: string) => summary.value?.counts?.[value] ?? 0
 
@@ -1199,52 +1233,126 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
 </script>
 
 <style lang="scss" scoped>
+/* 七期 A-08：资金横梁（5 格 0.5px 半截竖切线 + 圆角微轨） */
 .ledger-summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 24px;
-  margin-bottom: 16px;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: stretch;
+  margin-bottom: 12px;
 }
 
-.ledger-summary__copy {
+.fund-cell {
+  position: relative;
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 6px 14px 12px;
+
+  &:first-child {
+    padding-left: 2px;
+  }
+
+  & + &::before {
+    position: absolute;
+    top: 6px;
+    bottom: 14px;
+    left: 0;
+    width: 0.5px;
+    content: '';
+    background: var(--ap-line, var(--el-border-color-lighter));
+  }
 }
 
-/* P-07：指标带——可点的格加悬停与激活下划线 */
-.ledger-summary__item.is-clickable {
+.fund-cell.is-clickable {
   cursor: pointer;
-  padding-bottom: 4px;
   border-bottom: 2px solid transparent;
 
-  &:hover span {
+  &:hover .fund-cell__label {
     color: var(--el-color-primary);
   }
 
   &.is-active {
-    border-bottom-color: var(--el-color-primary);
+    border-bottom-color: var(--ap-cobalt, var(--el-color-primary));
 
-    span {
-      color: var(--el-color-primary);
+    .fund-cell__label {
+      color: var(--ap-cobalt, var(--el-color-primary));
     }
   }
 }
 
-.ledger-summary__item {
-  span {
+.fund-cell__label {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--ap-ink-2, var(--el-text-color-secondary));
+}
+
+.fund-cell__value {
+  overflow: hidden;
+  font-family: var(--ap-font-num, inherit);
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--ap-ink-1, var(--el-text-color-primary));
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fund-cell.is-amber .fund-cell__value {
+  color: var(--ap-amber, var(--el-color-warning));
+}
+
+.fund-cell.is-ruby .fund-cell__value {
+  color: var(--ap-ruby, var(--el-color-danger));
+}
+
+.fund-cell.is-emerald .fund-cell__value {
+  color: var(--ap-emerald, var(--el-color-success));
+}
+
+.fund-cell__hint {
+  overflow: hidden;
+  font-size: 11.5px;
+  color: var(--ap-ink-3, var(--el-text-color-secondary));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &.is-danger {
+    color: var(--ap-ruby, var(--el-color-danger));
+  }
+}
+
+/* 3.5px 圆角资金微轨：浅槽 + 语义色进度 */
+.fund-cell__rail {
+  height: 3.5px;
+  margin-top: 2px;
+  overflow: hidden;
+  background: var(--ap-bg-well, var(--el-fill-color));
+  border-radius: 2px;
+
+  i {
     display: block;
-    font-size: 12px;
-    color: var(--el-text-color-secondary);
+    height: 100%;
+    background: var(--ap-cobalt, var(--el-color-primary));
+    border-radius: 2px;
+    transition: width 0.3s ease;
   }
-  b {
-    font-size: 20px;
-  }
-  &.is-warning b {
-    color: var(--el-color-warning);
-  }
-  &.is-danger b {
-    color: var(--el-color-danger);
+}
+
+.fund-cell.is-emerald .fund-cell__rail i {
+  background: var(--ap-emerald, var(--el-color-success));
+}
+
+.fund-cell.is-amber .fund-cell__rail i {
+  background: var(--ap-amber, var(--el-color-warning));
+}
+
+@media (max-width: 1100px) {
+  .ledger-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
