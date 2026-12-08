@@ -3,6 +3,8 @@
 @use './theme.scss';
 @use './apple-edition.scss';
 @use 'element-plus/theme-chalk/dark/css-vars.css';
+// 七期：曜石夜间隔离层必须排在 Element 暗色变量之后，才能覆写掉 #141414 系默认值
+@use './apple-night-map.scss';
 
 .reset-margin [class*='el-icon'] + span {
   margin-left: 2px !important;

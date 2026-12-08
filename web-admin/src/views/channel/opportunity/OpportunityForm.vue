@@ -1,104 +1,185 @@
 <template>
-  <Drawer :title="dialogTitle" v-model="dialogVisible" width="560">
+  <FormDrawer
+    v-model="dialogVisible"
+    :title="dialogTitle"
+    :subtitle="formType === 'create' ? readinessText : ''"
+    width="600"
+    :loading="formLoading"
+    footer-hint="记不清的可以留空，后面随时补"
+    confirm-text="保存"
+    @confirm="submitForm"
+    @closed="onClosed"
+  >
     <el-form
       ref="formRef"
       :model="formData"
       :rules="formRules"
       label-position="top"
       v-loading="formLoading"
+      class="opp-form"
     >
-      <!-- E-40：新建时给一张四项体检，不弹长提示；缺哪项点哪项直接滚过去 -->
-      <OpportunityReadinessCheck
-        v-if="formType === 'create'"
-        :channel-party-id="formData.primaryChannelPartyId"
-        :customer-budget="formData.customerBudget"
-        :expected-sign-date="formData.expectedSignDate"
-        :has-customer-contact="hasCustomerContact"
-        @focus="focusField"
-      />
-      <el-form-item label="商机名称" prop="name"><el-input v-model="formData.name" /></el-form-item>
-      <el-form-item label="阶段"
-        ><dict-tag :type="DICT_TYPE.CHANNEL_OPPORTUNITY_STAGE" :value="formData.stage ?? 'new'"
-      /></el-form-item>
-      <el-form-item v-if="formType === 'create'" label="主渠道" prop="primaryChannelPartyId" class="opp-field-channel">
-        <el-select
-          v-model="formData.primaryChannelPartyId"
-          filterable
-          remote
-          clearable
-          :remote-method="searchParties"
-          :loading="partyLoading"
-          placeholder="搜索渠道主体名称"
-          class="!w-full"
-        >
-          <el-option
-            v-for="party in parties"
-            :key="party.id"
-            :label="party.name"
-            :value="party.id!"
+      <!-- ① 项目归属与合作主渠道（新建时选渠道；编辑时阶段只读展示） -->
+      <section class="ap-form-group" :class="{ 'is-focused-group': focusKey === 'channel' }">
+        <div class="ap-form-group__title">
+          <ChIcon name="building" :size="13" />
+          <span>项目归属与合作主渠道</span>
+          <span v-if="formType === 'create'" class="ap-form-group__hint">
+            <ChBadge tone="cobalt" icon="ring" :progress="formData.primaryChannelPartyId ? 100 : 40">
+              就绪度 {{ readyCount }}/4
+            </ChBadge>
+          </span>
+        </div>
+        <div class="opp-row opp-row--name">
+          <span class="opp-row__label"><ChIcon name="folder" :size="14" />商机名称</span>
+          <div class="opp-row__value">
+            <el-form-item label="" prop="name" class="opp-item">
+              <el-input v-model="formData.name" placeholder="例如：太仓港务 — 闸口预约二期" />
+            </el-form-item>
+          </div>
+        </div>
+        <div v-if="formType === 'create'" class="opp-row opp-field-channel">
+          <span class="opp-row__label"><ChIcon name="users" :size="14" />主渠道</span>
+          <div class="opp-row__value">
+            <el-form-item label="" prop="primaryChannelPartyId" class="opp-item">
+              <el-select
+                v-model="formData.primaryChannelPartyId"
+                filterable
+                remote
+                clearable
+                :remote-method="searchParties"
+                :loading="partyLoading"
+                placeholder="搜索渠道主体名称"
+                class="!w-full"
+              >
+                <el-option
+                  v-for="party in parties"
+                  :key="party.id"
+                  :label="party.name"
+                  :value="party.id!"
+                />
+              </el-select>
+            </el-form-item>
+          </div>
+        </div>
+        <div class="opp-row">
+          <span class="opp-row__label"><ChIcon name="layers" :size="14" />当前阶段</span>
+          <div class="opp-row__value opp-row__static">
+            <dict-tag :type="DICT_TYPE.CHANNEL_OPPORTUNITY_STAGE" :value="formData.stage ?? 'new'" />
+          </div>
+        </div>
+        <div class="opp-row">
+          <span class="opp-row__label"><ChIcon name="inbox" :size="14" />来源</span>
+          <div class="opp-row__value">
+            <el-form-item label="" prop="source" class="opp-item">
+              <el-input v-model="formData.source" placeholder="例如：老客户转介绍" />
+            </el-form-item>
+          </div>
+        </div>
+        <!-- 渠道历史体质：只在选了渠道后出现，一行蓝底微提示 -->
+        <div v-if="formData.primaryChannelPartyId" class="opp-history">
+          <ChannelCooperationBody :channel-id="formData.primaryChannelPartyId" />
+        </div>
+      </section>
+
+      <!-- ② 价格预期：三格 0.5px 竖切线并排，一屏看完免滚 -->
+      <section v-if="canPresales" class="ap-form-group">
+        <div class="ap-form-group__title">
+          <ChIcon name="coin" :size="13" />
+          <span>价格预期</span>
+          <span class="ap-form-group__hint">未知可留空，最多两位小数</span>
+        </div>
+        <div class="ap-form-grid-3 opp-money">
+          <div class="opp-money__cell opp-field-budget">
+            <div class="opp-money__label">客户预算</div>
+            <el-form-item label="" prop="customerBudget" class="opp-item">
+              <el-input v-model="formData.customerBudget" placeholder="0.00"
+                ><template #append>元</template></el-input
+              >
+            </el-form-item>
+          </div>
+          <div class="opp-money__cell">
+            <div class="opp-money__label">渠道约定价</div>
+            <el-form-item label="" prop="awardedAmount" class="opp-item">
+              <el-input v-model="formData.awardedAmount" placeholder="0.00"
+                ><template #append>元</template></el-input
+              >
+            </el-form-item>
+          </div>
+          <div class="opp-money__cell">
+            <div class="opp-money__label">预计本方合同</div>
+            <el-form-item label="" prop="expectedContractAmount" class="opp-item">
+              <el-input v-model="formData.expectedContractAmount" placeholder="0.00"
+                ><template #append>元</template></el-input
+              >
+            </el-form-item>
+          </div>
+        </div>
+        <div class="ap-form-grid-2">
+          <div class="opp-row opp-row--flat opp-field-date">
+            <span class="opp-row__label"><ChIcon name="calendar" :size="14" />预计签约日</span>
+            <div class="opp-row__value">
+              <el-form-item label="" prop="expectedSignDate" class="opp-item">
+                <el-date-picker
+                  v-model="formData.expectedSignDate"
+                  value-format="YYYY-MM-DD"
+                  type="date"
+                  class="!w-full"
+                />
+              </el-form-item>
+            </div>
+          </div>
+          <div class="opp-row opp-row--flat opp-row--plain">
+            <span class="opp-row__label"><ChIcon name="alert-circle" :size="14" />接单影响</span>
+            <div class="opp-row__value opp-row__static">
+              {{ estimate ? '按当前价格已算出' : '填了价格自动估算' }}
+            </div>
+          </div>
+        </div>
+        <div v-if="canSecret && estimate" class="opp-estimate">
+          <div class="opp-estimate__row">
+            <span>本项目开发成本差额</span><b>{{ formatAmount(estimate.costGap, '') }}</b>
+          </div>
+          <div class="opp-estimate__row">
+            <span>本项目实际收款差额</span><b>{{ formatAmount(estimate.collectionGap, '') }}</b>
+          </div>
+          <div class="opp-estimate__row">
+            <span>该渠道欠款</span>
+            <b>
+              {{ formatAmount(estimate.currentDebt, '') }} →
+              {{ formatAmount(estimate.afterDebt, '') }}
+            </b>
+          </div>
+          <div v-if="estimate.avgPriceCutRate != null" class="opp-estimate__row">
+            <span>该渠道历史平均压价</span>
+            <b>{{ (Number(estimate.avgPriceCutRate) * 100).toFixed(1) }}%</b>
+          </div>
+          <div v-if="estimate.suggestedContractAmount != null" class="opp-estimate__row">
+            <span>按历史推算预计合同价</span>
+            <b>{{ formatAmount(estimate.suggestedContractAmount, '') }}</b>
+          </div>
+          <div v-for="(warn, index) in estimate.warnings" :key="index" class="opp-estimate__warn">
+            {{ warn }}
+          </div>
+        </div>
+      </section>
+
+      <!-- ③ 备注：只有这一格，收在最下面一屏可见处 -->
+      <section class="ap-form-group">
+        <div class="ap-form-group__title">
+          <ChIcon name="file-text" :size="13" />
+          <span>补充说明</span>
+        </div>
+        <el-form-item label="" prop="remark" class="opp-item opp-item--remark">
+          <el-input
+            v-model="formData.remark"
+            type="textarea"
+            :rows="3"
+            placeholder="客户现场情况、关键人偏好、报价底线等"
           />
-        </el-select>
-      </el-form-item>
-        <ChannelCooperationBody :channel-id="formData.primaryChannelPartyId" />
-      <el-form-item label="来源" prop="source"><el-input v-model="formData.source" /></el-form-item>
-      <el-form-item v-if="canPresales" label="客户预算" prop="customerBudget" class="opp-field-budget"
-        ><el-input v-model="formData.customerBudget" placeholder="未知可留空，最多两位小数"
-          ><template #append>元</template></el-input
-        ></el-form-item
-      >
-      <el-form-item v-if="canPresales" label="中标金额" prop="awardedAmount"
-        ><el-input v-model="formData.awardedAmount" placeholder="未知可留空，最多两位小数"
-          ><template #append>元</template></el-input
-        ></el-form-item
-      >
-      <el-form-item v-if="canPresales" label="预计合同价" prop="expectedContractAmount"
-        ><el-input
-          v-model="formData.expectedContractAmount"
-          placeholder="尚未签约时的预计合同价，用于接单预估"
-          ><template #append>元</template></el-input
-        ></el-form-item
-      >
-      <div v-if="canSecret && estimate" class="opp-estimate">
-        <div class="opp-estimate__title">接单影响预估</div>
-        <div class="opp-estimate__row">
-          <span>本项目开发成本差额</span><b>{{ formatAmount(estimate.costGap, '') }}</b>
-        </div>
-        <div class="opp-estimate__row">
-          <span>本项目实际收款差额</span><b>{{ formatAmount(estimate.collectionGap, '') }}</b>
-        </div>
-        <div class="opp-estimate__row">
-          <span>该渠道欠款</span>
-          <b
-            >{{ formatAmount(estimate.currentDebt, '') }} →
-            {{ formatAmount(estimate.afterDebt, '') }}</b
-          >
-        </div>
-        <div v-if="estimate.avgPriceCutRate != null" class="opp-estimate__row">
-          <span>该渠道历史平均压价</span>
-          <b>{{ (Number(estimate.avgPriceCutRate) * 100).toFixed(1) }}%</b>
-        </div>
-        <div v-if="estimate.suggestedContractAmount != null" class="opp-estimate__row">
-          <span>按历史推算预计合同价</span>
-          <b>{{ formatAmount(estimate.suggestedContractAmount, '') }}</b>
-        </div>
-        <div v-for="(warn, index) in estimate.warnings" :key="index" class="opp-estimate__warn">
-          {{ warn }}
-        </div>
-      </div>
-      <el-form-item label="预计签约日期" prop="expectedSignDate" class="opp-field-date"
-        ><el-date-picker v-model="formData.expectedSignDate" value-format="YYYY-MM-DD" type="date"
-      /></el-form-item>
-      <el-form-item label="备注" prop="remark"
-        ><el-input v-model="formData.remark" type="textarea" :rows="3"
-      /></el-form-item>
+        </el-form-item>
+      </section>
     </el-form>
-    <template #footer>
-      <el-button type="primary" :loading="formLoading" @click="submitForm">
-        保存
-      </el-button>
-      <el-button @click="dialogVisible = false">取消</el-button>
-    </template>
-  </Drawer>
+  </FormDrawer>
 </template>
 
 <script setup lang="ts">
@@ -108,7 +189,9 @@ import { useUserStore } from '@/store/modules/user'
 import { OpportunityApi, Opportunity } from '@/api/channel/opportunity'
 import { PartyApi, Party } from '@/api/channel/party'
 import ChannelCooperationBody from '../components/ChannelCooperationBody.vue'
-import OpportunityReadinessCheck from './OpportunityReadinessCheck.vue'
+import FormDrawer from '../components/FormDrawer.vue'
+import ChIcon from '../components/ChIcon.vue'
+import ChBadge from '../components/ChBadge.vue'
 import { getSimpleUserList, UserVO } from '@/api/system/user'
 import { DebtApi, DebtSimulate } from '@/api/channel/debt'
 import { formatAmount } from '../components/useChannelFormat'
@@ -136,21 +219,29 @@ const formData = ref<Opportunity>({
   stage: 'new',
   ownerUserId: useUserStore().getUser.id
 })
-/** E-40：新单里已经登记的最终客户联系人（没有就是 0） */
+/** 新单里已经登记的最终客户联系人（没有就是 0） */
 const hasCustomerContact = ref(false)
-/** 点体检项：滚到对应字段并聚焦（渠道下拉 / 预算 / 日期各有各的元素） */
-const focusField = (field: 'channel' | 'budget' | 'date' | 'contact') => {
-  const SELECTOR: Record<typeof field, string> = {
-    channel: '.opp-field-channel',
-    budget: '.opp-field-budget',
-    date: '.opp-field-date',
-    contact: '.opp-field-contact'
-  }
-  const el = document.querySelector<HTMLElement>(SELECTOR[field])
-  el?.scrollIntoView({ block: 'center', behavior: 'smooth' })
-  const input = el?.querySelector<HTMLInputElement>('input')
-  input?.focus()
-}
+
+/**
+ * 就绪度 4 项（主渠道 / 客户预算 / 预计签约日 / 最终客户联系人）：
+ * 顶上那枚「就绪度 X/4」微环胶囊就靠它算，替掉原来占 180px 的大橙色警告框。
+ */
+const readyCount = computed(() => {
+  let n = 0
+  if (formData.value.primaryChannelPartyId) n += 1
+  if (formData.value.customerBudget != null && String(formData.value.customerBudget).trim() !== '')
+    n += 1
+  if (formData.value.expectedSignDate) n += 1
+  if (hasCustomerContact.value) n += 1
+  return n
+})
+const readinessText = computed(() => (readyCount.value >= 4 ? '四项都齐了，可以直接建单' : '缺的可以留空，后面随时补'))
+
+/**
+ * 点「主渠道 / 客户预算 / 预计签约日」那几格时给所在分组盒淡淡描一层钴蓝引导，
+ * 不做滚动跳转（抽屉本身一屏就能看完，滚反而乱）。
+ */
+const focusKey = ref<'' | 'channel'>('')
 
 const formRules = {
   name: [{ required: true, message: '商机名称不能为空', trigger: 'blur' }],
@@ -169,6 +260,7 @@ const searchParties = async (name: string) => {
 const resetForm = () => {
   formData.value = { currency: 'CNY', stage: 'new', ownerUserId: useUserStore().getUser.id }
   estimate.value = undefined
+  focusKey.value = ''
   formRef.value?.resetFields()
 }
 const open = async (type: 'create' | 'update', id?: number) => {
@@ -187,6 +279,10 @@ const open = async (type: 'create' | 'update', id?: number) => {
   }
 }
 const emit = defineEmits<{ success: [] }>()
+
+const onClosed = () => {
+  focusKey.value = ''
+}
 
 /** 接单影响预估 */
 const estimate = ref<DebtSimulate>()
@@ -271,33 +367,127 @@ defineExpose({ open })
 </script>
 
 <style scoped>
-.opp-estimate {
-  margin: 0 0 12px;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: var(--el-fill-color-light);
-  font-size: 13px;
+/* 表单项在「分组白盒 + 行内对齐」布局里去掉 Element 自带的下边距与错误行占位 */
+.opp-form :deep(.opp-item) {
+  margin-bottom: 0;
 }
 
-.opp-estimate__title {
-  margin-bottom: 4px;
-  font-weight: 600;
-  color: var(--el-text-color-regular);
+.opp-form :deep(.opp-item .el-form-item__content) {
+  line-height: 1;
+}
+
+.opp-form :deep(.el-form-item__error) {
+  position: static;
+  padding-top: 2px;
+}
+
+/* 盒内一行：左字段名（带线图标）+ 右控件 */
+.opp-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 46px;
+  border-top: 0.5px solid var(--ap-line-soft, var(--el-border-color-lighter));
+}
+
+.opp-row--name {
+  border-top: 0;
+}
+
+.opp-row--flat {
+  min-height: 44px;
+}
+
+.opp-row__label {
+  display: flex;
+  flex: none;
+  gap: 7px;
+  align-items: center;
+  width: 94px;
+  font-size: 12.5px;
+  color: var(--ap-ink-2, var(--el-text-color-regular));
+}
+
+.opp-row--name .opp-row__label {
+  width: 76px;
+}
+
+.opp-row__value {
+  flex: 1;
+  min-width: 0;
+}
+
+.opp-row__static {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  font-size: 13px;
+  color: var(--ap-ink-1, var(--el-text-color-primary));
+}
+
+.opp-form :deep(.el-input-group__append) {
+  padding: 0 10px;
+  color: var(--ap-ink-3, var(--el-text-color-secondary));
+  background: var(--ap-bg-subtle, var(--el-fill-color-light));
+  box-shadow: none;
+}
+
+/* 三格价格：竖切线并排，一屏看完 */
+.opp-money__cell {
+  padding-top: 4px;
+  padding-bottom: 10px;
+}
+
+.opp-money__label {
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: var(--ap-ink-3, var(--el-text-color-secondary));
+}
+
+.opp-history {
+  padding: 8px 0 10px;
+  border-top: 0.5px solid var(--ap-line-soft, var(--el-border-color-lighter));
+}
+
+/* 接单影响预估：盒内的细分割行，不另起卡片 */
+.opp-estimate {
+  padding: 8px 0 10px;
+  margin-top: 4px;
+  font-size: 12.5px;
+  border-top: 0.5px solid var(--ap-line-soft, var(--el-border-color-lighter));
 }
 
 .opp-estimate__row {
   display: flex;
   justify-content: space-between;
-  color: var(--el-text-color-secondary);
+  padding: 3px 0;
+  color: var(--ap-ink-2, var(--el-text-color-secondary));
   font-variant-numeric: tabular-nums;
 }
 
 .opp-estimate__row b {
-  color: var(--el-text-color-primary);
+  font-weight: 500;
+  color: var(--ap-ink-1, var(--el-text-color-primary));
 }
 
 .opp-estimate__warn {
   margin-top: 4px;
-  color: var(--el-color-warning-dark-2);
+  color: var(--ap-amber, var(--el-color-warning-dark-2));
+}
+
+.opp-item--remark {
+  padding: 2px 0 8px;
+}
+
+/* 点「主渠道」缺项时整盒淡淡描一层钴蓝引导，不刺眼 */
+.opp-form :deep(.is-focused-group) {
+  border-color: var(--ap-cobalt-bd, var(--el-color-primary-light-5));
+}
+
+/* 老版视图里这层分组盒退成普通白底，不改变老版观感 */
+html[data-ui-edition='classic'] .opp-row,
+html[data-ui-edition='classic'] .opp-history,
+html[data-ui-edition='classic'] .opp-estimate {
+  border-top-color: var(--el-border-color-lighter);
 }
 </style>
