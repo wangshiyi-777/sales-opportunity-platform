@@ -1,114 +1,174 @@
 <template>
   <Drawer :title="dialogTitle" v-model="dialogVisible" width="640">
-    <el-divider content-position="left">基本信息</el-divider>
     <el-form
       ref="formRef"
       :model="formData"
       :rules="formRules"
       label-position="top"
       v-loading="formLoading"
+      class="change-form"
     >
-      <el-form-item label="所属项目" prop="projectId">
-        <ProjectSelect v-model="formData.projectId" :disabled="formType === 'update'" />
-      </el-form-item>
-      <el-form-item label="变更单编码" prop="code">
-        <el-input v-model="formData.code" placeholder="请输入变更单编码" />
-      </el-form-item>
-      <el-form-item label="变更标题" prop="title">
-        <el-input v-model="formData.title" placeholder="请输入变更标题" />
-      </el-form-item>
-      <el-form-item label="提出时间" prop="requestedTime">
-        <el-date-picker
-          v-model="formData.requestedTime"
-          value-format="x"
-          type="datetime"
-          class="!w-full"
-        />
-      </el-form-item>
-      <el-form-item label="评估负责人" prop="ownerUserId">
-        <UserSelect v-model="formData.ownerUserId" placeholder="请选择评估负责人" />
-      </el-form-item>
-      <el-form-item label="变更需求说明" prop="description">
-        <el-input v-model="formData.description" type="textarea" :rows="3" />
-      </el-form-item>
-      <el-form-item label="影响说明" prop="impactSummary">
-        <el-input
-          v-model="formData.impactSummary"
-          type="textarea"
-          :rows="2"
-          placeholder="范围、交期与依赖影响"
-        />
-      </el-form-item>
-      <el-form-item label="评估人天" prop="estimatedManDays">
-        <el-input-number v-model="formData.estimatedManDays" :min="0" :precision="2" />
-      </el-form-item>
-      <el-form-item label="工期增减天数" prop="scheduleDeltaDays">
-        <el-input-number v-model="formData.scheduleDeltaDays" class="!w-full" />
-      </el-form-item>
-      <el-form-item v-if="canSecret" label="我方成本增减" prop="ourCostDelta">
-        <el-input v-model="formData.ourCostDelta" placeholder="允许负数，最多两位小数">
-          <template #append>元</template>
-        </el-input>
-        <div v-if="amountWan" class="mt-2px text-12px text-[#5C6066]">= {{ amountWan }}</div>
-      </el-form-item>
-      <el-form-item v-if="canSecret" label="结算报价增减" prop="settlementQuoteDelta">
-        <el-input v-model="formData.settlementQuoteDelta" placeholder="允许负数，最多两位小数">
-          <template #append>元</template>
-        </el-input>
-      </el-form-item>
-      <el-form-item v-if="canPresales" label="对外报价增减" prop="externalQuoteDelta">
-        <el-input v-model="formData.externalQuoteDelta" placeholder="允许负数，最多两位小数">
-          <template #append>元</template>
-        </el-input>
-      </el-form-item>
-      <el-form-item label="变更附件" prop="attachmentFileIds">
-        <ChannelUploadFile v-model="formData.attachmentFileIds" :limit="10" />
-      </el-form-item>
-    </el-form>
+      <!-- ① 挂在哪一单：项目 + 编码 + 标题 -->
+      <section class="ap-form-group">
+        <div class="ap-form-group__title">
+          <ChIcon name="folder" :size="13" />
+          <span>变更归属</span>
+          <span class="ap-form-group__hint">
+            <ChBadge tone="cobalt" icon="dot">{{ formType === 'create' ? '新草稿' : '编辑草稿' }}</ChBadge>
+          </span>
+        </div>
+        <div class="af-cell__body">
+          <div class="change-form__row">
+            <span class="change-form__label"><ChIcon name="folder" :size="14" />所属项目</span>
+            <div class="change-form__value">
+              <el-form-item prop="projectId" class="change-form__item">
+                <ProjectSelect v-model="formData.projectId" :disabled="formType === 'update'" />
+              </el-form-item>
+            </div>
+          </div>
+          <div class="ap-form-grid-2 af-grid">
+            <div class="af-cell af-cell--inline">
+              <span class="change-form__label"><ChIcon name="file-text" :size="14" />编码</span>
+              <el-form-item prop="code" class="change-form__item">
+                <el-input v-model="formData.code" placeholder="请输入变更单编码" />
+              </el-form-item>
+            </div>
+            <div class="af-cell af-cell--inline">
+              <span class="change-form__label"><ChIcon name="file-text" :size="14" />提出时间</span>
+              <el-form-item prop="requestedTime" class="change-form__item">
+                <el-date-picker
+                  v-model="formData.requestedTime"
+                  value-format="x"
+                  type="datetime"
+                  class="!w-full"
+                />
+              </el-form-item>
+            </div>
+          </div>
+          <div class="change-form__row">
+            <span class="change-form__label"><ChIcon name="layers" :size="14" />变更标题</span>
+            <div class="change-form__value">
+              <el-form-item prop="title" class="change-form__item">
+                <el-input v-model="formData.title" placeholder="请输入变更标题" />
+              </el-form-item>
+            </div>
+          </div>
+          <div class="change-form__row">
+            <span class="change-form__label"><ChIcon name="user" :size="14" />评估负责人</span>
+            <div class="change-form__value">
+              <el-form-item prop="ownerUserId" class="change-form__item">
+                <UserSelect v-model="formData.ownerUserId" placeholder="请选择评估负责人" />
+              </el-form-item>
+            </div>
+          </div>
+        </div>
+      </section>
 
-    <el-divider content-position="left">变更明细</el-divider>
-    <el-button type="primary" plain size="small" class="mb-10px" @click="addItem">
-      <Icon icon="ep:plus" class="mr-5px" /> 新增明细
-    </el-button>
-    <el-table :data="items" border size="small">
-      <el-table-column label="动作" width="120">
-        <template #default="{ row }">
-          <el-select v-model="row.action" placeholder="动作" size="small" class="!w-full">
-            <el-option
-              v-for="dict in getStrDictOptions(DICT_TYPE.CHANNEL_CHANGE_ITEM_ACTION)"
-              :key="dict.value"
-              :label="dict.label"
-              :value="dict.value"
+      <!-- ② 为什么变：需求说明 + 影响说明 -->
+      <section class="ap-form-group">
+        <div class="ap-form-group__title">
+          <ChIcon name="file-text" :size="13" />
+          <span>为什么变</span>
+          <span class="ap-form-group__hint">客户原话抄进来最好</span>
+        </div>
+        <div class="af-cell__body">
+          <el-form-item prop="description" class="change-form__item--block">
+            <el-input
+              v-model="formData.description"
+              type="textarea"
+              :rows="3"
+              maxlength="2000"
+              show-word-limit
+              placeholder="客户要加什么、为什么加"
             />
-          </el-select>
-        </template>
-      </el-table-column>
-      <el-table-column label="功能名称" min-width="160">
-        <template #default="{ row }">
-          <el-input v-model="row.name" placeholder="变更后功能名称" size="small" />
-        </template>
-      </el-table-column>
-      <el-table-column label="变更范围描述" min-width="200">
-        <template #default="{ row }">
-          <el-input v-model="row.description" size="small" />
-        </template>
-      </el-table-column>
-      <el-table-column label="验收标准" min-width="160">
-        <template #default="{ row }">
-          <el-input v-model="row.acceptanceCriteria" size="small" />
-        </template>
-      </el-table-column>
-      <el-table-column label="人天增减" width="140">
-        <template #default="{ row }">
-          <el-input-number v-model="row.estimatedDaysDelta" size="small" class="!w-full" />
-        </template>
-      </el-table-column>
-      <el-table-column label="操作" width="70" align="center">
-        <template #default="{ $index }">
-          <el-button link type="danger" @click="items.splice($index, 1)">删除</el-button>
-        </template>
-      </el-table-column>
-    </el-table>
+          </el-form-item>
+          <el-form-item prop="impactSummary" class="change-form__item--block">
+            <el-input
+              v-model="formData.impactSummary"
+              type="textarea"
+              :rows="2"
+              maxlength="1000"
+              placeholder="范围、交期与依赖影响"
+            />
+          </el-form-item>
+        </div>
+      </section>
+
+      <!-- ③ 变多大：人天 / 工期 / 金额三格并排 -->
+      <section class="ap-form-group">
+        <div class="ap-form-group__title">
+          <ChIcon name="coin" :size="13" />
+          <span>工作量与金额</span>
+          <span class="ap-form-group__hint">
+            <ChBadge v-if="amountWan" tone="amber" icon="coin">约 {{ amountWan }}</ChBadge>
+            <template v-else>金额允许负数</template>
+          </span>
+        </div>
+        <div class="ap-form-grid-3 af-grid">
+          <div class="af-cell">
+            <div class="af-cell__head"><ChIcon name="clock" :size="13" />评估人天</div>
+            <el-form-item prop="estimatedManDays">
+              <el-input-number
+                v-model="formData.estimatedManDays"
+                :min="0"
+                :precision="2"
+                controls-position="right"
+                class="!w-full"
+              />
+            </el-form-item>
+          </div>
+          <div class="af-cell">
+            <div class="af-cell__head"><ChIcon name="calendar" :size="13" />工期增减天数</div>
+            <el-form-item prop="scheduleDeltaDays">
+              <el-input-number
+                v-model="formData.scheduleDeltaDays"
+                controls-position="right"
+                class="!w-full"
+              />
+            </el-form-item>
+          </div>
+          <div v-if="canSecret" class="af-cell">
+            <div class="af-cell__head"><ChIcon name="coin" :size="13" />我方成本增减</div>
+            <el-form-item prop="ourCostDelta">
+              <el-input v-model="formData.ourCostDelta" placeholder="可负数">
+                <template #append>元</template>
+              </el-input>
+            </el-form-item>
+          </div>
+        </div>
+        <div v-if="canSecret || canPresales" class="ap-form-grid-2 af-grid">
+          <div v-if="canSecret" class="af-cell">
+            <div class="af-cell__head"><ChIcon name="wallet" :size="13" />结算报价增减</div>
+            <el-form-item prop="settlementQuoteDelta">
+              <el-input v-model="formData.settlementQuoteDelta" placeholder="可负数">
+                <template #append>元</template>
+              </el-input>
+            </el-form-item>
+          </div>
+          <div v-if="canPresales" class="af-cell">
+            <div class="af-cell__head"><ChIcon name="coin" :size="13" />对外报价增减</div>
+            <el-form-item prop="externalQuoteDelta">
+              <el-input v-model="formData.externalQuoteDelta" placeholder="可负数">
+                <template #append>元</template>
+              </el-input>
+            </el-form-item>
+          </div>
+        </div>
+        <div class="change-form__files">
+          <div class="af-cell__head"><ChIcon name="inbox" :size="13" />变更附件</div>
+          <ChannelUploadFile v-model="formData.attachmentFileIds" :limit="10" />
+        </div>
+      </section>
+
+      <!-- ④ 具体改了哪几条 -->
+      <section class="ap-form-group">
+        <div class="ap-form-group__title">
+          <ChIcon name="layers" :size="13" />
+          <span>具体改了什么</span>
+        </div>
+        <ChangeItemsEditor v-model="items" />
+      </section>
+    </el-form>
 
     <template #footer>
       <el-button type="primary" :loading="formLoading" @click="submitForm">
@@ -126,9 +186,12 @@ import { ChangeApi, Change, ChangeItemRequest } from '@/api/channel/change'
 import { ChangeItemApi } from '@/api/channel/changeitem'
 import ProjectSelect from '../components/ProjectSelect.vue'
 import UserSelect from '../components/UserSelect.vue'
-import { formatAmountWan } from '../components/useChannelFormat'
+import { formatWan } from '../components/useChannelFormat'
 
 import ChannelUploadFile from '../components/ChannelUploadFile.vue'
+import ChIcon from '../components/ChIcon.vue'
+import ChBadge from '../components/ChBadge.vue'
+import ChangeItemsEditor from './ChangeItemsEditor.vue'
 defineOptions({ name: 'ChannelChangeForm' })
 const message = useMessage()
 const { canSecret, canPresales } = useChannelPerm()
@@ -144,12 +207,12 @@ const moneyRule = {
   trigger: 'blur'
 }
 const formData = ref<Change>({ status: 'draft' })
-/** 金额实时换算成「万」，避免用户数位数（25 的表单规范） */
+/** 金额实时换算成「万」，避免用户数位数（25 的表单规范）；口径与全站一致走 formatWan */
 const amountWan = computed(() => {
   const raw = formData.value.ourCostDelta
   const num = Number(raw)
   if (!raw || Number.isNaN(num)) return ''
-  return formatAmountWan(num)
+  return formatWan(num)
 })
 const formRules = {
   projectId: [{ required: true, message: '所属项目不能为空', trigger: 'change' }],
@@ -162,7 +225,6 @@ const formRules = {
   settlementQuoteDelta: [moneyRule],
   externalQuoteDelta: [moneyRule]
 }
-const addItem = () => items.value.push({ action: 'add', name: '' })
 const resetForm = () => {
   formData.value = { status: 'draft' }
   items.value = []
@@ -222,3 +284,72 @@ const submitForm = async () => {
 }
 defineExpose({ open })
 </script>
+
+<style lang="scss" scoped>
+.change-form__row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 46px;
+  border-top: 0.5px solid var(--ap-line-soft, var(--el-border-color-lighter));
+
+  &:first-child {
+    border-top: 0;
+  }
+}
+
+.change-form__label {
+  display: flex;
+  flex: none;
+  gap: 7px;
+  align-items: center;
+  width: 86px;
+  font-size: 12.5px;
+  color: var(--ap-ink-2, var(--el-text-color-regular));
+}
+
+.change-form__value {
+  flex: 1;
+  min-width: 0;
+}
+
+.change-form__item {
+  margin-bottom: 6px;
+}
+
+.change-form__item--block {
+  margin-bottom: 8px;
+}
+
+/* 盒内双列里的「字段名 + 控件」横排一格 */
+.af-cell--inline {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 46px;
+  padding-top: 0;
+  border-top: 0.5px solid var(--ap-line-soft, var(--el-border-color-lighter));
+
+  .el-form-item {
+    flex: 1;
+    min-width: 0;
+    margin-bottom: 6px;
+  }
+}
+
+.change-form__files {
+  padding: 2px 0 12px;
+}
+
+/* 老版：恢复普通上下堆叠，不出现新版字段轴 */
+html[data-ui-edition='classic'] .change-form__row,
+html[data-ui-edition='classic'] .af-cell--inline {
+  display: block;
+  min-height: 0;
+  border-top: 0;
+}
+
+html[data-ui-edition='classic'] .change-form__label {
+  display: none;
+}
+</style>

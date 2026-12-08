@@ -1,0 +1,130 @@
+/**
+ * 七期 A-13：Apple `Inset Grouped Form Sheet` 公共字段栅格（弹窗/抽屉模板共用）
+ *
+ * 背景：`.ap-form-group` / `.ap-form-grid-2` / `.ap-form-grid-3` 只在 apple 模式下
+ * 生效（classic 老版自动退成透明），但原来的竖切线分格直接套在 `el-form-item` 上时
+ * 会顶到 Element Plus 的 22px 底部外边距，出现「切线比字段短一截」的断线。
+ * 这里补一层 `af-*` 迷你栅格：每个格子内部自己吃掉表单项外边距，切线等高；
+ * 每一格可带一行前置线性图标 + 字段名（`af-cell__head`），与 `OpportunityForm`
+ * 的观感完全一致；`classic` 老版下一律还原成普通上下堆叠。
+ *
+ * 用法：
+ *   <div class="ap-form-group">
+ *     <div class="ap-form-group__title"><ChIcon name="coin" :size="13" /><span>金额</span></div>
+ *     <div class="ap-form-grid-3 af-grid">
+ *       <div class="af-cell">
+ *         <div class="af-cell__head"><ChIcon name="coin" :size="13" />约定价</div>
+ *         <el-form-item prop="awardedAmount"><el-input /></el-form-item>
+ *       </div>
+ *     </div>
+ *   </div>
+ */
+
+.af-grid {
+  align-items: stretch;
+}
+
+.af-cell {
+  min-width: 0;
+  padding-top: 10px;
+  padding-bottom: 4px;
+}
+
+.af-cell__head {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  color: var(--ap-ink-2, var(--el-text-color-regular));
+}
+
+.af-cell__head .af-cell__hint {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--ap-ink-3, var(--el-text-color-secondary));
+}
+
+/* 盒内字段外层：把 Element 的 18px 底边距收成 8px，格与格等高 */
+.af-cell > .el-form-item,
+.af-cell > .af-cell__body > .el-form-item {
+  margin-bottom: 8px;
+}
+
+.af-cell .el-form-item__label {
+  padding-bottom: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ap-ink-2, var(--el-text-color-regular));
+}
+
+/* 只读展示值：和输入框等高，切线看起来不歪 */
+.af-static {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  font-size: 13px;
+  color: var(--ap-ink-1, var(--el-text-color-primary));
+}
+
+.af-static--num {
+  justify-content: flex-end;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 盒尾一行浅提示（比如「渠道体质 / 文件说明」），不另起卡片 */
+.af-foot-note {
+  padding: 8px 0 10px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ap-ink-3, var(--el-text-color-secondary));
+  border-top: 0.5px solid var(--ap-line-soft, var(--el-border-color-lighter));
+}
+
+/* 图标胶囊按钮：抽屉头部的小操作键（旋转、刷新等） */
+.af-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  color: var(--ap-ink-2, var(--el-text-color-regular));
+  cursor: pointer;
+  background: transparent;
+  border: 0.5px solid transparent;
+  border-radius: 999px;
+  transition: background-color 0.15s ease;
+
+  &:hover:not(:disabled) {
+    background: var(--ap-bg-hover, var(--el-fill-color-light));
+    border-color: var(--ap-line, var(--el-border-color-lighter));
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.4;
+  }
+}
+
+/* 老版零污染：af-* 分组盒退回普通堆叠，不出现新版切线/浅底 */
+html[data-ui-edition='classic'] {
+  .af-cell,
+  .af-cell__head {
+    padding-top: 0;
+  }
+
+  .af-cell__head {
+    display: none;
+  }
+
+  .af-cell > .el-form-item {
+    margin-bottom: 18px;
+  }
+
+  .af-foot-note {
+    border-top: 0;
+  }
+}

@@ -2,6 +2,8 @@
 @use './FormCreate/index.scss';
 @use './theme.scss';
 @use './apple-edition.scss';
+// 七期 A-13：弹窗/抽屉内嵌分组表单的字段栅格（af-grid / af-cell）
+@use './apple-form.scss';
 @use 'element-plus/theme-chalk/dark/css-vars.css';
 // 七期：曜石夜间隔离层必须排在 Element 暗色变量之后，才能覆写掉 #141414 系默认值
 @use './apple-night-map.scss';

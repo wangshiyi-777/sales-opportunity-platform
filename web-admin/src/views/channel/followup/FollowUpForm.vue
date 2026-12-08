@@ -6,90 +6,175 @@
       :rules="formRules"
       label-position="top"
       v-loading="formLoading"
+      class="followup-form"
     >
-      <el-form-item label="所属商机" prop="opportunityId">
-        <el-select
-          v-model="formData.opportunityId"
-          :disabled="formType === 'update' || fixedOpportunity"
-          filterable
-          remote
-          :remote-method="searchOpportunities"
-          :loading="opportunityLoading"
-          placeholder="搜索商机名称"
-          class="!w-full"
-          @change="onOpportunityChange"
-        >
-          <el-option
-            v-for="opportunity in opportunities"
-            :key="opportunity.id"
-            :label="`${opportunity.name}（${opportunity.code}）`"
-            :value="opportunity.id!"
-          />
-        </el-select>
-      </el-form-item>
-      <el-form-item label="跟进时间" prop="occurredTime"
-        ><el-date-picker v-model="formData.occurredTime" value-format="x" type="datetime"
-      /></el-form-item>
-      <el-form-item label="跟进方式" prop="method">
-        <el-select v-model="formData.method" class="!w-full"
-          ><el-option
-            v-for="dict in getStrDictOptions(DICT_TYPE.CHANNEL_FOLLOW_UP_METHOD)"
-            :key="dict.value"
-            :label="dict.label"
-            :value="dict.value"
-        /></el-select>
-      </el-form-item>
-      <el-form-item label="沟通联系人" prop="contactId">
-        <el-select
-          v-model="formData.contactId"
-          filterable
-          clearable
-          :loading="contactLoading"
-          placeholder="选择该商机参与方的联系人"
-          class="!w-full"
-        >
-          <el-option
-            v-for="contact in contacts"
-            :key="contact.id"
-            :label="contact.name"
-            :value="contact.id!"
-          />
-        </el-select>
-      </el-form-item>
-      <el-form-item label="沟通内容" prop="content"
-        ><el-input v-model="formData.content" type="textarea" :rows="4"
-      /></el-form-item>
-      <el-button
-v-if="formData.opportunityId && formData.content?.trim()" v-hasPermi="['channel:assistant:query']"
-        link type="primary" :loading="extracting" @click="extractNextActions">AI 提炼下一步</el-button>
-      <div v-if="suggestedActions.length" class="mb-12px">
-        <el-button v-for="action in suggestedActions" :key="action" size="small" @click="applyNextAction(action)">{{ action }}</el-button>
-      </div>
-      <el-row :gutter="12">
-        <el-col :span="12">
-          <el-form-item label="下一步动作" prop="nextAction">
-            <el-input v-model="formData.nextAction" placeholder="如：等对方回价" />
-          </el-form-item>
-        </el-col>
-        <el-col :span="12">
-          <el-form-item label="下次跟进时间" prop="nextFollowUpTime">
-            <el-date-picker
-              v-model="formData.nextFollowUpTime"
-              value-format="x"
-              type="datetime"
-              class="!w-full"
-            />
-            <div class="flex gap-8px">
-              <el-button v-for="option in quickDates" :key="option.days" link type="primary" @click="setFollowDate(option.days)">
-                {{ option.label }}
-              </el-button>
+      <!-- ① 跟的是哪一单、哪一天、怎么跟的 -->
+      <section class="ap-form-group">
+        <div class="ap-form-group__title">
+          <ChIcon name="folder" :size="13" />
+          <span>跟进归属</span>
+          <span class="ap-form-group__hint">
+            <ChBadge v-if="contacts.length" tone="cobalt" icon="dot">可联系 {{ contacts.length }} 人</ChBadge>
+          </span>
+        </div>
+        <div class="af-cell__body">
+          <div class="followup-form__row">
+            <span class="followup-form__label"><ChIcon name="folder" :size="14" />所属商机</span>
+            <div class="followup-form__value">
+              <el-form-item prop="opportunityId" class="followup-form__item">
+                <el-select
+                  v-model="formData.opportunityId"
+                  :disabled="formType === 'update' || fixedOpportunity"
+                  filterable
+                  remote
+                  :remote-method="searchOpportunities"
+                  :loading="opportunityLoading"
+                  placeholder="搜索商机名称"
+                  class="!w-full"
+                  @change="onOpportunityChange"
+                >
+                  <el-option
+                    v-for="opportunity in opportunities"
+                    :key="opportunity.id"
+                    :label="`${opportunity.name}（${opportunity.code}）`"
+                    :value="opportunity.id!"
+                  />
+                </el-select>
+              </el-form-item>
             </div>
-          </el-form-item>
-        </el-col>
-      </el-row>
-      <el-form-item label="跟进附件" prop="attachmentFileIds">
-        <ChannelUploadFile v-model="formData.attachmentFileIds" :limit="10" />
-      </el-form-item>
+          </div>
+        </div>
+        <div class="ap-form-grid-3 af-grid">
+          <div class="af-cell">
+            <div class="af-cell__head"><ChIcon name="calendar" :size="13" />跟进时间</div>
+            <el-form-item prop="occurredTime">
+              <el-date-picker
+                v-model="formData.occurredTime"
+                value-format="x"
+                type="datetime"
+                class="!w-full"
+              />
+            </el-form-item>
+          </div>
+          <div class="af-cell">
+            <div class="af-cell__head"><ChIcon name="phone" :size="13" />跟进方式</div>
+            <el-form-item prop="method">
+              <el-select v-model="formData.method" class="!w-full"
+                ><el-option
+                  v-for="dict in getStrDictOptions(DICT_TYPE.CHANNEL_FOLLOW_UP_METHOD)"
+                  :key="dict.value"
+                  :label="dict.label"
+                  :value="dict.value"
+              /></el-select>
+            </el-form-item>
+          </div>
+          <div class="af-cell">
+            <div class="af-cell__head"><ChIcon name="user" :size="13" />沟通联系人</div>
+            <el-form-item prop="contactId">
+              <el-select
+                v-model="formData.contactId"
+                filterable
+                clearable
+                :loading="contactLoading"
+                placeholder="选参与方联系人"
+                class="!w-full"
+              >
+                <el-option
+                  v-for="contact in contacts"
+                  :key="contact.id"
+                  :label="contact.name"
+                  :value="contact.id!"
+                />
+              </el-select>
+            </el-form-item>
+          </div>
+        </div>
+      </section>
+
+      <!-- ② 说了什么：内容 + AI 提炼下一步 -->
+      <section class="ap-form-group">
+        <div class="ap-form-group__title">
+          <ChIcon name="file-text" :size="13" />
+          <span>说了什么</span>
+          <span class="ap-form-group__hint">客户原话最好，写清谁说了什么</span>
+        </div>
+        <el-form-item prop="content" class="followup-form__item--block">
+          <el-input
+            v-model="formData.content"
+            type="textarea"
+            :rows="4"
+            maxlength="2000"
+            show-word-limit
+            placeholder="例如：王主任说预算已批，等他们内部走完流程就签，让我们这周把报价锁死"
+          />
+        </el-form-item>
+        <div v-if="formData.opportunityId && formData.content?.trim()" class="followup-form__ai">
+          <button
+            v-hasPermi="['channel:assistant:query']"
+            type="button"
+            class="followup-form__ai-btn"
+            :disabled="extracting"
+            @click="extractNextActions"
+          >
+            <ChIcon name="sparkles" :size="13" />
+            {{ extracting ? '正在提炼…' : 'AI 提炼下一步' }}
+          </button>
+          <div v-if="suggestedActions.length" class="followup-form__chips">
+            <button
+              v-for="action in suggestedActions"
+              :key="action"
+              type="button"
+              class="followup-form__chip"
+              @click="applyNextAction(action)"
+            >
+              {{ action }}
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ③ 下一步：双列 + 快捷日期胶囊 -->
+      <section class="ap-form-group">
+        <div class="ap-form-group__title">
+          <ChIcon name="arrow-right" :size="13" />
+          <span>下一步</span>
+          <span class="ap-form-group__hint">写清动作 + 哪天再看</span>
+        </div>
+        <div class="ap-form-grid-2 af-grid">
+          <div class="af-cell">
+            <div class="af-cell__head"><ChIcon name="check" :size="13" />下一步动作</div>
+            <el-form-item prop="nextAction">
+              <el-input v-model="formData.nextAction" placeholder="如：等对方回价" />
+            </el-form-item>
+          </div>
+          <div class="af-cell">
+            <div class="af-cell__head"><ChIcon name="calendar" :size="13" />下次跟进时间</div>
+            <el-form-item prop="nextFollowUpTime">
+              <el-date-picker
+                v-model="formData.nextFollowUpTime"
+                value-format="x"
+                type="datetime"
+                class="!w-full"
+              />
+              <div class="followup-form__quick">
+                <button
+                  v-for="option in quickDates"
+                  :key="option.days"
+                  type="button"
+                  class="followup-form__quick-item"
+                  @click="setFollowDate(option.days)"
+                >
+                  {{ option.label }}
+                </button>
+              </div>
+            </el-form-item>
+          </div>
+        </div>
+        <div class="followup-form__files">
+          <div class="af-cell__head"><ChIcon name="inbox" :size="13" />跟进附件</div>
+          <ChannelUploadFile v-model="formData.attachmentFileIds" :limit="10" />
+        </div>
+      </section>
     </el-form>
     <template #footer>
       <el-button type="primary" :loading="formLoading" @click="submitForm">保存</el-button>
@@ -106,6 +191,8 @@ import { OpportunityApi, Opportunity } from '@/api/channel/opportunity'
 import { OpportunityPartyApi, OpportunityParty } from '@/api/channel/opportunityparty'
 import { PartyContactApi, PartyContact } from '@/api/channel/partycontact'
 import ChannelUploadFile from '../components/ChannelUploadFile.vue'
+import ChIcon from '../components/ChIcon.vue'
+import ChBadge from '../components/ChBadge.vue'
 import { useChannelNames } from '../components/useChannelNames'
 import dayjs from 'dayjs'
 
@@ -294,3 +381,146 @@ const submitForm = async () => {
 }
 defineExpose({ open })
 </script>
+
+<style lang="scss" scoped>
+.followup-form__row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 46px;
+  border-top: 0.5px solid var(--ap-line-soft, var(--el-border-color-lighter));
+
+  &:first-child {
+    border-top: 0;
+  }
+}
+
+.followup-form__label {
+  display: flex;
+  flex: none;
+  gap: 7px;
+  align-items: center;
+  width: 82px;
+  font-size: 12.5px;
+  color: var(--ap-ink-2, var(--el-text-color-regular));
+}
+
+.followup-form__value {
+  flex: 1;
+  min-width: 0;
+}
+
+.followup-form__item {
+  margin-bottom: 6px;
+}
+
+.followup-form__item--block {
+  margin-bottom: 8px;
+}
+
+/* AI 提炼：一枚细描边胶囊 + 建议动作丝绒小胶囊，不做蓝框气泡 */
+.followup-form__ai {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  padding: 0 0 12px;
+}
+
+.followup-form__ai-btn {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  font-size: 12px;
+  color: var(--ap-cobalt, var(--el-color-primary));
+  cursor: pointer;
+  background: var(--ap-cobalt-bg, var(--el-color-primary-light-9));
+  border: 0.5px solid var(--ap-cobalt-bd, var(--el-color-primary-light-7));
+  border-radius: 999px;
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.6;
+  }
+}
+
+.followup-form__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.followup-form__chip {
+  max-width: 100%;
+  height: 22px;
+  padding: 0 9px;
+  overflow: hidden;
+  font-size: 11.5px;
+  color: var(--ap-ink-2, var(--el-text-color-regular));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  background: transparent;
+  border: 0.5px solid var(--ap-line, var(--el-border-color-lighter));
+  border-radius: 999px;
+
+  &:hover {
+    color: var(--ap-cobalt, var(--el-color-primary));
+    border-color: var(--ap-cobalt-bd, var(--el-color-primary-light-7));
+  }
+}
+
+.followup-form__quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 4px;
+}
+
+.followup-form__quick-item {
+  height: 22px;
+  padding: 0 9px;
+  font-size: 11.5px;
+  color: var(--ap-ink-2, var(--el-text-color-regular));
+  cursor: pointer;
+  background: transparent;
+  border: 0.5px solid var(--ap-line, var(--el-border-color-lighter));
+  border-radius: 999px;
+
+  &:hover {
+    color: var(--ap-cobalt, var(--el-color-primary));
+    background: var(--ap-cobalt-bg, var(--el-color-primary-light-9));
+    border-color: var(--ap-cobalt-bd, var(--el-color-primary-light-7));
+  }
+}
+
+.followup-form__files {
+  padding: 2px 0 12px;
+}
+
+/* 老版：字段退回普通堆叠，胶囊退成朴素文字按钮 */
+html[data-ui-edition='classic'] .followup-form__row {
+  display: block;
+  min-height: 0;
+  border-top: 0;
+}
+
+html[data-ui-edition='classic'] .followup-form__label {
+  display: none;
+}
+
+html[data-ui-edition='classic'] {
+  .followup-form__ai-btn,
+  .followup-form__chip,
+  .followup-form__quick-item {
+    height: auto;
+    padding: 0 8px;
+    color: var(--el-color-primary);
+    background: transparent;
+    border-color: var(--el-border-color-lighter);
+    border-radius: 4px;
+  }
+}
+</style>

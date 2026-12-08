@@ -1,11 +1,29 @@
 <template>
   <Drawer v-model="visible" title="导入 Excel 项目进展" width="960px" :close-on-click-modal="false">
-    <div class="import-tip">
-      按「归属 + 客户名称 +
-      项目名称」识别同一个项目，可以反复导入：已导入过的项目按表更新三价、阶段、合同金额和开票收款（只补差额），不会重复新建。
-      作废的项目不导入；「培育中心」「短信服务费」页不导入。备注里的日期会拆成跟进记录，签约、中标、开票、收款的日期用于合同和开票收款；
-      识别不准的标为「存疑」，可在每行展开后修正，修正会记住。
-    </div>
+    <!-- 七期 A-13：顶部说明收成 1 个圆角分组盒（标题 + 一句人话 + 颗粒度提示） -->
+    <section class="ap-form-group import-intro">
+      <div class="ap-form-group__title">
+        <ChIcon name="sparkles" :size="13" />
+        <span>怎么识别</span>
+        <span class="ap-form-group__hint">
+          <ChBadge tone="cobalt" icon="dot">可反复导入，只补差额</ChBadge>
+        </span>
+      </div>
+      <div class="import-intro__rows">
+        <div class="import-intro__row">
+          <ChIcon name="folder" :size="14" />
+          <span>按「归属 + 客户名称 + 项目名称」认同一个项目，重复导入按表更新三价、阶段、合同金额和开票收款。</span>
+        </div>
+        <div class="import-intro__row">
+          <ChIcon name="alert-circle" :size="14" />
+          <span>作废的项目、「培育中心」「短信服务费」页不导入；备注里的日期会拆成跟进记录。</span>
+        </div>
+        <div class="import-intro__row">
+          <ChIcon name="check" :size="14" />
+          <span>签约、中标、开票、收款日期用于合同和开票收款；识别不准的标「存疑」，展开行修正后会被记住。</span>
+        </div>
+      </div>
+    </section>
     <el-upload
       v-if="!result"
       drag
@@ -15,28 +33,35 @@
       :on-change="handleFile"
       class="import-upload"
     >
-      <Icon icon="ep:upload-filled" :size="40" class="import-upload__icon" />
-      <div>把 Excel 拖到这里，或<em>点击选择</em></div>
+      <ChIcon name="inbox" :size="28" class="import-upload__icon" />
+      <div class="import-upload__title">把 Excel 拖到这里，或<em>点击选择</em></div>
       <div class="import-upload__hint">支持 .xlsx / .xls，先预览，确认后才写入</div>
     </el-upload>
 
     <div v-else v-loading="loading" class="import-result">
+      <!-- 七期 A-13：一行结果横梁——文件名 + 状态胶囊 + 五枚计数微胶囊 -->
       <div class="import-summary">
-        <span class="import-file">{{ file?.name }}</span>
-        <el-tag v-if="result.preview" type="warning">预览，未写入</el-tag>
-        <el-tag v-else type="success">已导入</el-tag>
-        <span class="import-count is-create">新建 {{ result.created }}</span>
-        <span class="import-count is-update">更新 {{ result.updated }}</span>
-        <span class="import-count">无变化 {{ result.unchanged }}</span>
-        <span class="import-count">跳过 {{ result.skipped }}</span>
-        <span v-if="result.failed" class="import-count is-fail">失败 {{ result.failed }}</span>
-        <span v-if="warningCount" class="import-count is-warn">需核对 {{ warningCount }}</span>
-        <span v-if="result.doubtfulCount" class="import-count is-warn"
-          >备注存疑 {{ result.doubtfulCount }}</span
+        <span class="import-file">
+          <ChIcon name="file-text" :size="14" />
+          {{ file?.name }}
+        </span>
+        <ChBadge v-if="result.preview" tone="amber" icon="dot">预览，未写入</ChBadge>
+        <ChBadge v-else tone="emerald" icon="check">已导入</ChBadge>
+        <span class="import-summary__gap"></span>
+        <ChBadge tone="emerald" icon="dot">新建 {{ result.created }}</ChBadge>
+        <ChBadge tone="cobalt" icon="dot">更新 {{ result.updated }}</ChBadge>
+        <ChBadge tone="neutral" icon="dot">无变化 {{ result.unchanged }}</ChBadge>
+        <ChBadge tone="neutral" icon="dot">跳过 {{ result.skipped }}</ChBadge>
+        <ChBadge v-if="result.failed" tone="ruby" icon="alert">失败 {{ result.failed }}</ChBadge>
+        <ChBadge v-if="warningCount" tone="amber" icon="alert">需核对 {{ warningCount }}</ChBadge>
+        <ChBadge v-if="result.doubtfulCount" tone="amber" icon="clock"
+          >备注存疑 {{ result.doubtfulCount }}</ChBadge
         >
-        <span v-if="result.clueCount" class="import-count">待确认线索 {{ result.clueCount }}</span>
-        <span v-if="result.unknownDateCount" class="import-count is-warn"
-          >日期未知 {{ result.unknownDateCount }} 笔</span
+        <ChBadge v-if="result.clueCount" tone="cobalt" icon="dot"
+          >待确认线索 {{ result.clueCount }}</ChBadge
+        >
+        <ChBadge v-if="result.unknownDateCount" tone="amber" icon="clock"
+          >日期未知 {{ result.unknownDateCount }} 笔</ChBadge
         >
       </div>
       <el-alert
@@ -268,6 +293,8 @@ import {
 } from '@/api/channel/import'
 import { formatAmount } from '../components/useChannelFormat'
 import ClueAdoptDialog from '../components/ClueAdoptDialog.vue'
+import ChIcon from '../components/ChIcon.vue'
+import ChBadge from '../components/ChBadge.vue'
 import DebtChange from './DebtChange.vue'
 import { useAgentContext } from '../components/agent/useAgentContext'
 
@@ -510,19 +537,50 @@ const apply = async () => {
 </script>
 
 <style scoped>
-.import-tip {
-  margin-bottom: 12px;
-  padding: 8px 12px;
-  border-radius: 6px;
-  background: var(--el-fill-color-light);
-  font-size: 13px;
-  line-height: 1.6;
-  color: var(--el-text-color-regular);
+/* 七期 A-13：导入说明收进 13px 圆角分组盒，行与行之间 0.5px 内缩切线 */
+.import-intro__rows {
+  padding-bottom: 10px;
+}
+
+.import-intro__row {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  padding: 7px 0;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--ap-ink-2, var(--el-text-color-regular));
+  border-top: 0.5px solid var(--ap-line-soft, var(--el-border-color-lighter));
+
+  &:first-child {
+    border-top: 0;
+    padding-top: 0;
+  }
+
+  svg {
+    flex: none;
+    margin-top: 2px;
+    color: var(--ap-ink-3, var(--el-text-color-secondary));
+  }
+}
+
+.import-upload {
+  margin-bottom: 8px;
 }
 
 .import-upload__icon {
   margin-bottom: 6px;
-  color: var(--el-color-primary);
+  color: var(--ap-cobalt, var(--el-color-primary));
+}
+
+.import-upload__title {
+  font-size: 13.5px;
+  color: var(--ap-ink-1, var(--el-text-color-primary));
+
+  em {
+    font-style: normal;
+    color: var(--ap-cobalt, var(--el-color-primary));
+  }
 }
 
 .import-upload__hint {
@@ -535,33 +593,31 @@ const apply = async () => {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 14px;
-  margin-bottom: 8px;
+  gap: 6px 8px;
+  margin-bottom: 10px;
   font-size: 13px;
 }
 
 .import-file {
-  font-weight: 600;
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  max-width: 320px;
+  overflow: hidden;
+  font-weight: 500;
+  color: var(--ap-ink-1, var(--el-text-color-primary));
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.import-count {
-  color: var(--el-text-color-secondary);
+.import-summary__gap {
+  flex: 1;
+  min-width: 8px;
 }
 
-.import-count.is-create {
-  color: var(--el-color-success);
-}
-
-.import-count.is-update {
-  color: var(--el-color-primary);
-}
-
-.import-count.is-fail {
-  color: var(--el-color-danger);
-}
-
-.import-count.is-warn {
-  color: var(--el-color-warning-dark-2);
+/* 老版：说明盒退回原浅灰提示块，胶囊计数退成朴素一行文字 */
+html[data-ui-edition='classic'] .import-intro__row {
+  border-top: 0;
 }
 
 .import-stats {
