@@ -111,11 +111,11 @@ defineExpose({ select, current: active })
   align-items: center;
   justify-content: space-between;
   padding: 7px 10px;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--el-text-color-regular);
   cursor: pointer;
   user-select: none;
-  border-radius: 8px;
+  border-radius: 6px;
 }
 
 .sidenav-page__item:hover {
@@ -124,7 +124,7 @@ defineExpose({ select, current: active })
 }
 
 .sidenav-page__item.is-active {
-  font-weight: 500;
+  font-weight: 600;
   color: var(--ap-cobalt, var(--el-color-primary));
   background: var(--ap-cobalt-bg, var(--el-color-primary-light-9));
 }

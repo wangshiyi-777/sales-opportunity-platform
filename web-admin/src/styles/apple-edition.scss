@@ -132,11 +132,11 @@ html.dark[data-ui-edition='apple'] body {
   background: var(--ap-bg-shell);
 }
 
-html[data-ui-edition='apple'] body {
-  color: var(--ap-ink-1);
-  background: var(--ap-bg-shell);
+/* 字体只挂在新版根容器上：切回 classic 一律回到 Element 原字重，不留新版痕迹 */
+html[data-ui-edition='apple'] .ap-shell {
   font-family: var(--ap-font-sans);
   font-weight: 450;
+  color: var(--ap-ink-1);
 }
 
 /* 金额 / 天数 / 百分比：一律 SF Pro 几何等宽数字 */
@@ -710,6 +710,17 @@ html[data-ui-edition='apple'] .check-overall.is-warn {
 /* ------------------------------------------------------------------ */
 /* 10c. 经典老版回退：切回 classic 时不留任何 Apple 分组盒的痕迹         */
 /* ------------------------------------------------------------------ */
+/* 工作台指标带的圆环胶囊 / 微轨 / 图标井是七期新增件，老版里整块隐藏 */
+html[data-ui-edition='classic'] .ask__top,
+html[data-ui-edition='classic'] .ask__rail {
+  display: none;
+}
+
+html[data-ui-edition='classic'] .ask__item::before,
+html[data-ui-edition='classic'] .ask__item::after {
+  display: none;
+}
+
 html[data-ui-edition='classic'] .ap-form-group {
   padding: 0;
   margin-bottom: 0;

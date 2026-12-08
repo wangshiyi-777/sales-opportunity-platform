@@ -1709,8 +1709,8 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
 }
 
 /* 三期：全局视角胶囊（一人多职时出现，单职能不渲染） */
-/* 七期 A-04：视角切换是苹果凹槽分段器——中性灰槽 + 白色滑块 + 主色文字，不做整块蓝底 */
-.lens {
+/* 七期 A-04：视角切换是苹果凹槽分段器——中性灰槽 + 白色滑块 + 主色文字，不做整块蓝底（仅新版） */
+html[data-ui-edition='apple'] .lens {
   display: inline-flex;
   gap: 2px;
   padding: 2px;
@@ -1720,7 +1720,7 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   border-radius: 9px;
 }
 
-.lens__item {
+html[data-ui-edition='apple'] .lens__item {
   height: 24px;
   padding: 0 11px;
   font-size: 12.5px;
@@ -1732,11 +1732,11 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   border-radius: 7px;
 }
 
-.lens__item:hover {
+html[data-ui-edition='apple'] .lens__item:hover {
   color: var(--ap-ink-1, var(--el-text-color-primary));
 }
 
-.lens__item.is-active {
+html[data-ui-edition='apple'] .lens__item.is-active {
   font-weight: 500;
   color: var(--ap-ink-1, var(--el-text-color-primary));
   background: var(--ap-bg-knob, #fff);
@@ -1811,7 +1811,7 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
 }
 
 /* 04 的规则：每个数字都能点进对应列表，鼠标移上去要能看出来（R-01：只在 KPI 格子上变底色） */
-.ask__item.is-link:hover {
+html[data-ui-edition='apple'] .ask__item.is-link:hover {
   background: var(--ch-surface-subtle, var(--el-fill-color-light));
 }
 
@@ -1880,11 +1880,11 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
 }
 
 /*
- * 七期 A-04：无外盒 KPI 横梁
+ * 七期 A-04：无外盒 KPI 横梁（仅新版）
  *   格与格之间只留一条 0.5px 半截悬空竖切线（上下各缩 14px），
  *   「价值」跟「还欠」两块用左侧 3px 语义色小段标识，比整块灰盒子干净。
  */
-.ask {
+html[data-ui-edition='apple'] .ask {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   align-items: stretch;
@@ -1894,7 +1894,7 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   border-radius: 0;
 }
 
-.ask__item {
+html[data-ui-edition='apple'] .ask__item {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -1903,12 +1903,12 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   border-radius: 0;
 }
 
-.ask__item + .ask__item {
+html[data-ui-edition='apple'] .ask__item + .ask__item {
   padding-left: 20px;
   border-left: 0;
 }
 
-.ask__item + .ask__item::before {
+html[data-ui-edition='apple'] .ask__item + .ask__item::before {
   position: absolute;
   top: 6px;
   bottom: 8px;
@@ -1918,8 +1918,8 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   background: var(--ap-line, var(--dash-line));
 }
 
-.ask__item.is-debt::after,
-.ask__item.is-unsigned::after {
+html[data-ui-edition='apple'] .ask__item.is-debt::after,
+html[data-ui-edition='apple'] .ask__item.is-unsigned::after {
   position: absolute;
   top: 6px;
   bottom: 10px;
@@ -1930,7 +1930,7 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   border-radius: 2px;
 }
 
-.ask__item.is-debt::after {
+html[data-ui-edition='apple'] .ask__item.is-debt::after {
   background: var(--ap-ruby, var(--dash-debt));
 }
 
@@ -1938,7 +1938,7 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   background: transparent;
 }
 
-.ask__top {
+html[data-ui-edition='apple'] .ask__top {
   display: flex;
   gap: 7px;
   align-items: center;
@@ -1947,7 +1947,7 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
 }
 
 /* 语义图标井：16px 四边形浅底 + 1.65px 线性图标 */
-.ask__ico {
+html[data-ui-edition='apple'] .ask__ico {
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -1960,26 +1960,27 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   border-radius: 7px;
 }
 
-.ask__ico.is-uncollected {
+html[data-ui-edition='apple'] .ask__ico.is-uncollected {
   color: var(--ap-cobalt, var(--el-color-primary));
   background: var(--ap-cobalt-bg, var(--el-color-primary-light-9));
   border-color: var(--ap-cobalt-bd, transparent);
 }
 
-.ask__ico.is-debt {
+html[data-ui-edition='apple'] .ask__ico.is-debt {
   color: var(--ap-ruby, var(--dash-debt));
   background: var(--ap-ruby-bg, var(--el-color-danger-light-9));
   border-color: var(--ap-ruby-bd, transparent);
 }
 
-.ask__ico.is-unsigned {
+html[data-ui-edition='apple'] .ask__ico.is-unsigned {
   color: var(--ap-amber, var(--el-color-warning));
   background: var(--ap-amber-bg, var(--el-color-warning-light-9));
   border-color: var(--ap-amber-bd, transparent);
 }
 
-.ask__label {
-  flex: 1;
+html[data-ui-edition='apple'] .ask__label {
+  flex: 0 1 auto;
+  min-width: 0;
   min-width: 0;
   overflow: hidden;
   font-size: 12.5px;
@@ -1988,8 +1989,13 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   white-space: nowrap;
 }
 
+/* 标签后面的圆环胶囊右对齐，挤的时候标签自己省略，不把胶囊顶出行 */
+html[data-ui-edition='apple'] .ask__top .ch-badge {
+  margin-left: auto;
+}
+
 /* 底部 3.5px 圆角微轨：浅槽 + 语义色进度 */
-.ask__rail {
+html[data-ui-edition='apple'] .ask__rail {
   height: 3.5px;
   margin-top: 10px;
   overflow: hidden;
@@ -1997,7 +2003,7 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   border-radius: 2px;
 }
 
-.ask__rail i {
+html[data-ui-edition='apple'] .ask__rail i {
   display: block;
   height: 100%;
   background: var(--ap-cobalt, var(--el-color-primary));
@@ -2005,11 +2011,11 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   transition: width 0.3s ease;
 }
 
-.ask__rail.is-debt i {
+html[data-ui-edition='apple'] .ask__rail.is-debt i {
   background: var(--ap-ruby, var(--dash-debt));
 }
 
-.ask__rail.is-unsigned i {
+html[data-ui-edition='apple'] .ask__rail.is-unsigned i {
   background: var(--ap-amber, var(--el-color-warning));
 }
 
