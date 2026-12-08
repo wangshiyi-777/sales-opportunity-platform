@@ -1,129 +1,218 @@
 <template>
-  <Drawer :title="dialogTitle" v-model="dialogVisible" width="560">
+  <Drawer :title="dialogTitle" v-model="dialogVisible" width="580">
     <el-form
       ref="formRef"
       :model="formData"
       :rules="formRules"
       label-position="top"
       v-loading="formLoading"
+      class="rpf-form"
     >
-      <el-divider content-position="left">基本信息</el-divider>
-      <el-form-item label="本方合同" prop="contractId">
-        <ContractSelect
-          v-model="formData.contractId"
-          kind="own"
-          :disabled="formType === 'update'"
-          placeholder="搜索本方合同名称"
-        />
-      </el-form-item>
-      <el-form-item label="合同内期次编号" prop="installmentNo">
-        <el-input-number v-model="formData.installmentNo" :min="1" class="!w-full" />
-      </el-form-item>
-      <el-form-item label="应收款项名称" prop="name">
-        <el-input v-model="formData.name" placeholder="请输入应收款项名称" />
-      </el-form-item>
-      <el-form-item label="预计付款主体" prop="payerPartyId">
-        <PartySelect v-model="formData.payerPartyId" placeholder="搜索付款主体名称" />
-      </el-form-item>
-      <el-divider content-position="left">金额与触发</el-divider>
-      <el-form-item label="本期应收金额" prop="amount">
-        <el-input v-model="formData.amount" placeholder="最多两位小数">
-          <template #append>元</template>
-        </el-input>
-        <div v-if="amountWan" class="mt-2px text-12px text-[#5C6066]">= {{ amountWan }}</div>
-      </el-form-item>
-      <el-form-item label="触发依据" prop="triggerType">
-        <el-select
-          v-model="formData.triggerType"
-          placeholder="请选择触发依据"
-          class="!w-full"
-          @change="handleTriggerChange"
+      <section class="ap-form-group">
+        <div class="ap-form-group__title">
+          <ChIcon name="file-text" :size="13" />
+          <span>这一期挂在哪份合同</span>
+          <span class="ap-form-group__hint">
+            <ChBadge v-if="amountWan" tone="emerald" icon="coin">{{ amountWan }}</ChBadge>
+          </span>
+        </div>
+        <div class="af-cell__body">
+          <div class="rpf-form__row">
+            <span class="rpf-form__label"><ChIcon name="file-text" :size="14" />本方合同</span>
+            <div class="rpf-form__value">
+              <el-form-item prop="contractId" class="rpf-form__item">
+                <ContractSelect
+                  v-model="formData.contractId"
+                  kind="own"
+                  :disabled="formType === 'update'"
+                  placeholder="搜索本方合同名称"
+                />
+              </el-form-item>
+            </div>
+          </div>
+          <div class="rpf-form__row">
+            <span class="rpf-form__label"><ChIcon name="layers" :size="14" />应收名称</span>
+            <div class="rpf-form__value">
+              <el-form-item prop="name" class="rpf-form__item">
+                <el-input v-model="formData.name" placeholder="例如：首款 30% / 初验款" />
+              </el-form-item>
+            </div>
+          </div>
+        </div>
+        <div class="ap-form-grid-2 af-grid">
+          <div class="af-cell">
+            <div class="af-cell__head"><ChIcon name="layers" :size="13" />期次编号</div>
+            <el-form-item prop="installmentNo">
+              <el-input-number v-model="formData.installmentNo" :min="1" controls-position="right" class="!w-full" />
+            </el-form-item>
+          </div>
+          <div class="af-cell">
+            <div class="af-cell__head"><ChIcon name="building" :size="13" />预计付款主体</div>
+            <el-form-item prop="payerPartyId">
+              <PartySelect v-model="formData.payerPartyId" placeholder="搜索付款主体名称" />
+            </el-form-item>
+          </div>
+        </div>
+      </section>
+
+      <section class="ap-form-group">
+        <div class="ap-form-group__title">
+          <ChIcon name="coin" :size="13" />
+          <span>金额与触发</span>
+          <span class="ap-form-group__hint">金额按份内这一期应收回多少填</span>
+        </div>
+        <el-form-item prop="amount" class="rpf-form__item--block">
+          <el-input v-model="formData.amount" placeholder="最多两位小数">
+            <template #append>元</template>
+          </el-input>
+          <div v-if="amountWan" class="rpf-form__hint">= {{ amountWan }}</div>
+        </el-form-item>
+        <div class="ap-form-grid-2 af-grid">
+          <div class="af-cell">
+            <div class="af-cell__head"><ChIcon name="layers" :size="13" />触发依据</div>
+            <el-form-item prop="triggerType">
+              <el-select
+                v-model="formData.triggerType"
+                placeholder="请选择触发依据"
+                class="!w-full"
+                @change="handleTriggerChange"
+              >
+                <el-option
+                  v-for="dict in getStrDictOptions(DICT_TYPE.CHANNEL_RECEIVABLE_PLAN_TRIGGER_TYPE)"
+                  :key="dict.value"
+                  :label="dict.label"
+                  :value="dict.value"
+                />
+              </el-select>
+            </el-form-item>
+          </div>
+          <div class="af-cell">
+            <div class="af-cell__head"><ChIcon name="layers" :size="13" />收款类型</div>
+            <el-form-item>
+              <el-select v-model="formData.planKind" class="!w-full" placeholder="阶段款">
+                <el-option label="预付款" value="advance" />
+                <el-option label="阶段款" value="progress" />
+                <el-option label="终验款" value="final_accept" />
+                <el-option label="质保尾款" value="warranty" />
+                <el-option label="按年维保费" value="annual" />
+              </el-select>
+            </el-form-item>
+          </div>
+        </div>
+        <div v-if="formData.triggerType === 'milestone'" class="ap-form-grid-2 af-grid">
+          <div class="af-cell">
+            <div class="af-cell__head"><ChIcon name="check" :size="13" />挂到哪个里程碑</div>
+            <el-form-item prop="acceptanceId">
+              <el-select
+                v-model="formData.acceptanceId"
+                :placeholder="formData.contractId ? '请选择里程碑' : '请先选择本方合同'"
+                :disabled="!formData.contractId"
+                :loading="milestoneLoading"
+                clearable
+                class="!w-full"
+              >
+                <el-option
+                  v-for="item in milestones"
+                  :key="item.id"
+                  :label="milestoneLabel(item)"
+                  :value="item.id!"
+                >
+                  <span>{{ milestoneName(item) }}</span>
+                  <span
+                    v-if="milestoneStatusText(item)"
+                    class="ml-6px text-12px text-[var(--el-text-color-secondary)]"
+                  >
+                    {{ milestoneStatusText(item) }}
+                  </span>
+                </el-option>
+              </el-select>
+            </el-form-item>
+          </div>
+          <div class="af-cell">
+            <div class="af-cell__head"><ChIcon name="calendar" :size="13" />到期日</div>
+            <el-form-item prop="dueDate">
+              <el-date-picker
+                v-model="formData.dueDate"
+                value-format="YYYY-MM-DD"
+                type="date"
+                class="!w-full"
+              />
+            </el-form-item>
+          </div>
+        </div>
+        <div v-else class="ap-form-grid-2 af-grid">
+          <div class="af-cell">
+            <div class="af-cell__head"><ChIcon name="calendar" :size="13" />到期日</div>
+            <el-form-item prop="dueDate">
+              <el-date-picker
+                v-model="formData.dueDate"
+                value-format="YYYY-MM-DD"
+                type="date"
+                class="!w-full"
+              />
+            </el-form-item>
+          </div>
+          <div class="af-cell">
+            <div class="af-cell__head"><ChIcon name="alert-circle" :size="13" />付款触发条件</div>
+            <el-form-item prop="triggerDescription">
+              <el-input v-model="formData.triggerDescription" placeholder="可填写付款触发条件描述" />
+            </el-form-item>
+          </div>
+        </div>
+        <div
+          v-if="['signing', 'milestone'].includes(formData.triggerType ?? '')"
+          class="ap-form-grid-2 af-grid"
         >
-          <el-option
-            v-for="dict in getStrDictOptions(DICT_TYPE.CHANNEL_RECEIVABLE_PLAN_TRIGGER_TYPE)"
-            :key="dict.value"
-            :label="dict.label"
-            :value="dict.value"
+          <div class="af-cell">
+            <div class="af-cell__head"><ChIcon name="clock" :size="13" />账期天数</div>
+            <el-form-item prop="paymentTermDays">
+              <el-input-number
+                v-model="formData.paymentTermDays"
+                :min="0"
+                :max="3650"
+                :step="15"
+                controls-position="right"
+                class="!w-full"
+              />
+            </el-form-item>
+          </div>
+          <div v-if="formData.planKind === 'warranty'" class="af-cell">
+            <div class="af-cell__head"><ChIcon name="clock" :size="13" />质保期（天）</div>
+            <el-form-item>
+              <el-input-number v-model="formData.warrantyDays" :min="0" placeholder="默认 365" controls-position="right" class="!w-full" />
+            </el-form-item>
+          </div>
+          <div v-else class="af-cell">
+            <div class="af-cell__head"><ChIcon name="file-text" :size="13" />付款触发条件</div>
+            <el-form-item prop="triggerDescription">
+              <el-input v-model="formData.triggerDescription" placeholder="可填写付款触发条件描述" />
+            </el-form-item>
+          </div>
+        </div>
+        <div v-if="formData.triggerType === 'milestone' || formData.triggerType === 'signing'" class="af-foot-note">
+          {{ formData.triggerType === 'signing' ? '合同签署' : '里程碑完成' }}后 N 天到期；不填按当天到期。
+        </div>
+      </section>
+
+      <section class="ap-form-group">
+        <div class="ap-form-group__title">
+          <ChIcon name="phone" :size="13" />
+          <span>谁来催</span>
+        </div>
+        <el-form-item prop="ownerUserId" class="rpf-form__item--block">
+          <UserSelect v-model="formData.ownerUserId" placeholder="请选择催收负责人" />
+        </el-form-item>
+        <el-form-item prop="remark" class="rpf-form__item--block">
+          <el-input
+            v-model="formData.remark"
+            type="textarea"
+            :rows="3"
+            maxlength="1000"
+            show-word-limit
+            placeholder="例如：客户说签完走内控，月底前能付"
           />
-        </el-select>
-      </el-form-item>
-      <el-form-item
-        v-if="formData.triggerType === 'milestone'"
-        label="挂到哪个里程碑"
-        prop="acceptanceId"
-      >
-        <el-select
-          v-model="formData.acceptanceId"
-          :placeholder="formData.contractId ? '请选择里程碑' : '请先选择本方合同'"
-          :disabled="!formData.contractId"
-          :loading="milestoneLoading"
-          clearable
-          class="!w-full"
-        >
-          <el-option
-            v-for="item in milestones"
-            :key="item.id"
-            :label="milestoneLabel(item)"
-            :value="item.id!"
-          >
-            <span>{{ milestoneName(item) }}</span>
-            <span
-              v-if="milestoneStatusText(item)"
-              class="ml-6px text-12px text-[var(--el-text-color-secondary)]"
-            >
-              {{ milestoneStatusText(item) }}
-            </span>
-          </el-option>
-        </el-select>
-      </el-form-item>
-      <el-form-item label="付款触发条件" prop="triggerDescription">
-        <el-input v-model="formData.triggerDescription" placeholder="可填写付款触发条件描述" />
-      </el-form-item>
-      <el-form-item label="收款类型">
-        <el-select v-model="formData.planKind" class="!w-full" placeholder="阶段款">
-          <el-option label="预付款" value="advance" />
-          <el-option label="阶段款" value="progress" />
-          <el-option label="终验款" value="final_accept" />
-          <el-option label="质保尾款" value="warranty" />
-          <el-option label="按年维保费" value="annual" />
-        </el-select>
-      </el-form-item>
-      <el-form-item v-if="formData.planKind === 'warranty'" label="质保期（天）">
-        <el-input-number v-model="formData.warrantyDays" :min="0" placeholder="默认 365" />
-      </el-form-item>
-      <el-form-item label="到期日" prop="dueDate">
-        <el-date-picker
-          v-model="formData.dueDate"
-          value-format="YYYY-MM-DD"
-          type="date"
-          class="!w-full"
-        />
-      </el-form-item>
-      <el-form-item
-        v-if="['signing', 'milestone'].includes(formData.triggerType ?? '')"
-        label="账期天数"
-        prop="paymentTermDays"
-      >
-        <el-input-number
-          v-model="formData.paymentTermDays"
-          :min="0"
-          :max="3650"
-          :step="15"
-          controls-position="right"
-          class="!w-180px"
-        />
-        <span class="ml-8px text-12px text-[var(--el-text-color-secondary)]">
-          {{ formData.triggerType === 'signing' ? '合同签署' : '里程碑完成' }}后 N
-          天到期；不填按当天到期
-        </span>
-      </el-form-item>
-      <el-divider content-position="left">催收与备注</el-divider>
-      <el-form-item label="催收负责人" prop="ownerUserId">
-        <UserSelect v-model="formData.ownerUserId" placeholder="请选择催收负责人" />
-      </el-form-item>
-      <el-form-item label="应收备注" prop="remark">
-        <el-input v-model="formData.remark" type="textarea" :rows="3" />
-      </el-form-item>
+        </el-form-item>
+      </section>
     </el-form>
     <template #footer>
       <el-button type="primary" :loading="formLoading" @click="submitForm">
@@ -141,7 +230,9 @@ import { AcceptanceApi, Acceptance } from '@/api/channel/acceptance'
 import ContractSelect from '../components/ContractSelect.vue'
 import PartySelect from '../components/PartySelect.vue'
 import UserSelect from '../components/UserSelect.vue'
-import { formatAmountWan } from '../components/useChannelFormat'
+import { formatWan } from '../components/useChannelFormat'
+import ChIcon from '../components/ChIcon.vue'
+import ChBadge from '../components/ChBadge.vue'
 
 defineOptions({ name: 'ChannelReceivablePlanForm' })
 const { t } = useI18n()
@@ -158,12 +249,12 @@ const moneyRule = {
 }
 type FormModel = Omit<ReceivablePlan, 'payerPartyId'> & { payerPartyId?: number }
 const formData = ref<FormModel>({ status: 'active', currency: 'CNY', triggerType: 'date' })
-/** 金额实时换算成「万」，避免用户数位数（25 的表单规范） */
+/** 本期应收金额实时换算成「万」，避免用户数位数（25 的表单规范）；口径与全站一致走 formatWan */
 const amountWan = computed(() => {
   const raw = formData.value.amount
   const num = Number(raw)
   if (!raw || Number.isNaN(num)) return ''
-  return formatAmountWan(num)
+  return formatWan(num)
 })
 
 /** 里程碑触发：按所选合同拉该合同所在项目的里程碑 */
@@ -315,3 +406,58 @@ const submitForm = async () => {
 }
 defineExpose({ open })
 </script>
+
+<style lang="scss" scoped>
+.rpf-form__row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 46px;
+  border-top: 0.5px solid var(--ap-line-soft, var(--el-border-color-lighter));
+
+  &:first-child {
+    border-top: 0;
+  }
+}
+
+.rpf-form__label {
+  display: flex;
+  flex: none;
+  gap: 7px;
+  align-items: center;
+  width: 82px;
+  font-size: 12.5px;
+  color: var(--ap-ink-2, var(--el-text-color-regular));
+}
+
+.rpf-form__value {
+  flex: 1;
+  min-width: 0;
+}
+
+.rpf-form__item {
+  margin-bottom: 6px;
+}
+
+.rpf-form__item--block {
+  margin-bottom: 8px;
+}
+
+.rpf-form__hint {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--ap-ink-3, var(--el-text-color-secondary));
+  font-variant-numeric: tabular-nums;
+}
+
+/* 老版：字段轴收起，恢复普通上下堆叠 */
+html[data-ui-edition='classic'] .rpf-form__row {
+  display: block;
+  min-height: 0;
+  border-top: 0;
+}
+
+html[data-ui-edition='classic'] .rpf-form__label {
+  display: none;
+}
+</style>

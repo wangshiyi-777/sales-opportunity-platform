@@ -1,5 +1,5 @@
 import router from './router'
-import type { RouteRecordRaw } from 'vue-router'
+import type { LocationQueryRaw, RouteRecordRaw } from 'vue-router'
 import { isRelogin } from '@/config/axios/service'
 import { getAccessToken, removeToken } from '@/utils/auth'
 import { useTitle } from '@/hooks/web/useTitle'
@@ -10,6 +10,7 @@ import { useUserStoreWithOut } from '@/store/modules/user'
 import { usePermissionStoreWithOut } from '@/store/modules/permission'
 import { parseRouteLocation } from '@/utils/routeParams'
 import { resolveLegacyChannelRoute } from '@/router/legacyChannelRoutes'
+import { resolveLegacyLeafRoute } from '@/router/legacyLeafRoutes'
 
 const { start, done } = useNProgress()
 
@@ -54,6 +55,20 @@ router.beforeEach(async (to, from, next) => {
   const legacy = resolveLegacyChannelRoute(to.path)
   if (legacy) {
     next({ path: legacy.path, query: { ...to.query, ...legacy.query }, replace: true })
+    return
+  }
+  // 平铺旧菜单留下的叶子路径（合同 / 到账 / 核销 …）也接到新位置，别让书签落到 404
+  const leaf = resolveLegacyLeafRoute(to.path)
+  if (leaf) {
+    const [leafPath, search] = leaf.split('?')
+    const query: LocationQueryRaw = { ...to.query }
+    if (search) {
+      search.split('&').forEach((pair) => {
+        const [key, value] = pair.split('=')
+        if (key) query[key] = decodeURIComponent(value ?? '')
+      })
+    }
+    next({ path: leafPath, query, replace: true })
     return
   }
   if (getAccessToken()) {

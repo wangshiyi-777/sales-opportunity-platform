@@ -1,53 +1,91 @@
 <template>
-  <Drawer v-model="visible" :title="drawerTitle" width="480px">
-    <el-form :model="form" label-width="90px">
-      <el-form-item label="本方合同">
-        <!-- 从项目详情进来：只列当前项目的本方合同，选不到别的项目；只有一个时自动带上 -->
-        <ContractSelect
-          v-model="form.contractId"
-          kind="own"
-          :opportunity-id="fixedOpportunityId"
-          :placeholder="fixedOpportunityId ? '本项目本方合同' : '选择本方合同，可留空'"
-        />
-        <div
-          v-if="fixedOpportunityId"
-          class="mt-2px text-12px text-[var(--el-text-color-secondary)]"
-        >
-          已限定为本项目「{{ opportunityName || '当前项目' }}」的本方合同
+  <Drawer v-model="visible" :title="drawerTitle" width="520px">
+    <el-form :model="form" label-position="top" class="cad-form">
+      <section class="ap-form-group">
+        <div class="ap-form-group__title">
+          <ChIcon name="file-text" :size="13" />
+          <span>归到哪份合同</span>
+          <span class="ap-form-group__hint">
+            <ChBadge v-if="recognizing" tone="cobalt" icon="dot">识别中</ChBadge>
+          </span>
         </div>
-      </el-form-item>
-      <el-form-item label="盖章合同" required>
-        <ChannelUploadFile v-model="form.fileIds" :limit="1" />
-        <div
-          v-if="recognizing"
-          class="mt-2px text-12px text-[var(--el-text-color-secondary)]"
-        >
-          识别中…
+        <div class="cad-form__field">
+          <div class="af-cell__head"><ChIcon name="file-text" :size="13" />本方合同</div>
+          <el-form-item>
+            <!-- 从项目详情进来：只列当前项目的本方合同，选不到别的项目；只有一个时自动带上 -->
+            <ContractSelect
+              v-model="form.contractId"
+              kind="own"
+              :opportunity-id="fixedOpportunityId"
+              :placeholder="fixedOpportunityId ? '本项目本方合同' : '选择本方合同，可留空'"
+            />
+          </el-form-item>
+          <div v-if="fixedOpportunityId" class="cad-form__muted">
+            已限定为本项目「{{ opportunityName || '当前项目' }}」的本方合同
+          </div>
         </div>
-      </el-form-item>
-      <div
-        v-if="!recognizing && (recognizeInfo.contractName || recognizeInfo.signedDate || recognizeInfo.partyA || recognizeInfo.partyB)"
-        class="mb-12px rounded bg-[var(--el-fill-color-light)] p-8px text-12px text-[var(--el-text-color-secondary)]"
-      >
-        <div v-if="recognizeInfo.contractName">合同名称：{{ recognizeInfo.contractName }}</div>
-        <div v-if="recognizeInfo.signedDate">签署日期：{{ recognizeInfo.signedDate }}</div>
-        <div v-if="recognizeInfo.partyA">甲方：{{ recognizeInfo.partyA }}</div>
-        <div v-if="recognizeInfo.partyB">乙方：{{ recognizeInfo.partyB }}</div>
-      </div>
-      <div
-        v-else-if="!recognizing && recognizeMessage"
-        class="mb-12px text-12px text-[var(--el-text-color-warning)]"
-      >
-        {{ recognizeMessage }}
-      </div>
-      <el-form-item label="合同金额">
-        <el-input v-model="form.amount" placeholder="识别后自动填写，可修改">
-          <template #append>元</template>
-        </el-input>
-      </el-form-item>
-      <el-form-item label="备注">
-        <el-input v-model="form.remark" maxlength="500" />
-      </el-form-item>
+      </section>
+
+      <section class="ap-form-group">
+        <div class="ap-form-group__title">
+          <ChIcon name="inbox" :size="13" />
+          <span>盖章合同与识别结果</span>
+          <span class="ap-form-group__hint">上传后自动看图识别</span>
+        </div>
+        <div class="cad-form__field">
+          <div class="af-cell__head"><ChIcon name="inbox" :size="13" />盖章合同</div>
+          <el-form-item required>
+            <ChannelUploadFile v-model="form.fileIds" :limit="1" />
+          </el-form-item>
+          <div v-if="recognizing" class="cad-form__muted">识别中…</div>
+        </div>
+        <div
+          v-if="!recognizing && (recognizeInfo.contractName || recognizeInfo.signedDate || recognizeInfo.partyA || recognizeInfo.partyB)"
+          class="cad-form__recognized"
+        >
+          <div class="cad-form__recognized-head">
+            <ChIcon name="sparkles" :size="12" />
+            图里读到的（请核对）
+          </div>
+          <div v-if="recognizeInfo.contractName" class="cad-form__kv">
+            <span>合同名称</span><b>{{ recognizeInfo.contractName }}</b>
+          </div>
+          <div v-if="recognizeInfo.signedDate" class="cad-form__kv">
+            <span>签署日期</span><b>{{ recognizeInfo.signedDate }}</b>
+          </div>
+          <div v-if="recognizeInfo.partyA" class="cad-form__kv">
+            <span>甲方</span><b>{{ recognizeInfo.partyA }}</b>
+          </div>
+          <div v-if="recognizeInfo.partyB" class="cad-form__kv">
+            <span>乙方</span><b>{{ recognizeInfo.partyB }}</b>
+          </div>
+        </div>
+        <div v-else-if="!recognizing && recognizeMessage" class="cad-form__warn">
+          <ChIcon name="alert-circle" :size="12" />
+          {{ recognizeMessage }}
+        </div>
+      </section>
+
+      <section class="ap-form-group">
+        <div class="ap-form-group__title">
+          <ChIcon name="coin" :size="13" />
+          <span>金额与备注</span>
+        </div>
+        <div class="cad-form__field">
+          <div class="af-cell__head"><ChIcon name="coin" :size="13" />合同金额</div>
+          <el-form-item>
+            <el-input v-model="form.amount" placeholder="识别后自动填写，可修改">
+              <template #append>元</template>
+            </el-input>
+          </el-form-item>
+        </div>
+        <div class="cad-form__field">
+          <div class="af-cell__head"><ChIcon name="file-text" :size="13" />备注</div>
+          <el-form-item>
+            <el-input v-model="form.remark" maxlength="500" placeholder="可留空" />
+          </el-form-item>
+        </div>
+      </section>
     </el-form>
     <template #footer>
       <el-button @click="visible = false">取消</el-button>
@@ -65,6 +103,8 @@ import { OpportunityApi } from '@/api/channel/opportunity'
 import { parseFileIds } from './useChannelFiles'
 import ChannelUploadFile from './ChannelUploadFile.vue'
 import ContractSelect from './ContractSelect.vue'
+import ChIcon from './ChIcon.vue'
+import ChBadge from './ChBadge.vue'
 
 /**
  * 上传盖章合同（合同归档核对）。
@@ -217,3 +257,61 @@ const submit = async () => {
 
 defineExpose({ open })
 </script>
+
+<style lang="scss" scoped>
+.cad-form__field {
+  padding: 2px 0 8px;
+}
+
+.cad-form__field .el-form-item {
+  margin-bottom: 6px;
+}
+
+.cad-form__muted {
+  font-size: 11.5px;
+  color: var(--ap-ink-3, var(--el-text-color-secondary));
+}
+
+/* 识别结果：盒内一小段切线分格，不再套一层灰底圆角卡 */
+.cad-form__recognized {
+  padding: 8px 0 10px;
+  border-top: 0.5px solid var(--ap-line-soft, var(--el-border-color-lighter));
+}
+
+.cad-form__recognized-head {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  margin-bottom: 4px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ap-cobalt, var(--el-color-primary));
+}
+
+.cad-form__kv {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  padding: 3px 0;
+  font-size: 12.5px;
+  color: var(--ap-ink-2, var(--el-text-color-regular));
+
+  b {
+    overflow: hidden;
+    font-weight: 500;
+    color: var(--ap-ink-1, var(--el-text-color-primary));
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.cad-form__warn {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  padding: 6px 0 10px;
+  font-size: 12px;
+  color: var(--ap-amber, var(--el-color-warning-dark-2));
+  border-top: 0.5px solid var(--ap-line-soft, var(--el-border-color-lighter));
+}
+</style>

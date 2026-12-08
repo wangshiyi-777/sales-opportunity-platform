@@ -2,7 +2,7 @@
   <Drawer
     :title="formType === 'create' ? '登记待开票' : '修改待开票'"
     v-model="dialogVisible"
-    width="560"
+    width="600"
   >
     <el-form
       ref="formRef"
@@ -10,65 +10,144 @@
       :rules="formRules"
       label-position="top"
       v-loading="formLoading"
+      class="inf-form"
     >
-      <el-form-item v-if="!fixedPlan" label="本方合同" required>
-        <ContractSelect v-model="formData.contractId" :disabled="formType === 'update'" />
-      </el-form-item>
-      <el-form-item v-if="fixedPlan" label="应收计划">
-        <ReceivablePlanSelect v-model="formData.receivablePlanId" disabled :contract-id="formData.contractId" />
-      </el-form-item>
-      <el-form-item v-else label="分摊方式">
-        <el-radio-group v-model="allocationMode">
-          <el-radio value="auto">按期次顺位</el-radio>
-          <el-radio value="manual">手动分摊</el-radio>
-        </el-radio-group>
-      </el-form-item>
-      <template v-if="!fixedPlan && allocationMode === 'manual'">
-        <el-form-item v-for="(allocation, index) in allocations" :key="index" :label="'分摊 ' + (index + 1)">
-          <div class="flex gap-8px w-full">
-            <ReceivablePlanSelect v-model="allocation.receivablePlanId" :contract-id="formData.contractId" />
-            <el-input v-model="allocation.amount" placeholder="金额" />
-            <el-button link type="danger" @click="allocations.splice(index, 1)">移除</el-button>
+      <section class="ap-form-group">
+        <div class="ap-form-group__title">
+          <ChIcon name="file-text" :size="13" />
+          <span>开哪张票</span>
+          <span class="ap-form-group__hint">
+            <ChBadge v-if="amountWan" tone="cobalt" icon="coin">{{ amountWan }}</ChBadge>
+          </span>
+        </div>
+        <div class="ap-form-grid-2 af-grid">
+          <div v-if="!fixedPlan" class="af-cell">
+            <div class="af-cell__head"><ChIcon name="file-text" :size="13" />本方合同</div>
+            <el-form-item required>
+              <ContractSelect v-model="formData.contractId" :disabled="formType === 'update'" />
+            </el-form-item>
           </div>
+          <div v-if="fixedPlan" class="af-cell">
+            <div class="af-cell__head"><ChIcon name="layers" :size="13" />应收计划</div>
+            <el-form-item>
+              <ReceivablePlanSelect
+                v-model="formData.receivablePlanId"
+                disabled
+                :contract-id="formData.contractId"
+              />
+            </el-form-item>
+          </div>
+          <div v-else class="af-cell">
+            <div class="af-cell__head"><ChIcon name="layers" :size="13" />分摊方式</div>
+            <div class="af-cell__body">
+              <el-form-item>
+                <el-radio-group v-model="allocationMode">
+                  <el-radio value="auto">按期次顺位</el-radio>
+                  <el-radio value="manual">手动分摊</el-radio>
+                </el-radio-group>
+              </el-form-item>
+            </div>
+          </div>
+        </div>
+        <div v-if="!fixedPlan && allocationMode === 'manual'" class="inf-allocate">
+          <div class="inf-allocate__head">
+            <span class="af-cell__head"><ChIcon name="layers" :size="13" />分摊到哪几期</span>
+            <button type="button" class="inf-allocate__add" @click="allocations.push({ amount: '' })">
+              <ChIcon name="plus" :size="12" />
+              添加分摊期次
+            </button>
+          </div>
+          <div v-for="(allocation, index) in allocations" :key="index" class="inf-allocate__row">
+            <span class="inf-allocate__no">{{ index + 1 }}</span>
+            <ReceivablePlanSelect
+              v-model="allocation.receivablePlanId"
+              :contract-id="formData.contractId"
+              class="inf-allocate__plan"
+            />
+            <el-input v-model="allocation.amount" placeholder="金额" class="inf-allocate__amount">
+              <template #append>元</template>
+            </el-input>
+            <button
+              type="button"
+              class="inf-allocate__remove"
+              title="移除这一期"
+              @click="allocations.splice(index, 1)"
+            >
+              <ChIcon name="close" :size="13" />
+            </button>
+          </div>
+          <div v-if="!allocations.length" class="inf-allocate__empty">
+            还没分期，点右上「添加分摊期次」，或切回「按期次顺位」自动摊
+          </div>
+        </div>
+      </section>
+
+      <section class="ap-form-group">
+        <div class="ap-form-group__title">
+          <ChIcon name="coin" :size="13" />
+          <span>票面信息</span>
+          <span class="ap-form-group__hint">金额按价税合计填</span>
+        </div>
+        <div class="ap-form-grid-3 af-grid">
+          <div class="af-cell">
+            <div class="af-cell__head"><ChIcon name="file-text" :size="13" />发票类型</div>
+            <div class="af-cell__body">
+              <el-form-item prop="invoiceType">
+                <el-radio-group v-model="formData.invoiceType">
+                  <el-radio
+                    v-for="dict in getStrDictOptions(DICT_TYPE.CHANNEL_INVOICE_TYPE)"
+                    :key="dict.value"
+                    :value="dict.value"
+                  >
+                    {{ dict.label }}
+                  </el-radio>
+                </el-radio-group>
+              </el-form-item>
+            </div>
+          </div>
+          <div class="af-cell">
+            <div class="af-cell__head"><ChIcon name="coin" :size="13" />开票金额</div>
+            <el-form-item prop="amount">
+              <el-input v-model="formData.amount" placeholder="价税合计，最多两位小数">
+                <template #append>元</template>
+              </el-input>
+              <div v-if="amountWan" class="inf-form__hint">= {{ amountWan }}</div>
+            </el-form-item>
+          </div>
+          <div class="af-cell">
+            <div class="af-cell__head"><ChIcon name="sliders" :size="13" />税率</div>
+            <el-form-item prop="taxRate">
+              <el-input v-model="formData.taxRate" placeholder="如 6，可不填">
+                <template #append>%</template>
+              </el-input>
+            </el-form-item>
+          </div>
+        </div>
+        <div class="ap-form-grid-2 af-grid">
+          <div class="af-cell">
+            <div class="af-cell__head"><ChIcon name="building" :size="13" />购方主体</div>
+            <el-form-item prop="buyerPartyId">
+              <PartySelect v-model="formData.buyerPartyId" placeholder="默认取应收计划的付款方" />
+            </el-form-item>
+          </div>
+          <div class="af-cell">
+            <div class="af-cell__head"><ChIcon name="user" :size="13" />开票负责人</div>
+            <el-form-item prop="ownerUserId">
+              <UserSelect v-model="formData.ownerUserId" />
+            </el-form-item>
+          </div>
+        </div>
+        <el-form-item prop="remark" class="inf-form__item--block">
+          <el-input
+            v-model="formData.remark"
+            type="textarea"
+            :rows="2"
+            maxlength="500"
+            show-word-limit
+            placeholder="开票内容、抬头说明等"
+          />
         </el-form-item>
-        <el-button link type="primary" @click="allocations.push({ amount: '' })">添加分摊期次</el-button>
-      </template>
-      <el-form-item label="发票类型" prop="invoiceType">
-        <el-radio-group v-model="formData.invoiceType">
-          <el-radio
-            v-for="dict in getStrDictOptions(DICT_TYPE.CHANNEL_INVOICE_TYPE)"
-            :key="dict.value"
-            :value="dict.value"
-          >
-            {{ dict.label }}
-          </el-radio>
-        </el-radio-group>
-      </el-form-item>
-      <el-form-item label="开票金额" prop="amount">
-        <el-input v-model="formData.amount" placeholder="价税合计，最多两位小数">
-          <template #append>元</template>
-        </el-input>
-        <div v-if="amountWan" class="mt-2px text-12px text-[#5C6066]">= {{ amountWan }}</div>
-      </el-form-item>
-      <el-form-item label="税率" prop="taxRate">
-        <el-input v-model="formData.taxRate" placeholder="如 6，可不填" class="!w-160px">
-          <template #append>%</template>
-        </el-input>
-      </el-form-item>
-      <el-form-item label="购方主体" prop="buyerPartyId">
-        <PartySelect v-model="formData.buyerPartyId" placeholder="默认取应收计划的付款方" />
-      </el-form-item>
-      <el-form-item label="开票负责人" prop="ownerUserId">
-        <UserSelect v-model="formData.ownerUserId" />
-      </el-form-item>
-      <el-form-item label="备注" prop="remark">
-        <el-input
-          v-model="formData.remark"
-          type="textarea"
-          :rows="2"
-          placeholder="开票内容、抬头说明等"
-        />
-      </el-form-item>
+      </section>
     </el-form>
     <template #footer>
       <el-button type="primary" :loading="formLoading" @click="submitForm">
@@ -89,7 +168,9 @@ import { useUserStore } from '@/store/modules/user'
 import ReceivablePlanSelect from '../components/ReceivablePlanSelect.vue'
 import PartySelect from '../components/PartySelect.vue'
 import UserSelect from '../components/UserSelect.vue'
-import { formatAmountWan } from '../components/useChannelFormat'
+import { formatWan } from '../components/useChannelFormat'
+import ChIcon from '../components/ChIcon.vue'
+import ChBadge from '../components/ChBadge.vue'
 import { generateUUID } from '@/utils'
 
 defineOptions({ name: 'ChannelInvoiceForm' })
@@ -103,12 +184,12 @@ const formRef = ref()
 const allocationMode = ref<'auto' | 'manual'>('auto')
 const allocations = ref<{ receivablePlanId?: number; amount: number | string }[]>([])
 const formData = ref<Invoice>({ invoiceType: 'normal' })
-/** 金额实时换算成「万」，避免用户数位数（25 的表单规范） */
+/** 金额实时换算成「万」，避免用户数位数（25 的表单规范）；口径与全站一致走 formatWan */
 const amountWan = computed(() => {
   const raw = formData.value.amount
   const num = Number(raw)
   if (!raw || Number.isNaN(num)) return ''
-  return formatAmountWan(num)
+  return formatWan(num)
 })
 const MONEY = /^\d{1,16}(\.\d{1,2})?$/
 const formRules = {
@@ -193,3 +274,104 @@ const submitForm = async () => {
 }
 defineExpose({ open })
 </script>
+
+<style lang="scss" scoped>
+.inf-form__hint {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--ap-ink-3, var(--el-text-color-secondary));
+  font-variant-numeric: tabular-nums;
+}
+
+.inf-form__item--block {
+  margin-bottom: 8px;
+}
+
+.inf-allocate {
+  padding: 4px 0 12px;
+
+  &__head {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 2px 0 6px;
+    border-top: 0.5px solid var(--ap-line-soft, var(--el-border-color-lighter));
+  }
+
+  &__add {
+    display: inline-flex;
+    gap: 4px;
+    align-items: center;
+    height: 24px;
+    padding: 0 10px;
+    margin-left: auto;
+    font-size: 12px;
+    color: var(--ap-cobalt, var(--el-color-primary));
+    cursor: pointer;
+    background: var(--ap-cobalt-bg, var(--el-color-primary-light-9));
+    border: 0.5px solid var(--ap-cobalt-bd, var(--el-color-primary-light-7));
+    border-radius: 999px;
+  }
+
+  &__row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 5px 0;
+    border-top: 0.5px solid var(--ap-line-soft, var(--el-border-color-lighter));
+  }
+
+  &__no {
+    flex: none;
+    width: 18px;
+    font-size: 11.5px;
+    color: var(--ap-ink-3, var(--el-text-color-secondary));
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__plan {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__amount {
+    flex: none;
+    width: 168px;
+  }
+
+  &__remove {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    color: var(--ap-ink-3, var(--el-text-color-secondary));
+    cursor: pointer;
+    background: transparent;
+    border: 0.5px solid transparent;
+    border-radius: 999px;
+
+    &:hover {
+      color: var(--ap-ruby, var(--el-color-danger));
+      background: var(--ap-ruby-bg, var(--el-color-danger-light-9));
+      border-color: var(--ap-ruby-bd, var(--el-color-danger-light-7));
+    }
+  }
+
+  &__empty {
+    padding: 8px 0;
+    font-size: 12px;
+    color: var(--ap-ink-3, var(--el-text-color-secondary));
+  }
+}
+
+/* 老版：分摊行退回朴素排版 */
+html[data-ui-edition='classic'] .inf-allocate__add {
+  height: auto;
+  color: var(--el-color-primary);
+  background: transparent;
+  border: 0;
+}
+</style>

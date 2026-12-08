@@ -673,8 +673,12 @@ html[data-ui-edition='apple'] .el-drawer__close-btn:hover {
   background: var(--ap-bg-hover);
 }
 
-/* 右侧抽屉：银雾 / 曜石底舱，头部与底部粘性切线 */
+/* 右侧抽屉：银雾 / 曜石底舱，头部与底部粘性切线（整舱不透明，背后列表不透过） */
 html[data-ui-edition='apple'] .el-drawer {
+  background: var(--ap-bg-shell);
+}
+
+html[data-ui-edition='apple'] .el-drawer__body {
   background: var(--ap-bg-shell);
 }
 

@@ -1,46 +1,92 @@
 <template>
-  <Drawer :title="dialogTitle" v-model="dialogVisible" width="560">
+  <Drawer :title="dialogTitle" v-model="dialogVisible" width="580">
     <el-form
       ref="formRef"
       :model="formData"
       :rules="formRules"
       label-position="top"
       v-loading="formLoading"
+      class="rfm-form"
     >
-      <el-form-item label="所属商机" prop="opportunityId">
-        <OpportunitySelect
-          v-model="formData.opportunityId"
-          :disabled="formType === 'update'"
-          placeholder="搜索商机名称"
-        />
-      </el-form-item>
-      <el-form-item label="实际付款主体" prop="payerPartyId">
-        <PartySelect v-model="formData.payerPartyId" placeholder="搜索付款主体名称" />
-      </el-form-item>
-      <el-form-item label="实际到账金额" prop="amount">
-        <el-input v-model="formData.amount" placeholder="最多两位小数">
-          <template #append>元</template>
-        </el-input>
-        <!-- 25 的规则：金额按元输入，旁边实时换算成「万」，不用自己数位数 -->
-        <div v-if="amountWan" class="mt-2px text-12px text-[#5C6066]">= {{ amountWan }}</div>
-      </el-form-item>
-      <el-form-item label="实际到账时间" prop="receivedTime">
-        <el-date-picker
-          v-model="formData.receivedTime"
-          value-format="x"
-          type="datetime"
-          class="!w-full"
-        />
-      </el-form-item>
-      <el-form-item label="银行交易参考号" prop="bankReference">
-        <el-input v-model="formData.bankReference" placeholder="可留空" />
-      </el-form-item>
-      <el-form-item label="到账凭证" prop="attachmentFileIds">
-        <ChannelUploadFile v-model="formData.attachmentFileIds" :limit="10" />
-      </el-form-item>
-      <el-form-item label="到账备注" prop="remark">
-        <el-input v-model="formData.remark" type="textarea" :rows="3" />
-      </el-form-item>
+      <section class="ap-form-group">
+        <div class="ap-form-group__title">
+          <ChIcon name="wallet" :size="13" />
+          <span>这笔钱是哪一单的</span>
+          <span class="ap-form-group__hint">
+            <ChBadge v-if="amountWan" tone="emerald" icon="coin">{{ amountWan }}</ChBadge>
+          </span>
+        </div>
+        <div class="af-cell__body">
+          <div class="rfm-form__row">
+            <span class="rfm-form__label"><ChIcon name="folder" :size="14" />所属商机</span>
+            <div class="rfm-form__value">
+              <el-form-item prop="opportunityId" class="rfm-form__item">
+                <OpportunitySelect
+                  v-model="formData.opportunityId"
+                  :disabled="formType === 'update'"
+                  placeholder="搜索商机名称"
+                />
+              </el-form-item>
+            </div>
+          </div>
+          <div class="rfm-form__row">
+            <span class="rfm-form__label"><ChIcon name="building" :size="14" />付款主体</span>
+            <div class="rfm-form__value">
+              <el-form-item prop="payerPartyId" class="rfm-form__item">
+                <PartySelect v-model="formData.payerPartyId" placeholder="搜索付款主体名称" />
+              </el-form-item>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="ap-form-group">
+        <div class="ap-form-group__title">
+          <ChIcon name="coin" :size="13" />
+          <span>收到多少、哪天到的</span>
+          <span class="ap-form-group__hint">金额按实际银行流水填</span>
+        </div>
+        <div class="ap-form-grid-2 af-grid">
+          <div class="af-cell">
+            <div class="af-cell__head"><ChIcon name="coin" :size="13" />实际到账金额</div>
+            <el-form-item prop="amount">
+              <el-input v-model="formData.amount" placeholder="最多两位小数">
+                <template #append>元</template>
+              </el-input>
+              <div v-if="amountWan" class="rfm-form__hint">= {{ amountWan }}</div>
+            </el-form-item>
+          </div>
+          <div class="af-cell">
+            <div class="af-cell__head"><ChIcon name="calendar" :size="13" />实际到账时间</div>
+            <el-form-item prop="receivedTime">
+              <el-date-picker
+                v-model="formData.receivedTime"
+                value-format="x"
+                type="datetime"
+                class="!w-full"
+              />
+            </el-form-item>
+          </div>
+        </div>
+        <div class="ap-form-grid-2 af-grid">
+          <div class="af-cell">
+            <div class="af-cell__head"><ChIcon name="file-text" :size="13" />银行交易参考号</div>
+            <el-form-item prop="bankReference">
+              <el-input v-model="formData.bankReference" placeholder="可留空，对账时更好查" />
+            </el-form-item>
+          </div>
+          <div class="af-cell">
+            <div class="af-cell__head"><ChIcon name="file-text" :size="13" />到账备注</div>
+            <el-form-item prop="remark">
+              <el-input v-model="formData.remark" placeholder="例如：首款 30% 先到" />
+            </el-form-item>
+          </div>
+        </div>
+        <div class="rfm-form__files">
+          <div class="af-cell__head"><ChIcon name="inbox" :size="13" />到账凭证</div>
+          <ChannelUploadFile v-model="formData.attachmentFileIds" :limit="10" />
+        </div>
+      </section>
     </el-form>
     <template #footer>
       <el-button type="primary" :loading="formLoading" @click="submitForm">保存</el-button>
@@ -58,8 +104,10 @@ import OpportunitySelect from '../components/OpportunitySelect.vue'
 import PartySelect from '../components/PartySelect.vue'
 
 import ChannelUploadFile from '../components/ChannelUploadFile.vue'
-import { formatAmountWan } from '../components/useChannelFormat'
+import { formatWan } from '../components/useChannelFormat'
 import { useChannelNames } from '../components/useChannelNames'
+import ChIcon from '../components/ChIcon.vue'
+import ChBadge from '../components/ChBadge.vue'
 import { generateUUID } from '@/utils'
 defineOptions({ name: 'ChannelReceiptForm' })
 const { t } = useI18n()
@@ -85,12 +133,12 @@ const dialogTitle = computed(() => {
   const name = formData.value.opportunityId ? opportunityName(formData.value.opportunityId) : ''
   return name ? `${action} · ${name}` : action
 })
-/** 金额实时换算成「万」，避免用户数位数（25 的表单规范） */
+/** 金额实时换算成「万」，避免用户数位数（25 的表单规范）；口径与全站一致走 formatWan */
 const amountWan = computed(() => {
   const raw = formData.value.amount
   const num = Number(raw)
   if (!raw || Number.isNaN(num)) return ''
-  return formatAmountWan(num)
+  return formatWan(num)
 })
 const formRules = {
   opportunityId: [{ required: true, message: '所属商机不能为空', trigger: 'change' }],
@@ -183,3 +231,58 @@ const submitForm = async () => {
 }
 defineExpose({ open })
 </script>
+
+<style lang="scss" scoped>
+.rfm-form__row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 46px;
+  border-top: 0.5px solid var(--ap-line-soft, var(--el-border-color-lighter));
+
+  &:first-child {
+    border-top: 0;
+  }
+}
+
+.rfm-form__label {
+  display: flex;
+  flex: none;
+  gap: 7px;
+  align-items: center;
+  width: 86px;
+  font-size: 12.5px;
+  color: var(--ap-ink-2, var(--el-text-color-regular));
+}
+
+.rfm-form__value {
+  flex: 1;
+  min-width: 0;
+}
+
+.rfm-form__item {
+  margin-bottom: 6px;
+}
+
+.rfm-form__hint {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--ap-ink-3, var(--el-text-color-secondary));
+  font-variant-numeric: tabular-nums;
+}
+
+.rfm-form__files {
+  padding: 2px 0 12px;
+}
+
+/* 老版：字段轴收起，恢复普通上下堆叠 */
+html[data-ui-edition='classic'] .rfm-form__row {
+  display: block;
+  min-height: 0;
+  border-top: 0;
+}
+
+html[data-ui-edition='classic'] .rfm-form__label {
+  display: none;
+}
+</style>

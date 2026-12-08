@@ -1,17 +1,46 @@
 <template>
-  <Drawer v-model="visible" :title="drawerTitle" width="480px">
-    <el-form :model="form" label-width="90px">
-      <el-form-item label="发票照片" required>
-        <ChannelUploadFile v-model="form.fileIds" :limit="1" />
-      </el-form-item>
-      <el-form-item label="关联商机">
-        <!-- 从项目详情进来：商机就是当前项目，固定不可改；从设置页进来才让人手选（可留空） -->
-        <el-input v-if="fixedOpportunityId" :model-value="opportunityName || '当前项目'" disabled />
-        <OpportunitySelect v-else v-model="form.opportunityId" placeholder="可留空" />
-      </el-form-item>
-      <el-form-item label="备注">
-        <el-input v-model="form.remark" maxlength="500" />
-      </el-form-item>
+  <Drawer v-model="visible" :title="drawerTitle" width="500px">
+    <el-form :model="form" label-position="top" class="iud-form">
+      <section class="ap-form-group">
+        <div class="ap-form-group__title">
+          <ChIcon name="inbox" :size="13" />
+          <span>发票照片</span>
+          <span class="ap-form-group__hint">
+            <ChBadge v-if="recognizing" tone="cobalt" icon="dot">识别中</ChBadge>
+            <ChBadge v-else tone="neutral" icon="dot">上传后自动读数</ChBadge>
+          </span>
+        </div>
+        <div class="iud-form__field">
+          <div class="af-cell__head"><ChIcon name="file-text" :size="13" />票面照片</div>
+          <el-form-item required>
+            <ChannelUploadFile v-model="form.fileIds" :limit="1" />
+          </el-form-item>
+        </div>
+      </section>
+
+      <section class="ap-form-group">
+        <div class="ap-form-group__title">
+          <ChIcon name="folder" :size="13" />
+          <span>算到哪一单</span>
+        </div>
+        <div class="iud-form__field">
+          <div class="af-cell__head"><ChIcon name="folder" :size="13" />关联商机</div>
+          <el-form-item>
+            <!-- 从项目详情进来：商机就是当前项目，固定不可改；从设置页进来才让人手选（可留空） -->
+            <el-input v-if="fixedOpportunityId" :model-value="opportunityName || '当前项目'" disabled />
+            <OpportunitySelect v-else v-model="form.opportunityId" placeholder="可留空" />
+          </el-form-item>
+          <div v-if="fixedOpportunityId" class="iud-form__muted">
+            已限定为当前项目，不能挂到别的单上
+          </div>
+        </div>
+        <div class="iud-form__field">
+          <div class="af-cell__head"><ChIcon name="file-text" :size="13" />备注</div>
+          <el-form-item>
+            <el-input v-model="form.remark" maxlength="500" placeholder="例如：客户首款发票" />
+          </el-form-item>
+        </div>
+      </section>
     </el-form>
     <template #footer>
       <el-button @click="visible = false">取消</el-button>
@@ -28,6 +57,8 @@ import { OpportunityApi } from '@/api/channel/opportunity'
 import { parseFileIds } from './useChannelFiles'
 import ChannelUploadFile from './ChannelUploadFile.vue'
 import OpportunitySelect from './OpportunitySelect.vue'
+import ChIcon from './ChIcon.vue'
+import ChBadge from './ChBadge.vue'
 
 /**
  * 上传发票照片（发票照片识别）。
@@ -141,3 +172,18 @@ const submit = async () => {
 
 defineExpose({ open })
 </script>
+
+<style lang="scss" scoped>
+.iud-form__field {
+  padding: 2px 0 8px;
+}
+
+.iud-form__field .el-form-item {
+  margin-bottom: 6px;
+}
+
+.iud-form__muted {
+  font-size: 11.5px;
+  color: var(--ap-ink-3, var(--el-text-color-secondary));
+}
+</style>
