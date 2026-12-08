@@ -843,54 +843,88 @@
       </el-tabs>
     </el-card>
 
-    <Drawer v-model="repayVisible" title="登记电信还款" width="420px">
-      <el-form :model="repayForm" label-width="80px">
-        <el-form-item label="渠道">
-          <el-select
-            v-model="repayForm.channelPartyId"
-            placeholder="不选则只计入总额"
-            clearable
-            class="!w-full"
-          >
-            <el-option
-              v-for="item in channels.filter((c) => c.channelPartyId)"
-              :key="item.channelPartyId!"
-              :label="item.channelName!"
-              :value="item.channelPartyId!"
-            />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="金额" required>
-          <el-input v-model="repayForm.amount" placeholder="还款金额">
-            <template #append>元</template>
-          </el-input>
-        </el-form-item>
-        <el-form-item label="方式">
-          <el-radio-group v-model="repayForm.repayKind">
-            <el-radio value="cash">现金</el-radio>
-            <el-radio value="offset">项目抵债</el-radio>
-          </el-radio-group>
-        </el-form-item>
-        <el-form-item v-if="repayForm.repayKind === 'offset'" label="补偿项目" required>
-          <ChannelOpportunitySelect
-            v-model="repayForm.offsetOpportunityId"
-            placeholder="搜索用于抵债的项目"
-          />
-        </el-form-item>
-        <el-form-item label="日期" required>
-          <el-date-picker
-            v-model="repayForm.repaidDate"
-            type="date"
-            value-format="YYYY-MM-DD"
-            class="!w-full"
-          />
-        </el-form-item>
-        <el-form-item label="说明">
-          <el-input v-model="repayForm.remark" placeholder="如：补 XX 项目差额" maxlength="500" />
-        </el-form-item>
-        <div class="price-hint"
-          >还款冲减该渠道的欠款总额，不分摊到具体项目；项目抵债与现金分开统计。</div
-        >
+    <Drawer v-model="repayVisible" title="登记电信还款" width="480px">
+      <el-form :model="repayForm" label-position="top" class="repay-form">
+        <section class="ap-form-group">
+          <div class="ap-form-group__title">
+            <ChIcon name="wallet" :size="13" />
+            <span>谁还的、还了多少</span>
+            <span class="ap-form-group__hint">还款冲减该渠道欠款总额</span>
+          </div>
+          <div class="af-cell__body">
+            <div class="af-cell__head"><ChIcon name="building" :size="13" />渠道</div>
+            <el-form-item>
+              <el-select
+                v-model="repayForm.channelPartyId"
+                placeholder="不选则只计入总额"
+                clearable
+                class="!w-full"
+              >
+                <el-option
+                  v-for="item in channels.filter((c) => c.channelPartyId)"
+                  :key="item.channelPartyId!"
+                  :label="item.channelName!"
+                  :value="item.channelPartyId!"
+                />
+              </el-select>
+            </el-form-item>
+          </div>
+          <div class="ap-form-grid-2">
+            <div class="af-cell">
+              <div class="af-cell__head"><ChIcon name="coin" :size="13" />金额</div>
+              <el-form-item required>
+                <el-input v-model="repayForm.amount" placeholder="还款金额">
+                  <template #append>元</template>
+                </el-input>
+              </el-form-item>
+            </div>
+            <div class="af-cell">
+              <div class="af-cell__head"><ChIcon name="calendar" :size="13" />日期</div>
+              <el-form-item required>
+                <el-date-picker
+                  v-model="repayForm.repaidDate"
+                  type="date"
+                  value-format="YYYY-MM-DD"
+                  class="!w-full"
+                />
+              </el-form-item>
+            </div>
+          </div>
+        </section>
+
+        <section class="ap-form-group">
+          <div class="ap-form-group__title">
+            <ChIcon name="layers" :size="13" />
+            <span>怎么还的</span>
+          </div>
+          <div class="af-cell__body">
+            <div class="af-cell__head"><ChIcon name="sliders" :size="13" />方式</div>
+            <el-form-item>
+              <el-radio-group v-model="repayForm.repayKind">
+                <el-radio value="cash">现金</el-radio>
+                <el-radio value="offset">项目抵债</el-radio>
+              </el-radio-group>
+            </el-form-item>
+          </div>
+          <div v-if="repayForm.repayKind === 'offset'" class="af-cell__body">
+            <div class="af-cell__head"><ChIcon name="folder" :size="13" />补偿项目</div>
+            <el-form-item required>
+              <ChannelOpportunitySelect
+                v-model="repayForm.offsetOpportunityId"
+                placeholder="搜索用于抵债的项目"
+              />
+            </el-form-item>
+          </div>
+          <div class="af-cell__body">
+            <div class="af-cell__head"><ChIcon name="file-text" :size="13" />说明</div>
+            <el-form-item>
+              <el-input v-model="repayForm.remark" placeholder="如：补 XX 项目差额" maxlength="500" />
+            </el-form-item>
+          </div>
+          <div class="af-foot-note">
+            还款冲减该渠道的欠款总额，不分摊到具体项目；项目抵债与现金分开统计。
+          </div>
+        </section>
       </el-form>
       <template #footer>
         <el-button @click="repayVisible = false">取消</el-button>
@@ -946,6 +980,7 @@ import EvidenceDialog from './EvidenceDialog.vue'
 import StatementDrawer from './StatementDrawer.vue'
 import DebtAgingBar from './DebtAgingBar.vue'
 import DebtChannelMasterDetail from './DebtChannelMasterDetail.vue'
+import ChIcon from '../components/ChIcon.vue'
 import { statementForChannel, buildPromiseMap } from './useChannelStatement'
 import { DebtPromiseApi } from '@/api/channel/debtpromise'
 import CollectionPackDrawer from './CollectionPackDrawer.vue'
@@ -1950,12 +1985,6 @@ onBeforeUnmount(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOn
   position: absolute;
   top: 10px;
   right: 0;
-}
-
-.price-hint {
-  margin-left: 80px;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
 }
 
 .tab-head {

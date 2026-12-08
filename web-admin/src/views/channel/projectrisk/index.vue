@@ -1,20 +1,20 @@
 <template>
   <ContentWrap>
-    <el-form :inline="true" label-width="80px" @submit.prevent>
-      <el-form-item label="显示条数">
-        <el-input-number v-model="topN" :min="1" :max="50" />
-      </el-form-item>
-      <el-form-item>
-        <el-button
-          type="primary"
-          :loading="loading"
-          @click="getList"
-          v-hasPermi="['channel:debt:query']"
-        >
-          <Icon icon="ep:warning" class="mr-5px" /> 刷新风险榜
-        </el-button>
-      </el-form-item>
-    </el-form>
+    <!-- 顶部一行工具条：条数 + 刷新，30px 等高对齐，不再用 label-width 直角内联表单 -->
+    <div class="risk-bar">
+      <span class="risk-bar__label">显示条数</span>
+      <el-input-number v-model="topN" :min="1" :max="50" size="small" controls-position="right" class="risk-bar__num" />
+      <el-button
+        class="risk-bar__refresh"
+        type="primary"
+        size="small"
+        :loading="loading"
+        v-hasPermi="['channel:debt:query']"
+        @click="getList"
+      >
+        <ChIcon name="alert-circle" :size="13" class="mr-5px" /> 刷新风险榜
+      </el-button>
+    </div>
   </ContentWrap>
 
   <ContentWrap>
@@ -83,6 +83,7 @@ import RiskScoreCells from './RiskScoreCells.vue'
 import { formatAmount } from '../components/useChannelFormat'
 import ProjectRiskMatrix from './ProjectRiskMatrix.vue'
 import { checkPermi } from '@/utils/permission'
+import ChIcon from '../components/ChIcon.vue'
 
 defineOptions({ name: 'ChannelProjectRisk' })
 
@@ -161,6 +162,30 @@ onMounted(getList)
 </script>
 
 <style scoped lang="scss">
+.risk-bar {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.risk-bar__label {
+  font-size: 12.5px;
+  color: var(--ap-ink-2, var(--el-text-color-regular));
+}
+
+/* 选择器与刷新胶囊同高 30px，基线对齐 */
+.risk-bar__num {
+  width: 112px;
+
+  :deep(.el-input__wrapper) {
+    height: 30px;
+  }
+}
+
+.risk-bar__refresh {
+  height: 30px;
+}
+
 .risk-sort {
   display: flex;
   align-items: center;

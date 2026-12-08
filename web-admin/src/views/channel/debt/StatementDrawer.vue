@@ -108,23 +108,39 @@
       </div>
     </div>
 
-    <Drawer v-model="confirmVisible" title="对方已确认" width="440px">
-      <el-form :model="confirmForm" label-width="88px">
-        <el-form-item label="确认人">
-          <el-input v-model="confirmForm.confirmBy" placeholder="对方经办人" maxlength="100" />
-        </el-form-item>
-        <el-form-item label="确认日期">
-          <el-date-picker
-            v-model="confirmForm.confirmedDate"
-            type="date"
-            value-format="YYYY-MM-DD"
-            class="!w-full"
-          />
-        </el-form-item>
-        <el-form-item label="盖章件">
-          <ChannelUploadFile v-model="confirmForm.fileIds" :limit="5" />
-        </el-form-item>
-        <div class="st-tip">对方确认的日期会作为诉讼时效的重新起算点。</div>
+    <Drawer v-model="confirmVisible" title="对方已确认" width="480px">
+      <el-form :model="confirmForm" label-position="top" class="st-confirm">
+        <section class="ap-form-group">
+          <div class="ap-form-group__title">
+            <ChIcon name="check" :size="13" />
+            <span>对方怎么确认的</span>
+            <span class="ap-form-group__hint">确认日期即诉讼时效重新起算点</span>
+          </div>
+          <div class="ap-form-grid-2">
+            <div class="af-cell">
+              <div class="af-cell__head"><ChIcon name="user" :size="13" />确认人</div>
+              <el-form-item>
+                <el-input v-model="confirmForm.confirmBy" placeholder="对方经办人" maxlength="100" />
+              </el-form-item>
+            </div>
+            <div class="af-cell">
+              <div class="af-cell__head"><ChIcon name="calendar" :size="13" />确认日期</div>
+              <el-form-item>
+                <el-date-picker
+                  v-model="confirmForm.confirmedDate"
+                  type="date"
+                  value-format="YYYY-MM-DD"
+                  class="!w-full"
+                />
+              </el-form-item>
+            </div>
+          </div>
+          <div class="af-cell__body">
+            <div class="af-cell__head"><ChIcon name="inbox" :size="13" />盖章件</div>
+            <ChannelUploadFile v-model="confirmForm.fileIds" :limit="5" />
+          </div>
+          <div class="af-foot-note">对方确认的日期会作为诉讼时效的重新起算点。</div>
+        </section>
       </el-form>
       <template #footer>
         <el-button @click="confirmVisible = false">取消</el-button>
@@ -146,6 +162,7 @@ import { formatAmount } from '../components/useChannelFormat'
 import ChannelUploadFile from '../components/ChannelUploadFile.vue'
 import ChannelAttachment from '../components/ChannelAttachment.vue'
 import StatementView from './StatementView.vue'
+import ChIcon from '../components/ChIcon.vue'
 import { printStatement, yuan } from './statementStyle'
 
 /** 渠道对账单：生成（冻结快照）、查看、打印、记录对方确认或异议 */

@@ -2,7 +2,7 @@
   <ContentWrap>
     <div class="mb-10px">
       <b class="text-15px">导入与备份</b>
-      <span class="ml-8px text-13px text-[#5C6066] dark:text-[var(--el-text-color-secondary)]">
+      <span class="ib-hint ml-8px">
         系统是主账本，Excel 是备份：Excel 只做一次全量迁移，之后每周日自动导一份全量 Excel 兜底。
       </span>
     </div>
@@ -25,7 +25,7 @@
         </div>
       </template>
 
-      <div class="mb-10px text-13px text-[#5C6066] dark:text-[var(--el-text-color-secondary)]">
+      <div class="mb-10px text-13px text-[var(--ap-ink-3,var(--el-text-color-secondary))]">
         <div>1. 点右上「导入 Excel」最后导一次全量（预览、校验、备注里取日期）。</div>
         <div>2. 看下面的对比表：合同额、已收、还欠三项按渠道对上（差额为 0）才算迁移完成。</div>
         <div>3. 缺价格的项目在这一步补齐；确认后就不再用反复导入。</div>
@@ -33,28 +33,20 @@
 
       <div v-if="reconcile?.batch" class="mb-8px text-13px">
         对比基准：<b>{{ reconcile.batch.fileName }}</b>
-        <span class="ml-8px text-[#5C6066] dark:text-[var(--el-text-color-secondary)]">
+        <span class="ib-hint ml-8px">
           {{ formatDateTime(reconcile.batch.appliedTime) }}
         </span>
       </div>
-      <el-alert
-        v-if="reconcile?.batch && !reconcile.batch.excelTotals"
-        type="warning"
-        :closable="false"
-        show-icon
-        class="mb-8px"
-        title="这次导入没有记下 Excel 侧的合计（升级前导的）"
-        description="再导一次全量，就能看到 Excel 合计与系统合计的对比。"
-      />
-      <el-alert
-        v-if="!reconcile?.batch"
-        type="info"
-        :closable="false"
-        show-icon
-        title="还没有成功导入过：先做一次全量导入，这里才有对比基准"
-      />
+      <div v-if="reconcile?.batch && !reconcile.batch.excelTotals" class="ib-note is-warn">
+        <ChBadge tone="amber" icon="alert" dense>缺对照</ChBadge>
+        <span>这次导入没有记下 Excel 侧的合计（升级前导的）；再导一次全量，就能看到 Excel 合计与系统合计的对比。</span>
+      </div>
+      <div v-if="!reconcile?.batch" class="ib-note">
+        <ChBadge tone="neutral" icon="dot" dense>还没导入</ChBadge>
+        <span>还没有成功导入过：先做一次全量导入，这里才有对比基准。</span>
+      </div>
 
-      <el-table v-if="reconcile?.batch" v-loading="loading" :data="reconcile.rows" :stripe="true" class="mt-8px">
+      <el-table v-if="reconcile?.batch" v-loading="loading" :data="reconcile.rows"  class="mt-8px">
         <el-table-column label="渠道" min-width="150">
           <template #default="{ row }">{{ row.channel }}</template>
         </el-table-column>
@@ -92,7 +84,7 @@
         <div class="flex items-center justify-between">
           <div>
             <b>定期导出备份</b>
-            <span class="ml-8px text-12px text-[#5C6066] dark:text-[var(--el-text-color-secondary)]">
+            <span class="ml-8px text-12px text-[var(--ap-ink-3,var(--el-text-color-secondary))] dark:text-[var(--el-text-color-secondary)]">
               每周日凌晨自动导一份；服务器只留最近 8 份
             </span>
           </div>
@@ -102,7 +94,7 @@
         </div>
       </template>
 
-      <el-table v-loading="loading" :data="files" :stripe="true">
+      <el-table v-loading="loading" :data="files" >
         <el-table-column label="文件名" min-width="280" show-overflow-tooltip>
           <template #default="{ row }">
             <span>{{ row.name }}</span>
@@ -134,6 +126,7 @@
 
 <script setup lang="ts">
 import download from '@/utils/download'
+import ChBadge from '../components/ChBadge.vue'
 import { formatAmount, formatDateTime } from '../components/useChannelFormat'
 import { ChannelBackupApi, BackupFile, ReconcileResult } from '@/api/channel/backup'
 
@@ -220,7 +213,33 @@ const handleDownload = async (name: string) => {
 onMounted(load)
 </script>
 
-<style scoped>
+<style scoped lang="scss">
+.ib-hint {
+  font-size: 12.5px;
+  color: var(--ap-ink-3, var(--el-text-color-secondary));
+}
+
+/* 提示条：胶囊 + 一行字，替掉 el-alert 大色块 */
+.ib-note {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ap-ink-2, var(--el-text-color-regular));
+  background: var(--ap-bg-subtle, var(--el-fill-color-light));
+  border: 0.5px solid var(--ap-line, var(--el-border-color-lighter));
+  border-radius: var(--ap-r-ctrl, 6px);
+
+  &.is-warn {
+    color: var(--ap-amber, var(--el-color-warning-dark-2));
+    background: var(--ap-amber-bg, var(--el-color-warning-light-9));
+    border-color: var(--ap-amber-bd, var(--el-color-warning-light-7));
+  }
+}
+
 .backup-age {
   font-size: 12px;
   color: var(--el-text-color-secondary);

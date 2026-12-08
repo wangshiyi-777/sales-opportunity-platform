@@ -30,7 +30,7 @@
             :controls="false"
             class="w-full"
           />
-          <div v-if="amountWan" class="mt-2px text-12px text-[#5C6066]">= {{ amountWan }}</div>
+          <div v-if="amountWan" class="mt-2px text-12px text-[var(--ap-ink-3,var(--el-text-color-secondary))]">= {{ amountWan }}</div>
         </el-form-item>
         <el-form-item v-if="showDate" label="日期">
           <el-date-picker

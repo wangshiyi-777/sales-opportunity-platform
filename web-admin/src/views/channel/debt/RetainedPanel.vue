@@ -94,7 +94,7 @@
           <el-input v-model="form.amount" placeholder="金额">
             <template #append>元</template>
           </el-input>
-          <div v-if="amountWan" class="mt-2px text-12px text-[#5C6066]">= {{ amountWan }}</div>
+          <div v-if="amountWan" class="mt-2px text-12px text-[var(--ap-ink-3,var(--el-text-color-secondary))]">= {{ amountWan }}</div>
         </el-form-item>
         <el-form-item label="用途">
           <el-input v-model="form.purpose" placeholder="如：支局商务费" maxlength="200" />

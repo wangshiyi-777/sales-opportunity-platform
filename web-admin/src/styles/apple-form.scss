@@ -20,14 +20,10 @@
  *   </div>
  */
 
-.af-grid {
-  align-items: stretch;
-}
-
 /* 盒内分格的每一格都拉满等高：Element 给 el-form-item 的 22px 底边距会把格子撑高，
    导致相邻格子的 0.5px 竖切线一长一短。这里把每格改成纵向 flex，内容顶对齐、自己撑满。 */
-.ap-form-grid-2.af-grid > .af-cell,
-.ap-form-grid-3.af-grid > .af-cell {
+html[data-ui-edition='apple'] .ap-form-grid-2 > .af-cell,
+html[data-ui-edition='apple'] .ap-form-grid-3 > .af-cell {
   display: flex;
   flex-direction: column;
 }
@@ -117,14 +113,32 @@
   }
 }
 
-/* 老版零污染：af-* 分组盒退回普通堆叠，不出现新版切线/浅底 */
+/* 老版零污染：af-* 分组盒退回普通堆叠，不出现新版切线/浅底。
+   注意：新版所有弹窗的字段名都写在 .af-cell__head 里（el-form-item 没有 label），
+   老版必须把它当作真正的字段名继续显示，只是去掉线性图标与胶囊装饰。 */
 html[data-ui-edition='classic'] {
-  .af-cell,
-  .af-cell__head {
+  .af-cell {
     padding-top: 0;
   }
 
   .af-cell__head {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    padding-top: 0;
+    margin: 0 0 6px;
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1.5;
+    color: var(--el-text-color-regular);
+  }
+
+  /* 新版 1.65px 线性图标不进老版 */
+  .af-cell__head svg {
+    display: none;
+  }
+
+  .af-cell__head .af-cell__hint {
     display: none;
   }
 

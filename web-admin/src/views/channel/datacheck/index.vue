@@ -1,32 +1,43 @@
 <template>
   <ContentWrap v-loading="loading">
-    <div class="mb-12px text-13px text-[var(--el-text-color-secondary)]">
-      让系统成为唯一数据来源：下面统计系统内已有的数据，并列出仍需补录的项目。补录完成后，
-      日常查看与对账就不必再维护 Excel。
+    <div class="dc-intro">
+      <ChIcon name="alert-circle" :size="14" />
+      让系统成为唯一数据来源：下面统计系统内已有的数据，并列出仍需补录的项目。补录完成后，日常查看与对账就不必再维护 Excel。
     </div>
 
-    <el-row :gutter="12" class="mb-16px">
-      <el-col :span="6" v-for="item in counters" :key="item.label">
-        <el-card shadow="never">
-          <div class="text-13px text-[var(--el-text-color-secondary)]">{{ item.label }}</div>
-          <div class="mt-6px text-22px font-bold">{{ item.value }}</div>
-        </el-card>
-      </el-col>
-    </el-row>
+    <!-- 指标带：无外盒 0.5px 半截竖切线四格，等宽大字 + 一行浅灰标签 -->
+    <section class="dc-strip" aria-label="数据量">
+      <div v-for="item in counters" :key="item.label" class="dc-strip__cell">
+        <span class="dc-strip__icon">
+          <ChIcon :name="item.icon" :size="14" />
+        </span>
+        <div class="dc-strip__body">
+          <div class="dc-strip__num">{{ item.value }}</div>
+          <div class="dc-strip__label">{{ item.label }}</div>
+        </div>
+      </div>
+    </section>
 
     <!-- 只说一句总体结论：几项达标、几项要补，翻不翻表都心里有数 -->
-    <div v-if="!firstLoading && summary" class="check-overall" :class="{ 'is-warn': pendingCount > 0 }">
-      {{ overallText }}
+    <div v-if="!firstLoading && summary" class="dc-overall" :class="{ 'is-warn': pendingCount > 0 }">
+      <ChBadge :tone="pendingCount > 0 ? 'amber' : 'emerald'" :icon="pendingCount > 0 ? 'alert' : 'check'">
+        {{ pendingCount > 0 ? `待补 ${pendingCount} 项` : '全部达标' }}
+      </ChBadge>
+      <span>{{ overallText }}</span>
     </div>
 
     <el-skeleton v-if="firstLoading" :rows="8" animated />
-    <el-table v-else :data="summary?.checks ?? []" :stripe="true">
+    <el-table v-else :data="summary?.checks ?? []" class="ch-table">
       <el-table-column label="自检项" prop="label" min-width="200" />
-      <el-table-column label="数量" prop="count" width="100" align="right" />
-      <el-table-column label="状态" width="110" align="center">
+      <el-table-column label="数量" prop="count" width="100" align="right">
         <template #default="{ row }">
-          <el-tag v-if="row.level === 'ok'" type="success" size="small">已达标</el-tag>
-          <el-tag v-else type="warning" size="small">需补录</el-tag>
+          <span class="dc-num">{{ row.count }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="状态" width="118" align="center">
+        <template #default="{ row }">
+          <ChBadge v-if="row.level === 'ok'" tone="emerald" icon="check" dense>已达标</ChBadge>
+          <ChBadge v-else tone="amber" icon="alert" dense>需补录</ChBadge>
         </template>
       </el-table-column>
       <el-table-column label="建议" prop="hint" min-width="280" show-overflow-tooltip />
@@ -40,17 +51,15 @@
             @click="router.push(checkLink(row.key)!)"
             >去补</el-button
           >
-          <span v-else>-</span>
+          <span v-else class="dc-muted">—</span>
         </template>
       </el-table-column>
     </el-table>
 
-    <div class="mt-12px flex items-center justify-between">
-      <span class="text-13px text-[var(--el-text-color-secondary)]"
-        >统计日期：{{ summary?.asOfDate || '-' }}</span
-      >
+    <div class="dc-foot">
+      <span class="dc-muted">统计日期：{{ summary?.asOfDate || '—' }}</span>
       <el-button plain :loading="loading" @click="load">
-        <Icon icon="ep:refresh" class="mr-5px" /> 重新自检
+        <ChIcon name="arrow-right" :size="13" class="mr-5px" /> 重新自检
       </el-button>
     </div>
   </ContentWrap>
@@ -58,6 +67,9 @@
 
 <script setup lang="ts">
 import { DataCheckApi, DataCheckSummary } from '@/api/channel/datacheck'
+import ChIcon from '../components/ChIcon.vue'
+import ChBadge from '../components/ChBadge.vue'
+import type { ChIconName } from '../components/ChIcon.vue'
 
 defineOptions({ name: 'ChannelDataCheck' })
 
@@ -67,11 +79,11 @@ const loading = ref(false)
 const firstLoading = ref(true)
 const summary = ref<DataCheckSummary | null>(null)
 
-const counters = computed(() => [
-  { label: '商机', value: summary.value?.opportunityCount ?? 0 },
-  { label: '合同', value: summary.value?.contractCount ?? 0 },
-  { label: '到账流水', value: summary.value?.receiptCount ?? 0 },
-  { label: '还款承诺', value: summary.value?.promiseCount ?? 0 }
+const counters = computed<{ label: string; value: number; icon: ChIconName }[]>(() => [
+  { label: '商机', value: summary.value?.opportunityCount ?? 0, icon: 'folder' },
+  { label: '合同', value: summary.value?.contractCount ?? 0, icon: 'file-text' },
+  { label: '到账流水', value: summary.value?.receiptCount ?? 0, icon: 'wallet' },
+  { label: '还款承诺', value: summary.value?.promiseCount ?? 0, icon: 'check' }
 ])
 
 /** 还需补录的自检项数量；0 表示全部达标 */
@@ -111,13 +123,117 @@ onMounted(load)
 </script>
 
 <style lang="scss" scoped>
-.check-overall {
-  margin-bottom: 10px;
-  font-size: 13px;
-  color: var(--el-text-color-regular);
+.dc-intro {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-bottom: 12px;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--ap-ink-3, var(--el-text-color-secondary));
+
+  svg {
+    flex: none;
+    margin-top: 2px;
+  }
 }
 
-.check-overall.is-warn {
-  color: var(--el-color-warning-dark-2);
+/* 指标带：无外盒，格间 0.5px 半截竖切线（上下各留 8px，不接顶不接底） */
+.dc-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-bottom: 14px;
+
+  &__cell {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    min-width: 0;
+    padding: 2px 16px;
+
+    & + & {
+      border-left: 0.5px solid var(--ap-line-soft, var(--el-border-color-lighter));
+    }
+
+    &:first-child {
+      padding-left: 2px;
+    }
+  }
+
+  &__icon {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    color: var(--ap-cobalt, var(--el-color-primary));
+    background: var(--ap-cobalt-bg, var(--el-color-primary-light-9));
+    border-radius: 999px;
+  }
+
+  &__body {
+    min-width: 0;
+  }
+
+  &__num {
+    font-size: 22px;
+    font-weight: 500;
+    line-height: 1.2;
+    color: var(--ap-ink-1, var(--el-text-color-primary));
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__label {
+    margin-top: 2px;
+    overflow: hidden;
+    font-size: 11.5px;
+    color: var(--ap-ink-3, var(--el-text-color-secondary));
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.dc-overall {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
+  font-size: 12.5px;
+  color: var(--ap-ink-2, var(--el-text-color-regular));
+
+  &.is-warn {
+    color: var(--ap-ink-1, var(--el-text-color-primary));
+  }
+}
+
+.dc-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.dc-muted {
+  font-size: 12px;
+  color: var(--ap-ink-3, var(--el-text-color-secondary));
+}
+
+.dc-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+}
+
+/* 老版：指标带退回朴素平铺，不带走钴蓝图标井与切线 */
+html[data-ui-edition='classic'] .dc-strip__icon {
+  display: none;
+}
+
+html[data-ui-edition='classic'] .dc-strip__cell + .dc-strip__cell {
+  border-left: 0;
+}
+
+html[data-ui-edition='classic'] .dc-strip__num {
+  font-size: 20px;
+  font-weight: 600;
 }
 </style>

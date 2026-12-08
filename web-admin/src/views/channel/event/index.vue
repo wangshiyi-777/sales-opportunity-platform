@@ -3,7 +3,7 @@
     <div class="mb-10px flex flex-wrap items-center justify-between gap-8px">
       <div>
         <b class="text-15px">系统日志</b>
-        <span class="ml-8px text-13px text-[#5C6066] dark:text-[var(--el-text-color-secondary)]">
+        <span class="ml-8px text-13px text-[var(--ap-ink-3,var(--el-text-color-secondary))]">
           业务数据的改动记录（原「事件」页）：谁、改了什么、从什么变成什么。研发相关的看「研发日志」。
         </span>
       </div>
@@ -60,7 +60,7 @@
       <el-table-column label="时间" width="170">
         <template #default="{ row }">
           <div>{{ formatFull(row.occurredTime || row.createTime) }}</div>
-          <div class="text-12px text-[#5C6066] dark:text-[var(--el-text-color-secondary)]">
+          <div class="text-12px text-[var(--ap-ink-3,var(--el-text-color-secondary))] dark:text-[var(--el-text-color-secondary)]">
             {{ formatPast(row.occurredTime || row.createTime) }}
           </div>
         </template>
@@ -85,7 +85,7 @@
           <span>{{ targetLabel(row.targetType) || '—' }}</span>
           <span
             v-if="row.targetId"
-            class="ml-4px text-12px text-[#5C6066] dark:text-[var(--el-text-color-secondary)]"
+            class="ml-4px text-12px text-[var(--ap-ink-3,var(--el-text-color-secondary))] dark:text-[var(--el-text-color-secondary)]"
             >#{{ row.targetId }}</span
           >
         </template>
@@ -109,7 +109,7 @@
             <div>这段时间没有改动记录</div>
             <div
               v-if="scope !== 'all' || timeScope !== 'all' || queryParams.opportunityId"
-              class="mt-4px text-13px text-[#5C6066] dark:text-[var(--el-text-color-secondary)]"
+              class="mt-4px text-13px text-[var(--ap-ink-3,var(--el-text-color-secondary))]"
             >
               当前有筛选条件：{{ scopeLabel }} · {{ timeScopeLabel }}
             </div>

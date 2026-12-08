@@ -52,7 +52,7 @@ v-if="row.status === 'open' && !row.cashSufficient && canSecret"
         </el-form-item>
         <el-form-item label="应付金额" required>
           <el-input v-model="form.amount"><template #append>元</template></el-input>
-          <div v-if="amountWan" class="mt-2px text-12px text-[#5C6066]">= {{ amountWan }}</div>
+          <div v-if="amountWan" class="mt-2px text-12px text-[var(--ap-ink-3,var(--el-text-color-secondary))]">= {{ amountWan }}</div>
         </el-form-item>
         <el-form-item label="关联合同">
           <ContractSelect
