@@ -19,6 +19,11 @@
 
 ## 二、已落地亮点记录（Shipped）
 
+### 2026-12-08 「第七阶段 E-86」手机首页「今天先打三个电话」
+
+- 落地：`/m/` 首页在周对比条下给「今天先打这三个电话」：与电脑端 E-68 同口径（逾期天数 → 多久没动 → 金额，同一单只出现一次），每行事由 + 天数 + 上次怎么谈的；点行开商机详情，有客户联系方式能力的人右侧直接「拨给客户」。顺手修掉工作台一处写坏的 HTML 注释（`-->` 后面多了一截）。
+- 门禁：`MOBILE_JS_OK`；`check-ux-boldness.sh` / `pnpm ts:check` / `check-channel-services.sh` 全绿。
+
 ### 2026-12-08 「第七阶段 E-85」财务「本周处理量」
 
 - 落地：新增 `GET /channel/finance-instruction/weekly-throughput`（`channel:finance:instruction:handle`），按 handled_time 归周统计本周 / 上周的已开票数、已核账数与平均等待小时数；`FinanceWeekThroughput.vue` 在财务看板给三格（张 / 笔 / 小时）并标「比上周多几张、快几小时」。

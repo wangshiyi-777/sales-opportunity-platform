@@ -288,7 +288,7 @@
                   <b v-show="hoverKey !== todoKey(row, index)" class="todo__money">
                     {{ row.amount != null && Number(row.amount) > 0 ? formatWan(row.amount) : '' }}
                   </b>
-                  <!-- E-05：行尾原地办结坞（与金额同格：悬停时原地换成动作，不挪位） -->（顺延 / 一句话完成 / 催办）。宽度预留，出现时不挤动正文 -->
+                  <!-- E-05：行尾原地办结坞（与金额同格：悬停时原地换成动作，不挪位；含顺延 / 一句话完成 / 催办）。宽度预留，出现时不挤动正文 -->
                 <TodoRowActionDock
                   v-if="canDockRisk(row)"
                   class="todo__dock"

@@ -1362,6 +1362,61 @@
         padding: 0 4px;
       }
 
+      /* ---------- E-86 今天先打三个电话 ---------- */
+      .tc-list {
+        display: flex;
+        flex-direction: column;
+      }
+      .tc-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 12px;
+        border-top: 1px solid var(--line, #f2f3f5);
+      }
+      .tc-row:first-child {
+        border-top: none;
+      }
+      .tc-no {
+        width: 16px;
+        flex: none;
+        font-size: 12px;
+        color: var(--ink-3);
+        font-variant-numeric: tabular-nums;
+      }
+      .tc-main {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        color: inherit;
+        text-decoration: none;
+      }
+      .tc-title {
+        font-size: 14px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .tc-meta {
+        font-size: 12px;
+        color: var(--ink-3);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .tc-call {
+        flex: none;
+        height: 30px;
+        padding: 0 12px;
+        font-size: 12px;
+        border-radius: 15px;
+        border: 1px solid var(--brand, #1677ff);
+        color: var(--brand, #1677ff);
+        background: transparent;
+      }
+
       /* ---------- E-76 上周 vs 本周 ---------- */
       .wkbar {
         display: flex;
@@ -2563,6 +2618,7 @@
             oppSearchBar() +
             flowPanel(a) +
             weekCompareStrip(weekCur, weekPrev) +
+            topCallsBlock(tasks) +
             (debt ? debtGroup(debt, debtChannels || []) : '') +
             group(
               activeLens === 'delivery' ? '交付待办' : '待办',
@@ -2580,6 +2636,7 @@
           bindTaskButtons(view, tasks)
           bindTaskFilters(view)
           bindHomeSearch(view)
+          bindTopCalls(view)
           bindExtraTabs(view)
           // 有逾期时点这一格直接去核账（没有财务权限的人这一格本来就不会显示）
           if ($('flowDue') && (identity.caps || {}).capFinanceOps) {
@@ -2601,6 +2658,59 @@
         } catch (e) {
           view.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'
         }
+      }
+
+      /**
+       * E-86：今天先打三个电话（与电脑端 E-68 同口径）：
+       * 有商机的待办里，按「逾期天数 → 多久没动 → 金额」取前三单，每张给事由、天数、一键拨 / 去记跟进。
+       */
+      function topCallsBlock(tasks) {
+        const seen = {}
+        const picks = (tasks || [])
+          .filter((t) => t.opportunityId)
+          .map((t) => {
+            const due = t.dueTime ? new Date(t.dueTime) : null
+            const today = new Date()
+            today.setHours(0, 0, 0, 0)
+            const days = due && !isNaN(due.getTime()) ? Math.max(0, Math.round((today - new Date(due.getFullYear(), due.getMonth(), due.getDate())) / 86400000)) : 0
+            return { t, days, idle: typeof t.daysSinceProgress === 'number' ? t.daysSinceProgress : 0, amount: Number(t.amount || 0) }
+          })
+          .sort((a, b) => b.days - a.days || b.idle - a.idle || b.amount - a.amount)
+          .filter((item) => {
+            const id = item.t.opportunityId
+            if (seen[id]) return false
+            seen[id] = 1
+            return true
+          })
+          .slice(0, 3)
+        if (!picks.length) return ''
+        const rows = picks
+          .map((item, index) => {
+            const t = item.t
+            const meta = (item.days > 0 ? '逾期 ' + item.days + ' 天' : '今天到期') +
+              (item.idle ? sep + item.idle + ' 天没动' : '') +
+              (t.lastTouchSummary ? sep + esc(t.lastTouchSummary) : '')
+            return (
+              '<div class="tc-row">' +
+              '<span class="tc-no">' + (index + 1) + '</span>' +
+              '<a class="tc-main" data-opp="' + t.opportunityId + '" role="button" tabindex="0">' +
+              '<span class="tc-title">' + esc(t.opportunityName || t.title || '-') + '</span>' +
+              '<span class="tc-meta">' + meta + '</span></a>' +
+              (identity.caps.capCustomerContact ? '<button class="tc-call" data-call="' + t.opportunityId + '">拨给客户</button>' : '') +
+              '</div>'
+            )
+          })
+          .join('')
+        return '<section class="group tc"><div class="group-head">今天先打这三个电话</div><div class="tc-list">' + rows + '</div></section>'
+      }
+
+      function bindTopCalls(view) {
+        view.querySelectorAll('[data-call]').forEach((btn) => {
+          btn.onclick = (e) => {
+            e.preventDefault()
+            callCustomer(btn.getAttribute('data-call'))
+          }
+        })
       }
 
       /** 和电脑端一致：晾满 14 天补一句「N 天没动」，再带一句上次是怎么联系的 */
