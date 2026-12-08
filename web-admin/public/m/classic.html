@@ -1,0 +1,4620 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <meta name="theme-color" content="#0F5C4A" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="渠道经营" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#eef1ee" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#111614" media="(prefers-color-scheme: dark)" />
+    <title>渠道助手</title>
+    <style>
+      /*
+       * 视觉：账本。墨绿为主色（记账簿的绿格线），朱砂只用于逾期/超期，
+       * 冷灰绿纸面做底；金额用 DIN 数字（iOS/macOS 自带）、单位缩小。
+       * 列表用分组 + 细分隔线，不给每一项单独套卡片。
+       */
+      :root {
+        --ink: #1c2622;
+        --ink-2: #56635c;
+        --ink-3: #8b968f;
+        --paper: #eef1ee;
+        --sheet: #fbfcfb;
+        --rule: #dbe2dc;
+        --brand: #0f5c4a;
+        --brand-2: #e3eee9;
+        --brand-ink: #ffffff;
+        --seal: #c2402f;
+        --seal-2: #f8e6e2;
+        --amber: #9a6512;
+        --amber-2: #f6ecd9;
+        --ok: #1f7a4d;
+        --r-lg: 16px;
+        --r-md: 12px;
+        --r-sm: 8px;
+        --num: 'DIN Alternate', 'DIN Condensed', 'Bahnschrift', -apple-system, 'Helvetica Neue', sans-serif;
+        --shadow: 0 1px 0 rgba(28, 38, 34, 0.04);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --ink: #e6ece8;
+          --ink-2: #a9b5ae;
+          --ink-3: #78857e;
+          --paper: #111614;
+          --sheet: #1a201d;
+          --rule: #2a332e;
+          --brand: #4fb393;
+          --brand-2: #1d2e28;
+          --brand-ink: #0c1411;
+          --seal: #ec7a68;
+          --seal-2: #3a221e;
+          --amber: #e0ad5b;
+          --amber-2: #352a19;
+          --ok: #6fcf9f;
+          --shadow: none;
+        }
+      }
+      * {
+        box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: var(--paper);
+        color: var(--ink);
+        font:
+          15px/1.5 -apple-system,
+          BlinkMacSystemFont,
+          'PingFang SC',
+          'Hiragino Sans GB',
+          'Microsoft YaHei',
+          sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      button,
+      input,
+      select,
+      textarea {
+        font: inherit;
+        color: inherit;
+      }
+      button {
+        cursor: pointer;
+      }
+      :focus-visible {
+        outline: 2px solid var(--brand);
+        outline-offset: 2px;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+          animation: none !important;
+        }
+      }
+      #app {
+        display: flex;
+        flex-direction: column;
+        height: 100vh;
+        height: 100dvh;
+        max-width: 640px;
+        margin: 0 auto;
+        background: var(--paper);
+      }
+
+      /* ---------- 顶栏 ---------- */
+      .topbar {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 52px;
+        padding: calc(6px + env(safe-area-inset-top)) 12px 6px 16px;
+        background: var(--paper);
+      }
+      .topbar h1 {
+        flex: 1;
+        margin: 0;
+        font-size: 20px;
+        font-weight: 700;
+        letter-spacing: 0.01em;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .topbar .back {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 36px;
+        height: 36px;
+        margin-left: -8px;
+        border: 0;
+        border-radius: 50%;
+        background: none;
+        color: var(--brand);
+      }
+      .topbar .back svg {
+        width: 22px;
+        height: 22px;
+      }
+      .topbar small {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 34px;
+        height: 34px;
+        padding: 0 10px;
+        border-radius: 17px;
+        background: var(--brand-2);
+        color: var(--brand);
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .topbar small:empty {
+        display: none;
+      }
+      .view {
+        flex: 1;
+        overflow-y: auto;
+        padding: 4px 16px 24px;
+        -webkit-overflow-scrolling: touch;
+      }
+
+      /* ---------- 底部导航 ---------- */
+      .page-title { margin: 0 0 4px; font-size: 20px; }
+      .page-sub { margin: 18px 0 6px; font-size: 14px; color: var(--muted, #667); }
+      .extra-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 0 0 10px;
+      }
+
+      .page-hint { margin: 0 0 12px; font-size: 13px; line-height: 1.6; color: var(--muted, #667); }
+      .tab-page { flex: 1; overflow-y: auto; padding: 8px 16px 24px; }
+      .item-actions { display: flex; gap: 8px; margin-top: 8px; }
+      .task-list { display: flex; flex-direction: column; gap: 8px; }
+      /* 四期（H5-8）：深色模式下写死白底几乎看不清，改用主题变量 */
+      .task-item { padding: 10px 12px; background: var(--sheet); border: 1px solid var(--rule); border-radius: 10px; }
+      .task-item__title { font-size: 14px; color: var(--ink, #1d2129); }
+      .task-item__meta { margin-top: 3px; font-size: 12px; color: var(--ink-2, #7a8480); }
+      .task-item .btn { margin-top: 8px; }
+      .lens { display: inline-flex; overflow: hidden; margin-left: auto; border: 1px solid var(--rule, #dde2dc); border-radius: 8px; }
+      .lens button { padding: 2px 10px; font-size: 12px; color: var(--ink-2, #5a6661); background: transparent; border: 0; border-right: 1px solid var(--rule, #dde2dc); }
+      .lens button:last-child { border-right: 0; }
+      .lens button.on { color: #fff; background: var(--brand, #0f5c4a); }
+      .inbox-result { margin-top: 12px; padding: 10px 12px; background: var(--sheet); border: 1px solid var(--rule); border-radius: 10px; }
+      .inbox-result .item { display: flex; gap: 8px; align-items: center; padding: 6px 0; font-size: 13px; border-bottom: 1px solid var(--rule, #f0f2f1); }
+      .inbox-result .item:last-child { border-bottom: none; }
+      .inbox-list .item { padding: 10px 12px; margin-bottom: 8px; font-size: 13px; line-height: 1.5; background: var(--sheet); border: 1px solid var(--rule); border-radius: 10px; }
+      .tabbar {
+        display: flex;
+        background: var(--sheet);
+        border-top: 1px solid var(--rule);
+        padding-bottom: env(safe-area-inset-bottom);
+      }
+      .tabbar button {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+        border: 0;
+        background: none;
+        padding: 8px 0 6px;
+        color: var(--ink-3);
+        font-size: 11px;
+      }
+      .tabbar svg {
+        width: 24px;
+        height: 24px;
+      }
+      .tabbar button.active {
+        color: var(--brand);
+        font-weight: 600;
+      }
+
+      /* ---------- 数字 ---------- */
+      .num,
+      .amt {
+        font-family: var(--num);
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 0.01em;
+      }
+      .amt small {
+        margin-left: 2px;
+        font-family: -apple-system, 'PingFang SC', sans-serif;
+        font-size: 0.62em;
+        font-weight: 500;
+        color: var(--ink-2);
+        letter-spacing: 0;
+      }
+      .amt.unknown {
+        color: var(--ink-3);
+      }
+
+      /* ---------- 首页：日期与金额流 ---------- */
+      .today {
+        margin: 2px 2px 12px;
+        color: var(--ink-2);
+        font-size: 13px;
+      }
+      .flow {
+        padding: 16px 16px 14px;
+        border-radius: var(--r-lg);
+        background: var(--brand);
+        color: var(--brand-ink);
+      }
+      .flow-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .flow-head span {
+        font-size: 13px;
+        opacity: 0.8;
+      }
+      .flow-head .amt {
+        font-size: 34px;
+        font-weight: 700;
+        line-height: 1.1;
+      }
+      .flow .amt small {
+        color: inherit;
+        opacity: 0.75;
+      }
+      .flow-bar {
+        position: relative;
+        height: 8px;
+        margin: 14px 0 12px;
+        border-radius: 4px;
+        background: rgba(255, 255, 255, 0.18);
+        overflow: hidden;
+      }
+      .flow-bar i {
+        position: absolute;
+        inset: 0 auto 0 0;
+        border-radius: 4px;
+      }
+      .flow-bar .inv {
+        background: rgba(255, 255, 255, 0.45);
+      }
+      .flow-bar .rcv {
+        background: #ffffff;
+      }
+      .flow-steps {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+      }
+      .flow-steps div span {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 12px;
+        opacity: 0.8;
+      }
+      .flow-steps div span::before {
+        content: '';
+        width: 8px;
+        height: 8px;
+        border-radius: 2px;
+        background: currentColor;
+      }
+      .flow-steps .s-inv span::before {
+        opacity: 0.5;
+      }
+      .flow-steps .s-due span::before {
+        background: var(--seal);
+      }
+      .flow-steps .amt {
+        display: block;
+        margin-top: 2px;
+        font-size: 18px;
+        font-weight: 700;
+      }
+      .flow-steps .s-due.on .amt {
+        color: #ffd2c9;
+      }
+      @media (prefers-color-scheme: dark) {
+        .flow {
+          background: #163a2f;
+          color: #e6ece8;
+        }
+        .flow-steps .s-due.on .amt {
+          color: #ff9d8c;
+        }
+      }
+
+      /* ---------- 分组列表 ---------- */
+      .group {
+        margin-top: 22px;
+      }
+      .group-head {
+        display: flex;
+        align-items: baseline;
+        gap: 6px;
+        margin: 0 4px 8px;
+        font-size: 16px;
+        font-weight: 700;
+      }
+      .group-head .count {
+        font-family: var(--num);
+        font-size: 15px;
+        color: var(--ink-3);
+        font-weight: 600;
+      }
+      .group-head .more {
+        margin-left: auto;
+        font-size: 13px;
+        font-weight: 400;
+        color: var(--ink-3);
+      }
+      .list {
+        border-radius: var(--r-lg);
+        background: var(--sheet);
+        box-shadow: var(--shadow);
+        overflow: hidden;
+      }
+      .item {
+        position: relative;
+        display: block;
+        padding: 13px 16px;
+      }
+      .item + .item::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 16px;
+        right: 0;
+        border-top: 1px solid var(--rule);
+      }
+      .item.tap:active,
+      .tap:active {
+        background: var(--brand-2);
+      }
+      .item-top {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+      }
+      .item-title {
+        flex: 1;
+        min-width: 0;
+        font-size: 15px;
+        font-weight: 600;
+        line-height: 1.4;
+        word-break: break-word;
+      }
+      .item-sub {
+        margin-top: 3px;
+        font-size: 13px;
+        color: var(--ink-2);
+        word-break: break-word;
+      }
+      .sep {
+        margin: 0 7px;
+        color: var(--rule);
+      }
+      .item-title .item-sub {
+        font-weight: 400;
+      }
+      .item-foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-top: 8px;
+      }
+      /* 待办卡改成「正文在上、单手操作栏在下」：副标题占满一行，按钮不再挤在同一行 */
+      .item-foot:has(.task-actions) {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0;
+      }
+      .item-empty {
+        padding: 22px 16px;
+        color: var(--ink-3);
+        font-size: 14px;
+        text-align: center;
+      }
+
+      /* ---------- 标记 ---------- */
+      .tag {
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        height: 22px;
+        padding: 0 8px;
+        border-radius: 11px;
+        background: var(--brand-2);
+        color: var(--brand);
+        font-size: 12px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .tag.danger {
+        background: var(--seal-2);
+        color: var(--seal);
+      }
+      .tag.warn {
+        background: var(--amber-2);
+        color: var(--amber);
+      }
+      .tag.success {
+        background: var(--brand-2);
+        color: var(--ok);
+      }
+      .tag.muted {
+        background: var(--paper);
+        color: var(--ink-3);
+      }
+
+      /* 阶段轨：新建 → 需求 → 方案 → 报价 → 谈判 → 赢单，当前阶段及之前着色 */
+      .stage {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
+      }
+      .rail {
+        display: inline-flex;
+        gap: 2px;
+      }
+      .rail i {
+        width: 9px;
+        height: 4px;
+        border-radius: 2px;
+        background: var(--rule);
+      }
+      .rail i.on {
+        background: var(--brand);
+      }
+      .stage.won .rail i {
+        background: var(--ok);
+      }
+      .stage-label {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--brand);
+      }
+      .stage.lost .stage-label {
+        color: var(--ink-3);
+      }
+      .stage.won .stage-label {
+        color: var(--ok);
+      }
+
+      /* ---------- 通用块 ---------- */
+      .card {
+        border-radius: var(--r-lg);
+        background: var(--sheet);
+        box-shadow: var(--shadow);
+        padding: 14px 16px;
+      }
+      .card + .card {
+        margin-top: 10px;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .title {
+        font-weight: 600;
+        font-size: 15px;
+      }
+      .sub {
+        font-size: 13px;
+        color: var(--ink-2);
+        margin-top: 2px;
+      }
+      .empty {
+        padding: 28px 16px;
+        text-align: center;
+        color: var(--ink-3);
+        font-size: 14px;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        height: 40px;
+        padding: 0 16px;
+        border-radius: 20px;
+        border: 0;
+        background: var(--brand-2);
+        color: var(--brand);
+        font-size: 15px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .btn.primary {
+        background: var(--brand);
+        color: var(--brand-ink);
+      }
+      .btn.small {
+        height: 30px;
+        padding: 0 12px;
+        border-radius: 15px;
+        font-size: 13px;
+      }
+      .btn:disabled {
+        opacity: 0.45;
+      }
+      .btns {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-top: 12px;
+      }
+
+      /* ---------- 商机列表 ---------- */
+      .search {
+        position: sticky;
+        top: -4px;
+        z-index: 2;
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        margin: 0 -16px;
+        padding: 4px 16px 10px;
+        background: var(--paper);
+      }
+      .search-box {
+        position: relative;
+        flex: 1;
+      }
+      .search-box svg {
+        position: absolute;
+        left: 12px;
+        top: 50%;
+        width: 17px;
+        height: 17px;
+        transform: translateY(-50%);
+        color: var(--ink-3);
+      }
+      .search-box .input {
+        padding-left: 36px;
+      }
+      .input,
+      .select,
+      .textarea {
+        width: 100%;
+        min-height: 42px;
+        /* 四期（H5-7）：iOS Safari 对小于 16px 的输入框会在聚焦时自动放大页面 */
+        font-size: 16px;
+        border: 1px solid transparent;
+        background: var(--sheet);
+        border-radius: var(--r-md);
+        padding: 9px 12px;
+        outline: none;
+        box-shadow: inset 0 0 0 1px var(--rule);
+      }
+      .input:focus,
+      .textarea:focus,
+      .select:focus {
+        box-shadow: inset 0 0 0 2px var(--brand);
+      }
+      .select {
+        appearance: none;
+        background-image: linear-gradient(45deg, transparent 50%, var(--ink-3) 50%),
+          linear-gradient(135deg, var(--ink-3) 50%, transparent 50%);
+        background-position:
+          calc(100% - 18px) 50%,
+          calc(100% - 13px) 50%;
+        background-size: 5px 5px;
+        background-repeat: no-repeat;
+        padding-right: 32px;
+      }
+      .textarea {
+        min-height: 96px;
+        resize: vertical;
+        line-height: 1.55;
+      }
+      .seg {
+        display: inline-flex;
+        flex-shrink: 0;
+        padding: 3px;
+        border-radius: 21px;
+        background: var(--rule);
+      }
+      .seg button {
+        height: 36px;
+        padding: 0 12px;
+        border: 0;
+        border-radius: 18px;
+        background: none;
+        font-size: 13px;
+        color: var(--ink-2);
+      }
+      .seg button.on {
+        background: var(--sheet);
+        color: var(--ink);
+        font-weight: 600;
+        box-shadow: 0 1px 2px rgba(28, 38, 34, 0.12);
+      }
+
+      /* ---------- 商机详情 ---------- */
+      .hero {
+        padding: 4px 2px 0;
+      }
+      .hero-name {
+        margin: 0;
+        font-size: 22px;
+        font-weight: 700;
+        line-height: 1.3;
+        word-break: break-word;
+      }
+      .hero-meta {
+        margin-top: 6px;
+        font-size: 13px;
+        color: var(--ink-2);
+      }
+      .hero .stage {
+        margin-top: 12px;
+      }
+      .hero .rail i {
+        width: 22px;
+        height: 5px;
+        border-radius: 3px;
+      }
+      .next {
+        margin-top: 14px;
+        padding: 12px 14px;
+        border-radius: var(--r-md);
+        background: var(--sheet);
+        box-shadow: var(--shadow);
+        font-size: 14px;
+      }
+      .next b {
+        display: block;
+        margin-bottom: 2px;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--ink-3);
+      }
+      .hero .btns {
+        margin-top: 14px;
+      }
+      .hero .btns .btn {
+        flex: 1;
+      }
+      .ledger .item {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 12px 16px;
+      }
+      .ledger .item > span {
+        color: var(--ink-2);
+        font-size: 14px;
+      }
+      .ledger .item > .amt-wrap {
+        flex-shrink: 0;
+        text-align: right;
+        color: var(--ink);
+      }
+      .ledger .item .amt {
+        font-size: 17px;
+        font-weight: 700;
+        text-align: right;
+      }
+      .ledger .item .note {
+        display: block;
+        font-family: -apple-system, 'PingFang SC', sans-serif;
+        font-size: 12px;
+        font-weight: 400;
+        color: var(--ink-3);
+      }
+      .ledger .item.danger .amt {
+        color: var(--seal);
+      }
+      .ledger .item.total .amt {
+        font-size: 20px;
+      }
+      .timeline {
+        position: relative;
+        padding: 6px 16px 4px 36px;
+      }
+      .timeline::before {
+        content: '';
+        position: absolute;
+        top: 20px;
+        bottom: 20px;
+        left: 20px;
+        border-left: 1px dashed var(--rule);
+      }
+      .timeline .tl {
+        position: relative;
+        padding: 10px 0;
+      }
+      .timeline .tl::before {
+        content: '';
+        position: absolute;
+        left: -20px;
+        top: 16px;
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: var(--sheet);
+        box-shadow: 0 0 0 2px var(--brand);
+      }
+      .timeline .tl:first-child::before {
+        background: var(--brand);
+      }
+      .timeline .when {
+        font-size: 12px;
+        color: var(--ink-3);
+      }
+      .timeline .content {
+        margin-top: 2px;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+      .timeline .next-step {
+        margin-top: 4px;
+        font-size: 13px;
+        color: var(--brand);
+      }
+      .notice {
+        margin-top: 10px;
+        padding: 11px 14px;
+        border-radius: var(--r-md);
+        background: var(--amber-2);
+        color: var(--amber);
+        font-size: 13px;
+      }
+
+      /* ---------- 助手 ---------- */
+      .chat {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding-top: 4px;
+      }
+      .msg {
+        display: flex;
+      }
+      .msg.user {
+        justify-content: flex-end;
+      }
+      .bubble {
+        max-width: 86%;
+        padding: 10px 14px;
+        border-radius: 18px;
+        white-space: pre-wrap;
+        word-break: break-word;
+        background: var(--sheet);
+        box-shadow: var(--shadow);
+        line-height: 1.6;
+      }
+      .msg.user .bubble {
+        background: var(--brand-2);
+        color: var(--ink);
+        box-shadow: none;
+        border-radius: 18px;
+      }
+      .msg.bot .bubble {
+        border-bottom-left-radius: 6px;
+      }
+      /* 助手正文：不套气泡，像文章一样直接排版 */
+      .msg.bot .bubble.md {
+        max-width: 100%;
+        width: 100%;
+        padding: 2px 2px 4px;
+        white-space: normal;
+        background: none;
+        box-shadow: none;
+        border-radius: 0;
+        font-size: 15px;
+        line-height: 1.75;
+        color: var(--ink);
+      }
+      .md > :first-child { margin-top: 0; }
+      .md > :last-child { margin-bottom: 0; }
+      .md p { margin: 0 0 10px; }
+      .md strong { font-weight: 650; }
+      .md h4 { margin: 16px 0 6px; font-size: 16px; font-weight: 650; line-height: 1.5; }
+      .md ul, .md ol { margin: 0 0 10px; padding-left: 1.3em; }
+      .md li { margin: 4px 0; }
+      .md li::marker { color: var(--ink-3); }
+      .md code { padding: 1px 5px; font-size: 13px; background: var(--brand-2); border-radius: 4px; }
+      .md pre { margin: 6px 0 12px; padding: 10px 12px; overflow-x: auto; background: var(--sheet); border-radius: var(--r-sm); }
+      .md pre code { padding: 0; background: none; }
+      .md hr { margin: 14px 0; border: 0; border-top: 1px solid var(--rule); }
+      .md blockquote {
+        margin: 4px 0 12px; padding: 8px 12px; font-size: 14px; color: var(--ink-2);
+        background: var(--amber-2); border-left: 3px solid var(--amber); border-radius: 0 var(--r-sm) var(--r-sm) 0;
+      }
+      .md a { color: var(--brand); }
+      .md-table {
+        margin: 4px 0 12px; overflow-x: auto; background: var(--sheet);
+        border: 1px solid var(--rule); border-radius: var(--r-md);
+      }
+      .md table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+      .md th { padding: 8px 12px; font-weight: 500; font-size: 13px; color: var(--ink-2); text-align: left; white-space: nowrap; background: var(--brand-2); }
+      .md td { padding: 8px 12px; border-top: 1px solid var(--rule); }
+      .md td[style*='right'] { white-space: nowrap; }
+      /* 输出中：末尾闪烁的光标 */
+      .bubble.typing > :last-child::after {
+        content: '';
+        display: inline-block;
+        width: 7px;
+        height: 1.05em;
+        margin-left: 2px;
+        vertical-align: -0.15em;
+        background: var(--brand);
+        border-radius: 1px;
+        animation: caret 1s steps(1) infinite;
+      }
+      @keyframes caret { 50% { opacity: 0; } }
+      @media (prefers-reduced-motion: reduce) { .bubble.typing > :last-child::after { animation: none; } }
+      .msg.bot.error .bubble {
+        background: var(--seal-2);
+        color: var(--seal);
+      }
+      .chat .card {
+        border-radius: var(--r-lg);
+      }
+      .chat .card + .card {
+        margin-top: 0;
+      }
+      .chat .card.plain {
+        padding: 4px 0;
+        overflow: hidden;
+      }
+      .chat .card.plain > .item {
+        padding: 11px 16px;
+      }
+      .result {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .result .check {
+        flex-shrink: 0;
+        width: 22px;
+        height: 22px;
+        color: var(--ok);
+      }
+      .result p {
+        flex: 1;
+        margin: 0;
+        font-size: 14px;
+      }
+      .pending {
+        box-shadow: inset 0 0 0 1.5px var(--brand);
+      }
+      .pending .pending-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 4px;
+      }
+      .pending .pending-head .title {
+        flex: 1;
+        font-size: 16px;
+      }
+      .pending .pick {
+        width: 18px;
+        height: 18px;
+        accent-color: var(--brand);
+      }
+      .pending .line {
+        font-size: 13px;
+        margin-top: 4px;
+        color: var(--ink-2);
+        word-break: break-word;
+      }
+      .pending .line.error {
+        color: var(--seal);
+      }
+      .pending .fields {
+        margin-top: 12px;
+      }
+      .pending-item + .pending-item {
+        margin-top: 14px;
+        padding-top: 14px;
+        border-top: 1px dashed var(--rule);
+      }
+      .pending .btns {
+        justify-content: flex-end;
+        margin-top: 4px;
+      }
+      .pending .btns .btn {
+        min-width: 88px;
+      }
+      .pending.done {
+        box-shadow: var(--shadow);
+      }
+      .context {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin: 0 12px;
+        padding: 7px 12px;
+        border-radius: 10px;
+        background: var(--brand-2);
+        color: var(--brand);
+        font-size: 13px;
+      }
+      .context span {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .context button {
+        border: 0;
+        background: none;
+        color: var(--brand);
+        font-size: 13px;
+        font-weight: 600;
+      }
+      #chatDock {
+        padding-top: 6px;
+        background: var(--paper);
+      }
+      .chips {
+        display: flex;
+        gap: 8px;
+        overflow-x: auto;
+        padding: 8px 12px 2px;
+        scrollbar-width: none;
+      }
+      .chips::-webkit-scrollbar {
+        display: none;
+      }
+      .chip {
+        flex-shrink: 0;
+        height: 32px;
+        padding: 0 13px;
+        border-radius: 16px;
+        background: var(--sheet);
+        color: var(--ink);
+        font-size: 13px;
+        border: 0;
+        box-shadow: inset 0 0 0 1px var(--rule);
+      }
+      .quick {
+        display: flex;
+        gap: 8px;
+        overflow-x: auto;
+        padding: 2px 12px 0;
+        scrollbar-width: none;
+      }
+      .quick::-webkit-scrollbar {
+        display: none;
+      }
+      .qbtn {
+        flex-shrink: 0;
+        height: 28px;
+        padding: 0 12px;
+        border-radius: 14px;
+        background: var(--brand, #1677ff);
+        color: #fff;
+        font-size: 12px;
+        border: 0;
+        opacity: 0.9;
+      }
+      .qbtn:active {
+        opacity: 1;
+      }
+      .composer {
+        display: flex;
+        align-items: flex-end;
+        gap: 8px;
+        padding: 8px 12px 10px;
+      }
+      .composer textarea {
+        flex: 1;
+        min-height: 44px;
+        max-height: 120px;
+        resize: none;
+        border-radius: 22px;
+        padding: 11px 16px;
+      }
+      .composer .btn {
+        height: 44px;
+        border-radius: 22px;
+      }
+
+      /* ---------- 底部弹层 ---------- */
+      .sheet-mask {
+        position: fixed;
+        inset: 0;
+        background: rgba(12, 20, 17, 0.42);
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        z-index: 20;
+        animation: fade 0.18s ease-out;
+      }
+      .sheet {
+        width: 100%;
+        max-width: 640px;
+        max-height: 90vh;
+        max-height: 90dvh;
+        overflow-y: auto;
+        background: var(--paper);
+        border-radius: 20px 20px 0 0;
+        padding: 10px 16px calc(16px + env(safe-area-inset-bottom));
+        animation: rise 0.22s ease-out;
+      }
+      .sheet::before {
+        content: '';
+        display: block;
+        width: 36px;
+        height: 5px;
+        margin: 0 auto 12px;
+        border-radius: 3px;
+        background: var(--rule);
+      }
+      .sheet h3 {
+        margin: 0 0 4px;
+        font-size: 18px;
+      }
+      .sheet .sheet-sub {
+        margin-bottom: 14px;
+        font-size: 13px;
+        color: var(--ink-2);
+      }
+      .sheet .btns {
+        position: sticky;
+        bottom: calc(-16px - env(safe-area-inset-bottom));
+        margin: 6px -16px 0;
+        padding: 10px 16px;
+        background: var(--paper);
+      }
+      .sheet .btns .btn {
+        flex: 1;
+        height: 46px;
+        border-radius: 23px;
+      }
+      @keyframes fade {
+        from {
+          opacity: 0;
+        }
+      }
+      @keyframes rise {
+        from {
+          transform: translateY(24px);
+          opacity: 0.6;
+        }
+      }
+      .field {
+        margin-bottom: 12px;
+      }
+      .field label {
+        display: block;
+        margin-bottom: 5px;
+        font-size: 13px;
+        color: var(--ink-2);
+      }
+      .field .readonly {
+        padding: 2px 0;
+        font-weight: 600;
+      }
+      .toast {
+        position: fixed;
+        left: 50%;
+        bottom: calc(96px + env(safe-area-inset-bottom));
+        transform: translateX(-50%);
+        max-width: 80%;
+        padding: 10px 16px;
+        border-radius: 20px;
+        background: var(--ink);
+        color: var(--paper);
+        font-size: 14px;
+        z-index: 30;
+      }
+
+      /* ---------- 登录 ---------- */
+      .login {
+        position: fixed;
+        inset: 0;
+        z-index: 40;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 12px;
+        padding: 32px 28px calc(32px + env(safe-area-inset-bottom));
+        background: var(--paper);
+      }
+      .login > * {
+        width: 100%;
+        max-width: 400px;
+        margin-left: auto;
+        margin-right: auto;
+      }
+      .login .mark {
+        margin-bottom: 8px;
+        color: var(--brand-ink);
+      }
+      .login .mark svg {
+        display: block;
+        width: 52px;
+        height: 52px;
+        padding: 12px;
+        border-radius: 14px;
+        background: var(--brand);
+      }
+      .login h2 {
+        margin: 0;
+        font-size: 26px;
+      }
+      .login p {
+        margin: 0 auto 14px;
+        color: var(--ink-2);
+      }
+      .login .input {
+        height: 50px;
+      }
+      .login .btn {
+        height: 50px;
+        border-radius: 25px;
+        margin-top: 6px;
+      }
+      .err {
+        min-height: 18px;
+        color: var(--seal);
+        font-size: 13px;
+      }
+      [hidden] {
+        display: none !important;
+      }
+    
+            /* ---------- E-16 商机详情一屏沙盘 ---------- */
+      .ostrip {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 6px;
+        margin-top: 12px;
+      }
+      .ostrip-cell {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        min-width: 0;
+      }
+      .ostrip-bar {
+        height: 5px;
+        border-radius: 3px;
+        background: var(--rule);
+      }
+      .ostrip-cell.is-done .ostrip-bar {
+        background: #2f9e44;
+      }
+      .ostrip-cell.is-doing .ostrip-bar {
+        background: var(--brand, #1677ff);
+      }
+      .ostrip-cell.is-todo .ostrip-bar {
+        background: var(--rule);
+      }
+      .ostrip-cell b {
+        font-size: 12px;
+        color: var(--ink-2);
+      }
+      .ostrip-cell span:last-child {
+        font-size: 12px;
+        color: var(--ink-3);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .ogrid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+        margin-top: 12px;
+      }
+      .ogrid-cell {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 10px 12px;
+        border-radius: var(--r-md);
+        background: var(--sheet);
+        box-shadow: var(--shadow);
+        min-width: 0;
+      }
+      .ogrid-label {
+        font-size: 12px;
+        color: var(--ink-3);
+      }
+      .ogrid-value {
+        font-family: var(--num);
+        font-size: 18px;
+        font-weight: 700;
+        color: var(--ink);
+        text-align: left;
+        font-variant-numeric: tabular-nums;
+      }
+      .ogrid-cell.is-ok .ogrid-value {
+        color: #2f9e44;
+      }
+      .ogrid-cell.is-bad .ogrid-value {
+        color: #e03131;
+      }
+      .ogrid-extra {
+        font-size: 12px;
+        color: var(--ink-3);
+      }
+      .ogrid-cell.is-bad .ogrid-extra {
+        color: #e03131;
+      }
+      .ocall {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-top: 10px;
+        padding: 10px 12px;
+        border-radius: var(--r-md);
+        background: var(--sheet);
+        box-shadow: var(--shadow);
+      }
+      .ocall-main {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+      }
+      .ocall-label,
+      .ocall-phone {
+        font-size: 12px;
+        color: var(--ink-3);
+      }
+      .ocall-main b {
+        font-size: 15px;
+      }
+      .ocall-btn {
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        height: 38px;
+        padding: 0 18px;
+        border-radius: 19px;
+        background: var(--brand, #1677ff);
+        color: #fff;
+        font-size: 14px;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      .omile {
+        margin-top: 10px;
+        padding: 10px 12px;
+        border-radius: var(--r-md);
+        background: var(--sheet);
+        box-shadow: var(--shadow);
+      }
+      .omile-head {
+        display: flex;
+        justify-content: space-between;
+        font-size: 13px;
+        color: var(--ink-2);
+      }
+      .omile-head b {
+        font-family: var(--num);
+      }
+      .omile-bar {
+        display: flex;
+        gap: 4px;
+        margin: 8px 0 6px;
+      }
+      .omile-bar i {
+        flex: 1;
+        height: 6px;
+        border-radius: 3px;
+        background: var(--rule);
+      }
+      .omile-bar i.ok {
+        background: #2f9e44;
+      }
+      .omile-bar i.bad {
+        background: #e03131;
+      }
+      .omile-now {
+        font-size: 12px;
+        color: var(--ink-3);
+      }
+      .omile-now .is-late {
+        margin-left: 6px;
+        color: #e03131;
+      }
+      .obtns {
+        display: flex;
+        gap: 8px;
+        margin-top: 12px;
+        flex-wrap: wrap;
+      }
+      .obtn-more {
+        margin-top: 8px;
+      }
+      /* ---------- E-50 首页商机搜索 ---------- */
+      .hsearch {
+        margin: 4px 4px 10px;
+      }
+      .hsearch-result {
+        margin-top: 6px;
+      }
+      .hsearch-row .item-title {
+        font-size: 14px;
+      }
+      .hsearch-type {
+        flex: none;
+        font-size: 11px;
+        color: var(--ink-3);
+        border: 1px solid var(--rule);
+        border-radius: 3px;
+        padding: 0 4px;
+      }
+
+      /* ---------- E-86 今天先打三个电话 ---------- */
+      .tc-list {
+        display: flex;
+        flex-direction: column;
+      }
+      .tc-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 12px;
+        border-top: 1px solid var(--line, #f2f3f5);
+      }
+      .tc-row:first-child {
+        border-top: none;
+      }
+      .tc-no {
+        width: 16px;
+        flex: none;
+        font-size: 12px;
+        color: var(--ink-3);
+        font-variant-numeric: tabular-nums;
+      }
+      .tc-main {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        color: inherit;
+        text-decoration: none;
+      }
+      .tc-title {
+        font-size: 14px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .tc-meta {
+        font-size: 12px;
+        color: var(--ink-3);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .tc-call {
+        flex: none;
+        height: 30px;
+        padding: 0 12px;
+        font-size: 12px;
+        border-radius: 15px;
+        border: 1px solid var(--brand, #1677ff);
+        color: var(--brand, #1677ff);
+        background: transparent;
+      }
+
+      /* ---------- E-76 上周 vs 本周 ---------- */
+      .wkbar {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin: 8px 0 2px;
+        padding: 8px 12px;
+        border-radius: var(--r-md);
+        background: var(--sheet);
+        box-shadow: var(--shadow);
+        font-size: 12px;
+      }
+      .wkbar-t {
+        color: var(--ink-3);
+        margin-right: auto;
+      }
+      .wk {
+        display: inline-flex;
+        align-items: baseline;
+        gap: 4px;
+      }
+      .wk-l {
+        color: var(--ink-3);
+      }
+      .wk-v {
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+      }
+      .pct {
+        padding: 0 4px;
+        border-radius: 3px;
+        font-variant-numeric: tabular-nums;
+      }
+      .pct.up {
+        color: #1f8a4c;
+        background: rgba(31, 138, 76, 0.1);
+      }
+      .pct.down {
+        color: #c2410c;
+        background: rgba(194, 65, 12, 0.1);
+      }
+      .pct.mute {
+        color: var(--ink-3);
+      }
+
+      /* ---------- E-64 上次怎么谈的 ---------- */
+      .ltouch {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-top: 10px;
+        padding: 10px 12px;
+        border-radius: var(--r-md);
+        background: var(--sheet);
+        box-shadow: var(--shadow);
+      }
+      .ltouch-main {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .ltouch-label {
+        font-size: 12px;
+        color: var(--ink-3);
+      }
+      .ltouch-main b {
+        font-size: 14px;
+      }
+      .ltouch-text {
+        font-size: 12px;
+        color: var(--ink-2);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .ltouch-btn {
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        height: 34px;
+        padding: 0 14px;
+        border-radius: 17px;
+        background: var(--brand, #1677ff);
+        color: #fff;
+        font-size: 13px;
+        font-weight: 600;
+        text-decoration: none;
+      }
+
+      /* ---------- E-32 底部安全区 + 轻触反馈 ---------- */
+      .tbtn,
+      .tfilter-chip,
+      .tabbar button,
+      .qbtn {
+        -webkit-tap-highlight-color: transparent;
+        transition:
+          background-color 0.1s ease,
+          transform 0.1s ease;
+      }
+      .tbtn:active,
+      .tfilter-chip:active,
+      .qbtn:active {
+        transform: scale(0.97);
+      }
+      /* 页面底部内容给 iPhone 底部指示条留位置，最后一屏不被挡 */
+      #view {
+        padding-bottom: calc(8px + env(safe-area-inset-bottom));
+      }
+      /* 输入框字号 ≥16px：iOS 聚焦时不再自动放大整页 */
+      .input,
+      .textarea,
+      .select,
+      .sheet input,
+      .sheet textarea,
+      .sheet select {
+        font-size: 16px;
+      }
+
+      /* ---------- P-08 待办卡两段式呼吸感 ---------- */
+      .item-amount {
+        flex: none;
+        align-self: flex-start;
+        font-family: var(--num);
+        font-size: 15px;
+        font-weight: 700;
+        color: var(--ink);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .due-inline {
+        display: inline-flex;
+        margin-right: 6px;
+      }
+      #view .group .list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      #view .group .item {
+        padding: 12px 14px;
+        background: var(--sheet);
+        border: 1px solid var(--rule);
+        border-radius: var(--r-md);
+      }
+      #view .group .item + .item::before {
+        display: none;
+      }
+      .task-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        margin-top: 10px;
+        padding-top: 10px;
+        border-top: 1px solid var(--rule);
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      .task-actions::-webkit-scrollbar {
+        display: none;
+      }
+      .tbtn {
+        height: 34px;
+        padding: 0 14px;
+        border-radius: 17px;
+        border: 1px solid var(--rule);
+        background: var(--paper);
+        color: var(--ink-2);
+        font-size: 13px;
+        white-space: nowrap;
+      }
+
+/* ---------- E-15 待办快筛胶囊与单手操作栏 ---------- */
+      .tfilter {
+        display: flex;
+        gap: 8px;
+        overflow-x: auto;
+        margin: 0 4px 10px;
+        padding-bottom: 2px;
+        scrollbar-width: none;
+      }
+      .tfilter::-webkit-scrollbar {
+        display: none;
+      }
+      .tfilter-chip {
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        height: 30px;
+        padding: 0 12px;
+        border-radius: 15px;
+        border: 1px solid var(--rule);
+        background: var(--sheet);
+        color: var(--ink-2);
+        font-size: 13px;
+      }
+      .tfilter-chip.on {
+        border-color: var(--brand, #1677ff);
+        color: var(--brand, #1677ff);
+        background: var(--brand-weak, rgba(22, 119, 255, 0.08));
+        font-weight: 600;
+      }
+      .tfilter-count {
+        font-family: var(--num);
+        font-size: 12px;
+        color: var(--ink-3);
+      }
+      .tfilter-chip.on .tfilter-count {
+        color: var(--brand, #1677ff);
+      }
+      .task-actions {
+        display: flex;
+        gap: 6px;
+        margin-top: 8px;
+        flex-wrap: wrap;
+      }
+      .tbtn {
+        height: 32px;
+        padding: 0 12px;
+        border-radius: 16px;
+        border: 1px solid var(--rule);
+        background: var(--sheet);
+        color: var(--ink-2);
+        font-size: 13px;
+      }
+      .tbtn.primary {
+        border-color: var(--brand, #1677ff);
+        color: var(--brand, #1677ff);
+        background: var(--brand-weak, rgba(22, 119, 255, 0.08));
+        font-weight: 600;
+      }
+      .tbtn:active {
+        opacity: 0.7;
+      }
+</style>
+  </head>
+  <body>
+    <div id="app">
+      <div class="topbar">
+        <button class="back" id="backBtn" hidden aria-label="返回"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <h1 id="pageTitle">渠道助手</h1>
+        <div class="lens" id="lensBar" hidden></div>
+        <!-- 七期 A-10：经典老版完整备份页，顶栏给一枚「切换新版 ›」回到 /m/ -->
+        <a class="ap-pill-btn" href="./index.html" title="切回新版"
+          style="display:inline-flex;align-items:center;height:32px;padding:0 11px;margin-left:auto;font-size:12px;color:var(--ink-2,#5a6661);text-decoration:none;background:var(--sheet,#fff);border:0.5px solid var(--rule,#dde2dc);border-radius:999px">切换新版 ›</a>
+        <small id="who" title="点击退出登录"></small>
+      </div>
+      <div class="view" id="view"></div>
+      <div id="chatDock" hidden>
+        <div class="context" id="contextBar" hidden>
+          <span id="contextText"></span>
+          <button id="contextClear">取消关联</button>
+        </div>
+        <div class="chips" id="chips"></div>
+        <!-- 记账快捷按钮按能力显示（renderQuickButtons 用 bootstrap 的能力集决定） -->
+        <div class="quick" id="quick"></div>
+        <div class="composer">
+          <textarea
+            class="textarea"
+            id="input"
+            rows="1"
+            placeholder="想做什么直接说"
+          ></textarea>
+          <button class="btn" id="voiceBtn" hidden title="语音输入"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+          <button class="btn primary" id="sendBtn">发送</button>
+        </div>
+      </div>
+      <div class="tab-page" id="tab-inbox" hidden>
+      <h2 class="page-title">随手记</h2>
+      <p class="page-hint">接完电话、看完群消息，把文字粘进来或拍张截图，AI 认领项目并拆成待办。确认后才写进账本。</p>
+      <textarea class="input" id="inboxText" rows="6" placeholder="粘贴微信聊天记录……"></textarea>
+      <div class="row">
+        <button class="btn" id="inboxPick">选聊天截图</button>
+        <input type="file" id="inboxFile" accept="image/*" hidden />
+        <button class="btn primary" id="inboxParse">看看拆出什么</button>
+      </div>
+      <div id="inboxResult" class="inbox-result" hidden></div>
+      <h3 class="page-sub">待确认收件箱</h3>
+      <div id="inboxList" class="inbox-list"></div>
+      </div>
+
+      <!-- 底栏按 /mobile/bootstrap 下发的能力动态渲染（单职能员工不会看到无关入口） -->
+      <div class="tab-page" id="tab-tasks" hidden>
+      <h2 class="page-title">我的任务</h2>
+      <p class="page-hint">指派给我的交付事项，点一下就能推进状态；临期里程碑会单独列在下方。</p>
+      <div id="taskList" class="task-list"></div>
+      <h3 class="page-sub">临期里程碑</h3>
+      <div id="milestoneList" class="task-list"></div>
+      </div>
+
+      <nav class="tabbar" id="tabbar"></nav>
+    </div>
+
+    <div class="login" id="login" hidden>
+      <div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M8 9h8M8 13h8M8 17h5"/></svg></div>
+      <h2>渠道助手</h2>
+      <p>用管理端的账号登录</p>
+      <input class="input" id="username" placeholder="用户名" autocomplete="username" />
+      <input
+        class="input"
+        id="password"
+        type="password"
+        placeholder="密码"
+        autocomplete="current-password"
+      />
+      <div class="err" id="loginErr"></div>
+      <button class="btn primary" id="loginBtn">登录</button>
+    </div>
+
+    <script>
+      /*
+       * 渠道助手移动端（单文件 H5，随管理端 dist 发布在 /m/）。
+       * 页面：首页（我的待办/今天该跟进/我负责的金额）、商机（搜索/详情/记跟进）、助手（对话）。
+       * 约定：表单类操作（记跟进、完成待办）由用户直接提交到正式接口；
+       *      助手对话走 /channel/agent/pipeline/run（SSE）；写操作会暂停并给出可编辑卡片，用户确认（/channel/agent/confirm）后助手继续运行。
+       */
+
+      /* ====================== 基础：请求与令牌刷新 ====================== */
+      const API = '/admin-api'
+      const store = {
+        get(key) {
+          try {
+            return localStorage.getItem(key) || ''
+          } catch (e) {
+            return ''
+          }
+        },
+        set(key, value) {
+          try {
+            if (value) localStorage.setItem(key, value)
+            else localStorage.removeItem(key)
+          } catch (e) {
+            /* 隐私模式等禁用存储时忽略 */
+          }
+        }
+      }
+      let accessToken = store.get('channel_mobile_token')
+      let refreshToken = store.get('channel_mobile_refresh')
+      let refreshing = null
+
+      function saveTokens(data) {
+        accessToken = data.accessToken
+        refreshToken = data.refreshToken || refreshToken
+        store.set('channel_mobile_token', accessToken)
+        store.set('channel_mobile_refresh', refreshToken)
+      }
+
+      function refreshAccess() {
+        if (!refreshToken) return Promise.resolve(false)
+        if (!refreshing) {
+          refreshing = fetch(
+            API + '/system/auth/refresh-token?refreshToken=' + encodeURIComponent(refreshToken),
+            { method: 'POST' }
+          )
+            .then((res) => res.json())
+            .then((data) => {
+              if (data.code === 0 && data.data) {
+                saveTokens(data.data)
+                return true
+              }
+              return false
+            })
+            .catch(() => false)
+            .finally(() => setTimeout(() => (refreshing = null), 0))
+        }
+        return refreshing
+      }
+
+      /** 统一请求：401 时用 refreshToken 换新令牌并重试一次；业务错误抛出后端提示 */
+      /**
+       * 四期（M-6）：上传附件并返回 { id, name, url }。
+       * 走 /channel/inbox/upload（内部直接入库并返回编号），不再要求 infra:file:query。
+       */
+      async function uploadFileForId(formData) {
+        const res = await fetch(API + '/channel/inbox/upload', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + accessToken },
+          body: formData
+        })
+        const data = await res.json()
+        if (data.code !== 0) throw new Error(data.msg || '上传失败')
+        if (!data.data || !data.data.id) throw new Error('上传成功但没有拿到文件编号')
+        return data.data
+      }
+
+      async function api(path, options = {}, retried = false) {
+        let res
+        try {
+          res = await fetch(API + path, {
+            method: options.method || 'GET',
+            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + accessToken },
+            body: options.body ? JSON.stringify(options.body) : undefined
+          })
+        } catch (e) {
+          // 网络层异常原来直接把 "Failed to fetch" 丢给用户（H5-10）：
+          // 断开网络和服务不可用要分开说，用户才知道是重试还是换个地方
+          throw new Error(navigator.onLine === false ? '手机好像断网了，连上网后再试' : '连不上服务器，请稍后重试')
+        }
+        let data
+        try {
+          data = await res.json()
+        } catch (e) {
+          throw new Error(res.status === 429 ? '操作太频繁，请稍后再试' : '服务暂不可用')
+        }
+        if (data.code === 401) {
+          if (!retried && (await refreshAccess())) return api(path, options, true)
+          logout()
+          throw new Error('登录已过期，请重新登录')
+        }
+        if (data.code !== 0) throw new Error(data.msg || '处理失败')
+        return data.data
+      }
+
+      /* ====================== 工具 ====================== */
+      const $ = (id) => document.getElementById(id)
+      const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
+      const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ESC[c])
+      /** 金额：空值显示 -（不把未知当 0）；万元以上用“万”缩写 */
+      const money = (v) => {
+        if (v === null || v === undefined || v === '') return '-'
+        const n = Number(v)
+        if (Number.isNaN(n)) return '-'
+        if (Math.abs(n) >= 10000) {
+          return (n / 10000).toLocaleString('zh-CN', { maximumFractionDigits: 2 }) + ' 万'
+        }
+        return n.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      }
+      const pad = (n) => String(n).padStart(2, '0')
+      const fmtTime = (ms) => {
+        if (!ms) return '-'
+        const d = new Date(ms)
+        const hm = pad(d.getHours()) + ':' + pad(d.getMinutes())
+        if (d.toDateString() === new Date().toDateString()) return '今天 ' + hm
+        // 跨年要带年份，否则「去年 12-28」和「今年 12-28」看起来一样（H5-21）
+        const ymd = d.getFullYear() === new Date().getFullYear()
+          ? d.getMonth() + 1 + '月' + d.getDate() + '日'
+          : d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())
+        return ymd + ' ' + hm
+      }
+      const dueTag = (ms) => {
+        if (!ms) return ''
+        const start = new Date()
+        start.setHours(0, 0, 0, 0)
+        const days = Math.floor((start.getTime() - new Date(ms).setHours(0, 0, 0, 0)) / 86400000)
+        if (days > 0) return '<span class="tag danger">超期 ' + days + ' 天</span>'
+        if (days === 0) return '<span class="tag warn">今天</span>'
+        return '<span class="tag muted">' + -days + ' 天后</span>'
+      }
+      /** 金额排版：数字用 DIN、单位缩小；未知显示 -（不把未知当 0） */
+      const amt = (v) => {
+        if (v === null || v === undefined || v === '') return '<span class="amt unknown">-</span>'
+        const n = Number(v)
+        if (Number.isNaN(n)) return '<span class="amt unknown">-</span>'
+        if (Math.abs(n) >= 10000) {
+          return '<span class="amt">' + (n / 10000).toLocaleString('zh-CN', { maximumFractionDigits: 2 }) + '<small>万</small></span>'
+        }
+        return '<span class="amt">' + n.toLocaleString('zh-CN', { maximumFractionDigits: 2 }) + '<small>元</small></span>'
+      }
+      const sep = '<span class="sep">|</span>'
+      const STAGE = {
+        new: '新建',
+        discovery: '需求沟通',
+        proposal: '方案',
+        quotation: '报价',
+        negotiation: '招标/谈判',
+        won: '赢单',
+        lost: '丢单'
+      }
+      const METHOD = {
+        phone: '电话',
+        chat: '即时消息',
+        meeting: '会议/拜访',
+        email: '邮件',
+        other: '其他'
+      }
+      const KIND = {
+        stale_opportunity: '商机停滞',
+        solution_feedback: '方案待反馈',
+        quote_feedback: '报价待反馈',
+        own_contract_unsigned: '本方合同待签',
+        overdue_receivable: '逾期回款',
+        unconfirmed_change: '变更待确认',
+        signed_not_invoiced: '签了未开票',
+        invoiced_not_received: '开了未回款',
+        annual_fee: '年费与续签',
+        debt_promise_due: '还款承诺到期',
+        debt_limitation: '诉讼时效',
+        payable_due: '应付可付款',
+        // 下面四类是电脑端早就有、手机上原来直接显示英文代码的（H5）
+        planned_follow_up: '计划跟进',
+        unplanned_receivable: '待排应收',
+        receivable_due_soon: '应收临期',
+        contract_promise_due: '承诺打款到期'
+      }
+      /** 收款类待办才带本方合同号，才有「催办」；与后端 contractId 输出口径一致 */
+      const CHASE_KINDS = ['overdue_receivable', 'invoiced_not_received']
+      /** 阶段轨：阶段本身是有序的，用 6 段进度表示走到哪一步；丢单整条置灰 */
+      const RAIL = ['new', 'discovery', 'proposal', 'quotation', 'negotiation', 'won']
+      const stageTag = (s) => {
+        const at = s === 'lost' ? -1 : RAIL.indexOf(s)
+        const cls = s === 'won' ? ' won' : s === 'lost' ? ' lost' : ''
+        return (
+          '<span class="stage' + cls + '" title="' + esc(STAGE[s] || s || '') + '"><span class="rail">' +
+          RAIL.map((_, i) => '<i' + (i <= at ? ' class="on"' : '') + '></i>').join('') +
+          '</span><span class="stage-label">' + esc(STAGE[s] || s || '-') + '</span></span>'
+        )
+      }
+      const kv = (k, v) => '<div><span>' + esc(k) + '</span><b>' + v + '</b></div>'
+      const tile = (label, value, tone) =>
+        '<div class="tile"><div class="label">' +
+        label +
+        '</div><div class="value ' +
+        (tone || '') +
+        '">' +
+        value +
+        '</div></div>'
+
+      let toastTimer
+      function toast(text) {
+        let el = document.querySelector('.toast')
+        if (!el) {
+          el = document.createElement('div')
+          el.className = 'toast'
+          // 读屏软件要能念出操作结果（H5-22）
+          el.setAttribute('role', 'status')
+          el.setAttribute('aria-live', 'polite')
+          document.body.appendChild(el)
+        }
+        el.textContent = text
+        el.hidden = false
+        clearTimeout(toastTimer)
+        toastTimer = setTimeout(() => (el.hidden = true), 2200)
+      }
+
+      /**
+       * 弹层的无障碍增强（H5-22）：读屏能识别为对话框，Esc 可关闭。
+       * 所有 .sheet-mask 都走这一处，避免每个手写弹层各漏一处。
+       */
+      function bindSheetA11y(mask, close) {
+        mask.setAttribute('role', 'dialog')
+        mask.setAttribute('aria-modal', 'true')
+        const onKey = (e) => {
+          if (e.key === 'Escape') {
+            document.removeEventListener('keydown', onKey)
+            close()
+          }
+        }
+        document.addEventListener('keydown', onKey)
+        return () => document.removeEventListener('keydown', onKey)
+      }
+
+      /** 底部弹层表单：resolve 表单值，取消时 resolve null */
+      function sheet(title, fieldsHtml, submitText) {
+        return new Promise((resolve) => {
+          const mask = document.createElement('div')
+          mask.className = 'sheet-mask'
+          mask.innerHTML =
+            '<form class="sheet"><h3>' +
+            esc(title) +
+            '</h3>' +
+            fieldsHtml +
+            '<div class="btns" style="justify-content:flex-end">' +
+            '<button type="button" class="btn" data-cancel>取消</button>' +
+            '<button type="submit" class="btn primary">' +
+            esc(submitText || '保存') +
+            '</button></div></form>'
+          const form = mask.querySelector('form')
+          let unbindKey = () => {}
+          const close = (value) => {
+            unbindKey()
+            mask.remove()
+            resolve(value)
+          }
+          unbindKey = bindSheetA11y(mask, () => close(null))
+          mask.addEventListener('click', (e) => {
+            if (e.target === mask) close(null)
+          })
+          form.querySelector('[data-cancel]').onclick = () => close(null)
+          form.onsubmit = (e) => {
+            e.preventDefault()
+            close(Object.fromEntries(new FormData(form).entries()))
+          }
+          document.body.appendChild(mask)
+        })
+      }
+
+      /* ====================== 页面状态与路由 ====================== */
+      /** 底栏图标：线性 SVG，零 Emoji（三期 §4.1） */
+      const TAB_ICONS = {
+        today: '<path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/>',
+        opps: '<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M8 9h8M8 13h8M8 17h5"/>',
+        tasks: '<path d="M5 6.5 7 8.5 10 5"/><path d="M5 12.5 7 14.5 10 11"/><path d="M13 7h6M13 13h6M13 19h6"/>',
+        finance: '<path d="M4 6h16v12H4z"/><path d="M8 10h8M8 14h5"/>',
+        approve: '<path d="M12 3 4 6v6c0 4 3.5 7 8 9 4.5-2 8-5 8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+        inbox: '<path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M4 12h4l1.5 2.5h5L16 12h4"/>',
+        chat: '<path d="M5 18.5V7a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H8.5z"/><path d="M9 9.5h6M9 12.5h3.5"/>'
+      }
+
+      /** 后端 tab key → 前端页面 key */
+      const TAB_PAGES = { today: 'home', opps: 'opps', tasks: 'tasks', finance: 'finance', approve: 'approve', inbox: 'inbox', chat: 'chat' }
+
+      /** 后端 bootstrap 下发的身份信息（与页面启动函数 boot() 同名会冲突，这里叫 identity） */
+      const identity = { userId: null, caps: {}, lenses: [], multiRole: false, defaultLens: 'all', tabs: [], extraTabs: [], aiPrompts: [] }
+      let activeLens = 'all'
+
+      /** 按 bootstrap 渲染底栏 + 视角胶囊（三期 §4.2：能力并集，不再猜权限） */
+      function renderChrome() {
+        const bar = $('tabbar')
+        const tabs = identity.tabs && identity.tabs.length ? identity.tabs : [{ key: 'today', label: '今日' }, { key: 'inbox', label: '随手记' }, { key: 'chat', label: '助手' }]
+        bar.innerHTML = tabs
+          .map((tab) => {
+            const page = TAB_PAGES[tab.key] || tab.key
+            return `<button data-tab="${page}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${TAB_ICONS[tab.key] || ''}</svg>${esc(tab.label)}</button>`
+          })
+          .join('')
+        bar.querySelectorAll('button').forEach((b) => {
+          b.onclick = () => switchTab(b.dataset.tab)
+        })
+
+        const lensBar = $('lensBar')
+        if (identity.multiRole && identity.lenses && identity.lenses.length >= 2) {
+          const items = [{ key: 'all', label: '全部' }].concat(
+            identity.lenses.map((k) => ({ key: k, label: { sales: '跑单', delivery: '交付', finance: '核账' }[k] || k }))
+          )
+          lensBar.innerHTML = items
+            .map((item) => `<button data-lens="${item.key}" class="${activeLens === item.key ? 'on' : ''}">${esc(item.label)}</button>`)
+            .join('')
+          lensBar.querySelectorAll('button').forEach((b) => {
+            b.onclick = () => {
+              activeLens = b.dataset.lens
+              renderChrome()
+              switchTab(state.tab)
+            }
+          })
+          lensBar.hidden = false
+        } else {
+          lensBar.hidden = true
+        }
+      }
+
+      /** 一句话记账按钮：总控才有还款/承诺/成本，商务有跟进，财务有回款 */
+      function renderQuickButtons() {
+        const box = $('quick')
+        if (!box) return
+        const caps = identity.caps || {}
+        const items = []
+        if (caps.capSecret) {
+          items.push(['登记电信还款：', '还款'], ['记录还款承诺：', '承诺'], ['登记实际成本：', '成本'])
+        }
+        if (caps.capPresales || caps.capDeliveryExec) items.push(['记跟进：', '跟进'])
+        if (caps.capFinanceOps) items.push(['登记回款：', '回款'])
+        if (caps.capDeliveryExec) items.push(['记客户现场反馈：', '现场反馈'])
+        box.innerHTML = items.map(([text, label]) => `<button class="qbtn" data-phrase="${text}">${label}</button>`).join('')
+        box.querySelectorAll('.qbtn').forEach((b) => {
+          b.onclick = () => {
+            $('input').value = b.dataset.phrase
+            $('input').focus()
+          }
+        })
+      }
+
+      /** 当前视角下是否显示某职能区块 */
+      const inLens = (key) => activeLens === 'all' || activeLens === key
+
+      /**
+       * 待办按当前视角过滤。必须是模块级函数——首页和「商机详情」都要用，
+       * 之前写在 renderHome() 内部，详情页调用时直接 ReferenceError。
+       */
+      // 四期（H5-12）：商务视角原来和「全部」一样不过滤，点「跑单」看到的仍是交付/财务的活。
+      // 现在三个视角各自只留本职能相关的待办；「全部」才看全量。
+      const LENS_PATTERNS = {
+        sales: /stale_opportunity|solution_feedback|quote_feedback|own_contract_unsigned|planned_follow_up|unplanned_receivable|annual_fee|unconfirmed_change/,
+        delivery: /milestone|delivery|acceptance|dev|review/,
+        finance: /receivable|invoice|receipt|deduction|payable|collection|debt/
+      }
+      /** 视角过滤掉的其他职能待办：给一句提示，免得以为漏了（「全部」视角不显示） */
+      const hiddenTasksHint = (list) => {
+        if (!LENS_PATTERNS[activeLens]) return ''
+        const hidden = (list || []).length - filteredTasks(list).length
+        return hidden > 0 ? '<div class="item-empty">另有 ' + hidden + ' 条其他职能的待办，切到「全部」查看</div>' : ''
+      }
+      /**
+       * E-15：待办分类快筛。「全部 / 逾期催款 / 待补合同 / 交付临期」四个胶囊，
+       * 与电脑端的风险类型同源；只做前端过滤，不打接口。
+       */
+      const TASK_FILTERS = [
+        { key: 'all', label: '全部', kinds: null },
+        { key: 'chase', label: '逾期催款', kinds: ['overdue_receivable', 'invoiced_not_received', 'debt_promise_due', 'receivable_due_soon', 'planned_follow_up'] },
+        { key: 'contract', label: '待补合同', kinds: ['signed_not_invoiced', 'unsigned_contract', 'contract_promise_due', 'accepted_not_invoiced'] },
+        { key: 'delivery', label: '交付临期', kinds: ['milestone_due', 'milestone_overdue', 'delivery_overdue', 'delivery_item_due'] }
+      ]
+      /** E-32：记住上次用的待办快筛（只记在这台手机上，不跨设备） */
+      const TASK_FILTER_KEY = 'm-task-filter'
+      let taskFilter = (() => {
+        try {
+          const saved = localStorage.getItem(TASK_FILTER_KEY)
+          return TASK_FILTERS.some((item) => item.key === saved) ? saved : 'all'
+        } catch (e) {
+          return 'all'
+        }
+      })()
+      const taskMatchesFilter = (t) => {
+        const def = TASK_FILTERS.find((item) => item.key === taskFilter)
+        if (!def || !def.kinds) return true
+        const kind = String(t.kind || '')
+        const pattern = new RegExp(def.kinds.join('|'))
+        if (pattern.test(kind)) return true
+        // 认得不准的类型按关键字兜底：免得新风险类型在手机上一筛就消失
+        if (taskFilter === 'chase') return /receivable|receipt|debt|chase/i.test(kind) && (t.amount || t.contractId)
+        if (taskFilter === 'contract') return /contract|sign|invoice/i.test(kind)
+        if (taskFilter === 'delivery') return /milestone|delivery/i.test(kind)
+        return false
+      }
+      const filteredTasks = (list) => {
+        const rows = list || []
+        const pattern = LENS_PATTERNS[activeLens]
+        const lensed = pattern ? rows.filter((t) => String(t.kind || '').match(pattern)) : rows
+        return lensed.filter(taskMatchesFilter)
+      }
+      /** 快筛胶囊：带条数，选中态高亮；横滑不换行 */
+      function taskFilterBar(tasks) {
+        const rows = filteredByLens(tasks)
+        const defs = TASK_FILTERS.map((item) => {
+          const save = taskFilter
+          taskFilter = item.key
+          const count = rows.filter(taskMatchesFilter).length
+          taskFilter = save
+          return { key: item.key, label: item.label, count }
+        }).filter((item) => item.key === 'all' || item.count > 0)
+        if (defs.length <= 1) return ''
+        return (
+          '<div class="tfilter">' +
+          defs
+            .map(
+              (item) =>
+                '<button class="tfilter-chip' + (taskFilter === item.key ? ' on' : '') + '" data-tfilter="' + item.key + '">' +
+                esc(item.label) + '<span class="tfilter-count">' + item.count + '</span></button>'
+            )
+            .join('') +
+          '</div>'
+        )
+      }
+      /** 只看视角内的（快筛计数不含别的视角的行） */
+      function filteredByLens(list) {
+        const pattern = LENS_PATTERNS[activeLens]
+        return pattern ? list.filter((t) => String(t.kind || '').match(pattern)) : list
+      }
+      function bindTaskFilters(root) {
+        root.querySelectorAll('[data-tfilter]').forEach((btn) => {
+          btn.onclick = (e) => {
+            e.stopPropagation()
+            taskFilter = btn.dataset.tfilter || 'all'
+            try {
+              localStorage.setItem(TASK_FILTER_KEY, taskFilter)
+            } catch (e) {
+              // 隐私模式写不了就不记，不影响筛选本身
+            }
+            render()
+          }
+        })
+      }
+
+      async function loadBootstrap() {
+        try {
+          const data = await api('/channel/mobile/bootstrap')
+          if (data) {
+            identity.userId = data.userId == null ? null : Number(data.userId)
+            identity.caps = data.capabilities || {}
+            identity.lenses = data.lenses || []
+            identity.multiRole = !!data.multiRole
+            identity.defaultLens = data.defaultLens || 'all'
+            identity.tabs = data.tabs || []
+            identity.aiPrompts = data.aiPrompts || []
+            activeLens = identity.defaultLens
+          }
+        } catch (e) {
+          // 拿不到就退化成默认三格，不让首页挂死
+        }
+        renderChrome()
+      }
+
+      const state = {
+        tab: 'home',
+        stack: [],
+        oppKeyword: '',
+        oppMine: true,
+        context: null,
+        /** H5-17：从详情返回时，把商机列表/首页滚回原来的位置 */
+        scrollMemo: {}
+      }
+
+      /**
+       * 四期（H5-1）：渲染代次。
+       *
+       * <p>各页面的渲染函数是 async 的，`await` 之后直接写 #view。
+       * 用户切页时，旧页面的慢请求返回后会把新页面覆盖掉（切到助手后流式回复甚至写进脱离 DOM 的节点）。
+       * 每次渲染前递增代次，异步返回后不是最新代次就整体丢弃。
+       */
+      let renderGen = 0
+      const beginRender = () => ++renderGen
+      const isCurrentRender = (gen) => gen === renderGen
+
+      function setTitle(text, canBack) {
+        $('pageTitle').textContent = text
+        $('backBtn').hidden = !canBack
+      }
+
+      /** 每个主标签页的标题：切过去时先立好，避免「随手记/任务」还顶着上一页标题与返回键 */
+      const TAB_TITLES = { home: '渠道助手', opps: '商机', tasks: '我的任务', finance: '核账', approve: '待我拍板', inbox: '随手记', chat: '助手' }
+
+      function switchTab(tab) {
+        state.tab = tab
+        state.stack = []
+        document
+          .querySelectorAll('#tabbar button')
+          .forEach((b) => b.classList.toggle('active', b.dataset.tab === tab))
+        $('chatDock').hidden = tab !== 'chat'
+        $('view').hidden = tab === 'inbox' || tab === 'tasks'
+        $('tab-inbox').hidden = tab !== 'inbox'
+        $('tab-tasks').hidden = tab !== 'tasks'
+        // 先按目标页立标题、收起返回键（详情页由各自 render 再置 canBack=true）
+        setTitle(TAB_TITLES[tab] || '渠道助手', false)
+        if (tab === 'inbox') loadInbox()
+        if (tab === 'tasks') loadTasks()
+        render()
+      }
+
+      function render() {
+        beginRender()
+        const top = state.stack[state.stack.length - 1]
+        if (top) return top()
+        if (state.tab === 'home') return renderHome()
+        if (state.tab === 'opps') return renderOpps()
+        if (state.tab === 'finance') return renderFinance()
+        if (state.tab === 'approve') return renderApprove()
+        if (state.tab === 'inbox' || state.tab === 'tasks') return undefined
+        return renderChat()
+      }
+
+      function push(view) {
+        state.stack.push(view)
+        view()
+      }
+
+      // H5-17：进详情前记下当前页滚到哪了，返回时回到原位（列表仍是重拉的，但人不会一下跳到顶）
+      const rememberScroll = () => {
+        if (state.tab === 'opps') state.scrollMemo.opps = $('view').scrollTop
+      }
+
+      $('backBtn').onclick = () => {
+        state.stack.pop()
+        render()
+      }
+
+      function bindOppLinks(root) {
+        root.querySelectorAll('[data-opp]').forEach((el) => {
+          el.onclick = () => {
+            rememberScroll()
+            push(() => renderOpportunity(Number(el.dataset.opp)))
+          }
+        })
+      }
+
+      function bindTaskButtons(root, tasks) {
+        // 优先按指纹定位：后端 id 在部分风险类型上是兜底值，可能撞到同一商机下的另一条（H5-14）
+        const findTask = (el, attr) => {
+          const fp = el.dataset.taskFp
+          if (fp) {
+            const byFp = tasks.find((t) => t.fingerprint && t.fingerprint === fp)
+            if (byFp) return byFp
+          }
+          return tasks.find((t) => String(t.id) === el.dataset[attr] && t.kind === el.dataset.taskKind)
+        }
+        root.querySelectorAll('[data-task-done]').forEach((btn) => {
+          btn.onclick = (e) => {
+            e.stopPropagation()
+            completeTask(findTask(btn, 'taskDone'))
+          }
+        })
+        root.querySelectorAll('[data-task-later]').forEach((btn) => {
+          btn.onclick = (e) => {
+            e.stopPropagation()
+            postponeTask(findTask(btn, 'taskLater'))
+          }
+        })
+        // E-15：单手一按顺延 1 天，不弹选择框（要别的天数仍可点整张卡进详情再顺延）
+        root.querySelectorAll('[data-task-quick-later]').forEach((btn) => {
+          btn.onclick = (e) => {
+            e.stopPropagation()
+            quickPostpone(findTask(btn, 'taskId'))
+          }
+        })
+        root.querySelectorAll('[data-task-chase]').forEach((btn) => {
+          btn.onclick = (e) => {
+            e.stopPropagation()
+            openChase(Number(btn.dataset.taskChase))
+          }
+        })
+      }
+
+      /** 手机端一键催办：拉取按账本实数拼好的话术，只读弹层里一键复制，不自动外发 */
+      async function openChase(contractId, opportunityId) {
+        if (!contractId && !opportunityId) return
+        try {
+          const draft = contractId
+            ? await api('/channel/receivable-ledger/chase-draft?contractId=' + contractId)
+            : await api('/channel/receivable-ledger/chase-draft?opportunityId=' + opportunityId)
+          const text = (draft && draft.text) || ''
+          if (!text) {
+            toast('这单没有要催的金额')
+            return
+          }
+          const mask = document.createElement('div')
+          mask.className = 'sheet-mask'
+          const contact = draft.contactName
+            ? draft.contactPhone
+              ? '对接人 ' + draft.contactName + ' · ' + draft.contactPhone
+              : '对接人 ' + draft.contactName
+            : ''
+          // 开口前核对一眼：要催多少、拖了多久（与桌面抽屉同一口径）
+          const timing =
+            draft.kind === 'signed_not_invoiced'
+              ? '还没开票'
+              : draft.overdueDays == null
+                ? ''
+                : draft.overdueDays > 0
+                  ? '已逾期 ' + draft.overdueDays + ' 天'
+                  : draft.overdueDays === 0
+                    ? '今天到期'
+                    : '还有 ' + -draft.overdueDays + ' 天到期'
+          // 顺手带上上次催款间隔：这单是不是拖了很久没碰，一眼就知道
+          const lastTouch =
+            draft.daysSinceLastLog == null
+              ? ''
+              : draft.daysSinceLastLog === 0
+                ? '今天已催过'
+                : '上次催 ' + draft.daysSinceLastLog + ' 天前'
+          const summary = ['要催 ' + money(draft.amount), timing, lastTouch].filter(Boolean).join(' · ')
+          mask.innerHTML =
+            '<div class="sheet"><h3>' + esc(draft.opportunityName || '催办') + '</h3>' +
+            (contact ? '<div class="sheet-sub">' + esc(contact) + '</div>' : '') +
+            (summary ? '<div class="sheet-sub">' + esc(summary) + '</div>' : '') +
+            '<div class="field"><label>催办话术</label><textarea class="textarea" rows="7" readonly>' + esc(text) + '</textarea></div>' +
+            '<div class="btns" style="justify-content:flex-end">' +
+            '<button type="button" class="btn" data-close>关闭</button>' +
+            '<button type="button" class="btn primary" data-copy>复制话术</button></div></div>'
+          let unbindKey = () => {}
+          const close = () => {
+            unbindKey()
+            mask.remove()
+          }
+          unbindKey = bindSheetA11y(mask, close)
+          mask.addEventListener('click', (e) => {
+            if (e.target === mask) close()
+          })
+          mask.querySelector('[data-close]').onclick = close
+          mask.querySelector('[data-copy]').onclick = async () => {
+            try {
+              await navigator.clipboard.writeText(text)
+              toast('已复制，可直接粘贴发微信')
+            } catch {
+              // 非 HTTPS 环境没有剪贴板 API：退回选中文本让用户长按复制
+              const ta = mask.querySelector('textarea')
+              ta.focus()
+              ta.select()
+              toast('请长按选中后复制')
+            }
+          }
+          document.body.appendChild(mask)
+        } catch (e) {
+          toast(e.message)
+        }
+      }
+
+      /* ====================== 首页 ====================== */
+      const WEEK = ['日', '一', '二', '三', '四', '五', '六']
+      const pct = (part, total) => {
+        const t = Number(total) || 0
+        const p = Number(part) || 0
+        return t > 0 ? Math.max(0, Math.min(100, (p / t) * 100)) : 0
+      }
+
+      /** 底栏放不下的业务格（如商务兼财务的「核账」）：今日页一行入口胶囊，没有就不占版面 */
+      function extraTabsBar() {
+        const list = identity.extraTabs || []
+        if (!list.length) return ''
+        return (
+          '<div class="extra-tabs">' +
+          list
+            .map((tab) => {
+              const page = TAB_PAGES[tab.key] || tab.key
+              return '<button class="btn small" data-extra="' + esc(page) + '">' + esc(tab.label) + ' ›</button>'
+            })
+            .join('') +
+          '</div>'
+        )
+      }
+
+      function bindExtraTabs(root) {
+        root.querySelectorAll('[data-extra]').forEach((b) => {
+          b.onclick = () => switchTab(b.dataset.extra)
+        })
+      }
+
+      /** 我负责的钱：合同 → 开票 → 回款，一条进度看清卡在哪一步 */
+      function flowPanel(a) {
+        if (a.ownContractAmount == null) return ''
+        const overdue = Number(a.overdueAmount) > 0
+        return (
+          '<section class="flow" aria-label="我负责的合同金额">' +
+          '<div class="flow-head"><span>我负责的已签合同</span>' + amt(a.ownContractAmount) + '</div>' +
+          '<div class="flow-bar" role="img" aria-label="已开票 ' + Math.round(pct(a.invoicedAmount, a.ownContractAmount)) +
+          '%，已回款 ' + Math.round(pct(a.receivedAmount, a.ownContractAmount)) + '%">' +
+          '<i class="inv" style="width:' + pct(a.invoicedAmount, a.ownContractAmount) + '%"></i>' +
+          '<i class="rcv" style="width:' + pct(a.receivedAmount, a.ownContractAmount) + '%"></i></div>' +
+          '<div class="flow-steps">' +
+          '<div class="s-inv"><span>已开票</span>' + amt(a.invoicedAmount) + '</div>' +
+          '<div class="s-rcv"><span>已回款</span>' + amt(a.receivedAmount) + '</div>' +
+          '<div class="s-due' + (overdue ? ' on' : '') + '"' +
+          (overdue ? ' id="flowDue" role="button" tabindex="0"' : '') + '><span>逾期未收</span>' +
+          amt(a.overdueAmount) + '</div>' +
+          '</div></section>'
+        )
+      }
+
+      /**
+       * E-76：本周 vs 上周小条。
+       * 只看「我负责的」同一口径（周报里的签约 / 本周到账），上周取周报历史里 statWeek 不同的上一条；
+       * 上周为 0 时不算百分比（写「上周 0」），没有上周数据就整条不出。
+       */
+      function weekCompareStrip(cur, prev) {
+        if (!cur || !prev) return ''
+        const rows = [
+          { label: '本周签约', now: cur.contractAmount, before: prev.contractAmount },
+          { label: '本周到账', now: cur.weekReceiptAmount, before: prev.weekReceiptAmount }
+        ]
+        const cells = rows
+          .map((row) => {
+            const now = Number(row.now || 0)
+            const before = Number(row.before || 0)
+            let pctText = '<span class="pct mute">上周 0</span>'
+            if (before > 0) {
+              const p = Math.round(((now - before) / before) * 100)
+              pctText = '<span class="pct ' + (p >= 0 ? 'up' : 'down') + '">' + (p >= 0 ? '+' : '−') + Math.abs(p) + '%</span>'
+            }
+            return (
+              '<div class="wk"><span class="wk-l">' + row.label + '</span>' +
+              '<b class="wk-v">' + amt(now) + '</b>' + pctText + '</div>'
+            )
+          })
+          .join('')
+        return (
+          '<div class="wkbar"><span class="wkbar-t">上周 ' + esc(prev.statWeek || '') + ' 对比</span>' + cells + '</div>'
+        )
+      }
+
+      /** 电信欠款：两项差额分开，减已还；点开在助手里看明细 */
+      function debtGroup(s, channels) {
+        const perChannel =
+          channels.length > 1
+            ? channels
+                .map((c) => ledgerRow(c.channelName, amt(c.outstandingAmount), '开发 ' + money(c.costGapAmount) + ' · 收款 ' + money(c.collectionGapAmount) + ' · 已还 ' + money(c.repaidAmount), Number(c.outstandingAmount) > 0 ? 'danger' : ''))
+                .join('')
+            : ''
+        return (
+          '<section class="group"><div class="group-head">渠道还欠' +
+          (s.missingCount ? '<span class="more tap" id="debtMissing">' + s.missingCount + ' 个项目缺价格，去补 ›</span>' : '') + '</div>' +
+          '<div class="list ledger tap" id="debtCard">' +
+          ledgerRow('还欠', amt(s.outstandingAmount), '欠款 ' + money(s.owedAmount) + ' − 已还 ' + money(s.repaidAmount), 'total' + (Number(s.outstandingAmount) > 0 ? ' danger' : '')) +
+          ledgerRow('开发成本差额', amt(s.costGapAmount), '成本价 − 约定价') +
+          ledgerRow('实际收款差额', amt(s.collectionGapAmount), '约定价 − 合同价 − 通道费') +
+          perChannel +
+          // 到期没还的承诺本来就含在「还欠」里，单独点一句，免得被最近一笔还款盖住
+          (Number(s.overduePromiseAmount) > 0
+            ? ledgerRow('其中到期没还的承诺', amt(s.overduePromiseAmount), (Number(s.overduePromiseCount) > 0 ? s.overduePromiseCount + ' 笔 · ' : '') + '本来就含在还欠里', 'danger')
+            : '') +
+          (Number(s.feeAmount) > 0
+            ? '<div class="item-empty">通道费（季总等扣）' + money(s.feeAmount) + '，单独留存，不计欠款</div>'
+            : '') +
+          (Number(s.retainedBalance || 0) !== 0 || Number(s.costGapNegativeAmount) < 0 || Number(s.collectionGapNegativeAmount) < 0
+            ? '<div class="item-empty">' + negativeNote(s) + '</div>'
+            : '') +
+          '</div></section>'
+        )
+      }
+
+      function group(title, count, body, more) {
+        return (
+          '<section class="group"><div class="group-head">' + esc(title) +
+          (count === undefined ? '' : '<span class="count">' + count + '</span>') +
+          (more ? '<span class="more">' + esc(more) + '</span>' : '') +
+          '</div><div class="list">' + body + '</div></section>'
+        )
+      }
+
+      /**
+       * E-50：首页商机搜索。
+       * 调的是桌面同一个全局搜索接口（商机 / 客户 / 渠道 / 合同），手机只看商机与渠道结果；
+       * 防抖 300ms、请求序号防乱序，点结果进该商机详情。
+       */
+      let homeSearchSeq = 0
+      let homeSearchTimer
+      function oppSearchBar() {
+        return (
+          '<div class="hsearch"><label class="search-box">' + SEARCH_ICON +
+          '<input class="input" id="homeSearch" type="search" placeholder="搜项目、客户或渠道" autocomplete="off" /></label>' +
+          '<div id="homeSearchResult" class="hsearch-result" hidden></div></div>'
+        )
+      }
+      function bindHomeSearch(root) {
+        const input = root.querySelector('#homeSearch')
+        const box = root.querySelector('#homeSearchResult')
+        if (!input || !box) return
+        input.oninput = () => {
+          const keyword = input.value.trim()
+          clearTimeout(homeSearchTimer)
+          if (!keyword) {
+            box.hidden = true
+            box.innerHTML = ''
+            return
+          }
+          homeSearchTimer = setTimeout(async () => {
+            const seq = ++homeSearchSeq
+            box.hidden = false
+            box.innerHTML = '<div class="item-empty">正在搜…</div>'
+            try {
+              const rows = await api('/channel/search?keyword=' + encodeURIComponent(keyword))
+              if (seq !== homeSearchSeq) return
+              // 手机上只留「商机 / 渠道」两类：客户与合同点进去也是同一张单，列出来反而长
+              const picked = (rows || []).filter((row) => row.type === 'opportunity' || row.type === 'party').slice(0, 8)
+              box.innerHTML = picked.length
+                ? '<div class="list">' + picked.map((row) =>
+                    '<div class="item tap hsearch-row" data-route="' + esc(row.route || '') + '">' +
+                    '<div class="item-top"><span class="item-title">' + esc(row.title) + '</span>' +
+                    '<span class="hsearch-type">' + esc(row.typeLabel || '') + '</span></div>' +
+                    (row.subtitle ? '<div class="item-sub">' + esc(row.subtitle) + '</div>' : '') + '</div>'
+                  ).join('') + '</div>'
+                : '<div class="item-empty">没搜到「' + esc(keyword) + '」</div>'
+              box.querySelectorAll('[data-route]').forEach((el) => {
+                el.onclick = () => openSearchResult(el.dataset.route)
+              })
+            } catch (e) {
+              if (seq !== homeSearchSeq) return
+              box.innerHTML = '<div class="item-empty">' + esc(e.message) + '</div>'
+            }
+          }, 300)
+        }
+      }
+      /** 搜索结果点开：商机直接进详情；渠道 / 客户进商机页并按名字筛 */
+      function openSearchResult(route) {
+        if (!route) return
+        const [path, search] = route.split('?')
+        const params = new URLSearchParams(search || '')
+        const name = params.get('name') || ''
+        const id = params.get('id')
+        if (id) {
+          // 搜到的商机：按「列表页 → 详情」的既有导航进详情，返回键能回到列表
+          switchTab('opps')
+          rememberScroll()
+          push(() => renderOpportunity(Number(id)))
+          return
+        }
+        state.oppKeyword = name
+        switchTab('opps')
+      }
+
+      async function renderHome() {
+        const gen = beginRender()
+        setTitle('渠道助手', false)
+        const view = $('view')
+        view.innerHTML = '<div class="empty">正在加载…</div>'
+        try {
+          const data = await api('/channel/mobile/home')
+          if (!isCurrentRender(gen)) return
+          const [debt, debtChannels] = data.canViewPrivateLedger ? await Promise.all([
+            api('/channel/debt/summary').catch(() => null),
+            api('/channel/debt/by-channel').catch(() => [])
+          ]) : [null, []]
+          // E-76：本周 vs 上周（与周报同源；没有 debtor 权限的人不请求）
+          let weekCur = null
+          let weekPrev = null
+          if (data.canViewPrivateLedger) {
+            const history = await api('/channel/kpi/history?limit=4').catch(() => [])
+            if (!isCurrentRender(gen)) return
+            const list = Array.isArray(history) ? history : []
+            weekCur = list[0] || null
+            weekPrev = weekCur ? list.find((row) => row.statWeek !== weekCur.statWeek) || null : null
+          }
+          if (!isCurrentRender(gen)) return
+          const a = data.amounts || {}
+          const tasks = data.tasks || []
+          const follows = data.followUps || []
+          const d = new Date()
+          view.innerHTML =
+            '<div class="today">' + (d.getMonth() + 1) + '月' + d.getDate() + '日 星期' + WEEK[d.getDay()] + '</div>' +
+            extraTabsBar() +
+            // E-50：首页顶部商机搜索（按名称/渠道/客户），结果点开直接进详情
+            oppSearchBar() +
+            flowPanel(a) +
+            weekCompareStrip(weekCur, weekPrev) +
+            topCallsBlock(tasks) +
+            (debt ? debtGroup(debt, debtChannels || []) : '') +
+            group(
+              activeLens === 'delivery' ? '交付待办' : '待办',
+              filteredTasks(tasks).length,
+              taskFilterBar(tasks) +
+                (filteredTasks(tasks).length ? filteredTasks(tasks).map(taskCard).join('') : '<div class="item-empty">' + (taskFilter === 'all' ? '当前视角没有待办' : '这一类眼下没有待办，换个快筛看看') + '</div>') +
+                hiddenTasksHint(tasks)
+            ) +
+            group(
+              '今天该跟进',
+              follows.length,
+              follows.length ? follows.map(followCard).join('') : '<div class="item-empty">今天没有约好的跟进</div>'
+            )
+          bindOppLinks(view)
+          bindTaskButtons(view, tasks)
+          bindTaskFilters(view)
+          bindHomeSearch(view)
+          bindTopCalls(view)
+          bindExtraTabs(view)
+          // 有逾期时点这一格直接去核账（没有财务权限的人这一格本来就不会显示）
+          if ($('flowDue') && (identity.caps || {}).capFinanceOps) {
+            $('flowDue').onclick = () => switchTab('finance')
+            $('flowDue').style.cursor = 'pointer'
+          }
+          if ($('debtMissing')) {
+            $('debtMissing').onclick = () => {
+              switchTab('chat')
+              send('哪些项目缺价格？帮我逐个补一下')
+            }
+          }
+          if ($('debtCard')) {
+            $('debtCard').onclick = () => {
+              switchTab('chat')
+              send('各渠道欠我们多少？分开说开发成本差额和实际收款差额')
+            }
+          }
+        } catch (e) {
+          view.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'
+        }
+      }
+
+      /**
+       * E-86：今天先打三个电话（与电脑端 E-68 同口径）：
+       * 有商机的待办里，按「逾期天数 → 多久没动 → 金额」取前三单，每张给事由、天数、一键拨 / 去记跟进。
+       */
+      function topCallsBlock(tasks) {
+        const seen = {}
+        const picks = (tasks || [])
+          .filter((t) => t.opportunityId)
+          .map((t) => {
+            const due = t.dueTime ? new Date(t.dueTime) : null
+            const today = new Date()
+            today.setHours(0, 0, 0, 0)
+            const days = due && !isNaN(due.getTime()) ? Math.max(0, Math.round((today - new Date(due.getFullYear(), due.getMonth(), due.getDate())) / 86400000)) : 0
+            return { t, days, idle: typeof t.daysSinceProgress === 'number' ? t.daysSinceProgress : 0, amount: Number(t.amount || 0) }
+          })
+          .sort((a, b) => b.days - a.days || b.idle - a.idle || b.amount - a.amount)
+          .filter((item) => {
+            const id = item.t.opportunityId
+            if (seen[id]) return false
+            seen[id] = 1
+            return true
+          })
+          .slice(0, 3)
+        if (!picks.length) return ''
+        const rows = picks
+          .map((item, index) => {
+            const t = item.t
+            const meta = (item.days > 0 ? '逾期 ' + item.days + ' 天' : '今天到期') +
+              (item.idle ? sep + item.idle + ' 天没动' : '') +
+              (t.lastTouchSummary ? sep + esc(t.lastTouchSummary) : '')
+            return (
+              '<div class="tc-row">' +
+              '<span class="tc-no">' + (index + 1) + '</span>' +
+              '<a class="tc-main" data-opp="' + t.opportunityId + '" role="button" tabindex="0">' +
+              '<span class="tc-title">' + esc(t.opportunityName || t.title || '-') + '</span>' +
+              '<span class="tc-meta">' + meta + '</span></a>' +
+              (identity.caps.capCustomerContact ? '<button class="tc-call" data-call="' + t.opportunityId + '">拨给客户</button>' : '') +
+              '</div>'
+            )
+          })
+          .join('')
+        return '<section class="group tc"><div class="group-head">今天先打这三个电话</div><div class="tc-list">' + rows + '</div></section>'
+      }
+
+      function bindTopCalls(view) {
+        view.querySelectorAll('[data-call]').forEach((btn) => {
+          btn.onclick = (e) => {
+            e.preventDefault()
+            callCustomer(btn.getAttribute('data-call'))
+          }
+        })
+      }
+
+      /** 和电脑端一致：晾满 14 天补一句「N 天没动」，再带一句上次是怎么联系的 */
+      const idleHint = (t) => {
+        const parts = []
+        if (typeof t.daysSinceProgress === 'number' && t.daysSinceProgress >= 14) parts.push(t.daysSinceProgress + ' 天没动')
+        if (t.lastTouchSummary) parts.push(t.lastTouchSummary)
+        return parts.length ? sep + esc(parts.join(' · ')) : ''
+      }
+
+      const taskCard = (t) =>
+        // 渠道级待办（还款承诺、诉讼时效）没有商机，不可点进商机
+        (t.opportunityId ? '<div class="item tap" data-opp="' + t.opportunityId + '">' : '<div class="item">') +
+        '<div class="item-top"><span class="item-title">' + esc(t.title) + '</span>' +
+        (t.amount ? '<b class="item-amount">' + money(t.amount) + '</b>' : '') + '</div>' +
+        '<div class="item-foot"><span class="item-sub"><span class="due-inline">' + dueTag(t.dueTime) + '</span>' +
+        esc(KIND[t.kind] || t.kind) + sep + esc(t.opportunityName || '') + idleHint(t) + '</span>' +
+        '<span class="task-actions">' +
+        (t.fingerprint
+          ? '<button class="tbtn" data-task-quick-later="' + esc(t.fingerprint) + '" data-task-kind="' + esc(t.kind || '') + '" data-task-id="' + t.id + '">顺延 1 天</button>'
+          : '') +
+        '<button class="tbtn" data-task-done="' + t.id + '" data-task-kind="' + esc(t.kind || '') + '" data-task-fp="' + esc(t.fingerprint || '') + '">完成</button>' +
+        (t.contractId && CHASE_KINDS.indexOf(t.kind) >= 0
+          ? '<button class="tbtn primary" data-task-chase="' + t.contractId + '">催办话术</button>'
+          : '') +
+        '</span></div></div>'
+
+      const followCard = (o) =>
+        '<div class="item tap" data-opp="' + o.id + '">' +
+        '<div class="item-top"><span class="item-title">' + esc(o.name) + '</span>' + dueTag(o.nextFollowUpTime) + '</div>' +
+        '<div class="item-sub">' + esc(o.nextAction || '还没写下一步') + '</div></div>'
+
+      /** 手机待办来自实时风险清单（不是落库任务），完成 = 静默该条风险 + 记一条跟进 */
+      /** 四期（H5-4）：完成 / 顺延按指纹防重复提交 */
+      const taskBusy = new Set()
+
+      async function completeTask(task) {
+        if (!task) return
+        const busyKey = 'done:' + (task.fingerprint || task.id)
+        if (taskBusy.has(busyKey)) return
+        const form = await sheet(
+          '完成待办',
+          '<div class="sheet-sub">' +
+            esc(task.title) +
+            '</div><div class="field"><label>处理结果（必填）</label>' +
+            '<textarea class="textarea" name="reason" required placeholder="如：已电话催款，客户承诺 25 日前付款"></textarea></div>',
+          '完成'
+        )
+        if (!form || !form.reason.trim()) return
+        if (taskBusy.has(busyKey)) return
+        taskBusy.add(busyKey)
+        try {
+          await api(
+            '/channel/mobile/task/complete?kind=' + encodeURIComponent(task.kind) +
+              '&opportunityId=' + task.opportunityId +
+              '&fingerprint=' + encodeURIComponent(task.fingerprint || '') +
+              '&result=' + encodeURIComponent(form.reason.trim()),
+            { method: 'POST' }
+          )
+          toast('已完成')
+          render()
+        } catch (e) {
+          toast(e.message)
+        } finally {
+          taskBusy.delete(busyKey)
+        }
+      }
+
+      /** 待办顺延：1 天 / 3 天 / 下周一 */
+      /** 顺延预设对应的具体日期：与后端 preset 语义保持一致（1d/3d/下周一） */
+      function postponeDate(preset) {
+        const d = new Date()
+        d.setHours(0, 0, 0, 0)
+        if (preset === '3d') d.setDate(d.getDate() + 3)
+        else if (preset === 'next_mon') {
+          const delta = ((8 - d.getDay()) % 7) || 7
+          d.setDate(d.getDate() + delta)
+        } else d.setDate(d.getDate() + 1)
+        const mm = String(d.getMonth() + 1).padStart(2, '0')
+        const dd = String(d.getDate()).padStart(2, '0')
+        return mm + '-' + dd
+      }
+
+      /** 一按即顺延 1 天：不弹层，成功后原地刷新；同一指纹防连点 */
+      async function quickPostpone(task) {
+        if (!task || !task.fingerprint) return
+        const busyKey = 'quick:' + task.fingerprint
+        if (taskBusy.has(busyKey)) return
+        taskBusy.add(busyKey)
+        try {
+          await api(
+            '/channel/mobile/task/postpone?kind=' + encodeURIComponent(task.kind) +
+              '&opportunityId=' + task.opportunityId +
+              '&fingerprint=' + encodeURIComponent(task.fingerprint) +
+              '&preset=1d',
+            { method: 'POST' }
+          )
+          toast('已顺延到 ' + postponeDate('1d'))
+          render()
+        } catch (e) {
+          toast(e.message)
+        } finally {
+          taskBusy.delete(busyKey)
+        }
+      }
+
+      async function postponeTask(task) {
+        if (!task) return
+        const busyKey = 'later:' + (task.fingerprint || task.id)
+        if (taskBusy.has(busyKey)) return
+        const form = await sheet(
+          '顺延待办',
+          '<div class="sheet-sub">' + esc(task.title) + '</div>' +
+            '<div class="field"><label>顺延到</label><select class="select" name="preset">' +
+            '<option value="1d">明天（' + postponeDate('1d') + '）</option>' +
+            '<option value="3d">三天后（' + postponeDate('3d') + '）</option>' +
+            '<option value="next_mon">下周一（' + postponeDate('next_mon') + '）</option></select></div>',
+          '顺延'
+        )
+        if (!form) return
+        if (taskBusy.has(busyKey)) return
+        taskBusy.add(busyKey)
+        try {
+          await api(
+            '/channel/mobile/task/postpone?kind=' + encodeURIComponent(task.kind) +
+              '&opportunityId=' + task.opportunityId +
+              '&fingerprint=' + encodeURIComponent(task.fingerprint || '') +
+              '&preset=' + encodeURIComponent(form.preset || '1d'),
+            { method: 'POST' }
+          )
+          toast('已顺延到 ' + postponeDate(form.preset || '1d'))
+          render()
+        } catch (e) {
+          toast(e.message)
+        } finally {
+          taskBusy.delete(busyKey)
+        }
+      }
+
+      /* ====================== 商机 ====================== */
+      const SEARCH_ICON =
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>'
+
+      function renderOpps() {
+        setTitle('商机', false)
+        const view = $('view')
+        // 返回时列表已经重拉过，DOM 一换高度归零：先把位置记下来，渲染完再滚回去
+        const keepTop = state.scrollMemo.opps
+        view.innerHTML =
+          '<div class="search"><label class="search-box">' + SEARCH_ICON +
+          '<input class="input" id="oppSearch" type="search" placeholder="搜索名称或编码" value="' + esc(state.oppKeyword) + '" /></label>' +
+          '<div class="seg" role="tablist"><button data-mine="1" class="' + (state.oppMine ? 'on' : '') + '">我负责</button>' +
+          '<button data-mine="0" class="' + (state.oppMine ? '' : 'on') + '">全部</button></div></div>' +
+          '<div id="oppList"><div class="empty">正在加载…</div></div>'
+        let timer
+        $('oppSearch').oninput = (e) => {
+          clearTimeout(timer)
+          timer = setTimeout(() => {
+            state.oppKeyword = e.target.value
+            loadOpps()
+          }, 300)
+        }
+        view.querySelectorAll('[data-mine]').forEach((b) => {
+          b.onclick = () => {
+            state.oppMine = b.dataset.mine === '1'
+            renderOpps()
+          }
+        })
+        loadOpps()
+        if (keepTop) {
+          view.scrollTop = keepTop
+          delete state.scrollMemo.opps
+        }
+      }
+
+      /** 四期（H5-15）：商机搜索请求序号，旧的慢响应不能覆盖新关键字的结果 */
+      let oppSearchSeq = 0
+
+      async function loadOpps() {
+        const seq = ++oppSearchSeq
+        const list = $('oppList')
+        try {
+          const q = new URLSearchParams({ keyword: state.oppKeyword, mine: String(state.oppMine), limit: '50' })
+          const rows = await api('/channel/mobile/opportunities?' + q)
+          if (seq !== oppSearchSeq) return
+          list.innerHTML =
+            '<div class="list">' +
+            (rows.length
+              ? rows.map(oppCard).join('')
+              : '<div class="item-empty">' + (state.oppKeyword ? '没有名称含「' + esc(state.oppKeyword) + '」的商机' : '还没有商机，可以在助手里说一句来新建') + '</div>') +
+            '</div>'
+          bindOppLinks(list)
+        } catch (e) {
+          list.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'
+        }
+      }
+
+      const oppCard = (o) =>
+        '<div class="item tap" data-opp="' + o.id + '">' +
+        '<div class="item-top"><span class="item-title">' + esc(o.name) + '</span>' + stageTag(o.stage) + '</div>' +
+        '<div class="item-sub">' +
+        (o.nextAction ? '下一步：' + esc(o.nextAction) : '最后跟进 ' + fmtTime(o.lastFollowUpTime)) +
+        '</div></div>'
+
+      const ledgerRow = (label, value, extra, cls) =>
+        '<div class="item ' + (cls || '') + '"><span>' + esc(label) + '</span><span class="amt-wrap">' + value +
+        (extra ? '<span class="note">' + extra + '</span>' : '') + '</span></div>'
+
+      /**
+       * E-16：一屏作战沙盘。
+       * 顶部四格阶段胶囊条（谈 · 签 · 交付 · 收）→ 关键金额双列（只放有权限看得到的）
+       * → 最终客户一键拨号卡 → 里程碑进度 → 时间轴跟进。
+       * 金额口径与电脑端一致：NULL 显示「—」，不拿 0 充数。
+       */
+      /** 沙盘构建时临时共享的两个派生值（避免每个 builder 再传一堆参数） */
+      const OPP_STATE = { hasProject: false, received: null }
+
+      function oppStageStrip(o) {
+        const stage = String(o.stage || '')
+        const signed = stage === 'won'
+        const RAIL_STAGES = ['new', 'discovery', 'proposal', 'quotation', 'negotiation']
+        const talk = RAIL_STAGES.indexOf(stage) >= 0 ? 'doing' : signed || stage === 'lost' ? 'done' : 'todo'
+        const sign = signed ? 'done' : 'todo'
+        const deliver = OPP_STATE.hasProject ? 'done' : 'todo'
+        const collect = Number(OPP_STATE.received) > 0 ? 'doing' : 'todo'
+        const cells = [
+          { key: 'talk', label: '谈', state: talk, text: STAGE[stage] || stage },
+          { key: 'sign', label: '签', state: sign, text: signed ? '已定' : '未定' },
+          { key: 'deliver', label: '交付', state: deliver, text: OPP_STATE.hasProject ? '已立项' : '未立项' },
+          { key: 'collect', label: '收', state: collect, text: Number(OPP_STATE.received) > 0 ? '已收' : '未收' }
+        ]
+        return '<div class="ostrip">' + cells.map((c) =>
+          '<div class="ostrip-cell is-' + c.state + '"><span class="ostrip-bar"></span>' +
+          '<b>' + esc(c.label) + '</b><span>' + esc(c.text) + '</span></div>'
+        ).join('') + '</div>'
+      }
+
+      /** 双列金额栅格：每格 label + 大号金额 + 小字补充；null 留空不显示 */
+      function oppMoneyGrid(rows) {
+        const cells = rows.filter(Boolean)
+        if (!cells.length) return ''
+        return '<div class="ogrid">' + cells.map((c) =>
+          '<div class="ogrid-cell' + (c.tone ? ' ' + c.tone : '') + '"><span class="ogrid-label">' + esc(c.label) + '</span>' +
+          '<b class="ogrid-value">' + (c.value == null ? '—' : esc(c.value)) + '</b>' +
+          (c.extra ? '<span class="ogrid-extra">' + esc(c.extra) + '</span>' : '') + '</div>'
+        ).join('') + '</div>'
+      }
+
+      /** 最终客户一键拨号卡：只有 capCustomerContact 才有；号码没有就只显示名字 */
+      function oppCallCard(contacts, oppId) {
+        const list = (contacts || []).filter((c) => c.phone)
+        if (!identity.caps.capCustomerContact || !list.length) return ''
+        const first = list[0]
+        return '<section class="ocall">' +
+          '<div class="ocall-main"><span class="ocall-label">最终客户' + (list.length > 1 ? '（另有 ' + (list.length - 1) + ' 位）' : '') + '</span>' +
+          '<b>' + esc(first.name || '') + '</b><span class="ocall-phone">' + esc(first.phone) + '</span></div>' +
+          '<a class="ocall-btn" href="tel:' + encodeURIComponent(first.phone) + '">拨号</a>' +
+          '</section>'
+      }
+
+      /** 里程碑进度：已通过 / 总数 + 当前一个的名字与超期天数 */
+      function oppMilestones(milestones) {
+        const rows = milestones || []
+        if (!rows.length) return ''
+        const passed = rows.filter((m) => m.status === 'passed').length
+        const current = rows.find((m) => m.status !== 'passed') || rows[rows.length - 1]
+        const days = current.plannedDate && current.status !== 'passed'
+          ? Math.floor((Date.now() - new Date(String(current.plannedDate).slice(0, 10) + 'T00:00:00').getTime()) / 86400000)
+          : 0
+        return '<section class="omile"><div class="omile-head"><span>里程碑</span><b>' + passed + ' / ' + rows.length + '</b></div>' +
+          '<div class="omile-bar">' + rows.map((m) => '<i class="' + (m.status === 'passed' ? 'ok' : m.status === 'failed' ? 'bad' : '') + '"></i>').join('') + '</div>' +
+          '<div class="omile-now">下一个：' + esc(current.name || '') +
+          (days > 0 ? '<span class="is-late">计划 ' + esc(String(current.plannedDate).slice(5, 10)) + '，已过 ' + days + ' 天</span>' : '') +
+          '</div></section>'
+      }
+
+      /**
+       * E-64：顶部「上次怎么谈的」——最近一次跟进的方式 / 时间 / 对接人，
+       * 再给一个直接拨最近联系人的按钮（只对能看客户号码的人显示号码与拨号）。
+       */
+      function lastTouchCard(follows, customers) {
+        const latest = (follows || [])[0]
+        if (!latest) return ''
+        const when = latest.occurredTime ? fmtTime(latest.occurredTime) : ''
+        const way = METHOD[latest.method] || latest.method || ''
+        const person = customers && customers.length ? customers[0] : null
+        const canCall = !!(person && (person.mobile || person.phone))
+        const phone = person ? (person.mobile || person.phone) : ''
+        return '<div class="ltouch">' +
+          '<div class="ltouch-main"><span class="ltouch-label">上次怎么谈的</span>' +
+          '<b>' + esc(way) + (when ? ' · ' + esc(when) : '') + '</b>' +
+          (latest.content ? '<span class="ltouch-text">' + esc(latest.content) + '</span>' : '') +
+          '</div>' +
+          (canCall
+            ? '<a class="ltouch-btn" href="tel:' + encodeURIComponent(phone) + '">拨 ' + esc(person.name || '联系人') + '</a>'
+            : '') +
+          '</div>'
+      }
+
+      async function renderOpportunity(id) {
+        const gen = beginRender()
+        setTitle('商机', true)
+        const view = $('view')
+        view.innerHTML = '<div class="empty">正在加载…</div>'
+        try {
+          const d = await api('/channel/mobile/opportunity?id=' + id)
+          if (!isCurrentRender(gen)) return
+          const o = d.opportunity
+          const a = d.amounts || {}
+          const tasks = d.tasks || []
+          const follows = d.followUps || []
+          const ledger = [
+            a.customerBudget == null ? '' : ledgerRow('客户预算', amt(a.customerBudget)),
+            a.confirmedQuoteVersionNo
+              ? ledgerRow('确认报价（第 ' + a.confirmedQuoteVersionNo + ' 版）', amt(a.quoteChannelSettlementAmount),
+                  '给渠道结算价；对外价 ' + money(a.quoteChannelExternalAmount))
+              : '',
+            a.upstreamContractAmount == null ? '' : ledgerRow('渠道/客户合同', amt(a.upstreamContractAmount)),
+            a.ownContractAmount == null ? '' : ledgerRow('本方合同', amt(a.ownContractAmount),
+              [a.pendingOwnContractCount ? '另有 ' + a.pendingOwnContractCount + ' 份待签' : '',
+                a.receivedAmount == null ? '' : '已收 ' + Math.round(pct(a.receivedAmount, a.ownContractAmount)) + '%'
+              ].filter(Boolean).join(' · '), 'total'),
+            a.invoicedAmount == null ? '' : ledgerRow('已开票', amt(a.invoicedAmount)),
+            a.receivedAmount == null ? '' : ledgerRow('已回款', amt(a.receivedAmount)),
+            a.unpaidAmount == null ? '' : ledgerRow('未收', amt(a.unpaidAmount),
+              Number(a.overdueAmount) > 0 ? '其中逾期 ' + money(a.overdueAmount) : '',
+              Number(a.overdueAmount) > 0 ? 'danger' : '')
+          ].join('')
+          // E-16：沙盘用的几个派生值（只用已下发的字段，自己不再猜一个价格）
+          // 后端没单独下发 projectId：有里程碑即说明已立项；没有里程碑再看需求（立项后才会有需求）
+          OPP_STATE.hasProject = (d.milestones || []).length > 0 || Number(d.pendingRequirementCount || 0) > 0
+          OPP_STATE.received = a.receivedAmount
+          const owe = a.unpaidAmount
+          const moneyRows = [
+            a.customerBudget == null ? null : { label: '客户预算', value: amt(a.customerBudget) },
+            a.ownContractAmount == null ? null : { label: '本方合同', value: amt(a.ownContractAmount) },
+            a.invoicedAmount == null ? null : { label: '已开票', value: amt(a.invoicedAmount) },
+            a.receivedAmount == null ? null : { label: '已收', value: amt(a.receivedAmount), tone: 'is-ok' },
+            owe == null ? null : { label: '还欠', value: amt(owe), tone: Number(a.overdueAmount) > 0 ? 'is-bad' : '',
+              extra: Number(a.overdueAmount) > 0 ? '逾期 ' + money(a.overdueAmount) : '' },
+            a.confirmedQuoteVersionNo ? { label: '确认报价 v' + a.confirmedQuoteVersionNo, value: amt(a.quoteChannelSettlementAmount) } : null
+          ].filter(Boolean)
+          const primaryBtns =
+            (d.canEditCommercial ? '<button class="btn primary" id="btnFollow">记跟进</button>' : '') +
+            (identity.caps.capDeliveryExec ? '<button class="btn" id="btnOnsite">记现场反馈</button>' : '') +
+            (d.canEditCommercial ? '<button class="btn" id="btnChase">催办</button>' : '')
+          const moreBtns =
+            (identity.caps.capCustomerContact ? '<button class="btn" id="btnCall">拨打客户</button>' : '') +
+            (d.canEditCommercial && (identity.caps.capFinanceOps || identity.caps.capPresales)
+              ? '<button class="btn" id="btnInstruct">通知财务</button>'
+              : '') +
+            (identity.caps.capDeliveryManage || identity.caps.capDeliveryExec ? '<button class="btn" id="btnAccept">传验收单</button>' : '') +
+            '<button class="btn" id="btnAsk">问助手</button>'
+          // E-64：只有能看客户联系方式的人拿号码（接口本身也会再校验一次）
+          let callableCustomers = []
+          if (identity.caps.capCustomerContact) {
+            callableCustomers = (await api('/channel/mobile/customer-contacts?opportunityId=' + o.id).catch(() => [])) || []
+          }
+          if (!isCurrentRender(gen)) return
+          view.innerHTML =
+            '<section class="hero"><h2 class="hero-name">' + esc(o.name) + '</h2>' +
+            '<div class="hero-meta">' + esc(o.code) + (o.channelName ? sep + '渠道 ' + esc(o.channelName) : '') + '</div>' +
+            oppStageStrip(o) +
+            lastTouchCard(follows, callableCustomers) +
+            // 金额双列：只放本单有权限看的（canEditCommercial 之外的人后端已脱敏，null 自动不显示）
+            oppMoneyGrid(moneyRows) +
+            oppCallCard(d.contacts, o.id) +
+            oppMilestones(d.milestones) +
+            '<div class="next"><b>下一步' + (o.nextFollowUpTime ? '（' + fmtTime(o.nextFollowUpTime) + '）' : '') + '</b>' +
+            esc(o.nextAction || '还没写下一步') + '</div>' +
+            '<div class="obtns">' + primaryBtns +
+            '<button class="btn more" id="btnMoreOpp">更多</button></div>' +
+            '<div class="obtns obtn-more" id="oppMore" hidden>' + moreBtns + '</div></section>' +
+            (d.pendingRequirementCount
+              ? '<div class="notice">有 ' + d.pendingRequirementCount + ' 条需求或问题在等客户确认</div>'
+              : '') +
+            (tasks.length
+              ? group('待办', tasks.length, tasks.map((t) =>
+                  '<div class="item"><div class="item-top"><span class="item-title">' + esc(t.title) + '</span>' +
+                  (t.amount ? '<b class="item-amount">' + money(t.amount) + '</b>' : '') + '</div>' +
+                  '<div class="item-foot"><span class="item-sub"><span class="due-inline">' + dueTag(t.dueTime) + '</span>' + esc(KIND[t.kind] || '') + '</span>' +
+                  '<span class="task-actions">' +
+                  (t.fingerprint
+                    ? '<button class="tbtn" data-task-quick-later="' + esc(t.fingerprint) + '" data-task-kind="' + esc(t.kind || '') + '" data-task-id="' + t.id + '">顺延 1 天</button>'
+                    : '') +
+                  '<button class="tbtn" data-task-done="' + t.id + '" data-task-kind="' + esc(t.kind || '') + '" data-task-fp="' + esc(t.fingerprint || '') + '">完成</button>' +
+                  (t.contractId && CHASE_KINDS.indexOf(t.kind) >= 0
+                    ? '<button class="tbtn primary" data-task-chase="' + t.contractId + '">催办话术</button>'
+                    : '') +
+                  '</span></div></div>').join(''))
+              : '') +
+            (ledger
+              ? group('金额明细', '', '<div class="list ledger">' + ledger + '</div>')
+              : '') +
+            (follows.length
+              ? group('跟进时间轴', follows.length, '<div class="timeline">' + follows.map(followItem).join('') + '</div>')
+              : group('跟进时间轴', 0, '<div class="item-empty">还没有跟进，点上面的「记跟进」</div>'))
+          if ($('btnMoreOpp')) {
+            $('btnMoreOpp').onclick = () => {
+              const box = $('oppMore')
+              box.hidden = !box.hidden
+              $('btnMoreOpp').textContent = box.hidden ? '更多' : '收起'
+            }
+          }
+          if ($('btnFollow')) $('btnFollow').onclick = () => recordFollowUp(o, d.contacts || [])
+          if ($('btnOnsite')) $('btnOnsite').onclick = () => recordOnsiteFeedback(o)
+          if ($('btnCall')) $('btnCall').onclick = () => callCustomer(o.id)
+          if ($('btnInstruct')) $('btnInstruct').onclick = () => sendInstruction(o)
+          if ($('btnChase')) $('btnChase').onclick = () => openChase(null, o.id)
+          if ($('btnAccept')) $('btnAccept').onclick = () => uploadAcceptance(o)
+          $('btnAsk').onclick = () => {
+            state.context = { id: o.id, name: o.name }
+            switchTab('chat')
+          }
+          bindTaskButtons(view, tasks)
+        } catch (e) {
+          view.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'
+        }
+      }
+
+      const followItem = (f) =>
+        '<div class="tl"><div class="when">' + fmtTime(f.occurredTime) + sep + esc(METHOD[f.method] || f.method) + '</div>' +
+        '<div class="content">' + esc(f.content) + '</div>' +
+        (f.nextAction ? '<div class="next-step">下一步：' + esc(f.nextAction) + '</div>' : '') + '</div>'
+
+      /** 记客户现场反馈（实施/PM 常用） */
+      async function recordOnsiteFeedback(o) {
+        const form = await sheet(
+          '记客户现场反馈',
+          '<div class="sheet-sub">' + esc(o.name) + '</div>' +
+            '<div class="field"><label>客户说什么</label><textarea class="textarea" name="text" required placeholder="如：现场提出报表要加合计列"></textarea></div>',
+          '记录'
+        )
+        if (!form || !form.text.trim()) return
+        try {
+          await api('/channel/mobile/onsite-feedback?opportunityId=' + o.id + '&text=' + encodeURIComponent(form.text.trim()), { method: 'POST' })
+          toast('已记录')
+          renderOpportunity(o.id)
+        } catch (e) {
+          toast(e.message)
+        }
+      }
+
+      /** 拨打最终客户对接人（仅 capCustomerContact） */
+      async function callCustomer(id) {
+        try {
+          const list = await api('/channel/mobile/customer-contacts?opportunityId=' + id)
+          const rows = list || []
+          if (!rows.length) {
+            alert('没有登记最终客户的对接人电话')
+            return
+          }
+          const form = await sheet(
+            '拨打客户',
+            '<div class="field"><label>对接人</label><select class="select" name="idx">' +
+              rows
+                .map(
+                  (c, i) =>
+                    '<option value="' + i + '">' + esc(c.name || '') + (c.title ? '（' + esc(c.title) + '）' : '') +
+                    ' ' + esc(c.mobile || c.phone || '无号码') + '</option>'
+                )
+                .join('') +
+              '</select></div>',
+            '拨打'
+          )
+          if (!form) return
+          const target = rows[Number(form.idx || 0)]
+          const phone = target && (target.mobile || target.phone)
+          if (phone) window.location.href = 'tel:' + phone
+        } catch (e) {
+          toast(e.message)
+        }
+      }
+
+      /** 给财务下指令：通知开票 / 请查到账 */
+      /** 四期（H5-3）：防止连点重复提交 */
+      let instructionBusy = false
+
+      async function sendInstruction(o) {
+        if (instructionBusy) return
+        try {
+          // 四期（H5-3）：幂等键在「打开弹层」时生成一次，重试复用它，后端据此去重；
+          // 之前每次点击都新生成，连续点两下就是两条指令。
+          const requestKey = 'm-fin-' + Date.now() + '-' + Math.random().toString(16).slice(2, 10)
+          const targets = await api('/channel/mobile/instruction-targets?opportunityId=' + o.id)
+          const rows = targets || []
+          if (!rows.length) {
+            alert('这个项目还没有已签的本方合同')
+            return
+          }
+          const form = await sheet(
+            '通知财务',
+            '<div class="field"><label>做什么</label><select class="select" name="type">' +
+              '<option value="check_receipt">请查到账</option><option value="issue_invoice">通知开票</option></select></div>' +
+              '<div class="field"><label>合同期次</label><select class="select" name="idx">' +
+              rows
+                .map((t, i) => '<option value="' + i + '">第 ' + (t.installment_no || 1) + ' 期 · ' + money(t.amount) + '</option>')
+                .join('') +
+              '</select></div>' +
+              '<div class="field"><label>金额</label><input class="input" name="amount" /></div>' +
+              '<div class="field"><label>说明</label><input class="input" name="note" placeholder="如：季总说刚打了 20 万" /></div>',
+            '发给财务'
+          )
+          if (!form) return
+          const target = rows[Number(form.idx || 0)]
+          // 四期（M-7）：金额输错不能静默改用期次金额
+          const requested = Number(String(form.amount == null ? '' : form.amount).replace(/,/g, ''))
+          if (!isFinite(requested) || requested <= 0) {
+            toast('请填写要通知财务的金额（大于 0）')
+            return
+          }
+          if (instructionBusy) return
+          instructionBusy = true
+          await api('/channel/finance-instruction/create', {
+            method: 'POST',
+            body: {
+              instructionType: form.type,
+              opportunityId: o.id,
+              contractId: target.contract_id,
+              receivablePlanId: target.plan_id || null,
+              requestedAmount: requested,
+              requestKey: requestKey,
+              requesterNote: form.note || null
+            }
+          })
+          toast('已发给财务')
+        } catch (e) {
+          toast(e.message)
+        } finally {
+          instructionBusy = false
+        }
+      }
+
+      /** 拍照上传验收单并提交里程碑完成 */
+      async function uploadAcceptance(o) {
+        try {
+          // 用详情接口下发的「本商机全部未通过里程碑」，不再用 my-work（那条按项目负责人过滤，实施永远查不到）
+          const data = await api('/channel/mobile/opportunity?id=' + o.id)
+          const list = (data && data.milestones) || []
+          if (!list.length) {
+            alert('这个项目还没有未通过的里程碑，可以到电脑端先排期')
+            return
+          }
+          const form = await sheet(
+            '上传验收单',
+            '<div class="field"><label>里程碑</label><select class="select" name="idx">' +
+              list.map((m, i) => '<option value="' + i + '">' + esc(m.name || '') + ' · 计划 ' + esc(m.plannedDate || m.planned_date || '待定') + '</option>').join('') +
+              '</select></div>' +
+              '<div class="field"><label>选验收单照片</label><input class="input" name="file" type="file" accept="image/*" /></div>' +
+              '<div class="field"><label>验收意见</label><input class="input" name="result" placeholder="选填" /></div>',
+            '提交'
+          )
+          if (!form) return
+          // 弹窗提交后 DOM 已销毁，不能再 querySelector——直接从表单返回值里取 File
+          const file = form.file instanceof File && form.file.size > 0 ? form.file : null
+          if (!file) {
+            alert('请先拍照或选择验收单')
+            return
+          }
+          // 四期（M-6）：走收件箱的上传接口，直接拿文件编号；不再翻 /infra/file/page
+          const fd = new FormData()
+          fd.append('file', file)
+          const uploaded = await uploadFileForId(fd)
+          const milestone = list[Number(form.idx || 0)]
+          await api(
+            '/channel/mobile/acceptance/submit?milestoneId=' + milestone.id +
+              '&fileIds=' + encodeURIComponent(JSON.stringify([uploaded.id])) +
+              '&result=' + encodeURIComponent(form.result || ''),
+            { method: 'POST' }
+          )
+          toast('已提交验收')
+          renderOpportunity(o.id)
+        } catch (e) {
+          toast(e.message)
+        }
+      }
+
+      async function recordFollowUp(o, contacts) {
+        const contactOptions = contacts
+          .map(
+            (c) =>
+              '<option value="' + c.id + '">' + esc(c.name) + ' · ' + esc(c.partyName) + '</option>'
+          )
+          .join('')
+        const methodOptions = Object.keys(METHOD)
+          .map((k) => '<option value="' + k + '">' + METHOD[k] + '</option>')
+          .join('')
+        const form = await sheet(
+          '记跟进',
+          '<div class="sheet-sub">' + esc(o.name) + '</div><div class="field"><label>方式</label><select class="select" name="method">' +
+            methodOptions +
+            '</select></div>' +
+            (contactOptions
+              ? '<div class="field"><label>联系人</label><select class="select" name="contactId">' +
+                '<option value="">不指定</option>' +
+                contactOptions +
+                '</select></div>'
+              : '') +
+            '<div class="field"><label>沟通内容（必填）</label><textarea class="textarea" name="content" required placeholder="沟通了什么、客户怎么说"></textarea></div>' +
+            '<div class="field"><label>下一步</label><input class="input" name="nextAction" placeholder="如：周五前发方案" /></div>' +
+            '<div class="field"><label>下次跟进时间</label><input class="input" name="next" type="datetime-local" /></div>',
+          '记录跟进'
+        )
+        if (!form || !form.content.trim()) return
+        try {
+          await api('/channel/follow-up/create', {
+            method: 'POST',
+            body: {
+              opportunityId: o.id,
+              occurredTime: Date.now(),
+              method: form.method,
+              contactId: form.contactId ? Number(form.contactId) : undefined,
+              content: form.content.trim(),
+              nextAction: (form.nextAction || '').trim() || undefined,
+              nextFollowUpTime: form.next ? new Date(form.next).getTime() : undefined
+            }
+          })
+          toast('跟进已记录')
+          render()
+        } catch (e) {
+          toast(e.message)
+        }
+      }
+
+      /* ====================== 助手对话（AgentScope Pipeline，SSE） ====================== */
+      /**
+       * 助手快捷词：三期改为读 bootstrap 下发的 aiPrompts（按能力生成）。
+       * 拿不到时退回一组通用词，绝不再向普通员工露「电信欠多少」这种老板专问。
+       */
+      const QUICK_FALLBACK = ['我有哪些超过 14 天没推进的商机？', '记跟进：', '这个项目现在什么情况？']
+      const quickPrompts = () => (identity.aiPrompts && identity.aiPrompts.length ? identity.aiPrompts : QUICK_FALLBACK)
+      const TOOL_LABELS = {
+        query_pipeline: '查询业务链路',
+        search_opportunities: '搜索商机',
+        get_opportunity: '查看商机详情',
+        list_receivable_plans: '查询应收计划',
+        search_parties: '查询主体',
+        business_summary: '汇总经营数据',
+        list_my_tasks: '查询待办',
+        list_project_progress: '查询项目进展',
+        query_receivables: '汇总收款',
+        query_debt: '计算电信欠款',
+        query_missing_prices: '查找缺价格的项目'
+      }
+      const WRITE_TOOLS = [
+        'create_opportunity',
+        'add_follow_up',
+        'create_requirement',
+        'change_opportunity_stage',
+        'register_receipt',
+        'register_invoice',
+        'complete_task',
+        'update_opportunity_prices',
+        'register_debt_repayment',
+        'register_collection_fee',
+        'register_retained_profit',
+        'record_price_evidence',
+        'create_debt_statement'
+      ]
+      const chat = { el: null, conversationId: '', busy: false, controller: null, lastReply: null }
+
+      /** 对话区节点常驻内存：切换页签再回来，正在输出的回复和待确认卡片都保持可用 */
+      function chatRoot() {
+        if (!chat.el) {
+          chat.el = document.createElement('div')
+          chat.el.className = 'chat'
+          chat.el.id = 'chat'
+          addMsg(
+            'bot',
+            '直接说你要做什么，比如“华东渠道介绍了个新商机，XX医院信息化，预算200万”，或者问“哪些签了合同还没开票”。\n' +
+              '要改数据时，我会先给你一张确认卡片，你核对、改好再确认。'
+          )
+        }
+        return chat.el
+      }
+
+      function renderChat() {
+        setTitle('助手', false)
+        const view = $('view')
+        view.innerHTML = ''
+        view.appendChild(chatRoot())
+        $('contextBar').hidden = !state.context
+        $('contextText').textContent = state.context ? '已关联商机：' + state.context.name : ''
+        $('chips').innerHTML = quickPrompts().map((q) => '<button class="chip">' + esc(q) + '</button>').join('')
+        renderQuickButtons()
+        $('chips')
+          .querySelectorAll('.chip')
+          .forEach((chip) => {
+            chip.onclick = () => {
+              if (chip.textContent.endsWith('：')) {
+                $('input').value = chip.textContent
+                $('input').focus()
+              } else {
+                send(chip.textContent)
+              }
+            }
+          })
+        scrollChat()
+      }
+
+      $('contextClear').onclick = () => {
+        state.context = null
+        $('contextBar').hidden = true
+      }
+
+      function scrollChat() {
+        if (state.tab !== 'chat') return
+        const view = $('view')
+        view.scrollTop = view.scrollHeight
+      }
+
+      function addMsg(role, text) {
+        const wrap = document.createElement('div')
+        wrap.className = 'msg ' + role
+        const bubble = document.createElement('div')
+        bubble.className = 'bubble'
+        bubble.textContent = text
+        wrap.appendChild(bubble)
+        chatRoot().appendChild(wrap)
+        scrollChat()
+        return bubble
+      }
+
+      function addCard(html, extraClass) {
+        const card = document.createElement('div')
+        card.className = 'card ' + (extraClass || '')
+        card.innerHTML = html
+        chatRoot().appendChild(card)
+        scrollChat()
+        return card
+      }
+
+      function setBusy(busy) {
+        chat.busy = busy
+        $('sendBtn').textContent = busy ? '停止' : '发送'
+        $('sendBtn').classList.toggle('primary', !busy)
+      }
+
+      /**
+       * 读取 SSE：逐条回调事件，流结束时返回。令牌过期（返回 JSON 401）时刷新令牌后重试一次。
+       */
+      async function readStream(path, init, onEvent, signal, retried) {
+        let res
+        try {
+          res = await fetch(API + path, {
+            method: init.method || 'GET',
+            headers: Object.assign(
+              { Accept: 'text/event-stream', Authorization: 'Bearer ' + accessToken },
+              init.body ? { 'Content-Type': 'application/json' } : {}
+            ),
+            body: init.body ? JSON.stringify(init.body) : undefined,
+            signal
+          })
+        } catch (e) {
+          // 用户主动中止（切页/停止）不算错误，原样抛出交给上层忽略
+          if (e && e.name === 'AbortError') throw e
+          throw new Error(navigator.onLine === false ? '手机好像断网了，连上网后再试' : '连不上服务器，请稍后重试')
+        }
+        const type = res.headers.get('content-type') || ''
+        if (!res.ok || type.indexOf('application/json') >= 0) {
+          let data = null
+          try {
+            data = await res.json()
+          } catch (e) {
+            /* 非 JSON 错误体 */
+          }
+          if (data && data.code === 401) {
+            if (!retried && (await refreshAccess())) return readStream(path, init, onEvent, signal, true)
+            logout()
+            throw new Error('登录已过期，请重新登录')
+          }
+          throw new Error((data && data.msg) || (res.status === 429 ? '操作太频繁，请稍后再试' : '服务暂不可用'))
+        }
+        const reader = res.body.getReader()
+        const decoder = new TextDecoder()
+        let buffer = ''
+        const flush = (block) => {
+          const data = block
+            .split(/\r?\n/)
+            .filter((line) => line.indexOf('data:') === 0)
+            .map((line) => line.slice(5).replace(/^ /, ''))
+            .join('\n')
+          if (!data) return
+          try {
+            onEvent(JSON.parse(data))
+          } catch (e) {
+            /* 忽略无法解析的内容 */
+          }
+        }
+        for (;;) {
+          const part = await reader.read()
+          if (part.done) break
+          buffer += decoder.decode(part.value, { stream: true })
+          let index = buffer.search(/\r?\n\r?\n/)
+          while (index >= 0) {
+            flush(buffer.slice(0, index))
+            buffer = buffer.slice(index).replace(/^\r?\n\r?\n/, '')
+            index = buffer.search(/\r?\n\r?\n/)
+          }
+        }
+        if (buffer.trim()) flush(buffer)
+      }
+
+      /** 一条助手回复：持有气泡、序号与运行编号，确认后从上次序号继续接收 */
+      function newReply() {
+        const bubble = addMsg('bot', '正在思考…')
+        return { bubble, text: '', runId: '', lastSequence: 0, lastBlockId: '', status: 'streaming' }
+      }
+
+      function showReply(reply, suffix) {
+        const text = reply.text + (suffix || '')
+        if (reply.status === 'error' || !reply.text) {
+          reply.bubble.textContent = text
+        } else {
+          reply.bubble.innerHTML = md(text)
+        }
+        reply.bubble.classList.toggle('md', !!reply.text && reply.status !== 'error')
+        reply.bubble.classList.toggle('typing', reply.status === 'streaming' && !!reply.text)
+        reply.bubble.parentNode.classList.toggle('error', reply.status === 'error')
+        scrollChat()
+      }
+
+      /**
+       * 极简 Markdown → HTML（助手回答用）。先整体转义再识别格式，回答里不会执行任何 HTML。
+       * 支持：标题、加粗、行内代码、无序/有序列表、表格、引用、分隔线、代码块、http(s) 链接。
+       * 流式输出时没闭合的 ** 原样显示，下一个分片到了再渲染。
+       */
+      function md(src) {
+        const inline = (t) =>
+          esc(t)
+            .replace(/`([^`]+)`/g, '<code>$1</code>')
+            .replace(/\*\*([^*]+?)\*\*/g, '<strong>$1</strong>')
+            .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+        const cells = (line) =>
+          line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim())
+        const lines = String(src).replace(/\r/g, '').split('\n')
+        const out = []
+        let i = 0
+        while (i < lines.length) {
+          const line = lines[i]
+          if (/^\s*```/.test(line)) {
+            const code = []
+            i++
+            while (i < lines.length && !/^\s*```/.test(lines[i])) code.push(lines[i++])
+            i++
+            out.push('<pre><code>' + esc(code.join('\n')) + '</code></pre>')
+            continue
+          }
+          const h = line.match(/^(#{1,6})\s+(.*)$/)
+          if (h) {
+            out.push('<h4>' + inline(h[2]) + '</h4>')
+            i++
+            continue
+          }
+          if (/^\s*(-{3,}|\*{3,})\s*$/.test(line)) {
+            out.push('<hr>')
+            i++
+            continue
+          }
+          if (/\|/.test(line) && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1])) {
+            const head = cells(line)
+            const aligns = cells(lines[i + 1]).map((c) => (/:$/.test(c) ? 'right' : /^:/.test(c) ? 'center' : ''))
+            i += 2
+            const rows = []
+            while (i < lines.length && /\|/.test(lines[i]) && lines[i].trim()) rows.push(cells(lines[i++]))
+            const td = (tag, c, k) => '<' + tag + (aligns[k] ? ' style="text-align:' + aligns[k] + '"' : '') + '>' + inline(c) + '</' + tag + '>'
+            out.push(
+              '<div class="md-table"><table><thead><tr>' + head.map((c, k) => td('th', c, k)).join('') + '</tr></thead><tbody>' +
+                rows.map((r) => '<tr>' + r.map((c, k) => td('td', c, k)).join('') + '</tr>').join('') +
+                '</tbody></table></div>'
+            )
+            continue
+          }
+          if (/^\s*>/.test(line)) {
+            const quote = []
+            while (i < lines.length && /^\s*>/.test(lines[i])) quote.push(lines[i++].replace(/^\s*>\s?/, ''))
+            out.push('<blockquote>' + quote.map(inline).join('<br>') + '</blockquote>')
+            continue
+          }
+          if (/^\s*([-*•])\s+/.test(line) || /^\s*\d+[.、)]\s+/.test(line)) {
+            const ordered = /^\s*\d+[.、)]\s+/.test(line)
+            const items = []
+            while (i < lines.length && (ordered ? /^\s*\d+[.、)]\s+/ : /^\s*([-*•])\s+/).test(lines[i])) {
+              items.push(lines[i++].replace(ordered ? /^\s*\d+[.、)]\s+/ : /^\s*([-*•])\s+/, ''))
+            }
+            const tag = ordered ? 'ol' : 'ul'
+            out.push('<' + tag + '>' + items.map((t) => '<li>' + inline(t) + '</li>').join('') + '</' + tag + '>')
+            continue
+          }
+          if (!line.trim()) {
+            i++
+            continue
+          }
+          const para = []
+          while (
+            i < lines.length && lines[i].trim() &&
+            !/^(#{1,6})\s|^\s*```|^\s*>|^\s*([-*•])\s+|^\s*\d+[.、)]\s+/.test(lines[i]) &&
+            !(/\|/.test(lines[i]) && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1]))
+          ) {
+            para.push(lines[i++])
+          }
+          out.push('<p>' + para.map(inline).join('<br>') + '</p>')
+        }
+        return out.join('')
+      }
+
+      function onEvent(reply, ev) {
+        if (ev.sequence) {
+          if (ev.sequence <= reply.lastSequence) return
+          reply.lastSequence = ev.sequence
+        }
+        if (ev.runId) reply.runId = ev.runId
+        if (ev.conversationId) chat.conversationId = ev.conversationId
+        if (ev.controlType === 'USER_CONFIRM_REQUIRED' && ev.runId && ev.replyId) {
+          reply.status = 'waiting'
+          showReply(reply, reply.text ? '' : '请核对下面的卡片：')
+          api('/channel/agent/pending?runId=' + encodeURIComponent(ev.runId) + '&replyId=' + encodeURIComponent(ev.replyId))
+            .then((pending) => addPending(reply, pending))
+            .catch((e) => addMsg('bot', '加载确认卡片失败：' + e.message))
+          return
+        }
+        switch (ev.outputType) {
+          case 'CONTENT':
+            if (ev.content) {
+              // 只有换了文本块（blockId）才另起一段；messageId 每个分片都不同，不能用来判断
+              if (reply.lastBlockId && ev.blockId && ev.blockId !== reply.lastBlockId && reply.text) reply.text += '\n\n'
+              if (ev.blockId) reply.lastBlockId = ev.blockId
+              reply.text += ev.content
+              showReply(reply)
+            }
+            break
+          case 'TOOL_CALL_STARTED':
+          case 'TOOL_CALL':
+            if (ev.toolName && !reply.text) showReply(reply, '正在' + (TOOL_LABELS[ev.toolName] || '处理') + '…')
+            break
+          case 'TOOL_FINISHED':
+            addToolCard(ev)
+            // 还没开始输出文字时，把“正在…”气泡挪到卡片下面
+            if (!reply.text) chatRoot().appendChild(reply.bubble.parentNode)
+            break
+          case 'ERROR':
+            reply.status = 'error'
+            reply.text += (reply.text ? '\n' : '') + (ev.error || '处理失败，请稍后重试')
+            showReply(reply)
+            break
+          case 'CANCELLED':
+            reply.status = 'done'
+            reply.text += (reply.text ? '\n' : '') + '（已停止）'
+            showReply(reply)
+            break
+          case 'DONE':
+            if (reply.status === 'streaming') reply.status = 'done'
+            break
+        }
+      }
+
+      async function consume(reply, start) {
+        if (chat.controller) chat.controller.abort()
+        chat.controller = new AbortController()
+        chat.lastReply = reply
+        reply.status = 'streaming'
+        setBusy(true)
+        try {
+          await start(chat.controller.signal)
+          if (reply.status === 'streaming') reply.status = 'done'
+        } catch (e) {
+          if (e.name !== 'AbortError') {
+            reply.status = 'error'
+            reply.text += (reply.text ? '\n' : '') + e.message
+          } else if (reply.status === 'streaming') {
+            reply.status = 'done'
+          }
+        } finally {
+          setBusy(false)
+          if (reply.status !== 'waiting') showReply(reply, reply.text ? '' : '已处理')
+        }
+      }
+
+      async function send(message) {
+        if (chat.busy) return stop()
+        const text = (message === undefined ? $('input').value : message).trim()
+        if (!text) return
+        $('input').value = ''
+        // 发出去后把输入框收回到 1 行高
+        if (typeof autoGrowInput === 'function') autoGrowInput()
+        addMsg('user', text)
+        const reply = newReply()
+        const body = { message: text, conversationId: chat.conversationId || undefined }
+        if (state.context) {
+          body.context = {
+            opportunityId: state.context.id,
+            pageHint: '当前商机：编号 ' + state.context.id + '「' + (state.context.name || '') + '」'
+          }
+        }
+        await consume(reply, (signal) =>
+          readStream('/channel/agent/pipeline/run', { method: 'POST', body }, (ev) => onEvent(reply, ev), signal)
+        )
+      }
+
+      async function stop() {
+        const runIdHolder = chat.lastReply
+        if (chat.controller) chat.controller.abort()
+        if (runIdHolder && runIdHolder.runId) {
+          api('/channel/agent/pipeline/cancel?runId=' + encodeURIComponent(runIdHolder.runId), { method: 'POST' }).catch(() => {})
+        }
+      }
+
+      const isAmountKey = (key) => /Amount$|Budget$/.test(key)
+      const cellText = (key, value) => {
+        if (value === null || value === undefined || value === '') return '-'
+        if (isAmountKey(key)) return money(value)
+        if (key === 'stage') return STAGE[value] || value
+        if (/Time$/.test(key) && typeof value === 'number') return fmtTime(value)
+        return value
+      }
+
+      /** 负差额只列不为 0 的那项，说明未抵扣 */
+      function negativeNote(s) {
+        const parts = []
+        const retained = s.retainedBalance !== undefined ? Number(s.retainedBalance) : -Number(s.costGapNegativeAmount || 0)
+        if (retained) parts.push('留存利润 ' + money(retained) + '（电信多给的，存在我们这）')
+        if (Number(s.collectionGapNegativeAmount) < 0) parts.push('合同价高于约定价 ' + money(s.collectionGapNegativeAmount))
+        return '单独列出、不抵扣：' + parts.join('，')
+      }
+
+      /** 工具结果 → 卡片：只读查询展示数据，写操作展示执行结果 */
+      function addToolCard(ev) {
+        let result
+        try {
+          result = JSON.parse(ev.toolResult || '')
+        } catch (e) {
+          return
+        }
+        if (!result || result.status !== 'ok') return
+        const d = result.data
+        let el
+        if (ev.toolName === 'query_pipeline' && d) {
+          const keys = Object.keys(d.columns || {})
+          const amountKey = keys.find(isAmountKey)
+          const rows = (d.rows || []).slice(0, 20)
+          el = addCard(
+            '<div class="item"><div class="item-title">' + esc(d.title) + '</div>' +
+              '<div class="item-sub">共 ' + d.count + ' 项' + sep + esc(d.amountLabel) + '合计 ' + amt(d.totalAmount) + '</div></div>' +
+              rows
+                .map(
+                  (row) =>
+                    '<div class="item tap" data-opp="' + row.opportunityId + '"><div class="item-top"><span class="item-title">' +
+                    esc(row.opportunityName) + (row.contractName ? '<div class="item-sub">' + esc(row.contractName) + '</div>' : '') +
+                    '</span>' + (amountKey ? amt(row[amountKey]) : '') + '</div></div>'
+                )
+                .join('') +
+              (d.count > rows.length ? '<div class="item-empty">只显示前 ' + rows.length + ' 项，完整列表在管理端</div>' : ''),
+            'plain'
+          )
+        } else if (ev.toolName === 'search_opportunities' && Array.isArray(d) && d.length) {
+          el = addCard(d.map((o) => oppCard(o)).join(''), 'plain')
+        } else if (ev.toolName === 'get_opportunity' && d) {
+          const o = d.opportunity || {}
+          const a = d.amounts || {}
+          el = addCard(
+            // 四期（M-8）：原来写成了 '...' + a.ownContractAmount == null ? ...，
+            // 运算符优先级让整个条件恒为 false——卡片缺名称/阶段/金额，还多一个 </div>。
+            // 改成先拼卡片头、再按金额是否下发决定要不要拼账目行。
+            '<div class="item tap" data-opp="' + esc(String(o.id || '')) + '">' +
+              '<div class="item-top"><span class="item-title">' + esc(o.name) + '</span>' + stageTag(o.stage) + '</div></div>' +
+              ((a.ownContractAmount == null && a.receivedAmount == null)
+                ? ''
+                : '<div class="ledger">' +
+                  (a.ownContractAmount == null ? '' : ledgerRow('本方合同', amt(a.ownContractAmount)) + ledgerRow('已开票', amt(a.invoicedAmount))) +
+                  (a.receivedAmount == null ? '' : ledgerRow('已回款', amt(a.receivedAmount)) + ledgerRow('开票未收', amt(a.invoicedUnreceivedAmount))) +
+                  '</div>'),
+            'plain'
+          )
+        } else if (ev.toolName === 'business_summary' && d) {
+          el = addCard(
+            '<div class="ledger">' +
+              ledgerRow('本方合同', amt(d.ownContractAmount), '', 'total') + ledgerRow('已开票', amt(d.invoicedAmount)) +
+              ledgerRow('已回款', amt(d.receivedAmount)) + ledgerRow('开票未收', amt(d.invoicedUnreceivedAmount)) +
+              ledgerRow('未收', amt(d.unpaidAmount)) +
+              ledgerRow('逾期', amt(d.overdueAmount), '', Number(d.overdueAmount) > 0 ? 'danger' : '') + '</div>',
+            'plain'
+          )
+        } else if (ev.toolName === 'query_debt' && d && d.summary) {
+          const s = d.summary
+          const negative = Number(s.retainedBalance || 0) !== 0 || Number(s.costGapNegativeAmount) < 0 || Number(s.collectionGapNegativeAmount) < 0
+          el = addCard(
+            '<div class="item"><div class="item-top"><span class="item-title">' + esc(s.channelName || '渠道') + '还欠</span>' +
+              amt(s.outstandingAmount) + '</div></div>' +
+              '<div class="ledger">' +
+              (!s.channelName && (d.byChannel || []).length > 1
+                ? d.byChannel.map((c) => ledgerRow(c.channelName, amt(c.outstandingAmount), c.projectCount + ' 个项目')).join('')
+                : '') +
+              ledgerRow('开发成本差额', amt(s.costGapAmount), '成本价 − 约定价') +
+              ledgerRow('实际收款差额', amt(s.collectionGapAmount), '约定价 − 合同价 − 通道费') +
+              ledgerRow('电信已还', amt(s.repaidAmount)) +
+              ledgerRow('合同总额', amt(s.contractAmount), '', 'total') +
+              ledgerRow('已收', amt(s.receivedAmount)) +
+              ledgerRow('未收', amt(s.unreceivedAmount)) +
+              '</div>' +
+              (negative ? '<div class="item-empty">' + negativeNote(s) + '</div>' : '') +
+              (s.missingCount ? '<div class="item-empty">' + s.missingCount + ' 个项目缺成本价或约定价，未计入</div>' : '') +
+              (d.collectionChannels || [])
+                .map((c) => '<div class="item-empty">经' + esc(c.collectionPartyName) + '回款 ' + c.projectCount + ' 个项目，通道费 ' + money(c.feeAmount) + '（不计欠款）</div>')
+                .join(''),
+            'plain'
+          )
+        } else if (ev.toolName === 'query_missing_prices' && d && (d.items || []).length) {
+          el = addCard(
+            '<div class="item"><div class="item-top"><span class="item-title">' + d.count + ' 个项目缺价格</span></div>' +
+              '<div class="item-foot"><span class="item-sub">差额算不了，欠款会少算</span></div></div>' +
+              d.items
+                .slice(0, 12)
+                .map((r) =>
+                  '<div class="item tap" data-opp="' + r.opportunityId + '"><div class="item-top"><span class="item-title">' + esc(r.opportunityName) + '</span>' +
+                  amt(r.contractAmount) + '</div><div class="item-foot"><span class="item-sub">缺 ' +
+                  [r.missingCost ? '成本价' : '', r.missingAgreed ? '约定价' : '', r.contractAbnormal ? '合同额为 0' : ''].filter(Boolean).join('、') +
+                  '</span></div></div>'
+                )
+                .join(''),
+            'plain'
+          )
+        } else if (WRITE_TOOLS.indexOf(ev.toolName) >= 0) {
+          el = addCard(
+            '<div class="result"><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16 10"/></svg>' +
+              '<p>' + esc(result.message) + '</p>' +
+              (d && d.opportunityId ? '<button class="btn small" data-opp="' + d.opportunityId + '">查看商机</button>' : '') + '</div>'
+          )
+          if (d && d.opportunityId && ev.toolName === 'create_opportunity' && !state.context) {
+            state.context = { id: d.opportunityId, name: d.name || '刚创建的商机' }
+            $('contextBar').hidden = false
+            $('contextText').textContent = '已关联商机：' + state.context.name
+          }
+        }
+        if (el) {
+          el.querySelectorAll('[data-opp]').forEach((row) => {
+            row.onclick = () => {
+              switchTab('opps')
+              push(() => renderOpportunity(Number(row.dataset.opp)))
+            }
+          })
+        }
+      }
+
+      function fieldHtml(f) {
+        const value = f.value === null || f.value === undefined ? '' : String(f.value)
+        const label = '<label>' + esc(f.label) + (f.required ? ' *' : '') + '</label>'
+        if (f.type === 'readonly') return '<div class="field">' + label + '<div class="readonly">' + esc(value) + '</div></div>'
+        if (f.type === 'textarea')
+          return '<div class="field">' + label + '<textarea class="textarea" data-key="' + esc(f.key) + '">' + esc(value) + '</textarea></div>'
+        if (f.type === 'select')
+          return (
+            '<div class="field">' + label + '<select class="select" data-key="' + esc(f.key) + '">' +
+            (f.options || [])
+              .map((o) => '<option value="' + esc(o.value) + '"' + (o.value === value ? ' selected' : '') + '>' + esc(o.label) + '</option>')
+              .join('') +
+            '</select></div>'
+          )
+        const type = f.type === 'date' ? 'date' : f.type === 'number' ? 'text" inputmode="decimal' : 'text'
+        return '<div class="field">' + label + '<input class="input" type="' + type + '" data-key="' + esc(f.key) + '" value="' + esc(value) + '" /></div>'
+      }
+
+      /** 确认后把卡片收成一行摘要：执行了什么、填了哪些值 */
+      function collapsePending(card, cards, decisions) {
+        cards.forEach((c, i) => {
+          const block = card.querySelector('.pending-item[data-index="' + i + '"]')
+          if (!block) return
+          const approved = decisions[i] && decisions[i].approved
+          const values = []
+          ;(c.fields || []).forEach((f) => {
+            if (f.type === 'hidden') return
+            const input = block.querySelector('[data-key="' + f.key + '"]')
+            const value = input ? input.value : f.value
+            if (value !== null && value !== undefined && String(value).trim()) {
+              const text = input && input.tagName === 'SELECT' ? input.options[input.selectedIndex].text : String(value)
+              values.push(f.label.replace(/[（(].*?[）)]/g, '') + '：' + text)
+            }
+          })
+          block.innerHTML =
+            '<div class="pending-head"><span class="title">' + esc(c.title) + '</span>' +
+            '<span class="tag ' + (approved ? 'success' : 'muted') + '">' + (approved ? '已确认' : '未执行') + '</span></div>' +
+            (approved && values.length ? '<div class="line">' + esc(values.join('；')) + '</div>' : '')
+        })
+        card.querySelector('.btns').remove()
+      }
+
+      /** 待确认卡片：每个写操作一块，字段可修改；确认后助手继续运行 */
+      function addPending(reply, pending) {
+        const cards = pending.cards || []
+        const multi = cards.length > 1
+        const html = cards
+          .map(
+            (c, i) =>
+              '<div class="pending-item" data-index="' + i + '">' +
+              '<div class="pending-head">' +
+              (multi && !c.error ? '<input type="checkbox" class="pick" checked aria-label="执行这一项" />' : '') +
+              '<span class="title">' + esc(c.title) + '</span>' +
+              (c.error ? '<span class="tag danger">无法执行</span>' : '<span class="tag warn">待确认</span>') + '</div>' +
+              (c.error ? '<div class="line error">' + esc(c.error) + '</div>' : '') +
+              (c.notes || []).map((n) => '<div class="line">' + esc(n) + '</div>').join('') +
+              (c.error ? '' : '<div class="fields">' + (c.fields || []).filter((f) => f.type !== 'hidden').map(fieldHtml).join('') + '</div>') +
+              '</div>'
+          )
+          .join('')
+        const card = addCard(
+          html +
+            '<div class="btns">' +
+            '<button class="btn" data-decide="0">不执行</button>' +
+            '<button class="btn primary" data-decide="1"' + (cards.every((c) => c.error) ? ' disabled' : '') + '>确认执行</button></div>',
+          'pending'
+        )
+        card.querySelectorAll('[data-decide]').forEach((btn) => {
+          btn.onclick = async () => {
+            const accept = btn.dataset.decide === '1'
+            const decisions = []
+            for (let i = 0; i < cards.length; i++) {
+              const c = cards[i]
+              const block = card.querySelector('.pending-item[data-index="' + i + '"]')
+              const pick = block.querySelector('.pick')
+              const approved = accept && !c.error && (!pick || pick.checked)
+              const fields = {}
+              if (approved) {
+                block.querySelectorAll('[data-key]').forEach((input) => {
+                  const def = (c.fields || []).find((f) => f.key === input.dataset.key)
+                  const original = def && def.value !== null && def.value !== undefined ? String(def.value) : ''
+                  if (input.value !== original) fields[input.dataset.key] = input.value
+                })
+                const missing = (c.fields || []).find((f) => {
+                  if (!f.required || ['hidden', 'readonly'].indexOf(f.type) >= 0) return false
+                  const input = block.querySelector('[data-key="' + f.key + '"]')
+                  return input && !String(input.value).trim()
+                })
+                if (missing) return toast('「' + c.title + '」请填写' + missing.label)
+              }
+              decisions.push({ toolCallId: c.toolCallId, approved, fields: approved ? fields : undefined })
+            }
+            if (accept && !decisions.some((d) => d.approved)) return toast('请至少勾选一项')
+            card.querySelectorAll('button, input, select, textarea').forEach((b) => (b.disabled = true))
+            try {
+              await api('/channel/agent/confirm', {
+                method: 'POST',
+                body: { runId: pending.runId, replyId: pending.replyId, decisions }
+              })
+              card.classList.add('done')
+              collapsePending(card, cards, decisions)
+              // 确认后从上次序号继续接收助手的后续输出（新起一个气泡，排在卡片下面）
+              reply.status = 'done'
+              const next = newReply()
+              next.runId = reply.runId
+              next.lastSequence = reply.lastSequence
+              await consume(next, (signal) =>
+                readStream(
+                  '/channel/agent/pipeline/reconnect?runId=' + encodeURIComponent(next.runId) + '&afterSequence=' + next.lastSequence,
+                  { method: 'GET' },
+                  (ev) => onEvent(next, ev),
+                  signal
+                )
+              )
+            } catch (e) {
+              addMsg('bot', e.message)
+              card.querySelectorAll('button, input, select, textarea').forEach((b) => (b.disabled = false))
+            }
+          }
+        })
+      }
+
+      $('sendBtn').onclick = () => send()
+      // 输入框随内容长高（最多 5 行），长句子不用在一行里左右滚；发出去后收回到 1 行
+      const autoGrowInput = () => {
+        const el = $('input')
+        if (!el) return
+        el.style.height = 'auto'
+        const line = 24
+        const max = line * 5 + 20
+        el.style.height = Math.min(el.scrollHeight, max) + 'px'
+      }
+      $('input').addEventListener('input', autoGrowInput)
+      $('input').addEventListener('keydown', (e) => {
+        // Shift+Enter 换行，Enter 仍发送
+        if (e.key === 'Enter' && !e.shiftKey) setTimeout(autoGrowInput, 0)
+      })
+      $('input').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+          e.preventDefault()
+          send()
+        }
+      })
+
+      /* 一句话记账：快捷句式 */
+      $('quick')
+        .querySelectorAll('.qbtn')
+        .forEach((btn) => {
+          btn.onclick = () => {
+            $('input').value = btn.dataset.phrase
+            $('input').focus()
+          }
+        })
+
+      /* 语音输入（浏览器原生识别，不支持时隐藏按钮） */
+      const SpeechCtor = window.SpeechRecognition || window.webkitSpeechRecognition
+      if (SpeechCtor) {
+        $('voiceBtn').hidden = false
+        let recognizing = false
+        let recog = null
+        $('voiceBtn').onclick = () => {
+          if (recognizing) {
+            recog && recog.stop()
+            return
+          }
+          recog = new SpeechCtor()
+          recog.lang = 'zh-CN'
+          recog.interimResults = true
+          recog.continuous = false
+          recog.onresult = (e) => {
+            let text = ''
+            for (let i = 0; i < e.results.length; i++) text += e.results[i][0].transcript
+            $('input').value = text
+          }
+          recog.onend = () => {
+            recognizing = false
+            $('voiceBtn').classList.remove('primary')
+          }
+          recog.onerror = () => {
+            recognizing = false
+            $('voiceBtn').classList.remove('primary')
+          }
+          recognizing = true
+          $('voiceBtn').classList.add('primary')
+          recog.start()
+        }
+      }
+
+      /* ====================== 登录 ====================== */
+      async function login() {
+        const username = $('username').value.trim()
+        const password = $('password').value
+        $('loginErr').textContent = ''
+        if (!username || !password) {
+          $('loginErr').textContent = '请输入用户名和密码'
+          return
+        }
+        $('loginBtn').disabled = true
+        try {
+          const res = await fetch(API + '/system/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username, password })
+          })
+          const data =
+            res.status === 429 ? { msg: '尝试次数过多，请 1 分钟后再试' } : await res.json()
+          if (data.code === 0) {
+            saveTokens(data.data)
+            store.set('channel_mobile_user', username)
+            $('password').value = ''
+            $('login').hidden = true
+            boot()
+          } else {
+            $('loginErr').textContent = data.msg || '登录失败'
+          }
+        } catch (e) {
+          // 与 api() 同口径：断网和服务不可用分开说，用户才知道该查什么
+          $('loginErr').textContent = navigator.onLine === false
+            ? '手机好像断网了，连上网后再登录'
+            : '连不上服务器，请稍后再试'
+        } finally {
+          $('loginBtn').disabled = false
+        }
+      }
+
+      function logout() {
+        // 四期（H5-5）：调一下服务端登出，把令牌作废（失败也继续清本地）
+        const oldToken = accessToken
+        if (oldToken) {
+          fetch(API + '/system/auth/logout', {
+            method: 'POST',
+            headers: { Authorization: 'Bearer ' + oldToken }
+          }).catch(() => {})
+        }
+        store.set('channel_mobile_token', '')
+        store.set('channel_mobile_refresh', '')
+        // 四期：用户名、能力集、页面内容、输入框都要清，否则下一个人会继承上一个人的身份
+        store.set('channel_mobile_user', '')
+        accessToken = ''
+        refreshToken = ''
+        identity.tabs = []
+        identity.userId = null
+        identity.extraTabs = []
+        identity.caps = {}
+        identity.lenses = []
+        identity.multiRole = false
+        identity.defaultLens = 'all'
+        if (chat.controller) chat.controller.abort()
+        chat.el = null
+        chat.conversationId = ''
+        state.context = null
+        const view = $('view')
+        if (view) view.innerHTML = ''
+        // 聊天与随手记里未发出去的草稿也要清，下一个人不该看到上一个人的对话（H5-5）
+        const chatInput = $('input')
+        if (chatInput) {
+          chatInput.value = ''
+          chatInput.style.height = ''
+        }
+        const inboxDraft = $('inboxText')
+        if (inboxDraft) inboxDraft.value = ''
+        const inboxBox = $('inboxResult')
+        if (inboxBox) {
+          inboxBox.innerHTML = ''
+          inboxBox.hidden = true
+        }
+        const input = $('loginInput') || document.querySelector('.login .input')
+        if (input) input.value = ''
+        const who = $('who')
+        if (who) who.textContent = ''
+        $('login').hidden = false
+      }
+
+      /* ---------- 三期：核账视角（财务指令池） ---------- */
+      /** 查账前先看清：这一期是哪笔、还差多少；合同总额与已收 */
+      function receiptContext(item) {
+        const parts = []
+        if (item.plan_name) {
+          parts.push('本期 ' + esc(item.plan_name) + ' 还差 ' + money(item.plan_outstanding))
+        }
+        if (item.contract_amount != null) {
+          parts.push('合同 ' + money(item.contract_amount) + ' · 已收 ' + money(item.contract_received))
+        }
+        if (!parts.length) return ''
+        return '<div class="task-item__meta">' + parts.join('｜') + '</div>'
+      }
+
+      async function renderFinance() {
+        const gen = beginRender()
+        setTitle('核账', false)
+        const view = $('view')
+        view.innerHTML = '<div class="page-hint">加载中…</div>'
+        try {
+          const list = await api('/channel/finance-instruction/pending')
+          if (!isCurrentRender(gen)) return
+          const rows = list || []
+          // 到账挂着没核销是财务最常漏的一步：拿不到就静默跳过，不影响主列表
+          let allocHint = ''
+          try {
+            const allocs = await api('/channel/receivable-ledger/unallocated').catch(() => [])
+            const arr = allocs || []
+            const total = arr.reduce((sum, x) => sum + Number(x.unallocated || 0), 0)
+            if (arr.length) {
+              allocHint =
+                '<div class="page-hint">另有 ' + arr.length + ' 笔到账还没核销，合计 ' + money(total) +
+                '，到电脑端回款台账「到账未核销」里处理。</div>'
+            }
+          } catch (e) {
+            allocHint = ''
+          }
+          if (!rows.length) {
+            view.innerHTML = '<div class="page-hint">没有待处理的指令。</div>' + allocHint
+            return
+          }
+          view.innerHTML =
+            '<h2 class="page-title">待处理指令</h2>' + allocHint +
+            rows
+              .map((item) => {
+                const isReceipt = item.instruction_type === 'check_receipt'
+                return `<div class="task-item">
+                  <div class="task-item__title">${esc(item.opportunity_name || '')}</div>
+                  <div class="task-item__meta">${isReceipt ? '请查到账' : '通知开票'} · ${money(item.requested_amount)}</div>
+                  ${
+                    isReceipt
+                      ? receiptContext(item)
+                      : ''
+                  }
+                  <div class="task-item__actions">
+                    ${
+                      isReceipt
+                        ? `<button class="btn small" data-mob="ok" data-id="${item.id}">已到账</button>
+                           <button class="btn small" data-mob="no" data-id="${item.id}">暂未到账</button>`
+                        : `<button class="btn small" data-mob="issue" data-id="${item.id}">已开出</button>`
+                    }
+                  </div>
+                </div>`
+              })
+              .join('')
+          view.querySelectorAll('button[data-mob]').forEach((btn) => {
+            btn.onclick = async () => {
+              const id = btn.dataset.id
+              try {
+                if (btn.dataset.mob === 'no') {
+                  await api('/channel/finance-instruction/not-arrived?id=' + id + '&note=' + encodeURIComponent('手机端：暂未到账'), { method: 'PUT' })
+                } else if (btn.dataset.mob === 'issue') {
+                  const row = rows.find((r) => String(r.id) === id)
+                  // 必须让财务填真实票号：不能凭空签发一张假发票进账本
+                  const form = await sheet(
+                    '已开出并回传',
+                    '<div class="sheet-sub">' + esc(row.opportunity_name || '') + '</div>' +
+                      '<div class="field"><label>发票号码（必填）</label><input class="input" name="invoiceNo" required /></div>' +
+                      '<div class="field"><label>开票金额</label><input class="input" name="amount" type="number" inputmode="decimal" step="0.01" value="' + row.requested_amount + '" /></div>' +
+                      '<div class="field"><label>开票日期</label><input class="input" name="issuedDate" type="date" /></div>',
+                    '已开出'
+                  )
+                  if (!form || !form.invoiceNo || !form.invoiceNo.trim()) return
+                  // 四期（M-7）：开票金额同样要财务确认，不静默回落到报称金额
+                  const issued = Number(String(form.amount == null ? '' : form.amount).replace(/,/g, ''))
+                  if (!isFinite(issued) || issued <= 0) {
+                    toast('请填写实际开票金额（大于 0）')
+                    return
+                  }
+                  await api('/channel/finance-instruction/issue-invoice?id=' + id, {
+                    method: 'PUT',
+                    body: {
+                      amount: issued,
+                      invoiceNo: form.invoiceNo.trim(),
+                      issuedDate: form.issuedDate || null
+                    }
+                  })
+                } else {
+                  const row = rows.find((r) => String(r.id) === id)
+                  // 让财务核对实际到账金额与日期，而不是直接按报称金额入账
+                  const form = await sheet(
+                    '确认已到账',
+                    '<div class="sheet-sub">' + esc(row.opportunity_name || '') + '</div>' +
+                      // 与桌面一致：确认前先看清这一期还差多少、合同已收多少（第 8 / 47 轮）
+                      receiptContext(row) +
+                      '<div class="field"><label>实际到账金额</label><input class="input" name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" value="' + row.requested_amount + '" /></div>' +
+                      '<div class="field"><label>到账日期</label><input class="input" name="date" type="date" /></div>',
+                    '确认到账'
+                  )
+                  if (!form) return
+                  // 四期（M-7）：金额必须由财务确认后原样提交。原来 `Number(x) || 报称金额`
+                  // 会在输错 / 清空时静默改用报称金额入账，等于把错数写进账本。
+                  const received = Number(String(form.amount == null ? '' : form.amount).replace(/,/g, ''))
+                  if (!isFinite(received) || received <= 0) {
+                    toast('请填写实际到账金额（大于 0）')
+                    return
+                  }
+                  await api('/channel/finance-instruction/confirm-receipt?id=' + id, {
+                    method: 'PUT',
+                    body: {
+                      receivedAmount: received,
+                      receivedDate: form.date || null,
+                      note: '手机端确认'
+                    }
+                  })
+                }
+                toast('已处理')
+                renderFinance()
+              } catch (e) {
+                toast(e.message)
+              }
+            }
+          })
+        } catch (e) {
+          view.innerHTML = '<div class="page-hint">' + esc(e.message || '加载失败') + '</div>'
+        }
+      }
+
+      /* ---------- 三期：审批视角（总控待拍板） ---------- */
+      /** 平账申请压了几天：超过 3 天标出来，别让老单静静躺着 */
+      function pendingAge(createTime) {
+        if (!createTime) return ''
+        const t = new Date(createTime).getTime()
+        if (Number.isNaN(t)) return ''
+        const days = Math.max(0, Math.floor((Date.now() - t) / 86400000))
+        if (days === 0) return ' · 今天提交'
+        return days >= 3 ? ' · 已等 ' + days + ' 天' : ' · ' + days + ' 天前提交'
+      }
+
+      async function renderApprove() {
+        const gen = beginRender()
+        setTitle('待我拍板', false)
+        const view = $('view')
+        view.innerHTML = '<div class="page-hint">加载中…</div>'
+        try {
+          const list = await api('/channel/receivable-deduction/pending')
+          if (!isCurrentRender(gen)) return
+          const rows = list || []
+          view.innerHTML =
+            '<h2 class="page-title">待我拍板</h2>' +
+            (rows.length
+              ? rows
+                  .map(
+                    (item) => `<div class="task-item">
+                      <div class="task-item__title">${esc(item.opportunityName || item.opportunity_name || '')}</div>
+                      <div class="task-item__meta">${esc((item.deductionType || item.deduction_type) === 'bank_fee' ? '银行手续费' : '结算折让')} · ${money(item.amount)}${pendingAge(item.createTime)}</div>
+                      ${item.reason ? '<div class="task-item__meta">' + esc(item.reason) + '</div>' : ''}
+                      <div class="task-item__actions">
+                        <button class="btn small" data-ap="ok" data-id="${item.id}">通过</button>
+                        <button class="btn small" data-ap="no" data-id="${item.id}">驳回</button>
+                      </div>
+                    </div>`
+                  )
+                  .join('')
+              : '<div class="page-hint">没有待审批的平账扣减。</div>')
+          view.querySelectorAll('button[data-ap]').forEach((btn) => {
+            btn.onclick = async () => {
+              try {
+                const isReject = btn.dataset.ap !== 'ok'
+                const form = await sheet(
+                  isReject ? '驳回平账扣减' : '批准平账扣减',
+                  // 驳回必须写原因（后端 reject 校验必填），批准可以不写
+                  '<div class="field"><label>说明' + (isReject ? ' *' : '') +
+                    '</label><input class="input" name="reason" placeholder="' +
+                    (isReject ? '请填写驳回原因' : '选填') + '" /></div>',
+                  isReject ? '驳回' : '批准'
+                )
+                if (!form) return
+                if (isReject && !String(form.reason || '').trim()) {
+                  toast('驳回必须填写原因')
+                  return
+                }
+                // DecisionRequest 要求 id 放在 body 里（@NotNull）
+                await api('/channel/receivable-deduction/' + (btn.dataset.ap === 'ok' ? 'approve' : 'reject'), {
+                  method: 'PUT',
+                  body: { id: Number(btn.dataset.id), reason: form.reason || '' }
+                })
+                toast('已处理')
+                renderApprove()
+              } catch (e) {
+                toast(e.message)
+              }
+            }
+          })
+        } catch (e) {
+          view.innerHTML = '<div class="page-hint">' + esc(e.message || '加载失败') + '</div>'
+        }
+      }
+
+      /** 单条采纳：可改关联商机与标题，卡片按 AI 拆出的类型原样提交 */
+      async function adoptInbox(id) {
+        const form = await sheet(
+          '确认入库',
+          '<div class="field"><label>标题（会写成一条跟进）</label><input class="input" name="title" required placeholder="如：季总说下周打尾款" /></div>',
+          '入库'
+        )
+        if (!form || !form.title || !form.title.trim()) return
+        try {
+          // 手机端点开的是「我最近投递的」那条：用它已认领的商机；没认领就让用户先到列表里选
+          const list = await api('/channel/inbox/list?status=pending_confirm')
+          const item = (list || []).find((row) => String(row.id) === String(id))
+          if (!item || !item.matched_opportunity_id) {
+            alert('这条还没认出属于哪个项目，请先到电脑端认领后再入库')
+            return
+          }
+          // 沿用 AI 原本拆好的卡片（交付事项 / 财务指令），只把标题改成用户确认过的
+          let cards = []
+          const payload = item.parsed_payload
+          if (Array.isArray(payload)) {
+            cards = payload
+          } else if (typeof payload === 'string') {
+            try {
+              cards = JSON.parse(payload) || []
+            } catch (e) {
+              cards = []
+            }
+          }
+          if (!cards.length) cards = [{ kind: 'follow_up', title: form.title.trim(), content: form.title.trim() }]
+          else if (cards.length === 1) cards = [{ ...cards[0], title: form.title.trim() }]
+          else {
+            // 多卡时标题原来被完全忽略（H5-20）：把用户写的标题放在首卡，
+            // 另外生成一条跟进便于找回这段原话，其余卡片保持 AI 拆解的内容不变。
+            const first = { ...cards[0] }
+            const extra = []
+            if (first.title !== form.title.trim()) {
+              extra.push({ kind: 'follow_up', title: form.title.trim(), content: first.title || form.title.trim() })
+            }
+            cards = [first, ...extra, ...cards.slice(1)]
+          }
+          await api('/channel/inbox/adopt', {
+            method: 'PUT',
+            body: { id: Number(id), opportunityId: item.matched_opportunity_id, cards }
+          })
+          toast('已入库')
+          loadInbox()
+        } catch (e) {
+          toast(e.message)
+        }
+      }
+
+      /* ---------- 三期：我的任务（实施/研发视角） ---------- */
+      const NEXT_STATUS = { todo: ['doing', '开始处理'], doing: ['to_verify', '提请验证'], to_verify: ['closed', '已完成'] }
+      /** 推进后给一句人话反馈，别让人不确定点没点上 */
+      const STATUS_DONE_TEXT = { doing: '已标记为处理中', to_verify: '已提请验证，等待确认', closed: '已标记完成' }
+
+      async function loadTasks() {
+        const box = $('taskList')
+        const msBox = $('milestoneList')
+        box.innerHTML = '<div class="page-hint">加载中…</div>'
+        try {
+          const data = await api('/channel/mobile/my-work')
+          const items = (data && data.deliveryItems) || []
+          box.innerHTML = items.length
+            ? items
+                .map((item) => {
+                  const next = NEXT_STATUS[item.status]
+                  const gated = item.scope_gate_status === 'pending_decision'
+                  return `<div class="task-item">
+                    <div class="task-item__title">${esc(item.title)}</div>
+                    <div class="task-item__meta">${esc(item.project_name || '')}${
+                      item.due_date ? ' · 期望 ' + esc(item.due_date) : ''
+                    }${gated ? ' · <b>超范围待拍板</b>' : ''}</div>
+                    ${
+                      next && !gated
+                        ? `<button class="btn" data-id="${item.id}" data-status="${next[0]}">${next[1]}</button>`
+                        : ''
+                    }
+                    ${
+                      gated
+                        ? '<div class="task-item__meta">超出已确认范围，等项目经理拍板后才能继续；先拍照/写清原因发群里或记一条现场反馈。</div>'
+                        : ''
+                    }
+                  </div>`
+                })
+                .join('')
+            : '<div class="page-hint">暂时没有指派给我的事项。</div>'
+          box.querySelectorAll('button[data-id]').forEach((b) => {
+            b.onclick = async () => {
+              b.disabled = true
+              try {
+                await api('/channel/mobile/delivery-item/status?id=' + b.dataset.id + '&status=' + b.dataset.status, { method: 'PUT' })
+                toast(STATUS_DONE_TEXT[b.dataset.status] || '已更新')
+                await loadTasks()
+              } catch (e) {
+                alert(e.message || '操作失败')
+                b.disabled = false
+              }
+            }
+          })
+          const milestones = (data && data.upcomingMilestones) || []
+          msBox.innerHTML = milestones.length
+            ? milestones
+                .map(
+                  (m) =>
+                    `<div class="task-item"><div class="task-item__title">${esc(m.name)}</div><div class="task-item__meta">${esc(
+                      m.project_name || ''
+                    )} · 计划 ${esc(m.planned_date || '')}</div></div>`
+                )
+                .join('')
+            : '<div class="page-hint">近 7 天没有临期里程碑。</div>'
+        } catch (e) {
+          box.innerHTML = `<div class="page-hint">${esc(e.message || '加载失败')}</div>`
+          msBox.innerHTML = ''
+        }
+      }
+
+      /* ---------- 二期：随手记（收件箱投递） ---------- */
+      let inboxPending = null
+      let inboxFileId = ''
+
+      async function loadInbox() {
+        const box = $('inboxList')
+        box.innerHTML = '<div class="page-hint">加载中…</div>'
+        try {
+          const list = await api('/channel/inbox/list?status=pending_confirm')
+          if (!list || !list.length) {
+            box.innerHTML = '<div class="page-hint">收件箱是空的。</div>'
+            return
+          }
+          box.innerHTML = list
+            .map((item) => {
+              const title = (item.raw_text || '（附件）').slice(0, 60)
+              const name = item.opportunity_name || '未认领项目'
+              // 只有自己投递的才能「忽略」（后端同口径），别人的条目别摆一个点了会报错的按钮（H5-20）
+              const mine =
+                identity.userId != null &&
+                item.submitter_user_id != null &&
+                Number(item.submitter_user_id) === Number(identity.userId)
+              return `<div class="item" data-inbox="${item.id}">
+                <b>${esc(name)}</b><br/>${esc(title)}
+                <div class="item-actions">
+                  <button class="btn small" data-inbox-adopt="${item.id}">确认入库</button>
+                  ${mine ? `<button class="btn small" data-inbox-ignore="${item.id}">忽略</button>` : '<span class="page-hint">他人投递</span>'}
+                </div>
+              </div>`
+            })
+            .join('')
+          box.querySelectorAll('button[data-inbox-adopt]').forEach((btn) => {
+            btn.onclick = () => adoptInbox(btn.dataset.inboxAdopt)
+          })
+          box.querySelectorAll('button[data-inbox-ignore]').forEach((btn) => {
+            btn.onclick = async () => {
+              try {
+                await api('/channel/inbox/ignore?id=' + btn.dataset.inboxIgnore, { method: 'PUT' })
+                toast('已忽略')
+                loadInbox()
+              } catch (e) {
+                toast(e.message)
+              }
+            }
+          })
+        } catch (e) {
+          box.innerHTML = `<div class="page-hint">${esc(e.message || '加载失败')}</div>`
+        }
+      }
+
+      $('inboxPick').onclick = () => $('inboxFile').click()
+      $('inboxFile').onchange = async (event) => {
+        const file = event.target.files && event.target.files[0]
+        if (!file) return
+        const data = new FormData()
+        data.append('file', file)
+        try {
+          // 四期（M-6）：后端上传接口直接返回文件编号，不需要 infra:file:query，也不会写死租户
+          const uploaded = await uploadFileForId(data)
+          // 必须是 JSON 数组字符串："[123]"——后端 attachments() 校验的就是这个格式
+          inboxFileId = JSON.stringify([uploaded.id])
+          $('inboxPick').textContent = '已选 1 张'
+        } catch (e) {
+          alert(e.message || '上传失败')
+        }
+      }
+
+      $('inboxParse').onclick = async () => {
+        const text = $('inboxText').value.trim()
+        if (!text && !inboxFileId) {
+          alert('先粘一段文字或选张截图')
+          return
+        }
+        $('inboxParse').disabled = true
+        try {
+          inboxPending = await api('/channel/inbox/submit', {
+            method: 'POST',
+            body: { rawText: text, fileIds: inboxFileId || undefined, sourceChannel: 'mobile' }
+          })
+          const result = $('inboxResult')
+          const cards = (inboxPending.cards || [])
+            .map((c) => `<div class="item"><span>${esc(c.title)}</span></div>`)
+            .join('')
+          result.innerHTML = `<div class="page-hint">认领：${
+            esc(inboxPending.matchedOpportunityName || '没认出项目（请到电脑端确认）')
+          }</div>${cards}<div class="row"><button class="btn primary" id="inboxSave">存进收件箱</button></div>`
+          result.hidden = false
+          $('inboxSave').onclick = async () => {
+            const btn = $('inboxSave')
+            if (btn.disabled) return
+            btn.disabled = true
+            try {
+              // 有入库权限的人点一下就真入库；没有权限的人保险起见只留在「待确认」，
+              // 两种都明确告诉用户结果，不再弹一句其实什么都没做的提示（H5-19）
+              if (inboxPending && inboxPending.id) {
+                try {
+                  await api('/channel/inbox/adopt', {
+                    method: 'PUT',
+                    body: {
+                      id: inboxPending.id,
+                      opportunityId: inboxPending.matchedOpportunityId || null,
+                      cards: inboxPending.cards || []
+                    }
+                  })
+                  alert('已入库')
+                } catch (e) {
+                  alert('已存进待确认收件箱，稍后在电脑端勾选入库（' + (e.message || '无入库权限') + '）')
+                }
+              }
+              $('inboxText').value = ''
+              $('inboxFile').value = ''
+              inboxFileId = ''
+              inboxPending = null
+              result.hidden = true
+              $('inboxPick').textContent = '选聊天截图'
+              loadInbox()
+            } finally {
+              btn.disabled = false
+            }
+          }
+        } catch (e) {
+          alert(e.message || '拆解失败')
+        } finally {
+          $('inboxParse').disabled = false
+        }
+      }
+
+      async function boot() {
+        $('who').textContent = store.get('channel_mobile_user')
+        // 先拿身份聚合（底栏/视角/能力），再进首页，避免底栏先渲染成默认三格再跳变
+        await loadBootstrap()
+        switchTab('home')
+      }
+
+      $('loginBtn').onclick = login
+      $('password').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') login()
+      })
+      document.querySelectorAll('#tabbar button').forEach((b) => {
+        b.onclick = () => switchTab(b.dataset.tab)
+      })
+      $('who').onclick = () => {
+        if (window.confirm('退出登录？')) logout()
+      }
+
+      // 手机常常一直挂在后台、隔天再点开：日期变了就重拉当前页，别让首页停在昨天
+      let lastRenderedDay = new Date().toDateString()
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState !== 'visible') return
+        const today = new Date().toDateString()
+        if (today === lastRenderedDay) return
+        lastRenderedDay = today
+        if (!accessToken) return
+        // 详情页（stack 非空）不打断用户，只刷主标签页
+        if (state.stack.length === 0) render()
+      })
+
+      if (accessToken) boot()
+      else $('login').hidden = false
+    </script>
+  </body>
+</html>

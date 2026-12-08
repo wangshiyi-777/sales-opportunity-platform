@@ -1655,6 +1655,533 @@
       .tbtn:active {
         opacity: 0.7;
       }
+      /*
+       * ============================================================
+       * 七期 A-10 / A-11：Apple 1A 日/夜双模皮肤（新版 /m/）
+       *
+       * 依据 docs/product/七期Apple级1A1B日夜双模全站与全弹窗施工图纸.md §A-10：
+       *   1. 彻底移除首页深绿大色块（#0D5C46 / #163a2f），改白瓷/深石板分组卡 + 勃艮第红大数字；
+       *   2. 日间 #F4F5F7 + #FFFFFF，夜间 #11141A + #1D222B 三阶曜石；
+       *   3. 顶栏右侧：太阳/月亮日夜切换键 + 「老版」胶囊（跳 /m/classic.html）；
+       *   4. 底部导航改为 980px 悬浮圆角胶囊舱，4 枚 1.65px 线性图标；
+       *   5. 所有弹层升级为带抓手条 36×4px 与 22px 同心顶圆角的半屏抽屉。
+       * 全部作用在 body 上，不改任何页面渲染函数的 JS 逻辑，老版 classic.html 完全独立。
+       * ============================================================
+       */
+      :root {
+        --ap-shell: #f4f5f7;
+        --ap-stage: #ffffff;
+        --ap-card: #ffffff;
+        --ap-subtle: #f8f9fb;
+        --ap-well: #eceef2;
+        --ap-knob: #ffffff;
+        --ap-ink-1: #171a21;
+        --ap-ink-2: #4a5362;
+        --ap-ink-3: #7b8494;
+        --ap-line: rgba(23, 26, 33, 0.085);
+        --ap-line-soft: rgba(23, 26, 33, 0.055);
+        --ap-wine: #8e2233;
+        --ap-cobalt: #1e5eff;
+        --ap-cobalt-soft: #f0f5ff;
+        --ap-amber: #b45d09;
+        --ap-amber-soft: #fef8f1;
+        --ap-emerald: #0e8a5f;
+        --ap-emerald-soft: #f0faf6;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --ap-shell: #11141a;
+          --ap-stage: #171b22;
+          --ap-card: #1d222b;
+          --ap-subtle: #151920;
+          --ap-well: #0d0f14;
+          --ap-knob: #272d3a;
+          --ap-ink-1: #eef1f6;
+          --ap-ink-2: #9aa4b6;
+          --ap-ink-3: #687387;
+          --ap-line: rgba(255, 255, 255, 0.082);
+          --ap-line-soft: rgba(255, 255, 255, 0.052);
+          --ap-wine: #f0707c;
+          --ap-cobalt: #6da1ff;
+          --ap-cobalt-soft: rgba(59, 123, 255, 0.14);
+          --ap-amber: #eeaa4b;
+          --ap-amber-soft: rgba(238, 170, 75, 0.13);
+          --ap-emerald: #36c98e;
+          --ap-emerald-soft: rgba(54, 201, 142, 0.13);
+        }
+      }
+      /* 手动日夜切换：在 <html data-ap-theme="dark"> 上强制一套，压过系统偏好 */
+      html[data-ap-theme='light'] {
+        --ap-shell: #f4f5f7;
+        --ap-stage: #ffffff;
+        --ap-card: #ffffff;
+        --ap-subtle: #f8f9fb;
+        --ap-well: #eceef2;
+        --ap-knob: #ffffff;
+        --ap-ink-1: #171a21;
+        --ap-ink-2: #4a5362;
+        --ap-ink-3: #7b8494;
+        --ap-line: rgba(23, 26, 33, 0.085);
+        --ap-line-soft: rgba(23, 26, 33, 0.055);
+        --ap-wine: #8e2233;
+        --ap-cobalt: #1e5eff;
+        --ap-cobalt-soft: #f0f5ff;
+        --ap-amber: #b45d09;
+        --ap-amber-soft: #fef8f1;
+        --ap-emerald: #0e8a5f;
+        --ap-emerald-soft: #f0faf6;
+        --paper: #f4f5f7;
+        --sheet: #ffffff;
+        --ink: #171a21;
+        --ink-2: #4a5362;
+        --ink-3: #7b8494;
+        --rule: rgba(23, 26, 33, 0.085);
+      }
+      /* 系统暗色时也把旧墨绿 --sheet 收成曜石，卡片不再发绿 */
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --paper: #11141a;
+          --sheet: #1d222b;
+          --rule: rgba(255, 255, 255, 0.082);
+          --ink: #eef1f6;
+          --ink-2: #9aa4b6;
+          --ink-3: #687387;
+          --brand: #6da1ff;
+          --brand-2: rgba(59, 123, 255, 0.14);
+          --brand-ink: #ffffff;
+          --seal: #f0707c;
+          --seal-2: rgba(240, 112, 124, 0.13);
+          --amber: #eeaa4b;
+          --amber-2: rgba(238, 170, 75, 0.13);
+          --ok: #36c98e;
+          --shadow: none;
+        }
+      }
+      html[data-ap-theme='dark'] {
+        --ap-shell: #11141a;
+        --ap-stage: #171b22;
+        --ap-card: #1d222b;
+        --ap-subtle: #151920;
+        --ap-well: #0d0f14;
+        --ap-knob: #272d3a;
+        --ap-ink-1: #eef1f6;
+        --ap-ink-2: #9aa4b6;
+        --ap-ink-3: #687387;
+        --ap-line: rgba(255, 255, 255, 0.082);
+        --ap-line-soft: rgba(255, 255, 255, 0.052);
+        --ap-wine: #f0707c;
+        --ap-cobalt: #6da1ff;
+        --ap-cobalt-soft: rgba(59, 123, 255, 0.14);
+        --ap-amber: #eeaa4b;
+        --ap-amber-soft: rgba(238, 170, 75, 0.13);
+        --ap-emerald: #36c98e;
+        --ap-emerald-soft: rgba(54, 201, 142, 0.13);
+        --paper: #11141a;
+        --sheet: #1d222b;
+        --ink: #eef1f6;
+        --ink-2: #9aa4b6;
+        --ink-3: #687387;
+        --rule: rgba(255, 255, 255, 0.082);
+        --brand: #6da1ff;
+        --brand-2: rgba(59, 123, 255, 0.14);
+        --brand-ink: #ffffff;
+        --seal: #f0707c;
+        --seal-2: rgba(240, 112, 124, 0.13);
+        --amber: #eeaa4b;
+        --amber-2: rgba(238, 170, 75, 0.13);
+        --ok: #36c98e;
+        --shadow: none;
+        color-scheme: dark;
+      }
+
+      /* 纸面与字体：银雾底 + 苹方 450/500 中黑，数字走 SF Pro 等宽 */
+      #app,
+      body {
+        background: var(--ap-shell);
+        color: var(--ap-ink-1);
+      }
+      body {
+        font-family: 'SF Pro Text', 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif;
+        font-weight: 450;
+      }
+      .num,
+      .amt,
+      .flow-head .amt,
+      .flow-steps .amt {
+        font-family: 'SF Pro Display', 'SF Pro Text', 'Inter', -apple-system, sans-serif;
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* 顶栏：白瓷窄条 + 右侧三枚圆形键（日/夜、老版、身份） */
+      .topbar {
+        min-height: 50px;
+        padding: calc(6px + env(safe-area-inset-top)) 12px 6px 16px;
+        background: var(--ap-stage);
+        border-bottom: 0.5px solid var(--ap-line);
+      }
+      .topbar h1 {
+        font-size: 19px;
+        font-weight: 500;
+        letter-spacing: 0;
+        color: var(--ap-ink-1);
+      }
+      .topbar .back {
+        color: var(--ap-ink-2);
+      }
+      /* 顶栏右侧动作区（themeBtn / classicBtn 由 JS 动态建出来） */
+      .ap-top-ops {
+        display: inline-flex;
+        gap: 6px;
+        align-items: center;
+        margin-left: auto;
+      }
+      .ap-round-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 32px;
+        padding: 0;
+        color: var(--ap-ink-2);
+        cursor: pointer;
+        background: var(--ap-card);
+        border: 0.5px solid var(--ap-line);
+        border-radius: 50%;
+      }
+      .ap-round-btn:active {
+        background: var(--ap-subtle);
+      }
+      .ap-round-btn svg {
+        width: 16px;
+        height: 16px;
+        stroke-width: 1.65;
+      }
+      .ap-pill-btn {
+        display: inline-flex;
+        align-items: center;
+        height: 32px;
+        padding: 0 11px;
+        font-size: 12px;
+        color: var(--ap-ink-2);
+        text-decoration: none;
+        background: var(--ap-card);
+        border: 0.5px solid var(--ap-line);
+        border-radius: 999px;
+      }
+      .topbar small {
+        background: var(--ap-subtle);
+        color: var(--ap-ink-2);
+        border: 0.5px solid var(--ap-line);
+        font-weight: 500;
+      }
+
+      /* 视角胶囊：苹果凹槽分段器（中性灰槽 + 白色滑块） */
+      .lens {
+        gap: 2px;
+        padding: 2px;
+        background: var(--ap-well);
+        border: 0;
+        border-radius: 9px;
+      }
+      .lens button {
+        height: 24px;
+        padding: 0 10px;
+        font-size: 12px;
+        color: var(--ap-ink-2);
+        background: transparent;
+        border: 0;
+        border-radius: 7px;
+      }
+      .lens button.on {
+        font-weight: 500;
+        color: var(--ap-ink-1);
+        background: var(--ap-knob);
+      }
+
+      /* 首页金额卡：白瓷/深石板底 + 勃艮第红大数字 + 3.5px 钴蓝双段微轨 + 三格竖切线 */
+      .flow {
+        padding: 16px 16px 14px;
+        color: var(--ap-ink-1);
+        background: var(--ap-stage);
+        border: 0.5px solid var(--ap-line);
+        border-radius: 15px;
+        box-shadow: none;
+      }
+      .flow-head span {
+        font-size: 12.5px;
+        color: var(--ap-ink-2);
+        opacity: 1;
+      }
+      .flow-head .amt {
+        font-size: 32px;
+        font-weight: 500;
+        letter-spacing: -0.02em;
+        color: var(--ap-wine);
+      }
+      .flow .amt small {
+        font-weight: 500;
+        color: var(--ap-ink-3);
+        opacity: 1;
+      }
+      .flow-bar {
+        height: 3.5px;
+        margin: 14px 0 10px;
+        background: var(--ap-well);
+        border-radius: 2px;
+      }
+      .flow-bar i {
+        border-radius: 2px;
+      }
+      .flow-bar .inv {
+        background: rgba(30, 94, 255, 0.35);
+      }
+      .flow-bar .rcv {
+        background: var(--ap-cobalt);
+      }
+      .flow-steps {
+        position: relative;
+        gap: 0;
+        padding-top: 10px;
+        border-top: 0.5px solid var(--ap-line-soft);
+      }
+      .flow-steps div {
+        position: relative;
+        padding-left: 12px;
+      }
+      .flow-steps div::before {
+        position: absolute;
+        top: 4px;
+        bottom: 0;
+        left: 0;
+        width: 0.5px;
+        content: '';
+        background: var(--ap-line-soft);
+      }
+      .flow-steps div:first-child::before {
+        display: none;
+      }
+      .flow-steps div span {
+        gap: 0;
+        font-size: 11.5px;
+        color: var(--ap-ink-3);
+        opacity: 1;
+      }
+      .flow-steps div span::before {
+        display: none;
+      }
+      .flow-steps .amt {
+        font-size: 16px;
+        font-weight: 500;
+        color: var(--ap-ink-1);
+      }
+      .flow-steps .s-due.on .amt {
+        color: var(--ap-wine);
+      }
+
+      /* 分组卡：15px 圆角，内嵌一行一条 + 0.5px 内缩切线 */
+      .task-item,
+      .inbox-result,
+      .inbox-list .item,
+      .group .item,
+      .item {
+        background: var(--ap-card);
+        border: 0.5px solid var(--ap-line);
+        border-radius: 13px;
+      }
+      .task-item__title,
+      .item-title {
+        color: var(--ap-ink-1);
+      }
+      .task-item__meta {
+        color: var(--ap-ink-3);
+      }
+
+      /* 底部导航：980px 悬浮圆角胶囊舱（截图 358px 宽手机上内缩 12px） */
+      .tabbar {
+        flex: none;
+        gap: 2px;
+        margin: 0 12px calc(10px + env(safe-area-inset-bottom));
+        padding: 6px 8px;
+        background: var(--ap-card);
+        border: 0.5px solid var(--ap-line);
+        border-radius: 980px;
+        box-shadow: 0 6px 18px rgba(16, 24, 40, 0.08);
+      }
+      .tabbar button {
+        gap: 3px;
+        padding: 6px 0 5px;
+        font-size: 10.5px;
+        color: var(--ap-ink-3);
+        border-radius: 980px;
+      }
+      .tabbar svg {
+        width: 20px;
+        height: 20px;
+        stroke-width: 1.65;
+      }
+      .tabbar button.active {
+        font-weight: 500;
+        color: var(--ap-cobalt);
+      }
+      .tabbar button.active svg {
+        fill: none;
+      }
+
+      /* 列表页/页签页的标题也收到同一套字级 */
+      .page-title {
+        font-size: 19px;
+        font-weight: 500;
+        color: var(--ap-ink-1);
+      }
+      .page-hint,
+      .page-sub {
+        color: var(--ap-ink-3);
+      }
+      .view,
+      .tab-page {
+        padding-bottom: 18px;
+      }
+      .today {
+        color: var(--ap-ink-3);
+      }
+
+      /* 输入：16px 防 iOS 聚焦自动放大 */
+      .input,
+      .textarea,
+      textarea,
+      input[type='text'],
+      input[type='password'],
+      input:not([type]) {
+        font-size: 16px;
+        color: var(--ap-ink-1);
+        background: var(--ap-card);
+        border: 0.5px solid var(--ap-line);
+        border-radius: 11px;
+      }
+      .btn {
+        border-radius: 10px;
+      }
+      .btn.primary {
+        background: var(--ap-cobalt);
+        border-color: var(--ap-cobalt);
+      }
+
+      /* 通用分组卡：0.5px 细切线 + 13px 圆角，去掉老版阴影 */
+      .card {
+        background: var(--ap-card);
+        border: 0.5px solid var(--ap-line);
+        border-radius: 13px;
+        box-shadow: none;
+      }
+      .card + .card {
+        margin-top: 10px;
+      }
+
+      /* 待办行密度收一收（手机一屏能多看两条） */
+      .task-item,
+      .inbox-list .item {
+        padding: 11px 13px;
+      }
+
+      /* 顶栏搜索框：凹槽式，与 PC 版 ⌘K 手感一致 */
+      .view .search,
+      .view input[type='search'],
+      .view .searchbox {
+        background: var(--ap-stage);
+        border: 0.5px solid var(--ap-line);
+        border-radius: 11px;
+      }
+
+      /* 随手记输入卡（A-11）：白瓷分组盒 + 底栏全宽主按钮 */
+      .inbox-lead {
+        margin: 2px 2px 12px;
+      }
+      .inbox-composer {
+        padding: 12px;
+        background: var(--ap-card);
+        border: 0.5px solid var(--ap-line);
+        border-radius: 13px;
+      }
+      .inbox-composer .input {
+        width: 100%;
+        min-height: 116px;
+        padding: 10px 12px;
+        background: var(--ap-subtle);
+        border: 0.5px solid var(--ap-line);
+        border-radius: 10px;
+        resize: vertical;
+      }
+      .inbox-composer .row {
+        display: flex;
+        gap: 8px;
+        margin-top: 10px;
+      }
+      .inbox-composer .row .btn {
+        flex: none;
+        height: 40px;
+        padding: 0 14px;
+      }
+      .inbox-composer .row .btn.primary {
+        flex: 1;
+        color: #fff;
+      }
+      .inbox-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        margin: 18px 2px 8px;
+      }
+      .inbox-head .page-sub {
+        margin: 0;
+        font-size: 12.5px;
+        color: var(--ap-ink-3);
+      }
+      .inbox-head__hint {
+        font-size: 11px;
+        color: var(--ap-ink-3);
+      }
+
+      /* 半屏抽屉：22px 同心顶圆角 + 36×4px 抓手条 + 白瓷/曜石分组底（A-11） */
+      .sheet-mask {
+        background: rgba(9, 11, 16, 0.46);
+      }
+      .sheet {
+        padding: 8px 16px calc(16px + env(safe-area-inset-bottom));
+        background: var(--ap-shell);
+        border-radius: 22px 22px 0 0;
+      }
+      .sheet::before {
+        width: 36px;
+        height: 4px;
+        margin: 4px auto 12px;
+        background: var(--ap-line);
+        border-radius: 2px;
+      }
+      .sheet h3 {
+        font-size: 17px;
+        font-weight: 500;
+        color: var(--ap-ink-1);
+      }
+      .sheet .sheet-sub {
+        color: var(--ap-ink-3);
+      }
+      .sheet .field label,
+      .sheet .field {
+        color: var(--ap-ink-2);
+      }
+      .sheet input,
+      .sheet textarea,
+      .sheet select {
+        font-size: 16px;
+        color: var(--ap-ink-1);
+        background: var(--ap-card);
+        border: 0.5px solid var(--ap-line);
+        border-radius: 10px;
+      }
+      .sheet .btns {
+        background: var(--ap-shell);
+        border-top: 0.5px solid var(--ap-line);
+      }
 </style>
   </head>
   <body>
@@ -1663,6 +2190,13 @@
         <button class="back" id="backBtn" hidden aria-label="返回"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         <h1 id="pageTitle">渠道助手</h1>
         <div class="lens" id="lensBar" hidden></div>
+        <!-- 七期 A-10：太阳/月亮日夜切换 + 「老版」胶囊（跳 /m/classic.html） -->
+        <div class="ap-top-ops">
+          <button class="ap-round-btn" id="themeBtn" type="button" title="切换日间 / 夜间" aria-label="切换日间 / 夜间">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4.05"/><path d="M12 3.2v1.9M12 18.9v1.9M3.2 12h1.9M18.9 12h1.9M5.75 5.75l1.35 1.35M16.9 16.9l1.35 1.35M18.25 5.75 16.9 7.1M7.1 16.9 5.75 18.25"/></svg>
+          </button>
+          <a class="ap-pill-btn" id="classicBtn" href="./classic.html" title="切回经典老版">老版</a>
+        </div>
         <small id="who" title="点击退出登录"></small>
       </div>
       <div class="view" id="view"></div>
@@ -1686,23 +2220,30 @@
         </div>
       </div>
       <div class="tab-page" id="tab-inbox" hidden>
-      <h2 class="page-title">随手记</h2>
-      <p class="page-hint">接完电话、看完群消息，把文字粘进来或拍张截图，AI 认领项目并拆成待办。确认后才写进账本。</p>
-      <textarea class="input" id="inboxText" rows="6" placeholder="粘贴微信聊天记录……"></textarea>
-      <div class="row">
-        <button class="btn" id="inboxPick">选聊天截图</button>
-        <input type="file" id="inboxFile" accept="image/*" hidden />
-        <button class="btn primary" id="inboxParse">看看拆出什么</button>
+      <!--
+        七期 A-11：顶栏已经写着「随手记」，这里不再重复第二个大标题，
+        只留一行说明 + 一个输入卡，拆出来的待入账卡与底部全宽主按钮一气呵成。
+      -->
+      <p class="page-hint inbox-lead">接完电话、看完群消息，把文字粘进来或拍张截图，AI 认领项目并拆成待办。确认后才写进账本。</p>
+      <div class="inbox-composer">
+        <textarea class="input" id="inboxText" rows="6" placeholder="粘贴微信聊天记录、通话要点……"></textarea>
+        <div class="row">
+          <button class="btn" id="inboxPick">选聊天截图</button>
+          <input type="file" id="inboxFile" accept="image/*" hidden />
+          <button class="btn primary" id="inboxParse">看看拆出什么</button>
+        </div>
       </div>
       <div id="inboxResult" class="inbox-result" hidden></div>
-      <h3 class="page-sub">待确认收件箱</h3>
+      <div class="inbox-head">
+        <h3 class="page-sub">待确认收件箱</h3>
+        <span class="inbox-head__hint">确认后才会写进账本</span>
+      </div>
       <div id="inboxList" class="inbox-list"></div>
       </div>
 
       <!-- 底栏按 /mobile/bootstrap 下发的能力动态渲染（单职能员工不会看到无关入口） -->
       <div class="tab-page" id="tab-tasks" hidden>
-      <h2 class="page-title">我的任务</h2>
-      <p class="page-hint">指派给我的交付事项，点一下就能推进状态；临期里程碑会单独列在下方。</p>
+      <p class="page-hint inbox-lead">指派给我的交付事项，点一下就能推进状态；临期里程碑会单独列在下方。</p>
       <div id="taskList" class="task-list"></div>
       <h3 class="page-sub">临期里程碑</h3>
       <div id="milestoneList" class="task-list"></div>
@@ -4609,6 +5150,43 @@
         // 详情页（stack 非空）不打断用户，只刷主标签页
         if (state.stack.length === 0) render()
       })
+
+      /**
+       * 七期 A-10：手机端日夜一键切换。
+       * 默认跟随系统（prefers-color-scheme）；点一次太阳/月亮就写死到 html[data-ap-theme]，
+       * 记在 localStorage.CHANNEL_MOBILE_THEME，下次打开直接按上次选的那套画。
+       */
+      const AP_THEME_KEY = 'CHANNEL_MOBILE_THEME'
+      const AP_SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4.05"/><path d="M12 3.2v1.9M12 18.9v1.9M3.2 12h1.9M18.9 12h1.9M5.75 5.75l1.35 1.35M16.9 16.9l1.35 1.35M18.25 5.75 16.9 7.1M7.1 16.9 5.75 18.25"/></svg>'
+      const AP_MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M19.8 14.7A8.1 8.1 0 0 1 9.3 4.2 8.15 8.15 0 1 0 19.8 14.7Z"/></svg>'
+      function apIsDark() {
+        const forced = document.documentElement.getAttribute('data-ap-theme')
+        if (forced) return forced === 'dark'
+        return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)
+      }
+      function apPaintTheme() {
+        const btn = $('themeBtn')
+        if (btn) btn.innerHTML = apIsDark() ? AP_SUN : AP_MOON
+      }
+      function apInitTheme() {
+        try {
+          const saved = localStorage.getItem(AP_THEME_KEY)
+          if (saved === 'light' || saved === 'dark') {
+            document.documentElement.setAttribute('data-ap-theme', saved)
+          }
+        } catch (e) {}
+        apPaintTheme()
+      }
+      function apToggleTheme() {
+        const next = apIsDark() ? 'light' : 'dark'
+        document.documentElement.setAttribute('data-ap-theme', next)
+        try {
+          localStorage.setItem(AP_THEME_KEY, next)
+        } catch (e) {}
+        apPaintTheme()
+      }
+      apInitTheme()
+      if ($('themeBtn')) $('themeBtn').onclick = apToggleTheme
 
       if (accessToken) boot()
       else $('login').hidden = false
