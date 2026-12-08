@@ -73,7 +73,7 @@
         <div v-if="item.delta" class="ask__delta" :class="item.deltaGood ? 'is-good' : 'is-bad'">
           {{ item.delta }}
         </div>
-        <div class="ask__hint">{{ item.hint }}</div>
+        <div class="ask__hint" :class="{ 'is-single': item.single }">{{ item.hint }}</div>
         <div class="ask__rail" :class="`is-${item.key}`">
           <i :style="{ width: `${item.rail}%` }"></i>
         </div>
@@ -828,6 +828,8 @@ interface AskItem {
   tag?: { text: string; tone: 'cobalt' | 'ruby' | 'amber' | 'emerald' | 'neutral'; icon?: 'dot' | 'clock' }
   /** 底部 3.5px 圆角微轨的百分比（按最直接的那个分子/分母算，算不出就给 0） */
   rail: number
+  /** 副文案只有一行（如「开发成本差额… · 1 个渠道」），整行省略不孤字换行 */
+  single?: boolean
 }
 
 /** 百分比安全计算：分母为 0 或全空时给 0，绝不出现 NaN 画一条满轨 */
@@ -876,7 +878,8 @@ const asks = computed<AskItem[]>(() => {
       linkTab: undefined,
       icon: 'file-text',
       tag: data.wonNotSignedCount > 0 ? { text: '待补签', tone: 'amber' } : undefined,
-      rail: pct(data.wonNotSignedAmount, data.ownContractAmount)
+      rail: pct(data.wonNotSignedAmount, data.ownContractAmount),
+      single: true
     })
   }
 
@@ -920,9 +923,42 @@ const asks = computed<AskItem[]>(() => {
       icon: 'alert-circle',
       tag: Number(debt.value.outstandingAmount) > 0 ? { text: '高敞口', tone: 'ruby' } : undefined,
       // 敞口占总欠款的比重：欠得越多轨道越长，一眼看出还欠得凶不凶
-      rail: pct(debt.value.outstandingAmount, debt.value.owedAmount)
+      rail: pct(debt.value.outstandingAmount, debt.value.owedAmount),
+      single: true
     })
   }
+
+  /**
+   * 七期 A-04：第四格恒在 —— 「交付临期 / 待拍板」。
+   * 三格指标带在宽屏会空出右下角一整列，与其留洞，不如把老板下一句必问的
+   * 「交付还有几件要盯」摆上去（初验/终验临期件数 + 超范围待拍板件数）。
+   */
+  const deliveryDue = risks.value.filter(
+    (row) => row.kind === 'milestone' || row.kind === 'delivery_item' || row.kind === 'acceptance'
+  )
+  const pendingGate = risks.value.filter((row) => row.kind === 'scope' || row.kind === 'scope_gate')
+  const dueSoon = deliveryDue.filter((row) => {
+    if (!row.dueTime) return false
+    const d = overdueDays(row.dueTime)
+    // d > 0 是已经超期，d >= -3 是三天内到期；两者都算「临期要盯」
+    return d > 0 || d >= -3
+  })
+  list.push({
+    key: 'delivery',
+    label: '交付临期 / 待拍板',
+    value: String(dueSoon.length),
+    unit: '件',
+    hint: [
+      `超范围待拍板 ${pendingGate.length} 件`,
+      dueSoon.length > 0 ? '点进去按截止日排' : '眼下没有临期件'
+    ].join(' · '),
+    exact: `交付临期 ${dueSoon.length} 件（含超期），超范围待拍板 ${pendingGate.length} 件`,
+    link: 'ChannelProjectBoard',
+    icon: 'calendar',
+    tag: pendingGate.length > 0 ? { text: '本周', tone: 'neutral' } : undefined,
+    rail: pct(dueSoon.length, Math.max(deliveryDue.length, 1)),
+    single: true
+  })
 
   return list
 })
@@ -1673,34 +1709,38 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
 }
 
 /* 三期：全局视角胶囊（一人多职时出现，单职能不渲染） */
+/* 七期 A-04：视角切换是苹果凹槽分段器——中性灰槽 + 白色滑块 + 主色文字，不做整块蓝底 */
 .lens {
   display: inline-flex;
+  gap: 2px;
+  padding: 2px;
   overflow: hidden;
-  border: 1px solid var(--ch-border, var(--el-border-color));
-  border-radius: var(--ch-radius-btn, 6px);
+  background: var(--ap-bg-well, var(--el-fill-color));
+  border: 0.5px solid var(--ap-line, var(--ch-border, var(--el-border-color)));
+  border-radius: 9px;
 }
 
 .lens__item {
-  padding: 3px 12px;
-  font-size: 12px;
-  color: var(--ch-ink-2, var(--el-text-color-regular));
+  height: 24px;
+  padding: 0 11px;
+  font-size: 12.5px;
+  line-height: 24px;
+  color: var(--ap-ink-2, var(--ch-ink-2, var(--el-text-color-regular)));
   cursor: pointer;
   background: transparent;
   border: none;
-  border-right: 1px solid var(--ch-border, var(--el-border-color));
-}
-
-.lens__item:last-child {
-  border-right: none;
+  border-radius: 7px;
 }
 
 .lens__item:hover {
-  color: var(--ch-primary, var(--el-color-primary));
+  color: var(--ap-ink-1, var(--el-text-color-primary));
 }
 
 .lens__item.is-active {
-  color: #fff;
-  background: var(--ch-primary, var(--el-color-primary));
+  font-weight: 500;
+  color: var(--ap-ink-1, var(--el-text-color-primary));
+  background: var(--ap-bg-knob, #fff);
+  box-shadow: 0 1px 2px rgb(16 24 40 / 6%);
 }
 
 .dash-head__date {
@@ -1800,8 +1840,16 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   font-size: 12px;
   line-height: 1.6;
   color: var(--dash-muted);
+  text-wrap: pretty;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
+}
+
+/* 单行时整行省略，杜绝「…1 个 / 渠道」这种最后一两个字孤字换行 */
+.ask__hint.is-single {
+  display: block;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ask__value {
@@ -1837,6 +1885,8 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
  *   「价值」跟「还欠」两块用左侧 3px 语义色小段标识，比整块灰盒子干净。
  */
 .ask {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   align-items: stretch;
   overflow: visible;
   background: transparent;

@@ -109,22 +109,45 @@
             </div>
           </div>
 
-          <!-- 两个指标：还欠我们 / 今年还了 -->
-          <div class="stat-cards">
-            <div class="stat-card is-warn">
-              <span class="stat-card__label">还欠我们</span>
-              <b class="stat-card__value">{{ formatWan(current.outstandingAmount) }}</b>
-              <span v-if="stuckCount > 0" class="stat-card__hint is-danger">
+          <!--
+            七期 A-07：净额头 —— 13px 圆角盒内三格 0.5px 竖切线并排
+            （还欠净额 / 今年已还 / 三色账龄分布轨），不再是一粉一灰两张内嵌色块卡。
+          -->
+          <div class="net-band">
+            <div class="net-band__cell is-owed">
+              <span class="net-band__label">
+                <ChIcon name="alert-circle" :size="12" />还欠我们
+              </span>
+              <b class="net-band__value">{{ formatWan(current.outstandingAmount) }}</b>
+              <span v-if="stuckCount > 0" class="net-band__hint is-danger">
                 卡住 {{ stuckCount }} 笔<template v-if="maxStuckDays > 0"> · 最长 {{ maxStuckDays }} 天</template>
               </span>
             </div>
-            <div class="stat-card">
-              <span class="stat-card__label">今年还了</span>
-              <b class="stat-card__value is-success">{{ formatWan(current.repaidAmount) }}</b>
-              <span class="stat-card__hint">
+            <div class="net-band__cell is-repaid">
+              <span class="net-band__label">
+                <ChIcon name="check" :size="12" />今年已还
+              </span>
+              <b class="net-band__value is-success">{{ formatWan(current.repaidAmount) }}</b>
+              <span class="net-band__hint">
                 现金 {{ formatWan(current.cashRepaidAmount) }} · 项目抵债
                 {{ formatWan(current.offsetRepaidAmount) }}
               </span>
+            </div>
+            <div class="net-band__cell is-aging">
+              <span class="net-band__label">
+                <ChIcon name="clock" :size="12" />账龄分布
+              </span>
+              <span class="net-band__aging-text">{{ agingSummary.text }}</span>
+              <div class="net-band__rail" :title="agingSummary.title">
+                <i class="is-lt30" :style="{ width: `${agingSummary.lt30}%` }"></i>
+                <i class="is-mid" :style="{ width: `${agingSummary.mid}%` }"></i>
+                <i class="is-old" :style="{ width: `${agingSummary.old}%` }"></i>
+              </div>
+              <div class="net-band__legend">
+                <span><i class="is-lt30"></i>30 天内 {{ agingSummary.lt30 }}%</span>
+                <span><i class="is-mid"></i>31-90 天 {{ agingSummary.mid }}%</span>
+                <span><i class="is-old"></i>90 天以上 {{ agingSummary.old }}%</span>
+              </div>
             </div>
           </div>
 
@@ -429,6 +452,7 @@
 
 <script setup lang="ts">
 import { formatWan } from '../components/useChannelFormat'
+import ChIcon from '../components/ChIcon.vue'
 import { generateUUID } from '@/utils'
 import { DebtApi, DebtOverview, DebtSummary, DebtProject } from '@/api/channel/debt'
 import { DebtPromiseApi, DebtPromise, debtPromiseStatusLabel } from '@/api/channel/debtpromise'
@@ -542,6 +566,44 @@ const maxStuckDays = computed(() =>
     0
   )
 )
+
+/**
+ * 七期 A-07：账龄分布轨（30 天内 / 31-90 天 / 90 天以上）。
+ *
+ * 数据来源用后端已经算好的 projects[].debtSinceDate（欠款起算日）：
+ *   - 起算日为空的项目归到「90 天以上」的最老一档（钱早就该还了，一直没登记起算日，
+ *     账龄只会更老不会更新，放最老档对催款最安全，也不会让它凭空消失）；
+ *   - 三档权重按「还欠金额」算，同一渠道里相加是 100%。
+ * 全部为 0 时三档都取 0，轨道留浅槽，不出现 NaN 宽度。
+ */
+const agingSummary = computed(() => {
+  const DAY = 24 * 3600 * 1000
+  let lt30 = 0
+  let mid = 0
+  let old = 0
+  for (const project of projects.value) {
+    const owed = owedOf(project)
+    if (owed <= 0) continue
+    const since = project.debtSinceDate ? new Date(project.debtSinceDate).getTime() : NaN
+    const days = Number.isFinite(since) ? Math.max(0, Math.floor((Date.now() - since) / DAY)) : 999
+    if (days <= 30) lt30 += owed
+    else if (days <= 90) mid += owed
+    else old += owed
+  }
+  const total = lt30 + mid + old
+  const pctOf = (value: number) => (total > 0 ? Math.round((value / total) * 100) : 0)
+  const lt30Pct = pctOf(lt30)
+  const midPct = pctOf(mid)
+  // 尾差给最老一档，三段加起来必定 100%
+  const oldPct = total > 0 ? 100 - lt30Pct - midPct : 0
+  return {
+    lt30: lt30Pct,
+    mid: midPct,
+    old: oldPct,
+    text: total > 0 ? `最久 ${oldPct}% 已超 90 天` : '暂无可分档欠款',
+    title: `30 天内 ${formatWan(lt30)} · 31-90 天 ${formatWan(mid)} · 90 天以上 ${formatWan(old)}`
+  }
+})
 
 /** 有欠款却没登记欠款起算日的项目：诉讼时效、账龄都算不了，可直接点进去补 */
 const missingDebtSinceProjects = computed(() =>
@@ -1103,50 +1165,153 @@ onMounted(async () => {
   }
 }
 
-.stat-cards {
+/* 七期 A-07：净额头（三格 0.5px 竖切线） */
+.net-band {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   margin-bottom: 12px;
+  background: var(--ap-bg-card, var(--el-bg-color));
+  border: 0.5px solid var(--ap-line, var(--el-border-color-lighter));
+  border-radius: var(--ap-r-group, 13px);
+}
+
+.net-band__cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px 16px;
+}
+
+.net-band__cell + .net-band__cell::before {
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  left: 0;
+  width: 0.5px;
+  content: '';
+  background: var(--ap-line-soft, var(--el-border-color-lighter));
+}
+
+.net-band__label {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--ap-ink-2, var(--el-text-color-secondary));
+}
+
+.net-band__cell.is-owed .net-band__label {
+  color: var(--ap-ruby, var(--el-color-danger));
+}
+
+.net-band__value {
+  overflow: hidden;
+  font-family: var(--ap-font-num, inherit);
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--ap-ink-1, var(--el-text-color-primary));
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &.is-success {
+    color: var(--ap-emerald, var(--el-color-success));
+  }
+}
+
+.net-band__cell.is-owed .net-band__value {
+  color: var(--ap-ruby, var(--el-color-danger));
+}
+
+.net-band__hint {
+  overflow: hidden;
+  font-size: 11.5px;
+  color: var(--ap-ink-3, var(--el-text-color-secondary));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &.is-danger {
+    color: var(--ap-ruby, var(--el-color-danger));
+  }
+}
+
+.net-band__aging-text {
+  font-family: var(--ap-font-num, inherit);
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ap-ink-1, var(--el-text-color-primary));
+}
+
+/* 三色圆角账龄分布轨：30 天内绿 / 31-90 天琥珀 / 90 天以上红 */
+.net-band__rail {
+  display: flex;
+  gap: 1.5px;
+  height: 6px;
+  margin-top: 4px;
+  overflow: hidden;
+  border-radius: 3px;
+}
+
+.net-band__rail i,
+.net-band__legend i {
+  display: block;
+  height: 100%;
+}
+
+.net-band__rail i {
+  border-radius: 3px;
+}
+
+.net-band__rail .is-lt30,
+.net-band__legend .is-lt30,
+.net-band__legend i.is-lt30 {
+  background: var(--ap-emerald, var(--el-color-success));
+}
+
+.net-band__rail .is-mid,
+.net-band__legend i.is-mid {
+  background: var(--ap-amber, var(--el-color-warning));
+}
+
+.net-band__rail .is-old,
+.net-band__legend i.is-old {
+  background: var(--ap-ruby, var(--el-color-danger));
+}
+
+.net-band__legend {
+  display: flex;
+  gap: 10px;
+  font-size: 10.5px;
+  color: var(--ap-ink-3, var(--el-text-color-secondary));
+}
+
+.net-band__legend span {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.net-band__legend i {
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
 }
 
 @media (max-width: 900px) {
-  .stat-cards {
+  .net-band {
     grid-template-columns: 1fr;
   }
-}
 
-.stat-card {
-  padding: 10px 12px;
-  background: var(--el-fill-color-lighter);
-  border-radius: 8px;
-
-  &.is-warn {
-    background: var(--el-color-danger-light-9);
-  }
-
-  &__label {
-    display: block;
-    font-size: 12px;
-    color: var(--el-text-color-secondary);
-  }
-
-  &__value {
-    display: block;
-    margin-top: 4px;
-    font-size: 19px;
-    font-variant-numeric: tabular-nums;
-
-    &.is-success {
-      color: var(--el-color-success);
-    }
-  }
-
-  &__hint {
-    display: block;
-    margin-top: 3px;
-    font-size: 12px;
-    color: var(--el-text-color-secondary);
+  .net-band__cell + .net-band__cell::before {
+    top: 0;
+    right: 12px;
+    bottom: auto;
+    left: 12px;
+    width: auto;
+    height: 0.5px;
   }
 }
 
