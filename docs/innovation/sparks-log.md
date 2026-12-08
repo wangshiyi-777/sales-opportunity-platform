@@ -19,6 +19,12 @@
 
 ## 二、已落地亮点记录（Shipped）
 
+### 2026-12-08 「第六阶段 E-74」欠款页「锁定金额快照」
+
+- 落地：`DebtSnapshotLock.vue` 在渠道工具条里给「锁定金额」按钮，点开弹出「截至 <加载时点>，<渠道名>还欠 X（其中逾期 Y）」一句话，时点冻在打开那一刻，一键复制（HTTP 站点退回 textarea）；逾期取当前范围 summary 的已到期承诺未还口径，与渠道卡数字同源。
+- 边界：`channel:debt:query`；只读。
+- 门禁：`check-ux-boldness.sh` / `pnpm ts:check` / `check-channel-services.sh` 全绿；eslint 0 error。
+
 ### 2026-12-08 「第六阶段 E-73」工作台空状态向导
 
 - 落地：待办为空时不再只有「安心推进」，`DashEmptyStarter.vue` 给三条起步入口：记一条跟进（直接落到最近在推进那单的跟进页签）、找一单新的（商机列表·谈判中）、看这周为什么没签下来（本周复盘）；每条按 `channel:opportunity:query` / `channel:follow-up:create` / `channel:debt:query` 显隐，没有可用入口时退回一句话。

@@ -34,6 +34,14 @@
         >
           <Icon icon="ep:files" class="mr-4px" /> 催款材料包
         </el-button>
+        <!-- E-74：把「截至此刻还欠多少」锁成一句话复制走 -->
+        <DebtSnapshotLock
+          v-hasPermi="['channel:debt:query']"
+          :scope-name="channel === undefined ? '全部渠道' : channelLabel"
+          :outstanding="Number(total?.outstandingAmount ?? 0)"
+          :overdue="currentOverdue"
+          :loaded-at="loadedAt"
+        />
         <el-button
           type="primary"
           plain
@@ -910,6 +918,7 @@
 <script setup lang="ts">
 import { CHANNEL_DATA_CHANGED } from '../components/agent/useAgentContext'
 import { formatAmount, formatDateTime, sumAmounts } from '../components/useChannelFormat'
+import DebtSnapshotLock from './DebtSnapshotLock.vue'
 import {
   CollectionChannel,
   CollectionFee,
@@ -1024,6 +1033,13 @@ const loadPromises = async () => {
   }
 }
 /** 复制某渠道的对账核对单：按项目拼纯文本，复制进剪贴板；HTTP 站点退回临时 textarea */
+/**
+ * E-74：快照里的「其中逾期」取当前范围 summary 的「已到期、承诺过但还没还」口径，
+ * 与渠道卡上的还欠同源，不自己再拼一遍数字。
+ */
+const currentOverdue = computed(() => Number(total.value?.overduePromiseAmount ?? 0))
+const loadedAt = ref<string | null>(null)
+
 const copyStatement = async (item: { channelPartyId?: number | null; channelName?: string | null }) => {
   const channelPartyId = item.channelPartyId ?? 0
   const name = item.channelName || '未指定渠道'
@@ -1430,6 +1446,7 @@ const getData = async () => {
     if (seq !== loadSeq) return
     total.value = data.total
     summary.value = data.summary
+    loadedAt.value = new Date().toISOString()
     projects.value = data.projects
     if (!Object.keys(promiseMap.value).length) loadPromises()
     repayments.value = data.repayments
