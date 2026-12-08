@@ -30,6 +30,14 @@ public class ChannelKpiController {
         return success(kpiService.weekly());
     }
 
+    @GetMapping("/channel-contrib")
+    @Operation(summary = "复盘：各渠道本月 / 上月到账（渠道贡献前五）")
+    @PreAuthorize("@ss.hasPermission('channel:debt:query')")
+    public CommonResult<List<java.util.Map<String, Object>>> channelContrib(
+            @RequestParam(value = "month", required = false) String month) {
+        return success(kpiService.channelContrib(month));
+    }
+
     @GetMapping("/history")
     @Operation(summary = "周报历史")
     @PreAuthorize("@ss.hasPermission('channel:debt:query')")

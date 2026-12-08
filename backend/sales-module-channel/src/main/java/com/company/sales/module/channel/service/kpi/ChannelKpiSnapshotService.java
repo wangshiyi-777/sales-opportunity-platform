@@ -60,6 +60,40 @@ public class ChannelKpiSnapshotService {
                 ChannelTenantContext.tenantId());
     }
 
+    /**
+     * E-78：复盘「渠道贡献前五」——按渠道统计某月与上月的到账（已确认到账，口径与看板回款一致）。
+     *
+     * <p>渠道名只在调用人能看到渠道时才给（看不到的人这一块整条不显示，而不是把别人渠道画成「未指定」）。
+     *
+     * @param month 形如 2026-12；为空取当月
+     */
+    public List<java.util.Map<String, Object>> channelContrib(String month) {
+        businessGuard.requirePermission("channel:debt:query");
+        LocalDate start = parseMonth(month);
+        LocalDate lastStart = start.minusMonths(1);
+        LocalDate end = start.plusMonths(1);
+        String sql = "SELECT op.primary_channel_party_id AS channel_party_id,"
+                + " (SELECT cp.name FROM channel_party cp WHERE cp.id=op.primary_channel_party_id"
+                + "   AND cp.tenant_id=? AND cp.deleted=0) channel_name,"
+                + " COALESCE(SUM(CASE WHEN r.received_time>=? AND r.received_time<? THEN r.amount ELSE 0 END),0) amount,"
+                + " COALESCE(SUM(CASE WHEN r.received_time>=? AND r.received_time<? THEN r.amount ELSE 0 END),0) last_amount"
+                + " FROM channel_receipt r JOIN channel_opportunity op ON op.id=r.opportunity_id AND op.tenant_id=r.tenant_id AND op.deleted=0"
+                + " WHERE r.tenant_id=? AND r.deleted=0 AND r.status='confirmed' AND r.received_time>=? AND r.received_time<?"
+                + " AND " + businessGuard.visibility("op", false)
+                + " GROUP BY op.primary_channel_party_id HAVING amount>0 OR last_amount>0 ORDER BY amount DESC LIMIT 20";
+        return jdbcTemplate.queryForList(sql, ChannelTenantContext.tenantId(),
+                Date.valueOf(start), Date.valueOf(end), Date.valueOf(lastStart), Date.valueOf(start),
+                ChannelTenantContext.tenantId(), Date.valueOf(lastStart), Date.valueOf(end));
+    }
+
+    private LocalDate parseMonth(String month) {
+        try {
+            return java.time.YearMonth.parse(month == null || month.isBlank() ? java.time.YearMonth.now().toString() : month).atDay(1);
+        } catch (Exception ignore) {
+            return java.time.YearMonth.now().atDay(1);
+        }
+    }
+
     /** 系统任务入口：为本周生成并保存快照 */
     public int recompute() {
         LocalDate week = currentWeekStart();

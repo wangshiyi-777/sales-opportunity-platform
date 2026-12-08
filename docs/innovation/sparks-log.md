@@ -19,6 +19,13 @@
 
 ## 二、已落地亮点记录（Shipped）
 
+### 2026-12-08 「第六阶段 E-78」复盘「渠道贡献前五」
+
+- 落地：后端新增 `GET /channel/kpi/channel-contrib?month=`（`channel:debt:query`，SQL 带 tenant + 可见性），按渠道统计本月与上月已确认到账；前端 `ReviewChannelContrib.vue` 在复盘卡片上方按本月到账排前五，条带深色本月 / 细条上月，右侧较上月增减百分比；渠道无上月数据写「上月无」，无任何到账整块不出。
+- 单测：`channelContributionSplitsThisAndLastMonth` —— 本月 / 上月各自只算当月的已确认到账，渠道名按主渠道带出。
+- 边界：整块只在 `canSecret`（总控底账权）时显示，渠道名沿用看板可见性。
+- 门禁：`check-ux-boldness.sh` / `pnpm ts:check` / `check-channel-services.sh` 全绿（183 + 7）。
+
 ### 2026-12-08 「第六阶段 E-77」商机「收」页签收款进度环
 
 - 落地：`ReceiptArc.vue` 用三段同心圆弧画「合同（灰底）/ 已开票（蓝）/ 已收（绿）」，中心写还欠金额（收清算「已收清」），旁边图例给两个百分比；放在商机详情「收」页签头，只对能看合同金额的人（`canContract`）显示，看不到金额整块不出，绝不把没权限画成 0 元。

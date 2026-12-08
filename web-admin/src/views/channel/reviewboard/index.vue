@@ -83,6 +83,13 @@
       </div>
     </div>
 
+    <!-- E-78：渠道贡献前五（只有欠款权限且能看渠道名时才出） -->
+    <ReviewChannelContrib
+      v-if="canSecret && channelContrib.length"
+      :data="channelContrib"
+      :month-label="month + ' 的'"
+    />
+
     <!-- E-65：上周 vs 本周（口径与周报同源） -->
     <div v-if="mode === 'week' && weekCompare" class="wk-cmp">
       <span class="wk-cmp__title">上周 vs 本周</span>
@@ -239,6 +246,7 @@
 import { formatWan, sumAmounts } from '../components/useChannelFormat'
 import { MonthlyReviewApi, MonthlyReview } from '@/api/channel/monthlyreview'
 import { KpiApi, ChannelWeeklyReport } from '@/api/channel/kpi'
+import ReviewChannelContrib from './ReviewChannelContrib.vue'
 import { AnnualTargetApi, AnnualTargetProgress } from '@/api/channel/annualtarget'
 import { DebtApi, DebtSummary, StuckDeal } from '@/api/channel/debt'
 import { ContractApi, Contract } from '@/api/channel/contract'
@@ -279,6 +287,16 @@ const year = ref(String(now.getFullYear()))
 const loading = ref(false)
 const monthly = ref<MonthlyReview>()
 const prev = ref<MonthlyReview>()
+/** E-78：各渠道本月 / 上月到账（取不到渠道名或金额时为空，不画 0） */
+const channelContrib = ref<{ channelPartyId?: number | null; channelName?: string | null; amount: number; lastAmount?: number | null }[]>([])
+const loadChannelContrib = async () => {
+  if (!checkPermi(['channel:debt:query'])) {
+    channelContrib.value = []
+    return
+  }
+  channelContrib.value = (await KpiApi.channelContrib(month.value).catch(() => [])) ?? []
+}
+
 /** E-65：最近几周周报（用来算「上周 vs 本周」） */
 const weeklyHistory = ref<ChannelWeeklyReport[]>([])
 const weekly = ref<ChannelWeeklyReport>()
@@ -640,6 +658,7 @@ const copyReview = async () => {
 const load = async () => {
   loading.value = true
   await loadNotes()
+  await loadChannelContrib()
   try {
     const [start, end] = rangeOf.value
     const [m, p, w, annual, byChannel, stuck, contracts, receiptList, created, lost] =

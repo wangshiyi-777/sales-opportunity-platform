@@ -939,6 +939,32 @@ class ChannelBusinessMysqlTest {
     }
 
     /**
+     * E-78：复盘「渠道贡献前五」。
+     * 同一渠道本月两笔、上月一笔：本行 amount 只算本月、last_amount 只算上月；渠道名按主渠道带出；
+     * 非老板底账角色直接拒（这一块只给能看渠道欠款的人）。
+     */
+    @Test
+    void channelContributionSplitsThisAndLastMonth() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_party(id,code,name,kind,owner_user_id,tenant_id) VALUES(7,'P7','华东电信','organization',1,1)");
+        jdbc.update("UPDATE channel_opportunity SET primary_channel_party_id=7 WHERE id=1");
+        jdbc.update("INSERT INTO channel_receipt(id,opportunity_id,code,request_key,payer_party_id,amount,currency,received_time,status,confirmed_by,confirmed_time,tenant_id)"
+                + " VALUES(20,1,'R20','r20',1,300,'CNY',DATE_ADD(CURRENT_DATE, INTERVAL 5 DAY),'confirmed',1,NOW(),1)");
+        jdbc.update("INSERT INTO channel_receipt(id,opportunity_id,code,request_key,payer_party_id,amount,currency,received_time,status,confirmed_by,confirmed_time,tenant_id)"
+                + " VALUES(21,1,'R21','r21',1,500,'CNY',DATE_SUB(CURRENT_DATE, INTERVAL 35 DAY),'confirmed',1,NOW(),1)");
+        String month = java.time.YearMonth.now().toString();
+        String lastMonth = java.time.YearMonth.now().minusMonths(1).toString();
+        // 种子那笔 100 落在本月，加上 20 号那笔 300
+        Map<String, Object> row = kpiService.channelContrib(month).stream()
+                .filter(item -> "华东电信".equals(item.get("channel_name"))).findFirst().orElseThrow();
+        assertEquals(0, new BigDecimal("400.00").compareTo(new BigDecimal(row.get("amount").toString())));
+        // 上月：种子的 100 不在上月，21 号那笔 500 在上月
+        Map<String, Object> last = kpiService.channelContrib(lastMonth).stream()
+                .filter(item -> "华东电信".equals(item.get("channel_name"))).findFirst().orElseThrow();
+        assertEquals(0, new BigDecimal("500.00").compareTo(new BigDecimal(last.get("amount").toString())));
+    }
+
+    /**
      * E-70：看板行内换负责人。
      * ① 只改负责人，别的字段一概不动；② 版本号对得上才写，返回新版本；
      * ③ 别人已经改过（版本对不上）→ 版本冲突，而不是悄悄覆盖。

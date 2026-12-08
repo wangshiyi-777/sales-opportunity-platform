@@ -22,5 +22,17 @@ export const KpiApi = {
   weekly: async (): Promise<ChannelWeeklyReport> =>
     await request.get({ url: `/channel/kpi/weekly` }),
   history: async (limit = 12): Promise<ChannelWeeklyReport[]> =>
-    await request.get({ url: `/channel/kpi/history`, params: { limit } })
+    await request.get({ url: `/channel/kpi/history`, params: { limit } }),
+  /** E-78：复盘「渠道贡献前五」——本月与上月各渠道到账 */
+  channelContrib: async (month: string): Promise<ChannelContributionRow[]> =>
+    await request.get({ url: `/channel/kpi/channel-contrib`, params: { month } })
+}
+
+export interface ChannelContributionRow {
+  channelPartyId?: number | null
+  channelName?: string | null
+  /** 本月到账 */
+  amount: number
+  /** 上月到账 */
+  lastAmount?: number | null
 }
