@@ -1465,6 +1465,10 @@ onUnmounted(() => {
   max-width: 100%;
 }
 
+:global(html[data-ui-edition='apple']) .segments {
+  display: none;
+}
+
 .segment {
   flex: 1;
   height: 6px;
@@ -1497,6 +1501,10 @@ onUnmounted(() => {
   line-height: 1;
   border: 0.5px solid transparent;
   border-radius: 999px;
+}
+
+:global(html[data-ui-edition='classic']) .stage-pill {
+  display: none;
 }
 
 .stage-pill__text {

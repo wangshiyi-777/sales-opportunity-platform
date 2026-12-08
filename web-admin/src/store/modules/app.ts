@@ -18,26 +18,32 @@ const { wsCache } = useCache()
  */
 const LEGACY_PRIMARY = '#409eff'
 const DEFAULT_PRIMARY = '#2F6BDE'
-/** V-03：左栏默认「方案 A · 原生克制白」——深色旧值一律按白底口径改写 */
-const LIGHT_MENU_THEME = {
-  leftMenuBgColor: '#ffffff',
-  leftMenuBgLightColor: '#ffffff',
-  leftMenuBgActiveColor: 'var(--el-color-primary-light-9)',
-  leftMenuCollapseBgActiveColor: 'var(--el-color-primary-light-9)',
-  leftMenuTextColor: 'var(--el-text-color-regular)',
-  leftMenuTextActiveColor: 'var(--el-color-primary)',
-  logoTitleTextColor: 'var(--el-text-color-primary)'
+/** 经典老版侧栏原色（#001529 深海蓝）：apple 模式使用独立 AppleShellSidebar，不再污染经典左栏令牌 */
+const CLASSIC_MENU_THEME = {
+  leftMenuBgColor: '#001529',
+  leftMenuBgLightColor: '#0f2438',
+  leftMenuBgActiveColor: 'var(--el-color-primary)',
+  leftMenuCollapseBgActiveColor: 'var(--el-color-primary)',
+  leftMenuTextColor: '#bfcbd9',
+  leftMenuTextActiveColor: '#fff',
+  logoTitleTextColor: '#fff'
 }
-const DARK_MENU_BG = new Set(['#001529', '#0f2438'])
+const POISONED_LIGHT_BG = new Set(['#ffffff', '#fff'])
 
 const migrateTheme = (theme: any) => {
   if (!theme || typeof theme !== 'object') return theme
   const current = String(theme.elColorPrimary ?? '').toLowerCase()
   const next = { ...theme }
-  // 缓存里还是深色侧栏的旧值：改写为白底口径，不必让用户手动清缓存
-  for (const [key, light] of Object.entries(LIGHT_MENU_THEME)) {
-    if (next[key] == null || DARK_MENU_BG.has(String(next[key]).toLowerCase())) {
-      next[key] = light
+  const bg = String(next.leftMenuBgColor ?? '').toLowerCase()
+  const txt = String(next.leftMenuTextColor ?? '').toLowerCase()
+  // 若本地缓存被早期 V-03 改写为白底浅灰字，这里无损还原回经典老版深蓝口径
+  if (POISONED_LIGHT_BG.has(bg) || txt === 'var(--el-text-color-regular)') {
+    Object.assign(next, CLASSIC_MENU_THEME)
+  } else {
+    for (const [key, classic] of Object.entries(CLASSIC_MENU_THEME)) {
+      if (next[key] == null) {
+        next[key] = classic
+      }
     }
   }
   if (!current || current === LEGACY_PRIMARY) {
@@ -117,18 +123,20 @@ export const useAppStore = defineStore('app', {
         elColorPrimary: DEFAULT_PRIMARY,
         // 左侧菜单边框颜色
         leftMenuBorderColor: 'inherit',
-        /*
-         * V-03：左栏默认就是「方案 A · 原生克制白」——纯白底、深灰字、主色浅底选中。
-         * 这几项会被 setCssVarTheme 写进 :root，所以必须和 styles/var.css 里的默认值一致，
-         * 否则深色值会盖掉白底样式（真机上就出现过「改了没生效」）。
-         */
-        leftMenuBgColor: '#ffffff',
-        leftMenuBgLightColor: '#ffffff',
-        leftMenuBgActiveColor: 'var(--el-color-primary-light-9)',
-        leftMenuCollapseBgActiveColor: 'var(--el-color-primary-light-9)',
-        leftMenuTextColor: 'var(--el-text-color-regular)',
-        leftMenuTextActiveColor: 'var(--el-color-primary)',
-        logoTitleTextColor: 'var(--el-text-color-primary)',
+        // 左侧菜单背景颜色（保持经典老版 #001529 深蓝；新版 AppleShellSidebar 走独立 --ap-bg-shell 变量）
+        leftMenuBgColor: '#001529',
+        // 左侧菜单浅色背景颜色
+        leftMenuBgLightColor: '#0f2438',
+        // 左侧菜单选中背景颜色
+        leftMenuBgActiveColor: 'var(--el-color-primary)',
+        // 左侧菜单收起选中背景颜色
+        leftMenuCollapseBgActiveColor: 'var(--el-color-primary)',
+        // 左侧菜单字体颜色
+        leftMenuTextColor: '#bfcbd9',
+        // 左侧菜单选中字体颜色
+        leftMenuTextActiveColor: '#fff',
+        // logo字体颜色
+        logoTitleTextColor: '#fff',
         // logo边框颜色
         logoBorderColor: 'inherit',
         // 头部背景颜色

@@ -80,20 +80,20 @@
    ```bash
    bash deploy/deploy-live.sh
    ```
-5. **全场景真机视觉驱动与持续复评闭环**（不限模块：整站全局样式/壳层导航、所有页面、弹出框/抽屉、操作按钮、排版布局与移动端 `/m/` 均适用）：
-   - 凡涉及任何界面、弹窗、按钮或全局样式改动，部署后必跑全站+交互态无头 Chrome 探针（若改了特定页面或弹窗，传 `--extra "<路由>|<名称>|<点击打开弹窗选择器>"` 定向截屏）：
+5. **全场景真机视觉驱动与 `zai-glm-5-3` 唯一总审闭环**（不限模块：整站全局样式/壳层导航、所有页面、弹出框/抽屉、经典老版零污染与移动端 `/m/` 均适用）：
+   - 凡涉及任何界面、弹窗、按钮或全局样式改动，部署后必跑全站+交互态+老版三态无头 Chrome 探针（产出 0-token 像素门禁与 `.rvtmp/ui-xray-summary.txt` 计算样式 X 光报告；若改了特定页面或弹窗，传 `--extra "<路由>|<名称>|<点击打开弹窗选择器>"` 与 `|dark` 定向截屏）：
      ```bash
      node backend/script/probe-live-ui.mjs
      ```
-   - 必调 `@visual-eye`（`zai-glm-5-3-flash` 多模态视觉官）逐张审视 `.openchamber/screenshots/latest/*.png` 真机截图，搭配 `@chief-critic`（`zai-glm-5-3` 全站视觉总设计师，`steps: 16`，可自由查阅 `styles/`、`layout/` 与 `.vue` 源码）做**完工后视觉复评**；
-   - 若真机截图仍有对齐、截断、留白、配色或按钮层级瑕疵（`POLISH_AGAIN`），当轮继续打磨并重发上线；视觉达标（`PASS`）后无缝评估并出下一处全局或局部视觉设计图持续优化（主力模型 `deepseek-v4-1-flash` 只按视觉评估后的设计图施工，严禁脱离视觉瞎编凑数卡片）。
+   - 彻底退役 `zai-glm-5-3-flash`：由多模态执行者（`deepseek-v4-1-flash`）亲自审视 `.openchamber/screenshots/latest/*.png` 对照 `docs/product/design-refs/ref-1{a,b}-{day,night}.png` 并写出客观找茬《真机视觉自查记录（Visual Observation Note）》，再连同改动源码与 `.rvtmp/ui-xray-summary.txt` 提交唯一总审官 `@chief-critic`（`zai-glm-5-3`，`steps: 20`，可自由查阅 `styles/`、`layout/` 与 `.vue` 源码）做**代码还原度 + X 光取证 + 视觉观察交叉核验 + 老版零污染保护**总评；
+   - 若任一环节不达标（`POLISH_AGAIN`），当轮继续打磨并重发上线；总审 `PASS` 后无缝评估并出下一处全局或局部设计图持续优化（主力模型 `deepseek-v4-1-flash` 只按设计图施工，严禁仅靠全局 CSS 敷衍弹窗或改动经典老版默认体验）。
 
 ---
 
 ## 6. 快捷进化命令索引
 
-- `/marathon`（定义于 `.opencode/commands/marathon.md`）：全站视觉驱动持续进化（`zai-glm-5-3` 出整站/页面/弹窗/按钮/全局样式设计图 → Flash 落地并自动上线 → 真机截屏页面与弹窗 → 双 AI 视觉复评通过后继续评估下一处，默认连续 10 轮）。
-- `/review`（定义于 `.opencode/commands/review.md`）：全站 10 场景（含弹窗/抽屉）真机截屏大体检 + `@visual-eye` 看图挑刺 + `@chief-critic`（`zai-glm-5-3`）出 5 张系统级与局部精修设计图并启动首轮优化。
-- `/spark`（定义于 `.opencode/commands/spark.md`）：单轮全流程视觉驱动升级（真机看图找痛点 → `zai-glm-5-3` 出方案 → 上线 → 真机截屏复评打磨到位）。
+- `/marathon`（定义于 `.opencode/commands/marathon.md`）：全站视觉驱动持续进化（`zai-glm-5-3` 出整站/页面/弹窗/全局样式设计图 → Flash 落地并自动上线 → 日/夜/老版三态截屏与 X 光取证 → `zai-glm-5-3` 唯一总审通过后继续评估下一处，默认连续 12 轮）。
+- `/review`（定义于 `.opencode/commands/review.md`）：全站 12 场景（含弹窗/抽屉与经典老版）真机截屏 + X 光大体检 + 逐图自查记录 + `@chief-critic`（`zai-glm-5-3`）出 5 张系统级与局部精修设计图并启动首轮优化。
+- `/spark`（定义于 `.opencode/commands/spark.md`）：单轮全流程视觉驱动升级（真机看图与 X 光找痛点 → `zai-glm-5-3` 出方案 → 上线 → 三态截屏交 `zai-glm-5-3` 总审打磨到位）。
 - `/heal`（定义于 `.opencode/commands/heal.md`）：分批自动消解 `docs/代码审查问题清单-20261202.md` 中的数据/权限/并发隐患并补齐回归单测。
 - `/patrol`（定义于 `.opencode/commands/patrol.md`）：对 7 角色 + 跨单兼职做一轮「零死按钮、零内层 403、零敏感金额泄露」专项巡检。

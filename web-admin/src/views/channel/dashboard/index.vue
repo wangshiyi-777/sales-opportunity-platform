@@ -58,7 +58,7 @@
           router.push({ name: item.link, query: item.linkTab ? { tab: item.linkTab } : undefined })
         "
       >
-        <div class="ask__top">
+        <div v-if="isApple" class="ask__top">
           <span class="ask__ico" :class="`is-${item.key}`">
             <ChIcon :name="item.icon" :size="14" />
           </span>
@@ -67,6 +67,7 @@
             {{ item.tag.text }}
           </ChBadge>
         </div>
+        <div v-else class="ask__label">{{ item.label }}</div>
         <div class="ask__value">
           {{ item.value }}<small v-if="item.unit">{{ item.unit }}</small>
         </div>
@@ -74,7 +75,7 @@
           {{ item.delta }}
         </div>
         <div class="ask__hint" :class="{ 'is-single': item.single }">{{ item.hint }}</div>
-        <div class="ask__rail" :class="`is-${item.key}`">
+        <div v-if="isApple" class="ask__rail" :class="`is-${item.key}`">
           <i :style="{ width: `${item.rail}%` }"></i>
         </div>
       </div>
@@ -241,7 +242,29 @@
                     :aria-label="`选择 ${rowTitle(row)}`"
                     @change="toggleSelect(todoKey(row, index))"
                   />
-                  <span class="todo__due" :class="dueTone(row.dueTime)">{{ dueText(row.dueTime) }}</span>
+                  <ChBadge
+                    v-if="isApple && dueText(row.dueTime)"
+                    :tone="
+                      dueTone(row.dueTime) === 'is-late'
+                        ? 'ruby'
+                        : dueTone(row.dueTime) === 'is-soon'
+                          ? 'amber'
+                          : 'neutral'
+                    "
+                    :icon="
+                      dueTone(row.dueTime) === 'is-late'
+                        ? 'clock'
+                        : dueTone(row.dueTime) === 'is-soon'
+                          ? 'dot'
+                          : 'none'
+                    "
+                    :pulse="false"
+                    dense
+                    >{{ dueText(row.dueTime) }}</ChBadge
+                  >
+                  <span v-else class="todo__due" :class="dueTone(row.dueTime)">{{
+                    dueText(row.dueTime)
+                  }}</span>
                 </span>
                 <!-- 中区：主标题一行 +「 · 」连接的浅灰副信息一行（零彩色标签堆叠） -->
                 <div class="todo__main">
@@ -518,6 +541,7 @@ import { formatAmount, formatWan, sumAmounts } from '../components/useChannelFor
 import ChIcon from '../components/ChIcon.vue'
 import type { ChIconName } from '../components/ChIcon.vue'
 import ChBadge from '../components/ChBadge.vue'
+import { useUiEdition } from '@/hooks/web/useUiEdition'
 import { DashboardApi, DashboardSummary, DashboardRisk } from '@/api/channel/dashboard'
 import { ReceivableLedgerApi } from '@/api/channel/receivableledger'
 import { AssistantApi } from '@/api/channel/assistant'
@@ -554,6 +578,8 @@ import { TaskApi } from '@/api/channel/task'
 import { checkPermi } from '@/utils/permission'
 
 defineOptions({ name: 'ChannelDashboard' })
+
+const { isApple } = useUiEdition()
 
 // 三期：七大原子能力 + 视角胶囊（一人多职取并集，不再互斥）
 const {
@@ -1918,22 +1944,6 @@ html[data-ui-edition='apple'] .ask__item + .ask__item::before {
   background: var(--ap-line, var(--dash-line));
 }
 
-html[data-ui-edition='apple'] .ask__item.is-debt::after,
-html[data-ui-edition='apple'] .ask__item.is-unsigned::after {
-  position: absolute;
-  top: 6px;
-  bottom: 10px;
-  left: -12px;
-  width: 2px;
-  content: '';
-  background: var(--ap-amber, var(--dash-muted));
-  border-radius: 2px;
-}
-
-html[data-ui-edition='apple'] .ask__item.is-debt::after {
-  background: var(--ap-ruby, var(--dash-debt));
-}
-
 .ask__item.is-link:hover {
   background: transparent;
 }
@@ -2463,6 +2473,10 @@ html[data-ui-edition='apple'] .ask__rail.is-unsigned i {
   cursor: default;
 }
 
+html[data-ui-edition='apple'] .todo__pick {
+  flex: 0 0 104px;
+}
+
 .todo__check {
   flex: none;
   width: 14px;
@@ -2805,12 +2819,6 @@ html[data-ui-edition='apple'] .ask__rail.is-unsigned i {
 
   .ask__item + .ask__item::before {
     display: none;
-  }
-
-  .ask__item.is-debt::after,
-  .ask__item.is-unsigned::after {
-    top: 2px;
-    left: -6px;
   }
 
   .todo__row {

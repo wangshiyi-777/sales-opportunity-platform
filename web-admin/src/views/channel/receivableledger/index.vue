@@ -410,46 +410,48 @@
           <span v-else class="ledger-muted">没催过</span>
         </template>
       </el-table-column>
-      <el-table-column label="操作" align="center" width="112" fixed="right">
+      <el-table-column label="操作" align="center" width="126" fixed="right">
         <template #default="{ row }">
-          <!-- 没有开票权限的商务（通常只有指令权）也能把这件事推给财务，不再是死胡同 -->
-          <el-button
-            v-if="row.nextAction === 'invoice' && canInvoice"
-            link
-            type="primary"
-            @click="openInvoice(row)"
-            >开票</el-button
-          >
-          <el-button
-            v-else-if="row.nextAction === 'invoice' && canInstruct"
-            link
-            type="primary"
-            @click="sendIssueInvoiceInstruction(row)"
-            >通知开票</el-button
-          >
-          <el-button
-            v-else-if="row.nextAction === 'receipt' && canReceipt"
-            link
-            type="primary"
-            @click="openReceipt(row)"
-            >登记到账</el-button
-          >
-          <el-button
-            v-else-if="row.nextAction === 'receipt' && canInstruct"
-            link
-            type="primary"
-            @click="sendCheckReceiptInstruction(row)"
-            >请查到账</el-button
-          >
-          <el-button v-else link type="primary" @click="openOpportunity(row)">查看</el-button>
-          <!-- 场景内按需浮现：只有还欠着钱的行才出现「催办」 -->
-          <el-button
-            v-if="row.stuckWhere && row.stuckWhere !== 'settled'"
-            link
-            v-hasPermi="['channel:receivable-plan:query']"
-            @click="openChase(row)"
-            >催办</el-button
-          >
+          <div class="ledger-ops">
+            <!-- 没有开票权限的商务（通常只有指令权）也能把这件事推给财务，不再是死胡同 -->
+            <el-button
+              v-if="row.nextAction === 'invoice' && canInvoice"
+              link
+              type="primary"
+              @click="openInvoice(row)"
+              >开票</el-button
+            >
+            <el-button
+              v-else-if="row.nextAction === 'invoice' && canInstruct"
+              link
+              type="primary"
+              @click="sendIssueInvoiceInstruction(row)"
+              >通知开票</el-button
+            >
+            <el-button
+              v-else-if="row.nextAction === 'receipt' && canReceipt"
+              link
+              type="primary"
+              @click="openReceipt(row)"
+              >登记到账</el-button
+            >
+            <el-button
+              v-else-if="row.nextAction === 'receipt' && canInstruct"
+              link
+              type="primary"
+              @click="sendCheckReceiptInstruction(row)"
+              >请查到账</el-button
+            >
+            <el-button v-else link type="primary" @click="openOpportunity(row)">查看</el-button>
+            <!-- 场景内按需浮现：只有还欠着钱的行才出现「催办」 -->
+            <el-button
+              v-if="row.stuckWhere && row.stuckWhere !== 'settled'"
+              link
+              v-hasPermi="['channel:receivable-plan:query']"
+              @click="openChase(row)"
+              >催办</el-button
+            >
+          </div>
         </template>
       </el-table-column>
     </el-table>
@@ -1492,7 +1494,7 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
 /* V-02：名称单行省略；金额格只两层；卡在哪带优先级提示 */
 /* V-02 复评：el-button 自带内边距/负外边距会把首字挤到列外，这里改回普通文本链接样式 */
 .ledger-name {
-  display: inline-block;
+  display: inline-flex;
   max-width: 100%;
   margin: 0;
   padding: 0;
@@ -1501,6 +1503,26 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   white-space: nowrap;
   vertical-align: bottom;
   text-align: left;
+
+  :deep(> span) {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.ledger-ops {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
+
+  :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
 }
 
 .ledger-money {

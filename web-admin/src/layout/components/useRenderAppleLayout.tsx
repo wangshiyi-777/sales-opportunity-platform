@@ -12,17 +12,13 @@ import AppView from './AppView.vue'
 import AppleShellSidebar from './apple/AppleShellSidebar.vue'
 import AppleToolHeader from './apple/AppleToolHeader.vue'
 import { ElScrollbar } from 'element-plus'
-import { useUiEdition } from '@/hooks/web/useUiEdition'
 
 export const useRenderAppleLayout = () => {
   const appStore = useAppStore()
-  const { setEdition } = useUiEdition()
 
   const pageLoading = computed(() => appStore.getPageLoading)
   const tagsView = computed(() => appStore.getTagsView)
   const fixedHeader = computed(() => appStore.getFixedHeader)
-
-  const enterClassic = () => setEdition('classic')
 
   /**
    * 页面内自挂「旧侧栏」的路由（menus 有值）：
@@ -44,7 +40,7 @@ export const useRenderAppleLayout = () => {
   const renderApple = () => {
     return (
       <div class="ap-shell">
-        <AppleShellSidebar onOpen-classic={enterClassic} />
+        <AppleShellSidebar />
         <main class="ap-stage">
           <AppleToolHeader />
           {tagsView.value ? <TagsView class="ap-stage__tags" /> : undefined}

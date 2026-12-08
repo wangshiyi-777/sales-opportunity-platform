@@ -596,52 +596,21 @@ $prefix-cls: #{$namespace}-menu;
       }
     }
 
-    /*
-     * V-03：白底侧栏上「选中」不再整条铺主色，而是主色浅底 + 主色字 + 圆角的胶囊；
-     * 菜单项本身收窄到 6px 外边距内，看起来是一枚按钮而不是一条色带。
-     */
+    // 设置选中时的高亮背景和高亮颜色
     .#{$elNamespace}-menu-item.is-active {
-      position: relative;
       color: var(--left-menu-text-active-color) !important;
       background-color: var(--left-menu-bg-active-color) !important;
-      border-radius: 6px;
 
       &:hover {
         background-color: var(--left-menu-bg-active-color) !important;
       }
     }
 
-    // V-03：白底侧栏的菜单项统一 36px 行高、13px 字号、左右 14px 内边距
-    .#{$elNamespace}-menu-item,
-    .#{$elNamespace}-sub-menu__title {
-      height: 36px;
-      margin: 1px 8px;
-      padding-left: 14px !important;
-      padding-right: 12px !important;
-      line-height: 36px;
-      font-size: 13px;
-      border-radius: 6px;
-    }
-
-    // 选中项的主色强调在左侧留一条 2px 细线，与浅底叠加形成层次
-    /* V-03 复评：选中项左缘指示线加实到 3×16 圆角短条，一眼能认出选中在哪 */
-    .#{$elNamespace}-menu-item.is-active::before {
-      content: '';
-      position: absolute;
-      left: 2px;
-      top: 50%;
-      width: 3px;
-      height: 16px;
-      margin-top: -8px;
-      border-radius: 2px;
-      background-color: var(--el-color-primary);
-    }
-
     .#{$elNamespace}-menu-item.is-active {
       position: relative;
     }
 
-    // 设置子菜单的背景颜色（V-03：白底上不再用深色分层，统一白底）
+    // 设置子菜单的背景颜色
     .#{$elNamespace}-menu {
       .#{$elNamespace}-sub-menu__title,
       .#{$elNamespace}-menu-item:not(.is-active) {
@@ -667,19 +636,6 @@ $prefix-cls: #{$namespace}-menu;
     .#{$prefix-cls}__title {
       display: none;
     }
-  }
-
-  /*
-   * V-03：白底侧栏 + Element 默认菜单变量。
-   * 之前只换了我们自己的 --left-menu-* 令牌，el-menu 自身仍按 --el-menu-bg-color 铺深色，
-   * 于是出现「白字白底看不见」。这里把 el-menu 的三个变量对齐到侧栏令牌。
-   */
-  &.el-menu {
-    --el-menu-bg-color: var(--left-menu-bg-color);
-    --el-menu-text-color: var(--left-menu-text-color);
-    --el-menu-active-color: var(--left-menu-text-active-color);
-    --el-menu-hover-bg-color: var(--el-fill-color-light);
-    background-color: var(--left-menu-bg-color);
   }
 
   // 垂直菜单

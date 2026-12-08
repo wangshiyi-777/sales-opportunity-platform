@@ -28,17 +28,13 @@ import ChIcon from '@/views/channel/components/ChIcon.vue'
 import type { ChIconName } from '@/views/channel/components/ChIcon.vue'
 import { checkPermi } from '@/utils/permission'
 import { useUiEdition } from '@/hooks/web/useUiEdition'
-import { useAgentContext } from '@/views/channel/components/agent/useAgentContext'
 import { useUserStore } from '@/store/modules/user'
 defineOptions({ name: 'AppleShellSidebar' })
-
-const emit = defineEmits<{ (e: 'open-classic'): void }>()
 
 const route = useRoute()
 const router = useRouter()
 const { isApple } = useUiEdition()
 const userStore = useUserStore()
-const { openAgent } = useAgentContext()
 
 /** 传了 menus 就只渲染这批（原来是 App.vue 给页面单独挂的侧栏），不传则渲染完整壳层 */
 const props = withDefaults(defineProps<{ menus?: AppRouteRecordRaw[] | null }>(), { menus: null })
@@ -115,10 +111,6 @@ const toggleOverview = () => {
   overviewOpen.value = !overviewOpen.value
 }
 
-const openClassic = () => {
-  emit('open-classic')
-}
-
 const closeOverviewOnRoute = () => {
   overviewOpen.value = false
 }
@@ -191,7 +183,7 @@ defineExpose({ toggleOverview })
       </transition>
     </div>
 
-    <!-- 当前用户身份微卡 + 第二重老版入口 -->
+    <!-- 当前用户身份微卡（去重：顶栏已常驻「记一笔」与「经典老版」，侧栏底部不再重复摆两套） -->
     <div class="ap-side__foot">
       <div class="ap-side__user">
         <span class="ap-side__avatar">{{ userName.slice(0, 1) }}</span>
@@ -200,14 +192,6 @@ defineExpose({ toggleOverview })
           <i>新版视图 · Apple 1A</i>
         </span>
       </div>
-      <div class="ap-side__switch">
-        <button type="button" class="is-current">新版视图</button>
-        <button type="button" @click="openClassic">经典老版</button>
-      </div>
-      <button v-if="isFullShell" type="button" class="ap-side__quick" @click="openAgent()">
-        <ChIcon name="sparkles" :size="14" />
-        记一笔 / 待确认收件
-      </button>
     </div>
   </aside>
 </template>
@@ -421,10 +405,28 @@ defineExpose({ toggleOverview })
   color: var(--ap-ink-3);
 }
 
-/* 老菜单本身收窄成极简文字树（Apple 模式里的「兼容树」） */
+/* 老菜单本身收窄成极简文字树（Apple 模式里的「兼容树」），作用域只锁在本抽屉内部 */
+.ap-side__overview-panel .ap-legacy-menu {
+  --left-menu-bg-color: var(--ap-bg-card);
+  --left-menu-bg-light-color: var(--ap-bg-card);
+  --left-menu-bg-active-color: var(--ap-cobalt-bg);
+  --left-menu-collapse-bg-active-color: var(--ap-cobalt-bg);
+  --left-menu-text-color: var(--ap-ink-2);
+  --left-menu-text-active-color: var(--ap-cobalt);
+}
+
 .ap-side__overview-panel :deep(.v-menu) {
   width: 100% !important;
+  background: transparent !important;
   border-right: 0;
+}
+
+.ap-side__overview-panel :deep(.el-menu) {
+  background: transparent !important;
+  --el-menu-bg-color: var(--ap-bg-card);
+  --el-menu-text-color: var(--ap-ink-2);
+  --el-menu-active-color: var(--ap-cobalt);
+  --el-menu-hover-bg-color: var(--ap-bg-hover);
 }
 
 .ap-side__overview-panel :deep(.el-menu-item),
@@ -432,17 +434,20 @@ defineExpose({ toggleOverview })
   height: 30px;
   font-size: 12px;
   line-height: 30px;
-  color: var(--ap-ink-2);
+  color: var(--ap-ink-2) !important;
+  background: transparent !important;
   border-radius: 7px;
 }
 
-.ap-side__overview-panel :deep(.el-menu-item.is-active) {
-  color: var(--ap-cobalt);
-  background: var(--ap-cobalt-bg);
+.ap-side__overview-panel :deep(.el-menu-item:hover),
+.ap-side__overview-panel :deep(.el-sub-menu__title:hover) {
+  color: var(--ap-ink-1) !important;
+  background: var(--ap-bg-hover) !important;
 }
 
-.ap-side__overview-panel :deep(.el-menu) {
-  background: transparent;
+.ap-side__overview-panel :deep(.el-menu-item.is-active) {
+  color: var(--ap-cobalt) !important;
+  background: var(--ap-cobalt-bg) !important;
 }
 
 .ap-side-fade-enter-active,
@@ -509,44 +514,5 @@ defineExpose({ toggleOverview })
   font-size: 10.5px;
   font-style: normal;
   color: var(--ap-ink-3);
-}
-
-.ap-side__switch {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 2px;
-  padding: 2px;
-  background: var(--ap-bg-well);
-  border-radius: 9px;
-}
-
-.ap-side__switch button {
-  height: 24px;
-  font-size: 11.5px;
-  color: var(--ap-ink-2);
-  cursor: pointer;
-  background: transparent;
-  border: 0;
-  border-radius: 7px;
-}
-
-.ap-side__switch button.is-current {
-  font-weight: 500;
-  color: var(--ap-ink-1);
-  background: var(--ap-bg-knob);
-}
-
-.ap-side__quick {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  justify-content: center;
-  height: 30px;
-  font-size: 12px;
-  color: var(--ap-cobalt);
-  cursor: pointer;
-  background: var(--ap-cobalt-bg);
-  border: 0.5px solid var(--ap-cobalt-bd);
-  border-radius: 9px;
 }
 </style>

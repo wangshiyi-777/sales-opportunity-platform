@@ -33,40 +33,42 @@
     <ProjectRiskBrief v-if="!firstLoading && sortedRows.length" :rows="sortedRows" :show-amount="showAmount" />
     <el-skeleton v-if="firstLoading" :rows="8" animated />
     <el-table v-else v-loading="loading" :data="sortedRows" class="ch-table" :show-overflow-tooltip="true">
-      <el-table-column label="排名" type="index" width="70" align="center" />
-      <el-table-column label="项目" prop="opportunityName" min-width="200" />
-      <el-table-column label="阶段" prop="stage" width="110" />
-      <el-table-column label="渠道" min-width="140">
+      <el-table-column label="排名" type="index" width="56" align="center" />
+      <el-table-column label="项目" prop="opportunityName" min-width="160" />
+      <el-table-column label="阶段" width="88">
+        <template #default="{ row }">{{ stageLabel(row.stage) }}</template>
+      </el-table-column>
+      <el-table-column label="渠道" min-width="100">
         <template #default="{ row }">{{ row.channelName || '未指定' }}</template>
       </el-table-column>
       <!-- E-84：人工登记「概率 × 影响」，有修改权限的人直接改 -->
-      <el-table-column label="概率 × 影响" align="center" width="150">
+      <el-table-column label="概率 × 影响" align="center" width="140">
         <template #default="{ row }">
           <RiskScoreCells :row="row" :editable="canScore" @saved="getList" />
         </template>
       </el-table-column>
-      <el-table-column label="风险分" align="center" width="100">
+      <el-table-column label="风险分" align="center" width="76">
         <template #default="{ row }">
           <span class="font-600">{{ row.score }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="等级" align="center" width="80">
+      <el-table-column label="等级" align="center" width="68">
         <template #default="{ row }">
           <el-tag :type="projectRiskLevel(row.level).type">{{
             projectRiskLevel(row.level).label
           }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="停留天数" align="right" width="110">
+      <el-table-column label="停留天数" align="right" width="84">
         <template #default="{ row }">{{ row.staleDays ?? '-' }}</template>
       </el-table-column>
-      <el-table-column v-if="showAmount" label="欠款" align="right" min-width="130">
+      <el-table-column v-if="showAmount" label="欠款" align="right" min-width="104">
         <template #default="{ row }">{{ formatAmount(row.owed) }}</template>
       </el-table-column>
-      <el-table-column label="承诺兑现率" align="right" width="120">
+      <el-table-column label="承诺兑现率" align="right" width="92">
         <template #default="{ row }">{{ percent(row.promiseFulfillRate) }}</template>
       </el-table-column>
-      <el-table-column label="风险原因" prop="reason" min-width="220" />
+      <el-table-column label="风险原因" prop="reason" min-width="140" />
       <template #empty>
         <el-empty description="暂无风险项目" :image-size="80" />
       </template>
@@ -89,6 +91,19 @@ const loading = ref(false)
 const firstLoading = ref(true)
 const topN = ref(10)
 const list = ref<ProjectRisk[]>([])
+
+const STAGE_LABELS: Record<string, string> = {
+  lead: '线索',
+  requirement: '需求沟通',
+  proposal: '方案报价',
+  negotiation: '商务谈判',
+  won: '已赢单',
+  lost: '已丢单',
+  delivering: '交付中',
+  closed: '已结清'
+}
+const stageLabel = (stage?: string | null) =>
+  (stage && STAGE_LABELS[stage]) || stage || '-'
 
 const percent = (value?: number | null) =>
   value === undefined || value === null ? '-' : (value * 100).toFixed(1) + '%'

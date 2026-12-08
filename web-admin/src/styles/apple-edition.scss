@@ -260,10 +260,8 @@ html[data-ui-edition='apple'] .el-button--warning {
   border-color: var(--ap-amber);
 }
 
-/* 描边款（plain）不铺满色底，只留细描边 */
-html[data-ui-edition='apple'] .el-button--primary.is-plain,
-html[data-ui-edition='apple'] .el-button--primary.is-text,
-html[data-ui-edition='apple'] .el-button--primary.is-link {
+/* 描边款（plain）保留极淡丝绒底 + 0.5px 细描边；纯文字链接（is-link / is-text）绝不套气泡边框 */
+html[data-ui-edition='apple'] .el-button--primary.is-plain {
   color: var(--ap-cobalt);
   background: var(--ap-cobalt-bg);
   border-color: var(--ap-cobalt-bd);
@@ -271,8 +269,43 @@ html[data-ui-edition='apple'] .el-button--primary.is-link {
 
 html[data-ui-edition='apple'] .el-button.is-text,
 html[data-ui-edition='apple'] .el-button.is-link {
+  height: auto;
+  min-height: 0;
+  padding: 1px 4px;
+  color: var(--ap-ink-2);
+  background: transparent !important;
+  border-color: transparent !important;
+  border-radius: 5px;
+  box-shadow: none !important;
+}
+
+html[data-ui-edition='apple'] .el-button.is-text:hover,
+html[data-ui-edition='apple'] .el-button.is-link:hover,
+html[data-ui-edition='apple'] .el-button.is-text:focus-visible,
+html[data-ui-edition='apple'] .el-button.is-link:focus-visible {
   color: var(--ap-cobalt);
-  border-radius: var(--ap-r-ctrl);
+  background: var(--ap-cobalt-bg) !important;
+  border-color: transparent !important;
+}
+
+html[data-ui-edition='apple'] .el-button--primary.is-text,
+html[data-ui-edition='apple'] .el-button--primary.is-link {
+  color: var(--ap-cobalt);
+}
+
+html[data-ui-edition='apple'] .el-button--danger.is-text,
+html[data-ui-edition='apple'] .el-button--danger.is-link {
+  color: var(--ap-ruby);
+}
+
+html[data-ui-edition='apple'] .el-button--warning.is-text,
+html[data-ui-edition='apple'] .el-button--warning.is-link {
+  color: var(--ap-amber);
+}
+
+html[data-ui-edition='apple'] .el-button--success.is-text,
+html[data-ui-edition='apple'] .el-button--success.is-link {
+  color: var(--ap-emerald);
 }
 
 html[data-ui-edition='apple'] .el-button--small {

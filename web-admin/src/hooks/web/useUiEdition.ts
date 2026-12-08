@@ -18,19 +18,10 @@ const edition = ref<UiEdition>(readUiEditionRaw())
 
 const normalize = (value: unknown): UiEdition => (value === 'classic' ? 'classic' : 'apple')
 
-/** 把模式写到 <html> 上；老版默认是深蓝侧栏，新老切换时一起把主题带过去 */
-const applyEdition = (next: UiEdition, opts?: { syncTheme?: boolean }) => {
+/** 把模式写到 <html> 上，不强改暗黑模式状态（日/夜与新/老版正交） */
+const applyEdition = (next: UiEdition) => {
   if (typeof document === 'undefined') return
-  const html = document.documentElement
-  html.setAttribute('data-ui-edition', next)
-  if (opts?.syncTheme) {
-    // Apple 新版走亮色银雾为主；经典老版走深蓝侧栏。跟着切一下，省得用户手动再点太阳月亮
-    if (next === 'classic') {
-      html.classList.add('dark')
-    } else {
-      html.classList.remove('dark')
-    }
-  }
+  document.documentElement.setAttribute('data-ui-edition', next)
 }
 
 /** 读一次持久化值（登录后 / 首屏补救用） */
@@ -44,7 +35,7 @@ export const useUiEdition = () => {
     const value = normalize(next)
     edition.value = value
     writeUiEditionRaw(value)
-    applyEdition(value, { syncTheme: true })
+    applyEdition(value)
   }
 
   const toggleEdition = () => setEdition(isApple.value ? 'classic' : 'apple')

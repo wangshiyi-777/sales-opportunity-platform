@@ -4,57 +4,55 @@
     <meta charset="UTF-8" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
-    <meta name="theme-color" content="#0F5C4A" />
+    <meta name="theme-color" content="#1E5EFF" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="渠道经营" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#eef1ee" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#111614" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f4f5f7" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0d0e11" media="(prefers-color-scheme: dark)" />
     <title>渠道助手</title>
     <style>
       /*
-       * 视觉：账本。墨绿为主色（记账簿的绿格线），朱砂只用于逾期/超期，
-       * 冷灰绿纸面做底；金额用 DIN 数字（iOS/macOS 自带）、单位缩小。
-       * 列表用分组 + 细分隔线，不给每一项单独套卡片。
+       * 视觉：克制双模账本（Cobalt 主色 + 极细 0.5px 边线），不套多层卡片。
        */
       :root {
-        --ink: #1c2622;
-        --ink-2: #56635c;
-        --ink-3: #8b968f;
-        --paper: #eef1ee;
-        --sheet: #fbfcfb;
-        --rule: #dbe2dc;
-        --brand: #0f5c4a;
-        --brand-2: #e3eee9;
+        --ink: #171a21;
+        --ink-2: #4a5362;
+        --ink-3: #7b8494;
+        --paper: #f4f5f7;
+        --sheet: #ffffff;
+        --rule: rgba(23, 26, 33, 0.085);
+        --brand: #1e5eff;
+        --brand-2: #f0f5ff;
         --brand-ink: #ffffff;
-        --seal: #c2402f;
-        --seal-2: #f8e6e2;
-        --amber: #9a6512;
-        --amber-2: #f6ecd9;
-        --ok: #1f7a4d;
+        --seal: #8e2233;
+        --seal-2: #fdf2f4;
+        --amber: #b45d09;
+        --amber-2: #fef8f1;
+        --ok: #0e8a5f;
         --r-lg: 16px;
         --r-md: 12px;
         --r-sm: 8px;
         --num: 'DIN Alternate', 'DIN Condensed', 'Bahnschrift', -apple-system, 'Helvetica Neue', sans-serif;
-        --shadow: 0 1px 0 rgba(28, 38, 34, 0.04);
+        --shadow: 0 1px 0 rgba(23, 26, 33, 0.04);
       }
       @media (prefers-color-scheme: dark) {
         :root {
-          --ink: #e6ece8;
-          --ink-2: #a9b5ae;
-          --ink-3: #78857e;
-          --paper: #111614;
-          --sheet: #1a201d;
-          --rule: #2a332e;
-          --brand: #4fb393;
-          --brand-2: #1d2e28;
-          --brand-ink: #0c1411;
-          --seal: #ec7a68;
-          --seal-2: #3a221e;
-          --amber: #e0ad5b;
-          --amber-2: #352a19;
-          --ok: #6fcf9f;
+          --ink: #eef1f7;
+          --ink-2: #a5adbd;
+          --ink-3: #6c7486;
+          --paper: #0d0e11;
+          --sheet: #16181e;
+          --rule: rgba(255, 255, 255, 0.085);
+          --brand: #6da1ff;
+          --brand-2: rgba(59, 123, 255, 0.14);
+          --brand-ink: #ffffff;
+          --seal: #ff7a8f;
+          --seal-2: rgba(255, 122, 143, 0.14);
+          --amber: #eeaa4b;
+          --amber-2: rgba(238, 170, 75, 0.13);
+          --ok: #36c98e;
           --shadow: none;
         }
       }
@@ -188,7 +186,7 @@
       .lens { display: inline-flex; overflow: hidden; margin-left: auto; border: 1px solid var(--rule, #dde2dc); border-radius: 8px; }
       .lens button { padding: 2px 10px; font-size: 12px; color: var(--ink-2, #5a6661); background: transparent; border: 0; border-right: 1px solid var(--rule, #dde2dc); }
       .lens button:last-child { border-right: 0; }
-      .lens button.on { color: #fff; background: var(--brand, #0f5c4a); }
+      .lens button.on { color: #fff; background: var(--brand, #1e5eff); }
       .inbox-result { margin-top: 12px; padding: 10px 12px; background: var(--sheet); border: 1px solid var(--rule); border-radius: 10px; }
       .inbox-result .item { display: flex; gap: 8px; align-items: center; padding: 6px 0; font-size: 13px; border-bottom: 1px solid var(--rule, #f0f2f1); }
       .inbox-result .item:last-child { border-bottom: none; }
@@ -1753,6 +1751,14 @@
         --ink-2: #4a5362;
         --ink-3: #7b8494;
         --rule: rgba(23, 26, 33, 0.085);
+        --brand: #1e5eff;
+        --brand-2: #f0f5ff;
+        --brand-ink: #ffffff;
+        --seal: #8e2233;
+        --seal-2: #fdf2f4;
+        --amber: #b45d09;
+        --amber-2: #fef8f1;
+        --ok: #0e8a5f;
       }
       /* 系统暗色时也把旧墨绿 --sheet 收成曜石，卡片不再发绿 */
       @media (prefers-color-scheme: dark) {
@@ -3188,15 +3194,22 @@
           const tasks = data.tasks || []
           const follows = data.followUps || []
           const d = new Date()
+          const debtHtml = debt ? debtGroup(debt, debtChannels || []) : ''
+          const debtFirst = !!(
+            debt &&
+            Number(debt.outstandingAmount || 0) > 0 &&
+            Number(a.ownContractAmount || 0) === 0
+          )
           view.innerHTML =
             '<div class="today">' + (d.getMonth() + 1) + '月' + d.getDate() + '日 星期' + WEEK[d.getDay()] + '</div>' +
             extraTabsBar() +
             // E-50：首页顶部商机搜索（按名称/渠道/客户），结果点开直接进详情
             oppSearchBar() +
+            (debtFirst ? debtHtml : '') +
             flowPanel(a) +
             weekCompareStrip(weekCur, weekPrev) +
             topCallsBlock(tasks) +
-            (debt ? debtGroup(debt, debtChannels || []) : '') +
+            (!debtFirst ? debtHtml : '') +
             group(
               activeLens === 'delivery' ? '交付待办' : '待办',
               filteredTasks(tasks).length,
