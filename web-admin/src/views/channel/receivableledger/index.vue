@@ -203,14 +203,26 @@
     <!-- 台账：每行一份已签本方合同 -->
     <!-- 当前筛选下的合计：逐行看金额、合计要自己加，这里直接给（与逐行同一批数据） -->
     <div v-if="!firstLoading && list.length" class="ledger-totals">
+      <!-- E-55：列表 / 按到期周 切换（默认列表，切换只影响展示，不影响筛选） -->
+      <div class="ledger-view-toggle">
+        <button type="button" :class="{ 'is-active': ledgerView === 'list' }" @click="ledgerView = 'list'">列表</button>
+        <button type="button" :class="{ 'is-active': ledgerView === 'week' }" @click="ledgerView = 'week'">按到期周</button>
+      </div>
       <span>共 {{ ledgerTotals.count }} 份合同</span>
       <span>合同额 <b>{{ formatWan(ledgerTotals.contract) }}</b></span>
       <span>已收 <b>{{ formatWan(ledgerTotals.received) }}</b></span>
       <span>逾期 <b :class="{ 'ledger-danger': ledgerTotals.overdue > 0 }">{{ formatWan(ledgerTotals.overdue) }}</b></span>
     </div>
     <el-skeleton v-else-if="firstLoading" :rows="8" animated />
+    <!-- E-55：按到期周分组（逾期 → 本周 → 以后 → 日期未定） -->
+    <LedgerDueWeekGroups
+      v-else-if="ledgerView === 'week'"
+      :rows="list"
+      @open="(row) => openOpportunity(row)"
+      @chase="(row) => chaseRow(row)"
+    />
     <el-table
-      v-else
+      v-else-if="ledgerView === 'list'"
       v-loading="loading"
       :data="list"
       class="ch-table"
@@ -424,6 +436,7 @@ import ReceiptForm from '../receipt/ReceiptForm.vue'
 import ReceiptAllocationAllocateDialog from '../receiptallocation/ReceiptAllocationAllocateDialog.vue'
 import ReceivableLedgerChaseDrawer from './ReceivableLedgerChaseDrawer.vue'
 import LedgerBatchChaseBar from './LedgerBatchChaseBar.vue'
+import LedgerDueWeekGroups from './LedgerDueWeekGroups.vue'
 import ContractMicroBar from '../project/ContractMicroBar.vue'
 import CollectionLogDialog from '../debt/CollectionLogDialog.vue'
 import { openProjectDetail } from '../components/useOpenProject'
@@ -454,6 +467,15 @@ const loading = ref(false)
 /** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */
 const firstLoading = ref(true)
 const list = ref<ReceivableLedger[]>([])
+
+/** E-55：展示形态（本机记忆） */
+const ledgerView = ref<'list' | 'week'>((localStorage.getItem('channel-ledger-view') as 'list' | 'week') || 'list')
+watch(ledgerView, (value) => localStorage.setItem('channel-ledger-view', value))
+
+/** 分组视图里的「催办」：沿用抽屉（与表格行同一入口） */
+const chaseRow = (row: ReceivableLedger) => {
+  chaseDrawerRef.value?.open(row.contractId, row.opportunityName ?? undefined)
+}
 const total = ref(0)
 const summary = ref<ReceivableLedgerSummary>()
 /** 从工作台「我这边逾期未收」跳过来时落在对应筛选上 */
@@ -1191,5 +1213,32 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   color: var(--el-color-success);
   background: var(--el-color-success-light-9);
   border-radius: 3px;
+}
+
+/* E-55：列表 / 按到期周 切换 */
+.ledger-view-toggle {
+  display: inline-flex;
+  gap: 2px;
+  margin-left: auto;
+  padding: 2px;
+  background: var(--el-fill-color-light);
+  border-radius: 6px;
+
+  button {
+    height: 22px;
+    padding: 0 10px;
+    font-size: 12px;
+    color: var(--el-text-color-regular);
+    background: transparent;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+
+    &.is-active {
+      color: var(--el-color-primary);
+      background: var(--el-bg-color);
+      font-weight: 500;
+    }
+  }
 }
 </style>
