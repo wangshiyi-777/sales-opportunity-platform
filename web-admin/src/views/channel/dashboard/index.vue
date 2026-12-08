@@ -165,6 +165,21 @@
           <h2
             >今天要做的 <span class="panel__count">{{ risks.length }}</span></h2
           >
+          <!-- E-62：排序切换（本机记忆）；没有金额权限时禁用「按金额」并说明 -->
+          <div class="todo__sort">
+            <span class="todo__sort-label">排序</span>
+            <button type="button" :class="{ 'is-active': todoSort === 'due' }" @click="todoSort = 'due'">按到期</button>
+            <button
+              type="button"
+              :class="{ 'is-active': todoSort === 'amount' }"
+              :disabled="!canSortByAmount"
+              :title="canSortByAmount ? '按涉及金额从大到小' : '你没有金额查看权限'"
+              @click="todoSort = 'amount'"
+            >
+              按金额
+            </button>
+            <button type="button" :class="{ 'is-active': todoSort === 'score' }" @click="todoSort = 'score'">按风险</button>
+          </div>
           <div class="todo__tabs">
             <button
               type="button"
@@ -673,6 +688,31 @@ const expandedKinds = reactive(new Set<string>())
 const expandKind = (kind: string) => expandedKinds.add(kind)
 const collapseKind = (kind: string) => expandedKinds.delete(kind)
 
+// ---------------------------------------------------------------- E-62 待办排序
+
+/**
+ * 排序方式（本机记忆）：按到期（默认）/ 按金额 / 按风险分。
+ * 金额排序只有能看金额的人可选；看不到金额时按钮禁用并说明原因，而不是悄悄排成一样的顺序。
+ */
+const TODO_SORT_KEY = 'channel-todo-sort-v1'
+const todoSort = ref<'due' | 'amount' | 'score'>((localStorage.getItem(TODO_SORT_KEY) as 'due' | 'amount' | 'score') || 'due')
+watch(todoSort, (value) => localStorage.setItem(TODO_SORT_KEY, value))
+
+const canSortByAmount = computed(() => capContractView.value || canSecret.value)
+
+const dueTimeOf = (row: DashboardRisk) => (row.dueTime ? new Date(row.dueTime).getTime() : Number.MAX_SAFE_INTEGER)
+const amountOfRisk = (row: DashboardRisk) => Number(row.amount ?? 0)
+const scoreOfRisk = (row: DashboardRisk) => Number(row.opportunityId ? riskScores.value[row.opportunityId]?.score ?? 0 : 0)
+
+/** 组内排序：金额/风险分都是「大的在前」，到期是「早的在前」 */
+const sortRows = (rows: DashboardRisk[]) => {
+  const copy = rows.slice()
+  if (todoSort.value === 'amount' && canSortByAmount.value) copy.sort((a, b) => amountOfRisk(b) - amountOfRisk(a))
+  else if (todoSort.value === 'score') copy.sort((a, b) => scoreOfRisk(b) - scoreOfRisk(a))
+  else copy.sort((a, b) => dueTimeOf(a) - dueTimeOf(b))
+  return copy
+}
+
 const todoGroups = computed(() => {
   const byKind = new Map<string, DashboardRisk[]>()
   for (const row of filteredRisks.value) {
@@ -691,7 +731,11 @@ const todoGroups = computed(() => {
       amount: sumAmounts(rows.map((row) => row.amount)),
       // 这一组里有多少条能勾（有指纹、且不是被权限挡住的占位行）
       pickable: rows.filter((row) => canBatch(row)).length,
-      rows: expandedKinds.has(kind) ? rows : rows.slice(0, TODO_PAGE_SIZE)
+      // E-62：先按当前排序把组内排好，再按「每组默认前 5 条」折叠
+      rows: (() => {
+        const sorted = sortRows(rows)
+        return expandedKinds.has(kind) ? sorted : sorted.slice(0, TODO_PAGE_SIZE)
+      })()
     }))
     .sort((a, b) => b.total - a.total)
 })
@@ -2733,6 +2777,45 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
 /* E-52：批量完成弹窗 */
 .batch-done__hint {
   margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+/* E-62：待办排序切换 */
+.todo__sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  padding: 2px;
+  background: var(--el-fill-color-light);
+  border-radius: 6px;
+
+  button {
+    height: 22px;
+    padding: 0 8px;
+    font-size: 12px;
+    color: var(--el-text-color-regular);
+    background: transparent;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+
+    &.is-active {
+      color: var(--el-color-primary);
+      background: var(--el-bg-color);
+      font-weight: 500;
+    }
+
+    &:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+  }
+}
+
+.todo__sort-label {
+  padding-left: 4px;
   font-size: 12px;
   color: var(--el-text-color-secondary);
 }
