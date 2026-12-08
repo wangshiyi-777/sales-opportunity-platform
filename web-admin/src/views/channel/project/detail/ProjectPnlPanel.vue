@@ -23,6 +23,13 @@
       </div>
       <el-progress v-if="percentage != null" :percentage="percentage" :status="overBudget ? 'exception' : undefined" />
     </div>
+    <!-- E-72：合同 / 成本 / 已收 三条线同一比例尺 -->
+    <PnlThreeLines
+      :contract-amount="Number(summary.netIncome ?? 0) + Number(summary.externalCost ?? 0)"
+      :received-amount="Number(summary.netCashFlow ?? 0) + Number(summary.externalCost ?? 0)"
+      :net-income="Number(summary.netIncome ?? 0)"
+      :cost-total="Number(summary.externalCost ?? 0)"
+    />
     <div v-if="summary.grossProfit != null" class="pnl-grid">
       <el-descriptions :title="summary.closed ? '合同决算毛利' : '合同预计毛利'" :column="1" border>
         <el-descriptions-item label="不含税净收入">{{ formatAmount(summary.netIncome) }}</el-descriptions-item>
@@ -80,6 +87,7 @@
 import request from '@/config/axios'
 import { formatAmount } from '../../components/useChannelFormat'
 import { useChannelPerm } from '../../components/useChannelPerm'
+import PnlThreeLines from './PnlThreeLines.vue'
 
 const props = defineProps<{ projectId?: number }>()
 const message = useMessage()
