@@ -6,7 +6,7 @@
   -->
   <section class="risk-matrix">
     <div class="risk-matrix__head">
-      <span class="risk-matrix__title">按「金额 × 停留天数」一眼分priority</span>
+      <span class="risk-matrix__title">按「金额 × 停留天数」一眼分清轻重</span>
       <span class="risk-matrix__axis">{{ showAmount ? '纵轴：金额' : '无欠款权限，只看天数' }} · 横轴：停留天数</span>
     </div>
     <div v-if="showAmount" class="risk-matrix__grid">
@@ -95,12 +95,13 @@ const filteredCount = computed(() => {
 </script>
 
 <style scoped lang="scss">
+/* 七期 A-09：四象限矩阵也走白瓷/曜石分组盒与细切线，夜间不再沿用老版灰底 */
 .risk-matrix {
-  margin-bottom: 12px;
   padding: 12px 14px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 8px;
-  background: var(--el-bg-color);
+  margin-bottom: 12px;
+  background: var(--ap-bg-card, var(--el-bg-color));
+  border: 0.5px solid var(--ap-line, var(--el-border-color-lighter));
+  border-radius: var(--ap-r-group, 8px);
 }
 
 .risk-matrix__head {
@@ -131,24 +132,26 @@ const filteredCount = computed(() => {
 }
 
 .rm-cell {
-  border-radius: 6px;
-  border: 1px solid var(--el-border-color-lighter);
   overflow: hidden;
+  border: 0.5px solid var(--ap-line, var(--el-border-color-lighter));
+  border-radius: 10px;
 
   &.is-danger {
-    background: var(--el-color-danger-light-9);
+    background: var(--ap-ruby-bg, var(--el-color-danger-light-9));
+    border-color: var(--ap-ruby-bd, var(--el-border-color-lighter));
   }
 
   &.is-warning {
-    background: var(--el-color-warning-light-9);
+    background: var(--ap-amber-bg, var(--el-color-warning-light-9));
+    border-color: var(--ap-amber-bd, var(--el-border-color-lighter));
   }
 
   &.is-info {
-    background: var(--el-fill-color-light);
+    background: var(--ap-bg-subtle, var(--el-fill-color-light));
   }
 
   &.is-active {
-    border-color: var(--el-color-primary);
+    border-color: var(--ap-cobalt, var(--el-color-primary));
   }
 }
 
@@ -171,7 +174,7 @@ const filteredCount = computed(() => {
 
 .rm-cell__count {
   font-size: 20px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--el-text-color-primary);
   font-variant-numeric: tabular-nums;
 }

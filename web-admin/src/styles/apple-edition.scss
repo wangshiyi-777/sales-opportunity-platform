@@ -353,6 +353,81 @@ html[data-ui-edition='apple'] .el-table .cell {
   color: var(--ap-ink-1);
 }
 
+/* 默认字典签（<el-tag> 无 type）：夜间是白底白字，统一收成冷钛灰丝绒胶囊 */
+html[data-ui-edition='apple'] .el-tag.el-tag--default,
+html[data-ui-edition='apple'] .el-tag:not(.el-tag--success):not(.el-tag--warning):not(.el-tag--danger):not(.el-tag--info):not(.el-tag--primary) {
+  color: var(--ap-ink-2);
+  background: var(--ap-bg-subtle);
+  border-color: var(--ap-line);
+}
+
+html[data-ui-edition='apple'] .dict-tag .el-tag {
+  color: var(--ap-ink-2);
+  background: var(--ap-bg-subtle);
+  border-color: var(--ap-line);
+}
+
+html[data-ui-edition='apple'] .dict-tag .el-tag--success {
+  color: var(--ap-emerald);
+  background: var(--ap-emerald-bg);
+  border-color: var(--ap-emerald-bd);
+}
+
+html[data-ui-edition='apple'] .dict-tag .el-tag--warning {
+  color: var(--ap-amber);
+  background: var(--ap-amber-bg);
+  border-color: var(--ap-amber-bd);
+}
+
+html[data-ui-edition='apple'] .dict-tag .el-tag--danger {
+  color: var(--ap-ruby);
+  background: var(--ap-ruby-bg);
+  border-color: var(--ap-ruby-bd);
+}
+
+html[data-ui-edition='apple'] .dict-tag .el-tag--primary,
+html[data-ui-edition='apple'] .dict-tag .el-tag--info {
+  color: var(--ap-cobalt);
+  background: var(--ap-cobalt-bg);
+  border-color: var(--ap-cobalt-bd);
+}
+
+/* 详情页里的分割标题：老版是灰底一块，夜间像贴在深色上的补丁，改成「细线 + 文字」 */
+html[data-ui-edition='apple'] .el-divider__text {
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ap-ink-3);
+  background: var(--ap-bg-stage);
+}
+
+html[data-ui-edition='apple'] .el-divider {
+  border-color: var(--ap-line-soft);
+  background-color: var(--ap-line-soft);
+}
+
+/* 表格细线：夜间 #2b2c2e 之类的 1px 白灰条压到 0.5px，靠留白分层 */
+html[data-ui-edition='apple'] .el-table--border .el-table__cell,
+html[data-ui-edition='apple'] .el-table__border-left-patch,
+html[data-ui-edition='apple'] .el-table__border-right-patch {
+  border-color: var(--ap-line-soft);
+}
+
+/* 全站表格横线压到 0.5px（Element 默认 1px 在夜间的白灰条太抢眼） */
+html[data-ui-edition='apple'] .el-table--border .el-table__cell {
+  border-width: 0 0.5px 0.5px 0;
+}
+
+html[data-ui-edition='apple'] .el-table--border th.el-table__cell,
+html[data-ui-edition='apple'] .el-table--border td.el-table__cell {
+  border-bottom-width: 0.5px;
+}
+
+html.dark[data-ui-edition='apple'] .el-table--border::after,
+html.dark[data-ui-edition='apple'] .el-table::after {
+  background: transparent;
+}
+
 /* ------------------------------------------------------------------ */
 /* 6. 页签：苹果凹槽分段器 + 底边高亮指示线二选一                       */
 /* ------------------------------------------------------------------ */

@@ -32,15 +32,20 @@ const backToApple = () => setEdition('apple')
 <style scoped>
 .classic-banner {
   position: fixed;
-  top: 10px;
-  right: 14px;
+  /*
+   * 七期：贴屏幕底边居中（离底 14px），只压在外面的空白处；
+   * 不占顶栏、不挡页面标题、不盖右上角头像与返回键。
+   */
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
   z-index: 2600;
   display: inline-flex;
   gap: 7px;
   align-items: center;
-  height: 30px;
-  padding: 0 12px;
-  font-size: 12.5px;
+  height: 28px;
+  padding: 0 11px;
+  font-size: 12px;
   color: var(--el-color-primary);
   cursor: pointer;
   background: var(--el-bg-color-overlay, #fff);
@@ -48,6 +53,8 @@ const backToApple = () => setEdition('apple')
   border-radius: 999px;
   box-shadow: 0 1px 3px rgb(16 24 40 / 8%);
 }
+
+
 
 .classic-banner__dot {
   width: 5.5px;
