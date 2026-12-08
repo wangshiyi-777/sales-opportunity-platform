@@ -29,6 +29,10 @@
           <!-- E-54：多久没再签过合同——渠道合作是热还是凉，一眼看得出 -->
           <span v-if="item.lastWonText" class="mchan__won"> · {{ item.lastWonText }}</span>
         </span>
+        <!-- E-60：催款节奏——按最后一次催款距今天数给一句话，别让渠道被晾着 -->
+        <span v-if="cadenceOf(item)" class="mchan__cadence" :class="`is-${cadenceOf(item)!.tone}`">
+          {{ cadenceOf(item)!.text }}
+        </span>
       </button>
     </div>
     <div class="master__detail">
@@ -42,6 +46,7 @@
         <span class="mproj__amount">{{ formatWan(row.outstanding) }}</span>
       </div>
       <div v-if="detail?.lastLog" class="master__last">最近一次催款：{{ detail.lastLog }}</div>
+      <div v-else class="master__last is-never">这个渠道还没有催款记录，先打个电话。</div>
       <div v-if="detail" class="master__hint">↑ / ↓ 切渠道 · Enter 打开第一个项目</div>
     </div>
   </div>
@@ -64,6 +69,8 @@ export interface MasterChannel {
   lastLog?: string | null
   /** E-54：最近一次成交（已签本方合同签署日）的说话方式 */
   lastWonText?: string | null
+  /** E-60：最后一次催款距今天数（null = 从没催过） */
+  lastLogDays?: number | null
 }
 
 const props = defineProps<{
@@ -82,6 +89,23 @@ const detailTitle = computed(() => detail.value?.name ?? '选取一个渠道')
 const listRef = ref<HTMLElement>()
 
 /** 三段条：以这个渠道自己的欠款为 100%，把老账占比画出来 */
+/**
+ * E-60：催款节奏。行业里的常识是「一周催一次、两周该换人施压」：
+ *  - 从没催过且欠着 → 「还没催过」
+ *  - 超过 14 天 → 「两周多没催了，该再催一次」
+ *  - 超过 7 天 → 「该再催一次了」
+ *  - 7 天内 → 「上周刚催过」/「几天前刚催」
+ */
+const cadenceOf = (item: MasterChannel): { text: string; tone: 'warn' | 'danger' | 'ok' } | null => {
+  if (!(item.amount > 0)) return null
+  const days = item.lastLogDays
+  if (days == null) return { text: '还没催过', tone: 'warn' }
+  if (days > 14) return { text: `${days} 天没催了，该再催一次`, tone: 'danger' }
+  if (days > 7) return { text: `${days} 天没催，该再催一次了`, tone: 'warn' }
+  if (days === 0) return { text: '今天刚催过', tone: 'ok' }
+  return { text: `${days} 天前刚催过`, tone: 'ok' }
+}
+
 const percent = (item: MasterChannel, part: number) => {
   const total = Number(item.amount ?? 0)
   if (!(total > 0)) return 0
@@ -208,6 +232,27 @@ watch(
 
 .mchan__won {
   color: var(--el-text-color-placeholder);
+}
+
+.mchan__cadence {
+  margin-top: 2px;
+  font-size: 11px;
+
+  &.is-warn {
+    color: var(--el-color-warning-dark-2);
+  }
+
+  &.is-danger {
+    color: var(--el-color-danger);
+  }
+
+  &.is-ok {
+    color: var(--el-color-success);
+  }
+}
+
+.master__last.is-never {
+  color: var(--el-color-warning-dark-2);
 }
 
 .master__detail {

@@ -1358,7 +1358,11 @@ const masterChannels = computed(() => {
         over90: Math.round(sum.over90 * 100) / 100,
         rows,
         lastLog: log ? `${log.logDate} · ${log.result ?? ''}${log.content ? '：' + log.content : ''}` : null,
-        lastWonText: wonDays == null ? null : wonDays === 0 ? '今天刚成交' : `${wonDays} 天前成交`
+        lastWonText: wonDays == null ? null : wonDays === 0 ? '今天刚成交' : `${wonDays} 天前成交`,
+        // E-60：最后一次催款距今天数（按催款日志日期，与「最近一次催款」同一份数据）
+        lastLogDays: log?.logDate
+          ? Math.max(0, Math.floor((Date.now() - new Date(`${String(log.logDate).slice(0, 10)}T00:00:00`).getTime()) / 86400000))
+          : null
       }
     })
     .sort((a, b) => b.amount - a.amount)
