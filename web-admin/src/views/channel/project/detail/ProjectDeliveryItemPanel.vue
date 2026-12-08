@@ -44,7 +44,14 @@
     <div v-if="!items.length" class="deliv__empty">还没有事项。客户测试期提的意见都可以记在这里。</div>
 
     <!-- E-11：分组视图按「待办 / 处理中 / 待验证 / 超范围待拍板」各一段；列表视图平铺 -->
-    <template v-if="viewMode === 'list'">
+    <!-- E-75：按人看板——谁手上压着几条、几条超期，人天只给 PM / 总控 -->
+    <DeliveryItemByPerson
+      v-if="viewMode === 'person'"
+      :items="items"
+      :show-man-days="showManDays"
+      :overdue-of="overdueDays"
+    />
+    <template v-else-if="viewMode === 'list'">
       <DeliveryItemRow
         v-for="item in items"
         :key="item.id"
@@ -197,6 +204,8 @@ const loaded = ref(false)
 const userStore = useUserStore()
 
 const canCreate = computed(() => checkPermi(['channel:delivery-item:create']))
+/** E-75：人天只给能派单的 PM / 总控看 */
+const showManDays = computed(() => canCreate.value || checkPermi(['channel:finance:secret']))
 
 /**
  * 未关闭的事项过了期望完成日几天；没写日期或在期限内、已关闭都返回 0。
@@ -236,11 +245,12 @@ const canGate = computed(() => checkPermi(['channel:delivery-item:gate']))
 // ---------------------------------------------------------------- E-11 分组视图
 
 type GroupKey = 'overdue' | 'gate' | 'todo' | 'doing' | 'to_verify'
-const VIEWS: { key: 'list' | 'grouped'; label: string; countKey?: GroupKey }[] = [
+const VIEWS: { key: 'list' | 'grouped' | 'person'; label: string; countKey?: GroupKey }[] = [
   { key: 'list', label: '列表' },
-  { key: 'grouped', label: '按状态分组' }
+  { key: 'grouped', label: '按状态分组' },
+  { key: 'person', label: '按人看' }
 ]
-const viewMode = ref<'list' | 'grouped'>('list')
+const viewMode = ref<'list' | 'grouped' | 'person'>('list')
 
 /**
  * 分组口径：

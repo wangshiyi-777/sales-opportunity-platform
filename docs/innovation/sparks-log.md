@@ -19,6 +19,11 @@
 
 ## 二、已落地亮点记录（Shipped）
 
+### 2026-12-08 「第六阶段 E-75」交付事项「按人看板」
+
+- 落地：修改与任务池的视图切换加第三档「按人看」——`DeliveryItemByPerson.vue` 按责任人聚成卡片：未关闭条数、超期条数、最近一个截止日、横向占比条；超期的人先排、没派人的排最后。人天合计只给能派单的 PM / 总控（`channel:delivery-item:create`）或总控底账权（`channel:finance:secret`）。
+- 门禁：`check-ux-boldness.sh` / `pnpm ts:check` / `check-channel-services.sh` 全绿；eslint 0 error。
+
 ### 2026-12-08 「第六阶段 E-74」欠款页「锁定金额快照」
 
 - 落地：`DebtSnapshotLock.vue` 在渠道工具条里给「锁定金额」按钮，点开弹出「截至 <加载时点>，<渠道名>还欠 X（其中逾期 Y）」一句话，时点冻在打开那一刻，一键复制（HTTP 站点退回 textarea）；逾期取当前范围 summary 的已到期承诺未还口径，与渠道卡数字同源。

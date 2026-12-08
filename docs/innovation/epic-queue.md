@@ -137,7 +137,7 @@
 | **E-72** | ✅ 已落地 | `web-admin/src/views/channel/project/detail/ProjectPnlPanel.vue` | **项目损益「三条线」**：合同 / 成本 / 已收三条横向刻度，同一比例尺，悬停给差额；亏损单整条转红。 | 金额仅 `channel:finance:cost-accounting` 或 `secret`。 |
 | **E-73** | ✅ 已落地 | `web-admin/src/views/channel/dashboard/index.vue` | **工作台「空状态向导」**：待办与变化条都为空时，给三条「今天可以从这里开始」的可点入口（记跟进 / 新建项目 / 看失败原因）。 | 入口各自按能力显隐。 |
 | **E-74** | ✅ 已落地 | `web-admin/src/views/channel/debt/index.vue` | **欠款页「锁定金额快照」**：一键把当前渠道的还欠合计复制成一句「截至今日还欠 X」，并带上时间，用于对外沟通口径。 | 仅欠款权限；只读。 |
-| **E-75** | 待落地 | `web-admin/src/views/channel/project/detail/ProjectDeliveryItemPanel.vue` | **交付事项「按人看板」**：分组可再切「按责任人」，每人一组并给未完成条数与人天合计，一眼看谁压着活。 | 人天仅 PM/总控可见。 |
+| **E-75** | ✅ 已落地 | `web-admin/src/views/channel/project/detail/ProjectDeliveryItemPanel.vue` | **交付事项「按人看板」**：分组可再切「按责任人」，每人一组并给未完成条数与人天合计，一眼看谁压着活。 | 人天仅 PM/总控可见。 |
 | **E-76** | 待落地 | `web-admin/public/m/index.html` | **移动端「上周 vs 本周」小条**：首页数字卡下加一行本周与上周对比（签约 / 到账），只给有欠款权限的人。 | 沿用 `channel:debt:query`。 |
 | **E-77** | 待落地 | `web-admin/src/views/channel/opportunity/OpportunityDetailDrawer.vue` | **商机详情「收款进度环」**（在「收」页签头）：合同 / 已开票 / 已收三段弧形进度，中心写还欠金额。 | 仅合同查看权。 |
 | **E-78** | 待落地 | `web-admin/src/views/channel/reviewboard/index.vue` | **复盘「渠道贡献前五」条**：按回款排前五渠道，横向条带本月与上月对比。 | 渠道名与金额按权限。 |
