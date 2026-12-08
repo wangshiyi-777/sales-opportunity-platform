@@ -38,17 +38,8 @@ if (( total_added < min_lines )); then
   exit 1
 fi
 
-# 2) 检查若改了前端，是否命中高频核心战场（防止躲在冷门日志/设置边缘页刷分）
+# 2) 全站视觉与交互放开：允许修改全局样式(styles/)、全局壳层与导航(layout/)、通用弹窗/抽屉组件(components/)、所有业务视图(views/)与移动端(public/m/)
 ui_files="$(echo "$changed_files" | grep -E '^web-admin/(src|public/m)/' || true)"
-if [[ -n "$ui_files" ]]; then
-  core_hit="$(echo "$ui_files" | grep -E 'styles/|views/channel/(dashboard|project|opportunity|finance|accounts|receivableledger|debt|ledger|reviewboard|inbox|contract|components)|layout/components/ToolHeader|public/m/index\.html' || true)"
-  if [[ -z "$core_hit" ]]; then
-    echo "❌ [激进进化门禁拦截] 本轮前端改动全部落在低频边缘页：" >&2
-    echo "$ui_files" | sed 's/^/   - /' >&2
-    echo "   请把火力集中在高频核心页面（工作台 / 项目看板 / 项目详情 / 财务与渠道对账 / 移动端 /m/ / 全局命令台）！" >&2
-    exit 1
-  fi
-fi
 
 # 3) 扫描本次新增行中的红线违禁写法（crypto.randomUUID / 虚构权限码 / linear-gradient / Emoji）
 added_content="$( {

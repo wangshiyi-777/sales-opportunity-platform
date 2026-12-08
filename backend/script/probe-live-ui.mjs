@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 /**
- * 零额度真机浏览器像素几何探针 + 自动高清截屏 + DOM 布局 X 光摘要生成器
- * - 零第三方 npm 依赖：直接使用 Node 22 原生 fetch + WebSocket 驱动本机 Google Chrome (CDP)
- * - 作用：
- *   1) 0 Token 硬门禁拦截：页面 JS 报错、裸露 `-->` 乱码、1440px 横向挤压溢出、待办行竖排撑高(>105px)、
- *      右栏金额与按钮掉行错位、首页顶层模块堆叠超标(>5块)
- *   2) 自动保存最新真机截图至 .openchamber/screenshots/latest/（供 @visual-eye 看图质检）
- *   3) 输出极简 80 行《真机像素布局 X 光片》至 .rvtmp/ui-xray-summary.txt（供稀缺额度的 @chief-critic zai-glm-5-3 单轮花 ~3000 词元把关）
+ * 全站级真机浏览器视觉与交互态截屏探针 (Full-System & Interactive Popup Visual Probe v2)
+ * - 零第三方依赖：Node 22 原生 fetch + WebSocket (CDP) 驱动本机 Google Chrome
+ * - 覆盖范围不限模块：
+ *   1) 全站壳层与各业务页（工作台 / 项目看板 / 项目一页详情 / 渠道名录与账本 / 财务中心 / 复盘 / 设置 / 移动端 /m/）
+ *   2) 真实交互弹出态（自动点击打开「新建弹窗」「右侧速览抽屉」「顶栏记一笔/助手浮层」「手机端底部页签/弹层」截屏）
+ *   3) 支持按需定向探针参数：
+ *      node backend/script/probe-live-ui.mjs --extra "/channel/finance|finance-modal|.el-button--primary"
+ *      改了任何页面、子页签、弹窗、抽屉、按钮，都可直接传 --extra 打开对应页面并点开弹窗截真机图验收！
  */
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
@@ -23,12 +24,32 @@ const tmpDir = path.join(repoRoot, '.rvtmp')
 fs.mkdirSync(shotDir, { recursive: true })
 fs.mkdirSync(tmpDir, { recursive: true })
 
+// 解析命令行参数：支持 --only-extra 与多个 --extra "<routePath>|<shotKey>|<optionalClickSelector>"
+const args = process.argv.slice(2)
+const onlyExtra = args.includes('--only-extra')
+const extraSpecs = []
+for (let i = 0; i < args.length; i++) {
+  if (args[i] === '--extra' && args[i + 1]) {
+    const [routePath, shotKey, clickSel] = args[++i].split('|')
+    if (routePath && shotKey) {
+      extraSpecs.push({
+        key: `custom-${shotKey.replace(/[^a-zA-Z0-9_-]/g, '_')}`,
+        name: `定向验收:${shotKey}`,
+        url: routePath.startsWith('http') ? routePath : `${BASE_URL}${routePath.startsWith('/') ? '' : '/'}${routePath}`,
+        w: routePath.startsWith('/m') ? 390 : 1440,
+        h: routePath.startsWith('/m') ? 844 : 900,
+        kind: routePath.startsWith('/m') ? 'mobile' : 'generic',
+        clickSelector: clickSel || ''
+      })
+    }
+  }
+}
+
 if (!fs.existsSync(CHROME_BIN)) {
   console.log('⚠️ 未找到本机 Google Chrome，跳过浏览器像素探针。')
   process.exit(0)
 }
 
-// 读取可选的探针登录凭证（优先环境变量，其次 ~/.config/openchamber/probe-auth.json，最后尝试默认测试号 1 次）
 function resolveAuth() {
   if (process.env.CHANNEL_PROBE_USER && process.env.CHANNEL_PROBE_PASS) {
     return { username: process.env.CHANNEL_PROBE_USER, password: process.env.CHANNEL_PROBE_PASS }
@@ -54,6 +75,27 @@ async function tryLogin() {
     if (json && json.code === 0 && json.data?.accessToken) {
       return json.data
     }
+  } catch {}
+  return null
+}
+
+async function fetchFirstProjectId(accessToken) {
+  if (!accessToken) return null
+  try {
+    const res = await fetch(`${BASE_URL}/admin-api/channel/project/board-page?pageNo=1&pageSize=1`, {
+      headers: { Authorization: `Bearer ${accessToken}`, 'tenant-id': '1' }
+    })
+    const json = await res.json().catch(() => null)
+    const first = json?.data?.list?.[0]
+    if (first?.opportunityId || first?.id) return first.opportunityId || first.id
+  } catch {}
+  try {
+    const res = await fetch(`${BASE_URL}/admin-api/channel/opportunity/page?pageNo=1&pageSize=1`, {
+      headers: { Authorization: `Bearer ${accessToken}`, 'tenant-id': '1' }
+    })
+    const json = await res.json().catch(() => null)
+    const first = json?.data?.list?.[0]
+    if (first?.id) return first.id
   } catch {}
   return null
 }
@@ -153,33 +195,221 @@ async function waitForPageReady(cdp, sessionId, kind) {
             const kind = ${JSON.stringify(kind)};
             if (kind === 'workbench') return Boolean(document.querySelector('.dash'));
             if (kind === 'board') return Boolean(document.querySelector('.board-head, .el-table'));
-            if (kind === 'ledger') return Boolean(document.querySelector('.el-table, .el-tabs, section'));
             if (kind === 'mobile') return (document.body?.innerText || '').length > 60;
-            return (document.body?.innerText || '').length > 20;
+            return Boolean(document.querySelector('.v-layout, .el-table, .el-card, section, main')) && (document.body?.innerText || '').length > 30;
           })()`
         },
         sessionId
       )
       if (res?.result?.value === true) {
-        await sleep(900)
+        await sleep(750)
         return true
       }
     } catch {}
-    await sleep(400)
+    await sleep(350)
   }
   return false
+}
+
+async function triggerClick(cdp, sessionId, selectorOrFnExpr) {
+  if (!selectorOrFnExpr) return false
+  const isFn = selectorOrFnExpr.trim().startsWith('(')
+  const expr = isFn
+    ? selectorOrFnExpr
+    : `(() => {
+        const el = document.querySelector(${JSON.stringify(selectorOrFnExpr)});
+        if (!el) return false;
+        el.click();
+        return true;
+      })()`
+  const r = await cdp.send('Runtime.evaluate', { returnByValue: true, expression: expr }, sessionId).catch(() => null)
+  if (r?.result?.value) {
+    await sleep(850)
+    return true
+  }
+  return false
+}
+
+async function measureAndCapture(cdp, sessionId, pg, shotDir, failures, xrayLines) {
+  const pageErrors = cdp.events
+    .filter((e) => e.method === 'Runtime.exceptionThrown')
+    .map((e) => e.params?.exceptionDetails?.text || 'JS Exception')
+  if (pageErrors.length > 0) {
+    failures.push(`[${pg.name}] 捕获到未处理 JS 异常: ${pageErrors.slice(0, 2).join('; ')}`)
+  }
+
+  const evalRes = await cdp.send(
+    'Runtime.evaluate',
+    {
+      returnByValue: true,
+      expression: `(() => {
+        const bodyText = document.body?.innerText || '';
+        const leakedArrow = bodyText.includes('-->') || bodyText.includes('<!--');
+        const leakedObj = bodyText.includes('[object Object]');
+        const scrollW = document.documentElement.scrollWidth;
+        const innerW = window.innerWidth;
+        const overflowX = scrollW - innerW;
+
+        // 侧边栏菜单项诊断（检查是否有重复入口或杂项）
+        const sidebarItems = Array.from(document.querySelectorAll('.el-menu-item, .el-sub-menu__title'))
+          .filter((el) => el.getBoundingClientRect().height > 0)
+          .map((el) => (el.innerText || '').replace(/\\s+/g, ' ').trim())
+          .filter(Boolean)
+          .slice(0, 14);
+
+        // 工作台顶层区块
+        const dashChildren = Array.from(document.querySelectorAll('.dash > *'))
+          .filter((el) => {
+            const r = el.getBoundingClientRect();
+            return r.height > 4 && r.width > 4 && getComputedStyle(el).display !== 'none';
+          })
+          .map((el) => {
+            const r = el.getBoundingClientRect();
+            return {
+              tag: el.tagName.toLowerCase() + (el.className ? '.' + String(el.className).trim().split(/\\s+/).slice(0, 2).join('.') : ''),
+              y: Math.round(r.top),
+              w: Math.round(r.width),
+              h: Math.round(r.height),
+              sample: (el.innerText || '').replace(/\\s+/g, ' ').slice(0, 44)
+            };
+          });
+
+        // 表格列文字挤压截断检测（表头与单元格被切字或被固定列遮挡）
+        const clippedHeaders = Array.from(document.querySelectorAll('.el-table__header th .cell'))
+          .filter((el) => el.getBoundingClientRect().width > 0 && el.scrollWidth > el.clientWidth + 3)
+          .map((el) => ({ text: (el.innerText || '').trim(), clientW: el.clientWidth, scrollW: el.scrollWidth }));
+
+        // 打开中的弹窗 / 抽屉几何尺寸与按钮统计
+        const activeOverlays = Array.from(document.querySelectorAll('.el-dialog, .el-drawer, .quick-peek, [role="dialog"]'))
+          .filter((el) => {
+            const r = el.getBoundingClientRect();
+            return r.width > 80 && r.height > 80 && getComputedStyle(el).display !== 'none' && getComputedStyle(el).visibility !== 'hidden';
+          })
+          .map((el) => {
+            const r = el.getBoundingClientRect();
+            const btns = Array.from(el.querySelectorAll('button')).filter((b) => b.getBoundingClientRect().height > 0).length;
+            const inputs = Array.from(el.querySelectorAll('input, textarea, .el-select')).filter((i) => i.getBoundingClientRect().height > 0).length;
+            return \`\${el.className.toString().split(/\\s+/)[0] || 'dialog'} [x=\${Math.round(r.left)}, y=\${Math.round(r.top)}, \${Math.round(r.width)}x\${Math.round(r.height)}, 字段=\${inputs}, 按钮=\${btns}]\`;
+          });
+
+        // 页面可见主按钮统计（检查满屏主色按钮过多或高度参差不齐）
+        const primaryBtns = Array.from(document.querySelectorAll('.el-button--primary'))
+          .filter((b) => {
+            const r = b.getBoundingClientRect();
+            return r.width > 10 && r.height > 10;
+          })
+          .map((b) => \`"\${(b.innerText || '').replace(/\\s+/g, '')}"(\${Math.round(b.getBoundingClientRect().height)}px)\`);
+
+        // 待办行撑高与右栏错位检测
+        const tallTodos = Array.from(document.querySelectorAll('.todo__row'))
+          .filter((el) => !el.querySelector('.todo__chase'))
+          .map((el) => ({ h: Math.round(el.getBoundingClientRect().height), text: (el.innerText || '').replace(/\\s+/g, ' ').slice(0, 40) }))
+          .filter((x) => x.h > 105);
+
+        const misalignedMoney = Array.from(document.querySelectorAll('.money-row__right'))
+          .map((el) => {
+            const b = el.querySelector('b');
+            const btn = el.querySelector('button, .el-button');
+            if (!b || !btn) return null;
+            const rb = b.getBoundingClientRect();
+            const rbtn = btn.getBoundingClientRect();
+            if (rb.height === 0 || rbtn.height === 0) return null;
+            const diffY = Math.abs((rb.top + rb.height / 2) - (rbtn.top + rbtn.height / 2));
+            return diffY > 12 ? { diffY: Math.round(diffY), text: (el.innerText || '').replace(/\\s+/g, ' ') } : null;
+          })
+          .filter(Boolean);
+
+        // 非原生克制白的突兀大色块检测（饱和深绿/粉底色卡等）
+        const loudColorBlocks = Array.from(document.querySelectorAll('section, .el-card, div'))
+          .filter((el) => {
+            const r = el.getBoundingClientRect();
+            if (r.width < 160 || r.height < 60 || el.closest('.v-menu, .layout-border__left, aside')) return false;
+            const bg = getComputedStyle(el).backgroundColor;
+            const m = bg.match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)/);
+            if (!m) return false;
+            const [_, rr, gg, bb] = m.map(Number);
+            // 排除白/浅灰/透明/主色蓝按钮
+            const isNeutral = Math.max(rr, gg, bb) - Math.min(rr, gg, bb) < 18 && rr > 230;
+            const isTransparent = bg.includes('0)');
+            return !isNeutral && !isTransparent && (gg > rr + 25 || rr > gg + 25);
+          })
+          .slice(0, 4)
+          .map((el) => {
+            const r = el.getBoundingClientRect();
+            return \`\${el.tagName.toLowerCase()}.\${String(el.className || '').split(/\\s+/)[0]} bg=\${getComputedStyle(el).backgroundColor} [\${Math.round(r.width)}x\${Math.round(r.height)}]\`;
+          });
+
+        return {
+          leakedArrow,
+          leakedObj,
+          scrollW,
+          overflowX,
+          sidebarItems,
+          dashChildren,
+          clippedHeaders,
+          activeOverlays,
+          primaryBtns: primaryBtns.slice(0, 8),
+          tallTodos,
+          misalignedMoney,
+          loudColorBlocks
+        };
+      })()`
+    },
+    sessionId
+  )
+
+  const m = evalRes?.result?.value
+  if (m) {
+    if (m.leakedArrow) failures.push(`[${pg.name}] 页面出现残缺 HTML 注释符号 (--> 或 <!--)！`)
+    if (m.leakedObj) failures.push(`[${pg.name}] 页面出现 [object Object] 渲染错误！`)
+    if (m.overflowX > 16) failures.push(`[${pg.name}] 视口 ${pg.w}px 下出现整页横向溢出 (scrollWidth=${m.scrollW}px)！`)
+    if (pg.kind === 'workbench' && m.dashChildren.length > 5) {
+      failures.push(`[${pg.name}] 工作台顶层堆叠达 ${m.dashChildren.length} 块（上限 5 块）！`)
+    }
+    if (m.tallTodos.length > 0) {
+      failures.push(`[${pg.name}] 发现 ${m.tallTodos.length} 条待办行被异常撑高(>105px): ${JSON.stringify(m.tallTodos[0])}`)
+    }
+    if (m.misalignedMoney.length > 0) {
+      failures.push(`[${pg.name}] 待催回款金额与按钮发生上下错位: ${JSON.stringify(m.misalignedMoney[0])}`)
+    }
+
+    xrayLines.push(`## [${pg.key}.png] ${pg.name} (${pg.w}x${pg.h})`)
+    xrayLines.push(`- 横向溢出: ${m.overflowX}px | 表头截断列: ${m.clippedHeaders.length ? JSON.stringify(m.clippedHeaders) : '无'} | 突兀底色块: ${m.loudColorBlocks.length ? m.loudColorBlocks.join('; ') : '无'}`)
+    if (pg.key === '01-workbench' && m.sidebarItems.length) {
+      xrayLines.push(`- 左侧全局导航可见项: ${m.sidebarItems.join(' | ')}`)
+    }
+    if (m.primaryBtns.length) {
+      xrayLines.push(`- 当前屏主色按钮(${m.primaryBtns.length}): ${m.primaryBtns.join(', ')}`)
+    }
+    if (m.activeOverlays.length) {
+      xrayLines.push(`- 当前打开弹窗/抽屉: ${m.activeOverlays.join(' ; ')}`)
+    }
+    if (m.dashChildren.length) {
+      for (const c of m.dashChildren) {
+        xrayLines.push(`  * ${c.tag} [y=${c.y}, ${c.w}x${c.h}] "${c.sample}"`)
+      }
+    }
+    xrayLines.push('')
+  }
+
+  const shot = await cdp.send('Page.captureScreenshot', { format: 'png' }, sessionId)
+  if (shot?.data) {
+    fs.writeFileSync(path.join(shotDir, `${pg.key}.png`), Buffer.from(shot.data, 'base64'))
+  }
 }
 
 async function main() {
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ch-probe-'))
   const tokenData = await tryLogin()
+  const firstProjectId = await fetchFirstProjectId(tokenData?.accessToken)
   const { proc, wsEndpoint } = await startChrome(userDataDir)
   const cdp = new CdpSession(wsEndpoint)
   const failures = []
   const xrayLines = [
-    `# 真机浏览器像素布局 X 光报告 (${new Date().toISOString()})`,
+    `# 全站真机视觉与弹窗交互 X 光报告 (${new Date().toISOString()})`,
     `- 探测站点: ${BASE_URL}`,
-    `- 登录状态: ${tokenData ? '已拿到真实会话 Token（渲染登录态真实业务画面）' : '未配置或密码已改（仅渲染公开入口/H5外壳；可在 ~/.config/openchamber/probe-auth.json 配置 {"username":"admin","password":"xxx"} 开启全页面登录态探测）'}`,
+    `- 登录状态: ${tokenData ? '已登录真实业务会话' : '未登录公开态'}`,
+    `- 截图目录: .openchamber/screenshots/latest/`,
     ''
   ]
 
@@ -192,10 +422,9 @@ async function main() {
     await cdp.send('Runtime.enable', {}, sessionId)
     await cdp.send('Network.enable', {}, sessionId)
 
-    // 预注入登录 Token 到 localStorage（适配 web-storage-cache 与 /m/）
     if (tokenData) {
       await cdp.send('Page.navigate', { url: `${BASE_URL}/favicon.ico` }, sessionId)
-      await sleep(500)
+      await sleep(450)
       const injectExpr = `(() => {
         const exp = 2147483647000;
         const wrap = (val) => JSON.stringify({ c: Date.now(), e: exp, v: JSON.stringify(val) });
@@ -209,17 +438,76 @@ async function main() {
       await cdp.send('Runtime.evaluate', { expression: injectExpr }, sessionId)
     }
 
-    const pages = tokenData
+    const defaultSuite = tokenData
       ? [
-          { key: '1-workbench', name: '工作台首页', url: `${BASE_URL}/channel/workbench`, w: 1440, h: 900, kind: 'workbench' },
-          { key: '2-board', name: '项目主看板', url: `${BASE_URL}/channel/project`, w: 1440, h: 900, kind: 'board' },
-          { key: '3-ledger', name: '渠道与回款账本', url: `${BASE_URL}/channel/ledger`, w: 1440, h: 900, kind: 'ledger' },
-          { key: '4-mobile', name: '移动端 /m/', url: `${BASE_URL}/m/`, w: 390, h: 844, kind: 'mobile' }
+          { key: '01-workbench', name: '工作台与全局壳层', url: `${BASE_URL}/channel/workbench`, w: 1440, h: 900, kind: 'workbench' },
+          {
+            key: '02-header-popup',
+            name: '顶栏记一笔/助手弹出抽屉',
+            reuseCurrentPage: true,
+            w: 1440,
+            h: 900,
+            kind: 'popup',
+            clickExpr: `(() => {
+              const btn = Array.from(document.querySelectorAll('header *, .tool-header *, div, button, span')).find(
+                (el) => /记一笔/.test((el.innerText || '').trim()) && el.children.length <= 3
+              );
+              if (btn) { btn.click(); return true; }
+              return false;
+            })()`
+          },
+          { key: '03-project-board', name: '项目主看板表格与筛选栏', url: `${BASE_URL}/channel/project`, w: 1440, h: 900, kind: 'board' },
+          {
+            key: '04-project-create-modal',
+            name: '新建项目弹出窗表单与按钮',
+            reuseCurrentPage: true,
+            w: 1440,
+            h: 900,
+            kind: 'popup',
+            clickExpr: `(() => {
+              const btn = Array.from(document.querySelectorAll('button')).find((b) => /新建项目|新建商机/.test(b.innerText || ''));
+              if (btn) { btn.click(); return true; }
+              return false;
+            })()`
+          },
+          ...(firstProjectId
+            ? [
+                {
+                  key: '05-project-detail',
+                  name: `项目一页详情与子页签 (id=${firstProjectId})`,
+                  url: `${BASE_URL}/channel/project/detail?id=${firstProjectId}`,
+                  w: 1440,
+                  h: 900,
+                  kind: 'detail'
+                }
+              ]
+            : []),
+          { key: '06-channel-ledger', name: '渠道名录与往来账本', url: `${BASE_URL}/channel/ledger`, w: 1440, h: 900, kind: 'generic' },
+          { key: '07-finance-center', name: '财务中心台账与操作区', url: `${BASE_URL}/channel/finance`, w: 1440, h: 900, kind: 'generic' },
+          { key: '08-review-board', name: '复盘分析与数据看板', url: `${BASE_URL}/channel/review-board`, w: 1440, h: 900, kind: 'generic' },
+          { key: '09-mobile-home', name: '移动端 /m/ 首页卡片与配色', url: `${BASE_URL}/m/`, w: 390, h: 844, kind: 'mobile' },
+          {
+            key: '10-mobile-popup-tab',
+            name: '移动端 /m/ 随手记/交互页签',
+            reuseCurrentPage: true,
+            w: 390,
+            h: 844,
+            kind: 'mobile',
+            clickExpr: `(() => {
+              const tab = Array.from(document.querySelectorAll('nav *, button, a, div')).find(
+                (el) => /^(随手记|记一笔)$/.test((el.innerText || '').trim()) && el.getBoundingClientRect().height > 10
+              );
+              if (tab) { tab.click(); return true; }
+              return false;
+            })()`
+          }
         ]
       : [
-          { key: '1-login', name: 'PC登录入口', url: `${BASE_URL}/login`, w: 1440, h: 900, kind: 'public' },
-          { key: '4-mobile', name: '移动端 /m/', url: `${BASE_URL}/m/`, w: 390, h: 844, kind: 'mobile' }
+          { key: '01-login', name: 'PC登录页', url: `${BASE_URL}/login`, w: 1440, h: 900, kind: 'public' },
+          { key: '09-mobile-home', name: '移动端 /m/', url: `${BASE_URL}/m/`, w: 390, h: 844, kind: 'mobile' }
         ]
+
+    const pages = onlyExtra && extraSpecs.length > 0 ? extraSpecs : [...defaultSuite, ...extraSpecs]
 
     for (const pg of pages) {
       cdp.events.length = 0
@@ -228,118 +516,14 @@ async function main() {
         { width: pg.w, height: pg.h, deviceScaleFactor: 1.5, mobile: pg.kind === 'mobile' },
         sessionId
       )
-      await cdp.send('Page.navigate', { url: pg.url }, sessionId)
-      await waitForPageReady(cdp, sessionId, pg.kind)
-
-      // 收集页面运行时异常
-      const pageErrors = cdp.events
-        .filter((e) => e.method === 'Runtime.exceptionThrown')
-        .map((e) => e.params?.exceptionDetails?.text || 'JS Exception')
-      if (pageErrors.length > 0) {
-        failures.push(`[${pg.name}] 捕获到浏览器未处理 JS 异常: ${pageErrors.slice(0, 2).join('; ')}`)
+      if (!pg.reuseCurrentPage && pg.url) {
+        await cdp.send('Page.navigate', { url: pg.url }, sessionId)
+        await waitForPageReady(cdp, sessionId, pg.kind)
       }
-
-      // 执行页面内像素几何测量
-      const evalRes = await cdp.send(
-        'Runtime.evaluate',
-        {
-          returnByValue: true,
-          expression: `(() => {
-            const bodyText = document.body?.innerText || '';
-            const leakedArrow = bodyText.includes('-->') || bodyText.includes('<!--');
-            const leakedObj = bodyText.includes('[object Object]');
-            const scrollW = document.documentElement.scrollWidth;
-            const innerW = window.innerWidth;
-            const overflowX = scrollW - innerW;
-
-            // 顶层工作台模块统计
-            const dashChildren = Array.from(document.querySelectorAll('.dash > *'))
-              .filter((el) => {
-                const r = el.getBoundingClientRect();
-                return r.height > 4 && r.width > 4 && getComputedStyle(el).display !== 'none';
-              })
-              .map((el) => {
-                const r = el.getBoundingClientRect();
-                return {
-                  tag: el.tagName.toLowerCase() + (el.className ? '.' + String(el.className).trim().split(/\\s+/).slice(0, 2).join('.') : ''),
-                  y: Math.round(r.top),
-                  w: Math.round(r.width),
-                  h: Math.round(r.height),
-                  sample: (el.innerText || '').replace(/\\s+/g, ' ').slice(0, 48)
-                };
-              });
-
-            // 待办行异常拉高检测（排除已展开话术预览的行）
-            const tallTodos = Array.from(document.querySelectorAll('.todo__row'))
-              .filter((el) => !el.querySelector('.todo__chase'))
-              .map((el) => ({ h: Math.round(el.getBoundingClientRect().height), text: (el.innerText || '').replace(/\\s+/g, ' ').slice(0, 50) }))
-              .filter((x) => x.h > 105);
-
-            // 右栏待催回款金额与按钮错位检测
-            const misalignedMoney = Array.from(document.querySelectorAll('.money-row__right'))
-              .map((el) => {
-                const b = el.querySelector('b');
-                const btn = el.querySelector('button, .el-button');
-                if (!b || !btn) return null;
-                const rb = b.getBoundingClientRect();
-                const rbtn = btn.getBoundingClientRect();
-                if (rb.height === 0 || rbtn.height === 0) return null;
-                const diffY = Math.abs((rb.top + rb.height / 2) - (rbtn.top + rbtn.height / 2));
-                return diffY > 12 ? { diffY: Math.round(diffY), text: (el.innerText || '').replace(/\\s+/g, ' ') } : null;
-              })
-              .filter(Boolean);
-
-            // 通用可见主区块概览（前 8 个可见 section/table/header）
-            const blocks = Array.from(document.querySelectorAll('header, section, .el-table, .board-head, .board-filters, .detail-head, .money-strip'))
-              .filter((el) => {
-                const r = el.getBoundingClientRect();
-                return r.height > 8 && r.width > 40;
-              })
-              .slice(0, 10)
-              .map((el) => {
-                const r = el.getBoundingClientRect();
-                return \`\${el.tagName.toLowerCase()}.\${String(el.className || '').trim().split(/\\s+/)[0] || 'box'} [y=\${Math.round(r.top)}, \${Math.round(r.width)}x\${Math.round(r.height)}] "\${(el.innerText || '').replace(/\\s+/g, ' ').slice(0, 42)}"\`;
-              });
-
-            return { leakedArrow, leakedObj, scrollW, innerW, overflowX, dashChildren, tallTodos, misalignedMoney, blocks };
-          })()`
-        },
-        sessionId
-      )
-
-      const m = evalRes?.result?.value
-      if (m) {
-        if (m.leakedArrow) failures.push(`[${pg.name}] 页面可见文字出现残缺 HTML 注释符号 (--> 或 <!--)！`)
-        if (m.leakedObj) failures.push(`[${pg.name}] 页面可见文字出现 [object Object] 渲染错误！`)
-        if (m.overflowX > 16) failures.push(`[${pg.name}] 视口 ${pg.w}px 下出现整页横向挤压溢出 (scrollWidth=${m.scrollW}px)！`)
-        if (pg.kind === 'workbench' && m.dashChildren.length > 5) {
-          failures.push(`[${pg.name}] 工作台顶层堆叠区块达 ${m.dashChildren.length} 块（上限 5 块），违反极简三段式原则！`)
-        }
-        if (m.tallTodos.length > 0) {
-          failures.push(`[${pg.name}] 发现 ${m.tallTodos.length} 条待办行被异常撑高(>105px): ${JSON.stringify(m.tallTodos[0])}`)
-        }
-        if (m.misalignedMoney.length > 0) {
-          failures.push(`[${pg.name}] 待催回款金额与按钮发生上下掉行错位: ${JSON.stringify(m.misalignedMoney[0])}`)
-        }
-
-        xrayLines.push(`## ${pg.name} (${pg.w}x${pg.h})`)
-        xrayLines.push(`- 横向溢出: ${m.overflowX}px | 残缺符号: ${m.leakedArrow} | 异常高待办行: ${m.tallTodos.length}`)
-        if (m.dashChildren.length) {
-          xrayLines.push(`- 工作台顶层区块 (${m.dashChildren.length} 块):`)
-          for (const c of m.dashChildren) {
-            xrayLines.push(`  * ${c.tag} [y=${c.y}, ${c.w}x${c.h}] "${c.sample}"`)
-          }
-        } else {
-          for (const b of m.blocks) xrayLines.push(`  * ${b}`)
-        }
-        xrayLines.push('')
+      if (pg.clickExpr || pg.clickSelector) {
+        await triggerClick(cdp, sessionId, pg.clickExpr || pg.clickSelector)
       }
-
-      // 截图存档
-      const shot = await cdp.send('Page.captureScreenshot', { format: 'png' }, sessionId)
-      if (shot?.data) {
-        fs.writeFileSync(path.join(shotDir, `${pg.key}.png`), Buffer.from(shot.data, 'base64'))
-      }
+      await measureAndCapture(cdp, sessionId, pg, shotDir, failures, xrayLines)
     }
   } finally {
     cdp.close()
@@ -351,12 +535,12 @@ async function main() {
   fs.writeFileSync(xrayPath, xrayLines.join('\n'), 'utf8')
 
   if (failures.length > 0) {
-    console.error('❌ [真机浏览器像素门禁拦截] 发现以下真实渲染缺陷，请立即修复后重测：')
+    console.error('❌ [真机浏览器像素门禁拦截] 发现致命渲染破损，请立即修复后重测：')
     for (const f of failures) console.error('   - ' + f)
     process.exit(1)
   }
 
-  console.log(`✅ [真机浏览器像素门禁通过] 截图已更新至 .openchamber/screenshots/latest/，布局 X 光摘要已写入 .rvtmp/ui-xray-summary.txt`)
+  console.log(`✅ [全站真机视觉探针完成] 已更新页面与弹窗截图至 .openchamber/screenshots/latest/，视觉 X 光报告已写入 .rvtmp/ui-xray-summary.txt`)
 }
 
 main().catch((err) => {
