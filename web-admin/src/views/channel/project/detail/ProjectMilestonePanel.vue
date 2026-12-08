@@ -158,6 +158,31 @@
           <span v-else class="opp-muted">{{ canContract ? "—" : scope.row.linkedToReceivable ? "是" : "否" }}</span>
         </template>
       </el-table-column>
+      <!--
+        E-67：验收通过之后钱该动起来了。
+        验收完但这一单还有没开票的应收 → 提示「可开票」；验收完却一条应收都没排 → 提示「先补应收计划」。
+        没有开票权的人只看到状态文字，不出现入口。
+      -->
+      <el-table-column label="开票就绪" align="left" min-width="150">
+        <template #default="scope">
+          <template v-if="scope.row.status === 'passed' && canContract">
+            <template v-if="billingState(scope.row) === 'ready'">
+              <span class="bill-ready">可开票</span>
+              <el-button
+                v-if="canInvoice"
+                link
+                type="primary"
+                size="small"
+                v-hasPermi="['channel:invoice:create']"
+                @click="emit('billing', scope.row)"
+              >去开票</el-button>
+            </template>
+            <span v-else-if="billingState(scope.row) === 'no-plan'" class="bill-warn">先补应收计划</span>
+            <span v-else class="opp-muted">已开票或已收</span>
+          </template>
+          <span v-else class="opp-muted">—</span>
+        </template>
+      </el-table-column>
       <el-table-column label="操作" align="right" width="210" fixed="right">
         <template #default="scope">
           <el-button
@@ -222,6 +247,7 @@
 import type { Acceptance } from '@/api/channel/acceptance'
 import type { ReceivablePlan } from '@/api/channel/receivableplan'
 import { useChannelPerm } from '../../components/useChannelPerm'
+import { checkPermi } from '@/utils/permission'
 
 /** 交付组：里程碑横向时间线 + 可编辑表（样稿 ⑨）。只管展示，动作都抛给父组件。 */
 defineOptions({ name: 'ProjectMilestonePanel' })
@@ -239,7 +265,27 @@ const props = defineProps<{
   /** 某期已核销到账金额，用于节点状态 */
   planReceived: (planId?: number) => number
 }>()
+// E-67：开票就绪判断（只看本方合同的期次，且只读）
+const canInvoice = computed(() => checkPermi(['channel:invoice:create']))
+
+/**
+ * 这一条验收通过后，钱处于什么状态：
+ *  - ready：还有期次没开票（开过票但没开满也算）；
+ *  - no-plan：本方合同一份应收都没排（没排就催不出来）；
+ *  - settled：该开的都开了。
+ * 只挂在这条里程碑上的期次优先看，没挂的看全部期次——老数据很多没挂里程碑。
+ */
+const billingState = (milestone: Acceptance): 'ready' | 'no-plan' | 'settled' => {
+  const active = props.plans.filter((plan) => plan.status === 'active')
+  if (!active.length) return 'no-plan'
+  const linked = linkedPlans(milestone.id)
+  const scope = linked.length ? linked : active
+  const pending = scope.some((plan) => Number(plan.invoicedAmount ?? 0) < Number(plan.amount ?? 0))
+  return pending ? 'ready' : 'settled'
+}
+
 const emit = defineEmits<{
+  billing: [milestone: Acceptance]
   add: []
   edit: [milestone: Acceptance]
   start: [milestone: Acceptance]
@@ -318,6 +364,28 @@ const planTermText = (plan: ReceivablePlan) =>
 </script>
 
 <style scoped src="./section.css"></style>
+
+<style scoped lang="scss">
+/* E-67：开票就绪小标 */
+.bill-ready {
+  margin-right: 6px;
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 17px;
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+  border-radius: 3px;
+}
+
+.bill-warn {
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 17px;
+  color: var(--el-color-warning-dark-2);
+  background: var(--el-color-warning-light-9);
+  border-radius: 3px;
+}
+</style>
 
 <style scoped>
 .opp-section__sub {

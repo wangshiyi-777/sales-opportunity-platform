@@ -19,6 +19,13 @@
 
 ## 二、已落地亮点记录（Shipped）
 
+### 2026-12-08 「第六阶段 E-67」里程碑「验收即准备开票」
+
+- 落地：`ProjectMilestonePanel.vue` 新增「开票就绪」列——验收通过且还有没开满的期次给「可开票 · 去开票」，一条应收都没排的给「先补应收计划」，其余写「已开票或已收」；「去开票」由父级直接打开开票表单并带上已签合同与第一条未开满的期次。
+- 借鉴：Sellio 的「可交付物验收即生成草稿发票」（这里是打开表单，不做自动开票）。
+- 边界：整列只在 `channel:finance:contract` 可见，「去开票」按钮另需 `channel:invoice:create`（`v-hasPermi` + 计算属性双保险）。
+- 门禁：`check-ux-boldness.sh` / `pnpm ts:check` / `check-channel-services.sh` 全绿；eslint 0 error。
+
 ### 2026-12-08 「第六阶段 E-66」回款台账「催收优先级分」
 
 - 落地：`useCollectionPriority.ts` 按「逾期时长 40 + 金额占比（对台账最高欠款）40 + 催过没有 20」打 0~100 分，`LedgerPriorityBadge.vue` 在行内给分档徽标（优先打 / 排着催 / 可以等等），悬停列出三条打分理由；台账加「按金额 / 按优先级」切换（本机记忆），分组视图与表格共用同一份排序结果。

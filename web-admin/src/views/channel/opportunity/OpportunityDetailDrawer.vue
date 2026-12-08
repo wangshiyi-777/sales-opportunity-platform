@@ -441,6 +441,7 @@
         :plans="projectReceivablePlans"
         :contract-amount="projectOwnAmount"
         :plan-received="planReceived"
+        @billing="openBillingFromMilestone"
         @add="openMilestoneForm()"
         @edit="(milestone) => openMilestoneForm(milestone)"
         @start="startMilestone"
@@ -1581,6 +1582,21 @@ const invoiceUploadRef = ref()
 const contractArchiveRef = ref()
 const milestoneFormRef = ref()
 const milestoneProgressRef = ref()
+
+/**
+ * E-67：里程碑验收通过后「去开票」——直接打开开票表单，带上这单已签的本方合同与第一条未开满的期次，
+ * 财务/商务不用再自己找合同、找期次。
+ */
+const openBillingFromMilestone = () => {
+  const plan = projectReceivablePlans.value.find(
+    (item) => item.status === 'active' && Number(item.invoicedAmount ?? 0) < Number(item.amount ?? 0)
+  )
+  if (!plan) return
+  invoiceFormRef.value?.open('create', undefined, {
+    receivablePlanId: plan.id,
+    contractId: plan.contractId
+  })
+}
 
 /** 子操作成功后刷新详情，并通知列表页刷新 */
 const reload = async () => {
