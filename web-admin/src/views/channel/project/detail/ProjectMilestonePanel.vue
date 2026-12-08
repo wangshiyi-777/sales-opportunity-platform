@@ -121,8 +121,16 @@
         </template>
       </el-table-column>
       <el-table-column label="里程碑" align="left" min-width="180">
+        <template #header>
+          <span>里程碑</span>
+          <!-- E-83：整条链路里还有几条没通过，让人先看清这条线卡在哪 -->
+          <span class="ms-chain">{{ passedCount }}/{{ acceptances.length }} 已通过</span>
+        </template>
         <template #default="scope">
           <span>{{ scope.row.name }}</span>
+          <span v-if="pendingPredecessor(scope.row)" class="ms-wait" :title="`「${predecessorName(scope.row)}」还没通过，这一条通常是等它完成才验收`">
+            等前一条
+          </span>
           <el-tag
             v-if="scope.row.kind === 'final'"
             size="small"
@@ -134,8 +142,16 @@
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="计划完成" align="center" width="110">
-        <template #default="scope">{{ md(scope.row.plannedDate) }}</template>
+      <el-table-column label="计划完成" align="center" width="132">
+        <template #default="scope">
+          <!-- E-83：前一条没通过，就把后一条标成「等前一条」 -->
+          <div class="ms-dep" :class="{ 'is-blocked': pendingPredecessor(scope.row) }">
+            <span v-if="scope.$index > 0" class="ms-dep__arrow" aria-hidden="true">
+              {{ pendingPredecessor(scope.row) ? '│ 等前一条' : '│' }}
+            </span>
+            <span>{{ md(scope.row.plannedDate) }}</span>
+          </div>
+        </template>
       </el-table-column>
       <el-table-column label="状态" align="left" min-width="150">
         <template #default="scope">
@@ -345,6 +361,26 @@ const milestoneStatusClass = (milestone: Acceptance) => {
 const milestoneRowClass = ({ row }: { row: Acceptance }) =>
   row.status === 'in_progress' ? 'milestone-row--active' : ''
 
+/**
+ * E-83：前一条里程碑还没通过时，后一条实际上开不了工。
+ * 这里只做提示，不改状态——交付上允许并行的事项不会被误拦。
+ */
+const pendingPredecessor = (milestone: Acceptance) => {
+  const index = props.acceptances.findIndex((item) => item.id === milestone.id)
+  if (index <= 0) return false
+  const prev = props.acceptances[index - 1]
+  return prev?.status !== 'passed'
+}
+
+/** E-83：已通过的里程碑条数（表头用） */
+const passedCount = computed(() => props.acceptances.filter((item) => item.status === 'passed').length)
+
+/** 前一条的名字（提示里说清楚在等谁） */
+const predecessorName = (milestone: Acceptance) => {
+  const index = props.acceptances.findIndex((item) => item.id === milestone.id)
+  return index > 0 ? props.acceptances[index - 1]?.name ?? '' : ''
+}
+
 /** 挂在某个里程碑上的收款节点（只算里程碑触发、未取消的） */
 const linkedPlans = (acceptanceId?: number) =>
   props.plans.filter(
@@ -367,6 +403,41 @@ const planTermText = (plan: ReceivablePlan) =>
 
 <style scoped lang="scss">
 /* E-67：开票就绪小标 */
+/* E-83：依赖线 / 链路进度 */
+.ms-chain {
+  margin-left: 8px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--el-text-color-placeholder);
+}
+
+.ms-wait {
+  margin-left: 6px;
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 17px;
+  color: var(--el-color-warning-dark-2);
+  background: var(--el-color-warning-light-9);
+  border-radius: 3px;
+}
+.ms-dep {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+}
+
+.ms-dep__arrow {
+  color: var(--el-border-color);
+  font-family: var(--el-font-family, monospace);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.ms-dep.is-blocked .ms-dep__arrow {
+  color: var(--el-color-warning);
+}
+
 .bill-ready {
   margin-right: 6px;
   padding: 0 5px;
