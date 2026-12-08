@@ -18,13 +18,32 @@ const { wsCache } = useCache()
  */
 const LEGACY_PRIMARY = '#409eff'
 const DEFAULT_PRIMARY = '#2F6BDE'
+/** V-03：左栏默认「方案 A · 原生克制白」——深色旧值一律按白底口径改写 */
+const LIGHT_MENU_THEME = {
+  leftMenuBgColor: '#ffffff',
+  leftMenuBgLightColor: '#ffffff',
+  leftMenuBgActiveColor: 'var(--el-color-primary-light-9)',
+  leftMenuCollapseBgActiveColor: 'var(--el-color-primary-light-9)',
+  leftMenuTextColor: 'var(--el-text-color-regular)',
+  leftMenuTextActiveColor: 'var(--el-color-primary)',
+  logoTitleTextColor: 'var(--el-text-color-primary)'
+}
+const DARK_MENU_BG = new Set(['#001529', '#0f2438'])
+
 const migrateTheme = (theme: any) => {
   if (!theme || typeof theme !== 'object') return theme
   const current = String(theme.elColorPrimary ?? '').toLowerCase()
-  if (!current || current === LEGACY_PRIMARY) {
-    return { ...theme, elColorPrimary: DEFAULT_PRIMARY }
+  const next = { ...theme }
+  // 缓存里还是深色侧栏的旧值：改写为白底口径，不必让用户手动清缓存
+  for (const [key, light] of Object.entries(LIGHT_MENU_THEME)) {
+    if (next[key] == null || DARK_MENU_BG.has(String(next[key]).toLowerCase())) {
+      next[key] = light
+    }
   }
-  return theme
+  if (!current || current === LEGACY_PRIMARY) {
+    next.elColorPrimary = DEFAULT_PRIMARY
+  }
+  return next
 }
 
 interface AppState {
@@ -98,20 +117,18 @@ export const useAppStore = defineStore('app', {
         elColorPrimary: DEFAULT_PRIMARY,
         // 左侧菜单边框颜色
         leftMenuBorderColor: 'inherit',
-        // 左侧菜单背景颜色
-        leftMenuBgColor: '#001529',
-        // 左侧菜单浅色背景颜色
-        leftMenuBgLightColor: '#0f2438',
-        // 左侧菜单选中背景颜色
-        leftMenuBgActiveColor: 'var(--el-color-primary)',
-        // 左侧菜单收起选中背景颜色
-        leftMenuCollapseBgActiveColor: 'var(--el-color-primary)',
-        // 左侧菜单字体颜色
-        leftMenuTextColor: '#bfcbd9',
-        // 左侧菜单选中字体颜色
-        leftMenuTextActiveColor: '#fff',
-        // logo字体颜色
-        logoTitleTextColor: '#fff',
+        /*
+         * V-03：左栏默认就是「方案 A · 原生克制白」——纯白底、深灰字、主色浅底选中。
+         * 这几项会被 setCssVarTheme 写进 :root，所以必须和 styles/var.css 里的默认值一致，
+         * 否则深色值会盖掉白底样式（真机上就出现过「改了没生效」）。
+         */
+        leftMenuBgColor: '#ffffff',
+        leftMenuBgLightColor: '#ffffff',
+        leftMenuBgActiveColor: 'var(--el-color-primary-light-9)',
+        leftMenuCollapseBgActiveColor: 'var(--el-color-primary-light-9)',
+        leftMenuTextColor: 'var(--el-text-color-regular)',
+        leftMenuTextActiveColor: 'var(--el-color-primary)',
+        logoTitleTextColor: 'var(--el-text-color-primary)',
         // logo边框颜色
         logoBorderColor: 'inherit',
         // 头部背景颜色
