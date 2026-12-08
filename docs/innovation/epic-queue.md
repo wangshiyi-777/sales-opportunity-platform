@@ -119,3 +119,27 @@
 | **E-63** | ✅ 已落地 | `web-admin/src/views/channel/project/board.vue` | **看板「列宽密度切换」**：紧凑 / 舒适两档（本机记忆），紧凑态隐藏次要副信息，一屏多看几行。 | 仅影响展示。 |
 | **E-64** | ✅ 已落地 | `web-admin/public/m/index.html` | **移动端「一键拨回上次联系人」**：商机详情顶部展示最近一次跟进方式与联系人，点一下直接拨号。 | 仅 `capCustomerContact` 显示号码。 |
 | **E-65** | ✅ 已落地 | `web-admin/src/views/channel/reviewboard/index.vue` | **复盘「上周 vs 本周」对比行**：本周卡片旁显示上周同口径数字与增减百分比。 | 口径与周报同源。 |
+
+---
+
+## 第六阶段：收付闭环与交付协同（E-66 ~ E-80）
+
+> **续写依据**：调研 Zuora 的 AR 优先级评分（客户价值 × 行为风险 × 账龄）、Sellio 的交付流水线（可交付物、验收即生成草稿发票）、Ramp/Stripe 的收付协同后，落成这套系统里仍缺的「钱怎么收回来、交付什么算完成」两类交互。每条同样要求单轮 ≥ 60 行实质改动、直击工作台 / 项目 / 财务 / 移动端高频页。
+
+| 编号 | 状态 | 主战场文件 | 重磅交互/智能改造规格（必须完整做透） | 权限与边界铁律 |
+| :--- | :--- | :--- | :--- | :--- |
+| **E-66** | 待落地 | `web-admin/src/views/channel/receivableledger/index.vue` | **回款台账「催收优先级分」**：行内新增一列优先级（逾期天数 × 金额档 × 最近是否催过），顶部切「按优先级」排序；鼠标悬停给出三条打分理由。 | 金额只对 `channel:receivable-plan:query` 可见；无金额时只按天数打分。 |
+| **E-67** | 待落地 | `web-admin/src/views/channel/project/detail/ProjectMilestonePanel.vue` | **里程碑「验收即准备开票」提示**：验收通过且对应合同有未收期次的，行尾给「可开票」微标与跳转，未排应收的提示「先补应收计划」。 | 需 `channel:invoice:create` 才显示开票入口。 |
+| **E-68** | 待落地 | `web-admin/src/views/channel/dashboard/index.vue` | **工作台「今天先打哪三个电话」**：按优先级取前三单，给一张紧凑卡（项目 / 金额 / 天数 / 打给谁），点一下打开发起跟进。 | 号码仅 `capCustomerContact`；金额仅能看金额的角色。 |
+| **E-69** | 待落地 | `web-admin/src/views/channel/finance/FinanceQueueBoard.vue` | **财务看板「按渠道归组」切换**：两张队列卡可切「按渠道」，把同渠道的指令聚在一起一次处理，组头给条数与合计。 | 仅处理权限；渠道名按可见范围。 |
+| **E-70** | 待落地 | `web-admin/src/views/channel/project/board.vue` | **看板「行内调负责人」**：可写行在项目名右侧给「负责人」小标签，点开后选人即存（轻量接口），并留一条时间线。 | 需 `channel:opportunity:update` + 本单写权限。 |
+| **E-71** | 待落地 | `web-admin/src/views/channel/receivableledger/index.vue` | **回款台账「同一单的应收拼图」**：行展开显示该合同各期的状态点（未触发 / 待开票 / 已开票待收 / 已收），点某期直接跳到「收」面板。 | 只读；沿用台账权限。 |
+| **E-72** | 待落地 | `web-admin/src/views/channel/project/detail/ProjectPnlPanel.vue` | **项目损益「三条线」**：合同 / 成本 / 已收三条横向刻度，同一比例尺，悬停给差额；亏损单整条转红。 | 金额仅 `channel:finance:cost-accounting` 或 `secret`。 |
+| **E-73** | 待落地 | `web-admin/src/views/channel/dashboard/index.vue` | **工作台「空状态向导」**：待办与变化条都为空时，给三条「今天可以从这里开始」的可点入口（记跟进 / 新建项目 / 看失败原因）。 | 入口各自按能力显隐。 |
+| **E-74** | 待落地 | `web-admin/src/views/channel/debt/index.vue` | **欠款页「锁定金额快照」**：一键把当前渠道的还欠合计复制成一句「截至今日还欠 X」，并带上时间，用于对外沟通口径。 | 仅欠款权限；只读。 |
+| **E-75** | 待落地 | `web-admin/src/views/channel/project/detail/ProjectDeliveryItemPanel.vue` | **交付事项「按人看板」**：分组可再切「按责任人」，每人一组并给未完成条数与人天合计，一眼看谁压着活。 | 人天仅 PM/总控可见。 |
+| **E-76** | 待落地 | `web-admin/public/m/index.html` | **移动端「上周 vs 本周」小条**：首页数字卡下加一行本周与上周对比（签约 / 到账），只给有欠款权限的人。 | 沿用 `channel:debt:query`。 |
+| **E-77** | 待落地 | `web-admin/src/views/channel/opportunity/OpportunityDetailDrawer.vue` | **商机详情「收款进度环」**（在「收」页签头）：合同 / 已开票 / 已收三段弧形进度，中心写还欠金额。 | 仅合同查看权。 |
+| **E-78** | 待落地 | `web-admin/src/views/channel/reviewboard/index.vue` | **复盘「渠道贡献前五」条**：按回款排前五渠道，横向条带本月与上月对比。 | 渠道名与金额按权限。 |
+| **E-79** | 待落地 | `web-admin/src/views/channel/projectrisk/index.vue` | **风险页「一键生成周会播报」**：把筛选后的风险拼成「本周风险三句话」，复制即用。 | 金额仅欠款权限。 |
+| **E-80** | 待落地 | `web-admin/src/views/channel/project/board.vue` | **看板「跨页选中保持」**：切页 / 切页签后顶部提示「上页还选了 N 条」，可一键带回或清空。 | 仅展示。 |
