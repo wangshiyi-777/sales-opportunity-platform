@@ -18,11 +18,6 @@
           >逾期 {{ counts.overdue }}</span>
         </button>
       </div>
-      <!-- E-63：紧凑 / 舒适（本机记忆） -->
-      <div class="board-density">
-        <button type="button" :class="{ 'is-active': !compact }" title="舒适：显示渠道、里程碑等副信息" @click="density = 'comfortable'">舒适</button>
-        <button type="button" :class="{ 'is-active': compact }" title="紧凑：隐藏副信息，一屏多看几行" @click="density = 'compact'">紧凑</button>
-      </div>
       <el-button
         type="primary"
         size="small"
@@ -34,37 +29,24 @@
       </el-button>
     </div>
 
-    <!-- E-20：高频作战预设（带实时条数、刷新后仍在）；没有权限的预设直接不出现 -->
-    <div v-if="visiblePresets.length" class="presets">
-      <button
-        v-for="preset in visiblePresets"
-        :key="preset.key"
-        type="button"
-        class="preset"
-        :class="{ 'is-active': activePreset === preset.key }"
-        :title="preset.hint"
-        @click="applyPreset(preset)"
-      >
-        {{ preset.label }}
-        <span v-if="preset.count != null" class="preset__count">{{ preset.count }}</span>
-      </button>
-      <!-- E-49：把当前页签 + 预设 + 筛选存成命名视图，一键切回 -->
-      <BoardSavedViews
-        v-model="savedViewName"
-        :state="viewState"
-        class="presets__views"
-        @apply="applySavedView"
-      />
-      <span class="presets__hint">按 <kbd>/</kbd> 搜 <kbd>N</kbd> 新建 <kbd>?</kbd> 快捷键</span>
-    </div>
-
-    <!-- 没有作战预设的账号（如纯研发）也能存视图：把入口挂到筛选条左侧 -->
-    <div v-if="!visiblePresets.length" class="presets presets--slim">
-      <BoardSavedViews v-model="savedViewName" :state="viewState" @apply="applySavedView" />
-    </div>
-
-    <!-- 筛选条 -->
+    <!-- 筛选条（R-02：作战预设、筛选、搜索、密度、快捷键全收进这一行） -->
     <div class="board-filters">
+      <!-- E-20：高频作战预设（带实时条数、刷新后仍在）；没有权限的预设直接不出现 -->
+      <template v-if="visiblePresets.length">
+        <button
+          v-for="preset in visiblePresets"
+          :key="preset.key"
+          type="button"
+          class="preset"
+          :class="{ 'is-active': activePreset === preset.key }"
+          :title="preset.hint"
+          @click="applyPreset(preset)"
+        >
+          {{ preset.label }}
+          <span v-if="preset.count != null" class="preset__count">{{ preset.count }}</span>
+        </button>
+        <span class="board-filters__sep"></span>
+      </template>
       <!-- 三期：卡点与金额相关，纯交付/研发不显示 -->
       <button
         v-if="capSecret || capPresales || capContractView"
@@ -112,12 +94,18 @@ v-if="canPresales" class="board-chip" :class="{ 'is-active': query.flag === 'fol
         v-model="query.keyword"
         :placeholder="searchPlaceholder"
         clearable
-        class="!w-260px ml-auto"
+        class="!w-220px ml-auto"
         @keyup.enter="reload"
         @clear="reload"
       >
         <template #prefix><Icon icon="ep:search" /></template>
       </el-input>
+      <!-- E-49：命名视图 + E-63：紧凑 / 舒适，都收在这一行右端 -->
+      <BoardSavedViews v-model="savedViewName" :state="viewState" @apply="applySavedView" />
+      <div class="board-density">
+        <button type="button" :class="{ 'is-active': !compact }" title="舒适：显示渠道、里程碑等副信息" @click="density = 'comfortable'">舒适</button>
+        <button type="button" :class="{ 'is-active': compact }" title="紧凑：隐藏副信息，一屏多看几行" @click="density = 'compact'">紧凑</button>
+      </div>
       <!-- P-05：快捷键速查收成 28px 方形按钮，替换掉表格下方两大行灰字说明 -->
       <button
         type="button"
@@ -1180,13 +1168,10 @@ onUnmounted(() => {
   }
 }
 
-/* E-63：紧凑 / 舒适切换 + 紧凑态收行高 */
+/* E-63：紧凑 / 舒适切换 + 紧凑态收行高（R-02：收进筛选条右端） */
 .board-density {
   display: inline-flex;
   gap: 2px;
-  margin-left: auto;
-  margin-right: 10px;
-  margin-bottom: 6px;
   padding: 2px;
   background: var(--el-fill-color-light);
   border-radius: 6px;
@@ -1270,15 +1255,7 @@ onUnmounted(() => {
   }
 }
 
-/* E-20：作战预设胶囊（带条数），压在筛选条上方一行 */
-.presets {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin: 12px 0 4px;
-}
-
+/* E-20：作战预设胶囊（带条数），R-02：不再单占一行，与筛选同排 */
 .preset {
   display: inline-flex;
   align-items: center;
@@ -1317,20 +1294,6 @@ onUnmounted(() => {
   &.is-active &__count {
     color: var(--el-color-primary);
     background: var(--el-bg-color);
-  }
-}
-
-.presets__hint {
-  margin-left: auto;
-  font-size: 11px;
-  color: var(--el-text-color-placeholder);
-
-  kbd {
-    padding: 0 4px;
-    font-family: inherit;
-    border: 1px solid var(--el-border-color-lighter);
-    border-radius: 3px;
-    color: var(--el-text-color-secondary);
   }
 }
 
@@ -1598,12 +1561,10 @@ onUnmounted(() => {
   white-space: nowrap;
 }
 
-/* E-49：保存视图入口 */
-.presets__views {
-  margin-left: 8px;
-}
-
-.presets--slim {
-  margin: 10px 0 0;
+/* R-02：预设与后面的筛选之间的细分隔 */
+.board-filters__sep {
+  width: 1px;
+  height: 16px;
+  background: var(--el-border-color-lighter);
 }
 </style>

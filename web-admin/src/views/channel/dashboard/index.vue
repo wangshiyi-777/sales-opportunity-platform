@@ -18,14 +18,8 @@
             </button>
           </div>
         </div>
-        <!-- E-44：一句话 + 三个可点的今日数字 -->
-        <DashTodayLine
-          :headline="headline"
-          :overdue-count="todayOverdueCount"
-          :follow-today-count="Number(todayFollowCount ?? 0)"
-          :week-collect-count="weekToCollect"
-          @go="onTodayGo"
-        />
+        <!-- R-01：页头标题下只留一行日期与那句话，不再叠胶囊条 -->
+        <div class="dash-head__date">{{ headline }}</div>
       </div>
       <div class="dash-head__actions">
         <el-button :icon="Refresh" circle title="刷新" @click="getData" />
@@ -46,20 +40,6 @@
       <p>{{ aiSummary }}</p>
       <el-button link size="small" @click="aiSummary = ''">收起</el-button>
     </div>
-
-    <!-- E-23：晨会三分钟——近 7 天真的发生了什么（没有变化自动隐藏） -->
-    <DashMorningBrief :brief="changeBrief" @open="(id) => openProjectDetail(id)" @go="goRoute" />
-
-    <!-- E-39：本周三问——必签 / 必收 / 必交付，点一下直接筛 -->
-    <DashWeekThreeQuestions
-      :to-sign="Number(summary?.wonNotSignedCount ?? 0)"
-      :to-collect="weekToCollect"
-      :to-deliver="weekToDeliver"
-      @go="onWeekGo"
-    />
-
-    <!-- E-36：数据体检差异卡——钱上对不上/缺东西的，先在这里说清，点卡直达去补 -->
-    <DashDataCheckCards :checks="dataCheck?.checks" :as-of-date="dataCheck?.asOfDate ?? undefined" @go="onDataCheckCard" />
 
     <!-- 老板四问：一块面板，电信还欠最醒目 -->
     <section v-if="canSecret" class="ask">      <div
@@ -142,13 +122,6 @@
       </template>
     </section>
 
-    <!-- 四期：顶部「＋ 记一笔」素白录入条（点击直接开三合一抽屉的记账页） -->
-    <!-- 没有任何收件/助手能力的人（如纯现场实施）不显示这条，免得点开是空的 -->
-    <div v-if="canRecord" class="record-bar" @click="openRecord">
-      <Icon icon="ep:plus" class="record-bar__icon" />
-      <span class="record-bar__text">记一笔：粘微信记录 / 拖入 Word、Excel、PDF、截图</span>
-    </div>
-
     <!-- 四期：财务指令池不再独立占一整块；有数据时以折叠块形式挂在待办区上方，0 条时高度为 0 -->
     <FinanceInstructionPool
       v-if="
@@ -158,21 +131,6 @@
       collapsed
     />
 
-    <!-- E-82：承诺兑现率走势（只看得到底账的人才有） -->
-    <DashPromiseTrend
-      v-if="canSecret"
-      :promises="promiseList"
-      :stats="promiseStats"
-      @go="router.push('/channel/debt')"
-    />
-
-    <!-- E-68：今天先打三个电话（点一行直接去记跟进） -->
-    <DashTopCalls
-      :rows="filteredRisks"
-      :show-amount="canSortByAmount"
-      @open="openTopCall"
-    />
-
     <div class="dash-main">
       <!-- 今天要做的：待办、提醒、任务都在这，按 已过期 / 今天 / 以后 分组 -->
       <section class="panel todo">
@@ -180,21 +138,7 @@
           <h2
             >今天要做的 <span class="panel__count">{{ risks.length }}</span></h2
           >
-          <!-- E-62：排序切换（本机记忆）；没有金额权限时禁用「按金额」并说明 -->
-          <div class="todo__sort">
-            <span class="todo__sort-label">排序</span>
-            <button type="button" :class="{ 'is-active': todoSort === 'due' }" @click="todoSort = 'due'">按到期</button>
-            <button
-              type="button"
-              :class="{ 'is-active': todoSort === 'amount' }"
-              :disabled="!canSortByAmount"
-              :title="canSortByAmount ? '按涉及金额从大到小' : '你没有金额查看权限'"
-              @click="todoSort = 'amount'"
-            >
-              按金额
-            </button>
-            <button type="button" :class="{ 'is-active': todoSort === 'score' }" @click="todoSort = 'score'">按风险</button>
-          </div>
+          <!-- R-01：排序按钮串已撤，分组本身按「钱与合同优先、停滞沉底」排 -->
           <div class="todo__tabs">
             <button
               type="button"
@@ -333,8 +277,16 @@
             <div v-if="lockedChannelMore > 0" class="todo__more is-static">
               另有 {{ lockedChannelMore }} 家渠道的承诺/诉讼时效同样看不到
             </div>
+            <!-- R-01：停滞商机默认只露 5 条，其余点开再看 -->
             <div
-              v-if="group.total > group.rows.length"
+              v-if="group.key === STAGNANT_KIND && !stagnantExpanded && activeKind !== STAGNANT_KIND && group.total > group.rows.length"
+              class="todo__more"
+              @click="stagnantExpanded = true"
+            >
+              展开其余 {{ group.total - group.rows.length }} 条停滞商机 ›
+            </div>
+            <div
+              v-else-if="group.total > group.rows.length"
               class="todo__more"
               @click="expandKind(group.key)"
             >
@@ -477,25 +429,6 @@
           <el-button link type="primary" size="small" @click="goStaleProjects">去集中补录 ›</el-button>
         </div>
 
-        <!-- 未来 3 个月要收的钱 -->
-        <section v-if="checkPermi(['channel:debt:query'])" class="panel">
-          <div class="panel__head">
-            <h2>未来 3 个月要收的钱</h2>
-          </div>
-          <div v-if="!forecastMonths.length" class="panel__empty">还没有应收计划或还款承诺。</div>
-          <div v-else-if="forecastAllZero" class="panel__empty">
-            还没有排了到期日的应收 · 去项目里补到期日
-          </div>
-          <template v-else>
-            <div v-for="row in forecastMonths" :key="row.month" class="fc-row">
-              <span class="fc-row__label">{{ row.label }}</span>
-              <div class="fc-row__track"><div class="fc-row__fill" :style="{ width: row.width }"></div></div>
-              <b class="fc-row__amount">{{ formatWan(row.amount) }}</b>
-            </div>
-          </template>
-          <div class="panel__note">应收计划 + 渠道还款承诺，按承诺兑现情况折算，看趋势用，不当确定金额</div>
-        </section>
-
         <!-- 年度目标 -->
         <FocusCard />
       </aside>
@@ -555,7 +488,7 @@
 <script setup lang="ts">
 import { useChannelPerm, useChannelLenses } from '../components/useChannelPerm'
 import FinanceInstructionPool from './FinanceInstructionPool.vue'
-import { CHANNEL_DATA_CHANGED, useAgentContext } from '../components/agent/useAgentContext'
+import { CHANNEL_DATA_CHANGED } from '../components/agent/useAgentContext'
 import { Refresh } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { formatAmount, formatWan, sumAmounts } from '../components/useChannelFormat'
@@ -569,19 +502,12 @@ import CollectionLogDialog from '../debt/CollectionLogDialog.vue'
 import MilestoneProgressDrawer from '../components/MilestoneProgressDrawer.vue'
 import ReceivableLedgerChaseDrawer from '../receivableledger/ReceivableLedgerChaseDrawer.vue'
 import { ProjectRisk, ProjectRiskApi } from '@/api/channel/projectrisk'
-import { DebtApi, DebtSummary, StuckDeal, DebtForecast } from '@/api/channel/debt'
-import { DebtPromiseApi, DebtPromiseReminder, type DebtPromise, type DebtPromiseStats } from '@/api/channel/debtpromise'
-import { KpiApi, ChannelWeeklyReport } from '@/api/channel/kpi'
+import { DebtApi, DebtSummary, StuckDeal } from '@/api/channel/debt'
+import { DebtPromiseApi, DebtPromiseReminder } from '@/api/channel/debtpromise'
+import { KpiApi, type ChannelWeeklyReport } from '@/api/channel/kpi'
 import { RISK_ACTIONS } from '../components/riskActions'
 import TodoRowActionDock from './TodoRowActionDock.vue'
-import DashMorningBrief from './DashMorningBrief.vue'
-import DashDataCheckCards from './DashDataCheckCards.vue'
-import DashWeekThreeQuestions from './DashWeekThreeQuestions.vue'
-import DashTopCalls from './DashTopCalls.vue'
 import DashEmptyStarter from './DashEmptyStarter.vue'
-import DashPromiseTrend from './DashPromiseTrend.vue'
-import DashTodayLine from './DashTodayLine.vue'
-import { DataCheckApi, type DataCheckSummary } from '@/api/channel/datacheck'
 import DashboardChasePreviewDrawer from './DashboardChasePreviewDrawer.vue'
 import TodoBatchBar from './TodoBatchBar.vue'
 import {
@@ -650,16 +576,7 @@ const router = useRouter()
 const debt = ref<DebtSummary>()
 const weekly = ref<ChannelWeeklyReport>()
 const stuckDeals = ref<StuckDeal[]>([])
-const forecast = ref<DebtForecast>()
 const promiseReminders = ref<DebtPromiseReminder[]>([])
-
-/** 四期：顶部「＋ 记一笔」直接开三合一抽屉的记账页 */
-const { openAgent } = useAgentContext()
-const openRecord = () => openAgent()
-/** 收件箱投递或业务助手至少有一项，才值得给这条入口 */
-const canRecord = computed(
-  () => checkPermi(['channel:inbox:create']) || checkPermi(['channel:assistant:query'])
-)
 
 /** 四期：被折叠的「60 天以上静态缺漏」条数 */
 const staleRiskCount = computed(() => Number(summary.value?.staleRiskCount ?? 0))
@@ -718,27 +635,11 @@ const collapseKind = (kind: string) => expandedKinds.delete(kind)
 // ---------------------------------------------------------------- E-62 待办排序
 
 /**
- * 排序方式（本机记忆）：按到期（默认）/ 按金额 / 按风险分。
- * 金额排序只有能看金额的人可选；看不到金额时按钮禁用并说明原因，而不是悄悄排成一样的顺序。
+ * R-01：组内顺序固定为「早到期在前」——排序按钮串已撤，不让人再自己挑；
+ * 分组本身按「钱与合同优先、商机停滞沉底」排（见 priorityOf）。
  */
-const TODO_SORT_KEY = 'channel-todo-sort-v1'
-const todoSort = ref<'due' | 'amount' | 'score'>((localStorage.getItem(TODO_SORT_KEY) as 'due' | 'amount' | 'score') || 'due')
-watch(todoSort, (value) => localStorage.setItem(TODO_SORT_KEY, value))
-
-const canSortByAmount = computed(() => capContractView.value || canSecret.value)
-
 const dueTimeOf = (row: DashboardRisk) => (row.dueTime ? new Date(row.dueTime).getTime() : Number.MAX_SAFE_INTEGER)
-const amountOfRisk = (row: DashboardRisk) => Number(row.amount ?? 0)
-const scoreOfRisk = (row: DashboardRisk) => Number(row.opportunityId ? riskScores.value[row.opportunityId]?.score ?? 0 : 0)
-
-/** 组内排序：金额/风险分都是「大的在前」，到期是「早的在前」 */
-const sortRows = (rows: DashboardRisk[]) => {
-  const copy = rows.slice()
-  if (todoSort.value === 'amount' && canSortByAmount.value) copy.sort((a, b) => amountOfRisk(b) - amountOfRisk(a))
-  else if (todoSort.value === 'score') copy.sort((a, b) => scoreOfRisk(b) - scoreOfRisk(a))
-  else copy.sort((a, b) => dueTimeOf(a) - dueTimeOf(b))
-  return copy
-}
+const sortRows = (rows: DashboardRisk[]) => rows.slice().sort((a, b) => dueTimeOf(a) - dueTimeOf(b))
 
 const todoGroups = computed(() => {
   const byKind = new Map<string, DashboardRisk[]>()
@@ -761,11 +662,25 @@ const todoGroups = computed(() => {
       // E-62：先按当前排序把组内排好，再按「每组默认前 5 条」折叠
       rows: (() => {
         const sorted = sortRows(rows)
+        if (kind === STAGNANT_KIND && !stagnantExpanded.value && activeKind.value !== STAGNANT_KIND) {
+          return sorted.slice(0, 5)
+        }
         return expandedKinds.has(kind) ? sorted : sorted.slice(0, TODO_PAGE_SIZE)
       })()
     }))
-    .sort((a, b) => b.total - a.total)
+    // R-01：钱与合同优先排前，商机停滞沉底；同档里条数多的在前
+    .sort((a, b) => priorityOf(a.key) - priorityOf(b.key) || b.total - a.total)
 })
+
+/** R-01：分组先后——欠款/开票/合同/应收/交付临期在最前，商机停滞永远最后 */
+const STAGNANT_KIND = 'stagnant_opportunity'
+const priorityOf = (kind: string) => {
+  if (kind === STAGNANT_KIND) return 99
+  if (/recv|invoice|contract|repay|debt|receipt|milestone|accept/.test(kind)) return 0
+  return 10
+}
+/** R-01：停滞商机默认只露前 5 条，其余按需展开 */
+const stagnantExpanded = ref(false)
 
 const riskMeta = (kind: string) => RISK_META.find((meta) => meta.kind === kind)
 
@@ -822,23 +737,6 @@ const weekCollect = computed(() => {
     moreCount: Math.max(0, rows.length - 5)
   }
 })
-
-/** 未来 3 个月要收的钱（应收计划 + 承诺，按把握度加权） */
-const forecastMonths = computed(() => {
-  const buckets = forecast.value?.buckets ?? []
-  const max = Math.max(1, ...buckets.map((item) => Number(item.weightedAmount ?? 0)))
-  return buckets.map((item) => ({
-    month: item.month,
-    label: `${Number(item.month.slice(5, 7))} 月`,
-    amount: Number(item.weightedAmount ?? 0),
-    width: `${Math.max(2, (Number(item.weightedAmount ?? 0) / max) * 100)}%`
-  }))
-})
-
-/** 三个月都是 0 时不要画三条空进度条，直接说清楚缺什么 */
-const forecastAllZero = computed(
-  () => forecastMonths.value.length > 0 && forecastMonths.value.every((row) => row.amount === 0)
-)
 
 /** 催款清单：复制成一段能直接发微信的文字 */
 const copyCollectList = async () => {
@@ -1101,31 +999,11 @@ const openChaseByContract = (contractId: number, name?: string) => {
   chaseDrawerRef.value?.open(contractId, name)
 }
 // E-82：承诺兑现率（只给底账权；取不到就当没有，不画 0）
-const promiseList = ref<DebtPromise[]>([])
-const promiseStats = ref<DebtPromiseStats[]>([])
-const loadPromises = async () => {
-  if (!canSecret.value) return
-  const [list, stats] = await Promise.all([
-    DebtPromiseApi.list({}).catch(() => []),
-    DebtPromiseApi.stats().catch(() => [])
-  ])
-  promiseList.value = list ?? []
-  promiseStats.value = stats ?? []
-}
-
 /** E-73：最近还在推进的一单，空状态时用它「记一条跟进」 */
 const latestOpportunityId = computed(() => risks.value.find((row) => row.opportunityId)?.opportunityId ?? null)
 /** 空状态「记一条跟进」：直接落到这单的跟进页签 */
 const goFollowUp = (id: number) => openProjectDetail(id, { tab: 'followup', action: 'followup' })
 
-// E-68：「今天先打这三个电话」点一行直接落到跟进页签，而不是概览再让人自己找
-const openTopCall = (row: DashboardRisk) => {
-  if (row.opportunityId) {
-    openProjectDetail(row.opportunityId, { tab: 'followup' })
-    return
-  }
-  handleRisk(row)
-}
 const handleRisk = (row: DashboardRisk) => {
   const action = riskAction(row)
   if (!action) return
@@ -1591,16 +1469,7 @@ const goLedgerOverdue = () => router.push({ path: '/channel/receivable-ledger', 
 const goLedgerNeverTouched = () =>
   router.push({ path: '/channel/receivable-ledger', query: { focus: 'overdue', neverTouched: '1' } })
 
-/** E-23：近 7 天变化（拿不到就不显示，不影响首页其它块） */
-const changeBrief = ref<Awaited<ReturnType<typeof DashboardApi.getChanges>> | null>(null)
-const loadChanges = async () => {
-  try {
-    changeBrief.value = await DashboardApi.getChanges()
-  } catch {
-    changeBrief.value = null
-  }
-}
-/** 变化条里「查看全部」：把带 ?tab= 的路由拆成 path + query 再跳 */
+/** 把带 ?tab= 的路由拆成 path + query 再跳（空状态向导与右栏老账条共用） */
 const goRoute = (route: string) => {
   const [path, search] = route.split('?')
   const query: Record<string, string> = {}
@@ -1613,91 +1482,25 @@ const goRoute = (route: string) => {
   router.push({ path, query })
 }
 
-/** E-44：今天已过期还没办掉的件数（与 headline 同口径） */
-const todayOverdueCount = computed(() => filteredRisks.value.filter((row) => overdueDays(row.dueTime) > 0).length)
-/** E-44：今日线三个数字点去哪 */
-const onTodayGo = (key: 'overdue' | 'follow' | 'collect') => {
-  if (key === 'collect') router.push({ path: '/channel/receivable-ledger', query: { focus: 'overdue' } })
-  else if (key === 'follow') router.push({ path: '/channel/project', query: { flag: 'follow-today' } })
-  else {
-    // 过期未处理：就在本页，滚到待办区
-    document.querySelector('.todo')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }
-}
-
-/** E-39：本周到期的应收期次笔数（来自风险清单中的应收临期/逾期） */
-const weekToCollect = computed(
-  () =>
-    risks.value.filter((row) =>
-      ['overdue_receivable', 'receivable_due_soon', 'invoiced_not_received', 'contract_promise_due', 'debt_promise_due'].includes(
-        String(row.kind)
-      )
-    ).length
-)
-/** E-39：本周到期的交付节点数（里程碑 + 交付事项临期） */
-const weekToDeliver = computed(
-  () => risks.value.filter((row) => String(row.kind).includes('milestone') || String(row.kind).startsWith('delivery')).length
-)
-/** E-39：三问点去哪 */
-const onWeekGo = (key: 'sign' | 'collect' | 'deliver') => {
-  if (key === 'sign') router.push({ path: '/channel/project', query: { tab: 'pending_contract' } })
-  else if (key === 'collect') router.push({ path: '/channel/receivable-ledger', query: { focus: 'overdue' } })
-  else goDeliver()
-}
-/** 交付：有「我的任务」标签页的人去任务页，其余人回项目看板交付中 */
-const goDeliver = () => {
-  router.push({ path: '/channel/project', query: { tab: 'delivering' } })
-}
-
-/** E-36：数据体检（只在有 data-check 查询权时拉；拿不到就不渲染） */
-const dataCheck = ref<DataCheckSummary | null>(null)
-const loadDataCheck = async () => {
-  if (!checkPermi(['channel:data-check:query'])) return
-  try {
-    dataCheck.value = await DataCheckApi.summary()
-  } catch {
-    dataCheck.value = null
-  }
-}
-/** 点差异卡：缺价 / 未补合同 / 无跟进都去项目看板（带上对应预设或筛选） */
-const onDataCheckCard = (card: { key: string; label: string; hint?: string | null }) => {
-  if (['missingCost', 'missingAgreed'].includes(card.key)) {
-    router.push({ path: '/channel/project', query: { flag: 'missing-price' } })
-    return
-  }
-  if (card.key === 'wonWithoutContract') {
-    router.push({ path: '/channel/project', query: { tab: 'pending_contract' } })
-    return
-  }
-  if (card.key === 'noFollowUp') {
-    router.push({ path: '/channel/project', query: { flag: 'stale-follow' } })
-    return
-  }
-  ElMessage.info(`${card.label}：${card.hint ?? '请到对应页面补录'}`)
-}
-
 const getData = async () => {
   loading.value = true
-  loadChanges()
-  loadDataCheck()
   try {
     const canDebt = canSecret.value && checkPermi(['channel:debt:query'])
-    const [dash, d, w, stuck, fc, reminders] = await Promise.all([
+    // R-01：撤掉「未来 3 个月」与「承诺走势」后，没再用到的整月周报 / 三个月预测请求一并停掉
+    const [dash, d, stuck, reminders, w] = await Promise.all([
       DashboardApi.getSummary({ ownerUserId: ownerUserId.value }),
       canDebt ? DebtApi.summary().catch(() => undefined) : Promise.resolve(undefined),
-      canDebt ? KpiApi.weekly().catch(() => undefined) : Promise.resolve(undefined),
       canDebt ? DebtApi.stuckDeals().catch(() => []) : Promise.resolve([]),
-      canDebt ? DebtApi.forecast({ months: 3 }).catch(() => undefined) : Promise.resolve(undefined),
       canDebt ? DebtPromiseApi.dueReminders().catch(() => []) : Promise.resolve([]),
+      canDebt ? KpiApi.weekly().catch(() => undefined) : Promise.resolve(undefined),
       loadRiskScores()
     ])
     summary.value = dash
     debt.value = d
-    weekly.value = w
     stuckDeals.value = stuck ?? []
-    forecast.value = fc
     promiseReminders.value = reminders ?? []
-    await Promise.all([loadMyLedger(), loadPromises()])
+    weekly.value = w
+    await loadMyLedger()
   } finally {
     loading.value = false
   }
@@ -1761,31 +1564,7 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   justify-content: space-between;
 }
 
-/* 四期：顶部记一笔条 + 历史老账折叠条 */
-.record-bar {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  height: 46px;
-  padding: 0 14px;
-  margin-bottom: 12px;
-  font-size: 13px;
-  color: var(--el-text-color-placeholder);
-  cursor: pointer;
-  background: var(--ch-surface, #fff);
-  border: 1px solid var(--ch-border, var(--el-border-color));
-  border-radius: var(--ch-radius-btn, 6px);
-}
-
-.record-bar:hover {
-  color: var(--el-color-primary);
-  border-color: var(--el-color-primary);
-}
-
-.record-bar__icon {
-  font-size: 15px;
-}
-
+/* 四期：历史老账折叠条（记一笔条已在 R-01 撤掉，顶栏已常驻入口） */
 .stale-bar {
   display: flex;
   flex-wrap: wrap;
@@ -1914,20 +1693,9 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   color: var(--el-color-primary);
 }
 
-.ask__item.is-link:hover /* P-03：KPI 指标带：统一白底细边框、16/20 内边距、26px 等宽大字、副提示单行 */
-.ask {
-  border: 1px solid var(--ch-border, var(--el-border-color));
-  border-radius: 8px;
-  overflow: hidden;
-}
-
-.ask__item {
-  padding: 16px 20px;
-  min-width: 0;
-}
-
-.ask__label {
-  color: var(--el-color-primary);
+/* 04 的规则：每个数字都能点进对应列表，鼠标移上去要能看出来（R-01：只在 KPI 格子上变底色） */
+.ask__item.is-link:hover {
+  background: var(--ch-surface-subtle, var(--el-fill-color-light));
 }
 
 /* P-03：KPI 指标带：统一白底细边框、16/20 内边距、26px 等宽大字、副提示单行 */
@@ -2173,48 +1941,55 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
 }
 
 /* 这周要催的钱 */
+/* R-01：右栏《待催回款》——名字在左、金额与按钮同行基线对齐（不再上下掉行） */
 .money-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--ch-border-light, var(--el-border-color-lighter));
+}
+
+.money-row__main {
+  flex: 1;
+  min-width: 0;
+}
+
+.money-row__name {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ch-ink, var(--el-text-color-primary));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.money-row__sub {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--dash-muted);
+}
+
+.money-row__right {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
   gap: 10px;
-  padding: 6px 0;
-  border-bottom: 1px dashed var(--el-border-color-lighter);
+  white-space: nowrap;
+}
 
-  &:last-of-type {
-    border-bottom: none;
-  }
+.money-row__right b {
+  display: inline;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
 
-  &__name {
-    font-size: 13px;
-    /* 项目名最多两行，超出省略 */
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
-
-  &__sub {
-    margin-top: 2px;
-    font-size: 12px;
-    color: var(--dash-muted);
-  }
-
-  &__right {
-    flex-shrink: 0;
-    text-align: right;
-    white-space: nowrap;
-
-    b {
-      display: block;
-      font-variant-numeric: tabular-nums;
-    }
-
-    span {
-      font-size: 12px;
-      color: var(--dash-muted);
-    }
-  }
+.money-row__right span {
+  font-size: 12px;
+  color: var(--dash-muted);
 }
 
 /* 未来 3 个月要收的钱 */
@@ -2344,17 +2119,13 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
 }
 
 .todo__row {
-  display: grid;
-  /* 三区：左 84px 时间 / 中自适应 / 右固定 176px（金额与动作坞共用同一格，切换不挪位） */
-  grid-template-columns: 84px minmax(0, 1fr) 176px;
-  gap: 12px;
+  display: flex;
   align-items: center;
-  padding: 10px 6px;
-  cursor: pointer;
+  gap: 12px;
+  padding: 10px 8px;
   border-radius: 6px;
-  transition:
-    opacity 0.2s ease,
-    transform 0.2s ease;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
 }
 
 /* 办掉瞬间的淡出：先「划掉」再移除，不会砰地消失 */
@@ -2377,6 +2148,11 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
 }
 
 /* 中区：主标题 + 一条浅灰副信息 */
+.todo__main {
+  flex: 1;
+  min-width: 0;
+}
+
 .todo__meta {
   margin-top: 2px;
   font-size: 12px;
@@ -2388,13 +2164,11 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
 
 /* 右区：金额与动作坞叠在同一格，默认只露金额 */
 .todo__right {
-  grid-column: 3;
-  grid-row: 1;
-  justify-self: end;
+  flex: 0 0 auto;
+  min-width: 120px;
   display: flex;
   justify-content: flex-end;
   align-items: center;
-  min-width: 0;
 }
 
 .todo__money {
@@ -2421,9 +2195,11 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
 
 /* 勾选框占在「到期」那 64px 里，勾了也不会把正文挤歪 */
 .todo__pick {
-  display: flex;
+  flex: 0 0 88px;
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  white-space: nowrap;
   cursor: default;
 }
 
@@ -2835,41 +2611,5 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
 }
 
 /* E-62：待办排序切换 */
-.todo__sort {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  margin-left: auto;
-  padding: 2px;
-  background: var(--el-fill-color-light);
-  border-radius: 6px;
 
-  button {
-    height: 22px;
-    padding: 0 8px;
-    font-size: 12px;
-    color: var(--el-text-color-regular);
-    background: transparent;
-    border: none;
-    border-radius: 4px;
-    cursor: pointer;
-
-    &.is-active {
-      color: var(--el-color-primary);
-      background: var(--el-bg-color);
-      font-weight: 500;
-    }
-
-    &:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
-    }
-  }
-}
-
-.todo__sort-label {
-  padding-left: 4px;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-}
 </style>

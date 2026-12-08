@@ -16,6 +16,8 @@
       >
         <span class="sidenav-page__label">{{ item.label }}</span>
         <span v-if="item.badge && item.badge() > 0" class="sidenav-page__badge">{{ item.badge() > 99 ? '99+' : item.badge() }}</span>
+        <!-- R-02：子页里的「一行轻提示」（如待补票号），收到所在项后面，不再压在整页头顶占半屏 -->
+        <span v-if="item.hint && item.hint()" class="sidenav-page__hint" :title="item.hint()">{{ item.hint() }}</span>
       </div>
     </nav>
     <div class="sidenav-page__body">
@@ -35,7 +37,15 @@ defineOptions({ name: 'ChannelSideNavPage' })
 
 const props = defineProps<{
   /** 每项：key + 标题 + 组件（用 defineAsyncComponent 按需加载）。一项可以装多个组件，依次往下排 */
-  tabs: { key: string; label: string; comp: Component | Component[]; perm?: string[]; badge?: () => number }[]
+  tabs: {
+    key: string
+    label: string
+    comp: Component | Component[]
+    perm?: string[]
+    badge?: () => number
+    /** 一行轻提示文字（如「3 张票未填票号」），在该项旁以小字显示 */
+    hint?: () => string
+  }[]
   /** 默认选中的项 */
   defaultTab?: string
 }>()
@@ -114,6 +124,22 @@ defineExpose({ select, current: active })
   background: var(--el-color-primary-light-9);
   color: var(--el-color-primary);
   font-weight: 600;
+}
+
+/* R-02：子页轻提示——不抢眼的小字，悬停看全句 */
+.sidenav-page__hint {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--el-color-warning-dark-2);
+}
+
+.sidenav-page__item:not(.is-active) .sidenav-page__hint {
+  color: var(--el-text-color-placeholder);
 }
 
 .sidenav-page__body {
