@@ -542,6 +542,13 @@ v-if="scope.row.status === 'issued'" v-hasPermi="['channel:invoice:void']"
         </el-table>
       </section>
 
+      <!-- E-77：「收」页签头的收款进度环（只对能看合同金额的人显示） -->
+      <ReceiptArc
+        v-if="isGroupTab('receipt') && canContract"
+        :contract="Number(amounts?.ownContractAmount ?? 0)"
+        :invoiced="Number(amounts?.invoicedAmount ?? 0)"
+        :received="Number(amounts?.receivedAmount ?? 0)"
+      />
       <section v-if="isGroupTab('receipt')" id="opp-section-receipt" class="opp-section">
         <div class="opp-section__head">
           <span class="opp-section__title">到账/核销 {{ receipts.length }}</span>
@@ -966,6 +973,7 @@ import ProjectDeliveryItemPanel from '../project/detail/ProjectDeliveryItemPanel
 import ProjectWinCardPanel from '../project/detail/ProjectWinCardPanel.vue'
 import ProjectPnlPanel from '../project/detail/ProjectPnlPanel.vue'
 import ProjectMemberSharePanel from '../project/detail/ProjectMemberSharePanel.vue'
+import ReceiptArc from './ReceiptArc.vue'
 import ChangeForm from '../change/ChangeForm.vue'
 import PlanCollectionDrawer from '../project/detail/PlanCollectionDrawer.vue'
 import InvoiceRedOffsetDrawer from '../invoice/InvoiceRedOffsetDrawer.vue'

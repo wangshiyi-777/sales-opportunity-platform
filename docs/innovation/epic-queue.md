@@ -139,7 +139,7 @@
 | **E-74** | ✅ 已落地 | `web-admin/src/views/channel/debt/index.vue` | **欠款页「锁定金额快照」**：一键把当前渠道的还欠合计复制成一句「截至今日还欠 X」，并带上时间，用于对外沟通口径。 | 仅欠款权限；只读。 |
 | **E-75** | ✅ 已落地 | `web-admin/src/views/channel/project/detail/ProjectDeliveryItemPanel.vue` | **交付事项「按人看板」**：分组可再切「按责任人」，每人一组并给未完成条数与人天合计，一眼看谁压着活。 | 人天仅 PM/总控可见。 |
 | **E-76** | ✅ 已落地 | `web-admin/public/m/index.html` | **移动端「上周 vs 本周」小条**：首页数字卡下加一行本周与上周对比（签约 / 到账），只给有欠款权限的人。 | 沿用 `channel:debt:query`。 |
-| **E-77** | 待落地 | `web-admin/src/views/channel/opportunity/OpportunityDetailDrawer.vue` | **商机详情「收款进度环」**（在「收」页签头）：合同 / 已开票 / 已收三段弧形进度，中心写还欠金额。 | 仅合同查看权。 |
+| **E-77** | ✅ 已落地 | `web-admin/src/views/channel/opportunity/OpportunityDetailDrawer.vue` | **商机详情「收款进度环」**（在「收」页签头）：合同 / 已开票 / 已收三段弧形进度，中心写还欠金额。 | 仅合同查看权。 |
 | **E-78** | 待落地 | `web-admin/src/views/channel/reviewboard/index.vue` | **复盘「渠道贡献前五」条**：按回款排前五渠道，横向条带本月与上月对比。 | 渠道名与金额按权限。 |
 | **E-79** | 待落地 | `web-admin/src/views/channel/projectrisk/index.vue` | **风险页「一键生成周会播报」**：把筛选后的风险拼成「本周风险三句话」，复制即用。 | 金额仅欠款权限。 |
 | **E-80** | 待落地 | `web-admin/src/views/channel/project/board.vue` | **看板「跨页选中保持」**：切页 / 切页签后顶部提示「上页还选了 N 条」，可一键带回或清空。 | 仅展示。 |
