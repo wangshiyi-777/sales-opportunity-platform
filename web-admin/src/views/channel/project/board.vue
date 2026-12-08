@@ -181,7 +181,7 @@ v-if="canPresales" class="board-chip" :class="{ 'is-active': query.flag === 'fol
           </el-tooltip>
         </template>
         <template #default="{ row }">
-          <div class="segments">
+          <div v-if="!isApple" class="segments">
             <span
               v-for="step in visibleSegments"
               :key="step.key"
@@ -190,7 +190,7 @@ v-if="canPresales" class="board-chip" :class="{ 'is-active': query.flag === 'fol
               :title="step.label"
             ></span>
           </div>
-          <div class="stage-pill" :class="stagePillTone(row)">
+          <div v-else class="stage-pill" :class="stagePillTone(row)">
             <ChIcon :name="stageRingName(row)" :progress="stageRingProgress(row)" :size="12" />
             <span class="stage-pill__text">{{ stageText(row) }}</span>
           </div>
@@ -410,6 +410,7 @@ import BoardStageAdvance from './BoardStageAdvance.vue'
 import BoardOwnerPicker from './BoardOwnerPicker.vue'
 import BoardKeepSelection from './BoardKeepSelection.vue'
 import ChIcon from '../components/ChIcon.vue'
+import { useUiEdition } from '@/hooks/web/useUiEdition'
 import { applyQuickFollowPatch } from './useInlineFollow'
 import { FOCUS_BOARD_SEARCH } from '../components/command/useCommandPalette'
 import { useWindowSize } from '@vueuse/core'
@@ -422,6 +423,8 @@ import { useWindowSize } from '@vueuse/core'
  * 口径见后端 ChannelProjectBoardService。
  */
 defineOptions({ name: 'ChannelProjectBoard' })
+
+const { isApple } = useUiEdition()
 
 const {
   capPresales, capContractView, capFinanceOps, capSecret, capCustomerContact,
@@ -1465,10 +1468,6 @@ onUnmounted(() => {
   max-width: 100%;
 }
 
-:global(html[data-ui-edition='apple']) .segments {
-  display: none;
-}
-
 .segment {
   flex: 1;
   height: 6px;
@@ -1501,10 +1500,6 @@ onUnmounted(() => {
   line-height: 1;
   border: 0.5px solid transparent;
   border-radius: 999px;
-}
-
-:global(html[data-ui-edition='classic']) .stage-pill {
-  display: none;
 }
 
 .stage-pill__text {

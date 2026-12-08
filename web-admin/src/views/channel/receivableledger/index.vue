@@ -410,7 +410,7 @@
           <span v-else class="ledger-muted">没催过</span>
         </template>
       </el-table-column>
-      <el-table-column label="操作" align="center" width="126" fixed="right">
+      <el-table-column label="操作" align="center" width="144" fixed="right">
         <template #default="{ row }">
           <div class="ledger-ops">
             <!-- 没有开票权限的商务（通常只有指令权）也能把这件事推给财务，不再是死胡同 -->
