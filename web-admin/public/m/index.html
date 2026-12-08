@@ -712,10 +712,29 @@
       }
       .ledger .item .note {
         display: block;
+        max-width: 100%;
+        padding-left: 8px;
+        overflow: hidden;
         font-family: -apple-system, 'PingFang SC', sans-serif;
         font-size: 12px;
         font-weight: 400;
+        line-height: 1.5;
         color: var(--ink-3);
+        text-align: right;
+        text-overflow: ellipsis;
+      }
+      /* 七期：账本行左侧留白，右侧副行（欠款 46.91 万 − 已还 101.00 万）不再顶到卡片边缘被裁 */
+      .ledger .item {
+        padding-left: 4px;
+        padding-right: 4px;
+        gap: 10px;
+      }
+      .ledger .item > span:first-child {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
       .ledger .item.danger .amt {
         color: var(--seal);
@@ -2064,6 +2083,23 @@
       .btn.primary {
         background: var(--ap-cobalt);
         border-color: var(--ap-cobalt);
+      }
+
+      /* 分组内一行一条：日 0.5px 浅灰切线，夜 0.5px 6.5~8% 白切线（不再亮白 1px） */
+      .item + .item,
+      .group .item + .item,
+      .task-item + .task-item,
+      .inbox-list .item + .item {
+        border-top: 0.5px solid var(--ap-line-soft);
+      }
+      .ledger .item {
+        border: 0;
+        border-top: 0.5px solid var(--ap-line-soft);
+        border-radius: 0;
+        background: transparent;
+      }
+      .ledger .item:first-child {
+        border-top: 0;
       }
 
       /* 通用分组卡：0.5px 细切线 + 13px 圆角，去掉老版阴影 */

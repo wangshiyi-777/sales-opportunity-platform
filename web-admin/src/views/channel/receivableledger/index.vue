@@ -378,7 +378,7 @@
         </template>
       </el-table-column>
       <!-- 三种状态各有起算口径，列头写清，避免和对方对不上 -->
-      <el-table-column label="天数" align="center" width="84">
+      <el-table-column label="天数" align="center" width="98">
         <template #header>
           <span
             class="ledger-help__label"
@@ -1560,8 +1560,10 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   color: var(--el-text-color-placeholder);
 }
 
+/* 七期：起算日整段不可拆行，否则 2026-10-19 会被断成「2026- / 10-19」 */
 .ledger-days__since {
   font-size: 11px;
+  white-space: nowrap;
 }
 
 /* E-66：按金额 / 按优先级 切换 */
