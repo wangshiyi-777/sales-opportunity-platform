@@ -142,4 +142,4 @@
 | **E-77** | ✅ 已落地 | `web-admin/src/views/channel/opportunity/OpportunityDetailDrawer.vue` | **商机详情「收款进度环」**（在「收」页签头）：合同 / 已开票 / 已收三段弧形进度，中心写还欠金额。 | 仅合同查看权。 |
 | **E-78** | ✅ 已落地 | `web-admin/src/views/channel/reviewboard/index.vue` | **复盘「渠道贡献前五」条**：按回款排前五渠道，横向条带本月与上月对比。 | 渠道名与金额按权限。 |
 | **E-79** | ✅ 已落地 | `web-admin/src/views/channel/projectrisk/index.vue` | **风险页「一键生成周会播报」**：把筛选后的风险拼成「本周风险三句话」，复制即用。 | 金额仅欠款权限。 |
-| **E-80** | 待落地 | `web-admin/src/views/channel/project/board.vue` | **看板「跨页选中保持」**：切页 / 切页签后顶部提示「上页还选了 N 条」，可一键带回或清空。 | 仅展示。 |
+| **E-80** | ✅ 已落地 | `web-admin/src/views/channel/project/board.vue` | **看板「跨页选中保持」**：切页 / 切页签后顶部提示「上页还选了 N 条」，可一键带回或清空。 | 仅展示。 |

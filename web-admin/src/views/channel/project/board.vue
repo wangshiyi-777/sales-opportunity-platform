@@ -129,6 +129,14 @@ v-if="canPresales" class="board-chip" :class="{ 'is-active': query.flag === 'fol
       </button>
     </div>
 
+    <!-- E-80：跨页勾着的单 -->
+    <BoardKeepSelection
+      :ids="keepIds"
+      :restorable="restorableIds.length"
+      @restore="restoreKeep"
+      @clear="clearKeep"
+    />
+
     <!-- 列表 -->
     <div class="board-split">
     <el-skeleton v-if="firstLoading" :rows="8" animated class="mt-10px" />
@@ -141,8 +149,11 @@ v-if="canPresales" class="board-chip" :class="{ 'is-active': query.flag === 'fol
       row-key="opportunityId"
       ref="tableRef"
       :row-class-name="rowClassName"
+      @selection-change="onKeepSelection"
       @row-click="openPeek"
     >
+      <!-- E-80：勾选跨页保持（本机记忆，按会话 key 区分） -->
+      <el-table-column type="selection" width="40" reserve-selection />
       <!-- P-04：右栏速览打开时左表自动收成 3 列目录（项目 / 阶段 / 合同与已收），避免 8 列挤扁 -->
       <el-table-column label="项目" :min-width="isSplitOpen ? 210 : 230">
         <template #default="{ row }">
@@ -406,6 +417,7 @@ import ContractMicroBar from './ContractMicroBar.vue'
 import BoardSavedViews from './BoardSavedViews.vue'
 import BoardStageAdvance from './BoardStageAdvance.vue'
 import BoardOwnerPicker from './BoardOwnerPicker.vue'
+import BoardKeepSelection from './BoardKeepSelection.vue'
 import { applyQuickFollowPatch } from './useInlineFollow'
 import { FOCUS_BOARD_SEARCH } from '../components/command/useCommandPalette'
 import { useWindowSize } from '@vueuse/core'
@@ -536,6 +548,56 @@ const compact = computed(() => density.value === 'compact')
  * 推进成功后只补当前行：阶段文字 + 谈那一格变成「做完」。
  * 不整表重拉——重拉会让列表滚回顶部、也更慢。
  */
+// ---------------------------------------------------------------- E-80 跨页勾选保持
+
+/**
+ * 勾哪些单存在本机（localStorage），key 带上「页面会话」：
+ * 同一组筛选条件回来还是同一批；换筛选条件就是另一批，不互相污染。
+ * 原本表格没有勾选列——这里为了让「翻页回头批量处理」真正省事才加上。
+ */
+/** 直接借表格现有的 ref（tableRef）做勾选回填，不额外再挂一个 ref */
+
+const tableRef = ref()
+const KEEP_KEY = 'channel-board-keep-selection-v1'
+const keepIds = ref<number[]>(loadKeep())
+
+function loadKeep(): number[] {
+  try {
+    const raw = localStorage.getItem(KEEP_KEY)
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed.filter((item) => typeof item === 'number') : []
+  } catch {
+    return []
+  }
+}
+watch(keepIds, (ids) => localStorage.setItem(KEEP_KEY, JSON.stringify(ids)), { deep: true })
+
+/** 当前视图里还在的那几条 */
+const restorableIds = computed(() => rows.value.filter((row) => keepIds.value.includes(row.opportunityId)))
+
+/** 只把当前页勾到的合进来；取消勾选就从记忆里去掉 */
+const onKeepSelection = (picked: ProjectBoardRow[]) => {
+  const pageIds = new Set(rows.value.map((row) => row.opportunityId))
+  const pickedIds = new Set(picked.map((row) => row.opportunityId))
+  const kept = keepIds.value.filter((id) => !pageIds.has(id))
+  keepIds.value = [...kept, ...pageIds].filter((id) => !pageIds.has(id) || pickedIds.has(id))
+}
+
+/** 一键带回：把还在当前视图里的几行重新勾上 */
+const restoreKeep = () => {
+  if (!rows.value.length) return
+  nextTick(() => {
+    for (const row of rows.value) {
+      if (keepIds.value.includes(row.opportunityId)) tableRef.value?.toggleRowSelection?.(row, true)
+    }
+  })
+}
+
+const clearKeep = () => {
+  keepIds.value = []
+  tableRef.value?.clearSelection?.()
+}
+
 /** E-70：换完负责人，直接改本行显示，不等整页刷新 */
 const onOwnerChanged = (row: ProjectBoardRow, ownerName: string, lockVersion?: number | null) => {
   row.ownerName = ownerName
@@ -869,7 +931,7 @@ const { width: windowWidth } = useWindowSize()
 const isNarrowScreen = computed(() => (windowWidth.value ?? 1440) < 1100)
 /** 分栏打开：只有宽屏且选中某一行才算，这时左表收成 3 列 */
 const isSplitOpen = computed(() => !!peekRowId.value && !isNarrowScreen.value)
-const tableRef = ref()
+/** 表格 ref 提前声明：E-80 勾选回填要借它（下方 P-04 分栏逻辑也用） */
 const peekIndex = computed(() => rows.value.findIndex((row) => row.opportunityId === peekRowId.value))
 const peekRow = computed<ProjectBoardRow | null>(() => rows.value[peekIndex.value] ?? null)
 const peekPosition = computed(() => ({ index: Math.max(peekIndex.value, 0), total: rows.value.length }))
