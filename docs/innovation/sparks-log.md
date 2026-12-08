@@ -19,6 +19,11 @@
 
 ## 二、已落地亮点记录（Shipped）
 
+### 2026-12-08 「第六阶段 E-73」工作台空状态向导
+
+- 落地：待办为空时不再只有「安心推进」，`DashEmptyStarter.vue` 给三条起步入口：记一条跟进（直接落到最近在推进那单的跟进页签）、找一单新的（商机列表·谈判中）、看这周为什么没签下来（本周复盘）；每条按 `channel:opportunity:query` / `channel:follow-up:create` / `channel:debt:query` 显隐，没有可用入口时退回一句话。
+- 门禁：`check-ux-boldness.sh` / `pnpm ts:check` / `check-channel-services.sh` 全绿；eslint 0 error。
+
 ### 2026-12-08 「第六阶段 E-72」项目损益「三条线」
 
 - 落地：`PnlThreeLines.vue` 把「合同（净收入 + 法定成本）/ 已收（现金流 + 法定成本）/ 成本（法定外部成本）」画在同一条比例尺上，竖线标出合同额位置；脚注给出「还有 X 没收到」或「成本比合同多 X，这单在亏」，亏损时成本条转红。金额只对 `canSecret` 显示；其他人只看到合同与已收两条与进度说明，不出现任何成本数字。

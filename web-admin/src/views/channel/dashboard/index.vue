@@ -213,7 +213,16 @@
             这个类型眼下没有要处理的事。
             <el-button link type="primary" size="small" @click="activeKind = ''">看全部</el-button>
           </template>
-          <template v-else>没有要处理的事，安心推进。</template>
+          <!-- E-73：真的一件都没有时给三条起步入口，而不是一句话打发 -->
+          <DashEmptyStarter
+            v-else
+            :can-opportunity="checkPermi(['channel:opportunity:query'])"
+            :can-follow-up="checkPermi(['channel:follow-up:create'])"
+            :can-review="checkPermi(['channel:debt:query'])"
+            :latest-opportunity-id="latestOpportunityId"
+            @follow-up="(id) => goFollowUp(id)"
+            @go="goRoute"
+          />
         </div>
         <template v-else>
           <div v-for="group in todoGroups" :key="group.key" class="todo__group">
@@ -561,6 +570,7 @@ import DashMorningBrief from './DashMorningBrief.vue'
 import DashDataCheckCards from './DashDataCheckCards.vue'
 import DashWeekThreeQuestions from './DashWeekThreeQuestions.vue'
 import DashTopCalls from './DashTopCalls.vue'
+import DashEmptyStarter from './DashEmptyStarter.vue'
 import DashTodayLine from './DashTodayLine.vue'
 import { DataCheckApi, type DataCheckSummary } from '@/api/channel/datacheck'
 import DashboardChasePreviewDrawer from './DashboardChasePreviewDrawer.vue'
@@ -1081,6 +1091,11 @@ const openChaseByContract = (contractId: number, name?: string) => {
   chaseDrawerRef.value?.setLogEnabled?.(false)
   chaseDrawerRef.value?.open(contractId, name)
 }
+/** E-73：最近还在推进的一单，空状态时用它「记一条跟进」 */
+const latestOpportunityId = computed(() => risks.value.find((row) => row.opportunityId)?.opportunityId ?? null)
+/** 空状态「记一条跟进」：直接落到这单的跟进页签 */
+const goFollowUp = (id: number) => openProjectDetail(id, { tab: 'followup', action: 'followup' })
+
 // E-68：「今天先打这三个电话」点一行直接落到跟进页签，而不是概览再让人自己找
 const openTopCall = (row: DashboardRisk) => {
   if (row.opportunityId) {
