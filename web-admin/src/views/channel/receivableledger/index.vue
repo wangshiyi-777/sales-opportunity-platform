@@ -1,5 +1,30 @@
 <template>
   <ContentWrap>
+    <!--
+      V-02：台账页头。原来一进页就是裸排的指标数字，和看板 / 工作台的「标题 + 副文案」断裂；
+      这里补一行标题，复制清单与导出挪到右端同排（原来塞在指标带里把可点指标挤花）。
+    -->
+    <div class="ledger-head">
+      <div class="ledger-head__text">
+        <h2>回款台账</h2>
+        <span>每行一份已签本方合同，点上方指标直接筛</span>
+      </div>
+      <div class="ledger-head__actions">
+        <el-button
+          link
+          type="primary"
+          :loading="copying"
+          :disabled="!copyMeta || count(focus) === 0"
+          @click="copyFocusList"
+        >
+          复制清单{{ copyMeta && count(focus) > 0 ? `（${count(focus)} 单）` : '' }}
+        </el-button>
+        <el-button link :loading="copying" :disabled="!list.length" @click="exportFocusCsv"
+          >导出表格</el-button
+        >
+      </div>
+    </div>
+
     <!-- 汇总 -->
     <div class="ledger-summary">
       <!-- P-07：指标带可点，点了直接筛到对应行；激活态底部 2px 主色线 -->
@@ -42,12 +67,6 @@
         >
           其中 90 天以上 {{ formatWan(summary?.overdueOver90) }}
         </i>
-      </div>
-      <div v-if="copyMeta && count(focus) > 0" class="ledger-summary__copy">
-        <el-button link type="primary" :loading="copying" @click="copyFocusList">
-          复制{{ copyMeta.title }}清单（{{ count(focus) }} 单）
-        </el-button>
-        <el-button link :loading="copying" @click="exportFocusCsv">导出表格</el-button>
       </div>
     </div>
 
@@ -252,11 +271,21 @@
       <!-- E-71：展开看这一单排了几期、每期到哪一步（只读，点一期去收） -->
       <el-table-column type="expand" width="32">
         <template #default="{ row }">
-          <LedgerPlanPuzzle
-            :plans="plansOf(row.contractId)"
-            :show-amount="canSeeAmount"
-            @open="openPlanReceipt"
-          />
+          <div class="ledger-expand">
+            <LedgerPlanPuzzle
+              :plans="plansOf(row.contractId)"
+              :show-amount="canSeeAmount"
+              @open="openPlanReceipt"
+            />
+            <!-- V-02：原来独占两列的「未开票 / 开票未收」挪到这里，数据一眼找得到但不占列宽 -->
+            <div class="ledger-expand__foot">
+              未开票 <b class="ch-num">{{ formatAmount(row.uninvoiced) }}</b>
+              <span class="ledger-expand__sep">·</span>
+              开票未收 <b class="ch-num">{{ formatAmount(row.invoicedUnreceived) }}</b>
+              <span class="ledger-expand__sep">·</span>
+              起算 {{ row.stuckSince || '—' }}
+            </div>
+          </div>
         </template>
       </el-table-column>
       <template #empty>
@@ -266,9 +295,9 @@
         </div>
         <div v-else class="ledger-empty">当前筛选没有合同。换个筛选或清空关键字试试。</div>
       </template>
-      <el-table-column label="项目 / 渠道" min-width="220">
+      <el-table-column label="项目 / 渠道" min-width="200">
         <template #default="{ row }">
-          <el-button link type="primary" @click="openOpportunity(row)">{{
+          <el-button link type="primary" class="ledger-name" @click="openOpportunity(row)">{{
             row.opportunityName
           }}</el-button>
           <span v-if="touchedThisWeek(row.contractId)" class="ledger-touched" title="本周已标为催过">本周已催</span>
@@ -277,14 +306,20 @@
           </div>
         </template>
       </el-table-column>
-      <el-table-column label="合同额" align="right" width="120">
-        <template #default="{ row }">{{ formatWan(row.contractAmount) }}</template>
+      <!-- V-02：表格里的金额一律精确到分、等宽右对齐（「万」只留顶部汇总带），同一列不再混排两种单位 -->
+      <el-table-column label="合同额" align="right" width="104" class-name="ch-num">
+        <template #default="{ row }">{{ formatAmount(row.contractAmount) }}</template>
       </el-table-column>
-      <el-table-column label="已开票 / 已收" align="right" width="180">
+      <el-table-column label="已开票 / 已收" align="right" width="150">
         <template #default="{ row }">
-          <div>
-            {{ formatWan(row.invoiced) }} / {{ formatWan(row.received) }}
-            <span class="ledger-muted">回收 {{ percent(row.received, row.contractAmount) }}%</span>
+          <!-- V-02：格内只两层——金额一行 + 微刻度一条；回收率挪进悬停提示，不再挤第三层 -->
+          <div
+            class="ledger-money"
+            :title="`已开票 ${formatAmount(row.invoiced)} · 已收 ${formatAmount(row.received)} · 回收 ${percent(row.received, row.contractAmount)}%`"
+          >
+            <span class="ch-num">{{ formatAmount(row.invoiced) }}</span>
+            <span class="ledger-money__sep">/</span>
+            <span class="ch-num">{{ formatAmount(row.received) }}</span>
           </div>
           <!-- P-07：与项目看板同一套 5px 三段微刻度（合同 / 已开票 / 已收 + 逾期尾段） -->
           <ContractMicroBar
@@ -298,42 +333,37 @@
           />
         </template>
       </el-table-column>
-      <el-table-column label="未开票" align="right" width="110">
-        <template #default="{ row }">{{ formatWan(row.uninvoiced) }}</template>
-      </el-table-column>
-      <el-table-column label="开票未收" align="right" width="110">
-        <template #default="{ row }">{{ formatWan(row.invoicedUnreceived) }}</template>
-      </el-table-column>
-      <el-table-column label="逾期" align="right" width="110">
+      <el-table-column label="逾期" align="right" width="96" class-name="ch-num">
         <template #default="{ row }">
-          <span v-if="Number(row.overdue) > 0" class="ledger-danger">{{
-            formatWan(row.overdue)
-          }}</span>
+          <span v-if="Number(row.overdue) > 0" class="ledger-danger">{{ formatAmount(row.overdue) }}</span>
           <span v-else class="ledger-muted">—</span>
         </template>
       </el-table-column>
-      <!-- E-66：催收优先级（分数 + 三条理由） -->
-      <el-table-column label="催收优先" align="center" width="96">
+      <!-- V-02：催收优先级并进「卡在哪」的悬停提示，不再单占一列 -->
+      <el-table-column label="卡在哪" align="center" width="110">
         <template #default="{ row }">
-          <LedgerPriorityBadge :priority="priorityOf(row)" />
-        </template>
-      </el-table-column>
-      <el-table-column label="卡在哪" align="center" width="120">
-        <template #default="{ row }">
-          <el-tag size="small" :type="stuckTagType(row.stuckWhere)">{{
-            stuckLabel(row.stuckWhere)
-          }}</el-tag>
-          <!-- 一单同时逾期又有票没收回时，别让人自己排先后：按发生先后标出「先催哪个」 -->
-          <div
-            v-if="row.primaryAction && row.primaryAction !== row.stuckWhere"
-            class="ledger-muted"
-            :title="row.primarySince ? '从 ' + row.primarySince + ' 算起，这件事更早' : ''"
-            >先催{{ stuckLabel(row.primaryAction) }}</div
-          >
+          <el-tooltip placement="top" :show-after="120">
+            <template #content>
+              <div class="ledger-pri-tip">
+                <div class="ledger-pri-tip__head">催收优先 {{ priorityOf(row).score }} 分</div>
+                <div v-for="reason in priorityOf(row).reasons" :key="reason">{{ reason }}</div>
+              </div>
+            </template>
+            <span class="ledger-stuck">
+              <el-tag size="small" :type="stuckTagType(row.stuckWhere)">{{
+                stuckLabel(row.stuckWhere)
+              }}</el-tag>
+              <span
+                v-if="row.primaryAction && row.primaryAction !== row.stuckWhere"
+                class="ledger-muted ledger-stuck__sub"
+                >先催{{ stuckLabel(row.primaryAction) }}</span
+              >
+            </span>
+          </el-tooltip>
         </template>
       </el-table-column>
       <!-- 三种状态各有起算口径，列头写清，避免和对方对不上 -->
-      <el-table-column label="天数" align="center" width="130">
+      <el-table-column label="天数" align="center" width="84">
         <template #header>
           <span
             class="ledger-help__label"
@@ -351,10 +381,10 @@
             {{ row.stuckDays }} 天
           </span>
           <span v-else class="ledger-muted">—</span>
-          <div v-if="row.stuckSince" class="ledger-muted">起算 {{ row.stuckSince }}</div>
+          <div v-if="row.stuckSince" class="ledger-muted ledger-days__since">起算 {{ row.stuckSince }}</div>
         </template>
       </el-table-column>
-      <el-table-column label="上次催" align="center" width="100">
+      <el-table-column label="上次催" align="center" width="78">
         <template #default="{ row }">
           <span
             v-if="row.daysSinceLastTouch != null"
@@ -365,7 +395,7 @@
           <span v-else class="ledger-muted">没催过</span>
         </template>
       </el-table-column>
-      <el-table-column label="操作" align="center" width="150" fixed="right">
+      <el-table-column label="操作" align="center" width="112" fixed="right">
         <template #default="{ row }">
           <!-- 没有开票权限的商务（通常只有指令权）也能把这件事推给财务，不再是死胡同 -->
           <el-button
@@ -463,7 +493,7 @@ import {
   ReceivableLedgerSummary,
   ReceivableLedgerUnallocated
 } from '@/api/channel/receivableledger'
-import { formatMoneyExact, formatWan, sumAmounts } from '../components/useChannelFormat'
+import { formatAmount, formatMoneyExact, formatWan, sumAmounts } from '../components/useChannelFormat'
 import { downloadCsv } from '../components/useChannelCsv'
 import PartySelect from '../debt/PartySelect.vue'
 import InvoiceForm from '../invoice/InvoiceForm.vue'
@@ -472,7 +502,6 @@ import ReceiptAllocationAllocateDialog from '../receiptallocation/ReceiptAllocat
 import ReceivableLedgerChaseDrawer from './ReceivableLedgerChaseDrawer.vue'
 import LedgerBatchChaseBar from './LedgerBatchChaseBar.vue'
 import LedgerDueWeekGroups from './LedgerDueWeekGroups.vue'
-import LedgerPriorityBadge from './LedgerPriorityBadge.vue'
 import LedgerPlanPuzzle from './LedgerPlanPuzzle.vue'
 import LedgerPromiseDueBar from './LedgerPromiseDueBar.vue'
 import { DebtPromiseApi, type DebtPromiseReminder } from '@/api/channel/debtpromise'
@@ -1314,6 +1343,117 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   color: var(--el-color-success);
   background: var(--el-color-success-light-9);
   border-radius: 3px;
+}
+
+/* V-02：页头 */
+.ledger-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+.ledger-head__text {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+
+  h2 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--el-text-color-primary);
+  }
+
+  span {
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+  }
+}
+
+.ledger-head__actions {
+  display: flex;
+  gap: 8px;
+  flex: none;
+}
+
+/* V-02：名称单行省略；金额格只两层；卡在哪带优先级提示 */
+/* V-02 复评：el-button 自带内边距/负外边距会把首字挤到列外，这里改回普通文本链接样式 */
+.ledger-name {
+  display: inline-block;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+  text-align: left;
+}
+
+.ledger-money {
+  white-space: nowrap;
+  font-size: 12px;
+
+  &__sep {
+    margin: 0 3px;
+    color: var(--el-text-color-placeholder);
+  }
+}
+
+.ledger-stuck {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+
+  &__sub {
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+}
+
+.ledger-pri-tip {
+  max-width: 220px;
+  font-size: 12px;
+  line-height: 1.7;
+
+  &__head {
+    font-weight: 600;
+    margin-bottom: 2px;
+  }
+}
+
+.ledger-expand {
+  padding: 0 4px;
+}
+
+.ledger-expand__foot {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+
+  b {
+    color: var(--el-text-color-regular);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.ledger-expand__sep {
+  margin: 0 6px;
+  color: var(--el-text-color-placeholder);
+}
+
+.ledger-days__since {
+  font-size: 11px;
 }
 
 /* E-66：按金额 / 按优先级 切换 */
