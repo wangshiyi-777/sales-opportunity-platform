@@ -47,3 +47,12 @@
 | **P-06** | 待落地 | `web-admin/src/views/channel/project/detail.vue`、`OpportunityDetailDrawer.vue` | **项目一页详情「抬头总览卡一体化 + 拖拽拆卡显性化入口」**：按图纸 §P-06 删掉中间生硬的 `<el-divider />`，将内嵌详情的「记跟进 / 登记到账 / 更多」上移合并至 `detail.vue` 顶栏右侧，并新增虚线轻胶囊 `+ 拖入或点选合同/水单拆卡`（点击可选文件上传拆卡，拖拽唤醒全页浮层）；顶部金额卡改为竖线分隔的统一等宽指标条。 | 拆卡按钮仅 `channel:inbox:create` 可见；补底价按钮仅 `canSecret` 可见。 |
 | **P-07** | 待落地 | `web-admin/src/views/channel/receivableledger/index.vue`、`accounts/index.vue` | **财务对账与渠道账本「微刻度条与可点击指标带视觉大一统」**：按图纸 §P-07 将回款台账行内臃肿的 `<el-progress>` 统一替换为 5px `<ContractMicroBar>`；顶部汇总升级为可点击原地过滤的统一等宽指标带（激活态底边 2px 主色线）。 | 严格遵守财务与渠道名录权限边界。 |
 | **P-08** | 待落地 | `web-admin/public/m/index.html` | **移动端 `/m/`「卡片两段式呼吸感精修与暗色模式零白块收口」**：按图纸 §P-08 清理 `/m/` 中残留的写死浅色背景；将首页待办卡统一为「上标题+右等宽金额 / 下超期标签+34px等高三键操作栏」两段式清爽结构，消除拥挤小字堆叠。 | 实跑通过 `MOBILE_JS_OK`，输入框字号 `≥16px`。 |
+
+---
+
+## 第三阶段：六期首页紧急大清场与全站去肿手术（R-01 ~ R-02，必读 `docs/product/六期首页大清场与全站去肿手术图纸.md` 严格执行！）
+
+| 编号 | 状态 | 主战场文件 | 紧急断舍离与版式修复规格（详见《六期首页大清场与全站去肿手术图纸.md》） | 权限与停机红线 |
+| :--- | :--- | :--- | :--- | :--- |
+| **R-01** | 待落地 | `web-admin/src/views/channel/dashboard/index.vue` | **首页紧急大清场与残缺注释车祸救治**：1）删除第 291 行残缺 HTML 注释裸露出的竖排乱码及第 1917 行损坏 CSS；2）彻底移除顶上堆叠的 6 层重复横幅（`DashTopCalls`、`DashWeekThreeQuestions`、`DashDataCheckCards`、`DashPromiseTrend`、`DashMorningBrief`、`DashTodayLine`、`.record-bar`）及右栏空洞的 `未来3个月要收的钱`，回归黄金三段；3）删掉待办头 `排序` 串，分组改为「钱与合同优先、商机停滞沉底默认限 5 条」；4）修复右栏 `.money-row__right` 为水平基线对齐。 | 上线前必过残缺注释扫描门禁。 |
+| **R-02** | 待落地 | `web-admin/src/views/channel/project/board.vue`、`finance/index.vue` | **项目看板与财务中心顶栏去肿收口**：1）将 `board.vue` 3 行顶栏压回 2 行；2）移除 `finance/index.vue` 头顶占半屏的 `<FinanceQueueBoard>` 大卡片块；3）执行 `bash deploy/deploy-live.sh --all` 部署上线，完成后全队列收官停机（**严禁自行续写任何新模块**）！ | 队列无 `待落地` 后立即输出 `Remaining: nothing` 停机！ |
