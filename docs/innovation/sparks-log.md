@@ -28,6 +28,7 @@
 - **A-08/A-09 财务与设置**：回款台账资金横梁改 5 格竖切线 + 已收/开票圆角微轨；设置左导航、遗留指标卡、风险矩阵统一曜石分组盒（并修掉「一眼分priority」中英混排）；全站 `el-radio-group` 快筛统一凹槽分段器。
 - **A-10/A-11 移动端**：先把旧版整份备份为 `/m/classic.html`（顶栏「切换新版 ›」），新版 `/m/` 落地日/夜双模皮肤、顶栏太阳月亮 + 「老版」胶囊、首页白瓷金额卡（勃艮第红大数字 + 钴蓝双段微轨 + 三格竖切线）、悬浮 980px 圆角胶囊底栏、随手记去重标题、半屏抽屉 22px 顶圆角 + 36×4px 抓手条。
 - **A-12 三态终验**：新增 `backend/script/check-edition-switch.mjs` 真机门禁（apple ⇄ classic 零刷新双向切换、经典老版提示胶囊、侧栏传统台账面板、`/m/` 与 `/m/classic.html` 200 与互跳）。经典老版最终零污染：新版字体、圆环胶囊、微轨、图标井全部作用域化，回退后只剩侧栏底部一枚「经典老版 · 回到新版 ›」。
+- **收官复评**：`@visual-eye` 终轮 PASS（三张：新版 `/m/`、老版 `/m/classic.html`、夜间工作台），`@chief-critic` 源码级 VERDICT PASS；唯一保留的可打磨项（手机「拨给客户」按钮仍是老版墨绿描边而非钴蓝）与 chief-critic 建议的「三态截图进共享路径」记入下一期。
 - **视觉复评**：`@visual-eye` 连续 4 轮 POLISH_AGAIN 均当轮修完重发上线（分段器蓝底 → 灰槽白滑块、KPI 空列 → 补第四格、手机副行截断、财务起算日断行、夜间字典白底胶囊与 1px 白灰表格线、经典老版提示胶囊三次移位至侧栏底部空白区），最终 PASS。
 - **门禁**：`check-ux-boldness.sh` / `pnpm ts:check` / `check-channel-services.sh`（Tests run 186 + 7，0 失败）/ `MOBILE_JS_OK` / `deploy-live.sh` HTTP 200 / `probe-live-ui.mjs` / `check-edition-switch.mjs` 全绿。
 
