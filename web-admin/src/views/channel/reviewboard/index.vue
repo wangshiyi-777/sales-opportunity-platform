@@ -83,6 +83,26 @@
       </div>
     </div>
 
+    <!-- E-65：上周 vs 本周（口径与周报同源） -->
+    <div v-if="mode === 'week' && weekCompare" class="wk-cmp">
+      <span class="wk-cmp__title">上周 vs 本周</span>
+      <span v-if="!weekCompare.lastWeek" class="wk-cmp__muted">上周还没有周报，暂无对比</span>
+      <template v-else>
+        <span v-for="item in weekCompare.items" :key="item.key" class="wk-cmp__item">
+          <span class="wk-cmp__label">{{ item.label }}</span>
+          <b class="wk-cmp__value">{{ formatWan(item.cur) }}</b>
+          <span
+            v-if="item.pct != null"
+            class="wk-cmp__pct"
+            :class="item.pct >= 0 ? 'is-up' : 'is-down'"
+            :title="`上周 ${formatWan(item.prev)}`"
+          >{{ item.pct >= 0 ? '+' : '−' }}{{ Math.abs(item.pct) }}%</span>
+          <span v-else class="wk-cmp__pct is-muted">上周 0</span>
+        </span>
+        <span class="wk-cmp__last">{{ weekCompare.lastWeek }}</span>
+      </template>
+    </div>
+
     <!-- E-45：目标 vs 实际节奏条（按年度目标；未设目标时整块不出现） -->
     <ReviewPaceStrip :rows="paceRows" />
 
@@ -259,6 +279,8 @@ const year = ref(String(now.getFullYear()))
 const loading = ref(false)
 const monthly = ref<MonthlyReview>()
 const prev = ref<MonthlyReview>()
+/** E-65：最近几周周报（用来算「上周 vs 本周」） */
+const weeklyHistory = ref<ChannelWeeklyReport[]>([])
 const weekly = ref<ChannelWeeklyReport>()
 const annualRows = ref<AnnualTargetProgress[]>([])
 const channelRows = ref<DebtSummary[]>([])
@@ -328,6 +350,30 @@ const prevMonth = computed(() => {
   const [y, m] = month.value.split('-').map(Number)
   const d = new Date(y, m - 2, 1)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+})
+
+/**
+ * E-65：「上周 vs 本周」一行。
+ * 口径与周报同源（签约合同额 / 本周到账 / 本周还款），用同名字段比，不做二次汇总，
+ * 涨用主色、跌用危险色；上周没有数据时写「上周无数据」，不拿 0 当基准算百分比。
+ */
+const weekCompare = computed(() => {
+  const current = weekly.value
+  if (!current) return null
+  const last = weeklyHistory.value.find((row) => row.statWeek !== current.statWeek)
+  const pct = (cur: number, prevValue: number | undefined) => {
+    if (prevValue == null || prevValue === 0) return null
+    return Math.round(((cur - prevValue) / prevValue) * 100)
+  }
+  const items = [
+    { key: 'signed', label: '签约', cur: Number(current.contractAmount ?? 0), prev: last ? Number(last.contractAmount ?? 0) : undefined },
+    { key: 'receipt', label: '到账', cur: Number(current.weekReceiptAmount ?? 0), prev: last ? Number(last.weekReceiptAmount ?? 0) : undefined },
+    { key: 'repay', label: last ? '电信还款' : '电信还款', cur: Number(current.weekRepaymentAmount ?? 0), prev: last ? Number(last.weekRepaymentAmount ?? 0) : undefined }
+  ]
+  return {
+    lastWeek: last?.statWeek ?? '',
+    items: items.map((item) => ({ ...item, pct: pct(item.cur, item.prev) }))
+  }
 })
 
 /** 五张卡的数字 */
@@ -631,6 +677,8 @@ const load = async () => {
     monthly.value = m
     prev.value = p
     weekly.value = w
+    // E-65：本周 vs 上周（周报历史里 statWeek 不同的上一条）
+    weeklyHistory.value = await KpiApi.history(4).catch(() => [])
     annualRows.value = annual ?? []
     channelRows.value = byChannel ?? []
     stuckDeals.value = stuck ?? []
@@ -888,5 +936,63 @@ onMounted(load)
 
 .is-danger {
   color: var(--el-color-danger);
+}
+
+/* E-65：上周 vs 本周 */
+.wk-cmp {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 14px;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+  background: var(--el-bg-color);
+}
+
+.wk-cmp__title {
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.wk-cmp__item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.wk-cmp__value {
+  font-size: 13px;
+  color: var(--el-text-color-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.wk-cmp__pct {
+  padding: 0 5px;
+  line-height: 17px;
+  border-radius: 3px;
+  font-variant-numeric: tabular-nums;
+
+  &.is-up {
+    color: var(--el-color-success);
+    background: var(--el-color-success-light-9);
+  }
+
+  &.is-down {
+    color: var(--el-color-danger);
+    background: var(--el-color-danger-light-9);
+  }
+
+  &.is-muted {
+    color: var(--el-text-color-placeholder);
+  }
+}
+
+.wk-cmp__last {
+  margin-left: auto;
+  color: var(--el-text-color-placeholder);
 }
 </style>
