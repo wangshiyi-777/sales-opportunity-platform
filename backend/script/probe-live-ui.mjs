@@ -24,9 +24,11 @@ const tmpDir = path.join(repoRoot, '.rvtmp')
 fs.mkdirSync(shotDir, { recursive: true })
 fs.mkdirSync(tmpDir, { recursive: true })
 
-// 解析命令行参数：支持 --only-extra 与多个 --extra "<routePath>|<shotKey>|<optionalClickSelector>"
+// 解析命令行参数：支持 --only-extra、--strict-mobile、--strict-all 与多个 --extra "<routePath>|<shotKey>|<optionalClickSelector>"
 const args = process.argv.slice(2)
 const onlyExtra = args.includes('--only-extra')
+const strictAll = args.includes('--strict-all')
+const strictMobile = strictAll || args.includes('--strict-mobile')
 const extraSpecs = []
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--extra' && args[i + 1]) {
@@ -423,6 +425,93 @@ async function measureAndCapture(cdp, sessionId, pg, shotDir, failures, xrayLine
                 .slice(0, 5)
             : [];
 
+        // 5) 八期硬门禁：固定列不得透明穿透叠字
+        const transparentFixedCols =
+          edition === 'apple' && pageKind !== 'mobile'
+            ? Array.from(
+                document.querySelectorAll(
+                  '.el-table__header .el-table-fixed-column--right, .el-table__header .el-table-fixed-column--left, .el-table__body td.el-table-fixed-column--right, .el-table__body td.el-table-fixed-column--left'
+                )
+              )
+                .filter((el) => {
+                  const r = el.getBoundingClientRect();
+                  const cs = getComputedStyle(el);
+                  return r.width > 8 && r.height > 8 && cs.display !== 'none' && cs.visibility !== 'hidden';
+                })
+                .map((el) => {
+                  const cs = getComputedStyle(el);
+                  const bg = parseRgba(cs.backgroundColor);
+                  if (bg && bg.a >= 0.95) return null;
+                  return {
+                    text: (el.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 18),
+                    bg: cs.backgroundColor
+                  };
+                })
+                .filter(Boolean)
+                .slice(0, 5)
+            : [];
+
+        // 6) 八期硬门禁：普通 .el-radio 组不得被误套灰色凹槽背景
+        const pollutedPlainRadios =
+          edition === 'apple' && pageKind !== 'mobile'
+            ? Array.from(document.querySelectorAll('.el-radio-group'))
+                .filter((el) => {
+                  if (!el.querySelector('.el-radio') || el.querySelector('.el-radio-button')) return false;
+                  const r = el.getBoundingClientRect();
+                  const cs = getComputedStyle(el);
+                  return r.width > 8 && r.height > 8 && cs.display !== 'none' && cs.visibility !== 'hidden';
+                })
+                .map((el) => {
+                  const cs = getComputedStyle(el);
+                  const bg = parseRgba(cs.backgroundColor);
+                  if (!bg || bg.a <= 0.05) return null;
+                  return {
+                    text: (el.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 24),
+                    bg: cs.backgroundColor
+                  };
+                })
+                .filter(Boolean)
+                .slice(0, 5)
+            : [];
+
+        // 7) 八期移动端 X 光采集（首页高度、嵌套白卡、机读前缀、非首页 #lensBar 穿帮、底栏入口）
+        let mobileScrollH = 0;
+        let mobileNestedCards = 0;
+        let mobileMachinePrefix = [];
+        let mobileCrossTabLens = false;
+        let mobileBottomTabs = [];
+        if (pageKind === 'mobile') {
+          const viewEl = document.querySelector('#view');
+          mobileScrollH = Math.round((viewEl && viewEl.scrollHeight) || document.documentElement.scrollHeight || 0);
+          if (viewEl) {
+            const isBorderedCard = (el) => {
+              const cs = getComputedStyle(el);
+              const r = el.getBoundingClientRect();
+              const bw = parseFloat(cs.borderTopWidth || '0');
+              const br = parseFloat(cs.borderTopLeftRadius || '0');
+              return bw >= 0.4 && br >= 8 && r.height >= 40 && r.width >= 100 && cs.display !== 'none';
+            };
+            const cards = Array.from(viewEl.querySelectorAll('div, section, article')).filter(isBorderedCard);
+            mobileNestedCards = cards.filter((el) => {
+              let p = el.parentElement;
+              while (p && p !== viewEl && p !== document.body) {
+                if (isBorderedCard(p)) return true;
+                p = p.parentElement;
+              }
+              return false;
+            }).length;
+            const matches = ((viewEl.innerText || '').match(/(?:（Excel 导入）|\\(Excel 导入\\)|XLS-INV-[\\w-]*)/g)) || [];
+            mobileMachinePrefix = Array.from(new Set(matches)).slice(0, 5);
+          }
+          const lb = document.querySelector('#lensBar');
+          const lbR = lb ? lb.getBoundingClientRect() : null;
+          mobileCrossTabLens = Boolean(lb && !lb.hidden && lbR && lbR.height > 4 && getComputedStyle(lb).display !== 'none');
+          mobileBottomTabs = Array.from(document.querySelectorAll('#tabbar button'))
+            .filter((b) => b.getBoundingClientRect().height > 4 && getComputedStyle(b).display !== 'none')
+            .map((b) => (b.innerText || '').replace(/\\s+/g, '').trim())
+            .filter(Boolean);
+        }
+
         // 待办行撑高与右栏错位检测
         const tallTodos = Array.from(document.querySelectorAll('.todo__row'))
           .filter((el) => !el.querySelector('.todo__chase'))
@@ -488,6 +577,13 @@ async function measureAndCapture(cdp, sessionId, pg, shotDir, failures, xrayLine
           classicSidebarWhite,
           mobileGreenControls,
           rawEnglishStages,
+          transparentFixedCols,
+          pollutedPlainRadios,
+          mobileScrollH,
+          mobileNestedCards,
+          mobileMachinePrefix,
+          mobileCrossTabLens,
+          mobileBottomTabs,
           tallTodos,
           misalignedMoney,
           loudColorBlocks
@@ -533,11 +629,51 @@ async function measureAndCapture(cdp, sessionId, pg, shotDir, failures, xrayLine
     if (m.clippedHeaders.length > 0) {
       failures.push(`[${pg.name}] 表格出现表头截断列: ${JSON.stringify(m.clippedHeaders[0])}`)
     }
+    if (m.transparentFixedCols.length > 0) {
+      failures.push(`[${pg.name}] 固定列背景透明导致叠字: ${JSON.stringify(m.transparentFixedCols[0])}`)
+    }
+    if (m.pollutedPlainRadios.length > 0) {
+      failures.push(`[${pg.name}] 普通单选组被误套灰色凹槽底色: ${JSON.stringify(m.pollutedPlainRadios[0])}`)
+    }
+    if (strictMobile && pg.kind === 'mobile') {
+      const isMobileHome = pg.key === '09-mobile-home' || pg.key === '09b-mobile-home-night'
+      if (isMobileHome) {
+        if (m.mobileScrollH > 2200) {
+          failures.push(`[${pg.name}] 移动端首页高度达 ${m.mobileScrollH}px（八期上限 2200px）！`)
+        }
+        if (m.mobileNestedCards > 0) {
+          failures.push(`[${pg.name}] 移动端首页发现 ${m.mobileNestedCards} 处嵌套描边白卡！`)
+        }
+        if (m.mobileMachinePrefix.length > 0) {
+          failures.push(`[${pg.name}] 移动端首页裸露机读前缀: ${m.mobileMachinePrefix.join(', ')}`)
+        }
+        if (m.mobileBottomTabs.length > 0) {
+          const hasProjOrOpps = m.mobileBottomTabs.some((t) => t === '项目' || t === '商机')
+          const hasCore =
+            m.mobileBottomTabs.includes('今日') &&
+            hasProjOrOpps &&
+            m.mobileBottomTabs.includes('随手记') &&
+            m.mobileBottomTabs.includes('核账')
+          if (!hasCore) {
+            failures.push(
+              `[${pg.name}] 移动端底栏核心入口缺失，当前为 [${m.mobileBottomTabs.join('/')}]（应含 今日/项目/随手记/核账）！`
+            )
+          }
+        }
+      } else if (m.mobileCrossTabLens) {
+        failures.push(`[${pg.name}] 非首页移动端页签仍显示 #lensBar（全部/跑单/交付/核账），存在跨页穿帮！`)
+      }
+    }
 
     xrayLines.push(`## [${pg.key}.png] ${pg.name} (${pg.w}x${pg.h})`)
     xrayLines.push(
-      `- X光取证: edition=${m.edition}, dark=${m.isDark}, apTheme=${m.apTheme}, htmlDisplay=${m.htmlDisplay}, textLen=${m.bodyTextLen}, bodyBg=${m.bodyBg}, stageBg=${m.stageBg}, classicSidebarBg=${m.classicSidebarBg || 'n/a'}, linkBubbles=${m.linkBubbles.length}, mobileGreenControls=${m.mobileGreenControls.length}, rawEnglishStages=${m.rawEnglishStages.length}, clippedHeaders=${m.clippedHeaders.length}`
+      `- X光取证: edition=${m.edition}, dark=${m.isDark}, apTheme=${m.apTheme}, htmlDisplay=${m.htmlDisplay}, textLen=${m.bodyTextLen}, bodyBg=${m.bodyBg}, stageBg=${m.stageBg}, classicSidebarBg=${m.classicSidebarBg || 'n/a'}, linkBubbles=${m.linkBubbles.length}, mobileGreenControls=${m.mobileGreenControls.length}, rawEnglishStages=${m.rawEnglishStages.length}, clippedHeaders=${m.clippedHeaders.length}, transparentFixedCols=${m.transparentFixedCols.length}, pollutedPlainRadios=${m.pollutedPlainRadios.length}`
     )
+    if (pg.kind === 'mobile') {
+      xrayLines.push(
+        `- [八期移动端X光] scrollH=${m.mobileScrollH}px | 嵌套白卡=${m.mobileNestedCards} | 机读前缀=${m.mobileMachinePrefix.length ? m.mobileMachinePrefix.join(',') : '无'} | 非首页lensBar=${m.mobileCrossTabLens} | 底栏=[${m.mobileBottomTabs.join('/')}]`
+      )
+    }
     xrayLines.push(`- 字体: ${m.bodyFont}`)
     xrayLines.push(`- 横向溢出: ${m.overflowX}px | 表头截断列: ${m.clippedHeaders.length ? JSON.stringify(m.clippedHeaders) : '无'} | 突兀底色块: ${m.loudColorBlocks.length ? m.loudColorBlocks.join('; ') : '无'}`)
     if (pg.key === '01-workbench' && m.sidebarItems.length) {
@@ -655,6 +791,7 @@ async function main() {
             : []),
           { key: '06-channel-ledger', name: '渠道名录与往来账本', url: `${BASE_URL}/channel/ledger`, w: 1440, h: 900, kind: 'generic', dark: false },
           { key: '07-finance-center', name: '财务中心台账与操作区', url: `${BASE_URL}/channel/finance`, w: 1440, h: 900, kind: 'generic', dark: false },
+          { key: '07b-finance-invoice', name: '财务开票台账(固定列实底检测)', url: `${BASE_URL}/channel/finance?tab=invoice`, w: 1440, h: 900, kind: 'generic', dark: false },
           { key: '08-review-board', name: '复盘分析与数据看板', url: `${BASE_URL}/channel/review-board`, w: 1440, h: 900, kind: 'generic', dark: false },
           { key: '09-mobile-home', name: '移动端 /m/ 首页(日间)', url: `${BASE_URL}/m/`, w: 390, h: 844, kind: 'mobile', dark: false },
           { key: '09b-mobile-home-night', name: '移动端 /m/ 首页(夜间)', reuseCurrentPage: true, w: 390, h: 844, kind: 'mobile', dark: true },
