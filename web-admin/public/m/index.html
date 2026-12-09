@@ -14,47 +14,56 @@
     <title>渠道助手</title>
     <style>
       /*
-       * 八期 B-10 ~ B-14：Apple iOS 18 磨砂玻璃（Atmospheric Liquid Glass · 日/夜双模）
+       * 八期 B-10 ~ B-14：Apple iOS 26 液态玻璃（Liquid Glass · 日/夜双模）
        * 对标 docs/product/design-refs/ref-1a-{day,night}.png & ref-1b-{day,night}.png
-       * - 日间冷光云雾氛围底 + 半透亮瓷磨砂玻璃 + 高光顶部切线 + 钴蓝 #1E5EFF + 勃艮第红 #9B1C31
-       * - 夜间深空极光氛围底 + 三阶半透曜石磨砂玻璃 + 镜面微边线
+       * - 多点发光极光氛围背景 + 高透高饱和折射（blur + saturate + brightness）+ Fresnel 镜面高光倒角
+       * - 全站无框顶栏、内部平滑胶囊语义条、顶部锁定分段切换器与悬浮液态药丸输入舱
        * - 严禁 Emoji、严禁绿底块、严禁线性渐变、严禁嵌套边框卡片、严禁 0 元标红、严禁 textarea resize
        */
       :root {
-        --ap-shell: #e8eef8;
-        --ap-card: rgba(255, 255, 255, 0.62);
-        --ap-subtle: rgba(255, 255, 255, 0.42);
-        --ap-well: rgba(255, 255, 255, 0.36);
-        --ap-glass: rgba(255, 255, 255, 0.68);
-        --ap-glass-card: rgba(255, 255, 255, 0.62);
-        --ap-glass-bar: rgba(242, 246, 253, 0.62);
-        --ap-glass-dock: rgba(255, 255, 255, 0.68);
-        --ap-glass-ctrl: rgba(255, 255, 255, 0.58);
-        --ap-glass-sheet: rgba(244, 247, 253, 0.84);
-        --ap-glass-rim: rgba(255, 255, 255, 0.88);
-        --ap-ink-1: #141923;
-        --ap-ink-2: #444e5e;
-        --ap-ink-3: #788294;
-        --ap-line: rgba(20, 28, 45, 0.085);
-        --ap-line-soft: rgba(20, 28, 45, 0.055);
+        --lg-x: 16%;
+        --lg-y: 0%;
+        --ap-shell: #dfe8f7;
+        --ap-card: rgba(255, 255, 255, 0.42);
+        --ap-subtle: rgba(255, 255, 255, 0.34);
+        --ap-well: rgba(255, 255, 255, 0.28);
+        --ap-glass: rgba(255, 255, 255, 0.4);
+        --ap-glass-card: rgba(255, 255, 255, 0.42);
+        --ap-glass-dock: rgba(255, 255, 255, 0.36);
+        --ap-glass-ctrl: rgba(255, 255, 255, 0.46);
+        --ap-glass-sheet: rgba(242, 246, 254, 0.78);
+        --ap-glass-rim: rgba(255, 255, 255, 0.84);
+        --ap-glass-rim-strong: rgba(255, 255, 255, 0.94);
+        --ap-ink-1: #121824;
+        --ap-ink-2: #3d485a;
+        --ap-ink-3: #6c778b;
+        --ap-line: rgba(20, 32, 58, 0.082);
+        --ap-line-soft: rgba(20, 32, 58, 0.055);
         --ap-cobalt: #1e5eff;
-        --ap-cobalt-soft: rgba(30, 94, 255, 0.11);
+        --ap-cobalt-soft: rgba(30, 94, 255, 0.12);
         --ap-wine: #9b1c31;
-        --ap-wine-soft: rgba(155, 28, 49, 0.1);
+        --ap-wine-soft: rgba(155, 28, 49, 0.11);
         --ap-amber: #b45d09;
-        --ap-amber-soft: rgba(180, 93, 9, 0.1);
+        --ap-amber-soft: rgba(180, 93, 9, 0.11);
         --ap-emerald: #0e8a5f;
-        --ap-emerald-soft: rgba(14, 138, 95, 0.11);
-        --ap-backdrop: radial-gradient(78% 58% at 12% 10%, rgba(48, 114, 255, 0.24) 0%, transparent 66%),
-          radial-gradient(68% 52% at 88% 20%, rgba(128, 108, 255, 0.18) 0%, transparent 68%),
-          radial-gradient(74% 56% at 16% 62%, rgba(42, 184, 238, 0.16) 0%, transparent 70%),
-          radial-gradient(66% 52% at 86% 84%, rgba(202, 128, 172, 0.14) 0%, transparent 68%);
-        --ap-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 28px rgba(30, 52, 96, 0.068),
-          0 0 0 0.5px rgba(23, 32, 52, 0.065), inset 0 1px 0 rgba(255, 255, 255, 0.95);
-        --ap-shadow-float: 0 10px 30px rgba(20, 36, 72, 0.11), 0 1px 3px rgba(15, 23, 42, 0.05),
-          0 0 0 0.5px rgba(23, 32, 52, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.95);
-        --ap-shadow-knob: 0 1px 3px rgba(17, 24, 39, 0.1), 0 0.5px 1px rgba(17, 24, 39, 0.06),
-          inset 0 0.5px 0 rgba(255, 255, 255, 0.85);
+        --ap-emerald-soft: rgba(14, 138, 95, 0.12);
+
+        --ap-backdrop: radial-gradient(82% 58% at 10% 8%, rgba(42, 112, 255, 0.28) 0%, transparent 65%),
+          radial-gradient(68% 54% at 90% 18%, rgba(128, 102, 255, 0.22) 0%, transparent 68%),
+          radial-gradient(74% 58% at 14% 64%, rgba(38, 188, 242, 0.2) 0%, transparent 70%),
+          radial-gradient(68% 54% at 88% 84%, rgba(214, 126, 178, 0.16) 0%, transparent 68%);
+        --ap-liquid-sheen: radial-gradient(125% 90% at var(--lg-x) var(--lg-y), rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.2) 52%, rgba(232, 242, 255, 0.34) 100%);
+        --ap-liquid-dock-sheen: radial-gradient(115% 150% at 50% -25%, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0.2) 56%, rgba(220, 235, 255, 0.38) 100%);
+        --ap-liquid-droplet: radial-gradient(120% 130% at 32% 10%, rgba(255, 255, 255, 0.94) 0%, rgba(235, 244, 255, 0.56) 62%, rgba(210, 228, 255, 0.44) 100%);
+        --ap-liquid-filter: blur(24px) saturate(215%) brightness(1.05);
+        --ap-liquid-dock-filter: blur(22px) saturate(235%) brightness(1.07);
+        --ap-shadow-card: inset 0 1.5px 1.5px rgba(255, 255, 255, 0.98), inset 0 -1.5px 2px rgba(96, 140, 225, 0.15),
+          inset 1px 0 1.5px rgba(255, 255, 255, 0.55), 0 10px 28px rgba(26, 52, 110, 0.085),
+          0 2px 6px rgba(15, 23, 42, 0.04);
+        --ap-shadow-float: inset 0 2px 2px rgba(255, 255, 255, 1), inset 0 -1.5px 2.5px rgba(84, 136, 238, 0.22),
+          0 12px 34px rgba(20, 42, 92, 0.13), 0 2px 6px rgba(15, 23, 42, 0.05);
+        --ap-shadow-knob: inset 0 1.5px 1.5px rgba(255, 255, 255, 0.96), inset 0 -1px 1.5px rgba(90, 134, 220, 0.14),
+          0 3px 10px rgba(24, 48, 96, 0.09);
 
         --ink: var(--ap-ink-1);
         --ink-2: var(--ap-ink-2);
@@ -73,81 +82,95 @@
         --amber: var(--ap-amber);
         --amber-2: var(--ap-amber-soft);
         --ok: var(--ap-emerald);
-        --r-lg: 16px;
-        --r-md: 12px;
+        --r-lg: 20px;
+        --r-md: 14px;
         --r-sm: 8px;
         --num: 'SF Pro Display', 'DIN Alternate', -apple-system, 'Helvetica Neue', sans-serif;
         --shadow: var(--ap-shadow-card);
       }
       @media (prefers-color-scheme: dark) {
         html:not([data-ap-theme='light']) {
-          --ap-shell: #0a0e17;
-          --ap-card: rgba(22, 27, 37, 0.58);
-          --ap-subtle: rgba(255, 255, 255, 0.05);
+          --ap-shell: #060912;
+          --ap-card: rgba(20, 26, 38, 0.46);
+          --ap-subtle: rgba(255, 255, 255, 0.055);
           --ap-well: rgba(255, 255, 255, 0.075);
-          --ap-glass: rgba(24, 30, 42, 0.68);
-          --ap-glass-card: rgba(22, 27, 37, 0.58);
-          --ap-glass-bar: rgba(14, 18, 26, 0.64);
-          --ap-glass-dock: rgba(24, 30, 42, 0.68);
-          --ap-glass-ctrl: rgba(28, 34, 46, 0.58);
-          --ap-glass-sheet: rgba(18, 22, 31, 0.86);
-          --ap-glass-rim: rgba(255, 255, 255, 0.15);
-          --ap-ink-1: #f2f4f8;
-          --ap-ink-2: #a9b4c7;
-          --ap-ink-3: #727d93;
-          --ap-line: rgba(255, 255, 255, 0.1);
-          --ap-line-soft: rgba(255, 255, 255, 0.062);
+          --ap-glass: rgba(20, 26, 40, 0.5);
+          --ap-glass-card: rgba(20, 26, 38, 0.46);
+          --ap-glass-dock: rgba(20, 26, 40, 0.5);
+          --ap-glass-ctrl: rgba(28, 35, 50, 0.48);
+          --ap-glass-sheet: rgba(16, 21, 32, 0.82);
+          --ap-glass-rim: rgba(255, 255, 255, 0.22);
+          --ap-glass-rim-strong: rgba(255, 255, 255, 0.3);
+          --ap-ink-1: #f4f6fa;
+          --ap-ink-2: #aeb9cc;
+          --ap-ink-3: #76839b;
+          --ap-line: rgba(255, 255, 255, 0.11);
+          --ap-line-soft: rgba(255, 255, 255, 0.068);
           --ap-cobalt: #5b8fff;
-          --ap-cobalt-soft: rgba(91, 143, 255, 0.18);
+          --ap-cobalt-soft: rgba(91, 143, 255, 0.2);
           --ap-wine: #f27384;
-          --ap-wine-soft: rgba(242, 115, 132, 0.18);
+          --ap-wine-soft: rgba(242, 115, 132, 0.2);
           --ap-amber: #f0ac4b;
-          --ap-amber-soft: rgba(240, 172, 75, 0.16);
+          --ap-amber-soft: rgba(240, 172, 75, 0.18);
           --ap-emerald: #34c78d;
-          --ap-emerald-soft: rgba(52, 199, 141, 0.16);
-          --ap-backdrop: radial-gradient(80% 58% at 12% 12%, rgba(56, 122, 255, 0.3) 0%, transparent 66%),
-            radial-gradient(66% 52% at 88% 22%, rgba(130, 92, 248, 0.22) 0%, transparent 68%),
-            radial-gradient(74% 56% at 18% 68%, rgba(34, 168, 218, 0.16) 0%, transparent 70%),
-            radial-gradient(64% 50% at 84% 84%, rgba(196, 68, 108, 0.14) 0%, transparent 68%);
-          --ap-shadow-card: 0 10px 30px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.14);
-          --ap-shadow-float: 0 12px 32px rgba(0, 0, 0, 0.52), 0 0 0 0.5px rgba(255, 255, 255, 0.12),
-            inset 0 1px 0 rgba(255, 255, 255, 0.15);
-          --ap-shadow-knob: 0 1px 3px rgba(0, 0, 0, 0.38), inset 0 0.5px 0 rgba(255, 255, 255, 0.12);
+          --ap-emerald-soft: rgba(52, 199, 141, 0.18);
+          --ap-backdrop: radial-gradient(84% 58% at 12% 10%, rgba(54, 124, 255, 0.34) 0%, transparent 65%),
+            radial-gradient(66% 54% at 88% 20%, rgba(134, 90, 252, 0.26) 0%, transparent 68%),
+            radial-gradient(74% 58% at 16% 68%, rgba(28, 174, 224, 0.2) 0%, transparent 70%),
+            radial-gradient(64% 50% at 86% 84%, rgba(202, 68, 114, 0.16) 0%, transparent 68%);
+          --ap-liquid-sheen: radial-gradient(125% 90% at var(--lg-x) var(--lg-y), rgba(255, 255, 255, 0.15) 0%, rgba(255, 255, 255, 0.02) 52%, rgba(90, 140, 255, 0.07) 100%);
+          --ap-liquid-dock-sheen: radial-gradient(115% 150% at 50% -25%, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.03) 56%, rgba(86, 138, 255, 0.1) 100%);
+          --ap-liquid-droplet: radial-gradient(120% 130% at 32% 10%, rgba(118, 162, 255, 0.34) 0%, rgba(91, 143, 255, 0.14) 64%, rgba(255, 255, 255, 0.06) 100%);
+          --ap-liquid-filter: blur(26px) saturate(205%) brightness(1.08);
+          --ap-liquid-dock-filter: blur(24px) saturate(220%) brightness(1.1);
+          --ap-shadow-card: inset 0 1.5px 1.5px rgba(255, 255, 255, 0.3), inset 0 -1.5px 2px rgba(96, 156, 255, 0.14),
+            inset 1px 0 1px rgba(255, 255, 255, 0.12), 0 12px 32px rgba(0, 0, 0, 0.45);
+          --ap-shadow-float: inset 0 1.5px 2px rgba(255, 255, 255, 0.34), inset 0 -1.5px 2px rgba(96, 156, 255, 0.18),
+            0 14px 36px rgba(0, 0, 0, 0.54);
+          --ap-shadow-knob: inset 0 1px 1px rgba(255, 255, 255, 0.26), inset 0 -1px 1px rgba(0, 0, 0, 0.3),
+            0 4px 12px rgba(0, 0, 0, 0.38);
         }
       }
       html[data-ap-theme='dark'] {
-        --ap-shell: #0a0e17;
-        --ap-card: rgba(22, 27, 37, 0.58);
-        --ap-subtle: rgba(255, 255, 255, 0.05);
+        --ap-shell: #060912;
+        --ap-card: rgba(20, 26, 38, 0.46);
+        --ap-subtle: rgba(255, 255, 255, 0.055);
         --ap-well: rgba(255, 255, 255, 0.075);
-        --ap-glass: rgba(24, 30, 42, 0.68);
-        --ap-glass-card: rgba(22, 27, 37, 0.58);
-        --ap-glass-bar: rgba(14, 18, 26, 0.64);
-        --ap-glass-dock: rgba(24, 30, 42, 0.68);
-        --ap-glass-ctrl: rgba(28, 34, 46, 0.58);
-        --ap-glass-sheet: rgba(18, 22, 31, 0.86);
-        --ap-glass-rim: rgba(255, 255, 255, 0.15);
-        --ap-ink-1: #f2f4f8;
-        --ap-ink-2: #a9b4c7;
-        --ap-ink-3: #727d93;
-        --ap-line: rgba(255, 255, 255, 0.1);
-        --ap-line-soft: rgba(255, 255, 255, 0.062);
+        --ap-glass: rgba(20, 26, 40, 0.5);
+        --ap-glass-card: rgba(20, 26, 38, 0.46);
+        --ap-glass-dock: rgba(20, 26, 40, 0.5);
+        --ap-glass-ctrl: rgba(28, 35, 50, 0.48);
+        --ap-glass-sheet: rgba(16, 21, 32, 0.82);
+        --ap-glass-rim: rgba(255, 255, 255, 0.22);
+        --ap-glass-rim-strong: rgba(255, 255, 255, 0.3);
+        --ap-ink-1: #f4f6fa;
+        --ap-ink-2: #aeb9cc;
+        --ap-ink-3: #76839b;
+        --ap-line: rgba(255, 255, 255, 0.11);
+        --ap-line-soft: rgba(255, 255, 255, 0.068);
         --ap-cobalt: #5b8fff;
-        --ap-cobalt-soft: rgba(91, 143, 255, 0.18);
+        --ap-cobalt-soft: rgba(91, 143, 255, 0.2);
         --ap-wine: #f27384;
-        --ap-wine-soft: rgba(242, 115, 132, 0.18);
+        --ap-wine-soft: rgba(242, 115, 132, 0.2);
         --ap-amber: #f0ac4b;
-        --ap-amber-soft: rgba(240, 172, 75, 0.16);
+        --ap-amber-soft: rgba(240, 172, 75, 0.18);
         --ap-emerald: #34c78d;
-        --ap-emerald-soft: rgba(52, 199, 141, 0.16);
-        --ap-backdrop: radial-gradient(80% 58% at 12% 12%, rgba(56, 122, 255, 0.3) 0%, transparent 66%),
-          radial-gradient(66% 52% at 88% 22%, rgba(130, 92, 248, 0.22) 0%, transparent 68%),
-          radial-gradient(74% 56% at 18% 68%, rgba(34, 168, 218, 0.16) 0%, transparent 70%),
-          radial-gradient(64% 50% at 84% 84%, rgba(196, 68, 108, 0.14) 0%, transparent 68%);
-        --ap-shadow-card: 0 10px 30px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.14);
-        --ap-shadow-float: 0 12px 32px rgba(0, 0, 0, 0.52), 0 0 0 0.5px rgba(255, 255, 255, 0.12),
-          inset 0 1px 0 rgba(255, 255, 255, 0.15);
-        --ap-shadow-knob: 0 1px 3px rgba(0, 0, 0, 0.38), inset 0 0.5px 0 rgba(255, 255, 255, 0.12);
+        --ap-emerald-soft: rgba(52, 199, 141, 0.18);
+        --ap-backdrop: radial-gradient(84% 58% at 12% 10%, rgba(54, 124, 255, 0.34) 0%, transparent 65%),
+          radial-gradient(66% 54% at 88% 20%, rgba(134, 90, 252, 0.26) 0%, transparent 68%),
+          radial-gradient(74% 58% at 16% 68%, rgba(28, 174, 224, 0.2) 0%, transparent 70%),
+          radial-gradient(64% 50% at 86% 84%, rgba(202, 68, 114, 0.16) 0%, transparent 68%);
+        --ap-liquid-sheen: radial-gradient(125% 90% at var(--lg-x) var(--lg-y), rgba(255, 255, 255, 0.15) 0%, rgba(255, 255, 255, 0.02) 52%, rgba(90, 140, 255, 0.07) 100%);
+        --ap-liquid-dock-sheen: radial-gradient(115% 150% at 50% -25%, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.03) 56%, rgba(86, 138, 255, 0.1) 100%);
+        --ap-liquid-droplet: radial-gradient(120% 130% at 32% 10%, rgba(118, 162, 255, 0.34) 0%, rgba(91, 143, 255, 0.14) 64%, rgba(255, 255, 255, 0.06) 100%);
+        --ap-liquid-filter: blur(26px) saturate(205%) brightness(1.08);
+        --ap-liquid-dock-filter: blur(24px) saturate(220%) brightness(1.1);
+        --ap-shadow-card: inset 0 1.5px 1.5px rgba(255, 255, 255, 0.3), inset 0 -1.5px 2px rgba(96, 156, 255, 0.14),
+          inset 1px 0 1px rgba(255, 255, 255, 0.12), 0 12px 32px rgba(0, 0, 0, 0.45);
+        --ap-shadow-float: inset 0 1.5px 2px rgba(255, 255, 255, 0.34), inset 0 -1.5px 2px rgba(96, 156, 255, 0.18),
+          0 14px 36px rgba(0, 0, 0, 0.54);
+        --ap-shadow-knob: inset 0 1px 1px rgba(255, 255, 255, 0.26), inset 0 -1px 1px rgba(0, 0, 0, 0.3),
+          0 4px 12px rgba(0, 0, 0, 0.38);
       }
 
       [hidden] {
@@ -181,7 +204,7 @@
         inset: 0;
         pointer-events: none;
         z-index: 0;
-        opacity: 0.028;
+        opacity: 0.025;
         background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
       }
       button,
@@ -221,7 +244,7 @@
         overflow: hidden;
       }
 
-      /* ---------- 顶栏 Chrome（磨砂玻璃悬浮层） ---------- */
+      /* ---------- 无框透明顶栏 Chrome（彻底去 640px 方盒边框） ---------- */
       .topbar {
         position: relative;
         z-index: 12;
@@ -229,18 +252,16 @@
         flex-wrap: wrap;
         align-items: center;
         gap: 8px;
-        padding: calc(8px + env(safe-area-inset-top)) 14px 8px;
-        background: var(--ap-glass-bar);
-        backdrop-filter: saturate(200%) blur(26px);
-        -webkit-backdrop-filter: saturate(200%) blur(26px);
-        border-bottom: 0.5px solid var(--ap-line-soft);
+        padding: calc(10px + env(safe-area-inset-top)) 14px 6px;
+        background: transparent;
+        border-bottom: 0;
         flex-shrink: 0;
       }
       .topbar h1 {
         flex: 1;
         min-width: 0;
         margin: 0;
-        font-size: 20px;
+        font-size: 21px;
         font-weight: 700;
         letter-spacing: -0.02em;
         color: var(--ap-ink-1);
@@ -254,16 +275,20 @@
         justify-content: center;
         width: 32px;
         height: 32px;
-        margin-left: -4px;
-        border: 0;
+        margin-left: -2px;
+        border: 0.75px solid var(--ap-glass-rim);
         border-radius: 50%;
-        background: var(--ap-cobalt-soft);
+        background-color: var(--ap-glass-ctrl);
+        background-image: var(--ap-liquid-droplet);
+        backdrop-filter: blur(18px) saturate(210%);
+        -webkit-backdrop-filter: blur(18px) saturate(210%);
+        box-shadow: var(--ap-shadow-knob);
         color: var(--ap-cobalt);
         flex-shrink: 0;
       }
       .topbar .back svg {
-        width: 18px;
-        height: 18px;
+        width: 17px;
+        height: 17px;
       }
       .ap-top-ops {
         display: inline-flex;
@@ -275,16 +300,22 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 30px;
-        height: 30px;
+        width: 31px;
+        height: 31px;
         padding: 0;
-        border: 0.5px solid var(--ap-glass-rim);
+        border: 0.75px solid var(--ap-glass-rim);
         border-radius: 50%;
-        background: var(--ap-glass-ctrl);
-        backdrop-filter: saturate(180%) blur(18px);
-        -webkit-backdrop-filter: saturate(180%) blur(18px);
+        background-color: var(--ap-glass-ctrl);
+        background-image: var(--ap-liquid-sheen);
+        backdrop-filter: blur(18px) saturate(200%);
+        -webkit-backdrop-filter: blur(18px) saturate(200%);
         color: var(--ap-ink-2);
         box-shadow: var(--ap-shadow-knob);
+        transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .ap-round-btn:active,
+      .ap-pill-btn:active {
+        transform: scale(0.94);
       }
       .ap-round-btn svg {
         width: 15px;
@@ -295,22 +326,24 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        height: 30px;
-        padding: 0 10px;
-        border: 0.5px solid var(--ap-glass-rim);
+        height: 31px;
+        padding: 0 11px;
+        border: 0.75px solid var(--ap-glass-rim);
         border-radius: 980px;
-        background: var(--ap-glass-ctrl);
-        backdrop-filter: saturate(180%) blur(18px);
-        -webkit-backdrop-filter: saturate(180%) blur(18px);
+        background-color: var(--ap-glass-ctrl);
+        background-image: var(--ap-liquid-sheen);
+        backdrop-filter: blur(18px) saturate(200%);
+        -webkit-backdrop-filter: blur(18px) saturate(200%);
         color: var(--ap-ink-2);
         font-size: 12px;
         font-weight: 500;
         text-decoration: none;
         white-space: nowrap;
         box-shadow: var(--ap-shadow-knob);
+        transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
       }
       .ap-who-btn {
-        max-width: 76px;
+        max-width: 78px;
         overflow: hidden;
         text-overflow: ellipsis;
       }
@@ -322,16 +355,17 @@
         display: grid;
         grid-auto-flow: column;
         grid-auto-columns: 1fr;
-        padding: 2.5px;
+        padding: 3px;
         border-radius: 980px;
         background: var(--ap-well);
-        backdrop-filter: saturate(180%) blur(16px);
-        -webkit-backdrop-filter: saturate(180%) blur(16px);
-        border: 0.5px solid var(--ap-line-soft);
-        margin-top: 2px;
+        backdrop-filter: saturate(190%) blur(18px);
+        -webkit-backdrop-filter: saturate(190%) blur(18px);
+        border: 0.75px solid var(--ap-glass-rim);
+        box-shadow: inset 0 1px 2px rgba(20, 32, 60, 0.05);
+        margin-top: 4px;
       }
       .lens button {
-        height: 27px;
+        height: 28px;
         padding: 0 8px;
         border: 0;
         border-radius: 980px;
@@ -340,22 +374,23 @@
         font-size: 12.5px;
         font-weight: 500;
         white-space: nowrap;
-        transition: background-color 0.14s ease, color 0.14s ease;
+        transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
       }
       .lens button.on {
-        background: var(--ap-glass-card);
+        background-color: var(--ap-glass-card);
+        background-image: var(--ap-liquid-droplet);
         color: var(--ap-ink-1);
         font-weight: 600;
         box-shadow: var(--ap-shadow-knob);
       }
 
-      /* ---------- 主画布与底部悬浮磨砂胶囊 Dock ---------- */
+      /* ---------- 主画布与底部悬浮液态玻璃胶囊 Dock ---------- */
       .view,
       .tab-page {
         flex: 1;
         overflow-y: auto;
         overflow-x: hidden;
-        padding: 12px 14px calc(86px + env(safe-area-inset-bottom));
+        padding: 8px 14px calc(86px + env(safe-area-inset-bottom));
         -webkit-overflow-scrolling: touch;
       }
       .tabbar {
@@ -366,14 +401,15 @@
         z-index: 15;
         display: flex;
         align-items: center;
-        gap: 2px;
+        gap: 3px;
         margin: 0;
         padding: 4px;
         border-radius: 980px;
-        background: var(--ap-glass-dock);
-        backdrop-filter: saturate(210%) blur(28px);
-        -webkit-backdrop-filter: saturate(210%) blur(28px);
-        border: 0.5px solid var(--ap-glass-rim);
+        background-color: var(--ap-glass-dock);
+        background-image: var(--ap-liquid-dock-sheen);
+        backdrop-filter: var(--ap-liquid-dock-filter);
+        -webkit-backdrop-filter: var(--ap-liquid-dock-filter);
+        border: 0.75px solid var(--ap-glass-rim-strong);
         box-shadow: var(--ap-shadow-float);
       }
       .tabbar button {
@@ -392,7 +428,7 @@
         font-size: 10.5px;
         font-weight: 500;
         letter-spacing: 0.01em;
-        transition: background-color 0.14s ease, color 0.14s ease, transform 0.1s ease;
+        transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease, transform 0.12s cubic-bezier(0.22, 1, 0.36, 1);
       }
       .tabbar button svg {
         width: 20px;
@@ -401,11 +437,13 @@
       }
       .tabbar button.active {
         color: var(--ap-cobalt);
-        background: var(--ap-cobalt-soft);
+        background-color: var(--ap-cobalt-soft);
+        background-image: var(--ap-liquid-droplet);
+        box-shadow: var(--ap-shadow-knob);
         font-weight: 600;
       }
       .tabbar button:active {
-        transform: scale(0.96);
+        transform: scale(0.95);
       }
 
       /* ---------- 数字与通用排版 ---------- */
@@ -438,14 +476,15 @@
         color: var(--ap-line);
       }
 
-      /* ---------- 统一磨砂玻璃卡片与分组块（严禁嵌套边框） ---------- */
+      /* ---------- 统一液态玻璃卡片与分组块（严禁嵌套边框） ---------- */
       .m-card,
       .card {
-        border-radius: 18px;
-        background: var(--ap-glass-card);
-        backdrop-filter: saturate(190%) blur(24px);
-        -webkit-backdrop-filter: saturate(190%) blur(24px);
-        border: 0.5px solid var(--ap-glass-rim);
+        border-radius: 20px;
+        background-color: var(--ap-glass-card);
+        background-image: var(--ap-liquid-sheen);
+        backdrop-filter: var(--ap-liquid-filter);
+        -webkit-backdrop-filter: var(--ap-liquid-filter);
+        border: 0.75px solid var(--ap-glass-rim);
         box-shadow: var(--ap-shadow-card);
         overflow: hidden;
       }
@@ -454,7 +493,7 @@
       }
       .card + .card,
       .m-card + .m-card {
-        margin-top: 10px;
+        margin-top: 12px;
       }
 
       .group {
@@ -489,11 +528,12 @@
       /* 行容器严格无圆角内边框（仅用 0.5px 单边 hairline 分隔，保证嵌套白卡计数为 0） */
       .m-group-card,
       .list {
-        border-radius: 18px;
-        background: var(--ap-glass-card);
-        backdrop-filter: saturate(190%) blur(24px);
-        -webkit-backdrop-filter: saturate(190%) blur(24px);
-        border: 0.5px solid var(--ap-glass-rim);
+        border-radius: 20px;
+        background-color: var(--ap-glass-card);
+        background-image: var(--ap-liquid-sheen);
+        backdrop-filter: var(--ap-liquid-filter);
+        -webkit-backdrop-filter: var(--ap-liquid-filter);
+        border: 0.75px solid var(--ap-glass-rim);
         box-shadow: var(--ap-shadow-card);
         overflow: hidden;
       }
@@ -654,10 +694,12 @@
         position: absolute;
         left: 12px;
         top: 50%;
+        z-index: 2;
         width: 16px;
         height: 16px;
         transform: translateY(-50%);
-        color: var(--ap-ink-3);
+        color: var(--ap-ink-2);
+        opacity: 0.78;
         pointer-events: none;
       }
       .search-box .input {
@@ -676,11 +718,12 @@
         gap: 10px;
         margin-top: 10px;
         padding: 9px 13px;
-        border-radius: 14px;
-        background: var(--ap-glass-card);
-        backdrop-filter: saturate(190%) blur(22px);
-        -webkit-backdrop-filter: saturate(190%) blur(22px);
-        border: 0.5px solid var(--ap-glass-rim);
+        border-radius: 16px;
+        background-color: var(--ap-glass-card);
+        background-image: var(--ap-liquid-sheen);
+        backdrop-filter: var(--ap-liquid-filter);
+        -webkit-backdrop-filter: var(--ap-liquid-filter);
+        border: 0.75px solid var(--ap-glass-rim);
         box-shadow: var(--ap-shadow-card);
         font-size: 12px;
       }
@@ -731,15 +774,21 @@
         gap: 5px;
         height: 30px;
         padding: 0 12px;
-        border: 0.5px solid var(--ap-glass-rim);
+        border: 0.75px solid var(--ap-glass-rim);
         border-radius: 980px;
-        background: var(--ap-glass-ctrl);
-        backdrop-filter: saturate(180%) blur(18px);
-        -webkit-backdrop-filter: saturate(180%) blur(18px);
+        background-color: var(--ap-glass-ctrl);
+        background-image: var(--ap-liquid-sheen);
+        backdrop-filter: blur(18px) saturate(200%);
+        -webkit-backdrop-filter: blur(18px) saturate(200%);
         color: var(--ap-ink-2);
         font-size: 12.5px;
         font-weight: 500;
         box-shadow: var(--ap-shadow-knob);
+        transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .m-role-pill:active,
+      .tfilter-chip:active {
+        transform: scale(0.95);
       }
       .m-role-pill svg {
         width: 13px;
@@ -763,16 +812,19 @@
         display: inline-flex;
         align-items: center;
         gap: 4px;
-        height: 28px;
-        padding: 0 11px;
+        height: 29px;
+        padding: 0 12px;
         border-radius: 980px;
-        border: 0.5px solid var(--ap-glass-rim);
-        background: var(--ap-glass-ctrl);
-        backdrop-filter: saturate(180%) blur(16px);
-        -webkit-backdrop-filter: saturate(180%) blur(16px);
+        border: 0.75px solid var(--ap-glass-rim);
+        background-color: var(--ap-glass-ctrl);
+        background-image: var(--ap-liquid-sheen);
+        backdrop-filter: blur(16px) saturate(195%);
+        -webkit-backdrop-filter: blur(16px) saturate(195%);
+        box-shadow: var(--ap-shadow-knob);
         color: var(--ap-ink-2);
         font-size: 12px;
         font-weight: 500;
+        transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
       }
       .tfilter-chip.on {
         border-color: var(--ap-cobalt);
@@ -989,20 +1041,21 @@
         flex-shrink: 0;
       }
 
-      /* ---------- 表单与控件（磨砂质感） ---------- */
+      /* ---------- 表单与控件（液态玻璃质感） ---------- */
       .input,
       .select,
       .textarea {
         width: 100%;
         min-height: 40px;
         font-size: 16px;
-        border: 0.5px solid var(--ap-glass-rim);
-        background: var(--ap-glass-ctrl);
-        backdrop-filter: saturate(180%) blur(18px);
-        -webkit-backdrop-filter: saturate(180%) blur(18px);
+        border: 0.75px solid var(--ap-glass-rim);
+        background-color: var(--ap-glass-ctrl);
+        background-image: var(--ap-liquid-sheen);
+        backdrop-filter: blur(18px) saturate(200%);
+        -webkit-backdrop-filter: blur(18px) saturate(200%);
         box-shadow: var(--ap-shadow-knob);
         color: var(--ap-ink-1);
-        border-radius: 12px;
+        border-radius: 14px;
         padding: 9px 12px;
         outline: none;
       }
@@ -1032,28 +1085,35 @@
         height: 40px;
         padding: 0 16px;
         border-radius: 980px;
-        border: 0.5px solid var(--ap-glass-rim);
-        background: var(--ap-glass-ctrl);
-        backdrop-filter: saturate(180%) blur(18px);
-        -webkit-backdrop-filter: saturate(180%) blur(18px);
+        border: 0.75px solid var(--ap-glass-rim);
+        background-color: var(--ap-glass-ctrl);
+        background-image: var(--ap-liquid-sheen);
+        backdrop-filter: blur(18px) saturate(200%);
+        -webkit-backdrop-filter: blur(18px) saturate(200%);
         box-shadow: var(--ap-shadow-knob);
         color: var(--ap-ink-1);
         font-size: 14px;
         font-weight: 500;
         white-space: nowrap;
+        transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .btn:active {
+        transform: scale(0.96);
       }
       .btn.primary {
         border-color: transparent;
-        background: var(--ap-cobalt);
+        background-color: var(--ap-cobalt);
+        background-image: radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.28) 0%, transparent 60%);
         backdrop-filter: none;
         -webkit-backdrop-filter: none;
-        box-shadow: 0 4px 14px rgba(30, 94, 255, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+        box-shadow: 0 6px 18px rgba(30, 94, 255, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.3);
         color: #ffffff;
         font-weight: 600;
       }
       .btn.danger {
         border-color: transparent;
-        background: var(--ap-wine);
+        background-color: var(--ap-wine);
+        background-image: radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.22) 0%, transparent 60%);
         backdrop-filter: none;
         -webkit-backdrop-filter: none;
         color: #ffffff;
@@ -1076,12 +1136,13 @@
       .seg {
         display: inline-flex;
         flex-shrink: 0;
-        padding: 2.5px;
+        padding: 3px;
         border-radius: 980px;
         background: var(--ap-well);
-        backdrop-filter: saturate(180%) blur(16px);
-        -webkit-backdrop-filter: saturate(180%) blur(16px);
-        border: 0.5px solid var(--ap-line-soft);
+        backdrop-filter: saturate(190%) blur(18px);
+        -webkit-backdrop-filter: saturate(190%) blur(18px);
+        border: 0.75px solid var(--ap-glass-rim);
+        box-shadow: inset 0 1px 2px rgba(20, 32, 60, 0.05);
       }
       .seg button {
         height: 32px;
@@ -1092,9 +1153,11 @@
         font-size: 13px;
         font-weight: 500;
         color: var(--ap-ink-2);
+        transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
       }
       .seg button.on {
-        background: var(--ap-glass-card);
+        background-color: var(--ap-glass-card);
+        background-image: var(--ap-liquid-droplet);
         color: var(--ap-ink-1);
         font-weight: 600;
         box-shadow: var(--ap-shadow-knob);
@@ -1108,9 +1171,14 @@
         margin-bottom: 12px;
         border-radius: 980px;
         background: var(--ap-well);
-        backdrop-filter: saturate(180%) blur(16px);
-        -webkit-backdrop-filter: saturate(180%) blur(16px);
-        border: 0.5px solid var(--ap-line-soft);
+        backdrop-filter: saturate(190%) blur(18px);
+        -webkit-backdrop-filter: saturate(190%) blur(18px);
+        border: 0.75px solid var(--ap-glass-rim);
+        box-shadow: inset 0 1px 2px rgba(20, 32, 60, 0.05);
+      }
+      .m-subswitch-top {
+        margin: 4px 14px 4px;
+        flex-shrink: 0;
       }
       .m-subswitch button {
         height: 32px;
@@ -1120,28 +1188,28 @@
         color: var(--ap-ink-2);
         font-size: 13px;
         font-weight: 500;
+        transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
       }
       .m-subswitch button.on {
-        background: var(--ap-glass-card);
+        background-color: var(--ap-glass-card);
+        background-image: var(--ap-liquid-droplet);
         color: var(--ap-ink-1);
         font-weight: 600;
         box-shadow: var(--ap-shadow-knob);
       }
 
-      /* ---------- 项目列表 sticky 磨砂搜索 ---------- */
+      /* ---------- 项目列表 sticky 无框漂浮搜索 ---------- */
       .search {
         position: sticky;
-        top: -12px;
+        top: -8px;
         z-index: 5;
         display: flex;
         gap: 8px;
         align-items: center;
-        margin: -12px -14px 10px;
-        padding: 10px 14px;
-        background: var(--ap-glass-bar);
-        backdrop-filter: saturate(190%) blur(22px);
-        -webkit-backdrop-filter: saturate(190%) blur(22px);
-        border-bottom: 0.5px solid var(--ap-line-soft);
+        margin: -8px 0 10px;
+        padding: 6px 0;
+        background: transparent;
+        border-bottom: 0;
       }
 
       /* ---------- 项目详情（B-11 ref-1b） ---------- */
@@ -1176,11 +1244,12 @@
         gap: 8px;
         margin-top: 14px;
         padding: 12px 14px;
-        border-radius: 18px;
-        background: var(--ap-glass-card);
-        backdrop-filter: saturate(190%) blur(24px);
-        -webkit-backdrop-filter: saturate(190%) blur(24px);
-        border: 0.5px solid var(--ap-glass-rim);
+        border-radius: 20px;
+        background-color: var(--ap-glass-card);
+        background-image: var(--ap-liquid-sheen);
+        backdrop-filter: var(--ap-liquid-filter);
+        -webkit-backdrop-filter: var(--ap-liquid-filter);
+        border: 0.75px solid var(--ap-glass-rim);
         box-shadow: var(--ap-shadow-card);
       }
       .ostrip-cell {
@@ -1274,15 +1343,34 @@
       .omile {
         margin-top: 10px;
         padding: 12px 14px;
-        border-radius: 18px;
-        background: var(--ap-glass-card);
-        backdrop-filter: saturate(190%) blur(24px);
-        -webkit-backdrop-filter: saturate(190%) blur(24px);
-        border: 0.5px solid var(--ap-glass-rim);
+        border-radius: 20px;
+        background-color: var(--ap-glass-card);
+        background-image: var(--ap-liquid-sheen);
+        backdrop-filter: var(--ap-liquid-filter);
+        -webkit-backdrop-filter: var(--ap-liquid-filter);
+        border: 0.75px solid var(--ap-glass-rim);
         box-shadow: var(--ap-shadow-card);
       }
+      .next,
+      .notice {
+        position: relative;
+        padding-left: 20px;
+      }
+      .next::before,
+      .notice::before {
+        content: '';
+        position: absolute;
+        left: 9px;
+        top: 11px;
+        bottom: 11px;
+        width: 3.5px;
+        border-radius: 99px;
+        background: var(--ap-cobalt);
+      }
+      .notice::before {
+        background: var(--ap-amber);
+      }
       .next {
-        border-left: 3px solid var(--ap-cobalt);
         font-size: 14px;
         color: var(--ap-ink-1);
       }
@@ -1389,15 +1477,14 @@
         margin-top: 8px;
       }
       .notice {
-        margin-top: 10px;
-        margin-bottom: 10px;
-        padding: 11px 14px;
-        border-radius: 16px;
-        background: var(--ap-glass-card);
-        backdrop-filter: saturate(190%) blur(22px);
-        -webkit-backdrop-filter: saturate(190%) blur(22px);
-        border: 0.5px solid var(--ap-glass-rim);
-        border-left: 3px solid var(--ap-amber);
+        margin: 0 0 12px;
+        padding: 12px 14px 12px 20px;
+        border-radius: 20px;
+        background-color: var(--ap-glass-card);
+        background-image: var(--ap-liquid-sheen);
+        backdrop-filter: var(--ap-liquid-filter);
+        -webkit-backdrop-filter: var(--ap-liquid-filter);
+        border: 0.75px solid var(--ap-glass-rim);
         box-shadow: var(--ap-shadow-card);
         color: var(--ap-ink-2);
         font-size: 13px;
@@ -1501,21 +1588,23 @@
       }
       .inbox-composer {
         padding: 12px 14px;
-        border-radius: 18px;
-        background: var(--ap-glass-card);
-        backdrop-filter: saturate(190%) blur(24px);
-        -webkit-backdrop-filter: saturate(190%) blur(24px);
-        border: 0.5px solid var(--ap-glass-rim);
+        border-radius: 20px;
+        background-color: var(--ap-glass-card);
+        background-image: var(--ap-liquid-sheen);
+        backdrop-filter: var(--ap-liquid-filter);
+        -webkit-backdrop-filter: var(--ap-liquid-filter);
+        border: 0.75px solid var(--ap-glass-rim);
         box-shadow: var(--ap-shadow-card);
       }
       .inbox-composer textarea {
         min-height: 116px;
-        background: var(--ap-subtle);
+        background-color: var(--ap-subtle);
+        background-image: none;
         backdrop-filter: none;
         -webkit-backdrop-filter: none;
         border: 0;
         box-shadow: none;
-        border-radius: 12px;
+        border-radius: 13px;
         padding: 10px 12px;
       }
       .inbox-composer .row {
@@ -1545,11 +1634,12 @@
       .inbox-result {
         margin-top: 10px;
         padding: 12px 14px;
-        border-radius: 18px;
-        background: var(--ap-glass-card);
-        backdrop-filter: saturate(190%) blur(24px);
-        -webkit-backdrop-filter: saturate(190%) blur(24px);
-        border: 0.5px solid var(--ap-glass-rim);
+        border-radius: 20px;
+        background-color: var(--ap-glass-card);
+        background-image: var(--ap-liquid-sheen);
+        backdrop-filter: var(--ap-liquid-filter);
+        -webkit-backdrop-filter: var(--ap-liquid-filter);
+        border: 0.75px solid var(--ap-glass-rim);
         box-shadow: var(--ap-shadow-card);
       }
       .inbox-result .item {
@@ -1593,23 +1683,25 @@
       }
       .bubble {
         max-width: 86%;
-        padding: 10px 14px;
-        border-radius: 18px;
+        padding: 11px 15px;
+        border-radius: 20px;
         white-space: pre-wrap;
         word-break: break-word;
-        background: var(--ap-glass-card);
-        backdrop-filter: saturate(190%) blur(22px);
-        -webkit-backdrop-filter: saturate(190%) blur(22px);
-        border: 0.5px solid var(--ap-glass-rim);
+        background-color: var(--ap-glass-card);
+        background-image: var(--ap-liquid-sheen);
+        backdrop-filter: var(--ap-liquid-filter);
+        -webkit-backdrop-filter: var(--ap-liquid-filter);
+        border: 0.75px solid var(--ap-glass-rim);
         box-shadow: var(--ap-shadow-card);
-        line-height: 1.6;
+        line-height: 1.62;
       }
       .msg.user .bubble {
         border: 0;
+        background-image: radial-gradient(120% 140% at 30% 0%, rgba(255, 255, 255, 0.25) 0%, transparent 60%);
         backdrop-filter: none;
         -webkit-backdrop-filter: none;
-        box-shadow: 0 4px 14px rgba(30, 94, 255, 0.24);
-        background: var(--ap-cobalt);
+        box-shadow: 0 6px 18px rgba(30, 94, 255, 0.26);
+        background-color: var(--ap-cobalt);
         color: #ffffff;
       }
       .msg.bot .bubble.md {
@@ -1618,6 +1710,7 @@
         padding: 4px 2px;
         border: 0;
         background: none;
+        background-image: none;
         backdrop-filter: none;
         -webkit-backdrop-filter: none;
         box-shadow: none;
@@ -1635,12 +1728,12 @@
       .md ul, .md ol { margin: 0 0 10px; padding-left: 1.3em; }
       .md li { margin: 4px 0; }
       .md code { padding: 1px 5px; font-size: 13px; background: var(--ap-cobalt-soft); border-radius: 4px; }
-      .md pre { margin: 6px 0 12px; padding: 10px 12px; overflow-x: auto; background: var(--ap-glass-card); border-radius: 12px; border: 0.5px solid var(--ap-glass-rim); }
+      .md pre { margin: 6px 0 12px; padding: 10px 12px; overflow-x: auto; background: var(--ap-glass-card); border-radius: 12px; border: 0.75px solid var(--ap-glass-rim); }
       .md pre code { padding: 0; background: none; }
       .md hr { margin: 12px 0; border: 0; border-top: 0.5px solid var(--ap-line); }
-      .md blockquote { margin: 4px 0 12px; padding: 8px 12px; font-size: 13.5px; color: var(--ap-ink-2); background: var(--ap-amber-soft); border-left: 3px solid var(--ap-amber); border-radius: 0 8px 8px 0; }
+      .md blockquote { margin: 4px 0 12px; padding: 8px 12px; font-size: 13.5px; color: var(--ap-ink-2); background: var(--ap-amber-soft); border-radius: 10px; }
       .md a { color: var(--ap-cobalt); }
-      .md-table { margin: 4px 0 12px; overflow-x: auto; background: var(--ap-glass-card); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); border: 0.5px solid var(--ap-glass-rim); border-radius: 14px; }
+      .md-table { margin: 4px 0 12px; overflow-x: auto; background: var(--ap-glass-card); backdrop-filter: var(--ap-liquid-filter); -webkit-backdrop-filter: var(--ap-liquid-filter); border: 0.75px solid var(--ap-glass-rim); border-radius: 16px; box-shadow: var(--ap-shadow-card); }
       .md table { width: 100%; border-collapse: collapse; font-size: 13.5px; font-variant-numeric: tabular-nums; }
       .md th { padding: 8px 12px; font-weight: 600; font-size: 12.5px; color: var(--ap-ink-2); text-align: left; white-space: nowrap; background: var(--ap-subtle); }
       .md td { padding: 8px 12px; border-top: 0.5px solid var(--ap-line-soft); }
@@ -1677,10 +1770,12 @@
         display: flex;
         align-items: center;
         gap: 6px;
-        margin: 0 14px;
+        margin: 0 14px 4px;
         padding: 7px 12px;
-        border-radius: 10px;
+        border-radius: 14px;
         background: var(--ap-cobalt-soft);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
         color: var(--ap-cobalt);
         font-size: 12.5px;
       }
@@ -1689,12 +1784,9 @@
       #chatDock {
         position: relative;
         z-index: 12;
-        padding-top: 6px;
-        padding-bottom: calc(74px + env(safe-area-inset-bottom));
-        background: var(--ap-glass-bar);
-        backdrop-filter: saturate(190%) blur(24px);
-        -webkit-backdrop-filter: saturate(190%) blur(24px);
-        border-top: 0.5px solid var(--ap-line-soft);
+        padding: 2px 0 calc(74px + env(safe-area-inset-bottom));
+        background: transparent;
+        border-top: 0;
       }
       .chips,
       .quick {
@@ -1711,46 +1803,75 @@
         height: 30px;
         padding: 0 12px;
         border-radius: 980px;
-        background: var(--ap-glass-ctrl);
-        backdrop-filter: saturate(180%) blur(16px);
-        -webkit-backdrop-filter: saturate(180%) blur(16px);
+        background-color: var(--ap-glass-ctrl);
+        background-image: var(--ap-liquid-sheen);
+        backdrop-filter: blur(18px) saturate(200%);
+        -webkit-backdrop-filter: blur(18px) saturate(200%);
+        box-shadow: var(--ap-shadow-knob);
         color: var(--ap-ink-1);
         font-size: 12.5px;
-        border: 0.5px solid var(--ap-glass-rim);
+        border: 0.75px solid var(--ap-glass-rim);
       }
       .qbtn {
         flex-shrink: 0;
         height: 28px;
         padding: 0 11px;
         border-radius: 980px;
-        background: var(--ap-cobalt-soft);
+        background-color: var(--ap-cobalt-soft);
+        backdrop-filter: blur(16px) saturate(190%);
+        -webkit-backdrop-filter: blur(16px) saturate(190%);
+        box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.45);
         color: var(--ap-cobalt);
         font-size: 12px;
         font-weight: 600;
-        border: 0;
+        border: 0.75px solid rgba(30, 94, 255, 0.18);
       }
       .composer {
         display: flex;
         align-items: flex-end;
-        gap: 8px;
-        padding: 6px 14px 8px;
+        gap: 6px;
+        margin: 6px 14px 4px;
+        padding: 5px 5px 5px 14px;
+        border-radius: 26px;
+        background-color: var(--ap-glass-dock);
+        background-image: var(--ap-liquid-dock-sheen);
+        backdrop-filter: var(--ap-liquid-dock-filter);
+        -webkit-backdrop-filter: var(--ap-liquid-dock-filter);
+        border: 0.75px solid var(--ap-glass-rim-strong);
+        box-shadow: var(--ap-shadow-float);
       }
       .composer textarea {
         flex: 1;
-        min-height: 40px;
+        min-height: 36px;
         max-height: 112px;
-        border-radius: 20px;
-        padding: 9px 14px;
+        padding: 7px 6px;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+        background-image: none;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        box-shadow: none;
       }
-      .composer .btn { height: 40px; }
+      .composer textarea:focus {
+        box-shadow: none;
+      }
+      .composer .btn {
+        height: 36px;
+        flex-shrink: 0;
+      }
+      #voiceBtn {
+        width: 36px;
+        padding: 0;
+      }
 
-      /* ---------- 底部 Apple Detent 磨砂抽屉 & Toast ---------- */
+      /* ---------- 底部 Apple Detent 液态玻璃抽屉 & Toast ---------- */
       .sheet-mask {
         position: fixed;
         inset: 0;
-        background: rgba(9, 12, 20, 0.36);
-        backdrop-filter: blur(6px);
-        -webkit-backdrop-filter: blur(6px);
+        background: rgba(9, 12, 20, 0.34);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
         display: flex;
         align-items: flex-end;
         justify-content: center;
@@ -1763,11 +1884,12 @@
         max-height: 88vh;
         max-height: 88dvh;
         overflow-y: auto;
-        background: var(--ap-glass-sheet);
-        backdrop-filter: saturate(200%) blur(32px);
-        -webkit-backdrop-filter: saturate(200%) blur(32px);
-        border-radius: 22px 22px 0 0;
-        border-top: 0.5px solid var(--ap-glass-rim);
+        background-color: var(--ap-glass-sheet);
+        background-image: var(--ap-liquid-sheen);
+        backdrop-filter: blur(34px) saturate(215%);
+        -webkit-backdrop-filter: blur(34px) saturate(215%);
+        border-radius: 24px 24px 0 0;
+        border-top: 0.75px solid var(--ap-glass-rim-strong);
         padding: 8px 16px calc(16px + env(safe-area-inset-bottom));
         box-shadow: var(--ap-shadow-float);
         animation: rise 0.2s ease-out;
@@ -1797,9 +1919,9 @@
         bottom: calc(-16px - env(safe-area-inset-bottom));
         margin: 10px -16px 0;
         padding: 10px 16px;
-        background: var(--ap-glass-sheet);
-        backdrop-filter: saturate(190%) blur(24px);
-        -webkit-backdrop-filter: saturate(190%) blur(24px);
+        background-color: var(--ap-glass-sheet);
+        backdrop-filter: blur(24px) saturate(190%);
+        -webkit-backdrop-filter: blur(24px) saturate(190%);
         border-top: 0.5px solid var(--ap-line-soft);
       }
       .sheet .btns .btn {
@@ -1875,12 +1997,12 @@
         </div>
         <div class="lens" id="lensBar" hidden></div>
       </div>
+      <div class="m-subswitch m-subswitch-top" id="inboxChatSwitch" hidden>
+        <button type="button" class="on" data-go-tab="inbox">随手记</button>
+        <button type="button" data-go-tab="chat">AI 问数</button>
+      </div>
       <div class="view" id="view"></div>
       <div id="chatDock" hidden>
-        <div class="m-subswitch" id="chatSubSwitch" hidden style="margin:0 14px 6px">
-          <button type="button" data-go-tab="inbox">随手记</button>
-          <button type="button" class="on" data-go-tab="chat">AI 问数</button>
-        </div>
         <div class="context" id="contextBar" hidden>
           <span id="contextText"></span>
           <button id="contextClear">取消关联</button>
@@ -1900,10 +2022,6 @@
         </div>
       </div>
       <div class="tab-page" id="tab-inbox" hidden>
-        <div class="m-subswitch" id="inboxSubSwitch" hidden>
-          <button type="button" class="on" data-go-tab="inbox">随手记</button>
-          <button type="button" data-go-tab="chat">AI 问数</button>
-        </div>
         <p class="page-hint">粘贴微信群消息、通话要点或上传聊天截图，AI 自动识别项目并拆成待办；确认后才写进账本。</p>
         <div class="inbox-composer">
           <textarea class="input" id="inboxText" rows="5" placeholder="粘贴微信聊天记录、通话要点……"></textarea>
@@ -2492,6 +2610,16 @@
       const TAB_TITLES = { home: '今日', opps: '项目', tasks: '我的任务', finance: '核账', approve: '待我拍板', inbox: '随手记', chat: 'AI 问数' }
       const hasBottomTab = (page) => (identity.tabs || []).some((t) => (TAB_PAGES[t.key] || t.key) === page)
 
+      function syncTopChrome() {
+        syncLensBarVisibility()
+        const sw = $('inboxChatSwitch')
+        if (sw) {
+          const show = !hasBottomTab('chat') && state.stack.length === 0 && (state.tab === 'inbox' || state.tab === 'chat')
+          sw.hidden = !show
+          sw.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.goTab === state.tab))
+        }
+      }
+
       function switchTab(tab) {
         state.tab = tab
         state.stack = []
@@ -2503,9 +2631,7 @@
         $('view').hidden = tab === 'inbox' || tab === 'tasks'
         $('tab-inbox').hidden = tab !== 'inbox'
         $('tab-tasks').hidden = tab !== 'tasks'
-        if ($('inboxSubSwitch')) $('inboxSubSwitch').hidden = hasBottomTab('chat')
-        if ($('chatSubSwitch')) $('chatSubSwitch').hidden = hasBottomTab('chat')
-        syncLensBarVisibility()
+        syncTopChrome()
         setTitle(TAB_TITLES[tab] || '今日', false)
         if (tab === 'inbox') loadInbox()
         if (tab === 'tasks') loadTasks()
@@ -2514,7 +2640,7 @@
 
       function render() {
         beginRender()
-        syncLensBarVisibility()
+        syncTopChrome()
         const top = state.stack[state.stack.length - 1]
         if (top) return top()
         if (state.tab === 'home') return renderHome()
@@ -2527,7 +2653,7 @@
 
       function push(view) {
         state.stack.push(view)
-        syncLensBarVisibility()
+        syncTopChrome()
         view()
       }
 
@@ -2537,7 +2663,7 @@
 
       $('backBtn').onclick = () => {
         state.stack.pop()
-        syncLensBarVisibility()
+        syncTopChrome()
         render()
       }
 
@@ -3715,7 +3841,7 @@
       }
 
       function renderChat() {
-        setTitle('助手', false)
+        setTitle('AI 问数', false)
         const view = $('view')
         view.innerHTML = ''
         view.appendChild(chatRoot())
@@ -5008,6 +5134,29 @@
       }
       apInitTheme()
       if ($('themeBtn')) $('themeBtn').onclick = apToggleTheme
+
+      // 液态玻璃：指针滑动实时柔光高光跟随（单帧节流，零回流）
+      ;(() => {
+        const appEl = $('app')
+        if (!appEl) return
+        let raf = 0
+        appEl.addEventListener(
+          'pointermove',
+          (e) => {
+            if (raf) return
+            raf = requestAnimationFrame(() => {
+              raf = 0
+              const r = appEl.getBoundingClientRect()
+              if (!r.width || !r.height) return
+              const x = Math.max(4, Math.min(96, ((e.clientX - r.left) / r.width) * 100))
+              const y = Math.max(0, Math.min(60, ((e.clientY - r.top) / r.height) * 50))
+              appEl.style.setProperty('--lg-x', x.toFixed(1) + '%')
+              appEl.style.setProperty('--lg-y', y.toFixed(1) + '%')
+            })
+          },
+          { passive: true }
+        )
+      })()
 
       if (accessToken) boot()
       else $('login').hidden = false
