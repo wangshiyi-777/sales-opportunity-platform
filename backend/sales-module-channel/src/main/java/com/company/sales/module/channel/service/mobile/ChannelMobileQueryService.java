@@ -102,6 +102,8 @@ public class ChannelMobileQueryService {
                 tenant, actor, LocalDate.now().plusDays(1).atStartOfDay())));
         ChannelAmountSummaryVO amounts = amountService.summarize(null, actor);
         home.put("amounts", priceMasker.mask(amounts));
+        // 八期手机端：经营总览卡片优先读可见汇总金额（避免老板自己名下无商机时误显 0 元）
+        home.put("visibleAmounts", priceMasker.mask(amountService.summarize(null, null)));
         home.put("canViewPrivateLedger", priceMasker.secret() && businessGuard.hasPermission("channel:debt:query"));
         return home;
     }
@@ -180,7 +182,9 @@ public class ChannelMobileQueryService {
     public List<Map<String, Object>> opportunities(String keyword, Boolean mine, Integer limit) {
         businessGuard.requirePermission("channel:opportunity:query");
         StringBuilder sql = new StringBuilder("SELECT op.id, op.code, op.name, op.stage, op.owner_user_id, op.last_follow_up_time,"
-                + " op.next_follow_up_time, op.next_action, op.customer_budget, op.update_time FROM channel_opportunity op"
+                + " op.next_follow_up_time, op.next_action, op.customer_budget, op.update_time, party.name AS channel_name"
+                + " FROM channel_opportunity op"
+                + " LEFT JOIN channel_party party ON party.id=op.primary_channel_party_id AND party.tenant_id=op.tenant_id AND party.deleted=0"
                 + " WHERE op.tenant_id=? AND op.deleted=0 AND " + businessGuard.visibility("op", false));
         List<Object> args = new ArrayList<>();
         args.add(tenant());
@@ -195,7 +199,22 @@ public class ChannelMobileQueryService {
         }
         int size = limit == null ? 30 : Math.max(1, Math.min(limit, 100));
         sql.append(" ORDER BY op.stage IN ('won','lost'), op.update_time DESC LIMIT ").append(size);
-        return rows(jdbcTemplate.queryForList(sql.toString(), args.toArray()));
+        List<Map<String, Object>> result = rows(jdbcTemplate.queryForList(sql.toString(), args.toArray()));
+        Long actor = businessGuard.actor();
+        boolean hasPresales = businessGuard.hasPermission("channel:finance:presales");
+        for (Map<String, Object> item : result) {
+            Long oppId = item.get("id") instanceof Number num ? num.longValue() : null;
+            boolean commercial = hasPresales && oppId != null
+                    && accessContext.relation(oppId, actor) == com.company.sales.module.channel.service.permission
+                    .ChannelAccessContext.Relation.COMMERCIAL;
+            if (!commercial) {
+                item.remove("channelName");
+                item.remove("customerBudget");
+                item.remove("nextAction");
+                item.remove("nextFollowUpTime");
+            }
+        }
+        return result;
     }
 
     public Map<String, Object> opportunity(Long id) {

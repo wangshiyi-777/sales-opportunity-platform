@@ -65,36 +65,37 @@ public class ChannelMobileBootstrapService {
         // ===== 底部导航：按视角拼，最多 4 项 =====
         List<Map<String, String>> tabs = new ArrayList<>();
         tabs.add(tab("today", "今日"));
-        if (capPresales) tabs.add(tab("opps", "商机"));
+        if (capPresales) tabs.add(tab("opps", "项目"));
         if (capDeliveryExec || capDeliveryManage || capDevCode) tabs.add(tab("tasks", "任务"));
         if (capFinanceOps) tabs.add(tab("finance", "核账"));
         if (capSecret) tabs.add(tab("approve", "审批"));
         tabs.add(tab("inbox", "随手记"));
         tabs.add(tab("chat", "助手"));
-        // 手机屏放不下太多格：超过 4 个时只保留「今日 + 该角色最主要的一个 + 随手记 + 助手」
+        // 手机屏放不下太多格：超过 4 个时只保留 4 个底栏标签，其余收纳进 extraTabs 场景入口
         List<Map<String, String>> extraTabs = new ArrayList<>();
         if (tabs.size() > 4) {
             Map<String, Map<String, String>> byKey = new LinkedHashMap<>();
             tabs.forEach(t -> byKey.put(t.get("key"), t));
             List<String> order = new ArrayList<>(List.of("today"));
-            // 四期（M-4）：原来只取第一个存在的业务格，总控（同时有商机/任务/核账/审批）
-            // 永远只能落到「商机」，审批和核账整个消失。
-            // 现在：总控固定保留「审批」；其他人取自己最主要的业务格。
-            if (capSecret && byKey.containsKey("approve")) {
-                order.add("approve");
+            if (capSecret) {
+                // 八期手机端标杆（B-10）：总控底栏固定「今日 / 项目 / 随手记 / 核账」，缺项按优先级补齐
+                for (String key : List.of("opps", "inbox", "finance", "approve", "tasks", "chat")) {
+                    if (byKey.containsKey(key) && order.size() < 4 && !order.contains(key)) {
+                        order.add(key);
+                    }
+                }
             } else {
+                // 非总控保持「今日 + 首要业务格 + 随手记 + 助手」，其余业务格落入 extraTabs（不丢权限入口）
                 for (String key : List.of("opps", "tasks", "finance", "approve")) {
                     if (byKey.containsKey(key)) {
                         order.add(key);
                         break;
                     }
                 }
+                if (byKey.containsKey("inbox") && order.size() < 4) order.add("inbox");
+                if (byKey.containsKey("chat") && order.size() < 4) order.add("chat");
             }
-            order.add("inbox");
-            order.add("chat");
-            // 双维权限：一人多职时，被底栏挤掉的业务格不能凭空消失，
-            // 改为「今日」页上的入口胶囊（场景内浮现，不占底栏格数）。
-            for (String key : List.of("opps", "tasks", "finance", "approve")) {
+            for (String key : List.of("opps", "tasks", "finance", "approve", "chat")) {
                 if (byKey.containsKey(key) && !order.contains(key)) {
                     extraTabs.add(byKey.get(key));
                 }
