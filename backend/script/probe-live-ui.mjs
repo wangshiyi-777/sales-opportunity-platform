@@ -325,7 +325,11 @@ async function measureAndCapture(cdp, sessionId, pg, shotDir, failures, xrayLine
             const r = el.getBoundingClientRect();
             const btns = Array.from(el.querySelectorAll('button')).filter((b) => b.getBoundingClientRect().height > 0).length;
             const inputs = Array.from(el.querySelectorAll('input, textarea, .el-select')).filter((i) => i.getBoundingClientRect().height > 0).length;
-            const groups = el.querySelectorAll('.ap-form-group').length;
+            // 八期：分组盒同时认旧式 .ap-form-group / 新基座 <ChInsetGroup>(.ch-inset) / 助手卡片(.agent-card)
+            const groups =
+              el.querySelectorAll('.ap-form-group').length +
+              el.querySelectorAll('.ch-inset').length +
+              el.querySelectorAll('.agent-card .agent-card__head, .agent-card .agent-debt__head, .agent-card .agent-card__title').length;
             return \`\${el.className.toString().split(/\\s+/)[0] || 'dialog'} [x=\${Math.round(r.left)}, y=\${Math.round(r.top)}, \${Math.round(r.width)}x\${Math.round(r.height)}, 字段=\${inputs}, 按钮=\${btns}, 分组盒=\${groups}]\`;
           });
 
@@ -679,6 +683,15 @@ async function measureAndCapture(cdp, sessionId, pg, shotDir, failures, xrayLine
     }
     if ((m.fixedColOverlap || []).length > 0) {
       failures.push(`[${pg.name}] 新版仍残留会叠字的固定列操作单元格: ${JSON.stringify(m.fixedColOverlap[0])}`)
+    }
+    // 八期 B-07 门禁：带表单的新版弹窗/抽屉不得 0 分组盒（严禁只用全局 .el-dialog CSS 敷衍）
+    if (pg.kind === 'popup' && (pg.edition || 'apple') === 'apple') {
+      ;(m.activeOverlays || []).forEach((line) => {
+        const inputs = Number((line.match(/字段=(\\d+)/) || [])[1] || 0)
+        const groups = Number((line.match(/分组盒=(\\d+)/) || [])[1] || 0)
+        if (inputs > 0 && groups === 0 && !/agent-drawer/.test(line)) {          failures.push(`[${pg.name}] 弹窗有 ${inputs} 个输入字段却 0 分组盒（未真实落地 ChInsetGroup）: ${line}`)
+        }
+      })
     }
     if ((m.hoverFixedCols || []).length > 0) {
       failures.push(`[${pg.name}] 悬停行固定列背景透明导致叠字: ${JSON.stringify(m.hoverFixedCols[0])}`)

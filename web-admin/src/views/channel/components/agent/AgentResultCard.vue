@@ -1,50 +1,50 @@
 <template>
   <!-- 链路查询结果 -->
   <div v-if="card.type === 'pipeline'" class="agent-card">
-    <div class="agent-card__head">
-      <span class="agent-card__title">{{ card.data.title }}</span>
-      <el-tooltip :content="card.data.definition" placement="top">
-        <Icon icon="ep:question-filled" class="agent-card__help" />
-      </el-tooltip>
-    </div>
-    <div class="agent-card__meta">
-      共 {{ card.data.count }} 项 · {{ card.data.amountLabel }}合计
-      <b :title="exact(card.data.totalAmount)">{{ formatWan(card.data.totalAmount) }}</b>
-    </div>
-    <el-table
-      v-if="card.data.rows?.length"
-      :data="card.data.rows"
-      size="small"
-      :max-height="320"
-      class="agent-card__table"
-      @row-click="(row) => emit('open', row.opportunityId)"
-    >
-      <el-table-column
-        v-for="(label, key) in card.data.columns"
-        :key="key"
-        :label="label"
-        :prop="String(key)"
-        :align="isAmount(String(key)) ? 'right' : 'left'"
-        :min-width="String(key) === 'opportunityName' ? 140 : 100"
-        show-overflow-tooltip
+    <ChInsetGroup :title="card.data.title" icon="route" :hint="`共 ${card.data.count} 项 · ${card.data.amountLabel}合计`">
+      <template #actions>
+        <el-tooltip :content="card.data.definition" placement="top">
+          <ChIcon name="info" :size="13" class="agent-card__help" />
+        </el-tooltip>
+      </template>
+      <div v-if="!card.data.rows?.length" class="agent-card__blank">这里暂时没有对得上的项目</div>
+      <ChInsetRow
+        v-for="row in card.data.rows || []"
+        :key="row.opportunityId ?? row.name"
+        :label="row.opportunityName || row.name || '未命名'"
+        icon="folder"
+        align="left"
+        class="agent-card__linkrow"
+        @click="emit('open', row.opportunityId)"
       >
-        <template #default="scope">{{ cell(String(key), scope.row[key]) }}</template>
-      </el-table-column>
-    </el-table>
+        <span class="agent-card__cells">
+          <span v-for="(label, key) in card.data.columns" :key="key" class="agent-card__cell">
+            <em>{{ label }}</em>
+            <b :class="{ 'is-num': isAmount(String(key)) }">{{ cell(String(key), row[key]) }}</b>
+          </span>
+        </span>
+      </ChInsetRow>
+      <div class="agent-card__foot">
+        合计 <b :title="exact(card.data.totalAmount)">{{ formatWan(card.data.totalAmount) }}</b>
+      </div>
+    </ChInsetGroup>
   </div>
 
   <!-- 商机列表 -->
   <div v-else-if="card.type === 'opportunities'" class="agent-card">
-    <div class="agent-card__title mb-6px">找到 {{ card.data.length }} 个商机</div>
-    <div
-      v-for="item in card.data"
-      :key="item.id"
-      class="agent-card__row"
-      @click="emit('open', item.id)"
-    >
-      <span class="agent-card__name">{{ item.name }}</span>
-      <dict-tag :type="DICT_TYPE.CHANNEL_OPPORTUNITY_STAGE" :value="item.stage" />
-    </div>
+    <ChInsetGroup :title="`找到 ${card.data.length} 个商机`" icon="search">
+      <ChInsetRow
+        v-for="item in card.data"
+        :key="item.id"
+        :label="item.name"
+        icon="folder"
+        align="left"
+        class="agent-card__linkrow"
+        @click="emit('open', item.id)"
+      >
+        <dict-tag :type="DICT_TYPE.CHANNEL_OPPORTUNITY_STAGE" :value="item.stage" />
+      </ChInsetRow>
+    </ChInsetGroup>
   </div>
 
   <!-- 商机详情 -->
@@ -271,6 +271,9 @@
 import { DICT_TYPE, getDictLabel } from '@/utils/dict'
 import type { AgentCard } from '@/api/channel/agent'
 import { formatAmount, formatWan } from '../useChannelFormat'
+import ChInsetGroup from '../ChInsetGroup.vue'
+import ChInsetRow from '../ChInsetRow.vue'
+import ChIcon from '../ChIcon.vue'
 
 defineOptions({ name: 'ChannelAgentResultCard' })
 
@@ -307,6 +310,67 @@ const cell = (key: string, value: any) => {
   background: var(--el-bg-color);
   border: 1px solid var(--el-border-color-lighter);
   border-radius: 10px;
+}
+
+/* 八期 B-02：已换成 ChInsetGroup 的卡片不再需要外层白框，交给分组盒自己出线 */
+html[data-ui-edition='apple'] .agent-card:has(> .ch-inset) {
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+
+.agent-card__blank {
+  padding: 14px 0;
+  font-size: 12.5px;
+  color: var(--el-text-color-placeholder);
+  text-align: center;
+}
+
+.agent-card__linkrow {
+  cursor: pointer;
+}
+
+.agent-card__linkrow:hover {
+  background: var(--el-fill-color-lighter);
+}
+
+.agent-card__cells {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+}
+
+.agent-card__cell {
+  display: inline-flex;
+  gap: 4px;
+  align-items: baseline;
+  font-size: 11.5px;
+}
+
+.agent-card__cell em {
+  font-style: normal;
+  color: var(--el-text-color-placeholder);
+}
+
+.agent-card__cell b {
+  font-weight: 500;
+  color: var(--el-text-color-primary);
+}
+
+.agent-card__cell b.is-num,
+.agent-card__foot b {
+  font-family: ui-monospace, 'SFMono-Regular', monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-card__foot {
+  padding-top: 7px;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  text-align: right;
+  border-top: 0.5px solid var(--el-border-color-lighter);
 }
 
 .agent-card--done {
