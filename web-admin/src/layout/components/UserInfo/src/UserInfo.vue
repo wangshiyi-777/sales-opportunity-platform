@@ -9,6 +9,7 @@ import { useUserStore } from '@/store/modules/user'
 import { clearChannelNameCache } from '@/views/channel/components/useChannelNames'
 import { useAppStore } from '@/store/modules/app'
 import { useSetting } from '@/layout/components/Setting'
+import { useUiEdition } from '@/hooks/web/useUiEdition'
 import LockDialog from './components/LockDialog.vue'
 import LockPage from './components/LockPage.vue'
 import { useLockStore } from '@/store/modules/lock'
@@ -39,6 +40,14 @@ const prefixCls = getPrefixCls('user-info')
 
 const avatar = computed(() => userStore.user.avatar || avatarImg)
 const userName = computed(() => userStore.user.nickname ?? 'Admin')
+
+/**
+ * 八期 B-02：Apple 模式下不再用卡通青绿兔子头像。
+ * 取昵称首字，做成与左栏底卡一致的 28px 柔和钴蓝圆徽章；经典老版仍保留原头像。
+ */
+const { isApple } = useUiEdition()
+const initial = computed(() => (userName.value || '用').trim().slice(0, 1).toUpperCase())
+const isDefaultAvatar = computed(() => !userStore.user.avatar || userStore.user.avatar === avatarImg)
 
 // 锁定屏幕
 const lockStore = useLockStore()
@@ -75,8 +84,24 @@ const toDocument = () => {
 <template>
   <ElDropdown class="custom-hover" :class="prefixCls" trigger="click">
     <div class="flex items-center">
-      <ElAvatar :src="avatar" alt="" class="w-[calc(var(--logo-height)-25px)] rounded-[50%]" />
-      <span class="pl-[5px] text-14px text-[var(--top-header-text-color)] <lg:hidden">
+      <span
+        v-if="isApple && isDefaultAvatar"
+        class="ap-user-badge"
+        :aria-label="userName"
+        role="img"
+      >
+        {{ initial }}
+      </span>
+      <ElAvatar
+        v-else
+        :src="avatar"
+        alt=""
+        class="w-[calc(var(--logo-height)-25px)] rounded-[50%]"
+      />
+      <span
+        class="user-name pl-[5px] text-14px <lg:hidden"
+        :style="isApple ? undefined : { color: 'var(--top-header-text-color)' }"
+      >
         {{ userName }}
       </span>
     </div>
@@ -139,5 +164,27 @@ const toDocument = () => {
 .fade-bottom-leave-to {
   opacity: 0;
   transform: translateY(10%);
+}
+
+/* 八期 B-02：新版首字母圆徽章（日：浅钴蓝底钴蓝字；夜：半透钴蓝底浅钴蓝字） */
+.ap-user-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ap-cobalt);
+  background: var(--ap-cobalt-bg);
+  border: 0.5px solid var(--ap-cobalt-bd);
+  border-radius: 50%;
+}
+
+:global(html[data-ui-edition='apple']) .user-name {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ap-ink-1);
 }
 </style>

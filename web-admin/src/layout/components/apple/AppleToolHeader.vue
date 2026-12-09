@@ -70,7 +70,7 @@ export default defineComponent({
         <div class="ap-top__left">
           {isFullShell.value ? (
             <span class="ap-top__ctx">
-              <ChIcon name="folder" size={14} />
+              <ChIcon name="folder" size={13} />
               <span>{props.title || (route.meta?.title ? String(route.meta.title) : '经营工作台')}</span>
             </span>
           ) : undefined}
@@ -121,8 +121,8 @@ export default defineComponent({
   flex: none;
   align-items: center;
   justify-content: space-between;
-  height: 46px;
-  padding: 0 14px 0 16px;
+  height: 44px;
+  padding: 0 12px 0 14px;
   background: var(--ap-bg-stage);
   border-bottom: 0.5px solid var(--ap-line);
 }
@@ -150,8 +150,8 @@ export default defineComponent({
   display: inline-flex;
   gap: 7px;
   align-items: center;
-  height: 30px;
-  padding: 0 11px;
+  height: 28px;
+  padding: 0 10px;
   font-size: 12.5px;
   color: var(--ap-ink-2);
   background: var(--ap-bg-subtle);
@@ -183,16 +183,34 @@ export default defineComponent({
 }
 
 .ap-top__icon-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
   color: var(--ap-ink-2);
   cursor: pointer;
   background: transparent;
   border: 0.5px solid var(--ap-line);
   border-radius: 9px;
+  outline: none;
+  transition:
+    background-color 0.16s ease,
+    color 0.16s ease;
+}
+
+/* 顶栏压到 44px 后，图标键本体 28px，用伪元素把可点区域撑到 36px */
+.ap-top__icon-btn::before {
+  position: absolute;
+  width: 36px;
+  height: 36px;
+  content: '';
+}
+
+.ap-top__icon-btn:focus-visible {
+  box-shadow: 0 0 0 2px var(--ap-cobalt-bd);
 }
 
 .ap-top__icon-btn:hover {
@@ -204,14 +222,15 @@ export default defineComponent({
   display: inline-flex;
   gap: 6px;
   align-items: center;
-  height: 30px;
-  padding: 0 11px;
+  height: 28px;
+  padding: 0 10px;
   font-size: 12px;
   color: var(--ap-ink-2);
   cursor: pointer;
   background: var(--ap-bg-card);
   border: 0.5px solid var(--ap-line-strong);
   border-radius: 9px;
+  outline: none;
 }
 
 .ap-top__edition:hover {

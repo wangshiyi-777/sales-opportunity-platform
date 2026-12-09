@@ -245,8 +245,7 @@ async function measureAndCapture(cdp, sessionId, pg, shotDir, failures, xrayLine
     failures.push(`[${pg.name}] 捕获到未处理 JS 异常: ${pageErrors.slice(0, 2).join('; ')}`)
   }
 
-  const evalRes = await cdp.send(
-    'Runtime.evaluate',
+  const evalRes = await cdp.send(    'Runtime.evaluate',
     {
       returnByValue: true,
       expression: `(() => {
@@ -451,6 +450,44 @@ async function measureAndCapture(cdp, sessionId, pg, shotDir, failures, xrayLine
                 .slice(0, 5)
             : [];
 
+        // 5b) 八期硬门禁：把第一行真正置为 hover-row（Element 悬停态也是加这个类），
+        //     再核对固定列是否仍为实体背景 —— 悬停穿透是开票台账叠字的真实成因
+        const hoverFixedCols = [];
+        if (edition === 'apple' && pageKind !== 'mobile') {
+          const tr = document.querySelector('.el-table__body tr');
+          if (tr) {
+            tr.classList.add('hover-row');
+            Array.from(
+              tr.querySelectorAll('td.el-table-fixed-column--left, td.el-table-fixed-column--right')
+            ).forEach((el) => {
+              const r = el.getBoundingClientRect();
+              if (r.width <= 8 || r.height <= 8) return;
+              const bg = parseRgba(getComputedStyle(el).backgroundColor);
+              if (bg && bg.a >= 0.95) return;
+              hoverFixedCols.push({
+                text: (el.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 18),
+                bg: getComputedStyle(el).backgroundColor
+              });
+            });
+            tr.classList.remove('hover-row');
+          }
+        }
+
+        // 5c) 八期硬门禁：除已白名单化的「作废/红冲」单键外，表格里不得再有固定列
+        //     —— 老站那块 fixed="right" 沾性单元格会压住相邻「打开日期」造成文字叠字，
+        //     新版把会叠字的样子直接换成卡片行台账，这里就不允许它再回来
+        const fixedColOverlap = [];
+        if (edition === 'apple' && pageKind !== 'mobile') {
+          Array.from(document.querySelectorAll('.el-table__body td.el-table-fixed-column--right')).forEach((td) => {
+            const label = (td.innerText || '').replace(/\\s+/g, '');
+            if (label === '作废/红冲' || label === '作废' || label === '红冲') return;
+            fixedColOverlap.push({
+              text: (td.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 18),
+              invader: 'fixed-right-column'
+            });
+          });
+        }
+
         // 6) 八期硬门禁：普通 .el-radio 组不得被误套灰色凹槽背景
         const pollutedPlainRadios =
           edition === 'apple' && pageKind !== 'mobile'
@@ -578,6 +615,8 @@ async function measureAndCapture(cdp, sessionId, pg, shotDir, failures, xrayLine
           mobileGreenControls,
           rawEnglishStages,
           transparentFixedCols,
+          hoverFixedCols,
+          fixedColOverlap,
           pollutedPlainRadios,
           mobileScrollH,
           mobileNestedCards,
@@ -594,6 +633,12 @@ async function measureAndCapture(cdp, sessionId, pg, shotDir, failures, xrayLine
   )
 
   const m = evalRes?.result?.value
+  if (!m) {
+    // 八期：X 光正文为空不再是「静默通过」——页面级测量失败必须显式拦下，
+    // 否则 reviewer 拿到的报告看起来全绿其实一个字都没采集
+    const why = JSON.stringify(evalRes).slice(0, 600)
+    failures.push(`[${pg.name}] X 光采集失败（页面测量脚本异常）: ${String(why).slice(0, 200)}`)
+  }
   if (m) {
     if (m.htmlDisplay === 'none' || m.bodyDisplay === 'none' || m.htmlHeight < 40 || m.bodyTextLen < 16) {
       failures.push(`[${pg.name}] 页面白屏或根节点被隐藏 (html.display=${m.htmlDisplay}, h=${m.htmlHeight}, textLen=${m.bodyTextLen})！`)
@@ -632,6 +677,12 @@ async function measureAndCapture(cdp, sessionId, pg, shotDir, failures, xrayLine
     if (m.transparentFixedCols.length > 0) {
       failures.push(`[${pg.name}] 固定列背景透明导致叠字: ${JSON.stringify(m.transparentFixedCols[0])}`)
     }
+    if ((m.fixedColOverlap || []).length > 0) {
+      failures.push(`[${pg.name}] 新版仍残留会叠字的固定列操作单元格: ${JSON.stringify(m.fixedColOverlap[0])}`)
+    }
+    if ((m.hoverFixedCols || []).length > 0) {
+      failures.push(`[${pg.name}] 悬停行固定列背景透明导致叠字: ${JSON.stringify(m.hoverFixedCols[0])}`)
+    }
     if (m.pollutedPlainRadios.length > 0) {
       failures.push(`[${pg.name}] 普通单选组被误套灰色凹槽底色: ${JSON.stringify(m.pollutedPlainRadios[0])}`)
     }
@@ -667,7 +718,7 @@ async function measureAndCapture(cdp, sessionId, pg, shotDir, failures, xrayLine
 
     xrayLines.push(`## [${pg.key}.png] ${pg.name} (${pg.w}x${pg.h})`)
     xrayLines.push(
-      `- X光取证: edition=${m.edition}, dark=${m.isDark}, apTheme=${m.apTheme}, htmlDisplay=${m.htmlDisplay}, textLen=${m.bodyTextLen}, bodyBg=${m.bodyBg}, stageBg=${m.stageBg}, classicSidebarBg=${m.classicSidebarBg || 'n/a'}, linkBubbles=${m.linkBubbles.length}, mobileGreenControls=${m.mobileGreenControls.length}, rawEnglishStages=${m.rawEnglishStages.length}, clippedHeaders=${m.clippedHeaders.length}, transparentFixedCols=${m.transparentFixedCols.length}, pollutedPlainRadios=${m.pollutedPlainRadios.length}`
+      `- X光取证: edition=${m.edition}, dark=${m.isDark}, apTheme=${m.apTheme}, htmlDisplay=${m.htmlDisplay}, textLen=${m.bodyTextLen}, bodyBg=${m.bodyBg}, stageBg=${m.stageBg}, classicSidebarBg=${m.classicSidebarBg || 'n/a'}, linkBubbles=${m.linkBubbles.length}, mobileGreenControls=${m.mobileGreenControls.length}, rawEnglishStages=${m.rawEnglishStages.length}, clippedHeaders=${m.clippedHeaders.length}, transparentFixedCols=${m.transparentFixedCols.length}, hoverFixedCols=${(m.hoverFixedCols || []).length}, pollutedPlainRadios=${m.pollutedPlainRadios.length}`
     )
     if (pg.kind === 'mobile') {
       xrayLines.push(
@@ -753,10 +804,11 @@ async function main() {
             kind: 'popup',
             dark: false,
             clickExpr: `(() => {
-              const btn = Array.from(document.querySelectorAll('header *, .tool-header *, div, button, span')).find(
-                (el) => /记一笔|收件箱/.test((el.innerText || '').trim()) && el.children.length <= 4
-              );
-              if (btn) { btn.click(); return true; }
+              const pick = (el) =>
+                el && /记一笔|收件箱/.test((el.textContent || '').trim()) && (el.matches('button, [role="button"], a') || getComputedStyle(el).cursor === 'pointer');
+              const cands = Array.from(document.querySelectorAll('.ap-top *, .ap-top'));
+              const btn = cands.find(pick) || Array.from(document.querySelectorAll('header *')).find(pick) || Array.from(document.querySelectorAll('div, button, span')).find(pick);
+              if (btn) { (btn.closest('button, [role="button"], a') || btn).click(); return true; }
               return false;
             })()`
           },

@@ -124,6 +124,59 @@ public class ChannelMobileQueryService {
         return names;
     }
 
+    /**
+     * 八期 B-02：PC 左栏 6 大主入口的轻量实时计数（打开页面时拉一次，不轮询）。
+     *
+     * <p>只回「当前人在这几个入口到底压着多少活」：工作台 = 本人待办风险条数；
+     * 项目 = 本人可见的在跟商机数；财务 = 财务指令处理权限才给待处理条数，
+     * 没权限直接 0（不拿别人的活当自己的数字，也不泄露私账）。
+     * 任一入口都为 0 时前端自动不显示角标 —— 减法原则。
+     */
+    public Map<String, Object> navCounts() {
+        businessGuard.requirePermission("channel:task:query");
+        Long actor = businessGuard.actor();
+        Long tenant = tenant();
+        Map<String, Object> counts = new LinkedHashMap<>();
+
+        long todo = 0;
+        try {
+            todo = reminderService.risksForDashboard().size();
+        } catch (RuntimeException ignored) {
+            // 风险汇总偶发失败不影响侧栏数字，降级为不显示
+        }
+        counts.put("dashboard", todo);
+
+        long projects = 0;
+        try {
+            Integer p = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(1) FROM channel_opportunity op WHERE op.tenant_id=? AND op.deleted=0"
+                            + " AND op.stage NOT IN ('won','lost') AND " + businessGuard.visibility("op", false),
+                    Integer.class, tenant);
+            projects = p == null ? 0 : p;
+        } catch (RuntimeException ignored) {
+            // 同上看不到就不显示
+        }
+        counts.put("project", projects);
+
+        long finance = 0;
+        boolean canHandleInstruction = businessGuard.hasPermission("channel:finance:instruction:handle");
+        if (canHandleInstruction) {
+            try {
+                // 与「待我拍板」池同一个口径：只看 status='pending'，已办结/驳回的不算压活
+                Integer f = jdbcTemplate.queryForObject(
+                        "SELECT COUNT(1) FROM channel_finance_instruction fi WHERE fi.tenant_id=? AND fi.deleted=0"
+                                + " AND fi.status='pending'",
+                        Integer.class, tenant);
+                finance = f == null ? 0 : f;
+            } catch (RuntimeException ignored) {
+                // 指令表不可用时不给假数字
+            }
+        }
+        counts.put("finance", finance);
+        counts.put("inbox", 0L);
+        return counts;
+    }
+
     public List<Map<String, Object>> opportunities(String keyword, Boolean mine, Integer limit) {
         businessGuard.requirePermission("channel:opportunity:query");
         StringBuilder sql = new StringBuilder("SELECT op.id, op.code, op.name, op.stage, op.owner_user_id, op.last_follow_up_time,"

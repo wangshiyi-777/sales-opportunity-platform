@@ -152,20 +152,17 @@ html[data-ui-edition='apple'] [class*='__amount'] {
    与 ref-1a 工作台「全部 / 跑单 / 交付 / 核账」一致；长文本页签仍保留细底线指示 */
 html[data-ui-edition='apple'] .el-tabs.seg-tabs > .el-tabs__header,
 html[data-ui-edition='apple'] .dash-head .el-tabs > .el-tabs__header,
-html[data-ui-edition='apple'] .board .el-tabs > .el-tabs__header,
 html[data-ui-edition='apple'] .board-head .el-tabs > .el-tabs__header {
   margin-bottom: 0;
 }
 
 html[data-ui-edition='apple'] .dash-head .el-tabs > .el-tabs__header .el-tabs__nav-wrap::after,
-html[data-ui-edition='apple'] .board .el-tabs > .el-tabs__header,
 html[data-ui-edition='apple'] .board-head .el-tabs > .el-tabs__header .el-tabs__nav-wrap::after,
 html[data-ui-edition='apple'] .el-tabs.seg-tabs > .el-tabs__header .el-tabs__nav-wrap::after {
   display: none;
 }
 
 html[data-ui-edition='apple'] .dash-head .el-tabs > .el-tabs__header .el-tabs__nav,
-html[data-ui-edition='apple'] .board .el-tabs > .el-tabs__header,
 html[data-ui-edition='apple'] .board-head .el-tabs > .el-tabs__header .el-tabs__nav,
 html[data-ui-edition='apple'] .el-tabs.seg-tabs > .el-tabs__header .el-tabs__nav {
   gap: 2px;
@@ -175,7 +172,6 @@ html[data-ui-edition='apple'] .el-tabs.seg-tabs > .el-tabs__header .el-tabs__nav
 }
 
 html[data-ui-edition='apple'] .dash-head .el-tabs > .el-tabs__header .el-tabs__item,
-html[data-ui-edition='apple'] .board .el-tabs > .el-tabs__header,
 html[data-ui-edition='apple'] .board-head .el-tabs > .el-tabs__header .el-tabs__item,
 html[data-ui-edition='apple'] .el-tabs.seg-tabs > .el-tabs__header .el-tabs__item {
   height: 26px;
@@ -187,7 +183,6 @@ html[data-ui-edition='apple'] .el-tabs.seg-tabs > .el-tabs__header .el-tabs__ite
 }
 
 html[data-ui-edition='apple'] .dash-head .el-tabs > .el-tabs__header .el-tabs__item.is-active,
-html[data-ui-edition='apple'] .board .el-tabs > .el-tabs__header,
 html[data-ui-edition='apple'] .board-head .el-tabs > .el-tabs__header .el-tabs__item.is-active,
 html[data-ui-edition='apple'] .el-tabs.seg-tabs > .el-tabs__header .el-tabs__item.is-active {
   font-weight: 500;
@@ -197,7 +192,6 @@ html[data-ui-edition='apple'] .el-tabs.seg-tabs > .el-tabs__header .el-tabs__ite
 }
 
 html[data-ui-edition='apple'] .dash-head .el-tabs > .el-tabs__header .el-tabs__active-bar,
-html[data-ui-edition='apple'] .board .el-tabs > .el-tabs__header,
 html[data-ui-edition='apple'] .board-head .el-tabs > .el-tabs__header .el-tabs__active-bar,
 html[data-ui-edition='apple'] .el-tabs.seg-tabs > .el-tabs__header .el-tabs__active-bar {
   display: none;
@@ -392,6 +386,75 @@ html[data-ui-edition='apple'] .el-table .cell {
   color: var(--ap-ink-1);
 }
 
+/* ------------------------------------------------------------------ */
+/* 5b. 八期 B-01：固定列强制实体背景，根治开票台账右侧「作废/红冲」叠字   */
+/*     --el-table-tr-bg-color 是 transparent，固定列必须自己补上实底       */
+/*     注意：Element 自带 `.el-table__body tr.hover-row td.el-table-fixed-   */
+/*     column--right` 特异性更高，这里必须用同级选择器压过去，否则悬停变透明 */
+/* ------------------------------------------------------------------ */
+html[data-ui-edition='apple'] .el-table__body tr.hover-row td.el-table-fixed-column--left,
+html[data-ui-edition='apple'] .el-table__body tr.hover-row td.el-table-fixed-column--right {
+  background-color: var(--ap-bg-hover);
+}
+
+html[data-ui-edition='apple'] .el-table__body tr.current-row > td.el-table-fixed-column--left,
+html[data-ui-edition='apple'] .el-table__body tr.current-row > td.el-table-fixed-column--right {
+  background-color: var(--ap-bg-hover);
+}
+
+html[data-ui-edition='apple'] .el-table td.el-table-fixed-column--left,
+html[data-ui-edition='apple'] .el-table td.el-table-fixed-column--right {
+  background-color: var(--ap-bg-card);
+}
+
+/* 悬停行里的固定列必须重新铺实底（放在基础规则之后，靠源码顺序取胜） */
+html[data-ui-edition='apple'] .el-table__body tr:hover > td.el-table-fixed-column--left,
+html[data-ui-edition='apple'] .el-table__body tr:hover > td.el-table-fixed-column--right,
+html[data-ui-edition='apple'] .el-table__body tr.hover-row > td.el-table-fixed-column--left,
+html[data-ui-edition='apple'] .el-table__body tr.hover-row > td.el-table-fixed-column--right {
+  background-color: var(--ap-bg-hover);
+}
+
+/* 固定列是「钉住的窗格」：必须叠在滚动内容之上，否则金额/日期会透过来与按钮叠字 */
+html[data-ui-edition='apple'] .el-table td.el-table-fixed-column--left,
+html[data-ui-edition='apple'] .el-table td.el-table-fixed-column--right,
+html[data-ui-edition='apple'] .el-table th.el-table-fixed-column--left,
+html[data-ui-edition='apple'] .el-table th.el-table-fixed-column--right {
+  z-index: 3;
+}
+
+/* 行内按钮/链接是 position:relative 且 z-index:auto，会按文档顺序压到相邻粘性单元格上面，
+   于是「打开日期」这类长文字就浮在操作按钮上叠字。给固定列里的内容同样抬到 3，才在同一层比顺序 */
+html[data-ui-edition='apple'] .el-table td.el-table-fixed-column--left .cell,
+html[data-ui-edition='apple'] .el-table td.el-table-fixed-column--right .cell,
+html[data-ui-edition='apple'] .el-table td.el-table-fixed-column--left .cell > *,
+html[data-ui-edition='apple'] .el-table td.el-table-fixed-column--right .cell > *,
+html[data-ui-edition='apple'] .el-table th.el-table-fixed-column--left .cell,
+html[data-ui-edition='apple'] .el-table th.el-table-fixed-column--right .cell {
+  position: relative;
+  z-index: 3;
+}
+
+html[data-ui-edition='apple'] .el-table th.el-table-fixed-column--left,
+html[data-ui-edition='apple'] .el-table th.el-table-fixed-column--right {
+  background-color: var(--ap-bg-subtle);
+}
+
+html[data-ui-edition='apple'] .el-table .el-table-fixed-column--right.is-first-column::before {
+  box-shadow: inset 10px 0 10px -10px rgb(15 23 42 / 10%);
+}
+
+/* 固定列边缘极细分离线：滚动时一眼能看出是钉住的列 */
+html[data-ui-edition='apple'] .el-table td.el-table-fixed-column--left.is-last-column,
+html[data-ui-edition='apple'] .el-table th.el-table-fixed-column--left.is-last-column {
+  border-right: 0.5px solid var(--ap-line);
+}
+
+html[data-ui-edition='apple'] .el-table td.el-table-fixed-column--right.is-first-column,
+html[data-ui-edition='apple'] .el-table th.el-table-fixed-column--right.is-first-column {
+  border-left: 0.5px solid var(--ap-line);
+}
+
 /* 默认字典签（<el-tag> 无 type）：夜间是白底白字，统一收成冷钛灰丝绒胶囊 */
 html[data-ui-edition='apple'] .el-tag.el-tag--default,
 html[data-ui-edition='apple'] .el-tag:not(.el-tag--success):not(.el-tag--warning):not(.el-tag--danger):not(.el-tag--info):not(.el-tag--primary) {
@@ -523,12 +586,32 @@ html[data-ui-edition='apple'] .el-tabs--border-card {
 
 /* ------------------------------------------------------------------ */
 /* 6b. 快筛 radio 按钮组：全站统一成苹果凹槽分段器（槽 + 白色滑块）      */
+/*     八期 B-01：只命中「含按钮式单选」的组，普通 <el-radio> 组保持透明   */
 /* ------------------------------------------------------------------ */
-html[data-ui-edition='apple'] .el-radio-group {
+html[data-ui-edition='apple'] .el-radio-group:has(.el-radio-button) {
+  display: inline-flex;
+  flex-wrap: wrap;
   gap: 2px;
+  align-items: center;
   padding: 2px;
   background: var(--ap-bg-well);
   border-radius: 9px;
+}
+
+html[data-ui-edition='apple'] .el-radio-group:has(.el-radio-button).el-radio-group--block {
+  display: flex;
+  width: 100%;
+}
+
+/* 普通单选：透明底、横向等距，不套灰槽也不拉虚线 */
+html[data-ui-edition='apple'] .el-radio-group:not(:has(.el-radio-button)) {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: center;
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
 }
 
 html[data-ui-edition='apple'] .el-radio-group > .el-radio-button {
@@ -664,13 +747,17 @@ html[data-ui-edition='apple'] .el-dialog__footer {
   border-top: 0.5px solid var(--ap-line-soft);
 }
 
-/* 弹窗右上角的原生关闭键统一换成 24px 圆形柔和键 */
+/* 弹窗右上角的原生关闭键统一换成 24px 圆形柔和键（八期：图标在圆内居中） */
 html[data-ui-edition='apple'] .el-dialog__headerbtn,
 html[data-ui-edition='apple'] .el-drawer__close-btn {
-  top: 12px;
-  right: 12px;
+  top: 14px;
+  right: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 24px;
   height: 24px;
+  padding: 0;
   background: var(--ap-bg-subtle);
   border: 0.5px solid var(--ap-line);
   border-radius: 50%;
@@ -678,6 +765,9 @@ html[data-ui-edition='apple'] .el-drawer__close-btn {
 
 html[data-ui-edition='apple'] .el-dialog__headerbtn .el-dialog__close,
 html[data-ui-edition='apple'] .el-drawer__close-btn .el-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   font-size: 12px;
   color: var(--ap-ink-2);
 }
@@ -717,6 +807,35 @@ html[data-ui-edition='apple'] .el-drawer__footer {
   padding: 12px 16px;
   background: var(--ap-bg-shell);
   border-top: 0.5px solid var(--ap-line);
+}
+
+/* 八期 B-01：底栏按钮序列强制「左次右主」——取消在左、保存/确认在右。
+   注意：表达式里只认 el-button / danger，禁用 order 在非按钮节点上互相打架。 */
+html[data-ui-edition='apple'] .el-dialog__footer:not(.el-drawer__footer) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+html[data-ui-edition='apple'] .el-dialog__footer > .el-button,
+html[data-ui-edition='apple'] .el-drawer__footer > .el-button {
+  margin-left: 8px;
+}
+
+html[data-ui-edition='apple'] .el-dialog__footer > .el-button:not(.el-button--primary):not(.el-button--danger),
+html[data-ui-edition='apple'] .el-drawer__footer > .el-button:not(.el-button--primary):not(.el-button--danger) {
+  order: 1;
+}
+
+html[data-ui-edition='apple'] .el-dialog__footer > .el-button--primary,
+html[data-ui-edition='apple'] .el-drawer__footer > .el-button--primary {
+  order: 3;
+}
+
+html[data-ui-edition='apple'] .el-dialog__footer > .el-button--danger,
+html[data-ui-edition='apple'] .el-drawer__footer > .el-button--danger {
+  order: 2;
 }
 
 /* 确认框 */
@@ -832,6 +951,62 @@ html[data-ui-edition='apple'] .ap-form-row__value {
   min-width: 0;
   text-align: right;
   color: var(--ap-ink-1);
+}
+
+/* ------------------------------------------------------------------ */
+/* 9b. 八期 B-01：`.ap-inset-mode` 真无框内嵌表单（对齐 ref-1b 右值排版）  */
+/*     用法：在 .ap-form-group / .ap-form-row 容器上加 ap-inset-mode，     */
+/*     组内 el-input / el-select / el-date-editor 去白框、去底色、靠右，   */
+/*     聚焦时整行底线亮起 1px 钴蓝。原来字段标签与控件不受影响。           */
+/* ------------------------------------------------------------------ */
+html[data-ui-edition='apple'] .ap-inset-mode .el-input__wrapper,
+html[data-ui-edition='apple'] .ap-inset-mode .el-select__wrapper,
+html[data-ui-edition='apple'] .ap-inset-mode .el-date-editor .el-input__wrapper,
+html[data-ui-edition='apple'] .ap-inset-mode .el-input-number .el-input__wrapper {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+html[data-ui-edition='apple'] .ap-inset-mode .el-input__inner,
+html[data-ui-edition='apple'] .ap-inset-mode .el-textarea__inner,
+html[data-ui-edition='apple'] .ap-inset-mode .el-select__selected-item {
+  color: var(--ap-ink-1);
+  text-align: right;
+}
+
+html[data-ui-edition='apple'] .ap-inset-mode .el-textarea__inner {
+  text-align: left;
+}
+
+html[data-ui-edition='apple'] .ap-inset-mode .el-form-item {
+  margin-bottom: 0;
+}
+
+html[data-ui-edition='apple'] .ap-inset-mode .el-form-item__label {
+  font-size: 12.5px;
+  color: var(--ap-ink-2);
+}
+
+/* 聚焦下划线：仅内嵌行底亮钴蓝，不出现蓝框气泡 */
+html[data-ui-edition='apple'] .ap-inset-mode .ap-form-row {
+  position: relative;
+}
+
+html[data-ui-edition='apple'] .ap-inset-mode .ap-form-row::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 1px;
+  content: '';
+  background: transparent;
+  transition: background-color 0.16s ease;
+}
+
+html[data-ui-edition='apple'] .ap-inset-mode .ap-form-row:focus-within::after {
+  background: var(--ap-cobalt);
 }
 
 /* ------------------------------------------------------------------ */

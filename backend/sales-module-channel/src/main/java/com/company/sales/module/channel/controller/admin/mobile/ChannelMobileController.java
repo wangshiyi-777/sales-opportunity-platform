@@ -87,6 +87,13 @@ public class ChannelMobileController {
         return success(bootstrapService.bootstrap());
     }
 
+    @GetMapping("/nav-counts")
+    @Operation(summary = "PC 左栏主入口轻量计数（工作台待办 / 在跟项目 / 待处理票据），无数字入口不显示角标")
+    @PreAuthorize("@ss.hasPermission('channel:task:query')")
+    public CommonResult<Map<String, Object>> navCounts() {
+        return success(queryService.navCounts());
+    }
+
     @GetMapping("/my-work")
     @Operation(summary = "移动端：我名下未关闭的交付事项 + 临期里程碑")
     @PreAuthorize("@ss.hasPermission('channel:delivery-item:query')")

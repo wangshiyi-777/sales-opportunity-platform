@@ -58,7 +58,7 @@
     </el-form>
   </ContentWrap>
 
-  <ContentWrap>
+  <ContentWrap v-if="!isApple">
     <el-skeleton v-if="firstLoading" :rows="8" animated />
     <el-table
       v-else
@@ -115,6 +115,7 @@
               编辑
             </el-button>
             <el-button
+              v-if="scope.row.status === 'draft'"
               link
               type="success"
               @click="issueRef.open(scope.row)"
@@ -133,7 +134,7 @@ v-if="scope.row.status === 'issued'" v-hasPermi="['channel:invoice:void']" link 
             @click="voidRef.open(scope.row, 'void')"
             v-hasPermi="['channel:invoice:void']"
           >
-            {{ scope.row.status === 'issued' ? '作废/红冲' : '取消' }}
+            {{ scope.row.status === 'issued' ? '作废' : '取消' }}
           </el-button>
         </template>
       </el-table-column>
@@ -141,14 +142,33 @@ v-if="scope.row.status === 'issued'" v-hasPermi="['channel:invoice:void']" link 
         <el-empty :image-size="80" description="暂无开票记录" />
       </template>
     </el-table>
+    <template v-if="!isApple">
+      <Pagination
+        :total="total"
+        v-model:page="queryParams.pageNo"
+        v-model:limit="queryParams.pageSize"
+        @pagination="getList"
+      />
+    </template>
+  </ContentWrap>
+
+  <ContentWrap v-if="isApple && !firstLoading" class="!mt-12px !mb-0">
+    <AppleInvoiceTable
+      :rows="list"
+      :loading="loading"
+      @edit="(row) => formRef?.open('update', row.id)"
+      @issue="(row) => issueRef?.open(row)"
+      @red-offset="(row) => redOffsetRef?.open(row)"
+      @void="(row) => voidRef?.open(row, 'void')"
+    />
     <Pagination
+      class="mt-12px"
       :total="total"
       v-model:page="queryParams.pageNo"
       v-model:limit="queryParams.pageSize"
       @pagination="getList"
     />
   </ContentWrap>
-
   <InvoiceForm ref="formRef" @success="getList" />
   <InvoiceIssueDialog ref="issueRef" @success="getList" />
   <InvoiceRedOffsetDrawer ref="redOffsetRef" @success="getList" />
@@ -172,11 +192,16 @@ import InvoiceForm from './InvoiceForm.vue'
 import InvoiceIssueDialog from './InvoiceIssueDialog.vue'
 import OpportunitySelect from '../components/OpportunitySelect.vue'
 import ChannelStatusDialog from '../components/ChannelStatusDialog.vue'
+import AppleInvoiceTable from './AppleInvoiceTable.vue'
 import { useChannelNames } from '../components/useChannelNames'
 import { useChannelTableHeight } from '../components/useChannelTableHeight'
+import { useUiEdition } from '@/hooks/web/useUiEdition'
 
 /** 开票管理：按应收计划登记待开票、登记已开票、作废/红冲 */
 defineOptions({ name: 'ChannelInvoice' })
+
+/** 八期 B-01/B-05：新版用卡片行台账（无固定列叠字），经典老版沿用原 table */
+const { isApple } = useUiEdition()
 
 const { userName, opportunityName, contractName, receivablePlanName, loadUsers } = useChannelNames()
 const { tableMaxHeight } = useChannelTableHeight()

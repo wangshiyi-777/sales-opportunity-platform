@@ -4866,3 +4866,15 @@
   3. `legacyLeafRoutes.ts` 补 11 条旧路径 → 真实页面的兼容跳转，旧收藏夹不再落 404；
   4. **门禁补强**：`probe-live-ui.mjs` 新增「壳层入口实测」——分别按新版与经典老版把左侧一级入口逐个点一遍，任何一项落到 404 兜底页直接判致命，结果写进 `.rvtmp/ui-xray-summary.txt`。当前实测：老版 9 项、新版 6 项，零 404。
 - 门禁：`ts:check` exit 0、`check-ux-boldness.sh` exit 0、`deploy-live.sh` PC/H5/API 全 200、`probe-live-ui.mjs` 全绿。
+
+## 八期 B-01 / B-02：底层引擎硬伤根治 + PC 壳层与助手浮层（2026-12-09）
+
+- **B-01 三处硬伤实测根治**：
+  1. 固定列叠字真正成因不是背景透明，而是「粘性单元格 z-index 落后于相邻普通单元格 + 行内 el-button 自带 position:relative」——日期文字因此浮在操作按钮上。已给固定列 `z-index:3`、列内 `.cell` 与子元素同样抬到 3；开票台账更进一步改为卡片行台账（`AppleInvoiceTable.vue`），从结构上消灭粘性列。
+  2. `.el-radio-group` 凹槽规则收窄为 `:has(.el-radio-button)`，普通 `<el-radio>` 组恢复透明横向排布。
+  3. 删掉 5 处写断的 `.board .el-tabs` 逗号悬空规则；弹窗关闭键 24px 圆键内居中；底栏强制「取消在左、主操作在右」（部分旧弹窗本来把主按钮写在前）；
+- **新建全站基座组件**：`ChSegmented`（唯一凹槽分段器，sm/md + 等宽计数）、`ChInsetGroup`（无框内嵌分组，支持 2/3 列竖切线）、`ChInsetRow`（in-set 模式去白框、聚焦底线亮钴蓝）、`ChEmpty`（1.65px 线性图标空态）；`ChIcon` 扩到 78 枚线性图标，`ChBadge` 同步支持 10 种前置图标。
+- **B-02 壳层**：左栏三枚实时计数（工作台 90 / 项目 67 / 财务 0 不显示，新增 `/channel/mobile/nav-counts` 轻量接口，无权限回 0）；Apple 模式头像改首字母钴蓝圆徽章（老版保留原头像）；顶栏压到 44px 且图标键可点区仍 ≥36px；「记一笔 / 业务助手」改成 440px 悬浮浮层，主画布宽度实测保持 1202px 不再被挤扁。
+- **试点模板改造**：`ContractStatusDialog` 改为 `<ChInsetGroup>` + `<ChInsetRow>` 真模板重写，底栏顺序修正。
+- **门禁补强（重要）**：`probe-live-ui.mjs` 的 X 光采集脚本曾因 `pollutedPlainRadios` 丢失 `const` 而静默抛错，报告一直是空壳却显示「PASS」。现已：采集失败 → 显式判失败；新增「悬停行固定列实底」「新版残留固定列操作单元格」两条硬门禁；「记一笔」点击选择器改稳定，助手浮层截图不再拍空。
+- 门禁：`ts:check` exit 0、`check-channel-services.sh` 193 tests exit 0、`check-ux-boldness.sh` exit 0、`deploy-live.sh` PC/H5/API 200、`probe-live-ui.mjs` 全绿（16 页 X 光取证齐全）、`check-edition-switch.mjs` 老版零污染全绿。

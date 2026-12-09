@@ -22,13 +22,15 @@ export interface AppleNavItem {
  *      直接用老 Menu 组件渲染，零菜单丢失）；② 顶栏「经典老版」一键切换；
  *   3. 当前用户身份微卡固定在底栏，不占导航高度。
  */
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Menu } from '@/layout/components/Menu'
 import ChIcon from '@/views/channel/components/ChIcon.vue'
 import type { ChIconName } from '@/views/channel/components/ChIcon.vue'
 import { checkPermi } from '@/utils/permission'
 import { useUiEdition } from '@/hooks/web/useUiEdition'
 import { useUserStore } from '@/store/modules/user'
+import { MobileApi } from '@/api/channel/mobile'
+import { CHANNEL_DATA_CHANGED } from '@/views/channel/components/agent/useAgentContext'
 defineOptions({ name: 'AppleShellSidebar' })
 
 const route = useRoute()
@@ -40,6 +42,38 @@ const userStore = useUserStore()
 const props = withDefaults(defineProps<{ menus?: AppRouteRecordRaw[] | null }>(), { menus: null })
 
 const overviewOpen = ref(false)
+
+/**
+ * 八期 B-02：左栏 6 大主入口右侧的轻量实时计数徽标（对齐 ref-1a 左栏）。
+ *
+ * 只在挂载 / 业务数据变更（CHANNEL_DATA_CHANGED）时拉一次，不轮询；
+ * 没数字的入口自动不显示角标，避免「0」这类噪音。
+ */
+type NavCountKey = 'dashboard' | 'project' | 'finance'
+const navCounts = ref<Partial<Record<NavCountKey, number>>>({})
+const refreshNavCounts = async () => {
+  try {
+    const data = await MobileApi.navCounts()
+    navCounts.value = {
+      dashboard: Number(data?.dashboard) || 0,
+      project: Number(data?.project) || 0,
+      finance: Number(data?.finance) || 0
+    }
+  } catch {
+    // 拉不到就完全不显示角标，不显示假数字
+    navCounts.value = {}
+  }
+}
+
+const countOf = (key: string): number => {
+  if (key === 'workbench') return navCounts.value.dashboard ?? 0
+  if (key === 'project') return navCounts.value.project ?? 0
+  if (key === 'finance') return navCounts.value.finance ?? 0
+  return 0
+}
+
+onMounted(refreshNavCounts)
+window.addEventListener(CHANNEL_DATA_CHANGED, refreshNavCounts)
 
 const CORE_NAV: AppleNavItem[] = [
   {
@@ -126,6 +160,7 @@ watch(() => route.path, closeOverviewOnRoute)
 
 onBeforeUnmount(() => {
   overviewOpen.value = false
+  window.removeEventListener(CHANNEL_DATA_CHANGED, refreshNavCounts)
 })
 
 /** 只有真正的新版壳层才挂全局快捷键与侧栏；页面内挂的旧侧栏保持原样 */
@@ -158,8 +193,8 @@ defineExpose({ toggleOverview })
           <ChIcon :name="(item.icon as ChIconName)" :size="16" />
         </span>
         <span class="ap-side__label">{{ item.label }}</span>
-        <span v-if="item.badge && item.badge() > 0" class="ap-side__badge">
-          {{ item.badge() > 99 ? '99+' : item.badge() }}
+        <span v-if="countOf(item.key) > 0" class="ap-side__badge">
+          {{ countOf(item.key) > 99 ? '99+' : countOf(item.key) }}
         </span>
       </button>
     </nav>
@@ -342,11 +377,19 @@ defineExpose({ toggleOverview })
   padding: 0 5px;
   font-family: var(--ap-font-num);
   font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
   line-height: 16px;
-  color: var(--ap-cobalt);
+  color: var(--ap-ink-3);
   text-align: center;
-  background: var(--ap-cobalt-bg);
+  background: var(--ap-bg-subtle);
+  border: 0.5px solid var(--ap-line-soft);
   border-radius: 999px;
+}
+
+.ap-side__item.is-active .ap-side__badge {
+  color: var(--ap-cobalt);
+  background: var(--ap-bg-card);
+  border-color: var(--ap-cobalt-bd);
 }
 
 .ap-side__spacer {

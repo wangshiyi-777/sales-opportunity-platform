@@ -40,5 +40,8 @@ export const MobileApi = {
   home: async (): Promise<MobileHome> => await request.get({ url: '/channel/mobile/home' }),
   projects: async (): Promise<MobileProject[]> => await request.get({ url: '/channel/mobile/projects' }),
   opportunities: async (params?: { keyword?: string; mine?: boolean; limit?: number }) =>
-    await request.get({ url: '/channel/mobile/opportunities', params })
+    await request.get({ url: '/channel/mobile/opportunities', params }),
+  /** 八期 B-02：PC 左栏主入口轻量计数（工作台待办 / 在跟项目 / 待处理票据） */
+  navCounts: async (): Promise<Record<string, number>> =>
+    await request.get({ url: '/channel/mobile/nav-counts' })
 }

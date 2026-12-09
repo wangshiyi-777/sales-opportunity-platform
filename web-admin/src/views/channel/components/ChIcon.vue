@@ -28,6 +28,49 @@ export type ChIconName =
   | 'chevron-down'
   | 'arrow-right'
   | 'close'
+  | 'receipt'
+  | 'invoice'
+  | 'shield'
+  | 'target'
+  | 'wallet-in'
+  | 'spark'
+  | 'percent'
+  | 'tag'
+  | 'upload'
+  | 'download'
+  | 'filter'
+  | 'forward'
+  | 'lock'
+  | 'alert-ring'
+  | 'refresh'
+  | 'send'
+  | 'eye'
+  | 'more'
+  | 'star'
+  | 'flag'
+  | 'globe'
+  | 'map-pin'
+  | 'link'
+  | 'mail'
+  | 'message'
+  | 'edit'
+  | 'trash'
+  | 'plus-circle'
+  | 'minus-circle'
+  | 'check-circle'
+  | 'x-circle'
+  | 'info'
+  | 'credit-card'
+  | 'book'
+  | 'trending-up'
+  | 'pie'
+  | 'list'
+  | 'arrow-left'
+  | 'arrow-up'
+  | 'arrow-down'
+  | 'handshake'
+  | 'crosshair'
+  | 'route'
   | 'ring-25'
   | 'ring-50'
   | 'ring-75'
@@ -247,6 +290,206 @@ const ringOffset = computed(() => ringLen.value * (1 - ringValue.value / 100))
     <template v-else-if="name === 'close'">
       <path d="m6.3 6.3 11.4 11.4" />
       <path d="m17.7 6.3-11.4 11.4" />
+    </template>
+    <template v-else-if="name === 'receipt'">
+      <path d="M6.1 3.9h11.8v16.2l-2.36-1.5-2.36 1.5-2.36-1.5-2.36 1.5-2.36-1.5V3.9Z" />
+      <path d="M9.4 8.2h5.2" />
+      <path d="M9.4 11.5h5.2" />
+      <path d="M9.4 14.8h3" />
+    </template>
+    <template v-else-if="name === 'invoice'">
+      <path d="M13.4 3.9H7.4a2.5 2.5 0 0 0-2.5 2.5v11.1c0 1.4 1.1 2.5 2.5 2.5h9.2c1.4 0 2.5-1.1 2.5-2.5V9.6l-5.7-5.7Z" />
+      <path d="M13.1 3.9v3.9c0 1 .8 1.8 1.8 1.8h3.7" />
+      <path d="M12 17.6v-4.3" />
+      <path d="M13.7 14.4c-.4-.55-1-.9-1.7-.9-1 0-1.7.5-1.7 1.15 0 .7.6.95 1.7 1.15 1.1.2 1.7.45 1.7 1.15 0 .65-.7 1.15-1.7 1.15-.7 0-1.3-.35-1.7-.9" />
+    </template>
+    <template v-else-if="name === 'shield'">
+      <path d="M12 3.5 5.1 6v5.5c0 4.15 2.9 7.5 6.9 9 4-1.5 6.9-4.85 6.9-9V6L12 3.5Z" />
+      <path d="m9.2 11.8 1.9 1.9 3.7-3.9" />
+    </template>
+    <template v-else-if="name === 'target'">
+      <circle cx="12" cy="12" r="8.3" />
+      <circle cx="12" cy="12" r="4.5" />
+      <circle cx="12" cy="12" r="0.9" />
+    </template>
+    <template v-else-if="name === 'wallet-in'">
+      <rect x="3.5" y="6.1" width="17" height="13.4" rx="3.2" />
+      <path d="M3.5 10.4h17" />
+      <path d="M13.1 15.05h5.4" />
+      <path d="m16.4 12.9 2.2 2.15-2.2 2.15" />
+    </template>
+    <template v-else-if="name === 'spark'">
+      <path d="M12 3.6 13.9 9 19.3 10.9 13.9 12.8 12 18.2 10.1 12.8 4.7 10.9 10.1 9 12 3.6Z" />
+    </template>
+    <template v-else-if="name === 'percent'">
+      <path d="M18.4 5.6 5.6 18.4" />
+      <circle cx="7.6" cy="7.6" r="1.9" />
+      <circle cx="16.4" cy="16.4" r="1.9" />
+    </template>
+    <template v-else-if="name === 'tag'">
+      <path d="M11.1 3.9H5.9c-1.1 0-2 .9-2 2v5.2c0 .55.22 1.05.6 1.42l7.3 7.3c.78.78 2.05.78 2.83 0l5.2-5.2c.78-.78.78-2.05 0-2.83l-7.3-7.3a2 2 0 0 0-1.42-.6Z" />
+      <circle cx="8.3" cy="8.3" r="1.15" />
+    </template>
+    <template v-else-if="name === 'upload'">
+      <path d="M12 15.6V4.2" />
+      <path d="m7.9 8.3 4.1-4.1 4.1 4.1" />
+      <path d="M4.2 15.4v2.6c0 1 .8 1.8 1.8 1.8h12c1 0 1.8-.8 1.8-1.8v-2.6" />
+    </template>
+    <template v-else-if="name === 'download'">
+      <path d="M12 4.2v11.4" />
+      <path d="m7.9 11.5 4.1 4.1 4.1-4.1" />
+      <path d="M4.2 15.4v2.6c0 1 .8 1.8 1.8 1.8h12c1 0 1.8-.8 1.8-1.8v-2.6" />
+    </template>
+    <template v-else-if="name === 'filter'">
+      <path d="M4 5.4h16l-6.2 7.4v5.6l-3.6-1.9v-3.7L4 5.4Z" />
+    </template>
+    <template v-else-if="name === 'forward'">
+      <path d="M13.6 5.6 20 12l-6.4 6.4" />
+      <path d="M20 12H4.2" />
+    </template>
+    <template v-else-if="name === 'lock'">
+      <rect x="4.9" y="10.3" width="14.2" height="9.7" rx="2.6" />
+      <path d="M8.2 10.3V7.8a3.8 3.8 0 0 1 7.6 0v2.5" />
+      <path d="M12 14.4v1.8" />
+    </template>
+    <template v-else-if="name === 'alert-ring'">
+      <circle cx="12" cy="12" r="8.1" />
+      <path d="M12 7.6v5" />
+      <path d="M12 15.9h.01" />
+    </template>
+    <template v-else-if="name === 'refresh'">
+      <path d="M19.2 10.2a7.4 7.4 0 0 0-12.6-3.5L4.2 9" />
+      <path d="M4.2 4.6V9h4.4" />
+      <path d="M4.8 13.8a7.4 7.4 0 0 0 12.6 3.5l2.4-2.3" />
+      <path d="M19.8 19.4V15h-4.4" />
+    </template>
+    <template v-else-if="name === 'send'">
+      <path d="M20.2 4.2 10.4 14" />
+      <path d="M20.2 4.2 14 20.1l-3.6-6.1-6.1-3.6L20.2 4.2Z" />
+    </template>
+    <template v-else-if="name === 'eye'">
+      <path d="M2.6 12S6.1 5.9 12 5.9 21.4 12 21.4 12 17.9 18.1 12 18.1 2.6 12 2.6 12Z" />
+      <circle cx="12" cy="12" r="2.9" />
+    </template>
+    <template v-else-if="name === 'more'">
+      <circle cx="6.2" cy="12" r="1.15" />
+      <circle cx="12" cy="12" r="1.15" />
+      <circle cx="17.8" cy="12" r="1.15" />
+    </template>
+    <template v-else-if="name === 'star'">
+      <path d="m12 3.9 2.55 5.2 5.7.83-4.12 4.02.97 5.68L12 16.94l-5.1 2.69.97-5.68L3.75 9.93l5.7-.83L12 3.9Z" />
+    </template>
+    <template v-else-if="name === 'flag'">
+      <path d="M5.6 21v-16" />
+      <path d="M5.6 4.2h9.1l-1.5 3.4 1.5 3.4H5.6" />
+    </template>
+    <template v-else-if="name === 'globe'">
+      <circle cx="12" cy="12" r="8.2" />
+      <path d="M3.8 12h16.4" />
+      <path d="M12 3.8c2.15 2.2 3.35 5.13 3.35 8.2s-1.2 6-3.35 8.2c-2.15-2.2-3.35-5.13-3.35-8.2s1.2-6 3.35-8.2Z" />
+    </template>
+    <template v-else-if="name === 'map-pin'">
+      <path d="M12 20.6s-6.4-5.6-6.4-10.35A6.4 6.4 0 0 1 12 3.9a6.4 6.4 0 0 1 6.4 6.35C18.4 15 12 20.6 12 20.6Z" />
+      <circle cx="12" cy="10.15" r="2.35" />
+    </template>
+    <template v-else-if="name === 'link'">
+      <path d="M10.1 13.9a3.9 3.9 0 0 0 5.6 0l3-3a3.9 3.9 0 0 0-5.5-5.5l-1.5 1.5" />
+      <path d="M13.9 10.1a3.9 3.9 0 0 0-5.6 0l-3 3a3.9 3.9 0 0 0 5.5 5.5l1.5-1.5" />
+    </template>
+    <template v-else-if="name === 'mail'">
+      <rect x="3.4" y="5.4" width="17.2" height="13.2" rx="2.6" />
+      <path d="m4.4 7.2 7.6 5.5 7.6-5.5" />
+    </template>
+    <template v-else-if="name === 'message'">
+      <path d="M20.1 11.6c0 3.65-3.62 6.6-8.1 6.6-.93 0-1.83-.13-2.66-.36L4.9 19.8l1.15-3.1a6.2 6.2 0 0 1-2.15-4.6c0-3.65 3.62-6.6 8.1-6.6s8.1 2.95 8.1 6.6Z" />
+    </template>
+    <template v-else-if="name === 'edit'">
+      <path d="M16 4.9a2.2 2.2 0 0 1 3.1 3.1L8.7 18.4l-4.2 1.05L5.55 15.2 16 4.9Z" />
+      <path d="m14.2 6.7 3.1 3.1" />
+    </template>
+    <template v-else-if="name === 'trash'">
+      <path d="M4.6 6.9h14.8" />
+      <path d="M9.4 6.9V5c0-.72.58-1.3 1.3-1.3h2.6c.72 0 1.3.58 1.3 1.3v1.9" />
+      <path d="M6.4 6.9l.85 13.05c.04.6.54 1.05 1.14 1.05h7.22c.6 0 1.1-.45 1.14-1.05L17.6 6.9" />
+      <path d="M10.3 10.9v5.4" />
+      <path d="M13.7 10.9v5.4" />
+    </template>
+    <template v-else-if="name === 'plus-circle'">
+      <circle cx="12" cy="12" r="8.2" />
+      <path d="M12 8.3v7.4" />
+      <path d="M8.3 12h7.4" />
+    </template>
+    <template v-else-if="name === 'minus-circle'">
+      <circle cx="12" cy="12" r="8.2" />
+      <path d="M8.3 12h7.4" />
+    </template>
+    <template v-else-if="name === 'check-circle'">
+      <circle cx="12" cy="12" r="8.2" />
+      <path d="m8.3 12.2 2.6 2.6 4.8-5.1" />
+    </template>
+    <template v-else-if="name === 'x-circle'">
+      <circle cx="12" cy="12" r="8.2" />
+      <path d="m9.1 9.1 5.8 5.8" />
+      <path d="m14.9 9.1-5.8 5.8" />
+    </template>
+    <template v-else-if="name === 'info'">
+      <circle cx="12" cy="12" r="8.2" />
+      <path d="M12 11.1v5.2" />
+      <path d="M12 8.1h.01" />
+    </template>
+    <template v-else-if="name === 'credit-card'">
+      <rect x="3.1" y="5.8" width="17.8" height="12.4" rx="2.6" />
+      <path d="M3.1 10.1h17.8" />
+      <path d="M6.6 14.8h3.2" />
+    </template>
+    <template v-else-if="name === 'book'">
+      <path d="M4.4 4.9c0-.72.58-1.3 1.3-1.3h4.1c1 0 1.85.5 2.2 1.3.35-.8 1.2-1.3 2.2-1.3h4.1c.72 0 1.3.58 1.3 1.3v13.6c0 .72-.58 1.3-1.3 1.3h-4.1c-1.1 0-2 .62-2.2 1.55-.2-.93-1.1-1.55-2.2-1.55H5.7c-.72 0-1.3-.58-1.3-1.3V4.9Z" />
+      <path d="M12 6.2v13.15" />
+    </template>
+    <template v-else-if="name === 'trending-up'">
+      <path d="m3.6 16.4 5.3-5.3 3.6 3.6 7.9-7.9" />
+      <path d="M15.6 6.8h4.8v4.8" />
+    </template>
+    <template v-else-if="name === 'pie'">
+      <path d="M11.1 3.9A8.1 8.1 0 1 0 20.1 12.9h-9v-9Z" />
+      <path d="M13.9 3.9a6.2 6.2 0 0 1 6.2 6.2h-6.2V3.9Z" />
+    </template>
+    <template v-else-if="name === 'list'">
+      <path d="M8.4 6.6h11.4" />
+      <path d="M8.4 12h11.4" />
+      <path d="M8.4 17.4h11.4" />
+      <path d="M4.4 6.6h.01" />
+      <path d="M4.4 12h.01" />
+      <path d="M4.4 17.4h.01" />
+    </template>
+    <template v-else-if="name === 'arrow-left'">
+      <path d="M19.6 12H4.4" />
+      <path d="m10.4 6-6 6 6 6" />
+    </template>
+    <template v-else-if="name === 'arrow-up'">
+      <path d="M12 19.6V4.4" />
+      <path d="m6 10.4 6-6 6 6" />
+    </template>
+    <template v-else-if="name === 'arrow-down'">
+      <path d="M12 4.4v15.2" />
+      <path d="m6 13.6 6 6 6-6" />
+    </template>
+    <template v-else-if="name === 'handshake'">
+      <path d="m3.9 11.1 3.4-3.4a1.9 1.9 0 0 1 1.35-.55h3.5c.5 0 .97.2 1.32.55l3.9 3.9" />
+      <path d="m20.1 11.1-3.3 3.4a1.9 1.9 0 0 1-2.72 0l-1.05-1.05" />
+      <path d="M11.4 8.75 9.3 10.9a1.5 1.5 0 0 0 2.1 2.1l1.1-1.1" />
+    </template>
+    <template v-else-if="name === 'crosshair'">
+      <circle cx="12" cy="12" r="7.4" />
+      <path d="M12 2.9v3.3" />
+      <path d="M12 17.8v3.3" />
+      <path d="M2.9 12h3.3" />
+      <path d="M17.8 12h3.3" />
+    </template>
+    <template v-else-if="name === 'route'">
+      <circle cx="6.4" cy="6.4" r="2.5" />
+      <circle cx="17.6" cy="17.6" r="2.5" />
+      <path d="M8.9 6.4h5.2a3.5 3.5 0 0 1 0 7H9.9a3.5 3.5 0 0 0 0 7h5.2" transform="translate(0 -1.5)" />
     </template>
   </svg>
 </template>

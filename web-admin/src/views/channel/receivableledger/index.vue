@@ -410,7 +410,7 @@
           <span v-else class="ledger-muted">没催过</span>
         </template>
       </el-table-column>
-      <el-table-column label="操作" align="center" width="144" fixed="right">
+      <el-table-column label="操作" align="center" width="144" :fixed="isApple ? false : 'right'">
         <template #default="{ row }">
           <div class="ledger-ops">
             <!-- 没有开票权限的商务（通常只有指令权）也能把这件事推给财务，不再是死胡同 -->
@@ -531,9 +531,13 @@ import { checkPermi } from '@/utils/permission'
 import { ReceivablePlanApi, type ReceivablePlan } from '@/api/channel/receivableplan'
 import { FinanceInstructionApi } from '@/api/channel/financeinstruction'
 import { generateUUID } from '@/utils'
+import { useUiEdition } from '@/hooks/web/useUiEdition'
 import { CHANNEL_DATA_CHANGED } from '../components/agent/useAgentContext'
 
 defineOptions({ name: 'ChannelReceivableLedger' })
+
+/** 八期 B-01：新版操作列不再钉死（钉住的 sticky 列会压住相邻到期日文字），经典老版保持原样 */
+const { isApple } = useUiEdition()
 
 /** P-07：点指标带 = 切到对应筛选（再点一次回到全部） */
 const pickFocus = (value: string) => {

@@ -271,7 +271,7 @@ v-if="canPresales" class="board-chip" :class="{ 'is-active': query.flag === 'fol
         兼职人员（商务+实施）看同事的单子时，自己只是交付成员，后端会给 canWriteCommercial=false，
         这里就不该再亮「记跟进 / 立项派单 / 记催款」，否则点下去必然 403。
       -->
-      <el-table-column v-if="!isSplitOpen" label="操作" width="110" align="center" fixed="right">
+      <el-table-column v-if="!isSplitOpen" label="操作" width="110" align="center" :fixed="isApple ? false : 'right'">
         <template #default="{ row }">
           <el-button
             v-if="['talking', 'pending_contract'].includes(row.tab) && row.canWriteCommercial === true"

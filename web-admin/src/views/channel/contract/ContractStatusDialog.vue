@@ -6,46 +6,74 @@
       :rules="formRules"
       label-position="top"
       v-loading="loading"
+      class="contract-status-form"
     >
-      <el-form-item label="合同">{{ contract?.name }}（{{ contract?.code }}）</el-form-item>
-      <el-form-item label="当前状态">
-        <dict-tag :type="DICT_TYPE.CHANNEL_CONTRACT_STATUS" :value="contract?.status ?? ''" />
-      </el-form-item>
-      <el-form-item label="目标状态" prop="status">
-        <el-select v-model="formData.status" placeholder="请选择目标状态" class="!w-full">
-          <el-option
-            v-for="option in statusOptions"
-            :key="option.value"
-            :label="option.label"
-            :value="option.value"
-          />
-        </el-select>
-      </el-form-item>
-      <el-form-item v-if="formData.status === 'signed'" label="实际签署日期" prop="signedDate">
-        <el-date-picker
-          v-model="formData.signedDate"
-          value-format="YYYY-MM-DD"
-          type="date"
-          class="!w-full"
-        />
-      </el-form-item>
-      <el-form-item v-if="formData.status === 'signed'" label="签署附件" prop="attachmentFileIds">
-        <ChannelUploadFile v-model="formData.attachmentFileIds" :limit="10" />
-      </el-form-item>
-      <el-form-item v-if="requiresReason" label="变更原因" prop="reason">
-        <el-input
-          v-model="formData.reason"
-          type="textarea"
-          :rows="3"
-          maxlength="1000"
-          show-word-limit
-          placeholder="作废或终止时必须填写原因"
-        />
-      </el-form-item>
+      <ChInsetGroup title="合同" icon="file-text">
+        <ChInsetRow label="合同名称" align="left">
+          <span class="contract-status-form__strong">{{ contract?.name || '—' }}</span>
+        </ChInsetRow>
+        <ChInsetRow label="合同编号" is-numeric>{{ contract?.code || '—' }}</ChInsetRow>
+        <ChInsetRow label="当前状态">
+          <dict-tag :type="DICT_TYPE.CHANNEL_CONTRACT_STATUS" :value="contract?.status ?? ''" />
+        </ChInsetRow>
+      </ChInsetGroup>
+
+      <ChInsetGroup title="要迁到" icon="forward">
+        <ChInsetRow label="目标状态" inset-mode>
+          <el-form-item prop="status" class="ch-inset-form-item">
+            <el-select v-model="formData.status" placeholder="请选择目标状态" class="!w-full">
+              <el-option
+                v-for="option in statusOptions"
+                :key="option.value"
+                :label="option.label"
+                :value="option.value"
+              />
+            </el-select>
+          </el-form-item>
+        </ChInsetRow>
+        <ChInsetRow
+          v-if="formData.status === 'signed'"
+          label="实际签署日期"
+          icon="calendar"
+          inset-mode
+        >
+          <el-form-item prop="signedDate" class="ch-inset-form-item">
+            <el-date-picker
+              v-model="formData.signedDate"
+              value-format="YYYY-MM-DD"
+              type="date"
+              class="!w-full"
+            />
+          </el-form-item>
+        </ChInsetRow>
+      </ChInsetGroup>
+
+      <ChInsetGroup v-if="formData.status === 'signed'" title="签署凭证" icon="upload">
+        <ChInsetRow label="签署附件" align="left">
+          <el-form-item prop="attachmentFileIds" class="ch-inset-form-item">
+            <ChannelUploadFile v-model="formData.attachmentFileIds" :limit="10" />
+          </el-form-item>
+        </ChInsetRow>
+      </ChInsetGroup>
+
+      <ChInsetGroup v-if="requiresReason" title="变更说明" icon="edit">
+        <ChInsetRow label="原因" align="left">
+          <el-form-item prop="reason" class="ch-inset-form-item">
+            <el-input
+              v-model="formData.reason"
+              type="textarea"
+              :rows="3"
+              maxlength="1000"
+              show-word-limit
+              placeholder="作废或终止时必须填写原因"
+            />
+          </el-form-item>
+        </ChInsetRow>
+      </ChInsetGroup>
     </el-form>
     <template #footer>
-      <el-button type="primary" :loading="loading" @click="submitForm">确认变更状态</el-button>
       <el-button @click="dialogVisible = false">取消</el-button>
+      <el-button type="primary" :loading="loading" @click="submitForm">确认变更状态</el-button>
     </template>
   </Drawer>
 </template>
@@ -54,6 +82,8 @@
 import { DICT_TYPE, getStrDictOptions } from '@/utils/dict'
 import { ContractApi, Contract } from '@/api/channel/contract'
 import ChannelUploadFile from '../components/ChannelUploadFile.vue'
+import ChInsetGroup from '../components/ChInsetGroup.vue'
+import ChInsetRow from '../components/ChInsetRow.vue'
 import type { FormRules } from 'element-plus'
 
 defineOptions({ name: 'ChannelContractStatusDialog' })
@@ -128,3 +158,26 @@ const submitForm = async () => {
 }
 defineExpose({ open })
 </script>
+
+<style scoped>
+.contract-status-form__strong {
+  font-weight: 500;
+  color: var(--ap-ink-1);
+}
+
+/* 内嵌行里的表单控件去外框，只留行底部聚焦线 */
+.contract-status-form :deep(.ch-inset-form-item) {
+  width: 100%;
+  margin-bottom: 0;
+}
+
+.contract-status-form :deep(.ch-inset-form-item .el-form-item__content) {
+  justify-content: flex-end;
+}
+
+.contract-status-form :deep(.ch-inset-form-item .el-form-item__error) {
+  padding-top: 1px;
+  font-size: 11px;
+  text-align: right;
+}
+</style>

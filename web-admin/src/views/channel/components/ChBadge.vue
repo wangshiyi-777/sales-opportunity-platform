@@ -1,6 +1,24 @@
 <script lang="ts">
 export type ChBadgeTone = 'cobalt' | 'ruby' | 'amber' | 'emerald' | 'neutral'
-export type ChBadgeIcon = 'clock' | 'dot' | 'ring' | 'check' | 'calendar' | 'alert' | 'coin' | 'file' | 'none'
+export type ChBadgeIcon =
+  | 'clock'
+  | 'dot'
+  | 'ring'
+  | 'check'
+  | 'calendar'
+  | 'alert'
+  | 'coin'
+  | 'file'
+  | 'receipt'
+  | 'shield'
+  | 'tag'
+  | 'user'
+  | 'wallet'
+  | 'building'
+  | 'lock'
+  | 'spark'
+  | 'phone'
+  | 'none'
 </script>
 
 <script lang="ts" setup>
@@ -50,6 +68,24 @@ const iconName = computed<ChIconName | ''>(() => {
       return 'coin'
     case 'file':
       return 'file-text'
+    case 'receipt':
+      return 'receipt'
+    case 'shield':
+      return 'shield'
+    case 'tag':
+      return 'tag'
+    case 'user':
+      return 'user'
+    case 'wallet':
+      return 'wallet'
+    case 'building':
+      return 'building'
+    case 'lock':
+      return 'lock'
+    case 'spark':
+      return 'spark'
+    case 'phone':
+      return 'phone'
     default:
       return ''
   }

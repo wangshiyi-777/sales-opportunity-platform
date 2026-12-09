@@ -262,6 +262,7 @@ import AgentMarkdown from './AgentMarkdown.vue'
 import ChannelAgentInboxPanel from './ChannelAgentInboxPanel.vue'
 import { openProjectDetail } from '../useOpenProject'
 import { uploadChannelFile, serializeFileIds } from '../useChannelFiles'
+import { useUiEdition } from '@/hooks/web/useUiEdition'
 import request from '@/config/axios'
 import { QaLogApi } from '@/api/channel/qalog'
 import { DebtApi } from '@/api/channel/debt'
@@ -324,14 +325,19 @@ const activate = async (key: 'chat' | 'inbox') => {
   }
 }
 const { width } = useWindowSize()
+
+/** Apple 新版：右侧 440px 悬浮浮层；经典老版：沿用原推窄抽屉 */
+const { isApple: isAppleEdition } = useUiEdition()
+const classicPush = computed(() => !isAppleEdition.value && width.value >= 768)
 const drawerSize = computed(() => (width.value < 768 ? '100%' : '460px'))
 
 // 打开助手时把主内容推窄（而不是盖住抽屉/分页）；窄屏仍走全屏抽屉
+// 打开助手：经典老版保持「推窄主内容」；Apple 新版一律悬浮 Overlay，绝不挤压主舞台
+// （八期 B-02：推窄会导致背景 KPI 标题被裁成「电信签了…」，是硬伤）
 watch(
   () => visible.value,
   (open) => {
-    const push = open && width.value >= 768
-    document.documentElement.classList.toggle('agent-open', push)
+    document.documentElement.classList.toggle('agent-open', open && classicPush.value)
   }
 )
 onBeforeUnmount(() => document.documentElement.classList.remove('agent-open'))
@@ -1222,5 +1228,159 @@ onBeforeUnmount(() => controller?.abort())
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
+}
+
+/* ------------------------------------------------------------------ */
+/* 八期 B-02：Apple 新版「记一笔 / 业务助手」= 右侧悬浮 Overlay 浮层      */
+/*   440px 宽、0.5px 左切线 + 极轻边缘分离，背板日 #F8F9FB / 夜 #151920，  */
+/*   另带一层浅玻璃遮罩。绝不再推挤 .ap-stage 导致背景 KPI 被裁成残字。    */
+/* ------------------------------------------------------------------ */
+html[data-ui-edition='apple'] .el-drawer.agent-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(440px, 100vw) !important;
+  background: var(--ap-bg-subtle);
+  border-left: 0.5px solid var(--ap-line);
+}
+
+html[data-ui-edition='apple'] .el-drawer.agent-drawer .el-drawer__body {
+  padding: 14px 16px;
+}
+
+html[data-ui-edition='apple'] .el-drawer.agent-drawer .agent__header {
+  padding-bottom: 10px;
+  border-bottom: 0.5px solid var(--ap-line-soft);
+}
+
+html[data-ui-edition='apple'] .el-drawer.agent-drawer .agent__title {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ap-ink-1);
+}
+
+html[data-ui-edition='apple'] .el-drawer.agent-drawer .agent__subtitle {
+  font-size: 11.5px;
+  color: var(--ap-ink-3);
+}
+
+html[data-ui-edition='apple'] .el-drawer.agent-drawer .agent__mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  color: var(--ap-cobalt);
+  background: var(--ap-cobalt-bg);
+  border: 0.5px solid var(--ap-cobalt-bd);
+  border-radius: 9px;
+}
+
+/* 顶部页签收成同一套凹槽分段器，不再出现三套激活态 */
+html[data-ui-edition='apple'] .el-drawer.agent-drawer .agent__tabs {
+  display: inline-flex;
+  gap: 2px;
+  align-self: flex-start;
+  padding: 2px;
+  margin-bottom: 10px;
+  background: var(--ap-bg-well);
+  border-radius: 9px;
+}
+
+html[data-ui-edition='apple'] .el-drawer.agent-drawer .agent__tab {
+  height: 26px;
+  padding: 0 11px;
+  font-size: 12.5px;
+  color: var(--ap-ink-2);
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+}
+
+html[data-ui-edition='apple'] .el-drawer.agent-drawer .agent__tab.is-active {
+  font-weight: 500;
+  color: var(--ap-ink-1);
+  background: var(--ap-bg-knob);
+  box-shadow: 0 1px 2px rgb(16 24 40 / 6%);
+}
+
+/* 欢迎态示例：白卡细描边行，悬停浅钴蓝 */
+html[data-ui-edition='apple'] .el-drawer.agent-drawer .agent__example {
+  padding: 9px 12px;
+  margin-bottom: 6px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ap-ink-1);
+  cursor: pointer;
+  background: var(--ap-bg-card);
+  border: 0.5px solid var(--ap-line);
+  border-radius: 11px;
+}
+
+html[data-ui-edition='apple'] .el-drawer.agent-drawer .agent__example:hover {
+  background: var(--ap-cobalt-bg);
+  border-color: var(--ap-cobalt-bd);
+}
+
+/* 底部快捷词：浅灰微描边胶囊，不抢主色 */
+html[data-ui-edition='apple'] .el-drawer.agent-drawer .agent__chip {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 11.5px;
+  color: var(--ap-ink-2);
+  background: var(--ap-bg-card);
+  border: 0.5px solid var(--ap-line);
+  border-radius: 999px;
+}
+
+html[data-ui-edition='apple'] .el-drawer.agent-drawer .agent__chip:hover {
+  color: var(--ap-cobalt);
+  border-color: var(--ap-cobalt-bd);
+}
+
+/* 输入区：白卡细描边，聚焦亮钴蓝细边 */
+html[data-ui-edition='apple'] .el-drawer.agent-drawer .composer {
+  background: var(--ap-bg-card);
+  border: 0.5px solid var(--ap-line);
+  border-radius: 13px;
+}
+
+html[data-ui-edition='apple'] .el-drawer.agent-drawer .composer.is-focus {
+  border-color: var(--ap-cobalt-bd);
+  box-shadow: none;
+}
+
+html[data-ui-edition='apple'] .el-drawer.agent-drawer .composer .el-textarea__inner {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* 输入区工具条：四个工具键保持单行不折字，提示语让位 */
+html[data-ui-edition='apple'] .el-drawer.agent-drawer .composer__bar {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 2px;
+  align-items: center;
+}
+
+html[data-ui-edition='apple'] .el-drawer.agent-drawer .composer__tool {
+  gap: 4px;
+  padding: 4px 7px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+html[data-ui-edition='apple'] .el-drawer.agent-drawer .composer__tool svg {
+  flex: none;
+}
+
+html[data-ui-edition='apple'] .el-drawer.agent-drawer .composer__hint {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 10.5px;
+  color: var(--ap-ink-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>
