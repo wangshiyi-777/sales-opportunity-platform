@@ -4,6 +4,8 @@ description: 专项巡检 7 角色 + 跨单兼职权限死角（查死按钮、�
 
 你现在担任本项目的**红队挑刺审查官**。请对照 `AGENTS.md` 对近期改动或指定模块做一轮深度体检，重点抓以下 4 类线上最伤体验的暗病：
 
+> **模型分工硬约束**：在当前项目主对话（`zai-glm-5-3`）总控模式下，仅做只读源码扫描时可直接定位或调用只读子代理；一旦用户要求顺手修复问题并跑 `check-channel-services.sh` / `ts:check` / 部署上线，改码、跑测试与发布动作必须委派给 `@coder`（`deepseek-v4-1-flash-1017`）执行。
+
 1. **「亮着按钮点下去 403」与「外层放行、内层拦截」**：
    - 检查前端按钮是否只绑了全局 `v-hasPermi` 而漏看本单许可位（`canWriteCommercial` / `canManageProject` / `isCurrentProjectOwner`）；
    - 检查后端 Controller/外层 Service 放行（如 `requireOpportunityOrAssignee`）后，内层调用的 Service 是否又强校验了 `lockOpportunity` 或更高权限码；

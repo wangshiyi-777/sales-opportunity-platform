@@ -1,8 +1,8 @@
-# 核心页面交互与智能体验跃迁施工队列表（Epic Queue for Flash Model）
+# 核心页面交互与智能体验跃迁施工队列表（Epic Queue · 四分工协同版）
 
-> **给执行模型的硬指令**：
-> 你是 `deepseek-v4-1-flash` 模型——每一轮请直接从下表按顺序认领 **第 1 个状态为 `待落地` 的课题**，严格按目标文件、减法清单、像素规格与权限边界 100% 落地，完成后把状态改为 `✅ 已落地 (commit号)` 并跑通 `deploy-live.sh` + `probe-live-ui.mjs`。
-> **【铁律】执行模型严禁自行在本表续写编造任何新课题！** 当本表已无 `待落地` 项时，仅允许停机交卷或按 `/marathon` / `/review` 规矩呼叫 1 次 `@chief-critic`（`zai-glm-5-3`）按「加一必减一」下发不超过 3 项的新图纸！
+> **给执行流水线的硬指令**：
+> 本项目采用 **主对话 `zai-glm-5-3` 总控 → `@coder`（`deepseek-v4-1-flash-1017`）落地/上线/截屏 → `@vision`（`zai-glm-5-3-flash`）看图客观挑刺（无 PASS 权） → `@chief-critic`（`zai-glm-5-3`）终审** 四分工协同。每一轮按顺序认领下表第 1 个 `待落地` 课题，由 `@coder` 严格按目标文件、减法清单、像素规格与权限边界 100% 落地并跑通 `deploy-live.sh` + `probe-live-ui.mjs`，经 `@vision` 写挑刺清单并由 `@chief-critic` 裁决 **`PASS`** 后，才由 `@coder` 把状态改为 `✅ 已落地 (commit号)`。
+> **【铁律】主对话与 `@coder` 严禁自行在本表续写编造任何新课题！** 当本表已无 `待落地` 项时，仅允许停机交卷或按 `/marathon` / `/review` 规矩呼叫 1 次 `@chief-critic`（`zai-glm-5-3`）按「加一必减一」下发不超过 3 项的新图纸！
 
 > **历史归档**：已完结的 1~7 期历史队列（E-01~E-85、P-01~P-08、R-01~R-02、V-01~V-05、A-01~A-16）已完整归档至 `docs/innovation/epic-queue-archive-v1-v7.md`，本文件仅保留当前待执行的八期施工队列。
 
@@ -13,7 +13,7 @@
 > **最高执行指令（全量重塑 · 严禁仅靠全局 CSS 敷衍 · 移动端必须按 ref-1a/1b 推倒重建）**：
 > 1. 动手前必精读 `docs/product/八期全站像素级重塑与移动端推倒重建施工图纸.md` 对应 §B-XX 章节与四张 `docs/product/design-refs/ref-1{a,b}-{day,night}.png` 定稿图；
 > 2. **PC 所有页面 + 全 95 弹窗/抽屉 + 移动端 `/m/` 全 Tab 均须实质重塑**，同时 100% 守护经典老版（PC `CLASSIC_MENU_THEME` + 切 `classic` 零干扰 + 移动端 `/m/classic.html`）；
-> 3. 每完成一轮立刻跑本地门禁 + `deploy-live.sh` + `probe-live-ui.mjs`（`B-10~B-13` 必加 `--strict-mobile`，`B-14` 必加 `--strict-all`），撰写客观挑刺《真机视觉自查记录》，交 `@chief-critic`（`zai-glm-5-3`）总审 `PASS` 后独立 Commit。
+> 3. 每完成一轮立刻由 `@coder` 跑本地门禁 + `deploy-live.sh` + `probe-live-ui.mjs`（`B-10~B-13` 必加 `--strict-mobile`，`B-14` 必加 `--strict-all`），再交 `@vision`（`zai-glm-5-3-flash`）写客观挑刺《真机视觉观察与找茬清单》，最后由 `@chief-critic`（`zai-glm-5-3`）总审 `PASS` 后由 `@coder` 独立 Commit。
 
 | 编号 | 状态 | 主战场文件 | 八期像素级重塑与重建规格（详见《八期全站像素级重塑与移动端推倒重建施工图纸.md》） | 硬门禁与红线 |
 | :--- | :--- | :--- | :--- | :--- |
