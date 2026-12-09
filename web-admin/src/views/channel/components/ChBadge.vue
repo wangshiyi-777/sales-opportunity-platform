@@ -110,14 +110,15 @@ const iconName = computed<ChIconName | ''>(() => {
 <style scoped>
 .ch-badge {
   display: inline-flex;
-  gap: 5px;
+  gap: 4.5px;
   align-items: center;
   max-width: 100%;
-  height: 22px;
-  padding: 0 8.5px;
-  font-size: 11px;
+  height: 21px;
+  padding: 0 8px;
+  font-size: 11.5px;
   font-weight: 500;
   line-height: 1;
+  letter-spacing: 0.01em;
   white-space: nowrap;
   border: 0.5px solid transparent;
   border-radius: 999px;
@@ -134,28 +135,17 @@ const iconName = computed<ChIconName | ''>(() => {
   text-overflow: ellipsis;
 }
 
-/* 呼吸圆点：5.5px 实心圆 + 极淡外扩光晕，状态签专用 */
+/* 圆点：5px 实心圆，沉稳克制 */
 .ch-badge__dot {
   flex: none;
-  width: 5.5px;
-  height: 5.5px;
+  width: 5px;
+  height: 5px;
   background: currentcolor;
   border-radius: 50%;
 }
 
 .ch-badge__dot.is-pulse {
-  animation: ch-badge-pulse 2.4s ease-in-out infinite;
-}
-
-@keyframes ch-badge-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-
-  55% {
-    opacity: 0.55;
-  }
+  opacity: 0.92;
 }
 
 .ch-badge__ring,

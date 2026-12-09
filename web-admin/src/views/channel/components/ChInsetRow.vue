@@ -67,11 +67,29 @@ const valueStyle = computed(() => (props.valueWidth ? { minWidth: props.valueWid
 
 <style scoped>
 .ch-inset-row {
+  position: relative;
   display: flex;
   gap: 12px;
   align-items: center;
   min-height: 44px;
   padding: 3px 0;
+}
+
+/* 聚焦底部钴蓝指示线（仅无框内嵌行生效） */
+.ch-inset-row::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 1px;
+  pointer-events: none;
+  content: '';
+  background: transparent;
+  transition: background-color 0.16s ease;
+}
+
+.ch-inset-row:has(.is-inset):focus-within::after {
+  background: var(--ap-cobalt);
 }
 
 /* 行间内缩切线：从文字轴起，左侧图标列不断线 */
@@ -86,6 +104,7 @@ const valueStyle = computed(() => (props.valueWidth ? { minWidth: props.valueWid
   align-items: center;
   max-width: 46%;
   font-size: 12.5px;
+  font-weight: 400;
   color: var(--ap-ink-2);
 }
 
@@ -109,6 +128,7 @@ const valueStyle = computed(() => (props.valueWidth ? { minWidth: props.valueWid
   min-width: 0;
   overflow: hidden;
   font-size: 13px;
+  font-weight: 500;
   color: var(--ap-ink-1);
   text-align: right;
 }

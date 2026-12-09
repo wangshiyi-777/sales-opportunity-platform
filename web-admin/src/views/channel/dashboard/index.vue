@@ -4,25 +4,24 @@
       <div>
         <div class="dash-head__row">
           <h1 class="dash-head__title">{{ workbenchTitle }}</h1>
-          <!-- 三期：一人多职时显示视角胶囊；单职能不渲染，避免噪音 -->
-          <div v-if="showLensBar" class="lens">
-            <button
-              v-for="lens in lensOptions"
-              :key="lens.key"
-              type="button"
-              class="lens__item"
-              :class="{ 'is-active': activeLens === lens.key }"
-              @click="activeLens = lens.key"
-            >
-              {{ lens.label }}
-            </button>
-          </div>
+          <!-- 三期：一人多职时显示视角切换；单职能不渲染，避免噪音。
+               八期 B-03：改用全站唯一凹槽分段器 <ChSegmented>，消灭三套激活态打架 -->
+          <ChSegmented
+            v-if="showLensBar"
+            v-model="activeLens"
+            size="md"
+            aria-label="切换视角"
+            :options="lensSegments"
+          />
         </div>
         <!-- R-01：页头标题下只留一行日期与那句话，不再叠胶囊条 -->
         <div class="dash-head__date">{{ headline }}</div>
       </div>
       <div class="dash-head__actions">
-        <el-button :icon="Refresh" circle title="刷新" @click="getData" />
+        <el-button v-if="isApple" circle title="刷新" @click="getData">
+          <ChIcon name="refresh" :size="13.5" />
+        </el-button>
+        <el-button v-else :icon="Refresh" circle title="刷新" @click="getData" />
         <el-button
           type="primary"
           plain
@@ -163,26 +162,12 @@
             >今天要做的 <span class="panel__count">{{ risks.length }}</span></h2
           >
           <!-- R-01：排序按钮串已撤，分组本身按「钱与合同优先、停滞沉底」排 -->
-          <div class="todo__tabs">
-            <button
-              type="button"
-              class="todo__tab"
-              :class="{ 'is-active': !activeKind }"
-              @click="activeKind = ''"
-            >
-              全部
-            </button>
-            <button
-              v-for="item in riskChips"
-              :key="item.kind"
-              type="button"
-              class="todo__tab"
-              :class="{ 'is-active': activeKind === item.kind }"
-              @click="activeKind = activeKind === item.kind ? '' : item.kind"
-            >
-              {{ item.label }} {{ item.count }}
-            </button>
-          </div>
+          <ChSegmented
+            v-model="segKind"
+            size="sm"
+            aria-label="待办分类筛选"
+            :options="todoKindSegments"
+          />
         </div>
         <div v-if="!filteredRisks.length" class="panel__empty">
           <template v-if="activeKind">
@@ -201,9 +186,20 @@
           />
         </div>
         <template v-else>
-          <div v-for="group in todoGroups" :key="group.key" class="todo__group">
+          <!--
+            八期 B-03：每个风险分组收进独立 13px 圆角微盒 —— 浅灰组头（呼吸圆点 + 组名 + 合计）
+            + 盒内行间内缩 0.5px 切线。原来靠空白分隔，整列读起来是一根没有层次的瀑布。
+            仅新版（apple）生效；经典老版保持原来的平铺分组。
+          -->
+          <div
+            v-for="group in todoGroups"
+            :key="group.key"
+            class="todo__group"
+            :class="{ 'is-boxed': isApple }"
+          >
             <div class="todo__group-head" :class="group.tone">
-              <span>
+              <span class="todo__group-label">
+                <i v-if="isApple" class="todo__group-dot"></i>
                 {{ group.label }} {{ group.total }}
                 <span v-if="group.amount > 0" class="todo__group-sum">· {{ formatWan(group.amount) }}</span>
               </span>
@@ -358,7 +354,15 @@
             <h2>待催回款</h2>
             <b class="panel__sum is-bad">{{ formatWan(collectTotal) }}</b>
           </div>
-          <div v-if="canPrivateDebt" class="collect__tabs">
+          <ChSegmented
+            v-if="isApple && canPrivateDebt"
+            v-model="collectTab"
+            size="sm"
+            aria-label="待催回款分类"
+            class="mb-8px"
+            :options="collectTabSegments"
+          />
+          <div v-else-if="canPrivateDebt" class="collect__tabs">
             <button
               type="button"
               class="collect__tab"
@@ -391,8 +395,16 @@
               </div>
               <div class="money-row__right">
                 <b>{{ formatWan(row.amount) }}</b>
+                <button
+                  v-if="isApple && row.contractId && canChase"
+                  type="button"
+                  class="ap-btn-tinted"
+                  @click.stop="openChaseByContract(row.contractId!, row.name)"
+                >
+                  催办
+                </button>
                 <el-button
-                  v-if="row.contractId && canChase"
+                  v-else-if="row.contractId && canChase"
                   link
                   type="primary"
                   size="small"
@@ -400,6 +412,14 @@
                 >
                   催办
                 </el-button>
+                <button
+                  v-else-if="isApple && row.channelPartyId && checkPermi(['channel:debt:create'])"
+                  type="button"
+                  class="ap-btn-tinted"
+                  @click.stop="collectionRef?.open({ channelPartyId: row.channelPartyId! })"
+                >
+                  记催款
+                </button>
                 <el-button
                   v-else-if="row.channelPartyId && checkPermi(['channel:debt:create'])"
                   link
@@ -413,8 +433,17 @@
             <div v-if="weekCollect.moreCount > 0" class="panel__note">
               另有 {{ weekCollect.moreCount }} 笔未列出（已计入合计）
             </div>
+            <button
+              v-if="isApple && weekCollect.rows.length && canPrivateDebt"
+              type="button"
+              class="ap-btn-block-tinted"
+              @click="copyCollectList"
+            >
+              <ChIcon name="copy" :size="13" />
+              <span>合并复制微信催款清单</span>
+            </button>
             <el-button
-              v-if="weekCollect.rows.length && canPrivateDebt"
+              v-else-if="weekCollect.rows.length && canPrivateDebt"
               link
               type="primary"
               size="small"
@@ -442,8 +471,16 @@
               </div>
               <div class="money-row__right">
                 <b>{{ formatWan(row.overdue) }}</b>
+                <button
+                  v-if="isApple && row.contractId"
+                  type="button"
+                  class="ap-btn-tinted"
+                  @click="openChaseByContract(row.contractId!, row.opportunityName ?? undefined)"
+                >
+                  催办
+                </button>
                 <el-button
-                  v-if="row.contractId"
+                  v-else-if="row.contractId"
                   link
                   type="primary"
                   size="small"
@@ -541,6 +578,7 @@ import { formatAmount, formatWan, sumAmounts } from '../components/useChannelFor
 import ChIcon from '../components/ChIcon.vue'
 import type { ChIconName } from '../components/ChIcon.vue'
 import ChBadge from '../components/ChBadge.vue'
+import ChSegmented from '../components/ChSegmented.vue'
 import { useUiEdition } from '@/hooks/web/useUiEdition'
 import { DashboardApi, DashboardSummary, DashboardRisk } from '@/api/channel/dashboard'
 import { ReceivableLedgerApi } from '@/api/channel/receivableledger'
@@ -1047,6 +1085,28 @@ const riskChips = computed(() =>
   )
 )
 
+/** 八期 B-03：页头视角与待办分类都走同一套凹槽分段器 */
+const lensSegments = computed(() =>
+  lensOptions.value.map((lens) => ({ value: lens.key, label: lens.label }))
+)
+const todoKindSegments = computed(() => [
+  { value: '', label: '全部' },
+  ...riskChips.value.map((item) => ({
+    value: item.kind,
+    label: item.label,
+    count: item.count
+  }))
+])
+/** ChSegmented 双向绑定到 activeKind：再点一次已选中的分类即回到「全部」 */
+const segKind = computed({
+  get: () => activeKind.value,
+  set: (value) => {
+    const next = String(value ?? '')
+    // 「全部」段本身就是清空；点同一条已选中的分类也回到全部
+    activeKind.value = next === '' || next === activeKind.value ? '' : next
+  }
+})
+
 /** 没有「查看渠道欠款」权限时被挡掉的渠道级待办：给几条占位行，条数照实说，名字与金额一律不露 */
 const lockedChannels = computed(() => {
   if (activeKind.value && activeKind.value !== 'debt_promise_due' && activeKind.value !== 'debt_limitation') {
@@ -1077,6 +1137,10 @@ const canChase = computed(() => checkPermi(['channel:receivable-plan:query']))
 const collectTab = ref<'week' | 'overdue'>('week')
 /** 渠道私账（承诺到期）只有有 channel:debt:query 的人可见 */
 const canPrivateDebt = computed(() => checkPermi(['channel:debt:query']))
+const collectTabSegments = computed(() => [
+  { value: 'week', label: '本周必催', count: weekCollect.value.rows.length || null },
+  { value: 'overdue', label: '逾期合同', count: myLedger.value.overdueCount || null }
+])
 const showCollectPanel = computed(
   () => (canPrivateDebt.value && weekCollect.value.rows.length > 0) || (canChase.value && myLedger.value.top.length > 0)
 )
@@ -2195,9 +2259,92 @@ html[data-ui-edition='apple'] .ask__rail.is-unsigned i {
   }
 }
 
+html[data-ui-edition='apple'] .panel {
+  border: 0;
+  border-radius: var(--ap-r-group, 12px);
+  box-shadow: var(--ap-shadow-card);
+}
+
+html[data-ui-edition='apple'] .flow {
+  border: 0;
+  border-radius: var(--ap-r-group, 12px);
+  box-shadow: var(--ap-shadow-card);
+}
+
+html[data-ui-edition='apple'] .stale-bar {
+  padding: 10px 14px;
+  background: var(--ap-bg-card);
+  border: 0;
+  border-radius: var(--ap-r-group, 12px);
+  box-shadow: var(--ap-shadow-card);
+}
+
+html[data-ui-edition='apple'] .ask__value {
+  font-size: 27px;
+  font-weight: 600;
+  color: var(--ap-ink-1);
+  letter-spacing: -0.03em;
+}
+
+html[data-ui-edition='apple'] .ask__value small {
+  margin-left: 4px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ap-ink-3);
+}
+
+html[data-ui-edition='apple'] .ask__item.is-debt .ask__value {
+  font-size: 28px;
+  color: var(--ap-ruby);
+}
+
 /* 今天要做的：按 已过期 / 今天 / 以后 分组 */
 .todo__group + .todo__group {
   margin-top: 8px;
+}
+
+/* 八期 B-03：新版把每个风险分组收进 12px 圆角微盒（浅灰组头 + 组内 0.5px 内缩切线 + 光学微影） */
+.todo__group.is-boxed {
+  overflow: hidden;
+  background: var(--ap-bg-card);
+  border: 0;
+  border-radius: var(--ap-r-group, 12px);
+  box-shadow: var(--ap-shadow-card);
+}
+
+.todo__group.is-boxed > .todo__group-head {
+  padding: 9px 0 5px;
+  margin-bottom: 0;
+  border: 0;
+}
+
+.todo__group.is-boxed + .todo__group.is-boxed {
+  margin-top: 10px;
+}
+
+.todo__group.is-boxed > .todo__group-head {
+  padding: 8px 12px 6px;
+  background: var(--ap-bg-subtle);
+  border-bottom: 0.5px solid var(--ap-line-soft);
+}
+
+.todo__group.is-boxed > .todo__list {
+  padding: 0 12px;
+}
+
+.todo__group-label {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.todo__group-dot {
+  flex: none;
+  width: 5.5px;
+  height: 5.5px;
+  background: currentcolor;
+  border-radius: 50%;
+  opacity: 0.55;
 }
 
 .todo__group-head {
@@ -2607,6 +2754,12 @@ html[data-ui-edition='apple'] .todo__pick {
   line-height: 1.5;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+html[data-ui-edition='apple'] .todo__title {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ap-ink-1);
 }
 
 .todo__sub {

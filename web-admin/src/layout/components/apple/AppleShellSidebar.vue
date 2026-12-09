@@ -169,9 +169,11 @@ defineExpose({ toggleOverview })
 
 <template>
   <aside v-if="isApple" class="ap-side" :class="{ 'is-page-side': !isFullShell }">
-    <!-- 品牌行：圆角钴蓝图标井 + 标题 -->
+    <!-- 品牌行：线性账本矢量徽章 + 标题 -->
     <div class="ap-side__brand" @click="go(navItems[0] ?? CORE_NAV[0])">
-      <span class="ap-side__logo">商</span>
+      <span class="ap-side__logo">
+        <ChIcon name="brand-ledger" :size="15.5" />
+      </span>
       <span class="ap-side__brand-text">
         <b>渠道商机账本</b>
         <i>商机 · 合同 · 回款</i>
@@ -190,7 +192,7 @@ defineExpose({ toggleOverview })
         @click="go(item)"
       >
         <span class="ap-side__icon">
-          <ChIcon :name="(item.icon as ChIconName)" :size="16" />
+          <ChIcon :name="(item.icon as ChIconName)" :size="15" />
         </span>
         <span class="ap-side__label">{{ item.label }}</span>
         <span v-if="countOf(item.key) > 0" class="ap-side__badge">
@@ -266,15 +268,15 @@ defineExpose({ toggleOverview })
 
 .ap-side__logo {
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
   width: 28px;
   height: 28px;
-  font-size: 14px;
-  font-weight: 500;
   color: #fff;
   background: var(--ap-cobalt-btn);
   border-radius: 8px;
+  box-shadow: var(--ap-shadow-primary);
 }
 
 .ap-side__brand-text {
@@ -286,9 +288,9 @@ defineExpose({ toggleOverview })
 
 .ap-side__brand-text b {
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--ap-ink-1);
-  letter-spacing: 0.2px;
+  letter-spacing: -0.01em;
 }
 
 .ap-side__brand-text i {
@@ -298,24 +300,25 @@ defineExpose({ toggleOverview })
 }
 
 .ap-side__section {
-  padding: 6px 10px 6px;
+  padding: 6px 10px;
   font-size: 10.5px;
+  font-weight: 500;
   color: var(--ap-ink-3);
-  letter-spacing: 0.4px;
+  letter-spacing: 0.04em;
 }
 
 /* 主导航 */
 .ap-side__nav {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
 }
 
 .ap-side__item {
   display: flex;
-  gap: 9px;
+  gap: 8px;
   align-items: center;
-  height: 34px;
+  height: 33px;
   padding: 0 9px;
   font-size: 13px;
   color: var(--ap-ink-2);
@@ -323,10 +326,11 @@ defineExpose({ toggleOverview })
   cursor: pointer;
   background: transparent;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--ap-r-ctrl, 8px);
   transition:
     background-color 0.15s ease,
-    color 0.15s ease;
+    color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .ap-side__item:hover {
@@ -338,14 +342,18 @@ defineExpose({ toggleOverview })
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
-  color: var(--ap-ink-2);
+  width: 22px;
+  height: 22px;
+  color: var(--ap-ink-3);
   background: transparent;
-  border-radius: 7px;
+  border-radius: 6px;
   transition:
     background-color 0.15s ease,
     color 0.15s ease;
+}
+
+.ap-side__item:hover .ap-side__icon {
+  color: var(--ap-ink-2);
 }
 
 .ap-side__icon.is-soft {
@@ -363,8 +371,9 @@ defineExpose({ toggleOverview })
 
 .ap-side__item.is-active {
   font-weight: 500;
-  color: var(--ap-cobalt);
-  background: var(--ap-cobalt-bg);
+  color: var(--ap-ink-1);
+  background: var(--ap-bg-card);
+  box-shadow: var(--ap-shadow-card);
 }
 
 .ap-side__item.is-active .ap-side__icon {
@@ -388,7 +397,7 @@ defineExpose({ toggleOverview })
 
 .ap-side__item.is-active .ap-side__badge {
   color: var(--ap-cobalt);
-  background: var(--ap-bg-card);
+  background: var(--ap-cobalt-bg);
   border-color: var(--ap-cobalt-bd);
 }
 
@@ -527,8 +536,9 @@ defineExpose({ toggleOverview })
   align-items: center;
   padding: 7px 8px;
   background: var(--ap-bg-card);
-  border: 0.5px solid var(--ap-line);
+  border: 0;
   border-radius: 10px;
+  box-shadow: var(--ap-shadow-card);
 }
 
 .ap-side__avatar {

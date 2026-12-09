@@ -9,7 +9,7 @@
  */
 
 /* ------------------------------------------------------------------ */
-/* 1. Token：日间银雾石板色阶                                          */
+/* 1. Token：日间 Cupertino 银雾石板 + 光学微层级阴影                 */
 /* ------------------------------------------------------------------ */
 html[data-ui-edition='apple'] {
   --ap-font-sans:
@@ -17,48 +17,70 @@ html[data-ui-edition='apple'] {
     sans-serif;
   --ap-font-num: 'SF Pro Display', 'Inter', -apple-system, 'PingFang SC', sans-serif;
 
-  /* 同心圆角阶梯 */
-  --ap-r-stage: 15px;
-  --ap-r-dialog: 18px;
-  --ap-r-group: 13px;
-  --ap-r-ctrl: 9px;
-  --ap-r-knob: 7px;
+  /* 同心圆角阶梯（大容器 16 / 舞台 14 / 卡片 12 / 控件 8 / 滑块 6 / 胶囊 999） */
+  --ap-r-stage: 14px;
+  --ap-r-dialog: 16px;
+  --ap-r-group: 12px;
+  --ap-r-ctrl: 8px;
+  --ap-r-knob: 6px;
   --ap-r-pill: 999px;
 
-  /* 日间 Cupertino 银雾石板 */
-  --ap-bg-shell: #f4f5f7;
+  /* 日间 Cupertino 银雾石板色阶 */
+  --ap-bg-shell: #f1f3f7;
   --ap-bg-stage: #fff;
-  --ap-bg-subtle: #f8f9fb;
+  --ap-bg-canvas: #f3f5f8;
+  --ap-bg-subtle: #f7f8fa;
   --ap-bg-card: #fff;
-  --ap-bg-hover: #f6f8fd;
-  --ap-bg-well: #eceef2;
+  --ap-bg-hover: #f5f7fc;
+  --ap-bg-well: #e8ecf2;
   --ap-bg-knob: #fff;
 
-  --ap-ink-1: #171a21;
-  --ap-ink-2: #4a5362;
-  --ap-ink-3: #7b8494;
-  --ap-ink-4: #a0a8b6;
+  /* 炭黑 / 石板四级字阶 */
+  --ap-ink-1: #0f172a;
+  --ap-ink-2: #475569;
+  --ap-ink-3: #64748b;
+  --ap-ink-4: #94a3b8;
 
-  --ap-line: rgb(23 26 33 / 8.5%);
-  --ap-line-soft: rgb(23 26 33 / 5.5%);
-  --ap-line-strong: rgb(23 26 33 / 14%);
+  /* 0.5px 光学切线 */
+  --ap-line: rgb(15 23 42 / 8%);
+  --ap-line-soft: rgb(15 23 42 / 5.5%);
+  --ap-line-strong: rgb(15 23 42 / 13%);
 
-  --ap-cobalt-btn: #1e5eff;
-  --ap-cobalt: #1e5eff;
-  --ap-cobalt-bg: #f0f5ff;
-  --ap-cobalt-bd: rgb(30 94 255 / 20%);
+  /* 丝绒语义色相 */
+  --ap-cobalt-btn: #2563eb;
+  --ap-cobalt-btn-hover: #1d4ed8;
+  --ap-cobalt: #1d4ed8;
+  --ap-cobalt-bg: #eff6ff;
+  --ap-cobalt-bd: rgb(37 99 235 / 16%);
 
-  --ap-ruby: #c9333e;
-  --ap-ruby-bg: #fdf3f4;
-  --ap-ruby-bd: rgb(201 51 62 / 20%);
+  --ap-ruby: #be123c;
+  --ap-ruby-bg: #fff1f2;
+  --ap-ruby-bd: rgb(190 18 60 / 15%);
 
-  --ap-amber: #b45d09;
-  --ap-amber-bg: #fef8f1;
-  --ap-amber-bd: rgb(180 93 9 / 20%);
+  --ap-amber: #b45309;
+  --ap-amber-bg: #fffbeb;
+  --ap-amber-bd: rgb(180 83 9 / 16%);
 
-  --ap-emerald: #0e8a5f;
-  --ap-emerald-bg: #f0faf6;
-  --ap-emerald-bd: rgb(14 138 95 / 20%);
+  --ap-emerald: #047857;
+  --ap-emerald-bg: #ecfdf5;
+  --ap-emerald-bd: rgb(4 120 87 / 16%);
+
+  /* 克制光学微阴影 + 顶部 1px 陶瓷高光 */
+  --ap-shadow-stage:
+    0 1px 2px rgb(15 23 42 / 4%), 0 4px 14px rgb(15 23 42 / 2.5%), 0 0 0 0.5px rgb(15 23 42 / 7%);
+  --ap-shadow-card: 0 1px 2px rgb(15 23 42 / 3.5%), 0 0 0 0.5px rgb(15 23 42 / 6%);
+  --ap-shadow-ctrl: 0 1px 1.5px rgb(15 23 42 / 5.5%), inset 0 1px 0 rgb(255 255 255 / 90%);
+  --ap-shadow-knob:
+    0 1px 2px rgb(15 23 42 / 9%), 0 0 0 0.5px rgb(15 23 42 / 5%),
+    inset 0 1px 0 rgb(255 255 255 / 95%);
+  --ap-shadow-primary:
+    0 1px 2px rgb(37 99 235 / 28%), 0 0 0 0.5px rgb(29 78 216 / 35%),
+    inset 0 1px 0 rgb(255 255 255 / 24%);
+  --ap-shadow-float:
+    0 12px 32px rgb(15 23 42 / 12%), 0 2px 6px rgb(15 23 42 / 5%),
+    0 0 0 0.5px rgb(15 23 42 / 7%);
+  --ap-shadow-drawer: -12px 0 36px rgb(15 23 42 / 11%), -2px 0 8px rgb(15 23 42 / 4%);
+  --ap-shadow-well: inset 0 1px 2px rgb(15 23 42 / 4.5%);
 
   /* 老业务里大量写死的 --dash-* / --ch-* 也一并接上，页面不用逐个文件改 */
   --ch-bg: var(--ap-bg-shell);
@@ -71,49 +93,72 @@ html[data-ui-edition='apple'] {
   --ch-ink-2: var(--ap-ink-2);
   --ch-ink-3: var(--ap-ink-3);
 
-  /* 字体：中文苹方 450/500 中黑，数字/英文走 SF Pro 几何等宽 */
+  /* 字体：明确区分 400 / 500 / 600，弃用浏览器渲染发虚的 450 */
   font-family: var(--ap-font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
 /* ------------------------------------------------------------------ */
-/* 2. Token：夜间 macOS Sequoia 三阶光学抬升                            */
+/* 2. Token：夜间 macOS Sequoia 三阶光学抬升 + 顶缘微高光              */
 /* ------------------------------------------------------------------ */
 html.dark[data-ui-edition='apple'] {
-  --ap-bg-shell: #11141a;
-  --ap-bg-stage: #171b22;
-  --ap-bg-subtle: #151920;
-  --ap-bg-card: #1d222b;
-  --ap-bg-hover: #232936;
-  --ap-bg-well: #0d0f14;
-  --ap-bg-knob: #272d3a;
+  --ap-bg-shell: #0e1117;
+  --ap-bg-stage: #151921;
+  --ap-bg-canvas: #12161e;
+  --ap-bg-subtle: #181d27;
+  --ap-bg-card: #1c222d;
+  --ap-bg-hover: #232a38;
+  --ap-bg-well: #0c0f14;
+  --ap-bg-knob: #283040;
 
-  --ap-ink-1: #eef1f6;
-  --ap-ink-2: #9aa4b6;
-  --ap-ink-3: #687387;
-  --ap-ink-4: #4d5668;
+  --ap-ink-1: #f1f5f9;
+  --ap-ink-2: #94a3b8;
+  --ap-ink-3: #64748b;
+  --ap-ink-4: #475569;
 
-  --ap-line: rgb(255 255 255 / 8.2%);
-  --ap-line-soft: rgb(255 255 255 / 5.2%);
+  --ap-line: rgb(255 255 255 / 8.5%);
+  --ap-line-soft: rgb(255 255 255 / 5%);
   --ap-line-strong: rgb(255 255 255 / 14%);
 
-  --ap-cobalt-btn: #2b66f6;
-  --ap-cobalt: #6da1ff;
-  --ap-cobalt-bg: rgb(59 123 255 / 14%);
-  --ap-cobalt-bd: rgb(109 161 255 / 25%);
+  --ap-cobalt-btn: #3b82f6;
+  --ap-cobalt-btn-hover: #2563eb;
+  --ap-cobalt: #60a5fa;
+  --ap-cobalt-bg: rgb(59 130 246 / 14%);
+  --ap-cobalt-bd: rgb(96 165 250 / 24%);
 
-  --ap-ruby: #f46a73;
-  --ap-ruby-bg: rgb(244 106 115 / 13%);
-  --ap-ruby-bd: rgb(244 106 115 / 25%);
+  --ap-ruby: #fb7185;
+  --ap-ruby-bg: rgb(251 113 133 / 13%);
+  --ap-ruby-bd: rgb(251 113 133 / 24%);
 
-  --ap-amber: #eeaa4b;
-  --ap-amber-bg: rgb(238 170 75 / 13%);
-  --ap-amber-bd: rgb(238 170 75 / 25%);
+  --ap-amber: #fbbf24;
+  --ap-amber-bg: rgb(251 191 36 / 13%);
+  --ap-amber-bd: rgb(251 191 36 / 24%);
 
-  --ap-emerald: #36c98e;
-  --ap-emerald-bg: rgb(54 201 142 / 13%);
-  --ap-emerald-bd: rgb(54 201 142 / 25%);
+  --ap-emerald: #34d399;
+  --ap-emerald-bg: rgb(52 211 153 / 13%);
+  --ap-emerald-bd: rgb(52 211 153 / 24%);
+
+  --ap-shadow-stage:
+    0 2px 12px rgb(0 0 0 / 28%), 0 0 0 0.5px rgb(255 255 255 / 8%),
+    inset 0 1px 0 rgb(255 255 255 / 5%);
+  --ap-shadow-card:
+    0 1px 3px rgb(0 0 0 / 22%), 0 0 0 0.5px rgb(255 255 255 / 7%),
+    inset 0 1px 0 rgb(255 255 255 / 4.5%);
+  --ap-shadow-ctrl:
+    0 1px 2px rgb(0 0 0 / 24%), inset 0 1px 0 rgb(255 255 255 / 8%);
+  --ap-shadow-knob:
+    0 1px 3px rgb(0 0 0 / 32%), 0 0 0 0.5px rgb(255 255 255 / 10%),
+    inset 0 1px 0 rgb(255 255 255 / 10%);
+  --ap-shadow-primary:
+    0 1px 3px rgb(0 0 0 / 32%), 0 0 0 0.5px rgb(59 130 246 / 45%),
+    inset 0 1px 0 rgb(255 255 255 / 22%);
+  --ap-shadow-float:
+    0 16px 40px rgb(0 0 0 / 48%), 0 0 0 0.5px rgb(255 255 255 / 10%),
+    inset 0 1px 0 rgb(255 255 255 / 6%);
+  --ap-shadow-drawer:
+    -14px 0 40px rgb(0 0 0 / 46%), inset 1px 0 0 rgb(255 255 255 / 6%);
+  --ap-shadow-well: inset 0 1px 2px rgb(0 0 0 / 35%);
 
   --ch-bg: var(--ap-bg-shell);
   --ch-surface: var(--ap-bg-card);
@@ -135,17 +180,19 @@ html.dark[data-ui-edition='apple'] body {
 /* 字体只挂在新版根容器上：切回 classic 一律回到 Element 原字重，不留新版痕迹 */
 html[data-ui-edition='apple'] .ap-shell {
   font-family: var(--ap-font-sans);
-  font-weight: 450;
+  font-weight: 400;
   color: var(--ap-ink-1);
+  letter-spacing: -0.005em;
 }
 
-/* 金额 / 天数 / 百分比：一律 SF Pro 几何等宽数字 */
+/* 金额 / 天数 / 百分比：一律 SF Pro 几何等宽数字 + 微收字距 */
 html[data-ui-edition='apple'] .ch-num,
 html[data-ui-edition='apple'] .is-amount,
 html[data-ui-edition='apple'] [class*='__value'],
 html[data-ui-edition='apple'] [class*='__amount'] {
   font-family: var(--ap-font-num);
   font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
 }
 
 /* 七期：页头里的 el-tabs 一律当「苹果凹槽分段器」——灰槽 + 白色激活滑块，
@@ -168,7 +215,8 @@ html[data-ui-edition='apple'] .el-tabs.seg-tabs > .el-tabs__header .el-tabs__nav
   gap: 2px;
   padding: 2px;
   background: var(--ap-bg-well);
-  border-radius: 9px;
+  border-radius: var(--ap-r-ctrl);
+  box-shadow: var(--ap-shadow-well);
 }
 
 html[data-ui-edition='apple'] .dash-head .el-tabs > .el-tabs__header .el-tabs__item,
@@ -179,7 +227,7 @@ html[data-ui-edition='apple'] .el-tabs.seg-tabs > .el-tabs__header .el-tabs__ite
   font-size: 12.5px;
   line-height: 26px;
   color: var(--ap-ink-2);
-  border-radius: 7px;
+  border-radius: var(--ap-r-knob);
 }
 
 html[data-ui-edition='apple'] .dash-head .el-tabs > .el-tabs__header .el-tabs__item.is-active,
@@ -188,7 +236,7 @@ html[data-ui-edition='apple'] .el-tabs.seg-tabs > .el-tabs__header .el-tabs__ite
   font-weight: 500;
   color: var(--ap-ink-1);
   background: var(--ap-bg-knob);
-  box-shadow: 0 1px 2px rgb(16 24 40 / 6%);
+  box-shadow: var(--ap-shadow-knob);
 }
 
 html[data-ui-edition='apple'] .dash-head .el-tabs > .el-tabs__header .el-tabs__active-bar,
@@ -198,66 +246,99 @@ html[data-ui-edition='apple'] .el-tabs.seg-tabs > .el-tabs__header .el-tabs__act
 }
 
 /* ------------------------------------------------------------------ */
-/* 3. 全局按钮：9px 圆角、500 字重、细描边                              */
+/* 3. 全局按钮：8px 圆角、30px 触感、500 字重 + 光学微高光               */
 /* ------------------------------------------------------------------ */
 html[data-ui-edition='apple'] .el-button {
+  height: 30px;
+  padding: 0 13px;
+  font-size: 12.5px;
   font-weight: 500;
+  letter-spacing: -0.005em;
   border-radius: var(--ap-r-ctrl);
   transition:
     background-color 0.16s ease,
     border-color 0.16s ease,
-    color 0.16s ease;
+    color 0.16s ease,
+    box-shadow 0.16s ease,
+    transform 0.1s ease;
+}
+
+html[data-ui-edition='apple'] .el-button.is-circle {
+  width: 30px;
+  padding: 0;
+}
+
+html[data-ui-edition='apple'] .el-button:active:not(:disabled) {
+  transform: translateY(0.5px);
 }
 
 html[data-ui-edition='apple'] .el-button--default {
   color: var(--ap-ink-1);
   background: var(--ap-bg-card);
   border: 0.5px solid var(--ap-line-strong);
+  box-shadow: var(--ap-shadow-ctrl);
 }
 
 html[data-ui-edition='apple'] .el-button--default:hover,
 html[data-ui-edition='apple'] .el-button--default:focus-visible {
-  color: var(--ap-cobalt);
-  background: var(--ap-bg-hover);
-  border-color: var(--ap-cobalt-bd);
+  color: var(--ap-ink-1);
+  background: var(--ap-bg-subtle);
+  border-color: var(--ap-line-strong);
 }
 
-html[data-ui-edition='apple'] .el-button--primary {
+html[data-ui-edition='apple'] .el-button--primary:not(.is-plain):not(.is-link):not(.is-text) {
   color: #fff;
   background: var(--ap-cobalt-btn);
-  border-color: var(--ap-cobalt-btn);
+  border-color: transparent;
+  box-shadow: var(--ap-shadow-primary);
 }
 
-html[data-ui-edition='apple'] .el-button--primary:hover,
-html[data-ui-edition='apple'] .el-button--primary:focus-visible {
+html[data-ui-edition='apple'] .el-button--primary:not(.is-plain):not(.is-link):not(.is-text):hover,
+html[data-ui-edition='apple'] .el-button--primary:not(.is-plain):not(.is-link):not(.is-text):focus-visible {
   color: #fff;
-  background: var(--ap-cobalt-btn);
-  border-color: var(--ap-cobalt-btn);
-  filter: brightness(1.07);
+  background: var(--ap-cobalt-btn-hover);
+  border-color: transparent;
 }
 
-html[data-ui-edition='apple'] .el-button--success {
+html[data-ui-edition='apple'] .el-button--success:not(.is-plain):not(.is-link):not(.is-text) {
   color: #fff;
   background: var(--ap-emerald);
-  border-color: var(--ap-emerald);
+  border-color: transparent;
+  box-shadow:
+    0 1px 2px rgb(4 120 87 / 24%),
+    inset 0 1px 0 rgb(255 255 255 / 22%);
 }
 
-html[data-ui-edition='apple'] .el-button--danger {
+html[data-ui-edition='apple'] .el-button--danger:not(.is-plain):not(.is-link):not(.is-text) {
   color: #fff;
   background: var(--ap-ruby);
-  border-color: var(--ap-ruby);
+  border-color: transparent;
+  box-shadow:
+    0 1px 2px rgb(190 18 60 / 24%),
+    inset 0 1px 0 rgb(255 255 255 / 22%);
 }
 
-html[data-ui-edition='apple'] .el-button--warning {
+html[data-ui-edition='apple'] .el-button--warning:not(.is-plain):not(.is-link):not(.is-text) {
   color: #fff;
   background: var(--ap-amber);
-  border-color: var(--ap-amber);
+  border-color: transparent;
+  box-shadow:
+    0 1px 2px rgb(180 83 9 / 24%),
+    inset 0 1px 0 rgb(255 255 255 / 22%);
 }
 
 /* 描边款（plain）保留极淡丝绒底 + 0.5px 细描边；纯文字链接（is-link / is-text）绝不套气泡边框 */
 html[data-ui-edition='apple'] .el-button--primary.is-plain {
   color: var(--ap-cobalt);
   background: var(--ap-cobalt-bg);
+  border: 0.5px solid var(--ap-cobalt-bd);
+  box-shadow: none;
+}
+
+html[data-ui-edition='apple'] .el-button--primary.is-plain:hover,
+html[data-ui-edition='apple'] .el-button--primary.is-plain:focus-visible {
+  color: var(--ap-cobalt);
+  background: rgb(37 99 235 / 12%);
   border-color: var(--ap-cobalt-bd);
 }
 
@@ -303,24 +384,84 @@ html[data-ui-edition='apple'] .el-button--success.is-link {
 }
 
 html[data-ui-edition='apple'] .el-button--small {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
   border-radius: 7px;
 }
 
-/* 抽屉底部的「取消 / 保存」也收成 9px 圆角，去掉老版方角 */
+html[data-ui-edition='apple'] .el-button--small.is-circle {
+  width: 26px;
+  padding: 0;
+}
+
+/* 原生丝绒胶囊键（行内「催办」与右栏通栏「合并复制微信催款清单」，不走 el-button.is-link 防误触发泡禁令） */
+html[data-ui-edition='apple'] .ap-btn-tinted {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  padding: 0 10px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ap-cobalt);
+  white-space: nowrap;
+  cursor: pointer;
+  background: var(--ap-cobalt-bg);
+  border: 0.5px solid var(--ap-cobalt-bd);
+  border-radius: 999px;
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease;
+}
+
+html[data-ui-edition='apple'] .ap-btn-tinted:hover {
+  background: rgb(37 99 235 / 13%);
+}
+
+html[data-ui-edition='apple'] .ap-btn-block-tinted {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 32px;
+  margin-top: 10px;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ap-cobalt);
+  cursor: pointer;
+  background: var(--ap-cobalt-bg);
+  border: 0.5px solid var(--ap-cobalt-bd);
+  border-radius: var(--ap-r-ctrl);
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease;
+}
+
+html[data-ui-edition='apple'] .ap-btn-block-tinted:hover {
+  background: rgb(37 99 235 / 12%);
+}
+
+/* 抽屉底部的「取消 / 保存」也收成 8px 圆角，去掉老版方角 */
 html[data-ui-edition='apple'] .el-drawer__footer .el-button,
 html[data-ui-edition='apple'] .el-dialog__footer .el-button {
   border-radius: var(--ap-r-ctrl);
 }
 
 /* ------------------------------------------------------------------ */
-/* 4. 全局标签：历史 .el-tag 一律 999px 丝绒细描边胶囊                   */
+/* 4. 全局标签：全站所有 .el-tag 一律收为 21px 丝绒细描边胶囊            */
 /* ------------------------------------------------------------------ */
 html[data-ui-edition='apple'] .el-tag {
-  height: 22px;
-  padding: 0 8.5px;
-  font-size: 11px;
+  height: 21px;
+  padding: 0 8px;
+  font-size: 11.5px;
   font-weight: 500;
-  line-height: 20px;
+  line-height: 19px;
+  letter-spacing: 0.01em;
   border-width: 0.5px;
   border-radius: 999px;
 }
@@ -334,6 +475,30 @@ html[data-ui-edition='apple'] .el-tag--small {
 
 html[data-ui-edition='apple'] .el-tag .el-icon {
   vertical-align: -1px;
+}
+
+html[data-ui-edition='apple'] .el-tag--primary {
+  color: var(--ap-cobalt);
+  background: var(--ap-cobalt-bg);
+  border-color: var(--ap-cobalt-bd);
+}
+
+html[data-ui-edition='apple'] .el-tag--success {
+  color: var(--ap-emerald);
+  background: var(--ap-emerald-bg);
+  border-color: var(--ap-emerald-bd);
+}
+
+html[data-ui-edition='apple'] .el-tag--warning {
+  color: var(--ap-amber);
+  background: var(--ap-amber-bg);
+  border-color: var(--ap-amber-bd);
+}
+
+html[data-ui-edition='apple'] .el-tag--danger {
+  color: var(--ap-ruby);
+  background: var(--ap-ruby-bg);
+  border-color: var(--ap-ruby-bd);
 }
 
 html[data-ui-edition='apple'] .el-tag--info {
@@ -595,7 +760,8 @@ html[data-ui-edition='apple'] .el-radio-group:has(.el-radio-button) {
   align-items: center;
   padding: 2px;
   background: var(--ap-bg-well);
-  border-radius: 9px;
+  border-radius: var(--ap-r-ctrl);
+  box-shadow: var(--ap-shadow-well);
 }
 
 html[data-ui-edition='apple'] .el-radio-group:has(.el-radio-button).el-radio-group--block {
@@ -627,7 +793,7 @@ html[data-ui-edition='apple'] .el-radio-group .el-radio-button__inner {
   color: var(--ap-ink-2);
   background: transparent;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--ap-r-knob);
   box-shadow: none;
 }
 
@@ -639,7 +805,7 @@ html[data-ui-edition='apple'] .el-radio-group .el-radio-button__original-radio:c
   font-weight: 500;
   color: var(--ap-ink-1);
   background: var(--ap-bg-knob);
-  box-shadow: 0 1px 2px rgb(16 24 40 / 6%);
+  box-shadow: var(--ap-shadow-knob);
 }
 
 /* 只包两三个的筛选条不要整行灰底，保持就地宽度 */
@@ -657,7 +823,8 @@ html[data-ui-edition='apple'] .board-tabs {
   gap: 2px;
   padding: 2px;
   background: var(--ap-bg-well);
-  border-radius: 9px;
+  border-radius: var(--ap-r-ctrl);
+  box-shadow: var(--ap-shadow-well);
 }
 
 html[data-ui-edition='apple'] .board-tab {
@@ -668,7 +835,7 @@ html[data-ui-edition='apple'] .board-tab {
   cursor: pointer;
   background: transparent;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--ap-r-knob);
 }
 
 html[data-ui-edition='apple'] .board-tab:hover {
@@ -679,7 +846,7 @@ html[data-ui-edition='apple'] .board-tab.is-active {
   font-weight: 500;
   color: var(--ap-ink-1);
   background: var(--ap-bg-knob);
-  box-shadow: 0 1px 2px rgb(16 24 40 / 6%);
+  box-shadow: var(--ap-shadow-knob);
 }
 
 html[data-ui-edition='apple'] .board-tab.is-active::after {
@@ -692,7 +859,7 @@ html[data-ui-edition='apple'] .board-tab__count {
 }
 
 /* ------------------------------------------------------------------ */
-/* 7. 输入框 / 下拉 / 日期 / 数字：9px 圆角细描边 + 夜间深槽            */
+/* 7. 输入框 / 下拉 / 日期 / 数字：8px 圆角细描边 + 柔光聚焦环            */
 /* ------------------------------------------------------------------ */
 html[data-ui-edition='apple'] .el-input__wrapper,
 html[data-ui-edition='apple'] .el-textarea__inner,
@@ -700,12 +867,15 @@ html[data-ui-edition='apple'] .el-select__wrapper {
   background: var(--ap-bg-card);
   border-radius: var(--ap-r-ctrl);
   box-shadow: 0 0 0 0.5px var(--ap-line-strong) inset;
+  transition: box-shadow 0.14s ease;
 }
 
 html[data-ui-edition='apple'] .el-input__wrapper.is-focus,
 html[data-ui-edition='apple'] .el-select__wrapper.is-focused,
 html[data-ui-edition='apple'] .el-textarea__inner:focus {
-  box-shadow: 0 0 0 1px var(--ap-cobalt-bd) inset;
+  box-shadow:
+    0 0 0 1px var(--ap-cobalt) inset,
+    0 0 0 3px var(--ap-cobalt-bg);
 }
 
 html[data-ui-edition='apple'] .el-form-item__label {
@@ -715,14 +885,15 @@ html[data-ui-edition='apple'] .el-form-item__label {
 }
 
 /* ------------------------------------------------------------------ */
-/* 8. 弹窗与抽屉壳：18px / 13px 同心圆角、0.5px 微光切线、24px 圆形关闭 */
+/* 8. 弹窗与抽屉壳：16px / 12px 同心圆角、微高光切线、浮动光学阴影       */
 /* ------------------------------------------------------------------ */
 html[data-ui-edition='apple'] .el-overlay-dialog .el-dialog,
 html[data-ui-edition='apple'] .el-dialog {
   overflow: hidden;
   background: var(--ap-bg-card);
-  border: 0.5px solid var(--ap-line);
+  border: 0;
   border-radius: var(--ap-r-dialog);
+  box-shadow: var(--ap-shadow-float);
 }
 
 html[data-ui-edition='apple'] .el-dialog__header {
@@ -733,7 +904,8 @@ html[data-ui-edition='apple'] .el-dialog__header {
 
 html[data-ui-edition='apple'] .el-dialog__title {
   font-size: 15px;
-  font-weight: 500;
+  font-weight: 600;
+  letter-spacing: -0.015em;
   color: var(--ap-ink-1);
 }
 
@@ -747,7 +919,7 @@ html[data-ui-edition='apple'] .el-dialog__footer {
   border-top: 0.5px solid var(--ap-line-soft);
 }
 
-/* 弹窗右上角的原生关闭键统一换成 24px 圆形柔和键（八期：图标在圆内居中） */
+/* 弹窗右上角的原生关闭键统一换成 24px 圆形柔和键（图标在圆内居中） */
 html[data-ui-edition='apple'] .el-dialog__headerbtn,
 html[data-ui-edition='apple'] .el-drawer__close-btn {
   top: 14px;
@@ -761,6 +933,7 @@ html[data-ui-edition='apple'] .el-drawer__close-btn {
   background: var(--ap-bg-subtle);
   border: 0.5px solid var(--ap-line);
   border-radius: 50%;
+  transition: background-color 0.14s ease;
 }
 
 html[data-ui-edition='apple'] .el-dialog__headerbtn .el-dialog__close,
@@ -777,35 +950,36 @@ html[data-ui-edition='apple'] .el-drawer__close-btn:hover {
   background: var(--ap-bg-hover);
 }
 
-/* 右侧抽屉：银雾 / 曜石底舱，头部与底部粘性切线（整舱不透明，背后列表不透过） */
+/* 右侧抽屉：冷灰/曜石分舱底（与白色分组盒拉出质感反差）+ 头部与底部白瓷切线 */
 html[data-ui-edition='apple'] .el-drawer {
-  background: var(--ap-bg-shell);
+  background: var(--ap-bg-canvas);
+  border-left: 0.5px solid var(--ap-line);
+  box-shadow: var(--ap-shadow-drawer);
 }
 
 html[data-ui-edition='apple'] .el-drawer__body {
-  background: var(--ap-bg-shell);
+  padding: 14px 16px;
+  background: var(--ap-bg-canvas);
 }
 
 html[data-ui-edition='apple'] .el-drawer__header {
   padding: 14px 20px 12px;
   margin-bottom: 0;
   color: var(--ap-ink-1);
+  background: var(--ap-bg-card);
   border-bottom: 0.5px solid var(--ap-line);
 }
 
 html[data-ui-edition='apple'] .el-drawer__title {
   font-size: 15px;
-  font-weight: 500;
+  font-weight: 600;
+  letter-spacing: -0.015em;
   color: var(--ap-ink-1);
-}
-
-html[data-ui-edition='apple'] .el-drawer__body {
-  padding: 14px 16px;
 }
 
 html[data-ui-edition='apple'] .el-drawer__footer {
   padding: 12px 16px;
-  background: var(--ap-bg-shell);
+  background: var(--ap-bg-card);
   border-top: 0.5px solid var(--ap-line);
 }
 
@@ -842,13 +1016,15 @@ html[data-ui-edition='apple'] .el-drawer__footer > .el-button--danger {
 html[data-ui-edition='apple'] .el-message-box {
   padding: 18px 20px 16px;
   background: var(--ap-bg-card);
-  border: 0.5px solid var(--ap-line);
+  border: 0;
   border-radius: var(--ap-r-dialog);
+  box-shadow: var(--ap-shadow-float);
 }
 
 html[data-ui-edition='apple'] .el-message-box__title {
   font-size: 15px;
-  font-weight: 500;
+  font-weight: 600;
+  letter-spacing: -0.015em;
   color: var(--ap-ink-1);
 }
 
@@ -863,8 +1039,9 @@ html[data-ui-edition='apple'] .el-picker-panel,
 html[data-ui-edition='apple'] .el-dropdown-menu,
 html[data-ui-edition='apple'] .el-popper.is-light {
   background: var(--ap-bg-card);
-  border: 0.5px solid var(--ap-line);
+  border: 0;
   border-radius: 12px;
+  box-shadow: var(--ap-shadow-float);
 }
 
 html[data-ui-edition='apple'] .el-select-dropdown__item.is-selected {
@@ -872,14 +1049,15 @@ html[data-ui-edition='apple'] .el-select-dropdown__item.is-selected {
 }
 
 /* ------------------------------------------------------------------ */
-/* 9. 全站通用 Apple 分组表单盒（A-03 公共类，各弹窗/抽屉直接套用）     */
+/* 9. 全站通用 Apple 分组表单盒（光学微卡 + 同心 12px 圆角）             */
 /* ------------------------------------------------------------------ */
 html[data-ui-edition='apple'] .ap-form-group {
-  padding: 2px 14px;
+  padding: 2px 16px;
   margin-bottom: 12px;
   background: var(--ap-bg-card);
-  border: 0.5px solid var(--ap-line);
+  border: 0;
   border-radius: var(--ap-r-group);
+  box-shadow: var(--ap-shadow-card);
 }
 
 html[data-ui-edition='apple'] .ap-form-group + .ap-form-group {
@@ -891,10 +1069,10 @@ html[data-ui-edition='apple'] .ap-form-group__title {
   gap: 6px;
   align-items: center;
   padding: 11px 0 8px;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 500;
   color: var(--ap-ink-3);
-  letter-spacing: 0.3px;
+  letter-spacing: 0.02em;
 }
 
 html[data-ui-edition='apple'] .ap-form-group__hint {
@@ -954,30 +1132,56 @@ html[data-ui-edition='apple'] .ap-form-row__value {
 }
 
 /* ------------------------------------------------------------------ */
-/* 9b. 八期 B-01：`.ap-inset-mode` 真无框内嵌表单（对齐 ref-1b 右值排版）  */
-/*     用法：在 .ap-form-group / .ap-form-row 容器上加 ap-inset-mode，     */
-/*     组内 el-input / el-select / el-date-editor 去白框、去底色、靠右，   */
-/*     聚焦时整行底线亮起 1px 钴蓝。原来字段标签与控件不受影响。           */
+/* 9b. `.ap-inset-mode` 真无框内嵌表单（对齐 ref-1b 右值排版）            */
+/*     组内 el-input / el-select / el-date-editor / textarea / append */
+/*     全去白框、去底色；聚焦时行底亮起 1px 钴蓝，绝不漏四边方框       */
 /* ------------------------------------------------------------------ */
 html[data-ui-edition='apple'] .ap-inset-mode .el-input__wrapper,
+html[data-ui-edition='apple'] .ap-inset-mode .el-input__wrapper.is-focus,
 html[data-ui-edition='apple'] .ap-inset-mode .el-select__wrapper,
+html[data-ui-edition='apple'] .ap-inset-mode .el-select__wrapper.is-focused,
 html[data-ui-edition='apple'] .ap-inset-mode .el-date-editor .el-input__wrapper,
 html[data-ui-edition='apple'] .ap-inset-mode .el-input-number .el-input__wrapper {
+  padding-right: 0;
+  padding-left: 0;
   background: transparent;
   border: 0;
   border-radius: 0;
   box-shadow: none;
 }
 
-html[data-ui-edition='apple'] .ap-inset-mode .el-input__inner,
 html[data-ui-edition='apple'] .ap-inset-mode .el-textarea__inner,
+html[data-ui-edition='apple'] .ap-inset-mode .el-textarea__inner:focus {
+  padding: 6px 0 8px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+html[data-ui-edition='apple'] .ap-inset-mode .el-input-group__append {
+  padding: 0 0 0 4px;
+  font-size: 12px;
+  color: var(--ap-ink-3);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+html[data-ui-edition='apple'] .ap-inset-mode .el-input__inner,
 html[data-ui-edition='apple'] .ap-inset-mode .el-select__selected-item {
+  font-weight: 500;
   color: var(--ap-ink-1);
+  text-align: right;
+}
+
+html[data-ui-edition='apple'] .ap-inset-mode .el-select__placeholder {
   text-align: right;
 }
 
 html[data-ui-edition='apple'] .ap-inset-mode .el-textarea__inner {
   text-align: left;
+  color: var(--ap-ink-1);
 }
 
 html[data-ui-edition='apple'] .ap-inset-mode .el-form-item {
@@ -990,11 +1194,13 @@ html[data-ui-edition='apple'] .ap-inset-mode .el-form-item__label {
 }
 
 /* 聚焦下划线：仅内嵌行底亮钴蓝，不出现蓝框气泡 */
-html[data-ui-edition='apple'] .ap-inset-mode .ap-form-row {
+html[data-ui-edition='apple'] .ap-inset-mode .ap-form-row,
+html[data-ui-edition='apple'] .ap-inset-mode .opp-row {
   position: relative;
 }
 
-html[data-ui-edition='apple'] .ap-inset-mode .ap-form-row::after {
+html[data-ui-edition='apple'] .ap-inset-mode .ap-form-row::after,
+html[data-ui-edition='apple'] .ap-inset-mode .opp-row::after {
   position: absolute;
   right: 0;
   bottom: 0;
@@ -1005,34 +1211,57 @@ html[data-ui-edition='apple'] .ap-inset-mode .ap-form-row::after {
   transition: background-color 0.16s ease;
 }
 
-html[data-ui-edition='apple'] .ap-inset-mode .ap-form-row:focus-within::after {
+html[data-ui-edition='apple'] .ap-inset-mode .ap-form-row:focus-within::after,
+html[data-ui-edition='apple'] .ap-inset-mode .opp-row:focus-within::after {
   background: var(--ap-cobalt);
 }
 
 /* ------------------------------------------------------------------ */
-/* 10b. 遗留指标格：text-13px / text-22px font-bold 自动收成 Apple 指标chip */
+/* 10b. 遗留指标格与全局卡片：光学微阴影 + 炭黑项目名字色               */
 /* ------------------------------------------------------------------ */
 html[data-ui-edition='apple'] .el-card {
-  border: 0.5px solid var(--ap-line);
+  background: var(--ap-bg-card);
+  border: 0;
   border-radius: var(--ap-r-group);
-  box-shadow: none;
+  box-shadow: var(--ap-shadow-card);
 }
 
 html[data-ui-edition='apple'] .el-card__header {
   border-bottom: 0.5px solid var(--ap-line-soft);
 }
 
-/* 数据自检 / 税率 / 模型配置等老页面的「22px bold 数字」统一成 22px 500 SF Pro 等宽 */
+/* 数据自检 / 税率 / 模型配置等老页面的「22px bold 数字」统一成 22px 600 SF Pro 等宽 */
 html[data-ui-edition='apple'] .el-card .text-22px,
 html[data-ui-edition='apple'] [class*='text-22px'] {
   font-family: var(--ap-font-num);
-  font-weight: 500;
+  font-weight: 600;
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   color: var(--ap-ink-1);
 }
 
-html[data-ui-edition='apple'] .el-card {
-  background: var(--ap-bg-card);
+/* 全站项目名字回归沉稳炭黑，不再满屏刺眼链接蓝（对齐 ref-1b 左列表） */
+html[data-ui-edition='apple'] .proj-name,
+html[data-ui-edition='apple'] .proj-link,
+html[data-ui-edition='apple'] .inv-row__name {
+  font-weight: 500;
+  color: var(--ap-ink-1);
+  cursor: pointer;
+  transition: color 0.14s ease;
+}
+
+html[data-ui-edition='apple'] .proj-name:hover,
+html[data-ui-edition='apple'] .proj-link:hover,
+html[data-ui-edition='apple'] .inv-row__name:hover {
+  color: var(--ap-cobalt);
+}
+
+html[data-ui-edition='apple'] .board-table .stage-next {
+  color: var(--ap-ink-3);
+}
+
+html[data-ui-edition='apple'] .board-table .stage-next:hover {
+  color: var(--ap-cobalt);
 }
 
 /* 遗留页面常用 var(--el-border-color) 画框，这里统一收到 0.5px 切线，夜间不漏中性灰 */
@@ -1041,15 +1270,23 @@ html[data-ui-edition='apple'] [class*='__box'] {
   border-color: var(--ap-line);
 }
 
+/* 工作台年度目标等侧栏微卡：统一光学阴影与 12px 同心圆角 */
+html[data-ui-edition='apple'] .dash .goal {
+  border: 0;
+  border-radius: var(--ap-r-group);
+  box-shadow: var(--ap-shadow-card);
+}
+
 /* 结论条（数据自检「几项达标」这类）：白瓷横条 + 左侧 2px 语义细条 */
 html[data-ui-edition='apple'] .check-overall {
   padding: 9px 14px;
   font-size: 13px;
   color: var(--ap-ink-2);
   background: var(--ap-bg-card);
-  border: 0.5px solid var(--ap-line);
-  border-left: 2px solid var(--ap-emerald);
+  border: 0;
+  border-left: 2.5px solid var(--ap-emerald);
   border-radius: 10px;
+  box-shadow: var(--ap-shadow-card);
 }
 
 html[data-ui-edition='apple'] .check-overall.is-warn {
@@ -1076,6 +1313,7 @@ html[data-ui-edition='classic'] .ap-form-group {
   background: transparent;
   border: 0;
   border-radius: 0;
+  box-shadow: none;
 }
 
 html[data-ui-edition='classic'] .ap-form-group__title,
@@ -1084,7 +1322,7 @@ html[data-ui-edition='classic'] .ap-form-group__hint {
 }
 
 /* ------------------------------------------------------------------ */
-/* 10. 全局壳层：银雾/曜石侧栏 + 15px 同心圆角悬浮主舞台（A-02）        */
+/* 10. 全局壳层：银雾/曜石侧栏 + 14px 同心圆角悬浮主舞台（A-02）        */
 /* ------------------------------------------------------------------ */
 html[data-ui-edition='apple'] {
   --ap-side-w: 188px;
@@ -1122,9 +1360,9 @@ html[data-ui-edition='apple'] .ap-stage {
   min-width: 0;
   overflow: hidden;
   background: var(--ap-bg-stage);
-  border: 0.5px solid var(--ap-line);
+  border: 0;
   border-radius: var(--ap-r-stage);
-  box-shadow: 0 0 0 0.5px var(--ap-line-soft);
+  box-shadow: var(--ap-shadow-stage);
 }
 
 html[data-ui-edition='apple'] .ap-shell > .ap-stage {
@@ -1140,10 +1378,9 @@ html[data-ui-edition='apple'] .ap-stage__scroll {
   min-height: 0;
 }
 
-/* 内容区：主舞台已自带底色与圆角，这里不再铺渐变/阴影；
-   左右 16px + 上 10px 内缩，让页面内容与舞台圆角留出呼吸边距（对齐 ref-1a） */
+/* 内容区：主舞台已自带底色与圆角，左右 18px + 上 12px 留出呼吸边距（对齐 ref-1a） */
 html[data-ui-edition='apple'] .ap-stage__scroll .el-scrollbar__view > section {
-  padding: 10px 16px 18px;
+  padding: 12px 18px 20px;
   background: transparent;
 }
 
@@ -1167,7 +1404,7 @@ html[data-ui-edition='apple'] .layout-border__top {
 
 /* 只在 Apple 模式写死的抽屉底舱，老版仍走原 Element 抽屉 */
 html[data-ui-edition='apple'] .com-drawer .el-drawer__body {
-  background: var(--ap-bg-shell);
+  background: var(--ap-bg-canvas);
 }
 
 html[data-ui-edition='apple'] .com-dialog .el-dialog__body {

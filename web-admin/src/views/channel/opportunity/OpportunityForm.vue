@@ -19,7 +19,7 @@
       class="opp-form"
     >
       <!-- ① 项目归属与合作主渠道（新建时选渠道；编辑时阶段只读展示） -->
-      <section class="ap-form-group" :class="{ 'is-focused-group': focusKey === 'channel' }">
+      <section class="ap-form-group" :class="{ 'is-focused-group': focusKey === 'channel', 'ap-inset-mode': isApple }">
         <div class="ap-form-group__title">
           <ChIcon name="building" :size="13" />
           <span>项目归属与合作主渠道</span>
@@ -82,7 +82,7 @@
       </section>
 
       <!-- ② 价格预期：三格 0.5px 竖切线并排，一屏看完免滚 -->
-      <section v-if="canPresales" class="ap-form-group">
+      <section v-if="canPresales" class="ap-form-group" :class="{ 'ap-inset-mode': isApple }">
         <div class="ap-form-group__title">
           <ChIcon name="coin" :size="13" />
           <span>价格预期</span>
@@ -164,7 +164,7 @@
       </section>
 
       <!-- ③ 备注：只有这一格，收在最下面一屏可见处 -->
-      <section class="ap-form-group">
+      <section class="ap-form-group" :class="{ 'ap-inset-mode': isApple }">
         <div class="ap-form-group__title">
           <ChIcon name="file-text" :size="13" />
           <span>补充说明</span>
@@ -196,10 +196,12 @@ import { getSimpleUserList, UserVO } from '@/api/system/user'
 import { DebtApi, DebtSimulate } from '@/api/channel/debt'
 import { formatAmount } from '../components/useChannelFormat'
 import { useChannelPerm } from '../components/useChannelPerm'
+import { useUiEdition } from '@/hooks/web/useUiEdition'
 
 defineOptions({ name: 'ChannelOpportunityForm' })
 const { t } = useI18n()
 const { canPresales, canSecret } = useChannelPerm()
+const { isApple } = useUiEdition()
 const message = useMessage()
 const dialogVisible = ref(false)
 const dialogTitle = ref('')
@@ -425,6 +427,11 @@ defineExpose({ open })
   color: var(--ap-ink-1, var(--el-text-color-primary));
 }
 
+html[data-ui-edition='apple'] .opp-row__static {
+  justify-content: flex-end;
+  font-weight: 500;
+}
+
 .opp-form :deep(.el-input-group__append) {
   padding: 0 10px;
   color: var(--ap-ink-3, var(--el-text-color-secondary));
@@ -436,6 +443,19 @@ defineExpose({ open })
 .opp-money__cell {
   padding-top: 4px;
   padding-bottom: 10px;
+}
+
+html[data-ui-edition='apple'] .opp-money :deep(.el-input__inner) {
+  font-family: var(--ap-font-num);
+  font-size: 14.5px;
+  font-weight: 500;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-ui-edition='apple'] .ap-inset-mode .opp-item--remark {
+  padding: 6px 0 8px;
+  border-top: 0.5px solid var(--ap-line-soft);
 }
 
 .opp-money__label {

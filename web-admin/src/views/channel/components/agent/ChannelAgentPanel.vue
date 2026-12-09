@@ -1241,8 +1241,9 @@ html[data-ui-edition='apple'] .el-drawer.agent-drawer {
   right: 0;
   bottom: 0;
   width: min(440px, 100vw) !important;
-  background: var(--ap-bg-subtle);
+  background: var(--ap-bg-canvas);
   border-left: 0.5px solid var(--ap-line);
+  box-shadow: var(--ap-shadow-drawer);
 }
 
 html[data-ui-edition='apple'] .el-drawer.agent-drawer .el-drawer__body {

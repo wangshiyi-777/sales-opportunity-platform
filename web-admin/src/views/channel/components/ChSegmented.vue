@@ -103,7 +103,8 @@ const showIcon = computed(() => props.size === 'md' && props.options.some((o) =>
   gap: 2px;
   padding: 2px;
   background: var(--ap-bg-well);
-  border-radius: 9px;
+  border-radius: var(--ap-r-ctrl, 8px);
+  box-shadow: var(--ap-shadow-well, none);
 }
 
 .ch-seg.is-block {
@@ -130,11 +131,12 @@ const showIcon = computed(() => props.size === 'md' && props.options.some((o) =>
   cursor: pointer;
   background: transparent;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--ap-r-knob, 6px);
   outline: none;
   transition:
     background-color 0.16s ease,
-    color 0.16s ease;
+    color 0.16s ease,
+    box-shadow 0.16s ease;
 }
 
 .ch-seg.is-md .ch-seg__item {
@@ -156,7 +158,7 @@ const showIcon = computed(() => props.size === 'md' && props.options.some((o) =>
   font-weight: 500;
   color: var(--ap-ink-1);
   background: var(--ap-bg-knob);
-  box-shadow: 0 1px 2px rgb(16 24 40 / 6%);
+  box-shadow: var(--ap-shadow-knob, 0 1px 2px rgb(15 23 42 / 9%));
 }
 
 .ch-seg__item:disabled {

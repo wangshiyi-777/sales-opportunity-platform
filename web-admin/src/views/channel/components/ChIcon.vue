@@ -71,6 +71,7 @@ export type ChIconName =
   | 'handshake'
   | 'crosshair'
   | 'route'
+  | 'brand-ledger'
   | 'ring-25'
   | 'ring-50'
   | 'ring-75'
@@ -140,13 +141,13 @@ const ringOffset = computed(() => ringLen.value * (1 - ringValue.value / 100))
   >
     <template v-if="name.startsWith('ring-')">
       <!-- 剩余轨道：同色 22% 透明，替代死粗的灰底方块 -->
-      <circle cx="12" cy="12" :r="RING_R" stroke="currentColor" stroke-opacity="0.22" stroke-width="1.65" />
+      <circle cx="12" cy="12" :r="RING_R" stroke="currentColor" stroke-opacity="0.22" stroke-width="1.6" />
       <circle
         cx="12"
         cy="12"
         :r="RING_R"
         stroke="currentColor"
-        stroke-width="1.65"
+        stroke-width="1.6"
         stroke-linecap="round"
         :stroke-dasharray="ringLen"
         :stroke-dashoffset="ringOffset"
@@ -491,6 +492,12 @@ const ringOffset = computed(() => ringLen.value * (1 - ringValue.value / 100))
       <circle cx="17.6" cy="17.6" r="2.5" />
       <path d="M8.9 6.4h5.2a3.5 3.5 0 0 1 0 7H9.9a3.5 3.5 0 0 0 0 7h5.2" transform="translate(0 -1.5)" />
     </template>
+    <template v-else-if="name === 'brand-ledger'">
+      <rect x="4.2" y="3.8" width="15.6" height="16.4" rx="3" />
+      <path d="M8.4 3.8v16.4" />
+      <path d="M11.4 9.2h5.2" />
+      <path d="M11.4 13.4h3.8" />
+    </template>
   </svg>
 </template>
 
@@ -502,7 +509,7 @@ const ringOffset = computed(() => ringLen.value * (1 - ringValue.value / 100))
   vertical-align: middle;
   color: currentcolor;
   stroke: currentcolor;
-  stroke-width: 1.65;
+  stroke-width: 1.55;
   stroke-linecap: round;
   stroke-linejoin: round;
 }

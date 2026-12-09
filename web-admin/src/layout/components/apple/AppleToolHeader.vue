@@ -145,18 +145,24 @@ export default defineComponent({
   white-space: nowrap;
 }
 
-/* 柔和凹槽：搜索框与「记一笔」共用同一凹槽底 */
+/* 顶栏右侧动作键：统一 28px 陶瓷白徽章按钮与微阴影 */
 .ap-top__well {
   display: inline-flex;
-  gap: 7px;
+  gap: 6px;
   align-items: center;
   height: 28px;
   padding: 0 10px;
-  font-size: 12.5px;
-  color: var(--ap-ink-2);
-  background: var(--ap-bg-subtle);
-  border: 0.5px solid var(--ap-line);
-  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ap-ink-1);
+  background: var(--ap-bg-card);
+  border: 0.5px solid var(--ap-line-strong);
+  border-radius: var(--ap-r-ctrl, 8px);
+  box-shadow: var(--ap-shadow-ctrl);
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease,
+    color 0.14s ease;
 }
 
 .ap-top__entry {
@@ -165,7 +171,7 @@ export default defineComponent({
 
 .ap-top__entry:hover {
   color: var(--ap-ink-1);
-  background: var(--ap-bg-hover);
+  background: var(--ap-bg-subtle);
 }
 
 .ap-top__badge {
@@ -192,13 +198,14 @@ export default defineComponent({
   padding: 0;
   color: var(--ap-ink-2);
   cursor: pointer;
-  background: transparent;
-  border: 0.5px solid var(--ap-line);
-  border-radius: 9px;
+  background: var(--ap-bg-card);
+  border: 0.5px solid var(--ap-line-strong);
+  border-radius: var(--ap-r-ctrl, 8px);
   outline: none;
+  box-shadow: var(--ap-shadow-ctrl);
   transition:
-    background-color 0.16s ease,
-    color 0.16s ease;
+    background-color 0.14s ease,
+    color 0.14s ease;
 }
 
 /* 顶栏压到 44px 后，图标键本体 28px，用伪元素把可点区域撑到 36px */
@@ -215,26 +222,33 @@ export default defineComponent({
 
 .ap-top__icon-btn:hover {
   color: var(--ap-ink-1);
-  background: var(--ap-bg-hover);
+  background: var(--ap-bg-subtle);
 }
 
 .ap-top__edition {
   display: inline-flex;
-  gap: 6px;
+  gap: 5px;
   align-items: center;
   height: 28px;
   padding: 0 10px;
   font-size: 12px;
+  font-weight: 500;
   color: var(--ap-ink-2);
   cursor: pointer;
   background: var(--ap-bg-card);
   border: 0.5px solid var(--ap-line-strong);
-  border-radius: 9px;
+  border-radius: var(--ap-r-ctrl, 8px);
   outline: none;
+  box-shadow: var(--ap-shadow-ctrl);
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease,
+    border-color 0.14s ease;
 }
 
 .ap-top__edition:hover {
   color: var(--ap-cobalt);
+  background: var(--ap-bg-subtle);
   border-color: var(--ap-cobalt-bd);
 }
 </style>

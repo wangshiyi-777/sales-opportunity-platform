@@ -172,14 +172,15 @@ const toDocument = () => {
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
-  font-size: 12.5px;
-  font-weight: 500;
+  width: 26px;
+  height: 26px;
+  font-size: 12px;
+  font-weight: 600;
   color: var(--ap-cobalt);
   background: var(--ap-cobalt-bg);
   border: 0.5px solid var(--ap-cobalt-bd);
   border-radius: 50%;
+  box-shadow: var(--ap-shadow-card);
 }
 
 :global(html[data-ui-edition='apple']) .user-name {

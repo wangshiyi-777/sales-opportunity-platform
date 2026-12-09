@@ -1,7 +1,13 @@
 <template>
   <!-- 顶栏命令台入口：点一下或 Ctrl/⌘ K 打开（快捷键由下级 CommandPalette 监听） -->
-  <div class="cmd-trigger custom-hover" :title="`${shortcutLabel} 打开命令台：搜单据或直接执行动作`" @click.stop="onOpen">
-    <Icon icon="ep:search" :color="color" :size="14" />
+  <div
+    class="cmd-trigger"
+    :class="{ 'is-apple': isApple, 'custom-hover': !isApple }"
+    :title="`${shortcutLabel} 打开命令台：搜单据或直接执行动作`"
+    @click.stop="onOpen"
+  >
+    <ChIcon v-if="isApple" name="search" :size="13.5" class="cmd-trigger__ico" />
+    <Icon v-else icon="ep:search" :color="color" :size="14" />
     <span class="cmd-trigger__text">搜项目、客户，或执行命令</span>
     <kbd class="cmd-trigger__kbd">{{ shortcutLabel }}</kbd>
   </div>
@@ -13,9 +19,11 @@
 import { Icon } from '@/components/Icon'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '@/store/modules/app'
+import { useUiEdition } from '@/hooks/web/useUiEdition'
 import { checkPermi } from '@/utils/permission'
 import { ReceivableLedgerApi } from '@/api/channel/receivableledger'
 import { useAgentContext } from './agent/useAgentContext'
+import ChIcon from './ChIcon.vue'
 import CommandPalette from './command/CommandPalette.vue'
 import { buildChannelCommands, PaletteDeps } from './command/channelCommands'
 import { PaletteAction } from './command/useCommandPalette'
@@ -27,6 +35,7 @@ withDefaults(defineProps<{ color?: string }>(), { color: 'var(--top-header-text-
 
 const router = useRouter()
 const appStore = useAppStore()
+const { isApple } = useUiEdition()
 const { openAgent, activeRecord } = useAgentContext()
 const visible = ref(false)
 
@@ -196,5 +205,46 @@ onBeforeUnmount(() => {
   border-radius: 4px;
   padding: 0 5px;
   line-height: 16px;
+}
+
+.cmd-trigger.is-apple {
+  gap: 7px;
+  min-width: 248px;
+  height: 28px;
+  padding: 0 7px 0 9px;
+  background: var(--ap-bg-subtle);
+  border: 0.5px solid var(--ap-line);
+  border-radius: var(--ap-r-ctrl, 8px);
+  box-shadow: var(--ap-shadow-well);
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease;
+}
+
+.cmd-trigger.is-apple:hover {
+  background: var(--ap-bg-hover);
+  border-color: var(--ap-line-strong);
+}
+
+.cmd-trigger__ico {
+  color: var(--ap-ink-3);
+}
+
+.cmd-trigger.is-apple .cmd-trigger__text {
+  font-size: 12.5px;
+  color: var(--ap-ink-3);
+}
+
+.cmd-trigger.is-apple .cmd-trigger__kbd {
+  padding: 0 5px;
+  font-family: var(--ap-font-num, inherit);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 16px;
+  color: var(--ap-ink-3);
+  background: var(--ap-bg-card);
+  border: 0.5px solid var(--ap-line-strong);
+  border-radius: 5px;
+  box-shadow: 0 1px 0 var(--ap-line);
 }
 </style>

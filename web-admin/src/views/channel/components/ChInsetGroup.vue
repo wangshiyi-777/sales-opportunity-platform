@@ -77,20 +77,20 @@ const hasHeader = computed(() => !props.noHeader && (!!props.title || !!props.ic
   display: flex;
   gap: 6px;
   align-items: center;
-  padding: 0 3px 7px;
+  padding: 0 4px 7px;
 }
 
 .ch-inset__ico {
   flex: none;
-  color: var(--ap-cobalt);
+  color: var(--ap-ink-3);
   opacity: 0.9;
 }
 
 .ch-inset__title {
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 500;
-  color: var(--ap-ink-2);
-  letter-spacing: 0.2px;
+  color: var(--ap-ink-3);
+  letter-spacing: 0.02em;
 }
 
 .ch-inset__spacer {
@@ -105,10 +105,11 @@ const hasHeader = computed(() => !props.noHeader && (!!props.title || !!props.ic
 }
 
 .ch-inset__body {
-  padding: 2px 13px;
+  padding: 2px 15px;
   background: var(--ap-bg-card);
-  border: 0.5px solid var(--ap-line);
-  border-radius: var(--ap-r-group, 13px);
+  border: 0;
+  border-radius: var(--ap-r-group, 12px);
+  box-shadow: var(--ap-shadow-card, 0 0 0 0.5px var(--ap-line));
 }
 
 .ch-inset.is-plain .ch-inset__body {
