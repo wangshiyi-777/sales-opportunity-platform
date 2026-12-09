@@ -24,9 +24,11 @@ const tmpDir = path.join(repoRoot, '.rvtmp')
 fs.mkdirSync(shotDir, { recursive: true })
 fs.mkdirSync(tmpDir, { recursive: true })
 
-// 解析命令行参数：支持 --only-extra 与多个 --extra "<routePath>|<shotKey>|<optionalClickSelector>"
+// 解析命令行参数：支持 --only-extra、--strict-mobile、--strict-all 与多个 --extra "<routePath>|<shotKey>|<optionalClickSelector>"
 const args = process.argv.slice(2)
 const onlyExtra = args.includes('--only-extra')
+const strictAll = args.includes('--strict-all')
+const strictMobile = strictAll || args.includes('--strict-mobile')
 const extraSpecs = []
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--extra' && args[i + 1]) {
@@ -423,6 +425,93 @@ async function measureAndCapture(cdp, sessionId, pg, shotDir, failures, xrayLine
                 .slice(0, 5)
             : [];
 
+        // 5) 八期硬门禁：固定列不得透明穿透叠字
+        const transparentFixedCols =
+          edition === 'apple' && pageKind !== 'mobile'
+            ? Array.from(
+                document.querySelectorAll(
+                  '.el-table__header .el-table-fixed-column--right, .el-table__header .el-table-fixed-column--left, .el-table__body td.el-table-fixed-column--right, .el-table__body td.el-table-fixed-column--left'
+                )
+              )
+                .filter((el) => {
+                  const r = el.getBoundingClientRect();
+                  const cs = getComputedStyle(el);
+                  return r.width > 8 && r.height > 8 && cs.display !== 'none' && cs.visibility !== 'hidden';
+                })
+                .map((el) => {
+                  const cs = getComputedStyle(el);
+                  const bg = parseRgba(cs.backgroundColor);
+                  if (bg && bg.a >= 0.95) return null;
+                  return {
+                    text: (el.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 18),
+                    bg: cs.backgroundColor
+                  };
+                })
+                .filter(Boolean)
+                .slice(0, 5)
+            : [];
+
+        // 6) 八期硬门禁：普通 .el-radio 组不得被误套灰色凹槽背景
+        const pollutedPlainRadios =
+          edition === 'apple' && pageKind !== 'mobile'
+            ? Array.from(document.querySelectorAll('.el-radio-group'))
+                .filter((el) => {
+                  if (!el.querySelector('.el-radio') || el.querySelector('.el-radio-button')) return false;
+                  const r = el.getBoundingClientRect();
+                  const cs = getComputedStyle(el);
+                  return r.width > 8 && r.height > 8 && cs.display !== 'none' && cs.visibility !== 'hidden';
+                })
+                .map((el) => {
+                  const cs = getComputedStyle(el);
+                  const bg = parseRgba(cs.backgroundColor);
+                  if (!bg || bg.a <= 0.05) return null;
+                  return {
+                    text: (el.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 24),
+                    bg: cs.backgroundColor
+                  };
+                })
+                .filter(Boolean)
+                .slice(0, 5)
+            : [];
+
+        // 7) 八期移动端 X 光采集（首页高度、嵌套白卡、机读前缀、非首页 #lensBar 穿帮、底栏入口）
+        let mobileScrollH = 0;
+        let mobileNestedCards = 0;
+        let mobileMachinePrefix = [];
+        let mobileCrossTabLens = false;
+        let mobileBottomTabs = [];
+        if (pageKind === 'mobile') {
+          const viewEl = document.querySelector('#view');
+          mobileScrollH = Math.round((viewEl && viewEl.scrollHeight) || document.documentElement.scrollHeight || 0);
+          if (viewEl) {
+            const isBorderedCard = (el) => {
+              const cs = getComputedStyle(el);
+              const r = el.getBoundingClientRect();
+              const bw = parseFloat(cs.borderTopWidth || '0');
+              const br = parseFloat(cs.borderTopLeftRadius || '0');
+              return bw >= 0.4 && br >= 8 && r.height >= 40 && r.width >= 100 && cs.display !== 'none';
+            };
+            const cards = Array.from(viewEl.querySelectorAll('div, section, article')).filter(isBorderedCard);
+            mobileNestedCards = cards.filter((el) => {
+              let p = el.parentElement;
+              while (p && p !== viewEl && p !== document.body) {
+                if (isBorderedCard(p)) return true;
+                p = p.parentElement;
+              }
+              return false;
+            }).length;
+            const matches = ((viewEl.innerText || '').match(/(?:（Excel 导入）|\\(Excel 导入\\)|XLS-INV-[\\w-]*)/g)) || [];
+            mobileMachinePrefix = Array.from(new Set(matches)).slice(0, 5);
+          }
+          const lb = document.querySelector('#lensBar');
+          const lbR = lb ? lb.getBoundingClientRect() : null;
+          mobileCrossTabLens = Boolean(lb && !lb.hidden && lbR && lbR.height > 4 && getComputedStyle(lb).display !== 'none');
+          mobileBottomTabs = Array.from(document.querySelectorAll('#tabbar button'))
+            .filter((b) => b.getBoundingClientRect().height > 4 && getComputedStyle(b).display !== 'none')
+            .map((b) => (b.innerText || '').replace(/\\s+/g, '').trim())
+            .filter(Boolean);
+        }
+
         // 待办行撑高与右栏错位检测
         const tallTodos = Array.from(document.querySelectorAll('.todo__row'))
           .filter((el) => !el.querySelector('.todo__chase'))
@@ -488,6 +577,13 @@ async function measureAndCapture(cdp, sessionId, pg, shotDir, failures, xrayLine
           classicSidebarWhite,
           mobileGreenControls,
           rawEnglishStages,
+          transparentFixedCols,
+          pollutedPlainRadios,
+          mobileScrollH,
+          mobileNestedCards,
+          mobileMachinePrefix,
+          mobileCrossTabLens,
+          mobileBottomTabs,
           tallTodos,
           misalignedMoney,
           loudColorBlocks
@@ -533,11 +629,51 @@ async function measureAndCapture(cdp, sessionId, pg, shotDir, failures, xrayLine
     if (m.clippedHeaders.length > 0) {
       failures.push(`[${pg.name}] 表格出现表头截断列: ${JSON.stringify(m.clippedHeaders[0])}`)
     }
+    if (m.transparentFixedCols.length > 0) {
+      failures.push(`[${pg.name}] 固定列背景透明导致叠字: ${JSON.stringify(m.transparentFixedCols[0])}`)
+    }
+    if (m.pollutedPlainRadios.length > 0) {
+      failures.push(`[${pg.name}] 普通单选组被误套灰色凹槽底色: ${JSON.stringify(m.pollutedPlainRadios[0])}`)
+    }
+    if (strictMobile && pg.kind === 'mobile') {
+      const isMobileHome = pg.key === '09-mobile-home' || pg.key === '09b-mobile-home-night'
+      if (isMobileHome) {
+        if (m.mobileScrollH > 2200) {
+          failures.push(`[${pg.name}] 移动端首页高度达 ${m.mobileScrollH}px（八期上限 2200px）！`)
+        }
+        if (m.mobileNestedCards > 0) {
+          failures.push(`[${pg.name}] 移动端首页发现 ${m.mobileNestedCards} 处嵌套描边白卡！`)
+        }
+        if (m.mobileMachinePrefix.length > 0) {
+          failures.push(`[${pg.name}] 移动端首页裸露机读前缀: ${m.mobileMachinePrefix.join(', ')}`)
+        }
+        if (m.mobileBottomTabs.length > 0) {
+          const hasProjOrOpps = m.mobileBottomTabs.some((t) => t === '项目' || t === '商机')
+          const hasCore =
+            m.mobileBottomTabs.includes('今日') &&
+            hasProjOrOpps &&
+            m.mobileBottomTabs.includes('随手记') &&
+            m.mobileBottomTabs.includes('核账')
+          if (!hasCore) {
+            failures.push(
+              `[${pg.name}] 移动端底栏核心入口缺失，当前为 [${m.mobileBottomTabs.join('/')}]（应含 今日/项目/随手记/核账）！`
+            )
+          }
+        }
+      } else if (m.mobileCrossTabLens) {
+        failures.push(`[${pg.name}] 非首页移动端页签仍显示 #lensBar（全部/跑单/交付/核账），存在跨页穿帮！`)
+      }
+    }
 
     xrayLines.push(`## [${pg.key}.png] ${pg.name} (${pg.w}x${pg.h})`)
     xrayLines.push(
-      `- X光取证: edition=${m.edition}, dark=${m.isDark}, apTheme=${m.apTheme}, htmlDisplay=${m.htmlDisplay}, textLen=${m.bodyTextLen}, bodyBg=${m.bodyBg}, stageBg=${m.stageBg}, classicSidebarBg=${m.classicSidebarBg || 'n/a'}, linkBubbles=${m.linkBubbles.length}, mobileGreenControls=${m.mobileGreenControls.length}, rawEnglishStages=${m.rawEnglishStages.length}, clippedHeaders=${m.clippedHeaders.length}`
+      `- X光取证: edition=${m.edition}, dark=${m.isDark}, apTheme=${m.apTheme}, htmlDisplay=${m.htmlDisplay}, textLen=${m.bodyTextLen}, bodyBg=${m.bodyBg}, stageBg=${m.stageBg}, classicSidebarBg=${m.classicSidebarBg || 'n/a'}, linkBubbles=${m.linkBubbles.length}, mobileGreenControls=${m.mobileGreenControls.length}, rawEnglishStages=${m.rawEnglishStages.length}, clippedHeaders=${m.clippedHeaders.length}, transparentFixedCols=${m.transparentFixedCols.length}, pollutedPlainRadios=${m.pollutedPlainRadios.length}`
     )
+    if (pg.kind === 'mobile') {
+      xrayLines.push(
+        `- [八期移动端X光] scrollH=${m.mobileScrollH}px | 嵌套白卡=${m.mobileNestedCards} | 机读前缀=${m.mobileMachinePrefix.length ? m.mobileMachinePrefix.join(',') : '无'} | 非首页lensBar=${m.mobileCrossTabLens} | 底栏=[${m.mobileBottomTabs.join('/')}]`
+      )
+    }
     xrayLines.push(`- 字体: ${m.bodyFont}`)
     xrayLines.push(`- 横向溢出: ${m.overflowX}px | 表头截断列: ${m.clippedHeaders.length ? JSON.stringify(m.clippedHeaders) : '无'} | 突兀底色块: ${m.loudColorBlocks.length ? m.loudColorBlocks.join('; ') : '无'}`)
     if (pg.key === '01-workbench' && m.sidebarItems.length) {
@@ -655,6 +791,7 @@ async function main() {
             : []),
           { key: '06-channel-ledger', name: '渠道名录与往来账本', url: `${BASE_URL}/channel/ledger`, w: 1440, h: 900, kind: 'generic', dark: false },
           { key: '07-finance-center', name: '财务中心台账与操作区', url: `${BASE_URL}/channel/finance`, w: 1440, h: 900, kind: 'generic', dark: false },
+          { key: '07b-finance-invoice', name: '财务开票台账(固定列实底检测)', url: `${BASE_URL}/channel/finance?tab=invoice`, w: 1440, h: 900, kind: 'generic', dark: false },
           { key: '08-review-board', name: '复盘分析与数据看板', url: `${BASE_URL}/channel/review-board`, w: 1440, h: 900, kind: 'generic', dark: false },
           { key: '09-mobile-home', name: '移动端 /m/ 首页(日间)', url: `${BASE_URL}/m/`, w: 390, h: 844, kind: 'mobile', dark: false },
           { key: '09b-mobile-home-night', name: '移动端 /m/ 首页(夜间)', reuseCurrentPage: true, w: 390, h: 844, kind: 'mobile', dark: true },
@@ -739,6 +876,12 @@ async function main() {
       }
       await measureAndCapture(cdp, sessionId, pg, shotDir, failures, xrayLines)
     }
+
+    // 壳层入口实测：逐个点左侧一级导航，任何一项点进 404 兜底页就判失败。
+    // 起因：菜单重组后侧栏写死的旧路径（如 /channel/accounts）与真实路由脱节，
+    // 页面本身探针全绿，但用户一点「渠道」就是 404 —— 这类死入口必须被门禁抓住。
+    const navReport = await auditShellNav(cdp, sessionId, failures, xrayLines).catch(() => null)
+    if (navReport) console.log('   · 壳层入口实测：' + navReport)
   } finally {
     cdp.close()
     proc.kill('SIGKILL')
@@ -755,6 +898,150 @@ async function main() {
   }
 
   console.log(`✅ [全站真机视觉探针完成] 已更新页面与弹窗截图至 .openchamber/screenshots/latest/，视觉 X 光报告已写入 .rvtmp/ui-xray-summary.txt`)
+}
+
+
+/**
+ * 壳层入口实测：把左侧一级入口逐个点一遍，检查是否落到 404 兜底页。
+ * - 新版（.ap-side）与老版（.el-menu）两种壳层都会点；
+ * - 每一项之前都先回到起点页，避免子路由状态互相影响；
+ * - 任一项 404 记入 failures（致命），结果同时写进 X 光报告。
+ * @returns {Promise<string|null>} 一行摘要；没有壳层时返回 null
+ */
+/**
+ * 打开工作台并指定壳层版本。
+ * 必须在导航「之后」再写一次 data-ui-edition：SPA 启动时会按 localStorage 重置一次属性，
+ * 只写在导航前会被覆盖，导致老版那一轮实际量到的是新版侧栏。
+ */
+async function openWorkbench(cdp, sessionId, edition = 'apple') {
+  await cdp
+    .send(
+      'Runtime.evaluate',
+      { expression: `localStorage.setItem('CHANNEL_UI_EDITION', ${JSON.stringify(edition)})` },
+      sessionId
+    )
+    .catch(() => null)
+  await cdp.send('Page.navigate', { url: `${BASE_URL}/channel/workbench` }, sessionId).catch(() => null)
+  await waitForPageReady(cdp, sessionId, 'workbench').catch(() => null)
+  await cdp
+    .send(
+      'Runtime.evaluate',
+      {
+        expression: `(() => {
+          localStorage.setItem('CHANNEL_UI_EDITION', ${JSON.stringify(edition)});
+          document.documentElement.setAttribute('data-ui-edition', ${JSON.stringify(edition)});
+          return document.documentElement.getAttribute('data-ui-edition');
+        })()`
+      },
+      sessionId
+    )
+    .catch(() => null)
+  await sleep(600)
+}
+
+const openWorkbenchWithApple = (cdp, sessionId) => openWorkbench(cdp, sessionId, 'apple')
+
+async function auditShellNav(cdp, sessionId, failures, xrayLines) {
+  const evalJson = (expression) =>
+    cdp
+      .send('Runtime.evaluate', { returnByValue: true, expression }, sessionId)
+      .then((r) => r?.result?.value)
+      .catch(() => null)
+
+  // 新版与经典老版两套壳层都要点：老版菜单树是另一份数据，新版修好不代表老版没死入口。
+  // 先测老版（侧栏最深蓝、菜单最全），再切回新版 —— 与用户实际打开网站的第一屏一致。
+  const reports = []
+  for (const edition of ['classic', 'apple']) {
+    await cdp
+      .send(
+        'Runtime.evaluate',
+        {
+          expression: `(() => {
+            localStorage.setItem('CHANNEL_UI_EDITION', ${JSON.stringify(edition)});
+            document.documentElement.setAttribute('data-ui-edition', ${JSON.stringify(edition)});
+          })()`
+        },
+        sessionId
+      )
+      .catch(() => null)
+    const report = await auditShellNavOnce(cdp, sessionId, edition, failures, xrayLines)
+    if (report) reports.push(`${edition === 'classic' ? '老版' : '新版'} ${report}`)
+  }
+  return reports.length ? reports.join(' | ') : null
+}
+
+/** 单一壳层的一次入口实测 */
+async function auditShellNavOnce(cdp, sessionId, edition, failures, xrayLines) {
+  const evalJson = (expression) =>
+    cdp
+      .send('Runtime.evaluate', { returnByValue: true, expression }, sessionId)
+      .then((r) => r?.result?.value)
+      .catch(() => null)
+
+  // 先落到一个有壳层的页面（按本轮要测的版本）
+  await openWorkbench(cdp, sessionId, edition)
+  await waitForPageReady(cdp, sessionId, 'workbench').catch(() => null)
+  await sleep(500)
+
+  const info = await evalJson(`(() => {
+    // 只认新版壳层的 6 个一级入口；老版菜单的父子项名字会重复，容易点重复项，单独再测一遍
+    const apple = [...document.querySelectorAll('.ap-side__nav .ap-side__item')];
+    if (apple.length) {
+      return {
+        kind: 'apple',
+        labels: apple.map((el) => (el.querySelector('.ap-side__label')?.textContent || '').trim())
+      };
+    }
+    const legacy = [...document.querySelectorAll('.el-sub-menu__title, .el-menu-item')]
+      .filter((el) => el.getBoundingClientRect().height > 8)
+      .slice(0, 9)
+      .map((el) => (el.textContent || '').trim());
+    return legacy.length ? { kind: 'legacy', labels: legacy } : null;
+  })()`)
+  if (!info || !info.labels?.length) return null
+
+  const selector = info.kind === 'apple' ? '.ap-side__nav .ap-side__item' : '.el-sub-menu__title, .el-menu-item'
+  const startUrl = `${BASE_URL}/channel/workbench`
+  const good = []
+  const bad = []
+
+  for (let i = 0; i < info.labels.length; i++) {
+    // 每项之前回到起点页：导航后再写一次壳层版本，避免 SPA 启动覆盖
+    await openWorkbench(cdp, sessionId, edition)
+    await sleep(300)
+    const clicked = await evalJson(`(() => {
+      const items = [...document.querySelectorAll(${JSON.stringify(selector)})].filter(
+        (el) => el.getBoundingClientRect().height > 8
+      );
+      const el = items[${i}];
+      if (!el) return false;
+      el.click();
+      return true;
+    })()`)
+    if (!clicked) continue
+    await sleep(1800)
+    const state = await evalJson(`(() => ({
+      path: location.pathname,
+      notFound: document.body.innerText.includes('抱歉，您访问的页面不存在')
+    }))()`)
+    if (!state) continue
+    if (state.notFound) {
+      bad.push(`${info.labels[i]} → ${state.path}`)
+      failures.push(`[壳层入口 404] 点侧栏「${info.labels[i]}」落到 ${state.path} 的 404 兜底页！`)
+    } else {
+      good.push(`${info.labels[i]} → ${state.path}`)
+    }
+  }
+
+  // 复位，后面的截图不受影响（固定回新版工作台）
+  await openWorkbenchWithApple(cdp, sessionId)
+
+  xrayLines.push('')
+  xrayLines.push(`## [壳层入口实测] ${info.kind === 'apple' ? '新版侧栏' : '经典老版菜单'} · ${bad.length ? `${bad.length} 项 404` : '全部可点'}`)
+  xrayLines.push(`- 通过 ${good.length} 项：${good.join('；') || '无'}`)
+  if (bad.length) xrayLines.push(`- 404 ${bad.length} 项：${bad.join('；')}`)
+
+  return `${good.length} 项可点${bad.length ? `，${bad.length} 项 404：${bad.join('；')}` : '，零 404'}`
 }
 
 main().catch((err) => {
