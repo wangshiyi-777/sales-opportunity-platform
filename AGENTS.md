@@ -80,20 +80,24 @@
    ```bash
    bash deploy/deploy-live.sh
    ```
-5. **全场景真机视觉驱动与 `zai-glm-5-3` 唯一总审闭环**（不限模块：整站全局样式/壳层导航、全部 75 页面、全部 95 弹出框/抽屉、经典老版零污染与移动端 `/m/` 均适用）：
-   - 凡涉及任何界面、弹窗、按钮或全局样式改动，部署后必跑全站+交互态+老版三态无头 Chrome 探针（产出 0-token 像素门禁与 `.rvtmp/ui-xray-summary.txt` 计算样式 X 光报告；涉及移动端 `/m/` 加 `--strict-mobile`，全站终验加 `--strict-all`；若改了特定页面或弹窗，传 `--extra "<路由>|<名称>|<点击打开弹窗选择器>"` 与 `|dark` 定向截屏）：
+5. **全场景真机视觉驱动与四分工协同总审闭环**（不限模块：整站全局样式/壳层导航、全部 75 页面、全部 95 弹出框/抽屉、经典老版零污染与移动端 `/m/` 均适用）：
+   - **项目级四模型严格分工（配置于 `opencode.json` 与 `.opencode/agents/`，严禁混用角色）**：
+     - **主对话总控（`opencode.json` 默认 `model`：`zai-glm-5-3`）**：纯文本总控与调度，负责沟通、拆单、调度与收尾，**严禁主对话亲自大面积读写业务源码，也严禁直接读取 `.png` 图片**；
+     - **写码施工（`@coder`：`deepseek-v4-1-flash-1017`）**：唯一全栈写码、跑本地门禁、`deploy-live.sh` 上线、`probe-live-ui.mjs` 截屏与 Git 提交执行者，**严禁自评 `PASS`**；
+     - **视觉识别（`@vision`：`zai-glm-5-3-flash`）**：只读 `.openchamber/screenshots/latest/*.png` 对照 `docs/product/design-refs/ref-1{a,b}-{day,night}.png` 输出客观《真机视觉观察与找茬清单（Visual Observation Note）》，**仅作多模态眼睛，严禁下 `PASS` 终审结论**；
+     - **视觉与源码总审（`@chief-critic`：`zai-glm-5-3`，不带 flash，`steps: 20`）**：独立审阅 `@coder` 源码与模板改动、`.rvtmp/ui-xray-summary.txt` 计算样式 X 光取证、`@vision` 看图挑刺清单以及经典老版零污染保护，**唯一拥有 `PASS` / `POLISH_AGAIN` 裁决权**。
+   - 凡涉及任何界面、弹窗、按钮或全局样式改动，部署后必由 `@coder` 实跑全站+交互态+老版三态无头 Chrome 探针（产出 0-token 像素门禁与 `.rvtmp/ui-xray-summary.txt` 计算样式 X 光报告；涉及移动端 `/m/` 加 `--strict-mobile`，全站终验加 `--strict-all`；若改了特定页面或弹窗，传 `--extra "<路由>|<名称>|<点击打开弹窗选择器>"` 与 `|dark` 定向截屏）：
      ```bash
      node backend/script/probe-live-ui.mjs
      ```
-   - 彻底退役 `zai-glm-5-3-flash`：由多模态执行者（`deepseek-v4-1-flash`）亲自审视 `.openchamber/screenshots/latest/*.png` 对照 `docs/product/design-refs/ref-1{a,b}-{day,night}.png` 并写出客观找茬《真机视觉自查记录（Visual Observation Note）》，再连同改动源码与 `.rvtmp/ui-xray-summary.txt` 提交唯一总审官 `@chief-critic`（`zai-glm-5-3`，`steps: 20`，可自由查阅 `styles/`、`layout/`、`.vue` 与 `public/m/index.html` 源码）做**代码还原度 + X 光取证 + 视觉观察交叉核验 + 老版零污染保护**总评；
-   - 若任一环节不达标（`POLISH_AGAIN`），当轮继续打磨并重发上线；总审 `PASS` 后无缝评估并出下一处全局或局部设计图持续优化（主力模型 `deepseek-v4-1-flash` 只按正式图纸施工，严禁仅靠全局 CSS 敷衍弹窗或改动经典老版默认体验）。
+   - 若 `@chief-critic` 任意一重审查未达标（`POLISH_AGAIN`），由主控当轮打回 `@coder` 继续打磨、重新 `deploy-live.sh` 上线、`@vision` 重看并交 `@chief-critic` 复审直至 `PASS`（`@coder` 只按正式图纸施工，严禁仅靠全局 CSS 敷衍弹窗或改动经典老版默认体验）。
 
 ---
 
 ## 6. 快捷进化命令索引
 
-- `/marathon`（定义于 `.opencode/commands/marathon.md`）：八期全站像素级重塑与移动端推倒重建巡航（`B-01 ~ B-14` 照正式图纸落地 → 上线 → 日/夜/老版三态截屏与 X 光取证 → `zai-glm-5-3` 唯一总审通过后自动推进，默认连续 14 轮）。
-- `/review`（定义于 `.opencode/commands/review.md`）：全站 13+ 场景（含开票固定列、弹窗/抽屉、移动端 `/m/` 与经典老版）真机截屏 + `--strict-all` X 光大体检 + 逐图自查记录 + `@chief-critic`（`zai-glm-5-3`）出深度图纸并启动首轮优化。
-- `/spark`（定义于 `.opencode/commands/spark.md`）：单轮全流程视觉驱动升级（真机看图与 X 光找痛点 → `zai-glm-5-3` 出方案 → 上线 → 三态截屏交 `zai-glm-5-3` 总审打磨到位）。
+- `/marathon`（定义于 `.opencode/commands/marathon.md`）：八期全站像素级重塑与移动端推倒重建巡航（主对话 `zai-glm-5-3` 总控 → `@coder` `deepseek-v4-1-flash-1017` 照图纸落地/上线/截屏 → `@vision` `zai-glm-5-3-flash` 识图挑刺 → `@chief-critic` `zai-glm-5-3` 唯一总审通过后推进，默认连续 14 轮）。
+- `/review`（定义于 `.opencode/commands/review.md`）：全站 13+ 场景（含开票固定列、弹窗/抽屉、移动端 `/m/` 与经典老版）真机截屏 + `--strict-all` X 光大体检 + `@vision` 逐图挑刺 + `@chief-critic`（`zai-glm-5-3`）出深度图纸并由 `@coder` 启动首轮优化。
+- `/spark`（定义于 `.opencode/commands/spark.md`）：单轮全流程视觉驱动升级（`@coder` 采图 + `@vision` 看图挑刺 → `@chief-critic` 出方案 → `@coder` 落地并上线 → `@vision` 复看 + `@chief-critic` 总审打磨到位）。
 - `/heal`（定义于 `.opencode/commands/heal.md`）：分批自动消解 `docs/代码审查问题清单-20261202.md` 中的数据/权限/并发隐患并补齐回归单测。
 - `/patrol`（定义于 `.opencode/commands/patrol.md`）：对 7 角色 + 跨单兼职做一轮「零死按钮、零内层 403、零敏感金额泄露」专项巡检。

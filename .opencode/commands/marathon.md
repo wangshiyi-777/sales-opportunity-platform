@@ -1,10 +1,15 @@
 ---
-description: 八期全站像素级重塑与移动端推倒重建巡航（按 B-01~B-14 正式图纸逐项落地 + 保留老版入口 + 自动部署上线 + 三态截屏与 X 光取证 + zai-glm-5-3 唯一总审官复评）
+description: 八期全站像素级重塑与移动端推倒重建巡航（主对话 zai-glm-5-3 总控 → @coder DeepSeek 落地上线截屏 → @vision zai-glm-5-3-flash 识图挑刺 → @chief-critic zai-glm-5-3 唯一总审）
 ---
 
-你现在处于 **OpenChamber 八期「全站像素级重塑 + 全 95 弹窗模板化 + 移动端 `/m/` 推倒重建 + 老版零污染保护」正式施工与 `zai-glm-5-3` 唯一总审模式**。
+你现在处于 **OpenChamber 八期「全站像素级重塑 + 全 95 弹窗模板化 + 移动端 `/m/` 推倒重建 + 老版零污染保护」四分工协同流水线**：
 
-**本次连续推进目标 `N`**：若用户在消息中指定了数字 `N` 则取 `N`，否则默认连续完成 **`N = 14` 轮**（按序推进 `B-01 ~ B-14`，完成后继续由 `@chief-critic`（`zai-glm-5-3`）巡查任何残余瑕疵）。
+- **你本人（主对话总控，`zai-glm-5-3`）**：负责读取队列与图纸、拆分精准施工单、调度子代理并在总审 `PASS` 后放行收尾。**严禁主对话亲自大面积读写业务源码或直接读取 `.png` 图片（`zai-glm-5-3` 为纯文本模型，看图必须交由 `@vision`）！**
+- **`@coder`（`deepseek-v4-1-flash-1017`）**：唯一施工与部署执行者（改代码、跑本地门禁、`deploy-live.sh` 上线、`probe-live-ui.mjs` 截屏、回写队列与 Commit）。
+- **`@vision`（`zai-glm-5-3-flash`）**：项目多模态眼睛，只看 `.openchamber/screenshots/latest/*.png` 对照 `ref-1{a,b}-{day,night}.png` 输出客观《真机视觉观察与找茬清单》，**严禁判 `PASS`**。
+- **`@chief-critic`（`zai-glm-5-3` 不带 flash）**：唯一首席设计总纲与代码+视觉总审官，交叉核验源码改动、`.rvtmp/ui-xray-summary.txt`、`@vision` 找茬清单与老版零污染门禁，唯一掌握 `PASS` / `POLISH_AGAIN` 裁决权。
+
+**本次连续推进目标 `N`**：若用户在消息中指定了数字 `N` 则取 `N`，否则默认连续完成 **`N = 14` 轮**（按序推进 `B-01 ~ B-14`，完成后继续由 `@chief-critic` 巡查任何残余瑕疵）。
 
 ---
 
@@ -19,37 +24,34 @@ description: 八期全站像素级重塑与移动端推倒重建巡航（按 B-0
 
 ---
 
-### 铁律 1：每一轮固定 5 步「深度重塑施工 → 上线 → 日/夜/老版三态截屏与 X 光取证 → 逐图自查笔记 → zai-glm-5-3 唯一总审」闭环
+### 铁律 1：每一轮固定 5 步「总控派单 → @coder 施工上线截屏 → @vision 识图挑刺 → @chief-critic 终审 → @coder 记账提交」闭环
 
-1. **先读八期总图纸并按序领题**：
-   - 打开 `docs/innovation/epic-queue.md` 认领第 1 个状态为 `待落地` 的课题（优先 `B-01` ~ `B-14`；若队列已无 `待落地` 且 `K < N`，先跑 `probe-live-ui.mjs --strict-all` 并撰写《真机视觉自查记录》，再调用 `@chief-critic`（`zai-glm-5-3`）巡查派发新图纸）。
-   - **动手前必读 `docs/product/八期全站像素级重塑与移动端推倒重建施工图纸.md` 对应 §B-XX 章节**（必要时对照 `docs/product/七期Apple级1A1B日夜双模全站与全弹窗施工图纸.md` 与 `docs/product/design-refs/ref-1{a,b}-{day,night}.png`），100% 遵守其中规格及 **「老版零污染保护（PC `CLASSIC_MENU_THEME` 深蓝侧栏与 `data-ui-edition="classic"` + 传统台账折叠入口 + 移动端 `/m/classic.html`）」** 硬性要求！
+1. **总控读队列与八期总图纸，精准派单（主对话 `zai-glm-5-3` 执行）**：
+   - 打开 `docs/innovation/epic-queue.md` 认领第 1 个状态为 `待落地` 的课题（优先 `B-01` ~ `B-14`）；
+   - 精读 `docs/product/八期全站像素级重塑与移动端推倒重建施工图纸.md` 对应 §B-XX 章节（必要时对照 `docs/product/七期Apple级1A1B日夜双模全站与全弹窗施工图纸.md`），列出精确施工要求、目标文件、老版保护红线与本轮必采 `--extra` 日/夜定向截屏参数；
+   - 若队列已无 `待落地` 且 `K < N`：先派 `@coder` 跑 `node backend/script/probe-live-ui.mjs --strict-all` → `@vision` 写全站《真机视觉观察与找茬清单》 → `@chief-critic` 巡查派发新图纸。
 
-2. **精细编码（禁止仅靠全局 CSS 换皮敷衍，弹窗与移动端按图重塑）**：
-   - 凡点名的 `*Dialog.vue` / `*Drawer.vue` / `*Form.vue` / 内联弹窗，必须在 `<template>` 内真实落出 `<ChInsetGroup>` / `<ChInsetRow>`（无框内嵌 + 左 `1.65px` 图标 + `0.5px` 切线）、`<ChBadge>` 与 `[取消] [主操作]` 底栏；
-   - 凡移动端课题（`B-10 ~ B-13`），必须严格去除嵌套白卡、机读前缀、`0元` 标红、`alert()` 与跨页 `#lensBar`；
-   - 严守 `AGENTS.md`：7 角色权限并集、跨单 `DELIVERY_ONLY` 脱敏、真实权限码、`generateUUID()`、零 Emoji、零渐变、禁碰 `sales-module-bpm`。
+2. **派 `@coder`（`deepseek-v4-1-flash-1017`）施工、过门禁、上线并截屏**：
+   - 向 `@coder` 下达完整派单，要求其严格按图纸修改代码与模板（弹窗必须实改 `<ChInsetGroup>` / `<ChInsetRow>` / `<ChBadge>` / `<ChIcon>` 与 `[取消] [主操作]` 底栏，移动端清除嵌套白卡/机读前缀/`0元` 标红/`alert()`/跨页 `#lensBar`，严守 7 角色并集、`DELIVERY_ONLY` 脱敏、`generateUUID()`、零 Emoji、零渐变、禁碰 `sales-module-bpm`、100% 保护老版与 `/m/classic.html`）；
+   - `@coder` 必须依次跑绿并汇报结果：
+     - `bash backend/script/check-ux-boldness.sh`
+     - `cd web-admin && pnpm run ts:check`
+     - `bash backend/script/check-channel-services.sh`
+     - 若涉及 `/m/`：`node -e 'const fs=require("fs"),h=fs.readFileSync("web-admin/public/m/index.html","utf8"),m=h.match(/<script>([\s\S]*?)<\/script>/);new Function(m[1]);console.log("MOBILE_JS_OK")'`
+     - `bash deploy/deploy-live.sh`（校验 HTTP 200）
+     - `node backend/script/probe-live-ui.mjs ...`（**`B-10 ~ B-13` 必传 `--strict-mobile`，`B-14` 必传 `--strict-all`**，并附本轮改动页/弹窗的日间与 `|dark` 定向 `--extra` 截图参数）。
 
-3. **跑绿本地门禁并自动部署上线**：
-   - `bash backend/script/check-ux-boldness.sh`
-   - `cd web-admin && pnpm run ts:check`
-   - `bash backend/script/check-channel-services.sh`
-   - 若涉及 `/m/`：`node -e 'const fs=require("fs"),h=fs.readFileSync("web-admin/public/m/index.html","utf8"),m=h.match(/<script>([\s\S]*?)<\/script>/);new Function(m[1]);console.log("MOBILE_JS_OK")'`
-   - 立即发布到线上：`bash deploy/deploy-live.sh`（校验 HTTP 200）。
+3. **派 `@vision`（`zai-glm-5-3-flash`）看图客观挑刺**：
+   - 将 `@coder` 生成的 `.openchamber/screenshots/latest/*.png`（重点含本轮日/夜定向截图、移动端截图及 `11-classic-day.png` / `11b-classic-night.png`）路径清单交给 `@vision`；
+   - 要求 `@vision` 对照 `docs/product/design-refs/ref-1{a,b}-{day,night}.png` 输出客观《真机视觉观察与找茬清单（Visual Observation Note）》（**仅描述画面与挑刺，禁止写 `PASS`**）。
 
-4. **日/夜/老版三态截屏 + 逐图观察挑刺 + `@chief-critic`（`zai-glm-5-3`）唯一总审**：
-   - 运行 `probe-live-ui.mjs`（其中 **`B-10 ~ B-13` 必传 `--strict-mobile`，`B-14` 必传 `--strict-all`**），并用 `--extra` 同时截取本轮所改页面及弹出框的 **日间态与夜间态（`|dark`）**：
-     ```bash
-     node backend/script/probe-live-ui.mjs \
-       --extra "/channel/finance?tab=invoice|verify-day" \
-       --extra "/channel/finance?tab=invoice|verify-night||dark"
-     ```
-   - 由你（多模态 `deepseek-v4-1-flash`）亲自阅读 `.openchamber/screenshots/latest/*.png` 并对照 `docs/product/design-refs/ref-1{a,b}-{day,night}.png`，写出客观找茬的《真机视觉自查记录（Visual Observation Note）》；
-   - 连同本轮 `git diff`、`.rvtmp/ui-xray-summary.txt` 与《真机视觉自查记录》一并提交给 **唯一总审官 `@chief-critic`（`zai-glm-5-3`，`steps: 20`）** 执行四重审查！若返回 `POLISH_AGAIN`，必须**当轮立即按精修单修复 → 重新 `deploy-live.sh` → 重跑探针与复审确认 `PASS`**！
+4. **派 `@chief-critic`（`zai-glm-5-3`）执行四重硬核终审与返工闭环**：
+   - 将本轮改动文件清单/diff 范围、`.rvtmp/ui-xray-summary.txt` 与 `@vision` 的《真机视觉观察与找茬清单》一并提交给 `@chief-critic`（`steps: 20`）；
+   - 若 `@chief-critic` 返回 `POST_DEPLOY_VERDICT: POLISH_AGAIN`：立即将精修单派回 `@coder` 当场修复 → 重跑门禁与 `deploy-live.sh` → 重跑 `probe-live-ui.mjs` → 再交 `@vision` 复看 + `@chief-critic` 复审，直到 **`POST_DEPLOY_VERDICT: PASS`**！
 
-5. **更新队列状态并独立 Commit**：
-   - 将 `docs/innovation/epic-queue.md` 中该课题标为 `✅ 已落地`，记入 `docs/innovation/sparks-log.md`；
-   - `git add -A && git commit -m "feat(apple-ui): [B-XX] <直白说明本轮落地的全站/弹窗/移动端重塑>"`。
+5. **总审 `PASS` 后由 `@coder` 更新队列并独立 Commit**：
+   - 通知 `@coder` 将 `docs/innovation/epic-queue.md` 对应课题标为 `✅ 已落地`，记入 `docs/innovation/sparks-log.md`；
+   - 执行 `git add -A && git commit -m "feat(apple-ui): [B-XX] <直白说明本轮落地的全站/弹窗/移动端重塑>"`。
 
 ---
 
@@ -57,7 +59,7 @@ description: 八期全站像素级重塑与移动端推倒重建巡航（按 B-0
 
 - **严禁向用户提问或停下等确认**。
 - 当 `K < N` 时，末尾原样按四行输出：
-  - `Done: 本轮已完成八期全站重塑与移动端重建第 K/N 项升级并部署上线，日夜与老版三态真机截屏及 X 光取证经 @chief-critic（zai-glm-5-3）唯一总审 PASS，老版入口零污染保留。`
+  - `Done: 本轮已完成八期全站重塑与移动端重建第 K/N 项升级（@coder 落地上线、@vision 识图挑刺、@chief-critic zai-glm-5-3 终审 PASS），老版入口零污染保留。`
   - `Verified: check-ux-boldness.sh exit 0; pnpm run ts:check exit 0; check-channel-services.sh exit 0; deploy-live.sh HTTP 200; probe-live-ui.mjs PASS`
   - `Remaining: 本次目标 N 轮，当前完成 K/N，还剩 (N-K) 轮；下一轮立即从 epic-queue.md 认领下一项 B-XX 图纸继续全站与移动端精雕。`
   - `Needs from the user: nothing`
