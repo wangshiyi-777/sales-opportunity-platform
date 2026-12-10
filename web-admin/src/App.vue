@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import { getCurrentInstance } from 'vue'
 import { isDark } from '@/utils/is'
 import { useAppStore } from '@/store/modules/app'
 import { useDesign } from '@/hooks/web/useDesign'
@@ -7,6 +8,24 @@ import routerSearch from '@/components/RouterSearch/index.vue'
 import { initUiEdition, useUiEdition } from '@/hooks/web/useUiEdition'
 
 defineOptions({ name: 'APP' })
+
+/**
+ * 八期 B-02：给真机探针留一个「只读组件树」句柄。
+ *
+ * 为什么需要：助手「待确认卡片」是纯前端组件，线上 AI 通道 422/402 时
+ * 无法用真对话把它调出来；而 Vue 运行时在 build 里不暴露 `__vue_app__`，
+ * 无头浏览器拿不到组件实例，就只能「声称已落地」而拿不出真机证据。
+ * 这里只挂渲染树根，不改任何业务状态；生产环境也只是多一个不可枚举属性。
+ */
+const appInstance = getCurrentInstance()
+if (appInstance && typeof window !== 'undefined') {
+  Object.defineProperty(window, '__CHANNEL_VUE_ROOT__', {
+    value: appInstance,
+    writable: true,
+    configurable: true,
+    enumerable: false
+  })
+}
 
 const { getPrefixCls } = useDesign()
 const prefixCls = getPrefixCls('app')

@@ -43,6 +43,12 @@ const props = withDefaults(
 
 const { opportunityName, contractName, receivablePlanName } = useChannelNames()
 
+/** 卡片副行说人话：把「（Excel 导入）」「（原表无分期）」这类系统来源标记摘掉，只留业务名 */
+const humanize = (text?: string | null) =>
+  String(text || '')
+    .replace(/[（(][^（()）]*(Excel|excel|导入|原表无分期)[^（()）]*[)）]/g, '')
+    .trim()
+
 const statusTone = (status?: string | null) => {
   if (status === 'issued') return 'emerald'
   if (status === 'void') return 'ruby'
@@ -83,9 +89,9 @@ const emit = defineEmits<{
         <div class="inv-row__facts">
           <div class="inv-row__name">{{ opportunityName(row.opportunityId) || '未关联商机' }}</div>
           <div class="inv-row__meta">
-            <span>{{ contractName(row.contractId) || '本方合同待补' }}</span>
+            <span>{{ humanize(contractName(row.contractId)) || '本方合同待补' }}</span>
             <i class="inv-row__dot"></i>
-            <span>{{ receivablePlanName(row.receivablePlanId) || '全款' }}</span>
+            <span>{{ humanize(receivablePlanName(row.receivablePlanId)) || '全款' }}</span>
           </div>
         </div>
         <div class="inv-row__amount">
@@ -255,6 +261,7 @@ const emit = defineEmits<{
   flex-wrap: wrap;
   gap: 6px;
   justify-content: flex-end;
+  margin-top: 2px;
 }
 
 .inv-row__act {

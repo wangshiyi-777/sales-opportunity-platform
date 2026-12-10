@@ -342,6 +342,31 @@ watch(
 )
 onBeforeUnmount(() => document.documentElement.classList.remove('agent-open'))
 
+/**
+ * 八期 B-02：真机探针取证用入口（只读，不写业务数据）。
+ *
+ * 待确认卡片是纯前端组件，线上 AI 通道 422/402 时真对话调不出来；
+ * 这里暴露一个「把一份已构造好的 pending 状态渲染出来」的入口，
+ * 探针随即截屏，证明 AgentPendingForm 的 ChInsetGroup 模板确实在跑。
+ */
+const previewPending = (pending: ChatItem['pending']) => {  if (!pending) return false
+  visible.value = true
+  activeTab.value = 'chat'
+  const item: ChatItem = {
+    id: -1,
+    role: 'assistant',
+    text: '',
+    segments: [],
+    cards: [],
+    status: 'waiting',
+    lastSequence: 0,
+    pending
+  }
+  messages.value = [item]
+  return true
+}
+defineExpose({ previewPending })
+
 const messages = ref<ChatItem[]>([])
 
 const qaVisible = ref(false)

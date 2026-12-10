@@ -162,6 +162,34 @@ const valueStyle = computed(() => (props.valueWidth ? { minWidth: props.valueWid
   box-shadow: none;
 }
 
+/* 金额/数量这类带「万」后缀的输入：后缀也去框去底，只留文字 */
+.ch-inset-row__value.is-inset :slotted(.el-input-group__append),
+.ch-inset-row__value.is-inset :slotted(.el-input-group__prepend) {
+  padding: 0 0 0 8px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.ch-inset-row__value.is-inset :slotted(.el-input-group--append > .el-input__wrapper) {
+  box-shadow: none;
+}
+
+/* 日期选择器：去掉内部那圈假输入框，只留一个靠右的日历图标 */
+.ch-inset-row__value.is-inset :slotted(.el-date-editor),
+.ch-inset-row__value.is-inset :slotted(.el-date-editor.el-input__wrapper) {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* 内嵌整行里的多行文本不要浏览器原生 resize 斜纹握把（破坏整行质感） */
+.ch-inset-row__value.is-inset :slotted(.el-textarea__inner) {
+  resize: none;
+}
+
 .ch-inset-row__value.is-inset :slotted(.el-input__inner),
 .ch-inset-row__value.is-inset :slotted(.el-textarea__inner) {
   font-size: 13px;

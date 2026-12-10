@@ -808,6 +808,16 @@ html[data-ui-edition='apple'] .el-radio-group .el-radio-button__original-radio:c
   box-shadow: var(--ap-shadow-knob);
 }
 
+/* el-radio-button 有的版本还会写死白底在 __input / 内层 span 上，夜间会把滑块冲成一块死白 */
+html[data-ui-edition='apple'] .el-radio-group .el-radio-button__original-radio {
+  background: transparent;
+}
+
+html[data-ui-edition='apple'] .el-radio-group .el-radio-button__inner,
+html[data-ui-edition='apple'] .el-radio-group .el-radio-button__inner > span {
+  background-color: inherit;
+}
+
 /* 只包两三个的筛选条不要整行灰底，保持就地宽度 */
 html[data-ui-edition='apple'] .el-radio-group:not(.el-radio-group--block) {
   display: inline-flex;

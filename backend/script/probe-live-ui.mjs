@@ -42,6 +42,7 @@ for (let i = 0; i < args.length; i++) {
         h: routePath.startsWith('/m') ? 844 : 900,
         kind: routePath.startsWith('/m') ? 'mobile' : 'generic',
         clickSelector: clickSel || '',
+        injectPendingAgent: shotKey.includes('pending'),
         dark: themeMode === 'dark'
       })
     }
@@ -689,7 +690,11 @@ async function measureAndCapture(cdp, sessionId, pg, shotDir, failures, xrayLine
       ;(m.activeOverlays || []).forEach((line) => {
         const inputs = Number((line.match(/字段=(\\d+)/) || [])[1] || 0)
         const groups = Number((line.match(/分组盒=(\\d+)/) || [])[1] || 0)
-        if (inputs > 0 && groups === 0 && !/agent-drawer/.test(line)) {          failures.push(`[${pg.name}] 弹窗有 ${inputs} 个输入字段却 0 分组盒（未真实落地 ChInsetGroup）: ${line}`)
+        // 助手抽屉的豁免只对「纯输入欢迎态」（字段<=1，就是那个输入框）成立；
+        // 一旦抽屉里出现待确认表单（字段>1），同样必须分组盒 > 0，否则就是没真落地模板。
+        const isAgentWelcomeOnly = /agent-drawer/.test(line) && inputs <= 1
+        if (inputs > 0 && groups === 0 && !isAgentWelcomeOnly) {
+          failures.push(`[${pg.name}] 弹窗有 ${inputs} 个输入字段却 0 分组盒（未真实落地 ChInsetGroup）: ${line}`)
         }
       })
     }
@@ -939,6 +944,15 @@ async function main() {
       if (pg.clickExpr || pg.clickSelector) {
         await triggerClick(cdp, sessionId, pg.clickExpr || pg.clickSelector)
       }
+      // 八期 B-02：助手「待确认卡片」是纯前端组件，AI 通道故障时真对话调不出来。
+      // 用 App.vue 暴露的只读组件根 + ChannelAgentPanel.previewPending 注入一份确定的
+      // pending 状态，让 AgentPendingForm 的 ChInsetGroup 模板真的渲染并被 X 光取证。
+      if (pg.injectPendingAgent) {
+        const expr = fs.readFileSync(path.join(repoRoot, '.rvtmp', 'agent-pending-click.js'), 'utf8')
+        const r = await cdp.send('Runtime.evaluate', { returnByValue: true, expression: expr }, sessionId).catch(() => null)
+        if (!r?.result?.value) failures.push(`[${pg.name}] 助手待确认卡片注入失败（拿不到 ChannelAgentPanel.previewPending）`)
+        await sleep(1200)
+      }
       await measureAndCapture(cdp, sessionId, pg, shotDir, failures, xrayLines)
     }
 
@@ -954,7 +968,47 @@ async function main() {
   }
 
   const xrayPath = path.join(tmpDir, 'ui-xray-summary.txt')
-  fs.writeFileSync(xrayPath, xrayLines.join('\n'), 'utf8')
+  // 八期：报告按页合并写回——同一张图只保留最新一节，其余历史页取证原样保留。
+  // 起因：定向探针（--only-extra）会把整份报告覆盖成只剩当次几张图，
+  // 复审时「声称补录的取证行」在文件里根本不存在。报告必须是累计的单份最终文件。
+  const existing = fs.existsSync(xrayPath) ? fs.readFileSync(xrayPath, 'utf8') : ''
+  // 旧版报告曾被写坏（逐字符换行），这里识别并直接丢弃，只保留本次新报告
+  const existingUsable = existing && !/\n\s*\n\s*\n/.test(existing) && existing.split('\n').every((line) => line.length < 400)
+  const sectionKey = (block) => {
+    const m = block.match(/^## \[([^\]]+)\]/m)
+    return m ? m[1] : null
+  }
+  const splitSections = (text) => {
+    const head = []
+    const sections = []
+    let current = null
+    for (const line of text.split('\n')) {
+      if (line.startsWith('## [')) {
+        current = [line]
+        sections.push(current)
+      } else if (current) {
+        current.push(line)
+      } else {
+        head.push(line)
+      }
+    }
+    return { head: head.join('\n').replace(/\s+$/, ''), sections: sections.map((s) => s.join('\n').replace(/\s+$/, '')) }
+  }
+  const fresh = splitSections(xrayLines.join('\n'))
+  const merged = new Map()
+  if (existingUsable) {
+    const prev = splitSections(existing)
+    for (const block of prev.sections) {
+      const key = sectionKey(block)
+      if (key) merged.set(key, block)
+    }
+  }
+  for (const block of fresh.sections) {
+    const key = sectionKey(block)
+    if (key) merged.set(key, block)
+  }
+  const mergedText = [fresh.head, '', [...merged.values()].join('\n\n'), ''].join('\n')
+  fs.writeFileSync(xrayPath, mergedText, 'utf8')
 
   if (failures.length > 0) {
     console.error('❌ [真机浏览器像素门禁拦截] 发现致命渲染破损，请立即修复后重测：')

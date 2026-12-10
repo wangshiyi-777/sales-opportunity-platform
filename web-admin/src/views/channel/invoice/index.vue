@@ -153,6 +153,15 @@ v-if="scope.row.status === 'issued'" v-hasPermi="['channel:invoice:void']" link 
   </ContentWrap>
 
   <ContentWrap v-if="isApple && !firstLoading" class="!mt-12px !mb-0">
+    <div class="inv-metrics" aria-live="polite">
+      <span>本页 <b>{{ list.length }}</b> 张票</span>
+      <i class="inv-metrics__sep"></i>
+      <span>合计 <b>{{ amountFormatter(null, null, pageAmount) }}</b></span>
+      <i class="inv-metrics__sep"></i>
+      <span class="is-muted">已开票 {{ pageIssued }}</span>
+      <i class="inv-metrics__sep"></i>
+      <span class="is-muted">待开票 {{ pageDraft }}</span>
+    </div>
     <AppleInvoiceTable
       :rows="list"
       :loading="loading"
@@ -210,6 +219,12 @@ const loading = ref(true)
 const firstLoading = ref(true)
 const list = ref<Invoice[]>([])
 const total = ref(0)
+/** 新版卡片台账顶部的单行标尺：本页几张、合计多少、已开/待开各几条 */
+const pageAmount = computed(() =>
+  list.value.reduce((sum, row) => sum + (Number(row.amount) || 0), 0)
+)
+const pageIssued = computed(() => list.value.filter((row) => row.status === 'issued').length)
+const pageDraft = computed(() => list.value.filter((row) => row.status === 'draft').length)
 const queryFormRef = ref()
 const formRef = ref()
 const issueRef = ref()
@@ -249,3 +264,34 @@ onMounted(() => {
   getList()
 })
 </script>
+
+<style scoped>
+/* 八期 B-05：新版卡片台账顶部的单行标尺（0.5px 竖切线，等宽数字） */
+.inv-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  padding: 0 2px 9px;
+  font-size: 12px;
+  color: var(--ap-ink-2);
+}
+
+.inv-metrics b {
+  font-family: var(--ap-font-num);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  color: var(--ap-ink-1);
+}
+
+.inv-metrics .is-muted {
+  color: var(--ap-ink-3);
+}
+
+.inv-metrics__sep {
+  width: 0.5px;
+  height: 12px;
+  background: var(--ap-line);
+}
+</style>
