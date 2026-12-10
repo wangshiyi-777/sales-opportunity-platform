@@ -46,6 +46,72 @@ public class ChannelMobileQueryService {
     @Resource
     private ChannelReminderService reminderService;
 
+    /**
+     * 十二期修复：侧栏角标计数。
+     *
+     * <p>前端（AppleShellSidebar）会请求 `/channel/mobile/nav-counts` 拿三个角标数字，
+     * 但后端一直没有这个接口，导致每次进页面都报「请求地址不存在」。
+     * 这里按现有口径统计：工作台 = 我的未完成待办；项目 = 我名下未关闭交付事项 + 临期里程碑；
+     * 财务 = 待处理的财务指令 + 待我拍板的平账扣减（没有权限的项返回 0，不报错）。
+     */
+    public Map<String, Object> navCounts() {
+        businessGuard.requirePermission("channel:task:query");
+        Long actor = businessGuard.actor();
+        Map<String, Object> counts = new LinkedHashMap<>();
+        long dashboard = 0;
+        long project = 0;
+        long finance = 0;
+
+        // 工作台：与首页「今天要做的」同一口径（去掉 60 天以上的静态缺漏）
+        try {
+            var split = staleSplitter.split(reminderService.risksForDashboard());
+            dashboard = split.recent().stream()
+                    .filter(risk -> risk.getOwnerUserId() == null || actor.equals(risk.getOwnerUserId()))
+                    .count();
+        } catch (RuntimeException error) {
+            dashboard = 0;
+        }
+
+        // 项目：我名下未关闭的交付事项
+        try {
+            Integer items = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM channel_delivery_item WHERE tenant_id=? AND deleted=0"
+                            + " AND assignee_user_id=? AND status<>'closed'",
+                    Integer.class, tenant(), actor);
+            project = items == null ? 0 : items;
+        } catch (RuntimeException error) {
+            project = 0;
+        }
+
+        // 财务：待处理指令 + 待拍板扣减（各自没有权限时跳过）
+        if (businessGuard.hasPermission("channel:finance:instruction:handle")) {
+            try {
+                Integer instructions = jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM channel_finance_instruction WHERE tenant_id=? AND deleted=0 AND status='pending'",
+                        Integer.class, tenant());
+                finance += instructions == null ? 0 : instructions;
+            } catch (RuntimeException ignored) {
+                // 统计失败不影响其它角标
+            }
+        }
+        if (businessGuard.hasPermission("channel:finance:secret")) {
+            try {
+                Integer deductions = jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM channel_receivable_deduction WHERE tenant_id=? AND deleted=0"
+                                + " AND status='pending_approval'",
+                        Integer.class, tenant());
+                finance += deductions == null ? 0 : deductions;
+            } catch (RuntimeException ignored) {
+                // 同上
+            }
+        }
+
+        counts.put("dashboard", dashboard);
+        counts.put("project", project);
+        counts.put("finance", finance);
+        return counts;
+    }
+
     public Map<String, Object> home() {
         businessGuard.requirePermission("channel:task:query");
         Long actor = businessGuard.actor();

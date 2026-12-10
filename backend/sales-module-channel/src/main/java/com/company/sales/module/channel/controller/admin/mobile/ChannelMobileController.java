@@ -87,6 +87,19 @@ public class ChannelMobileController {
         return success(bootstrapService.bootstrap());
     }
 
+    /**
+     * 十二期修复：侧栏角标计数（工作台 / 项目 / 财务）。
+     *
+     * <p>前端 AppleShellSidebar 一直在请求这个地址，后端此前没有实现，
+     * 每次进页面都会报「请求地址不存在: admin-api/channel/mobile/nav-counts」。
+     */
+    @GetMapping("/nav-counts")
+    @Operation(summary = "侧栏角标：工作台待办 / 项目交付事项 / 财务待处理")
+    @PreAuthorize("@ss.hasPermission('channel:task:query')")
+    public CommonResult<Map<String, Object>> navCounts() {
+        return success(queryService.navCounts());
+    }
+
     @GetMapping("/my-work")
     @Operation(summary = "移动端：我名下未关闭的交付事项 + 临期里程碑")
     @PreAuthorize("@ss.hasPermission('channel:delivery-item:query')")
