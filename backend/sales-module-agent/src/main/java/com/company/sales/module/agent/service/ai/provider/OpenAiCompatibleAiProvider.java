@@ -105,12 +105,13 @@ public class OpenAiCompatibleAiProvider extends AbstractAiProvider {
             hasOptions = true;
         }
 
+        // 五期修复：`include_reasoning` 只有部分供应商接受，很多会直接返回 422
+        // （extra_forbidden）。原来「模型标注支持推理就当它接受」，一旦标注不准，
+        // 整个对话和拆单链路全部 422——实测已踩过两次（DeepSeek-V4.1、GLM 5.3）。
+        // 现在改成：只有模型配置里**显式**写了 includeReasoning 才发送，绝不靠标注推断。
         Boolean includeReasoning = getConfigBoolean(context.getConfig(), "includeReasoning", "include_reasoning");
-        if (includeReasoning == null && isReasoningEnabled(context)) {
-            includeReasoning = true;
-        }
-        if (includeReasoning != null) {
-            builder.additionalBodyParam("include_reasoning", includeReasoning);
+        if (Boolean.TRUE.equals(includeReasoning)) {
+            builder.additionalBodyParam("include_reasoning", Boolean.TRUE);
             hasOptions = true;
         }
 
