@@ -324,7 +324,7 @@ public class ChannelRepoDeepAgentService {
      * 克隆失败不挡分析——读文件还能走接口。
      */
     private void ensureMirror(Long repositoryId) {
-        DevRepositoryDO repository = repositoryService.get(repositoryId);
+        DevRepositoryDO repository = repositoryService.getForSystem(repositoryId);
         if (repository == null || mirrorService.hasMirror(repository)) {
             return;
         }

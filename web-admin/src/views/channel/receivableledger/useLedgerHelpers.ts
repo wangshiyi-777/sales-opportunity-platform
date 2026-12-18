@@ -82,8 +82,12 @@ export const FOCUS = [
   { value: 'invoice_no_missing', label: '发票号待补' }
 ]
 
-/** 可复制的三类筛选清单：标题、取数口径、金额列 */
+/** 可复制的筛选清单：标题、取数口径、金额列（含默认「全部未收齐」，否则导出按钮可点但静默无反应） */
 export const COPY_FOCUS: Record<string, { title: string; amount: (row: ReceivableLedger) => number }> = {
+  all: {
+    title: '全部未收齐',
+    amount: (row) => Number(row.contractAmount ?? 0) - Number(row.received ?? 0)
+  },
   overdue: { title: '逾期未收', amount: (row) => Number(row.overdue ?? 0) },
   invoiced_not_received: { title: '开票未收', amount: (row) => Number(row.invoicedUnreceived ?? 0) },
   signed_not_invoiced: { title: '签了未开票', amount: (row) => Number(row.uninvoiced ?? 0) }

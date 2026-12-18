@@ -1654,7 +1654,7 @@ const reload = async () => {
 /** 里程碑模板名（页面显示「模板：xxx」），取默认模板 */
 const templateName = ref('')
 const loadTemplateName = async () => {
-  if (templateName.value) return
+  if (templateName.value || !checkPermi(['channel:acceptance:query'])) return
   try {
     const list = (await MilestoneTemplateApi.getList()) ?? []
     templateName.value = (list.find((item) => item.isDefault) ?? list[0])?.name ?? ''
@@ -1669,7 +1669,7 @@ const projectId = computed(() => projects.value[0]?.id)
 /** 重新拉本项目的里程碑（覆盖原来的分页取数） */
 const loadMilestones = async () => {
   const id = projectId.value
-  if (!id) {
+  if (!id || !checkPermi(['channel:acceptance:query'])) {
     acceptances.value = []
     return
   }
@@ -2339,14 +2339,22 @@ const onChannelChanged = (event: globalThis.Event) => {
 onMounted(() => window.addEventListener(CHANNEL_DATA_CHANGED, onChannelChanged))
 onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, onChannelChanged))
 
+/**
+ * inline 模式下正在进行的取数。
+ *
+ * <p>深链带 action（从项目看板点「记跟进」直接跳进来）时，open() 会先于这里落定被调用；
+ * 若不等它，canWriteCommercial 还是初始的 false，表单就永远弹不出来。
+ */
+let inlineLoading: Promise<void> | undefined
+
 /** inline 模式（项目详情整页）：给了 opportunityId 就自己取数 */
-const loadInline = async (id: number) => {
+const loadInline = (id: number) => {
   opportunity.value = { id } as Opportunity
   activeTab.value = 'overview'
   activeGroup.value = 'overview'
   loadClues(id)
-  await nextTick()
-  await handleOpen()
+  inlineLoading = nextTick().then(() => handleOpen())
+  return inlineLoading
 }
 watch(
   () => props.inlineId,
@@ -2359,6 +2367,8 @@ watch(
 )
 
 const open = async (_row: Opportunity, tab?: string, action?: 'followup' | 'receipt') => {
+  // 深链带 action 时 open() 可能早于 inline 取数落定，先等这一轮取完再判行级许可位
+  if (inlineLoading) await inlineLoading.catch(() => undefined)
   if (tab && visibleGroups.value.some((group) => group.tabs.includes(tab))) jumpTo(tab)
   await nextTick()
   // 行级许可位：跨单 DELIVERY_ONLY 不出写操作入口（后端 lockOpportunity 会 403）

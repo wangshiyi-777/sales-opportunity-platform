@@ -27,7 +27,7 @@
 
       <Message class="lg-top__msg" color="var(--tx2)" />
 
-      <div class="lg-top__ap">
+      <div ref="apBox" class="lg-top__ap">
         <button
           type="button"
           class="lg-top__icon"
@@ -64,6 +64,7 @@
 
 <script setup lang="ts">
 import type { RouteLocationNormalizedLoaded } from 'vue-router'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { UserInfo } from '@/layout/components/UserInfo'
 import { Message } from '@/layout/components/Message'
 import TenantVisit from '@/layout/components/TenantVisit/index.vue'
@@ -94,6 +95,28 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ 'update:appearanceOpen': [value: boolean] }>()
 void props
+
+const apBox = ref<HTMLElement | null>(null)
+
+/** 点浮层外面或按 Esc 就收起：面板没有自己的遮罩，不能一直挂在屏幕上挡事 */
+const onDocPointerDown = (event: MouseEvent) => {
+  if (!props.appearanceOpen) return
+  const target = event.target as Node | null
+  if (apBox.value && target && apBox.value.contains(target)) return
+  emit('update:appearanceOpen', false)
+}
+const onDocKeydown = (event: KeyboardEvent) => {
+  if (event.key === 'Escape' && props.appearanceOpen) emit('update:appearanceOpen', false)
+}
+
+onMounted(() => {
+  document.addEventListener('mousedown', onDocPointerDown, true)
+  document.addEventListener('keydown', onDocKeydown)
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('mousedown', onDocPointerDown, true)
+  document.removeEventListener('keydown', onDocKeydown)
+})
 </script>
 
 <style scoped>

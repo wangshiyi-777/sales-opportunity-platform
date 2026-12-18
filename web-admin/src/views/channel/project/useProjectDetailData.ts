@@ -11,6 +11,7 @@ import { AcceptanceApi, type Acceptance } from '@/api/channel/acceptance'
 import { OpportunityPartyApi } from '@/api/channel/opportunityparty'
 import { PartyApi } from '@/api/channel/party'
 import { EvidenceApi } from '@/api/channel/evidence'
+import { checkPermi } from '@/utils/permission'
 
 /**
  * 项目详情取数（从 project/detail.vue 机械抽出）：详情 / 金额汇总 / 合同链路 / 项目状态 / 里程碑 /
@@ -25,6 +26,8 @@ export const useProjectDetailData = (deps: {
 
   const loading = ref(false)
   const opp = ref<Opportunity>()
+  /** 这一单当前用户无权查看 */
+  const noAccess = ref(false)
   const amounts = ref<OpportunityAmountSummary>()
   const chain = ref<OpportunityChainStatus>()
   /** 合同链路（chain status）是否拉取失败：失败时显示「—/加载失败」，不把空数据当「0 份已签」 */
@@ -72,8 +75,17 @@ export const useProjectDetailData = (deps: {
     loading.value = true
     chainFailed.value = false
     try {
-      const [detail, summary, chainList, projects, parties, evidence] = await Promise.all([
-        OpportunityApi.getOpportunity(id.value),
+      // 先看这一单能不能看：无权时 /get 返回空对象（不报错），旧实现照样并发打金额 / 链路等接口，
+      // 每个都 403 刷红，页面还渲染一张全是「—」的空壳（e2e-full bug 清扫 A）
+      const detail = await OpportunityApi.getOpportunity(id.value)
+      if (seq !== loadSeq) return
+      if (!detail?.id) {
+        noAccess.value = true
+        opp.value = undefined
+        return
+      }
+      noAccess.value = false
+      const [summary, chainList, projects, parties, evidence] = await Promise.all([
         OpportunityApi.getAmountSummary(id.value).catch(() => undefined),
         OpportunityApi.getChainStatus([id.value]).catch(() => {
           // 合同链路拉取失败：标记出来，页面上按「—/加载失败」显示，不冒充 0 份已签
@@ -87,12 +99,17 @@ export const useProjectDetailData = (deps: {
         }).catch(() => ({
           list: []
         })),
-        OpportunityPartyApi.getOpportunityPartyPage({
-          pageNo: 1,
-          pageSize: 50,
-          opportunityId: id.value
-        }).catch(() => ({ list: [] })),
-        EvidenceApi.list(id.value).catch(() => [])
+        // 参与方 / 价格凭证各自有独立权限码，没权的人不要打这两枪（会在每个详情页刷 403）
+        checkPermi(['channel:opportunity-party:query'])
+          ? OpportunityPartyApi.getOpportunityPartyPage({
+              pageNo: 1,
+              pageSize: 50,
+              opportunityId: id.value
+            }).catch(() => ({ list: [] }))
+          : Promise.resolve({ list: [] }),
+        checkPermi(['channel:debt:query'])
+          ? EvidenceApi.list(id.value).catch(() => [])
+          : Promise.resolve([])
       ])
       // 已被更新的切换发起，丢弃这次迟到的结果
       if (seq !== loadSeq) return
@@ -102,9 +119,10 @@ export const useProjectDetailData = (deps: {
       projectStatus.value = projects?.list?.[0]?.status
       evidenceCount.value = Array.isArray(evidence) ? evidence.length : 0
       projectId.value = projects?.list?.[0]?.id
-      const milestoneList = projectId.value
-        ? ((await AcceptanceApi.listByProject(projectId.value).catch(() => [])) ?? [])
-        : []
+      const milestoneList =
+        projectId.value && checkPermi(['channel:acceptance:query'])
+          ? ((await AcceptanceApi.listByProject(projectId.value).catch(() => [])) ?? [])
+          : []
       if (seq !== loadSeq) return
       milestones.value = milestoneList
       await resolveNames(parties?.list ?? [])
@@ -147,6 +165,7 @@ export const useProjectDetailData = (deps: {
   })
 
   return {
+    noAccess,
     loading,
     opp,
     amounts,

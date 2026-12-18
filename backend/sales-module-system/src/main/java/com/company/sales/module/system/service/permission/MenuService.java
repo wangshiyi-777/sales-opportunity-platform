@@ -68,6 +68,12 @@ public interface MenuService {
     List<MenuDO> filterDisableMenus(List<MenuDO> list);
 
     /**
+     * 补齐导航树需要的上级目录 / 菜单：角色只授了子菜单、没授上级目录时，前端路由树会丢掉这个子菜单，
+     * 直链打开就是「页面不存在」。补进来的上级只用于搭导航结构，权限码清空，不扩大任何权限。
+     */
+    List<MenuDO> withNavigationAncestors(List<MenuDO> list);
+
+    /**
      * 筛选菜单列表
      *
      * @param reqVO 筛选条件请求 VO

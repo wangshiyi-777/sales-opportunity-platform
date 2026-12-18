@@ -823,22 +823,38 @@ const sendCheckReceiptInstruction = async (row: ReceivableLedger) => {
 }
 
 /** 导出当前筛选为 CSV：财务月末对账要落到 Excel 里逐笔核，复制文字不够用 */
-const exportFocusCsv = async () => {
-  const meta = copyMeta.value
-  if (!meta) return
-  copying.value = true
-  try {
-    const LIMIT = EXPORT_LIMIT
-    const data = await ReceivableLedgerApi.list({
-      pageNo: 1,
-      pageSize: LIMIT,
+/** 后端 PageParam 单页上限 200，超过直接 400；导出按 200 一页往后翻 */
+const EXPORT_PAGE_SIZE = 200
+const fetchAllForExport = async (limit: number) => {
+  const collected: ReceivableLedger[] = []
+  let pageNo = 1
+  let total = 0
+  while (collected.length < limit) {
+    const page = await ReceivableLedgerApi.list({
+      pageNo,
+      pageSize: EXPORT_PAGE_SIZE,
       focus: focus.value,
       channelPartyId: channelPartyId.value,
       keyword: keyword.value || undefined,
       neverTouched: neverTouched.value || undefined,
       over90: over90.value || undefined
     })
-    const rows = (data.list ?? []).filter((row) => meta.amount(row) > 0)
+    const pageRows = page.list ?? []
+    total = Number(page.total ?? collected.length + pageRows.length)
+    collected.push(...pageRows)
+    if (pageRows.length < EXPORT_PAGE_SIZE || collected.length >= total) break
+    pageNo += 1
+  }
+  return { rows: collected.slice(0, limit), total }
+}
+const exportFocusCsv = async () => {
+  const meta = copyMeta.value
+  if (!meta) return
+  copying.value = true
+  try {
+    const LIMIT = EXPORT_LIMIT
+    const data = await fetchAllForExport(LIMIT)
+    const rows = (data.rows ?? []).filter((row) => meta.amount(row) > 0)
     if (!rows.length) {
       message.warning(`当前筛选没有「${meta.title}」的合同`)
       return

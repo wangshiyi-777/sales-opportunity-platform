@@ -112,7 +112,9 @@
           <span v-if="row.status === 'succeeded'" class="airun__muted">—</span>
           <span v-else class="airun__bad">
             {{ failKindLabel(row.failKind) }}
-            <span v-if="row.errorMessage" class="airun__muted"> · {{ row.errorMessage }}</span>
+            <span v-if="row.errorMessage" class="airun__muted">
+              · {{ friendlyCallError(row.errorMessage) }}</span
+            >
           </span>
         </template>
       </el-table-column>
@@ -368,6 +370,25 @@ const pretty = (text?: string | null) => {
   } catch {
     return text
   }
+}
+
+/**
+ * 模型/传输层的英文原始错误对用户没有意义（多半还带内网地址或英文技术串）：
+ * 翻成一句人话，地址换成「模型服务」，中文业务原因原样保留。
+ * 原始错误仍完整保留在「调用明细」里给管理员排查。
+ */
+const friendlyCallError = (raw?: string | null) => {
+  const text = String(raw ?? '').trim()
+  if (!text) return ''
+  if (/not found: limit=|invalid required from role|must be a valid|invalid_request_error/i.test(text))
+    return '模型返回的参数不合法'
+  if (/transport error|SSE|stream read failed|unexpected end of stream|socket/i.test(text))
+    return '模型连接中断'
+  if (/timeout|timed out|deadline/i.test(text)) return '模型响应超时'
+  if (/401|403|unauthorized|invalid api key|invalid_api_key/i.test(text)) return '密钥失效或没有权限'
+  if (/429|rate limit|too many requests/i.test(text)) return '模型限流'
+  if (/insufficient|balance|quota/i.test(text)) return '余额不足'
+  return text.replace(/https?:\/\/\S+/g, '模型服务').slice(0, 120)
 }
 
 const detailVisible = ref(false)

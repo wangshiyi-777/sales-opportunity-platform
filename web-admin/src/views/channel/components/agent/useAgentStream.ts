@@ -10,6 +10,19 @@ import { appendText, pushNote } from './agentSegments'
 
 export { appendText, pushNote }
 
+/**
+ * 模型/传输层抛出的英文技术串（带内网地址）对用户没有意义：
+ * 翻成一句人话，地址换成「模型服务」，其余中文业务原因原样保留。
+ */
+const friendlyError = (raw?: string): string => {
+  const text = String(raw ?? '').trim()
+  if (!text) return '处理失败，请稍后重试'
+  if (/transport error|SSE|stream read failed|unexpected end of stream|socket/i.test(text))
+    return '模型连接中断了，请稍后重试'
+  if (/timeout|timed out|deadline/i.test(text)) return '模型响应超时，请稍后重试'
+  return text.replace(/https?:\/\/\S+/g, '模型服务').slice(0, 200)
+}
+
 export interface AgentStreamDeps {
   scrollToBottom: () => void
   handleWriteDone: (result: { opportunityId?: number; name?: string; toolName?: string }) => void
@@ -81,7 +94,7 @@ export const useAgentStream = (deps: AgentStreamDeps) => {
       }
       case 'ERROR':
         item.status = 'error'
-        pushNote(item, event.error || '处理失败，请稍后重试')
+        pushNote(item, friendlyError(event.error))
         break
       case 'CANCELLED':
         item.status = 'done'
@@ -111,7 +124,7 @@ export const useAgentStream = (deps: AgentStreamDeps) => {
       }
       const target = redirects.get(item) ?? item
       target.status = 'error'
-      pushNote(target, error?.message || '处理失败，请稍后重试')
+      pushNote(target, friendlyError(error?.message))
     } finally {
       liveStreams.delete(item)
       item.activeTool = undefined

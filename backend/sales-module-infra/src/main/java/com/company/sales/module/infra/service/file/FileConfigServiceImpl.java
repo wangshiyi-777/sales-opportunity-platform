@@ -34,6 +34,7 @@ import static com.company.sales.framework.common.exception.util.ServiceException
 import static com.company.sales.framework.common.util.cache.CacheUtils.buildAsyncReloadingCache;
 import static com.company.sales.module.infra.enums.ErrorCodeConstants.FILE_CONFIG_DELETE_FAIL_MASTER;
 import static com.company.sales.module.infra.enums.ErrorCodeConstants.FILE_CONFIG_NOT_EXISTS;
+import static com.company.sales.module.infra.enums.ErrorCodeConstants.FILE_CONFIG_TEST_FAIL;
 
 /**
  * 文件配置 Service 实现类
@@ -189,10 +190,16 @@ public class FileConfigServiceImpl implements FileConfigService {
     @Override
     public String testFileConfig(Long id) throws Exception {
         // 校验存在
-        validateFileConfigExists(id);
-        // 上传文件
-        byte[] content = ResourceUtil.readBytes("file/erweima.jpg");
-        return getFileClient(id).upload(content, "public" + StrUtil.SLASH + IdUtil.fastSimpleUUID() + ".jpg", "image/jpeg");
+        FileConfigDO config = validateFileConfigExists(id);
+        // 上传文件：存储路径不存在 / 不可写 / 远端连不上都会抛异常，
+        // 原实现直接冒到全局兜底，页面上只剩「系统异常（追踪号 …）」，管理员根本不知道哪里配错了
+        try {
+            byte[] content = ResourceUtil.readBytes("file/erweima.jpg");
+            return getFileClient(id).upload(content, "public" + StrUtil.SLASH + IdUtil.fastSimpleUUID() + ".jpg", "image/jpeg");
+        } catch (Exception error) {
+            log.error("[testFileConfig][配置({}/{}) 测试上传失败]", id, config.getName(), error);
+            throw exception(FILE_CONFIG_TEST_FAIL, StrUtil.blankToDefault(error.getMessage(), error.getClass().getSimpleName()));
+        }
     }
 
     @Override

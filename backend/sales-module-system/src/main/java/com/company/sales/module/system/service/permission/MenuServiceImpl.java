@@ -137,6 +137,30 @@ public class MenuServiceImpl implements MenuService {
     }
 
     @Override
+    public List<MenuDO> withNavigationAncestors(List<MenuDO> menuList) {
+        if (CollUtil.isEmpty(menuList)) {
+            return menuList;
+        }
+        Map<Long, MenuDO> all = convertMap(menuMapper.selectList(), MenuDO::getId);
+        Map<Long, MenuDO> result = new java.util.LinkedHashMap<>();
+        menuList.forEach(menu -> result.put(menu.getId(), menu));
+        for (MenuDO menu : menuList) {
+            Long parentId = menu.getParentId();
+            while (parentId != null && !ObjUtil.equal(parentId, ID_ROOT) && !result.containsKey(parentId)) {
+                MenuDO parent = all.get(parentId);
+                if (parent == null || !CommonStatusEnum.ENABLE.getStatus().equals(parent.getStatus())) {
+                    break;
+                }
+                MenuDO copy = BeanUtils.toBean(parent, MenuDO.class);
+                copy.setPermission("");
+                result.put(parentId, copy);
+                parentId = parent.getParentId();
+            }
+        }
+        return new ArrayList<>(result.values());
+    }
+
+    @Override
     public List<MenuDO> filterDisableMenus(List<MenuDO> menuList) {
         if (CollUtil.isEmpty(menuList)){
             return Collections.emptyList();

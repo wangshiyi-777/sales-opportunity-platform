@@ -148,7 +148,7 @@
 
           <div class="panel__head">
             <h2
-              >今天要做的 <span class="panel__count">{{ lensRisks.length }}</span></h2
+              >今天要做的 <span class="panel__count">{{ filteredRisks.length }}</span></h2
             >
             <ChSegmented
               v-model="segKind"

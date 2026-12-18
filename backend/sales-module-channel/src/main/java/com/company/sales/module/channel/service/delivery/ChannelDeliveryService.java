@@ -1095,8 +1095,14 @@ public class ChannelDeliveryService {
         }
         Map<String, Object> opportunity = jdbcTemplate.queryForMap("SELECT name, owner_user_id, stage FROM channel_opportunity"
                 + " WHERE id=? AND tenant_id=? AND deleted=0", opportunityId, tenant());
+        // 已有已签/已终止的本方合同时必须挂上，否则项目 own_contract_id 为空，
+        // 应收台账 / 损益 / 交付验收按 own_contract_id 的 JOIN 全部查不到这个项目。
+        Long ownContractId = jdbcTemplate.queryForList("SELECT id FROM channel_contract WHERE opportunity_id=? AND tenant_id=?"
+                        + " AND deleted=0 AND kind='own' AND status IN ('signed','terminated')"
+                        + " ORDER BY signed_date DESC, id DESC LIMIT 1", Long.class, opportunityId, tenant())
+                .stream().findFirst().orElse(null);
         ProjectDO project = insertProject(opportunityId, (String) opportunity.get("name"),
-                ((Number) opportunity.get("owner_user_id")).longValue(), null, false, "convert");
+                ((Number) opportunity.get("owner_user_id")).longValue(), ownContractId, false, "convert");
         int milestoneCount = generateMilestones(project.getId(), templateId);
         businessGuard.record(opportunityId, "opportunity", opportunityId, "opportunity_converted_to_project",
                 null, Map.of("projectId", project.getId(), "milestoneCount", milestoneCount), "商机转为交付项目");

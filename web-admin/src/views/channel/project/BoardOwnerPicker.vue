@@ -14,7 +14,7 @@
     popper-class="board-owner__pop"
   >
     <template #reference>
-      <button type="button" class="board-owner" :class="{ 'is-empty': !row.ownerName }" @click.stop="toggle">
+      <button type="button" class="board-owner" :class="{ 'is-empty': !row.ownerName }">
         <span class="board-owner__label">负责人</span>
         <span class="board-owner__name">{{ row.ownerName || '未指定' }}</span>
       </button>
@@ -63,21 +63,20 @@ const saving = ref(false)
 const usersLoading = ref(false)
 const users = ref<{ id: number; nickname: string }[]>([])
 
-const toggle = async () => {
-  visible.value = !visible.value
-  if (visible.value && !users.value.length) {
-    usersLoading.value = true
-    try {
-      const list = await UserApi.getSimpleUserList()
-      users.value = (list ?? []).map((item) => ({
-        id: Number(item.id),
-        nickname: String(item.nickname ?? item.id)
-      }))
-    } finally {
-      usersLoading.value = false
-    }
+/** 打开时再拉一次通讯录：不拉就只剩一个空下拉 */
+watch(visible, async (open) => {
+  if (!open || users.value.length) return
+  usersLoading.value = true
+  try {
+    const list = await UserApi.getSimpleUserList()
+    users.value = (list ?? []).map((item) => ({
+      id: Number(item.id),
+      nickname: String(item.nickname ?? item.id)
+    }))
+  } finally {
+    usersLoading.value = false
   }
-}
+})
 
 const submit = async () => {
   if (!picked.value || saving.value) return

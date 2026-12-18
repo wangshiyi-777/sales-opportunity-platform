@@ -961,6 +961,14 @@ public class ChannelDevRepositoryService {
         return repositoryMapper.selectById(id);
     }
 
+    /**
+     * 后台任务用：没有登录用户，不能走 {@link #get} 的权限校验（会抛「无权访问」，
+     * 深度分析队列每轮都失败、拿不到本地副本，侦察与代码检索整段失效）。只给系统内部调用，不对接口开放。
+     */
+    public DevRepositoryDO getForSystem(Long id) {
+        return repositoryMapper.selectById(id);
+    }
+
     /** 商机下的项目已挂的仓库（商机详情「研发」页签） */
     public List<DevRepositoryDO> byOpportunity(Long opportunityId) {
         businessGuard.requirePermission("channel:project-dev:query");

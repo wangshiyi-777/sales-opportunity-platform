@@ -1,5 +1,10 @@
 <template>
-  <ContentWrap v-loading="loading">
+  <ContentWrap v-if="noAccess">
+    <el-empty description="你没有查看这一单的权限，或这一单已被删除">
+      <el-button type="primary" @click="router.push('/channel/project')">回项目看板</el-button>
+    </el-empty>
+  </ContentWrap>
+  <ContentWrap v-else v-loading="loading">
     <!-- 顶部导航：面包屑已在壳层顶栏统一显示，这里不再重复 -->
     <div class="detail-crumb">
       <ProjectDetailNav
@@ -206,7 +211,7 @@
         ref="bodyRef"
         inline
         compact
-        :inline-id="id"
+        :inline-id="opp?.id ? id : undefined"
         :nav-list="navList"
         @changed="reload"
         @close="closeBody"
@@ -262,6 +267,7 @@ const bodyRef = ref()
 const id = computed(() => Number(route.query.id))
 const {
   loading,
+  noAccess,
   opp,
   amounts,
   chain,

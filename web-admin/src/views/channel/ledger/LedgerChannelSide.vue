@@ -29,10 +29,10 @@
         >
           <div class="side-item__row">
             <span class="side-item__name">{{ item.channelName }}</span>
-            <b class="side-item__amount">{{ formatWan(item.outstandingAmount) }}</b>
+            <b class="side-item__amount">{{ sideAmount(item) }}</b>
           </div>
           <div class="side-item__row side-item__meta">
-            <span>{{ item.projectCount }} 个项目</span>
+            <span>{{ sideMeta(item) }}</span>
             <span
               v-if="healthOf(item.channelPartyId)"
               :class="'is-' + healthOf(item.channelPartyId)!.type"
@@ -73,6 +73,20 @@ const keyword = computed({
   get: () => model.value.keyword,
   set: (v: string) => (model.value = { keyword: v })
 })
+
+/**
+ * 只还款、没有在账项目的渠道（如「未分配到渠道的还款」）：
+ * 还欠不能显示负值，金额位写「—」，说明位写「已还未分配 xx」，
+ * 与右侧 NetBand 的 currentRepaymentOnly 口径保持一致。
+ */
+const repaymentOnly = (item: any) =>
+  Number(item?.projectCount ?? 0) === 0 && Number(item?.repaidAmount ?? 0) > 0
+const sideAmount = (item: any) =>
+  repaymentOnly(item) ? '—' : formatWan(item?.outstandingAmount)
+const sideMeta = (item: any) =>
+  repaymentOnly(item)
+    ? `已还未分配 ${formatWan(item.repaidAmount)}`
+    : `${item?.projectCount ?? 0} 个项目`
 </script>
 
 <style scoped lang="scss">

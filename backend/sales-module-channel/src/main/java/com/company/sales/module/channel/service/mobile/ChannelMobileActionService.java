@@ -241,7 +241,8 @@ public class ChannelMobileActionService {
         // 只要满足「客户联系方式」能力即可（实施/PM 没有售前权限也能看对接人，但看不到渠道商）
         businessGuard.requireOpportunity(opportunityId, false);
         return jdbcTemplate.queryForList(
-                "SELECT pc.name, pc.mobile, pc.phone, pc.title"
+                // 联系人表只有 phone / position 两列（没有 mobile / title）：旧 SQL 每次都报 bad SQL grammar，手机端看不到客户对接人
+                "SELECT pc.name, pc.phone AS mobile, pc.phone, pc.position AS title"
                         + " FROM channel_opportunity_party opp"
                         + " JOIN channel_party_contact pc ON pc.party_id=opp.party_id AND pc.tenant_id=opp.tenant_id AND pc.deleted=0"
                         + " WHERE opp.opportunity_id=? AND opp.tenant_id=? AND opp.deleted=0 AND opp.role='end_customer'"

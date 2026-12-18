@@ -77,6 +77,7 @@ const save = async (rule: ReminderRule) => {
   try {
     await ReminderRuleApi.updateReminderRule({
       id: rule.id,
+      code: rule.code,
       name: rule.name,
       kind: rule.kind,
       enabled: rule.enabled,

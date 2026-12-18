@@ -236,7 +236,9 @@ public class GlobalExceptionHandler {
         if (StrUtil.startWith(ex.getMessage(), "Required request body is missing")) {
             return CommonResult.error(BAD_REQUEST.getCode(), "请求参数类型错误: request body 缺失");
         }
-        return defaultExceptionHandler(ServletUtils.getRequest(), ex);
+        // 请求体本身读不懂（JSON 写错、字段类型对不上等）是调用方的问题，返回 400；
+        // 旧实现落到 defaultExceptionHandler 记成 500「系统异常」并写错误日志，线上会被恶意探测刷屏
+        return CommonResult.error(BAD_REQUEST.getCode(), "请求参数格式不对");
     }
 
     /**
