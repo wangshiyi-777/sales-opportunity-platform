@@ -205,7 +205,7 @@ export const useApiSelect = (option: ApiSelectProps) => {
           const result = data[expr.trim()] // 去除前后空白，以防用户输入带空格的属性名
           if (!result) {
             console.warn(
-              `接口选择器选项模版[${template}][${expr.trim()}] 解析值失败结果为[${result}], 请检查属性名称是否存在于接口返回值中,存在则忽略此条！！！`
+              `接口选择器选项模板[${template}][${expr.trim()}] 解析值失败结果为[${result}], 请检查属性名称是否存在于接口返回值中,存在则忽略此条！！！`
             )
           }
           return result

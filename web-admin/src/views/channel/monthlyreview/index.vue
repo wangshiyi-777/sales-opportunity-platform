@@ -6,6 +6,7 @@
         type="month"
         value-format="YYYY-MM"
         placeholder="选择月份"
+        class="!w-240px"
         :clearable="false"
         @change="load"
       />
@@ -32,24 +33,24 @@
           <el-card shadow="never">
             <div class="stat-label">本月签约</div>
             <div class="stat-value">{{ review?.signedCount ?? 0 }} 份</div>
-            <div class="stat-sub">{{ formatAmount(review?.signedAmount) }}</div>
+            <div class="stat-sub">{{ formatWan(review?.signedAmount) }}</div>
           </el-card>
         </el-col>
         <el-col :span="6">
           <el-card shadow="never">
             <div class="stat-label">本月回款</div>
-            <div class="stat-value">{{ formatAmount(review?.receivedAmount) }}</div>
-            <div class="stat-sub">电信还款 {{ formatAmount(review?.repaymentAmount) }}</div>
+            <div class="stat-value">{{ formatWan(review?.receivedAmount) }}</div>
+            <div class="stat-sub">电信还款 {{ formatWan(review?.repaymentAmount) }}</div>
           </el-card>
         </el-col>
         <el-col :span="6">
           <el-card shadow="never">
             <div class="stat-label">当前欠款</div>
-            <div class="stat-value">{{ formatAmount(review?.debtCurrent) }}</div>
+            <div class="stat-value">{{ formatWan(review?.debtCurrent) }}</div>
             <div class="stat-sub" :class="changeClass">
               <template v-if="review?.debtChange != null">
                 较上次复盘 {{ review.debtChange >= 0 ? '+' : ''
-                }}{{ formatAmount(review.debtChange) }}
+                }}{{ formatWan(review.debtChange) }}
               </template>
               <template v-else>暂无对比</template>
             </div>
@@ -67,7 +68,7 @@
       <el-card shadow="never" class="mb-12px">
         <template #header><b>风险</b></template>
         <ul class="risk-list">
-          <li v-for="(risk, index) in review?.risks || []" :key="index">{{ risk }}</li>
+          <li v-for="(risk, index) in review?.risks || []" :key="index">{{ tidyAmounts(risk) }}</li>
           <!-- 一条风险都没有时给一句明确的话：空白区域会被当成「没加载出来」 -->
           <li v-if="!review?.risks?.length" class="risk-empty">这个月没有需要单独说的风险。</li>
         </ul>
@@ -76,7 +77,7 @@
       <el-card shadow="never">
         <template #header><b>复盘正文</b></template>
         <div class="review-content">{{
-          review?.content || '暂无内容，点击「生成并保存复盘」'
+          tidyAmounts(review?.content) || '暂无内容，点击「生成并保存复盘」'
         }}</div>
       </el-card>
     </div>
@@ -85,7 +86,8 @@
 
 <script setup lang="ts">
 import { MonthlyReview, MonthlyReviewApi } from '@/api/channel/monthlyreview'
-import { formatAmount } from '../components/useChannelFormat'
+import { copyPlainText, formatWan } from '../components/useChannelFormat'
+import { tidyAmounts } from '../components/useMoneyText'
 
 defineOptions({ name: 'ChannelMonthlyReview' })
 
@@ -127,12 +129,9 @@ const generate = async () => {
 
 const copy = async (content: string) => {
   if (!content) return
-  try {
-    await navigator.clipboard.writeText(content)
-    message.success('已复制')
-  } catch {
-    message.warning('复制失败，请手动选择文本')
-  }
+  const ok = await copyPlainText(content)
+  if (ok) message.success('已复制')
+  else message.warning('复制失败，请手动选择文本')
 }
 
 onMounted(load)

@@ -21,7 +21,7 @@ export interface Invoice {
   issuedDate?: string | null
   status?: string
   voidReason?: string | null
-  ownerUserId?: number
+  ownerUserId?: number | null
   attachmentFileIds?: string | null
   remark?: string | null
   createTime?: number | string

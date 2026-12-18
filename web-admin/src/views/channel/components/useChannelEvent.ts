@@ -5,7 +5,7 @@
  * 免得英文码（stale_opportunity / cancel / task…）漏到界面上（样稿 04 的规则）。
  */
 import { getDictLabel } from '@/utils/dict'
-import { formatAmount } from './useChannelFormat'
+import { formatMoneyExact } from './useChannelFormat'
 import { RISK_META } from './riskActions'
 
 export type ChannelTagType = 'primary' | 'success' | 'info' | 'warning' | 'danger'
@@ -204,12 +204,12 @@ export const friendlyValue = (
   targetType: string | undefined,
   resolve: { partyName: (id: any) => string; contractName: (id: any) => string }
 ): string => {
-  if (value === null || value === undefined || value === '') return '-'
+  if (value === null || value === undefined || value === '') return '—'
   if (key === 'stage') return getDictLabel('channel_opportunity_stage', value) || String(value)
   if (key === 'status')
     return getDictLabel(STATUS_DICT[targetType ?? ''] ?? '', value) || String(value)
   if (key === 'role') return getDictLabel('channel_opportunity_party_role', value) || String(value)
-  if (key === 'amount') return formatAmount(value)
+  if (key === 'amount') return formatMoneyExact(value)
   if (key === 'partyId') return resolve.partyName(value)
   if (key === 'contractId') return resolve.contractName(value)
   // 提醒类型：别把 stale_opportunity 这种英文码漏到界面上
@@ -235,5 +235,5 @@ export const statePairs = (
       from: friendlyValue(key, before[key], event.targetType, resolve),
       to: friendlyValue(key, after[key], event.targetType, resolve)
     }))
-    .filter((pair) => !(pair.from === '-' && pair.to === '-'))
+    .filter((pair) => !(pair.from === '—' && pair.to === '—'))
 }

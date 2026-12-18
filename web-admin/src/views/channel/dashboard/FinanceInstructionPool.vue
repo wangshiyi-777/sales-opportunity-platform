@@ -13,14 +13,16 @@
         <div class="fin-card__head">
           <span class="fin-card__opp">{{ item.opportunity_name || '—' }}</span>
           <span class="ch-tag">{{ INSTRUCTION_TYPE_LABELS[item.instruction_type] }}</span>
-          <span class="ch-num fin-card__amount">{{ formatAmount(item.requested_amount, '') }}</span>
+          <span class="ch-num fin-card__amount">{{ formatMoneyExact(item.requested_amount) }}</span>
         </div>
         <div class="fin-card__meta">
           <span>{{ MINE_STATUS[item.status] ?? item.status }}</span>
           <span v-if="item.reply_note" class="ch-text-muted">{{ item.reply_note }}</span>
         </div>
         <div v-if="item.reply_file_ids" class="fin-card__actions">
-          <el-button size="small" link type="primary" @click="downloadReply(item)">下载发票附件</el-button>
+          <el-button size="small" link type="primary" @click="downloadReply(item)"
+            >下载发票附件</el-button
+          >
         </div>
       </div>
     </div>
@@ -36,7 +38,9 @@
         <div v-for="item in invoices" :key="item.id" class="fin-card">
           <div class="fin-card__head">
             <span class="fin-card__opp">{{ item.opportunity_name || '—' }}</span>
-            <span class="ch-num fin-card__amount">{{ formatAmount(item.requested_amount, '') }}</span>
+            <span class="ch-num fin-card__amount">{{
+              formatMoneyExact(item.requested_amount)
+            }}</span>
           </div>
           <div class="fin-card__meta">
             <span>{{ item.contract_name || item.contract_code }}</span>
@@ -63,7 +67,9 @@
         <div v-for="item in receipts" :key="item.id" class="fin-card">
           <div class="fin-card__head">
             <span class="fin-card__opp">{{ item.opportunity_name || '—' }}</span>
-            <span class="ch-num fin-card__amount">{{ formatAmount(item.requested_amount, '') }}</span>
+            <span class="ch-num fin-card__amount">{{
+              formatMoneyExact(item.requested_amount)
+            }}</span>
           </div>
           <div class="fin-card__meta">
             <span>{{ item.contract_name || item.contract_code }}</span>
@@ -82,13 +88,17 @@
     <el-dialog v-model="receiptVisible" title="确认已到账" width="460px" append-to-body>
       <el-form label-position="top">
         <el-form-item label="项目">{{ current?.opportunity_name }}</el-form-item>
-        <el-form-item v-if="current?.plan_name || current?.contract_amount != null" label="核对金额">
+        <el-form-item
+          v-if="current?.plan_name || current?.contract_amount != null"
+          label="核对金额"
+        >
           <div class="fin-dialog__ctx">
             <div v-if="current?.plan_name">
-              本期 {{ current.plan_name }}，还差 {{ formatAmount(current.plan_outstanding, '') }}
+              本期 {{ current.plan_name }}，还差 {{ formatMoneyExact(current.plan_outstanding) }}
             </div>
             <div v-if="current?.contract_amount != null">
-              合同 {{ formatAmount(current.contract_amount, '') }}，已收 {{ formatAmount(current.contract_received, '') }}
+              合同 {{ formatMoneyExact(current.contract_amount) }}，已收
+              {{ formatMoneyExact(current.contract_received) }}
             </div>
           </div>
         </el-form-item>
@@ -96,16 +106,32 @@
           <el-input v-model="receiptForm.receivedAmount" class="!w-220px">
             <template #append>元</template>
           </el-input>
-          <div class="fin-dialog__hint">商务报称 {{ formatAmount(current?.requested_amount, '') }}</div>
+          <div class="fin-dialog__hint"
+            >商务报称 {{ formatMoneyExact(current?.requested_amount) }}</div
+          >
         </el-form-item>
         <el-form-item label="到账日期">
-          <el-date-picker v-model="receiptForm.receivedDate" type="date" value-format="YYYY-MM-DD" class="!w-full" />
+          <el-date-picker
+            v-model="receiptForm.receivedDate"
+            type="date"
+            value-format="YYYY-MM-DD"
+            class="!w-full"
+          />
         </el-form-item>
         <el-form-item label="付款方">
-          <ChannelPartySelect v-model="receiptForm.payerPartyId" :opportunity-id="current?.opportunity_id" role="payer" />
+          <ChannelPartySelect
+            v-model="receiptForm.payerPartyId"
+            :opportunity-id="current?.opportunity_id"
+            role="payer"
+          />
         </el-form-item>
         <el-form-item label="备注">
-          <el-input v-model="receiptForm.note" type="textarea" :rows="2" placeholder="如：建行基本户 15:20 入账" />
+          <el-input
+            v-model="receiptForm.note"
+            type="textarea"
+            :rows="2"
+            placeholder="如：建行基本户 15:20 入账"
+          />
         </el-form-item>
       </el-form>
       <!-- E-12：这笔钱核销到哪一期——自动配对最吻合的一期，也可手动点别的期 -->
@@ -122,7 +148,9 @@
         <!-- 平账申请必须带凭证，否则后端会拒收；这里直接让用户上传 -->
         <div v-if="receiptForm.withBankFee" class="fin-dialog__fee-upload">
           <ChannelUploadFile v-model="receiptForm.deductionFileIds" :limit="3" />
-          <div class="fin-dialog__tip">请上传银行扣费回单等凭证；不上传则只记备注，不自动发起平账申请。</div>
+          <div class="fin-dialog__tip"
+            >请上传银行扣费回单等凭证；不上传则只记备注，不自动发起平账申请。</div
+          >
         </div>
       </el-form-item>
       <div class="fin-dialog__tip">确认后会自动建到账单、确认到账并顺位核销，一步完成。</div>
@@ -145,7 +173,12 @@
           <el-input v-model="issueForm.invoiceNo" placeholder="选填" />
         </el-form-item>
         <el-form-item label="开票日期">
-          <el-date-picker v-model="issueForm.issuedDate" type="date" value-format="YYYY-MM-DD" class="!w-full" />
+          <el-date-picker
+            v-model="issueForm.issuedDate"
+            type="date"
+            value-format="YYYY-MM-DD"
+            class="!w-full"
+          />
         </el-form-item>
         <el-form-item label="电子发票附件（拖入后自动识票预填）">
           <ChannelUploadFile v-model="issueForm.replyFileIds" :limit="5" @change="onInvoiceFile" />
@@ -177,7 +210,7 @@ import ChannelUploadFile from '../components/ChannelUploadFile.vue'
 import ChannelPartySelect from '../components/ChannelPartySelect.vue'
 import ReceiptPlanMatcher from '../finance/ReceiptPlanMatcher.vue'
 import { useContractPlans } from '../finance/useContractPlans'
-import { formatAmount, formatDateTime } from '../components/useChannelFormat'
+import { formatAmount, formatDateTime, formatMoneyExact } from '../components/useChannelFormat'
 import { checkPermi } from '@/utils/permission'
 import { resolveChannelFile } from '../components/useChannelFiles'
 import { ElMessageBox } from 'element-plus'
@@ -206,7 +239,10 @@ const MINE_STATUS: Record<string, string> = {
 /** 下载回传的电子发票：先把 infra_file 编号换成真实 URL 再打开（路径 /get 只返回元数据 JSON） */
 const downloadReply = async (item: FinanceInstruction) => {
   const ids = String(item.reply_file_ids || '').replace(/[\[\]"]/g, '')
-  const first = ids.split(',').map((id) => id.trim()).find(Boolean)
+  const first = ids
+    .split(',')
+    .map((id) => id.trim())
+    .find(Boolean)
   if (!first) return
   const file = await resolveChannelFile(Number(first))
   if (file?.url) window.open(file.url)
@@ -215,7 +251,11 @@ const invoices = ref<FinanceInstruction[]>([])
 const receipts = ref<FinanceInstruction[]>([])
 const current = ref<FinanceInstruction>()
 
-const INVOICE_TYPES: Record<string, string> = { special: '专票', normal: '普票', electronic: '电子票' }
+const INVOICE_TYPES: Record<string, string> = {
+  special: '专票',
+  normal: '普票',
+  electronic: '电子票'
+}
 const invoiceTypeLabel = (type: string) => INVOICE_TYPES[type] ?? type
 
 /** 购方四要素：财务开票要复制税号/开户行 */
@@ -253,7 +293,9 @@ const load = async () => {
 const receiptVisible = ref(false)
 /** 这一单还没收清的期次（选核销目标用） */
 const { plans: receiptPlans, load: loadReceiptPlans } = useContractPlans()
-const receiptForm = reactive<ReceiptConfirmRequest & { withBankFee: boolean; deductionFileIds: string }>({
+const receiptForm = reactive<
+  ReceiptConfirmRequest & { withBankFee: boolean; deductionFileIds: string }
+>({
   receivedAmount: 0,
   receivedDate: null,
   payerPartyId: null,
@@ -267,7 +309,9 @@ const receiptForm = reactive<ReceiptConfirmRequest & { withBankFee: boolean; ded
 
 /** 报称金额与实际到账的差额（常见是银行手续费） */
 const shortfall = () =>
-  Math.round(((current.value?.requested_amount ?? 0) - Number(receiptForm.receivedAmount || 0)) * 100) / 100
+  Math.round(
+    ((current.value?.requested_amount ?? 0) - Number(receiptForm.receivedAmount || 0)) * 100
+  ) / 100
 
 const openReceipt = async (item: FinanceInstruction) => {
   current.value = item
@@ -320,8 +364,17 @@ const submitReceipt = async () => {
   }
   saving.value = true
   try {
-    await FinanceInstructionApi.confirmReceipt(current.value!.id, { ...receiptForm, receivedAmount: amount })
+    const result = await FinanceInstructionApi.confirmReceipt(current.value!.id, {
+      ...receiptForm,
+      receivedAmount: amount
+    })
     message.success('已确认到账并核销')
+    // P2：手续费平账是提交后异步发起；缺附件时后端返回 skipped，提示财务补凭证
+    if (result?.bankFee === 'skipped') {
+      message.warning('手续费平账需要凭证，已跳过自动发起，请在平账页带凭证补一张')
+    } else if (result?.bankFee === 'queued') {
+      message.info('手续费平账申请已按凭证发起，待总控审批')
+    }
     receiptVisible.value = false
     await load()
   } finally {
@@ -340,7 +393,14 @@ const notArrived = async (item: FinanceInstruction) => {
 }
 
 const issueVisible = ref(false)
-const issueForm = reactive<InvoiceIssuedRequest>({ amount: 0, invoiceNo: '', issuedDate: null, invoiceType: null, replyFileIds: '', note: '' })
+const issueForm = reactive<InvoiceIssuedRequest>({
+  amount: 0,
+  invoiceNo: '',
+  issuedDate: null,
+  invoiceType: null,
+  replyFileIds: '',
+  note: ''
+})
 
 const openIssue = (item: FinanceInstruction) => {
   current.value = item
@@ -406,7 +466,9 @@ const submitIssue = async () => {
 }
 
 /** 四期：0 条待处理时整块不渲染，占高为 0（铁律） */
-const hasData = computed(() => invoices.value.length + receipts.value.length + mine.value.length > 0)
+const hasData = computed(
+  () => invoices.value.length + receipts.value.length + mine.value.length > 0
+)
 
 onMounted(load)
 </script>

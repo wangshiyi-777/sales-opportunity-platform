@@ -8,6 +8,9 @@ export interface AppleInvoiceRow {
   invoiceType?: string | null
   amount?: number | string | null
   openDate?: string | null
+  /** 后端真实字段是 issuedDate（老数据 / Excel 导入行偶有 openDate 兜底） */
+  issuedDate?: string | null
+  ownerUserId?: number | null
   status?: string | null
   [key: string]: any
 }
@@ -23,7 +26,7 @@ export interface AppleInvoiceRow {
  *   这里改成「一行一张紧凑卡片」：左主信息 + 右金额 + 底部凭证与操作栏，
  *   任何屏幕宽度都不会互相遮挡；经典老版仍用原 el-table，一行不改。
  */
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 import ChIcon from '../components/ChIcon.vue'
 import ChBadge from '../components/ChBadge.vue'
 import ChEmpty from '../components/ChEmpty.vue'
@@ -41,7 +44,10 @@ const props = withDefaults(
   { loading: false }
 )
 
-const { opportunityName, contractName, receivablePlanName } = useChannelNames()
+const { opportunityName, contractName, receivablePlanName, userName, loadUsers } = useChannelNames()
+onMounted(() => {
+  void loadUsers()
+})
 
 /** 卡片副行说人话：把「（Excel 导入）」「（原表无分期）」这类系统来源标记摘掉，只留业务名 */
 const humanize = (text?: string | null) =>
@@ -63,7 +69,10 @@ const statusLabel = (status?: string | null) => {
 const typeLabel = (row: AppleInvoiceRow) => {
   const hit = (row.invoiceType || '') as string
   if (!hit) return ''
-  return { special: '增值税专用发票', normal: '增值税普通发票', special_old: '增值税专用发票' }[hit] || hit
+  return (
+    { special: '增值税专用发票', normal: '增值税普通发票', special_old: '增值税专用发票' }[hit] ||
+    hit
+  )
 }
 
 const typeTone = (row: AppleInvoiceRow) =>
@@ -79,7 +88,12 @@ const emit = defineEmits<{
   (e: 'issue', row: AppleInvoiceRow): void
   (e: 'red-offset', row: AppleInvoiceRow): void
   (e: 'void', row: AppleInvoiceRow): void
+  (e: 'fill-no', row: AppleInvoiceRow): void
 }>()
+
+/** 已开票但票号还是空/占位「原表未记录」：给一个补录入口（e2e-full v5 P1-6） */
+const needsInvoiceNo = (row: AppleInvoiceRow) =>
+  row.status === 'issued' && (!row.invoiceNo || row.invoiceNo === '原表未记录')
 </script>
 
 <template>
@@ -111,7 +125,12 @@ const emit = defineEmits<{
         <span class="inv-row__kv">
           <ChIcon name="calendar" :size="12.5" />
           <em>开票日</em>
-          <b>{{ row.openDate || '—' }}</b>
+          <b>{{ row.issuedDate || row.openDate || '—' }}</b>
+        </span>
+        <span v-if="userName(row.ownerUserId)" class="inv-row__kv">
+          <ChIcon name="user" :size="12.5" />
+          <em>负责人</em>
+          <b>{{ userName(row.ownerUserId) }}</b>
         </span>
         <ChBadge v-if="typeLabel(row)" :tone="typeTone(row)" :pulse="false">
           {{ typeLabel(row) }}
@@ -119,11 +138,18 @@ const emit = defineEmits<{
       </div>
 
       <footer class="inv-row__actions">
-        <button type="button" class="inv-row__act" @click="emit('edit', row)">
+        <button
+          v-if="row.status === 'draft'"
+          v-hasPermi="['channel:invoice:update']"
+          type="button"
+          class="inv-row__act"
+          @click="emit('edit', row)"
+        >
           <ChIcon name="edit" :size="12.5" />编辑
         </button>
         <button
           v-if="row.status === 'draft'"
+          v-hasPermi="['channel:invoice:issue']"
           type="button"
           class="inv-row__act is-cobalt"
           @click="emit('issue', row)"
@@ -132,6 +158,7 @@ const emit = defineEmits<{
         </button>
         <button
           v-if="row.status === 'issued'"
+          v-hasPermi="['channel:invoice:void']"
           type="button"
           class="inv-row__act is-amber"
           @click="emit('red-offset', row)"
@@ -140,31 +167,56 @@ const emit = defineEmits<{
         </button>
         <button
           v-if="['draft', 'issued'].includes(row.status || '')"
+          v-hasPermi="['channel:invoice:void']"
           type="button"
           class="inv-row__act is-ruby"
           @click="emit('void', row)"
         >
           <ChIcon name="x-circle" :size="12.5" />{{ row.status === 'issued' ? '作废' : '取消' }}
         </button>
+        <button
+          v-if="needsInvoiceNo(row)"
+          v-hasPermi="['channel:invoice:update']"
+          type="button"
+          class="inv-row__act is-cobalt"
+          @click="emit('fill-no', row)"
+        >
+          <ChIcon name="receipt" :size="12.5" />补录发票号
+        </button>
       </footer>
     </article>
   </div>
-  <ChEmpty v-else icon="receipt" text="暂无开票记录" hint="右上方「登记待开票」按应收期次起一张票" />
+  <ChEmpty
+    v-else
+    icon="receipt"
+    text="暂无开票记录"
+    hint="右上方「登记待开票」按应收期次起一张票"
+  />
 </template>
 
 <style scoped>
 .inv-rows {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 0;
 }
 
+/* 零嵌套卡片：外层 .invoice-inv-table 已是玻璃容器，行项只做透明行 + 细分割线，不再画实底子卡 */
 .inv-row {
   padding: 12px 14px;
-  background: var(--ap-bg-card);
-  border: 0.5px solid var(--ap-line);
-  border-radius: var(--ap-r-group, 13px);
-  transition: border-color 0.16s ease;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  transition: background-color 0.16s ease;
+}
+
+.inv-row:last-child {
+  border-bottom: 0;
+}
+
+.inv-row:hover {
+  background: var(--ink-ctl-s);
 }
 
 .inv-row__head {

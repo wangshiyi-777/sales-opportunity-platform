@@ -1,18 +1,20 @@
 <script lang="ts" setup>
 /**
- * 七期 A-01 / A-02：经典老版提示条
+ * 经典老版提示条（liquid ⇄ classic 的回程入口）
  *
- * 切到「经典老版」时（html[data-ui-edition='classic']），全站右上角浮一条细胶囊：
- * 「当前是经典老版 · 回到新版视图」，点一下零刷新切回 Apple 1A/1B。
- * Apple 模式下整条不渲染，不占任何版面。
+ * 切到「经典老版」时（html[data-ui-edition='classic']），全站左下角浮一条细胶囊：
+ * 「当前是经典老版 · 回到新版」，点一下零刷新切回 LiquidGlass 新版。
+ * liquid 模式下整条不渲染，不占任何版面。
+ *
+ * 切回时**保留当时的日/夜状态**（由 useLiquidAppearance 负责），不强行改回暗黑或日间。
  */
 import { useUiEdition } from '@/hooks/web/useUiEdition'
+import { useLiquidAppearance } from '@/design/engine/useLiquidAppearance'
 
 defineOptions({ name: 'ClassicEditionBanner' })
 
-const { isClassic, setEdition } = useUiEdition()
-
-const backToApple = () => setEdition('apple')
+const { isClassic } = useUiEdition()
+const { toLiquid } = useLiquidAppearance()
 </script>
 
 <template>
@@ -20,8 +22,8 @@ const backToApple = () => setEdition('apple')
     v-if="isClassic"
     type="button"
     class="classic-banner"
-    title="切回 Apple 新版视图"
-    @click="backToApple"
+    title="切回 LiquidGlass 新版视图"
+    @click="toLiquid"
   >
     <span class="classic-banner__dot"></span>
     <span class="classic-banner__text">经典老版</span>
@@ -31,7 +33,7 @@ const backToApple = () => setEdition('apple')
 
 <style scoped>
 /*
- * 七期：老版提示胶囊固定在「左侧导航栏底部空白区」（宽 210px 那条，右边永远没有内容），
+ * 老版提示胶囊固定在「左侧导航栏底部空白区」（宽 210px 那条，右边永远没有内容），
  * 既不挡列表文字、不盖右上角头像，也不遮挡任何行内点击。
  * 窄屏（<900px）侧栏收起时改成贴左下角，同样压在外面的空白处。
  */

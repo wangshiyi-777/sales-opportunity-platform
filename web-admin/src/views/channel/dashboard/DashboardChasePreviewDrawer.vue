@@ -23,7 +23,9 @@
         class="cp__text"
         placeholder="清单会出现在这里：可以随手补一句再发"
       />
-      <div class="cp__tip">发出去之前核对一遍金额与项目名；复制后请自己粘贴到微信，不会自动外发。</div>
+      <div class="cp__tip"
+        >发出去之前核对一遍金额与项目名；复制后请自己粘贴到微信，不会自动外发。</div
+      >
     </div>
     <template #footer>
       <el-button @click="visible = false">关闭</el-button>
@@ -33,6 +35,8 @@
 </template>
 
 <script setup lang="ts">
+import { copyPlainText } from '../components/useChannelFormat'
+
 defineOptions({ name: 'DashboardChasePreviewDrawer' })
 
 const visible = ref(false)
@@ -47,7 +51,12 @@ const emit = defineEmits<{
 }>()
 
 /** 父组件算好文案后调它：打开抽屉并填入 */
-const open = (payload: { text: string; count: number; channelCount: number; scope: 'overdue' | 'all' }) => {
+const open = (payload: {
+  text: string
+  count: number
+  channelCount: number
+  scope: 'overdue' | 'all'
+}) => {
   text.value = payload.text
   count.value = payload.count
   channelCount.value = payload.channelCount
@@ -62,18 +71,10 @@ const setLoading = (value: boolean) => {
 
 const copy = async () => {
   const content = text.value
-  try {
-    await navigator.clipboard.writeText(content)
-  } catch {
-    const area = document.createElement('textarea')
-    area.value = content
-    area.style.position = 'fixed'
-    area.style.opacity = '0'
-    document.body.appendChild(area)
-    area.select()
-    document.execCommand('copy')
-    document.body.removeChild(area)
-  }
+  // 分离「复制」与「提示」：不是自动外发，只是放进剪贴板；提示用户结果，失败时给手动复制兜底
+  const ok = await copyPlainText(content)
+  if (ok) useMessage().success('已复制，可直接粘贴到微信')
+  else useMessage().warning('当前浏览器不允许直接复制，请手动选择文字复制')
   visible.value = false
 }
 

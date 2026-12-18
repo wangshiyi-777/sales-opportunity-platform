@@ -33,42 +33,46 @@
     <ProjectRiskBrief v-if="!firstLoading && sortedRows.length" :rows="sortedRows" :show-amount="showAmount" />
     <el-skeleton v-if="firstLoading" :rows="8" animated />
     <el-table v-else v-loading="loading" :data="sortedRows" class="ch-table" :show-overflow-tooltip="true">
-      <el-table-column label="排名" type="index" width="56" align="center" />
-      <el-table-column label="项目" prop="opportunityName" min-width="160" />
-      <el-table-column label="阶段" width="88">
+      <el-table-column label="排名" type="index" width="48" align="center" />
+      <el-table-column label="项目" prop="opportunityName" min-width="150" />
+      <el-table-column label="阶段" width="76">
         <template #default="{ row }">{{ stageLabel(row.stage) }}</template>
       </el-table-column>
-      <el-table-column label="渠道" min-width="100">
+      <el-table-column label="渠道" min-width="90">
         <template #default="{ row }">{{ row.channelName || '未指定' }}</template>
       </el-table-column>
       <!-- E-84：人工登记「概率 × 影响」，有修改权限的人直接改 -->
-      <el-table-column label="概率 × 影响" align="center" width="140">
+      <el-table-column label="概率 × 影响" align="center" width="118">
         <template #default="{ row }">
           <RiskScoreCells :row="row" :editable="canScore" @saved="getList" />
         </template>
       </el-table-column>
-      <el-table-column label="风险分" align="center" width="76">
+      <el-table-column label="风险分" align="center" width="68">
         <template #default="{ row }">
           <span class="font-600">{{ row.score }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="等级" align="center" width="68">
+      <el-table-column label="等级" align="center" width="60">
         <template #default="{ row }">
           <el-tag :type="projectRiskLevel(row.level).type">{{
             projectRiskLevel(row.level).label
           }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="停留天数" align="right" width="84">
-        <template #default="{ row }">{{ row.staleDays ?? '-' }}</template>
+      <el-table-column label="停留天数" align="right" width="76">
+        <template #default="{ row }">{{ row.staleDays ?? '—' }}</template>
       </el-table-column>
-      <el-table-column v-if="showAmount" label="欠款" align="right" min-width="104">
-        <template #default="{ row }">{{ formatAmount(row.owed) }}</template>
+      <el-table-column v-if="showAmount" label="欠款" align="right" min-width="130">
+        <template #default="{ row }">{{ formatMoneyExact(row.owed) }}</template>
       </el-table-column>
-      <el-table-column label="承诺兑现率" align="right" width="92">
+      <el-table-column label="承诺兑现率" align="right" width="82">
         <template #default="{ row }">{{ percent(row.promiseFulfillRate) }}</template>
       </el-table-column>
-      <el-table-column label="风险原因" prop="reason" min-width="140" />
+      <el-table-column label="风险原因" min-width="220">
+        <template #default="{ row }">
+          <span class="risk-reason">{{ tidyAmounts(row.reason) || '—' }}</span>
+        </template>
+      </el-table-column>
       <template #empty>
         <el-empty description="暂无风险项目" :image-size="80" />
       </template>
@@ -80,7 +84,8 @@
 import { ProjectRisk, ProjectRiskApi, projectRiskLevel } from '@/api/channel/projectrisk'
 import ProjectRiskBrief from './ProjectRiskBrief.vue'
 import RiskScoreCells from './RiskScoreCells.vue'
-import { formatAmount } from '../components/useChannelFormat'
+import { formatMoneyExact } from '../components/useChannelFormat'
+import { tidyAmounts } from '../components/useMoneyText'
 import ProjectRiskMatrix from './ProjectRiskMatrix.vue'
 import { checkPermi } from '@/utils/permission'
 import ChIcon from '../components/ChIcon.vue'
@@ -104,10 +109,10 @@ const STAGE_LABELS: Record<string, string> = {
   closed: '已结清'
 }
 const stageLabel = (stage?: string | null) =>
-  (stage && STAGE_LABELS[stage]) || stage || '-'
+  (stage && STAGE_LABELS[stage]) || stage || '—'
 
 const percent = (value?: number | null) =>
-  value === undefined || value === null ? '-' : (value * 100).toFixed(1) + '%'
+  value === undefined || value === null ? '—' : (value * 100).toFixed(1) + '%'
 
 // ---------------------------------------------------------------- E-34 四象限 + 排序
 
@@ -197,5 +202,13 @@ onMounted(getList)
 
 .risk-sort__hint {
   color: var(--el-text-color-placeholder);
+}
+
+/* 风险原因允许换行，最后一条信息不被容器右缘裁掉 */
+.risk-reason {
+  display: block;
+  line-height: 1.5;
+  white-space: normal;
+  word-break: break-word;
 }
 </style>

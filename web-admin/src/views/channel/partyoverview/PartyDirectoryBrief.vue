@@ -8,7 +8,9 @@
     <div class="party-brief__cell">
       <span class="party-brief__label">合作单数</span>
       <b class="party-brief__value">{{ total }}</b>
-      <span class="party-brief__meta">在谈 {{ talkCount }} · 赢单 {{ wonCount }} · 丢单 {{ lostCount }}</span>
+      <span class="party-brief__meta"
+        >在谈 {{ talkCount }} · 赢单 {{ wonCount }} · 丢单 {{ lostCount }}</span
+      >
     </div>
     <div class="party-brief__cell">
       <span class="party-brief__label">最近一次成交</span>
@@ -17,12 +19,16 @@
     </div>
     <div v-if="canSeeDebt" class="party-brief__cell">
       <span class="party-brief__label">老账占比</span>
-      <div class="party-brief__bar" :title="`还欠 ${formatWan(totalOwed)}；红色段是联系超过 90 天仍欠着的渠道`">
+      <div
+        class="party-brief__bar"
+        :title="`还欠 ${formatWan(totalOwed)}；红色段是联系超过 90 天仍欠着的渠道`"
+      >
         <span class="is-ok" :style="{ width: pct(totalOwed - silentOwed) + '%' }"></span>
         <span class="is-bad" :style="{ width: pct(silentOwed) + '%' }"></span>
       </div>
       <span class="party-brief__meta">
-        还欠 {{ formatWan(totalOwed) }}<template v-if="silentOwed > 0"> · 90 天没联系仍欠 {{ formatWan(silentOwed) }}</template>
+        老账 {{ pct(silentOwed) }}% · 还欠 {{ formatWan(totalOwed)
+        }}<template v-if="silentOwed > 0"> · 90 天没联系仍欠 {{ formatWan(silentOwed) }}</template>
       </span>
     </div>
     <div class="party-brief__cell">
@@ -51,9 +57,13 @@ interface Row {
 const props = defineProps<{ rows: Row[]; canSeeDebt: boolean }>()
 
 const total = computed(() => props.rows.length)
-const talkCount = computed(() => props.rows.reduce((acc, row) => acc + Number(row.projectCount ?? 0), 0))
+const talkCount = computed(() =>
+  props.rows.reduce((acc, row) => acc + Number(row.projectCount ?? 0), 0)
+)
 const wonCount = computed(() => props.rows.reduce((acc, row) => acc + Number(row.wonCount ?? 0), 0))
-const lostCount = computed(() => props.rows.reduce((acc, row) => acc + Number(row.lostCount ?? 0), 0))
+const lostCount = computed(() =>
+  props.rows.reduce((acc, row) => acc + Number(row.lostCount ?? 0), 0)
+)
 
 /** 最近一次成交：在赢单 > 0 的行里取最新日期 */
 const latestWon = computed(() => {
@@ -65,7 +75,9 @@ const latestWon = computed(() => {
 const lastWonDate = computed(() => latestWon.value?.lastWonDate ?? '')
 const lastWonName = computed(() => latestWon.value?.name ?? '')
 
-const totalOwed = computed(() => props.rows.reduce((acc, row) => acc + Math.max(0, Number(row.owed ?? 0)), 0))
+const totalOwed = computed(() =>
+  props.rows.reduce((acc, row) => acc + Math.max(0, Number(row.owed ?? 0)), 0)
+)
 /** 红色段：欠着钱、但已经 90 天没联系过的渠道合计（比「账龄」更可控的替代口径） */
 const silentOwed = computed(() =>
   props.rows.reduce((acc, row) => {
@@ -77,7 +89,8 @@ const silentOwed = computed(() =>
   }, 0)
 )
 /** 条长按还欠总额分：老账越厚越该施压 */
-const pct = (value: number) => (totalOwed.value > 0 ? Math.max(0, Math.round((value / totalOwed.value) * 100)) : 0)
+const pct = (value: number) =>
+  totalOwed.value > 0 ? Math.max(0, Math.round((value / totalOwed.value) * 100)) : 0
 
 /** 联系最久：最后联系日越早越久；没联系过的按「从未」排最前（提醒先问候） */
 const silentRow = computed(() => {
@@ -95,7 +108,9 @@ const silentDays = computed(() => {
   if (Number.isNaN(time)) return null
   return Math.max(0, Math.floor((Date.now() - time) / 86400000))
 })
-const silentText = computed(() => (silentDays.value == null ? '还没联系过' : `${silentDays.value} 天`))
+const silentText = computed(() =>
+  silentDays.value == null ? '还没联系过' : `${silentDays.value} 天`
+)
 const silentName = computed(() => silentRow.value?.name ?? '')
 </script>
 

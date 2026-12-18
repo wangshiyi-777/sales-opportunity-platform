@@ -6,7 +6,7 @@
       :model="queryParams"
       ref="queryFormRef"
       :inline="true"
-      label-width="68px"
+      label-width="auto"
     >
       <el-form-item label="所属商机" prop="opportunityId">
         <OpportunitySelect
@@ -140,8 +140,8 @@
         label="截止时间"
         align="center"
         prop="dueTime"
-        :formatter="dateFormatter"
-        width="180"
+        :formatter="dueTimeFormatter"
+        width="150"
       />
       <el-table-column
         v-if="!isHidden('status')"
@@ -223,7 +223,7 @@
 
 <script setup lang="ts">
 import { getStrDictOptions, DICT_TYPE } from '@/utils/dict'
-import { dateFormatter } from '@/utils/formatTime'
+import { dateFormatter, formatDate } from '@/utils/formatTime'
 import download from '@/utils/download'
 import { TaskApi, Task } from '@/api/channel/task'
 import TaskRiskDialog from './TaskRiskDialog.vue'
@@ -240,6 +240,10 @@ defineOptions({ name: 'ChannelTask' })
 
 const message = useMessage() // 消息弹窗
 const { tableMaxHeight } = useChannelTableHeight() // 表格高度自适应
+
+/** 截止时间必须完整到分钟：`2026-05-07 09:00`（不显示秒，也不缩成「5 天前」） */
+const dueTimeFormatter = (_row: any, _column: any, cellValue: any): string =>
+  cellValue ? formatDate(cellValue, 'YYYY-MM-DD HH:mm') : ''
 const { hidden, isHidden } = useChannelColumns() // 列显隐
 const isExpand = ref(false) // 搜索区展开/收起
 const columnOptions = [

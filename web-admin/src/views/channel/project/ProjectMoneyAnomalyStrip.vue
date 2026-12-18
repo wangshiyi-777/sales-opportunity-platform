@@ -23,14 +23,10 @@
 </template>
 
 <script setup lang="ts">
+import { formatWan } from '../components/useChannelFormat'
+
 defineOptions({ name: 'ProjectMoneyAnomalyStrip' })
 
-/** 与 useChannelFormat 同一口径：金额按万元两位显示 */
-const formatWan = (value?: number | null) => {
-  const num = Number(value ?? 0)
-  if (!Number.isFinite(num)) return '—'
-  return `${(num / 10000).toFixed(2)}万`
-}
 
 interface AnomalyInput {
   /** 合同额（null = 没权限看或还没签） */
@@ -60,7 +56,13 @@ interface Anomaly {
   label: string
   hint: string
   tone: Tone
-  action: 'ledger-overdue' | 'ledger-invoiced' | 'collect' | 'fix-agreed' | 'fix-cost' | 'plan-receivable'
+  action:
+    | 'ledger-overdue'
+    | 'ledger-invoiced'
+    | 'collect'
+    | 'fix-agreed'
+    | 'fix-cost'
+    | 'plan-receivable'
 }
 
 const props = defineProps<{ input: AnomalyInput }>()
@@ -140,7 +142,11 @@ const items = computed<Anomaly[]>(() => {
       action: 'fix-cost'
     })
   }
-  if (i.agreedPrice != null && n(i.ownContractAmount) > 0 && n(i.agreedPrice) > n(i.ownContractAmount)) {
+  if (
+    i.agreedPrice != null &&
+    n(i.ownContractAmount) > 0 &&
+    n(i.agreedPrice) > n(i.ownContractAmount)
+  ) {
     list.push({
       key: 'agreed-over-contract',
       label: '约定价高于本方合同',

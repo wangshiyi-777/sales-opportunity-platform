@@ -24,7 +24,7 @@
         </div>
         <div class="af-cell__body">
           <div class="acceptance-form__row">
-            <span class="acceptance-form__label"><ChIcon name="folder" :size="14" />项目</span>
+            <span class="acceptance-form__label"><ChIcon name="folder" :size="14" />项目<span class="text-[var(--el-color-danger)]">*</span></span>
             <div class="acceptance-form__value">
               <el-form-item prop="projectId" class="acceptance-form__item">
                 <ProjectSelect v-model="formData.projectId" placeholder="搜索项目名称" />
@@ -43,7 +43,7 @@
         </div>
         <div class="af-cell__body">
           <div class="acceptance-form__row">
-            <span class="acceptance-form__label"><ChIcon name="file-text" :size="14" />验收名称</span>
+            <span class="acceptance-form__label"><ChIcon name="file-text" :size="14" />验收名称<span class="text-[var(--el-color-danger)]">*</span></span>
             <div class="acceptance-form__value">
               <el-form-item prop="name" class="acceptance-form__item">
                 <el-input v-model="formData.name" placeholder="请输入里程碑或验收名称" />
@@ -132,7 +132,7 @@ const formRules = {
 }
 const open = () => {
   dialogVisible.value = true
-  dialogTitle.value = t('action.create')
+  dialogTitle.value = '新增验收'
   formData.value = { status: 'pending', kind: 'milestone' }
   formRef.value?.resetFields()
 }
@@ -170,7 +170,8 @@ defineExpose({ open })
   flex: none;
   gap: 7px;
   align-items: center;
-  width: 82px;
+  width: 104px;
+  white-space: nowrap;
   font-size: 12.5px;
   color: var(--ap-ink-2, var(--el-text-color-regular));
 }

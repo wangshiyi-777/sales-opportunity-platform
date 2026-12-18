@@ -5,11 +5,11 @@ import { useNow } from '@/hooks/web/useNow'
 import { useDesign } from '@/hooks/web/useDesign'
 import { useTagsViewStore } from '@/store/modules/tagsView'
 import { useUserStore } from '@/store/modules/user'
+import { removeToken } from '@/utils/auth'
+import { clearChannelNameCache } from '@/views/channel/components/useChannelNames'
 import avatarImg from '@/assets/imgs/avatar.gif'
 
 const tagsViewStore = useTagsViewStore()
-
-const { replace } = useRouter()
 
 const userStore = useUserStore()
 
@@ -47,13 +47,21 @@ async function unLock() {
 
 // 返回登录
 async function goLogin() {
-  await userStore.loginOut().catch(() => {})
-  // 登出后清理
-  deleteUserCache() // 清空用户缓存
+  // F-18 / R7-14：与 UserInfo.vue 正常退出一致，且后端 loginOut 失败时也要本地清 token，
+  // 否则锁屏可以被绕过（token 还在，刷新一下又回到工作台）。
+  try {
+    await userStore.loginOut()
+  } catch {
+    // 后端退出接口失败（网络 / 服务异常）时仍做本地清理，不让锁屏挡住真正的退出
+    removeToken()
+    deleteUserCache()
+    userStore.resetState()
+  }
+  clearChannelNameCache()
   tagsViewStore.delAllViews()
-  // resetRouter() // 重置静态路由表
   lockStore.resetLockInfo()
-  replace('/login')
+  // 整页跳转：清掉模块级缓存与动态路由，避免下一个人登录看到上一个人的数据/菜单（与 UserInfo.href 同口径）
+  window.location.href = '/login'
 }
 
 function handleShowForm(show = false) {

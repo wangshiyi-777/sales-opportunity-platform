@@ -62,6 +62,12 @@ export interface DebtSummary {
   cashRepaidAmount?: number
   /** 其中项目抵债 */
   offsetRepaidAmount?: number
+  /** 今年已还合计（只统计当年 repaid_date） */
+  repaidThisYearAmount?: number
+  /** 今年已还中的现金 */
+  cashRepaidThisYearAmount?: number
+  /** 今年已还中的项目抵债 */
+  offsetRepaidThisYearAmount?: number
   outstandingAmount: number
   /** 其中已到期、承诺过但还没还的部分（已算在 outstandingAmount 里，单独列出避免被「已还」掩盖） */
   overduePromiseAmount?: number

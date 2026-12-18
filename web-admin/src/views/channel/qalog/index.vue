@@ -13,12 +13,14 @@
 
     <el-skeleton v-if="firstLoading" :rows="8" animated />
     <el-table v-else v-loading="loading" :data="list" :stripe="true">
-      <el-table-column label="提问时间" prop="askedTime" min-width="170" />
+      <el-table-column label="提问时间" min-width="170">
+        <template #default="{ row }">{{ formatDateTime(row.askedTime) }}</template>
+      </el-table-column>
       <el-table-column label="问题" prop="question" min-width="240" show-overflow-tooltip />
       <el-table-column label="回答" prop="answer" min-width="300" show-overflow-tooltip />
       <el-table-column label="当时的数" min-width="200">
         <template #default="{ row }">
-          <span class="snapshot">{{ row.snapshot || '-' }}</span>
+          <span class="snapshot">{{ row.snapshot || '—' }}</span>
         </template>
       </el-table-column>
       <el-table-column label="提问人" prop="asker" min-width="110" />
@@ -31,6 +33,7 @@
 
 <script setup lang="ts">
 import { QaLog, QaLogApi } from '@/api/channel/qalog'
+import { formatDateTime } from '../components/useChannelFormat'
 
 /**
  * 问答记录：助手问答自动留痕（原来还有个手动的「记录问答」抽屉，去掉了）。

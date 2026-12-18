@@ -33,9 +33,11 @@ interface Bucket {
 const data = ref<{ weekStart: string; current: Bucket; previous: Bucket } | null>(null)
 
 const load = async () => {
-  data.value = (await FinanceInstructionApi.weeklyThroughput().catch(() => null)) as
-    | { weekStart: string; current: Bucket; previous: Bucket }
-    | null
+  data.value = (await FinanceInstructionApi.weeklyThroughput().catch(() => null)) as {
+    weekStart: string
+    current: Bucket
+    previous: Bucket
+  } | null
 }
 
 /** 差值文案：件数给绝对差，小时数给「快了 / 慢了」 */
@@ -61,7 +63,12 @@ const cells = computed(() => {
       key: 'hours',
       label: '每件平均等',
       value: `${current.avgHours} 小时`,
-      text: hourDiff === 0 ? '与上周持平' : hourDiff < 0 ? `比上周快 ${Math.abs(hourDiff)} 小时` : `比上周慢 ${hourDiff} 小时`,
+      text:
+        hourDiff === 0
+          ? '与上周持平'
+          : hourDiff < 0
+            ? `比上周快 ${Math.abs(hourDiff)} 小时`
+            : `比上周慢 ${hourDiff} 小时`,
       tone: hourDiff === 0 ? 'is-mute' : hourDiff < 0 ? 'is-up' : 'is-down'
     }
   ]

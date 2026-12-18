@@ -24,22 +24,22 @@
         </template>
       </el-table-column>
       <el-table-column label="商机" min-width="160">
-        <template #default="{ row }">{{ row.opportunityName || '-' }}</template>
+        <template #default="{ row }">{{ row.opportunityName || '—' }}</template>
       </el-table-column>
       <el-table-column label="金额" width="130" align="right">
         <template #default="{ row }">{{
-          row.recognizedAmount ? formatAmount(row.recognizedAmount, '') : '-'
+          formatMoneyExact(row.recognizedAmount)
         }}</template>
       </el-table-column>
       <el-table-column label="发票号码" min-width="160">
         <template #default="{ row }">
-          <span>{{ row.recognizedNo || '-' }}</span>
+          <span>{{ row.recognizedNo || '—' }}</span>
           <!-- 同一张票拍了两遍：提前点出来，别等生成两张正式发票才发现 -->
           <el-tag v-if="row.duplicateNo" type="danger" size="small" class="ml-4px">号已录过</el-tag>
         </template>
       </el-table-column>
       <el-table-column label="开票日期" width="120">
-        <template #default="{ row }">{{ row.recognizedDate || '-' }}</template>
+        <template #default="{ row }">{{ row.recognizedDate || '—' }}</template>
       </el-table-column>
       <el-table-column label="状态" width="110" align="center">
         <template #default="{ row }">
@@ -49,7 +49,7 @@
         </template>
       </el-table-column>
       <el-table-column label="开票记录" width="100" align="center">
-        <template #default="{ row }">{{ row.confirmedInvoiceId || '-' }}</template>
+        <template #default="{ row }">{{ row.confirmedInvoiceId || '—' }}</template>
       </el-table-column>
       <el-table-column label="操作" width="150" align="center" fixed="right">
         <template #default="{ row }">
@@ -130,7 +130,7 @@
 
 <script setup lang="ts">
 import { InvoiceRecognition, InvoiceRecognitionApi } from '@/api/channel/invoicerecognition'
-import { formatAmount } from '../components/useChannelFormat'
+import { formatMoneyExact } from '../components/useChannelFormat'
 import ChannelAttachment from '../components/ChannelAttachment.vue'
 import OpportunitySelect from '../components/OpportunitySelect.vue'
 import InvoiceUploadDrawer from '../components/InvoiceUploadDrawer.vue'

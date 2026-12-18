@@ -11,8 +11,8 @@
             <div class="pack-sum__label">还欠我们</div>
             <div class="pack-sum__value">{{ formatWan(pack.outstandingAmount) }}</div>
             <div class="pack-sum__hint"
-              >欠款 {{ formatWan(pack.owedAmount) }} − 已还
-              {{ formatWan(pack.repaidAmount) }} · 截至 {{ pack.asOfDate }}</div
+              >欠款 {{ formatWan(pack.owedAmount) }} − 已还 {{ formatWan(pack.repaidAmount) }} ·
+              截至 {{ pack.asOfDate }}</div
             >
           </div>
           <div class="pack-sum__cell">
@@ -118,7 +118,7 @@ import {
   collectionLogResultLabel,
   collectionLogWayLabel
 } from '@/api/channel/debt'
-import { formatWan } from '../components/useChannelFormat'
+import { copyPlainText, formatWan } from '../components/useChannelFormat'
 
 /** 催款材料包：对账单、账龄、催款记录、谈话要点聚合 */
 defineOptions({ name: 'ChannelCollectionPackDrawer' })
@@ -130,7 +130,8 @@ const pack = ref<CollectionPack>()
 
 /** 账龄全部落在「未知」时（都缺欠款起算日），给一条提示而不是一排「未知」 */
 const agingAllUnknown = computed(
-  () => !!pack.value?.aging.length && pack.value.aging.every((bucket) => bucket.bucket === 'unknown')
+  () =>
+    !!pack.value?.aging.length && pack.value.aging.every((bucket) => bucket.bucket === 'unknown')
 )
 const unknownProjectCount = computed(
   () =>
@@ -171,10 +172,9 @@ defineExpose({ open })
 
 const copyText = async () => {
   if (!pack.value) return
-  try {
-    await navigator.clipboard.writeText(pack.value.textVersion)
+  if (await copyPlainText(pack.value.textVersion)) {
     message.success('已复制文字版')
-  } catch {
+  } else {
     message.warning('复制失败，请手动选择文字复制')
   }
 }

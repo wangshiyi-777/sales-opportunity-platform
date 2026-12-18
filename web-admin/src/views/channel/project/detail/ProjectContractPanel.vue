@@ -42,7 +42,11 @@
         <span class="ct-pair__label">上游 / 渠道合同</span>
         <b class="ct-pair__amount">{{ upstream ? formatWan(upstream.amount) : '未签' }}</b>
         <span class="ct-pair__meta">
-          {{ upstream ? (upstream.name || '未命名') + ' · ' + statusText(upstream.status) : '还没登记上游合同' }}
+          {{
+            upstream
+              ? (upstream.name || '未命名') + ' · ' + statusText(upstream.status)
+              : '还没登记上游合同'
+          }}
         </span>
       </button>
       <span class="ct-pair__diff">
@@ -53,7 +57,11 @@
         <span class="ct-pair__label">本方合同</span>
         <b class="ct-pair__amount">{{ own ? formatWan(own.amount) : '未签' }}</b>
         <span class="ct-pair__meta">
-          {{ own ? (own.name || '未命名') + ' · ' + statusText(own.status) : '本方还没签，钱到手前不许开工' }}
+          {{
+            own
+              ? (own.name || '未命名') + ' · ' + statusText(own.status)
+              : '本方还没签，钱到手前不许开工'
+          }}
         </span>
       </button>
     </div>
@@ -175,12 +183,13 @@ const emit = defineEmits<{
 }>()
 
 // E-30：上下游对照。取「最近一份已签」的那一侧做代表，没有就取最新一份
-const signedFirst = (rows: Contract[]) =>
-  rows.find((row) => row.status === 'signed') ?? rows[0]
+const signedFirst = (rows: Contract[]) => rows.find((row) => row.status === 'signed') ?? rows[0]
 
 const upstreamRows = computed(() => props.contracts.filter((row) => row.kind !== 'own'))
 const ownRows = computed(() => props.contracts.filter((row) => row.kind === 'own'))
-const upstream = computed(() => (upstreamRows.value.length ? signedFirst(upstreamRows.value) : null))
+const upstream = computed(() =>
+  upstreamRows.value.length ? signedFirst(upstreamRows.value) : null
+)
 const own = computed(() => (ownRows.value.length ? signedFirst(ownRows.value) : null))
 const hasAny = computed(() => !!upstream.value || !!own.value)
 
@@ -196,7 +205,8 @@ const diff = computed(() => {
 const pairWarning = computed(() => {
   if (!upstream.value) return ''
   if (!own.value) return '上游已定、本方还没签：这单不能开工，先去谈本方合同'
-  if (diff.value != null && diff.value > 0) return `本方合同比上游少 ${formatWan(diff.value)}，差额要么补合同要么走变更`
+  if (diff.value != null && diff.value > 0)
+    return `本方合同比上游少 ${formatWan(diff.value)}，差额要么补合同要么走变更`
   return ''
 })
 
@@ -297,5 +307,13 @@ const contractActionLabel = (status?: string) => CONTRACT_ACTION[status ?? ''] ?
 
 .muted {
   color: var(--el-text-color-placeholder);
+}
+
+html[data-ui-edition='liquid'] .ct-pair {
+  padding: 10px 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--ap-line-soft, var(--el-border-color-lighter));
+  border-radius: 0;
 }
 </style>

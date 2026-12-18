@@ -18,7 +18,7 @@
         </div>
         <div class="af-cell__body">
           <div class="rpf-form__row">
-            <span class="rpf-form__label"><ChIcon name="file-text" :size="14" />本方合同</span>
+            <span class="rpf-form__label"><ChIcon name="file-text" :size="14" />本方合同<span class="text-[var(--el-color-danger)]">*</span></span>
             <div class="rpf-form__value">
               <el-form-item prop="contractId" class="rpf-form__item">
                 <ContractSelect
@@ -31,7 +31,7 @@
             </div>
           </div>
           <div class="rpf-form__row">
-            <span class="rpf-form__label"><ChIcon name="layers" :size="14" />应收名称</span>
+            <span class="rpf-form__label"><ChIcon name="layers" :size="14" />应收名称<span class="text-[var(--el-color-danger)]">*</span></span>
             <div class="rpf-form__value">
               <el-form-item prop="name" class="rpf-form__item">
                 <el-input v-model="formData.name" placeholder="例如：首款 30% / 初验款" />
@@ -62,6 +62,7 @@
           <span class="ap-form-group__hint">金额按份内这一期应收回多少填</span>
         </div>
         <el-form-item prop="amount" class="rpf-form__item--block">
+          <div class="rpf-form__label">本期应收金额<span class="text-[var(--el-color-danger)]">*</span></div>
           <el-input v-model="formData.amount" placeholder="最多两位小数">
             <template #append>元</template>
           </el-input>
@@ -362,7 +363,7 @@ const resetForm = () => {
 }
 const open = async (type: 'create' | 'update', id?: number, defaults?: Record<string, any>) => {
   dialogVisible.value = true
-  dialogTitle.value = t(`action.${type}`)
+  dialogTitle.value = type === 'create' ? '新增应收计划' : '编辑应收计划'
   formType.value = type
   resetForm()
   // 从商机详情等上下文发起新增时，预填所属商机/合同等字段
@@ -425,7 +426,8 @@ defineExpose({ open })
   flex: none;
   gap: 7px;
   align-items: center;
-  width: 82px;
+  width: 104px;
+  white-space: nowrap;
   font-size: 12.5px;
   color: var(--ap-ink-2, var(--el-text-color-regular));
 }

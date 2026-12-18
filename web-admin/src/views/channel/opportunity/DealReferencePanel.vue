@@ -11,11 +11,11 @@
         <div class="deal-ref__label">建议报价</div>
         <template v-if="advice?.suggestedPrice != null">
           <div class="deal-ref__value is-primary">{{
-            formatAmount(advice.suggestedPrice, '')
+            formatMoneyExact(advice.suggestedPrice)
           }}</div>
           <div class="deal-ref__muted">
-            区间 {{ formatAmount(advice.suggestedLow, '') }} ~
-            {{ formatAmount(advice.suggestedHigh, '') }} · 同渠道
+            区间 {{ formatMoneyExact(advice.suggestedLow) }} ~
+            {{ formatMoneyExact(advice.suggestedHigh) }} · 同渠道
             {{ advice.sampleCount }} 个项目平均压价
             {{ percent(advice.avgCutRate) }}
           </div>
@@ -69,9 +69,9 @@
       <div v-for="item in similar" :key="item.opportunityId" class="deal-ref__row">
         <span class="deal-ref__name">{{ item.name }}</span>
         <span class="deal-ref__muted">{{ item.channelName || '未指定渠道' }}</span>
-        <span>成本 {{ formatAmount(item.costPrice, '-') }}</span>
-        <span>约定 {{ formatAmount(item.agreedPrice, '-') }}</span>
-        <span>合同 {{ formatAmount(item.contractAmount, '-') }}</span>
+        <span>成本 {{ formatMoneyExact(item.costPrice) }}</span>
+        <span>约定 {{ formatMoneyExact(item.agreedPrice) }}</span>
+        <span>合同 {{ formatMoneyExact(item.contractAmount) }}</span>
       </div>
     </div>
   </div>
@@ -83,7 +83,7 @@ import { SimilarProject, SimilarProjectApi } from '@/api/channel/similarproject'
 import { CostCalibration, CostCalibrationApi } from '@/api/channel/costcalibration'
 import { ProjectRisk, ProjectRiskApi, projectRiskLevel } from '@/api/channel/projectrisk'
 import { DebtApi } from '@/api/channel/debt'
-import { formatAmount } from '../components/useChannelFormat'
+import { formatMoneyExact } from '../components/useChannelFormat'
 
 /**
  * 商机详情「报价」页签里的接单参考：把报价建议、风险分、成本价校准、合作底线、相似项目放在一处，
@@ -107,9 +107,9 @@ const warnings = ref<string[]>([])
 const similar = ref<SimilarProject[]>([])
 
 const percent = (value?: number | null) =>
-  value == null ? '-' : (Number(value) * 100).toFixed(1) + '%'
+  value == null ? '—' : (Number(value) * 100).toFixed(1) + '%'
 const signedPercent = (value?: number | null) =>
-  value == null ? '-' : (Number(value) > 0 ? '+' : '') + (Number(value) * 100).toFixed(1) + '%'
+  value == null ? '—' : (Number(value) > 0 ? '+' : '') + (Number(value) * 100).toFixed(1) + '%'
 
 const safe = <T,>(promise: Promise<T>, fallback: T) => promise.catch(() => fallback)
 

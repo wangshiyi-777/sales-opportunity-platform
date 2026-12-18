@@ -14,7 +14,7 @@
             <div class="missing-name">{{ row.opportunityName }}</div>
             <div class="missing-sub">
               {{ row.channelName || '未指定渠道' }} · 合同
-              {{ formatAmount(row.contractAmount, '未签') }}
+              {{ formatMoneyExact(row.contractAmount, '未签') }}
               <span v-if="row.contractAbnormal" class="missing-warn">· 合同额为 0</span>
             </div>
           </template>
@@ -71,7 +71,7 @@
 <script setup lang="ts">
 import { ElMessageBox } from 'element-plus'
 import { DebtApi, MissingPrice } from '@/api/channel/debt'
-import { formatAmount } from '../components/useChannelFormat'
+import { formatMoneyExact } from '../components/useChannelFormat'
 
 /** 批量补成本价 / 约定价；标记或恢复「不计欠款」 */
 defineOptions({ name: 'ChannelMissingPriceDrawer' })

@@ -114,7 +114,7 @@
         prop="createTime"
         width="180"
       />
-      <el-table-column align="center" label="操作">
+      <el-table-column align="center" label="操作" width="190" fixed="right">
         <template #default="scope">
           <el-button
             v-hasPermi="['system:dict:update']"

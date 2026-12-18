@@ -6,7 +6,7 @@
   <div class="rmatch">
     <div class="rmatch__head">
       <span class="rmatch__title">这笔钱核销到哪一期</span>
-      <span class="rmatch__hint">商务报称 {{ formatAmount(requestedAmount, '') }} 元</span>
+      <span class="rmatch__hint">商务报称 {{ formatMoneyExact(requestedAmount) }}</span>
     </div>
 
     <div v-if="!plans.length" class="rmatch__empty">这一单还没有有效的应收计划，确认到账后会自动建到账单再核销。</div>
@@ -16,7 +16,7 @@
         <span class="rmatch__chip">{{ best.label }}</span>
         <span class="rmatch__name">第 {{ best.plan.installmentNo }} 期 {{ best.plan.name }}</span>
         <span class="rmatch__due">到期 {{ best.plan.dueDate || '未定' }}</span>
-        <span class="rmatch__out">还差 {{ formatAmount(best.outstanding, '') }}</span>
+        <span class="rmatch__out">还差 {{ formatMoneyExact(best.outstanding) }}</span>
       </div>
 
       <div class="rmatch__list">
@@ -34,7 +34,7 @@
             {{ row.plan.dueDate || '未定' }}
             <span v-if="overdue(row.plan) > 0" class="rmatch__late">逾期 {{ overdue(row.plan) }} 天</span>
           </span>
-          <span class="rmatch__row-amount">{{ formatAmount(row.outstanding, '') }}</span>
+          <span class="rmatch__row-amount">{{ formatMoneyExact(row.outstanding) }}</span>
         </button>
       </div>
       <div class="rmatch__note">
@@ -46,7 +46,7 @@
 
 <script setup lang="ts">
 import type { ReceivablePlan } from '@/api/channel/receivableplan'
-import { formatAmount } from '../components/useChannelFormat'
+import { formatMoneyExact } from '../components/useChannelFormat'
 import { matchReceiptPlan, outstandingOf } from './useReceiptMatch'
 
 defineOptions({ name: 'ReceiptPlanMatcher' })

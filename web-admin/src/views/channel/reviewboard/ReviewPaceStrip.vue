@@ -17,13 +17,22 @@
       </div>
       <div class="pace__track" :title="row.title">
         <span class="pace__fill" :style="{ width: row.rateBar + '%' }"></span>
-        <span class="pace__forecast" :style="{ left: row.rateBar + '%', width: row.forecastBar + '%' }"></span>
+        <span
+          class="pace__forecast"
+          :style="{ left: row.rateBar + '%', width: row.forecastBar + '%' }"
+        ></span>
         <span class="pace__mark" :style="{ left: row.pace * 100 + '%' }"></span>
       </div>
       <div class="pace__foot">
-        <span class="pace__actual">已 {{ formatWan(row.actual) }} / 目标 {{ formatWan(row.target) }}</span>
-        <span class="pace__forecast-text">按现在节奏全年约 {{ formatWan(row.forecast) }}（{{ row.forecastRate }}%）</span>
-        <span v-if="row.perDay > 0" class="pace__perday">剩 {{ row.daysLeft }} 天，每天要 {{ formatWan(row.perDay) }}</span>
+        <span class="pace__actual"
+          >已 {{ formatWan(row.actual) }} / 目标 {{ formatWan(row.target) }}</span
+        >
+        <span class="pace__forecast-text"
+          >按现在节奏全年约 {{ formatWan(row.forecast) }}（{{ row.forecastRate }}%）</span
+        >
+        <span v-if="row.perDay > 0" class="pace__perday"
+          >剩 {{ row.daysLeft }} 天，每天要 {{ formatWan(row.perDay) }}</span
+        >
         <span v-else class="pace__done">已完成全年目标</span>
       </div>
     </div>
@@ -86,7 +95,10 @@ const rows = computed(() =>
         rate: Math.round(rate * 100),
         rateBar: Math.min(100, Math.round(rate * 100)),
         // 推算段：从当前实绩延伸到预测值，最多画到 100%
-        forecastBar: Math.min(100 - Math.min(100, Math.round(rate * 100)), Math.max(0, Math.round((forecastRate - rate) * 100))),
+        forecastBar: Math.min(
+          100 - Math.min(100, Math.round(rate * 100)),
+          Math.max(0, Math.round((forecastRate - rate) * 100))
+        ),
         forecast,
         forecastRate: Math.round(forecastRate * 100),
         perDay,
@@ -218,5 +230,78 @@ const rows = computed(() =>
   margin-top: 8px;
   font-size: 11px;
   color: var(--el-text-color-placeholder);
+}
+</style>
+
+<style scoped lang="scss">
+/* ------------------------------------------------------------------ */
+/* 九期 Phase 3：节奏条 LiquidGlass 令牌（classic 老版零污染）          */
+/* ------------------------------------------------------------------ */
+html[data-ui-edition='liquid'] .pace {
+  padding: 12px 0 0;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+
+html[data-ui-edition='liquid'] .pace__title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--tx);
+}
+
+html[data-ui-edition='liquid'] .pace__asof,
+html[data-ui-edition='liquid'] .pace__foot,
+html[data-ui-edition='liquid'] .pace__note {
+  color: var(--tx3);
+}
+
+html[data-ui-edition='liquid'] .pace__row {
+  border-top-color: var(--line);
+}
+
+html[data-ui-edition='liquid'] .pace__name {
+  color: var(--tx2);
+}
+
+html[data-ui-edition='liquid'] .pace__rate {
+  color: var(--tx);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+html[data-ui-edition='liquid'] .pace__track {
+  background: var(--trk);
+  border-radius: 999px;
+}
+
+html[data-ui-edition='liquid'] .pace__fill {
+  background: var(--cap-paid);
+}
+
+html[data-ui-edition='liquid'] .pace__row.is-behind .pace__fill {
+  background: var(--warn);
+}
+
+/* 推算段：浅色虚线段，暗示「不是实绩」 */
+html[data-ui-edition='liquid'] .pace__forecast {
+  background: var(--ink-ctl-s2);
+  opacity: 1;
+}
+
+html[data-ui-edition='liquid'] .pace__mark {
+  background: var(--ink-ctl);
+  opacity: 1;
+}
+
+html[data-ui-edition='liquid'] .pace__row.is-behind .pace__rate,
+html[data-ui-edition='liquid'] .pace__row.is-behind .pace__forecast-text,
+html[data-ui-edition='liquid'] .pace__row.is-behind .pace__perday {
+  color: var(--warn);
+}
+
+html[data-ui-edition='liquid'] .pace__done {
+  color: var(--ok);
 }
 </style>

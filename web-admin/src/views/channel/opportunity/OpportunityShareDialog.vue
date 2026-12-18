@@ -53,9 +53,15 @@
           <div class="af-cell">
             <div class="af-cell__head"><ChIcon name="sliders" :size="13" />访问级别</div>
             <el-form-item prop="accessLevel">
-              <el-select v-model="formData.accessLevel" placeholder="请选择访问级别" class="!w-full">
+              <el-select
+                v-model="formData.accessLevel"
+                placeholder="请选择访问级别"
+                class="!w-full"
+              >
                 <el-option
-                  v-for="dict in getStrDictOptions(DICT_TYPE.CHANNEL_OPPORTUNITY_MEMBER_ACCESS_LEVEL)"
+                  v-for="dict in getStrDictOptions(
+                    DICT_TYPE.CHANNEL_OPPORTUNITY_MEMBER_ACCESS_LEVEL
+                  )"
                   :key="dict.value"
                   :label="dict.label"
                   :value="dict.value"
@@ -160,7 +166,8 @@ defineExpose({ open })
   align-items: center;
   width: 82px;
   font-size: 12.5px;
-  color: var(--ap-ink-2, var(--el-text-color-regular));}
+  color: var(--ap-ink-2, var(--el-text-color-regular));
+}
 
 .share-form__value {
   flex: 1;

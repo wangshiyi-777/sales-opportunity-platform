@@ -66,6 +66,7 @@
 import type { Project } from '@/api/channel/project'
 import { DICT_TYPE } from '@/utils/dict'
 import { dateFormatter2 } from '../../components/useChannelFormat'
+import { copyPlainText } from '../../components/useChannelFormat'
 import { ProjectScopeApi } from '@/api/channel/projectscope'
 import { ElMessage } from 'element-plus'
 
@@ -73,7 +74,10 @@ const props = defineProps<{ projects: Project[] }>()
 
 /** 立项派单时的付款条款交接说明（多个项目时取第一个非空） */
 const handoverNote = computed(
-  () => props.projects.map((item) => (item as any).paymentHandoverNote as string | undefined).find((note) => !!note?.trim()) ?? ''
+  () =>
+    props.projects
+      .map((item) => (item as any).paymentHandoverNote as string | undefined)
+      .find((note) => !!note?.trim()) ?? ''
 )
 
 const router = useRouter()
@@ -122,10 +126,16 @@ const copyScope = async () => {
       (row, index) =>
         `${index + 1}. ${row.name ?? '未命名'}${row.acceptanceCriteria ? '（验收：' + row.acceptanceCriteria + '）' : ''}`
     )
-    const more = Number(page?.total ?? rows.length) > rows.length ? `（另有 ${Number(page.total) - rows.length} 条未列出）` : ''
-    const text = [`【交付范围】共 ${Number(page?.total ?? rows.length)} 条${more}`, ...lines].join('\n')
-    await navigator.clipboard.writeText(text)
-    ElMessage.success(`已复制 ${rows.length} 条交付范围`)
+    const more =
+      Number(page?.total ?? rows.length) > rows.length
+        ? `（另有 ${Number(page.total) - rows.length} 条未列出）`
+        : ''
+    const text = [`【交付范围】共 ${Number(page?.total ?? rows.length)} 条${more}`, ...lines].join(
+      '\n'
+    )
+    const ok = await copyPlainText(text)
+    if (ok) ElMessage.success(`已复制 ${rows.length} 条交付范围`)
+    else ElMessage.warning('当前浏览器不允许直接复制，请手动选中文字复制')
   } catch {
     ElMessage.warning('当前浏览器不允许直接复制，请手动选中文字复制')
   }
@@ -137,11 +147,7 @@ const openScope = () => {
   router.push({ name: 'ChannelProjectScope', query: { projectId: String(projectId) } })
 }
 
-watch(
-  () => props.projects.map((item) => item.id).join(','),
-  loadScope,
-  { immediate: true }
-)
+watch(() => props.projects.map((item) => item.id).join(','), loadScope, { immediate: true })
 </script>
 
 <style scoped src="./section.css"></style>

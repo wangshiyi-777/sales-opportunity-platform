@@ -21,7 +21,7 @@
 <script setup lang="ts">
 import { ElMessage } from 'element-plus'
 import type { ProjectRisk } from '@/api/channel/projectrisk'
-import { formatAmount } from '../components/useChannelFormat'
+import { formatWan } from '../components/useChannelFormat'
 
 defineOptions({ name: 'ProjectRiskBrief' })
 
@@ -33,7 +33,7 @@ const props = defineProps<{
 
 const dayOf = (row: ProjectRisk) => Number(row.staleDays ?? 0)
 const moneyOf = (row: ProjectRisk) => Number(row.owed ?? 0)
-const wan = (value: number) => formatAmount(value)
+const wan = (value: number) => formatWan(value)
 
 const highRisk = computed(() => props.rows.filter((row) => row.level === 'high'))
 const totalOwed = computed(() => props.rows.reduce((acc, row) => acc + moneyOf(row), 0))
@@ -77,7 +77,10 @@ const lines = computed(() => {
   // 第二句：拖得最久的三单
   if (stalled.value.length) {
     const names = stalled.value
-      .map((row) => `${row.opportunityName}（停了 ${dayOf(row)} 天${props.showAmount && moneyOf(row) > 0 ? '，欠 ' + wan(moneyOf(row)) : ''}）`)
+      .map(
+        (row) =>
+          `${row.opportunityName}（停了 ${dayOf(row)} 天${props.showAmount && moneyOf(row) > 0 ? '，欠 ' + wan(moneyOf(row)) : ''}）`
+      )
       .join('、')
     result.push(`最该催的三单：${names}。`)
   } else {
@@ -86,7 +89,7 @@ const lines = computed(() => {
   // 第三句：承诺兑现最差的渠道
   result.push(
     weakChannel.value
-      ? `${weakChannel.value.name} 说过的回款只做到了 ${(weakChannel.value.sum / weakChannel.value.count * 100).toFixed(0)}%，下一轮盯死这一家。`
+      ? `${weakChannel.value.name} 说过的回款只做到了 ${((weakChannel.value.sum / weakChannel.value.count) * 100).toFixed(0)}%，下一轮盯死这一家。`
       : '各家渠道的承诺兑现都还说得过去，继续保持。'
   )
   return result
@@ -114,10 +117,11 @@ const copyBrief = async () => {
 <style scoped lang="scss">
 .brief {
   margin-bottom: 12px;
-  padding: 10px 12px 8px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 8px;
-  background: var(--el-bg-color);
+  padding: 10px 0 8px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+  border-radius: 0;
 }
 
 .brief__head {

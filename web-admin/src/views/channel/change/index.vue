@@ -6,7 +6,7 @@
       :model="queryParams"
       ref="queryFormRef"
       :inline="true"
-      label-width="68px"
+      label-width="auto"
     >
       <el-form-item label="所属项目" prop="projectId">
         <ProjectSelect
@@ -170,7 +170,7 @@
         prop="ourCostDelta"
         :formatter="amountFormatter"
         sortable
-        min-width="120"
+        min-width="140"
       />
       <el-table-column
         v-if="!isHidden('settlementQuoteDelta')"
@@ -179,7 +179,7 @@
         prop="settlementQuoteDelta"
         :formatter="amountFormatter"
         sortable
-        min-width="120"
+        min-width="140"
       />
       <el-table-column
         v-if="!isHidden('externalQuoteDelta')"
@@ -188,7 +188,7 @@
         prop="externalQuoteDelta"
         :formatter="amountFormatter"
         sortable
-        min-width="120"
+        min-width="140"
       />
       <el-table-column
         v-if="!isHidden('confirmedBy')"

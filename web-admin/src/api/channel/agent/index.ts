@@ -98,8 +98,8 @@ const refreshAccessToken = async (): Promise<boolean> => {
   if (!refreshToken) return false
   try {
     const res = await axios.post(
-      `${config.base_url}/system/auth/refresh-token?refreshToken=${encodeURIComponent(refreshToken)}`,
-      null,
+      `${config.base_url}/system/auth/refresh-token`,
+      { refreshToken },
       { headers: { 'tenant-id': String(getTenantId() ?? '') } }
     )
     const token = res?.data?.data
@@ -136,8 +136,15 @@ const readStream = async (
     let message = `请求失败（${response.status}）`
     try {
       const body = await response.json()
-      if (body?.code === 401) message = '登录已过期，请刷新页面后重试'
-      else if (body?.msg) message = body.msg
+      // R7-13：后端未登录时可能返回 HTTP 200 + 响应体 code=401，这里同样要触发一次刷新重试
+      if (body?.code === 401) {
+        if (!retried && (await refreshAccessToken())) {
+          return readStream(url, init, onEvent, signal, true)
+        }
+        message = '登录已过期，请刷新页面后重试'
+      } else if (body?.msg) {
+        message = body.msg
+      }
     } catch {
       // 非 JSON 错误体，使用默认提示
     }

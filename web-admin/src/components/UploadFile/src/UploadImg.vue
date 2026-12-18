@@ -15,7 +15,13 @@
       :show-file-list="false"
     >
       <template v-if="modelValue">
-        <img :src="modelValue" class="upload-image" />
+        <img
+          v-if="!imgFailed"
+          :src="modelValue"
+          class="upload-image"
+          @error="imgFailed = true"
+        />
+        <div v-else class="upload-image upload-image--broken"><Icon icon="ep:picture" /></div>
         <div class="upload-handle" @click.stop>
           <div v-if="!disabled" class="handle-icon" @click="editImg">
             <Icon icon="ep:edit" />
@@ -103,7 +109,17 @@ const imagePreview = (imgUrl: string) => {
 
 const emit = defineEmits(['update:modelValue'])
 
+/** 图片地址失效（旧数据指向已删文件）时不留裂图，改显示占位图标 */
+const imgFailed = ref(false)
+watch(
+  () => props.modelValue,
+  () => {
+    imgFailed.value = false
+  }
+)
+
 const deleteImg = () => {
+  imgFailed.value = false
   emit('update:modelValue', '')
 }
 

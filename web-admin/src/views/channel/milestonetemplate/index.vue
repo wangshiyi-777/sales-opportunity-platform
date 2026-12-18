@@ -188,7 +188,7 @@ const gapStepNo = computed(() => {
 
 const stepsText = (row: MilestoneTemplate) => {
   const arr = parseSteps(row.steps)
-  if (!arr.length) return '-'
+  if (!arr.length) return '—'
   let cumulative = 0
   let broken = false
   return arr

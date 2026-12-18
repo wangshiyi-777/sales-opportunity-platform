@@ -118,11 +118,7 @@
                   <el-option label="甄选" value="selection" />
                 </el-select>
               </el-form-item>
-              <el-form-item
-                v-for="item in AMOUNT_FIELDS"
-                :key="item.field"
-                :label="item.label"
-              >
+              <el-form-item v-for="item in AMOUNT_FIELDS" :key="item.field" :label="item.label">
                 <el-input-number
                   v-model="row.final_json![item.field]"
                   :controls="false"
@@ -184,6 +180,7 @@
 import { ImportDraftApi, type DraftRow, type ImportDraft } from '@/api/channel/importdraft'
 import { ElMessageBox } from 'element-plus'
 import { CHANNEL_DATA_CHANGED } from '../components/agent/useAgentContext'
+import { formatWan } from '../components/useChannelFormat'
 
 defineOptions({ name: 'ImportDraftDrawer' })
 
@@ -238,8 +235,7 @@ const statusTag = (status: string) =>
 const stageLabel = (stage?: string) => STAGES.find((item) => item.value === stage)?.label ?? '—'
 const sourceLabel = (source?: string) =>
   (({ ai: 'AI', rule: '规则', cache: '缓存' }) as Record<string, string>)[source ?? ''] ?? ''
-const wan = (value?: number | null) =>
-  value == null ? '—' : `${(Number(value) / 10000).toFixed(2)} 万`
+const wan = (value?: number | null) => formatWan(value)
 
 /** 可改的金额字段 */
 const AMOUNT_FIELDS = [

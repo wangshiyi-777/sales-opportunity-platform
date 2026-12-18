@@ -6,7 +6,11 @@
   -->
   <div class="mcheck" :class="{ 'is-ok': !missing.length }">
     <div class="mcheck__head">
-      <span class="mcheck__title">{{ missing.length ? `还差 ${missing.length} 项，补全后新单进入可推进状态` : '四项都齐了，可以直接建单' }}</span>
+      <span class="mcheck__title">{{
+        missing.length
+          ? `还差 ${missing.length} 项，补全后新单进入可推进状态`
+          : '四项都齐了，可以直接建单'
+      }}</span>
       <span class="mcheck__hint">只提示不拦你保存</span>
     </div>
     <div v-if="missing.length" class="mcheck__list">
@@ -44,16 +48,28 @@ const emit = defineEmits<{ (e: 'focus', field: 'channel' | 'budget' | 'date' | '
 const missing = computed(() => {
   const list: { key: 'channel' | 'budget' | 'date' | 'contact'; label: string; why: string }[] = []
   if (!props.channelPartyId) {
-    list.push({ key: 'channel', label: '主渠道', why: '没有渠道，后面的结算价和回款都归不到渠道账上' })
+    list.push({
+      key: 'channel',
+      label: '主渠道',
+      why: '没有渠道，后面的结算价和回款都归不到渠道账上'
+    })
   }
   if (props.customerBudget == null || String(props.customerBudget).trim() === '') {
     list.push({ key: 'budget', label: '客户预算', why: '预算给了才知道这单能谈多大' })
   }
   if (!props.expectedSignDate) {
-    list.push({ key: 'date', label: '预计签约日', why: '有了签约日，看板才能算出这单什么时候该催签' })
+    list.push({
+      key: 'date',
+      label: '预计签约日',
+      why: '有了签约日，看板才能算出这单什么时候该催签'
+    })
   }
   if (!props.hasCustomerContact) {
-    list.push({ key: 'contact', label: '最终客户联系人', why: '交付与催款都要找人，没留到最后只能在现场问' })
+    list.push({
+      key: 'contact',
+      label: '最终客户联系人',
+      why: '交付与催款都要找人，没留到最后只能在现场问'
+    })
   }
   return list
 })

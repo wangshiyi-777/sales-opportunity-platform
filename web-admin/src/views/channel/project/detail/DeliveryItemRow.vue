@@ -5,14 +5,24 @@
     状态流转按钮只在有权限时出现；超范围待拍板的行整行变红并把原因写在标题下面。
   -->
   <div class="drow" :class="{ 'is-gated': gated, 'is-closed': item.status === 'closed' }">
-    <DeliveryStatusFlow :status="item.status" :gate="item.scope_gate_status" :overdue-days="overdueDays" />
+    <DeliveryStatusFlow
+      :status="item.status"
+      :gate="item.scope_gate_status"
+      :overdue-days="overdueDays"
+    />
 
     <div class="drow__main">
       <div class="drow__title-line">
         <span class="drow__kind">{{ DELIVERY_KIND_LABELS[item.item_kind] }}</span>
-        <span class="drow__title" :class="{ 'is-closed': item.status === 'closed' }">{{ item.title }}</span>
-        <span v-if="item.scope_gate_status === 'approved_free_gift'" class="drow__muted">已批免费赠送</span>
-        <span v-else-if="item.scope_gate_status === 'to_formal_change'" class="drow__muted">已转正式变更</span>
+        <span class="drow__title" :class="{ 'is-closed': item.status === 'closed' }">{{
+          item.title
+        }}</span>
+        <span v-if="item.scope_gate_status === 'approved_free_gift'" class="drow__muted"
+          >已批免费赠送</span
+        >
+        <span v-else-if="item.scope_gate_status === 'to_formal_change'" class="drow__muted"
+          >已转正式变更</span
+        >
         <span v-if="overdueDays > 0" class="drow__overdue">拖了 {{ overdueDays }} 天</span>
       </div>
       <!-- 为什么卡住：只说关键一句，不铺一整段 -->
@@ -20,15 +30,24 @@
     </div>
 
     <div class="drow__facts">
-      <DeliveryQuickEdit :item="item" :editable="canAssign" :overdue-days="overdueDays" @saved="(patch) => emit('saved', patch)" />
+      <DeliveryQuickEdit
+        :item="item"
+        :editable="canAssign"
+        :overdue-days="overdueDays"
+        @saved="(patch) => emit('saved', patch)"
+      />
       <span class="drow__days">{{ item.estimated_man_days }} 人天</span>
     </div>
 
     <div class="drow__actions">
       <template v-if="gated">
         <template v-if="canGate">
-          <button type="button" class="drow__act" @click="emit('decide', item, 'free_gift')">这次免费送</button>
-          <button type="button" class="drow__act" @click="emit('decide', item, 'formal_change')">算正式变更</button>
+          <button type="button" class="drow__act" @click="emit('decide', item, 'free_gift')"
+            >这次免费送</button
+          >
+          <button type="button" class="drow__act" @click="emit('decide', item, 'formal_change')"
+            >算正式变更</button
+          >
         </template>
         <span v-else class="drow__muted">等 PM 拍板</span>
       </template>
@@ -36,7 +55,9 @@
         <span class="drow__muted">等验证人确认</span>
       </template>
       <template v-else-if="canAdvance && item.status !== 'closed'">
-        <button type="button" class="drow__act is-primary" @click="emit('advance', item)">{{ nextLabel }}</button>
+        <button type="button" class="drow__act is-primary" @click="emit('advance', item)">{{
+          nextLabel
+        }}</button>
       </template>
       <span v-else-if="item.status === 'closed'" class="drow__muted">已完成</span>
     </div>
@@ -44,10 +65,7 @@
 </template>
 
 <script setup lang="ts">
-import {
-  DeliveryItem,
-  DELIVERY_KIND_LABELS
-} from '@/api/channel/deliveryitem'
+import { DeliveryItem, DELIVERY_KIND_LABELS } from '@/api/channel/deliveryitem'
 import DeliveryStatusFlow from './DeliveryStatusFlow.vue'
 import DeliveryQuickEdit from './DeliveryQuickEdit.vue'
 
@@ -65,7 +83,10 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'advance', item: DeliveryItem): void
   (e: 'decide', item: DeliveryItem, outcome: 'free_gift' | 'formal_change'): void
-  (e: 'saved', payload: { id: number; assigneeUserId?: number | null; dueDate?: string | null }): void
+  (
+    e: 'saved',
+    payload: { id: number; assigneeUserId?: number | null; dueDate?: string | null }
+  ): void
 }>()
 
 const gated = computed(() => props.item.scope_gate_status === 'pending_decision')

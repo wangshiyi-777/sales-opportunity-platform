@@ -90,7 +90,11 @@ const findRouteModuleIndex = (keys: string[], component: string): number => {
 }
 
 // 后端控制路由生成
-export const generateRoute = (routes: AppCustomRouteRecordRaw[]): AppRouteRecordRaw[] => {
+export const generateRoute = (
+  routes: AppCustomRouteRecordRaw[],
+  parentFullPath = '',
+  usedNames: Set<string> = new Set()
+): AppRouteRecordRaw[] => {
   const res: AppRouteRecordRaw[] = []
   const modulesRoutesKeys = Object.keys(modules)
   for (const route of routes) {
@@ -175,7 +179,9 @@ export const generateRoute = (routes: AppCustomRouteRecordRaw[]): AppRouteRecord
       if (route.children?.length) {
         // 顶级目录承载后台整体框架；非顶级目录只作为 router-view 占位，避免多级菜单嵌套 Layout。
         data.component = Number(route.parentId) === 0 ? Layout : getParentLayout()
-        data.redirect = getRedirect(route.path, route.children)
+        // 非顶级目录的 path 是相对段（如 ledger-detail），必须拼上父级完整路径，
+        // 否则 redirect 变成 ledger-detail/deal/opportunity，被解析成 /ledger-detail/... 丢了 /channel 前缀而 404
+        data.redirect = getRedirect(resolveFullPath(parentFullPath, route.path), route.children)
         // 外链
       } else if (isUrl(route.path)) {
         const externalPath = getExternalRoutePath(route.id, data.name)
@@ -208,7 +214,11 @@ export const generateRoute = (routes: AppCustomRouteRecordRaw[]): AppRouteRecord
         data.component = modules[modulesRoutesKeys[index]]
       }
       if (route.children) {
-        data.children = generateRoute(route.children)
+        data.children = generateRoute(
+          route.children,
+          resolveFullPath(parentFullPath, route.path),
+          usedNames
+        )
         // Vue Router 要求路由 name 全局唯一；后端菜单可能生成父子同名。
         // 父级只有一个同名默认页时才折叠；存在兄弟节点时必须保留子菜单。
         const sameNameChild = findDescendantRouteByName(data.children, data.name)
@@ -233,9 +243,27 @@ export const generateRoute = (routes: AppCustomRouteRecordRaw[]): AppRouteRecord
         }
       }
     }
+    // Vue Router 的路由 name 全局唯一，重名时后加的会顶掉先加的整条路由（如 系统/审计日志 与 基础设施/API 日志 都叫 Log，
+    // 导致操作日志、登录日志 404）。重名时改用完整路径生成名字，再不行追加菜单 id。
+    data.name = uniqueRouteName(data.name as string, parentFullPath, route, usedNames)
     res.push(data as AppRouteRecordRaw)
   }
   return res
+}
+
+const uniqueRouteName = (
+  name: string,
+  parentFullPath: string,
+  route: AppCustomRouteRecordRaw,
+  usedNames: Set<string>
+) => {
+  let finalName = name
+  if (finalName && usedNames.has(finalName)) {
+    const byPath = toCamelCase(resolveFullPath(parentFullPath, route.path).replace(/\//g, '-'), true)
+    finalName = usedNames.has(byPath) ? `${byPath}${route.id}` : byPath
+  }
+  if (finalName) usedNames.add(finalName)
+  return finalName
 }
 
 /**
@@ -285,13 +313,41 @@ const removeDescendantRoute = (
   })
 }
 
+/**
+ * 目录节点默认落到哪个子页。
+ *
+ * F-23：旧实现只在「首个子节点还有下级」时才 return，首个子节点是叶子（没有下级）时整个函数返回 undefined，
+ * 前端生成的目录路由就没有 redirect，直开 /channel/xxx 这类目录地址会出现空白内容区。
+ * 现在一律回溯到第一个可访问的叶子页：
+ *   - 这里传入的是后端原始菜单节点（AppCustomRouteRecordRaw），隐藏与否看的是 visible 字段，
+ *     而不是生成后的 meta.hidden：`child.visible !== false` 才算可见（默认 visible 未定义时视为可见）；
+ *   - 跳过外链（http(s) 等）子节点，避免重定向到一个内嵌 iframe 页；
+ *   - 首个子节点本身是叶子就它自己，有下级就继续往下找；
+ *   - 一个可见子节点都没有时退回第一个，再不行返回父路径本身（保持旧行为，不让 redirect 为空）。
+ */
 export const getRedirect = (parentPath: string, children: AppCustomRouteRecordRaw[]) => {
   if (!children || children.length == 0) {
     return parentPath
   }
-  const path = generateRoutePath(parentPath, children[0].path)
-  // 递归子节点
-  if (children[0].children) return getRedirect(path, children[0].children)
+  // 原始菜单节点：跳过 hidden（visible === false）与外链，优先落到真正能打开的叶子页
+  const openable = children.filter((child) => child.visible !== false && !isUrl(child.path))
+  const first = openable[0] ?? children[0]
+  if (!first) {
+    return parentPath
+  }
+  const path = generateRoutePath(parentPath, first.path)
+  // 首个子节点还有下级：继续往下找真正的叶子页
+  if (first.children?.length) {
+    return getRedirect(path, first.children)
+  }
+  // 首个子节点就是叶子页：旧实现这里漏了 return，导致 redirect 变成 undefined（F-23 空白根因）
+  return path
+}
+/** 菜单节点的完整路径：绝对路径原样返回，相对段拼到父级完整路径后面（去掉 ?query） */
+export const resolveFullPath = (parentFullPath: string, path: string) => {
+  const clean = (path || '').split('?')[0]
+  if (clean.startsWith('/') || isUrl(clean)) return clean
+  return pathResolve(parentFullPath || '/', clean)
 }
 const generateRoutePath = (parentPath: string, path: string) => {
   if (parentPath.endsWith('/')) {

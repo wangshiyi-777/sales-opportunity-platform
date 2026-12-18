@@ -55,14 +55,85 @@ export const formatAmountWan = (value?: number | string | null): string => {
  * 精确金额用 formatAmount 放在 title 里。
  * 数字与单位之间用不换行空格（NBSP），避免「11.82 / 万」被折成两行（规则 3）。
  */
-export const formatWan = (value?: number | string | null, empty = '—'): string => {
+export interface FormatWanOptions {
+  /**
+   * 不足 1 万时是否追加「元」（默认 true）。
+   * 与移动端 money() 有差异：移动端 <0.005 显示「0 元」、≥1 万用最多两位小数且不走 NBSP；
+   * 这里不足 1 万一律取整到「元」，满万固定最多两位小数并用 NBSP 防折行。
+   * 只有把多个金额拼进同一句话时传 false，让单位只出现一次。
+   */
+  withUnit?: boolean
+}
+
+export const formatWan = (
+  value?: number | string | null,
+  empty = '—',
+  options: FormatWanOptions = {}
+): string => {
   if (value === undefined || value === null || value === '') return empty
   const num = Number(value)
   if (Number.isNaN(num)) return String(value)
-  const abs = Math.abs(num)
-  if (abs < 10000) return `${num < 0 ? '-' : ''}${Math.round(abs).toLocaleString('zh-CN')}`
-  const wan = (abs / 10000).toFixed(2).replace(/\.?0+$/, '')
+  // 先按「千分位取整」判断单位：9999.6 四舍五入就是 10000，应显示「1 万」而不是「10,000 元」
+  const roundedYuan = Math.round(Math.abs(num))
+  const { withUnit = true } = options
+  if (roundedYuan < 10000) {
+    // -0.4 取整后是 -0，不能显示「-0 元」
+    const magnitude = roundedYuan === 0 ? 0 : roundedYuan
+    const sign = num < 0 && magnitude !== 0 ? '-' : ''
+    const body = `${sign}${magnitude.toLocaleString('zh-CN')}`
+    return withUnit ? `${body}\u00A0元` : body
+  }
+  const wan = (Math.abs(num) / 10000).toFixed(2).replace(/\.?0+$/, '')
   return `${num < 0 ? '-' : ''}${wan}\u00A0万`
+}
+
+/**
+ * 九期 Phase 0：金额拆成「整数 / 小数 / 单位」三段，供 SplitAmount 做双色阶展示。
+ *
+ * - ≥1 万：返回 int='138'、dec='05'、unit='万'（最多两位小数，去掉末尾 0）；
+ * - <1 万：返回整数元（int='3,200'、dec=''、unit='元'）；
+ * - 空值返回 empty（默认 `—`），非数字原样塞进 int、dec/unit 留空。
+ *
+ * 只做拆分，不改 formatWan / formatAmount 的任何签名与口径。
+ */
+export interface WanParts {
+  /** 整数段（含千分位与负号） */
+  int: string
+  /** 小数段（不含小数点；整数金额为空串） */
+  dec: string
+  /** 单位段（'万' / '元'，空值或非数字为空串） */
+  unit: string
+  /** 空值占位（非空值时为空串） */
+  empty: string
+}
+
+export const splitWanParts = (
+  value?: number | string | null,
+  empty = '—'
+): WanParts => {
+  if (value === undefined || value === null || value === '') {
+    return { int: '', dec: '', unit: '', empty }
+  }
+  const num = Number(value)
+  if (Number.isNaN(num)) {
+    return { int: String(value), dec: '', unit: '', empty: '' }
+  }
+  const abs = Math.abs(num)
+  // 9999.6 取整是 10000，应进「万」档，和 formatWan 保持一致
+  const roundedYuan = Math.round(abs)
+  if (roundedYuan < 10000) {
+    const magnitude = roundedYuan === 0 ? 0 : roundedYuan
+    const sign = num < 0 && magnitude !== 0 ? '-' : ''
+    return { int: `${sign}${magnitude.toLocaleString('zh-CN')}`, dec: '', unit: '元', empty: '' }
+  }
+  const sign = num < 0 ? '-' : ''
+  const [intPart, decPart = ''] = (abs / 10000).toFixed(2).split('.')
+  return {
+    int: `${sign}${intPart}`,
+    dec: decPart.replace(/0+$/, ''),
+    unit: '万',
+    empty: ''
+  }
 }
 
 /**
@@ -81,15 +152,47 @@ export const sumAmounts = (values: (number | string | null | undefined)[]): numb
 }
 
 /**
- * el-table 金额列 formatter 工厂。
- * 表格中已有独立「币种」列，故默认不追加币种后缀，避免列宽被撑爆截断。
- * @param currency 币种，默认空串（不追加）；传 'CNY' 可显式追加
+ * el-table 金额列 formatter：精确金额一律带「元」，与详情/文字版口径一致。
+ * 空值返回 `—`（NULL 绝不当 0），非数字原样返回。
  */
 export const amountFormatter = (
   _row: any,
   _column: any,
   cellValue: number | string | null | undefined
-): string => formatAmount(cellValue, '')
+): string => formatMoneyExact(cellValue)
+
+/**
+ * 复制纯文本到剪贴板：优先走 `navigator.clipboard`，
+ * HTTP 非安全上下文（如 http://110.40.203.68:13712）或接口抛错时，
+ * 降级为隐藏 `<textarea>` + `document.execCommand('copy')`。
+ * 返回是否复制成功，调用方在 `false` 时才提示「请手动选择文字复制」。
+ */
+export const copyPlainText = async (text: string): Promise<boolean> => {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+  } catch {
+    // 走下面的降级方案
+  }
+  try {
+    const area = document.createElement('textarea')
+    area.value = text
+    area.setAttribute('readonly', '')
+    area.style.position = 'fixed'
+    area.style.top = '-9999px'
+    area.style.left = '-9999px'
+    area.style.opacity = '0'
+    document.body.appendChild(area)
+    area.select()
+    const ok = document.execCommand('copy')
+    document.body.removeChild(area)
+    return ok
+  } catch {
+    return false
+  }
+}
 
 /**
  * 日期时间格式化（渠道统一口径，规则见《界面优化方案》规则 4）：
@@ -101,6 +204,11 @@ export const formatDateTime = (value?: string | number | null): string => {
   const d = dayjs(value)
   if (!d.isValid()) return '—'
   const now = dayjs()
+  // 只记了日期（导入数据时分秒都是 0）：不显示无意义的「00:00」（e2e-full P1-19）
+  if (d.hour() === 0 && d.minute() === 0 && d.second() === 0) {
+    if (d.year() !== now.year()) return d.format('YYYY-MM-DD')
+    return d.isSame(now, 'day') ? '今天' : d.format('MM-DD')
+  }
   // 跨年必须带年份：去年 12-28 和今年 12-28 只差一个数字，对账时最容易把去年的当成今年的
   if (d.year() !== now.year()) return d.format('YYYY-MM-DD HH:mm')
   if (d.isSame(now, 'day')) return '今天 ' + d.format('HH:mm')

@@ -1,0 +1,109 @@
+/* 共享：智能体结果卡 liquid/classic 主题样式（与拆分前一致），放在各卡非 scoped 块或父层。 */
+/* 卡片外壳：零描边白卡，改成「标题行 + 1px 细分割线」 */
+html[data-ui-edition='liquid'] .agent-card {
+  padding: 12px 0;
+  color: var(--tx);
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+
+html[data-ui-edition='liquid'] .agent-card:first-child {
+  border-top: 0;
+}
+
+/* 已换成 ChInsetGroup 的卡片仍由分组盒自己出线 */
+html[data-ui-edition='liquid'] .agent-card:has(> .ch-inset) {
+  padding: 0;
+  border-top: 0;
+}
+
+html[data-ui-edition='liquid'] .agent-card__title {
+  color: var(--tx);
+}
+
+html[data-ui-edition='liquid'] .agent-card__meta,
+html[data-ui-edition='liquid'] .agent-card__blank,
+html[data-ui-edition='liquid'] .agent-card__cell em,
+html[data-ui-edition='liquid'] .agent-card__help,
+html[data-ui-edition='liquid'] .agent-card__foot {
+  color: var(--tx3);
+}
+
+html[data-ui-edition='liquid'] .agent-card__cell b {
+  color: var(--tx);
+}
+
+html[data-ui-edition='liquid'] .agent-card__foot {
+  border-top: 1px solid var(--line);
+}
+
+html[data-ui-edition='liquid'] .agent-card__linkrow:hover {
+  background: var(--hov);
+}
+
+/* 可点开的商机卡：整块浅压印，悬停加深（不换边框色） */
+html[data-ui-edition='liquid'] .agent-card--link:hover {
+  background: var(--hov);
+  border-color: var(--line);
+}
+
+/* 写操作执行结果：语义绿浅底 + 无描边 */
+html[data-ui-edition='liquid'] .agent-card--done {
+  padding: 10px 12px;
+  color: var(--ok);
+  background: var(--ok-s);
+  border: 0;
+  border-radius: 10px;
+}
+
+html[data-ui-edition='liquid'] .agent-card__ok {
+  color: var(--ok);
+}
+
+html[data-ui-edition='liquid'] .agent-card__result {
+  color: var(--tx);
+}
+
+/* 键值格：字段名三级灰，数值主色等宽；逾期/欠款走语义红 */
+html[data-ui-edition='liquid'] .agent-kv span {
+  color: var(--tx3);
+}
+
+html[data-ui-edition='liquid'] .agent-kv b {
+  color: var(--tx);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+html[data-ui-edition='liquid'] .agent-kv .is-danger {
+  color: var(--bad);
+}
+
+/* 渠道欠款：总额用语义红，分布条收成单色阶梯（不再用写死的 #d97066） */
+html[data-ui-edition='liquid'] .agent-debt__total {
+  color: var(--bad);
+}
+
+html[data-ui-edition='liquid'] .agent-debt__name {
+  color: var(--tx2);
+}
+
+html[data-ui-edition='liquid'] .agent-debt__bar {
+  background: var(--trk);
+}
+
+html[data-ui-edition='liquid'] .agent-debt__bar i {
+  background: var(--cap-paid);
+}
+
+html[data-ui-edition='liquid'] .agent-debt__channel b {
+  color: var(--tx);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 缺价格项目表：行可点，悬停浅压印 */
+html[data-ui-edition='liquid'] .agent-card__table .el-table__row:hover {
+  background: var(--hov);
+}

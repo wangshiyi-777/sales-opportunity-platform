@@ -17,8 +17,9 @@ export interface DevRunLog {
   startedTime?: string
   endedTime?: string | null
   durationMs?: number
-  /** 列表用：仓库名、子记录数 */
+  /** 列表用：仓库名、操作人昵称、子记录数 */
   repositoryName?: string | null
+  operatorName?: string | null
   childCount?: number | null
   /** 研发日志：谁、做了什么、对谁、内容、结果 */
   category?: 'operation' | 'task' | string
@@ -28,6 +29,8 @@ export interface DevRunLog {
   changesJson?: string | null
   errorHint?: string | null
   triggerRunId?: number | null
+  /** 列表用：展开后才拉取的子记录（R3-09：不再每行预取） */
+  children?: DevRunLog[]
 }
 
 export interface DevStatusBar {

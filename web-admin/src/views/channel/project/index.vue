@@ -6,7 +6,7 @@
       :model="queryParams"
       ref="queryFormRef"
       :inline="true"
-      label-width="68px"
+      label-width="auto"
     >
       <el-form-item label="来源商机编号" prop="opportunityId">
         <el-input-number
@@ -114,7 +114,7 @@
         v-if="!isHidden('opportunity')"
         label="所属商机"
         align="left"
-        min-width="150"
+        min-width="120"
       >
         <template #default="scope">{{ opportunityName(scope.row.opportunityId) }}</template>
       </el-table-column>
@@ -125,7 +125,7 @@
         v-if="!isHidden('baselineSolution')"
         label="基线方案版本"
         align="center"
-        min-width="150"
+        min-width="110"
       >
         <template #default="scope">{{
           solutionVersionLabel(scope.row.baselineSolutionVersionId)
@@ -136,16 +136,16 @@
         label="项目编码"
         align="center"
         prop="code"
-        width="150"
+        width="110"
       />
       <el-table-column
         v-if="!isHidden('name')"
         label="项目名称"
         align="left"
         prop="name"
-        min-width="160"
+        min-width="130"
       />
-      <el-table-column v-if="!isHidden('owner')" label="交付负责人" align="left" min-width="150">
+      <el-table-column v-if="!isHidden('owner')" label="交付负责人" align="left" min-width="110">
         <template #default="scope">{{ userName(scope.row.ownerUserId) }}</template>
       </el-table-column>
       <el-table-column
@@ -153,7 +153,7 @@
         label="状态"
         align="center"
         prop="status"
-        width="110"
+        width="96"
       >
         <template #default="scope">
           <dict-tag :type="DICT_TYPE.CHANNEL_PROJECT_STATUS" :value="scope.row.status" />
@@ -165,7 +165,7 @@
         align="center"
         prop="plannedStartDate"
         :formatter="dateFormatter2"
-        width="120"
+        width="108"
       />
       <el-table-column
         v-if="!isHidden('plannedEndDate')"
@@ -173,7 +173,7 @@
         align="center"
         prop="plannedEndDate"
         :formatter="dateFormatter2"
-        width="120"
+        width="108"
       />
       <el-table-column
         v-if="!isHidden('actualStartDate')"
@@ -181,7 +181,7 @@
         align="center"
         prop="actualStartDate"
         :formatter="dateFormatter2"
-        width="120"
+        width="108"
       />
       <el-table-column
         v-if="!isHidden('actualEndDate')"
@@ -189,7 +189,7 @@
         align="center"
         prop="actualEndDate"
         :formatter="dateFormatter2"
-        width="120"
+        width="108"
       />
       <el-table-column
         v-if="!isHidden('remark')"
@@ -207,7 +207,7 @@
         sortable
         width="180"
       />
-      <el-table-column label="操作" align="center" fixed="right" min-width="180">
+      <el-table-column label="操作" align="center" fixed="right" width="150">
         <template #default="scope">
           <el-button
             link
@@ -306,7 +306,12 @@ const formRef = ref() // 表单 Ref
 const statusRef = ref() // 状态迁移 Ref
 
 const { tableMaxHeight } = useChannelTableHeight()
-const { hidden, isHidden } = useChannelColumns(['remark', 'createTime'])
+const { hidden, isHidden } = useChannelColumns([
+  'remark',
+  'createTime',
+  'contract',
+  'baselineSolution'
+])
 const columnOptions = [
   { key: 'id', label: '编号' },
   { key: 'opportunity', label: '所属商机' },

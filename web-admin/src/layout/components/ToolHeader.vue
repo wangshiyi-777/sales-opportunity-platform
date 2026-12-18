@@ -15,6 +15,8 @@ import { useDesign } from '@/hooks/web/useDesign'
 import { Icon } from '@/components/Icon'
 import { checkPermi } from '@/utils/permission'
 import { isHorizontalMenuLayout, isMixedNavLayout, isTwoColumnLayout } from '@/utils/layout'
+import { useUiEdition } from '@/hooks/web/useUiEdition'
+import { useLiquidAppearance } from '@/design/engine/useLiquidAppearance'
 
 const { getPrefixCls, variables } = useDesign()
 
@@ -36,6 +38,16 @@ const layout = computed(() => appStore.getLayout)
 
 // 消息图标
 const message = computed(() => appStore.getMessage)
+
+/**
+ * 九期 Phase 0：老版顶栏（仅 classic 版渲染）。
+ * - 保留原有入口与顺序，一行不改；
+ * - 「记一笔 / 助手」入口与日/夜切换改走外观引擎，保证与新版同一份日/夜状态；
+ * - 额外给一枚「回到新版」入口，零 Emoji。
+ */
+const { isClassic, setEdition } = useUiEdition()
+const { theme, toggleDark } = useLiquidAppearance()
+const backToLiquid = () => setEdition('liquid')
 
 // 租户切换权限
 const hasTenantVisitPermission = computed(
@@ -137,6 +149,29 @@ export default defineComponent({
           ) : undefined}
           {message.value ? (
             <Message class="custom-hover" color="var(--top-header-text-color)"></Message>
+          ) : undefined}
+          {/* 九期 Phase 0：老版顶栏同样能日/夜快切与一键回到新版（零 Emoji） */}
+          {isClassic.value ? (
+            <div
+              class="custom-hover tool-header__entry"
+              title={theme.value === 'dark' ? '切到日间' : '切到夜间'}
+              onClick={toggleDark}
+            >
+              <Icon
+                color="var(--top-header-text-color)"
+                size={18}
+                icon={theme.value === 'dark' ? 'ep:sunny' : 'ep:moon'}
+              />
+              <span class="tool-header__entry-text">
+                {theme.value === 'dark' ? '切到日间' : '切到夜间'}
+              </span>
+            </div>
+          ) : undefined}
+          {isClassic.value ? (
+            <div class="custom-hover tool-header__entry" title="回到新版视图" onClick={backToLiquid}>
+              <Icon color="var(--top-header-text-color)" size={18} icon="ep:refresh-left" />
+              <span class="tool-header__entry-text">回到新版</span>
+            </div>
           ) : undefined}
           <UserInfo></UserInfo>
         </div>

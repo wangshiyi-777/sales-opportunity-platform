@@ -10,7 +10,9 @@
         @click="select(item)"
       >
         <div class="dev-cr__title">
-          <el-tag size="small" :type="changeRequestStateTag(item.state)">{{ changeRequestStateLabel(item.state) }}</el-tag>
+          <el-tag size="small" :type="changeRequestStateTag(item.state)">{{
+            changeRequestStateLabel(item.state)
+          }}</el-tag>
           <span class="ml-5px">!{{ item.crId }} {{ item.title }}</span>
         </div>
         <div class="dev-code__muted">
@@ -40,7 +42,9 @@
             {{ relativeTime(current.updatedAt) }}
           </div>
           <div v-if="reviewTask" class="mt-5px">
-            AI 审查：发现 {{ issueTotal }} 个问题<template v-if="reviewTask.blockerCount">（严重 {{ reviewTask.blockerCount }}）</template>
+            AI 审查：发现 {{ issueTotal }} 个问题<template v-if="reviewTask.blockerCount"
+              >（严重 {{ reviewTask.blockerCount }}）</template
+            >
             <span class="dev-code__muted"> · 审于 {{ relativeTime(reviewTask.createTime) }}</span>
             <el-button
               class="ml-5px"
@@ -58,28 +62,51 @@
           <div class="dev-cr__group-title">—— {{ severityLabel(group.severity) }} ——</div>
           <div v-for="issue in group.items" :key="issue.id" class="dev-cr__issue">
             <div class="dev-cr__issue-title">
-              <el-tag size="small" :type="severityTag(issue.severity)">{{ severityLabel(issue.severity) }}</el-tag>
+              <el-tag size="small" :type="severityTag(issue.severity)">{{
+                severityLabel(issue.severity)
+              }}</el-tag>
               <span class="ml-5px">{{ issue.title }}</span>
-              <el-tag size="small" type="info" class="ml-5px">{{ issueStatusLabel(issue.status) }}</el-tag>
+              <el-tag size="small" type="info" class="ml-5px">{{
+                issueStatusLabel(issue.status)
+              }}</el-tag>
             </div>
             <el-link
               v-if="issue.filePath"
               type="primary"
               class="dev-cr__file"
               @click="openIssueFile(issue)"
-              >{{ issue.filePath }}<template v-if="issue.lineStart">:{{ issue.lineStart }}</template></el-link
+              >{{ issue.filePath
+              }}<template v-if="issue.lineStart">:{{ issue.lineStart }}</template></el-link
             >
             <div v-if="issue.detail" class="dev-cr__text">{{ issue.detail }}</div>
             <div v-if="issue.suggestion" class="dev-cr__suggest">建议：{{ issue.suggestion }}</div>
             <div v-if="issue.feedback" class="dev-code__muted">反馈：{{ issue.feedback }}</div>
             <div class="dev-cr__actions">
-              <el-button v-if="canFeedback" size="small" @click="handle(issue, 'adopted')">采纳</el-button>
-              <el-button v-if="canFeedback" size="small" @click="handle(issue, 'dismissed')">驳回</el-button>
+              <el-button v-if="canFeedback" size="small" @click="handle(issue, 'adopted')"
+                >采纳</el-button
+              >
+              <el-button v-if="canFeedback" size="small" @click="handle(issue, 'dismissed')"
+                >驳回</el-button
+              >
               <template v-if="issue.status === 'maybe_fixed'">
-                <el-button v-if="canFeedback" size="small" type="primary" @click="handle(issue, 'fixed')">确认已修复</el-button>
-                <el-button v-if="canFeedback" size="small" @click="handle(issue, 'open')">其实没修</el-button>
+                <el-button
+                  v-if="canFeedback"
+                  size="small"
+                  type="primary"
+                  @click="handle(issue, 'fixed')"
+                  >确认已修复</el-button
+                >
+                <el-button v-if="canFeedback" size="small" @click="handle(issue, 'open')"
+                  >其实没修</el-button
+                >
               </template>
-              <el-button v-else-if="canFeedback" size="small" type="primary" @click="handle(issue, 'fixed')">已修复</el-button>
+              <el-button
+                v-else-if="canFeedback"
+                size="small"
+                type="primary"
+                @click="handle(issue, 'fixed')"
+                >已修复</el-button
+              >
             </div>
           </div>
           <el-empty v-if="!group.items.length" description="无" :image-size="40" />
@@ -120,7 +147,9 @@ const canFeedback = computed(() => checkPermi(['channel:ai-review:feedback']))
 
 const issueTotal = computed(() =>
   reviewTask.value
-    ? (reviewTask.value.blockerCount ?? 0) + (reviewTask.value.majorCount ?? 0) + (reviewTask.value.minorCount ?? 0)
+    ? (reviewTask.value.blockerCount ?? 0) +
+      (reviewTask.value.majorCount ?? 0) +
+      (reviewTask.value.minorCount ?? 0)
     : 0
 )
 const groupedIssues = computed(() =>
@@ -169,7 +198,9 @@ const runReview = async () => {
 const handle = async (issue: AiReviewIssue, status: string) => {
   let feedback: string | undefined
   if (status === 'dismissed') {
-    const res = await ElMessageBox.prompt('请填写驳回原因', '驳回', { inputPlaceholder: '原因' }).catch(() => null)
+    const res = await ElMessageBox.prompt('请填写驳回原因', '驳回', {
+      inputPlaceholder: '原因'
+    }).catch(() => null)
     feedback = res?.value
     if (!feedback) return
   }

@@ -2,7 +2,7 @@
  * 七期 A-01 ~ A-03：Apple 级 `1A + 1B` 日/夜双模全局皮肤引擎
  *
  * 三条铁律（对应 docs/product/七期Apple级1A1B日夜双模全站与全弹窗施工图纸.md §一）：
- *   1. 全部规则包裹在 html[data-ui-edition='apple'] 下 —— 切回「经典老版」立即零污染还原；
+ *   1. 全部规则包裹在 html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) 下 —— 切回「经典老版」立即零污染还原；
  *   2. 日间银雾石板 / 夜间曜石三阶光学抬升，两套都由 var(--ap-*) 驱动，页面里零写死白底；
  *   3. 这里只做「基座」（Token + 图标 + 胶囊 + 按钮 + 表格 + 页签 + 弹窗抽屉壳），
  *      具体页面与弹窗的分组布局各模块自己在文件内落地，避免全局选择器互相打架。
@@ -11,7 +11,7 @@
 /* ------------------------------------------------------------------ */
 /* 1. Token：日间 Cupertino 银雾石板 + 光学微层级阴影                 */
 /* ------------------------------------------------------------------ */
-html[data-ui-edition='apple'] {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) {
   --ap-font-sans:
     'SF Pro Text', 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB',
     sans-serif;
@@ -102,7 +102,7 @@ html[data-ui-edition='apple'] {
 /* ------------------------------------------------------------------ */
 /* 2. Token：夜间 macOS Sequoia 三阶光学抬升 + 顶缘微高光              */
 /* ------------------------------------------------------------------ */
-html.dark[data-ui-edition='apple'] {
+html.dark:is([data-ui-edition='apple'], [data-ui-edition='liquid']) {
   --ap-bg-shell: #0e1117;
   --ap-bg-stage: #151921;
   --ap-bg-canvas: #12161e;
@@ -172,13 +172,13 @@ html.dark[data-ui-edition='apple'] {
 }
 
 /* 夜间不要再走浏览器默认死黑底 + 纯白字 */
-html.dark[data-ui-edition='apple'] body {
+html.dark:is([data-ui-edition='apple'], [data-ui-edition='liquid']) body {
   color: var(--ap-ink-1);
   background: var(--ap-bg-shell);
 }
 
 /* 字体只挂在新版根容器上：切回 classic 一律回到 Element 原字重，不留新版痕迹 */
-html[data-ui-edition='apple'] .ap-shell {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-shell {
   font-family: var(--ap-font-sans);
   font-weight: 400;
   color: var(--ap-ink-1);
@@ -186,10 +186,10 @@ html[data-ui-edition='apple'] .ap-shell {
 }
 
 /* 金额 / 天数 / 百分比：一律 SF Pro 几何等宽数字 + 微收字距 */
-html[data-ui-edition='apple'] .ch-num,
-html[data-ui-edition='apple'] .is-amount,
-html[data-ui-edition='apple'] [class*='__value'],
-html[data-ui-edition='apple'] [class*='__amount'] {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ch-num,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .is-amount,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) [class*='__value'],
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) [class*='__amount'] {
   font-family: var(--ap-font-num);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
@@ -197,21 +197,21 @@ html[data-ui-edition='apple'] [class*='__amount'] {
 
 /* 七期：页头里的 el-tabs 一律当「苹果凹槽分段器」——灰槽 + 白色激活滑块，
    与 ref-1a 工作台「全部 / 跑单 / 交付 / 核账」一致；长文本页签仍保留细底线指示 */
-html[data-ui-edition='apple'] .el-tabs.seg-tabs > .el-tabs__header,
-html[data-ui-edition='apple'] .dash-head .el-tabs > .el-tabs__header,
-html[data-ui-edition='apple'] .board-head .el-tabs > .el-tabs__header {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-tabs.seg-tabs > .el-tabs__header,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .dash-head .el-tabs > .el-tabs__header,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .board-head .el-tabs > .el-tabs__header {
   margin-bottom: 0;
 }
 
-html[data-ui-edition='apple'] .dash-head .el-tabs > .el-tabs__header .el-tabs__nav-wrap::after,
-html[data-ui-edition='apple'] .board-head .el-tabs > .el-tabs__header .el-tabs__nav-wrap::after,
-html[data-ui-edition='apple'] .el-tabs.seg-tabs > .el-tabs__header .el-tabs__nav-wrap::after {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .dash-head .el-tabs > .el-tabs__header .el-tabs__nav-wrap::after,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .board-head .el-tabs > .el-tabs__header .el-tabs__nav-wrap::after,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-tabs.seg-tabs > .el-tabs__header .el-tabs__nav-wrap::after {
   display: none;
 }
 
-html[data-ui-edition='apple'] .dash-head .el-tabs > .el-tabs__header .el-tabs__nav,
-html[data-ui-edition='apple'] .board-head .el-tabs > .el-tabs__header .el-tabs__nav,
-html[data-ui-edition='apple'] .el-tabs.seg-tabs > .el-tabs__header .el-tabs__nav {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .dash-head .el-tabs > .el-tabs__header .el-tabs__nav,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .board-head .el-tabs > .el-tabs__header .el-tabs__nav,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-tabs.seg-tabs > .el-tabs__header .el-tabs__nav {
   gap: 2px;
   padding: 2px;
   background: var(--ap-bg-well);
@@ -219,9 +219,9 @@ html[data-ui-edition='apple'] .el-tabs.seg-tabs > .el-tabs__header .el-tabs__nav
   box-shadow: var(--ap-shadow-well);
 }
 
-html[data-ui-edition='apple'] .dash-head .el-tabs > .el-tabs__header .el-tabs__item,
-html[data-ui-edition='apple'] .board-head .el-tabs > .el-tabs__header .el-tabs__item,
-html[data-ui-edition='apple'] .el-tabs.seg-tabs > .el-tabs__header .el-tabs__item {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .dash-head .el-tabs > .el-tabs__header .el-tabs__item,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .board-head .el-tabs > .el-tabs__header .el-tabs__item,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-tabs.seg-tabs > .el-tabs__header .el-tabs__item {
   height: 26px;
   padding: 0 11px;
   font-size: 12.5px;
@@ -230,25 +230,25 @@ html[data-ui-edition='apple'] .el-tabs.seg-tabs > .el-tabs__header .el-tabs__ite
   border-radius: var(--ap-r-knob);
 }
 
-html[data-ui-edition='apple'] .dash-head .el-tabs > .el-tabs__header .el-tabs__item.is-active,
-html[data-ui-edition='apple'] .board-head .el-tabs > .el-tabs__header .el-tabs__item.is-active,
-html[data-ui-edition='apple'] .el-tabs.seg-tabs > .el-tabs__header .el-tabs__item.is-active {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .dash-head .el-tabs > .el-tabs__header .el-tabs__item.is-active,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .board-head .el-tabs > .el-tabs__header .el-tabs__item.is-active,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-tabs.seg-tabs > .el-tabs__header .el-tabs__item.is-active {
   font-weight: 500;
   color: var(--ap-ink-1);
   background: var(--ap-bg-knob);
   box-shadow: var(--ap-shadow-knob);
 }
 
-html[data-ui-edition='apple'] .dash-head .el-tabs > .el-tabs__header .el-tabs__active-bar,
-html[data-ui-edition='apple'] .board-head .el-tabs > .el-tabs__header .el-tabs__active-bar,
-html[data-ui-edition='apple'] .el-tabs.seg-tabs > .el-tabs__header .el-tabs__active-bar {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .dash-head .el-tabs > .el-tabs__header .el-tabs__active-bar,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .board-head .el-tabs > .el-tabs__header .el-tabs__active-bar,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-tabs.seg-tabs > .el-tabs__header .el-tabs__active-bar {
   display: none;
 }
 
 /* ------------------------------------------------------------------ */
 /* 3. 全局按钮：8px 圆角、30px 触感、500 字重 + 光学微高光               */
 /* ------------------------------------------------------------------ */
-html[data-ui-edition='apple'] .el-button {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-button {
   height: 30px;
   padding: 0 13px;
   font-size: 12.5px;
@@ -263,44 +263,44 @@ html[data-ui-edition='apple'] .el-button {
     transform 0.1s ease;
 }
 
-html[data-ui-edition='apple'] .el-button.is-circle {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-button.is-circle {
   width: 30px;
   padding: 0;
 }
 
-html[data-ui-edition='apple'] .el-button:active:not(:disabled) {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-button:active:not(:disabled) {
   transform: translateY(0.5px);
 }
 
-html[data-ui-edition='apple'] .el-button--default {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-button--default {
   color: var(--ap-ink-1);
   background: var(--ap-bg-card);
   border: 0.5px solid var(--ap-line-strong);
   box-shadow: var(--ap-shadow-ctrl);
 }
 
-html[data-ui-edition='apple'] .el-button--default:hover,
-html[data-ui-edition='apple'] .el-button--default:focus-visible {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-button--default:hover,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-button--default:focus-visible {
   color: var(--ap-ink-1);
   background: var(--ap-bg-subtle);
   border-color: var(--ap-line-strong);
 }
 
-html[data-ui-edition='apple'] .el-button--primary:not(.is-plain):not(.is-link):not(.is-text) {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-button--primary:not(.is-plain):not(.is-link):not(.is-text) {
   color: #fff;
   background: var(--ap-cobalt-btn);
   border-color: transparent;
   box-shadow: var(--ap-shadow-primary);
 }
 
-html[data-ui-edition='apple'] .el-button--primary:not(.is-plain):not(.is-link):not(.is-text):hover,
-html[data-ui-edition='apple'] .el-button--primary:not(.is-plain):not(.is-link):not(.is-text):focus-visible {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-button--primary:not(.is-plain):not(.is-link):not(.is-text):hover,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-button--primary:not(.is-plain):not(.is-link):not(.is-text):focus-visible {
   color: #fff;
   background: var(--ap-cobalt-btn-hover);
   border-color: transparent;
 }
 
-html[data-ui-edition='apple'] .el-button--success:not(.is-plain):not(.is-link):not(.is-text) {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-button--success:not(.is-plain):not(.is-link):not(.is-text) {
   color: #fff;
   background: var(--ap-emerald);
   border-color: transparent;
@@ -309,7 +309,7 @@ html[data-ui-edition='apple'] .el-button--success:not(.is-plain):not(.is-link):n
     inset 0 1px 0 rgb(255 255 255 / 22%);
 }
 
-html[data-ui-edition='apple'] .el-button--danger:not(.is-plain):not(.is-link):not(.is-text) {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-button--danger:not(.is-plain):not(.is-link):not(.is-text) {
   color: #fff;
   background: var(--ap-ruby);
   border-color: transparent;
@@ -318,7 +318,7 @@ html[data-ui-edition='apple'] .el-button--danger:not(.is-plain):not(.is-link):no
     inset 0 1px 0 rgb(255 255 255 / 22%);
 }
 
-html[data-ui-edition='apple'] .el-button--warning:not(.is-plain):not(.is-link):not(.is-text) {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-button--warning:not(.is-plain):not(.is-link):not(.is-text) {
   color: #fff;
   background: var(--ap-amber);
   border-color: transparent;
@@ -328,22 +328,22 @@ html[data-ui-edition='apple'] .el-button--warning:not(.is-plain):not(.is-link):n
 }
 
 /* 描边款（plain）保留极淡丝绒底 + 0.5px 细描边；纯文字链接（is-link / is-text）绝不套气泡边框 */
-html[data-ui-edition='apple'] .el-button--primary.is-plain {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-button--primary.is-plain {
   color: var(--ap-cobalt);
   background: var(--ap-cobalt-bg);
   border: 0.5px solid var(--ap-cobalt-bd);
   box-shadow: none;
 }
 
-html[data-ui-edition='apple'] .el-button--primary.is-plain:hover,
-html[data-ui-edition='apple'] .el-button--primary.is-plain:focus-visible {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-button--primary.is-plain:hover,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-button--primary.is-plain:focus-visible {
   color: var(--ap-cobalt);
   background: rgb(37 99 235 / 12%);
   border-color: var(--ap-cobalt-bd);
 }
 
-html[data-ui-edition='apple'] .el-button.is-text,
-html[data-ui-edition='apple'] .el-button.is-link {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-button.is-text,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-button.is-link {
   height: auto;
   min-height: 0;
   padding: 1px 4px;
@@ -354,49 +354,49 @@ html[data-ui-edition='apple'] .el-button.is-link {
   box-shadow: none !important;
 }
 
-html[data-ui-edition='apple'] .el-button.is-text:hover,
-html[data-ui-edition='apple'] .el-button.is-link:hover,
-html[data-ui-edition='apple'] .el-button.is-text:focus-visible,
-html[data-ui-edition='apple'] .el-button.is-link:focus-visible {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-button.is-text:hover,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-button.is-link:hover,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-button.is-text:focus-visible,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-button.is-link:focus-visible {
   color: var(--ap-cobalt);
   background: var(--ap-cobalt-bg) !important;
   border-color: transparent !important;
 }
 
-html[data-ui-edition='apple'] .el-button--primary.is-text,
-html[data-ui-edition='apple'] .el-button--primary.is-link {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-button--primary.is-text,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-button--primary.is-link {
   color: var(--ap-cobalt);
 }
 
-html[data-ui-edition='apple'] .el-button--danger.is-text,
-html[data-ui-edition='apple'] .el-button--danger.is-link {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-button--danger.is-text,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-button--danger.is-link {
   color: var(--ap-ruby);
 }
 
-html[data-ui-edition='apple'] .el-button--warning.is-text,
-html[data-ui-edition='apple'] .el-button--warning.is-link {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-button--warning.is-text,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-button--warning.is-link {
   color: var(--ap-amber);
 }
 
-html[data-ui-edition='apple'] .el-button--success.is-text,
-html[data-ui-edition='apple'] .el-button--success.is-link {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-button--success.is-text,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-button--success.is-link {
   color: var(--ap-emerald);
 }
 
-html[data-ui-edition='apple'] .el-button--small {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-button--small {
   height: 26px;
   padding: 0 10px;
   font-size: 12px;
   border-radius: 7px;
 }
 
-html[data-ui-edition='apple'] .el-button--small.is-circle {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-button--small.is-circle {
   width: 26px;
   padding: 0;
 }
 
 /* 原生丝绒胶囊键（行内「催办」与右栏通栏「合并复制微信催款清单」，不走 el-button.is-link 防误触发泡禁令） */
-html[data-ui-edition='apple'] .ap-btn-tinted {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-btn-tinted {
   display: inline-flex;
   gap: 4px;
   align-items: center;
@@ -417,11 +417,11 @@ html[data-ui-edition='apple'] .ap-btn-tinted {
     border-color 0.14s ease;
 }
 
-html[data-ui-edition='apple'] .ap-btn-tinted:hover {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-btn-tinted:hover {
   background: rgb(37 99 235 / 13%);
 }
 
-html[data-ui-edition='apple'] .ap-btn-block-tinted {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-btn-block-tinted {
   display: flex;
   gap: 6px;
   align-items: center;
@@ -442,20 +442,20 @@ html[data-ui-edition='apple'] .ap-btn-block-tinted {
     border-color 0.14s ease;
 }
 
-html[data-ui-edition='apple'] .ap-btn-block-tinted:hover {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-btn-block-tinted:hover {
   background: rgb(37 99 235 / 12%);
 }
 
 /* 抽屉底部的「取消 / 保存」也收成 8px 圆角，去掉老版方角 */
-html[data-ui-edition='apple'] .el-drawer__footer .el-button,
-html[data-ui-edition='apple'] .el-dialog__footer .el-button {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-drawer__footer .el-button,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-dialog__footer .el-button {
   border-radius: var(--ap-r-ctrl);
 }
 
 /* ------------------------------------------------------------------ */
 /* 4. 全局标签：全站所有 .el-tag 一律收为 21px 丝绒细描边胶囊            */
 /* ------------------------------------------------------------------ */
-html[data-ui-edition='apple'] .el-tag {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-tag {
   height: 21px;
   padding: 0 8px;
   font-size: 11.5px;
@@ -466,42 +466,42 @@ html[data-ui-edition='apple'] .el-tag {
   border-radius: 999px;
 }
 
-html[data-ui-edition='apple'] .el-tag--small {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-tag--small {
   height: 18px;
   padding: 0 6.5px;
   font-size: 10.5px;
   line-height: 16px;
 }
 
-html[data-ui-edition='apple'] .el-tag .el-icon {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-tag .el-icon {
   vertical-align: -1px;
 }
 
-html[data-ui-edition='apple'] .el-tag--primary {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-tag--primary {
   color: var(--ap-cobalt);
   background: var(--ap-cobalt-bg);
   border-color: var(--ap-cobalt-bd);
 }
 
-html[data-ui-edition='apple'] .el-tag--success {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-tag--success {
   color: var(--ap-emerald);
   background: var(--ap-emerald-bg);
   border-color: var(--ap-emerald-bd);
 }
 
-html[data-ui-edition='apple'] .el-tag--warning {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-tag--warning {
   color: var(--ap-amber);
   background: var(--ap-amber-bg);
   border-color: var(--ap-amber-bd);
 }
 
-html[data-ui-edition='apple'] .el-tag--danger {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-tag--danger {
   color: var(--ap-ruby);
   background: var(--ap-ruby-bg);
   border-color: var(--ap-ruby-bd);
 }
 
-html[data-ui-edition='apple'] .el-tag--info {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-tag--info {
   color: var(--ap-ink-2);
   background: var(--ap-bg-subtle);
   border-color: var(--ap-line);
@@ -510,7 +510,7 @@ html[data-ui-edition='apple'] .el-tag--info {
 /* ------------------------------------------------------------------ */
 /* 5. 全局表格：0.5px 极细水平切线、无斑马纹、11.5px 石板灰表头          */
 /* ------------------------------------------------------------------ */
-html[data-ui-edition='apple'] .el-table {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table {
   font-size: 13px;
   background: transparent;
   --el-table-border-color: var(--ap-line-soft);
@@ -521,7 +521,7 @@ html[data-ui-edition='apple'] .el-table {
   --el-table-header-text-color: var(--ap-ink-3);
 }
 
-html[data-ui-edition='apple'] .el-table th.el-table__cell {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table th.el-table__cell {
   height: 34px;
   font-size: 11.5px;
   font-weight: 500;
@@ -531,22 +531,23 @@ html[data-ui-edition='apple'] .el-table th.el-table__cell {
   border-bottom: 0.5px solid var(--ap-line);
 }
 
-html[data-ui-edition='apple'] .el-table td.el-table__cell {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table td.el-table__cell {
   height: 44px;
   border-bottom: 0.5px solid var(--ap-line-soft);
 }
 
-html[data-ui-edition='apple'] .el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell {
+/* 斑马行只去掉普通单元格的底色；固定列必须保留实底，否则偶数行操作列叠字（e2e-full P0-4） */
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell:not(.el-table-fixed-column--left):not(.el-table-fixed-column--right) {
   background: transparent;
 }
 
-html[data-ui-edition='apple'] .el-table::before,
-html[data-ui-edition='apple'] .el-table__inner-wrapper::before {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table::before,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table__inner-wrapper::before {
   display: none;
 }
 
 /* 表格里的文字色统一抬到石板黑，缺省灰字看起来发虚 */
-html[data-ui-edition='apple'] .el-table .cell {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table .cell {
   line-height: 1.5;
   color: var(--ap-ink-1);
 }
@@ -557,110 +558,111 @@ html[data-ui-edition='apple'] .el-table .cell {
 /*     注意：Element 自带 `.el-table__body tr.hover-row td.el-table-fixed-   */
 /*     column--right` 特异性更高，这里必须用同级选择器压过去，否则悬停变透明 */
 /* ------------------------------------------------------------------ */
-html[data-ui-edition='apple'] .el-table__body tr.hover-row td.el-table-fixed-column--left,
-html[data-ui-edition='apple'] .el-table__body tr.hover-row td.el-table-fixed-column--right {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table__body tr.hover-row td.el-table-fixed-column--left,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table__body tr.hover-row td.el-table-fixed-column--right {
   background-color: var(--ap-bg-hover);
 }
 
-html[data-ui-edition='apple'] .el-table__body tr.current-row > td.el-table-fixed-column--left,
-html[data-ui-edition='apple'] .el-table__body tr.current-row > td.el-table-fixed-column--right {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table__body tr.current-row > td.el-table-fixed-column--left,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table__body tr.current-row > td.el-table-fixed-column--right {
   background-color: var(--ap-bg-hover);
 }
 
-html[data-ui-edition='apple'] .el-table td.el-table-fixed-column--left,
-html[data-ui-edition='apple'] .el-table td.el-table-fixed-column--right {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table td.el-table-fixed-column--left,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table td.el-table-fixed-column--right {
   background-color: var(--ap-bg-card);
 }
 
 /* 悬停行里的固定列必须重新铺实底（放在基础规则之后，靠源码顺序取胜） */
-html[data-ui-edition='apple'] .el-table__body tr:hover > td.el-table-fixed-column--left,
-html[data-ui-edition='apple'] .el-table__body tr:hover > td.el-table-fixed-column--right,
-html[data-ui-edition='apple'] .el-table__body tr.hover-row > td.el-table-fixed-column--left,
-html[data-ui-edition='apple'] .el-table__body tr.hover-row > td.el-table-fixed-column--right {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table__body tr:hover > td.el-table-fixed-column--left,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table__body tr:hover > td.el-table-fixed-column--right,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table__body tr.hover-row > td.el-table-fixed-column--left,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table__body tr.hover-row > td.el-table-fixed-column--right {
   background-color: var(--ap-bg-hover);
 }
 
 /* 固定列是「钉住的窗格」：必须叠在滚动内容之上，否则金额/日期会透过来与按钮叠字 */
-html[data-ui-edition='apple'] .el-table td.el-table-fixed-column--left,
-html[data-ui-edition='apple'] .el-table td.el-table-fixed-column--right,
-html[data-ui-edition='apple'] .el-table th.el-table-fixed-column--left,
-html[data-ui-edition='apple'] .el-table th.el-table-fixed-column--right {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table td.el-table-fixed-column--left,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table td.el-table-fixed-column--right,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table th.el-table-fixed-column--left,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table th.el-table-fixed-column--right {
   z-index: 3;
 }
 
 /* 行内按钮/链接是 position:relative 且 z-index:auto，会按文档顺序压到相邻粘性单元格上面，
    于是「打开日期」这类长文字就浮在操作按钮上叠字。给固定列里的内容同样抬到 3，才在同一层比顺序 */
-html[data-ui-edition='apple'] .el-table td.el-table-fixed-column--left .cell,
-html[data-ui-edition='apple'] .el-table td.el-table-fixed-column--right .cell,
-html[data-ui-edition='apple'] .el-table td.el-table-fixed-column--left .cell > *,
-html[data-ui-edition='apple'] .el-table td.el-table-fixed-column--right .cell > *,
-html[data-ui-edition='apple'] .el-table th.el-table-fixed-column--left .cell,
-html[data-ui-edition='apple'] .el-table th.el-table-fixed-column--right .cell {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table td.el-table-fixed-column--left .cell,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table td.el-table-fixed-column--right .cell,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table td.el-table-fixed-column--left .cell > *,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table td.el-table-fixed-column--right .cell > *,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table th.el-table-fixed-column--left .cell,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table th.el-table-fixed-column--right .cell {
   position: relative;
   z-index: 3;
 }
 
-html[data-ui-edition='apple'] .el-table th.el-table-fixed-column--left,
-html[data-ui-edition='apple'] .el-table th.el-table-fixed-column--right {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table th.el-table-fixed-column--left,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table th.el-table-fixed-column--right {
   background-color: var(--ap-bg-subtle);
 }
 
-html[data-ui-edition='apple'] .el-table .el-table-fixed-column--right.is-first-column::before {
-  box-shadow: inset 10px 0 10px -10px rgb(15 23 42 / 10%);
+/* 固定「操作」列左缘只保留一条 0.5px 发丝线：再去叠一层 inset 投影会看成双竖线 || */
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table .el-table-fixed-column--right.is-first-column::before {
+  box-shadow: none;
 }
 
 /* 固定列边缘极细分离线：滚动时一眼能看出是钉住的列 */
-html[data-ui-edition='apple'] .el-table td.el-table-fixed-column--left.is-last-column,
-html[data-ui-edition='apple'] .el-table th.el-table-fixed-column--left.is-last-column {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table td.el-table-fixed-column--left.is-last-column,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table th.el-table-fixed-column--left.is-last-column {
   border-right: 0.5px solid var(--ap-line);
 }
 
-html[data-ui-edition='apple'] .el-table td.el-table-fixed-column--right.is-first-column,
-html[data-ui-edition='apple'] .el-table th.el-table-fixed-column--right.is-first-column {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table td.el-table-fixed-column--right.is-first-column,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table th.el-table-fixed-column--right.is-first-column {
   border-left: 0.5px solid var(--ap-line);
 }
 
 /* 默认字典签（<el-tag> 无 type）：夜间是白底白字，统一收成冷钛灰丝绒胶囊 */
-html[data-ui-edition='apple'] .el-tag.el-tag--default,
-html[data-ui-edition='apple'] .el-tag:not(.el-tag--success):not(.el-tag--warning):not(.el-tag--danger):not(.el-tag--info):not(.el-tag--primary) {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-tag.el-tag--default,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-tag:not(.el-tag--success):not(.el-tag--warning):not(.el-tag--danger):not(.el-tag--info):not(.el-tag--primary) {
   color: var(--ap-ink-2);
   background: var(--ap-bg-subtle);
   border-color: var(--ap-line);
 }
 
-html[data-ui-edition='apple'] .dict-tag .el-tag {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .dict-tag .el-tag {
   color: var(--ap-ink-2);
   background: var(--ap-bg-subtle);
   border-color: var(--ap-line);
 }
 
-html[data-ui-edition='apple'] .dict-tag .el-tag--success {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .dict-tag .el-tag--success {
   color: var(--ap-emerald);
   background: var(--ap-emerald-bg);
   border-color: var(--ap-emerald-bd);
 }
 
-html[data-ui-edition='apple'] .dict-tag .el-tag--warning {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .dict-tag .el-tag--warning {
   color: var(--ap-amber);
   background: var(--ap-amber-bg);
   border-color: var(--ap-amber-bd);
 }
 
-html[data-ui-edition='apple'] .dict-tag .el-tag--danger {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .dict-tag .el-tag--danger {
   color: var(--ap-ruby);
   background: var(--ap-ruby-bg);
   border-color: var(--ap-ruby-bd);
 }
 
-html[data-ui-edition='apple'] .dict-tag .el-tag--primary,
-html[data-ui-edition='apple'] .dict-tag .el-tag--info {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .dict-tag .el-tag--primary,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .dict-tag .el-tag--info {
   color: var(--ap-cobalt);
   background: var(--ap-cobalt-bg);
   border-color: var(--ap-cobalt-bd);
 }
 
 /* 详情页里的分割标题：老版是灰底一块，夜间像贴在深色上的补丁，改成「11.5px 石板灰小标题 + 右侧 0.5px 细线」 */
-html[data-ui-edition='apple'] .el-divider__text {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-divider__text {
   padding: 0 8px 0 0;
   font-size: 11.5px;
   font-weight: 500;
@@ -669,60 +671,60 @@ html[data-ui-edition='apple'] .el-divider__text {
   background: var(--ap-bg-stage);
 }
 
-html[data-ui-edition='apple'] .el-divider__text.is-right {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-divider__text.is-right {
   padding: 0 0 0 8px;
 }
 
-html[data-ui-edition='apple'] .el-divider,
-html[data-ui-edition='apple'] .el-divider--horizontal {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-divider,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-divider--horizontal {
   height: auto;
   margin: 14px 0 8px;
   background: transparent;
   border-top: 0.5px solid var(--ap-line-soft);
 }
 
-html[data-ui-edition='apple'] .el-divider--vertical {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-divider--vertical {
   width: 0.5px;
   margin: 0 8px;
   background: var(--ap-line-soft);
 }
 
 /* 表格细线：夜间 #2b2c2e 之类的 1px 白灰条压到 0.5px，靠留白分层 */
-html[data-ui-edition='apple'] .el-table--border .el-table__cell,
-html[data-ui-edition='apple'] .el-table__border-left-patch,
-html[data-ui-edition='apple'] .el-table__border-right-patch {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table--border .el-table__cell,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table__border-left-patch,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table__border-right-patch {
   border-color: var(--ap-line-soft);
 }
 
 /* 全站表格横线压到 0.5px（Element 默认 1px 在夜间的白灰条太抢眼） */
-html[data-ui-edition='apple'] .el-table--border .el-table__cell {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table--border .el-table__cell {
   border-width: 0 0.5px 0.5px 0;
 }
 
-html[data-ui-edition='apple'] .el-table--border th.el-table__cell,
-html[data-ui-edition='apple'] .el-table--border td.el-table__cell {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table--border th.el-table__cell,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table--border td.el-table__cell {
   border-bottom-width: 0.5px;
 }
 
-html.dark[data-ui-edition='apple'] .el-table--border::after,
-html.dark[data-ui-edition='apple'] .el-table::after {
+html.dark:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table--border::after,
+html.dark:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table::after {
   background: transparent;
 }
 
 /* ------------------------------------------------------------------ */
 /* 6. 页签：苹果凹槽分段器 + 底边高亮指示线二选一                       */
 /* ------------------------------------------------------------------ */
-html[data-ui-edition='apple'] .el-tabs__header {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-tabs__header {
   margin-bottom: 12px;
   border-bottom: 0;
 }
 
-html[data-ui-edition='apple'] .el-tabs__nav-wrap::after {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-tabs__nav-wrap::after {
   height: 0.5px;
   background: var(--ap-line);
 }
 
-html[data-ui-edition='apple'] .el-tabs__item {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-tabs__item {
   height: 30px;
   padding: 0 12px;
   font-size: 13px;
@@ -732,17 +734,17 @@ html[data-ui-edition='apple'] .el-tabs__item {
   border-radius: var(--ap-r-ctrl);
 }
 
-html[data-ui-edition='apple'] .el-tabs__item.is-active {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-tabs__item.is-active {
   color: var(--ap-cobalt);
 }
 
-html[data-ui-edition='apple'] .el-tabs__active-bar {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-tabs__active-bar {
   height: 2px;
   background: var(--ap-cobalt);
   border-radius: 2px;
 }
 
-html[data-ui-edition='apple'] .el-tabs--border-card {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-tabs--border-card {
   overflow: hidden;
   background: var(--ap-bg-card);
   border: 0.5px solid var(--ap-line);
@@ -753,7 +755,7 @@ html[data-ui-edition='apple'] .el-tabs--border-card {
 /* 6b. 快筛 radio 按钮组：全站统一成苹果凹槽分段器（槽 + 白色滑块）      */
 /*     八期 B-01：只命中「含按钮式单选」的组，普通 <el-radio> 组保持透明   */
 /* ------------------------------------------------------------------ */
-html[data-ui-edition='apple'] .el-radio-group:has(.el-radio-button) {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-radio-group:has(.el-radio-button) {
   display: inline-flex;
   flex-wrap: wrap;
   gap: 2px;
@@ -764,13 +766,13 @@ html[data-ui-edition='apple'] .el-radio-group:has(.el-radio-button) {
   box-shadow: var(--ap-shadow-well);
 }
 
-html[data-ui-edition='apple'] .el-radio-group:has(.el-radio-button).el-radio-group--block {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-radio-group:has(.el-radio-button).el-radio-group--block {
   display: flex;
   width: 100%;
 }
 
 /* 普通单选：透明底、横向等距，不套灰槽也不拉虚线 */
-html[data-ui-edition='apple'] .el-radio-group:not(:has(.el-radio-button)) {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-radio-group:not(:has(.el-radio-button)) {
   display: inline-flex;
   flex-wrap: wrap;
   gap: 16px;
@@ -780,11 +782,11 @@ html[data-ui-edition='apple'] .el-radio-group:not(:has(.el-radio-button)) {
   border-radius: 0;
 }
 
-html[data-ui-edition='apple'] .el-radio-group > .el-radio-button {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-radio-group > .el-radio-button {
   margin: 0;
 }
 
-html[data-ui-edition='apple'] .el-radio-group .el-radio-button__inner {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-radio-group .el-radio-button__inner {
   height: 26px;
   padding: 0 11px;
   font-size: 12.5px;
@@ -797,11 +799,11 @@ html[data-ui-edition='apple'] .el-radio-group .el-radio-button__inner {
   box-shadow: none;
 }
 
-html[data-ui-edition='apple'] .el-radio-group .el-radio-button__inner:hover {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-radio-group .el-radio-button__inner:hover {
   color: var(--ap-ink-1);
 }
 
-html[data-ui-edition='apple'] .el-radio-group .el-radio-button__original-radio:checked + .el-radio-button__inner {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-radio-group .el-radio-button__original-radio:checked + .el-radio-button__inner {
   font-weight: 500;
   color: var(--ap-ink-1);
   background: var(--ap-bg-knob);
@@ -809,17 +811,17 @@ html[data-ui-edition='apple'] .el-radio-group .el-radio-button__original-radio:c
 }
 
 /* el-radio-button 有的版本还会写死白底在 __input / 内层 span 上，夜间会把滑块冲成一块死白 */
-html[data-ui-edition='apple'] .el-radio-group .el-radio-button__original-radio {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-radio-group .el-radio-button__original-radio {
   background: transparent;
 }
 
-html[data-ui-edition='apple'] .el-radio-group .el-radio-button__inner,
-html[data-ui-edition='apple'] .el-radio-group .el-radio-button__inner > span {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-radio-group .el-radio-button__inner,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-radio-group .el-radio-button__inner > span {
   background-color: inherit;
 }
 
 /* 只包两三个的筛选条不要整行灰底，保持就地宽度 */
-html[data-ui-edition='apple'] .el-radio-group:not(.el-radio-group--block) {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-radio-group:not(.el-radio-group--block) {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
@@ -828,7 +830,7 @@ html[data-ui-edition='apple'] .el-radio-group:not(.el-radio-group--block) {
 /* ------------------------------------------------------------------ */
 /* 6b. 自定义阶段页签（项目看板 board-tab）：新版走凹槽分段器              */
 /* ------------------------------------------------------------------ */
-html[data-ui-edition='apple'] .board-tabs {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .board-tabs {
   display: inline-flex;
   gap: 2px;
   padding: 2px;
@@ -837,7 +839,7 @@ html[data-ui-edition='apple'] .board-tabs {
   box-shadow: var(--ap-shadow-well);
 }
 
-html[data-ui-edition='apple'] .board-tab {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .board-tab {
   height: 28px;
   padding: 0 11px;
   font-size: 12.5px;
@@ -848,22 +850,22 @@ html[data-ui-edition='apple'] .board-tab {
   border-radius: var(--ap-r-knob);
 }
 
-html[data-ui-edition='apple'] .board-tab:hover {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .board-tab:hover {
   color: var(--ap-ink-1);
 }
 
-html[data-ui-edition='apple'] .board-tab.is-active {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .board-tab.is-active {
   font-weight: 500;
   color: var(--ap-ink-1);
   background: var(--ap-bg-knob);
   box-shadow: var(--ap-shadow-knob);
 }
 
-html[data-ui-edition='apple'] .board-tab.is-active::after {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .board-tab.is-active::after {
   display: none;
 }
 
-html[data-ui-edition='apple'] .board-tab__count {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .board-tab__count {
   color: var(--ap-ink-3);
   font-variant-numeric: tabular-nums;
 }
@@ -871,24 +873,24 @@ html[data-ui-edition='apple'] .board-tab__count {
 /* ------------------------------------------------------------------ */
 /* 7. 输入框 / 下拉 / 日期 / 数字：8px 圆角细描边 + 柔光聚焦环            */
 /* ------------------------------------------------------------------ */
-html[data-ui-edition='apple'] .el-input__wrapper,
-html[data-ui-edition='apple'] .el-textarea__inner,
-html[data-ui-edition='apple'] .el-select__wrapper {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-input__wrapper,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-textarea__inner,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-select__wrapper {
   background: var(--ap-bg-card);
   border-radius: var(--ap-r-ctrl);
   box-shadow: 0 0 0 0.5px var(--ap-line-strong) inset;
   transition: box-shadow 0.14s ease;
 }
 
-html[data-ui-edition='apple'] .el-input__wrapper.is-focus,
-html[data-ui-edition='apple'] .el-select__wrapper.is-focused,
-html[data-ui-edition='apple'] .el-textarea__inner:focus {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-input__wrapper.is-focus,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-select__wrapper.is-focused,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-textarea__inner:focus {
   box-shadow:
     0 0 0 1px var(--ap-cobalt) inset,
     0 0 0 3px var(--ap-cobalt-bg);
 }
 
-html[data-ui-edition='apple'] .el-form-item__label {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-form-item__label {
   font-size: 12.5px;
   font-weight: 500;
   color: var(--ap-ink-2);
@@ -897,8 +899,8 @@ html[data-ui-edition='apple'] .el-form-item__label {
 /* ------------------------------------------------------------------ */
 /* 8. 弹窗与抽屉壳：16px / 12px 同心圆角、微高光切线、浮动光学阴影       */
 /* ------------------------------------------------------------------ */
-html[data-ui-edition='apple'] .el-overlay-dialog .el-dialog,
-html[data-ui-edition='apple'] .el-dialog {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-overlay-dialog .el-dialog,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-dialog {
   overflow: hidden;
   background: var(--ap-bg-card);
   border: 0;
@@ -906,32 +908,32 @@ html[data-ui-edition='apple'] .el-dialog {
   box-shadow: var(--ap-shadow-float);
 }
 
-html[data-ui-edition='apple'] .el-dialog__header {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-dialog__header {
   padding: 16px 20px 12px;
   margin-right: 0;
   border-bottom: 0.5px solid var(--ap-line-soft);
 }
 
-html[data-ui-edition='apple'] .el-dialog__title {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-dialog__title {
   font-size: 15px;
   font-weight: 600;
   letter-spacing: -0.015em;
   color: var(--ap-ink-1);
 }
 
-html[data-ui-edition='apple'] .el-dialog__body {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-dialog__body {
   padding: 16px 20px;
   color: var(--ap-ink-1);
 }
 
-html[data-ui-edition='apple'] .el-dialog__footer {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-dialog__footer {
   padding: 12px 20px 16px;
   border-top: 0.5px solid var(--ap-line-soft);
 }
 
 /* 弹窗右上角的原生关闭键统一换成 24px 圆形柔和键（图标在圆内居中） */
-html[data-ui-edition='apple'] .el-dialog__headerbtn,
-html[data-ui-edition='apple'] .el-drawer__close-btn {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-dialog__headerbtn,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-drawer__close-btn {
   top: 14px;
   right: 16px;
   display: inline-flex;
@@ -946,8 +948,8 @@ html[data-ui-edition='apple'] .el-drawer__close-btn {
   transition: background-color 0.14s ease;
 }
 
-html[data-ui-edition='apple'] .el-dialog__headerbtn .el-dialog__close,
-html[data-ui-edition='apple'] .el-drawer__close-btn .el-icon {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-dialog__headerbtn .el-dialog__close,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-drawer__close-btn .el-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -955,24 +957,24 @@ html[data-ui-edition='apple'] .el-drawer__close-btn .el-icon {
   color: var(--ap-ink-2);
 }
 
-html[data-ui-edition='apple'] .el-dialog__headerbtn:hover,
-html[data-ui-edition='apple'] .el-drawer__close-btn:hover {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-dialog__headerbtn:hover,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-drawer__close-btn:hover {
   background: var(--ap-bg-hover);
 }
 
 /* 右侧抽屉：冷灰/曜石分舱底（与白色分组盒拉出质感反差）+ 头部与底部白瓷切线 */
-html[data-ui-edition='apple'] .el-drawer {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-drawer {
   background: var(--ap-bg-canvas);
   border-left: 0.5px solid var(--ap-line);
   box-shadow: var(--ap-shadow-drawer);
 }
 
-html[data-ui-edition='apple'] .el-drawer__body {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-drawer__body {
   padding: 14px 16px;
   background: var(--ap-bg-canvas);
 }
 
-html[data-ui-edition='apple'] .el-drawer__header {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-drawer__header {
   padding: 14px 20px 12px;
   margin-bottom: 0;
   color: var(--ap-ink-1);
@@ -980,14 +982,14 @@ html[data-ui-edition='apple'] .el-drawer__header {
   border-bottom: 0.5px solid var(--ap-line);
 }
 
-html[data-ui-edition='apple'] .el-drawer__title {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-drawer__title {
   font-size: 15px;
   font-weight: 600;
   letter-spacing: -0.015em;
   color: var(--ap-ink-1);
 }
 
-html[data-ui-edition='apple'] .el-drawer__footer {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-drawer__footer {
   padding: 12px 16px;
   background: var(--ap-bg-card);
   border-top: 0.5px solid var(--ap-line);
@@ -995,35 +997,35 @@ html[data-ui-edition='apple'] .el-drawer__footer {
 
 /* 八期 B-01：底栏按钮序列强制「左次右主」——取消在左、保存/确认在右。
    注意：表达式里只认 el-button / danger，禁用 order 在非按钮节点上互相打架。 */
-html[data-ui-edition='apple'] .el-dialog__footer:not(.el-drawer__footer) {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-dialog__footer:not(.el-drawer__footer) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
 }
 
-html[data-ui-edition='apple'] .el-dialog__footer > .el-button,
-html[data-ui-edition='apple'] .el-drawer__footer > .el-button {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-dialog__footer > .el-button,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-drawer__footer > .el-button {
   margin-left: 8px;
 }
 
-html[data-ui-edition='apple'] .el-dialog__footer > .el-button:not(.el-button--primary):not(.el-button--danger),
-html[data-ui-edition='apple'] .el-drawer__footer > .el-button:not(.el-button--primary):not(.el-button--danger) {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-dialog__footer > .el-button:not(.el-button--primary):not(.el-button--danger),
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-drawer__footer > .el-button:not(.el-button--primary):not(.el-button--danger) {
   order: 1;
 }
 
-html[data-ui-edition='apple'] .el-dialog__footer > .el-button--primary,
-html[data-ui-edition='apple'] .el-drawer__footer > .el-button--primary {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-dialog__footer > .el-button--primary,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-drawer__footer > .el-button--primary {
   order: 3;
 }
 
-html[data-ui-edition='apple'] .el-dialog__footer > .el-button--danger,
-html[data-ui-edition='apple'] .el-drawer__footer > .el-button--danger {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-dialog__footer > .el-button--danger,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-drawer__footer > .el-button--danger {
   order: 2;
 }
 
 /* 确认框 */
-html[data-ui-edition='apple'] .el-message-box {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-message-box {
   padding: 18px 20px 16px;
   background: var(--ap-bg-card);
   border: 0;
@@ -1031,37 +1033,37 @@ html[data-ui-edition='apple'] .el-message-box {
   box-shadow: var(--ap-shadow-float);
 }
 
-html[data-ui-edition='apple'] .el-message-box__title {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-message-box__title {
   font-size: 15px;
   font-weight: 600;
   letter-spacing: -0.015em;
   color: var(--ap-ink-1);
 }
 
-html[data-ui-edition='apple'] .el-message-box__content {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-message-box__content {
   font-size: 13px;
   color: var(--ap-ink-2);
 }
 
 /* 下拉面板 / 日期面板 */
-html[data-ui-edition='apple'] .el-select-dropdown,
-html[data-ui-edition='apple'] .el-picker-panel,
-html[data-ui-edition='apple'] .el-dropdown-menu,
-html[data-ui-edition='apple'] .el-popper.is-light {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-select-dropdown,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-picker-panel,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-dropdown-menu,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-popper.is-light {
   background: var(--ap-bg-card);
   border: 0;
   border-radius: 12px;
   box-shadow: var(--ap-shadow-float);
 }
 
-html[data-ui-edition='apple'] .el-select-dropdown__item.is-selected {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-select-dropdown__item.is-selected {
   color: var(--ap-cobalt);
 }
 
 /* ------------------------------------------------------------------ */
 /* 9. 全站通用 Apple 分组表单盒（光学微卡 + 同心 12px 圆角）             */
 /* ------------------------------------------------------------------ */
-html[data-ui-edition='apple'] .ap-form-group {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-form-group {
   padding: 2px 16px;
   margin-bottom: 12px;
   background: var(--ap-bg-card);
@@ -1070,11 +1072,11 @@ html[data-ui-edition='apple'] .ap-form-group {
   box-shadow: var(--ap-shadow-card);
 }
 
-html[data-ui-edition='apple'] .ap-form-group + .ap-form-group {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-form-group + .ap-form-group {
   margin-top: 0;
 }
 
-html[data-ui-edition='apple'] .ap-form-group__title {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-form-group__title {
   display: flex;
   gap: 6px;
   align-items: center;
@@ -1085,7 +1087,7 @@ html[data-ui-edition='apple'] .ap-form-group__title {
   letter-spacing: 0.02em;
 }
 
-html[data-ui-edition='apple'] .ap-form-group__hint {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-form-group__hint {
   margin-left: auto;
   font-size: 11.5px;
   font-weight: 400;
@@ -1093,26 +1095,26 @@ html[data-ui-edition='apple'] .ap-form-group__hint {
 }
 
 /* 盒内多列：0.5px 竖切线分格 */
-html[data-ui-edition='apple'] .ap-form-grid-2 {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-form-grid-2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: 14px;
 }
 
-html[data-ui-edition='apple'] .ap-form-grid-3 {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-form-grid-3 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   column-gap: 14px;
 }
 
-html[data-ui-edition='apple'] .ap-form-grid-2 > * + *,
-html[data-ui-edition='apple'] .ap-form-grid-3 > * + * {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-form-grid-2 > * + *,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-form-grid-3 > * + * {
   padding-left: 14px;
   border-left: 0.5px solid var(--ap-line-soft);
 }
 
 /* 盒内一行：左侧线性图标 + 字段名，右侧控件；行与行之间 0.5px 内缩切线 */
-html[data-ui-edition='apple'] .ap-form-row {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-form-row {
   display: flex;
   gap: 12px;
   align-items: center;
@@ -1120,11 +1122,11 @@ html[data-ui-edition='apple'] .ap-form-row {
   border-top: 0.5px solid var(--ap-line-soft);
 }
 
-html[data-ui-edition='apple'] .ap-form-row:first-child {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-form-row:first-child {
   border-top: 0;
 }
 
-html[data-ui-edition='apple'] .ap-form-row__label {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-form-row__label {
   display: flex;
   flex: none;
   gap: 7px;
@@ -1134,7 +1136,7 @@ html[data-ui-edition='apple'] .ap-form-row__label {
   color: var(--ap-ink-2);
 }
 
-html[data-ui-edition='apple'] .ap-form-row__value {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-form-row__value {
   flex: 1;
   min-width: 0;
   text-align: right;
@@ -1146,12 +1148,12 @@ html[data-ui-edition='apple'] .ap-form-row__value {
 /*     组内 el-input / el-select / el-date-editor / textarea / append */
 /*     全去白框、去底色；聚焦时行底亮起 1px 钴蓝，绝不漏四边方框       */
 /* ------------------------------------------------------------------ */
-html[data-ui-edition='apple'] .ap-inset-mode .el-input__wrapper,
-html[data-ui-edition='apple'] .ap-inset-mode .el-input__wrapper.is-focus,
-html[data-ui-edition='apple'] .ap-inset-mode .el-select__wrapper,
-html[data-ui-edition='apple'] .ap-inset-mode .el-select__wrapper.is-focused,
-html[data-ui-edition='apple'] .ap-inset-mode .el-date-editor .el-input__wrapper,
-html[data-ui-edition='apple'] .ap-inset-mode .el-input-number .el-input__wrapper {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-inset-mode .el-input__wrapper,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-inset-mode .el-input__wrapper.is-focus,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-inset-mode .el-select__wrapper,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-inset-mode .el-select__wrapper.is-focused,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-inset-mode .el-date-editor .el-input__wrapper,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-inset-mode .el-input-number .el-input__wrapper {
   padding-right: 0;
   padding-left: 0;
   background: transparent;
@@ -1160,8 +1162,8 @@ html[data-ui-edition='apple'] .ap-inset-mode .el-input-number .el-input__wrapper
   box-shadow: none;
 }
 
-html[data-ui-edition='apple'] .ap-inset-mode .el-textarea__inner,
-html[data-ui-edition='apple'] .ap-inset-mode .el-textarea__inner:focus {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-inset-mode .el-textarea__inner,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-inset-mode .el-textarea__inner:focus {
   padding: 6px 0 8px;
   background: transparent;
   border: 0;
@@ -1169,7 +1171,7 @@ html[data-ui-edition='apple'] .ap-inset-mode .el-textarea__inner:focus {
   box-shadow: none;
 }
 
-html[data-ui-edition='apple'] .ap-inset-mode .el-input-group__append {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-inset-mode .el-input-group__append {
   padding: 0 0 0 4px;
   font-size: 12px;
   color: var(--ap-ink-3);
@@ -1178,39 +1180,39 @@ html[data-ui-edition='apple'] .ap-inset-mode .el-input-group__append {
   box-shadow: none;
 }
 
-html[data-ui-edition='apple'] .ap-inset-mode .el-input__inner,
-html[data-ui-edition='apple'] .ap-inset-mode .el-select__selected-item {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-inset-mode .el-input__inner,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-inset-mode .el-select__selected-item {
   font-weight: 500;
   color: var(--ap-ink-1);
   text-align: right;
 }
 
-html[data-ui-edition='apple'] .ap-inset-mode .el-select__placeholder {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-inset-mode .el-select__placeholder {
   text-align: right;
 }
 
-html[data-ui-edition='apple'] .ap-inset-mode .el-textarea__inner {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-inset-mode .el-textarea__inner {
   text-align: left;
   color: var(--ap-ink-1);
 }
 
-html[data-ui-edition='apple'] .ap-inset-mode .el-form-item {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-inset-mode .el-form-item {
   margin-bottom: 0;
 }
 
-html[data-ui-edition='apple'] .ap-inset-mode .el-form-item__label {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-inset-mode .el-form-item__label {
   font-size: 12.5px;
   color: var(--ap-ink-2);
 }
 
 /* 聚焦下划线：仅内嵌行底亮钴蓝，不出现蓝框气泡 */
-html[data-ui-edition='apple'] .ap-inset-mode .ap-form-row,
-html[data-ui-edition='apple'] .ap-inset-mode .opp-row {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-inset-mode .ap-form-row,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-inset-mode .opp-row {
   position: relative;
 }
 
-html[data-ui-edition='apple'] .ap-inset-mode .ap-form-row::after,
-html[data-ui-edition='apple'] .ap-inset-mode .opp-row::after {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-inset-mode .ap-form-row::after,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-inset-mode .opp-row::after {
   position: absolute;
   right: 0;
   bottom: 0;
@@ -1221,28 +1223,28 @@ html[data-ui-edition='apple'] .ap-inset-mode .opp-row::after {
   transition: background-color 0.16s ease;
 }
 
-html[data-ui-edition='apple'] .ap-inset-mode .ap-form-row:focus-within::after,
-html[data-ui-edition='apple'] .ap-inset-mode .opp-row:focus-within::after {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-inset-mode .ap-form-row:focus-within::after,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-inset-mode .opp-row:focus-within::after {
   background: var(--ap-cobalt);
 }
 
 /* ------------------------------------------------------------------ */
 /* 10b. 遗留指标格与全局卡片：光学微阴影 + 炭黑项目名字色               */
 /* ------------------------------------------------------------------ */
-html[data-ui-edition='apple'] .el-card {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-card {
   background: var(--ap-bg-card);
   border: 0;
   border-radius: var(--ap-r-group);
   box-shadow: var(--ap-shadow-card);
 }
 
-html[data-ui-edition='apple'] .el-card__header {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-card__header {
   border-bottom: 0.5px solid var(--ap-line-soft);
 }
 
 /* 数据自检 / 税率 / 模型配置等老页面的「22px bold 数字」统一成 22px 600 SF Pro 等宽 */
-html[data-ui-edition='apple'] .el-card .text-22px,
-html[data-ui-edition='apple'] [class*='text-22px'] {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-card .text-22px,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) [class*='text-22px'] {
   font-family: var(--ap-font-num);
   font-weight: 600;
   letter-spacing: -0.02em;
@@ -1251,44 +1253,44 @@ html[data-ui-edition='apple'] [class*='text-22px'] {
 }
 
 /* 全站项目名字回归沉稳炭黑，不再满屏刺眼链接蓝（对齐 ref-1b 左列表） */
-html[data-ui-edition='apple'] .proj-name,
-html[data-ui-edition='apple'] .proj-link,
-html[data-ui-edition='apple'] .inv-row__name {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .proj-name,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .proj-link,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .inv-row__name {
   font-weight: 500;
   color: var(--ap-ink-1);
   cursor: pointer;
   transition: color 0.14s ease;
 }
 
-html[data-ui-edition='apple'] .proj-name:hover,
-html[data-ui-edition='apple'] .proj-link:hover,
-html[data-ui-edition='apple'] .inv-row__name:hover {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .proj-name:hover,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .proj-link:hover,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .inv-row__name:hover {
   color: var(--ap-cobalt);
 }
 
-html[data-ui-edition='apple'] .board-table .stage-next {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .board-table .stage-next {
   color: var(--ap-ink-3);
 }
 
-html[data-ui-edition='apple'] .board-table .stage-next:hover {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .board-table .stage-next:hover {
   color: var(--ap-cobalt);
 }
 
 /* 遗留页面常用 var(--el-border-color) 画框，这里统一收到 0.5px 切线，夜间不漏中性灰 */
-html[data-ui-edition='apple'] [class*='__panel'],
-html[data-ui-edition='apple'] [class*='__box'] {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) [class*='__panel'],
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) [class*='__box'] {
   border-color: var(--ap-line);
 }
 
 /* 工作台年度目标等侧栏微卡：统一光学阴影与 12px 同心圆角 */
-html[data-ui-edition='apple'] .dash .goal {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .dash .goal {
   border: 0;
   border-radius: var(--ap-r-group);
   box-shadow: var(--ap-shadow-card);
 }
 
 /* 结论条（数据自检「几项达标」这类）：白瓷横条 + 左侧 2px 语义细条 */
-html[data-ui-edition='apple'] .check-overall {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .check-overall {
   padding: 9px 14px;
   font-size: 13px;
   color: var(--ap-ink-2);
@@ -1299,7 +1301,7 @@ html[data-ui-edition='apple'] .check-overall {
   box-shadow: var(--ap-shadow-card);
 }
 
-html[data-ui-edition='apple'] .check-overall.is-warn {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .check-overall.is-warn {
   border-left-color: var(--ap-amber);
 }
 
@@ -1334,15 +1336,15 @@ html[data-ui-edition='classic'] .ap-form-group__hint {
 /* ------------------------------------------------------------------ */
 /* 10. 全局壳层：银雾/曜石侧栏 + 14px 同心圆角悬浮主舞台（A-02）        */
 /* ------------------------------------------------------------------ */
-html[data-ui-edition='apple'] {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) {
   --ap-side-w: 188px;
 }
 
-html[data-ui-edition='apple'] .v-layout {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .v-layout {
   background: var(--ap-bg-shell);
 }
 
-html[data-ui-edition='apple'] .ap-shell {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-shell {
   display: flex;
   width: 100%;
   height: 100%;
@@ -1350,19 +1352,19 @@ html[data-ui-edition='apple'] .ap-shell {
   background: var(--ap-bg-shell);
 }
 
-html[data-ui-edition='apple'] .apshell-side,
-html[data-ui-edition='apple'] aside.v-side-nav,
-html[data-ui-edition='apple'] .ap-side {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .apshell-side,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) aside.v-side-nav,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-side {
   flex: none;
   width: var(--ap-side-w);
 }
 
 /* 页面自挂旧侧栏时，侧栏仍留在舞台里，但不影响外框 */
-html[data-ui-edition='apple'] .ap-shell--page .ap-side {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-shell--page .ap-side {
   display: none;
 }
 
-html[data-ui-edition='apple'] .ap-stage {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-stage {
   position: relative;
   display: flex;
   flex: 1;
@@ -1375,57 +1377,165 @@ html[data-ui-edition='apple'] .ap-stage {
   box-shadow: var(--ap-shadow-stage);
 }
 
-html[data-ui-edition='apple'] .ap-shell > .ap-stage {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-shell > .ap-stage {
   margin: 8px 8px 8px 0;
 }
 
-html[data-ui-edition='apple'] .ap-stage__tags {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-stage__tags {
   flex: none;
 }
 
-html[data-ui-edition='apple'] .ap-stage__scroll {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-stage__scroll {
   flex: 1;
   min-height: 0;
 }
 
 /* 内容区：主舞台已自带底色与圆角，左右 18px + 上 12px 留出呼吸边距（对齐 ref-1a） */
-html[data-ui-edition='apple'] .ap-stage__scroll .el-scrollbar__view > section {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-stage__scroll .el-scrollbar__view > section {
   padding: 12px 18px 20px;
   background: transparent;
 }
 
-html.dark[data-ui-edition='apple'] .ap-stage__scroll .el-scrollbar__view > section {
+html.dark:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-stage__scroll .el-scrollbar__view > section {
   background: transparent;
 }
 
 /* 多页签：卡片式细胶囊，去掉老版灰底横条 */
-html[data-ui-edition='apple'] .ap-stage__tags {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-stage__tags {
   height: 34px;
   background: var(--ap-bg-stage);
   border-bottom: 0.5px solid var(--ap-line);
 }
 
 /* 设置抽屉 / 返回顶部等老控件在新版里收边 */
-html[data-ui-edition='apple'] .layout-border__right,
-html[data-ui-edition='apple'] .layout-border__bottom,
-html[data-ui-edition='apple'] .layout-border__top {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .layout-border__right,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .layout-border__bottom,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .layout-border__top {
   border-color: var(--ap-line);
 }
 
 /* 只在 Apple 模式写死的抽屉底舱，老版仍走原 Element 抽屉 */
-html[data-ui-edition='apple'] .com-drawer .el-drawer__body {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .com-drawer .el-drawer__body {
   background: var(--ap-bg-canvas);
 }
 
-html[data-ui-edition='apple'] .com-dialog .el-dialog__body {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .com-dialog .el-dialog__body {
   background: var(--ap-bg-card);
 }
 
-html[data-ui-edition='apple'] .form-drawer .el-drawer__header {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .form-drawer .el-drawer__header {
   border-bottom: 0.5px solid var(--ap-line);
 }
 
-html[data-ui-edition='apple'] .form-drawer .el-drawer__body {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .form-drawer .el-drawer__body {
   padding: 14px 16px;
 }
 
+/* ------------------------------------------------------------------ */
+/* 暗色专项（e2e-full v4 复查）：实底语义键、树、虚拟表格表头、info 标签 */
+/* 全部包在 html.dark 下：日间与经典老版零污染                            */
+/* ------------------------------------------------------------------ */
+/* 新 P1-6：亮黄 / 亮绿实底按钮在暗色下发虚——改半透明底 + 语义色描边与文字，
+   文字取浅色语义值（#fbbf24 / #34d399），在深底上对比度 > 7:1 */
+html.dark:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-button--warning:not(.is-plain):not(.is-link):not(.is-text) {
+  color: var(--ap-amber);
+  background: var(--ap-amber-bg);
+  border: 0.5px solid var(--ap-amber-bd);
+  box-shadow: none;
+}
+
+html.dark:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-button--warning:not(.is-plain):not(.is-link):not(.is-text):hover,
+html.dark:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-button--warning:not(.is-plain):not(.is-link):not(.is-text):focus-visible {
+  color: var(--ap-amber);
+  background: rgb(251 191 36 / 22%);
+  border-color: var(--ap-amber-bd);
+}
+
+html.dark:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-button--success:not(.is-plain):not(.is-link):not(.is-text) {
+  color: var(--ap-emerald);
+  background: var(--ap-emerald-bg);
+  border: 0.5px solid var(--ap-emerald-bd);
+  box-shadow: none;
+}
+
+html.dark:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-button--success:not(.is-plain):not(.is-link):not(.is-text):hover,
+html.dark:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-button--success:not(.is-plain):not(.is-link):not(.is-text):focus-visible {
+  color: var(--ap-emerald);
+  background: rgb(52 211 153 / 22%);
+  border-color: var(--ap-emerald-bd);
+}
+
+/* 新 P2-1：el-tree 在暗色下比外层玻璃卡片更浅，形成灰块套嵌——统一透明继承卡片底 */
+html.dark:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-tree {
+  color: var(--ap-ink-1);
+  background: transparent;
+}
+
+html.dark:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-tree-node__content:hover,
+html.dark:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-tree-node:focus > .el-tree-node__content {
+  background: var(--ap-bg-hover);
+}
+
+/* 新 P2-2：el-table-v2 表头底色只铺左两列，右侧露深底——整行通栏一致 */
+html.dark:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table-v2__header-wrapper,
+html.dark:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table-v2__header,
+html.dark:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table-v2__header-row,
+html.dark:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-table-v2__header-cell {
+  background: var(--ap-bg-subtle);
+}
+
+/* 新 P2-6：「还没催过」这类灰闷胶囊/小字，暗色下提亮文字保证可读 */
+html.dark:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .el-tag--info {
+  color: #cbd5e1;
+  background: rgb(255 255 255 / 8%);
+  border-color: var(--ap-line);
+}
+
+html.dark:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .mchan__cadence.is-warn,
+html.dark:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .master__last.is-never {
+  color: var(--ap-amber);
+}
+
+/* 新 P1-4：项目详情「收」TAB「关账前检查」按钮暗色下暗蓝叠深灰几乎不可读——换成浅蓝字 + 蓝底 */
+html.dark:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .close-check__btn {
+  color: var(--ap-cobalt);
+  background: var(--ap-cobalt-bg);
+  border-color: var(--ap-cobalt-bd);
+}
+
+html.dark:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .close-check__n {
+  color: var(--ap-ruby);
+  background: var(--ap-ruby-bg);
+}
+
+html.dark:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .close-check__ok {
+  color: var(--ap-emerald);
+}
+
+/* 新 P2-6：复盘页「渠道贡献前五」条形暗色下是平淡浅灰细条，拉不出层级——改用蓝阶 */
+html.dark:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .contrib .contrib__track {
+  background: rgb(255 255 255 / 8%);
+}
+
+html.dark:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .contrib .contrib__bar.is-last {
+  background: rgb(96 165 250 / 40%);
+}
+
+html.dark:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .contrib .contrib__bar.is-now {
+  background: var(--ap-cobalt);
+}
+
+
+/* 经典老版：左下角「回到新版」浮层占位，菜单滚到底时最后几项要能滚上来不被盖住 */
+html[data-ui-edition='classic'] #v-menu .el-scrollbar__view {
+  padding-bottom: 54px;
+}
+
+/* 新 P2-11：经典老版左栏「台账明细」长菜单名在深蓝右缘被硬截断，补省略号（title 由菜单渲染层给出） */
+html[data-ui-edition='classic'] #v-menu :is(.el-menu-item, .el-sub-menu__title) .v-menu__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

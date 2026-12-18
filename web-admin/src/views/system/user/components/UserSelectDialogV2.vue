@@ -144,8 +144,8 @@
       </el-col>
     </el-row>
     <template #footer>
-      <el-button type="primary" @click="confirmSelect">确 定</el-button>
       <el-button @click="dialogVisible = false">取 消</el-button>
+      <el-button type="primary" @click="confirmSelect">确 定</el-button>
     </template>
   </Dialog>
 </template>

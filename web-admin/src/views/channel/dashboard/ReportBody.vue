@@ -30,19 +30,19 @@
       <div v-if="monthly" class="report__nums">
         <span
           >签约 <b>{{ monthly.signedCount }}</b> 个 /
-          <b>{{ formatAmount(monthly.signedAmount, '') }}</b></span
+          <b>{{ formatMoneyExact(monthly.signedAmount) }}</b></span
         >
         <span
-          >回款 <b>{{ formatAmount(monthly.receivedAmount, '') }}</b></span
+          >回款 <b>{{ formatMoneyExact(monthly.receivedAmount) }}</b></span
         >
         <span
-          >电信还款 <b>{{ formatAmount(monthly.repaymentAmount, '') }}</b></span
+          >电信还款 <b>{{ formatMoneyExact(monthly.repaymentAmount) }}</b></span
         >
         <span>
-          欠款 <b>{{ formatAmount(monthly.debtCurrent, '') }}</b>
+          欠款 <b>{{ formatMoneyExact(monthly.debtCurrent) }}</b>
           <em v-if="monthly.debtChange"
             >{{ Number(monthly.debtChange) > 0 ? '+' : ''
-            }}{{ formatAmount(monthly.debtChange, '') }}</em
+            }}{{ formatMoneyExact(monthly.debtChange) }}</em
           >
         </span>
       </div>
@@ -61,9 +61,9 @@
         />
         <span v-if="snapshot" class="report__muted">
           已结账 {{ fmt(snapshot.freezeTime) }}：合同
-          {{ formatAmount(snapshot.contractAmount, '') }} · 已收
-          {{ formatAmount(snapshot.receivedAmount, '') }} · 欠款
-          {{ formatAmount(snapshot.outstandingAmount, '') }}（口径已冻结）
+          {{ formatMoneyExact(snapshot.contractAmount) }} · 已收
+          {{ formatMoneyExact(snapshot.receivedAmount) }} · 欠款
+          {{ formatMoneyExact(snapshot.outstandingAmount) }}（口径已冻结）
         </span>
         <el-button
           v-else-if="checkPermi(['channel:year-snapshot:freeze'])"
@@ -95,7 +95,7 @@
           {{ STAGE[stage] || stage }} <b>{{ count }}</b>
         </span>
         <span
-          >已签合同 <b>{{ formatAmount(stateAt.contractAmount, '') }}</b></span
+          >已签合同 <b>{{ formatMoneyExact(stateAt.contractAmount) }}</b></span
         >
       </div>
       <div v-if="stateAt?.note" class="report__muted">{{ stateAt.note }}</div>
@@ -110,7 +110,7 @@ import { YearSummary, YearSummaryApi } from '@/api/channel/yearsummary'
 import { YearSnapshot, YearSnapshotApi } from '@/api/channel/yearsnapshot'
 import { StateAt, StateAtApi } from '@/api/channel/stateat'
 import { checkPermi } from '@/utils/permission'
-import { formatAmount } from '../components/useChannelFormat'
+import { formatDateTime, formatMoneyExact } from '../components/useChannelFormat'
 
 /**
  * 看板「报告」卡片除本周外的内容：今天的简报、月度复盘、年终总结与年度结账、回看某一天。
@@ -143,7 +143,9 @@ const yearly = ref<YearSummary>()
 const snapshot = ref<YearSnapshot | null>(null)
 const stateAt = ref<StateAt>()
 
-const fmt = (value?: string | null) => (value ? String(value).replace('T', ' ').slice(0, 16) : '')
+/** 结账时间：走统一 formatDateTime，兼容 epoch 毫秒与日期串，绝不显示毫秒数字 */
+const fmt = (value?: string | number | null) =>
+  value === undefined || value === null || value === '' ? '' : formatDateTime(value)
 
 const load = async () => {
   loading.value = true

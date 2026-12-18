@@ -20,18 +20,27 @@
             <span v-if="showManDays" class="byperson__days">{{ group.manDays }} 人天</span>
           </div>
           <div class="byperson__foot">
-            <span v-if="group.overdue > 0" class="byperson__late">{{ group.overdue }} 条已超期</span>
+            <span v-if="group.overdue > 0" class="byperson__late"
+              >{{ group.overdue }} 条已超期</span
+            >
             <span v-else class="byperson__ok">都在期内</span>
             <span v-if="group.nextDue" class="byperson__due">最近 {{ group.nextDue }}</span>
           </div>
           <!-- 条数一多就给「压」的直观感：横向比例条，按全组最多的人定满格 -->
           <div class="byperson__bar">
-            <div class="byperson__bar-fill" :style="{ width: `${(group.count / maxCount) * 100}%` }"></div>
+            <div
+              class="byperson__bar-fill"
+              :style="{ width: `${(group.count / maxCount) * 100}%` }"
+            ></div>
           </div>
         </div>
       </div>
       <div class="byperson__legend">
-        <span>按未关闭的事项算；超期指过了期望完成日还没关{{ showManDays ? '，人天是期望人天合计' : '' }}。</span>
+        <span
+          >按未关闭的事项算；超期指过了期望完成日还没关{{
+            showManDays ? '，人天是期望人天合计' : ''
+          }}。</span
+        >
       </div>
     </template>
   </div>
@@ -51,12 +60,22 @@ const props = defineProps<{
 }>()
 
 const groups = computed(() => {
-  const map = new Map<string, { key: string; name: string; count: number; manDays: number; overdue: number; nextDue?: string }>()
+  const map = new Map<
+    string,
+    { key: string; name: string; count: number; manDays: number; overdue: number; nextDue?: string }
+  >()
   for (const item of props.items) {
     if (item.status === 'closed') continue
     const key = item.assignee_user_id ? String(item.assignee_user_id) : 'none'
     const name = item.assignee_name || '还没派给人'
-    const group = map.get(key) ?? { key, name, count: 0, manDays: 0, overdue: 0, nextDue: undefined }
+    const group = map.get(key) ?? {
+      key,
+      name,
+      count: 0,
+      manDays: 0,
+      overdue: 0,
+      nextDue: undefined
+    }
     group.count += 1
     group.manDays += Number(item.estimated_man_days ?? 0) || 0
     if (props.overdueOf(item) > 0) group.overdue += 1

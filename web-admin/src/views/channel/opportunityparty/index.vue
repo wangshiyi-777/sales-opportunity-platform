@@ -6,7 +6,7 @@
       :model="queryParams"
       ref="queryFormRef"
       :inline="true"
-      label-width="68px"
+      label-width="auto"
     >
       <el-form-item label="商机编号" prop="opportunityId">
         <el-input-number
@@ -72,15 +72,20 @@
       :stripe="true"
       :show-overflow-tooltip="true"
     >
-      <el-table-column label="编号" align="center" prop="id" />
-      <el-table-column label="商机编号" align="center" prop="opportunityId" />
-      <el-table-column label="参与主体编号" align="center" prop="partyId" />
+      <el-table-column label="商机" align="left" min-width="150">
+        <template #default="scope">{{ opportunityName(scope.row.opportunityId) || '—' }}</template>
+      </el-table-column>
+      <el-table-column label="参与主体" align="left" min-width="150">
+        <template #default="scope">{{ partyName(scope.row.partyId) || '—' }}</template>
+      </el-table-column>
       <el-table-column label="角色" align="center" prop="role">
         <template #default="scope">
           <dict-tag :type="DICT_TYPE.CHANNEL_OPPORTUNITY_PARTY_ROLE" :value="scope.row.role" />
         </template>
       </el-table-column>
-      <el-table-column label="关联该主体的联系人" align="left" prop="contactId" />
+      <el-table-column v-if="canViewContact" label="关联该主体的联系人" align="left" min-width="130">
+        <template #default="scope">{{ contactName(scope.row.contactId) }}</template>
+      </el-table-column>
       <el-table-column label="合作关系说明" align="left" prop="remark" />
       <el-table-column
         label="创建时间"
@@ -106,11 +111,41 @@ import { getStrDictOptions, DICT_TYPE } from '@/utils/dict'
 import { dateFormatter } from '@/utils/formatTime'
 import download from '@/utils/download'
 import { OpportunityPartyApi, OpportunityParty } from '@/api/channel/opportunityparty'
+import { PartyContactApi } from '@/api/channel/partycontact'
+import type { PartyContact } from '@/api/channel/partycontact'
+import { useChannelNames } from '../components/useChannelNames'
+import { checkPermi } from '@/utils/permission'
 
 /** 商机参与方与角色 列表 */
 defineOptions({ name: 'ChannelOpportunityParty' })
 
 const message = useMessage() // 消息弹窗
+const { opportunityName, partyName } = useChannelNames()
+
+/**
+ * e2e-full v5 P1-18：关联联系人原本直接显示 contactId 裸编号。
+ * 后端没有统一的「联系人名称解析」，这里按 id 拉一次联系人列表做映射；
+ * 没有联系人查询权限时干脆不显示这一列，绝不暴露裸 ID。
+ */
+const canViewContact = checkPermi(['channel:party-contact:query'])
+const contactMap = ref(new Map<number, string>())
+const contactName = (id?: number | null) => {
+  if (!id) return '—'
+  return contactMap.value.get(Number(id)) || '—'
+}
+const loadContacts = async () => {
+  if (!canViewContact) return
+  try {
+    const data = await PartyContactApi.getPartyContactPage({ pageNo: 1, pageSize: 200 })
+    const map = new Map<number, string>()
+    ;((data?.list ?? []) as PartyContact[]).forEach((row) => {
+      if (row.id) map.set(row.id, row.name || '—')
+    })
+    contactMap.value = map
+  } catch {
+    // 拉不到就显示占位，不退回裸编号
+  }
+}
 
 const loading = ref(true) // 列表的加载中
 /** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */
@@ -170,6 +205,7 @@ const handleExport = async () => {
 
 /** 初始化 **/
 onMounted(() => {
+  loadContacts()
   getList()
 })
 </script>

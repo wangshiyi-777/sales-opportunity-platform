@@ -76,17 +76,17 @@
           <el-input v-model="row.description" size="small" />
         </template>
       </el-table-column>
-      <el-table-column label="我方成本" width="130">
+      <el-table-column label="我方成本" width="150">
         <template #default="{ row }">
           <el-input v-model="row.ourCostAmount" size="small" placeholder="0.00" />
         </template>
       </el-table-column>
-      <el-table-column label="结算报价" width="130">
+      <el-table-column label="结算报价" width="150">
         <template #default="{ row }">
           <el-input v-model="row.channelSettlementAmount" size="small" placeholder="0.00" />
         </template>
       </el-table-column>
-      <el-table-column label="对外报价" width="130">
+      <el-table-column label="对外报价" width="150">
         <template #default="{ row }">
           <el-input v-model="row.channelExternalAmount" size="small" placeholder="0.00" />
         </template>
@@ -100,20 +100,20 @@
     <div v-if="items.length" class="quote-totals">
       <div>
         <span class="quote-totals__label">我方成本</span>
-        <b>{{ formatAmount(totals.cost, '') }}</b>
+        <b>{{ formatMoneyExact(totals.cost) }}</b>
       </div>
       <div>
         <span class="quote-totals__label">结算报价</span>
-        <b>{{ formatAmount(totals.settlement, '') }}</b>
+        <b>{{ formatMoneyExact(totals.settlement) }}</b>
       </div>
       <div>
         <span class="quote-totals__label">对外报价</span>
-        <b>{{ formatAmount(totals.external, '') }}</b>
+        <b>{{ formatMoneyExact(totals.external) }}</b>
       </div>
       <div>
         <span class="quote-totals__label">我方毛利</span>
         <b :class="{ 'is-negative': (totals.ourMargin ?? 0) < 0 }">
-          {{ formatAmount(totals.ourMargin, '') }}
+          {{ formatMoneyExact(totals.ourMargin) }}
         </b>
         <span v-if="totals.ourMarginRate !== null" class="quote-totals__rate">
           {{ totals.ourMarginRate }}%
@@ -121,7 +121,7 @@
       </div>
       <div>
         <span class="quote-totals__label">渠道加价</span>
-        <b>{{ formatAmount(totals.channelMargin, '') }}</b>
+        <b>{{ formatMoneyExact(totals.channelMargin) }}</b>
       </div>
     </div>
 
@@ -143,7 +143,7 @@ import SolutionVersionSelect from '../components/SolutionVersionSelect.vue'
 
 import ChannelUploadFile from '../components/ChannelUploadFile.vue'
 import { SolutionItemApi } from '@/api/channel/solutionitem'
-import { formatAmount } from '../components/useChannelFormat'
+import { formatMoneyExact } from '../components/useChannelFormat'
 defineOptions({ name: 'ChannelQuoteForm' })
 const message = useMessage()
 const dialogVisible = ref(false)

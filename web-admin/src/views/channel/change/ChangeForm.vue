@@ -14,12 +14,14 @@
           <ChIcon name="folder" :size="13" />
           <span>变更归属</span>
           <span class="ap-form-group__hint">
-            <ChBadge tone="cobalt" icon="dot">{{ formType === 'create' ? '新草稿' : '编辑草稿' }}</ChBadge>
+            <ChBadge tone="cobalt" icon="dot">{{
+              formType === 'create' ? '新草稿' : '编辑草稿'
+            }}</ChBadge>
           </span>
         </div>
         <div class="af-cell__body">
           <div class="change-form__row">
-            <span class="change-form__label"><ChIcon name="folder" :size="14" />所属项目</span>
+            <span class="change-form__label"><ChIcon name="folder" :size="14" />所属项目<span class="text-[var(--el-color-danger)]">*</span></span>
             <div class="change-form__value">
               <el-form-item prop="projectId" class="change-form__item">
                 <ProjectSelect v-model="formData.projectId" :disabled="formType === 'update'" />
@@ -28,13 +30,13 @@
           </div>
           <div class="ap-form-grid-2">
             <div class="af-cell af-cell--inline">
-              <span class="change-form__label"><ChIcon name="file-text" :size="14" />编码</span>
+              <span class="change-form__label"><ChIcon name="file-text" :size="14" />编码<span class="text-[var(--el-color-danger)]">*</span></span>
               <el-form-item prop="code" class="change-form__item">
                 <el-input v-model="formData.code" placeholder="请输入变更单编码" />
               </el-form-item>
             </div>
             <div class="af-cell af-cell--inline">
-              <span class="change-form__label"><ChIcon name="file-text" :size="14" />提出时间</span>
+              <span class="change-form__label"><ChIcon name="file-text" :size="14" />提出时间<span class="text-[var(--el-color-danger)]">*</span></span>
               <el-form-item prop="requestedTime" class="change-form__item">
                 <el-date-picker
                   v-model="formData.requestedTime"
@@ -46,7 +48,7 @@
             </div>
           </div>
           <div class="change-form__row">
-            <span class="change-form__label"><ChIcon name="layers" :size="14" />变更标题</span>
+            <span class="change-form__label"><ChIcon name="layers" :size="14" />变更标题<span class="text-[var(--el-color-danger)]">*</span></span>
             <div class="change-form__value">
               <el-form-item prop="title" class="change-form__item">
                 <el-input v-model="formData.title" placeholder="请输入变更标题" />
@@ -54,7 +56,7 @@
             </div>
           </div>
           <div class="change-form__row">
-            <span class="change-form__label"><ChIcon name="user" :size="14" />评估负责人</span>
+            <span class="change-form__label"><ChIcon name="user" :size="14" />评估负责人<span class="text-[var(--el-color-danger)]">*</span></span>
             <div class="change-form__value">
               <el-form-item prop="ownerUserId" class="change-form__item">
                 <UserSelect v-model="formData.ownerUserId" placeholder="请选择评估负责人" />
@@ -180,7 +182,6 @@
 </template>
 
 <script setup lang="ts">
-import { getStrDictOptions, DICT_TYPE } from '@/utils/dict'
 import { useChannelPerm } from '../components/useChannelPerm'
 import { ChangeApi, Change, ChangeItemRequest } from '@/api/channel/change'
 import { ChangeItemApi } from '@/api/channel/changeitem'
@@ -303,7 +304,8 @@ defineExpose({ open })
   flex: none;
   gap: 7px;
   align-items: center;
-  width: 86px;
+  width: 104px;
+  white-space: nowrap;
   font-size: 12.5px;
   color: var(--ap-ink-2, var(--el-text-color-regular));
 }
@@ -322,18 +324,25 @@ defineExpose({ open })
 }
 
 /* 盒内双列里的「字段名 + 控件」横排一格 */
-.af-cell--inline {
-  display: flex;
-  gap: 12px;
+/* 盒内双列里的「字段名 + 控件」横排一格：必须比 apple-form 的 .ap-form-grid-2 > .af-cell
+   纵向 flex 规则更具体，否则字段名被挤到输入框上方居中错位 */
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .af-cell--inline {
+  flex-direction: row;
   align-items: center;
+  gap: 12px;
   min-height: 46px;
   padding-top: 0;
-  border-top: 0.5px solid var(--ap-line-soft, var(--el-border-color-lighter));
 
   .el-form-item {
     flex: 1;
     min-width: 0;
-    margin-bottom: 6px;
+    margin-bottom: 0;
+  }
+
+  .change-form__label {
+    flex: none;
+    width: auto;
+    white-space: nowrap;
   }
 }
 

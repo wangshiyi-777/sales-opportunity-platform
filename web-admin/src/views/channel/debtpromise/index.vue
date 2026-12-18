@@ -35,16 +35,16 @@
             按时兑现率
             {{
               item.onTimeRate === null || item.onTimeRate === undefined
-                ? '-'
+                ? '—'
                 : (item.onTimeRate * 100).toFixed(0) + '%'
             }}
           </div>
           <div class="stat-sub">
             到期 {{ item.dueCount }} · 按时 {{ item.onTimeCount }} · 逾期 {{ item.brokenCount }} ·
-            平均延迟 {{ item.averageDelayDays ?? '-' }} 天
+            平均延迟 {{ item.averageDelayDays ?? '—' }} 天
           </div>
           <div class="stat-sub"
-            >待兑现 {{ item.openCount }} 笔 / {{ formatAmount(item.openAmount) }}</div
+            >待兑现 {{ item.openCount }} 笔 / {{ formatMoneyExact(item.openAmount) }}</div
           >
         </el-card>
       </el-col>
@@ -62,7 +62,7 @@
           {{ reminderLabel(item) }}
         </el-tag>
         {{ item.channelName || '未指定渠道' }} · {{ item.contactName || '未填承诺人' }} ·
-        {{ formatAmount(item.amount) }} · 到期 {{ item.promisedDate }}
+        {{ formatMoneyExact(item.amount) }} · 到期 {{ item.promisedDate }}
       </div>
     </el-alert>
 
@@ -73,7 +73,7 @@
       </el-table-column>
       <el-table-column label="承诺人" prop="contactName" min-width="110" />
       <el-table-column label="承诺金额" min-width="130" align="right">
-        <template #default="{ row }">{{ formatAmount(row.amount) }}</template>
+        <template #default="{ row }">{{ formatMoneyExact(row.amount) }}</template>
       </el-table-column>
       <el-table-column label="承诺日期" prop="promisedDate" min-width="120" />
       <el-table-column label="状态" min-width="110">
@@ -84,7 +84,7 @@
         </template>
       </el-table-column>
       <el-table-column label="已兑现" min-width="120" align="right">
-        <template #default="{ row }">{{ formatAmount(row.fulfilledAmount) }}</template>
+        <template #default="{ row }">{{ formatMoneyExact(row.fulfilledAmount) }}</template>
       </el-table-column>
       <el-table-column label="书面" width="80" align="center">
         <template #default="{ row }">{{ row.written ? '是' : '否' }}</template>
@@ -186,7 +186,7 @@ import {
   DEBT_PROMISE_STATUSES,
   debtPromiseStatusLabel
 } from '@/api/channel/debtpromise'
-import { formatAmount } from '@/views/channel/components/useChannelFormat'
+import { formatMoneyExact } from '@/views/channel/components/useChannelFormat'
 import ChannelPartySelect from '../debt/PartySelect.vue'
 
 defineOptions({ name: 'ChannelDebtPromise' })

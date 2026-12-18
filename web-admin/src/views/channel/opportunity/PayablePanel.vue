@@ -1,7 +1,7 @@
 <template>
   <div class="payable">
     <div class="payable__head">
-      <b>背靠背应付</b>
+      <b>收到钱再付的款</b>
       <span class="payable__muted">外包/供应商的钱，项目回款到了再付</span>
       <el-button
         link
@@ -19,26 +19,54 @@
       <el-tag v-if="row.costCategory && row.costCategory !== 'outsource'" size="small" type="info">
         {{ COST_CATEGORY_LABELS[row.costCategory] }}
       </el-tag>
-      <b>{{ formatAmount(row.amount, '') }}</b>
+      <b>{{ formatMoneyExact(row.amount) }}</b>
       <span class="payable__muted">{{ row.dueDate ? '约定 ' + row.dueDate : '' }}</span>
       <el-tag v-if="row.status === 'paid'" type="success" size="small"
         >已付 {{ row.paidDate || '' }}</el-tag
       >
       <el-tag v-else-if="row.cashSufficient" type="warning" size="small">可付款</el-tag>
-      <el-tag v-else-if="row.conditionMet === false" type="info" size="small">等待关联期次核销</el-tag>
-      <el-tag v-else type="info" size="small">可用资金差 {{ formatAmount(row.cashShortfall) }}</el-tag>
+      <el-tag v-else-if="row.conditionMet === false" type="info" size="small"
+        >等待关联期次核销</el-tag
+      >
+      <el-tag v-else type="info" size="small"
+        >可用资金差 {{ formatMoneyExact(row.cashShortfall) }}</el-tag
+      >
       <span class="ml-auto"></span>
       <el-button
-v-if="row.status === 'open' && row.cashSufficient" v-hasPermi="['channel:payable:update']"
-        link type="success" @click="confirmPay(row)">确认付款</el-button>
+        v-if="row.status === 'open' && row.cashSufficient"
+        v-hasPermi="['channel:payable:update']"
+        link
+        type="success"
+        @click="confirmPay(row)"
+        >确认付款</el-button
+      >
       <el-button
-v-if="row.status === 'open' && !row.cashSufficient && canSecret"
-        v-hasPermi="['channel:payable:update']" link type="warning" @click="confirmPay(row, true)">特批垫付</el-button>
-      <el-button link size="small" type="primary" v-hasPermi="['channel:payable:update']" @click="openForm(row)">编辑</el-button>
-      <el-button link size="small" type="danger" v-hasPermi="['channel:payable:delete']" @click="remove(row)">删除</el-button>
+        v-if="row.status === 'open' && !row.cashSufficient && canSecret"
+        v-hasPermi="['channel:payable:update']"
+        link
+        type="warning"
+        @click="confirmPay(row, true)"
+        >特批垫付</el-button
+      >
+      <el-button
+        link
+        size="small"
+        type="primary"
+        v-hasPermi="['channel:payable:update']"
+        @click="openForm(row)"
+        >编辑</el-button
+      >
+      <el-button
+        link
+        size="small"
+        type="danger"
+        v-hasPermi="['channel:payable:delete']"
+        @click="remove(row)"
+        >删除</el-button
+      >
     </div>
 
-    <Drawer v-model="visible" title="背靠背应付" width="440px">
+    <Drawer v-model="visible" title="收到钱再付的款" width="440px">
       <el-form :model="form" label-position="top">
         <el-form-item label="收款方" required>
           <el-input v-model="form.payee" maxlength="200" />
@@ -52,7 +80,11 @@ v-if="row.status === 'open' && !row.cashSufficient && canSecret"
         </el-form-item>
         <el-form-item label="应付金额" required>
           <el-input v-model="form.amount"><template #append>元</template></el-input>
-          <div v-if="amountWan" class="mt-2px text-12px text-[var(--ap-ink-3,var(--el-text-color-secondary))]">= {{ amountWan }}</div>
+          <div
+            v-if="amountWan"
+            class="mt-2px text-12px text-[var(--ap-ink-3,var(--el-text-color-secondary))]"
+            >= {{ amountWan }}</div
+          >
         </el-form-item>
         <el-form-item label="关联合同">
           <ContractSelect
@@ -73,7 +105,10 @@ v-if="row.status === 'open' && !row.cashSufficient && canSecret"
             :contract-id="form.contractId"
             placeholder="可选，绑定后该期核销到账才允许付款"
           />
-          <div v-else-if="form.linkedReceivablePlanId" class="text-12px text-[var(--el-text-color-warning)]">
+          <div
+            v-else-if="form.linkedReceivablePlanId"
+            class="text-12px text-[var(--el-text-color-warning)]"
+          >
             已绑定第 {{ form.linkedReceivablePlanId }} 号期次，但缺关联合同；补选合同后可重新绑定。
           </div>
           <div v-else class="text-12px text-[var(--el-text-color-secondary)]">
@@ -99,7 +134,9 @@ v-if="row.status === 'open' && !row.cashSufficient && canSecret"
           </el-radio-group>
         </el-form-item>
         <el-form-item v-if="form.inputInvoiceStatus !== 'none'" label="进项税率">
-          <el-input v-model="form.inputTaxRate" class="!w-180px"><template #append>%</template></el-input>
+          <el-input v-model="form.inputTaxRate" class="!w-180px"
+            ><template #append>%</template></el-input
+          >
         </el-form-item>
         <el-form-item v-if="form.inputInvoiceStatus !== 'none'" label="进项票号">
           <el-input v-model="form.inputInvoiceNo" maxlength="64" placeholder="选填" />
@@ -139,7 +176,7 @@ import ReceivablePlanSelect from '../components/ReceivablePlanSelect.vue'
 import ContractSelect from '../components/ContractSelect.vue'
 import ChannelUploadFile from '../components/ChannelUploadFile.vue'
 import { useChannelPerm } from '../components/useChannelPerm'
-import { formatAmount, formatAmountWan } from '../components/useChannelFormat'
+import { formatAmountWan, formatMoneyExact } from '../components/useChannelFormat'
 
 /** 商机详情「到账/核销」页签里的背靠背应付：只看本项目，回款到了提示可付 */
 defineOptions({ name: 'ChannelPayablePanel' })
@@ -169,7 +206,9 @@ const form = reactive<Payable>({
   dueDate: null,
   status: 'open',
   paidDate: null,
-  remark: ''
+  remark: '',
+  // R5-07：编辑时记下打开那刻的版本号，保存回传，后端据此防止后写覆盖
+  lockVersion: undefined
 })
 
 /** 金额实时换算成「万」，避免用户数位数（25 的表单规范） */
@@ -206,7 +245,8 @@ const openForm = (row?: Payable) => {
     inputInvoiceStatus: row?.inputInvoiceStatus ?? 'none',
     inputTaxRate: row?.inputTaxRate ?? undefined,
     inputInvoiceNo: row?.inputInvoiceNo ?? '',
-    fileIds: row?.fileIds ?? ''
+    fileIds: row?.fileIds ?? '',
+    lockVersion: row?.lockVersion
   })
   visible.value = true
 }

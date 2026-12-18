@@ -29,13 +29,13 @@ export const PARTY_RULE_TYPES: {
     value: 'agreed_cost_floor',
     label: '约定价/成本价下限',
     unit: 'ratio',
-    hint: '如 0.8 表示约定价不低于成本价的 80%'
+    hint: '填 80 表示约定价不低于成本价的 80%'
   },
   {
     value: 'contract_agreed_floor',
     label: '合同价/约定价下限',
     unit: 'ratio',
-    hint: '如 0.94 表示合同价不低于约定价的 94%'
+    hint: '填 94 表示合同价不低于约定价的 94%'
   },
   {
     value: 'party_debt_cap',

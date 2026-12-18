@@ -6,7 +6,7 @@
       :model="queryParams"
       ref="queryFormRef"
       :inline="true"
-      label-width="68px"
+      label-width="auto"
     >
       <el-form-item label="本方合同" prop="contractId">
         <ContractSelect
@@ -117,7 +117,7 @@
         v-if="!isHidden('payerParty')"
         label="预计付款主体"
         align="left"
-        min-width="150"
+        min-width="170"
       >
         <template #default="scope">{{ partyName(scope.row.payerPartyId) }}</template>
       </el-table-column>
@@ -128,7 +128,7 @@
         prop="amount"
         :formatter="amountFormatter"
         sortable
-        min-width="120"
+        min-width="140"
       />
       <el-table-column
         v-if="!isHidden('currency')"

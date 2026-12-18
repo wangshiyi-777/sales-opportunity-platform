@@ -26,22 +26,22 @@
         <template #default="{ row }">{{ row.channelName || '未指定' }}</template>
       </el-table-column>
       <el-table-column label="合同额" align="right" min-width="130">
-        <template #default="{ row }">{{ formatAmount(row.contractAmount) }}</template>
+        <template #default="{ row }">{{ formatMoneyExact(row.contractAmount) }}</template>
       </el-table-column>
       <el-table-column label="成本价" align="right" min-width="120">
-        <template #default="{ row }">{{ formatAmount(row.costPrice) }}</template>
+        <template #default="{ row }">{{ formatMoneyExact(row.costPrice) }}</template>
       </el-table-column>
       <el-table-column label="约定价" align="right" min-width="120">
-        <template #default="{ row }">{{ formatAmount(row.agreedPrice) }}</template>
+        <template #default="{ row }">{{ formatMoneyExact(row.agreedPrice) }}</template>
       </el-table-column>
       <el-table-column label="赢单/丢单时间" align="center" width="170">
         <template #default="{ row }">{{
-          row.closedTime ? formatDateTime(row.closedTime) : '-'
+          row.closedTime ? formatDateTime(row.closedTime) : '—'
         }}</template>
       </el-table-column>
       <el-table-column label="相似原因" prop="matchReason" min-width="160" />
       <template #empty>
-        <el-empty description="暂无相似项目" :image-size="80" />
+        <el-empty :description="opportunityId ? '暂无相似项目' : '先在上方选一个商机，再看历史上做过的相似项目'" :image-size="80" />
       </template>
     </el-table>
   </ContentWrap>
@@ -50,14 +50,14 @@
 <script setup lang="ts">
 import { SimilarProject, SimilarProjectApi } from '@/api/channel/similarproject'
 import OpportunitySelect from '../components/OpportunitySelect.vue'
-import { formatAmount, formatDateTime } from '../components/useChannelFormat'
+import { formatDateTime, formatMoneyExact } from '../components/useChannelFormat'
 
 defineOptions({ name: 'ChannelSimilarProject' })
 
 const message = useMessage()
 const loading = ref(false)
 /** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */
-const firstLoading = ref(true)
+const firstLoading = ref(false)
 const opportunityId = ref<number>()
 const list = ref<SimilarProject[]>([])
 

@@ -56,47 +56,68 @@
   <!-- 列表 -->
   <ContentWrap>
     <el-table v-loading="loading" :data="list" @selection-change="handleRowCheckboxChange">
-      <el-table-column type="selection" width="55" />
-      <el-table-column label="客户端编号" align="center" prop="clientId" />
-      <el-table-column label="客户端密钥" align="center" prop="secret" />
-      <el-table-column label="应用名" align="center" prop="name" />
-      <el-table-column label="应用图标" align="center" prop="logo">
+      <el-table-column type="selection" width="40" />
+      <el-table-column label="客户端编号" align="center" prop="clientId" width="140" show-overflow-tooltip />
+      <el-table-column label="客户端密钥" align="center" prop="secret" width="100" show-overflow-tooltip />
+      <el-table-column label="应用名" align="center" prop="name" width="100" show-overflow-tooltip />
+      <el-table-column label="应用图标" align="center" prop="logo" width="64">
         <template #default="scope">
-          <img width="40px" height="40px" :src="scope.row.logo" />
+          <img
+            v-if="scope.row.logo && !logoFailed[scope.row.id]"
+            width="40px"
+            height="40px"
+            class="oauth-logo"
+            :src="scope.row.logo"
+            @error="logoFailed[scope.row.id] = true"
+          />
+          <span v-else class="oauth-logo oauth-logo--fallback">{{ logoInitial(scope.row) }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="状态" align="center" prop="status">
+      <el-table-column label="状态" align="center" prop="status" width="64">
         <template #default="scope">
           <dict-tag :type="DICT_TYPE.COMMON_STATUS" :value="scope.row.status" />
         </template>
       </el-table-column>
-      <el-table-column label="访问令牌的有效期" align="center" prop="accessTokenValiditySeconds">
+      <el-table-column
+        label="访问令牌的有效期"
+        align="center"
+        prop="accessTokenValiditySeconds"
+        width="132"
+        class-name="oauth-nowrap"
+      >
         <template #default="scope">{{ scope.row.accessTokenValiditySeconds }} 秒</template>
       </el-table-column>
-      <el-table-column label="刷新令牌的有效期" align="center" prop="refreshTokenValiditySeconds">
+      <el-table-column
+        label="刷新令牌的有效期"
+        align="center"
+        prop="refreshTokenValiditySeconds"
+        width="132"
+        class-name="oauth-nowrap"
+      >
         <template #default="scope">{{ scope.row.refreshTokenValiditySeconds }} 秒</template>
       </el-table-column>
-      <el-table-column label="授权类型" align="center" prop="authorizedGrantTypes">
+      <el-table-column label="授权类型" align="center" prop="authorizedGrantTypes" min-width="120">
         <template #default="scope">
-          <el-tag
-            :disable-transitions="true"
-            :key="index"
-            v-for="(authorizedGrantType, index) in scope.row.authorizedGrantTypes"
-            :index="index"
-            class="mr-5px"
-          >
-            {{ authorizedGrantType }}
-          </el-tag>
+          <div class="oauth-grants">
+            <el-tag
+              :disable-transitions="true"
+              :key="index"
+              v-for="(authorizedGrantType, index) in scope.row.authorizedGrantTypes"
+              :index="index"
+            >
+              {{ authorizedGrantType }}
+            </el-tag>
+          </div>
         </template>
       </el-table-column>
       <el-table-column
         label="创建时间"
         align="center"
         prop="createTime"
-        width="180"
-        :formatter="dateFormatter"
+        width="120"
+        :formatter="dateTimeFormatter"
       />
-      <el-table-column label="操作" align="center">
+      <el-table-column label="操作" align="center" width="90" fixed="right">
         <template #default="scope">
           <el-button
             link
@@ -131,7 +152,7 @@
 </template>
 <script lang="ts" setup>
 import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
-import { dateFormatter } from '@/utils/formatTime'
+import { dateTimeFormatter } from '@/views/channel/components/useChannelFormat'
 import * as ClientApi from '@/api/system/oauth2/client'
 import ClientForm from './ClientForm.vue'
 
@@ -143,6 +164,9 @@ const { t } = useI18n() // 国际化
 const loading = ref(true) // 列表的加载中
 const total = ref(0) // 列表的总页数
 const list = ref([]) // 列表的数据
+/** P1-20：图标加载失败时记下来，改用首字母占位，避免裂图 */
+const logoFailed = reactive<Record<number, boolean>>({})
+const logoInitial = (row: any) => String(row?.name || row?.clientId || '?').trim().charAt(0).toUpperCase()
 const queryParams = reactive({
   pageNo: 1,
   pageSize: 10,
@@ -218,3 +242,35 @@ onMounted(() => {
   getList()
 })
 </script>
+
+<style lang="scss" scoped>
+.oauth-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  object-fit: cover;
+  border-radius: 8px;
+}
+
+.oauth-logo--fallback {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+  border: 1px solid var(--el-color-primary-light-7);
+}
+
+.oauth-grants {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: center;
+}
+
+/* 有效期数字不折行：2592000 秒 断成两行会被误读 */
+:deep(.oauth-nowrap .cell) {
+  white-space: nowrap;
+}
+</style>

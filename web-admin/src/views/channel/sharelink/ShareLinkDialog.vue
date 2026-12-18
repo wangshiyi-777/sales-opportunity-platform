@@ -1,7 +1,8 @@
 <template>
   <Drawer v-model="visible" :title="'分享 · ' + name" width="560px">
     <div class="share-tip">
-      对方打开链接不需要登录，只能看到项目名称、阶段、约定价和水印。有效期默认 7 天、最长 90 天，随时可撤销。
+      对方打开链接不需要登录，只能看到项目名称、阶段、约定价和水印。有效期默认 7 天、最长 90
+      天，随时可撤销。
     </div>
     <el-form :model="form" inline class="share-form">
       <el-form-item label="过期">
@@ -45,7 +46,9 @@
         </template>
       </el-table-column>
       <el-table-column label="过期" min-width="130">
-        <template #default="{ row }">{{ row.expiresTime ? formatDate(row.expiresTime, 'YYYY-MM-DD HH:mm') : '—' }}</template>
+        <template #default="{ row }">{{
+          row.expiresTime ? formatDate(row.expiresTime, 'YYYY-MM-DD HH:mm') : '—'
+        }}</template>
       </el-table-column>
       <el-table-column label="查看" prop="viewCount" width="60" align="center" />
       <el-table-column label="" width="80" align="center">
@@ -70,6 +73,7 @@
 import { generateUUID } from '@/utils'
 import { ShareLink, ShareLinkApi } from '@/api/channel/sharelink'
 import { formatDate } from '@/utils/formatTime'
+import { copyPlainText } from '../components/useChannelFormat'
 
 /** 商机详情里的「分享」：为这个项目生成对外链接，看谁看过，随时撤销 */
 defineOptions({ name: 'ChannelShareLinkDialog' })
@@ -81,7 +85,10 @@ const saving = ref(false)
 const opportunityId = ref<number>()
 const name = ref('')
 const list = ref<ShareLink[]>([])
-const form = reactive<{ expiresTime?: number; watermark: string }>({ expiresTime: undefined, watermark: '' })
+const form = reactive<{ expiresTime?: number; watermark: string }>({
+  expiresTime: undefined,
+  watermark: ''
+})
 
 /**
  * 过期时间默认给 7 天；只能选今天到 90 天以内。
@@ -123,12 +130,9 @@ defineExpose({ open })
 const fullUrl = (url: string) => (url.startsWith('http') ? url : window.location.origin + url)
 
 const copy = async (url: string) => {
-  try {
-    await navigator.clipboard.writeText(fullUrl(url))
-    message.success('链接已复制')
-  } catch {
-    message.warning('浏览器不允许复制：' + fullUrl(url))
-  }
+  const ok = await copyPlainText(fullUrl(url))
+  if (ok) message.success('链接已复制')
+  else message.warning('浏览器不允许复制：' + fullUrl(url))
 }
 
 const create = async () => {

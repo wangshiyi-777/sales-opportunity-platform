@@ -6,7 +6,7 @@
       >
       <!-- 一屏几十个渠道时，先告诉人最差的是哪几家：不用自己按分数扫一遍 -->
       <span v-if="worst" class="health-worst">
-        最需要盯：<b>{{ worst.channelName || '未指定渠道' }}</b>（{{ worst.score }} 分）
+        最需要盯：<b>{{ worst.channelName || '未指定渠道' }}</b>（{{ Math.round(Number(worst.score ?? 0)) }} 分）
         <template v-if="warnCount > 0">· 共 {{ warnCount }} 家预警</template>
       </span>
       <el-button
@@ -24,7 +24,7 @@
       <el-table-column label="渠道" prop="channelName" min-width="160" />
       <el-table-column label="健康分" align="center" width="110">
         <template #default="{ row }">
-          <span class="font-600">{{ row.score }}</span>
+          <span class="font-600">{{ Math.round(Number(row.score ?? 0)) }}</span>
         </template>
       </el-table-column>
       <el-table-column label="等级" align="center" width="100">
@@ -57,16 +57,24 @@
         </template>
       </el-table-column>
       <el-table-column label="当前欠款" align="right" min-width="130">
-        <template #default="{ row }">{{ formatAmount(row.currentDebt) }}</template>
+        <template #default="{ row }">{{ formatMoneyExact(row.currentDebt) }}</template>
       </el-table-column>
-      <el-table-column label="平均压价" align="right" width="110">
+      <el-table-column align="right" width="132">
+        <template #header>
+          <el-tooltip
+            content="数值 =（成本价 − 成交价）÷ 成本价 的平均值；负值表示成交价高于成本价（加价），正值表示低于成本价（压价）"
+            placement="top"
+          >
+            <span>平均压价</span>
+          </el-tooltip>
+        </template>
         <template #default="{ row }">{{ percent(row.avgPriceCut) }}</template>
       </el-table-column>
       <el-table-column label="承诺兑现率" align="right" width="120">
         <template #default="{ row }">{{ percent(row.promiseFulfillRate) }}</template>
       </el-table-column>
       <el-table-column label="回款周期(天)" align="right" width="120">
-        <template #default="{ row }">{{ row.avgCollectionDays ?? '-' }}</template>
+        <template #default="{ row }">{{ row.avgCollectionDays ?? '—' }}</template>
       </el-table-column>
       <template #empty>
         <el-empty description="暂无渠道健康度数据" :image-size="80" />
@@ -77,7 +85,7 @@
 
 <script setup lang="ts">
 import { PartyHealth, PartyHealthApi, partyHealthLevel } from '@/api/channel/partyhealth'
-import { formatAmount } from '../components/useChannelFormat'
+import { formatMoneyExact } from '../components/useChannelFormat'
 
 defineOptions({ name: 'ChannelPartyHealth' })
 
@@ -95,7 +103,7 @@ const worst = computed(() => {
 const warnCount = computed(() => list.value.filter((item) => item.warn).length)
 
 const percent = (value?: number | null) =>
-  value === undefined || value === null ? '-' : (value * 100).toFixed(1) + '%'
+  value === undefined || value === null ? '—' : (value * 100).toFixed(1) + '%'
 
 const getList = async () => {
   loading.value = true

@@ -1,0 +1,19 @@
+# pnpm 10.6+ 起覆盖配置需放在本文件（package.json#pnpm 已被忽略）
+overrides:
+  dompurify: ^3.5.1
+  js-cookie: ^3.0.8
+  defu: ^6.1.7
+  cross-spawn: 7.1.2
+  undici: 6.29.2
+  brace-expansion@2: 2.1.8
+  picomatch@4: 4.0.7
+  nanoid@5: 5.1.16
+  nanoid@3: 3.3.20
+  source-map-js: 1.2.4
+  yaml@2: 2.9.1
+  glob@10: 10.5.0
+  glob@13: 13.0.7
+  fast-xml-parser@4: 4.5.7
+  fast-xml-parser@5: 5.12.1
+  echarts: 6.1.0
+  vue-i18n: 11.4.29

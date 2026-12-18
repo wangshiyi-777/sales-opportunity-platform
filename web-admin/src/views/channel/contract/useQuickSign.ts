@@ -7,6 +7,6 @@ import request from '@/config/axios'
  * 避免列表行的旧数据覆盖别处刚改的金额或附件。后端仍按合同状态机校验。
  */
 export const ContractQuickSignApi = {
-  signNow: async (data: { id: number; lockVersion?: number | null; signedDate: string }): Promise<boolean> =>
+  signNow: async (data: { id: number; lockVersion: number; signedDate: string }): Promise<boolean> =>
     await request.put({ url: '/channel/contract/quick-sign', data })
 }

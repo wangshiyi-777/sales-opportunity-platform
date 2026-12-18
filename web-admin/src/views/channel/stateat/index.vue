@@ -15,7 +15,7 @@
       <el-descriptions-item label="回看日期">{{ snapshot.date }}</el-descriptions-item>
       <el-descriptions-item label="商机总数">{{ snapshot.totalCount }}</el-descriptions-item>
       <el-descriptions-item label="截至该日本方合同额">
-        {{ formatAmount(snapshot.contractAmount) }}
+        {{ formatMoneyExact(snapshot.contractAmount) }}
       </el-descriptions-item>
     </el-descriptions>
 
@@ -39,7 +39,7 @@
 
 <script setup lang="ts">
 import { StateAt, StateAtApi } from '@/api/channel/stateat'
-import { formatAmount } from '../components/useChannelFormat'
+import { formatMoneyExact } from '../components/useChannelFormat'
 
 defineOptions({ name: 'ChannelStateAt' })
 

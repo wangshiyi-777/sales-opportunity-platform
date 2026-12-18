@@ -12,7 +12,7 @@
         <div class="af-cell__body">
           <div class="iro-form__row">
             <span class="iro-form__label"><ChIcon name="file-text" :size="14" />票号与金额</span>
-            <span class="iro-form__value">{{ invoice?.invoiceNo || '—' }} · {{ formatAmount(invoice?.amount) }}</span>
+            <span class="iro-form__value">{{ invoice?.invoiceNo || '—' }} · {{ formatMoneyExact(invoice?.amount) }}</span>
           </div>
         </div>
       </section>
@@ -72,7 +72,7 @@
 <script setup lang="ts">
 import { InvoiceApi, type Invoice } from '@/api/channel/invoice'
 import { formatDate } from '@/utils/formatTime'
-import { formatAmount, formatWan } from '../components/useChannelFormat'
+import { formatMoneyExact, formatWan } from '../components/useChannelFormat'
 import ChIcon from '../components/ChIcon.vue'
 import ChBadge from '../components/ChBadge.vue'
 import { generateUUID } from '@/utils'

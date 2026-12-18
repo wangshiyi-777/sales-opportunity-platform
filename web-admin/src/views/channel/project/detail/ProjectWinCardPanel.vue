@@ -28,7 +28,9 @@
       <div class="win-card__row">
         <span class="win-card__label">当前卡点</span>
         <template v-if="card.blockerTags?.length">
-          <span v-for="tag in card.blockerTags" :key="tag" class="ch-tag win-card__tag">{{ tagLabel(tag) }}</span>
+          <span v-for="tag in card.blockerTags" :key="tag" class="ch-tag win-card__tag">{{
+            tagLabel(tag)
+          }}</span>
         </template>
         <span v-else class="win-card__muted">无</span>
       </div>
@@ -71,11 +73,22 @@
         <span class="win-card__label">当前卡点</span>
         <div class="win-card__tags">
           <el-checkbox-group v-model="formBlockerTags">
-            <el-checkbox v-for="dict in blockerOptions" :key="dict.value" :value="dict.value" :label="dict.value">
+            <el-checkbox
+              v-for="dict in blockerOptions"
+              :key="dict.value"
+              :value="dict.value"
+              :label="dict.value"
+            >
               {{ dict.label }}
             </el-checkbox>
           </el-checkbox-group>
-          <el-input v-model="customTag" size="small" placeholder="其他卡点，回车添加" class="win-card__custom" @keyup.enter="addCustomTag" />
+          <el-input
+            v-model="customTag"
+            size="small"
+            placeholder="其他卡点，回车添加"
+            class="win-card__custom"
+            @keyup.enter="addCustomTag"
+          />
           <!-- E-51：常见卡点短语——一句话就点进去，不用每次现想怎么写 -->
           <div class="win-card__phrases">
             <span class="win-card__phrases-title">常见卡点</span>
@@ -94,11 +107,21 @@
       </div>
       <div class="win-card__row">
         <span class="win-card__label">关键决策人</span>
-        <el-input v-model="form.decisionMaker" size="small" maxlength="100" placeholder="谁拍板，一句话" />
+        <el-input
+          v-model="form.decisionMaker"
+          size="small"
+          maxlength="100"
+          placeholder="谁拍板，一句话"
+        />
       </div>
       <div class="win-card__row">
         <span class="win-card__label">竞争对手</span>
-        <el-input v-model="form.competitorInfo" size="small" maxlength="300" placeholder="谁在抢单，一句话" />
+        <el-input
+          v-model="form.competitorInfo"
+          size="small"
+          maxlength="300"
+          placeholder="谁在抢单，一句话"
+        />
       </div>
       <div class="win-card__actions">
         <el-button size="small" @click="editing = false">取消</el-button>
@@ -129,16 +152,30 @@ const card = ref<WinCard>()
 const editing = ref(false)
 const saving = ref(false)
 const customTag = ref('')
-const form = reactive<WinCard>({ winProbability: null, blockerTags: [], decisionMaker: '', competitorInfo: '' })
+const form = reactive<WinCard>({
+  winProbability: null,
+  blockerTags: [],
+  decisionMaker: '',
+  competitorInfo: ''
+})
 const formBlockerTags = computed({
   get: () => form.blockerTags ?? [],
-  set: (value) => { form.blockerTags = value as string[] }
+  set: (value) => {
+    form.blockerTags = value as string[]
+  }
 })
 
 // ---------------------------------------------------------------- E-51 把握度滑杆 + 卡点短语
 
 /** 常见卡点短语（中文直说，记入 blockerTags 原样显示） */
-const BLOCKER_PHRASES = ['要先走内部流程', '在等预算下来', '竞争对手在抢', '决策人还没见上', '方案要重做一版', '价格谈不拢']
+const BLOCKER_PHRASES = [
+  '要先走内部流程',
+  '在等预算下来',
+  '竞争对手在抢',
+  '决策人还没见上',
+  '方案要重做一版',
+  '价格谈不拢'
+]
 
 /** 滑杆位置 ↔ 档位值 */
 const currentProbabilityIndex = computed(() => {
@@ -189,7 +226,8 @@ const probabilityLabel = computed(() => {
 })
 
 /** 卡点显示中文；自定义短语原样显示 */
-const tagLabel = (tag: string) => blockerOptions.value.find((item) => item.value === tag)?.label ?? tag
+const tagLabel = (tag: string) =>
+  blockerOptions.value.find((item) => item.value === tag)?.label ?? tag
 
 /** 红灯由后端统一判定（7 天未跟进 + 近 7 天把握度下调），前端不再自己算，避免两边口径不一致 */
 const redFlag = computed(() => card.value?.redFlag === true)

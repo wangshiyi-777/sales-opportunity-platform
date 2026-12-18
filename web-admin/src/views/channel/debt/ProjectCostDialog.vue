@@ -11,8 +11,10 @@
         </div>
         <div v-for="item in list" :key="item.id" class="cost-row">
           <div class="cost-row__main">
-            <ChBadge tone="neutral" icon="dot" dense>{{ projectCostTypeLabel(item.costType) }}</ChBadge>
-            <b class="cost-row__amount">{{ formatAmount(item.amount, '') }}</b>
+            <ChBadge tone="neutral" icon="dot" dense>{{
+              projectCostTypeLabel(item.costType)
+            }}</ChBadge>
+            <b class="cost-row__amount">{{ formatMoneyExact(item.amount) }}</b>
             <span class="cost-row__muted">{{ item.occurredDate }}</span>
             <span v-if="item.payee" class="cost-row__muted">{{ item.payee }}</span>
             <button
@@ -32,16 +34,19 @@
         <div v-if="summary" class="cost-strip">
           <div class="cost-strip__cell">
             <span class="cost-strip__label">实际成本</span>
-            <span class="cost-strip__value">{{ formatAmount(summary.costAmount, '') }}</span>
+            <span class="cost-strip__value">{{ formatMoneyExact(summary.costAmount) }}</span>
           </div>
           <div class="cost-strip__cell">
             <span class="cost-strip__label">已收</span>
-            <span class="cost-strip__value">{{ formatAmount(summary.receivedAmount, '') }}</span>
+            <span class="cost-strip__value">{{ formatMoneyExact(summary.receivedAmount) }}</span>
           </div>
           <div class="cost-strip__cell">
             <span class="cost-strip__label">真实毛利</span>
-            <span class="cost-strip__value" :class="Number(summary.grossProfit) < 0 ? 'is-neg' : 'is-pos'">
-              {{ formatAmount(summary.grossProfit, '') }}
+            <span
+              class="cost-strip__value"
+              :class="Number(summary.grossProfit) < 0 ? 'is-neg' : 'is-pos'"
+            >
+              {{ formatMoneyExact(summary.grossProfit) }}
             </span>
           </div>
         </div>
@@ -62,7 +67,11 @@
               <div class="af-cell__body">
                 <el-form-item required>
                   <el-radio-group v-model="form.costType">
-                    <el-radio v-for="item in PROJECT_COST_TYPES" :key="item.value" :value="item.value">
+                    <el-radio
+                      v-for="item in PROJECT_COST_TYPES"
+                      :key="item.value"
+                      :value="item.value"
+                    >
                       {{ item.label }}
                     </el-radio>
                   </el-radio-group>
@@ -162,7 +171,7 @@ import {
   ProjectCostSummary,
   projectCostTypeLabel
 } from '@/api/channel/projectcost'
-import { formatAmount, formatWan } from '../components/useChannelFormat'
+import { formatMoneyExact, formatWan } from '../components/useChannelFormat'
 import ChIcon from '../components/ChIcon.vue'
 import ChBadge from '../components/ChBadge.vue'
 

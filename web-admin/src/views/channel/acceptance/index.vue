@@ -6,7 +6,7 @@
       :model="queryParams"
       ref="queryFormRef"
       :inline="true"
-      label-width="68px"
+      label-width="auto"
     >
       <el-form-item label="所属项目" prop="projectId">
         <ProjectSelect
@@ -125,7 +125,7 @@
       </el-table-column>
       <el-table-column v-if="!isHidden('plannedDate')" label="计划验收日期" align="center" width="120">
         <template #default="scope">
-          {{ scope.row.plannedDate || '-' }}
+          {{ scope.row.plannedDate || '—' }}
           <!-- 还没通过的里程碑过了计划日期：红色「已过 N 天」比一个日期更能提醒人去推进 -->
           <div v-if="lateDays(scope.row) > 0" class="acc-late">已过 {{ lateDays(scope.row) }} 天</div>
         </template>

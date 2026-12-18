@@ -18,7 +18,7 @@
       size="small"
       class="quick__select"
       @change="commitAssignee"
-      @visible-change="(open:boolean) => !open && (editing = '')"
+      @visible-change="(open: boolean) => !open && (editing = '')"
     >
       <el-option v-for="user in users" :key="user.id" :label="user.nickname" :value="user.id!" />
     </el-select>
@@ -71,7 +71,10 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  (e: 'saved', payload: { id: number; assigneeUserId?: number | null; dueDate?: string | null }): void
+  (
+    e: 'saved',
+    payload: { id: number; assigneeUserId?: number | null; dueDate?: string | null }
+  ): void
 }>()
 
 const editing = ref<'' | 'assignee' | 'due'>('')
@@ -94,7 +97,9 @@ const searchUsers = async (keyword: string) => {
   try {
     // 按昵称模糊搜：先给空关键字拿常用名单，输入后再缩
     const list = await getSimpleUserListByNickname(keyword ?? '')
-    users.value = (list ?? []).slice(0, 20).map((user) => ({ id: user.id, nickname: user.nickname ?? '' }))
+    users.value = (list ?? [])
+      .slice(0, 20)
+      .map((user) => ({ id: user.id, nickname: user.nickname ?? '' }))
   } catch {
     users.value = []
   }

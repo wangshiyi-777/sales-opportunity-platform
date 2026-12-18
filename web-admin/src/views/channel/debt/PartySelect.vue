@@ -7,7 +7,7 @@
     :remote-method="search"
     :loading="loading"
     :placeholder="placeholder"
-    class="!w-full"
+    class="channel-party-select"
     @update:model-value="(value) => emit('update:modelValue', value ?? null)"
     @visible-change="(open: boolean) => open && !options.length && search('')"
   >
@@ -53,3 +53,11 @@ watch(
   { immediate: true }
 )
 </script>
+
+<style scoped>
+/* 默认撑满所在表单格；调用方传 class（如 !w-320px）时以调用方为准。
+   旧写法根节点写死 !w-full，与调用方的 !w-320px 同为 !important，行内筛选栏里不是被拉满整行就是塌成 28px 小方块 */
+.channel-party-select {
+  width: 100%;
+}
+</style>

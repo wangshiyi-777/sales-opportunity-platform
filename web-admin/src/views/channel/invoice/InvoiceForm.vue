@@ -52,7 +52,11 @@
         <div v-if="!fixedPlan && allocationMode === 'manual'" class="inf-allocate">
           <div class="inf-allocate__head">
             <span class="af-cell__head"><ChIcon name="layers" :size="13" />分摊到哪几期</span>
-            <button type="button" class="inf-allocate__add" @click="allocations.push({ amount: '' })">
+            <button
+              type="button"
+              class="inf-allocate__add"
+              @click="allocations.push({ amount: '' })"
+            >
               <ChIcon name="plus" :size="12" />
               添加分摊期次
             </button>
@@ -202,15 +206,18 @@ const formRules = {
   ownerUserId: [{ required: true, message: '请选择开票负责人', trigger: 'change' }]
 }
 
-watch(() => formData.value.contractId, async (id) => {
-  if (!id || formType.value !== 'create') return
-  allocations.value = []
-  const contract = await ContractApi.getContract(id)
-  if (formData.value.contractId === id && contract) {
-    formData.value.invoiceType = contract.defaultInvoiceType ?? 'special'
-    formData.value.taxRate = contract.defaultTaxRate ?? 6
+watch(
+  () => formData.value.contractId,
+  async (id) => {
+    if (!id || formType.value !== 'create') return
+    allocations.value = []
+    const contract = await ContractApi.getContract(id)
+    if (formData.value.contractId === id && contract) {
+      formData.value.invoiceType = contract.defaultInvoiceType ?? 'special'
+      formData.value.taxRate = contract.defaultTaxRate ?? 6
+    }
   }
-})
+)
 
 /** 本次填写的幂等键：按次生成，避免每次提交现生成导致重复草稿 */
 let invoiceKey = 'invoice-' + generateUUID()
@@ -252,9 +259,14 @@ const open = async (type: 'create' | 'update', id?: number, defaults?: Partial<I
 const emit = defineEmits<{ success: [] }>()
 const submitForm = async () => {
   await formRef.value.validate()
-  if (!formData.value.contractId && !formData.value.receivablePlanId) return message.warning('请选择本方合同')
-  if (!fixedPlan.value && allocationMode.value === 'manual' &&
-    (!allocations.value.length || allocations.value.some((item) => !item.receivablePlanId || !(Number(item.amount) > 0)))) {
+  if (!formData.value.contractId && !formData.value.receivablePlanId)
+    return message.warning('请选择本方合同')
+  if (
+    !fixedPlan.value &&
+    allocationMode.value === 'manual' &&
+    (!allocations.value.length ||
+      allocations.value.some((item) => !item.receivablePlanId || !(Number(item.amount) > 0)))
+  ) {
     return message.warning('请填写分摊期次及金额')
   }
   formLoading.value = true
@@ -262,7 +274,10 @@ const submitForm = async () => {
     await InvoiceApi.saveDraft({
       ...formData.value,
       receivablePlanId: fixedPlan.value ? formData.value.receivablePlanId : undefined,
-      allocations: !fixedPlan.value && allocationMode.value === 'manual' ? allocations.value as InvoiceAllocation[] : undefined,
+      allocations:
+        !fixedPlan.value && allocationMode.value === 'manual'
+          ? (allocations.value as InvoiceAllocation[])
+          : undefined,
       taxRate: formData.value.taxRate === '' ? undefined : formData.value.taxRate
     })
     message.success('已登记待开票')

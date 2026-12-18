@@ -1,29 +1,6 @@
 <template>
   <Drawer v-model="visible" title="导入 Excel 项目进展" width="960px" :close-on-click-modal="false">
-    <!-- 七期 A-13：顶部说明收成 1 个圆角分组盒（标题 + 一句人话 + 颗粒度提示） -->
-    <section class="ap-form-group import-intro">
-      <div class="ap-form-group__title">
-        <ChIcon name="sparkles" :size="13" />
-        <span>怎么识别</span>
-        <span class="ap-form-group__hint">
-          <ChBadge tone="cobalt" icon="dot">可反复导入，只补差额</ChBadge>
-        </span>
-      </div>
-      <div class="import-intro__rows">
-        <div class="import-intro__row">
-          <ChIcon name="folder" :size="14" />
-          <span>按「归属 + 客户名称 + 项目名称」认同一个项目，重复导入按表更新三价、阶段、合同金额和开票收款。</span>
-        </div>
-        <div class="import-intro__row">
-          <ChIcon name="alert-circle" :size="14" />
-          <span>作废的项目、「培育中心」「短信服务费」页不导入；备注里的日期会拆成跟进记录。</span>
-        </div>
-        <div class="import-intro__row">
-          <ChIcon name="check" :size="14" />
-          <span>签约、中标、开票、收款日期用于合同和开票收款；识别不准的标「存疑」，展开行修正后会被记住。</span>
-        </div>
-      </div>
-    </section>
+    <ExcelImportIntro />
     <el-upload
       v-if="!result"
       drag
@@ -112,136 +89,13 @@
       >
         已修正 {{ fixedPending }} 处，重新预览
       </el-button>
-      <el-table :data="filteredRows" :max-height="420" size="small" row-key="rowKey">
-        <el-table-column type="expand" width="28">
-          <template #default="{ row }">
-            <div class="remark">
-              <div v-if="!row.timeline?.length && !row.clues?.length" class="import-muted"
-                >备注里没有识别到日期事件</div
-              >
-              <div v-for="item in row.timeline" :key="item.textHash" class="remark-item">
-                <span class="remark-date">{{ item.date }}</span>
-                <el-tag size="small" :type="kindOf(item.kind).type">{{
-                  kindOf(item.kind).label
-                }}</el-tag>
-                <span class="remark-text">{{ item.text }}</span>
-                <span v-if="item.amount" class="remark-amount">{{
-                  formatAmount(item.amount, '')
-                }}</span>
-                <el-tag v-if="item.usedFor" size="small" type="success" effect="plain"
-                  >用作{{ item.usedFor }}</el-tag
-                >
-                <el-tag v-if="item.fixed" size="small" effect="plain">已修正</el-tag>
-                <template v-if="item.doubtful || editing[item.textHash]">
-                  <span v-if="item.doubtful" class="remark-doubt"
-                    ><Icon icon="ep:warning-filled" />{{ item.doubtReason }}</span
-                  >
-                  <el-select v-model="fixForm(item).kind" size="small" class="remark-kind">
-                    <el-option
-                      v-for="option in TIMELINE_KINDS"
-                      :key="option.value"
-                      :label="option.label"
-                      :value="option.value"
-                    />
-                  </el-select>
-                  <el-date-picker
-                    v-model="fixForm(item).date"
-                    type="date"
-                    size="small"
-                    value-format="YYYY-MM-DD"
-                    class="remark-datepicker"
-                  />
-                  <el-button size="small" type="primary" @click="saveFix(row, item)"
-                    >确认</el-button
-                  >
-                </template>
-                <el-button v-else link size="small" @click="editing[item.textHash] = true"
-                  >修正</el-button
-                >
-              </div>
-              <div v-for="(clue, index) in row.clues" :key="'clue' + index" class="remark-clue">
-                <el-tag size="small" type="warning" effect="plain">{{
-                  CLUE_LABEL[clue.type]
-                }}</el-tag>
-                <span class="remark-text">{{ clue.text }}</span>
-                <span v-if="clue.suggestion" class="import-muted">{{ clue.suggestion }}</span>
-                <template v-if="clue.id && !result?.preview">
-                  <template v-if="clue.status === 'pending'">
-                    <el-button
-                      link
-                      type="primary"
-                      size="small"
-                      :disabled="clue.adoptable === false"
-                      @click="adoptRef.open(clueFor(row, clue))"
-                      >采纳</el-button
-                    >
-                    <el-button link size="small" @click="ignoreClue(clue)">忽略</el-button>
-                  </template>
-                  <el-tag v-else-if="clue.status === 'adopted'" size="small" type="success"
-                    >已采纳</el-tag
-                  >
-                  <el-tag v-else size="small" type="info">已忽略</el-tag>
-                </template>
-                <span v-else-if="clue.id" class="import-muted">导入后可采纳</span>
-              </div>
-            </div>
-          </template>
-        </el-table-column>
-        <el-table-column label="位置" width="130">
-          <template #default="{ row }">
-            <span class="import-pos">{{ row.sheet }} 第 {{ row.rowNo }} 行</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="项目" prop="name" min-width="200" show-overflow-tooltip />
-        <el-table-column label="处理" width="80" align="center">
-          <template #default="{ row }">
-            <el-tag :type="ACTION[row.action]?.type" size="small">{{
-              ACTION[row.action]?.label
-            }}</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="内容" min-width="360">
-          <template #default="{ row }">
-            <div v-if="row.error" class="import-error">{{ row.error }}</div>
-            <div v-for="(change, index) in row.changes" :key="'c' + index" class="import-line">{{
-              change
-            }}</div>
-            <div
-              v-for="(warning, index) in row.warnings"
-              :key="'w' + index"
-              class="import-line is-warn"
-            >
-              <Icon icon="ep:warning-filled" class="mr-2px" />{{ warning }}
-            </div>
-            <span
-              v-if="!row.error && !row.changes.length && !row.warnings.length"
-              class="import-muted"
-              >无变化</span
-            >
-            <div
-              v-for="(issue, index) in row.issues"
-              :key="'i' + index"
-              class="import-line is-info"
-            >
-              <Icon icon="ep:info-filled" class="mr-2px" />{{ issue.message }}
-              <el-button
-                v-if="
-                  issue.code === 'similar_name' && !aliasDone[issue.alias + '|' + issue.candidate]
-                "
-                link
-                type="primary"
-                size="small"
-                @click="confirmAlias(issue)"
-                >是同一个</el-button
-              >
-              <span v-else-if="issue.code === 'similar_name'" class="import-muted"
-                >已合并，重新预览后生效</span
-              >
-            </div>
-            <div v-if="remarkFlags(row)" class="import-line is-remark">{{ remarkFlags(row) }}</div>
-          </template>
-        </el-table-column>
-      </el-table>
+      <ExcelImportTable
+        :rows="rows"
+        :filtered-rows="filteredRows"
+        :result="result"
+        @re-preview="rePreview"
+        @success="emit('success')"
+      />
     </div>
 
     <template #footer>
@@ -269,91 +123,37 @@
         确认导入（新建 {{ result.created }}，更新 {{ result.updated }}）
       </el-button>
     </template>
-    <ClueAdoptDialog ref="adoptRef" @success="onClueAdopted" />
   </Drawer>
 </template>
 
 <script setup lang="ts">
 import type { UploadFile } from 'element-plus'
-import {
-  ClueApi,
-  CLUE_LABEL,
-  ExcelImportApi,
-  ExcelImportResult,
-  ExcelImportRow,
-  ImportIssue,
-  TIMELINE_KINDS,
-  TimelineItem,
-  type ClueItem,
-  type ImportClue
-} from '@/api/channel/import'
-import { formatAmount } from '../components/useChannelFormat'
-import ClueAdoptDialog from '../components/ClueAdoptDialog.vue'
+import { ExcelImportApi, ExcelImportResult } from '@/api/channel/import'
 import ChIcon from '../components/ChIcon.vue'
 import ChBadge from '../components/ChBadge.vue'
+import ExcelImportIntro from './ExcelImportIntro.vue'
 import DebtChange from './DebtChange.vue'
-import { useAgentContext } from '../components/agent/useAgentContext'
+import ExcelImportTable from './ExcelImportTable.vue'
+import { useExcelImportAgent } from './useExcelImportAgent'
 
 /** Excel 项目进展导入：选择文件 → 预览 → 确认导入 */
 defineOptions({ name: 'ChannelExcelImportDialog' })
 
 const emit = defineEmits<{ success: []; records: [] }>()
-const { openAgent } = useAgentContext()
-
-/** 导入后交给助手：带上本次导入的具体事实，逐个追问处理方式 */
-const summarizeWithAgent = () => {
-  const r = result.value
-  if (!r) return
-  const facts: string[] = [
-    `我刚导入了一份 Excel：新建 ${r.created} 个、更新 ${r.updated} 个、无变化 ${r.unchanged} 个、跳过 ${r.skipped} 个${
-      r.failed ? `、失败 ${r.failed} 个` : ''
-    }。`
-  ]
-  if (r.debtBefore && r.debtAfter) {
-    facts.push(
-      `电信还欠 导入前 ${formatAmount(r.debtBefore.outstanding, '')} → 导入后 ${formatAmount(
-        r.debtAfter.outstanding,
-        ''
-      )}。`
-    )
-  }
-  const missing = (r.missingProjects ?? []).map((item) => item.name).slice(0, 10)
-  if (missing.length) {
-    facts.push(`缺价格的项目有：${missing.join('、')}。`)
-  }
-  const warn = warningCount.value
-  if (warn) facts.push(`有 ${warn} 行警告需要确认。`)
-  if (r.doubtfulCount) facts.push(`备注存疑 ${r.doubtfulCount} 条。`)
-  if (r.clueCount) facts.push(`待确认线索 ${r.clueCount} 条。`)
-  if (r.unknownDateCount) facts.push(`日期未知 ${r.unknownDateCount} 笔。`)
-  facts.push('请总结这次变化，并逐个问我缺价格的项目和警告怎么处理；我可以说「先不管」跳过。')
-  visible.value = false
-  openAgent(facts.join(''))
-}
 const message = useMessage()
+
 const visible = ref(false)
 const loading = ref(false)
 const file = ref<File>()
 const result = ref<ExcelImportResult>()
 const filter = ref<'changed' | 'warn' | 'remark' | 'all'>('changed')
-const adoptRef = ref()
-const editing = reactive<Record<string, boolean>>({})
-const fixes = reactive<Record<string, { kind: string; date: string }>>({})
 const fixedPending = ref(0)
 
-const aliasDone = reactive<Record<string, boolean>>({})
 const missingDismissed = ref(false)
 const missingProjects = computed(() =>
   missingDismissed.value ? [] : (result.value?.missingProjects ?? [])
 )
 const lostCandidates = computed(() => missingProjects.value.filter((item) => item.canMarkLost))
-const confirmAlias = async (issue: ImportIssue) => {
-  if (!issue.alias || !issue.candidate) return
-  await ExcelImportApi.alias(issue.alias, issue.candidate)
-  aliasDone[issue.alias + '|' + issue.candidate] = true
-  fixedPending.value++
-  message.success(`已记住：「${issue.alias}」就是「${issue.candidate}」`)
-}
 const markLost = async () => {
   await message.confirm(
     `把 ${lostCandidates.value.length} 个表里已没有的项目标记为丢单？已赢单的不会改动。`
@@ -371,83 +171,6 @@ const statChips = computed(() =>
     .filter(([, value]) => Number(value) > 0)
     .map(([key, value]) => ({ key, value }))
 )
-const kindOf = (kind: string) =>
-  TIMELINE_KINDS.find((item) => item.value === kind) ?? { label: kind, type: 'info' as const }
-const fixForm = (item: TimelineItem) =>
-  (fixes[item.textHash] ??= { kind: item.kind, date: item.date })
-const remarkFlags = (row: ExcelImportRow) => {
-  const doubtful = (row.timeline ?? []).filter((item) => item.doubtful).length
-  const parts: string[] = []
-  if (doubtful) parts.push(`备注存疑 ${doubtful} 条`)
-  if (row.clues?.length) parts.push(`线索 ${row.clues.length} 条`)
-  return parts.length ? parts.join('，') + '（展开查看）' : ''
-}
-const saveFix = async (row: ExcelImportRow, item: TimelineItem) => {
-  if (!row.importKey) return
-  const form = fixForm(item)
-  await ExcelImportApi.remarkFix({
-    importKey: row.importKey,
-    textHash: item.textHash,
-    kind: form.kind,
-    date: form.date
-  })
-  item.kind = form.kind
-  item.date = form.date
-  item.doubtful = false
-  item.fixed = true
-  editing[item.textHash] = false
-  fixedPending.value++
-  message.success('已记住修正，重新预览后生效')
-}
-const clueFor = (row: ExcelImportRow, clue: ClueItem): ImportClue => ({
-  id: clue.id as number,
-  opportunityId: row.opportunityId as number,
-  type: clue.type,
-  text: clue.text,
-  status: clue.status ?? 'pending',
-  suggestion: clue.suggestion,
-  adoptable: clue.adoptable,
-  blocker: clue.blocker
-})
-const ignoreClue = async (clue: ClueItem) => {
-  if (!clue.id) return
-  await ClueApi.ignore(clue.id)
-  clue.status = 'ignored'
-  message.success('已忽略')
-}
-const onClueAdopted = (clue: ImportClue) => {
-  for (const row of result.value?.rows ?? []) {
-    for (const item of row.clues ?? []) {
-      if (item.id === clue.id) {
-        item.status = 'adopted'
-      }
-    }
-  }
-  emit('success')
-}
-
-const rePreview = async () => {
-  if (!file.value) return
-  loading.value = true
-  try {
-    result.value = await ExcelImportApi.preview(file.value)
-    fixedPending.value = 0
-  } finally {
-    loading.value = false
-  }
-}
-
-const ACTION: Record<
-  string,
-  { label: string; type: 'primary' | 'success' | 'info' | 'warning' | 'danger' }
-> = {
-  create: { label: '新建', type: 'success' },
-  update: { label: '更新', type: 'primary' },
-  unchanged: { label: '无变化', type: 'info' },
-  skip: { label: '跳过', type: 'info' },
-  fail: { label: '失败', type: 'danger' }
-}
-
 const rows = computed(() =>
   (result.value?.rows ?? []).map((row) => ({ ...row, rowKey: `${row.sheet}-${row.rowNo}` }))
 )
@@ -465,7 +188,24 @@ const filteredRows = computed(() => {
   }
   return rows.value
 })
-
+const rePreview = async () => {
+  if (!file.value) return
+  loading.value = true
+  try {
+    result.value = await ExcelImportApi.preview(file.value)
+    fixedPending.value = 0
+  } finally {
+    loading.value = false
+  }
+}
+const remarkFlags = (row: { timeline?: { doubtful?: boolean }[]; clues?: unknown[] }) => {
+  const doubtful = (row.timeline ?? []).filter((item) => item.doubtful).length
+  const parts: string[] = []
+  if (doubtful) parts.push(`备注存疑 ${doubtful} 条`)
+  if (row.clues?.length) parts.push(`线索 ${row.clues.length} 条`)
+  return parts.length ? parts.join('，') + '（展开查看）' : ''
+}
+const { summarizeWithAgent } = useExcelImportAgent(result, warningCount, visible)
 const open = () => {
   reset()
   visible.value = true
@@ -533,33 +273,6 @@ const apply = async () => {
 </script>
 
 <style scoped>
-/* 七期 A-13：导入说明收进 13px 圆角分组盒，行与行之间 0.5px 内缩切线 */
-.import-intro__rows {
-  padding-bottom: 10px;
-}
-
-.import-intro__row {
-  display: flex;
-  gap: 9px;
-  align-items: flex-start;
-  padding: 7px 0;
-  font-size: 12.5px;
-  line-height: 1.65;
-  color: var(--ap-ink-2, var(--el-text-color-regular));
-  border-top: 0.5px solid var(--ap-line-soft, var(--el-border-color-lighter));
-
-  &:first-child {
-    border-top: 0;
-    padding-top: 0;
-  }
-
-  svg {
-    flex: none;
-    margin-top: 2px;
-    color: var(--ap-ink-3, var(--el-text-color-secondary));
-  }
-}
-
 .import-upload {
   margin-bottom: 8px;
 }
@@ -625,11 +338,6 @@ const apply = async () => {
   min-width: 8px;
 }
 
-/* 老版：说明盒退回原浅灰提示块，胶囊计数退成朴素一行文字 */
-html[data-ui-edition='classic'] .import-intro__row {
-  border-top: 0;
-}
-
 .import-stats {
   display: flex;
   flex-wrap: wrap;
@@ -643,29 +351,6 @@ html[data-ui-edition='classic'] .import-intro__row {
   margin-bottom: 8px;
   font-size: 12px;
   color: var(--el-text-color-secondary);
-}
-
-.import-pos {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-}
-
-.import-line {
-  font-size: 12px;
-  line-height: 1.7;
-}
-
-.import-line.is-warn {
-  color: var(--el-color-warning-dark-2);
-}
-
-.import-error {
-  font-size: 12px;
-  color: var(--el-color-danger);
-}
-
-.import-line.is-info {
-  color: var(--el-color-info-dark-2);
 }
 
 .import-missing {
@@ -693,61 +378,5 @@ html[data-ui-edition='classic'] .import-intro__row {
 
 .import-missing__list em {
   font-style: normal;
-}
-
-.import-line.is-remark {
-  color: var(--el-color-primary);
-}
-
-.remark {
-  padding: 4px 12px 8px 48px;
-}
-
-.remark-item,
-.remark-clue {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 0;
-  font-size: 12px;
-  border-bottom: 1px dashed var(--el-border-color-extra-light);
-}
-
-.remark-date {
-  width: 82px;
-  color: var(--el-text-color-secondary);
-  font-variant-numeric: tabular-nums;
-}
-
-.remark-text {
-  flex: 1;
-  min-width: 200px;
-  color: var(--el-text-color-regular);
-}
-
-.remark-amount {
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-}
-
-.remark-doubt {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  color: var(--el-color-warning-dark-2);
-}
-
-.remark-kind {
-  width: 90px;
-}
-
-.remark-datepicker {
-  width: 130px !important;
-}
-
-.import-muted {
-  font-size: 12px;
-  color: var(--el-text-color-placeholder);
 }
 </style>

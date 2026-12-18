@@ -6,7 +6,7 @@
       :model="queryParams"
       ref="queryFormRef"
       :inline="true"
-      label-width="68px"
+      label-width="auto"
     >
       <el-form-item label="所属商机" prop="opportunityId">
         <OpportunitySelect
@@ -106,7 +106,7 @@
         v-if="!isHidden('payerParty')"
         label="实际付款主体"
         align="left"
-        min-width="150"
+        min-width="170"
       >
         <template #default="scope">{{ partyName(scope.row.payerPartyId) }}</template>
       </el-table-column>
@@ -117,7 +117,7 @@
         prop="amount"
         :formatter="amountFormatter"
         sortable
-        min-width="120"
+        min-width="140"
       />
       <el-table-column
         v-if="!isHidden('currency')"
@@ -131,7 +131,7 @@
         label="实际到账时间"
         align="center"
         prop="receivedTime"
-        :formatter="dateFormatter"
+        :formatter="dateTimeFormatter"
         width="180"
       />
       <el-table-column
@@ -243,7 +243,7 @@
 
 <script setup lang="ts">
 import { getStrDictOptions, DICT_TYPE } from '@/utils/dict'
-import { dateFormatter, amountFormatter } from '../components/useChannelFormat'
+import { dateFormatter, dateTimeFormatter, amountFormatter } from '../components/useChannelFormat'
 import download from '@/utils/download'
 import { ReceiptApi, Receipt } from '@/api/channel/receipt'
 import ReceiptForm from './ReceiptForm.vue'

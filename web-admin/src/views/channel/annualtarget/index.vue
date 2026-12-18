@@ -14,7 +14,7 @@
         type="primary"
         plain
         @click="openForm()"
-        v-hasPermi="['channel:annual-target:query']"
+        v-hasPermi="['channel:annual-target:create']"
       >
         <Icon icon="ep:plus" class="mr-5px" />新增目标
       </el-button>
@@ -29,7 +29,7 @@
       </el-table-column>
       <el-table-column label="签约" min-width="220">
         <template #default="{ row }">
-          <div>{{ formatAmount(row.signedAmount) }} / {{ formatAmount(row.signTarget) }}</div>
+          <div>{{ formatWan(row.signedAmount) }} / {{ formatWan(row.signTarget) }}</div>
           <el-progress :percentage="percent(row.signRate)" :stroke-width="8" />
           <!-- 差多少才够：百分比看不出「还差多少万」，而那是要不要冲刺的唯一依据 -->
           <div class="target-gap">{{ gapText(row.signedAmount, row.signTarget) }}</div>
@@ -37,7 +37,7 @@
       </el-table-column>
       <el-table-column label="回款" min-width="220">
         <template #default="{ row }">
-          <div>{{ formatAmount(row.receivedAmount) }} / {{ formatAmount(row.receiptTarget) }}</div>
+          <div>{{ formatWan(row.receivedAmount) }} / {{ formatWan(row.receiptTarget) }}</div>
           <el-progress :percentage="percent(row.receiptRate)" :stroke-width="8" />
           <div class="target-gap">{{ gapText(row.receivedAmount, row.receiptTarget) }}</div>
         </template>
@@ -45,7 +45,7 @@
       <el-table-column label="追欠" min-width="220">
         <template #default="{ row }">
           <div
-            >{{ formatAmount(row.debtRecoveredAmount) }} / {{ formatAmount(row.debtTarget) }}</div
+            >{{ formatWan(row.debtRecoveredAmount) }} / {{ formatWan(row.debtTarget) }}</div
           >
           <el-progress :percentage="percent(row.debtRate)" :stroke-width="8" />
           <div class="target-gap">{{ gapText(row.debtRecoveredAmount, row.debtTarget) }}</div>
@@ -53,8 +53,20 @@
       </el-table-column>
       <el-table-column label="操作" width="140" align="center" fixed="right">
         <template #default="{ row }">
-          <el-button link type="primary" @click="openForm(row)">编辑</el-button>
-          <el-button link type="danger" @click="remove(row)">删除</el-button>
+          <el-button
+            link
+            type="primary"
+            @click="openForm(row)"
+            v-hasPermi="['channel:annual-target:update']"
+            >编辑</el-button
+          >
+          <el-button
+            link
+            type="danger"
+            @click="remove(row)"
+            v-hasPermi="['channel:annual-target:delete']"
+            >删除</el-button
+          >
         </template>
       </el-table-column>
       <template #empty><el-empty description="还没有年度目标" :image-size="80" /></template>
@@ -93,7 +105,7 @@
 import { AnnualTarget, AnnualTargetApi, AnnualTargetProgress } from '@/api/channel/annualtarget'
 import UserSelect from '../components/UserSelect.vue'
 import ChannelPartySelect from '../debt/PartySelect.vue'
-import { formatAmount } from '../components/useChannelFormat'
+import { formatAmount, formatWan } from '../components/useChannelFormat'
 
 defineOptions({ name: 'ChannelAnnualTarget' })
 

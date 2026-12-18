@@ -8,7 +8,9 @@
       <div v-if="target.desc" class="dev-attach__muted">{{ target.desc }}</div>
     </div>
 
-    <div class="dev-attach__title">一起挂的仓库（同组里待匹配 / 未分析的一起挂上，已挂到别处的不动）</div>
+    <div class="dev-attach__title"
+      >一起挂的仓库（同组里待匹配 / 未分析的一起挂上，已挂到别处的不动）</div
+    >
     <el-table
       ref="tableRef"
       :data="members"
@@ -22,19 +24,25 @@
         <template #default="{ row }">
           <span>{{ row.name }}</span>
           <el-tag v-if="row.role" size="small" class="ml-5px">{{ row.role }}</el-tag>
-          <el-tag v-if="row.id === repository?.id" size="small" type="primary" class="ml-5px">当前</el-tag>
+          <el-tag v-if="row.id === repository?.id" size="small" type="primary" class="ml-5px"
+            >当前</el-tag
+          >
         </template>
       </el-table-column>
       <el-table-column label="状态" width="120">
         <template #default="{ row }">
-          <el-tag size="small" :type="matchStatusTag(row.matchStatus)">{{ matchStatusLabel(row.matchStatus) }}</el-tag>
+          <el-tag size="small" :type="matchStatusTag(row.matchStatus)">{{
+            matchStatusLabel(row.matchStatus)
+          }}</el-tag>
         </template>
       </el-table-column>
     </el-table>
     <template #footer>
       <span class="dev-attach__muted mr-12px">将挂 {{ selected.length }} 个</span>
       <el-button @click="visible = false">取消</el-button>
-      <el-button type="primary" :disabled="!selected.length" :loading="submitting" @click="submit">确认挂上</el-button>
+      <el-button type="primary" :disabled="!selected.length" :loading="submitting" @click="submit"
+        >确认挂上</el-button
+      >
     </template>
   </el-dialog>
 </template>

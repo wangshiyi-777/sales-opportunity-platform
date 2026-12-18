@@ -6,14 +6,19 @@
     七期 A-13：拆成四个子件（四段进度 / 钱 / 最近跟进 / 没做完的事），
     本文件只留壳层（抬头 + 上一单下一单 + 整页打开 + 骨架屏）。
   -->
-  <aside class="peek" aria-label="项目速览">
+  <aside
+    class="peek"
+    :class="{ cd: isLiquid, 'peek--in-drawer': inDrawer }"
+    :data-glass="isLiquid ? 'card' : undefined"
+    aria-label="项目速览"
+  >
     <div class="peek__head">
       <div class="peek__title">
         <span class="peek__name" :title="row?.name ?? ''">{{ row?.name || '—' }}</span>
         <span class="peek__meta">
-          <template v-if="row?.code">{{ row.code }}</template>
+          <template v-if="cleanCode(row?.code)">{{ cleanCode(row?.code) }}</template>
           <template v-if="peek?.stageLabel">
-            <span v-if="row?.code" class="peek__dot">·</span>{{ peek.stageLabel }}
+            <span v-if="cleanCode(row?.code)" class="peek__dot">·</span>{{ peek.stageLabel }}
           </template>
         </span>
       </div>
@@ -67,8 +72,22 @@ import ProjectPeekMoney from './peek/ProjectPeekMoney.vue'
 import ProjectPeekFollowUps from './peek/ProjectPeekFollowUps.vue'
 import ProjectPeekTasks from './peek/ProjectPeekTasks.vue'
 import { ProjectApi, ProjectBoardRow, ProjectPeekResult } from '@/api/channel/project'
+import { useUiEdition } from '@/hooks/web/useUiEdition'
 
 defineOptions({ name: 'ProjectQuickPeekDrawer' })
+
+const { isLiquid } = useUiEdition()
+
+/** R3-15：抬头去掉机读编码前缀（XLS- / XLS-INV- 等），与移动端 cleanMobileText 同一口径 */
+const cleanCode = (code?: string | null) => {
+  if (!code) return ''
+  return String(code)
+    .replace(/[（(]\s*Excel\s*导入\s*[）)]/gi, '')
+    .replace(/XLS-(?:INV-)?[A-Za-z0-9._-]+/gi, '')
+    .replace(/^\s*[·\-|：:]\s*/, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+}
 
 const props = defineProps<{
   row?: ProjectBoardRow | null
@@ -76,6 +95,8 @@ const props = defineProps<{
   position?: { index: number; total: number } | null
   canPrev?: boolean
   canNext?: boolean
+  /** R3-10：窄屏由看板用 92% 抽屉承载时，内层填满抽屉、去掉固定宽与边框圆角 */
+  inDrawer?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -227,9 +248,19 @@ defineExpose({ reload: () => load(props.row?.opportunityId) })
 }
 
 /* 浅色外框下的圆角随 1B 同心阶梯收一圈 */
-html[data-ui-edition='apple'] .peek {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .peek {
   border-radius: var(--ap-r-group);
   border: 0.5px solid var(--ap-line);
+}
+
+/* R3-10：窄屏 92% 抽屉里由速览自己撑满，不再套一层 440px 带边框圆角的嵌套盒 */
+html[data-ui-edition='liquid'] .peek.peek--in-drawer {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
 
 /* 老版速览壳层：还原原来的 8px 圆角与 1px 浅边，不带走新版同心圆角 */

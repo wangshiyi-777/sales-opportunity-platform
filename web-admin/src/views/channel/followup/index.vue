@@ -6,7 +6,7 @@
       :model="queryParams"
       ref="queryFormRef"
       :inline="true"
-      label-width="68px"
+      label-width="auto"
     >
       <el-form-item label="商机编号" prop="opportunityId">
         <el-input-number
@@ -136,7 +136,7 @@
         width="180"
       >
         <template #default="scope">
-          {{ scope.row.nextFollowUpTime || '-' }}
+          {{ scope.row.nextFollowUpTime || '—' }}
           <!-- 约好的跟进日已经过了：最该提醒的场景，一行红字比一个日期更有用 -->
           <div v-if="followLateDays(scope.row.nextFollowUpTime) > 0" class="fu-late">
             已过 {{ followLateDays(scope.row.nextFollowUpTime) }} 天

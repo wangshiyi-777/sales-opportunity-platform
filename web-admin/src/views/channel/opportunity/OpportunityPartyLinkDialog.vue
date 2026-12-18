@@ -75,9 +75,7 @@
             </el-form-item>
           </div>
         </div>
-        <div class="af-foot-note">
-          联系人只负责这一单的对接，不会自动变成渠道主联系人。
-        </div>
+        <div class="af-foot-note"> 联系人只负责这一单的对接，不会自动变成渠道主联系人。 </div>
       </section>
 
       <!-- ③ 合作说明：留一句给后面接手的人看 -->

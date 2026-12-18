@@ -9,7 +9,8 @@ export interface YearSnapshot {
   outstandingAmount: number
   unpaidAmount: number
   snapshot?: string | null
-  freezeTime?: string | null
+  /** 冻结时间：后端 LocalDateTime 序列化为 epoch 毫秒（F-24），显示一律走 formatDateTime */
+  freezeTime?: number | null
   creator?: string
   createTime?: string
   updateTime?: string

@@ -48,13 +48,23 @@ export interface ReceivableLedgerSummary {
   overdueByChannel?: { channelPartyId?: number | null; channelName?: string | null; overdue?: number | string | null; contractCount?: number | null }[]
 }
 
+/** F-25：应收计划真实逾期 vs 没定收款日（如实区分，不改业务口径） */
+export interface ReceivableLedgerPlanStats {
+  overdueAmount?: number | string | null
+  overdueCount?: number | null
+  noDueAmount?: number | string | null
+  noDueCount?: number | null
+  planCount?: number | null
+}
+
 export interface ReceivableLedgerUnallocated {
   receiptId: number
   opportunityId?: number | null
   opportunityName?: string | null
   amount?: number | string | null
   unallocated?: number | string | null
-  receivedTime?: string | null
+  /** 到账时间：后端 LocalDateTime 序列化为 epoch 毫秒（F-24），显示走 formatDateTime */
+  receivedTime?: number | string | null
   /** 这个项目还有几期没收清（可核销目标）；0 表示还没排应收计划 */
   openPlanCount?: number | null
 }
@@ -125,6 +135,8 @@ export const ReceivableLedgerApi = {
   }) => await request.get({ url: '/channel/receivable-ledger/list', params }),
   summary: async (): Promise<ReceivableLedgerSummary> =>
     await request.get({ url: '/channel/receivable-ledger/summary' }),
+  planStats: async (): Promise<ReceivableLedgerPlanStats> =>
+    await request.get({ url: '/channel/receivable-ledger/plan-stats' }),
   unallocated: async (channelPartyId?: number): Promise<ReceivableLedgerUnallocated[]> =>
     await request.get({
       url: '/channel/receivable-ledger/unallocated',

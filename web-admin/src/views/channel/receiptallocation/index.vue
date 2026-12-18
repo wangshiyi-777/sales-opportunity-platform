@@ -6,7 +6,7 @@
       :model="queryParams"
       ref="queryFormRef"
       :inline="true"
-      label-width="68px"
+      label-width="auto"
     >
       <el-form-item label="状态" prop="status">
         <el-select v-model="queryParams.status" placeholder="请选择状态" clearable class="!w-240px">
@@ -67,14 +67,14 @@
       :max-height="tableMaxHeight"
     >
       <el-table-column v-if="!isHidden('id')" label="编号" align="center" prop="id" width="80" />
-      <el-table-column v-if="!isHidden('receipt')" label="到账记录" align="left" min-width="150">
+      <el-table-column v-if="!isHidden('receipt')" label="到账记录" align="left" min-width="170">
         <template #default="scope">{{ receiptCode(scope.row.receiptId) }}</template>
       </el-table-column>
       <el-table-column
         v-if="!isHidden('receivablePlan')"
         label="应收计划"
         align="left"
-        min-width="150"
+        min-width="170"
       >
         <template #default="scope">{{ receivablePlanName(scope.row.receivablePlanId) }}</template>
       </el-table-column>
@@ -85,7 +85,7 @@
         prop="amount"
         :formatter="amountFormatter"
         sortable
-        min-width="120"
+        min-width="140"
       />
       <el-table-column
         v-if="!isHidden('status')"

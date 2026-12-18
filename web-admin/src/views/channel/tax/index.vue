@@ -43,13 +43,13 @@
     </el-form>
     <el-descriptions v-if="result" :column="2" border class="mt-8px max-w-560px">
       <el-descriptions-item label="不含税金额">{{
-        formatAmount(result.exclusiveAmount, '')
+        formatMoneyExact(result.exclusiveAmount)
       }}</el-descriptions-item>
       <el-descriptions-item label="含税金额">{{
-        formatAmount(result.inclusiveAmount, '')
+        formatMoneyExact(result.inclusiveAmount)
       }}</el-descriptions-item>
       <el-descriptions-item label="税额">{{
-        formatAmount(result.taxAmount, '')
+        formatMoneyExact(result.taxAmount)
       }}</el-descriptions-item>
       <el-descriptions-item label="税率">{{ result.taxRate }}%</el-descriptions-item>
     </el-descriptions>
@@ -58,7 +58,7 @@
 
 <script setup lang="ts">
 import { TaxApi, TaxConfig } from '@/api/channel/tax'
-import { formatAmount } from '@/views/channel/components/useChannelFormat'
+import { formatMoneyExact } from '@/views/channel/components/useChannelFormat'
 
 defineOptions({ name: 'ChannelTax' })
 

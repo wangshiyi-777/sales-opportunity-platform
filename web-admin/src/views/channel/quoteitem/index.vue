@@ -6,7 +6,7 @@
       :model="queryParams"
       ref="queryFormRef"
       :inline="true"
-      label-width="68px"
+      label-width="auto"
     >
       <el-form-item label="功能或费用名称快照" prop="name">
         <el-input
@@ -67,6 +67,7 @@
         prop="ourCostAmount"
         :formatter="amountFormatter"
         sortable
+        min-width="140"
       />
       <el-table-column
         label="渠道结算价"
@@ -74,6 +75,7 @@
         prop="channelSettlementAmount"
         :formatter="amountFormatter"
         sortable
+        min-width="140"
       />
       <el-table-column label="渠道对外报价" align="right" prop="channelExternalAmount" />
       <el-table-column

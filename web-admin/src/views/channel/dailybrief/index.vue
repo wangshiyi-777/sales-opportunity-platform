@@ -18,7 +18,7 @@
     <el-card shadow="never" class="mb-12px">
       <template #header>
         <div class="flex items-center justify-between">
-          <b>今日简报 · {{ today?.briefDate || '-' }}</b>
+          <b>今日简报 · {{ today?.briefDate || '—' }}</b>
           <el-tag size="small" type="primary" effect="plain">一句话</el-tag>
         </div>
       </template>
@@ -45,6 +45,7 @@
 
 <script setup lang="ts">
 import { DailyBrief, DailyBriefApi } from '@/api/channel/dailybrief'
+import { copyPlainText } from '../components/useChannelFormat'
 
 defineOptions({ name: 'ChannelDailyBrief' })
 
@@ -81,12 +82,9 @@ const todayEmptyText = computed(() => {
 
 const copy = async (content: string) => {
   if (!content) return
-  try {
-    await navigator.clipboard.writeText(content)
-    message.success('已复制')
-  } catch {
-    message.warning('复制失败，请手动选择文本')
-  }
+  const ok = await copyPlainText(content)
+  if (ok) message.success('已复制')
+  else message.warning('复制失败，请手动选择文本')
 }
 
 onMounted(load)

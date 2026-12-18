@@ -33,16 +33,16 @@
       <div v-for="(row, index) in rows" :key="row.installmentNo" class="inst__row">
         <span class="inst__no">{{ row.installmentNo }}</span>
         <span class="inst__row-name">{{ row.name }}</span>
-        <el-input
-          v-model="row.amount"
-          size="small"
-          class="inst__amount"
-          @change="emitChange"
-        >
+        <el-input v-model="row.amount" size="small" class="inst__amount" @change="emitChange">
           <template #append>元</template>
         </el-input>
         <span class="inst__ratio">{{ ratioOf(rows)[index] }}%</span>
-        <el-select v-model="row.triggerType" size="small" class="inst__trigger" @change="onTrigger(row)">
+        <el-select
+          v-model="row.triggerType"
+          size="small"
+          class="inst__trigger"
+          @change="onTrigger(row)"
+        >
           <el-option label="签约即收" value="signing" />
           <el-option label="验收后收" value="acceptance" />
           <el-option label="按日期收" value="date" />
@@ -70,6 +70,7 @@ import {
   splitAmount,
   sumRows
 } from './useInstallmentTemplate'
+import { formatMoneyExact } from '../components/useChannelFormat'
 
 defineOptions({ name: 'ContractInstallmentPlanner' })
 
@@ -88,14 +89,16 @@ const templates = INSTALLMENT_TEMPLATES
 const activeKey = ref('')
 const rows = ref<InstallmentRow[]>([])
 
-const matches = computed(() => !!props.contractAmount && rowsMatchAmount(rows.value, props.contractAmount))
+const matches = computed(
+  () => !!props.contractAmount && rowsMatchAmount(rows.value, props.contractAmount)
+)
 
 /** 差额的说话方式：多了说多，少了说缺，精确到分 */
 const diffText = computed(() => {
   const total = Math.round(Number(props.contractAmount || 0) * 100)
   const sum = Math.round(Number(sumRows(rows.value)) * 100)
   const diff = Math.abs(total - sum) / 100
-  return `${total - sum >= 0 ? '少' : '多'} ${diff.toFixed(2)} 元`
+  return `${total - sum >= 0 ? '少' : '多'} ${formatMoneyExact(diff)}`
 })
 
 const emitChange = () => emit('change', rows.value)

@@ -1,0 +1,541 @@
+/**
+ * 九期 Phase 0 · LiquidGlass 浅/深双套设计令牌
+ *
+ * 铁律：
+ *   1. 全部规则以 html[data-ui-edition="liquid"] 为根选择器，classic 老版零污染；
+ *   2. 透明度只作用于背景与玻璃折射层，严禁在含文字的父容器上设 opacity；
+ *   3. 浅/深双套同时响应 [data-theme="dark"] 与 html.dark（Element Plus 暗色开关）；
+ *   4. 午夜曜石焦点卡（.cd-obsidian）用隔离变量，日/夜都保持深邃曜石 + 高对比亮字；
+ *   5. 3 档密度 compact / standard / comfortable；字号、圆角、光学参数由 JS 引擎实时写入。
+ */
+
+/* ------------------------------------------------------------------ */
+/* 1. 基础排版与密度令牌                                               */
+/* ------------------------------------------------------------------ */
+html[data-ui-edition='liquid'] {
+  --ff:
+    'SF Pro Text', 'SF Pro Display', Inter, -apple-system, BlinkMacSystemFont, 'PingFang SC',
+    'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, 'PingFang SC', monospace;
+  --fs: 15px;
+  --r: 16px;
+  --rc: 11px;
+  --ap-top-h: 56px;
+  --gd: 0.72;
+  --blur: 32px;
+  --blur-pop: 44px;
+  --blue: 0.78;
+  --bright: 0.98;
+  --edge: 0.08;
+  --depth: 0.76;
+  --speed: 0.9;
+  --pad-card: 20px;
+  --pad-kpi: 18px 20px 16px;
+  --row-py: 12px;
+  --nav-h: 38px;
+  --mx: 50%;
+  --my: 20%;
+
+  /* 实时联动玻璃面（跟随 --gl 玻璃色与 --gd 玻璃浓度滑块） */
+  --glass-surface: rgba(var(--gl), calc(0.42 + var(--gd) * 0.5));
+  --pop-glass-bg: rgba(var(--gl), calc(0.5 + var(--gd) * 0.42));
+
+  font-family: var(--ff);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+html[data-ui-edition='liquid'][data-density='compact'] {
+  --pad-card: 15px;
+  --pad-kpi: 15px 18px 17px;
+  --row-py: 9px;
+  --nav-h: 34px;
+}
+
+html[data-ui-edition='liquid'][data-density='standard'] {
+  --pad-card: 18px;
+  --pad-kpi: 17px 19px 16px;
+  --row-py: 11px;
+  --nav-h: 36px;
+}
+
+html[data-ui-edition='liquid'][data-density='comfortable'] {
+  --pad-card: 22px;
+  --pad-kpi: 22px 24px 24px;
+  --row-py: 14px;
+  --nav-h: 40px;
+}
+
+/* ------------------------------------------------------------------ */
+/* 2. 浅色组令牌                                                       */
+/* ------------------------------------------------------------------ */
+html[data-ui-edition='liquid'],
+html[data-ui-edition='liquid'][data-theme='light'] {
+  color-scheme: light;
+  --bg1: #f6f7fb;
+  --bg2: #ebeff7;
+  --tx: #111827;
+  --tx2: #4b5563;
+  --tx3: #6b7280;
+  --tx-ph: #8b95a5;
+  --tx-dis: #aeb6c2;
+  --ink-ctl: #121826;
+  --ink-ctl-h: #252f42;
+  --ink-ctl-tx: #f8fafc;
+  --ink-ctl-s: rgba(15, 23, 42, 0.055);
+  --ink-ctl-s2: rgba(15, 23, 42, 0.095);
+  --ac: #2c52a0;
+  --ac-h: #1e3f85;
+  --ac-s: rgba(15, 23, 42, 0.06);
+  --ac-ink: #ffffff;
+  --gl: 255, 255, 255;
+  --line: rgba(15, 23, 42, 0.055);
+  --line2: rgba(15, 23, 42, 0.11);
+  --hov: rgba(15, 23, 42, 0.038);
+  --sh: 15, 23, 42;
+  --bad: #c4304a;
+  --bad-s: rgba(196, 48, 74, 0.09);
+  --warn: #9f5506;
+  --warn-s: rgba(205, 120, 10, 0.11);
+  --ok: #117a56;
+  --ok-s: rgba(17, 122, 86, 0.1);
+  --trk: rgba(15, 23, 42, 0.055);
+  --side: rgba(248, 250, 253, 0.72);
+  --hi: rgba(255, 255, 255, 0.94);
+  --pill: rgba(255, 255, 255, 0.96);
+  --pill-hi: rgba(255, 255, 255, 0.98);
+  --pill-rim: rgba(15, 23, 42, 0.065);
+  --pillsh:
+    0 2px 6px -1px rgba(15, 23, 42, 0.08), 0 8px 18px -6px rgba(15, 23, 42, 0.12);
+  --cy: #3875c4;
+  --glow: rgba(15, 23, 42, 0.18);
+  --pop-bg: rgba(250, 251, 254, 0.88);
+  --mob-bg: rgba(249, 250, 253, 0.92);
+  --pop-rim: rgba(15, 23, 42, 0.09);
+  --pop-sh:
+    0 24px 60px -14px rgba(15, 23, 42, 0.18), 0 4px 16px rgba(15, 23, 42, 0.06);
+  --scrim: rgba(15, 23, 42, 0.22);
+  --inp-bg: rgba(255, 255, 255, 0.72);
+  --inp-focus: rgba(255, 255, 255, 0.96);
+  --subtle-bg: rgba(15, 23, 42, 0.04);
+  --chart-grid: rgba(15, 23, 42, 0.065);
+  --skel-a: rgba(15, 23, 42, 0.06);
+  --skel-b: rgba(255, 255, 255, 0.72);
+  --tip-bg: rgba(17, 24, 39, 0.94);
+  --tip-tx: #f3f6fb;
+  --rim-top: rgba(255, 255, 255, 0.75);
+  --rim-in: rgba(15, 23, 42, 0.035);
+  --cap-paid: #171e2c;
+
+  /* 表格固定列实底（严禁透明叠字） */
+  --fix-bg: #ffffff;
+  --fix-bg-hov: #f7f8fb;
+  --fix-bg-head: #f7f8fa;
+}
+
+/* ------------------------------------------------------------------ */
+/* 3. 深色组令牌（同时响应 data-theme 与 html.dark）                    */
+/* ------------------------------------------------------------------ */
+html[data-ui-edition='liquid'][data-theme='dark'],
+html[data-ui-edition='liquid'].dark {
+  color-scheme: dark;
+  --bg1: #090e17;
+  --bg2: #0f1726;
+  --tx: #eef2f7;
+  --tx2: #b4c0d0;
+  --tx3: #8796ab;
+  --tx-ph: #6e7d92;
+  --tx-dis: #515e72;
+  --ink-ctl: #eef3fa;
+  --ink-ctl-h: #ffffff;
+  --ink-ctl-tx: #0d1522;
+  --ink-ctl-s: rgba(235, 244, 255, 0.11);
+  --ink-ctl-s2: rgba(235, 244, 255, 0.18);
+  --ac: #8ab4f8;
+  --ac-h: #a8c7fa;
+  --ac-s: rgba(235, 244, 255, 0.11);
+  --ac-ink: #0d1522;
+  --gl: 18, 28, 46;
+  --line: rgba(210, 225, 245, 0.085);
+  --line2: rgba(210, 225, 245, 0.16);
+  --hov: rgba(235, 244, 255, 0.055);
+  --sh: 0, 0, 0;
+  --bad: #ff9aae;
+  --bad-s: rgba(255, 154, 174, 0.15);
+  --warn: #ffc27a;
+  --warn-s: rgba(255, 190, 100, 0.15);
+  --ok: #7be0b0;
+  --ok-s: rgba(123, 224, 176, 0.14);
+  --trk: rgba(210, 225, 245, 0.09);
+  --side: rgba(12, 18, 30, 0.68);
+  --hi: rgba(255, 255, 255, 0.09);
+  --pill: rgba(235, 244, 255, 0.14);
+  --pill-hi: rgba(235, 246, 255, 0.22);
+  --pill-rim: rgba(210, 225, 245, 0.14);
+  --pillsh: 0 2px 8px -2px rgba(0, 0, 0, 0.45), 0 10px 20px -8px rgba(0, 0, 0, 0.55);
+  --cy: #68b8e8;
+  --glow: rgba(138, 180, 248, 0.25);
+  --pop-bg: rgba(14, 21, 34, 0.88);
+  --mob-bg: rgba(12, 18, 30, 0.92);
+  --pop-rim: rgba(210, 225, 245, 0.2);
+  --pop-sh: 0 26px 64px -10px rgba(0, 0, 0, 0.62), 0 4px 16px rgba(0, 0, 0, 0.36);
+  --scrim: rgba(2, 6, 14, 0.52);
+  --inp-bg: rgba(15, 23, 38, 0.72);
+  --inp-focus: rgba(20, 31, 50, 0.94);
+  --subtle-bg: rgba(210, 225, 245, 0.055);
+  --chart-grid: rgba(210, 225, 245, 0.085);
+  --skel-a: rgba(210, 225, 245, 0.09);
+  --skel-b: rgba(225, 238, 255, 0.16);
+  --tip-bg: rgba(238, 243, 250, 0.94);
+  --tip-tx: #0d1522;
+  --rim-top: rgba(235, 244, 255, 0.14);
+  --rim-in: rgba(210, 225, 245, 0.075);
+  --cap-paid: #6b7f9e;
+
+  --fix-bg: #101827;
+  --fix-bg-hov: #172133;
+  --fix-bg-head: #141d2c;
+}
+
+/* ------------------------------------------------------------------ */
+/* 4. 全局底纸与文字色（只在 liquid 根下生效）                          */
+/* ------------------------------------------------------------------ */
+/* body 位于 #gl-canvas（z-index:0）下层，只负责给画布兜底底色；日/夜两者都走体系变量 */
+html[data-ui-edition='liquid'] body {
+  font-family: var(--ff);
+  font-size: var(--fs);
+  color: var(--tx);
+  background-color: var(--bg1);
+  background-image: linear-gradient(180deg, var(--bg1), var(--bg2));
+}
+
+/* 关键：深色模式下 body 也只给出降级底色（在 #gl-canvas 之下），绝不遮挡极光幕布/雾光 */
+html[data-ui-edition='liquid'][data-theme='dark'] body,
+html[data-ui-edition='liquid'].dark body,
+html[data-ui-edition='liquid'][data-theme='dark'].lg-fallback body,
+html[data-ui-edition='liquid'].dark.lg-fallback body {
+  color: var(--tx);
+  background-color: var(--bg1);
+  background-image: linear-gradient(180deg, var(--bg1), var(--bg2));
+}
+
+/*
+ * 壳层与滚动舞台一律透明：z-index:1 的 .lg-shell 若自带不透明底色，会整片盖死 z-index:0 的
+ * #gl-canvas，导致深色极光幕布与卡片折射全部黑屏不可见。日/夜两套都强制透明。
+ */
+html[data-ui-edition='liquid'] #app,
+html[data-ui-edition='liquid'] .v-layout,
+html[data-ui-edition='liquid'] .lg-shell,
+html[data-ui-edition='liquid'] .lg-main,
+html[data-ui-edition='liquid'] .lg-scroll,
+html[data-ui-edition='liquid'] .lg-content,
+html[data-ui-edition='liquid'] .app-view {
+  background: transparent;
+  background-color: transparent;
+  background-image: none;
+}
+
+html[data-ui-edition='liquid'] .lg-shell {
+  font-size: var(--fs);
+}
+
+/* 图表专用 svg 清除全局描边覆盖 */
+html[data-ui-edition='liquid'] svg.viz-svg {
+  fill: none;
+  stroke: none;
+  stroke-width: 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* 5. 午夜曜石焦点卡（隔离变量，日/夜都保持深邃曜石 + 高对比亮字）       */
+/* ------------------------------------------------------------------ */
+html[data-ui-edition='liquid'] .cd-obsidian {
+  --obs-tx: #f4f8ff;
+  --obs-tx2: #b4c8e2;
+  --obs-tx3: #7f99bc;
+  --obs-line: rgba(160, 205, 255, 0.14);
+  --obs-trk: rgba(160, 205, 255, 0.14);
+  --obs-ac: #58b8ff;
+  --obs-bad: #ff8aa0;
+  --obs-ok: #6ee0ac;
+  color: var(--obs-tx);
+  /* 深邃午夜曜石实底：仅 CSS 降级 / 无头 Chrome 无 GPU 时托底，WebGL 就绪后由着色器原生折射 */
+  background-color: rgba(14, 22, 38, 0.94);
+  border: 1px solid rgba(180, 205, 240, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 16px 36px -14px rgba(10, 18, 34, 0.45);
+}
+
+html[data-ui-edition='liquid'][data-theme='dark'] .cd-obsidian,
+html[data-ui-edition='liquid'].dark .cd-obsidian {
+  background-color: rgba(9, 15, 28, 0.96);
+}
+
+/* WebGL 2.0 就绪：曜石卡透出着色器（GLASS_FS uVariant=2.0）原生渲染的液态折射 + 鼠标高光 */
+html[data-ui-edition='liquid'].lg-webgl-ready .cd-obsidian {
+  background-color: transparent;
+  border-color: transparent;
+}
+
+html[data-ui-edition='liquid'] .cd-obsidian .amt-int {
+  color: #f4f8ff;
+}
+
+html[data-ui-edition='liquid'] .cd-obsidian .amt-dec {
+  color: rgba(180, 204, 234, 0.56);
+}
+
+html[data-ui-edition='liquid'] .cd-obsidian .amt-pre,
+html[data-ui-edition='liquid'] .cd-obsidian .amt-u {
+  color: var(--obs-tx2);
+}
+
+/* ------------------------------------------------------------------ */
+/* 6. 金额整数 / 小数双色阶                                            */
+/* ------------------------------------------------------------------ */
+html[data-ui-edition='liquid'] .amt-split {
+  display: inline-flex;
+  align-items: baseline;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+  letter-spacing: -0.025em;
+}
+
+html[data-ui-edition='liquid'] .amt-pre {
+  margin-right: 3px;
+  font-size: 0.68em;
+  font-weight: 500;
+  color: var(--tx2);
+}
+
+html[data-ui-edition='liquid'] .amt-int {
+  font-weight: 600;
+  color: var(--tx);
+}
+
+html[data-ui-edition='liquid'] .amt-dec {
+  font-weight: 500;
+  color: var(--tx3);
+}
+
+html[data-ui-edition='liquid'] .amt-u {
+  margin-left: 4px;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--tx3);
+  letter-spacing: 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* 7. 通用玻璃卡（WebGL 不可用时的 CSS 降级）                           */
+/* ------------------------------------------------------------------ */
+html[data-ui-edition='liquid'] .cd {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: var(--r);
+  box-shadow:
+    inset 0 1px 0 var(--rim-top), inset 0 0 0 1px var(--rim-in);
+}
+
+html[data-ui-edition='liquid'].lg-fallback .cd {
+  background: rgba(var(--gl), calc(0.55 + var(--gd) * 0.43));
+  border: 1px solid var(--line);
+  -webkit-backdrop-filter: blur(var(--blur)) saturate(1.35);
+  backdrop-filter: blur(var(--blur)) saturate(1.35);
+  box-shadow:
+    inset 0 1px 0 var(--hi), 0 1px 2px rgba(var(--sh), 0.05),
+    0 12px 30px -18px rgba(var(--sh), 0.25);
+}
+
+html[data-ui-edition='liquid'].lg-fallback .cd-obsidian {
+  background: rgba(14, 24, 42, 0.92);
+  border: 1px solid rgba(150, 200, 255, 0.22);
+  box-shadow:
+    inset 0 1px 0 rgba(210, 232, 255, 0.22), 0 18px 40px -16px rgba(6, 14, 30, 0.55);
+}
+
+html[data-ui-edition='liquid'].lg-fallback .lg-side {
+  background: rgba(var(--gl), calc(0.35 + var(--gd) * 0.42));
+  border-right: 1px solid var(--line);
+  -webkit-backdrop-filter: blur(28px) saturate(1.4);
+  backdrop-filter: blur(28px) saturate(1.4);
+}
+
+html[data-ui-edition='liquid'].lg-fallback .lg-pill {
+  background: var(--pill);
+  box-shadow: var(--pillsh);
+}
+
+/* ------------------------------------------------------------------ */
+/* 7.1 [data-glass] 卡片/侧栏/表格容器：WebGL2 下透明交由着色器绘制       */
+/* ------------------------------------------------------------------ */
+/* WebGL 2.0 就绪：非 nav-pill 的玻璃节点清空 CSS 底色与描边，让引擎原生画出
+   液态折射、边缘高光与曜石质感；nav-pill 的胶囊高光仍由 CSS 托底，故排除在外 */
+html[data-ui-edition='liquid'].lg-webgl-ready [data-glass]:not([data-glass='nav-pill']) {
+  background: transparent !important;
+  border-color: transparent !important;
+}
+
+/* 无 WebGL2（降级 / 无头 --disable-gpu）：卡片、KPI、表格容器走统一玻璃面板 */
+html[data-ui-edition='liquid']:not(.lg-webgl-ready) [data-glass='card'],
+html[data-ui-edition='liquid']:not(.lg-webgl-ready) [data-glass='kpi'],
+html[data-ui-edition='liquid']:not(.lg-webgl-ready) [data-glass='table'] {
+  background: var(--glass-surface);
+  border: 1px solid var(--line);
+  -webkit-backdrop-filter: blur(var(--blur)) saturate(1.35);
+  backdrop-filter: blur(var(--blur)) saturate(1.35);
+}
+
+/* 零嵌套玻璃卡：若外层玻璃容器（非侧栏/胶囊）内已含业务子玻璃卡，外框自动退为纯透明无框容器。
+   口径与 webglGlassEngine.ts 完全一致：只要内层存在任意 [data-glass] 叶子卡即视为嵌套。 */
+html[data-ui-edition='liquid']
+  [data-glass]:not([data-glass='sidebar']):not([data-glass='nav-pill']):has([data-glass]) {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* ------------------------------------------------------------------ */
+/* 7.2 旧版苹果变量映射到 LiquidGlass 动态变量                          */
+/*   apple-edition.scss 的全站规则以 html:is([apple],[liquid]) 包裹，      */
+/*   它读取 --ap-* 变量；这里把圆角/底色改指到动态令牌，使其不再给全站    */
+/*   刷死白/死黑底色与固定圆角；classic 老版完全不受影响。                */
+/* ------------------------------------------------------------------ */
+html[data-ui-edition='liquid'] {
+  --ap-r-card: var(--r);
+  --ap-r-stage: var(--r);
+  --ap-r-group: var(--r);
+  --ap-r-dialog: calc(var(--r) + 2px);
+  --ap-r-ctrl: var(--rc);
+  --ap-bg-card: var(--glass-surface);
+  --ap-bg-canvas: transparent;
+  --ap-bg-stage: transparent;
+  --ap-bg-well: var(--subtle-bg);
+  --ap-bg-subtle: var(--subtle-bg);
+}
+
+/* ------------------------------------------------------------------ */
+/* 8. .liquid-seg 分段胶囊（仅显式标记时启用，普通 el-radio-group 不污染） */
+/* ------------------------------------------------------------------ */
+html[data-ui-edition='liquid'] .liquid-seg {
+  position: relative;
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--trk);
+}
+
+html[data-ui-edition='liquid'] .liquid-seg > .pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  border-radius: 8px;
+  background: var(--pill);
+  box-shadow: var(--pillsh);
+  pointer-events: none;
+  transition:
+    transform calc(440ms / var(--speed)) cubic-bezier(0.3, 1.1, 0.4, 1),
+    width calc(440ms / var(--speed)) cubic-bezier(0.3, 1.1, 0.4, 1),
+    height calc(300ms / var(--speed));
+  will-change: transform;
+}
+
+html[data-ui-edition='liquid'] .liquid-seg > button {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 12px;
+  font-family: var(--ff);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--tx2);
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  transition: color 0.2s;
+}
+
+html[data-ui-edition='liquid'] .liquid-seg > button:hover {
+  color: var(--tx);
+}
+
+html[data-ui-edition='liquid'] .liquid-seg > button.on {
+  font-weight: 600;
+  color: var(--tx);
+}
+
+/* 减少动态效果：弹簧与入场动效一律关掉 */
+@media (prefers-reduced-motion: reduce) {
+  html[data-ui-edition='liquid'] .liquid-seg > .pill {
+    transition: none;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 9. 经典老版下的 .liquid-seg：清爽分段按钮（零原生灰框）              */
+/* ------------------------------------------------------------------ */
+html[data-ui-edition='classic'] .liquid-seg {
+  display: inline-flex;
+  gap: 2px;
+  align-items: center;
+  padding: 2px;
+  background: var(--el-fill-color-light);
+  border-radius: 8px;
+}
+
+html[data-ui-edition='classic'] .liquid-seg > .pill {
+  display: none;
+}
+
+html[data-ui-edition='classic'] .liquid-seg > button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0 12px;
+  margin: 0;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 26px;
+  color: var(--el-text-color-regular);
+  white-space: nowrap;
+  cursor: pointer;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  box-shadow: none;
+  transition:
+    background 0.16s,
+    color 0.16s;
+}
+
+html[data-ui-edition='classic'] .liquid-seg > button:hover {
+  color: var(--el-text-color-primary);
+  background: var(--el-fill-color);
+}
+
+html[data-ui-edition='classic'] .liquid-seg > button.on {
+  font-weight: 500;
+  color: var(--el-color-primary);
+  background: var(--el-bg-color);
+  box-shadow: 0 0 0 1px var(--el-border-color-lighter);
+}
+
+html[data-ui-edition='classic'] .liquid-seg em {
+  font-style: normal;
+  font-size: 11.5px;
+  color: var(--el-text-color-secondary);
+}

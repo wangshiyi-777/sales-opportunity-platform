@@ -53,8 +53,13 @@
   <!-- 列表 -->
   <ContentWrap>
     <el-table v-loading="loading" :data="list">
-      <el-table-column label="访问令牌" align="center" prop="accessToken" width="300" />
-      <el-table-column label="刷新令牌" align="center" prop="refreshToken" width="300" />
+      <!-- 令牌等同登录凭证，页面只露头尾几位（强退按钮仍用完整值调接口） -->
+      <el-table-column label="访问令牌" align="center" width="200">
+        <template #default="scope">{{ maskToken(scope.row.accessToken) }}</template>
+      </el-table-column>
+      <el-table-column label="刷新令牌" align="center" width="200">
+        <template #default="scope">{{ maskToken(scope.row.refreshToken) }}</template>
+      </el-table-column>
       <el-table-column label="用户编号" align="center" prop="userId" />
       <el-table-column label="用户类型" align="center" prop="userType">
         <template #default="scope">
@@ -145,6 +150,9 @@ const resetQuery = () => {
 }
 
 /** 强制退出操作 */
+const maskToken = (value?: string) =>
+  !value ? '—' : value.length <= 10 ? '******' : `${value.slice(0, 6)}******${value.slice(-4)}`
+
 const handleForceLogout = async (accessToken: string) => {
   try {
     // 删除的二次确认

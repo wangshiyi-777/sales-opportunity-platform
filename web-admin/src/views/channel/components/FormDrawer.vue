@@ -66,7 +66,11 @@ const onCancel = () => {
   setVisible(false)
 }
 
-const onConfirm = () => emits('confirm')
+// 保存中不再派发：防止连点重复提交（调用方仍应在异步校验前自行上锁）
+const onConfirm = () => {
+  if (props.loading) return
+  emits('confirm')
+}
 </script>
 
 <template>
@@ -85,7 +89,9 @@ const onConfirm = () => emits('confirm')
   >
     <template v-if="subtitle || $slots.title" #header>
       <div class="form-drawer__head">
-        <slot name="title">{{ title }}</slot>
+        <div class="form-drawer__title">
+          <slot name="title">{{ title }}</slot>
+        </div>
         <span v-if="subtitle" class="form-drawer__subtitle">{{ subtitle }}</span>
       </div>
     </template>
@@ -98,7 +104,9 @@ const onConfirm = () => emits('confirm')
           <span v-if="footerHint" class="form-drawer__hint">{{ footerHint }}</span>
           <span class="form-drawer__actions">
             <el-button :disabled="loading" @click="onCancel">{{ cancelText }}</el-button>
-            <el-button type="primary" :loading="loading" @click="onConfirm">{{ confirmText }}</el-button>
+            <el-button type="primary" :loading="loading" @click="onConfirm">{{
+              confirmText
+            }}</el-button>
           </span>
         </slot>
       </div>
@@ -141,5 +149,137 @@ const onConfirm = () => emits('confirm')
 .form-drawer__hint {
   font-size: 11.5px;
   color: var(--el-text-color-secondary);
+}
+</style>
+
+<!--
+  九期 Phase 4：liquid 模式下的独立悬浮玻璃材质与单色炭黑底栏。
+  抽屉 append-to-body，scoped 的 :deep() 作用不到弹层内部，所以这一段用非 scoped 全局选择器，
+  并整体包在 html[data-ui-edition='liquid'] 下 —— classic 老版零污染。
+-->
+<style lang="scss">
+html[data-ui-edition='liquid'] .form-drawer .el-drawer__header {
+  padding: 16px 20px 12px;
+  margin-bottom: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+html[data-ui-edition='liquid'] .form-drawer .el-drawer__body {
+  padding: 16px 20px 20px;
+}
+
+html[data-ui-edition='liquid'] .form-drawer .el-drawer__footer {
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--line);
+}
+
+html[data-ui-edition='liquid'] .form-drawer .form-drawer__head {
+  gap: 10px;
+  align-items: baseline;
+}
+
+html[data-ui-edition='liquid'] .form-drawer .form-drawer__title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--tx);
+  letter-spacing: -0.015em;
+}
+
+html[data-ui-edition='liquid'] .form-drawer .form-drawer__subtitle,
+html[data-ui-edition='liquid'] .form-drawer .form-drawer__hint {
+  color: var(--tx3);
+}
+
+html[data-ui-edition='liquid'] .form-drawer .form-drawer__footer {
+  gap: 12px;
+}
+
+/* 次操作（取消）：浅压印无描边（链接/文字按钮保持全透明，绝不能套气泡） */
+html[data-ui-edition='liquid']
+  .form-drawer
+  .form-drawer__actions
+  .el-button:not(.el-button--primary):not(.el-button--danger):not(.is-link):not(.is-text) {
+  height: 34px;
+  margin-left: 0;
+  font-weight: 500;
+  color: var(--tx);
+  background: var(--ink-ctl-s);
+  border-color: transparent;
+  border-radius: 999px;
+  box-shadow: none;
+  transition:
+    background-color 0.16s ease,
+    transform 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+html[data-ui-edition='liquid']
+  .form-drawer
+  .form-drawer__actions
+  .el-button:not(.el-button--primary):not(.el-button--danger):not(.is-link):not(.is-text):hover {
+  color: var(--tx);
+  background: var(--ink-ctl-s2);
+  border-color: transparent;
+}
+
+/* 主操作（保存）：单色炭黑实心 */
+html[data-ui-edition='liquid'] .form-drawer .form-drawer__actions .el-button--primary {
+  height: 34px;
+  margin-left: 0;
+  font-weight: 500;
+  color: var(--ink-ctl-tx);
+  background: var(--ink-ctl);
+  border-color: var(--ink-ctl);
+  border-radius: 999px;
+  box-shadow: 0 4px 12px -4px rgba(var(--sh), 0.28);
+  transition:
+    background-color 0.16s ease,
+    transform 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+html[data-ui-edition='liquid'] .form-drawer .form-drawer__actions .el-button--primary:hover {
+  color: var(--ink-ctl-tx);
+  background: var(--ink-ctl-h);
+  border-color: var(--ink-ctl-h);
+}
+
+html[data-ui-edition='liquid'] .form-drawer .form-drawer__actions .el-button:active {
+  transform: scale(0.97);
+}
+
+html[data-ui-edition='liquid'] .form-drawer .form-drawer__actions .el-button--primary.is-disabled {
+  color: var(--tx-dis);
+  background: var(--ink-ctl-s);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/* 抽屉内的表单分组：组标题 + 1px 细分割线，不再套描边白卡 */
+html[data-ui-edition='liquid'] .form-drawer .ap-form-group {
+  padding: 2px 0;
+  margin-bottom: 14px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+html[data-ui-edition='liquid'] .form-drawer .ap-form-group__title {
+  padding: 10px 0 8px;
+  color: var(--tx3);
+  border-bottom: 1px solid var(--line);
+}
+
+html[data-ui-edition='liquid'] .form-drawer .ap-form-group + .ap-form-group {
+  margin-top: 0;
+}
+
+html[data-ui-edition='liquid'] .form-drawer .ap-form-grid-2 > * + *,
+html[data-ui-edition='liquid'] .form-drawer .ap-form-grid-3 > * + * {
+  padding-left: 14px;
+  border-left: 1px solid var(--line);
+}
+
+html[data-ui-edition='liquid'] .form-drawer .ap-form-row {
+  border-top: 1px solid var(--line);
 }
 </style>

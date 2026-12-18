@@ -1,9 +1,9 @@
 <template>
   <div v-if="before && after" class="debt-change">
     <span class="debt-change__label">电信还欠</span>
-    <b>{{ formatAmount(before.outstanding, '') }}</b>
+    <b>{{ formatMoneyExact(before.outstanding) }}</b>
     <span class="debt-change__arrow">→</span>
-    <b>{{ formatAmount(after.outstanding, '') }}</b>
+    <b>{{ formatMoneyExact(after.outstanding) }}</b>
     <span
       v-if="delta(before.outstanding, after.outstanding)"
       :class="tone(before.outstanding, after.outstanding)"
@@ -11,7 +11,7 @@
       （{{ signed(before.outstanding, after.outstanding) }}）
     </span>
     <span v-for="item in channelChanges" :key="item.name" class="debt-change__channel">
-      {{ item.name }} {{ formatAmount(item.before, '') }} → {{ formatAmount(item.after, '') }}
+      {{ item.name }} {{ formatMoneyExact(item.before) }} → {{ formatMoneyExact(item.after) }}
       <em :class="tone(item.before, item.after)">{{ signed(item.before, item.after) }}</em>
     </span>
   </div>
@@ -19,7 +19,7 @@
 
 <script setup lang="ts">
 import type { DebtSnapshot } from '@/api/channel/import'
-import { formatAmount } from '../components/useChannelFormat'
+import { formatAmount, formatMoneyExact } from '../components/useChannelFormat'
 
 /** 导入前后欠款对比：总额与有变化的渠道 */
 defineOptions({ name: 'ChannelDebtChange' })

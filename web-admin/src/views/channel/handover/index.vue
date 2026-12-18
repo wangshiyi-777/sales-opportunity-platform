@@ -23,7 +23,7 @@
         <el-descriptions-item label="渠道">{{
           pack.channelName || '全部渠道'
         }}</el-descriptions-item>
-        <el-descriptions-item label="统计日期">{{ pack.asOfDate || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="统计日期">{{ pack.asOfDate || '—' }}</el-descriptions-item>
         <el-descriptions-item label="项目数">{{
           pack.status?.projectCount ?? 0
         }}</el-descriptions-item>
@@ -31,64 +31,64 @@
           pack.status?.openPromiseCount ?? 0
         }}</el-descriptions-item>
         <el-descriptions-item label="欠款合计">{{
-          formatAmount(pack.status?.owedAmount, '')
+          formatMoneyExact(pack.status?.owedAmount)
         }}</el-descriptions-item>
         <el-descriptions-item label="已还">{{
-          formatAmount(pack.status?.repaidAmount, '')
+          formatMoneyExact(pack.status?.repaidAmount)
         }}</el-descriptions-item>
         <el-descriptions-item label="尚欠">
-          <b>{{ formatAmount(pack.status?.outstandingAmount, '') }}</b>
+          <b>{{ formatMoneyExact(pack.status?.outstandingAmount) }}</b>
         </el-descriptions-item>
         <el-descriptions-item label="未收">{{
-          formatAmount(pack.status?.unreceivedAmount, '')
+          formatMoneyExact(pack.status?.unreceivedAmount)
         }}</el-descriptions-item>
       </el-descriptions>
 
       <el-tabs>
         <el-tab-pane :label="`欠款（${pack.debts.length}）`">
-          <el-table :data="pack.debts" :stripe="true" max-height="360">
+          <el-table :data="pack.debts" :stripe="true">
             <el-table-column
               label="项目"
               prop="opportunityName"
-              min-width="180"
+              min-width="130"
               show-overflow-tooltip
             />
-            <el-table-column label="成本价" min-width="110" align="right">
-              <template #default="{ row }">{{ formatAmount(row.costPrice, '') }}</template>
+            <el-table-column label="成本价" min-width="112" align="right">
+              <template #default="{ row }">{{ formatMoneyExact(row.costPrice) }}</template>
             </el-table-column>
-            <el-table-column label="约定价" min-width="110" align="right">
-              <template #default="{ row }">{{ formatAmount(row.agreedPrice, '') }}</template>
+            <el-table-column label="约定价" min-width="112" align="right">
+              <template #default="{ row }">{{ formatMoneyExact(row.agreedPrice) }}</template>
             </el-table-column>
-            <el-table-column label="合同价" min-width="110" align="right">
-              <template #default="{ row }">{{ formatAmount(row.contractAmount, '') }}</template>
+            <el-table-column label="合同价" min-width="112" align="right">
+              <template #default="{ row }">{{ formatMoneyExact(row.contractAmount) }}</template>
             </el-table-column>
-            <el-table-column label="开发成本差额" min-width="120" align="right">
-              <template #default="{ row }">{{ formatAmount(row.costGap, '') }}</template>
+            <el-table-column label="开发成本差额" min-width="118" align="right">
+              <template #default="{ row }">{{ formatMoneyExact(row.costGap) }}</template>
             </el-table-column>
-            <el-table-column label="实际收款差额" min-width="120" align="right">
-              <template #default="{ row }">{{ formatAmount(row.collectionGap, '') }}</template>
+            <el-table-column label="实际收款差额" min-width="118" align="right">
+              <template #default="{ row }">{{ formatMoneyExact(row.collectionGap) }}</template>
             </el-table-column>
-            <el-table-column label="已收" min-width="110" align="right">
-              <template #default="{ row }">{{ formatAmount(row.receivedAmount, '') }}</template>
+            <el-table-column label="已收" min-width="112" align="right">
+              <template #default="{ row }">{{ formatMoneyExact(row.receivedAmount) }}</template>
             </el-table-column>
-            <el-table-column label="留存利润" min-width="110" align="right">
-              <template #default="{ row }">{{ formatAmount(row.retainedProfit, '') }}</template>
+            <el-table-column label="留存利润" min-width="128" align="right">
+              <template #default="{ row }">{{ formatMoneyExact(row.retainedProfit) }}</template>
             </el-table-column>
-            <el-table-column label="缺失项" prop="missing" min-width="120" show-overflow-tooltip />
+            <el-table-column label="缺失项" prop="missing" min-width="100" show-overflow-tooltip />
           </el-table>
         </el-tab-pane>
 
         <el-tab-pane :label="`承诺（${pack.promises.length}）`">
-          <el-table :data="pack.promises" :stripe="true" max-height="360">
+          <el-table :data="pack.promises" :stripe="true">
             <el-table-column label="承诺人" prop="contactName" min-width="120" />
             <el-table-column label="承诺金额" min-width="120" align="right">
-              <template #default="{ row }">{{ formatAmount(row.amount, '') }}</template>
+              <template #default="{ row }">{{ formatMoneyExact(row.amount) }}</template>
             </el-table-column>
             <el-table-column label="已兑现" min-width="120" align="right">
-              <template #default="{ row }">{{ formatAmount(row.fulfilledAmount, '') }}</template>
+              <template #default="{ row }">{{ formatMoneyExact(row.fulfilledAmount) }}</template>
             </el-table-column>
             <el-table-column label="未兑现" min-width="120" align="right">
-              <template #default="{ row }">{{ formatAmount(row.outstandingAmount, '') }}</template>
+              <template #default="{ row }">{{ formatMoneyExact(row.outstandingAmount) }}</template>
             </el-table-column>
             <el-table-column label="承诺日期" prop="promisedDate" min-width="120" />
             <!-- 接手的人第一眼要知道「这几条已经拖了几天」，而不是自己去拿日期减 -->
@@ -105,7 +105,7 @@
         </el-tab-pane>
 
         <el-tab-pane :label="`对接人（${pack.contacts.length}）`">
-          <el-table :data="pack.contacts" :stripe="true" max-height="360">
+          <el-table :data="pack.contacts" :stripe="true">
             <el-table-column label="姓名" prop="name" min-width="120" />
             <el-table-column label="职务" prop="position" min-width="140" />
             <el-table-column label="电话" prop="phone" min-width="140" />
@@ -120,7 +120,7 @@
         </el-tab-pane>
 
         <el-tab-pane :label="`近期催款（${pack.recentLogs.length}）`">
-          <el-table :data="pack.recentLogs" :stripe="true" max-height="360">
+          <el-table :data="pack.recentLogs" :stripe="true">
             <el-table-column label="日期" prop="logDate" width="120" />
             <el-table-column
               label="项目"
@@ -153,7 +153,7 @@
 <script setup lang="ts">
 import download from '@/utils/download'
 import { HandoverApi, HandoverPackage } from '@/api/channel/handover'
-import { formatAmount } from '@/views/channel/components/useChannelFormat'
+import { formatMoneyExact } from '@/views/channel/components/useChannelFormat'
 import ChannelPartySelect from '../debt/PartySelect.vue'
 
 defineOptions({ name: 'ChannelHandover' })

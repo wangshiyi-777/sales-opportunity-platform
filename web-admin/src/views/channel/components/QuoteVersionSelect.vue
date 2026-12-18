@@ -14,7 +14,7 @@
     <el-option
       v-for="item in options"
       :key="item.id"
-      :label="`版本 v${item.versionNo} · 结算${item.channelSettlementAmount ?? '-'}`"
+      :label="`版本 v${item.versionNo} · 结算${item.channelSettlementAmount ?? '—'}`"
       :value="item.id!"
     />
   </el-select>

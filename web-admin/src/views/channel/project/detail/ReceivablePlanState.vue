@@ -7,7 +7,11 @@
   <div class="inst-state">
     <span class="inst-state__chip" :class="`is-${state.tone}`">{{ state.label }}</span>
     <div class="inst-state__bar" :title="`已收 ${state.receivedText} / ${state.amountText}`">
-      <span class="inst-state__fill" :class="`is-${state.tone}`" :style="{ width: state.percent + '%' }"></span>
+      <span
+        class="inst-state__fill"
+        :class="`is-${state.tone}`"
+        :style="{ width: state.percent + '%' }"
+      ></span>
     </div>
   </div>
 </template>
@@ -78,7 +82,9 @@ const overdueDays = () => {
   if (plan.status !== 'active' || !plan.dueDate) return 0
   const settled = Number(plan.allocatedAmount ?? 0) + Number(plan.deductedAmount ?? 0)
   if (settled >= Number(plan.amount ?? 0)) return 0
-  const due = new Date(`${String(plan.dueDate).slice(0, 4)}-${String(plan.dueDate).slice(5, 7)}-${String(plan.dueDate).slice(8, 10)}T00:00:00`)
+  const due = new Date(
+    `${String(plan.dueDate).slice(0, 4)}-${String(plan.dueDate).slice(5, 7)}-${String(plan.dueDate).slice(8, 10)}T00:00:00`
+  )
   if (Number.isNaN(due.getTime())) return 0
   const today = new Date()
   today.setHours(0, 0, 0, 0)

@@ -16,7 +16,12 @@
         </span>
         <span class="text-13px text-[var(--el-text-color-secondary)]">按所选日期所在周汇总</span>
       </div>
-      <el-button type="primary" plain @click="openForm()" v-hasPermi="['channel:time-entry:query']">
+      <el-button
+        type="primary"
+        plain
+        @click="openForm()"
+        v-hasPermi="['channel:time-entry:create']"
+      >
         <Icon icon="ep:plus" class="mr-5px" />登记投入
       </el-button>
     </div>
@@ -24,10 +29,10 @@
     <el-descriptions v-if="summary" :column="3" border class="mb-12px">
       <el-descriptions-item label="本周投入">{{ summary.totalHours }} 小时</el-descriptions-item>
       <el-descriptions-item label="本周回款">{{
-        formatAmount(summary.receivedAmount)
+        formatMoneyExact(summary.receivedAmount)
       }}</el-descriptions-item>
       <el-descriptions-item label="粗略回报/小时">
-        {{ summary.returnPerHour == null ? '-' : formatAmount(summary.returnPerHour) }}
+        {{ formatMoneyExact(summary.returnPerHour) }}
       </el-descriptions-item>
     </el-descriptions>
     <div v-if="summary?.byCategory?.length" class="mb-12px flex flex-wrap gap-8px">
@@ -49,7 +54,13 @@
       <el-table-column label="备注" prop="remark" min-width="220" show-overflow-tooltip />
       <el-table-column label="操作" width="90" align="center" fixed="right">
         <template #default="{ row }">
-          <el-button link type="danger" @click="remove(row)">删除</el-button>
+          <el-button
+            link
+            type="danger"
+            @click="remove(row)"
+            v-hasPermi="['channel:time-entry:delete']"
+            >删除</el-button
+          >
         </template>
       </el-table-column>
       <template #empty><el-empty description="本周还没有投入记录" :image-size="80" /></template>
@@ -102,7 +113,7 @@ import {
   timeEntryCategoryLabel
 } from '@/api/channel/timeentry'
 import UserSelect from '../components/UserSelect.vue'
-import { formatAmount } from '../components/useChannelFormat'
+import { formatMoneyExact } from '../components/useChannelFormat'
 
 defineOptions({ name: 'ChannelTimeEntry' })
 

@@ -23,7 +23,7 @@
           <div class="af-cell">
             <div class="af-cell__head"><ChIcon name="file-text" :size="13" />已签本方合同</div>
             <el-form-item required>
-              <el-select v-model="form.ownContractId" placeholder="请选择已签合同" class="!w-full">
+              <el-select v-model="form.ownContractId" aria-label="已签本方合同" placeholder="请选择已签合同" class="!w-full">
                 <el-option
                   v-for="contract in contracts"
                   :key="contract.id"
@@ -58,6 +58,7 @@
             <el-form-item required>
               <el-input-number
                 v-model="form.budgetManDays"
+                aria-label="预算人天"
                 :min="0"
                 :precision="2"
                 controls-position="right"
@@ -128,6 +129,7 @@
         <el-form-item required class="setup-form__remark">
           <el-input
             v-model="form.paymentHandoverNote"
+            aria-label="付款条款交接说明"
             type="textarea"
             :rows="3"
             maxlength="1000"

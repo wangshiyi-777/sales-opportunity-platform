@@ -2,12 +2,13 @@
   <ContentWrap>
     <!-- P-05：抬头与阶段页签合成一行（左下划线页签 + 右上新建项目），省掉首屏 44px 空白 -->
     <div class="board-head">
-      <div class="board-tabs">
+      <div ref="tabsRef" class="board-tabs" :class="{ 'liquid-seg': isApple }">
+        <i v-if="isApple" class="pill" aria-hidden="true"></i>
         <button
           v-for="tab in visibleTabs"
           :key="tab.key"
           class="board-tab"
-          :class="{ 'is-active': query.tab === tab.key }"
+          :class="{ 'is-active': query.tab === tab.key, on: isApple && query.tab === tab.key }"
           @click="switchTab(tab.key)"
         >
           {{ tab.label }}
@@ -15,7 +16,8 @@
           <span
             v-if="canContract && tab.key === 'collecting' && counts.overdue"
             class="board-tab__badge"
-          >逾期 {{ counts.overdue }}</span>
+            >逾期 {{ counts.overdue }}</span
+          >
         </button>
       </div>
       <el-button
@@ -72,8 +74,12 @@
         里程碑超期
       </button>
       <button
-v-if="canPresales" class="board-chip" :class="{ 'is-active': query.flag === 'follow-today' }"
-        @click="toggleFlag('follow-today')">今日待跟进</button>
+        v-if="canPresales"
+        class="board-chip"
+        :class="{ 'is-active': query.flag === 'follow-today' }"
+        @click="toggleFlag('follow-today')"
+        >今日待跟进</button
+      >
       <el-select
         v-if="canPresales"
         v-model="query.channelPartyId"
@@ -83,12 +89,7 @@ v-if="canPresales" class="board-chip" :class="{ 'is-active': query.flag === 'fol
         class="!w-160px"
         @change="reload"
       >
-        <el-option
-          v-for="item in channels"
-          :key="item.id"
-          :label="item.name"
-          :value="item.id!"
-        />
+        <el-option v-for="item in channels" :key="item.id" :label="item.name" :value="item.id!" />
       </el-select>
       <el-input
         v-model="query.keyword"
@@ -103,8 +104,20 @@ v-if="canPresales" class="board-chip" :class="{ 'is-active': query.flag === 'fol
       <!-- E-49：命名视图 + E-63：紧凑 / 舒适，都收在这一行右端 -->
       <BoardSavedViews v-model="savedViewName" :state="viewState" @apply="applySavedView" />
       <div class="board-density">
-        <button type="button" :class="{ 'is-active': !compact }" title="舒适：显示渠道、里程碑等副信息" @click="density = 'comfortable'">舒适</button>
-        <button type="button" :class="{ 'is-active': compact }" title="紧凑：隐藏副信息，一屏多看几行" @click="density = 'compact'">紧凑</button>
+        <button
+          type="button"
+          :class="{ 'is-active': !compact }"
+          title="舒适：显示渠道、里程碑等副信息"
+          @click="density = 'comfortable'"
+          >舒适</button
+        >
+        <button
+          type="button"
+          :class="{ 'is-active': compact }"
+          title="紧凑：隐藏副信息，一屏多看几行"
+          @click="density = 'compact'"
+          >紧凑</button
+        >
       </div>
       <!-- P-05：快捷键速查收成 28px 方形按钮，替换掉表格下方两大行灰字说明 -->
       <button
@@ -127,220 +140,296 @@ v-if="canPresales" class="board-chip" :class="{ 'is-active': query.flag === 'fol
 
     <!-- 列表 -->
     <div class="board-split">
-    <el-skeleton v-if="firstLoading" :rows="8" animated class="mt-10px" />
-    <el-table
-      v-else
-      v-loading="loading"
-      :data="rows"
-      class="board-table ch-table"
-      :class="{ 'is-compact': compact }"
-      row-key="opportunityId"
-      ref="tableRef"
-      :row-class-name="rowClassName"
-      @selection-change="onKeepSelection"
-      @row-click="openPeek"
-    >
-      <!-- E-80：勾选跨页保持（本机记忆，按会话 key 区分） -->
-      <el-table-column type="selection" width="40" reserve-selection />
-      <!-- P-04：右栏速览打开时左表自动收成 3 列目录（项目 / 阶段 / 合同与已收），避免 8 列挤扁 -->
-      <el-table-column label="项目" :min-width="isSplitOpen ? 210 : 230">
-        <template #default="{ row }">
-          <!-- 点名字 = 进整页详情；点行空白处 = 右侧速览（两者分开，避免误触） -->
-          <div
-            class="proj-name"
-            :class="{ 'is-peeked': peekRowId === row.opportunityId }"
-            @click.stop="openDetail(row)"
-          >{{ row.name }}</div>
-          <!-- E-70：行内换负责人（可写行才有下拉，其余只显示名字） -->
-          <BoardOwnerPicker
-            v-if="!compact"
-            class="proj-owner"
-            :row="row"
-            :writable="row.canWriteCommercial === true"
-            @changed="(name, version) => onOwnerChanged(row, name, version)"
-          />
-          <!-- 三期：有售前权看渠道+客户；只有客户联系方式能力（实施/PM）时只看最终客户 -->
-          <div v-if="canPresales && !compact" class="proj-sub">
-            {{ row.channelName || '未指定渠道' }}<template v-if="row.customerName">
-              · {{ row.customerName }}</template>
-          </div>
-          <div v-else-if="capCustomerContact && row.customerName && !compact" class="proj-sub">
-            {{ row.customerName }}
-          </div>
-        </template>
-      </el-table-column>
+      <div
+        class="board-table-wrap"
+        :class="{ cd: isApple }"
+        :data-glass="isApple ? 'table' : undefined"
+      >
+        <el-skeleton v-if="firstLoading" :rows="8" animated class="mt-10px" />
+        <el-table
+          v-else
+          v-loading="loading"
+          :data="rows"
+          class="board-table ch-table"
+          :class="{ 'is-compact': compact }"
+          row-key="opportunityId"
+          ref="tableRef"
+          :row-class-name="rowClassName"
+          @selection-change="onKeepSelection"
+          @row-click="openPeek"
+        >
+          <!-- E-80：勾选跨页保持（本机记忆，按会话 key 区分） -->
+          <el-table-column type="selection" width="40" reserve-selection />
+          <!-- P-04：右栏速览打开时左表自动收成 3 列目录（项目 / 阶段 / 合同与已收），避免 8 列挤扁 -->
+          <el-table-column label="项目" :min-width="isSplitOpen ? 200 : isApple ? 186 : 210">
+            <template #default="{ row }">
+              <!-- 点名字 = 进整页详情；点行空白处 = 右侧速览（两者分开，避免误触） -->
+              <div
+                class="proj-name"
+                :class="{ 'is-peeked': peekRowId === row.opportunityId }"
+                @click.stop="openDetail(row)"
+                >{{ row.name }}</div
+              >
+              <!-- E-70：行内换负责人（可写行才有下拉，其余只显示名字） -->
+              <BoardOwnerPicker
+                v-if="!compact"
+                class="proj-owner"
+                :row="row"
+                :writable="row.canWriteCommercial === true"
+                @changed="(name, version) => onOwnerChanged(row, name, version)"
+              />
+              <!-- 三期：有售前权看渠道+客户；只有客户联系方式能力（实施/PM）时只看最终客户 -->
+              <div v-if="canPresales && !compact" class="proj-sub">
+                {{ row.channelName || '未指定渠道'
+                }}<template v-if="row.customerName"> · {{ row.customerName }}</template>
+              </div>
+              <div v-else-if="capCustomerContact && row.customerName && !compact" class="proj-sub">
+                {{ row.customerName }}
+              </div>
+            </template>
+          </el-table-column>
 
-      <el-table-column label="阶段" :min-width="isSplitOpen ? 170 : 170">
-        <template #header>
-          <span>阶段</span>
-          <el-tooltip
-            content="四格依次是：谈 · 签 · 交付 · 收。绿 = 做完，蓝 = 进行中，橙 = 卡住，红 = 逾期或延期"
-            placement="top"
-          >
-            <Icon icon="ep:info-filled" class="ml-4px proj-muted" />
-          </el-tooltip>
-        </template>
-        <template #default="{ row }">
-          <div v-if="!isApple" class="segments">
-            <span
-              v-for="step in visibleSegments"
-              :key="step.key"
-              class="segment"
-              :class="'is-' + (row.segments?.[step.key] ?? 'todo')"
-              :title="step.label"
-            ></span>
-          </div>
-          <div v-else class="stage-pill" :class="stagePillTone(row)">
-            <ChIcon :name="stageRingName(row)" :progress="stageRingProgress(row)" :size="12" />
-            <span class="stage-pill__text">{{ stageText(row) }}</span>
-          </div>
-          <div class="stage-text">
-            <!-- E-53：可写的行直接给「推进到下一阶段」，不用进详情 -->
-            <BoardStageAdvance :row="row" :writable="row.canWriteCommercial === true" @advanced="onStageAdvanced(row, $event)" />
-          </div>
-          <div v-if="row.currentMilestone && !compact" class="stage-milestone">
-            {{ row.currentMilestone }}
-            <span v-if="Number(row.milestoneOverdueDays) > 0" class="is-danger">
-              · 超期 {{ row.milestoneOverdueDays }} 天
-            </span>
-          </div>
-        </template>
-      </el-table-column>
+          <el-table-column label="阶段" :min-width="isSplitOpen ? 160 : isApple ? 180 : 168">
+            <template #header>
+              <span>阶段</span>
+              <el-tooltip
+                content="四格依次是：谈 · 签 · 交付 · 收。绿 = 做完，蓝 = 进行中，橙 = 卡住，红 = 逾期或延期"
+                placement="top"
+              >
+                <Icon icon="ep:info-filled" class="ml-4px proj-muted" />
+              </el-tooltip>
+            </template>
+            <template #default="{ row }">
+              <div v-if="!isApple" class="segments">
+                <span
+                  v-for="step in visibleSegments"
+                  :key="step.key"
+                  class="segment"
+                  :class="'is-' + (row.segments?.[step.key] ?? 'todo')"
+                  :title="step.label"
+                ></span>
+              </div>
+              <div v-else class="stage-pill" :class="stagePillTone(row)">
+                <ChIcon :name="stageRingName(row)" :progress="stageRingProgress(row)" :size="12" />
+                <span class="stage-pill__text">{{ stageText(row, capPresales) }}</span>
+              </div>
+              <div class="stage-text">
+                <!-- E-53：可写的行直接给「推进到下一阶段」，不用进详情 -->
+                <BoardStageAdvance
+                  :row="row"
+                  :writable="row.canWriteCommercial === true"
+                  @advanced="onStageAdvanced(row, $event)"
+                />
+              </div>
+              <div v-if="row.currentMilestone && !compact" class="stage-milestone">
+                {{ row.currentMilestone }}
+                <span v-if="Number(row.milestoneOverdueDays) > 0" class="is-danger">
+                  · 超期 {{ row.milestoneOverdueDays }} 天
+                </span>
+              </div>
+            </template>
+          </el-table-column>
 
-      <!--
+          <!--
         E-04：合同 / 开票 / 实收 三段微刻度条。
         金额仍在上面右对齐等宽显示，刻度条压在金额下方，一眼扫全表就能看出「签了没开票」与「开票没回款」。
         只在本行没被脱敏（contractAmount != null）时出现；NULL 不当 0 画空条。
       -->
-      <el-table-column v-if="canContract" label="合同 / 已收" :width="156" align="right">
-        <template #default="{ row }">
-          <div class="money-cell">
-            <div class="money-cell__row">
-              <span v-if="Number(row.contractAmount) > 0" class="money-cell__amount">
-                {{ formatWan(row.contractAmount) }}
-              </span>
-              <span v-else-if="canPresales && estimateOf(row)" class="proj-muted">
-                预计 {{ formatWan(estimateOf(row)!.expected) }}
+          <el-table-column
+            v-if="canContract"
+            label="合同 / 已收"
+            :width="isApple ? 144 : 146"
+            align="right"
+          >
+            <template #default="{ row }">
+              <div class="money-cell">
+                <div class="money-cell__row">
+                  <span v-if="Number(row.contractAmount) > 0" class="money-cell__amount">
+                    {{ formatWan(row.contractAmount) }}
+                  </span>
+                  <span v-else-if="canPresales && estimateOf(row)" class="proj-muted">
+                    预计 {{ formatWan(estimateOf(row)!.expected) }}
+                  </span>
+                  <span v-else class="proj-muted">—</span>
+                  <span v-if="Number(row.contractAmount) > 0" class="money-cell__sep">/</span>
+                  <span
+                    v-if="Number(row.contractAmount) > 0"
+                    class="money-cell__amount"
+                    :class="receivedTone(row)"
+                    >{{ formatWan(row.receivedAmount) }}</span
+                  >
+                </div>
+                <ContractMicroBar :row="row" />
+              </div>
+            </template>
+          </el-table-column>
+
+          <el-table-column
+            v-if="canSecret && !isSplitOpen && !isTight"
+            label="还欠"
+            :width="isApple ? 84 : 92"
+            align="right"
+          >
+            <template #default="{ row }">
+              <span v-if="Number(row.owedAmount) > 0" class="proj-owed">
+                {{ formatWan(row.owedAmount) }}
               </span>
               <span v-else class="proj-muted">—</span>
-              <span v-if="Number(row.contractAmount) > 0" class="money-cell__sep">/</span>
+            </template>
+          </el-table-column>
+
+          <el-table-column
+            v-if="!isSplitOpen"
+            label="卡在哪"
+            :width="isApple ? 140 : 150"
+            show-overflow-tooltip
+          >
+            <template #default="{ row }">
               <span
-                v-if="Number(row.contractAmount) > 0"
-                class="money-cell__amount"
-                :class="receivedTone(row)"
-              >{{ formatWan(row.receivedAmount) }}</span>
-            </div>
-            <ContractMicroBar :row="row" />
-          </div>
-        </template>
-      </el-table-column>
+                v-if="stuckOf(row)"
+                class="stuck proj-ellipsis"
+                :class="'is-' + stuckOf(row)!.tone"
+              >
+                {{ tidyAmounts(stuckOf(row)!.text) }}
+              </span>
+              <span v-else class="proj-muted">—</span>
+            </template>
+          </el-table-column>
 
-      <el-table-column v-if="canSecret && !isSplitOpen && !isTight" label="还欠" width="96" align="right">
-        <template #default="{ row }">
-          <span v-if="Number(row.owedAmount) > 0" class="proj-owed">
-            {{ formatWan(row.owedAmount) }}
-          </span>
-          <span v-else class="proj-muted">—</span>
-        </template>
-      </el-table-column>
+          <el-table-column
+            v-if="canPresales && !isSplitOpen && !isTight"
+            label="最近跟进"
+            :width="isApple ? 86 : 92"
+          >
+            <template #default="{ row }">
+              <span v-if="row.lastFollowUpTime">{{ formatFollowDate(row.lastFollowUpTime) }}</span>
+              <span v-else class="proj-muted">—</span>
+            </template>
+          </el-table-column>
 
-      <el-table-column v-if="!isSplitOpen" label="卡在哪" width="132" show-overflow-tooltip>
-        <template #default="{ row }">
-          <span v-if="stuckOf(row)" class="stuck proj-ellipsis" :class="'is-' + stuckOf(row)!.tone">
-            {{ stuckOf(row)!.text }}
-          </span>
-          <span v-else class="proj-muted">—</span>
-        </template>
-      </el-table-column>
+          <el-table-column
+            v-if="!isSplitOpen"
+            label="下一步 / 计划跟进"
+            :width="isApple ? 160 : 176"
+          >
+            <template #default="{ row }">
+              <InlineFollowCell
+                :row="row"
+                :writable="row.canWriteCommercial === true"
+                @saved="onQuickFollowSaved"
+              />
+            </template>
+          </el-table-column>
 
-      <el-table-column v-if="canPresales && !isSplitOpen && !isTight" label="最近跟进" width="96">
-        <template #default="{ row }">
-          <span v-if="row.lastFollowUpTime">{{ formatFollowDate(row.lastFollowUpTime) }}</span>
-          <span v-else class="proj-muted">—</span>
-        </template>
-      </el-table-column>
-
-      <el-table-column v-if="!isSplitOpen" label="下一步 / 计划跟进" width="190">
-        <template #default="{ row }">
-          <InlineFollowCell :row="row" :writable="row.canWriteCommercial === true" @saved="onQuickFollowSaved" />
-        </template>
-      </el-table-column>
-
-      <!--
+          <!--
         四期：操作按钮同时看「全局功能权限」和「本行许可位」。
         兼职人员（商务+实施）看同事的单子时，自己只是交付成员，后端会给 canWriteCommercial=false，
         这里就不该再亮「记跟进 / 立项派单 / 记催款」，否则点下去必然 403。
       -->
-      <el-table-column v-if="!isSplitOpen" label="操作" width="110" align="center" :fixed="isApple ? false : 'right'">
-        <template #default="{ row }">
-          <el-button
-            v-if="['talking', 'pending_contract'].includes(row.tab) && row.canWriteCommercial === true"
-            v-hasPermi="['channel:follow-up:create']"
-            link
-            type="primary"
-            @click.stop="openAction(row, 'followup', 'followup')"
-            >记跟进</el-button
+          <el-table-column
+            v-if="!isSplitOpen && showOpsColumn"
+            label="操作"
+            :width="isApple ? 100 : 100"
+            align="center"
+            :fixed="isApple ? false : 'right'"
           >
-          <!-- 四期：已定待补合同的主动作是「录合同」，不是立项 -->
-          <el-button
-            v-if="row.tab === 'pending_contract' && row.canWriteCommercial === true"
-            v-hasPermi="['channel:contract:create']"
-            link
-            type="primary"
-            @click.stop="openAction(row, 'contract')"
-            >录合同</el-button
-          >
-          <el-button
-            v-if="row.tab === 'signed' && !row.projectCount && row.canWriteCommercial === true"
-            v-hasPermi="['channel:project:assign']"
-            link
-            type="primary"
-            @click.stop="setupRef.open(row.opportunityId)"
-            >立项派单</el-button
-          >
-          <el-button
-            v-if="row.tab === 'collecting' && row.canWriteCommercial === true && checkPermi(['channel:invoice:create'])"
-            link
-            type="primary"
-            @click.stop="openAction(row, 'receivable')"
-            >开票 / 核销</el-button
-          >
-          <el-button
-            v-else-if="row.tab === 'collecting' && row.canWriteCommercial === true"
-            v-hasPermi="['channel:collection:manage']"
-            link
-            type="primary"
-            @click.stop="openAction(row, 'receivable')"
-            >记催款</el-button
-          >
-          <el-button
-            link
-            type="primary"
-            size="small"
-            v-if="row.projectCount && !['settled', 'lost'].includes(row.tab) && row.canManageProject === true"
-            v-hasPermi="['channel:acceptance:create']"
-            @click.stop="openMilestoneProgress(row)"
-          >
-            更新进度
-          </el-button>
-        </template>
-      </el-table-column>
+            <template #default="{ row }">
+              <el-button
+                v-if="
+                  ['talking', 'pending_contract'].includes(row.tab) &&
+                  row.canWriteCommercial === true
+                "
+                v-hasPermi="['channel:follow-up:create']"
+                link
+                type="primary"
+                @click.stop="openAction(row, 'followup', 'followup')"
+                >记跟进</el-button
+              >
+              <!-- 四期：已定待补合同的主动作是「录合同」，不是立项 -->
+              <el-button
+                v-if="row.tab === 'pending_contract' && row.canWriteCommercial === true"
+                v-hasPermi="['channel:contract:create']"
+                link
+                type="primary"
+                @click.stop="openAction(row, 'contract')"
+                >录合同</el-button
+              >
+              <el-button
+                v-if="row.tab === 'signed' && !row.projectCount && row.canWriteCommercial === true"
+                v-hasPermi="['channel:project:assign']"
+                link
+                type="primary"
+                @click.stop="setupRef.open(row.opportunityId)"
+                >立项派单</el-button
+              >
+              <el-button
+                v-if="
+                  row.tab === 'collecting' &&
+                  (row.canWriteCommercial === true || row.canWriteFinance === true) &&
+                  checkPermi(['channel:invoice:create'])
+                "
+                link
+                type="primary"
+                @click.stop="openAction(row, 'receivable')"
+                >开票 / 核销</el-button
+              >
+              <el-button
+                v-else-if="
+                  row.tab === 'collecting' &&
+                  (row.canWriteCommercial === true || row.canWriteFinance === true)
+                "
+                v-hasPermi="['channel:collection:manage']"
+                link
+                type="primary"
+                @click.stop="openAction(row, 'receivable')"
+                >记催款</el-button
+              >
+              <el-button
+                link
+                type="primary"
+                size="small"
+                v-if="
+                  row.projectCount &&
+                  !['settled', 'lost'].includes(row.tab) &&
+                  row.canManageProject === true
+                "
+                v-hasPermi="['channel:acceptance:create']"
+                @click.stop="openMilestoneProgress(row)"
+              >
+                更新进度
+              </el-button>
+            </template>
+          </el-table-column>
 
-      <template #empty>
-        <el-empty description="这个视图下还没有项目" :image-size="90" />
-      </template>
-    </el-table>
+          <template #empty>
+            <el-empty description="这个视图下还没有项目" :image-size="90" />
+          </template>
+        </el-table>
+      </div>
 
-    <!-- E-03：右侧无遮罩速览。点行空白处打开；点项目名照样进整页详情 -->
-    <el-drawer
-      v-if="isNarrowScreen"
-      :model-value="!!peekRowId"
-      size="92%"
-      :with-header="false"
-      @close="closePeek"
-    >
+      <!-- E-03：右侧无遮罩速览。点行空白处打开；点项目名照样进整页详情 -->
+      <el-drawer
+        v-if="isNarrowScreen"
+        :model-value="!!peekRowId"
+        size="92%"
+        :with-header="false"
+        @close="closePeek"
+      >
+        <ProjectQuickPeekDrawer
+          v-if="peekRowId"
+          :row="peekRow"
+          :position="peekPosition"
+          :in-drawer="true"
+          :can-prev="peekIndex > 0 || query.pageNo > 1"
+          :can-next="peekIndex < rows.length - 1 || query.pageNo * query.pageSize < total"
+          @close="closePeek"
+          @open="(id) => id && router.push({ path: '/channel/project/detail', query: { id } })"
+          @step="stepPeek"
+          @saved="onPeekSaved"
+        />
+      </el-drawer>
       <ProjectQuickPeekDrawer
-        v-if="peekRowId"
+        v-else-if="peekRowId"
         :row="peekRow"
         :position="peekPosition"
         :can-prev="peekIndex > 0 || query.pageNo > 1"
@@ -350,18 +439,6 @@ v-if="canPresales" class="board-chip" :class="{ 'is-active': query.flag === 'fol
         @step="stepPeek"
         @saved="onPeekSaved"
       />
-    </el-drawer>
-    <ProjectQuickPeekDrawer
-      v-else-if="peekRowId"
-      :row="peekRow"
-      :position="peekPosition"
-      :can-prev="peekIndex > 0 || query.pageNo > 1"
-      :can-next="peekIndex < rows.length - 1 || query.pageNo * query.pageSize < total"
-      @close="closePeek"
-      @open="(id) => id && router.push({ path: '/channel/project/detail', query: { id } })"
-      @step="stepPeek"
-      @saved="onPeekSaved"
-    />
     </div>
 
     <el-pagination
@@ -398,6 +475,19 @@ import { ElMessage } from 'element-plus'
 import ProjectSetupWizardDrawer from './ProjectSetupWizardDrawer.vue'
 import { useChannelPerm } from '../components/useChannelPerm'
 import { formatWan } from '../components/useChannelFormat'
+import { tidyAmounts } from '../components/useMoneyText'
+import {
+  TABS,
+  SEGMENTS,
+  stageRingProgress,
+  stageRingName,
+  stagePillTone,
+  stageText,
+  estimateOf,
+  stuckOf,
+  formatFollowDate,
+  receivedTone
+} from './boardHelpers'
 import { ProjectApi, ProjectBoardRow } from '@/api/channel/project'
 import { PartyApi, Party } from '@/api/channel/party'
 import OpportunityForm from '../opportunity/OpportunityForm.vue'
@@ -411,6 +501,7 @@ import BoardOwnerPicker from './BoardOwnerPicker.vue'
 import BoardKeepSelection from './BoardKeepSelection.vue'
 import ChIcon from '../components/ChIcon.vue'
 import { useUiEdition } from '@/hooks/web/useUiEdition'
+import { useSpringPill } from '@/design/motion/useSpringPill'
 import { applyQuickFollowPatch } from './useInlineFollow'
 import { FOCUS_BOARD_SEARCH } from '../components/command/useCommandPalette'
 import { useWindowSize } from '@vueuse/core'
@@ -427,9 +518,17 @@ defineOptions({ name: 'ChannelProjectBoard' })
 const { isApple } = useUiEdition()
 
 const {
-  capPresales, capContractView, capFinanceOps, capSecret, capCustomerContact,
-  capDeliveryManage, capDeliveryExec, capDevCode,
-  canSecret, canPresales, canContract
+  capPresales,
+  capContractView,
+  capFinanceOps,
+  capSecret,
+  capCustomerContact,
+  capDeliveryManage,
+  capDeliveryExec,
+  capDevCode,
+  canSecret,
+  canPresales,
+  canContract
 } = useChannelPerm()
 
 const setupRef = ref()
@@ -440,33 +539,6 @@ const route = useRoute()
 
 const openAction = (row: ProjectBoardRow, tab: string, action?: string) =>
   router.push({ path: '/channel/project/detail', query: { id: row.opportunityId, tab, action } })
-
-const TABS = [
-  { key: 'all', label: '全部' },
-  { key: 'talking', label: '在谈新单' },
-  { key: 'pending_contract', label: '已定待补合同' },
-  { key: 'signed', label: '已签待交付' },
-  { key: 'delivering', label: '交付中' },
-  { key: 'collecting', label: '待收款' },
-  { key: 'settled', label: '已结清' },
-  { key: 'lost', label: '丢单' }
-]
-
-const SEGMENTS = [
-  { key: 'talk', label: '谈' },
-  { key: 'sign', label: '签' },
-  { key: 'deliver', label: '交付' },
-  { key: 'collect', label: '收' }
-]
-
-const PROJECT_STATUS_LABELS: Record<string, string> = {
-  planned: '计划中',
-  delivering: '交付中',
-  accepting: '验收中',
-  accepted: '已验收',
-  closed: '已完结',
-  cancelled: '已取消'
-}
 
 const query = reactive({
   tab: 'all',
@@ -519,6 +591,16 @@ const switchTab = (tab: string) => {
   reload()
 }
 
+/**
+ * 九期 Phase 3：阶段页签的弹簧胶囊（仅新版渲染 .pill，老版不渲染）。
+ * 选中项切换 / 页签数量变化（权限过滤）时把胶囊滑到当前项上。
+ */
+const tabsRef = ref<HTMLElement | null>(null)
+const { update: updateTabPill, rebind: rebindTabPill } = useSpringPill(
+  tabsRef,
+  computed(() => query.tab)
+)
+
 const toggleFlag = (flag: string) => {
   query.flag = query.flag === flag ? undefined : flag
   reload()
@@ -533,7 +615,9 @@ const toggleFlag = (flag: string) => {
  * 只影响展示，不改任何数据或权限。
  */
 const DENSITY_KEY = 'channel-board-density-v1'
-const density = ref<'comfortable' | 'compact'>((localStorage.getItem(DENSITY_KEY) as 'comfortable' | 'compact') || 'comfortable')
+const density = ref<'comfortable' | 'compact'>(
+  (localStorage.getItem(DENSITY_KEY) as 'comfortable' | 'compact') || 'comfortable'
+)
 watch(density, (value) => localStorage.setItem(DENSITY_KEY, value))
 const compact = computed(() => density.value === 'compact')
 
@@ -568,7 +652,9 @@ function loadKeep(): number[] {
 watch(keepIds, (ids) => localStorage.setItem(KEEP_KEY, JSON.stringify(ids)), { deep: true })
 
 /** 当前视图里还在的那几条 */
-const restorableIds = computed(() => rows.value.filter((row) => keepIds.value.includes(row.opportunityId)))
+const restorableIds = computed(() =>
+  rows.value.filter((row) => keepIds.value.includes(row.opportunityId))
+)
 
 /** 只把当前页勾到的合进来；取消勾选就从记忆里去掉 */
 const onKeepSelection = (picked: ProjectBoardRow[]) => {
@@ -638,8 +724,15 @@ const applySavedView = (state: {
   query.mine = state.mine
   query.overdueOnly = state.overdueOnly
   // 预设胶囊的选中态跟着视图走：重叠的预设标亮，其余熄灭
-  activePreset.value =
-    state.overdueOnly ? 'overdue' : state.flag === 'stale-follow' ? 'stale' : state.flag === 'big-deal' ? 'big' : state.mine ? 'mine' : ''
+  activePreset.value = state.overdueOnly
+    ? 'overdue'
+    : state.flag === 'stale-follow'
+      ? 'stale'
+      : state.flag === 'big-deal'
+        ? 'big'
+        : state.mine
+          ? 'mine'
+          : ''
   reload()
 }
 
@@ -775,6 +868,14 @@ const TAB_RULES: Record<string, () => boolean> = {
 
 const visibleTabs = computed(() => TABS.filter((tab) => TAB_RULES[tab.key]?.() ?? true))
 
+/** 页签数量变化（权限过滤 / 登录人切换）后重新绑定胶囊尺寸观察并对齐位置 */
+watch(visibleTabs, () =>
+  nextTick(() => {
+    updateTabPill()
+    rebindTabPill()
+  })
+)
+
 /** 三期 §3.3：搜索框文案按能力（没售前权就别提「渠道」） */
 const searchPlaceholder = computed(() => {
   if (capPresales.value) return '搜索项目 / 客户'
@@ -825,133 +926,7 @@ const loadChannels = async () => {
   }
 }
 
-/**
- * 七期 A-05：阶段列的「微进度圆环 + 细描边丝绒胶囊」
- *
- * 圆环画的是这条路走了几步（谈 25 / 待补合同 50 / 交付与待收 75 / 已结清 100），
- * 底下那行小字仍保留原来的精确子状态；颜色沿用语义（蓝进行中 / 橙卡住 / 绿完成 / 红丢单）。
- */
-const stageRingProgress = (row: ProjectBoardRow) => {
-  switch (row.tab) {
-    case 'talking':
-      return 25
-    case 'pending_contract':
-      return 50
-    case 'signed':
-    case 'delivering':
-    case 'collecting':
-      return 75
-    case 'settled':
-      return 100
-    default:
-      return 0
-  }
-}
-
-const stageRingName = (row: ProjectBoardRow) => {
-  const value = stageRingProgress(row)
-  if (value >= 100) return 'ring-100'
-  if (value >= 75) return 'ring-75'
-  if (value >= 50) return 'ring-50'
-  return 'ring-25'
-}
-
-const stagePillTone = (row: ProjectBoardRow) => {
-  if (row.tab === 'lost') return 'is-ruby'
-  if (row.tab === 'settled') return 'is-emerald'
-  if (row.tab === 'pending_contract') return 'is-amber'
-  if (Number(row.milestoneOverdueDays) > 0) return 'is-ruby'
-  return 'is-cobalt'
-}
-
-/** 阶段文字：把「在哪一步」说清楚 */
-const stageText = (row: ProjectBoardRow) => {
-  switch (row.tab) {
-    case 'talking':
-      // 三期：无售前权的人不该看到「电信已签」这类渠道商务信息
-      if (!capPresales.value) return `在谈 · ${row.stageLabel ?? ''}`
-      return row.stage === 'won' ? '电信已签，本方未签' : `在谈 · ${row.stageLabel ?? ''}`
-    case 'pending_contract':
-      return '上游已定 · 本方合同待补'
-    case 'signed':
-      return '已签待交付'
-    case 'delivering': {
-      // 主阶段已经是「交付中」，子状态同词时不再重复拼一次
-      const sub = PROJECT_STATUS_LABELS[row.projectStatus ?? ''] ?? '推进中'
-      return sub === '交付中' ? '交付中' : `交付中 · ${sub}`
-    }
-    case 'collecting':
-      return '待收款'
-    case 'settled':
-      return '已结清'
-    default:
-      return '丢单'
-  }
-}
-
-/** 还没签本方合同时，钱一栏显示「预计 · 客户预算」；两个都没有就不显示 */const estimateOf = (row: ProjectBoardRow) => {
-  const expected = row.agreedPrice ?? row.expectedContractAmount
-  if (expected == null && row.customerBudget == null) {
-    return undefined
-  }
-  return { expected, budget: row.customerBudget }
-}
-
-/** 卡在哪：逾期 > 未签 > 未收 > 研发停滞 > 风险原因 > 缺价格 */
-const stuckOf = (row: ProjectBoardRow): { text: string; tone: string } | undefined => {
-  if (Number(row.overdueAmount) > 0) {
-    return { text: `逾期 ${formatWan(row.overdueAmount)}`, tone: 'danger' }
-  }
-  if (row.stuckType === 'unsigned_contract') {
-    return {
-      text: row.stuckDays ? `本方合同 ${row.stuckDays} 天没签` : '本方合同没签',
-      tone: 'warning'
-    }
-  }
-  if (row.stuckType === 'signed_not_received') {
-    return {
-      text: row.stuckDays
-        ? `还欠 ${formatWan(row.owedAmount)} · ${row.stuckDays} 天没动`
-        : `还欠 ${formatWan(row.owedAmount)} 未收`,
-      tone: 'warning'
-    }
-  }
-  if ((row.devStaleDays ?? 0) >= 14) {
-    return { text: `研发 ${row.devStaleDays} 天没提交`, tone: 'warning' }
-  }
-  if (row.riskReason && row.riskReason !== '暂无明显风险信号') {
-    return { text: row.riskReason, tone: row.riskLevel === 'high' ? 'danger' : 'warning' }
-  }
-  if (row.missing) {
-    return { text: `缺 ${row.missing}`, tone: 'muted' }
-  }
-  return undefined
-}
-
-/** 下一步日期：近处显示「今天 / 明天」，其余显示月-日 */
-const formatFollowDate = (time?: number | null) => {
-  if (!time) return ''
-  const date = new Date(time)
-  const today = new Date()
-  const pad = (n: number) => String(n).padStart(2, '0')
-  const sameDay = (a: Date, b: Date) =>
-    a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
-  if (sameDay(date, today)) return '今天'
-  const tomorrow = new Date(today.getTime() + 24 * 3600 * 1000)
-  if (sameDay(date, tomorrow)) return '明天'
-  return `${pad(date.getMonth() + 1)}.${pad(date.getDate())}`
-}
-
 const openForm = (type: 'create' | 'update', id?: number) => formRef.value?.open(type, id)
-
-/** 已收那半格的语气：收齐绿、逾期红、其余正常色 */
-const receivedTone = (row: ProjectBoardRow) => {
-  if (Number(row.overdueAmount) > 0) return 'is-danger'
-  if (Number(row.receivedAmount) >= Number(row.contractAmount) && Number(row.contractAmount) > 0) {
-    return 'is-ok'
-  }
-  return ''
-}
 
 /** 更新进度：按商机找到本项目，打开里程碑进度抽屉（取不到就退回项目详情交付页签） */
 const milestoneProgressRef = ref()
@@ -970,9 +945,14 @@ const isSplitOpen = computed(() => !!peekRowId.value && !isNarrowScreen.value)
 /** V-01：中屏（< 1280）收起「还欠 / 最近跟进」两列，保证「下一步」与操作列完整可见 */
 const isTight = computed(() => (windowWidth.value ?? 1440) < 1280)
 /** 表格 ref 提前声明：E-80 勾选回填要借它（下方 P-04 分栏逻辑也用） */
-const peekIndex = computed(() => rows.value.findIndex((row) => row.opportunityId === peekRowId.value))
+const peekIndex = computed(() =>
+  rows.value.findIndex((row) => row.opportunityId === peekRowId.value)
+)
 const peekRow = computed<ProjectBoardRow | null>(() => rows.value[peekIndex.value] ?? null)
-const peekPosition = computed(() => ({ index: Math.max(peekIndex.value, 0), total: rows.value.length }))
+const peekPosition = computed(() => ({
+  index: Math.max(peekIndex.value, 0),
+  total: rows.value.length
+}))
 
 const rowClassName = ({ row }: { row: ProjectBoardRow }) =>
   row.opportunityId === peekRowId.value ? 'board-row is-peeked' : 'board-row'
@@ -1083,7 +1063,14 @@ const onBoardKeydown = (event: KeyboardEvent) => {
     return
   }
 
-  if (key === 'j' || key === 'J' || key === 'ArrowDown' || key === 'k' || key === 'K' || key === 'ArrowUp') {
+  if (
+    key === 'j' ||
+    key === 'J' ||
+    key === 'ArrowDown' ||
+    key === 'k' ||
+    key === 'K' ||
+    key === 'ArrowUp'
+  ) {
     event.preventDefault()
     if (!peekRowId.value) return
     const delta = key === 'j' || key === 'J' || key === 'ArrowDown' ? 1 : -1
@@ -1200,6 +1187,9 @@ onUnmounted(() => {
   window.removeEventListener(FOCUS_BOARD_SEARCH, focusSearch)
   window.removeEventListener('keydown', onBoardKeydown)
 })
+
+/** P1-12：整页都是已结清（无任何可写动作）时，操作列整列为空就干脆隐藏 */
+const showOpsColumn = computed(() => rows.value.some((r: any) => r.tab !== 'settled'))
 </script>
 
 <style scoped lang="scss">
@@ -1294,7 +1284,6 @@ onUnmounted(() => {
     font-weight: 600;
     border-bottom-color: var(--el-color-primary);
   }
-
   &__count {
     margin-left: 4px;
     font-variant-numeric: tabular-nums;
@@ -1354,7 +1343,7 @@ onUnmounted(() => {
   }
 }
 
-/* V-01：筛选单行（预设 + 筛选 + 搜索 + 视图 + 密度 + ？），放不下横向滚动 */
+/* P-04：经典老版筛选行保持 HEAD 观感——单行不换行、放不下时横向滚动且隐藏滚动条 */
 .board-filters {
   display: flex;
   flex-wrap: nowrap;
@@ -1382,6 +1371,12 @@ onUnmounted(() => {
     font-size: 13px;
     color: var(--el-text-color-secondary);
   }
+}
+
+/* 新版：筛选行 1440px 放不下时允许换行，右端搜索不被裁切（仅 liquid） */
+html[data-ui-edition='liquid'] .board-filters {
+  flex-wrap: wrap;
+  overflow-x: visible;
 }
 
 /* P-05：筛选控件统一 30px 高、6px 圆角；选中用 1px 主色边 + 浅蓝底，不再用圆滚滚药丸 */
@@ -1440,10 +1435,19 @@ onUnmounted(() => {
   }
 }
 
-/* V-01 复评：搜索框给足 200px，提示词完整不截断 */
+/* V-01 复评：搜索框默认 168px（1440px 下不再把右端裁掉），放得下时给足 200px */
 .board-filters__search {
   width: 200px;
   flex: none;
+}
+
+/* 新版：窄屏先收成 168px，1600px 以上再给足 200px（仅 liquid，老版固定 200px） */
+html[data-ui-edition='liquid'] .board-filters__search {
+  width: 168px;
+
+  @media (width >= 1600px) {
+    width: 200px;
+  }
 }
 
 .proj-name {
@@ -1574,13 +1578,16 @@ onUnmounted(() => {
   color: var(--el-text-color-secondary);
 }
 
-
-
 /* E-03：列表 + 右侧速览并排；窄屏只留列表（点行直接进详情） */
 .board-split {
   display: flex;
   align-items: flex-start;
   gap: 12px;
+
+  .board-table-wrap {
+    flex: 1;
+    min-width: 0;
+  }
 
   .board-table,
   .el-skeleton {
@@ -1597,7 +1604,6 @@ onUnmounted(() => {
   max-height: calc(100vh - 110px);
   overflow-y: auto;
 }
-
 
 .chord-hint {
   margin-bottom: 8px;
@@ -1694,6 +1700,16 @@ onUnmounted(() => {
   text-overflow: ellipsis;
 }
 
+/* R1-09：新版「卡在哪」允许折两行，不再把半句话截成省略号（经典老版保持单行省略不变） */
+html[data-ui-edition='liquid'] .el-table .cell .stuck {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.35;
+  white-space: normal;
+  overflow: hidden;
+}
+
 .proj-ellipsis {
   display: inline-block;
   max-width: 100%;
@@ -1707,5 +1723,217 @@ onUnmounted(() => {
   width: 1px;
   height: 16px;
   background: var(--el-border-color-lighter);
+}
+
+/* ------------------------------------------------------------------ */
+/* 九期 Phase 3：项目看板 LiquidGlass 令牌体系（classic 老版零污染）    */
+/* ------------------------------------------------------------------ */
+
+/* 抬头：页签改柔和玻璃分段栏 + 弹簧胶囊，不再用下划线 */
+html[data-ui-edition='liquid'] .board-head {
+  border-bottom: 0;
+}
+
+html[data-ui-edition='liquid'] .board-tabs.liquid-seg {
+  position: relative;
+  gap: 2px;
+  padding: 3px;
+  overflow-x: auto;
+  background: var(--trk);
+  border-radius: 10px;
+}
+
+html[data-ui-edition='liquid'] .board-tabs.liquid-seg > .pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  border-radius: 8px;
+  background: var(--pill);
+  box-shadow: var(--pillsh);
+  pointer-events: none;
+  transition:
+    transform calc(440ms / var(--speed)) cubic-bezier(0.3, 1.1, 0.4, 1),
+    width calc(440ms / var(--speed)) cubic-bezier(0.3, 1.1, 0.4, 1),
+    height calc(300ms / var(--speed));
+}
+
+html[data-ui-edition='liquid'] .board-tabs.liquid-seg .board-tab {
+  z-index: 1;
+  flex: none;
+  height: 30px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--tx2);
+  white-space: nowrap;
+  border-bottom: 0;
+  border-radius: 8px;
+}
+
+html[data-ui-edition='liquid'] .board-tabs.liquid-seg .board-tab:hover {
+  color: var(--tx);
+}
+
+html[data-ui-edition='liquid'] .board-tabs.liquid-seg .board-tab.is-active {
+  font-weight: 600;
+  color: var(--tx);
+  border-bottom-color: transparent;
+}
+
+html[data-ui-edition='liquid'] .board-tabs.liquid-seg .board-tab__count {
+  color: var(--tx3);
+}
+
+html[data-ui-edition='liquid'] .board-tabs.liquid-seg .board-tab__badge {
+  color: var(--bad);
+  background: var(--bad-s);
+}
+
+/* 筛选条：芯片走单色描边 + 浅槽，不再是蓝底药丸 */
+html[data-ui-edition='liquid'] .board-chip,
+html[data-ui-edition='liquid'] .preset,
+html[data-ui-edition='liquid'] .board-help {
+  color: var(--tx2);
+  background: var(--inp-bg);
+  border: 1px solid var(--line2);
+  border-radius: var(--rc);
+}
+
+html[data-ui-edition='liquid'] .board-chip:hover,
+html[data-ui-edition='liquid'] .preset:hover,
+html[data-ui-edition='liquid'] .board-help:hover {
+  color: var(--tx);
+  border-color: var(--ink-ctl);
+}
+
+html[data-ui-edition='liquid'] .board-chip.is-active,
+html[data-ui-edition='liquid'] .preset.is-active {
+  color: var(--tx);
+  background: var(--ink-ctl-s2);
+  border-color: var(--ink-ctl);
+}
+
+html[data-ui-edition='liquid'] .preset__count {
+  color: var(--tx3);
+  background: var(--trk);
+}
+
+html[data-ui-edition='liquid'] .preset.is-active .preset__count {
+  color: var(--ink-ctl-tx);
+  background: var(--ink-ctl);
+}
+
+/* 密度切换：浅槽 + 单色选中 */
+html[data-ui-edition='liquid'] .board-density {
+  background: var(--trk);
+  border-radius: 8px;
+}
+
+html[data-ui-edition='liquid'] .board-density button {
+  color: var(--tx2);
+  border-radius: 6px;
+}
+
+html[data-ui-edition='liquid'] .board-density button.is-active {
+  font-weight: 600;
+  color: var(--tx);
+  background: var(--pill);
+  box-shadow: var(--pillsh);
+}
+
+/* 表格：文字色与分隔线统一走 LiquidGlass 令牌；金额等宽右对齐 */
+html[data-ui-edition='liquid'] .board-table :deep(.cell) {
+  color: var(--tx);
+}
+
+html[data-ui-edition='liquid'] .board-table :deep(th.el-table__cell .cell) {
+  color: var(--tx3);
+  white-space: nowrap;
+}
+
+html[data-ui-edition='liquid'] .proj-name {
+  font-weight: 600;
+  color: var(--tx);
+}
+
+html[data-ui-edition='liquid'] .proj-sub,
+html[data-ui-edition='liquid'] .stage-milestone,
+html[data-ui-edition='liquid'] .proj-muted {
+  color: var(--tx3);
+}
+
+html[data-ui-edition='liquid'] .money-cell__row,
+html[data-ui-edition='liquid'] .money-cell__amount,
+html[data-ui-edition='liquid'] .proj-owed {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+html[data-ui-edition='liquid'] .money-cell__amount {
+  color: var(--tx);
+}
+
+html[data-ui-edition='liquid'] .money-cell__amount.is-ok {
+  color: var(--ok);
+}
+
+html[data-ui-edition='liquid'] .money-cell__amount.is-danger,
+html[data-ui-edition='liquid'] .proj-owed {
+  color: var(--bad);
+}
+
+/* 阶段胶囊：单色 / 语义分层，不套高饱和底色 */
+html[data-ui-edition='liquid'] .stage-pill {
+  border: 0;
+}
+
+html[data-ui-edition='liquid'] .stage-pill.is-cobalt {
+  color: var(--ac);
+  background: var(--ac-s);
+}
+
+html[data-ui-edition='liquid'] .stage-pill.is-amber {
+  color: var(--warn);
+  background: var(--warn-s);
+}
+
+html[data-ui-edition='liquid'] .stage-pill.is-emerald {
+  color: var(--ok);
+  background: var(--ok-s);
+}
+
+html[data-ui-edition='liquid'] .stage-pill.is-ruby {
+  color: var(--bad);
+  background: var(--bad-s);
+}
+
+html[data-ui-edition='liquid'] .stage-text {
+  color: var(--tx2);
+}
+
+html[data-ui-edition='liquid'] .stuck.is-danger,
+html[data-ui-edition='liquid'] .is-danger {
+  color: var(--bad);
+}
+
+html[data-ui-edition='liquid'] .stuck.is-warning {
+  color: var(--warn);
+}
+
+html[data-ui-edition='liquid'] .stuck.is-muted {
+  color: var(--tx3);
+}
+
+/* 主表格外容器：新版挂 data-glass="table" + .cd 承担低折射高可读玻璃底，圆角走 --r */
+html[data-ui-edition='liquid'] .board-table-wrap {
+  background: transparent;
+  border-radius: var(--r);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-ui-edition='liquid'] .board-tabs.liquid-seg > .pill {
+    transition: none;
+  }
 }
 </style>

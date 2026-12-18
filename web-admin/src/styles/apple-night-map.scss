@@ -7,12 +7,12 @@
  *   如果只改 --ap-*，没改造的页面会是一块块偏中性黑，与曜石蓝灰并排放就「脏」。
  *
  * 做法：
- *   只在 html.dark[data-ui-edition='apple'] 下把 Element 的底色/描边/文字变量
+ *   只在 html.dark:is([data-ui-edition='apple'], [data-ui-edition='liquid']) 下把 Element 的底色/描边/文字变量
  *   重写成由曜石三阶派生（同色系加深/提亮），老页面不用逐个改也自动贴合；
  *   只作用于 apple 模式，切回 classic 立即回到 Element 原值。
  */
 
-html.dark[data-ui-edition='apple'] {
+html.dark:is([data-ui-edition='apple'], [data-ui-edition='liquid']) {
   /* 底色三阶：页面底 / 浮层盒 / 内凹槽 */
   --el-bg-color: #171b22;
   --el-bg-color-page: #11141a;
@@ -76,7 +76,7 @@ html.dark[data-ui-edition='apple'] {
 }
 
 /* 夜间 Scrollbar 与选中文本也跟着调，避免突兀的浅灰条 */
-html.dark[data-ui-edition='apple'] ::selection {
+html.dark:is([data-ui-edition='apple'], [data-ui-edition='liquid']) ::selection {
   color: var(--ap-ink-1);
   background: rgb(109 161 255 / 28%);
 }

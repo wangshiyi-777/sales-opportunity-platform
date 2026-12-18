@@ -33,7 +33,7 @@
   </ContentWrap>
 
   <ContentWrap v-if="result" class="mt-12px">
-    <div class="mb-8px text-16px font-bold">{{ result.answer }}</div>
+    <div class="mb-8px text-16px font-bold">{{ tidyAmounts(result.answer) }}</div>
 
     <el-table v-if="result.rows?.length" :data="result.rows" :stripe="true" max-height="360">
       <el-table-column
@@ -41,9 +41,16 @@
         :key="column"
         :label="column"
         :prop="column"
+        :align="isAmountColumn(column) ? 'right' : 'left'"
         min-width="130"
         show-overflow-tooltip
-      />
+      >
+        <template #default="{ row }">
+          <span :class="{ 'nl-num': isAmountColumn(column) }">{{
+            cellOf(column, row[column])
+          }}</span>
+        </template>
+      </el-table-column>
     </el-table>
     <el-empty v-else description="没有查询到数据" :image-size="70" />
 
@@ -57,6 +64,9 @@
 
 <script setup lang="ts">
 import { NlQueryApi, NlQueryResult } from '@/api/channel/nlquery'
+import { formatMoneyExact } from '../components/useChannelFormat'
+import { tidyAmounts } from '../components/useMoneyText'
+
 
 defineOptions({ name: 'ChannelNlQuery' })
 
@@ -70,6 +80,19 @@ const columns = computed(() => {
   const rows = result.value?.rows
   return rows && rows.length ? Object.keys(rows[0]) : []
 })
+
+/**
+ * 金额列判定：先排除「个数 / 条数」这类计数列，再按业务词根识别金额。
+ * 问答结果里的真实列名是「开发成本差额 / 实际收款差额 / 已还 / 尚欠 / 缺价项目」——
+ * genui 的 resolveUnit 词表覆盖不到「差额 / 已还 / 收款」，还会把「缺价项目」当成金额，所以单独判定。
+ */
+const COUNT_COL = /(数量|个数|项目|条数|笔数|单数|次数|天数|人数|占比|率|编号|号|日期|时间)$/
+const AMOUNT_COL =
+  /(金额|差额|余额|欠|已还|待还|应收|应付|已收|实收|收款|未收|到账|回款|开票|价|总额|成本|利润|毛利|元|万)/
+const isAmountColumn = (column: string) =>
+  !COUNT_COL.test(column) && AMOUNT_COL.test(column)
+const cellOf = (column: string, value: unknown) =>
+  isAmountColumn(column) ? formatMoneyExact(value as number | string | null) : value ?? '—'
 
 const ask = async (preset?: string) => {
   const text = preset ?? question.value
@@ -89,6 +112,9 @@ onMounted(() => ask('现在欠款多少'))
 </script>
 
 <style scoped>
+.nl-num {
+  font-variant-numeric: tabular-nums;
+}
 .nl-sql {
   white-space: pre-wrap;
   word-break: break-all;

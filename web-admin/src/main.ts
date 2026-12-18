@@ -24,6 +24,11 @@ import '@/styles/index.scss'
 // 二期视觉规范令牌（方案 A · 原生克制白），见 docs/product/UI视觉升级与设计规范.md
 import '@/styles/channel-tokens.css'
 import '@/views/channel/dev/dev.scss'
+// 九期 Phase 0：LiquidGlass 浅/深双套令牌与 Element Plus 桥接层
+// 必须排在 index.scss（既有 Apple 皮肤）之后，由 liquid 全面接管视觉与令牌；
+// 全部规则以 html[data-ui-edition="liquid"] 为根，classic 老版零污染。
+import '@/design/tokens/liquid-tokens.scss'
+import '@/design/tokens/element-bridge.scss'
 
 // 引入动画
 import '@/plugins/animate.css'

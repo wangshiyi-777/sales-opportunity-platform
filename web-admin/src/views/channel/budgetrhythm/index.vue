@@ -1,10 +1,10 @@
 <template>
   <ContentWrap>
     <div class="mb-12px flex flex-wrap items-center gap-8px">
-      <ChannelPartySelect v-model="partyId" placeholder="最终客户（可留空）" class="!w-220px" />
+      <ChannelPartySelect v-model="partyId" placeholder="从名录选最终客户" class="!w-220px" />
       <el-input
         v-model="customerName"
-        placeholder="最终客户名称"
+        placeholder="或直接输入客户名称"
         clearable
         class="!w-200px"
         @keyup.enter="getData"
@@ -27,20 +27,20 @@
           >
         </template>
       </el-table-column>
-      <el-table-column label="签约额" min-width="130">
-        <template #default="{ row }">{{ formatAmount(row.signAmount, '') }}</template>
+      <el-table-column label="签约额" align="right" class-name="ch-num" min-width="150">
+        <template #default="{ row }">{{ formatMoneyExact(row.signAmount) }}</template>
       </el-table-column>
       <el-table-column label="最终客户付款笔数" width="170">
         <template #default="{ row }">
           {{ row.paymentCount }}
           <!-- 光有笔数看不出钱多不多：平均每笔写清楚，方便判断是不是小单凑数 -->
           <div v-if="Number(row.paymentCount) > 0" class="pay-avg">
-            均 {{ formatAmount(paymentAvg(row), '') }}
+            均 {{ formatMoneyExact(paymentAvg(row)) }}
           </div>
         </template>
       </el-table-column>
-      <el-table-column label="付款额" min-width="130">
-        <template #default="{ row }">{{ formatAmount(row.paymentAmount, '') }}</template>
+      <el-table-column label="付款额" align="right" class-name="ch-num" min-width="150">
+        <template #default="{ row }">{{ formatMoneyExact(row.paymentAmount) }}</template>
       </el-table-column>
       <el-table-column label="签约节奏" min-width="200">
         <template #default="{ row }">
@@ -56,7 +56,7 @@
 <script setup lang="ts">
 import { BudgetRhythmApi, BudgetRhythmBucket } from '@/api/channel/budgetrhythm'
 import ChannelPartySelect from '../debt/PartySelect.vue'
-import { formatAmount } from '../components/useChannelFormat'
+import { formatMoneyExact } from '../components/useChannelFormat'
 
 defineOptions({ name: 'ChannelBudgetRhythm' })
 

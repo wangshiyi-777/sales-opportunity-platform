@@ -24,8 +24,14 @@
     />
     <el-table v-if="quotes.length" :data="quotes" :stripe="true" size="small">
       <el-table-column label="版本" align="center" prop="versionNo" width="80" />
-      <el-table-column v-if="canSecret" label="我方成本" align="right" prop="ourCostAmount" min-width="110">
-        <template #default="scope">{{ formatAmount(scope.row.ourCostAmount, '') }}</template>
+      <el-table-column
+        v-if="canSecret"
+        label="我方成本"
+        align="right"
+        prop="ourCostAmount"
+        min-width="110"
+      >
+        <template #default="scope">{{ formatMoneyExact(scope.row.ourCostAmount) }}</template>
       </el-table-column>
       <el-table-column
         v-if="canSecret"
@@ -35,22 +41,17 @@
         min-width="110"
       >
         <template #default="scope">{{
-          formatAmount(scope.row.channelSettlementAmount, '')
+          formatMoneyExact(scope.row.channelSettlementAmount)
         }}</template>
       </el-table-column>
       <el-table-column v-if="canSecret" label="我方毛利" align="right" min-width="110">
         <template #default="scope">{{
-          formatAmount(margin(scope.row.channelSettlementAmount, scope.row.ourCostAmount), '')
+          formatMoneyExact(margin(scope.row.channelSettlementAmount, scope.row.ourCostAmount))
         }}</template>
       </el-table-column>
-      <el-table-column
-        label="对外报价"
-        align="right"
-        prop="channelExternalAmount"
-        min-width="110"
-      >
+      <el-table-column label="对外报价" align="right" prop="channelExternalAmount" min-width="110">
         <template #default="scope">{{
-          formatAmount(scope.row.channelExternalAmount, '')
+          formatMoneyExact(scope.row.channelExternalAmount)
         }}</template>
       </el-table-column>
       <el-table-column label="状态" align="center" prop="status">
@@ -122,7 +123,7 @@
 import type { QuoteVersion } from '@/api/channel/quoteversion'
 import { DICT_TYPE } from '@/utils/dict'
 import { checkPermi } from '@/utils/permission'
-import { formatAmount, dateTimeFormatter } from '../../components/useChannelFormat'
+import { dateTimeFormatter, formatMoneyExact } from '../../components/useChannelFormat'
 import { useChannelPerm } from '../../components/useChannelPerm'
 import DealReferencePanel from '../../opportunity/DealReferencePanel.vue'
 

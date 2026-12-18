@@ -1,0 +1,127 @@
+.deliv {
+  margin-bottom: 14px;
+}
+
+.deliv__head {
+  margin-bottom: 8px;
+}
+
+.deliv__btn {
+  margin-left: 4px;
+}
+
+.deliv__risk {
+  padding: 6px 10px;
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: var(--ch-amber);
+  background: var(--ch-surface-subtle);
+  border-radius: var(--ch-radius-btn);
+}
+
+.deliv__empty {
+  padding: 18px 0;
+  font-size: 13px;
+  color: var(--ch-ink-3);
+  text-align: center;
+}
+
+.deliv__views {
+  display: inline-flex;
+  gap: 2px;
+  margin-left: auto;
+  padding: 2px;
+  background: var(--el-fill-color-light);
+  border-radius: 6px;
+}
+
+.deliv__view {
+  height: 22px;
+  padding: 0 8px;
+  font-size: 12px;
+  color: var(--el-text-color-regular);
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+
+  &.is-active {
+    color: var(--el-color-primary);
+    background: var(--el-bg-color);
+  }
+}
+
+.deliv__view-count {
+  margin-left: 3px;
+  font-variant-numeric: tabular-nums;
+  color: var(--el-text-color-secondary);
+}
+
+.deliv__group {
+  margin-top: 8px;
+}
+
+.deliv__group-head {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 4px 2px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+
+  &.is-gate {
+    color: var(--el-color-danger);
+  }
+
+  &.is-overdue {
+    color: var(--el-color-warning-dark-2);
+  }
+}
+
+.deliv__batch-later {
+  margin-left: auto;
+  height: 22px;
+  padding: 0 8px;
+  font-size: 12px;
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+  border: 1px solid var(--el-color-primary-light-5);
+  border-radius: 4px;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+}
+
+.deliv__draft {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  width: 100%;
+}
+
+.deliv__draft-kind {
+  width: 120px;
+}
+
+.deliv__draft-days {
+  width: 90px;
+}
+
+.deliv__common {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 8px;
+}
+
+.deliv__common-item :deep(.el-form-item__label) {
+  font-size: 12px;
+}
+
+.deliv__hint {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--ch-ink-3);
+}

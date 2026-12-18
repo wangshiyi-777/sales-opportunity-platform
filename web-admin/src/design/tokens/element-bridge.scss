@@ -1,0 +1,1482 @@
+/**
+ * 九期 Phase 0 · Element Plus 组件桥接层
+ *
+ * 铁律：
+ *   1. 全部规则以 html[data-ui-edition="liquid"] 为根选择器（弹层挂在 body 下，靠 <html> 属性命中）；
+ *   2. 表格固定列必须实底不透明（正常态 + hover 态 + 表头），严禁透明叠字；
+ *   3. .el-button.is-link / .is-text 保持 background/border 全透明（探针 linkBubbles === 0）；
+ *   4. 普通 .el-radio-group 不套凹槽底色（探针 pollutedPlainRadios === 0），仅 .liquid-seg 启用胶囊；
+ *   5. 输入框单层焦点环（炭黑描边 + 柔光环），消除浏览器外框与 Element box-shadow 双框；
+ *   6. teleported 弹层统一 --pop-bg / --pop-rim + backdrop-filter；
+ *   7. 保留 html.agent-open 右推 460px。
+ */
+
+/* ------------------------------------------------------------------ */
+/* 1. 数据表格：低折射高可读玻璃底 + 固定列实底                        */
+/* ------------------------------------------------------------------ */
+html[data-ui-edition='liquid'] .el-table {
+  --el-table-bg-color: transparent;
+  --el-table-tr-bg-color: transparent;
+  --el-table-header-bg-color: transparent;
+  --el-table-row-hover-bg-color: var(--hov);
+  --el-table-border-color: var(--line);
+  --el-table-text-color: var(--tx);
+  --el-table-header-text-color: var(--tx3);
+  border-radius: var(--rc);
+}
+
+html[data-ui-edition='liquid'] .el-table th.el-table__cell {
+  height: 34px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--tx3);
+  letter-spacing: 0.02em;
+  background: transparent;
+  border-bottom: 1px solid var(--line);
+}
+
+/* 压过 apple-night-map 的 #151920 表头实底，让非固定列表头透出玻璃材质；固定列继续保留实底 */
+html[data-ui-edition='liquid'] body .el-table th.el-table__cell:not(.el-table-fixed-column--left):not(.el-table-fixed-column--right),
+html[data-ui-edition='liquid'] body .el-table tr {
+  background: transparent !important;
+}
+
+html[data-ui-edition='liquid'] .el-table td.el-table__cell {
+  height: 44px;
+  border-bottom: 1px solid var(--line);
+}
+
+html[data-ui-edition='liquid'] .el-table::before,
+html[data-ui-edition='liquid'] .el-table__inner-wrapper::before {
+  display: none;
+}
+
+html[data-ui-edition='liquid'] .el-table .cell {
+  line-height: 1.5;
+  color: var(--tx);
+}
+
+/* 金额 / 数值列：等宽数字 + 右对齐（口径唯一入口仍是 useChannelFormat） */
+html[data-ui-edition='liquid'] .el-table .is-right .cell,
+html[data-ui-edition='liquid'] .el-table .is-amount,
+html[data-ui-edition='liquid'] .el-table .amount-nowrap {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* 固定列：任何时候都用实底。曾在「未横向滚动」时设透明以融入玻璃表，
+   但列宽一变化（筛选、窗口缩放、斑马行）就会让内容透过来与操作按钮叠字（e2e-full P0-4），
+   像素门禁也要求固定列不透明 */
+html[data-ui-edition='liquid'] .el-table td.el-table-fixed-column--left,
+html[data-ui-edition='liquid'] .el-table td.el-table-fixed-column--right,
+html[data-ui-edition='liquid'] .el-table .el-table__fixed,
+html[data-ui-edition='liquid'] .el-table .el-table__fixed-right {
+  background-color: var(--fix-bg);
+}
+
+html[data-ui-edition='liquid'] .el-table th.el-table-fixed-column--left,
+html[data-ui-edition='liquid'] .el-table th.el-table-fixed-column--right {
+  background-color: var(--fix-bg-head);
+}
+
+html[data-ui-edition='liquid'] .el-table .el-table__body tr:hover > td.el-table-fixed-column--left,
+html[data-ui-edition='liquid'] .el-table .el-table__body tr:hover > td.el-table-fixed-column--right,
+html[data-ui-edition='liquid'] .el-table .el-table__body tr.hover-row > td.el-table-fixed-column--left,
+html[data-ui-edition='liquid'] .el-table .el-table__body tr.hover-row > td.el-table-fixed-column--right,
+html[data-ui-edition='liquid'] .el-table .el-table__body tr.current-row > td.el-table-fixed-column--left,
+html[data-ui-edition='liquid'] .el-table .el-table__body tr.current-row > td.el-table-fixed-column--right {
+  background-color: var(--fix-bg-hov);
+}
+
+/* 固定列：横向滚动中才启用磨砂实底（严禁透明透出底层文字叠字） */
+html[data-ui-edition='liquid'] .el-table.is-scrolling-left td.el-table-fixed-column--left,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-left td.el-table-fixed-column--right,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-middle td.el-table-fixed-column--left,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-middle td.el-table-fixed-column--right,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-right td.el-table-fixed-column--left,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-right td.el-table-fixed-column--right,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-left .el-table__fixed,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-middle .el-table__fixed,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-right .el-table__fixed,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-left .el-table__fixed-right,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-middle .el-table__fixed-right,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-right .el-table__fixed-right {
+  background-color: var(--fix-bg);
+}
+
+/* 固定列表头：仅横向滚动中实底 */
+html[data-ui-edition='liquid'] .el-table.is-scrolling-left th.el-table-fixed-column--left,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-left th.el-table-fixed-column--right,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-left .el-table__header .el-table-fixed-column--left,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-left .el-table__header .el-table-fixed-column--right,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-middle th.el-table-fixed-column--left,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-middle th.el-table-fixed-column--right,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-middle .el-table__header .el-table-fixed-column--left,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-middle .el-table__header .el-table-fixed-column--right,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-right th.el-table-fixed-column--left,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-right th.el-table-fixed-column--right,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-right .el-table__header .el-table-fixed-column--left,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-right .el-table__header .el-table-fixed-column--right,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-left .el-table__fixed-header-wrapper th,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-middle .el-table__fixed-header-wrapper th,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-right .el-table__fixed-header-wrapper th {
+  background-color: var(--fix-bg-head);
+}
+
+/* 固定列 hover / current 态：仅横向滚动中给磨砂实底（特异性必须压过 Element 自带 hover-row 规则） */
+html[data-ui-edition='liquid'] .el-table.is-scrolling-left .el-table__body tr:hover > td.el-table-fixed-column--left,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-left .el-table__body tr:hover > td.el-table-fixed-column--right,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-left .el-table__body tr.hover-row > td.el-table-fixed-column--left,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-left .el-table__body tr.hover-row > td.el-table-fixed-column--right,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-left .el-table__body tr.current-row > td.el-table-fixed-column--left,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-left .el-table__body tr.current-row > td.el-table-fixed-column--right,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-middle .el-table__body tr:hover > td.el-table-fixed-column--left,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-middle .el-table__body tr:hover > td.el-table-fixed-column--right,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-middle .el-table__body tr.hover-row > td.el-table-fixed-column--left,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-middle .el-table__body tr.hover-row > td.el-table-fixed-column--right,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-middle .el-table__body tr.current-row > td.el-table-fixed-column--left,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-middle .el-table__body tr.current-row > td.el-table-fixed-column--right,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-right .el-table__body tr:hover > td.el-table-fixed-column--left,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-right .el-table__body tr:hover > td.el-table-fixed-column--right,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-right .el-table__body tr.hover-row > td.el-table-fixed-column--left,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-right .el-table__body tr.hover-row > td.el-table-fixed-column--right,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-right .el-table__body tr.current-row > td.el-table-fixed-column--left,
+html[data-ui-edition='liquid'] .el-table.is-scrolling-right .el-table__body tr.current-row > td.el-table-fixed-column--right {
+  background-color: var(--fix-bg-hov);
+}
+
+/* 固定列是「钉住的窗格」：必须叠在滚动内容之上 */
+html[data-ui-edition='liquid'] .el-table td.el-table-fixed-column--left,
+html[data-ui-edition='liquid'] .el-table td.el-table-fixed-column--right,
+html[data-ui-edition='liquid'] .el-table th.el-table-fixed-column--left,
+html[data-ui-edition='liquid'] .el-table th.el-table-fixed-column--right {
+  z-index: 3;
+}
+
+html[data-ui-edition='liquid'] .el-table td.el-table-fixed-column--left .cell,
+html[data-ui-edition='liquid'] .el-table td.el-table-fixed-column--right .cell,
+html[data-ui-edition='liquid'] .el-table th.el-table-fixed-column--left .cell,
+html[data-ui-edition='liquid'] .el-table th.el-table-fixed-column--right .cell {
+  position: relative;
+  z-index: 3;
+}
+
+/* 固定列边缘 1px 分离线：滚动时一眼看出是钉住的列 */
+html[data-ui-edition='liquid'] .el-table td.el-table-fixed-column--left.is-last-column,
+html[data-ui-edition='liquid'] .el-table th.el-table-fixed-column--left.is-last-column {
+  border-right: 1px solid var(--line2);
+}
+
+html[data-ui-edition='liquid'] .el-table td.el-table-fixed-column--right.is-first-column,
+html[data-ui-edition='liquid'] .el-table th.el-table-fixed-column--right.is-first-column {
+  border-left: 1px solid var(--line2);
+}
+
+/* 固定「操作」列左缘只留一条发丝线：再叠一层 inset 投影会被看成双竖线 || */
+html[data-ui-edition='liquid'] .el-table .el-table-fixed-column--right.is-first-column::before {
+  box-shadow: none;
+}
+
+/* ------------------------------------------------------------------ */
+/* 2. 文字 / 链接按钮：零底色零边框（linkBubbles === 0）                */
+/* ------------------------------------------------------------------ */
+html[data-ui-edition='liquid'] .el-button.is-link,
+html[data-ui-edition='liquid'] .el-button.is-text {
+  height: auto;
+  min-height: 0;
+  padding: 1px 4px;
+  color: var(--ac);
+  background: transparent;
+  background-color: transparent;
+  border-color: transparent;
+  border-radius: 5px;
+  box-shadow: none;
+}
+
+html[data-ui-edition='liquid'] .el-button.is-link:hover,
+html[data-ui-edition='liquid'] .el-button.is-text:hover,
+html[data-ui-edition='liquid'] .el-button.is-link:focus-visible,
+html[data-ui-edition='liquid'] .el-button.is-text:focus-visible {
+  color: var(--ac-h);
+  background: transparent;
+  background-color: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+html[data-ui-edition='liquid'] .el-button.is-link:active,
+html[data-ui-edition='liquid'] .el-button.is-text:active {
+  transform: scale(0.97);
+}
+
+html[data-ui-edition='liquid'] .el-button--danger.is-link,
+html[data-ui-edition='liquid'] .el-button--danger.is-text {
+  color: var(--bad);
+}
+
+html[data-ui-edition='liquid'] .el-button--warning.is-link,
+html[data-ui-edition='liquid'] .el-button--warning.is-text {
+  color: var(--warn);
+}
+
+html[data-ui-edition='liquid'] .el-button--success.is-link,
+html[data-ui-edition='liquid'] .el-button--success.is-text {
+  color: var(--ok);
+}
+
+/* ------------------------------------------------------------------ */
+/* 3. 单选组：普通 <el-radio> 保持透明原生；按钮式统一苹果液态玻璃分段槽  */
+/*    根治 Element Plus 2.9+ 默认 outline: var(--el-border) 双重边框   */
+/* ------------------------------------------------------------------ */
+html[data-ui-edition='liquid'] .el-radio-group:not(:has(.el-radio-button)) {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: center;
+  padding: 0;
+  background: transparent;
+  background-color: transparent;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+html[data-ui-edition='liquid'] body .el-radio-group:has(.el-radio-button),
+html[data-ui-edition='liquid'] body .el-radio-group.liquid-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  align-items: center;
+  padding: 3px;
+  background: var(--trk);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: none;
+}
+
+html[data-ui-edition='liquid'] body .el-radio-group > .el-radio-button {
+  margin: 0;
+  outline: none;
+  border: 0;
+}
+
+html[data-ui-edition='liquid'] body .el-radio-group .el-radio-button__inner,
+html[data-ui-edition='liquid'] body .el-radio-group .el-radio-button:first-child .el-radio-button__inner,
+html[data-ui-edition='liquid'] body .el-radio-group .el-radio-button:last-child .el-radio-button__inner,
+html[data-ui-edition='liquid'] body .el-radio-group .el-radio-button:first-child:last-child .el-radio-button__inner {
+  height: 28px;
+  padding: 0 12px;
+  font-size: 12.5px;
+  font-weight: 450;
+  line-height: 28px;
+  color: var(--tx2);
+  background: transparent;
+  border: 0 !important;
+  outline: none !important;
+  border-radius: 7px !important;
+  box-shadow: none !important;
+  transition:
+    background-color 0.16s ease,
+    color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+html[data-ui-edition='liquid'] body .el-radio-group .el-radio-button--small .el-radio-button__inner {
+  height: 24px;
+  padding: 0 10px;
+  font-size: 12px;
+  line-height: 24px;
+}
+
+html[data-ui-edition='liquid'] body .el-radio-group .el-radio-button__inner:hover {
+  color: var(--tx);
+  background: var(--hov);
+}
+
+html[data-ui-edition='liquid']
+  body
+  .el-radio-group
+  .el-radio-button.is-active
+  .el-radio-button__original-radio:not(:disabled)
+  + .el-radio-button__inner,
+html[data-ui-edition='liquid']
+  body
+  .el-radio-group
+  .el-radio-button__original-radio:checked
+  + .el-radio-button__inner {
+  font-weight: 600;
+  color: var(--tx) !important;
+  background: var(--pill) !important;
+  border: 0 !important;
+  outline: none !important;
+  box-shadow: var(--pillsh) !important;
+}
+
+html[data-ui-edition='liquid']
+  body
+  .el-radio-group
+  .el-radio-button__original-radio:focus-visible
+  + .el-radio-button__inner {
+  outline: none !important;
+  box-shadow:
+    var(--pillsh), 0 0 0 2px var(--ink-ctl-s2) !important;
+}
+
+/* ------------------------------------------------------------------ */
+/* 4. 表单输入：克制 10px 上限圆角 + 单层焦点环（消除双框与日期缝线）     */
+/* ------------------------------------------------------------------ */
+html[data-ui-edition='liquid'] .el-input__wrapper,
+html[data-ui-edition='liquid'] .el-textarea__inner,
+html[data-ui-edition='liquid'] .el-select__wrapper {
+  background: var(--inp-bg);
+  border-radius: min(10px, var(--rc));
+  box-shadow: inset 0 0 0 1px var(--line2);
+  transition:
+    background-color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+/* 日期 / 数字输入外层容器去重描边，只由内层 wrapper 画唯一 1px 细线 */
+html[data-ui-edition='liquid'] .el-date-editor.el-input,
+html[data-ui-edition='liquid'] .el-date-editor.el-input__wrapper {
+  --el-date-editor-width: 100%;
+  background: transparent;
+}
+
+html[data-ui-edition='liquid'] .el-date-editor.el-input .el-input__wrapper {
+  width: 100%;
+  background: var(--inp-bg);
+  border-radius: min(10px, var(--rc));
+  box-shadow: inset 0 0 0 1px var(--line2);
+}
+
+html[data-ui-edition='liquid'] .el-textarea .el-input__count,
+html[data-ui-edition='liquid'] .el-input .el-input__count-inner {
+  color: var(--tx3);
+  background: transparent;
+}
+
+html[data-ui-edition='liquid'] .el-input-number__decrease,
+html[data-ui-edition='liquid'] .el-input-number__increase {
+  color: var(--tx2);
+  background: transparent;
+  border-color: var(--line);
+}
+
+html[data-ui-edition='liquid'] .el-input-number__decrease:hover,
+html[data-ui-edition='liquid'] .el-input-number__increase:hover {
+  color: var(--tx);
+  background: var(--hov);
+}
+
+html[data-ui-edition='liquid'] .el-input-group__append,
+html[data-ui-edition='liquid'] .el-input-group__prepend {
+  color: var(--tx2);
+  background: var(--ink-ctl-s);
+  border-color: var(--line2);
+  box-shadow: inset 0 0 0 1px var(--line2);
+}
+
+html[data-ui-edition='liquid'] .el-input__wrapper:hover,
+html[data-ui-edition='liquid'] .el-textarea__inner:hover,
+html[data-ui-edition='liquid'] .el-select__wrapper:hover {
+  box-shadow: inset 0 0 0 1px var(--line2);
+}
+
+html[data-ui-edition='liquid'] .el-input__wrapper.is-focus,
+html[data-ui-edition='liquid'] .el-input.is-focus .el-input__wrapper,
+html[data-ui-edition='liquid'] .el-textarea__inner:focus,
+html[data-ui-edition='liquid'] .el-select__wrapper.is-focused {
+  background: var(--inp-focus);
+  outline: none;
+  box-shadow:
+    inset 0 0 0 1px var(--ink-ctl), 0 0 0 3px var(--ink-ctl-s);
+}
+
+/* 键盘可达性：只在键盘操作时出现外框，鼠标点击不留框 */
+html[data-ui-edition='liquid'] :focus:not(:focus-visible) {
+  outline: none;
+}
+
+html[data-ui-edition='liquid'] .el-input__inner:focus-visible,
+html[data-ui-edition='liquid'] .el-textarea__inner:focus-visible {
+  outline: none;
+}
+
+/* ------------------------------------------------------------------ */
+/* 5. teleported 弹层（挂在 body 下，靠 <html> 属性命中）               */
+/* ------------------------------------------------------------------ */
+html[data-ui-edition='liquid'] .el-select-dropdown,
+html[data-ui-edition='liquid'] .el-picker-panel,
+html[data-ui-edition='liquid'] .el-dropdown-menu,
+html[data-ui-edition='liquid'] .el-popover,
+html[data-ui-edition='liquid'] .el-dialog,
+html[data-ui-edition='liquid'] .el-drawer {
+  color: var(--tx);
+  background: var(--pop-bg);
+  border: 1px solid var(--pop-rim);
+  border-radius: calc(var(--r) + 2px);
+  box-shadow:
+    var(--pop-sh), inset 0 1px 0 var(--hi);
+  -webkit-backdrop-filter: blur(var(--blur-pop)) saturate(1.6);
+  backdrop-filter: blur(var(--blur-pop)) saturate(1.6);
+}
+
+html[data-ui-edition='liquid'] .el-select-dropdown__item {
+  color: var(--tx2);
+  border-radius: 7px;
+}
+
+html[data-ui-edition='liquid'] .el-select-dropdown__item.hover,
+html[data-ui-edition='liquid'] .el-select-dropdown__item:hover {
+  color: var(--tx);
+  background: var(--hov);
+}
+
+html[data-ui-edition='liquid'] .el-select-dropdown__item.is-selected {
+  font-weight: 600;
+  color: var(--tx);
+}
+
+html[data-ui-edition='liquid'] .el-dropdown-menu__item {
+  color: var(--tx2);
+  border-radius: 7px;
+}
+
+html[data-ui-edition='liquid'] .el-dropdown-menu__item:hover {
+  color: var(--tx);
+  background: var(--hov);
+}
+
+html[data-ui-edition='liquid'] .el-dialog__header,
+html[data-ui-edition='liquid'] .el-drawer__header {
+  color: var(--tx);
+}
+
+html[data-ui-edition='liquid'] .el-dialog__title,
+html[data-ui-edition='liquid'] .el-drawer__title {
+  font-weight: 600;
+  color: var(--tx);
+}
+
+html[data-ui-edition='liquid'] .el-overlay {
+  background: var(--scrim);
+}
+
+/* 日期面板：今天指示点 + 选中态单色（完整规则见 5.2） */
+html[data-ui-edition='liquid'] .el-date-table td.today .el-date-table-cell__text {
+  font-weight: 600;
+  color: var(--tx);
+}
+
+html[data-ui-edition='liquid'] .el-date-table td.current .el-date-table-cell__text,
+html[data-ui-edition='liquid'] .el-date-table td.start-date .el-date-table-cell__text,
+html[data-ui-edition='liquid'] .el-date-table td.end-date .el-date-table-cell__text {
+  color: var(--ink-ctl-tx);
+  background: var(--ink-ctl);
+}
+
+/* ------------------------------------------------------------------ */
+/* 5.1 弹窗 / 抽屉：独立悬浮玻璃材质（Phase 4 收口）                     */
+/*   顶部 1px 陶瓷高光 + 克制入场过渡；老版 classic 完全不受影响         */
+/* ------------------------------------------------------------------ */
+html[data-ui-edition='liquid'] .el-overlay-dialog .el-dialog,
+html[data-ui-edition='liquid'] .el-dialog,
+html[data-ui-edition='liquid'] .el-message-box {
+  position: relative;
+  color: var(--tx);
+  background: var(--pop-bg);
+  border: 1px solid var(--pop-rim);
+  border-radius: calc(var(--r) + 4px);
+  box-shadow:
+    var(--pop-sh), inset 0 1px 0 var(--hi);
+  -webkit-backdrop-filter: blur(var(--blur-pop)) saturate(1.6);
+  backdrop-filter: blur(var(--blur-pop)) saturate(1.6);
+}
+
+/* 顶部 1px 陶瓷高光切线：把悬浮面与底纸拉开一层（弹窗 / 确认框 / 抽屉通用） */
+html[data-ui-edition='liquid'] .el-dialog::before,
+html[data-ui-edition='liquid'] .el-message-box::before,
+html[data-ui-edition='liquid'] .el-drawer::before {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 2;
+  height: 1px;
+  pointer-events: none;
+  content: '';
+  background: var(--rim-top);
+}
+
+/* 弹窗 / 抽屉本体不裁切：圆角由子块（header/body/footer）各自继承，避免内容被切边 */
+html[data-ui-edition='liquid'] .el-dialog,
+html[data-ui-edition='liquid'] .el-message-box {
+  overflow: visible;
+}
+
+/* 全屏弹窗（Dialog 组件 fullscreen 态）要保留自身滚动，贴边不圆角 */
+html[data-ui-edition='liquid'] .el-dialog.is-fullscreen {
+  overflow: auto;
+  border: 0;
+  border-radius: 0;
+}
+
+html[data-ui-edition='liquid'] .el-dialog.is-fullscreen::before {
+  display: none;
+}
+
+html[data-ui-edition='liquid'] .el-dialog.is-fullscreen .el-dialog__header,
+html[data-ui-edition='liquid'] .el-dialog.is-fullscreen .el-dialog__footer {
+  border-radius: 0;
+}
+
+html[data-ui-edition='liquid'] .el-dialog__header {
+  border-radius: calc(var(--r) + 3px) calc(var(--r) + 3px) 0 0;
+}
+
+html[data-ui-edition='liquid'] .el-dialog__footer {
+  border-radius: 0 0 calc(var(--r) + 3px) calc(var(--r) + 3px);
+}
+
+/* 克制入场：接管 Element 自带的 dialog-fade-in（-20px 上浮），改成轻微上浮 + 淡入 */
+@keyframes lg-dialog-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes lg-dialog-fade-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+
+  to {
+    opacity: 0;
+    transform: translateY(6px) scale(0.99);
+  }
+}
+
+html[data-ui-edition='liquid'] .dialog-fade-enter-active .el-overlay-dialog {
+  animation: lg-dialog-fade-in 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+html[data-ui-edition='liquid'] .dialog-fade-leave-active .el-overlay-dialog {
+  animation: lg-dialog-fade-out 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* 抽屉：只接管入场动效；出场沿用 Element 的位移，避免与 transform 过渡打架 */
+html[data-ui-edition='liquid'] .el-drawer-fade-enter-active .el-drawer {
+  animation: lg-dialog-fade-in 0.32s cubic-bezier(0.2, 0.85, 0.25, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-ui-edition='liquid'] .dialog-fade-enter-active .el-overlay-dialog,
+  html[data-ui-edition='liquid'] .dialog-fade-leave-active .el-overlay-dialog,
+  html[data-ui-edition='liquid'] .el-drawer-fade-enter-active .el-drawer {
+    animation: none;
+  }
+}
+
+/* 右侧抽屉：与弹窗同一套悬浮玻璃，但只圆左缘（贴边不圆角） */
+html[data-ui-edition='liquid'] .el-drawer {
+  color: var(--tx);
+  background: var(--pop-bg);
+  border: 0;
+  border-left: 1px solid var(--pop-rim);
+  box-shadow: var(--pop-sh);
+  -webkit-backdrop-filter: blur(var(--blur-pop)) saturate(1.6);
+  backdrop-filter: blur(var(--blur-pop)) saturate(1.6);
+}
+
+html[data-ui-edition='liquid'] .el-drawer__header {
+  margin-bottom: 0;
+  padding: 16px 20px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+html[data-ui-edition='liquid'] .el-drawer__body {
+  padding: 16px 20px 20px;
+  color: var(--tx);
+  background: transparent;
+}
+
+html[data-ui-edition='liquid'] .el-drawer__footer {
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--line);
+}
+
+html[data-ui-edition='liquid'] .el-dialog__header {
+  padding: 16px 20px 12px;
+  margin-right: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+html[data-ui-edition='liquid'] .el-dialog__body {
+  padding: 16px 20px;
+  color: var(--tx);
+  background: transparent;
+}
+
+html[data-ui-edition='liquid'] .el-dialog__footer {
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--line);
+}
+
+/* 关闭键：24px 圆形浅压印，不用主色 */
+html[data-ui-edition='liquid'] .el-dialog__headerbtn,
+html[data-ui-edition='liquid'] .el-drawer__close-btn {
+  top: 14px;
+  right: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: var(--tx2);
+  background: var(--ink-ctl-s);
+  border: 0;
+  border-radius: 50%;
+  transition: background-color 0.14s ease;
+}
+
+html[data-ui-edition='liquid'] .el-dialog__headerbtn:hover,
+html[data-ui-edition='liquid'] .el-drawer__close-btn:hover {
+  color: var(--tx);
+  background: var(--ink-ctl-s2);
+}
+
+/* 底栏统一「[取消] [主操作]」单色炭黑控件；危险操作保留语义色 */
+html[data-ui-edition='liquid'] .el-dialog__footer,
+html[data-ui-edition='liquid'] .el-drawer__footer,
+html[data-ui-edition='liquid'] .el-message-box__btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+html[data-ui-edition='liquid'] body .el-dialog__footer .el-button,
+html[data-ui-edition='liquid'] body .el-drawer__footer .el-button,
+html[data-ui-edition='liquid'] body .el-message-box__btns .el-button {
+  height: 34px;
+  padding: 0 16px;
+  margin-left: 0;
+  font-weight: 500;
+  border-radius: 999px;
+  transition:
+    background-color 0.16s ease,
+    color 0.16s ease,
+    transform 0.16s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+html[data-ui-edition='liquid'] .el-dialog__footer > .el-button:active,
+html[data-ui-edition='liquid'] .el-drawer__footer > .el-button:active,
+html[data-ui-edition='liquid'] .el-message-box__btns > .el-button:active {
+  transform: scale(0.97);
+}
+
+/* 次操作（取消）：浅压印无描边 */
+html[data-ui-edition='liquid']
+  .el-dialog__footer
+  > .el-button:not(.el-button--primary):not(.el-button--danger):not(.is-link):not(.is-text),
+html[data-ui-edition='liquid']
+  .el-drawer__footer
+  > .el-button:not(.el-button--primary):not(.el-button--danger):not(.is-link):not(.is-text),
+html[data-ui-edition='liquid']
+  .el-message-box__btns
+  > .el-button:not(.el-button--primary):not(.el-button--danger):not(.is-link):not(.is-text) {
+  color: var(--tx);
+  background: var(--ink-ctl-s);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+html[data-ui-edition='liquid']
+  .el-dialog__footer
+  > .el-button:not(.el-button--primary):not(.el-button--danger):not(.is-link):not(.is-text):hover,
+html[data-ui-edition='liquid']
+  .el-drawer__footer
+  > .el-button:not(.el-button--primary):not(.el-button--danger):not(.is-link):not(.is-text):hover,
+html[data-ui-edition='liquid']
+  .el-message-box__btns
+  > .el-button:not(.el-button--primary):not(.el-button--danger):not(.is-link):not(.is-text):hover {
+  background: var(--ink-ctl-s2);
+  border-color: transparent;
+}
+
+/* 主操作：单色炭黑实心（--ink-ctl），不用品牌蓝 */
+html[data-ui-edition='liquid'] .el-dialog__footer > .el-button--primary,
+html[data-ui-edition='liquid'] .el-drawer__footer > .el-button--primary,
+html[data-ui-edition='liquid'] .el-message-box__btns > .el-button--primary {
+  color: var(--ink-ctl-tx);
+  background: var(--ink-ctl);
+  border-color: var(--ink-ctl);
+  box-shadow: 0 4px 12px -4px rgba(var(--sh), 0.28);
+}
+
+html[data-ui-edition='liquid'] .el-dialog__footer > .el-button--primary:hover,
+html[data-ui-edition='liquid'] .el-drawer__footer > .el-button--primary:hover,
+html[data-ui-edition='liquid'] .el-message-box__btns > .el-button--primary:hover {
+  background: var(--ink-ctl-h);
+  border-color: var(--ink-ctl-h);
+}
+
+html[data-ui-edition='liquid'] .el-dialog__footer > .el-button--primary.is-disabled,
+html[data-ui-edition='liquid'] .el-drawer__footer > .el-button--primary.is-disabled,
+html[data-ui-edition='liquid'] .el-message-box__btns > .el-button--primary.is-disabled {
+  color: var(--tx-dis);
+  background: var(--ink-ctl-s);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/* 危险操作：保留语义信号，仅用于破坏性确认 */
+html[data-ui-edition='liquid'] .el-dialog__footer > .el-button--danger,
+html[data-ui-edition='liquid'] .el-drawer__footer > .el-button--danger,
+html[data-ui-edition='liquid'] .el-message-box__btns > .el-button--danger {
+  color: var(--bad);
+  background: var(--bad-s);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/* 弹窗 / 抽屉正文：只做纵向滚动；横向由内部块自己收，不在容器上二次裁切 */
+html[data-ui-edition='liquid'] .el-dialog__body,
+html[data-ui-edition='liquid'] .el-drawer__body {
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+/* 弹窗 / 抽屉内的表格与表单不得撑破容器 */
+html[data-ui-edition='liquid'] .el-dialog__body .el-table,
+html[data-ui-edition='liquid'] .el-drawer__body .el-table {
+  max-width: 100%;
+}
+
+/* ------------------------------------------------------------------ */
+/* 5.2 日期面板：今天指示点 + 选中态胶囊高亮                             */
+/* ------------------------------------------------------------------ */
+html[data-ui-edition='liquid'] .el-picker-panel,
+html[data-ui-edition='liquid'] .el-date-picker {
+  --el-datepicker-text-color: var(--tx);
+  --el-datepicker-off-text-color: var(--tx-ph);
+  --el-datepicker-border-color: var(--line2);
+  --el-datepicker-inner-border-color: var(--line);
+  --el-datepicker-inrange-bg-color: var(--ink-ctl-s);
+  --el-datepicker-inrange-hover-bg-color: var(--ink-ctl-s2);
+  --el-datepicker-active-color: var(--ink-ctl);
+  --el-datepicker-hover-text-color: var(--tx);
+  --el-datepicker-icon-color: var(--tx3);
+  color: var(--tx);
+  background: var(--pop-bg);
+  border: 1px solid var(--pop-rim);
+  border-radius: calc(var(--r) + 2px);
+  box-shadow:
+    var(--pop-sh), inset 0 1px 0 var(--hi);
+  -webkit-backdrop-filter: blur(var(--blur-pop)) saturate(1.6);
+  backdrop-filter: blur(var(--blur-pop)) saturate(1.6);
+}
+
+html[data-ui-edition='liquid'] .el-date-table th {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--tx3);
+  border-bottom: 1px solid var(--line);
+}
+
+html[data-ui-edition='liquid'] .el-date-table td.in-range .el-date-table-cell {
+  background: var(--ink-ctl-s);
+}
+
+html[data-ui-edition='liquid'] .el-date-table td .el-date-table-cell__text {
+  border-radius: 999px;
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease;
+}
+
+html[data-ui-edition='liquid'] .el-date-table td .el-date-table-cell:hover {
+  background: var(--hov);
+}
+
+/* 今天：主色字 + 底部 3.5px 单色指示点（对齐原型 .cdate-day.today） */
+html[data-ui-edition='liquid'] .el-date-table td.today {
+  position: relative;
+}
+
+html[data-ui-edition='liquid'] .el-date-table td.today .el-date-table-cell__text {
+  font-weight: 600;
+  color: var(--tx);
+  box-shadow: inset 0 0 0 1px var(--line2);
+}
+
+html[data-ui-edition='liquid'] .el-date-table td.today::after {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  width: 3.5px;
+  height: 3.5px;
+  margin-left: -1.75px;
+  pointer-events: none;
+  content: '';
+  background: var(--ink-ctl);
+  border-radius: 50%;
+}
+
+/* 选中态：单色炭黑胶囊高亮 */
+html[data-ui-edition='liquid'] .el-date-table td.current .el-date-table-cell__text,
+html[data-ui-edition='liquid'] .el-date-table td.start-date .el-date-table-cell__text,
+html[data-ui-edition='liquid'] .el-date-table td.end-date .el-date-table-cell__text {
+  font-weight: 600;
+  color: var(--ink-ctl-tx);
+  background: var(--ink-ctl);
+  box-shadow: none;
+}
+
+html[data-ui-edition='liquid']
+  .el-date-table
+  td.current.today
+  .el-date-table-cell__text,
+html[data-ui-edition='liquid']
+  .el-date-table
+  td.start-date.today
+  .el-date-table-cell__text,
+html[data-ui-edition='liquid'] .el-date-table td.end-date.today .el-date-table-cell__text {
+  color: var(--ink-ctl-tx);
+  background: var(--ink-ctl);
+  box-shadow: none;
+}
+
+html[data-ui-edition='liquid'] .el-date-table td.current.today::after,
+html[data-ui-edition='liquid'] .el-date-table td.start-date.today::after,
+html[data-ui-edition='liquid'] .el-date-table td.end-date.today::after {
+  background: var(--ink-ctl-tx);
+}
+
+/* 月 / 年面板同一套「今天」与选中态 */
+html[data-ui-edition='liquid'] .el-month-table td.today .el-date-table-cell__text,
+html[data-ui-edition='liquid'] .el-year-table td.today .el-date-table-cell__text {
+  font-weight: 600;
+  color: var(--tx);
+  box-shadow: inset 0 0 0 1px var(--line2);
+}
+
+html[data-ui-edition='liquid'] .el-month-table td.current .el-date-table-cell__text,
+html[data-ui-edition='liquid'] .el-year-table td.current .el-date-table-cell__text {
+  font-weight: 600;
+  color: var(--ink-ctl-tx);
+  background: var(--ink-ctl);
+}
+
+/* 面板底部「此刻 / 确定」与快捷链接 */
+html[data-ui-edition='liquid'] .el-picker-panel__footer {
+  background: transparent;
+  border-top: 1px solid var(--line);
+}
+
+html[data-ui-edition='liquid'] .el-picker-panel__shortcut,
+html[data-ui-edition='liquid'] .el-date-picker__header-label {
+  color: var(--tx2);
+}
+
+html[data-ui-edition='liquid'] .el-date-picker__header-label:hover {
+  color: var(--tx);
+}
+
+/* ------------------------------------------------------------------ */
+/* 5.3 空态 / 骨架 / 警示态：浅深双色高对比适配                          */
+/* ------------------------------------------------------------------ */
+html[data-ui-edition='liquid'] .el-empty {
+  --el-empty-padding: 32px 0;
+  --el-empty-image-width: 96px;
+  --el-empty-description-margin-top: 12px;
+  --el-empty-bottom-margin-top: 12px;
+  --el-empty-fill-color-0: transparent;
+  --el-empty-fill-color-1: var(--line);
+  --el-empty-fill-color-2: var(--line);
+  --el-empty-fill-color-3: var(--line2);
+  --el-empty-fill-color-4: var(--line2);
+  --el-empty-fill-color-5: var(--line2);
+  --el-empty-fill-color-6: var(--tx3);
+  --el-empty-fill-color-7: var(--tx3);
+  --el-empty-fill-color-8: var(--tx3);
+  --el-empty-fill-color-9: var(--tx3);
+  --el-svg-monochrome-grey: var(--tx-dis);
+  color: var(--tx2);
+}
+
+html[data-ui-edition='liquid'] .el-empty__description p {
+  font-size: 13px;
+  color: var(--tx3);
+}
+
+html[data-ui-edition='liquid'] .el-empty__image svg {
+  color: var(--tx-dis);
+  fill: currentcolor;
+}
+
+html[data-ui-edition='liquid'] .el-skeleton {
+  --el-skeleton-color: var(--skel-a);
+  --el-skeleton-to-color: var(--skel-b);
+}
+
+html[data-ui-edition='liquid'] .el-skeleton__first-line,
+html[data-ui-edition='liquid'] .el-skeleton__paragraph,
+html[data-ui-edition='liquid'] .el-skeleton__item {
+  background: var(--skel-a);
+  border-radius: 6px;
+}
+
+/*
+  骨架屏微光：只用 opacity 呼吸，不用渐变扫光（零花哨渐变）。
+  Element 默认的 linear-gradient 扫光在这里被整体关掉。
+*/
+html[data-ui-edition='liquid'] .el-skeleton.is-animated .el-skeleton__item {
+  background: var(--skel-a);
+  animation: lg-skeleton-breathe 1.4s ease-in-out infinite;
+}
+
+@keyframes lg-skeleton-breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-ui-edition='liquid'] .el-skeleton.is-animated .el-skeleton__item {
+    animation: none;
+  }
+}
+
+/* 警示 / 错误提示：去掉 Element 的浅色底，统一语义色 + 1px 内描边 */
+html[data-ui-edition='liquid'] .el-alert {
+  padding: 10px 14px;
+  color: var(--tx);
+  background: var(--subtle-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--rc);
+  box-shadow: none;
+}
+
+html[data-ui-edition='liquid'] .el-alert__title {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--tx);
+}
+
+html[data-ui-edition='liquid'] .el-alert__description {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--tx2);
+}
+
+html[data-ui-edition='liquid'] .el-alert--info.is-light,
+html[data-ui-edition='liquid'] .el-alert--primary.is-light {
+  color: var(--tx);
+  background: var(--subtle-bg);
+  border-color: var(--line);
+}
+
+html[data-ui-edition='liquid'] .el-alert--info.is-light .el-alert__title,
+html[data-ui-edition='liquid'] .el-alert--info.is-light .el-alert__description,
+html[data-ui-edition='liquid'] .el-alert--primary.is-light .el-alert__title,
+html[data-ui-edition='liquid'] .el-alert--primary.is-light .el-alert__description {
+  color: var(--tx2);
+}
+
+html[data-ui-edition='liquid'] .el-alert--info.is-light .el-alert__icon,
+html[data-ui-edition='liquid'] .el-alert--primary.is-light .el-alert__icon {
+  color: var(--tx3);
+}
+
+html[data-ui-edition='liquid'] .el-alert--success.is-light {
+  color: var(--ok);
+  background: var(--ok-s);
+  border-color: transparent;
+}
+
+html[data-ui-edition='liquid'] .el-alert--success.is-light .el-alert__title,
+html[data-ui-edition='liquid'] .el-alert--success.is-light .el-alert__description {
+  color: var(--ok);
+}
+
+html[data-ui-edition='liquid'] .el-alert--warning.is-light {
+  color: var(--warn);
+  background: var(--warn-s);
+  border-color: transparent;
+}
+
+html[data-ui-edition='liquid'] .el-alert--warning.is-light .el-alert__title,
+html[data-ui-edition='liquid'] .el-alert--warning.is-light .el-alert__description {
+  color: var(--warn);
+}
+
+html[data-ui-edition='liquid'] .el-alert--error.is-light {
+  color: var(--bad);
+  background: var(--bad-s);
+  border-color: transparent;
+}
+
+html[data-ui-edition='liquid'] .el-alert--error.is-light .el-alert__title,
+html[data-ui-edition='liquid'] .el-alert--error.is-light .el-alert__description {
+  color: var(--bad);
+}
+
+/* 表单校验错误态（金额换算提示见 5.4） */
+html[data-ui-edition='liquid'] .el-form-item__error {
+  font-size: 11.5px;
+  color: var(--bad);
+}
+
+html[data-ui-edition='liquid'] .el-form-item.is-error .el-input__wrapper,
+html[data-ui-edition='liquid'] .el-form-item.is-error .el-textarea__inner,
+html[data-ui-edition='liquid'] .el-form-item.is-error .el-select__wrapper {
+  box-shadow: inset 0 0 0 1px var(--bad);
+}
+
+html[data-ui-edition='liquid'] .el-form-item.is-error .el-input__wrapper.is-focus,
+html[data-ui-edition='liquid'] .el-form-item.is-error .el-textarea__inner:focus {
+  box-shadow:
+    inset 0 0 0 1px var(--bad), 0 0 0 3px var(--bad-s);
+}
+
+/* 局部 loading 遮罩：玻璃底不压暗文字；全屏遮罩仍用底纸色，避免整页发灰 */
+html[data-ui-edition='liquid'] .el-loading-mask {
+  background: var(--pop-bg);
+  -webkit-backdrop-filter: blur(var(--blur)) saturate(1.3);
+  backdrop-filter: blur(var(--blur)) saturate(1.3);
+}
+
+html[data-ui-edition='liquid'] .el-loading-mask.is-fullscreen {
+  background: var(--bg1);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html[data-ui-edition='liquid'] .el-loading-spinner .path {
+  stroke: var(--ink-ctl);
+}
+
+html[data-ui-edition='liquid'] .el-loading-text {
+  font-size: 12px;
+  color: var(--tx3);
+}
+
+/* ------------------------------------------------------------------ */
+/* 5.4 金额换算提示与输入框旁辅助态                                    */
+/*   页面统一挂 .amt-tip（如「≈ 1.25 万」），浅深双色都保证可读          */
+/* ------------------------------------------------------------------ */
+html[data-ui-edition='liquid'] .amt-tip {
+  margin-top: 4px;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--tx3);
+}
+
+html[data-ui-edition='liquid'] .amt-tip.is-bad {
+  color: var(--bad);
+}
+
+/* 表单里的小字说明（如「按本方合同签订日填写」）统一走三级灰 */
+html[data-ui-edition='liquid'] .el-form-item__label {
+  font-weight: 500;
+  color: var(--tx2);
+}
+
+html[data-ui-edition='liquid'] .el-form-item__content {
+  color: var(--tx);
+}
+
+html[data-ui-edition='liquid'] .el-radio__label,
+html[data-ui-edition='liquid'] .el-checkbox__label {
+  color: var(--tx);
+}
+
+html[data-ui-edition='liquid'] .el-radio__input.is-checked + .el-radio__label,
+html[data-ui-edition='liquid'] .el-checkbox__input.is-checked + .el-checkbox__label {
+  color: var(--tx);
+}
+
+/* 单选 / 复选的选中芯统一单色炭黑（--ink-ctl），不用品牌蓝 */
+html[data-ui-edition='liquid'] .el-radio__input.is-checked .el-radio__inner,
+html[data-ui-edition='liquid'] .el-checkbox__input.is-checked .el-checkbox__inner {
+  background: var(--ink-ctl);
+  border-color: var(--ink-ctl);
+}
+
+html[data-ui-edition='liquid'] .el-radio__input.is-checked .el-radio__inner::after {
+  background: var(--ink-ctl-tx);
+}
+
+html[data-ui-edition='liquid'] .el-checkbox__input.is-checked .el-checkbox__inner::after {
+  border-color: var(--ink-ctl-tx);
+}
+
+html[data-ui-edition='liquid'] .el-radio__inner:hover,
+html[data-ui-edition='liquid'] .el-checkbox__inner:hover {
+  border-color: var(--ink-ctl);
+}
+
+/* 暗黑极光下未勾选复选框不再隐身：给足可见的浅底与描边 */
+html[data-ui-edition='liquid'][data-theme='dark'] .el-checkbox__inner,
+html[data-ui-edition='liquid'].dark .el-checkbox__inner {
+  background-color: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.42);
+}
+
+/* 开关：选中态同样是单色炭黑 */
+html[data-ui-edition='liquid'] .el-switch.is-checked .el-switch__core {
+  background: var(--ink-ctl);
+  border-color: var(--ink-ctl);
+}
+
+/* 暗色专项（e2e-full v4 新 P1-2）：--ink-ctl 在夜间是近白（#eef3fa），
+   轨道与白色滑块同色，开关变成纯白椭圆、看不出状态。
+   夜间选中态改用主色轨道 + 白色滑块；未选中用深灰轨道，状态一眼可辨。 */
+html[data-ui-edition='liquid'][data-theme='dark'] .el-switch.is-checked .el-switch__core,
+html[data-ui-edition='liquid'].dark .el-switch.is-checked .el-switch__core {
+  background: var(--ac, var(--el-color-primary));
+  border-color: var(--ac, var(--el-color-primary));
+}
+
+html[data-ui-edition='liquid'][data-theme='dark'] .el-switch.is-checked .el-switch__action,
+html[data-ui-edition='liquid'].dark .el-switch.is-checked .el-switch__action {
+  color: var(--el-color-primary);
+  background: #fff;
+}
+
+html[data-ui-edition='liquid'][data-theme='dark'] .el-switch:not(.is-checked) .el-switch__core,
+html[data-ui-edition='liquid'].dark .el-switch:not(.is-checked) .el-switch__core {
+  background: var(--el-border-color);
+  border-color: var(--el-border-color);
+}
+
+/* 输入框禁用态：不要比底纸更白 */
+html[data-ui-edition='liquid'] .el-input.is-disabled .el-input__wrapper,
+html[data-ui-edition='liquid'] .el-textarea.is-disabled .el-textarea__inner,
+html[data-ui-edition='liquid'] .el-select.is-disabled .el-select__wrapper {
+  color: var(--tx-dis);
+  background: var(--subtle-bg);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+html[data-ui-edition='liquid'] .el-input__inner::placeholder,
+html[data-ui-edition='liquid'] .el-textarea__inner::placeholder {
+  color: var(--tx-ph);
+}
+
+/* ------------------------------------------------------------------ */
+/* 6. 分页、标签、分割线、页签与上传区（全站玻璃融合，消除硬白/硬黑补丁） */
+/* ------------------------------------------------------------------ */
+html[data-ui-edition='liquid'] .el-pagination {
+  --el-pagination-bg-color: transparent;
+  --el-pagination-text-color: var(--tx2);
+  --el-pagination-button-color: var(--tx2);
+  --el-pagination-hover-color: var(--tx);
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-ui-edition='liquid'] .el-pagination .el-pager li,
+html[data-ui-edition='liquid'] .el-pagination button.btn-prev,
+html[data-ui-edition='liquid'] .el-pagination button.btn-next {
+  min-width: 28px;
+  height: 28px;
+  line-height: 28px;
+  color: var(--tx2);
+  background: transparent;
+  border-radius: 7px;
+}
+
+html[data-ui-edition='liquid'] .el-pagination .el-pager li:hover,
+html[data-ui-edition='liquid'] .el-pagination button.btn-prev:hover,
+html[data-ui-edition='liquid'] .el-pagination button.btn-next:hover {
+  color: var(--tx);
+  background: var(--hov);
+}
+
+html[data-ui-edition='liquid'] .el-pagination .el-pager li.is-active {
+  font-weight: 600;
+  color: var(--ink-ctl-tx);
+  background: var(--ink-ctl);
+}
+
+html[data-ui-edition='liquid'] .el-tag {
+  border-radius: 999px;
+}
+
+/* 消除 apple-edition.scss 在 el-divider__text 上留下的实心背景补丁，也不让横线穿过文字 */
+html[data-ui-edition='liquid'] body .el-divider--horizontal {
+  border-top-color: var(--line);
+}
+
+html[data-ui-edition='liquid'] body .el-divider--horizontal:has(.el-divider__text) {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  height: auto;
+  border-top: 0 !important;
+}
+
+html[data-ui-edition='liquid'] body .el-divider--horizontal:has(.el-divider__text)::after {
+  flex: 1;
+  height: 1px;
+  content: '';
+  background: var(--line);
+}
+
+html[data-ui-edition='liquid'] body .el-divider--horizontal:has(.el-divider__text.is-center)::before,
+html[data-ui-edition='liquid'] body .el-divider--horizontal:has(.el-divider__text.is-right)::before {
+  flex: 1;
+  height: 1px;
+  content: '';
+  background: var(--line);
+}
+
+html[data-ui-edition='liquid'] body .el-divider--horizontal:has(.el-divider__text.is-right)::after {
+  display: none;
+}
+
+html[data-ui-edition='liquid'] body .el-divider__text {
+  position: static !important;
+  flex: none;
+  padding: 0 !important;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--tx3);
+  background: transparent !important;
+  transform: none !important;
+}
+
+/* 详情与弹窗页签：对齐液态玻璃单色焦点，不再混入老版蓝色激活条 */
+html[data-ui-edition='liquid'] body .el-tabs__item {
+  color: var(--tx2);
+}
+
+html[data-ui-edition='liquid'] body .el-tabs__item:hover,
+html[data-ui-edition='liquid'] body .el-tabs__item.is-active {
+  color: var(--tx);
+  font-weight: 600;
+}
+
+html[data-ui-edition='liquid'] body .el-tabs__active-bar {
+  background: var(--ink-ctl);
+}
+
+html[data-ui-edition='liquid'] body .el-tabs__nav-wrap::after {
+  background: var(--line);
+}
+
+/* 抽屉/弹窗内的上传区域、描述列表与折叠面板：透明融合玻璃底 */
+html[data-ui-edition='liquid'] .el-upload-dragger {
+  color: var(--tx2);
+  background: var(--inp-bg);
+  border: 1px dashed var(--line2);
+  border-radius: min(10px, var(--rc));
+}
+
+html[data-ui-edition='liquid'] .el-upload-dragger:hover {
+  border-color: var(--ink-ctl);
+  background: var(--inp-focus);
+}
+
+html[data-ui-edition='liquid'] .el-upload-list__item {
+  color: var(--tx);
+  border-radius: 8px;
+}
+
+html[data-ui-edition='liquid'] .el-upload-list__item:hover {
+  background: var(--hov);
+}
+
+html[data-ui-edition='liquid'] .el-descriptions__body,
+html[data-ui-edition='liquid'] .el-collapse,
+html[data-ui-edition='liquid'] .el-collapse-item__header,
+html[data-ui-edition='liquid'] .el-collapse-item__wrap {
+  color: var(--tx);
+  background: transparent;
+  border-color: var(--line);
+}
+
+/* 默认次按钮与 plain 主按钮：半透明液态玻璃融合，告别硬白/硬黑砖块与暗黑淡蓝字 */
+html[data-ui-edition='liquid'] body .el-button--default:not(.is-link):not(.is-text) {
+  color: var(--tx);
+  background: var(--inp-bg);
+  border: 1px solid var(--line2);
+  box-shadow: none;
+}
+
+html[data-ui-edition='liquid'] body .el-button--default:not(.is-link):not(.is-text):hover,
+html[data-ui-edition='liquid'] body .el-button--default:not(.is-link):not(.is-text):focus-visible {
+  color: var(--tx);
+  background: var(--inp-focus);
+  border-color: var(--line2);
+}
+
+html[data-ui-edition='liquid'] body .el-button--primary.is-plain:not(.is-link):not(.is-text) {
+  color: var(--tx);
+  background: var(--ink-ctl-s);
+  border: 1px solid var(--line2);
+  box-shadow: none;
+}
+
+html[data-ui-edition='liquid'] body .el-button--primary.is-plain:not(.is-link):not(.is-text):hover,
+html[data-ui-edition='liquid'] body .el-button--primary.is-plain:not(.is-link):not(.is-text):focus-visible {
+  color: var(--tx);
+  background: var(--ink-ctl-s2);
+  border-color: var(--line2);
+}
+
+/* ------------------------------------------------------------------ */
+/* 7. 助手侧滑推窄（保留 html.agent-open 右推 460px）                   */
+/* ------------------------------------------------------------------ */
+html[data-ui-edition='liquid'].agent-open {
+  --agent-panel-width: 460px;
+}
+
+html[data-ui-edition='liquid'].agent-open .v-layout,
+html[data-ui-edition='liquid'].agent-open .lg-main {
+  padding-right: var(--agent-panel-width);
+  transition: padding-right 0.2s ease;
+}
+
+/* ------------------------------------------------------------------ */
+/* 8. 全站主按钮单色化（压过 apple-edition 的蓝色 cobalt）              */
+/*   html[data-ui-edition='liquid'] body ... 提升特异性；不再限制直接子代 */
+/*   ，页头「新建项目」蓝保存与各页面蓝色主按钮统一为 --ink-ctl 炭黑。    */
+/* ------------------------------------------------------------------ */
+html[data-ui-edition='liquid']
+  body
+  .el-button--primary:not(.is-plain):not(.is-link):not(.is-text) {
+  color: var(--ink-ctl-tx);
+  background: var(--ink-ctl);
+  border-color: var(--ink-ctl);
+  box-shadow: 0 4px 12px -4px rgba(var(--sh), 0.28);
+}
+
+html[data-ui-edition='liquid']
+  body
+  .el-button--primary:not(.is-plain):not(.is-link):not(.is-text):hover,
+html[data-ui-edition='liquid']
+  body
+  .el-button--primary:not(.is-plain):not(.is-link):not(.is-text):focus-visible {
+  color: var(--ink-ctl-tx);
+  background: var(--ink-ctl-h);
+  border-color: var(--ink-ctl-h);
+}
+
+html[data-ui-edition='liquid']
+  body
+  .el-button--primary:not(.is-plain):not(.is-link):not(.is-text).is-disabled,
+html[data-ui-edition='liquid']
+  body
+  .el-button--primary:not(.is-plain):not(.is-link):not(.is-text).is-disabled:hover {
+  color: var(--tx-dis);
+  background: var(--ink-ctl-s);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/* 文字/链接按钮始终全透明无边框（linkBubbles === 0，绝不套单色气泡） */
+html[data-ui-edition='liquid'] body .el-button.is-link,
+html[data-ui-edition='liquid'] body .el-button.is-text {
+  background: transparent !important;
+  background-color: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+/* ------------------------------------------------------------------ */
+/* 9. 全站弹窗 / 抽屉 / popover 实时毛玻璃化（压过 apple 实底）          */
+/*   背景只有 --pop-glass-bg + blur，header/body/footer 一律透明；       */
+/*   classic 老版零污染（全部包裹在 html[data-ui-edition='liquid'] 下）。 */
+/* ------------------------------------------------------------------ */
+/* R1-07：抽屉背景不透明度设下限 0.92，玻璃浓度拉到最低也不透出底层文字；
+   表单页脚另补一层高浓度底，保证按钮/合计始终清晰可读。 */
+html[data-ui-edition='liquid'] .el-drawer {
+  background: rgba(var(--gl), max(0.92, calc(0.5 + var(--gd) * 0.42))) !important;
+  border: 0 !important;
+  border-left: 1px solid var(--pop-rim) !important;
+  border-radius: var(--r) 0 0 var(--r) !important;
+  box-shadow: var(--pop-sh) !important;
+  -webkit-backdrop-filter: blur(var(--blur-pop)) saturate(1.55) !important;
+  backdrop-filter: blur(var(--blur-pop)) saturate(1.55) !important;
+}
+
+html[data-ui-edition='liquid'] .el-drawer.is-left {
+  border-right: 1px solid var(--pop-rim) !important;
+  border-left: 0 !important;
+  border-radius: 0 var(--r) var(--r) 0 !important;
+}
+
+html[data-ui-edition='liquid'] .el-dialog,
+html[data-ui-edition='liquid'] .el-overlay-dialog .el-dialog,
+html[data-ui-edition='liquid'] .el-message-box {
+  background: var(--pop-glass-bg) !important;
+  border: 1px solid var(--pop-rim) !important;
+  border-radius: calc(var(--r) + 2px) !important;
+  box-shadow:
+    var(--pop-sh), inset 0 1px 0 var(--hi) !important;
+  -webkit-backdrop-filter: blur(var(--blur-pop)) saturate(1.55) !important;
+  backdrop-filter: blur(var(--blur-pop)) saturate(1.55) !important;
+}
+
+html[data-ui-edition='liquid'] .el-dialog__header,
+html[data-ui-edition='liquid'] .el-dialog__body,
+html[data-ui-edition='liquid'] .el-dialog__footer,
+html[data-ui-edition='liquid'] .el-drawer__header,
+html[data-ui-edition='liquid'] .el-drawer__body,
+html[data-ui-edition='liquid'] .el-message-box__content,
+html[data-ui-edition='liquid'] .el-message-box__btns {
+  background: transparent !important;
+}
+
+/* R1-07：表单抽屉页脚不随玻璃浓度透出底层文字，固定一层高浓度实底 */
+html[data-ui-edition='liquid'] .el-drawer__footer {
+  background: rgba(var(--gl), 0.94) !important;
+  border-top: 1px solid var(--line);
+}
+
+/* 弹出层内的分组表单/分组盒去掉死白死黑实底，只用细分割线分组 */
+html[data-ui-edition='liquid'] .el-drawer .af-group,
+html[data-ui-edition='liquid'] .el-drawer .af-cell,
+html[data-ui-edition='liquid'] .el-drawer .ap-form-group,
+html[data-ui-edition='liquid'] .el-drawer .el-card,
+html[data-ui-edition='liquid'] .el-dialog .af-group,
+html[data-ui-edition='liquid'] .el-dialog .af-cell,
+html[data-ui-edition='liquid'] .el-dialog .ap-form-group,
+html[data-ui-edition='liquid'] .el-dialog .el-card {
+  background: transparent !important;
+  border-color: var(--line) !important;
+  box-shadow: none !important;
+}
+
+html[data-ui-edition='liquid'] .el-popover,
+html[data-ui-edition='liquid'] .el-popper.is-light,
+html[data-ui-edition='liquid'] .el-select-dropdown,
+html[data-ui-edition='liquid'] .el-dropdown-menu,
+html[data-ui-edition='liquid'] .el-picker-panel,
+html[data-ui-edition='liquid'] .el-date-picker {
+  background: var(--pop-glass-bg) !important;
+  border: 1px solid var(--pop-rim) !important;
+  border-radius: var(--rc) !important;
+  box-shadow: var(--pop-sh) !important;
+  -webkit-backdrop-filter: blur(var(--blur-pop)) saturate(1.55) !important;
+  backdrop-filter: blur(var(--blur-pop)) saturate(1.55) !important;
+}

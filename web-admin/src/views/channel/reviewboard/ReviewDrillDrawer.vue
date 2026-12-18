@@ -13,10 +13,18 @@
 
       <div v-if="!data.items.length" class="drill__empty">这段时间没有对应的单据</div>
 
-      <div v-for="item in data.items" :key="item.id" class="drill__row" :class="{ 'is-link': !!item.target }" @click="go(item)">
+      <div
+        v-for="item in data.items"
+        :key="item.id"
+        class="drill__row"
+        :class="{ 'is-link': !!item.target }"
+        @click="go(item)"
+      >
         <div class="drill__main">
           <span class="drill__title">{{ item.title }}</span>
-          <span class="drill__meta">{{ item.date || '—' }}<template v-if="item.side"> · {{ item.side }}</template></span>
+          <span class="drill__meta"
+            >{{ item.date || '—' }}<template v-if="item.side"> · {{ item.side }}</template></span
+          >
         </div>
         <span class="drill__amount">{{ formatWan(item.amount) }}</span>
         <Icon v-if="item.target" icon="ep:right" class="drill__go" />
@@ -41,7 +49,9 @@ const open = (result: DrillResult) => {
   visible.value = true
 }
 
-const emit = defineEmits<{ (e: 'open', payload: { type: 'opportunity' | 'receipt' | 'contract'; id: number }): void }>()
+const emit = defineEmits<{
+  (e: 'open', payload: { type: 'opportunity' | 'receipt' | 'contract'; id: number }): void
+}>()
 const go = (item: { target?: { type: 'opportunity' | 'receipt' | 'contract'; id: number } }) => {
   if (!item.target) return
   emit('open', item.target)

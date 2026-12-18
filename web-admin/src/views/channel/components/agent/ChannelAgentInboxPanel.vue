@@ -37,12 +37,17 @@
           拆成卡片
         </el-button>
       </div>
+      <div v-if="canCreate && !isClassic" class="ai-inbox__quick">
+        <InboxTokenPopover />
+      </div>
     </div>
 
     <!-- E-19：已认领项目的一键全部入库（没认领的留在原位，点选项目后再入库） -->
     <div v-if="items.length && canAdopt" class="ai-inbox__bulk">
       <span class="ai-inbox__bulk-text">
-        已认领 {{ claimableCount }} 件<span v-if="claimableCount < items.length"> · 另有 {{ items.length - claimableCount }} 件还没选项目</span>
+        已认领 {{ claimableCount }} 件<span v-if="claimableCount < items.length">
+          · 另有 {{ items.length - claimableCount }} 件还没选项目</span
+        >
       </span>
       <el-button
         v-if="claimableCount"
@@ -73,12 +78,13 @@
         回车或失焦即保存到这张卡（只用改，不额外打接口；确认入库时才落库）。
       -->
       <div v-for="(card, index) in item.cards" :key="index" class="ai-inbox__card">
-        <el-checkbox v-model="card.checked" />
+        <el-checkbox v-model="card.checked" :disabled="cardLocked(item, card)" />
         <el-select
           v-model="card.kind"
           size="small"
           class="ai-inbox__kind-pick"
-          @change="markDirty(item)"
+          :disabled="cardLocked(item, card)"
+          @change="onKindChange(item, card)"
         >
           <el-option
             v-for="(label, kind) in INBOX_KIND_LABELS"
@@ -87,8 +93,9 @@
             :value="kind"
           />
         </el-select>
+        <!-- 建成新项目：项目名只在下面的「新项目名」输入框里出现一次，这里不再重复 -->
         <input
-          v-if="editingCard === `${item.id}:${index}:title`"
+          v-if="card.kind !== 'new_opportunity' && editingCard === `${item.id}:${index}:title`"
           :ref="(el) => setEditRef(el, `${item.id}:${index}:title`)"
           v-model="card.title"
           class="ai-inbox__edit"
@@ -96,11 +103,12 @@
           @blur="editingCard = ''"
         />
         <span
-          v-else
+          v-else-if="card.kind !== 'new_opportunity'"
           class="ai-inbox__title"
           :title="'点一下直接改'"
           @click="startEdit(`${item.id}:${index}:title`)"
-        >{{ card.title || '（点一下补标题）' }}</span>
+          >{{ card.title || '（点一下补标题）' }}</span
+        >
         <input
           v-if="editingCard === `${item.id}:${index}:amount`"
           :ref="(el) => setEditRef(el, `${item.id}:${index}:amount`)"
@@ -110,18 +118,26 @@
           @keydown.enter.prevent="commitAmount(card, $event)"
           @blur="commitAmount(card, $event)"
         />
+        <span v-else-if="amountLocked(item, card)" class="ai-inbox__amount is-locked">—</span>
         <span
           v-else
           class="ai-inbox__amount"
           :class="{ 'is-empty': card.amount == null }"
-          @click="startEdit(`${item.id}:${index}:amount`)"
-        >{{ card.amount == null ? '填金额' : formatAmount(card.amount, '') }}</span>
+          @click="card.amount == null || canFinance(item) ? startEdit(`${item.id}:${index}:amount`) : undefined"
+          >{{ card.amount == null ? '填金额' : formatWan(card.amount) }}</span
+        >
+        <InboxCardExtraFields
+          v-if="card.kind === 'new_opportunity' || card.kind === 'debt_promise'"
+          :card="card"
+          :can-adopt-finance="canFinance(item)"
+        />
       </div>
 
       <div class="ai-inbox__foot">
         <OpportunitySelect
           v-model="picked[item.id]"
           :placeholder="item.opportunity_name ? '可改认领项目' : '选一个项目'"
+          :fallback-label="item.opportunity_name || undefined"
           class="ai-inbox__pick"
         />
         <!-- 四期（W-10）：按钮跟后端权限对齐，没权限就不显示，避免点了才 403 -->
@@ -144,9 +160,13 @@
 import type { ComponentPublicInstance } from 'vue'
 import { InboxApi, InboxItem, INBOX_KIND_LABELS } from '@/api/channel/inbox'
 import OpportunitySelect from '../OpportunitySelect.vue'
-import { formatAmount, formatDateTime } from '../useChannelFormat'
+import { formatDateTime, formatWan } from '../useChannelFormat'
 import { uploadChannelFile, serializeFileIds, parseFileIds } from '../useChannelFiles'
 import { checkPermi } from '@/utils/permission'
+import { useUiEdition } from '@/hooks/web/useUiEdition'
+import InboxCardExtraFields from './InboxCardExtraFields.vue'
+import InboxTokenPopover from './InboxTokenPopover.vue'
+import { normalizeInboxItem, useInboxCardLock } from './useInboxCardLock'
 
 /**
  * 四期：抽屉内的「待确认收件」。
@@ -159,11 +179,20 @@ defineOptions({ name: 'ChannelAgentInboxPanel' })
 const emit = defineEmits<{ changed: [] }>()
 
 const message = useMessage()
+/** 经典老版严禁渲染快捷指令入口（零污染） */
+const { isClassic } = useUiEdition()
 /** 有投递权才显示输入区（只看不记的人不该看到「拆成卡片」） */
 const canCreate = computed(() => checkPermi(['channel:inbox:create']))
 /** 四期（W-10）：与后端 /channel/inbox/adopt、/channel/inbox/ignore 的权限码一致 */
 const canAdopt = computed(() => checkPermi(['channel:inbox:adopt']))
 const canIgnore = computed(() => checkPermi(['channel:inbox:ignore']))
+/**
+ * 行级财务许可：后端按「本人与本单关系」算好 canAdoptFinance。
+ * 没有该字段（老接口）时退回全局财务权限，避免误锁。
+ */
+const canFinance = (item: InboxItem): boolean =>
+  item.canAdoptFinance === undefined ? checkPermi(['channel:finance:secret']) : item.canAdoptFinance
+const { cardLocked, amountLocked, onKindChange } = useInboxCardLock(canFinance, message)
 const loading = ref(false)
 const text = ref('')
 const fileIds = ref('')
@@ -194,14 +223,10 @@ const commitAmount = (card: { amount?: number | null }, event: Event) => {
   editingCard.value = ''
 }
 
-const markDirty = (_item: InboxItem) => {
-  // 只用于触发一次渲染，不落库：卡片本身是待确认草稿
-  void _item
-}
-
 /** 已认领项目（能一键入库）的件数 */
 const claimableCount = computed(
-  () => items.value.filter((item) => Number(picked[item.id] ?? item.matched_opportunity_id) > 0).length
+  () =>
+    items.value.filter((item) => Number(picked[item.id] ?? item.matched_opportunity_id) > 0).length
 )
 
 /**
@@ -232,21 +257,6 @@ const adoptAll = async () => {
     emit('changed')
   } finally {
     adoptAllLoading.value = false
-  }
-}
-
-const normalize = (item: InboxItem): InboxItem => {
-  let cards = item.parsed_payload
-  if (typeof cards === 'string') {
-    try {
-      cards = JSON.parse(cards)
-    } catch {
-      cards = []
-    }
-  }
-  return {
-    ...item,
-    cards: (Array.isArray(cards) ? cards : []).map((card) => ({ ...card, checked: true }))
   }
 }
 
@@ -317,7 +327,7 @@ const load = async () => {
   loading.value = true
   try {
     const list = await InboxApi.list('pending_confirm')
-    items.value = (list ?? []).map(normalize)
+    items.value = (list ?? []).map((item) => normalizeInboxItem(item, cardLocked))
     for (const item of items.value) {
       picked[item.id] = item.matched_opportunity_id ?? undefined
     }
@@ -430,7 +440,7 @@ defineExpose({ load, pendingCount })
 }
 
 .ai-inbox__kind-pick {
-  width: 92px;
+  width: 114px;
   flex: none;
 }
 
@@ -453,10 +463,31 @@ defineExpose({ load, pendingCount })
   }
 }
 
+.ai-inbox__quick {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+
 .ai-inbox__amount.is-empty {
   color: var(--el-text-color-placeholder);
   border-bottom: 1px dashed var(--el-border-color);
   cursor: text;
+}
+
+/* 新版深色下占位字要能看清：只作用于新版（含歷史 apple 别名），经典老版零污染 */
+:global(html:is([data-ui-edition='apple'], [data-ui-edition='liquid']).dark)
+  .ai-inbox__amount.is-empty {
+  color: var(--el-text-color-secondary);
+}
+
+/* 金额已被后端抹空的财务卡片：只显示一个占位破折号，点不开也不再冒出「填金额」 */
+.ai-inbox__amount.is-locked {
+  color: var(--el-text-color-placeholder);
+  cursor: default;
+  &:hover {
+    color: var(--el-text-color-placeholder);
+  }
 }
 
 .ai-inbox__title {
@@ -522,6 +553,7 @@ defineExpose({ load, pendingCount })
 
 .ai-inbox__card {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
   margin-top: 6px;

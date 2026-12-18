@@ -3,7 +3,7 @@
     <div class="retained-head">
       <div>
         <div class="retained-label">留存利润余额</div>
-        <b class="retained-balance">{{ formatAmount(ledger?.balance, '') }}</b>
+        <b class="retained-balance">{{ formatMoneyExact(ledger?.balance) }}</b>
         <!-- 余额为负 = 花超过了存下的：这钱本来不能抵扣欠款，负了要人知道 -->
         <div v-if="Number(ledger?.balance) < 0" class="retained-negative">
           支出已超过留存，需核对
@@ -22,11 +22,11 @@
       电信多给我们、存在我们公司的钱（约定价高于成本价的部分，原表填了「留存利润」的以原表为准）。单独记账，不抵扣欠款。
     </div>
     <div class="retained-sum">
-      项目留存 {{ formatAmount(ledger?.projectAmount, '') }}
+      项目留存 {{ formatMoneyExact(ledger?.projectAmount) }}
       <template v-if="Number(ledger?.inAmount) > 0">
-        ＋ 补记 {{ formatAmount(ledger?.inAmount, '') }}
+        ＋ 补记 {{ formatMoneyExact(ledger?.inAmount) }}
       </template>
-      − 支出 {{ formatAmount(ledger?.outAmount, '') }}
+      − 支出 {{ formatMoneyExact(ledger?.outAmount) }}
       <el-button link size="small" type="primary" class="ml-6px" @click="openEntry('in')">
         补记
       </el-button>
@@ -36,7 +36,7 @@
     <div v-for="item in ledger?.entries ?? []" :key="'e' + item.id" class="retained-row">
       <div class="retained-row__main">
         <b :class="item.direction === 'out' ? 'is-out' : 'is-in'"
-          >{{ item.direction === 'out' ? '−' : '＋' }}{{ formatAmount(item.amount, '') }}</b
+          >{{ item.direction === 'out' ? '−' : '＋' }}{{ formatMoneyExact(item.amount) }}</b
         >
         <span class="retained-row__date">{{ item.occurredDate }}</span>
         <span>{{ item.purpose || (item.direction === 'out' ? '支出' : '补记') }}</span>
@@ -63,15 +63,15 @@
       class="retained-row"
     >
       <div class="retained-row__main">
-        <b class="is-in">{{ formatAmount(item.amount, '') }}</b>
+        <b class="is-in">{{ formatMoneyExact(item.amount) }}</b>
         <span class="retained-row__name">{{ item.opportunityName }}</span>
         <el-tag v-if="item.origin === 'excel'" size="small" effect="plain">原表</el-tag>
       </div>
       <div class="retained-row__sub">
         {{ item.channelName || '未指定渠道' }}
         <template v-if="item.origin === 'derived'">
-          · 约定价 {{ formatAmount(item.agreedPrice, '') }} − 成本价
-          {{ formatAmount(item.costPrice, '') }}
+          · 约定价 {{ formatMoneyExact(item.agreedPrice) }} − 成本价
+          {{ formatMoneyExact(item.costPrice) }}
         </template>
       </div>
     </div>
@@ -94,7 +94,11 @@
           <el-input v-model="form.amount" placeholder="金额">
             <template #append>元</template>
           </el-input>
-          <div v-if="amountWan" class="mt-2px text-12px text-[var(--ap-ink-3,var(--el-text-color-secondary))]">= {{ amountWan }}</div>
+          <div
+            v-if="amountWan"
+            class="mt-2px text-12px text-[var(--ap-ink-3,var(--el-text-color-secondary))]"
+            >= {{ amountWan }}</div
+          >
         </el-form-item>
         <el-form-item label="用途">
           <el-input v-model="form.purpose" placeholder="如：支局商务费" maxlength="200" />
@@ -124,7 +128,7 @@
 <script setup lang="ts">
 import { DebtApi, RetainedEntry, RetainedLedger } from '@/api/channel/debt'
 import { generateUUID } from '@/utils'
-import { formatAmount, formatAmountWan } from '../components/useChannelFormat'
+import { formatAmountWan, formatMoneyExact } from '../components/useChannelFormat'
 import PartySelect from './PartySelect.vue'
 
 /** 留存利润台账：项目留存（自动算）＋补记 − 支出，不抵扣欠款 */

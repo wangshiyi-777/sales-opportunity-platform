@@ -22,3 +22,6 @@
 # OpenChamber 截图产物（工具生成，不入库；历史已跟踪的保持原状）
 .openchamber/screenshots/*
 !.openchamber/screenshots/.gitkeep
+
+# 本地全量测试用的前端环境（指向本机 48091），不入库
+web-admin/.env.e2efull

@@ -34,7 +34,8 @@ export interface ChannelRisk {
   targetType?: string
   kind?: string
   title?: string
-  dueTime?: string
+  /** 到期时间：后端 LocalDateTime 序列化为 epoch 毫秒（或 yyyy-MM-dd），显示一律走 formatDateTime/remainDays */
+  dueTime?: number | string | null
   dedupKey?: string
   /** 静默指纹，由后端生成，原样回传 */
   fingerprint?: string

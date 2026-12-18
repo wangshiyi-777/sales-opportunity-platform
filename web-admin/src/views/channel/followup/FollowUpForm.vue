@@ -76,7 +76,7 @@
                 filterable
                 clearable
                 :loading="contactLoading"
-                placeholder="选参与方联系人"
+                placeholder="选联系人"
                 class="!w-full"
               >
                 <el-option

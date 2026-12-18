@@ -25,19 +25,24 @@
             <template #default="{ row }">
               <el-table :data="row.children" size="small" class="pl-40px">
                 <el-table-column label="下级渠道" prop="channelName" min-width="140" />
-                <el-table-column label="欠款" min-width="120">
+                <el-table-column label="欠款" align="right" class-name="money-col" min-width="120">
                   <template #default="{ row: child }">{{
-                    formatAmount(child.owedAmount, '')
+                    formatMoneyExact(child.owedAmount)
                   }}</template>
                 </el-table-column>
-                <el-table-column label="已还款" min-width="120">
+                <el-table-column
+                  label="已还款"
+                  align="right"
+                  class-name="money-col"
+                  min-width="120"
+                >
                   <template #default="{ row: child }">{{
-                    formatAmount(child.repaidAmount, '')
+                    formatMoneyExact(child.repaidAmount)
                   }}</template>
                 </el-table-column>
-                <el-table-column label="还欠" min-width="120">
+                <el-table-column label="还欠" align="right" class-name="money-col" min-width="120">
                   <template #default="{ row: child }">{{
-                    formatAmount(child.outstandingAmount, '')
+                    formatMoneyExact(child.outstandingAmount)
                   }}</template>
                 </el-table-column>
                 <el-table-column label="项目数" prop="projectCount" width="80" />
@@ -45,15 +50,15 @@
             </template>
           </el-table-column>
           <el-table-column label="上级渠道" prop="channelName" min-width="150" />
-          <el-table-column label="自身还欠" min-width="120">
-            <template #default="{ row }">{{ formatAmount(row.ownOutstanding, '') }}</template>
+          <el-table-column label="自身还欠" align="right" class-name="money-col" min-width="120">
+            <template #default="{ row }">{{ formatMoneyExact(row.ownOutstanding) }}</template>
           </el-table-column>
-          <el-table-column label="下级还欠" min-width="120">
-            <template #default="{ row }">{{ formatAmount(row.childrenOutstanding, '') }}</template>
+          <el-table-column label="下级还欠" align="right" class-name="money-col" min-width="120">
+            <template #default="{ row }">{{ formatMoneyExact(row.childrenOutstanding) }}</template>
           </el-table-column>
-          <el-table-column label="合计还欠" min-width="130">
+          <el-table-column label="合计还欠" align="right" class-name="money-col" min-width="130">
             <template #default="{ row }">
-              <b>{{ formatAmount(row.totalOutstanding, '') }}</b>
+              <b>{{ formatMoneyExact(row.totalOutstanding) }}</b>
             </template>
           </el-table-column>
           <el-table-column label="项目数" width="90">
@@ -72,7 +77,9 @@
           :closable="false"
           show-icon
           class="mt-8px"
-          :title="negativeParents.join('、') + ' 的合计还欠为负，去欠款页核对一下「已还」是不是记多了'"
+          :title="
+            negativeParents.join('、') + ' 的合计还欠为负，去欠款页核对一下「已还」是不是记多了'
+          "
         />
       </el-col>
     </el-row>
@@ -85,7 +92,7 @@ import {
   PartyHierarchyDebt,
   PartyHierarchyNode
 } from '@/api/channel/partyhierarchy'
-import { formatAmount } from '../components/useChannelFormat'
+import { formatMoneyExact } from '../components/useChannelFormat'
 
 /** 合计还欠为负的上级：已还超过应还，通常是还款登记多了 */
 const negativeParents = computed(() =>
@@ -119,3 +126,10 @@ const getData = async () => {
 
 onMounted(getData)
 </script>
+
+<style scoped>
+/* R7-15：金额列右对齐 + 等宽数字，扫表时位数对齐 */
+:deep(.money-col .cell) {
+  font-variant-numeric: tabular-nums;
+}
+</style>

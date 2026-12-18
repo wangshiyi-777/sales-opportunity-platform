@@ -17,9 +17,18 @@
     <template v-if="devRepos.length">
       <div class="dev-tab__summary">
         <span>{{ devRepos.length }} 个仓库</span>
-        <span>本周提交 <b>{{ devSummary.weekCommits ?? 0 }}</b> 次</span>
-        <span>打开的合并请求 <b>{{ devSummary.openChangeRequests ?? 0 }}</b></span>
-        <span>待处理问题 <b>{{ devSummary.openIssues ?? 0 }}</b><template v-if="devSummary.blockerIssues">（严重 {{ devSummary.blockerIssues }}）</template></span>
+        <span
+          >本周提交 <b>{{ devSummary.weekCommits ?? 0 }}</b> 次</span
+        >
+        <span
+          >打开的合并请求 <b>{{ devSummary.openChangeRequests ?? 0 }}</b></span
+        >
+        <span
+          >待处理问题 <b>{{ devSummary.openIssues ?? 0 }}</b
+          ><template v-if="devSummary.blockerIssues"
+            >（严重 {{ devSummary.blockerIssues }}）</template
+          ></span
+        >
       </div>
 
       <div v-for="group in devRepoGroups" :key="group.role" class="dev-group">
@@ -31,8 +40,12 @@
           <div class="dev-repo__head">
             <el-link type="primary" @click="emit('repo', repo)">{{ repo.name }}</el-link>
             <el-tag v-if="repo.role" size="small">{{ repo.role }}</el-tag>
-            <el-tag size="small" :type="matchStatusTag(repo.matchStatus)">{{ matchStatusLabel(repo.matchStatus) }}</el-tag>
-            <span class="text-[var(--el-text-color-secondary)]">{{ repo.oneLine || repo.pathWithNamespace }}</span>
+            <el-tag size="small" :type="matchStatusTag(repo.matchStatus)">{{
+              matchStatusLabel(repo.matchStatus)
+            }}</el-tag>
+            <span class="text-[var(--el-text-color-secondary)]">{{
+              repo.oneLine || repo.pathWithNamespace
+            }}</span>
             <span class="dev-tab__spacer"></span>
             <el-button size="small" link type="primary" @click="emit('repo', repo)">详情</el-button>
           </div>
@@ -49,15 +62,18 @@
           <el-tag size="small" type="info">{{ commit.repositoryName }}</el-tag>
           <span class="dev-repo__sha">{{ (commit.sha || '').slice(0, 8) }}</span>
           {{ commit.message }}
-          <span class="text-[var(--el-text-color-secondary)]">{{ commit.author_name }} · {{ relativeTime(commit.committed_at) }}</span>
+          <span class="text-[var(--el-text-color-secondary)]"
+            >{{ commit.author_name }} · {{ relativeTime(commit.committed_at) }}</span
+          >
         </div>
       </div>
 
       <div v-if="scopeSummary" class="dev-tab__block">
         <div class="dev-tab__block-title">交付对照（对照合同范围）</div>
         <div>
-          已实现 <b>{{ scopeSummary.implemented ?? 0 }}</b> / 部分 <b>{{ scopeSummary.partial ?? 0 }}</b> /
-          没看到 <b>{{ scopeSummary.missing ?? 0 }}</b> / 超范围 <b>{{ scopeSummary.extra ?? 0 }}</b>
+          已实现 <b>{{ scopeSummary.implemented ?? 0 }}</b> / 部分
+          <b>{{ scopeSummary.partial ?? 0 }}</b> / 没看到 <b>{{ scopeSummary.missing ?? 0 }}</b> /
+          超范围 <b>{{ scopeSummary.extra ?? 0 }}</b>
           <el-link type="primary" class="ml-8px" @click="emit('scope')">逐条看</el-link>
         </div>
       </div>
@@ -65,7 +81,9 @@
       <div v-if="recentActions.length" class="dev-tab__block">
         <div class="dev-tab__block-title">最近动作</div>
         <div v-for="item in recentActions" :key="item.id" class="dev-tab__action">
-          <el-tag size="small" :type="item.category === 'operation' ? 'warning' : 'info'">{{ actionLabel(item.action || item.type) }}</el-tag>
+          <el-tag size="small" :type="item.category === 'operation' ? 'warning' : 'info'">{{
+            actionLabel(item.action || item.type)
+          }}</el-tag>
           <span>{{ item.summary || item.error || '—' }}</span>
           <span class="dev-tab__muted">{{ relativeTime(item.startedTime) }}</span>
         </div>
@@ -74,12 +92,17 @@
       <div v-if="devIssues.length" class="dev-tab__block">
         <div class="dev-tab__block-title">待处理问题</div>
         <div v-for="issue in devIssues" :key="issue.id" class="dev-tab__issue">
-          <el-tag size="small" :type="severityTag(issue.severity)">{{ severityLabel(issue.severity) }}</el-tag>
+          <el-tag size="small" :type="severityTag(issue.severity)">{{
+            severityLabel(issue.severity)
+          }}</el-tag>
           <el-tag size="small" type="info">{{ issue.repositoryName }}</el-tag>
           <span>{{ issue.title }}</span>
-          <el-link type="primary" @click="emit('repo', { id: issue.repository_id, name: issue.repositoryName })">{{
-            issue.file_path
-          }}<template v-if="issue.line_start">:{{ issue.line_start }}</template></el-link>
+          <el-link
+            type="primary"
+            @click="emit('repo', { id: issue.repository_id, name: issue.repositoryName })"
+            >{{ issue.file_path
+            }}<template v-if="issue.line_start">:{{ issue.line_start }}</template></el-link
+          >
         </div>
       </div>
     </template>

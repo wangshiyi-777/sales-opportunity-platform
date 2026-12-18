@@ -96,12 +96,14 @@ const filteredCount = computed(() => {
 
 <style scoped lang="scss">
 /* 七期 A-09：四象限矩阵也走白瓷/曜石分组盒与细切线，夜间不再沿用老版灰底 */
+/* e2e-full v5 P1-21：外层已是一张白卡，这里不再套带边框子容器（零嵌套卡片） */
 .risk-matrix {
-  padding: 12px 14px;
+  padding: 0 0 12px;
   margin-bottom: 12px;
-  background: var(--ap-bg-card, var(--el-bg-color));
-  border: 0.5px solid var(--ap-line, var(--el-border-color-lighter));
-  border-radius: var(--ap-r-group, 8px);
+  background: transparent;
+  border: 0;
+  border-bottom: 0.5px solid var(--ap-line, var(--el-border-color-lighter));
+  border-radius: 0;
 }
 
 .risk-matrix__head {
@@ -131,27 +133,26 @@ const filteredCount = computed(() => {
   }
 }
 
+/* e2e-full v5 P1-21：子卡不再各自描边（零嵌套卡片），只用语义底色块 + 选中态细线区分 */
 .rm-cell {
   overflow: hidden;
-  border: 0.5px solid var(--ap-line, var(--el-border-color-lighter));
+  background: var(--ap-bg-subtle, var(--el-fill-color-light));
+  border: 0;
   border-radius: 10px;
+  box-shadow: inset 0 0 0 0.5px var(--ap-line-soft, var(--el-border-color-lighter));
 
   &.is-danger {
     background: var(--ap-ruby-bg, var(--el-color-danger-light-9));
-    border-color: var(--ap-ruby-bd, var(--el-border-color-lighter));
+    box-shadow: inset 0 0 0 0.5px var(--ap-ruby-bd, var(--el-border-color-lighter));
   }
 
   &.is-warning {
     background: var(--ap-amber-bg, var(--el-color-warning-light-9));
-    border-color: var(--ap-amber-bd, var(--el-border-color-lighter));
-  }
-
-  &.is-info {
-    background: var(--ap-bg-subtle, var(--el-fill-color-light));
+    box-shadow: inset 0 0 0 0.5px var(--ap-amber-bd, var(--el-border-color-lighter));
   }
 
   &.is-active {
-    border-color: var(--ap-cobalt, var(--el-color-primary));
+    box-shadow: inset 0 0 0 1px var(--ap-cobalt, var(--el-color-primary));
   }
 }
 

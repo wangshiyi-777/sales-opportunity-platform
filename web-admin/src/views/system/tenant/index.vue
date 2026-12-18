@@ -133,8 +133,8 @@
         label="过期时间"
         align="center"
         prop="expireTime"
-        width="180"
-        :formatter="dateFormatter"
+        width="130"
+        :formatter="dateFormatter2"
       />
       <el-table-column label="绑定域名" align="center" prop="websites" width="180">
         <template #default="scope">
@@ -191,7 +191,7 @@
 </template>
 <script lang="ts" setup>
 import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
-import { dateFormatter } from '@/utils/formatTime'
+import { dateFormatter, dateFormatter2 } from '@/utils/formatTime'
 import download from '@/utils/download'
 import * as TenantApi from '@/api/system/tenant'
 import * as TenantPackageApi from '@/api/system/tenantPackage'

@@ -4,7 +4,12 @@
       <span class="text-13px text-[var(--el-text-color-secondary)]"
         >合作底线规则只提示、不拦截。渠道为空的规则对所有渠道生效。</span
       >
-      <el-button type="primary" plain @click="openForm()" v-hasPermi="['channel:party-rule:query']">
+      <el-button
+        type="primary"
+        plain
+        @click="openForm()"
+        v-hasPermi="['channel:party-rule:create']"
+      >
         <Icon icon="ep:plus" class="mr-5px" /> 新增规则
       </el-button>
     </div>
@@ -29,8 +34,20 @@
       <el-table-column label="说明" prop="remark" min-width="200" show-overflow-tooltip />
       <el-table-column label="操作" width="140" align="center" fixed="right">
         <template #default="{ row }">
-          <el-button link type="primary" @click="openForm(row)">编辑</el-button>
-          <el-button link type="danger" @click="remove(row)">删除</el-button>
+          <el-button
+            link
+            type="primary"
+            @click="openForm(row)"
+            v-hasPermi="['channel:party-rule:update']"
+            >编辑</el-button
+          >
+          <el-button
+            link
+            type="danger"
+            @click="remove(row)"
+            v-hasPermi="['channel:party-rule:delete']"
+            >删除</el-button
+          >
         </template>
       </el-table-column>
       <template #empty>
@@ -39,7 +56,10 @@
     </el-table>
     <!-- 有渠道配了专属规则、其余走全局规则：说清楚各管多少家，免得以为全局规则没生效 -->
     <div v-if="list.length && channelRuleCount > 0 && globalRuleCount > 0" class="rule-scope">
-      当前 {{ globalRuleCount }} 条全局规则、{{ channelRuleCount }} 条渠道专属规则；全局规则对所有渠道都生效，渠道专属规则只在该渠道接单时追加检查。
+      当前 {{ globalRuleCount }} 条全局规则、{{
+        channelRuleCount
+      }}
+      条渠道专属规则；全局规则对所有渠道都生效，渠道专属规则只在该渠道接单时追加检查。
     </div>
   </ContentWrap>
 
@@ -81,7 +101,7 @@
 <script setup lang="ts">
 import { PartyRule, PartyRuleApi, PARTY_RULE_TYPES, partyRuleLabel } from '@/api/channel/partyrule'
 import ChannelPartySelect from '../debt/PartySelect.vue'
-import { formatAmount } from '../components/useChannelFormat'
+import { formatMoneyExact } from '../components/useChannelFormat'
 
 defineOptions({ name: 'ChannelPartyRule' })
 
@@ -109,7 +129,7 @@ const form = reactive<PartyRule>({
 
 const currentType = computed(() => PARTY_RULE_TYPES.find((item) => item.value === form.ruleType))
 const unitLabel = computed(() =>
-  currentType.value?.unit === 'ratio' ? '阈值（比例）' : '阈值（元）'
+  currentType.value?.unit === 'ratio' ? '阈值（%）' : '阈值（元）'
 )
 const unitSuffix = computed(() => (currentType.value?.unit === 'ratio' ? '%' : '元'))
 const currentHint = computed(() => currentType.value?.hint ?? '')
@@ -118,7 +138,7 @@ const thresholdText = (row: PartyRule) => {
   const type = PARTY_RULE_TYPES.find((item) => item.value === row.ruleType)
   const value = Number(row.threshold)
   if (type?.unit === 'ratio') return (value * 100).toFixed(1) + '%'
-  return formatAmount(value, ' 元')
+  return formatMoneyExact(value)
 }
 
 const getList = async () => {

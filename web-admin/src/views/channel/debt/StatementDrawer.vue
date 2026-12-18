@@ -48,7 +48,7 @@
         <el-table-column label="渠道" prop="channelName" min-width="100" />
         <el-table-column label="截至" prop="asOfDate" width="100" />
         <el-table-column label="还欠" align="right" width="110">
-          <template #default="{ row }">{{ formatAmount(row.totalOwed, '') }}</template>
+          <template #default="{ row }">{{ formatMoneyExact(row.totalOwed) }}</template>
         </el-table-column>
         <el-table-column label="状态" width="150">
           <template #default="{ row }">
@@ -120,7 +120,11 @@
             <div class="af-cell">
               <div class="af-cell__head"><ChIcon name="user" :size="13" />确认人</div>
               <el-form-item>
-                <el-input v-model="confirmForm.confirmBy" placeholder="对方经办人" maxlength="100" />
+                <el-input
+                  v-model="confirmForm.confirmBy"
+                  placeholder="对方经办人"
+                  maxlength="100"
+                />
               </el-form-item>
             </div>
             <div class="af-cell">
@@ -158,7 +162,8 @@ import {
   StatementApi,
   StatementSnapshot
 } from '@/api/channel/statement'
-import { formatAmount } from '../components/useChannelFormat'
+import { formatMoneyExact } from '../components/useChannelFormat'
+import { copyPlainText } from '../components/useChannelFormat'
 import ChannelUploadFile from '../components/ChannelUploadFile.vue'
 import ChannelAttachment from '../components/ChannelAttachment.vue'
 import StatementView from './StatementView.vue'
@@ -275,12 +280,9 @@ const copyText = async () => {
     `差额合计 ${yuan(data.totals.owed)}，已还 ${yuan(data.totals.repaid)}，尚欠 ${yuan(data.totals.outstanding)} 元`,
     `留存利润余额（单独列示，不抵扣）${yuan(data.retained.balance)} 元`
   ]
-  try {
-    await navigator.clipboard.writeText(lines.join('\n'))
-    message.success('已复制，可直接粘贴到微信')
-  } catch {
-    message.warning('浏览器不允许复制，请手动选择文字')
-  }
+  const ok = await copyPlainText(lines.join('\n'))
+  if (ok) message.success('已复制，可直接粘贴到微信')
+  else message.warning('浏览器不允许复制，请手动选择文字')
 }
 
 const refreshCurrent = async () => {

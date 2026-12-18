@@ -49,6 +49,7 @@
 
 <script setup lang="ts">
 import { PriceConfirmApi } from '@/api/channel/priceconfirm'
+import { copyPlainText } from '../components/useChannelFormat'
 import ChannelOpportunitySelect from '../components/OpportunitySelect.vue'
 
 defineOptions({ name: 'ChannelPriceConfirm' })
@@ -79,8 +80,9 @@ const generate = async () => {
 }
 
 const copy = async () => {
-  await navigator.clipboard.writeText(letter.value)
-  message.success('已复制确认函')
+  const ok = await copyPlainText(letter.value)
+  if (ok) message.success('已复制确认函')
+  else message.warning('浏览器不允许复制，请手动选择文字')
 }
 
 const confirm = async () => {

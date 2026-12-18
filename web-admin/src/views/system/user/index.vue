@@ -1,6 +1,6 @@
 <template>
   <doc-alert title="用户体系" url="https://doc.channel-sales.cn/user-center/" />
-  <doc-alert title="三方登陆" url="https://doc.channel-sales.cn/social-user/" />
+  <doc-alert title="三方登录" url="https://doc.channel-sales.cn/social-user/" />
   <doc-alert title="Excel 导入导出" url="https://doc.channel-sales.cn/excel-import-and-export/" />
 
   <el-row :gutter="20">
@@ -106,17 +106,19 @@
       <ContentWrap>
         <el-table v-loading="loading" :data="list" @selection-change="handleRowCheckboxChange">
           <el-table-column type="selection" width="55" />
-          <el-table-column label="用户编号" align="center" key="id" prop="id" />
+          <el-table-column label="用户编号" align="center" key="id" prop="id" width="80" />
           <el-table-column
             label="用户名称"
             align="center"
             prop="username"
+            min-width="120"
             :show-overflow-tooltip="true"
           />
           <el-table-column
             label="用户昵称"
             align="center"
             prop="nickname"
+            min-width="120"
             :show-overflow-tooltip="true"
           />
           <el-table-column
@@ -124,10 +126,11 @@
             align="center"
             key="deptName"
             prop="deptName"
+            min-width="104"
             :show-overflow-tooltip="true"
           />
-          <el-table-column label="手机号码" align="center" prop="mobile" width="120" />
-          <el-table-column label="状态" key="status">
+          <el-table-column label="手机号码" align="center" prop="mobile" width="110" />
+          <el-table-column label="状态" key="status" width="70">
             <template #default="scope">
               <el-switch
                 v-model="scope.row.status"
@@ -142,10 +145,10 @@
             label="创建时间"
             align="center"
             prop="createTime"
-            :formatter="dateFormatter"
-            width="180"
+            :formatter="dateTimeFormatter"
+            min-width="138"
           />
-          <el-table-column label="操作" align="center" width="160">
+          <el-table-column label="操作" align="center" width="130" fixed="right">
             <template #default="scope">
               <div class="flex items-center justify-center">
                 <el-button
@@ -212,7 +215,7 @@
 <script lang="ts" setup>
 import { DICT_TYPE, getIntDictOptions } from '@/utils/dict'
 import { checkPermi } from '@/utils/permission'
-import { dateFormatter } from '@/utils/formatTime'
+import { dateTimeFormatter } from '@/views/channel/components/useChannelFormat'
 import download from '@/utils/download'
 import { CommonStatusEnum } from '@/utils/constants'
 import * as UserApi from '@/api/system/user'
@@ -390,3 +393,10 @@ onMounted(() => {
   getList()
 })
 </script>
+
+<style lang="scss">
+/* P1-11：液态新版日间下，部门树背景与外层玻璃卡统一（仅 liquid，经典老版零污染） */
+html[data-ui-edition='liquid'] .el-tree {
+  background: transparent;
+}
+</style>

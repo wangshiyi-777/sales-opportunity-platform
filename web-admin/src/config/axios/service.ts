@@ -33,7 +33,9 @@ let requestList: any[] = []
 // 是否正在刷新中
 let isRefreshToken = false
 // 请求白名单，无须 token 的接口
-const whiteList: string[] = ['/login', '/refresh-token']
+// 免带令牌的接口按路径结尾精确匹配：旧写法 includes('/login') 会把 /system/login-log/page 也当成登录接口，
+// 不带令牌发出去先吃一次 401（登录日志页每次报错、导出失败）
+const whiteList: string[] = ['/system/auth/login', '/system/auth/refresh-token']
 
 // 创建axios实例
 const service: AxiosInstance = axios.create({
@@ -51,7 +53,7 @@ service.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
     // 是否需要设置 token；命中白名单的接口（如 /login）不带 token
     let isToken = (config!.headers || {}).isToken !== false
-    if (isToken && whiteList.some((v) => config.url?.includes(v))) {
+    if (isToken && whiteList.some((v) => (config.url || '').split('?')[0].endsWith(v))) {
       isToken = false
     }
     if (getAccessToken() && isToken) {
@@ -240,7 +242,7 @@ service.interceptors.response.use(
 
 const refreshToken = async () => {
   axios.defaults.headers.common['tenant-id'] = getTenantId()
-  return await axios.post(base_url + '/system/auth/refresh-token?refreshToken=' + getRefreshToken())
+  return await axios.post(base_url + '/system/auth/refresh-token', { refreshToken: getRefreshToken() })
 }
 const handleAuthorized = () => {
   const { t } = useI18n()

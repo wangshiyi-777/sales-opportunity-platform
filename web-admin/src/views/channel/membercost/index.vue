@@ -10,7 +10,9 @@
 
     <div class="cost-head ch-group-title">
       <span>员工日成本档位</span>
-      <el-button class="ml-auto" size="small" type="primary" @click="openForm()">新增 / 修改</el-button>
+      <el-button class="ml-auto" size="small" type="primary" @click="openForm()"
+        >新增 / 修改</el-button
+      >
     </div>
 
     <el-table v-loading="loading" :data="list" :stripe="true">
@@ -22,15 +24,21 @@
       </el-table-column>
       <el-table-column label="日成本" width="140" align="right">
         <template #default="{ row }">
-          <span class="ch-num">{{ formatAmount(row.daily_cost, '') }}</span>
+          <span class="ch-num">{{ formatMoneyExact(row.daily_cost) }}</span>
         </template>
       </el-table-column>
       <el-table-column label="备注" prop="remark" min-width="180" show-overflow-tooltip />
-      <template #empty><el-empty description="还没配置员工日成本，结项时按立项快照单价算" :image-size="80" /></template>
+      <template #empty
+        ><el-empty description="还没配置员工日成本，结项时按立项快照单价算" :image-size="80"
+      /></template>
     </el-table>
     <!-- 改价只管之后：已结项按冻结快照、在建项目按最新单价，两种口径说清楚免得对不上账 -->
     <div v-if="list.length" class="cost-hint">
-      已配置 {{ list.length }} 人。日成本改动：已结项的项目按结项时冻结的单价，在建项目按这里的当前单价，之后新建的也按当前单价。
+      已配置
+      {{
+        list.length
+      }}
+      人。日成本改动：已结项的项目按结项时冻结的单价，在建项目按这里的当前单价，之后新建的也按当前单价。
     </div>
 
     <el-dialog v-model="visible" title="员工日成本" width="420px" append-to-body>
@@ -46,7 +54,9 @@
           </el-radio-group>
         </el-form-item>
         <el-form-item label="日成本" required>
-          <el-input v-model="form.dailyCost" class="!w-200px"><template #append>元/人天</template></el-input>
+          <el-input v-model="form.dailyCost" class="!w-200px"
+            ><template #append>元/人天</template></el-input
+          >
         </el-form-item>
         <el-form-item label="备注">
           <el-input v-model="form.remark" maxlength="255" />
@@ -63,7 +73,7 @@
 <script setup lang="ts">
 import { MemberShareApi, CostProfile } from '@/api/channel/membershare'
 import UserSelect from '../components/UserSelect.vue'
-import { formatAmount } from '../components/useChannelFormat'
+import { formatMoneyExact } from '../components/useChannelFormat'
 
 /**
  * 员工内部日成本档位（二期 §2.4），仅总控可见（菜单权限 channel:member-cost:manage）。
@@ -77,7 +87,12 @@ const loading = ref(false)
 const saving = ref(false)
 const list = ref<CostProfile[]>([])
 const visible = ref(false)
-const form = reactive<{ userId?: number; roleType: 'dev' | 'pm' | 'impl'; dailyCost: string | number; remark: string }>({
+const form = reactive<{
+  userId?: number
+  roleType: 'dev' | 'pm' | 'impl'
+  dailyCost: string | number
+  remark: string
+}>({
   userId: undefined,
   roleType: 'dev',
   dailyCost: '',

@@ -1,72 +1,7 @@
 <template>
   <Drawer v-model="visible" :title="drawerTitle" width="560">
     <div v-loading="loading" class="evd">
-      <section v-if="showPrice" v-hasPermi="['channel:opportunity:update']" class="ap-form-group">
-        <div class="ap-form-group__title">
-          <ChIcon name="coin" :size="13" />
-          <span>价格与结算</span>
-          <span class="ap-form-group__hint">留空就用确认报价里的值</span>
-        </div>
-        <el-form :model="priceForm" label-position="top">
-          <div class="ap-form-grid-2">
-            <div class="af-cell">
-              <div class="af-cell__head"><ChIcon name="coin" :size="13" />成本价</div>
-              <el-form-item>
-                <el-input v-model="priceForm.costPrice" placeholder="我们报的开发成本，不知道就留空" clearable>
-                  <template #append>元</template>
-                </el-input>
-                <div v-if="costWan" class="evd__hint">= {{ costWan }}</div>
-              </el-form-item>
-            </div>
-            <div class="af-cell">
-              <div class="af-cell__head"><ChIcon name="coin" :size="13" />约定价</div>
-              <el-form-item>
-                <el-input
-                  v-model="priceForm.agreedPrice"
-                  placeholder="电信约定给我们的价格，不知道就留空"
-                  clearable
-                >
-                  <template #append>元</template>
-                </el-input>
-              </el-form-item>
-            </div>
-          </div>
-          <div class="ap-form-grid-2">
-            <div class="af-cell">
-              <div class="af-cell__head"><ChIcon name="layers" :size="13" />结算方式</div>
-              <el-form-item>
-                <el-select v-model="priceForm.settlementMethod" placeholder="未知" clearable class="!w-full">
-                  <el-option
-                    v-for="item in SETTLEMENT_OPTIONS"
-                    :key="item.value"
-                    :label="item.label"
-                    :value="item.value"
-                  />
-                </el-select>
-              </el-form-item>
-            </div>
-            <div class="af-cell">
-              <div class="af-cell__head"><ChIcon name="building" :size="13" />回款通道</div>
-              <el-form-item>
-                <PartySelect
-                  v-model="priceForm.collectionPartyId"
-                  placeholder="经谁回款，如季总；直接回款留空"
-                />
-              </el-form-item>
-            </div>
-          </div>
-        </el-form>
-        <div class="af-foot-note">
-          开发成本差额 = 成本价 − 约定价；实际收款差额 = 约定价 − 合同价 −
-          签约时被扣的通道费。价格留空时使用确认报价里的我方成本 / 给渠道结算价。
-        </div>
-        <div class="evd__save">
-          <el-button type="primary" :loading="priceSaving" @click="savePrice">
-            保存价格与结算
-          </el-button>
-        </div>
-      </section>
-
+      <EvidencePriceSection v-if="showPrice" />
       <section class="ap-form-group">
         <div class="ap-form-group__title">
           <ChIcon name="file-text" :size="13" />
@@ -82,8 +17,10 @@
         <div v-for="item in items" :key="item.id" class="evd__row">
           <div class="evd__row-head">
             <ChBadge tone="cobalt" icon="dot" dense>{{ priceLabel(item.priceType) }}</ChBadge>
-            <b class="evd__amount">{{ formatAmount(item.amount, '') }}</b>
-            <ChBadge tone="emerald" icon="check" dense>{{ evidenceLabel(item.evidenceType) }}</ChBadge>
+            <b class="evd__amount">{{ formatMoneyExact(item.amount) }}</b>
+            <ChBadge tone="emerald" icon="check" dense>{{
+              evidenceLabel(item.evidenceType)
+            }}</ChBadge>
             <span class="evd__date">{{ item.occurredDate }}</span>
             <span v-if="item.counterpart" class="evd__date">· {{ item.counterpart }}</span>
             <ChBadge v-if="item.mismatch" tone="amber" icon="alert" dense>与商机现价不一致</ChBadge>
@@ -168,9 +105,12 @@
               <div class="af-cell__body">
                 <el-form-item required>
                   <el-radio-group v-model="form.priceType">
-                    <el-radio-button v-for="item in PRICE_TYPES" :key="item.value" :value="item.value">{{
-                      item.label
-                    }}</el-radio-button>
+                    <el-radio-button
+                      v-for="item in PRICE_TYPES"
+                      :key="item.value"
+                      :value="item.value"
+                      >{{ item.label }}</el-radio-button
+                    >
                   </el-radio-group>
                 </el-form-item>
               </div>
@@ -279,13 +219,13 @@ import {
 import { OpportunityApi } from '@/api/channel/opportunity'
 import { PriceConfirmApi } from '@/api/channel/priceconfirm'
 import { EvidenceProofApi } from '@/api/channel/evidenceproof'
-import { SETTLEMENT_OPTIONS } from '@/api/channel/debt'
-import { formatAmount, formatWan } from '../components/useChannelFormat'
+import { copyPlainText, formatMoneyExact, formatWan } from '../components/useChannelFormat'
 import ChannelUploadFile from '../components/ChannelUploadFile.vue'
 import ChannelAttachment from '../components/ChannelAttachment.vue'
-import PartySelect from './PartySelect.vue'
 import ChIcon from '../components/ChIcon.vue'
 import ChBadge from '../components/ChBadge.vue'
+import EvidencePriceSection from './EvidencePriceSection.vue'
+import { useEvidencePrice, provideEvidencePrice } from './useEvidencePrice'
 
 /**
  * 某个项目的价格凭证：查看、添加、删除；生成约定价确认函；存证与核验。
@@ -308,85 +248,13 @@ const prices = reactive<{ cost?: number | null; agreed?: number | null }>({})
 
 const drawerTitle = computed(() => (props.showPrice ? '价格与凭证 · ' : '价格凭证 · ') + name.value)
 
-/** ===== 价格与结算（合并自 PriceDialog，保存逻辑保持一致） ===== */
-const priceSaving = ref(false)
-const lockVersion = ref(0)
-const text = (value: unknown) => (value === null || value === undefined ? '' : String(value))
-const priceForm = reactive<{
-  costPrice: string
-  agreedPrice: string
-  settlementMethod?: string | null
-  collectionPartyId?: number | null
-}>({ costPrice: '', agreedPrice: '' })
-const priceOriginal = reactive<{
-  costPrice: string
-  agreedPrice: string
-  settlementMethod?: string | null
-  collectionPartyId?: number | null
-}>({ costPrice: '', agreedPrice: '' })
-
-/** 金额实时换算成「万」，避免用户数位数（25 的表单规范） */
-const costWan = computed(() => {
-  const raw = priceForm.costPrice
-  const num = Number(raw)
-  if (!raw || Number.isNaN(num)) return ''
-  return formatWan(num)
+const priceCtx = useEvidencePrice(opportunityId, () => {
+  prices.cost = priceCtx.priceForm.costPrice === '' ? null : Number(priceCtx.priceForm.costPrice)
+  prices.agreed =
+    priceCtx.priceForm.agreedPrice === '' ? null : Number(priceCtx.priceForm.agreedPrice)
+  emit('success')
 })
-
-const parsePrice = (value: string) => {
-  const raw = String(value ?? '')
-    .replace(/,/g, '')
-    .trim()
-  if (!raw) return null
-  const n = Number(raw)
-  return Number.isNaN(n) || n < 0 ? undefined : n
-}
-
-const savePrice = async () => {
-  const costPrice = parsePrice(priceForm.costPrice)
-  const agreedPrice = parsePrice(priceForm.agreedPrice)
-  if (costPrice === undefined || agreedPrice === undefined) {
-    message.warning('价格需为不小于 0 的数字')
-    return
-  }
-  const pricesChanged =
-    parsePrice(priceOriginal.costPrice) !== costPrice ||
-    parsePrice(priceOriginal.agreedPrice) !== agreedPrice
-  const settlementChanged =
-    (priceOriginal.settlementMethod ?? null) !== (priceForm.settlementMethod ?? null) ||
-    (priceOriginal.collectionPartyId ?? null) !== (priceForm.collectionPartyId ?? null)
-  priceSaving.value = true
-  try {
-    let version = lockVersion.value
-    if (pricesChanged) {
-      await OpportunityApi.updatePrices({
-        id: opportunityId.value!,
-        lockVersion: version,
-        costPrice,
-        agreedPrice
-      })
-      version++
-    }
-    if (settlementChanged) {
-      await OpportunityApi.updateSettlement({
-        id: opportunityId.value!,
-        lockVersion: version,
-        settlementMethod: priceForm.settlementMethod || null,
-        collectionPartyId: priceForm.collectionPartyId || null
-      })
-    }
-    message.success('已保存')
-    priceOriginal.costPrice = text(costPrice)
-    priceOriginal.agreedPrice = text(agreedPrice)
-    priceOriginal.settlementMethod = priceForm.settlementMethod ?? null
-    priceOriginal.collectionPartyId = priceForm.collectionPartyId ?? null
-    prices.cost = costPrice
-    prices.agreed = agreedPrice
-    emit('success')
-  } finally {
-    priceSaving.value = false
-  }
-}
+provideEvidencePrice(priceCtx)
 
 /** 金额实时换算成「万」，避免用户数位数（25 的表单规范） */
 const form = reactive({
@@ -435,14 +303,7 @@ const open = async (id: number, opportunityName?: string) => {
     data.costPrice === null || data.costPrice === undefined ? null : Number(data.costPrice)
   prices.agreed =
     data.agreedPrice === null || data.agreedPrice === undefined ? null : Number(data.agreedPrice)
-  if (props.showPrice) {
-    lockVersion.value = data.lockVersion ?? 0
-    priceForm.costPrice = text(data.costPrice)
-    priceForm.agreedPrice = text(data.agreedPrice)
-    priceForm.settlementMethod = data.settlementMethod ?? null
-    priceForm.collectionPartyId = data.collectionPartyId ?? null
-    Object.assign(priceOriginal, { ...priceForm })
-  }
+  if (props.showPrice) priceCtx.fillPrice(data as any)
   await load()
   if (!items.value.length && !props.showPrice) startAdd()
 }
@@ -463,12 +324,9 @@ const startLetter = async () => {
 }
 
 const copyLetter = async () => {
-  try {
-    await navigator.clipboard.writeText(letter.value)
-    message.success('已复制，可直接粘贴到微信')
-  } catch {
-    message.warning('浏览器不允许复制，请手动选择文字')
-  }
+  const ok = await copyPlainText(letter.value)
+  if (ok) message.success('已复制，可直接粘贴到微信')
+  else message.warning('浏览器不允许复制，请手动选择文字')
 }
 
 const confirmLetter = async () => {
@@ -561,10 +419,13 @@ const submit = async () => {
 }
 
 const remove = async (item: PriceEvidence) => {
-  await message.dangerConfirm('删除后这条凭证不再显示，商机当前价格不受影响。这个操作会记进系统日志。', {
-    title: '删除这条凭证？',
-    action: '删除'
-  })
+  await message.dangerConfirm(
+    '删除后这条凭证不再显示，商机当前价格不受影响。这个操作会记进系统日志。',
+    {
+      title: '删除这条凭证？',
+      action: '删除'
+    }
+  )
   await EvidenceApi.delete(item.id)
   message.success('已删除')
   await load()

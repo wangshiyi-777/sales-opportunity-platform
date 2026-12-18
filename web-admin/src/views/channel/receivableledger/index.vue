@@ -30,7 +30,11 @@
       每格左上语义线性图标井 + 底部 3.5px 圆角资金微轨（已收 / 合同额）；
       可点的格激活时底缘一道 2px 主色短线，替掉原来「斜体小字 + 下划线」两套并存。
     -->
-    <div class="ledger-summary">
+    <div
+      class="ledger-summary"
+      :class="{ cd: isLiquid }"
+      :data-glass="isLiquid ? 'card' : undefined"
+    >
       <div class="fund-cell">
         <span class="fund-cell__label"><ChIcon name="file-text" :size="12" />合同额</span>
         <b class="fund-cell__value">{{ formatWan(summary?.contractAmount) }}</b>
@@ -81,7 +85,18 @@
         >
           其中 90 天以上 {{ formatWan(summary?.overdueOver90) }}
         </span>
-        <span v-else class="fund-cell__hint">没有超 90 天的老账</span>
+        <span
+          v-if="!summary?.overdueOver90 && Number(planStats?.noDueCount ?? 0) > 0"
+          class="fund-cell__hint"
+        >
+          只算有约定日的计划 · {{ planStats?.noDueCount }} 期没定收款日
+        </span>
+        <span v-else-if="summary && Number(summary.overdue ?? 0) === 0" class="fund-cell__hint"
+          >只算有约定日的计划，暂无逾期</span
+        >
+        <span v-else-if="!summary?.overdueOver90" class="fund-cell__hint"
+          >只算有约定日的计划，最久没超过 90 天</span
+        >
       </div>
     </div>
 
@@ -96,7 +111,10 @@
         size="small"
         @click="pickChannel(item.channelPartyId ?? undefined)"
       >
-        {{ item.channelName || '未指定渠道' }} {{ formatWan(item.overdue) }}（{{ item.contractCount }} 份）
+        {{ item.channelName || '未指定渠道' }} {{ formatWan(item.overdue) }}（{{
+          item.contractCount
+        }}
+        份）
       </el-button>
     </div>
 
@@ -122,140 +140,96 @@
         class="!w-240px"
         @keyup.enter="handleQuery"
       />
-      <el-checkbox v-model="neverTouched" class="ledger-never" @change="handleQuery">
-        只看从没催过<span v-if="neverTouched" class="ledger-muted">（{{ total }}）</span>
-      </el-checkbox>
-      <!-- 汇总里说「其中 90 天以上」多少，这里一点就筛出来，不用在列表里找哪几笔是老账 -->
-      <el-checkbox v-model="over90" class="ledger-never" @change="handleQuery">
-        只看 90 天以上的老逾期<span v-if="over90" class="ledger-muted">（{{ total }}）</span>
-      </el-checkbox>
+      <!-- P1-13：不常用筛选收进「更多筛选」，首屏只留渠道 / 关键字 / 搜索 -->
+      <el-button link type="primary" class="ledger-more-btn" @click="moreFilters = !moreFilters">
+        {{ moreFilters ? '收起更多筛选' : '更多筛选' }}
+        <span v-if="!moreFilters && (neverTouched || over90)" class="ledger-muted">（已启用）</span>
+      </el-button>
+      <div v-show="moreFilters" class="ledger-more">
+        <el-checkbox v-model="neverTouched" class="ledger-never" @change="handleQuery">
+          只看从没催过<span v-if="neverTouched" class="ledger-muted">（{{ total }}）</span>
+        </el-checkbox>
+        <!-- 汇总里说「其中 90 天以上」多少，这里一点就筛出来，不用在列表里找哪几笔是老账 -->
+        <el-checkbox v-model="over90" class="ledger-never" @change="handleQuery">
+          只看 90 天以上的老逾期<span v-if="over90" class="ledger-muted">（{{ total }}）</span>
+        </el-checkbox>
+      </div>
       <el-button @click="handleQuery"><Icon icon="ep:search" class="mr-5px" /> 搜索</el-button>
       <el-button @click="resetQuery"><Icon icon="ep:refresh" class="mr-5px" /> 重置</el-button>
     </div>
 
     <!-- 到账未核销 / 发票号待补：按记录列出 -->
-    <template v-if="focus === 'unallocated'">
-    <div v-if="unallocated.length" class="ledger-by-channel">
-      <span class="ledger-muted">
-        共 {{ unallocated.length }} 笔，未核销合计
-        <b>{{ formatWan(unallocatedTotal) }}</b>
-      </span>
-      <!-- 拖得最久的一笔挂了多少天：钱到账没核销，越久越容易在对账时被漏掉 -->
-      <span v-if="oldestUnallocatedDays > 0" class="ledger-warning">
-        最长一笔已挂 {{ oldestUnallocatedDays }} 天
-      </span>
-      <el-button link type="primary" size="small" @click="copyUnallocated">复制清单</el-button>
-      <el-button link size="small" @click="exportUnallocated">导出表格</el-button>
-      <span v-if="unallocated.length >= RECORD_LIMIT" class="ledger-muted">（已达 {{ RECORD_LIMIT }} 条上限，请先处理一部分）</span>
-    </div>
-    <el-table :data="unallocated" class="ch-table">
-      <template #empty>
-        <div class="ledger-empty">没有挂着没核销的到账。收到的钱都已核到应收期次上了。</div>
-      </template>
-      <el-table-column label="项目" prop="opportunityName" min-width="200" />
-      <el-table-column label="到账金额" align="right" width="140">
-        <template #default="{ row }">{{ formatWan(row.amount) }}</template>
-      </el-table-column>
-      <el-table-column label="未核销" align="right" width="140">
-        <template #default="{ row }">
-          <span class="ledger-danger">{{ formatWan(row.unallocated) }}</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="能核到哪" align="center" width="150">
-        <template #default="{ row }">
-          <span v-if="Number(row.openPlanCount) > 0" class="ledger-muted">
-            还有 {{ row.openPlanCount }} 期没收清
-          </span>
-          <span v-else class="ledger-warning">还没排应收计划</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="到账时间" align="center" width="180">
-        <template #default="{ row }">
-          <div>{{ row.receivedTime }}</div>
-          <div v-if="daysAgo(row.receivedTime) != null" class="ledger-muted">
-            {{ daysAgo(row.receivedTime) === 0 ? '今天' : daysAgo(row.receivedTime) + ' 天前' }}
-          </div>
-        </template>
-      </el-table-column>
-      <el-table-column label="操作" align="center" width="100">
-        <template #default="{ row }">
-          <el-button link type="primary" @click="allocate(row)">核销</el-button>
-        </template>
-      </el-table-column>
-    </el-table>
-    </template>
+    <LedgerUnallocatedTable
+      v-if="focus === 'unallocated'"
+      :rows="unallocated"
+      :total="unallocatedTotal"
+      :oldest-days="oldestUnallocatedDays"
+      :record-limit="RECORD_LIMIT"
+      :days-ago="daysAgo"
+      @copy="copyUnallocated"
+      @export="exportUnallocated"
+      @allocate="allocate"
+    />
 
-    <template v-else-if="focus === 'invoice_no_missing'">
-    <div v-if="invoiceNoMissing.length" class="ledger-by-channel">
-      <span class="ledger-muted">
-        共 {{ invoiceNoMissing.length }} 张票待补，合计
-        <b>{{ formatWan(invoiceNoTotal) }}</b>
-      </span>
-      <el-button link type="primary" size="small" @click="copyInvoiceNoMissing">复制待补清单</el-button>
-      <el-button link size="small" @click="exportInvoiceNoMissing">导出表格</el-button>
-      <span v-if="invoiceNoMissing.length >= RECORD_LIMIT" class="ledger-muted">（已达 {{ RECORD_LIMIT }} 条上限）</span>
-    </div>
-    <el-table :data="invoiceNoMissing" class="ch-table">
-      <template #empty>
-        <div class="ledger-empty">没有缺发票号的票。导入老账时没记票号的发票会出现在这里。</div>
-      </template>
-      <el-table-column label="项目 / 渠道" min-width="220">
-        <template #default="{ row }">
-          <div>{{ row.opportunityName }}</div>
-          <div class="ledger-muted">
-            {{ row.channelName || '—' }}<span v-if="row.contractCode"> · 合同 {{ row.contractCode }}</span>
-          </div>
-        </template>
-      </el-table-column>
-      <el-table-column label="金额" align="right" width="140">
-        <template #default="{ row }">{{ formatWan(row.amount) }}</template>
-      </el-table-column>
-      <el-table-column label="开票日期" align="center" width="180">
-        <template #default="{ row }">
-          <div>{{ row.issuedDate || '-' }}</div>
-          <!-- 越老的票越该先补号：跨年票补号晚了对账要翻两年的账 -->
-          <div v-if="daysAgo(row.issuedDate) != null && daysAgo(row.issuedDate)! >= 30" class="ledger-warning">
-            已过 {{ daysAgo(row.issuedDate) }} 天
-          </div>
-        </template>
-      </el-table-column>
-      <el-table-column label="操作" align="center" width="120">
-        <template #default="{ row }">
-          <el-button
-            v-if="canUpdateInvoiceNo"
-            link
-            type="primary"
-            @click="fillInvoiceNo(row)"
-            >填发票号</el-button
-          >
-          <span v-else class="ledger-muted">需开票权限</span>
-        </template>
-      </el-table-column>
-    </el-table>
-    </template>
+    <LedgerInvoiceNoMissingTable
+      v-else-if="focus === 'invoice_no_missing'"
+      :rows="invoiceNoMissing"
+      :total="invoiceNoTotal"
+      :record-limit="RECORD_LIMIT"
+      :can-update-invoice-no="canUpdateInvoiceNo"
+      :days-ago="daysAgo"
+      @copy="copyInvoiceNoMissing"
+      @export="exportInvoiceNoMissing"
+      @fill="fillInvoiceNo"
+    />
 
     <!-- 台账：每行一份已签本方合同 -->
     <!-- 当前筛选下的合计：逐行看金额、合计要自己加，这里直接给（与逐行同一批数据） -->
     <div v-if="!firstLoading && list.length" class="ledger-totals">
       <!-- E-55：列表 / 按到期周 切换（默认列表，切换只影响展示，不影响筛选） -->
       <div class="ledger-view-toggle">
-        <button type="button" :class="{ 'is-active': ledgerView === 'list' }" @click="ledgerView = 'list'">列表</button>
-        <button type="button" :class="{ 'is-active': ledgerView === 'week' }" @click="ledgerView = 'week'">按到期周</button>
+        <button
+          type="button"
+          :class="{ 'is-active': ledgerView === 'list' }"
+          @click="ledgerView = 'list'"
+          >列表</button
+        >
+        <button
+          type="button"
+          :class="{ 'is-active': ledgerView === 'week' }"
+          @click="ledgerView = 'week'"
+          >按到期周</button
+        >
       </div>
       <!-- E-66：按金额 / 按优先级（催收先后） -->
       <div class="ledger-sort-toggle">
-        <button type="button" :class="{ 'is-active': ledgerSort === 'amount' }" @click="ledgerSort = 'amount'">按金额</button>
+        <button
+          type="button"
+          :class="{ 'is-active': ledgerSort === 'amount' }"
+          @click="ledgerSort = 'amount'"
+          >按金额</button
+        >
         <button
           type="button"
           :class="{ 'is-active': ledgerSort === 'priority' }"
           title="综合逾期天数、金额与上次催款时间，分高的先打"
           @click="ledgerSort = 'priority'"
-        >按优先级</button>
+          >按优先级</button
+        >
       </div>
-      <span>共 {{ ledgerTotals.count }} 份合同</span>
-      <span>合同额 <b>{{ formatWan(ledgerTotals.contract) }}</b></span>
-      <span>已收 <b>{{ formatWan(ledgerTotals.received) }}</b></span>
-      <span>逾期 <b :class="{ 'ledger-danger': ledgerTotals.overdue > 0 }">{{ formatWan(ledgerTotals.overdue) }}</b></span>
+      <span>共 {{ total }} 份合同 · 本页 {{ ledgerTotals.count }} 笔</span>
+      <span
+        >合同额 <b>{{ formatWan(ledgerTotals.contract) }}</b></span
+      >
+      <span
+        >已收 <b>{{ formatWan(ledgerTotals.received) }}</b></span
+      >
+      <span
+        >逾期
+        <b :class="{ 'ledger-danger': ledgerTotals.overdue > 0 }">{{
+          formatWan(ledgerTotals.overdue)
+        }}</b></span
+      >
     </div>
     <!-- E-81：渠道承诺本周到期（含已逾期）——到点没兑现的一键记没兑现 -->
     <LedgerPromiseDueBar
@@ -273,188 +247,260 @@
       @open="(row) => openOpportunity(row)"
       @chase="(row) => chaseRow(row)"
     />
-    <el-table
+    <div
       v-else-if="ledgerView === 'list'"
-      v-loading="loading"
-      :data="displayRows"
-      class="ch-table"
-      row-key="contractId"
-      @selection-change="onSelectionChange"
-      @expand-change="onExpandPlans"
+      class="ledger-table-wrap"
+      :class="{ cd: isLiquid }"
+      :data-glass="isLiquid ? 'table' : undefined"
     >
-      <el-table-column type="selection" width="42" reserve-selection />
-      <!-- E-71：展开看这一单排了几期、每期到哪一步（只读，点一期去收） -->
-      <el-table-column type="expand" width="32">
-        <template #default="{ row }">
-          <div class="ledger-expand">
-            <LedgerPlanPuzzle
-              :plans="plansOf(row.contractId)"
-              :show-amount="canSeeAmount"
-              @open="openPlanReceipt"
-            />
-            <!-- V-02：原来独占两列的「未开票 / 开票未收」挪到这里，数据一眼找得到但不占列宽 -->
-            <div class="ledger-expand__foot">
-              未开票 <b class="ch-num">{{ formatAmount(row.uninvoiced) }}</b>
-              <span class="ledger-expand__sep">·</span>
-              开票未收 <b class="ch-num">{{ formatAmount(row.invoicedUnreceived) }}</b>
-              <span class="ledger-expand__sep">·</span>
-              起算 {{ row.stuckSince || '—' }}
-            </div>
-          </div>
-        </template>
-      </el-table-column>
-      <template #empty>
-        <div v-if="neverTouched" class="ledger-empty">
-          这些条件下每一单都催过了。
-          <el-button link type="primary" size="small" @click="neverTouched = false; handleQuery()">看全部</el-button>
-        </div>
-        <div v-else class="ledger-empty">当前筛选没有合同。换个筛选或清空关键字试试。</div>
-      </template>
-      <el-table-column label="项目 / 渠道" min-width="200">
-        <template #default="{ row }">
-          <el-button link type="primary" class="ledger-name" @click="openOpportunity(row)">{{
-            row.opportunityName
-          }}</el-button>
-          <span v-if="touchedThisWeek(row.contractId)" class="ledger-touched" title="本周已标为催过">本周已催</span>
-          <div class="ledger-muted">
-            {{ row.channelName || '—' }}<span v-if="row.contractCode"> · 合同 {{ row.contractCode }}</span>
-          </div>
-        </template>
-      </el-table-column>
-      <!-- V-02：表格里的金额一律精确到分、等宽右对齐（「万」只留顶部汇总带），同一列不再混排两种单位 -->
-      <el-table-column label="合同额" align="right" width="104" class-name="ch-num">
-        <template #default="{ row }">{{ formatAmount(row.contractAmount) }}</template>
-      </el-table-column>
-      <el-table-column label="已开票 / 已收" align="right" width="150">
-        <template #default="{ row }">
-          <!-- V-02：格内只两层——金额一行 + 微刻度一条；回收率挪进悬停提示，不再挤第三层 -->
-          <div
-            class="ledger-money"
-            :title="`已开票 ${formatAmount(row.invoiced)} · 已收 ${formatAmount(row.received)} · 回收 ${percent(row.received, row.contractAmount)}%`"
-          >
-            <span class="ch-num">{{ formatAmount(row.invoiced) }}</span>
-            <span class="ledger-money__sep">/</span>
-            <span class="ch-num">{{ formatAmount(row.received) }}</span>
-          </div>
-          <!-- P-07：与项目看板同一套 5px 三段微刻度（合同 / 已开票 / 已收 + 逾期尾段） -->
-          <ContractMicroBar
-            :row="{
-              opportunityId: row.opportunityId ?? row.contractId,
-              contractAmount: Number(row.contractAmount ?? 0),
-              invoicedAmount: Number(row.invoiced ?? 0),
-              receivedAmount: Number(row.received ?? 0),
-              overdueAmount: Number(row.overdue ?? 0)
-            }"
-          />
-        </template>
-      </el-table-column>
-      <el-table-column label="逾期" align="right" width="96" class-name="ch-num">
-        <template #default="{ row }">
-          <span v-if="Number(row.overdue) > 0" class="ledger-danger">{{ formatAmount(row.overdue) }}</span>
-          <span v-else class="ledger-muted">—</span>
-        </template>
-      </el-table-column>
-      <!-- V-02：催收优先级并进「卡在哪」的悬停提示，不再单占一列 -->
-      <el-table-column label="卡在哪" align="center" width="110">
-        <template #default="{ row }">
-          <el-tooltip placement="top" :show-after="120">
-            <template #content>
-              <div class="ledger-pri-tip">
-                <div class="ledger-pri-tip__head">催收优先 {{ priorityOf(row).score }} 分</div>
-                <div v-for="reason in priorityOf(row).reasons" :key="reason">{{ reason }}</div>
+      <el-table
+        v-loading="loading"
+        :data="displayRows"
+        class="ch-table"
+        row-key="contractId"
+        @selection-change="onSelectionChange"
+        @expand-change="onExpandPlans"
+      >
+        <el-table-column type="selection" :width="isLiquid ? 36 : 42" reserve-selection />
+        <!-- E-71：展开看这一单排了几期、每期到哪一步（只读，点一期去收） -->
+        <el-table-column type="expand" :width="isLiquid ? 28 : 32">
+          <template #default="{ row }">
+            <div class="ledger-expand">
+              <LedgerPlanPuzzle
+                :plans="plansOf(row.contractId)"
+                :show-amount="canSeeAmount"
+                @open="openPlanReceipt"
+              />
+              <!-- V-02：原来独占两列的「未开票 / 开票未收」挪到这里，数据一眼找得到但不占列宽 -->
+              <div class="ledger-expand__foot">
+                未开票 <b class="ch-num">{{ formatMoneyExact(row.uninvoiced) }}</b>
+                <span class="ledger-expand__sep">·</span>
+                开票未收 <b class="ch-num">{{ formatMoneyExact(row.invoicedUnreceived) }}</b>
+                <span class="ledger-expand__sep">·</span>
+                起算 {{ row.stuckSince || '—' }}
               </div>
-            </template>
-            <span class="ledger-stuck">
-              <el-tag size="small" :type="stuckTagType(row.stuckWhere)">{{
-                stuckLabel(row.stuckWhere)
-              }}</el-tag>
-              <span
-                v-if="row.primaryAction && row.primaryAction !== row.stuckWhere"
-                class="ledger-muted ledger-stuck__sub"
-                >先催{{ stuckLabel(row.primaryAction) }}</span
-              >
-            </span>
-          </el-tooltip>
-        </template>
-      </el-table-column>
-      <!-- 三种状态各有起算口径，列头写清，避免和对方对不上 -->
-      <el-table-column label="天数" align="center" width="98">
-        <template #header>
-          <span
-            class="ledger-help__label"
-            title="逾期：从最早到期日算；开票未收：从最早一张发票的日期算；签了未开票：从合同签署日算"
-            >天数</span
-          >
-        </template>
-        <template #default="{ row }">
-          <span
-            v-if="row.stuckDays"
-            :class="
-              row.stuckDays >= 60 ? 'ledger-danger' : row.stuckDays >= 30 ? 'ledger-warning' : ''
-            "
-          >
-            {{ row.stuckDays }} 天
-          </span>
-          <span v-else class="ledger-muted">—</span>
-          <div v-if="row.stuckSince" class="ledger-muted ledger-days__since">起算 {{ row.stuckSince }}</div>
-        </template>
-      </el-table-column>
-      <el-table-column label="上次催" align="center" width="78">
-        <template #default="{ row }">
-          <span
-            v-if="row.daysSinceLastTouch != null"
-            :class="row.daysSinceLastTouch >= 30 ? 'ledger-warning' : ''"
-          >
-            {{ row.daysSinceLastTouch }} 天前
-          </span>
-          <span v-else class="ledger-muted">没催过</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="操作" align="center" width="144" :fixed="isApple ? false : 'right'">
-        <template #default="{ row }">
-          <div class="ledger-ops">
-            <!-- 没有开票权限的商务（通常只有指令权）也能把这件事推给财务，不再是死胡同 -->
+            </div>
+          </template>
+        </el-table-column>
+        <template #empty>
+          <div v-if="neverTouched" class="ledger-empty">
+            这些条件下每一单都催过了。
             <el-button
-              v-if="row.nextAction === 'invoice' && canInvoice"
               link
               type="primary"
-              @click="openInvoice(row)"
-              >开票</el-button
-            >
-            <el-button
-              v-else-if="row.nextAction === 'invoice' && canInstruct"
-              link
-              type="primary"
-              @click="sendIssueInvoiceInstruction(row)"
-              >通知开票</el-button
-            >
-            <el-button
-              v-else-if="row.nextAction === 'receipt' && canReceipt"
-              link
-              type="primary"
-              @click="openReceipt(row)"
-              >登记到账</el-button
-            >
-            <el-button
-              v-else-if="row.nextAction === 'receipt' && canInstruct"
-              link
-              type="primary"
-              @click="sendCheckReceiptInstruction(row)"
-              >请查到账</el-button
-            >
-            <el-button v-else link type="primary" @click="openOpportunity(row)">查看</el-button>
-            <!-- 场景内按需浮现：只有还欠着钱的行才出现「催办」 -->
-            <el-button
-              v-if="row.stuckWhere && row.stuckWhere !== 'settled'"
-              link
-              v-hasPermi="['channel:receivable-plan:query']"
-              @click="openChase(row)"
-              >催办</el-button
+              size="small"
+              @click="neverTouched = false; handleQuery()"
+              >看全部</el-button
             >
           </div>
+          <div v-else class="ledger-empty">当前筛选没有合同。换个筛选或清空关键字试试。</div>
         </template>
-      </el-table-column>
-    </el-table>
+        <el-table-column
+          v-bind="isLiquid ? { minWidth: 138 } : { minWidth: 194 }"
+          label="项目 / 渠道"
+        >
+          <template #default="{ row }">
+            <el-button link type="primary" class="ledger-name" @click="openOpportunity(row)">{{
+              row.opportunityName
+            }}</el-button>
+            <span
+              v-if="touchedThisWeek(row.contractId)"
+              class="ledger-touched"
+              title="本周已标为催过"
+              >本周已催</span
+            >
+            <div class="ledger-muted">
+              {{ row.channelName || '—'
+              }}<span v-if="row.contractCode"> · 合同 {{ row.contractCode }}</span>
+            </div>
+          </template>
+        </el-table-column>
+        <!-- V-02：表格里的金额一律精确到分、等宽右对齐（「万」只留顶部汇总带），同一列不再混排两种单位 -->
+        <el-table-column
+          v-bind="isLiquid ? { width: 92, showOverflowTooltip: true } : { width: 96 }"
+          label="合同额"
+          align="right"
+          class-name="ch-num"
+        >
+          <!-- 台账行很密：单元格用「万」口径，精确金额放悬停里；带「元」的精确值会把列撑爆成省略号 -->
+          <template #default="{ row }"><span class="ch-num" :title="formatMoneyExact(row.contractAmount)">{{ formatWan(row.contractAmount) }}</span></template>
+        </el-table-column>
+        <el-table-column
+          v-bind="isLiquid ? { width: 142 } : { width: 140 }"
+          label="已开票 / 已收"
+          align="right"
+        >
+          <template #default="{ row }">
+            <!-- V-02：格内只两层——金额一行 + 微刻度一条；回收率挪进悬停提示，不再挤第三层 -->
+            <div
+              class="ledger-money"
+              :title="`已开票 ${formatMoneyExact(row.invoiced)} · 已收 ${formatMoneyExact(row.received)} · 回收 ${percent(row.received, row.contractAmount)}%`"
+            >
+              <span class="ch-num">{{ formatWan(row.invoiced) }}</span>
+              <span class="ledger-money__sep">/</span>
+              <span class="ch-num">{{ formatWan(row.received) }}</span>
+            </div>
+            <!-- P-07：与项目看板同一套 5px 三段微刻度（合同 / 已开票 / 已收 + 逾期尾段） -->
+            <ContractMicroBar
+              :row="{
+                opportunityId: row.opportunityId ?? row.contractId,
+                contractAmount: Number(row.contractAmount ?? 0),
+                invoicedAmount: Number(row.invoiced ?? 0),
+                receivedAmount: Number(row.received ?? 0),
+                overdueAmount: Number(row.overdue ?? 0)
+              }"
+            />
+          </template>
+        </el-table-column>
+        <el-table-column
+          v-bind="isLiquid ? { width: 78, showOverflowTooltip: true } : { width: 88 }"
+          label="逾期"
+          align="right"
+          class-name="ch-num"
+        >
+          <template #default="{ row }">
+            <span v-if="Number(row.overdue) > 0" class="ledger-danger">{{
+              formatMoneyExact(row.overdue)
+            }}</span>
+            <span v-else class="ledger-muted">—</span>
+          </template>
+        </el-table-column>
+        <!-- V-02：催收优先级并进「卡在哪」的悬停提示，不再单占一列 -->
+        <el-table-column
+          v-bind="isLiquid ? { width: 108 } : { width: 100 }"
+          label="卡在哪"
+          align="center"
+        >
+          <template #default="{ row }">
+            <el-tooltip placement="top" :show-after="120">
+              <template #content>
+                <div class="ledger-pri-tip">
+                  <div class="ledger-pri-tip__head">催收优先 {{ priorityOf(row).score }} 分</div>
+                  <div v-for="reason in priorityOf(row).reasons" :key="reason">{{ reason }}</div>
+                </div>
+              </template>
+              <span class="ledger-stuck">
+                <el-tag size="small" :type="stuckTagType(row.stuckWhere)">{{
+                  stuckLabel(row.stuckWhere)
+                }}</el-tag>
+                <span
+                  v-if="row.primaryAction && row.primaryAction !== row.stuckWhere"
+                  class="ledger-muted ledger-stuck__sub"
+                  >先催{{ stuckLabel(row.primaryAction) }}</span
+                >
+              </span>
+            </el-tooltip>
+          </template>
+        </el-table-column>
+        <!-- 三种状态各有起算口径，列头写清，避免和对方对不上 -->
+        <el-table-column
+          v-bind="isLiquid ? { width: 104 } : { width: 88 }"
+          label="天数"
+          align="center"
+        >
+          <template #header>
+            <!-- 老版表头保持「天数」；只有 liquid 换成更准确的「距到期/开票/签约天」 -->
+            <span
+              class="ledger-help__label"
+              :title="
+                isLiquid
+                  ? '距到期 / 距开票 / 距签约的天数，不是逾期标记。逾期单以「卡在哪」列为准；这里标琥珀色只代表拖得久。逾期：从最早到期日算；开票未收：从最早一张发票的日期算；签了未开票：从合同签署日算'
+                  : '逾期：从最早到期日算；开票未收：从最早一张发票的日期算；签了未开票：从合同签署日算'
+              "
+              >{{ isLiquid ? '距到期/开票/签约天' : '天数' }}</span
+            >
+          </template>
+          <template #default="{ row }">
+            <!-- 老版保持原 60/30 危险/警示色；只有 liquid 换成琥珀「距开票/签约天」语义色 -->
+            <span
+              v-if="row.stuckDays"
+              :class="
+                isLiquid
+                  ? row.stuckDays >= 30
+                    ? 'ledger-aging'
+                    : ''
+                  : row.stuckDays >= 60
+                    ? 'ledger-danger'
+                    : row.stuckDays >= 30
+                      ? 'ledger-warning'
+                      : ''
+              "
+              :title="isLiquid ? '距开票/签约天数，不是逾期标记' : undefined"
+            >
+              {{ row.stuckDays }} 天
+            </span>
+            <span v-else class="ledger-muted">—</span>
+            <div v-if="row.stuckSince" class="ledger-muted ledger-days__since"
+              >起算 {{ row.stuckSince }}</div
+            >
+          </template>
+        </el-table-column>
+        <el-table-column
+          v-bind="isLiquid ? { width: 68 } : { width: 80 }"
+          label="上次催"
+          align="center"
+        >
+          <template #default="{ row }">
+            <span
+              v-if="row.daysSinceLastTouch != null"
+              :class="row.daysSinceLastTouch >= 30 ? 'ledger-warning' : ''"
+            >
+              {{ row.daysSinceLastTouch }} 天前
+            </span>
+            <span v-else class="ledger-muted">没催过</span>
+          </template>
+        </el-table-column>
+        <el-table-column
+          v-bind="isLiquid ? { width: 130 } : { width: 134 }"
+          label="操作"
+          align="center"
+          :fixed="isApple ? false : 'right'"
+        >
+          <template #default="{ row }">
+            <div class="ledger-ops">
+              <!-- 没有开票权限的商务（通常只有指令权）也能把这件事推给财务，不再是死胡同 -->
+              <el-button
+                v-if="row.nextAction === 'invoice' && canInvoice"
+                link
+                type="primary"
+                @click="openInvoice(row)"
+                >开票</el-button
+              >
+              <el-button
+                v-else-if="row.nextAction === 'invoice' && canInstruct"
+                link
+                type="primary"
+                @click="sendIssueInvoiceInstruction(row)"
+                >通知开票</el-button
+              >
+              <el-button
+                v-else-if="row.nextAction === 'receipt' && canReceipt"
+                link
+                type="primary"
+                @click="openReceipt(row)"
+                >登记到账</el-button
+              >
+              <el-button
+                v-else-if="row.nextAction === 'receipt' && canInstruct"
+                link
+                type="primary"
+                @click="sendCheckReceiptInstruction(row)"
+                >请查到账</el-button
+              >
+              <el-button v-else link type="primary" @click="openOpportunity(row)">查看</el-button>
+              <!-- 场景内按需浮现：只有还欠着钱的行才出现「催办」 -->
+              <el-button
+                v-if="row.stuckWhere && row.stuckWhere !== 'settled'"
+                link
+                v-hasPermi="['channel:receivable-plan:query']"
+                @click="openChase(row)"
+                >催办</el-button
+              >
+            </div>
+          </template>
+        </el-table-column>
+      </el-table>
+    </div>
 
     <Pagination
       v-if="!['unallocated', 'invoice_no_missing'].includes(focus)"
@@ -507,10 +553,11 @@ import {
   ReceivableLedgerApi,
   ReceivableLedger,
   ReceivableLedgerInvoiceNo,
+  ReceivableLedgerPlanStats,
   ReceivableLedgerSummary,
   ReceivableLedgerUnallocated
 } from '@/api/channel/receivableledger'
-import { formatAmount, formatMoneyExact, formatWan, sumAmounts } from '../components/useChannelFormat'
+import { copyPlainText, formatMoneyExact, formatWan, sumAmounts } from '../components/useChannelFormat'
 import { downloadCsv } from '../components/useChannelCsv'
 import ChIcon from '../components/ChIcon.vue'
 import PartySelect from '../debt/PartySelect.vue'
@@ -521,9 +568,28 @@ import ReceivableLedgerChaseDrawer from './ReceivableLedgerChaseDrawer.vue'
 import LedgerBatchChaseBar from './LedgerBatchChaseBar.vue'
 import LedgerDueWeekGroups from './LedgerDueWeekGroups.vue'
 import LedgerPlanPuzzle from './LedgerPlanPuzzle.vue'
+import LedgerUnallocatedTable from './LedgerUnallocatedTable.vue'
+import LedgerInvoiceNoMissingTable from './LedgerInvoiceNoMissingTable.vue'
 import LedgerPromiseDueBar from './LedgerPromiseDueBar.vue'
 import { DebtPromiseApi, type DebtPromiseReminder } from '@/api/channel/debtpromise'
 import { scoreLedger, sortByPriority } from './useCollectionPriority'
+import {
+  FOCUS,
+  COPY_FOCUS,
+  EXPORT_LIMIT,
+  RECORD_LIMIT,
+  COPY_LIMIT,
+  TOUCH_KEY,
+  readTouched,
+  isoWeekKey,
+  touchedThisWeek,
+  formatExportTime,
+  daysAgo,
+  rateOf,
+  percent,
+  stuckLabel,
+  stuckTagType
+} from './useLedgerHelpers'
 import ContractMicroBar from '../project/ContractMicroBar.vue'
 import CollectionLogDialog from '../debt/CollectionLogDialog.vue'
 import { openProjectDetail } from '../components/useOpenProject'
@@ -537,22 +603,13 @@ import { CHANNEL_DATA_CHANGED } from '../components/agent/useAgentContext'
 defineOptions({ name: 'ChannelReceivableLedger' })
 
 /** 八期 B-01：新版操作列不再钉死（钉住的 sticky 列会压住相邻到期日文字），经典老版保持原样 */
-const { isApple } = useUiEdition()
+const { isApple, isLiquid } = useUiEdition()
 
 /** P-07：点指标带 = 切到对应筛选（再点一次回到全部） */
 const pickFocus = (value: string) => {
   focus.value = focus.value === value ? 'all' : value
   handleQuery()
 }
-
-const FOCUS = [
-  { value: 'all', label: '全部未收齐' },
-  { value: 'signed_not_invoiced', label: '签了未开票' },
-  { value: 'invoiced_not_received', label: '开票未收' },
-  { value: 'overdue', label: '逾期' },
-  { value: 'unallocated', label: '到账未核销' },
-  { value: 'invoice_no_missing', label: '发票号待补' }
-]
 
 const message = useMessage()
 const loading = ref(false)
@@ -561,9 +618,12 @@ const firstLoading = ref(true)
 const list = ref<ReceivableLedger[]>([])
 
 // E-66：排序方式（本机记忆）与催收优先级
-const ledgerSort = ref<'amount' | 'priority'>((localStorage.getItem('channel-ledger-sort') as 'amount' | 'priority') || 'amount')
+const ledgerSort = ref<'amount' | 'priority'>(
+  (localStorage.getItem('channel-ledger-sort') as 'amount' | 'priority') || 'amount'
+)
 watch(ledgerSort, (value) => localStorage.setItem('channel-ledger-sort', value))
-const priorityOf = (row: ReceivableLedger) => scoreLedger(list.value, row, { showAmount: canSeeAmount.value })
+const priorityOf = (row: ReceivableLedger) =>
+  scoreLedger(list.value, row, { showAmount: canSeeAmount.value })
 /** 金额维只有合同查看权才参与打分（与台账金额列同一口径） */
 const canSeeAmount = computed(() => checkPermi(['channel:receivable-plan:query']))
 /** 表格与分组都用这一份：按优先级时先排序 */
@@ -572,7 +632,9 @@ const displayRows = computed(() =>
 )
 
 /** E-55：展示形态（本机记忆） */
-const ledgerView = ref<'list' | 'week'>((localStorage.getItem('channel-ledger-view') as 'list' | 'week') || 'list')
+const ledgerView = ref<'list' | 'week'>(
+  (localStorage.getItem('channel-ledger-view') as 'list' | 'week') || 'list'
+)
 watch(ledgerView, (value) => localStorage.setItem('channel-ledger-view', value))
 
 /** 分组视图里的「催办」：沿用抽屉（与表格行同一入口） */
@@ -581,6 +643,8 @@ const chaseRow = (row: ReceivableLedger) => {
 }
 const total = ref(0)
 const summary = ref<ReceivableLedgerSummary>()
+/** F-25：真实逾期与「没定收款日」分开，逾期格不再写「没有超 90 天的老账」这种全称断言 */
+const planStats = ref<ReceivableLedgerPlanStats>()
 /** 从工作台「我这边逾期未收」跳过来时落在对应筛选上 */
 const route = useRoute()
 const startFocus = typeof route.query.focus === 'string' ? route.query.focus : 'all'
@@ -589,7 +653,10 @@ const focus = ref(FOCUS.some((item) => item.value === startFocus) ? startFocus :
 watch(
   () => [route.query.focus, route.query.neverTouched, route.query.over90],
   ([focusValue, neverValue, over90Value]) => {
-    const next = typeof focusValue === 'string' && FOCUS.some((item) => item.value === focusValue) ? focusValue : 'all'
+    const next =
+      typeof focusValue === 'string' && FOCUS.some((item) => item.value === focusValue)
+        ? focusValue
+        : 'all'
     const nextNever = neverValue === '1'
     const nextOver90 = over90Value === '1'
     if (next !== focus.value || nextNever !== neverTouched.value || nextOver90 !== over90.value) {
@@ -606,6 +673,8 @@ const keyword = ref('')
 const neverTouched = ref(route.query.neverTouched === '1')
 /** 只看 90 天以上的老逾期：与汇总「其中 90 天以上」同口径 */
 const over90 = ref(route.query.over90 === '1')
+/** P1-13：不常用筛选收进「更多筛选」折叠；带筛进来时自动展开 */
+const moreFilters = ref(neverTouched.value || over90.value)
 const queryParams = reactive({ pageNo: 1, pageSize: 10 })
 const unallocated = ref<ReceivableLedgerUnallocated[]>([])
 const invoiceNoMissing = ref<ReceivableLedgerInvoiceNo[]>([])
@@ -640,32 +709,15 @@ const clearSelection = () => {
   selectedRows.value = []
 }
 
-const TOUCH_KEY = 'channel-ledger-touched-v1'
-const readTouched = (): Record<string, string> => {
-  try {
-    return JSON.parse(localStorage.getItem(TOUCH_KEY) ?? '{}') || {}
-  } catch {
-    return {}
-  }
-}
-const isoWeekKey = (date: Date) => {
-  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()))
-  const dayNum = d.getUTCDay() || 7
-  d.setUTCDate(d.getUTCDate() + 4 - dayNum)
-  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1))
-  const week = Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7)
-  return `${d.getUTCFullYear()}-W${week}`
-}
-const touchedThisWeek = (contractId?: number | null) =>
-  !!contractId && readTouched()[String(contractId)] === isoWeekKey(new Date())
-
 /** 合并复制：逐份拿 chase-draft，按渠道分组拼成一段；单份失败不影响整体 */
 const batchCopyChase = async () => {
   if (!selectedRows.value.length || batchBusy.value) return
   batchBusy.value = true
   try {
     const rows = selectedRows.value.slice()
-    const drafts = await Promise.all(rows.map((row) => ReceivableLedgerApi.chaseDraft(row.contractId).catch(() => null)))
+    const drafts = await Promise.all(
+      rows.map((row) => ReceivableLedgerApi.chaseDraft(row.contractId).catch(() => null))
+    )
     const groups = new Map<string, string[]>()
     drafts.forEach((draft, index) => {
       if (!draft?.text) return
@@ -682,19 +734,11 @@ const batchCopyChase = async () => {
       lines.push(...texts, '')
     }
     const content = lines.join('\n')
-    try {
-      await navigator.clipboard.writeText(content)
-    } catch {
-      const area = document.createElement('textarea')
-      area.value = content
-      area.style.position = 'fixed'
-      area.style.opacity = '0'
-      document.body.appendChild(area)
-      area.select()
-      document.execCommand('copy')
-      document.body.removeChild(area)
+    if (await copyPlainText(content)) {
+      ElMessage.success(`已复制 ${groups.size} 个渠道、${rows.length} 份合同的催款话术`)
+    } else {
+      ElMessage.warning('复制失败，请手动选择文字复制')
     }
-    ElMessage.success(`已复制 ${groups.size} 个渠道、${rows.length} 份合同的催款话术`)
   } finally {
     batchBusy.value = false
   }
@@ -808,7 +852,20 @@ const exportFocusCsv = async () => {
     if (keyword.value.trim()) nameParts.push(keyword.value.trim().slice(0, 12))
     downloadCsv(
       nameParts.join('-'),
-      ['项目', '渠道', '合同编号', '对接人', '联系电话', '合同额', '已收', meta.title, '起算日', '上次催(天前)', '卡在哪', '先催'],
+      [
+        '项目',
+        '渠道',
+        '合同编号',
+        '对接人',
+        '联系电话',
+        '合同额',
+        '已收',
+        meta.title,
+        '起算日',
+        '上次催(天前)',
+        '卡在哪',
+        '先催'
+      ],
       rows.map((row) => [
         row.opportunityName,
         row.channelName,
@@ -826,7 +883,9 @@ const exportFocusCsv = async () => {
       ])
     )
     if (truncated) {
-      message.warning(`总数超过 ${LIMIT}，本次只导出前 ${LIMIT} 笔；请先按渠道或关键字缩小范围再导出`)
+      message.warning(
+        `总数超过 ${LIMIT}，本次只导出前 ${LIMIT} 笔；请先按渠道或关键字缩小范围再导出`
+      )
     } else {
       message.success('已导出，可用 Excel 打开')
     }
@@ -835,22 +894,6 @@ const exportFocusCsv = async () => {
   }
 }
 
-/** 导出与复制的单次上限：超过时必须提示，避免静默截断让人以为导全了 */
-const EXPORT_LIMIT = 1000
-/** 与后端 LEDGER_RECORD_LIMIT 对齐：记录型列表的单次上限 */
-const RECORD_LIMIT = 500
-const COPY_LIMIT = 200
-
-/**
- * 七期 A-08：资金微轨百分比（已收 / 合同额、已开票 / 合同额）。
- * 分母为空或 0 时给 0，绝不当 0 算出一条满轨。
- */
-const rateOf = (part?: number | string | null, whole?: number | string | null) => {
-  const p = Number(part ?? 0)
-  const w = Number(whole ?? 0)
-  if (!w || !Number.isFinite(p) || !Number.isFinite(w)) return 0
-  return Math.max(0, Math.min(100, Math.round((p / w) * 100)))
-}
 const collectRate = computed(() => rateOf(summary.value?.received, summary.value?.contractAmount))
 const invoicedRate = computed(() =>
   rateOf(
@@ -861,15 +904,7 @@ const invoicedRate = computed(() =>
 
 const count = (value: string) => summary.value?.counts?.[value] ?? 0
 
-/** 可复制的三类筛选清单：标题、取数口径、金额列 */
-const COPY_FOCUS: Record<string, { title: string; amount: (row: ReceivableLedger) => number }> = {
-  overdue: { title: '逾期未收', amount: (row) => Number(row.overdue ?? 0) },
-  invoiced_not_received: { title: '开票未收', amount: (row) => Number(row.invoicedUnreceived ?? 0) },
-  signed_not_invoiced: { title: '签了未开票', amount: (row) => Number(row.uninvoiced ?? 0) }
-}
-const copyMeta = computed(() =>
-  COPY_FOCUS[focus.value] ? COPY_FOCUS[focus.value] : undefined
-)
+const copyMeta = computed(() => (COPY_FOCUS[focus.value] ? COPY_FOCUS[focus.value] : undefined))
 /** 一键复制当前筛选清单：按渠道/关键字拉全部（最多 200 单），拼成一段可直接发群里的文字 */
 const copying = ref(false)
 const copyFocusList = async () => {
@@ -914,10 +949,9 @@ const copyFocusList = async () => {
     const text =
       `【${meta.title}】共 ${rows.length} 单${scopeText}${truncated ? `（仅前 ${COPY_LIMIT} 笔，实际 ${data.total} 笔）` : ''}，` +
       `合计 ${formatMoneyExact(total)}\n${lines.join('\n')}`
-    try {
-      await navigator.clipboard.writeText(text)
+    if (await copyPlainText(text)) {
       message.success(`「${meta.title}」清单已复制，可直接发群里`)
-    } catch {
+    } else {
       message.warning('复制失败，请手动选择文字复制')
     }
   } finally {
@@ -934,9 +968,17 @@ const loadPromiseDue = async () => {
     return
   }
   const list: DebtPromiseReminder[] =
-    (await DebtPromiseApi.dueReminders(channelPartyId.value).catch((): DebtPromiseReminder[] => [])) ?? []
+    (await DebtPromiseApi.dueReminders(channelPartyId.value).catch(
+      (): DebtPromiseReminder[] => []
+    )) ?? []
   promiseDue.value = list
-    .filter((item) => item.daysLeft <= 7 && (item.remindKind === 'overdue' || item.remindKind === 'due_today' || item.remindKind === 'due_soon'))
+    .filter(
+      (item) =>
+        item.daysLeft <= 7 &&
+        (item.remindKind === 'overdue' ||
+          item.remindKind === 'due_today' ||
+          item.remindKind === 'due_soon')
+    )
     .slice()
     .sort((a, b) => a.daysLeft - b.daysLeft)
     .slice(0, 5)
@@ -970,7 +1012,12 @@ const getList = async () => {
   }
 }
 const getSummary = async () => {
-  summary.value = await ReceivableLedgerApi.summary()
+  const [data, stats] = await Promise.all([
+    ReceivableLedgerApi.summary(),
+    ReceivableLedgerApi.planStats().catch(() => undefined)
+  ])
+  summary.value = data
+  planStats.value = stats
 }
 const refresh = async () => {
   await Promise.all([getList(), getSummary()])
@@ -1005,20 +1052,11 @@ const copyUnallocated = async () => {
       `· ${row.opportunityName ?? '未命名'}：到账 ${formatMoneyExact(row.amount)}，未核销 ${formatMoneyExact(row.unallocated)}${row.openPlanCount ? '' : '（还没排应收计划）'}`
   )
   const text = `【到账未核销】共 ${rows.length} 笔，合计 ${formatMoneyExact(unallocatedTotal.value)}\n${lines.join('\n')}`
-  try {
-    await navigator.clipboard.writeText(text)
+  if (await copyPlainText(text)) {
     message.success('未核销清单已复制')
-  } catch {
+  } else {
     message.warning('复制失败，请手动选择文字复制')
   }
-}
-
-/** 到账距今天数：财务判断哪笔压得最久 */
-const daysAgo = (value?: string | null) => {
-  if (!value) return null
-  const t = new Date(String(value).replace(' ', 'T')).getTime()
-  if (Number.isNaN(t)) return null
-  return Math.max(0, Math.floor((Date.now() - t) / 86400000))
 }
 
 /** 待补票号合计与复制：导入老账时对账要用 */
@@ -1034,10 +1072,9 @@ const copyInvoiceNoMissing = async () => {
       `· ${row.opportunityName ?? '未命名'}${row.channelName ? '（' + row.channelName + '）' : ''}${row.contractCode ? ' 合同 ' + row.contractCode : ''}：${formatMoneyExact(row.amount)}${row.issuedDate ? '，开票 ' + row.issuedDate : ''}`
   )
   const text = `【待补发票号】共 ${rows.length} 张，合计 ${formatMoneyExact(invoiceNoTotal.value)}\n${lines.join('\n')}`
-  try {
-    await navigator.clipboard.writeText(text)
+  if (await copyPlainText(text)) {
     message.success('待补清单已复制')
-  } catch {
+  } else {
     message.warning('复制失败，请手动选择文字复制')
   }
 }
@@ -1057,7 +1094,7 @@ const exportUnallocated = () => {
       Number(row.amount ?? 0).toFixed(2),
       Number(row.unallocated ?? 0).toFixed(2),
       Number(row.openPlanCount) > 0 ? `还有 ${row.openPlanCount} 期没收清` : '还没排应收计划',
-      row.receivedTime ?? ''
+      formatExportTime(row.receivedTime)
     ])
   )
   message.success('已导出，可用 Excel 打开')
@@ -1111,29 +1148,6 @@ const ledgerTotals = computed(() => {
   }
 })
 
-const percent = (value?: number | string | null, base?: number | string | null) => {
-  const total = Number(base ?? 0)
-  return total > 0 ? Math.min(100, Math.round((Number(value ?? 0) / total) * 100)) : 0
-}
-const stuckLabel = (where?: string | null) =>
-  (
-    ({
-      signed_not_invoiced: '签了未开票',
-      invoiced_not_received: '开票未收',
-      overdue: '逾期',
-      due_soon: '快到期',
-      settled: '已收齐'
-    }) as Record<string, string>
-  )[where ?? ''] ?? '—'
-const stuckTagType = (where?: string | null) =>
-  where === 'overdue'
-    ? 'danger'
-    : where === 'invoiced_not_received'
-      ? 'warning'
-      : where === 'signed_not_invoiced'
-        ? 'primary'
-        : 'success'
-
 const openOpportunity = async (row: ReceivableLedger) => {
   if (!row.opportunityId) return
   const opportunity = await OpportunityApi.getOpportunity(row.opportunityId)
@@ -1175,10 +1189,14 @@ const plansOf = (contractId: number) => contractPlans.value[contractId] ?? []
 const onExpandPlans = async (row: ReceivableLedger, expandedRows: ReceivableLedger[]) => {
   const opened = expandedRows.some((item) => item.contractId === row.contractId)
   if (!opened || contractPlans.value[row.contractId]) return
-  const page = await ReceivablePlanApi.getReceivablePlanPage({ contractId: row.contractId, pageNo: 1, pageSize: 50 })
-  const list: ReceivablePlan[] = (page?.list ?? []).slice().sort(
-    (a: ReceivablePlan, b: ReceivablePlan) => (a.installmentNo ?? 0) - (b.installmentNo ?? 0)
-  )
+  const page = await ReceivablePlanApi.getReceivablePlanPage({
+    contractId: row.contractId,
+    pageNo: 1,
+    pageSize: 50
+  })
+  const list: ReceivablePlan[] = (page?.list ?? [])
+    .slice()
+    .sort((a: ReceivablePlan, b: ReceivablePlan) => (a.installmentNo ?? 0) - (b.installmentNo ?? 0))
   contractPlans.value = { ...contractPlans.value, [row.contractId]: list }
 }
 
@@ -1320,11 +1338,14 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
 }
 
 .fund-cell__hint {
+  /* 允许两行：单行省略会把「只算有约定日的计划 · 10 期没定收款日」切成「10 期…」 */
+  display: -webkit-box;
   overflow: hidden;
   font-size: 11.5px;
+  line-height: 1.45;
   color: var(--ap-ink-3, var(--el-text-color-secondary));
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
 
   &.is-danger {
     color: var(--ap-ruby, var(--el-color-danger));
@@ -1375,6 +1396,17 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
 
 .ledger-never {
   margin-right: 4px;
+}
+
+.ledger-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.ledger-more-btn {
+  padding: 0;
 }
 
 .ledger-by-channel {
@@ -1434,6 +1466,12 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
 
 .ledger-warning {
   color: var(--el-color-warning);
+}
+
+/* F-25：拖得久（≥30 天）用琥珀警示色，和「逾期」的危险红区分开，不让人把「天数列红」当成逾期 */
+.ledger-aging {
+  color: var(--el-color-warning);
+  font-variant-numeric: tabular-nums;
 }
 </style>
 
@@ -1547,10 +1585,14 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   max-width: 100%;
 
   &__sub {
+    display: -webkit-box;
     font-size: 11px;
-    white-space: nowrap;
+    line-height: 1.3;
+    white-space: normal;
     overflow: hidden;
     text-overflow: ellipsis;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
     max-width: 100%;
   }
 }
@@ -1593,6 +1635,16 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
   white-space: nowrap;
   letter-spacing: 0;
   margin: 0 -6px;
+}
+
+/* R1-15：「N 天」与「天前」不折行，起算日期不被列宽截断（经典老版保持原样） */
+html[data-ui-edition='liquid'] .ledger-days__ago {
+  white-space: nowrap;
+}
+
+html[data-ui-edition='liquid'] .ledger-days__since {
+  overflow: visible;
+  margin: 0 -8px;
 }
 
 /* E-66：按金额 / 按优先级 切换 */
@@ -1647,5 +1699,187 @@ onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChan
       font-weight: 500;
     }
   }
+}
+</style>
+
+<style lang="scss" scoped>
+/* ------------------------------------------------------------------ */
+/* 九期 Phase 3：回款台账 LiquidGlass 令牌体系（classic 老版零污染）    */
+/* ------------------------------------------------------------------ */
+
+/* 页头：标题走字阶，底部一条细分割线 */
+html[data-ui-edition='liquid'] .ledger-head {
+  border-bottom-color: var(--line);
+}
+
+html[data-ui-edition='liquid'] .ledger-head__text h2 {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--tx);
+}
+
+html[data-ui-edition='liquid'] .ledger-head__text span {
+  color: var(--tx3);
+}
+
+/* 资金横梁：0.5px 竖切线 + 语义分层（已收绿 / 开票未收警示 / 逾期危险） */
+html[data-ui-edition='liquid'] .fund-cell + .fund-cell::before {
+  background: var(--line2);
+}
+
+html[data-ui-edition='liquid'] .fund-cell__label {
+  color: var(--tx2);
+}
+
+html[data-ui-edition='liquid'] .fund-cell__value {
+  color: var(--tx);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+html[data-ui-edition='liquid'] .fund-cell.is-emerald .fund-cell__value {
+  color: var(--ok);
+}
+
+html[data-ui-edition='liquid'] .fund-cell.is-amber .fund-cell__value {
+  color: var(--warn);
+}
+
+html[data-ui-edition='liquid'] .fund-cell.is-ruby .fund-cell__value {
+  color: var(--bad);
+}
+
+html[data-ui-edition='liquid'] .fund-cell__hint {
+  color: var(--tx3);
+}
+
+html[data-ui-edition='liquid'] .fund-cell__hint.is-danger {
+  color: var(--bad);
+}
+
+html[data-ui-edition='liquid'] .fund-cell.is-clickable:hover .fund-cell__label,
+html[data-ui-edition='liquid'] .fund-cell.is-clickable.is-active .fund-cell__label {
+  color: var(--ac);
+}
+
+html[data-ui-edition='liquid'] .fund-cell.is-clickable.is-active {
+  border-bottom-color: var(--ink-ctl);
+}
+
+/* 合计带与切换器：克制磨砂玻璃胶囊底衬（暗黑极光下不再被亮青底淹没）+ 单色选中 */
+html[data-ui-edition='liquid'] .ledger-totals {
+  padding: 6px 12px;
+  color: var(--tx2);
+  background: var(--glass-surface);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+/* 快捷筛选标签条：选中态高对比（暗黑极光下选中 / 未选中一眼分清） */
+html[data-ui-edition='liquid'] .ledger-focus :deep(.el-radio-button__inner) {
+  background: transparent;
+  border-color: var(--line);
+}
+
+html[data-ui-edition='liquid']
+  .ledger-focus
+  :deep(.el-radio-button__original-radio:checked + .el-radio-button__inner) {
+  color: var(--ink-ctl-tx);
+  background: var(--ink-ctl);
+  border-color: var(--ink-ctl);
+  box-shadow: none;
+}
+
+/* 只看从没催过 / 只看 90 天：文字克制不刺眼，暗黑下保持清晰 */
+html[data-ui-edition='liquid'] .ledger-never.el-checkbox {
+  color: var(--tx);
+}
+
+html[data-ui-edition='liquid'] .ledger-never :deep(.el-checkbox__label) {
+  color: var(--tx);
+}
+
+html[data-ui-edition='liquid'] .ledger-totals b {
+  color: var(--tx);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+html[data-ui-edition='liquid'] .ledger-sort-toggle,
+html[data-ui-edition='liquid'] .ledger-view-toggle {
+  background: var(--trk);
+  border-radius: 8px;
+}
+
+html[data-ui-edition='liquid'] .ledger-sort-toggle button,
+html[data-ui-edition='liquid'] .ledger-view-toggle button {
+  color: var(--tx2);
+  border-radius: 6px;
+}
+
+html[data-ui-edition='liquid'] .ledger-sort-toggle button.is-active,
+html[data-ui-edition='liquid'] .ledger-view-toggle button.is-active {
+  font-weight: 600;
+  color: var(--tx);
+  background: var(--pill);
+  box-shadow: var(--pillsh);
+}
+
+/* 表格文字与语义色 */
+html[data-ui-edition='liquid'] .ledger-muted,
+html[data-ui-edition='liquid'] .ledger-days__since,
+html[data-ui-edition='liquid'] .ledger-expand__foot {
+  color: var(--tx3);
+}
+
+html[data-ui-edition='liquid'] .ledger-expand__foot b {
+  color: var(--tx);
+}
+
+html[data-ui-edition='liquid'] .ledger-danger {
+  color: var(--bad);
+}
+
+html[data-ui-edition='liquid'] .ledger-warning {
+  color: var(--warn);
+}
+
+html[data-ui-edition='liquid'] .ledger-touched {
+  color: var(--ok);
+  background: var(--ok-s);
+  border-radius: 999px;
+}
+
+html[data-ui-edition='liquid'] .ledger-money,
+html[data-ui-edition='liquid'] .ch-num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+html[data-ui-edition='liquid'] .ledger-money__sep,
+html[data-ui-edition='liquid'] .ledger-expand__sep {
+  color: var(--tx-ph);
+}
+
+/* 主汇总卡 + 台账表格容器：透明底 + 圆角 --r（classic 老版零污染，固定列实底规则不动） */
+html[data-ui-edition='liquid'] .ledger-summary {
+  background: transparent;
+  border-radius: var(--r);
+}
+
+html[data-ui-edition='liquid'] .ledger-table-wrap {
+  padding: 6px 4px;
+  background: transparent;
+  border-radius: var(--r);
+}
+
+html[data-ui-edition='liquid'] .ledger-table-wrap :deep(.el-table .cell) {
+  padding: 0 8px;
+}
+
+html[data-ui-edition='liquid'] .ledger-table-wrap .ledger-ops {
+  gap: 6px;
 }
 </style>

@@ -52,8 +52,8 @@
       </el-form-item>
     </el-form>
     <template #footer>
-      <el-button :disabled="formLoading" type="primary" @click="submitForm">确 定</el-button>
       <el-button @click="dialogVisible = false">取 消</el-button>
+      <el-button :disabled="formLoading" type="primary" @click="submitForm">确 定</el-button>
     </template>
   </Dialog>
 </template>
@@ -78,7 +78,7 @@ const formData = ref({
 })
 const formRules = reactive({
   userId: [{ required: true, message: '用户编号不能为空', trigger: 'change' }],
-  templateCode: [{ required: true, message: '模版编号不能为空', trigger: 'blur' }],
+  templateCode: [{ required: true, message: '模板编号不能为空', trigger: 'blur' }],
   templateParams: {}
 })
 const formRef = ref() // 表单 Ref

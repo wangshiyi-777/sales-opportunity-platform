@@ -5,7 +5,8 @@ export interface EvidenceProof {
   evidenceId: number
   contentHash: string
   proofHash: string
-  stampedTime: string
+  /** 存证时间：后端 LocalDateTime 序列化为 epoch 毫秒（F-24），显示走 formatDateTime */
+  stampedTime: number
   remark?: string | null
   creator?: string
 }
@@ -17,7 +18,7 @@ export interface EvidenceProofVerify {
   proofHash?: string | null
   recomputedHash?: string | null
   matched: boolean
-  stampedTime?: string | null
+  stampedTime?: number | null
 }
 
 export const EvidenceProofApi = {

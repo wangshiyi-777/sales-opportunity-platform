@@ -15,7 +15,7 @@
         type="primary"
         plain
         @click="openRule()"
-        v-hasPermi="['channel:commission-rule:query']"
+        v-hasPermi="['channel:commission-rule:create']"
       >
         <Icon icon="ep:plus" class="mr-5px" />新增提成规则
       </el-button>
@@ -25,22 +25,22 @@
         <template #default="{ row }">{{ row.userName || row.userId }}</template>
       </el-table-column>
       <el-table-column label="回款额" min-width="150" align="right">
-        <template #default="{ row }">{{ formatAmount(row.receiptAmount) }}</template>
+        <template #default="{ row }">{{ formatMoneyExact(row.receiptAmount) }}</template>
       </el-table-column>
       <el-table-column label="合同额" min-width="150" align="right">
-        <template #default="{ row }">{{ formatAmount(row.contractAmount) }}</template>
+        <template #default="{ row }">{{ formatMoneyExact(row.contractAmount) }}</template>
       </el-table-column>
       <el-table-column label="提成基数" min-width="130">
-        <template #default="{ row }">{{ row.base ? CommissionBaseLabel[row.base] : '-' }}</template>
+        <template #default="{ row }">{{ row.base ? CommissionBaseLabel[row.base] : '—' }}</template>
       </el-table-column>
       <el-table-column label="提成比例" min-width="110" align="right">
         <template #default="{ row }">{{
-          row.rate == null ? '-' : (Number(row.rate) * 100).toFixed(2) + '%'
+          row.rate == null ? '—' : (Number(row.rate) * 100).toFixed(2) + '%'
         }}</template>
       </el-table-column>
       <el-table-column label="提成额" min-width="140" align="right">
         <template #default="{ row }">{{
-          row.commissionAmount == null ? '-' : formatAmount(row.commissionAmount)
+          row.commissionAmount == null ? '—' : formatMoneyExact(row.commissionAmount)
         }}</template>
       </el-table-column>
       <template #empty><el-empty description="暂无业绩数据" :image-size="80" /></template>
@@ -48,9 +48,15 @@
     <!-- 合计放在表下方：算提成的人要的是总额，不是逐行相加 -->
     <div v-if="performance.length" class="perf-total">
       <span>合计 · {{ performance.length }} 人</span>
-      <span class="perf-total__item">回款额 <b>{{ formatWan(totalOf('receiptAmount')) }}</b></span>
-      <span class="perf-total__item">合同额 <b>{{ formatWan(totalOf('contractAmount')) }}</b></span>
-      <span class="perf-total__item">提成 <b>{{ formatWan(totalOf('commissionAmount')) }}</b></span>
+      <span class="perf-total__item"
+        >回款额 <b>{{ formatWan(totalOf('receiptAmount')) }}</b></span
+      >
+      <span class="perf-total__item"
+        >合同额 <b>{{ formatWan(totalOf('contractAmount')) }}</b></span
+      >
+      <span class="perf-total__item"
+        >提成 <b>{{ formatWan(totalOf('commissionAmount')) }}</b></span
+      >
     </div>
   </ContentWrap>
 
@@ -69,8 +75,20 @@
       <el-table-column label="说明" prop="remark" min-width="200" show-overflow-tooltip />
       <el-table-column label="操作" width="140" align="center" fixed="right">
         <template #default="{ row }">
-          <el-button link type="primary" @click="openRule(row)">编辑</el-button>
-          <el-button link type="danger" @click="removeRule(row)">删除</el-button>
+          <el-button
+            link
+            type="primary"
+            @click="openRule(row)"
+            v-hasPermi="['channel:commission-rule:update']"
+            >编辑</el-button
+          >
+          <el-button
+            link
+            type="danger"
+            @click="removeRule(row)"
+            v-hasPermi="['channel:commission-rule:delete']"
+            >删除</el-button
+          >
         </template>
       </el-table-column>
       <template #empty><el-empty description="还没有提成规则" :image-size="80" /></template>
@@ -113,7 +131,7 @@ import {
   PerformanceSummary
 } from '@/api/channel/performance'
 import UserSelect from '../components/UserSelect.vue'
-import { formatAmount, formatWan, sumAmounts } from '../components/useChannelFormat'
+import { formatMoneyExact, formatWan, sumAmounts } from '../components/useChannelFormat'
 
 defineOptions({ name: 'ChannelPerformance' })
 

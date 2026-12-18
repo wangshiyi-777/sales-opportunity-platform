@@ -15,14 +15,34 @@
     />
     <title>%VITE_APP_TITLE%</title>
     <script>
-      /* 七期 A-01：首屏前就把新老版本模式挂到 <html> 上，避免先按老版画一帧再跳新版 */
+      /* 九期 Phase 0：首屏前就把新老版本模式与日/夜挂到 <html> 上，避免先按老版画一帧再跳新版 */
       ;(function () {
+        var root = document.documentElement
         try {
-          var edition = localStorage.getItem('CHANNEL_UI_EDITION') || sessionStorage.getItem('CHANNEL_UI_EDITION')
-          document.documentElement.setAttribute('data-ui-edition', edition === 'classic' ? 'classic' : 'apple')
+          var edition =
+            localStorage.getItem('CHANNEL_UI_EDITION') || sessionStorage.getItem('CHANNEL_UI_EDITION')
+          // 只有显式 classic 才算老版；历史 'apple' 与缺省一律进 liquid 新版
+          root.setAttribute('data-ui-edition', edition === 'classic' ? 'classic' : 'liquid')
         } catch (e) {
-          document.documentElement.setAttribute('data-ui-edition', 'apple')
+          root.setAttribute('data-ui-edition', 'liquid')
         }
+        try {
+          var s = JSON.parse(localStorage.getItem('qd_lg_ui_v6') || '{}')
+          var m = s.mode || 'light'
+          var theme =
+            m === 'auto'
+              ? window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'dark'
+                : 'light'
+              : m === 'dark'
+                ? 'dark'
+                : 'light'
+          root.setAttribute('data-theme', theme)
+          root.setAttribute('data-density', s.density || 'comfortable')
+          if (root.getAttribute('data-ui-edition') === 'liquid') {
+            root.classList.toggle('dark', theme === 'dark')
+          }
+        } catch (e) {}
       })()
     </script>
   </head>

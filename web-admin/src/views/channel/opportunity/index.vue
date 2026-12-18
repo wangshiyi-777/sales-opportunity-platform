@@ -6,7 +6,7 @@
       :model="queryParams"
       ref="queryFormRef"
       :inline="true"
-      label-width="68px"
+      label-width="auto"
     >
       <el-form-item label="商机编码" prop="code">
         <el-input
@@ -134,255 +134,24 @@
       @row-click="handleRowClick"
     >
       <el-table-column type="selection" width="50" />
-      <el-table-column v-if="!isHidden('id')" label="编号" align="center" prop="id" width="80" />
-      <el-table-column
-        v-if="!isHidden('code')"
-        label="商机编码"
-        align="center"
-        prop="code"
-        width="150"
+      <OpportunityTableColumns
+        :is-hidden="isHidden"
+        :has-debt-permi="hasDebtPermi"
+        :chain-map="chainMap"
+        :insight-map="insightMap"
+        :user-name="userName"
+        :party-name="partyName"
+        :open-debt="openDebt"
+        :open-clues="openClues"
+        :convert-to-project="convertToProject"
+        :open-form="openForm"
+        :handle-delete="handleDelete"
+        :stage-form-ref="stageFormRef"
+        :follow-up-form-ref="followUpFormRef"
+        :share-ref="shareRef"
+        :party-link-ref="partyLinkRef"
+        @detail="(id) => openProjectDetail(id)"
       />
-      <el-table-column
-        v-if="!isHidden('name')"
-        label="商机名称"
-        align="left"
-        prop="name"
-        min-width="160"
-      />
-      <el-table-column v-if="!isHidden('owner')" label="商机负责人" align="left" min-width="150">
-        <template #default="scope">{{ userName(scope.row.ownerUserId) }}</template>
-      </el-table-column>
-      <el-table-column
-        v-if="!isHidden('stage')"
-        label="阶段"
-        align="center"
-        prop="stage"
-        width="110"
-      >
-        <template #default="scope">
-          <dict-tag :type="DICT_TYPE.CHANNEL_OPPORTUNITY_STAGE" :value="scope.row.stage" />
-        </template>
-      </el-table-column>
-      <el-table-column v-if="!isHidden('chain')" label="业务链路" align="center" width="170">
-        <template #default="scope">
-          <ChainStatusCell :status="chainMap[scope.row.id]" />
-        </template>
-      </el-table-column>
-      <el-table-column
-        v-if="hasDebtPermi && !isHidden('owed')"
-        label="欠款"
-        align="right"
-        width="130"
-      >
-        <template #default="scope">
-          <el-button
-            v-if="owedOf(scope.row.id) > 0"
-            link
-            type="danger"
-            @click.stop="openDebt(scope.row)"
-            >{{ formatWan(owedOf(scope.row.id)) }}</el-button
-          >
-          <span v-else class="opp-muted">—</span>
-        </template>
-      </el-table-column>
-      <el-table-column
-        v-if="hasDebtPermi && !isHidden('stuck')"
-        label="卡了几天"
-        align="center"
-        width="130"
-      >
-        <template #default="scope">
-          <span
-            v-if="insightOf(scope.row.id)?.stuckDays"
-            :class="stuckTone(insightOf(scope.row.id)?.stuckDays)"
-          >
-            {{ insightOf(scope.row.id)?.stuckDays }} 天
-            <em class="opp-stuck-type">{{ stuckLabel(insightOf(scope.row.id)?.stuckType) }}</em>
-          </span>
-          <span v-else-if="insightOf(scope.row.id)?.devNeedRepo" class="opp-stuck-type">
-            未挂仓库
-          </span>
-          <span v-else-if="insightOf(scope.row.id)?.devStaleDays" class="opp-stuck-type">
-            开发停滞 {{ insightOf(scope.row.id)?.devStaleDays }} 天
-          </span>
-          <span v-else class="opp-muted">—</span>
-        </template>
-      </el-table-column>
-      <el-table-column
-        v-if="hasDebtPermi && !isHidden('risk')"
-        label="风险"
-        align="center"
-        width="90"
-      >
-        <template #default="scope">
-          <el-tooltip
-            v-if="insightOf(scope.row.id)?.riskLevel"
-            :content="insightOf(scope.row.id)?.riskReason || ''"
-            placement="top"
-          >
-            <el-tag size="small" :type="riskTagType(insightOf(scope.row.id)?.riskLevel)">
-              {{ riskLabel(insightOf(scope.row.id)?.riskLevel) }}
-            </el-tag>
-          </el-tooltip>
-          <span v-else class="opp-muted">—</span>
-        </template>
-      </el-table-column>
-      <el-table-column v-if="!isHidden('clue')" label="线索" align="center" width="90">
-        <template #default="scope">
-          <el-badge
-            v-if="clueCountOf(scope.row.id) > 0"
-            :value="clueCountOf(scope.row.id)"
-            type="warning"
-          >
-            <el-button link type="primary" @click.stop="openClues(scope.row)">查看</el-button>
-          </el-badge>
-          <span v-else class="opp-muted">—</span>
-        </template>
-      </el-table-column>
-      <el-table-column
-        v-if="!isHidden('primaryChannelParty')"
-        label="主渠道主体"
-        align="left"
-        min-width="150"
-      >
-        <template #default="scope">{{ partyName(scope.row.primaryChannelPartyId) }}</template>
-      </el-table-column>
-      <el-table-column
-        v-if="!isHidden('customerBudget')"
-        label="客户预算"
-        align="right"
-        prop="customerBudget"
-        :formatter="amountFormatter"
-        sortable
-        min-width="120"
-      />
-      <el-table-column
-        v-if="!isHidden('awardedAmount')"
-        label="中标金额"
-        align="right"
-        prop="awardedAmount"
-        :formatter="amountFormatter"
-        sortable
-        min-width="120"
-      />
-      <el-table-column
-        v-if="!isHidden('currency')"
-        label="币种"
-        align="center"
-        prop="currency"
-        width="110"
-      />
-      <el-table-column
-        v-if="!isHidden('lastFollowUpTime')"
-        label="最后跟进时间"
-        align="center"
-        prop="lastFollowUpTime"
-        :formatter="dateFormatter"
-        width="180"
-      />
-      <el-table-column
-        v-if="!isHidden('nextFollowUpTime')"
-        label="下次跟进时间"
-        align="center"
-        prop="nextFollowUpTime"
-        :formatter="dateFormatter"
-        width="180"
-      />
-      <el-table-column
-        v-if="!isHidden('nextAction')"
-        label="下一步动作"
-        align="left"
-        prop="nextAction"
-        min-width="160"
-      />
-      <el-table-column
-        v-if="!isHidden('expectedSignDate')"
-        label="预计签约日期"
-        align="center"
-        prop="expectedSignDate"
-        :formatter="dateFormatter2"
-        width="120"
-      />
-      <el-table-column
-        v-if="!isHidden('createTime')"
-        label="创建时间"
-        align="center"
-        prop="createTime"
-        :formatter="dateFormatter"
-        sortable
-        width="180"
-      />
-      <el-table-column label="操作" align="center" fixed="right" min-width="200">
-        <template #default="scope">
-          <el-button link type="primary" @click="openProjectDetail(scope.row.id)">详情</el-button>
-          <el-button
-            v-if="scope.row.stage === 'won'"
-            link
-            type="primary"
-            @click="convertToProject(scope.row)"
-            v-hasPermi="['channel:project:create']"
-            >转项目</el-button
-          >
-          <el-button
-            v-if="!['won', 'lost'].includes(scope.row.stage)"
-            link
-            type="primary"
-            @click="openForm('update', scope.row.id)"
-            v-hasPermi="['channel:opportunity:update']"
-            >编辑</el-button
-          >
-          <el-dropdown
-            trigger="click"
-            v-hasPermi="[
-              'channel:opportunity:change-stage',
-              'channel:follow-up:create',
-              'channel:opportunity:share',
-              'channel:opportunity:relate',
-              'channel:opportunity:delete'
-            ]"
-          >
-            <el-button link type="primary"><Icon icon="ep:d-arrow-right" /> 更多</el-button>
-            <template #dropdown>
-              <el-dropdown-menu>
-                <el-dropdown-item
-                  v-if="scope.row.stage !== 'won'"
-                  @click="stageFormRef.open(scope.row.id)"
-                  v-hasPermi="['channel:opportunity:change-stage']"
-                >
-                  {{ scope.row.stage === 'lost' ? '重新打开' : '变更阶段' }}
-                </el-dropdown-item>
-                <el-dropdown-item
-                  @click="followUpFormRef.open('create', undefined, scope.row.id)"
-                  v-hasPermi="['channel:follow-up:create']"
-                >
-                  记跟进
-                </el-dropdown-item>
-                <el-dropdown-item
-                  @click="shareRef.open(scope.row)"
-                  v-hasPermi="['channel:opportunity:share']"
-                >
-                  共享
-                </el-dropdown-item>
-                <el-dropdown-item
-                  @click="partyLinkRef.open(scope.row)"
-                  v-hasPermi="['channel:opportunity:relate']"
-                >
-                  关联参与方
-                </el-dropdown-item>
-                <el-dropdown-item
-                  v-if="scope.row.stage === 'new'"
-                  divided
-                  class="text-[var(--el-color-danger)]"
-                  @click="handleDelete(scope.row.id)"
-                  v-hasPermi="['channel:opportunity:delete']"
-                >
-                  删除
-                </el-dropdown-item>
-              </el-dropdown-menu>
-            </template>
-          </el-dropdown>
-        </template>
-      </el-table-column>
       <template #empty>
         <el-empty :image-size="80" description="暂无商机数据" />
       </template>
@@ -440,12 +209,6 @@
 <script setup lang="ts">
 import { CHANNEL_DATA_CHANGED } from '../components/agent/useAgentContext'
 import { getStrDictOptions, DICT_TYPE } from '@/utils/dict'
-import {
-  dateFormatter,
-  dateFormatter2,
-  amountFormatter,
-  formatWan
-} from '../components/useChannelFormat'
 import download from '@/utils/download'
 import {
   OpportunityApi,
@@ -454,8 +217,9 @@ import {
   type OpportunityInsight
 } from '@/api/channel/opportunity'
 import { checkPermi } from '@/utils/permission'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import OpportunityForm from './OpportunityForm.vue'
+import OpportunityTableColumns from './OpportunityTableColumns.vue'
 import OpportunityStageForm from './OpportunityStageForm.vue'
 import OpportunityShareDialog from './OpportunityShareDialog.vue'
 import OpportunityPartyLinkDialog from './OpportunityPartyLinkDialog.vue'
@@ -471,7 +235,6 @@ import { useChannelNames } from '../components/useChannelNames'
 import { useChannelTableHeight } from '../components/useChannelTableHeight'
 import { useChannelColumns } from '../components/useChannelColumns'
 import ChannelColumnSetting from '../components/ChannelColumnSetting.vue'
-import ChainStatusCell from '../components/ChainStatusCell.vue'
 
 /** 渠道商机 列表 */
 defineOptions({ name: 'ChannelOpportunity' })
@@ -605,20 +368,6 @@ watch(list, (rows) => {
   loadInsight(rows)
 })
 
-const insightOf = (id?: number) => (id ? insightMap.value[id] : undefined)
-const owedOf = (id?: number) => Number(insightOf(id)?.owedAmount ?? 0)
-const clueCountOf = (id?: number) => Number(insightOf(id)?.pendingClues ?? 0)
-const stuckLabel = (type?: string | null) =>
-  type === 'unsigned_contract' ? '赢单未签' : type === 'signed_not_received' ? '签了没收完' : ''
-const stuckTone = (days?: number | null) => {
-  const value = Number(days ?? 0)
-  return value >= 60 ? 'opp-danger' : value >= 30 ? 'opp-warning' : ''
-}
-const riskLabel = (level?: string | null) =>
-  level === 'high' ? '高' : level === 'medium' ? '中' : level === 'low' ? '低' : ''
-const riskTagType = (level?: string | null) =>
-  level === 'high' ? 'danger' : level === 'medium' ? 'warning' : 'info'
-
 const router = useRouter()
 /** 欠款列：跳到「回款与欠款」的电信欠款页签，并定位到该渠道 */
 const openDebt = (row: Opportunity) => {
@@ -714,7 +463,10 @@ const handleDeleteBatch = async () => {
   try {
     await message.dangerConfirm(
       '删除会连带删掉这些商机下的跟进、需求、方案、报价、合同、项目、里程碑、应收计划、到账、任务等全部记录，不可恢复，操作会记入系统日志。',
-      { title: `删除选中的 ${selectedIds.value.length} 条商机（含其下全部关联记录）？`, action: '连带删除' }
+      {
+        title: `删除选中的 ${selectedIds.value.length} 条商机（含其下全部关联记录）？`,
+        action: '连带删除'
+      }
     )
   } catch {
     return
@@ -750,8 +502,9 @@ const handleExport = async () => {
 }
 
 /** 从全局搜索跳过来时带名称筛选 */
+// 路由对象在 setup 顶层取一次即可，onMounted / onActivated 复用
+const route = useRoute()
 const applyRouteFilter = (fetch = true) => {
-  const route = useRoute()
   let changed = false
   const name = route.query.name
   if (name && String(name) !== queryParams.name) {
@@ -792,23 +545,4 @@ onMounted(() => window.addEventListener(CHANNEL_DATA_CHANGED, refreshOnChange))
 onUnmounted(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOnChange))
 </script>
 
-<style lang="scss" scoped>
-.opp-muted {
-  color: var(--el-text-color-placeholder);
-}
-
-.opp-danger {
-  color: var(--el-color-danger);
-}
-
-.opp-warning {
-  color: var(--el-color-warning);
-}
-
-.opp-stuck-type {
-  margin-left: 2px;
-  font-style: normal;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-}
-</style>
+<style lang="scss" scoped src="./index.scss"></style>

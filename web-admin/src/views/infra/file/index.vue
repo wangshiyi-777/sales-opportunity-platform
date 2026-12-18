@@ -75,7 +75,7 @@
       <el-table-column label="文件内容" align="center" prop="url" width="110px">
         <template #default="{ row }">
           <el-image
-            v-if="row.type.includes('image')"
+            v-if="row.type?.includes('image')"
             class="h-80px w-80px"
             lazy
             :src="row.url"
@@ -84,7 +84,7 @@
             fit="cover"
           />
           <el-link
-            v-else-if="row.type.includes('pdf')"
+            v-else-if="row.type?.includes('pdf')"
             type="primary"
             :href="row.url"
             :underline="false"

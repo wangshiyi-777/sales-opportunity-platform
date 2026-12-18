@@ -1,0 +1,472 @@
+.detail-crumb {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+
+  &__nav {
+    display: flex;
+    gap: 4px;
+  }
+}
+
+.detail-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+
+  &__main {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+}
+
+.detail-title {
+  font-size: 20px;
+}
+
+.detail-sub {
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+}
+
+/* 四步阶段：细轨收成 3.5px 圆角微轨，颜色走语义（蓝进行中 / 绿完成 / 红卡住） */
+.stage-bars {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.stage-bar {
+  flex: 1;
+  min-width: 0;
+
+  &__track {
+    height: 3.5px;
+    margin-bottom: 7px;
+    overflow: hidden;
+    background: var(--ap-bg-well, var(--el-fill-color-dark));
+    border-radius: 2px;
+
+    &.is-done {
+      background: var(--ap-emerald, var(--el-color-success));
+    }
+
+    &.is-doing {
+      background: var(--ap-cobalt, var(--el-color-primary));
+    }
+
+    &.is-stuck {
+      background: var(--ap-ruby, var(--el-color-danger));
+    }
+  }
+
+  &__text {
+    font-size: 12px;
+    color: var(--el-text-color-regular);
+
+    b {
+      color: var(--el-text-color-primary);
+    }
+  }
+}
+
+/*
+ * 七期 A-06：金额横梁 —— 无外盒，格与格之间只用 0.5px 半截竖切线分隔（上下各缩 10px），
+ * 「还欠」格左缘一道 2px 语义色竖条点明风险；数字一律 SF Pro 等宽右对齐感。
+ */
+.money-strip {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0 0 10px;
+  overflow: visible;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.money-strip__cell {
+  position: relative;
+  display: flex;
+  flex: 1 1 118px;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 6px 14px 8px;
+
+  &:first-child {
+    padding-left: 2px;
+  }
+
+  & + &::before {
+    position: absolute;
+    top: 6px;
+    bottom: 4px;
+    left: 0;
+    width: 0.5px;
+    content: '';
+    background: var(--ap-line, var(--el-border-color-lighter));
+  }
+
+  &.is-warn::after {
+    position: absolute;
+    top: 7px;
+    bottom: 5px;
+    left: 1px;
+    width: 2px;
+    content: '';
+    background: var(--ap-ruby, var(--el-color-danger));
+    border-radius: 2px;
+  }
+
+  &.is-warn .money-strip__value {
+    color: var(--ap-ruby, var(--el-color-danger));
+  }
+}
+
+.money-strip__label {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.money-strip__value {
+  overflow: hidden;
+  font-family: var(--ap-font-num, inherit);
+  font-size: 17px;
+  font-weight: 500;
+  color: var(--el-text-color-primary);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &.is-success {
+    color: var(--ap-emerald, var(--el-color-success));
+  }
+}
+
+.money-strip__hint {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  &.is-success {
+    color: var(--el-color-success);
+  }
+
+  &.is-danger {
+    color: var(--el-color-danger);
+  }
+
+  &.is-warning {
+    color: var(--el-color-warning);
+  }
+}
+
+/* 标题行右侧操作区 + 显性的「拖入/点选拆卡」虚线胶囊 */
+.detail-head__ops {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+
+  > .el-tag:first-child {
+    margin-right: 2px;
+  }
+}
+
+.detail-drop {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  color: var(--el-color-primary);
+  background: transparent;
+  border: 1px dashed var(--el-color-primary-light-5);
+  border-radius: 14px;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--el-color-primary-light-9);
+  }
+}
+
+.detail-drop__input {
+  display: none;
+}
+
+.money-card {
+  flex: 1 1 130px;
+  min-width: 130px;
+  padding: 10px 12px;
+  background: var(--el-fill-color-lighter);
+  border-radius: 8px;
+
+  &.is-warn {
+    background: var(--el-color-danger-light-9);
+  }
+
+  &__label {
+    display: block;
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+  }
+
+  &__value {
+    display: block;
+    margin-top: 4px;
+    font-size: 17px;
+    font-variant-numeric: tabular-nums;
+
+    &.is-success {
+      color: var(--el-color-success);
+    }
+  }
+
+  &__hint {
+    display: block;
+    margin-top: 2px;
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+
+    &.is-success {
+      color: var(--el-color-success);
+    }
+
+    &.is-danger {
+      color: var(--el-color-danger);
+    }
+  }
+}
+
+/* E-41：钱对不齐说明 */
+.money-balance {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: -6px 0 10px;
+  padding: 6px 10px;
+  font-size: 12px;
+  border-radius: 6px;
+  background: var(--el-fill-color-lighter);
+
+  &.is-warn {
+    background: var(--el-color-warning-light-9);
+  }
+
+  &.is-danger {
+    background: var(--el-color-danger-light-9);
+  }
+}
+
+.money-balance__label {
+  flex: none;
+  font-weight: 600;
+}
+
+.is-warn .money-balance__label {
+  color: var(--el-color-warning-dark-2);
+}
+
+.is-danger .money-balance__label {
+  color: var(--el-color-danger);
+}
+
+.is-info .money-balance__label {
+  color: var(--el-color-primary);
+}
+
+.money-balance__text {
+  color: var(--el-text-color-regular);
+}
+
+/* ------------------------------------------------------------------ */
+/* 九期 Phase 3：项目详情 LiquidGlass 令牌体系（classic 老版零污染）    */
+/* ------------------------------------------------------------------ */
+/* 经典老版：标题与「渠道 · 客户」副标题也上下堆叠，1440 下不再被横排挤碎 */
+html[data-ui-edition='classic'] .detail-head {
+  align-items: flex-start;
+}
+
+html[data-ui-edition='classic'] .detail-head__main {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+html[data-ui-edition='classic'] .detail-title {
+  font-size: 20px;
+  line-height: 1.3;
+  white-space: normal;
+}
+
+html[data-ui-edition='classic'] .detail-sub {
+  font-size: 13px;
+}
+
+/* R1-14：标题 / 渠道 · 客户 / 合作体质 分三行，不挤成一排（经典老版保持原样） */
+html[data-ui-edition='liquid'] .detail-head {
+  align-items: flex-start;
+}
+
+html[data-ui-edition='liquid'] .detail-head__main {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+html[data-ui-edition='liquid'] .detail-title {
+  font-size: 26px;
+  font-weight: 600;
+  color: var(--tx);
+}
+
+html[data-ui-edition='liquid'] .detail-sub {
+  color: var(--tx2);
+}
+
+/* 阶段条：3.5px 圆角微轨 + 单色/语义分层 */
+html[data-ui-edition='liquid'] .stage-bars {
+  padding: 10px 14px;
+  background: var(--glass-surface);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+html[data-ui-edition='liquid'] .stage-bar__track {
+  background: var(--trk);
+}
+
+html[data-ui-edition='liquid'] .stage-bar__track.is-done {
+  background: var(--ok);
+}
+
+html[data-ui-edition='liquid'] .stage-bar__track.is-doing {
+  background: var(--ac);
+}
+
+html[data-ui-edition='liquid'] .stage-bar__track.is-stuck {
+  background: var(--bad);
+}
+
+html[data-ui-edition='liquid'] .stage-bar__text {
+  color: var(--tx2);
+}
+
+html[data-ui-edition='liquid'] .stage-bar__text b {
+  color: var(--tx);
+}
+
+/* 暗黑极光下副字再提一档，不被亮青底冲淡 */
+html[data-ui-edition='liquid'][data-theme='dark'] .stage-bar__text {
+  color: var(--tx2);
+  opacity: 0.92;
+}
+
+html[data-ui-edition='liquid'][data-theme='dark'] .detail-sub {
+  color: var(--tx2);
+  opacity: 0.92;
+}
+
+/* 金额横梁：格间 0.5px 竖切线，数字等宽；不再套描边白卡 */
+html[data-ui-edition='liquid'] .money-strip__cell + .money-strip__cell::before {
+  background: var(--line2);
+}
+
+html[data-ui-edition='liquid'] .money-strip__cell.is-warn::after {
+  background: var(--bad);
+}
+
+html[data-ui-edition='liquid'] .money-strip__label {
+  color: var(--tx3);
+}
+
+html[data-ui-edition='liquid'] .money-strip__value {
+  color: var(--tx);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+html[data-ui-edition='liquid'] .money-strip__value.is-success {
+  color: var(--ok);
+}
+
+html[data-ui-edition='liquid'] .money-strip__cell.is-warn .money-strip__value {
+  color: var(--bad);
+}
+
+html[data-ui-edition='liquid'] .money-strip__hint {
+  color: var(--tx3);
+}
+
+html[data-ui-edition='liquid'] .money-strip__hint.is-success {
+  color: var(--ok);
+}
+
+html[data-ui-edition='liquid'] .money-strip__hint.is-danger {
+  color: var(--bad);
+}
+
+html[data-ui-edition='liquid'] .money-strip__hint.is-warning {
+  color: var(--warn, var(--el-color-warning));
+}
+
+/* 钱对不齐说明：浅槽 + 语义标签色，不套高饱和底色 */
+html[data-ui-edition='liquid'] .money-balance {
+  color: var(--tx2);
+  background: var(--subtle-bg);
+}
+
+html[data-ui-edition='liquid'] .money-balance.is-warn {
+  background: var(--warn-s);
+}
+
+html[data-ui-edition='liquid'] .money-balance.is-danger {
+  background: var(--bad-s);
+}
+
+html[data-ui-edition='liquid'] .money-balance__text {
+  color: var(--tx2);
+}
+
+html[data-ui-edition='liquid'] .is-warn .money-balance__label {
+  color: var(--warn);
+}
+
+html[data-ui-edition='liquid'] .is-danger .money-balance__label {
+  color: var(--bad);
+}
+
+html[data-ui-edition='liquid'] .is-info .money-balance__label {
+  color: var(--ac);
+}
+
+/* 「拖入或点选拆卡」：单色虚线胶囊 */
+html[data-ui-edition='liquid'] .detail-drop {
+  color: var(--tx2);
+  border-color: var(--line2);
+  border-radius: 999px;
+}
+
+html[data-ui-edition='liquid'] .detail-drop:hover {
+  color: var(--tx);
+  background: var(--ink-ctl-s);
+  border-color: var(--ink-ctl);
+}
+
+/* 顶部金额概览主卡 + 下方子页签内容卡：透明底 + 圆角走 --r（玻璃面由 data-glass 承担） */
+html[data-ui-edition='liquid'] .money-strip {
+  padding: 12px 14px;
+  background: transparent;
+  border: 0;
+  border-radius: var(--r);
+}
+
+html[data-ui-edition='liquid'] .detail-body {
+  padding: 14px 4px 0;
+  background: transparent;
+  border-radius: var(--r);
+}

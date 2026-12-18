@@ -16,12 +16,12 @@
  *   * 只登记确实存在的老菜单路径，别把真正的 404 也吞掉。
  */
 export const LEGACY_LEAF_ROUTES: Record<string, string> = {
-  // 财务中心下的三本平铺台账：回款台账 / 开票台账 / 应付台账
-  '/channel/finance-receivables': '/channel/finance',
-  '/channel/finance-invoices': '/channel/finance',
-  '/channel/finance-payables': '/channel/finance',
-  // 合同归档已挪到项目「签」段发起的抽屉
-  '/channel/finance-archive': '/channel/project',
+  // 财务中心下的三本平铺台账：回款台账 / 开票台账 / 应付台账 → 合并页对应页签
+  '/channel/finance-receivables': '/channel/finance?tab=receivable-ledger',
+  '/channel/finance-invoices': '/channel/finance?tab=invoice',
+  '/channel/finance-payables': '/channel/finance?tab=payable',
+  // 合同归档已并入财务合并页的「合同归档」页签
+  '/channel/finance-archive': '/channel/finance?tab=contract-archive',
 
   // ---- 壳层重写后写死过的旧侧栏 / 旧命令台路径（点进去全是 404，统一接回真实页面）----
   // 侧栏「渠道」曾指向 /channel/accounts，真实页面是渠道账（每个渠道一本账）
@@ -30,12 +30,21 @@ export const LEGACY_LEAF_ROUTES: Record<string, string> = {
   '/channel/debt': '/channel/ledger-detail/debt',
   '/channel/receivableledger': '/channel/ledger-detail/receivable-ledger',
   '/channel/receivable-ledger': '/channel/ledger-detail/receivable-ledger',
-  '/channel/project-risk': '/channel/ledger-detail/project-risk',
-  // 商机 / 合同台账、导入 Excel 的旧路径
-  '/channel/opportunity': '/channel/ledger-detail/opportunity',
-  '/channel/contract': '/channel/ledger-detail/contract',
-  '/channel/deal': '/channel/ledger-detail/deal',
+  // 项目风险评分页在「接单谈判洞察」分组下（真正存在的老页面，不是项目看板）
+  '/channel/project-risk': '/channel/deal-insight/project-risk',
+  // 商机 / 合同台账、导入 Excel 的旧路径（按线上菜单真实 fullPath 对接）
+  '/channel/opportunity': '/channel/ledger-detail/deal/opportunity',
+  '/channel/contract': '/channel/ledger-detail/contract-delivery/contract',
+  '/channel/deal': '/channel/ledger-detail/deal/opportunity',
   '/channel/deal/import': '/channel/ledger-detail/deal/import',
+  // 旧版全局搜索结果与书签写的是两层路径（缺 /ledger-detail），统一补登记
+  '/channel/deal/opportunity': '/channel/ledger-detail/deal/opportunity',
+  '/channel/contract-delivery/contract': '/channel/ledger-detail/contract-delivery/contract',
+  '/channel/contract-delivery/project': '/channel/ledger-detail/contract-delivery/project',
+  // 钱的三个平铺页 → 台账明细「钱」分组下对应页
+  '/channel/money/receivable': '/channel/ledger-detail/money/receivable',
+  '/channel/money/invoice': '/channel/ledger-detail/money/invoice',
+  '/channel/money/payable-cost': '/channel/ledger-detail/money/payable-cost',
   // 复盘看板新旧两张皮
   '/channel/reviewboard': '/channel/review-board',
   '/channel/review': '/channel/review-detail'

@@ -13,7 +13,7 @@
     <el-option
       v-for="item in options"
       :key="item.id"
-      :label="`${item.name}（第${item.installmentNo}期 ${item.amount ?? '-'}）`"
+      :label="`${item.name}（第${item.installmentNo}期 ${item.amount ?? '—'}）`"
       :value="item.id!"
     />
   </el-select>

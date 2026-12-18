@@ -19,7 +19,7 @@
         <div class="af-cell__body">
           <div class="iid-form__row">
             <span class="iid-form__label"><ChIcon name="coin" :size="14" />开票金额</span>
-            <span class="iid-form__value iid-form__value--num">{{ formatAmount(invoice?.amount) }}</span>
+            <span class="iid-form__value iid-form__value--num">{{ formatMoneyExact(invoice?.amount) }}</span>
           </div>
           <div v-if="invoice?.invoiceType" class="iid-form__row">
             <span class="iid-form__label"><ChIcon name="sliders" :size="14" />发票类型</span>
@@ -75,7 +75,7 @@
 import { InvoiceApi, Invoice } from '@/api/channel/invoice'
 import { DICT_TYPE, getStrDictOptions } from '@/utils/dict'
 import ChannelUploadFile from '../components/ChannelUploadFile.vue'
-import { formatAmount, formatWan } from '../components/useChannelFormat'
+import { formatMoneyExact, formatWan } from '../components/useChannelFormat'
 import ChIcon from '../components/ChIcon.vue'
 import ChBadge from '../components/ChBadge.vue'
 

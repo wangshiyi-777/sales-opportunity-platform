@@ -30,7 +30,9 @@
           @click="viewMode = view.key"
         >
           {{ view.label }}
-          <span v-if="view.countKey && groupCounts[view.countKey]" class="deliv__view-count">{{ groupCounts[view.countKey] }}</span>
+          <span v-if="view.countKey && groupCounts[view.countKey]" class="deliv__view-count">{{
+            groupCounts[view.countKey]
+          }}</span>
         </button>
       </div>
     </div>
@@ -41,7 +43,9 @@
       <b class="ch-num">{{ risk.open_count }}</b> 项待改未清
     </div>
 
-    <div v-if="!items.length" class="deliv__empty">还没有事项。客户测试期提的意见都可以记在这里。</div>
+    <div v-if="!items.length" class="deliv__empty"
+      >还没有事项。客户测试期提的意见都可以记在这里。</div
+    >
 
     <!-- E-11：分组视图按「待办 / 处理中 / 待验证 / 超范围待拍板」各一段；列表视图平铺 -->
     <!-- E-75：按人看板——谁手上压着几条、几条超期，人天只给 PM / 总控 -->
@@ -71,7 +75,9 @@
         <div class="deliv__group-head" :class="{ 'is-overdue': group.key === 'overdue' }">
           {{ group.label }} {{ group.rows.length }}
           <span v-if="group.key === 'gate'" class="ch-text-muted">未拍板前研发不排期</span>
-          <span v-if="group.key === 'overdue'" class="ch-text-muted">超过期望完成日还没关的，先排期或顺延</span>
+          <span v-if="group.key === 'overdue'" class="ch-text-muted"
+            >超过期望完成日还没关的，先排期或顺延</span
+          >
           <button
             v-if="group.key === 'overdue' && canCreate && group.rows.length"
             type="button"
@@ -98,93 +104,31 @@
         />
       </div>
     </template>
-
-    <!-- 登记 -->
-    <el-dialog v-model="createVisible" title="登记交付事项" width="640px" append-to-body>
-      <el-form label-position="top">
-        <div class="deliv__common">
-          <el-form-item label="派给谁" class="deliv__common-item">
-            <UserSelect v-model="assigneeId" placeholder="研发或实施" />
-          </el-form-item>
-          <el-form-item label="挂哪个里程碑" class="deliv__common-item">
-            <el-select v-model="milestoneId" clearable placeholder="不挂则不参与交期预警">
-              <el-option v-for="m in milestones" :key="m.id" :label="m.name" :value="m.id!" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="期望完成日" class="deliv__common-item">
-            <el-date-picker v-model="dueDate" type="date" value-format="YYYY-MM-DD" class="!w-full" />
-          </el-form-item>
-        </div>
-        <el-form-item v-for="(row, index) in draft" :key="index" :label="`第 ${index + 1} 条`">
-          <div class="deliv__draft">
-            <el-select v-model="row.kind" class="deliv__draft-kind">
-              <el-option v-for="(label, key) in DELIVERY_KIND_LABELS" :key="key" :label="label" :value="key" />
-            </el-select>
-            <el-input v-model="row.title" placeholder="一句话说清要改什么" />
-            <el-input-number v-model="row.estimatedManDays" :min="0" :step="0.5" :precision="2" :controls="false" class="deliv__draft-days" />
-            <el-button link type="danger" :disabled="draft.length === 1" @click="draft.splice(index, 1)">删</el-button>
-          </div>
-        </el-form-item>
-        <el-button link type="primary" @click="addDraft">+ 再加一条</el-button>
-        <div class="deliv__hint">
-          「新增功能」和累计超预算 15% 的「沟通微调」会自动锁为待拍板，研发不能直接开工。
-        </div>
-      </el-form>
-      <template #footer>
-        <el-button @click="createVisible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="submitCreate">登记</el-button>
-      </template>
-    </el-dialog>
-
-    <!-- 出口 A：选已有的正式变更单 -->
-    <el-dialog v-model="changeVisible" title="算正式变更（加钱）" width="480px" append-to-body>
-      <el-form label-position="top">
-        <el-form-item label="挂到哪个变更单">
-          <el-select v-model="pickedChangeId" filterable placeholder="选一张变更单" class="!w-full">
-            <el-option
-              v-for="c in changes"
-              :key="c.id"
-              :label="`${c.title}（${changeStatusText(c.status)}）`"
-              :value="c.id!"
-            />
-          </el-select>
-          <div class="deliv__hint">
-            变更单在项目「交付 → 变更」里建。没有合适的，先去建一张再回来。
-          </div>
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="changeVisible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="submitChangeGate">确定</el-button>
-      </template>
-    </el-dialog>
-
-    <!-- 客户回复 -->
-    <el-dialog v-model="replyVisible" title="客户同步清单（已脱敏）" width="560px" append-to-body>
-      <div class="deliv__hint">已去掉内部人天、成本、赠送标记和谁写的 Bug，可直接复制发微信群。</div>
-      <el-input v-model="replyText" type="textarea" :rows="12" readonly />
-      <template #footer>
-        <el-button @click="replyVisible = false">关闭</el-button>
-        <el-button type="primary" @click="copyReply">复制</el-button>
-      </template>
-    </el-dialog>
+    <ProjectDeliveryDialogs
+      v-model="dialogs"
+      :milestones="milestones"
+      :saving="saving"
+      :changes="changes"
+      :reply-text="replyText"
+      @add-draft="addDraft"
+      @submit-create="submitCreate"
+      @submit-change-gate="submitChangeGate"
+      @copy-reply="copyReply"
+    />
   </section>
 </template>
 
 <script setup lang="ts">
-import {
-  DeliveryItemApi,
-  DeliveryItem,
-  DeliveryItemKind,
-  DELIVERY_KIND_LABELS
-} from '@/api/channel/deliveryitem'
+import { DeliveryItemApi, DeliveryItem, type DeliveryItemKind } from '@/api/channel/deliveryitem'
 import { checkPermi } from '@/utils/permission'
 import { useUserStore } from '@/store/modules/user'
 import { ChangeApi } from '@/api/channel/change'
 import { AcceptanceApi } from '@/api/channel/acceptance'
 import type { Acceptance } from '@/api/channel/acceptance'
-import UserSelect from '../../components/UserSelect.vue'
+import { copyPlainText } from '../../components/useChannelFormat'
 import DeliveryItemRow from './DeliveryItemRow.vue'
+import DeliveryItemByPerson from './DeliveryItemByPerson.vue'
+import ProjectDeliveryDialogs from './ProjectDeliveryDialogs.vue'
 import request from '@/config/axios'
 import download from '@/utils/download'
 
@@ -199,7 +143,9 @@ const props = defineProps<{ projectId?: number }>()
 const message = useMessage()
 
 const items = ref<DeliveryItem[]>([])
-const risks = ref<{ milestone_id: number; milestone_name: string; planned_date: string; open_count: number }[]>([])
+const risks = ref<
+  { milestone_id: number; milestone_name: string; planned_date: string; open_count: number }[]
+>([])
 const loaded = ref(false)
 const userStore = useUserStore()
 
@@ -285,7 +231,11 @@ const groupedItems = computed(() => {
     to_verify: '待验证'
   }
   return (['overdue', 'gate', 'todo', 'doing', 'to_verify'] as GroupKey[])
-    .map((key) => ({ key, label: labels[key], rows: items.value.filter((item) => groupOf(item) === key) }))
+    .map((key) => ({
+      key,
+      label: labels[key],
+      rows: items.value.filter((item) => groupOf(item) === key)
+    }))
     .filter((group) => group.rows.length > 0)
 })
 
@@ -318,7 +268,11 @@ const batchPostpone = async (rows: DeliveryItem[]) => {
 }
 
 /** 行内改完责任人 / 截止日：只补这一行，不重拉整池，避免滚动位置跳动 */
-const onRowSaved = (payload: { id: number; assigneeUserId?: number | null; dueDate?: string | null }) => {
+const onRowSaved = (payload: {
+  id: number
+  assigneeUserId?: number | null
+  dueDate?: string | null
+}) => {
   const row = items.value.find((item) => item.id === payload.id)
   if (!row) return
   if (payload.assigneeUserId !== undefined) row.assignee_user_id = payload.assigneeUserId
@@ -341,7 +295,9 @@ const load = async () => {
 watch(() => props.projectId, load, { immediate: true })
 
 const nextLabel = (status: string) =>
-  ({ todo: '开始处理', doing: '提测', to_verify: '验证通过' } as Record<string, string>)[status] ?? ''
+  (({ todo: '开始处理', doing: '提测', to_verify: '验证通过' }) as Record<string, string>)[
+    status
+  ] ?? ''
 
 const NEXT: Record<string, 'doing' | 'to_verify' | 'closed'> = {
   todo: 'doing',
@@ -360,9 +316,9 @@ const advance = async (item: DeliveryItem) => {
 const decide = async (item: DeliveryItem, outcome: 'free_gift' | 'formal_change') => {
   if (outcome === 'formal_change') {
     currentGateItem.value = item
-    pickedChangeId.value = undefined
+    dialogs.value.pickedChangeId = undefined
     await loadChanges()
-    changeVisible.value = true
+    dialogs.value.changeVisible = true
     return
   }
   await DeliveryItemApi.decideGate({ id: item.id, outcome })
@@ -371,22 +327,19 @@ const decide = async (item: DeliveryItem, outcome: 'free_gift' | 'formal_change'
 }
 
 // 出口 A：列出本项目已有变更单供选择
-const changeVisible = ref(false)
 const currentGateItem = ref<DeliveryItem>()
-const pickedChangeId = ref<number>()
 const changes = ref<{ id?: number; title: string; status: string }[]>([])
-const CHANGE_STATUS: Record<string, string> = {
-  draft: '草稿', assessing: '评估中', pending_confirmation: '待确认', confirmed: '已确认', implemented: '已实施'
-}
-const changeStatusText = (status: string) => CHANGE_STATUS[status] ?? status
-
 const loadChanges = async () => {
-  const page = await ChangeApi.getChangePage({ pageNo: 1, pageSize: 50, projectId: props.projectId })
+  const page = await ChangeApi.getChangePage({
+    pageNo: 1,
+    pageSize: 50,
+    projectId: props.projectId
+  })
   changes.value = page.list
 }
 
 const submitChangeGate = async () => {
-  if (!pickedChangeId.value) {
+  if (!dialogs.value.pickedChangeId) {
     message.warning('请选择变更单')
     return
   }
@@ -395,10 +348,10 @@ const submitChangeGate = async () => {
     await DeliveryItemApi.decideGate({
       id: currentGateItem.value!.id,
       outcome: 'formal_change',
-      changeId: pickedChangeId.value
+      changeId: dialogs.value.pickedChangeId
     })
     message.success('已转正式变更')
-    changeVisible.value = false
+    dialogs.value.changeVisible = false
     await load()
   } finally {
     saving.value = false
@@ -411,27 +364,33 @@ const loadMilestones = async () => {
   milestones.value = await AcceptanceApi.listByProject(props.projectId).catch(() => [])
 }
 
-const createVisible = ref(false)
 const saving = ref(false)
 // 提交用后端 record 的驼峰字段（之前的蛇形会导致后端拿到 null 直接 500）
-const draft = ref<{ kind: DeliveryItemKind; title: string; estimatedManDays: number }[]>([])
-const assigneeId = ref<number>()
-const milestoneId = ref<number>()
-const dueDate = ref<string>()
 const milestones = ref<Acceptance[]>([])
+const dialogs = ref<{
+  createVisible: boolean
+  changeVisible: boolean
+  replyVisible: boolean
+  assigneeId?: number
+  milestoneId?: number
+  dueDate?: string
+  draft: { kind: DeliveryItemKind; title: string; estimatedManDays: number }[]
+  pickedChangeId?: number
+}>({ createVisible: false, changeVisible: false, replyVisible: false, draft: [] })
 
 const openCreate = () => {
-  draft.value = [{ kind: 'bug', title: '', estimatedManDays: 0.5 }]
-  assigneeId.value = undefined
-  milestoneId.value = undefined
-  dueDate.value = undefined
+  dialogs.value.draft = [{ kind: 'bug', title: '', estimatedManDays: 0.5 }]
+  dialogs.value.assigneeId = undefined
+  dialogs.value.milestoneId = undefined
+  dialogs.value.dueDate = undefined
   loadMilestones()
-  createVisible.value = true
+  dialogs.value.createVisible = true
 }
-const addDraft = () => draft.value.push({ kind: 'minor_tweak', title: '', estimatedManDays: 0.5 })
+const addDraft = () =>
+  dialogs.value.draft.push({ kind: 'minor_tweak', title: '', estimatedManDays: 0.5 })
 
 const submitCreate = async () => {
-  const rows = draft.value.filter((row) => row.title.trim())
+  const rows = dialogs.value.draft.filter((row) => row.title.trim())
   if (!rows.length) {
     message.warning('请至少填一条')
     return
@@ -444,29 +403,29 @@ const submitCreate = async () => {
         kind: row.kind,
         title: row.title.trim(),
         estimatedManDays: row.estimatedManDays,
-        assigneeUserId: assigneeId.value ?? null,
-        milestoneId: milestoneId.value ?? null,
-        dueDate: dueDate.value ?? null
+        assigneeUserId: dialogs.value.assigneeId ?? null,
+        milestoneId: dialogs.value.milestoneId ?? null,
+        dueDate: dialogs.value.dueDate ?? null
       }))
     })
     message.success(`已登记 ${rows.length} 条`)
-    createVisible.value = false
+    dialogs.value.createVisible = false
     await load()
   } finally {
     saving.value = false
   }
 }
 
-const replyVisible = ref(false)
 const replyText = ref('')
 const openReply = async () => {
   const result = await DeliveryItemApi.customerReply(props.projectId!)
   replyText.value = result.text || '（暂无内容）'
-  replyVisible.value = true
+  dialogs.value.replyVisible = true
 }
 const copyReply = async () => {
-  await navigator.clipboard.writeText(replyText.value)
-  message.success('已复制')
+  const ok = await copyPlainText(replyText.value)
+  if (ok) message.success('已复制')
+  else message.warning('浏览器不允许复制，请手动选择文字')
 }
 
 /** 导出脱敏客户核对表（后端列定义里就没人天/成本，天然不泄露）。
@@ -481,165 +440,4 @@ const exportExcel = async () => {
 }
 </script>
 
-<style scoped>
-.deliv {
-  margin-bottom: 14px;
-}
-
-.deliv__head {
-  margin-bottom: 8px;
-}
-
-.deliv__btn {
-  margin-left: 4px;
-}
-
-.deliv__risk {
-  padding: 6px 10px;
-  margin-bottom: 6px;
-  font-size: 12px;
-  color: var(--ch-amber);
-  background: var(--ch-surface-subtle);
-  border-radius: var(--ch-radius-btn);
-}
-
-.deliv__empty {
-  padding: 18px 0;
-  font-size: 13px;
-  color: var(--ch-ink-3);
-  text-align: center;
-}
-
-.deliv__views {
-  display: inline-flex;
-  gap: 2px;
-  margin-left: auto;
-  padding: 2px;
-  background: var(--el-fill-color-light);
-  border-radius: 6px;
-}
-
-.deliv__view {
-  height: 22px;
-  padding: 0 8px;
-  font-size: 12px;
-  color: var(--el-text-color-regular);
-  background: transparent;
-  border: none;
-  border-radius: 4px;
-  cursor: pointer;
-
-  &.is-active {
-    color: var(--el-color-primary);
-    background: var(--el-bg-color);
-  }
-}
-
-.deliv__view-count {
-  margin-left: 3px;
-  font-variant-numeric: tabular-nums;
-  color: var(--el-text-color-secondary);
-}
-
-.deliv__group {
-  margin-top: 8px;
-}
-
-.deliv__group-head {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-  padding: 4px 2px;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-
-  &.is-gate {
-    color: var(--el-color-danger);
-  }
-
-  &.is-overdue {
-    color: var(--el-color-warning-dark-2);
-  }
-}
-
-.deliv__batch-later {
-  margin-left: auto;
-  height: 22px;
-  padding: 0 8px;
-  font-size: 12px;
-  color: var(--el-color-primary);
-  background: var(--el-color-primary-light-9);
-  border: 1px solid var(--el-color-primary-light-5);
-  border-radius: 4px;
-  cursor: pointer;
-
-  &:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
-}
-
-.deliv__title {
-  flex: 1;
-  min-width: 160px;
-  color: var(--ch-ink);
-}
-
-.deliv__title.is-closed {
-  color: var(--ch-ink-3);
-  text-decoration: line-through;
-}
-
-.deliv__gate {
-  font-size: 12px;
-  color: var(--ch-red);
-}
-
-.deliv__assignee,
-.deliv__status,
-.deliv__days {
-  font-size: 12px;
-}
-
-.deliv__overdue {
-  font-size: 12px;
-  color: var(--el-color-danger);
-  font-variant-numeric: tabular-nums;
-}
-
-.deliv__actions {
-  display: flex;
-  gap: 6px;
-}
-
-.deliv__draft {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  width: 100%;
-}
-
-.deliv__draft-kind {
-  width: 120px;
-}
-
-.deliv__draft-days {
-  width: 90px;
-}
-
-.deliv__common {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 8px;
-}
-
-.deliv__common-item :deep(.el-form-item__label) {
-  font-size: 12px;
-}
-
-.deliv__hint {
-  margin-top: 8px;
-  font-size: 12px;
-  color: var(--ch-ink-3);
-}
-</style>
+<style scoped src="./ProjectDeliveryItemPanel.scss"></style>

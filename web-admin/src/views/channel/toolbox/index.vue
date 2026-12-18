@@ -19,7 +19,17 @@ defineOptions({ name: 'ChannelToolbox' })
 
 const tabs = [
   { key: 'export', label: '导出中心', comp: load('export'), perm: ['channel:export:debt'] },
-  { key: 'invoice-recognition', label: '发票照片识别', comp: load('invoicerecognition'), perm: ['channel:invoice:create'] },
-  { key: 'contract-archive', label: '合同归档核对', comp: load('contractarchive'), perm: ['channel:contract:query'] }
+  {
+    key: 'invoice-recognition',
+    label: '发票照片识别',
+    comp: load('invoicerecognition'),
+    perm: ['channel:invoice:create']
+  },
+  {
+    key: 'contract-archive',
+    label: '合同归档核对',
+    comp: load('contractarchive'),
+    perm: ['channel:contract:query']
+  }
 ]
 </script>

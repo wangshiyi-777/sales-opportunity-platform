@@ -19,11 +19,11 @@
         <div class="metric">
           <div class="metric__label">签约</div>
           <div class="metric__value">{{ summary.contractCount }} 份</div>
-          <div class="metric__hint">{{ formatAmount(summary.contractAmount, '') }}</div>
+          <div class="metric__hint">{{ formatWan(summary.contractAmount) }}</div>
         </div>
         <div class="metric">
           <div class="metric__label">回款</div>
-          <div class="metric__value">{{ formatAmount(summary.receivedAmount, '') }}</div>
+          <div class="metric__value">{{ formatWan(summary.receivedAmount) }}</div>
         </div>
         <div class="metric">
           <div class="metric__label">新增渠道</div>
@@ -31,7 +31,7 @@
         </div>
         <div class="metric">
           <div class="metric__label">追回欠款</div>
-          <div class="metric__value">{{ formatAmount(summary.recoveredDebtAmount, '') }}</div>
+          <div class="metric__value">{{ formatWan(summary.recoveredDebtAmount) }}</div>
         </div>
         <div class="metric">
           <div class="metric__label">风险项</div>
@@ -39,7 +39,7 @@
             未签 {{ summary.unsignedCount }} / 未收 {{ summary.signedNotReceivedCount }}
           </div>
           <div class="metric__hint"
-            >当前电信欠款 {{ formatAmount(summary.outstandingAmount, '') }}</div
+            >当前电信欠款 {{ formatWan(summary.outstandingAmount) }}</div
           >
         </div>
       </div>
@@ -48,7 +48,7 @@
           <b>总结正文</b>
           <el-button link type="primary" size="small" @click="copyText">复制全文</el-button>
         </div>
-        <pre class="report-text">{{ summary.reportText }}</pre>
+        <pre class="report-text">{{ tidyAmounts(summary.reportText) }}</pre>
       </el-card>
     </template>
     <el-empty v-else description="选择年度后生成年终总结" :image-size="80" />
@@ -57,7 +57,8 @@
 
 <script setup lang="ts">
 import { YearSummary, YearSummaryApi } from '@/api/channel/yearsummary'
-import { formatAmount } from '../components/useChannelFormat'
+import { copyPlainText, formatWan } from '../components/useChannelFormat'
+import { tidyAmounts } from '../components/useMoneyText'
 
 defineOptions({ name: 'ChannelYearSummary' })
 
@@ -70,10 +71,9 @@ const summary = ref<YearSummary>()
 const copyText = async () => {
   const text = summary.value?.reportText
   if (!text) return
-  try {
-    await navigator.clipboard.writeText(text)
+  if (await copyPlainText(text)) {
     message.success('已复制')
-  } catch {
+  } else {
     message.warning('浏览器不允许复制，请手动选择文本')
   }
 }
@@ -93,10 +93,9 @@ const getData = async () => {
 
 const copyReport = async () => {
   if (!summary.value?.reportText) return
-  try {
-    await navigator.clipboard.writeText(summary.value.reportText)
+  if (await copyPlainText(summary.value.reportText)) {
     message.success('已复制总结')
-  } catch {
+  } else {
     message.warning('复制失败，请手动选择文字复制')
   }
 }

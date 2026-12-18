@@ -27,7 +27,11 @@
           <div class="af-cell">
             <div class="af-cell__head"><ChIcon name="coin" :size="13" />成本价</div>
             <el-form-item>
-              <el-input v-model="form.costPrice" placeholder="我们报的开发成本，不知道就留空" clearable>
+              <el-input
+                v-model="form.costPrice"
+                placeholder="我们报的开发成本，不知道就留空"
+                clearable
+              >
                 <template #append>元</template>
               </el-input>
             </el-form-item>
@@ -46,7 +50,9 @@
           </div>
         </div>
         <div v-if="amountWan || agreedWan" class="af-foot-note">
-          <span v-if="amountWan">开发成本差额按成本价 {{ amountWan }} 与约定价 {{ agreedWan || '—' }} 计</span>
+          <span v-if="amountWan"
+            >开发成本差额按成本价 {{ amountWan }} 与约定价 {{ agreedWan || '—' }} 计</span
+          >
         </div>
       </section>
 
@@ -60,7 +66,12 @@
           <div class="af-cell">
             <div class="af-cell__head"><ChIcon name="layers" :size="13" />结算方式</div>
             <el-form-item>
-              <el-select v-model="form.settlementMethod" placeholder="未知" clearable class="!w-full">
+              <el-select
+                v-model="form.settlementMethod"
+                placeholder="未知"
+                clearable
+                class="!w-full"
+              >
                 <el-option
                   v-for="item in SETTLEMENT_OPTIONS"
                   :key="item.value"
@@ -82,7 +93,8 @@
         </div>
         <div class="af-foot-note">
           开发成本差额 = 成本价 − 约定价；实际收款差额 = 约定价 − 合同价 −
-          签约时被扣的通道费。价格留空时使用确认报价里的我方成本 / 给渠道结算价。经季总回款的项目，季总扣的通道费单独记录，不算欠款。
+          签约时被扣的通道费。价格留空时使用确认报价里的我方成本 /
+          给渠道结算价。经季总回款的项目，季总扣的通道费单独记录，不算欠款。
         </div>
       </section>
     </el-form>

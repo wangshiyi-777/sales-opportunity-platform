@@ -3,7 +3,14 @@
     <div class="share__head ch-group-title" @click="expanded = !expanded">
       <span>谁干了多少</span>
       <span class="ch-text-muted">研发按 Codeup 活跃天，实施按关单人天（零日报）</span>
-      <el-button v-if="canSettle && !frozen" class="ml-auto" link type="primary" size="small" @click.stop="settleMode = !settleMode">
+      <el-button
+        v-if="canSettle && !frozen"
+        class="ml-auto"
+        link
+        type="primary"
+        size="small"
+        @click.stop="settleMode = !settleMode"
+      >
         {{ settleMode ? '完成核定' : '核定人天' }}
       </el-button>
       <Icon :icon="expanded ? 'ep:arrow-up' : 'ep:arrow-down'" class="ch-text-muted ml-auto" />
@@ -19,7 +26,8 @@
           代码活跃 <b class="ch-num">{{ row.codeupActiveDays }}</b> 天
         </span>
         <span class="share__stat ch-text-muted" v-if="row.closedItemCount">
-          关单 <b class="ch-num">{{ row.closedItemCount }}</b>（缺陷 {{ row.closedBugCount }}）
+          关单 <b class="ch-num">{{ row.closedItemCount }}</b
+          >（缺陷 {{ row.closedBugCount }}）
         </span>
 
         <template v-if="settleMode && !frozen">
@@ -39,19 +47,23 @@
 
         <!-- 金额列只有总控能拿到数据 -->
         <template v-if="row.dailyCostSnapshot != null">
-          <span class="ch-num share__cost ch-text-muted">日成本 {{ formatAmount(row.dailyCostSnapshot, '') }}</span>
-          <span class="ch-num share__cost">人工 {{ formatAmount(row.settledLaborCost, '') }}</span>
+          <span class="ch-num share__cost ch-text-muted"
+            >日成本 {{ formatMoneyExact(row.dailyCostSnapshot) }}</span
+          >
+          <span class="ch-num share__cost">人工 {{ formatMoneyExact(row.settledLaborCost) }}</span>
         </template>
       </div>
 
       <div v-if="settleMode && !frozen" class="share__foot">
         <el-button size="small" @click="settleMode = false">取消</el-button>
-        <el-button size="small" type="primary" :loading="saving" @click="saveSettle">保存核定</el-button>
+        <el-button size="small" type="primary" :loading="saving" @click="saveSettle"
+          >保存核定</el-button
+        >
       </div>
       <!-- 占比是「谁干了多少」的核心，但它默认每人一行看不清合计对不对：先给一行合计 -->
       <div v-if="rows.length" class="share__sum">
-        合计 <b class="ch-num">{{ totalDays }}</b> 人天 ·
-        占比合计 <b class="ch-num" :class="{ 'is-off': percentOff }">{{ totalPercent }}%</b>
+        合计 <b class="ch-num">{{ totalDays }}</b> 人天 · 占比合计
+        <b class="ch-num" :class="{ 'is-off': percentOff }">{{ totalPercent }}%</b>
       </div>
       <div v-if="frozen" class="share__frozen">项目已结项，人天与人工成本已冻结，不再变动。</div>
     </template>
@@ -60,7 +72,7 @@
 
 <script setup lang="ts">
 import { MemberShareApi, MemberShare } from '@/api/channel/membershare'
-import { formatAmount } from '../../components/useChannelFormat'
+import { formatMoneyExact } from '../../components/useChannelFormat'
 import { useChannelPerm } from '../../components/useChannelPerm'
 import { checkPermi } from '@/utils/permission'
 
@@ -97,7 +109,9 @@ const frozen = computed(() => rows.value.some((row) => row.frozen))
 
 const canSettle = computed(() => checkPermi(['channel:member-share:settle']))
 // 有查看权限或总控才渲染
-const shown = computed(() => !!props.projectId && (checkPermi(['channel:member-share:query']) || canSecret.value))
+const shown = computed(
+  () => !!props.projectId && (checkPermi(['channel:member-share:query']) || canSecret.value)
+)
 
 const load = async () => {
   if (!props.projectId || !shown.value) return

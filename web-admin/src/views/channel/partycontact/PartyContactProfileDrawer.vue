@@ -25,7 +25,7 @@
           </div>
           <div class="pf-stat">
             <span>待兑现承诺</span
-            ><b class="is-warn">{{ formatAmount(profile.openPromiseAmount, '') }}</b>
+            ><b class="is-warn">{{ formatMoneyExact(profile.openPromiseAmount) }}</b>
           </div>
           <div class="pf-stat">
             <span>催款记录</span><b>{{ profile.logCount }}</b>
@@ -43,7 +43,7 @@
             <el-tag size="small" type="info">{{
               PRICE_TYPE[item.priceType] || item.priceType
             }}</el-tag>
-            <b>{{ formatAmount(item.amount, '') }}</b>
+            <b>{{ formatMoneyExact(item.amount) }}</b>
             <span class="pf-row__muted">{{ item.occurredDate }}</span>
             <el-tag size="small" effect="plain">{{
               EVIDENCE_TYPE[item.evidenceType] || item.evidenceType
@@ -61,7 +61,7 @@
         />
         <div v-for="item in profile.promises" :key="'p' + item.id" class="pf-row">
           <div class="pf-row__main">
-            <b>{{ formatAmount(item.amount, '未定额') }}</b>
+            <b>{{ formatMoneyExact(item.amount, '未定额') }}</b>
             <span class="pf-row__muted">到期 {{ item.promisedDate }}</span>
             <el-tag size="small" :type="PROMISE_STATUS[item.status]?.type">
               {{ PROMISE_STATUS[item.status]?.label || item.status }}
@@ -69,7 +69,7 @@
             <el-tag v-if="item.written" size="small" type="success" effect="plain">书面</el-tag>
           </div>
           <div class="pf-row__sub">
-            兑现 {{ formatAmount(item.fulfilledAmount, '') }}
+            兑现 {{ formatMoneyExact(item.fulfilledAmount) }}
             <template v-if="item.source"> · {{ item.source }}</template>
           </div>
         </div>
@@ -95,7 +95,7 @@
 <script setup lang="ts">
 import { PartyContactApi, PartyContactProfile } from '@/api/channel/partycontact'
 import { collectionLogResultLabel, collectionLogWayLabel } from '@/api/channel/debt'
-import { formatAmount } from '../components/useChannelFormat'
+import { formatMoneyExact } from '../components/useChannelFormat'
 
 /** 对接人档案：联系人与价格凭证、承诺、催款记录 */
 defineOptions({ name: 'PartyContactProfileDrawer' })

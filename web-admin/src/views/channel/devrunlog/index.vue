@@ -1,12 +1,27 @@
 <template>
   <ContentWrap>
-    <!-- 当天汇总 -->
+    <!-- 当天汇总：R3-08 口径与列表一致——同步默认是例行任务、列表默认折叠，这里括号写清楚 -->
     <div class="dev-log__summary">
-      <span>同步 <b>{{ today.catalog_sync?.total ?? 0 }}</b> 次<template v-if="Number(today.catalog_sync?.failed ?? 0)">（失败 {{ today.catalog_sync.failed }}）</template></span>
-      <span>分析 成功 <b>{{ today.analysis?.success ?? 0 }}</b> / 失败 <b class="dev-log__bad">{{ today.analysis?.failed ?? 0 }}</b></span>
-      <span>推荐 <b>{{ today.suggest?.total ?? 0 }}</b></span>
-      <span>审查 <b>{{ today.review?.total ?? 0 }}</b></span>
-      <span>今日用量 <b>{{ (statusBar?.tokensUsed ?? 0).toLocaleString('zh-CN') }}</b> / {{ (statusBar?.tokensBudget ?? 0).toLocaleString('zh-CN') }}</span>
+      <span
+        >同步 <b>{{ today.catalog_sync?.total ?? 0 }}</b> 次<template
+          v-if="Number(today.catalog_sync?.failed ?? 0)"
+          >（失败 {{ today.catalog_sync.failed }}）</template
+        ><i class="dev-log__muted"> · 例行任务</i></span
+      >
+      <span
+        >分析 成功 <b>{{ today.analysis?.success ?? 0 }}</b> / 失败
+        <b class="dev-log__bad">{{ today.analysis?.failed ?? 0 }}</b></span
+      >
+      <span
+        >推荐 <b>{{ today.suggest?.total ?? 0 }}</b></span
+      >
+      <span
+        >审查 <b>{{ today.review?.total ?? 0 }}</b></span
+      >
+      <span
+        >今日用量 <b>{{ (statusBar?.tokensUsed ?? 0).toLocaleString('zh-CN') }}</b> /
+        {{ (statusBar?.tokensBudget ?? 0).toLocaleString('zh-CN') }}</span
+      >
     </div>
 
     <!-- 快捷切换 -->
@@ -19,14 +34,52 @@
     </el-radio-group>
 
     <div class="dev-log__filter">
-      <el-select v-model="queryParams.action" placeholder="动作" clearable class="!w-160px" @change="handleQuery">
+      <el-select
+        v-model="queryParams.action"
+        placeholder="动作"
+        clearable
+        class="!w-160px"
+        @change="handleQuery"
+      >
         <el-option v-for="(label, key) in ACTION_LABEL" :key="key" :label="label" :value="key" />
       </el-select>
-      <el-select v-model="queryParams.triggerType" placeholder="触发方式" clearable class="!w-120px" @change="handleQuery">
-        <el-option v-for="(label, key) in RUN_TRIGGER_LABEL" :key="key" :label="label" :value="key" />
+      <el-select
+        v-model="queryParams.triggerType"
+        placeholder="触发方式"
+        clearable
+        class="!w-120px"
+        @change="handleQuery"
+      >
+        <el-option
+          v-for="(label, key) in RUN_TRIGGER_LABEL"
+          :key="key"
+          :label="label"
+          :value="key"
+        />
       </el-select>
-      <el-input-number v-model="queryParams.operator" placeholder="操作人编号" :controls="false" class="!w-130px" @change="handleQuery" />
-      <el-input v-model="queryParams.targetKeyword" placeholder="搜仓库 / 项目 / 合并请求" clearable class="!w-220px" @keyup.enter="handleQuery" @clear="handleQuery" />
+      <el-select
+        v-model="queryParams.operator"
+        placeholder="操作人"
+        clearable
+        filterable
+        class="!w-150px"
+        @change="handleQuery"
+      >
+        <el-option
+          v-for="user in operators"
+          :key="user.id"
+          :label="user.nickname"
+          :value="user.id"
+        />
+      </el-select>
+      <el-input
+        v-model="queryParams.targetKeyword"
+        placeholder="搜仓库 / 项目 / 合并请求"
+        clearable
+        class="!w-220px"
+        @keyup.enter="handleQuery"
+        @clear="handleQuery"
+      />
       <el-date-picker
         v-model="timeRange"
         type="datetimerange"
@@ -37,7 +90,9 @@
         class="!w-360px"
         @change="handleQuery"
       />
-      <el-checkbox v-model="showRoutine" class="mr-8px" @change="handleQuery">显示例行任务</el-checkbox>
+      <el-checkbox v-model="showRoutine" class="mr-8px" @change="handleQuery"
+        >显示例行任务</el-checkbox
+      >
       <el-button @click="handleQuery">刷新</el-button>
     </div>
 
@@ -47,7 +102,9 @@
       v-loading="loading"
       :data="list"
       row-key="id"
-      :tree-props="{ children: 'children' }"
+      lazy
+      :load="loadTreeChildren"
+      :tree-props="{ children: 'children', hasChildren: 'hasChildren' }"
       :row-class-name="rowClass"
     >
       <el-table-column label="时间" width="150">
@@ -59,12 +116,14 @@
       </el-table-column>
       <el-table-column label="谁" width="130">
         <template #default="{ row }">
-          {{ row.operator && row.operator !== 0 ? `用户 ${row.operator}` : '系统' }} · {{ runTriggerLabel(row.triggerType) }}
+          {{ operatorText(row) }} · {{ runTriggerLabel(row.triggerType) }}
         </template>
       </el-table-column>
       <el-table-column label="动作" width="140">
         <template #default="{ row }">
-          <el-tag size="small" :type="row.category === 'operation' ? 'warning' : 'info'">{{ actionLabel(row.action || row.type) }}</el-tag>
+          <el-tag size="small" :type="row.category === 'operation' ? 'warning' : 'info'">{{
+            actionLabel(row.action || row.type)
+          }}</el-tag>
         </template>
       </el-table-column>
       <el-table-column label="对象 · 内容" min-width="300">
@@ -76,7 +135,9 @@
       <el-table-column label="结果" min-width="260">
         <template #default="{ row }">
           <div class="dev-log__line1">
-            <el-tag size="small" :type="runStatusTag(row.status)">{{ runStatusLabel(row.status) }}</el-tag>
+            <el-tag size="small" :type="runStatusTag(row.status)">{{
+              runStatusLabel(row.status)
+            }}</el-tag>
             {{ row.summary || '—' }}
             <el-progress
               v-if="row.status === 'running' && row.progressTotal"
@@ -84,8 +145,9 @@
               :stroke-width="4"
             />
           </div>
-          <div v-if="row.error || changesText(row)" class="dev-log__line2">
-            <span v-if="row.error" class="dev-log__bad">{{ row.error }}</span>
+          <!-- P1：列表第二行失败时只显示 errorHint（怎么办），原始 error 不进列表，只在明细「技术详情」折叠里看 -->
+          <div v-if="row.errorHint || changesText(row)" class="dev-log__line2">
+            <span v-if="row.errorHint">{{ row.errorHint }}</span>
             <span v-else>{{ changesText(row) }}</span>
           </div>
         </template>
@@ -113,20 +175,28 @@
         <div class="dev-log__block">
           <div class="dev-log__block-title">动作</div>
           <el-tag size="small">{{ actionLabel(detail.log?.action || detail.log?.type) }}</el-tag>
-          <span class="ml-8px">{{ detail.log?.operator && detail.log.operator !== 0 ? `用户 ${detail.log.operator}` : '系统' }} · {{ runTriggerLabel(detail.log?.triggerType) }}</span>
+          <span class="ml-8px"
+            >{{ operatorText(detail.log) }} · {{ runTriggerLabel(detail.log?.triggerType) }}</span
+          >
           <span class="dev-log__muted ml-8px">{{ fullTime(detail.log?.startedTime) }}</span>
         </div>
         <div v-if="targets(detail.log).length" class="dev-log__block">
           <div class="dev-log__block-title">对象</div>
-          <div v-for="(item, index) in targets(detail.log)" :key="index">{{ targetTypeLabel(item.type) }}：{{ item.name || item.id }}</div>
+          <div v-for="(item, index) in targets(detail.log)" :key="index"
+            >{{ targetTypeLabel(item.type) }}：{{ item.name || item.id }}</div
+          >
         </div>
         <div v-if="contents(detail.log).length" class="dev-log__block">
           <div class="dev-log__block-title">内容</div>
-          <div v-for="(item, index) in contents(detail.log)" :key="index">{{ item.label }}：{{ item.value }}</div>
+          <div v-for="(item, index) in contents(detail.log)" :key="index"
+            >{{ item.label }}：{{ item.value }}</div
+          >
         </div>
         <div class="dev-log__block">
           <div class="dev-log__block-title">结果</div>
-          <el-tag size="small" :type="runStatusTag(detail.log?.status)">{{ runStatusLabel(detail.log?.status) }}</el-tag>
+          <el-tag size="small" :type="runStatusTag(detail.log?.status)">{{
+            runStatusLabel(detail.log?.status)
+          }}</el-tag>
           <span class="ml-8px">{{ detail.log?.summary || '—' }}</span>
           <div v-for="(item, index) in changes(detail.log)" :key="index" class="dev-log__muted">
             {{ item.target }} 的{{ item.field }}：{{ item.before }} → {{ item.after }}
@@ -134,10 +204,13 @@
         </div>
         <div v-if="detail.log?.error" class="dev-log__block">
           <div class="dev-log__block-title">失败原因和怎么办</div>
-          <div class="dev-log__bad">{{ errorReason(detail.log.error) }}</div>
+          <!-- F-17：概览直接用后端落库的中文 summary / errorHint，前端不再手抄一份 errorReason 去猜 -->
+          <div class="dev-log__bad">{{
+            detail.log?.summary || operatorFriendlySummary(detail.log)
+          }}</div>
           <div>怎么办：{{ detail.log.errorHint || '把原始错误发给管理员' }}</div>
           <el-collapse class="mt-8px">
-            <el-collapse-item title="原始错误">
+            <el-collapse-item title="技术详情（原始错误）">
               <pre class="dev-log__output">{{ detail.log.error }}</pre>
             </el-collapse-item>
           </el-collapse>
@@ -150,11 +223,18 @@
             </el-table-column>
             <el-table-column label="状态" width="100">
               <template #default="{ row }">
-                <el-tag size="small" :type="runStatusTag(row.status)">{{ runStatusLabel(row.status) }}</el-tag>
+                <el-tag size="small" :type="runStatusTag(row.status)">{{
+                  runStatusLabel(row.status)
+                }}</el-tag>
               </template>
             </el-table-column>
             <el-table-column label="结果" min-width="240" prop="summary" show-overflow-tooltip />
-            <el-table-column label="原因" min-width="200" prop="error" show-overflow-tooltip />
+            <el-table-column label="怎么办" min-width="200" show-overflow-tooltip>
+              <template #default="{ row }">
+                <!-- 这一列展示的是 errorHint（怎么办），不是原始错误；原始错误只在明细「技术详情」折叠里 -->
+                {{ row.errorHint || '—' }}
+              </template>
+            </el-table-column>
           </el-table>
         </div>
         <div v-if="detail.aiRuns?.length" class="dev-log__block">
@@ -165,8 +245,15 @@
               :key="run.id"
               :title="`${agentLabel(run.agent_code)} · ${run.status} · 用量 ${(run.input_tokens ?? 0) + (run.output_tokens ?? 0)}`"
             >
-              <div class="dev-log__muted">模型 {{ run.model_id }} · 耗时 {{ run.duration_ms }}ms</div>
-              <div v-for="(line, index) in renderAiOutput(run.output_content)" :key="index" class="dev-log__muted">· {{ line }}</div>
+              <div class="dev-log__muted"
+                >模型 {{ run.model_id }} · 耗时 {{ run.duration_ms }}ms</div
+              >
+              <div
+                v-for="(line, index) in renderAiOutput(run.output_content)"
+                :key="index"
+                class="dev-log__muted"
+                >· {{ line }}</div
+              >
               <el-collapse class="mt-5px">
                 <el-collapse-item title="原始输出">
                   <pre class="dev-log__output">{{ sanitizeText(run.output_content) }}</pre>
@@ -177,7 +264,9 @@
         </div>
         <div v-if="detail.log?.triggerRunId" class="dev-log__block">
           <div class="dev-log__block-title">关联</div>
-          <el-link type="primary" @click="openDetail({ id: detail.log.triggerRunId } as DevRunLog)">由记录 #{{ detail.log.triggerRunId }} 触发</el-link>
+          <el-link type="primary" @click="openDetail({ id: detail.log.triggerRunId } as DevRunLog)"
+            >由记录 #{{ detail.log.triggerRunId }} 触发</el-link
+          >
         </div>
       </template>
     </el-drawer>
@@ -198,7 +287,8 @@ import {
   RUN_TRIGGER_LABEL
 } from '../dev/devLabels'
 import { usePoll } from '../dev/usePoll'
-import { formatDate } from '@/utils/formatTime'
+import { formatDateTime } from '../components/useChannelFormat'
+import { getSimpleUserList, type UserVO } from '@/api/system/user'
 
 defineOptions({ name: 'ChannelDevRunLog' })
 
@@ -232,10 +322,35 @@ const queryParams = reactive({
 const today = ref<Record<string, { total: number; success: number; failed: number }>>({})
 const AI_ACTIONS = ['analysis', 'deep_analysis', 'suggest', 'review', 'scope_check']
 
-const clock = (value?: string | null) => (value ? formatDate(value, 'MM-DD HH:mm') : '—')
+/** F-34：操作人筛选改成下拉，不再让用户输操作人编号；「谁」列也显示姓名 */
+const operators = ref<UserVO[]>([])
+const operatorNameMap = computed(() => {
+  const map: Record<number, string> = {}
+  for (const user of operators.value)
+    map[user.id] = user.nickname || user.username || `用户 ${user.id}`
+  return map
+})
+const operatorText = (row?: { operator?: number | null; operatorName?: string | null } | null) => {
+  // 后端 fillNames 已回填昵称（F-34），没有时再退回本地字典 / 编号兜底
+  if (row?.operatorName) return row.operatorName
+  const id = row?.operator
+  if (!id || id === 0) return '系统'
+  return operatorNameMap.value[id] ?? `用户 ${id}`
+}
+/** 详情里没有 summary 时也尽量给一句人话，避免只甩原始错误 */
+const operatorFriendlySummary = (
+  row?: { summary?: string | null; errorHint?: string | null } | null
+) => row?.summary || row?.errorHint || '这次运行失败了'
+
+/** R3-13：时间统一走 useChannelFormat.formatDateTime（今年内 MM-DD HH:mm / 跨年带年 / 今天 HH:mm） */
+const clock = (value?: string | null) => (value ? formatDateTime(value) : '—')
 const sortedChildren = computed(() =>
   [...(detail.value?.children ?? [])].sort((a: any, b: any) =>
-    a.status === 'failed' && b.status !== 'failed' ? -1 : b.status === 'failed' && a.status !== 'failed' ? 1 : 0
+    a.status === 'failed' && b.status !== 'failed'
+      ? -1
+      : b.status === 'failed' && a.status !== 'failed'
+        ? 1
+        : 0
   )
 )
 const rowClass = ({ row }: any) => (row.status === 'failed' ? 'dev-log__row-failed' : '')
@@ -260,20 +375,13 @@ const targetsText = (row: DevRunLog) => {
   return row.repositoryName || '全部仓库'
 }
 const contentText = (row: DevRunLog) =>
-  contents(row).map((item: any) => `${item.label}：${item.value}`).join(' · ') || row.error || ''
+  contents(row)
+    .map((item: any) => `${item.label}：${item.value}`)
+    .join(' · ') || ''
 const changesText = (row: DevRunLog) =>
-  changes(row).map((item: any) => `${item.target} ${item.field}：${item.before} → ${item.after}`).join('；')
-/** 失败原因：优先用中文提示表的结果 */
-const errorReason = (error: string) => {
-  const value = error ?? ''
-  if (/401/.test(value)) return '令牌失效或过期'
-  if (/403/.test(value)) return '令牌对这个仓库没有读权限'
-  if (/404/.test(value)) return '仓库已删除或改名'
-  if (/超时|Timeout|Connection|连接/.test(value)) return 'Codeup 响应慢或网络不通'
-  if (/额度/.test(value)) return '今日 AI 额度已用完'
-  if (/合法 JSON|解析/.test(value)) return '模型输出格式不对（已重试）'
-  return '未知错误'
-}
+  changes(row)
+    .map((item: any) => `${item.target} ${item.field}：${item.before} → ${item.after}`)
+    .join('；')
 
 /** AI 输出按要点渲染（不直接甩原始 JSON） */
 const renderAiOutput = (raw?: string | null): string[] => {
@@ -291,7 +399,10 @@ const renderAiOutput = (raw?: string | null): string[] => {
     if (Array.isArray(parsed.concerns)) lines.push(`疑点：${parsed.concerns.length} 条`)
     if (parsed.candidateName) lines.push(`选中：${parsed.candidateName}`)
     if (parsed.reason) lines.push(`理由：${parsed.reason}`)
-    if (parsed.blockerCount !== undefined) lines.push(`问题：${(parsed.blockerCount ?? 0) + (parsed.majorCount ?? 0) + (parsed.minorCount ?? 0)} 个`)
+    if (parsed.blockerCount !== undefined)
+      lines.push(
+        `问题：${(parsed.blockerCount ?? 0) + (parsed.majorCount ?? 0) + (parsed.minorCount ?? 0)} 个`
+      )
     return lines.length ? lines : [String(content).slice(0, 200)]
   } catch {
     return [String(content).slice(0, 200)]
@@ -321,15 +432,12 @@ const getList = async () => {
       params.actionIn = AI_ACTIONS
     }
     const data = await DevRunLogApi.page(params)
-    list.value = await Promise.all(
-      (data.list ?? []).map(async (row: DevRunLog) => {
-        if (row.childCount && row.childCount > 0) {
-          const detailData = await DevRunLogApi.get(row.id as number)
-          return { ...row, children: detailData.children ?? [] }
-        }
-        return row
-      })
-    )
+    // R3-09：列表不再逐行请求明细。el-table lazy 模式下，只有 childCount>0 的行显示展开箭头，
+    // 点击时才调 :load 拉子记录，避免每行 detail 的 N+1 与 5s 轮询放大。
+    list.value = (data.list ?? []).map((row: DevRunLog) => ({
+      ...row,
+      hasChildren: !!row.childCount && row.childCount > 0
+    }))
     total.value = data.total ?? 0
     await loadToday()
   } finally {
@@ -350,13 +458,77 @@ const openDetail = async (row: DevRunLog) => {
   detailVisible.value = true
 }
 
+// R3-09：el-table lazy 的树加载回调——展开某行时才拉它的子记录
+const loadTreeChildren = async (
+  row: DevRunLog,
+  treeNode: any,
+  resolve: (rows: DevRunLog[]) => void
+) => {
+  const id = row.id as number
+  if (!id) {
+    resolve([])
+    return
+  }
+  try {
+    const detailData = await DevRunLogApi.get(id)
+    resolve(detailData.children ?? [])
+  } catch {
+    resolve([])
+  }
+  void treeNode
+}
+
 const poll = usePoll()
+const loadOperators = async () => {
+  try {
+    operators.value = await getSimpleUserList()
+  } catch {
+    operators.value = []
+  }
+}
 onMounted(async () => {
+  loadOperators()
   await getList()
+  // 从别处带 ?id= 跳进来：直接打开那一条的运行明细（研发日志页「查看运行记录」用）
+  const focusId = route.query.id ? Number(route.query.id) : NaN
+  if (Number.isFinite(focusId) && focusId > 0) {
+    openDetail({ id: focusId } as DevRunLog).catch(() => undefined)
+  }
+  // R3-09：轮询只刷新「运行中」的行，其余行保持不动；没有运行中的行就停轮询。
   poll.start({
     interval: 5000,
     run: async () => {
-      await getList()
+      const running = list.value.filter((row) => row.status === 'running')
+      if (!running.length) return false
+      await Promise.all(
+        running.map(async (row) => {
+          try {
+            const fresh = await DevRunLogApi.get(row.id as number)
+            const log = fresh?.log
+            if (log) {
+              // 只合并运行相关的字段，绝不覆盖列表补出来的 repositoryName/operatorName/childCount（P1-10）
+              for (const key of [
+                'status',
+                'progressDone',
+                'progressTotal',
+                'summary',
+                'error',
+                'errorHint',
+                'startedTime',
+                'endedTime',
+                'durationMs',
+                'inputTokens',
+                'outputTokens'
+              ] as const) {
+                if (key in log && (log as any)[key] !== undefined)
+                  (row as any)[key] = (log as any)[key]
+              }
+            }
+          } catch {
+            /* 忽略单行刷新失败，下一轮再试 */
+          }
+        })
+      )
       return list.value.some((row) => row.status === 'running')
     }
   })

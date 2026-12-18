@@ -4,7 +4,13 @@
     <template v-if="mode === 'file'">
       <div class="dev-code__body">
         <div class="dev-code__tree">
-          <el-input v-model="treeFilter" size="small" placeholder="定位文件" clearable class="mb-8px" />
+          <el-input
+            v-model="treeFilter"
+            size="small"
+            placeholder="定位文件"
+            clearable
+            class="mb-8px"
+          />
           <el-tree
             :key="currentRef"
             ref="treeRef"
@@ -26,16 +32,22 @@
                 :key="part.path"
                 type="primary"
                 class="mr-5px"
-                @click="openFile({ path: part.path, directory: Number(index) < breadcrumb.length - 1 })"
+                @click="
+                  openFile({ path: part.path, directory: Number(index) < breadcrumb.length - 1 })
+                "
                 >{{ part.name }}</el-link
               >
               <span v-if="breadcrumb.length" class="dev-code__muted">/</span>
             </div>
             <div class="dev-code__file-head">
               <span>{{ fileInfo.path }}</span>
-              <span v-if="fileInfo.size" class="dev-code__muted">{{ formatBytes(fileInfo.size) }}</span>
+              <span v-if="fileInfo.size" class="dev-code__muted">{{
+                formatBytes(fileInfo.size)
+              }}</span>
               <span v-if="fileInfo.lines" class="dev-code__muted">{{ fileInfo.lines }} 行</span>
-              <el-tag v-if="fileInfo.sensitive" size="small" type="warning">含敏感信息（已打码 {{ fileInfo.redacted }} 处）</el-tag>
+              <el-tag v-if="fileInfo.sensitive" size="small" type="warning"
+                >含敏感信息（已打码 {{ fileInfo.redacted }} 处）</el-tag
+              >
               <el-button
                 v-if="fileInfo.sensitive"
                 link
@@ -45,16 +57,32 @@
                 >查看原文（会留痕）</el-button
               >
               <el-button link type="primary" @click="copyPath">复制路径</el-button>
-              <el-link type="primary" :href="codeupUrl(fileInfo.path)" target="_blank">在 Codeup 打开 ↗</el-link>
+              <el-link type="primary" :href="codeupUrl(fileInfo.path)" target="_blank"
+                >在 Codeup 打开 ↗</el-link
+              >
             </div>
             <div v-if="fileInfo.tooLarge" class="dev-code__muted">
-              文件较大，仅显示前 {{ MAX_LINES }} 行 · <el-link type="primary" :href="codeupUrl(fileInfo.path)" target="_blank">在 Codeup 打开完整文件</el-link>
+              文件较大，仅显示前 {{ MAX_LINES }} 行 ·
+              <el-link type="primary" :href="codeupUrl(fileInfo.path)" target="_blank"
+                >在 Codeup 打开完整文件</el-link
+              >
             </div>
-            <img v-else-if="fileInfo.image && fileInfo.dataUrl" :src="fileInfo.dataUrl" class="dev-code__image" />
+            <img
+              v-else-if="fileInfo.image && fileInfo.dataUrl"
+              :src="fileInfo.dataUrl"
+              class="dev-code__image"
+            />
             <div v-else-if="fileInfo.binary" class="dev-code__muted">
-              不支持预览（二进制文件）· <el-link type="primary" :href="codeupUrl(fileInfo.path)" target="_blank">在 Codeup 打开</el-link>
+              不支持预览（二进制文件）·
+              <el-link type="primary" :href="codeupUrl(fileInfo.path)" target="_blank"
+                >在 Codeup 打开</el-link
+              >
             </div>
-            <MarkdownView v-else-if="isMarkdown(fileInfo.path)" :content="fileInfo.content" class="dev-code__md" />
+            <MarkdownView
+              v-else-if="isMarkdown(fileInfo.path)"
+              :content="fileInfo.content"
+              class="dev-code__md"
+            />
             <div v-else class="dev-code__code">
               <div class="dev-code__gutter">
                 <div v-for="n in lineCount" :key="n">{{ n }}</div>
@@ -84,30 +112,38 @@
         </el-table-column>
         <el-table-column label="SHA" width="100">
           <template #default="{ row }">
-            <el-link type="primary" @click.stop="copySha(row.sha)">{{ (row.sha || '').slice(0, 8) }}</el-link>
+            <el-link type="primary" @click.stop="copySha(row.sha)">{{
+              (row.sha || '').slice(0, 8)
+            }}</el-link>
           </template>
         </el-table-column>
         <el-table-column label="增删" align="right" width="120">
-          <template #default="{ row }">+{{ row.additions ?? 0 }} / -{{ row.deletions ?? 0 }}</template>
+          <template #default="{ row }"
+            >+{{ row.additions ?? 0 }} / -{{ row.deletions ?? 0 }}</template
+          >
         </el-table-column>
       </el-table>
       <div class="mt-8px flex justify-end">
-        <el-button size="small" :disabled="commitPage <= 1" @click="changeCommitPage(-1)">上一页</el-button>
+        <el-button size="small" :disabled="commitPage <= 1" @click="changeCommitPage(-1)"
+          >上一页</el-button
+        >
         <span class="dev-code__muted mx-8px">第 {{ commitPage }} 页</span>
-        <el-button size="small" :disabled="commits.length < 20" @click="changeCommitPage(1)">下一页</el-button>
+        <el-button size="small" :disabled="commits.length < 20" @click="changeCommitPage(1)"
+          >下一页</el-button
+        >
       </div>
 
       <div v-if="commitDetail" class="dev-code__commit-detail">
         <!-- 0.5px 切线替代原生分隔线，SHA 走等宽字体 -->
         <div class="dev-code__detail-rule"></div>
         <div class="dev-code__file-head">
-          <b class="dev-code__sha">{{ commitDetail.commit?.sha?.slice(0, 8) }}</b> {{ commitDetail.commit?.message }}
+          <b class="dev-code__sha">{{ commitDetail.commit?.sha?.slice(0, 8) }}</b>
+          {{ commitDetail.commit?.message }}
           <el-button link type="primary" @click="commitDetail = undefined">收起</el-button>
         </div>
         <div class="dev-code__muted">
-          {{ commitDetail.commit?.authorName }} · {{ fullTime(commitDetail.commit?.committedAt) }} · +{{
-            commitDetail.commit?.additions
-          }} / -{{ commitDetail.commit?.deletions }}
+          {{ commitDetail.commit?.authorName }} · {{ fullTime(commitDetail.commit?.committedAt) }} ·
+          +{{ commitDetail.commit?.additions }} / -{{ commitDetail.commit?.deletions }}
         </div>
         <div class="dev-code__commit-body">
           <div class="dev-code__commit-files">
@@ -132,17 +168,32 @@
 
     <!-- 分支 -->
     <template v-else>
-      <el-input v-model="branchSearch" size="small" placeholder="搜索分支" clearable class="!w-240px mb-8px" @keyup.enter="loadBranches" @clear="loadBranches" />
+      <el-input
+        v-model="branchSearch"
+        size="small"
+        placeholder="搜索分支"
+        clearable
+        class="!w-240px mb-8px"
+        @keyup.enter="loadBranches"
+        @clear="loadBranches"
+      />
       <el-table :data="sortedBranches" size="small">
         <el-table-column label="分支" min-width="220">
           <template #default="{ row }">
             <span :class="{ 'dev-code__inactive': isInactive(row) }">{{ row.name }}</span>
-            <el-tag v-if="row.defaultBranch" size="small" type="success" class="ml-5px">默认</el-tag>
+            <el-tag v-if="row.defaultBranch" size="small" type="success" class="ml-5px"
+              >默认</el-tag
+            >
             <el-tag v-if="row.protect" size="small" type="warning" class="ml-5px">保护</el-tag>
             <el-tag v-if="isInactive(row)" size="small" type="info" class="ml-5px">不活跃</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="最近提交" min-width="220" prop="commitMessage" show-overflow-tooltip />
+        <el-table-column
+          label="最近提交"
+          min-width="220"
+          prop="commitMessage"
+          show-overflow-tooltip
+        />
         <el-table-column label="提交人" width="110" prop="commitAuthor" />
         <el-table-column label="时间" width="130">
           <template #default="{ row }">{{ relativeTime(row.committedDate) }}</template>
@@ -176,6 +227,7 @@ import markdown from 'highlight.js/lib/languages/markdown'
 import MarkdownView from '@/components/MarkdownView/index.vue'
 import { DevRepositoryApi } from '@/api/channel/devrepository'
 import { fullTime, relativeTime, formatBytes } from '../dev/devLabels'
+import { copyPlainText } from '../components/useChannelFormat'
 
 defineOptions({ name: 'DevCodeTabs' })
 
@@ -318,12 +370,17 @@ const openReadme = async () => {
 }
 const showRaw = async () => {
   await message.confirm('查看未打码原文会记录一条访问事件，确认继续？')
-  fileInfo.value = await DevRepositoryApi.fileRaw(props.repositoryId, currentRef.value, fileInfo.value.path)
+  fileInfo.value = await DevRepositoryApi.fileRaw(
+    props.repositoryId,
+    currentRef.value,
+    fileInfo.value.path
+  )
   message.success('已显示原文（已留痕）')
 }
 const copyPath = async () => {
-  await navigator.clipboard.writeText(fileInfo.value.path)
-  message.success('已复制路径')
+  const ok = await copyPlainText(fileInfo.value.path)
+  if (ok) message.success('已复制路径')
+  else message.warning('浏览器不允许复制，请手动选择文字')
 }
 const codeupUrl = (path: string) =>
   props.webUrl ? `${props.webUrl}/blob/${currentRef.value ?? 'master'}/${path}` : '#'
@@ -332,7 +389,9 @@ const loadCommits = async () => {
   if (!currentRef.value) return
   loadingCommits.value = true
   try {
-    commits.value = (await DevRepositoryApi.commitPage(props.repositoryId, currentRef.value, commitPage.value)) ?? []
+    commits.value =
+      (await DevRepositoryApi.commitPage(props.repositoryId, currentRef.value, commitPage.value)) ??
+      []
   } finally {
     loadingCommits.value = false
   }
@@ -342,8 +401,9 @@ const changeCommitPage = async (delta: number) => {
   await loadCommits()
 }
 const copySha = async (sha: string) => {
-  await navigator.clipboard.writeText(sha)
-  message.success('已复制 SHA')
+  const ok = await copyPlainText(sha)
+  if (ok) message.success('已复制 SHA')
+  else message.warning('浏览器不允许复制，请手动选择文字')
 }
 const openCommit = async (row: any) => {
   commitDetail.value = await DevRepositoryApi.commitDetail(props.repositoryId, row.sha)
@@ -353,7 +413,11 @@ const openCommit = async (row: any) => {
   if (first) await openDiff(first)
 }
 const openDiff = async (row: any) => {
-  const result = await DevRepositoryApi.commitDiff(props.repositoryId, commitDetail.value.commit.sha, row.path)
+  const result = await DevRepositoryApi.commitDiff(
+    props.repositoryId,
+    commitDetail.value.commit.sha,
+    row.path
+  )
   diffPath.value = row.path
   diffPatch.value = result.patch ?? ''
 }
@@ -363,8 +427,10 @@ const diffHtml = computed(() => {
     .split('\n')
     .map((line) => {
       const escaped = line.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-      if (line.startsWith('+') && !line.startsWith('+++')) return `<span class="dev-code__add">${escaped}</span>`
-      if (line.startsWith('-') && !line.startsWith('---')) return `<span class="dev-code__del">${escaped}</span>`
+      if (line.startsWith('+') && !line.startsWith('+++'))
+        return `<span class="dev-code__add">${escaped}</span>`
+      if (line.startsWith('-') && !line.startsWith('---'))
+        return `<span class="dev-code__del">${escaped}</span>`
       if (line.startsWith('@@')) return `<span class="dev-code__hunk">${escaped}</span>`
       return escaped
     })
@@ -409,7 +475,11 @@ watch(
       await loadCommits()
       if (props.mode === 'file') {
         if (path) {
-          fileInfo.value = await DevRepositoryApi.file(props.repositoryId, currentRef.value, path).catch(() => undefined)
+          fileInfo.value = await DevRepositoryApi.file(
+            props.repositoryId,
+            currentRef.value,
+            path
+          ).catch(() => undefined)
         }
         if (!fileInfo.value) await openReadme()
       }

@@ -13,11 +13,18 @@
         >
       </span>
       <span v-if="receivablePlans.length" class="plan-sum">
-        合计 {{ formatAmount(totals.total, '') }} · 已收 {{ formatAmount(totals.received, '') }}
-        <span v-if="totals.remaining > 0" class="plan-muted">· 未收 {{ formatAmount(totals.remaining, '') }}</span>
+        合计 {{ formatMoneyExact(totals.total) }} · 已收 {{ formatMoneyExact(totals.received) }}
+        <span v-if="totals.remaining > 0" class="plan-muted"
+          >· 未收 {{ formatMoneyExact(totals.remaining) }}</span
+        >
         <span v-else class="plan-muted">· 已收齐</span>
         <!-- E-09：状态分布一眼看清，不用一行行数 -->
-        <span v-for="item in stateBuckets" :key="item.key" class="plan-bucket" :class="`is-${item.tone}`">
+        <span
+          v-for="item in stateBuckets"
+          :key="item.key"
+          class="plan-bucket"
+          :class="`is-${item.tone}`"
+        >
           {{ item.label }} {{ item.count }}
         </span>
         <!-- 有期次没填到期日：逾期和催收都算不出来，单独点一句 -->
@@ -26,17 +33,36 @@
     </div>
     <!-- E-38：关账前检查——各期合计对不对、有没有期次缺到期日、开票未收拖太久 -->
     <div class="close-check">
-      <button type="button" class="close-check__btn" :disabled="!activePlans.length" @click="showCheck = !showCheck">
+      <button
+        type="button"
+        class="close-check__btn"
+        :disabled="!activePlans.length"
+        @click="showCheck = !showCheck"
+      >
         {{ showCheck ? '收起关账前检查' : '关账前检查' }}
         <span v-if="checkIssues.length" class="close-check__n">{{ checkIssues.length }}</span>
       </button>
-      <span v-if="!checkIssues.length && activePlans.length" class="close-check__ok">各期加起来等于合同额，没有漏项</span>
+      <span v-if="!checkIssues.length && activePlans.length" class="close-check__ok"
+        >各期加起来等于合同额，没有漏项</span
+      >
     </div>
     <div v-if="showCheck && checkIssues.length" class="close-check__list">
-      <div v-for="issue in checkIssues" :key="issue.key" class="close-check__row" :class="`is-${issue.tone}`">
+      <div
+        v-for="issue in checkIssues"
+        :key="issue.key"
+        class="close-check__row"
+        :class="`is-${issue.tone}`"
+      >
         <span class="close-check__label">{{ issue.label }}</span>
         <span class="close-check__detail">{{ issue.detail }}</span>
-        <el-button v-if="issue.fixable" link type="primary" size="small" @click="emit('edit', issue.fixable)">去修</el-button>
+        <el-button
+          v-if="issue.fixable"
+          link
+          type="primary"
+          size="small"
+          @click="emit('edit', issue.fixable)"
+          >去修</el-button
+        >
       </div>
     </div>
 
@@ -47,7 +73,7 @@
         <template #default="scope">{{ contractName(scope.row.contractId) }}</template>
       </el-table-column>
       <el-table-column label="金额" align="right" prop="amount">
-        <template #default="scope">{{ formatAmount(scope.row.amount) }}</template>
+        <template #default="scope">{{ formatMoneyExact(scope.row.amount) }}</template>
       </el-table-column>
       <el-table-column label="进展" align="left" min-width="130">
         <template #default="scope">
@@ -67,14 +93,18 @@
           </el-button>
           <span v-else>{{ scope.row.dueDate }}</span>
           <!-- 按里程碑触发的期次：到期日是验收通过后再按账期算出来的，说清楚免得被当成排错 -->
-          <div v-if="scope.row.triggerType === 'milestone'" class="plan-muted">按里程碑验收后起算</div>
-          <div v-if="overdueDays(scope.row) > 0" class="plan-late">逾期 {{ overdueDays(scope.row) }} 天</div>
+          <div v-if="scope.row.triggerType === 'milestone'" class="plan-muted"
+            >按里程碑验收后起算</div
+          >
+          <div v-if="overdueDays(scope.row) > 0" class="plan-late"
+            >逾期 {{ overdueDays(scope.row) }} 天</div
+          >
         </template>
       </el-table-column>
       <el-table-column label="已开票 / 已收" align="right" min-width="150">
         <template #default="scope">
-          <div>{{ formatAmount((scope.row.invoicedAmount ?? 0), '') }}</div>
-          <div class="plan-muted">{{ formatAmount((scope.row.allocatedAmount ?? 0), '') }}</div>
+          <div>{{ formatMoneyExact(scope.row.invoicedAmount ?? 0) }}</div>
+          <div class="plan-muted">{{ formatMoneyExact(scope.row.allocatedAmount ?? 0) }}</div>
         </template>
       </el-table-column>
       <el-table-column label="下一步" align="center" width="220" fixed="right">
@@ -126,11 +156,20 @@
             </el-button>
             <span v-else class="plan-muted">—</span>
 
-            <el-dropdown v-if="secondaryActionsOf(scope.row).length" trigger="click" placement="bottom-end" @command="onCommand(scope.row, $event)">
+            <el-dropdown
+              v-if="secondaryActionsOf(scope.row).length"
+              trigger="click"
+              placement="bottom-end"
+              @command="onCommand(scope.row, $event)"
+            >
               <el-button size="small" link>更多</el-button>
               <template #dropdown>
                 <el-dropdown-menu>
-                  <el-dropdown-item v-for="action in secondaryActionsOf(scope.row)" :key="action.key" :command="action.key">
+                  <el-dropdown-item
+                    v-for="action in secondaryActionsOf(scope.row)"
+                    :key="action.key"
+                    :command="action.key"
+                  >
                     {{ action.label }}
                   </el-dropdown-item>
                 </el-dropdown-menu>
@@ -145,28 +184,33 @@
 
 <script setup lang="ts">
 import type { ReceivablePlan } from '@/api/channel/receivableplan'
-import { formatAmount, sumAmounts } from '../../components/useChannelFormat'
+import { formatMoneyExact, sumAmounts } from '../../components/useChannelFormat'
 import { useChannelPerm } from '../../components/useChannelPerm'
 import { checkPermi } from '@/utils/permission'
 import ReceivablePlanState from './ReceivablePlanState.vue'
 
-const props = defineProps<{ receivablePlans: ReceivablePlan[]; contractName: (id?: number) => string }>()
+const props = defineProps<{
+  receivablePlans: ReceivablePlan[]
+  contractName: (id?: number) => string
+}>()
 
 /** 这几个数只是把表格里的数加总，不改任何口径（已收 = 已核销 + 已批准扣减） */
 /** 已取消的期次默认折叠：每天要看的是真正还在收的钱，历史期次不该占位 */
 const showCancelled = ref(false)
-const cancelledCount = computed(() => props.receivablePlans.filter((row) => row.status !== 'active').length)
+const cancelledCount = computed(
+  () => props.receivablePlans.filter((row) => row.status !== 'active').length
+)
 const visiblePlans = computed(() =>
-  showCancelled.value ? props.receivablePlans : props.receivablePlans.filter((row) => row.status === 'active')
+  showCancelled.value
+    ? props.receivablePlans
+    : props.receivablePlans.filter((row) => row.status === 'active')
 )
 
 const totals = computed(() => {
   const active = props.receivablePlans.filter((row) => row.status === 'active')
   // 按「分」累加，几十期的带小数金额不会众出 0.01 偏差（与台账清单同一口径）
   const total = sumAmounts(active.map((row) => row.amount))
-  const received = sumAmounts(
-    active.flatMap((row) => [row.allocatedAmount, row.deductedAmount])
-  )
+  const received = sumAmounts(active.flatMap((row) => [row.allocatedAmount, row.deductedAmount]))
   return { total, received, remaining: Math.max(0, sumAmounts([total, -received])) }
 })
 /** 有效期内还没填到期日的期次数：这类期次不会进逾期与催收口径 */
@@ -200,7 +244,13 @@ const stateBuckets = computed(() => {
   return buckets.filter((item) => item.count > 0)
 })
 
-type ActionKey = 'chase' | 'invoice' | 'check_receipt' | 'collection' | 'deduction' | 'issue_invoice'
+type ActionKey =
+  | 'chase'
+  | 'invoice'
+  | 'check_receipt'
+  | 'collection'
+  | 'deduction'
+  | 'issue_invoice'
 interface PlanAction {
   key: ActionKey
   label: string
@@ -225,10 +275,13 @@ const primaryActionOf = (row: ReceivablePlan): PlanAction => {
     if (row.contractId) return { key: 'chase', label: '催办' }
     return { key: 'collection', label: '登记催收' }
   }
-  const hasDue = !!row.dueDate && new Date(`${String(row.dueDate).slice(0, 10)}T00:00:00`).getTime() <= Date.now()
+  const hasDue =
+    !!row.dueDate &&
+    new Date(`${String(row.dueDate).slice(0, 10)}T00:00:00`).getTime() <= Date.now()
   if (hasDue && invoiced < amount) {
     if (checkPermi(['channel:invoice:create'])) return { key: 'invoice', label: '去开票' }
-    if (checkPermi(['channel:finance:instruction:create'])) return { key: 'check_receipt', label: '请财务开票' }
+    if (checkPermi(['channel:finance:instruction:create']))
+      return { key: 'check_receipt', label: '请财务开票' }
   }
   return { key: 'collection', label: '—' }
 }
@@ -475,5 +528,12 @@ const overdueDays = (row: ReceivablePlan) => {
 
 .close-check__detail {
   color: var(--el-text-color-secondary);
+}
+
+html[data-ui-edition='liquid'] .close-check__list {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--ap-line-soft, var(--el-border-color-lighter));
+  border-radius: 0;
 }
 </style>

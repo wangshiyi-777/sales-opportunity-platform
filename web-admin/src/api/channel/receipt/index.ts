@@ -11,7 +11,7 @@ export interface Receipt {
   payerPartyId?: number
   amount?: number | string
   currency?: string
-  receivedTime?: string
+  receivedTime?: string | number
   bankReference?: string | null
   status?: string
   confirmedBy?: number | null

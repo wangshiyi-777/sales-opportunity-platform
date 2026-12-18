@@ -1,5 +1,5 @@
 <template>
-  <div>
+  <ContentWrap>
     <div class="mb-8px text-13px text-[var(--el-text-color-secondary)]">
       时效参考起点取「欠款产生日、对账确认日、书面承诺日、催款/发函日、最近还款日」中最近的一个，到期参考日
       = 起点 + 3 年；少于 6 个月标红。本条只做提醒，不构成法律意见。
@@ -9,7 +9,7 @@
       <span>共 {{ list.length }} 条</span>
       <span v-if="expiredCount > 0" class="is-urgent">已过参考日 {{ expiredCount }} 条</span>
       <span v-if="urgentCount > 0">临近 {{ urgentCount }} 条</span>
-      <span>涉及欠款 {{ formatAmount(sumAmounts(list.map((row) => row.owedAmount)), '') }}</span>
+      <span>涉及欠款 {{ formatMoneyExact(sumAmounts(list.map((row) => row.owedAmount))) }}</span>
     </div>
     <el-skeleton v-if="firstLoading" :rows="8" animated />
     <el-table v-else v-loading="loading" :data="list" :stripe="true">
@@ -17,7 +17,7 @@
         <template #default="{ row }">{{ row.channelName || '未指定渠道' }}</template>
       </el-table-column>
       <el-table-column label="涉及欠款" align="right" min-width="110">
-        <template #default="{ row }">{{ formatAmount(row.owedAmount, '') }}</template>
+        <template #default="{ row }">{{ formatMoneyExact(row.owedAmount) }}</template>
       </el-table-column>
       <el-table-column label="时效起点" prop="startDate" width="120" />
       <el-table-column label="到期参考日" prop="dueDate" width="120" />
@@ -45,12 +45,12 @@
         <el-empty description="没有需要关注的时效" :image-size="80" />
       </template>
     </el-table>
-  </div>
+  </ContentWrap>
 </template>
 
 <script setup lang="ts">
 import { DebtLimitation, DebtLimitationApi } from '@/api/channel/debtlimitation'
-import { formatAmount, sumAmounts } from '../components/useChannelFormat'
+import { formatMoneyExact, sumAmounts } from '../components/useChannelFormat'
 
 defineOptions({ name: 'ChannelDebtLimitation' })
 

@@ -5,7 +5,12 @@
     ↑/↓ 在渠道间切换，Enter 打开该渠道第一个项目。
   -->
   <div class="master">
-    <div class="master__list" ref="listRef">
+    <div
+      class="master__list"
+      :class="{ cd: isLiquid }"
+      :data-glass="isLiquid ? 'card' : undefined"
+      ref="listRef"
+    >
       <button
         v-for="(item, index) in items"
         :key="item.key"
@@ -19,13 +24,18 @@
           <span class="mchan__name">{{ item.name }}</span>
           <b class="mchan__amount">{{ formatWan(item.amount) }}</b>
         </span>
-        <span class="mchan__bar" :title="`30 天内 ${formatWan(item.under30)} · 31–90 天 ${formatWan(item.mid)} · 90 天以上 ${formatWan(item.over90)}`">
+        <span
+          class="mchan__bar"
+          :title="`30 天内 ${formatWan(item.under30)} · 31–90 天 ${formatWan(item.mid)} · 90 天以上 ${formatWan(item.over90)}`"
+        >
           <i class="is-ok" :style="{ width: percent(item, item.under30) + '%' }"></i>
           <i class="is-warn" :style="{ width: percent(item, item.mid) + '%' }"></i>
           <i class="is-bad" :style="{ width: percent(item, item.over90) + '%' }"></i>
         </span>
         <span class="mchan__foot">
-          {{ item.projectCount }} 个项目<span v-if="item.over90 > 0" class="is-bad"> · 90 天以上 {{ formatWan(item.over90) }}</span>
+          {{ item.projectCount }} 个项目<span v-if="item.over90 > 0" class="is-bad">
+            · 90 天以上 {{ formatWan(item.over90) }}</span
+          >
           <!-- E-54：多久没再签过合同——渠道合作是热还是凉，一眼看得出 -->
           <span v-if="item.lastWonText" class="mchan__won"> · {{ item.lastWonText }}</span>
         </span>
@@ -35,13 +45,24 @@
         </span>
       </button>
     </div>
-    <div class="master__detail">
+    <div
+      class="master__detail"
+      :class="{ cd: isLiquid }"
+      :data-glass="isLiquid ? 'card' : undefined"
+    >
       <div class="master__detail-head">
         <b>{{ detailTitle }}</b>
         <span v-if="detail" class="master__detail-sum">欠款 {{ formatWan(detail.amount) }}</span>
       </div>
-      <div v-if="!detail || !detail.rows.length" class="master__empty">这个渠道眼下没有欠款项目</div>
-      <div v-for="row in detail?.rows ?? []" :key="row.opportunityId" class="mproj" @click="emit('open', row.opportunityId)">
+      <div v-if="!detail || !detail.rows.length" class="master__empty"
+        >这个渠道眼下没有欠款项目</div
+      >
+      <div
+        v-for="row in detail?.rows ?? []"
+        :key="row.opportunityId"
+        class="mproj"
+        @click="emit('open', row.opportunityId)"
+      >
         <span class="mproj__name">{{ row.opportunityName }}</span>
         <span class="mproj__amount">{{ formatWan(row.outstanding) }}</span>
       </div>
@@ -54,8 +75,11 @@
 
 <script setup lang="ts">
 import { formatWan } from '../components/useChannelFormat'
+import { useUiEdition } from '@/hooks/web/useUiEdition'
 
 defineOptions({ name: 'DebtChannelMasterDetail' })
+
+const { isLiquid } = useUiEdition()
 
 export interface MasterChannel {
   key: string
@@ -84,7 +108,9 @@ const emit = defineEmits<{
   (e: 'step', delta: number): void
 }>()
 
-const detail = computed(() => props.items.find((item) => item.key === props.activeKey) ?? props.items[0] ?? null)
+const detail = computed(
+  () => props.items.find((item) => item.key === props.activeKey) ?? props.items[0] ?? null
+)
 const detailTitle = computed(() => detail.value?.name ?? '选取一个渠道')
 const listRef = ref<HTMLElement>()
 
@@ -96,7 +122,9 @@ const listRef = ref<HTMLElement>()
  *  - 超过 7 天 → 「该再催一次了」
  *  - 7 天内 → 「上周刚催过」/「几天前刚催」
  */
-const cadenceOf = (item: MasterChannel): { text: string; tone: 'warn' | 'danger' | 'ok' } | null => {
+const cadenceOf = (
+  item: MasterChannel
+): { text: string; tone: 'warn' | 'danger' | 'ok' } | null => {
   if (!(item.amount > 0)) return null
   const days = item.lastLogDays
   if (days == null) return { text: '还没催过', tone: 'warn' }
@@ -310,5 +338,67 @@ watch(
   margin-top: 6px;
   font-size: 11px;
   color: var(--el-text-color-placeholder);
+}
+
+/* ------------------------------------------------------------------ */
+/* 液态玻璃版：左右两栏由 data-glass 托底，行项不再画死白/死黑底块      */
+/* ------------------------------------------------------------------ */
+html[data-ui-edition='liquid'] .master__list,
+html[data-ui-edition='liquid'] .master__detail {
+  padding: 8px;
+  background: transparent;
+  border: 0;
+  border-radius: var(--r);
+}
+
+html[data-ui-edition='liquid'] .mchan {
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: var(--rc);
+}
+
+html[data-ui-edition='liquid'] .mchan:hover {
+  border-color: var(--line2);
+  background: var(--hov);
+}
+
+html[data-ui-edition='liquid'] .mchan.is-active {
+  background: var(--ink-ctl-s);
+  border-color: var(--ink-ctl);
+}
+
+html[data-ui-edition='liquid'] .mchan__name {
+  color: var(--tx);
+}
+
+html[data-ui-edition='liquid'] .mchan__foot {
+  color: var(--tx2);
+}
+
+html[data-ui-edition='liquid'] .mchan__won {
+  color: var(--tx3);
+}
+
+html[data-ui-edition='liquid'] .mchan__bar {
+  background: var(--trk);
+}
+
+html[data-ui-edition='liquid'] .mproj {
+  border-top: 1px solid var(--line);
+}
+
+html[data-ui-edition='liquid'] .mproj__name,
+html[data-ui-edition='liquid'] .master__detail-head b {
+  color: var(--tx);
+}
+
+html[data-ui-edition='liquid'] .mproj__amount,
+html[data-ui-edition='liquid'] .master__last,
+html[data-ui-edition='liquid'] .master__empty {
+  color: var(--tx2);
+}
+
+html[data-ui-edition='liquid'] .master__hint {
+  color: var(--tx3);
 }
 </style>

@@ -1,4 +1,5 @@
 import type { ReceivableLedger } from '@/api/channel/receivableledger'
+import { formatWan } from '../components/useChannelFormat'
 
 /**
  * E-66：回款台账「催收优先级」。
@@ -61,7 +62,7 @@ export const scoreLedger = (
     const amount = chaseAmount(row)
     if (max > 0 && amount > 0) {
       score += Math.round((amount / max) * 40)
-      reasons.push(`这一笔还欠 ${(amount / 10000).toFixed(2)} 万`)
+      reasons.push(`这一笔还欠 ${formatWan(amount)}`)
     }
   }
 

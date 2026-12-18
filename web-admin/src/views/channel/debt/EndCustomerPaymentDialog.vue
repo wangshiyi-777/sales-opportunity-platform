@@ -11,9 +11,11 @@
         </div>
         <div v-for="item in list" :key="item.id" class="ecp-row">
           <div class="ecp-row__main">
-            <b class="ecp-row__amount">{{ formatAmount(item.amount, '') }}</b>
+            <b class="ecp-row__amount">{{ formatMoneyExact(item.amount) }}</b>
             <span class="ecp-row__muted">{{ item.payDate }}</span>
-            <ChBadge tone="neutral" icon="dot" dense>{{ endCustomerSourceLabel(item.source) }}</ChBadge>
+            <ChBadge tone="neutral" icon="dot" dense>{{
+              endCustomerSourceLabel(item.source)
+            }}</ChBadge>
             <button
               v-hasPermi="['channel:debt:create']"
               type="button"
@@ -65,7 +67,11 @@
               <div class="af-cell__body">
                 <el-form-item required>
                   <el-radio-group v-model="form.source">
-                    <el-radio v-for="item in END_CUSTOMER_SOURCES" :key="item.value" :value="item.value">
+                    <el-radio
+                      v-for="item in END_CUSTOMER_SOURCES"
+                      :key="item.value"
+                      :value="item.value"
+                    >
                       {{ item.label }}
                     </el-radio>
                   </el-radio-group>
@@ -106,7 +112,7 @@ import {
   EndCustomerSource,
   endCustomerSourceLabel
 } from '@/api/channel/endcustomer'
-import { formatAmount, formatWan } from '../components/useChannelFormat'
+import { formatMoneyExact, formatWan } from '../components/useChannelFormat'
 import ChIcon from '../components/ChIcon.vue'
 import ChBadge from '../components/ChBadge.vue'
 

@@ -1,5 +1,6 @@
 <template>
   <ContentWrap>
+    <MyDigestStrip v-if="!isClassic" />
     <div class="todo-head">
       <el-radio-group v-model="activeKind" size="small">
         <el-radio-button value="">全部（{{ risks.length }}）</el-radio-button>
@@ -9,6 +10,8 @@
       </el-radio-group>
       <div class="todo-head__right">
         <el-checkbox v-model="showSnoozed" @change="loadSnoozed">看已静默的</el-checkbox>
+        <PushEndpointPopover v-if="!isClassic" />
+        <RoleGroupPushPopover v-if="!isClassic && checkPermi(['channel:reminder-rule:update'])" />
         <el-button plain @click="settingsRef.open()"
           ><Icon icon="ep:setting" class="mr-5px" /> 提醒设置</el-button
         >
@@ -34,7 +37,11 @@
           <template v-if="row.untilDate">
             {{ row.untilDate }}
             <span v-if="snoozeLeft(row.untilDate) !== null" class="todo-item__snooze">
-              {{ snoozeLeft(row.untilDate)! <= 0 ? '今天恢复' : `${snoozeLeft(row.untilDate)} 天后恢复` }}
+              {{
+                snoozeLeft(row.untilDate)! <= 0
+                  ? '今天恢复'
+                  : `${snoozeLeft(row.untilDate)} 天后恢复`
+              }}
             </span>
           </template>
           <template v-else>
@@ -57,7 +64,7 @@
         <div class="todo-item__body">
           <div class="todo-item__title">{{ risk.title }}</div>
           <div class="todo-item__meta">
-            <span v-if="risk.dueTime">到期 {{ risk.dueTime }}</span>
+            <span v-if="risk.dueTime">到期 {{ formatDateTime(risk.dueTime) }}</span>
             <span v-if="remainDays(risk.dueTime) !== null">
               {{
                 remainDays(risk.dueTime)! < 0
@@ -71,7 +78,9 @@
             >
             <span v-if="risk.lastTouchSummary">{{ risk.lastTouchSummary }}</span>
             <!-- 还差多少钱才收完：只给收款类（服务端算好的期次剩余），平时不占版面 -->
-            <span v-if="outstanding(risk)" class="todo-item__amount">还差 {{ formatWan(outstanding(risk)) }}</span>
+            <span v-if="outstanding(risk)" class="todo-item__amount"
+              >还差 {{ formatWan(outstanding(risk)) }}</span
+            >
           </div>
         </div>
         <el-button v-if="action(risk.kind)" link type="primary" @click="handleRisk(risk)">{{
@@ -100,19 +109,28 @@
 
 <script setup lang="ts">
 import { TaskApi, type ChannelRisk } from '@/api/channel/task'
+import { formatDateTime, formatWan } from '../components/useChannelFormat'
 import { OpportunityApi } from '@/api/channel/opportunity'
 import { RISK_ACTIONS, RISK_META, riskOutstanding } from '../components/riskActions'
-import { formatWan } from '../components/useChannelFormat'
 import TodoSettingsDrawer from './TodoSettingsDrawer.vue'
 import { openProjectDetail } from '../components/useOpenProject'
 import CollectionLogDialog from '../debt/CollectionLogDialog.vue'
 import { CHANNEL_DATA_CHANGED } from '../components/agent/useAgentContext'
 import { useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
+import { useUiEdition } from '@/hooks/web/useUiEdition'
+import { checkPermi } from '@/utils/permission'
+import MyDigestStrip from './components/MyDigestStrip.vue'
+import PushEndpointPopover from './components/PushEndpointPopover.vue'
+import RoleGroupPushPopover from './components/RoleGroupPushPopover.vue'
 
 defineOptions({ name: 'ChannelTodo' })
 
 const message = useMessage()
 const router = useRouter()
+const route = useRoute()
+/** 经典老版严禁渲染摘要条与推送浮层 */
+const { isClassic } = useUiEdition()
 const loading = ref(false)
 /** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */
 const firstLoading = ref(true)
@@ -158,8 +176,8 @@ const chips = computed(() =>
 const filtered = computed(() =>
   activeKind.value ? risks.value.filter((risk) => risk.kind === activeKind.value) : risks.value
 )
-const remainDays = (due?: string | null) => {
-  if (!due) return null
+const remainDays = (due?: number | string | null) => {
+  if (due === undefined || due === null || due === '') return null
   const diff = Math.ceil((new Date(due).getTime() - Date.now()) / 86400000)
   return Number.isNaN(diff) ? null : diff
 }
@@ -226,7 +244,13 @@ const resume = async (row: { id: number }) => {
 }
 
 const refreshOnChange = () => load()
+/** 从摘要条点进来时带着 ?kind=xxx，直接落到对应类型 */
+const applyKindFromQuery = () => {
+  const kind = route.query.kind
+  if (typeof kind === 'string' && kind) activeKind.value = kind
+}
 onMounted(async () => {
+  applyKindFromQuery()
   await load()
   window.addEventListener(CHANNEL_DATA_CHANGED, refreshOnChange)
 })

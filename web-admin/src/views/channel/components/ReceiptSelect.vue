@@ -13,7 +13,7 @@
     <el-option
       v-for="item in options"
       :key="item.id"
-      :label="`${item.code}（${item.amount ?? '-'}）`"
+      :label="`${item.code}（${item.amount ?? '—'}）`"
       :value="item.id!"
     />
   </el-select>

@@ -38,7 +38,7 @@
       </el-table-column>
       <el-table-column label="最近查看" prop="lastViewTime" min-width="180">
         <template #default="{ row }">
-          {{ row.lastViewTime || '-' }}
+          {{ row.lastViewTime || '—' }}
           <!-- 最后一次打开是一周前：对方看过就搁着了，别再等回音，直接问一句 -->
           <div v-if="silentViewDays(row) >= 7" class="share-silent">
             已 {{ silentViewDays(row) }} 天没人再看
@@ -115,6 +115,7 @@
 import { generateUUID } from '@/utils'
 import { ShareLink, ShareLinkApi } from '@/api/channel/sharelink'
 import { formatDate } from '@/utils/formatTime'
+import { copyPlainText } from '../components/useChannelFormat'
 import ChannelOpportunitySelect from '../components/OpportunitySelect.vue'
 
 defineOptions({ name: 'ChannelShareLink' })
@@ -201,7 +202,11 @@ const getList = async () => {
 const openForm = () => {
   // 新开一次创建 = 一条新链接：换新键，避免沿用上一次的
   shareKey = 'share-' + generateUUID()
-  Object.assign(form, { opportunityId: opportunityId.value, expiresTime: defaultExpires(), watermark: '' })
+  Object.assign(form, {
+    opportunityId: opportunityId.value,
+    expiresTime: defaultExpires(),
+    watermark: ''
+  })
   visible.value = true
 }
 
@@ -232,8 +237,10 @@ const submit = async () => {
 const fullUrl = (url: string) => (url.startsWith('http') ? url : window.location.origin + url)
 
 const copy = async (url: string) => {
-  await navigator.clipboard.writeText(fullUrl(url))
-  message.success('链接已复制')
+  // HTTP 测试站是非安全上下文，navigator.clipboard 不可用：统一走 copyPlainText（含 textarea 降级）
+  const ok = await copyPlainText(fullUrl(url))
+  if (ok) message.success('链接已复制')
+  else message.warning('浏览器不允许复制：' + fullUrl(url))
 }
 
 const revoke = async (row: ShareLink) => {
@@ -248,24 +255,9 @@ const revoke = async (row: ShareLink) => {
 
 onMounted(getList)
 </script>
-.share-never {
-  font-size: 12px;
-  color: var(--el-color-warning-dark-2);
-}
-
-.expiry-presets {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-wrap: wrap;
-  margin-top: 4px;
-}
-
-.expiry-hint {
-  margin-left: 6px;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-}
+.share-never { font-size: 12px; color: var(--el-color-warning-dark-2); } .expiry-presets { display:
+flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-top: 4px; } .expiry-hint { margin-left:
+6px; font-size: 12px; color: var(--el-text-color-secondary); }
 
 <style lang="scss" scoped>
 .share-silent {

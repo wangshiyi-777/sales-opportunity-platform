@@ -25,7 +25,10 @@
           <div class="stage-form__row">
             <span class="stage-form__label"><ChIcon name="layers" :size="14" />当前阶段</span>
             <span class="stage-form__value">
-              <dict-tag :type="DICT_TYPE.CHANNEL_OPPORTUNITY_STAGE" :value="opportunity?.stage ?? ''" />
+              <dict-tag
+                :type="DICT_TYPE.CHANNEL_OPPORTUNITY_STAGE"
+                :value="opportunity?.stage ?? ''"
+              />
             </span>
           </div>
         </div>
@@ -42,7 +45,11 @@
           <div class="af-cell">
             <div class="af-cell__head"><ChIcon name="layers" :size="13" />改成</div>
             <el-form-item prop="status">
-              <el-select v-model="formData.status" placeholder="请选择下一阶段或回退阶段" class="!w-full">
+              <el-select
+                v-model="formData.status"
+                placeholder="请选择下一阶段或回退阶段"
+                class="!w-full"
+              >
                 <el-option
                   v-for="stage in stages"
                   :key="stage.value"
@@ -55,7 +62,11 @@
           <div class="af-cell">
             <div class="af-cell__head"><ChIcon name="alert-circle" :size="13" />丢单原因</div>
             <el-form-item v-if="formData.status === 'lost'" prop="lostReasonCode" required>
-              <el-select v-model="formData.lostReasonCode" placeholder="必须选择，供复盘统计" class="!w-full">
+              <el-select
+                v-model="formData.lostReasonCode"
+                placeholder="必须选择，供复盘统计"
+                class="!w-full"
+              >
                 <el-option
                   v-for="item in lostReasons"
                   :key="item.value"
@@ -125,7 +136,9 @@ const isLost = computed(() => opportunity.value?.stage === 'lost')
 const stageProgress = computed(() => {
   if (opportunity.value?.stage === 'won') return 100
   if (isLost.value) return 0
-  return currentIndex.value < 0 ? 20 : Math.round(((currentIndex.value + 1) / activeStages.length) * 100)
+  return currentIndex.value < 0
+    ? 20
+    : Math.round(((currentIndex.value + 1) / activeStages.length) * 100)
 })
 const stageLabel = computed(
   () =>

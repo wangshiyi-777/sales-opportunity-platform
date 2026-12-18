@@ -283,3 +283,12 @@ html.dark .dev-page {
 .dev-link:hover {
   text-decoration: underline;
 }
+
+/* liquid: inner card -> title + thin divider */
+html[data-ui-edition='liquid'] .dev-page .dev-card,
+html[data-ui-edition='liquid'] .dev-drawer .dev-card {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--dev-split, var(--el-border-color-lighter));
+  border-radius: 0;
+}

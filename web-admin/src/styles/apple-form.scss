@@ -22,8 +22,8 @@
 
 /* 盒内分格的每一格都拉满等高：Element 给 el-form-item 的 22px 底边距会把格子撑高，
    导致相邻格子的 0.5px 竖切线一长一短。这里把每格改成纵向 flex，内容顶对齐、自己撑满。 */
-html[data-ui-edition='apple'] .ap-form-grid-2 > .af-cell,
-html[data-ui-edition='apple'] .ap-form-grid-3 > .af-cell {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-form-grid-2 > .af-cell,
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-form-grid-3 > .af-cell {
   display: flex;
   flex-direction: column;
 }
@@ -45,7 +45,17 @@ html[data-ui-edition='apple'] .ap-form-grid-3 > .af-cell {
   color: var(--ap-ink-2, var(--el-text-color-regular));
 }
 
+/* 盒式表单的标题不是 el-form-item 自带 label，Element 的必填红星不会出现：
+   格子里有必填项时在标题后补一颗（e2e-full P1-5 七类抽屉缺 *） */
+.af-cell:has(.el-form-item.is-required) > .af-cell__head::after {
+  order: 1;
+  margin-left: -3px;
+  color: var(--el-color-danger);
+  content: '*';
+}
+
 .af-cell__head .af-cell__hint {
+  order: 2;
   margin-left: auto;
   font-size: 11px;
   font-weight: 400;

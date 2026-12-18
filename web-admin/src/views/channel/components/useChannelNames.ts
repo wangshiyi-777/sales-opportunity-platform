@@ -10,7 +10,6 @@ import { ChangeApi, Change } from '@/api/channel/change'
 import { ReceiptApi, Receipt } from '@/api/channel/receipt'
 import { ReceivablePlanApi, ReceivablePlan } from '@/api/channel/receivableplan'
 import { ChannelCommonApi, ChannelNameType } from '@/api/channel/common'
-import { formatWan } from './useChannelFormat'
 
 /**
  * 渠道业务外键名称解析：把列表中的外键 ID 解析为业务名称展示。
@@ -101,10 +100,10 @@ export const invalidateChannelNames = (type?: ChannelNameType) => {
   ;(type ? [type] : NAME_TYPES).forEach((key) => caches[key].clear())
 }
 
+// 报价标签按全站统一的万元格式展示结算价，不要直接拼原始数字（W-21）。
+// F-01：后端只在「对相关商机是商务关系且持底账能力」时才在标签里拼结算价；
+// 无底账权限时标签只有「v版本号」，这里不再用本地预热的 quote 全额覆盖（否则会绕过脱敏）。
 const solutionLabel = (item: SolutionVersion) => `v${item.versionNo} · ${item.title ?? ''}`
-// 结算价按全站统一的万元格式展示，不要直接拼原始数字（W-21）
-const quoteLabel = (item: QuoteVersion) =>
-  `v${item.versionNo} · 结算${item.channelSettlementAmount == null ? '未知' : formatWan(item.channelSettlementAmount)}`
 
 /**
  * 四期（W-12）：清空名称缓存。
@@ -163,7 +162,9 @@ export const useChannelNames = () => {
   }
   const loadQuotes = async () => {
     quotes.value = (await QuoteVersionApi.getQuoteVersionPage(firstPage)).list
-    seed('quote', quotes.value, quoteLabel)
+    // F-01：报价名称只预热「v版本号」，结算价由后端在 /channel/common/names 按本单关系决定是否拼上，
+    // 不能在这里用本地拿到的 settlementAmount 覆盖，避免绕过单据关系脱敏。
+    seed('quote', quotes.value, (row: QuoteVersion) => `v${row.versionNo}`)
   }
   const loadAcceptances = async () => {
     acceptances.value = (await AcceptanceApi.getAcceptancePage(firstPage)).list

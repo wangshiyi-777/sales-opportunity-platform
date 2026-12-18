@@ -22,7 +22,7 @@
       <el-form-item label="模板编号" prop="code">
         <el-input
           v-model="queryParams.code"
-          placeholder="请输入模版编码"
+          placeholder="请输入模板编码"
           clearable
           @keyup.enter="handleQuery"
           class="!w-240px"

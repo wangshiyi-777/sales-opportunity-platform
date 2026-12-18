@@ -10,12 +10,12 @@ export const useRenderMenuTitle = () => {
     return icon ? (
       <>
         <Icon icon={meta.icon}></Icon>
-        <span class="v-menu__title overflow-hidden overflow-ellipsis whitespace-nowrap">
+        <span class="v-menu__title overflow-hidden overflow-ellipsis whitespace-nowrap" title={t(title as string)}>
           {t(title as string)}
         </span>
       </>
     ) : (
-      <span class="v-menu__title overflow-hidden overflow-ellipsis whitespace-nowrap">
+      <span class="v-menu__title overflow-hidden overflow-ellipsis whitespace-nowrap" title={t(title as string)}>
         {t(title as string)}
       </span>
     )

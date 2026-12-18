@@ -38,6 +38,8 @@ export interface ProjectBoardRow {
   relation?: string
   /** 四期：能否编辑本单商务资料（行内按钮据此显隐，不再只看全局角色） */
   canWriteCommercial?: boolean
+  /** P1#4：纯财务能否对本单做财务写操作（已签/已终止合同或 pending 指令） */
+  canWriteFinance?: boolean
   /** 四期：能否管本单交付（总控 / 交付项目负责人） */
   canManageProject?: boolean
   projectOwnerUserId?: number | null

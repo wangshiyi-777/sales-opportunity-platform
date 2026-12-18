@@ -6,7 +6,7 @@
       :model="queryParams"
       ref="queryFormRef"
       :inline="true"
-      label-width="68px"
+      label-width="auto"
     >
       <el-form-item label="商机编号" prop="opportunityId">
         <el-input-number
@@ -54,9 +54,12 @@
       :stripe="true"
       :show-overflow-tooltip="true"
     >
-      <el-table-column label="编号" align="center" prop="id" />
-      <el-table-column label="商机编号" align="center" prop="opportunityId" />
-      <el-table-column label="协作用户编号" align="center" prop="userId" />
+      <el-table-column label="商机" align="left" min-width="150">
+        <template #default="scope">{{ opportunityName(scope.row.opportunityId) || '—' }}</template>
+      </el-table-column>
+      <el-table-column label="协作用户" align="left" min-width="120">
+        <template #default="scope">{{ userName(scope.row.userId) || '—' }}</template>
+      </el-table-column>
       <el-table-column label="访问级别" align="center" prop="accessLevel">
         <template #default="scope">
           <dict-tag
@@ -65,7 +68,9 @@
           />
         </template>
       </el-table-column>
-      <el-table-column label="授权人" align="left" prop="grantedBy" />
+      <el-table-column label="授权人" align="left" min-width="120">
+        <template #default="scope">{{ userName(scope.row.grantedBy) || '—' }}</template>
+      </el-table-column>
       <el-table-column
         label="授权时间"
         align="center"
@@ -97,11 +102,13 @@ import { DICT_TYPE } from '@/utils/dict'
 import { dateFormatter } from '@/utils/formatTime'
 import download from '@/utils/download'
 import { OpportunityMemberApi, OpportunityMember } from '@/api/channel/opportunitymember'
+import { useChannelNames } from '../components/useChannelNames'
 
 /** 商机协作成员授权 列表 */
 defineOptions({ name: 'ChannelOpportunityMember' })
 
 const message = useMessage() // 消息弹窗
+const { opportunityName, userName, loadUsers } = useChannelNames()
 
 const loading = ref(true) // 列表的加载中
 /** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */
@@ -159,6 +166,7 @@ const handleExport = async () => {
 
 /** 初始化 **/
 onMounted(() => {
+  loadUsers()
   getList()
 })
 </script>

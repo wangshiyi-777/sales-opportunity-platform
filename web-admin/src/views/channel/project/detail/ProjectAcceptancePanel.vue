@@ -4,7 +4,9 @@
       <span class="opp-section__title">验收 {{ acceptances.length }}</span>
       <span v-if="readyCount != null" class="acc-brief">
         附件就绪 {{ readyCount }} / {{ acceptances.length }}
-        <span v-if="missingCount > 0" class="acc-brief__warn">· {{ missingCount }} 条缺附件或结论</span>
+        <span v-if="missingCount > 0" class="acc-brief__warn"
+          >· {{ missingCount }} 条缺附件或结论</span
+        >
       </span>
     </div>
     <el-table v-if="acceptances.length" :data="acceptances" class="ch-table" size="small">
@@ -74,10 +76,13 @@ const attachmentCount = (row: Acceptance) => {
 const isReady = (row: Acceptance) =>
   attachmentCount(row) > 0 && (row.status !== 'passed' || !!row.result)
 
-const readyCount = computed(() => (props.acceptances.length ? props.acceptances.filter(isReady).length : null))
+const readyCount = computed(() =>
+  props.acceptances.length ? props.acceptances.filter(isReady).length : null
+)
 const missingCount = computed(() => props.acceptances.filter((row) => !isReady(row)).length)
 
-const truncate = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}…` : text)
+const truncate = (text: string, max: number) =>
+  text.length > max ? `${text.slice(0, max)}…` : text
 </script>
 
 <style scoped src="./section.css"></style>

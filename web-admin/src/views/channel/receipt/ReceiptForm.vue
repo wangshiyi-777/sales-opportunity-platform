@@ -125,7 +125,7 @@ const moneyRule = {
 const formData = ref<Receipt>({
   status: 'draft',
   currency: 'CNY',
-  receivedTime: dayjs().format('x')
+  receivedTime: dayjs().startOf('second').valueOf()
 })
 /** 标题写「动作 · 对象」，对象取所属商机名 */
 const dialogTitle = computed(() => {
@@ -148,7 +148,7 @@ const formRules = {
 }
 
 const resetForm = () => {
-  formData.value = { status: 'draft', currency: 'CNY', receivedTime: dayjs().format('x') }
+  formData.value = { status: 'draft', currency: 'CNY', receivedTime: dayjs().startOf('second').valueOf() }
   formRef.value?.resetFields()
 }
 

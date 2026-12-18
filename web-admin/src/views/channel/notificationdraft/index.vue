@@ -5,7 +5,7 @@
       :model="queryParams"
       ref="queryFormRef"
       :inline="true"
-      label-width="68px"
+      label-width="auto"
     >
       <el-form-item label="所属商机" prop="opportunityId">
         <OpportunitySelect
@@ -115,7 +115,7 @@
         </template>
       </el-table-column>
       <el-table-column v-if="!isHidden('approvedBy')" label="确认人" align="left" width="120">
-        <template #default="scope">{{ userName(scope.row.approvedBy) || '-' }}</template>
+        <template #default="scope">{{ userName(scope.row.approvedBy) || '—' }}</template>
       </el-table-column>
       <el-table-column
         v-if="!isHidden('approvedTime')"
@@ -286,10 +286,12 @@ onMounted(() => {
   getList()
 })
 </script>
+
+<style scoped>
 .notify-error {
   margin-top: 2px;
   font-size: 12px;
   color: var(--el-color-danger);
   line-height: 1.5;
 }
-
+</style>

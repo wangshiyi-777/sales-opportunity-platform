@@ -15,12 +15,25 @@
         <span class="contrib__rank">{{ row.rank }}</span>
         <span class="contrib__name" :title="row.name">{{ row.name }}</span>
         <div class="contrib__track">
-          <div class="contrib__bar is-last" :style="{ width: `${row.lastPercent}%` }" :title="`上月 ${formatWan(row.last)}`"></div>
-          <div class="contrib__bar is-now" :style="{ width: `${row.nowPercent}%` }" :title="`本月 ${formatWan(row.now)}`"></div>
+          <div
+            class="contrib__bar is-last"
+            :style="{ width: `${row.lastPercent}%` }"
+            :title="`上月 ${formatWan(row.last)}`"
+          ></div>
+          <div
+            class="contrib__bar is-now"
+            :style="{ width: `${row.nowPercent}%` }"
+            :title="`本月 ${formatWan(row.now)}`"
+          ></div>
         </div>
         <span class="contrib__amount">{{ formatWan(row.now) }}</span>
-        <span class="contrib__delta" :class="row.delta == null ? 'is-mute' : row.delta >= 0 ? 'is-up' : 'is-down'">
-          {{ row.delta == null ? '上月无' : `${row.delta >= 0 ? '+' : '−'}${Math.abs(row.delta)}%` }}
+        <span
+          class="contrib__delta"
+          :class="row.delta == null ? 'is-mute' : row.delta >= 0 ? 'is-up' : 'is-down'"
+        >
+          {{
+            row.delta == null ? '上月无' : `${row.delta >= 0 ? '+' : '−'}${Math.abs(row.delta)}%`
+          }}
         </span>
       </div>
     </div>
@@ -167,5 +180,69 @@ const rows = computed(() => {
   &.is-mute {
     color: var(--el-text-color-placeholder);
   }
+}
+</style>
+
+<style scoped lang="scss">
+/* ------------------------------------------------------------------ */
+/* 九期 Phase 3：渠道贡献前五 LiquidGlass 令牌（classic 老版零污染）    */
+/* ------------------------------------------------------------------ */
+html[data-ui-edition='liquid'] .contrib {
+  padding: 12px 0 0;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+
+html[data-ui-edition='liquid'] .contrib__title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--tx);
+}
+
+html[data-ui-edition='liquid'] .contrib__hint,
+html[data-ui-edition='liquid'] .contrib__rank {
+  color: var(--tx3);
+}
+
+html[data-ui-edition='liquid'] .contrib__name {
+  color: var(--tx2);
+}
+
+/* 单色阶梯条：本月用 --cap-paid 实色，上月用浅压印色 */
+html[data-ui-edition='liquid'] .contrib__track {
+  background: var(--trk);
+  border-radius: 999px;
+}
+
+html[data-ui-edition='liquid'] .contrib__bar {
+  border-radius: 999px;
+}
+
+html[data-ui-edition='liquid'] .contrib__bar.is-last {
+  background: var(--ink-ctl-s2);
+}
+
+html[data-ui-edition='liquid'] .contrib__bar.is-now {
+  background: var(--cap-paid);
+}
+
+html[data-ui-edition='liquid'] .contrib__amount {
+  color: var(--tx);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+html[data-ui-edition='liquid'] .contrib__delta.is-up {
+  color: var(--ok);
+}
+
+html[data-ui-edition='liquid'] .contrib__delta.is-down {
+  color: var(--bad);
+}
+
+html[data-ui-edition='liquid'] .contrib__delta.is-mute {
+  color: var(--tx3);
 }
 </style>

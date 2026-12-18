@@ -6,7 +6,7 @@
       :model="queryParams"
       ref="queryFormRef"
       :inline="true"
-      label-width="68px"
+      label-width="auto"
     >
       <el-form-item label="创建时间" prop="createTime">
         <el-date-picker
@@ -46,9 +46,12 @@
       :stripe="true"
       :show-overflow-tooltip="true"
     >
-      <el-table-column label="编号" align="center" prop="id" />
-      <el-table-column label="上游合同编号" align="center" prop="upstreamContractId" />
-      <el-table-column label="本方合同编号" align="center" prop="ownContractId" />
+      <el-table-column label="上游合同" align="left" min-width="180">
+        <template #default="scope">{{ contractName(scope.row.upstreamContractId) || '—' }}</template>
+      </el-table-column>
+      <el-table-column label="本方合同" align="left" min-width="180">
+        <template #default="scope">{{ contractName(scope.row.ownContractId) || '—' }}</template>
+      </el-table-column>
       <el-table-column label="对应关系说明" align="left" prop="remark" />
       <el-table-column
         label="创建时间"
@@ -73,11 +76,13 @@
 import { dateFormatter } from '@/utils/formatTime'
 import download from '@/utils/download'
 import { ContractRelationApi, ContractRelation } from '@/api/channel/contractrelation'
+import { useChannelNames } from '../components/useChannelNames'
 
 /** 上游合同与本方合同对应关系 列表 */
 defineOptions({ name: 'ChannelContractRelation' })
 
 const message = useMessage() // 消息弹窗
+const { contractName } = useChannelNames()
 
 const loading = ref(true) // 列表的加载中
 /** 首次加载用骨架屏，之后的翻页/筛选还用表格自带的 loading（规则 04） */

@@ -10,7 +10,12 @@
         />
         <ChIcon v-else name="edit" :size="13.5" class="agent-pending__mark" />
         <span class="agent-pending__title">{{ card.title }}</span>
-        <ChBadge v-if="state === 'done'" :tone="approved[card.toolCallId] ? 'emerald' : 'neutral'" icon="check" :pulse="false">
+        <ChBadge
+          v-if="state === 'done'"
+          :tone="approved[card.toolCallId] ? 'emerald' : 'neutral'"
+          icon="check"
+          :pulse="false"
+        >
           {{ approved[card.toolCallId] ? '已确认' : '未执行' }}
         </ChBadge>
         <ChBadge v-else-if="state === 'cancelled'" tone="neutral" :pulse="false">已取消</ChBadge>
@@ -34,7 +39,11 @@
         :disabled="state !== 'pending' || !approved[card.toolCallId]"
         class="agent-pending__form"
       >
-        <ChInsetGroup :title="`要写入的 ${editableCount(card)} 项`" icon="file-text" :no-header="!editableCount(card)">
+        <ChInsetGroup
+          :title="`要写入的 ${editableCount(card)} 项`"
+          icon="file-text"
+          :no-header="!editableCount(card)"
+        >
           <ChInsetRow
             v-for="field in visible(card)"
             :key="field.key"
@@ -43,10 +52,16 @@
             :inset-mode="!['readonly', 'textarea'].includes(field.type)"
             :align="field.type === 'textarea' ? 'left' : 'right'"
           >
-            <span v-if="field.type === 'readonly'" class="agent-pending__readonly" :class="{ 'is-empty': !field.value }">
+            <span
+              v-if="field.type === 'readonly'"
+              class="agent-pending__readonly"
+              :class="{ 'is-empty': !field.value }"
+            >
               {{ field.value || '暂无' }}
             </span>
-            <span v-if="field.required && field.type !== 'readonly'" class="agent-pending__req">必填</span>
+            <span v-if="field.required && field.type !== 'readonly'" class="agent-pending__req"
+              >必填</span
+            >
             <el-input
               v-if="field.type === 'textarea'"
               v-model="values[card.toolCallId][field.key]"
@@ -81,7 +96,10 @@
                 moneyHint(values[card.toolCallId][field.key])
               }}</template>
             </el-input>
-            <el-input v-else-if="field.type !== 'readonly'" v-model="values[card.toolCallId][field.key]" />
+            <el-input
+              v-else-if="field.type !== 'readonly'"
+              v-model="values[card.toolCallId][field.key]"
+            />
           </ChInsetRow>
         </ChInsetGroup>
       </el-form>

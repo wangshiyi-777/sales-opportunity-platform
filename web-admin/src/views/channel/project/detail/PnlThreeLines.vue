@@ -9,7 +9,11 @@
     <div v-for="line in lines" :key="line.key" class="lines__row">
       <span class="lines__label">{{ line.label }}</span>
       <div class="lines__track">
-        <div class="lines__bar" :class="`is-${line.key}`" :style="{ width: `${line.percent}%` }"></div>
+        <div
+          class="lines__bar"
+          :class="`is-${line.key}`"
+          :style="{ width: `${line.percent}%` }"
+        ></div>
         <span class="lines__mark" :style="{ left: `${contractPercent}%` }"></span>
       </div>
       <span class="lines__value" :class="{ 'is-loss': line.negative }">{{ line.text }}</span>
@@ -22,7 +26,7 @@
 </template>
 
 <script setup lang="ts">
-import { formatAmount } from '../../components/useChannelFormat'
+import { formatMoneyExact } from '../../components/useChannelFormat'
 import { useChannelPerm } from '../../components/useChannelPerm'
 
 defineOptions({ name: 'PnlThreeLines' })
@@ -39,7 +43,13 @@ const { canSecret } = useChannelPerm()
 
 /** 满格刻度：取「合同 / 成本 / 已收」里最大的一个，三条线共用 */
 const scale = computed(() =>
-  Math.max(1, props.contractAmount, props.receivedAmount, props.netIncome ?? 0, props.costTotal ?? 0)
+  Math.max(
+    1,
+    props.contractAmount,
+    props.receivedAmount,
+    props.netIncome ?? 0,
+    props.costTotal ?? 0
+  )
 )
 
 const contractPercent = computed(() => Math.min(100, (props.contractAmount / scale.value) * 100))
@@ -55,19 +65,21 @@ const lines = computed(() => {
   return rows.map((row) => ({
     ...row,
     percent: Math.min(100, (Math.max(0, row.value) / scale.value) * 100),
-    text: formatAmount(row.value)
+    text: formatMoneyExact(row.value)
   }))
 })
 
 /** 亏损：成本超过合同（只看得到成本的人才判断） */
-const loss = computed(() => canSecret.value && props.costTotal != null && props.costTotal > props.contractAmount)
+const loss = computed(
+  () => canSecret.value && props.costTotal != null && props.costTotal > props.contractAmount
+)
 
 const gapText = computed(() => {
   if (loss.value) {
-    return `成本比合同多 ${formatAmount((props.costTotal ?? 0) - props.contractAmount)}，这单在亏`
+    return `成本比合同多 ${formatMoneyExact((props.costTotal ?? 0) - props.contractAmount)}，这单在亏`
   }
   const gap = props.contractAmount - props.receivedAmount
-  return gap > 0 ? `还有 ${formatAmount(gap)} 没收到` : '合同款已全部收到'
+  return gap > 0 ? `还有 ${formatMoneyExact(gap)} 没收到` : '合同款已全部收到'
 })
 
 const gapTone = computed(() => (loss.value ? 'is-loss' : 'is-mute'))

@@ -8,6 +8,13 @@
         range-separator="至"
         start-placeholder="开始日期"
         end-placeholder="结束日期"
+        class="bid-range"
+        style="
+          width: 260px;
+          flex: none;
+          --el-date-editor-width: 260px;
+          --el-date-editor-daterange-width: 260px;
+        "
         :clearable="false"
         @change="load"
       />
@@ -96,6 +103,15 @@ onMounted(load)
 </script>
 
 <style scoped>
+/* e2e-full v5 P1-11：日期范围框必须收窄，不能被 el-date-editor 的 100% 宽度变量拉满整行 */
+.bid-range {
+  width: 260px !important;
+  max-width: 260px;
+  flex: none;
+  --el-date-editor-width: 260px;
+  --el-date-editor-daterange-width: 260px;
+}
+
 .dot {
   display: inline-block;
   width: 8px;

@@ -4,12 +4,13 @@ import { useAppStore } from '@/store/modules/app'
 import { Backtop } from '@/components/Backtop'
 import { Setting } from '@/layout/components/Setting'
 import { useRenderLayout } from './components/useRenderLayout'
-import { useRenderAppleLayout } from './components/useRenderAppleLayout'
 import { useUiEdition } from '@/hooks/web/useUiEdition'
 import { useDesign } from '@/hooks/web/useDesign'
 import { getLayoutRenderMode } from '@/utils/layout'
 import ChannelAgentPanel from '@/views/channel/components/agent/ChannelAgentPanel.vue'
 import ClassicEditionBanner from './components/apple/ClassicEditionBanner.vue'
+import LiquidCanvasLayer from '@/design/engine/LiquidCanvasLayer.vue'
+import LiquidShell from '@/design/components/LiquidShell.vue'
 
 const { getPrefixCls } = useDesign()
 
@@ -25,8 +26,11 @@ const collapse = computed(() => appStore.getCollapse)
 
 const layout = computed(() => appStore.getLayout)
 
-// 七期 A-01/A-02：apple 模式走 Cupertino 悬浮主舞台壳层；classic 零污染还原老版布局
-const { isApple } = useUiEdition()
+/**
+ * 九期 Phase 0：liquid 走「WebGL 光场画布 + 液态玻璃壳层」；
+ * classic 100% 保持原 useRenderLayout() 老版布局，一行不改。
+ */
+const { isLiquid } = useUiEdition()
 
 // 多页签关闭时，把页签高度归零，避免各布局里的 calc(100% - top-tool - tags-view) 留出空白
 const tagsViewHeight = computed(() => (appStore.getTagsView ? undefined : '0px'))
@@ -35,11 +39,7 @@ const handleClickOutside = () => {
   appStore.setCollapse(true)
 }
 
-const renderLayout = () => {
-  if (unref(isApple)) {
-    const { renderApple } = useRenderAppleLayout()
-    return renderApple()
-  }
+const renderClassicLayout = () => {
   switch (getLayoutRenderMode(unref(layout))) {
     case 'classic':
       const { renderClassic } = useRenderLayout()
@@ -78,15 +78,25 @@ export default defineComponent({
           ></div>
         ) : undefined}
 
-        {renderLayout()}
+        {unref(isLiquid) ? (
+          <>
+            {/* 单实例 WebGL 光场画布：切回 classic 时立即 destroy 并隐藏 */}
+            <LiquidCanvasLayer />
+            <LiquidShell />
+          </>
+        ) : (
+          renderClassicLayout()
+        )}
 
-        <Backtop></Backtop>
+        {/* 回到顶部只认经典版的滚动容器；新版壳层没有这个容器，ElBacktop 挂载时会抛错，
+            开发态下这个错误会打断同一批次其它组件的 mounted（商机列表因此一直转骨架） */}
+        {unref(isLiquid) ? undefined : <Backtop></Backtop>}
 
         <Setting></Setting>
 
         <ChannelAgentPanel></ChannelAgentPanel>
 
-        {/* 七期：切回经典老版时右上角留一枚「回到新版视图」细胶囊，随时可切回 */}
+        {/* 切回经典老版时左下角留一枚「回到新版」细胶囊，随时可切回 */}
         <ClassicEditionBanner />
       </section>
     )

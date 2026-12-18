@@ -13,14 +13,18 @@
         class="aging-bar__seg"
         :class="`is-${seg.tone}`"
         :style="{ width: percent(seg) + '%' }"
-        :title="`${seg.label}：${formatAmount(seg.amount, '')} 元（${percent(seg)}%）`"
+        :title="`${seg.label}：${formatMoneyExact(seg.amount)}（${percent(seg)}%）`"
       ></span>
     </div>
     <div class="aging-bar__legend">
-      <span v-for="seg in segments.filter((item) => item.amount > 0)" :key="seg.key" class="aging-bar__item">
+      <span
+        v-for="seg in segments.filter((item) => item.amount > 0)"
+        :key="seg.key"
+        class="aging-bar__item"
+      >
         <i class="aging-bar__dot" :class="`is-${seg.tone}`"></i>
         {{ seg.label }}
-        <b>{{ formatAmount(seg.amount, '') }}</b>
+        <b>{{ formatMoneyExact(seg.amount) }}</b>
       </span>
     </div>
   </div>
@@ -29,7 +33,7 @@
 
 <script setup lang="ts">
 import type { DebtAgingBucket } from '@/api/channel/debt'
-import { formatAmount } from '../components/useChannelFormat'
+import { formatMoneyExact } from '../components/useChannelFormat'
 import { agingSegments, totalOf } from './useDebtStatement'
 
 defineOptions({ name: 'DebtAgingBar' })

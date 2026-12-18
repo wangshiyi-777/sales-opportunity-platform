@@ -24,24 +24,31 @@
     <el-skeleton v-if="firstLoading" :rows="8" animated />
     <el-table v-else v-loading="loading" :data="list" :stripe="true">
       <el-table-column label="年度" prop="year" width="90" />
-      <el-table-column label="合同额" min-width="140">
-        <template #default="{ row }">{{ formatAmount(row.contractAmount, '') }}</template>
+      <el-table-column label="合同额" align="right" class-name="money-col" min-width="140">
+        <template #default="{ row }">{{ formatMoneyExact(row.contractAmount) }}</template>
       </el-table-column>
-      <el-table-column label="回款额" min-width="140">
-        <template #default="{ row }">{{ formatAmount(row.receivedAmount, '') }}</template>
+      <el-table-column label="回款额" align="right" class-name="money-col" min-width="140">
+        <template #default="{ row }">{{ formatMoneyExact(row.receivedAmount) }}</template>
       </el-table-column>
-      <el-table-column label="未收" min-width="140">
-        <template #default="{ row }">{{ formatAmount(row.unpaidAmount, '') }}</template>
+      <el-table-column label="未收" align="right" class-name="money-col" min-width="140">
+        <template #default="{ row }">{{ formatMoneyExact(row.unpaidAmount) }}</template>
       </el-table-column>
-      <el-table-column label="电信欠款" min-width="140">
-        <template #default="{ row }">{{ formatAmount(row.outstandingAmount, '') }}</template>
+      <el-table-column label="电信欠款" align="right" class-name="money-col" min-width="140">
+        <template #default="{ row }">{{ formatMoneyExact(row.outstandingAmount) }}</template>
       </el-table-column>
-      <el-table-column label="冻结时间" prop="freezeTime" min-width="170" />
+      <el-table-column label="冻结时间" min-width="170">
+        <template #default="{ row }">{{ formatDateTime(row.freezeTime) }}</template>
+      </el-table-column>
       <el-table-column label="冻结人" prop="creator" width="120" />
       <!-- 跨年对比要一眼看出涨跌：同列的「较上年」小字比另做图表更省地方 -->
-      <el-table-column label="合同额（较上年）" min-width="170">
+      <el-table-column
+        label="合同额（较上年）"
+        align="right"
+        class-name="money-col"
+        min-width="170"
+      >
         <template #default="{ row, $index }">
-          <div>{{ formatAmount(row.contractAmount, '') }}</div>
+          <div>{{ formatMoneyExact(row.contractAmount) }}</div>
           <div v-if="yoyText(row.contractAmount, $index)" class="snap-yoy">
             {{ yoyText(row.contractAmount, $index) }}
           </div>
@@ -56,7 +63,7 @@
 
 <script setup lang="ts">
 import { YearSnapshot, YearSnapshotApi } from '@/api/channel/yearsnapshot'
-import { formatAmount } from '../components/useChannelFormat'
+import { formatDateTime, formatMoneyExact } from '../components/useChannelFormat'
 
 defineOptions({ name: 'ChannelYearSnapshot' })
 
@@ -123,6 +130,11 @@ onMounted(getList)
 .snap-yoy {
   font-size: 12px;
   color: var(--el-text-color-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* R7-15：金额列右对齐 + 等宽数字 */
+:deep(.money-col .cell) {
   font-variant-numeric: tabular-nums;
 }
 </style>

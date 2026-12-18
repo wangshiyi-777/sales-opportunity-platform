@@ -248,3 +248,55 @@ export const MIRROR_STATUS_LABEL: Record<string, string> = {
 export const mirrorStatusLabel = (v?: string | null) => (v ? MIRROR_STATUS_LABEL[v] ?? v : '未克隆')
 export const mirrorStatusTag = (v?: string | null): TagType =>
   v === 'ready' ? 'success' : v === 'cloning' ? 'primary' : v === 'failed' ? 'danger' : 'info'
+
+/**
+ * 研发失败原因给一句话人话（与后端 DevErrorHint 口径保持一致的关键几类）。
+ * 原始异常不上界面：只在明细里折叠显示，这里只返回可读原因。
+ */
+export const devErrorReason = (error?: string | null): string => {
+  // 兜底（仅当后端没给 errorReason / error_hint 时用，例如旧数据）：规则顺序与后端 DevErrorHint 保持一致，
+  // 因为真实原因以后端返回的 errorReason 为准，这里只做等价兜底，不新增后端没有的分类。
+  const value = String(error ?? '')
+  if (!value) return '未知原因'
+  const upper = value.toUpperCase()
+  // 进程/资源触顶（线上 git 起不来最常见的原因：posix_spawn failed, error 11）
+  if (upper.includes('POSIX_SPAWN') || value.includes('Resource temporarily unavailable')
+    || upper.includes('TOO MANY OPEN FILES') || value.includes('EAGAIN')) {
+    return '服务器进程/资源紧张，git 起不来'
+  }
+  // 代码副本目录确实不在了：只认后端 git() 主动抛的那句
+  if (value.includes('代码副本目录不存在（可能已被清理）')) {
+    return '代码副本不在了（可能被清理）'
+  }
+  // 目录在、start() 抛后端固定文案「服务器找不到 git 程序」——这才是真没装 git
+  if (value.includes('服务器找不到 git 程序')) {
+    return '服务器没装 git，无法拉取代码副本'
+  }
+  // 明确 command not found 也算没装 git
+  if (value.includes('git: command not found') || upper.includes('GIT: COMMAND NOT FOUND')
+    || value.includes('找不到 git') || value.includes('git 命令不存在')) {
+    return '服务器没装 git，无法拉取代码副本'
+  }
+  if ((upper.includes('401') && (upper.includes('CODEUP') || upper.includes('TOKEN') || value.includes('令牌')))
+    || (value.includes('令牌') && value.includes('过期'))) return '令牌失效或过期'
+  if (upper.includes('403')) return '令牌对这个仓库没有读权限'
+  if (upper.includes('404')) return '仓库已删除或改名'
+  if ((upper.includes('HTTPCLIENT') && (upper.includes('CLOSED') || value.includes('已关闭')))
+    || value.includes('Connection pool shut down')) return '后台网络连接已关闭'
+  if (upper.includes('SQLEXCEPTION') || upper.includes('SQLSYNTAX') || upper.includes('JDBC')
+    || upper.includes('BADSQLGRAMMAR') || value.includes('Deadlock') || value.includes('Lock wait')) return '数据库读写失败或等待超时'
+  if (value.includes('超时') || value.includes('Timeout') || value.includes('timed out')
+    || value.includes('Connection') || value.includes('连接')) return 'Codeup 响应慢或网络不通'
+  if (value.includes('合法 JSON') || value.includes('解析')) return '模型输出格式不对（已重试）'
+  if (value.includes('余额不足') || value.includes('402') || value.includes('Insufficient')) return '模型余额不足'
+  if (value.includes('熔断') || value.includes('已暂停')) return '已熔断，本次未调用'
+  if (value.includes('密钥失效') || value.includes('Invalid API key')) return '模型密钥失效'
+  if (value.includes('限流') || value.includes('429')) return '模型限流'
+  if (value.includes('额度')) return '今日 AI 额度已用完'
+  if (value.includes('模型') && (value.includes('失败') || value.includes('不可用')) || value.includes('模型服务')) return '模型服务不可用或密钥失效'
+  if (value.includes('认证') || value.includes('authentication') || value.includes('could not read')) return '令牌不能用来克隆'
+  if (value.includes('磁盘') || value.includes('No space')) return '服务器磁盘空间不足'
+  if (value.includes('已达上限') || value.includes('尝试次数')) return '自动分析已失败 2 次，不再自动重试'
+  if (value.includes('过大')) return '仓库过大，只走接口方式'
+  return '未知错误'
+}

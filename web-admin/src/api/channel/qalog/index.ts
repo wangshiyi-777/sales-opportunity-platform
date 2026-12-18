@@ -6,7 +6,8 @@ export interface QaLog {
   answer?: string | null
   snapshot?: string | null
   asker?: string | null
-  askedTime?: string | null
+  /** 提问时间：后端 LocalDateTime 序列化为 epoch 毫秒（F-24），显示走 formatDateTime */
+  askedTime?: number | null
 }
 
 export const QaLogApi = {

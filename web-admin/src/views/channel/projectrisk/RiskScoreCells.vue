@@ -13,7 +13,12 @@
       title="发生概率（1 很低 ~ 5 几乎确定）"
       @update:model-value="(value) => change('probability', Number(value))"
     >
-      <el-option v-for="item in LEVELS" :key="item" :label="item === 0 ? '自动' : `${item}`" :value="item" />
+      <el-option
+        v-for="item in LEVELS"
+        :key="item"
+        :label="item === 0 ? '自动' : `${item}`"
+        :value="item"
+      />
     </el-select>
     <span class="rscore__x">×</span>
     <el-select
@@ -24,7 +29,12 @@
       title="影响大小（1 无关紧要 ~ 5 直接影响回款）"
       @update:model-value="(value) => change('impact', Number(value))"
     >
-      <el-option v-for="item in LEVELS" :key="item" :label="item === 0 ? '自动' : `${item}`" :value="item" />
+      <el-option
+        v-for="item in LEVELS"
+        :key="item"
+        :label="item === 0 ? '自动' : `${item}`"
+        :value="item"
+      />
     </el-select>
   </div>
 </template>
@@ -47,8 +57,8 @@ const saving = ref(false)
 
 const change = async (field: 'probability' | 'impact', value: number) => {
   if (saving.value) return
-  const probability = field === 'probability' ? value : props.row.riskProbability ?? 0
-  const impact = field === 'impact' ? value : props.row.riskImpact ?? 0
+  const probability = field === 'probability' ? value : (props.row.riskProbability ?? 0)
+  const impact = field === 'impact' ? value : (props.row.riskImpact ?? 0)
   if (value !== 0 && (probability === 0 || impact === 0)) {
     ElMessage.info('概率和影响都要填（都选「自动」就是回到系统算的分）')
     return

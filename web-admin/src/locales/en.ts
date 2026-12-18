@@ -147,7 +147,7 @@ export default {
     btnQRCode: 'QR code sign in',
     qrcode: 'Scan the QR code to log in',
     btnRegister: 'Sign up',
-    SmsSendMsg: 'code has been sent',
+    SmsSendMsg: 'If the number is registered, you will receive a code',
     resetPassword: 'Reset Password',
     resetPasswordSuccess: 'Reset Password Success',
     invalidTenantName: 'Invalid Tenant Name'

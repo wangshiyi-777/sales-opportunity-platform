@@ -23,7 +23,9 @@
           <template v-if="showAmount">
             · 预计增加 <b>{{ formatWan(pendingDelta) }}</b>
           </template>
-          <template v-if="showAmount && confirmedDelta > 0"> · 已确认 <b>{{ formatWan(confirmedDelta) }}</b></template>
+          <template v-if="showAmount && confirmedDelta > 0">
+            · 已确认 <b>{{ formatWan(confirmedDelta) }}</b></template
+          >
         </span>
         <span v-if="inProgress.length === 0" class="chg-brief__ok">没有卡着的变更</span>
         <span class="chg-brief__more">{{ expanded ? '收起' : '逐单看' }}</span>
@@ -36,7 +38,9 @@
           <span v-if="row.scheduleDeltaDays" class="chg-brief__days">
             {{ Number(row.scheduleDeltaDays) > 0 ? '+' : '' }}{{ row.scheduleDeltaDays }} 天
           </span>
-          <el-button link type="primary" size="small" @click="emit('status', row)">去推进</el-button>
+          <el-button link type="primary" size="small" @click="emit('status', row)"
+            >去推进</el-button
+          >
         </div>
       </div>
       <div v-if="expanded && !inProgress.length" class="chg-brief__empty">已无进行中的变更</div>
@@ -52,7 +56,11 @@
       <!-- E-57：金额增量单独成列（合同查看权才有），与汇总行同口径 -->
       <el-table-column v-if="showAmount" label="合同金额增减" align="right" width="130">
         <template #default="scope">
-          <span :class="deltaOf(scope.row) > 0 ? 'chg-up' : deltaOf(scope.row) < 0 ? 'chg-down' : 'chg-muted'">
+          <span
+            :class="
+              deltaOf(scope.row) > 0 ? 'chg-up' : deltaOf(scope.row) < 0 ? 'chg-down' : 'chg-muted'
+            "
+          >
             {{ formatWan(deltaOf(scope.row)) }}
           </span>
         </template>
@@ -83,7 +91,13 @@
             type="primary"
             @click="emit('status', row)"
           >
-            {{ row.status === 'draft' ? '开始评估' : row.status === 'assessing' ? '提交确认' : '标记已实施' }}
+            {{
+              row.status === 'draft'
+                ? '开始评估'
+                : row.status === 'assessing'
+                  ? '提交确认'
+                  : '标记已实施'
+            }}
           </el-button>
           <el-button
             v-if="row.status === 'pending_confirmation'"
@@ -106,7 +120,11 @@ import { dateTimeFormatter, formatWan } from '../../components/useChannelFormat'
 import { checkPermi } from '@/utils/permission'
 
 const props = defineProps<{ changes: Change[]; projectId?: number }>()
-const emit = defineEmits<{ add: [id: number]; edit: [id: number]; status: [row: Change, status?: string] }>()
+const emit = defineEmits<{
+  add: [id: number]
+  edit: [id: number]
+  status: [row: Change, status?: string]
+}>()
 
 // E-57：金额增量与汇总
 const expanded = ref(false)
@@ -114,19 +132,25 @@ const expanded = ref(false)
 const showAmount = computed(() => checkPermi(['channel:finance:contract']))
 
 /** 变更对合同的增减：优先用结算报价增量，其次对外报价增量 */
-const deltaOf = (row: Change) => Math.round(Number(row.settlementQuoteDelta ?? row.externalQuoteDelta ?? 0) * 100) / 100
+const deltaOf = (row: Change) =>
+  Math.round(Number(row.settlementQuoteDelta ?? row.externalQuoteDelta ?? 0) * 100) / 100
 
 /** 进行中 = 还没实施完、也没作废的单（含待客户确认） */
 const inProgress = computed(() =>
-  props.changes.filter((row) => !['implemented', 'void', 'rejected'].includes(String(row.status ?? '')))
+  props.changes.filter(
+    (row) => !['implemented', 'void', 'rejected'].includes(String(row.status ?? ''))
+  )
 )
-const pendingDelta = computed(() => Math.round(inProgress.value.reduce((acc, row) => acc + deltaOf(row), 0) * 100) / 100)
-const confirmedDelta = computed(() =>
-  Math.round(
-    props.changes
-      .filter((row) => ['confirmed', 'implemented'].includes(String(row.status ?? '')))
-      .reduce((acc, row) => acc + deltaOf(row), 0) * 100
-  ) / 100
+const pendingDelta = computed(
+  () => Math.round(inProgress.value.reduce((acc, row) => acc + deltaOf(row), 0) * 100) / 100
+)
+const confirmedDelta = computed(
+  () =>
+    Math.round(
+      props.changes
+        .filter((row) => ['confirmed', 'implemented'].includes(String(row.status ?? '')))
+        .reduce((acc, row) => acc + deltaOf(row), 0) * 100
+    ) / 100
 )
 </script>
 

@@ -10,7 +10,7 @@
       <el-descriptions-item label="邮件模板">
         {{ detailData.templateId }} | {{ detailData.templateCode }}
       </el-descriptions-item>
-      <el-descriptions-item label="模版发送人名称">
+      <el-descriptions-item label="模板发送人名称">
         {{ detailData.templateNickname }}
       </el-descriptions-item>
       <el-descriptions-item label="接收用户">

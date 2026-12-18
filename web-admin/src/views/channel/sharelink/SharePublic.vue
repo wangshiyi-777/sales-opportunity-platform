@@ -5,10 +5,10 @@
         <div class="share-title">{{ data.opportunityName || '项目' }}</div>
         <div class="share-sub">{{ data.opportunityCode }}</div>
         <div class="share-row">
-          <span>阶段</span><b>{{ STAGE[data.stage || ''] || data.stage || '-' }}</b>
+          <span>阶段</span><b>{{ STAGE[data.stage || ''] || data.stage || '—' }}</b>
         </div>
         <div class="share-row">
-          <span>约定价</span><b>{{ formatAmount(data.agreedPrice, '-') }}</b>
+          <span>约定价</span><b>{{ formatMoneyExact(data.agreedPrice) }}</b>
         </div>
         <div v-if="data.expiresTime" class="share-row">
           <span>链接有效期至</span>
@@ -29,7 +29,7 @@
 
 <script setup lang="ts">
 import { ShareLinkApi, ShareLinkView } from '@/api/channel/sharelink'
-import { formatAmount } from '../components/useChannelFormat'
+import { formatMoneyExact } from '../components/useChannelFormat'
 import { formatDate } from '@/utils/formatTime'
 
 /** 对外分享页：不需要登录，凭链接里的 token 查看生成时的商机摘要 */

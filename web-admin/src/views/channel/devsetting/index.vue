@@ -15,11 +15,21 @@
         <el-tag :type="status.connected ? 'success' : 'info'">
           {{ status.connected ? '已连接' : '未测试' }}
         </el-tag>
-        <span v-if="status.total != null">能看到 <b>{{ status.total }}</b> 个仓库</span>
-        <span v-if="status.testedAt" class="dev-setting__hint">上次测试于 {{ formatDateTime(status.testedAt) }}</span>
+        <span v-if="status.total != null"
+          >能看到 <b>{{ status.total }}</b> 个仓库</span
+        >
+        <span v-if="status.testedAt" class="dev-setting__hint"
+          >上次测试于 {{ formatDateTime(status.testedAt) }}</span
+        >
         <span v-if="lastSyncText" class="dev-setting__hint">上次同步仓库：{{ lastSyncText }}</span>
       </div>
-      <el-form ref="formRef" v-loading="loading" :model="form" label-width="140px" class="dev-setting">
+      <el-form
+        ref="formRef"
+        v-loading="loading"
+        :model="form"
+        label-width="140px"
+        class="dev-setting"
+      >
         <el-form-item label="服务接入点域名">
           <el-input v-model="form.domain" placeholder="openapi-rdc.aliyuncs.com" class="!w-420px" />
         </el-form-item>
@@ -56,29 +66,61 @@
         <el-tag :type="aiCalls.breakers?.length ? 'danger' : 'success'">
           {{ aiCalls.breakers?.length ? '已暂停（熔断）' : '正常' }}
         </el-tag>
-        <span>今天调用 <b>{{ aiCalls.todayCalls ?? 0 }}</b> 次 · 失败 <b>{{ aiCalls.todayFailed ?? 0 }}</b> 次</span>
+        <span
+          >今天调用 <b>{{ aiCalls.todayCalls ?? 0 }}</b> 次 · 失败
+          <b>{{ aiCalls.todayFailed ?? 0 }}</b> 次</span
+        >
         <span>
           当前模型：<b>{{ currentModel || '未配置' }}</b>
         </span>
       </div>
-      <div class="dev-setting__status">
+      <div v-if="aiCalls.breakers?.length" class="dev-setting__status">
         <span class="dev-setting__hint-text">
-          充值或换密钥后：保存 → 重启后端 → 点下面的「恢复」；恢复前不会发起任何调用。
+          超时或网络问题导致的暂停，10 分钟后会自动试一次；余额不足或密钥错误要先充值或换密钥，再点下面的「恢复」。
         </span>
       </div>
-      <div v-for="breaker in aiCalls.breakers ?? []" :key="breaker.model_id" class="dev-setting__hint">
+      <div
+        v-for="breaker in aiCalls.breakers ?? []"
+        :key="breaker.model_id"
+        class="dev-setting__hint"
+      >
         <span style="color: var(--el-color-danger)">
-          已熔断：{{ breaker.model_name || `模型 #${breaker.model_id}` }} · {{ failKindLabel(breaker.fail_kind) }} ——
+          已熔断：{{ breaker.model_name || `模型 #${breaker.model_id}` }} ·
+          {{ failKindLabel(breaker.fail_kind) }} ——
           {{ breaker.reason }}
         </span>
         <el-button link type="primary" @click="resumeBreaker(breaker.model_id)">恢复</el-button>
       </div>
       <div class="dev-setting__status">
-        <el-select v-model="filterCaller" placeholder="调用方" clearable size="small" style="width: 180px" @change="loadCalls">
-          <el-option v-for="item in callerOptions" :key="item.value" :label="item.label" :value="item.value" />
+        <el-select
+          v-model="filterCaller"
+          placeholder="调用方"
+          clearable
+          size="small"
+          style="width: 180px"
+          @change="loadCalls"
+        >
+          <el-option
+            v-for="item in callerOptions"
+            :key="item.value"
+            :label="item.label"
+            :value="item.value"
+          />
         </el-select>
-        <el-select v-model="filterStatus" placeholder="结果" clearable size="small" style="width: 160px" @change="loadCalls">
-          <el-option v-for="item in statusOptions" :key="item.value" :label="item.label" :value="item.value" />
+        <el-select
+          v-model="filterStatus"
+          placeholder="结果"
+          clearable
+          size="small"
+          style="width: 160px"
+          @change="loadCalls"
+        >
+          <el-option
+            v-for="item in statusOptions"
+            :key="item.value"
+            :label="item.label"
+            :value="item.value"
+          />
         </el-select>
         <el-button size="small" @click="loadCalls">刷新</el-button>
       </div>
@@ -89,7 +131,11 @@
             :style="{ height: bar.height + '%' }"
             :title="`${bar.hour} 时：成功 ${bar.ok} · 失败 ${bar.fail}`"
           >
-            <div v-if="bar.fail" class="dev-setting__bar-fail" :style="{ flexGrow: bar.fail }"></div>
+            <div
+              v-if="bar.fail"
+              class="dev-setting__bar-fail"
+              :style="{ flexGrow: bar.fail }"
+            ></div>
             <div v-if="bar.ok" class="dev-setting__bar-ok" :style="{ flexGrow: bar.ok }"></div>
           </div>
         </div>
@@ -98,29 +144,52 @@
         <span v-for="bar in hourBars" :key="bar.hour">{{ bar.hour }}</span>
       </div>
       <div v-for="group in failSummary" :key="group.kind" class="dev-setting__hint">
-        <span style="color: var(--el-color-danger)">{{ failKindLabel(group.kind) }} × {{ group.count }} 次</span>
+        <span style="color: var(--el-color-danger)"
+          >{{ failKindLabel(group.kind) }} × {{ group.count }} 次</span
+        >
         <template v-if="group.first">（最近 {{ group.first }}～{{ group.last }}）</template>
       </div>
       <el-table :data="aiCallList" size="small" max-height="320" class="mt-8px">
         <el-table-column label="时间" width="150">
           <template #default="{ row }">{{ formatDateTime(row.started_time) }}</template>
         </el-table-column>
-        <el-table-column label="调用方" width="120" prop="caller" />
+        <el-table-column label="调用方" width="140">
+          <template #default="{ row }">{{ callerLabel(row.caller) }}</template>
+        </el-table-column>
         <el-table-column label="模型" width="140" prop="model_name" show-overflow-tooltip />
         <el-table-column label="对象" min-width="140" prop="ref_name" show-overflow-tooltip />
         <el-table-column label="结果" min-width="200">
           <template #default="{ row }">
-            <el-tag size="small" :type="row.status === 'succeeded' ? 'success' : row.status === 'blocked' ? 'info' : 'danger'">
-              {{ row.status === 'succeeded' ? '成功' : row.status === 'blocked' ? '未调用·已熔断' : (row.fail_kind || '失败') }}
+            <el-tag
+              size="small"
+              :type="
+                row.status === 'succeeded'
+                  ? 'success'
+                  : row.status === 'blocked'
+                    ? 'info'
+                    : 'danger'
+              "
+            >
+              {{
+                row.status === 'succeeded'
+                  ? '成功'
+                  : row.status === 'blocked'
+                    ? '未调用·已熔断'
+                    : row.fail_kind || '失败'
+              }}
             </el-tag>
             <span v-if="row.error_message" class="dev-setting__hint">{{ row.error_message }}</span>
           </template>
         </el-table-column>
         <el-table-column label="用量" width="100" align="right">
-          <template #default="{ row }">{{ (row.input_tokens ?? 0) + (row.output_tokens ?? 0) || '—' }}</template>
+          <template #default="{ row }">{{
+            (row.input_tokens ?? 0) + (row.output_tokens ?? 0) || '—'
+          }}</template>
         </el-table-column>
         <el-table-column label="耗时" width="80" align="right">
-          <template #default="{ row }">{{ row.duration_ms ? Math.round(row.duration_ms / 1000) + 's' : '—' }}</template>
+          <template #default="{ row }">{{
+            row.duration_ms ? Math.round(row.duration_ms / 1000) + 's' : '—'
+          }}</template>
         </el-table-column>
       </el-table>
     </el-card>
@@ -134,7 +203,12 @@
           这两个参数只影响<strong>之后的新立项</strong>——立项时把当时的值快照进项目，历史与已结项项目按快照算，改这里不会让老项目利润漂移。
         </span>
       </div>
-      <el-form :model="laborConfig" label-width="140px" class="dev-setting" v-loading="laborLoading">
+      <el-form
+        :model="laborConfig"
+        label-width="140px"
+        class="dev-setting"
+        v-loading="laborLoading"
+      >
         <el-form-item label="活跃天折算系数">
           <el-input-number
             v-model="laborConfig.activeDayFactor"
@@ -161,7 +235,12 @@
           <span class="dev-setting__hint">元/人天，默认 1200；项目结项后成本按立项快照冻结</span>
         </el-form-item>
         <el-form-item>
-          <el-button type="primary" :loading="laborSaving" v-hasPermi="['channel:dev-setting:update']" @click="saveLaborConfig">
+          <el-button
+            type="primary"
+            :loading="laborSaving"
+            v-hasPermi="['channel:dev-setting:update']"
+            @click="saveLaborConfig"
+          >
             保存折算参数
           </el-button>
         </el-form-item>
@@ -175,13 +254,25 @@
         <el-tag :type="mirror.diskLow ? 'danger' : 'success'">
           {{ mirror.diskLow ? '磁盘不足 5GB，已暂停克隆' : '正常' }}
         </el-tag>
-        <span>已放下 <b>{{ mirror.readyCount ?? 0 }}</b> 个 · 还有 <b>{{ mirror.pendingCount ?? 0 }}</b> 个放不下、走接口</span>
-        <span>占用 <b>{{ ((mirror.usedMb ?? 0) / 1024).toFixed(1) }} GB</b> / {{ ((mirror.quotaMb ?? 0) / 1024).toFixed(0) }} GB</span>
-        <span>磁盘剩余 <b>{{ ((mirror.freeMb ?? 0) / 1024).toFixed(1) }} GB</b></span>
+        <span
+          >已放下 <b>{{ mirror.readyCount ?? 0 }}</b> 个 · 还有
+          <b>{{ mirror.pendingCount ?? 0 }}</b> 个放不下、走接口</span
+        >
+        <span
+          >占用 <b>{{ ((mirror.usedMb ?? 0) / 1024).toFixed(1) }} GB</b> /
+          {{ ((mirror.quotaMb ?? 0) / 1024).toFixed(0) }} GB</span
+        >
+        <span
+          >磁盘剩余 <b>{{ ((mirror.freeMb ?? 0) / 1024).toFixed(1) }} GB</b></span
+        >
       </div>
       <el-form :model="form" label-width="140px" class="dev-setting">
         <el-form-item label="副本根目录">
-          <el-input v-model="form.mirrorRoot" placeholder="/opt/channel-sales/repos" class="!w-420px" />
+          <el-input
+            v-model="form.mirrorRoot"
+            placeholder="/opt/channel-sales/repos"
+            class="!w-420px"
+          />
         </el-form-item>
         <el-form-item label="副本总上限(MB)">
           <el-input-number
@@ -192,7 +283,9 @@
             class="!w-220px"
             :placeholder="mirror.quotaMb ? String(mirror.quotaMb) : '当前生效值'"
           />
-          <span class="dev-setting__hint">硬上限 18432MB（18GB），调不上去；空着就用当前生效值</span>
+          <span class="dev-setting__hint"
+            >硬上限 18432MB（18GB），调不上去；空着就用当前生效值</span
+          >
         </el-form-item>
         <el-form-item>
           <el-button type="primary" :loading="saving" @click="save">保存</el-button>
@@ -219,18 +312,38 @@
           <el-switch v-model="form.reviewPushEnabled" />
         </el-form-item>
         <el-form-item label="每日 token 上限">
-          <el-input-number v-model="form.dailyTokenBudget" :min="0" :controls="false" class="!w-220px" />
+          <el-input-number
+            v-model="form.dailyTokenBudget"
+            :min="0"
+            :controls="false"
+            class="!w-220px"
+          />
           <span class="dev-setting__hint">
             今日已用 <b>{{ (statusBar?.tokensUsed ?? 0).toLocaleString('zh-CN') }}</b> · 近 7 天日均
-            <b>{{ (statusBar?.tokensWeekAvg ?? 0).toLocaleString('zh-CN') }}</b> · <b>0 表示不设上限</b>
+            <b>{{ (statusBar?.tokensWeekAvg ?? 0).toLocaleString('zh-CN') }}</b> ·
+            <b>0 表示不设上限</b>
           </span>
         </el-form-item>
         <el-form-item label="深度分析并发数">
-          <el-input-number v-model="form.deepConcurrency" :min="1" :max="8" :controls="false" class="!w-220px" />
-          <span class="dev-setting__hint">同时分析几个仓库，默认 2，最大 8。并发越高越容易撞限流</span>
+          <el-input-number
+            v-model="form.deepConcurrency"
+            :min="1"
+            :max="8"
+            :controls="false"
+            class="!w-220px"
+          />
+          <span class="dev-setting__hint"
+            >同时分析几个仓库，默认 2，最大 8。并发越高越容易撞限流</span
+          >
         </el-form-item>
         <el-form-item label="单仓库 token 上限">
-          <el-input-number v-model="form.deepTokenLimit" :min="10000" :step="10000" :controls="false" class="!w-220px" />
+          <el-input-number
+            v-model="form.deepTokenLimit"
+            :min="10000"
+            :step="10000"
+            :controls="false"
+            class="!w-220px"
+          />
           <span class="dev-setting__hint">超过就停止剩余模块，默认 300000</span>
         </el-form-item>
         <el-form-item label="默认审查要点">
@@ -254,6 +367,7 @@
 import { DevSettingApi, type DevSetting } from '@/api/channel/devsetting'
 import { DevRunLogApi, type DevStatusBar } from '@/api/channel/devrunlog'
 import { DevRepositoryApi } from '@/api/channel/devrepository'
+import dayjs from 'dayjs'
 import { formatDateTime } from '../components/useChannelFormat'
 import { useChannelPerm } from '../components/useChannelPerm'
 import { ElMessageBox } from 'element-plus'
@@ -275,7 +389,9 @@ const lastSyncText = computed(() => {
   return formatDateTime(Number.isFinite(num) ? num : raw)
 })
 const statusBar = ref<DevStatusBar>()
-const status = reactive<{ connected: boolean; total?: number; testedAt?: string }>({ connected: false })
+const status = reactive<{ connected: boolean; total?: number; testedAt?: string }>({
+  connected: false
+})
 const mirror = ref<Record<string, any>>({})
 const aiCalls = ref<Record<string, any>>({})
 const currentModel = ref<string>('')
@@ -290,7 +406,7 @@ interface AiCall {
   input_tokens?: number
   output_tokens?: number
   duration_ms?: number
-  started_time?: string
+  started_time?: string | number
 }
 interface HourBar {
   hour: number
@@ -316,10 +432,17 @@ const callerOptions: { value: string; label: string }[] = [
   { value: 'ai_review', label: '代码审查' },
   { value: 'scope_check', label: '范围对照' },
   { value: 'import_rows', label: '导入识别' },
-  { value: 'assistant', label: '助手' },
+  { value: 'assistant', label: '业务助手' },
+  { value: 'channel_assistant', label: '业务助手' },
+  { value: 'channel_assistant_genui', label: '业务助手(卡片)' },
+  { value: 'inbox_parse', label: '随手记拆单' },
+  { value: 'excel_import', label: 'Excel导入' },
+  { value: 'dev_repo_analysis', label: '代码分析' },
   { value: 'mobile_intent', label: '移动端·意图' },
   { value: 'unknown', label: '未知' }
 ]
+const callerLabel = (code?: string) =>
+  code ? (callerOptions.find((item) => item.value === code)?.label ?? code) : '—'
 const statusOptions: { value: string; label: string }[] = [
   { value: 'succeeded', label: '成功' },
   { value: 'failed', label: '失败' },
@@ -337,7 +460,7 @@ const failKindLabels: Record<string, string> = {
   PARSE: '输出格式不对',
   BLOCKED: '未调用·已熔断'
 }
-const failKindLabel = (kind?: string): string => (kind ? failKindLabels[kind] ?? kind : '未知')
+const failKindLabel = (kind?: string): string => (kind ? (failKindLabels[kind] ?? kind) : '未知')
 
 const filterCaller = ref<string>()
 const filterStatus = ref<string>()
@@ -354,16 +477,23 @@ const loadCalls = async () => {
     }).catch(() => ({}))) ?? {}
 }
 
-const normalizeTime = (value?: string): string => (value ?? '').replace('T', ' ')
-const hourOf = (value?: string): number => {
-  const text = normalizeTime(value)
-  if (text.length < 13) return -1
-  const hour = Number(text.slice(11, 13))
-  return Number.isFinite(hour) && hour >= 0 && hour <= 23 ? hour : -1
+/** 后端 started_time 可能是数字时间戳（毫秒/秒）或字符串，统一交给 dayjs 解析 */
+const toDay = (value?: string | number | null): dayjs.Dayjs | null => {
+  if (value === undefined || value === null || value === '') return null
+  const normalized =
+    typeof value === 'number' && value > 0 && value < 1e12 ? value * 1000 : value
+  const d = dayjs(normalized)
+  return d.isValid() ? d : null
 }
-const hhmm = (value?: string): string => {
-  const text = normalizeTime(value)
-  return text.length >= 16 ? text.slice(11, 16) : text
+const hourOf = (value?: string | number | null): number => {
+  const d = toDay(value)
+  if (!d) return -1
+  const hour = d.hour()
+  return hour >= 0 && hour <= 23 ? hour : -1
+}
+const hhmm = (value?: string | number | null): string => {
+  const d = toDay(value)
+  return d ? d.format('HH:mm') : ''
 }
 
 const hourBars = computed<HourBar[]>(() => {
@@ -429,7 +559,10 @@ const load = async () => {
 
 /** Codeup 折算全局参数（研发成本折算）：只影响之后的新立项。单价仅总控可见（后端无 secret 时返回 null）。 */
 const { canSecret } = useChannelPerm()
-const laborConfig = reactive<{ activeDayFactor?: number; manDayCost?: number | null }>({ activeDayFactor: 1.2, manDayCost: 1200 })
+const laborConfig = reactive<{ activeDayFactor?: number; manDayCost?: number | null }>({
+  activeDayFactor: 1.2,
+  manDayCost: 1200
+})
 const laborLoading = ref(false)
 const laborSaving = ref(false)
 const loadLaborConfig = async () => {

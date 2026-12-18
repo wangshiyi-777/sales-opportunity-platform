@@ -5,22 +5,47 @@
     只对能看合同金额的人显示；看不到金额时整块不出，避免把「没权限」画成「0 元」。
   -->
   <div v-if="contract > 0" class="arc">
-    <svg class="arc__svg" viewBox="0 0 100 100" role="img" :aria-label="`合同 ${formatAmount(contract)}，已开票 ${formatAmount(invoiced)}，已收 ${formatAmount(received)}`">
+    <svg
+      class="arc__svg"
+      viewBox="0 0 100 100"
+      role="img"
+      :aria-label="`合同 ${formatMoneyExact(contract)}，已开票 ${formatMoneyExact(invoiced)}，已收 ${formatMoneyExact(received)}`"
+    >
       <g class="arc__rings">
-      <!-- 三条轨道 -->
-      <circle class="arc__track" cx="50" cy="50" r="42" />
-      <circle class="arc__track" cx="50" cy="50" r="34" />
-      <circle class="arc__track" cx="50" cy="50" r="26" />
-      <!-- 三段进度（从 12 点方向顺时针） -->
-      <circle class="arc__ring is-contract" cx="50" cy="50" r="42" :stroke-dasharray="`${dash(42, 1)} 999`" />
-      <circle class="arc__ring is-invoiced" cx="50" cy="50" r="34" :stroke-dasharray="`${dash(34, invoiced / contract)} 999`" />
-      <circle class="arc__ring is-received" cx="50" cy="50" r="26" :stroke-dasharray="`${dash(26, received / contract)} 999`" />
-    </g>
+        <!-- 三条轨道 -->
+        <circle class="arc__track" cx="50" cy="50" r="42" />
+        <circle class="arc__track" cx="50" cy="50" r="34" />
+        <circle class="arc__track" cx="50" cy="50" r="26" />
+        <!-- 三段进度（从 12 点方向顺时针） -->
+        <circle
+          class="arc__ring is-contract"
+          cx="50"
+          cy="50"
+          r="42"
+          :stroke-dasharray="`${dash(42, 1)} 999`"
+        />
+        <circle
+          class="arc__ring is-invoiced"
+          cx="50"
+          cy="50"
+          r="34"
+          :stroke-dasharray="`${dash(34, invoiced / contract)} 999`"
+        />
+        <circle
+          class="arc__ring is-received"
+          cx="50"
+          cy="50"
+          r="26"
+          :stroke-dasharray="`${dash(26, received / contract)} 999`"
+        />
+      </g>
     </svg>
     <div class="arc__center">
       <span class="arc__label">{{ owed > 0 ? '还欠' : '已收清' }}</span>
-      <b class="arc__value" :class="{ 'is-clear': owed <= 0 }">{{ owed > 0 ? formatAmount(owed) : formatAmount(contract) }}</b>
-      <span class="arc__sub">合同 {{ formatAmount(contract) }}</span>
+      <b class="arc__value" :class="{ 'is-clear': owed <= 0 }">{{
+        owed > 0 ? formatMoneyExact(owed) : formatMoneyExact(contract)
+      }}</b>
+      <span class="arc__sub">合同 {{ formatMoneyExact(contract) }}</span>
     </div>
     <div class="arc__legend">
       <span class="arc__dot is-contract"></span>合同
@@ -31,7 +56,7 @@
 </template>
 
 <script setup lang="ts">
-import { formatAmount } from '../components/useChannelFormat'
+import { formatMoneyExact } from '../components/useChannelFormat'
 
 defineOptions({ name: 'ReceiptArc' })
 

@@ -90,6 +90,7 @@ import {
 import { PartyContactApi, PartyContact } from '@/api/channel/partycontact'
 import ChannelPartySelect from './PartySelect.vue'
 import ChannelOpportunitySelect from '../components/OpportunitySelect.vue'
+import { generateUUID } from '@/utils'
 
 /** 催款日志：每次催款的对象、结果、下一步 */
 defineOptions({ name: 'ChannelCollectionLogDialog' })
@@ -110,6 +111,7 @@ const form = reactive<{
   content: string
   nextAction: string
   nextDate: string
+  requestKey: string
 }>({
   channelPartyId: null,
   opportunityId: undefined,
@@ -119,7 +121,8 @@ const form = reactive<{
   result: 'promised',
   content: '',
   nextAction: '',
-  nextDate: ''
+  nextDate: '',
+  requestKey: ''
 })
 
 const today = () => {
@@ -160,7 +163,9 @@ const open = (preset?: { channelPartyId?: number; opportunityId?: number }) => {
     result: 'promised',
     content: '',
     nextAction: '',
-    nextDate: ''
+    nextDate: '',
+    // R5-06：打开一次生成一个幂等键，重试复用同一个，避免双击 / 网络重试落两条
+    requestKey: 'clog-' + generateUUID()
   })
   loadContacts(form.channelPartyId)
   visible.value = true
@@ -183,7 +188,8 @@ const submit = async () => {
       result: form.result,
       content: form.content || undefined,
       nextAction: form.nextAction || undefined,
-      nextDate: form.nextDate || undefined
+      nextDate: form.nextDate || undefined,
+      requestKey: form.requestKey || undefined
     })
     message.success('已登记催款')
     visible.value = false

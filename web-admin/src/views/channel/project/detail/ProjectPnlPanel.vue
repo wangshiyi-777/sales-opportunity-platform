@@ -1,5 +1,10 @@
 <template>
-  <section v-if="summary" class="pnl-panel">
+  <section class="pnl-panel">
+    <div v-if="loadFailed" class="pnl-empty">
+      成本与利润没加载出来（可能没权限或后端异常）。刷新页面试试，还不行就找管理员。
+    </div>
+    <div v-else-if="!summary" class="pnl-empty">正在算这一单的成本与利润…</div>
+    <template v-else>
     <div v-if="summary.usedManDays != null" class="pnl-labor">
       <div class="pnl-labor__row">
         <span>Codeup 折算投入 {{ summary.usedManDays }} 人天</span>
@@ -21,7 +26,11 @@
           <Icon icon="ep:question-filled" class="pnl-labor__help" />
         </el-tooltip>
       </div>
-      <el-progress v-if="percentage != null" :percentage="percentage" :status="overBudget ? 'exception' : undefined" />
+      <el-progress
+        v-if="percentage != null"
+        :percentage="percentage"
+        :status="overBudget ? 'exception' : undefined"
+      />
     </div>
     <!-- E-72：合同 / 成本 / 已收 三条线同一比例尺 -->
     <PnlThreeLines
@@ -32,26 +41,49 @@
     />
     <div v-if="summary.grossProfit != null" class="pnl-grid">
       <el-descriptions :title="summary.closed ? '合同决算毛利' : '合同预计毛利'" :column="1" border>
-        <el-descriptions-item label="不含税净收入">{{ formatAmount(summary.netIncome) }}</el-descriptions-item>
-        <el-descriptions-item label="法定外部成本">{{ formatAmount(summary.externalCost) }}</el-descriptions-item>
-        <el-descriptions-item label="其中手续费">{{ formatAmount(summary.bankFee) }}</el-descriptions-item>
-        <el-descriptions-item label="账面毛利">
+        <el-descriptions-item label="合同收入（扣税后）">{{
+          formatMoneyExact(summary.netIncome)
+        }}</el-descriptions-item>
+        <el-descriptions-item label="付给外面的钱">{{
+          formatMoneyExact(summary.externalCost)
+        }}</el-descriptions-item>
+        <el-descriptions-item label="其中手续费">{{
+          formatMoneyExact(summary.bankFee)
+        }}</el-descriptions-item>
+        <el-descriptions-item label="毛利">
           <span class="pnl-gross" :class="{ 'is-loss': Number(summary.grossProfit) < 0 }">{{
-            formatAmount(summary.grossProfit)
+            formatMoneyExact(summary.grossProfit)
           }}</span>
           <!-- 负数是一笔亏钱的单，扫一眼就要发现，不用自己去比大小 -->
           <span v-if="Number(summary.grossProfit) < 0" class="pnl-loss">这单预计亏钱</span>
         </el-descriptions-item>
       </el-descriptions>
-      <el-descriptions title="现金流与垫税" :column="1" border>
-        <el-descriptions-item label="净现金流">{{ formatAmount(summary.netCashFlow) }}</el-descriptions-item>
-        <el-descriptions-item label="垫税挂账基数">{{ formatAmount(summary.taxAdvanceBase) }}</el-descriptions-item>
+      <el-descriptions title="钱进出和垫税" :column="1" border>
+        <el-descriptions-item label="实际进出（收的减付的）">{{
+          formatMoneyExact(summary.netCashFlow)
+        }}</el-descriptions-item>
+        <el-descriptions-item label="先垫着的税">{{
+          formatMoneyExact(summary.taxAdvanceBase)
+        }}</el-descriptions-item>
       </el-descriptions>
-      <el-descriptions v-if="summary.operatingProfit != null" title="全口径经营净利" :column="1" border>
-        <el-descriptions-item label="渠道未签正差额">{{ formatAmount(summary.channelUnsignedGap) }}</el-descriptions-item>
-        <el-descriptions-item label="通道扣费">{{ formatAmount(summary.collectionFees) }}</el-descriptions-item>
-        <el-descriptions-item label="内部研发人力成本">{{ formatAmount(summary.internalLaborCost) }}</el-descriptions-item>
-        <el-descriptions-item label="经营净利">{{ formatAmount(summary.operatingProfit) }}</el-descriptions-item>
+      <el-descriptions
+        v-if="summary.operatingProfit != null"
+        title="算上所有成本，这单赚多少"
+        :column="1"
+        border
+      >
+        <el-descriptions-item label="渠道还没签的差价">{{
+          formatMoneyExact(summary.channelUnsignedGap)
+        }}</el-descriptions-item>
+        <el-descriptions-item label="通道扣费">{{
+          formatMoneyExact(summary.collectionFees)
+        }}</el-descriptions-item>
+        <el-descriptions-item label="内部研发人力成本">{{
+          formatMoneyExact(summary.internalLaborCost)
+        }}</el-descriptions-item>
+        <el-descriptions-item label="最后赚多少">{{
+          formatMoneyExact(summary.operatingProfit)
+        }}</el-descriptions-item>
       </el-descriptions>
     </div>
 
@@ -70,22 +102,27 @@
           />
         </el-form-item>
         <div class="text-12px text-[var(--el-text-color-secondary)]">
-          填写后本项目的人天直接按此值算（单价仍按立项快照）；留空保存则恢复按 Codeup
-          去重活跃天 × 折算系数自动折算。已结项冻结的项目不可再改。
+          填写后本项目的人天直接按此值算（单价仍按立项快照）；留空保存则恢复按 Codeup 去重活跃天 ×
+          折算系数自动折算。已结项冻结的项目不可再改。
         </div>
       </el-form>
       <template #footer>
         <el-button @click="calibrateVisible = false">取消</el-button>
-        <el-button :loading="calibrateSaving" @click="clearAndSave">清空校准（恢复自动折算）</el-button>
-        <el-button type="primary" :loading="calibrateSaving" @click="saveCalibrate">保存校准</el-button>
+        <el-button :loading="calibrateSaving" @click="clearAndSave"
+          >清空校准（恢复自动折算）</el-button
+        >
+        <el-button type="primary" :loading="calibrateSaving" @click="saveCalibrate"
+          >保存校准</el-button
+        >
       </template>
     </el-dialog>
+    </template>
   </section>
 </template>
 
 <script setup lang="ts">
 import request from '@/config/axios'
-import { formatAmount } from '../../components/useChannelFormat'
+import { formatMoneyExact } from '../../components/useChannelFormat'
 import { useChannelPerm } from '../../components/useChannelPerm'
 import PnlThreeLines from './PnlThreeLines.vue'
 
@@ -108,19 +145,37 @@ interface ProjectPnl {
   internalLaborCost?: number
 }
 const summary = ref<ProjectPnl>()
-const overBudget = computed(() => (summary.value?.usedManDays ?? 0) > (summary.value?.budgetManDays ?? 0))
+/** 拉不到数据时给一行说明，不再整块空白（暗色下曾经整页空壳） */
+const loadFailed = ref(false)
+const overBudget = computed(
+  () => (summary.value?.usedManDays ?? 0) > (summary.value?.budgetManDays ?? 0)
+)
 const percentage = computed(() => {
   const budget = summary.value?.budgetManDays
-  return budget ? Math.min(100, Math.round(100 * (summary.value?.usedManDays ?? 0) / budget)) : undefined
+  return budget
+    ? Math.min(100, Math.round((100 * (summary.value?.usedManDays ?? 0)) / budget))
+    : undefined
 })
-watch(() => props.projectId, async (id, _, onCleanup) => {
-  summary.value = undefined
-  if (!id) return
-  let current = true
-  onCleanup(() => { current = false })
-  const result = await request.get<ProjectPnl>({ url: '/channel/project/pnl', params: { id } })
-  if (current) summary.value = result
-}, { immediate: true })
+watch(
+  () => props.projectId,
+  async (id, _, onCleanup) => {
+    summary.value = undefined
+    loadFailed.value = false
+    if (!id) return
+    let current = true
+    onCleanup(() => {
+      current = false
+    })
+    try {
+      const result = await request.get<ProjectPnl>({ url: '/channel/project/pnl', params: { id } })
+      if (current) summary.value = result
+    } catch {
+      // 403 / 后端异常时别整块空白：给一行说人话的失败态
+      if (current) loadFailed.value = true
+    }
+  },
+  { immediate: true }
+)
 
 /** 总控人工校准 manual_man_days_override：覆盖自动折算的人天 */
 const calibrateVisible = ref(false)
@@ -140,7 +195,10 @@ const doSave = async (manualManDays?: number) => {
     })
     message.success(manualManDays == null ? '已恢复按 Codeup 自动折算' : '已校准人天')
     calibrateVisible.value = false
-    const result = await request.get<ProjectPnl>({ url: '/channel/project/pnl', params: { id: props.projectId } })
+    const result = await request.get<ProjectPnl>({
+      url: '/channel/project/pnl',
+      params: { id: props.projectId }
+    })
     summary.value = result
   } finally {
     calibrateSaving.value = false
@@ -157,11 +215,38 @@ const clearAndSave = () => doSave(undefined)
 </script>
 
 <style scoped>
-.pnl-panel { margin-block: 12px; }
-.pnl-labor { display: grid; gap: 8px; margin-bottom: 14px; }
-.pnl-labor__row { display: flex; align-items: center; gap: 10px; font-size: 13px; }
-.pnl-labor__help { color: var(--el-text-color-secondary); cursor: help; }
-.pnl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.pnl-panel {
+  margin-block: 12px;
+}
+
+.pnl-empty {
+  padding: 20px 14px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--el-text-color-secondary);
+  border: 1px dashed var(--el-border-color-lighter);
+  border-radius: 8px;
+}
+.pnl-labor {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.pnl-labor__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.pnl-labor__help {
+  color: var(--el-text-color-secondary);
+  cursor: help;
+}
+.pnl-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
 
 .pnl-gross {
   font-variant-numeric: tabular-nums;

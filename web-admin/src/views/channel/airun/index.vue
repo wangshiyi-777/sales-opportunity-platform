@@ -1,5 +1,5 @@
 <template>
-  <div class="airun">
+  <ContentWrap class="airun">
     <!-- 熔断横幅：只要有模型处于熔断就醒目标红 -->
     <div v-if="breakers.length" class="airun__banner is-danger">
       <Icon icon="ep:warning-filled" class="airun__banner-icon" />
@@ -13,6 +13,15 @@
         >
           {{ breakerModelLabel(breaker) }} 已熔断：{{ failKindLabel(breaker.failKind) }}，从
           {{ formatDateTime(breaker.startedTime) }} 起不再调用
+          <!-- 设置页里也能直接恢复，不用再跑去研发设置（e2e-full v4 P1-15）；后端同样校验 channel:dev-setting:update -->
+          <el-button
+            v-hasPermi="['channel:dev-setting:update']"
+            link
+            type="primary"
+            size="small"
+            @click="resumeBreaker(breaker.modelId)"
+            >恢复调用</el-button
+          >
         </div>
       </div>
     </div>
@@ -45,10 +54,20 @@
     <div class="airun__section-title">模型调用流水</div>
     <div class="airun__filter">
       <el-select v-model="callQuery.caller" placeholder="全部调用方" clearable class="!w-200px">
-        <el-option v-for="item in CALLER_OPTIONS" :key="item.value" :label="item.label" :value="item.value" />
+        <el-option
+          v-for="item in CALLER_OPTIONS"
+          :key="item.value"
+          :label="item.label"
+          :value="item.value"
+        />
       </el-select>
       <el-select v-model="callQuery.status" placeholder="全部结果" clearable class="!w-160px">
-        <el-option v-for="item in CALL_STATUS_OPTIONS" :key="item.value" :label="item.label" :value="item.value" />
+        <el-option
+          v-for="item in CALL_STATUS_OPTIONS"
+          :key="item.value"
+          :label="item.label"
+          :value="item.value"
+        />
       </el-select>
       <el-date-picker
         v-model="callQuery.range"
@@ -75,7 +94,9 @@
       </el-table-column>
       <el-table-column label="状态" width="130">
         <template #default="{ row }">
-          <el-tag size="small" :type="callStatusTag(row.status)">{{ callStatusLabel(row.status) }}</el-tag>
+          <el-tag size="small" :type="callStatusTag(row.status)">{{
+            callStatusLabel(row.status)
+          }}</el-tag>
         </template>
       </el-table-column>
       <el-table-column label="耗时" width="100" align="right">
@@ -151,7 +172,7 @@
           {{ row.status === 'failed' ? row.errorSummary || '调用失败' : '—' }}
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="90" fixed="right">
+      <el-table-column label="操作" width="90">
         <template #default="{ row }">
           <el-button link type="primary" @click="openDetail(row)">明细</el-button>
         </template>
@@ -174,7 +195,10 @@
         </div>
         <div class="airun__block">
           <div class="airun__block-title">时间</div>
-          <div>{{ formatDateTime(detail.createTime) }} · 耗时 {{ formatDuration(detail.durationMs) }}</div>
+          <div
+            >{{ formatDateTime(detail.createTime) }} · 耗时
+            {{ formatDuration(detail.durationMs) }}</div
+          >
         </div>
         <div v-if="detail.errorSummary" class="airun__block">
           <div class="airun__block-title">错误</div>
@@ -190,12 +214,13 @@
         </div>
       </template>
     </el-drawer>
-  </div>
+  </ContentWrap>
 </template>
 
 <script setup lang="ts">
 import { AiRunApi, AiRun, AiRunSummary, AiCallLog, AiCallBreaker } from '@/api/channel/airun'
 import { formatDateTime } from '../components/useChannelFormat'
+import { DevRepositoryApi } from '@/api/channel/devrepository'
 
 /**
  * 调用监控。
@@ -214,7 +239,7 @@ const AGENT_LABELS: Record<string, string> = {
   handle_concern: '处理疑点',
   assistant: '业务助手'
 }
-const agentLabel = (code?: string) => (code ? AGENT_LABELS[code] ?? code : '—')
+const agentLabel = (code?: string) => (code ? (AGENT_LABELS[code] ?? code) : '—')
 
 /** 调用方编码 → 中文（与「开发设置」页口径一致） */
 const CALLER_OPTIONS: { value: string; label: string }[] = [
@@ -228,12 +253,17 @@ const CALLER_OPTIONS: { value: string; label: string }[] = [
   { value: 'ai_review', label: '代码审查' },
   { value: 'scope_check', label: '范围对照' },
   { value: 'import_rows', label: '导入识别' },
-  { value: 'assistant', label: '助手' },
+  { value: 'assistant', label: '业务助手' },
+  { value: 'channel_assistant', label: '业务助手' },
+  { value: 'channel_assistant_genui', label: '业务助手(卡片)' },
+  { value: 'inbox_parse', label: '随手记拆单' },
+  { value: 'excel_import', label: 'Excel导入' },
+  { value: 'dev_repo_analysis', label: '代码分析' },
   { value: 'mobile_intent', label: '移动端·意图' },
   { value: 'unknown', label: '未知' }
 ]
 const callerLabel = (code?: string) =>
-  code ? CALLER_OPTIONS.find((item) => item.value === code)?.label ?? code : '—'
+  code ? (CALLER_OPTIONS.find((item) => item.value === code)?.label ?? code) : '—'
 
 /** 失败原因分类 → 人话 */
 const FAIL_KIND_LABELS: Record<string, string> = {
@@ -248,7 +278,7 @@ const FAIL_KIND_LABELS: Record<string, string> = {
   PARSE: '输出格式不对',
   BLOCKED: '未调用·已熔断'
 }
-const failKindLabel = (kind?: string) => (kind ? FAIL_KIND_LABELS[kind] ?? kind : '未知')
+const failKindLabel = (kind?: string) => (kind ? (FAIL_KIND_LABELS[kind] ?? kind) : '未知')
 
 const CALL_STATUS_OPTIONS: { value: string; label: string }[] = [
   { value: 'succeeded', label: '成功' },
@@ -260,7 +290,7 @@ const CALL_STATUS_LABELS: Record<string, string> = {
   failed: '失败',
   blocked: '未调用·已熔断'
 }
-const callStatusLabel = (status?: string) => (status ? CALL_STATUS_LABELS[status] ?? status : '—')
+const callStatusLabel = (status?: string) => (status ? (CALL_STATUS_LABELS[status] ?? status) : '—')
 const callStatusTag = (status?: string) =>
   status === 'succeeded' ? 'success' : status === 'blocked' ? 'info' : 'danger'
 
@@ -276,16 +306,22 @@ const STATUS_LABELS: Record<string, string> = {
   failed: '失败',
   cancelled: '已取消'
 }
-const statusLabel = (status?: string) => (status ? STATUS_LABELS[status] ?? status : '—')
+const statusLabel = (status?: string) => (status ? (STATUS_LABELS[status] ?? status) : '—')
 const statusTag = (status?: string) =>
-  status === 'failed' ? 'danger' : status === 'succeeded' ? 'success' : status === 'running' ? 'warning' : 'info'
+  status === 'failed'
+    ? 'danger'
+    : status === 'succeeded'
+      ? 'success'
+      : status === 'running'
+        ? 'warning'
+        : 'info'
 
 const ADOPTION_LABELS: Record<string, string> = {
   pending: '待处理',
   accepted: '已采纳',
   rejected: '已忽略'
 }
-const adoptionLabel = (status?: string) => (status ? ADOPTION_LABELS[status] ?? status : '')
+const adoptionLabel = (status?: string) => (status ? (ADOPTION_LABELS[status] ?? status) : '')
 
 const summary = ref<AiRunSummary>()
 const breakers = computed<AiCallBreaker[]>(() => summary.value?.breakers ?? [])
@@ -383,6 +419,13 @@ const getList = async () => {
   } finally {
     loading.value = false
   }
+}
+
+const resumeBreaker = async (modelId?: number | null) => {
+  if (!modelId) return
+  await DevRepositoryApi.resumeBreaker(modelId)
+  useMessage().success('已恢复，下一次调用会直接发出')
+  await getSummary()
 }
 
 const getSummary = async () => {

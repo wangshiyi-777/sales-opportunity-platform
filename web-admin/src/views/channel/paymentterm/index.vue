@@ -11,19 +11,19 @@
       <el-table-column label="付款条款" prop="label" min-width="150" />
       <el-table-column label="合同数" prop="contractCount" width="100" />
       <el-table-column label="应收期数" prop="planCount" width="100" />
-      <el-table-column label="合同额" min-width="140">
-        <template #default="{ row }">{{ formatAmount(row.amount, '') }}</template>
+      <el-table-column label="合同额" align="right" class-name="ch-num" min-width="160">
+        <template #default="{ row }">{{ formatMoneyExact(row.amount) }}</template>
       </el-table-column>
       <el-table-column label="平均回款天数" width="130">
         <template #default="{ row }">
-          {{ row.avgCollectionDays == null ? '-' : row.avgCollectionDays + ' 天' }}
+          {{ row.avgCollectionDays == null ? '—' : row.avgCollectionDays + ' 天' }}
           <!-- 明显慢于其它桶的：谈付款条款时就是它最该改，直接标出来 -->
           <div v-if="isSlowest(row)" class="term-slow">最慢的一档</div>
         </template>
       </el-table-column>
       <el-table-column label="平均账期天数" width="130">
         <template #default="{ row }">
-          {{ row.avgPaymentTermDays == null ? '-' : row.avgPaymentTermDays + ' 天' }}
+          {{ row.avgPaymentTermDays == null ? '—' : row.avgPaymentTermDays + ' 天' }}
         </template>
       </el-table-column>
       <template #empty>
@@ -35,7 +35,7 @@
 
 <script setup lang="ts">
 import { PaymentTermApi, PaymentTermBucket } from '@/api/channel/paymentterm'
-import { formatAmount } from '../components/useChannelFormat'
+import { formatMoneyExact } from '../components/useChannelFormat'
 
 defineOptions({ name: 'ChannelPaymentTerm' })
 

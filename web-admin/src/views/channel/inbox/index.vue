@@ -28,7 +28,7 @@
         <el-checkbox v-model="card.checked" />
         <span class="ch-tag">{{ INBOX_KIND_LABELS[card.kind] ?? card.kind }}</span>
         <span class="inbox-item__card-title">{{ card.title }}</span>
-        <span v-if="card.amount != null" class="ch-num">{{ formatAmount(card.amount, '') }}</span>
+        <span v-if="card.amount != null" class="ch-num">{{ formatMoneyExact(card.amount) }}</span>
       </div>
 
       <div class="inbox-item__foot">
@@ -67,7 +67,7 @@
 <script setup lang="ts">
 import { InboxApi, InboxItem, InboxCard, INBOX_KIND_LABELS } from '@/api/channel/inbox'
 import OpportunitySelect from '../components/OpportunitySelect.vue'
-import { formatAmount, formatDateTime } from '../components/useChannelFormat'
+import { formatDateTime, formatMoneyExact } from '../components/useChannelFormat'
 
 /**
  * 待确认收件箱（二期 §2.1）。

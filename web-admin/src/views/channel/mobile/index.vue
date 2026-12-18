@@ -145,6 +145,10 @@
 </template>
 
 <script setup lang="ts">
+// 手机端只有 /m/ 这个 H5；PC 里这份旧的手机页（菜单已隐藏）只做跳转，不再渲染，
+// 避免旧书签在电脑上打开一个底部栏盖住左栏的半成品页（e2e-full v4 P1-10）
+window.location.replace('/m/')
+
 import { formatWan, formatDateTime, sumAmounts } from '../components/useChannelFormat'
 import { MobileApi, MobileHome, MobileProject, MobileTask } from '@/api/channel/mobile'
 import { DebtApi, DebtSummary } from '@/api/channel/debt'

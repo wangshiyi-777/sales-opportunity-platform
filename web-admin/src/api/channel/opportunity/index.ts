@@ -7,6 +7,10 @@ export interface Opportunity {
   relation?: string
   /** 四期：能否编辑本单商务资料 */
   canEditCommercial?: boolean
+  /** P1#4：纯财务能否对本单做财务写操作（已签/已终止合同或 pending 指令） */
+  canWriteFinance?: boolean
+  /** 本单商务类写操作许可位（与写守卫一致） */
+  canWriteCommercial?: boolean
   id?: number
   code?: string
   name?: string

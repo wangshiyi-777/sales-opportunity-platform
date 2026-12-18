@@ -8,7 +8,7 @@
       :model="queryParams"
       ref="queryFormRef"
       :inline="true"
-      label-width="68px"
+      label-width="auto"
     >
       <el-form-item label="所属商机" prop="opportunityId">
         <OpportunitySelect
@@ -121,37 +121,40 @@
       @selection-change="handleSelectionChange"
     >
       <el-table-column type="selection" width="50" />
-      <el-table-column v-if="!isHidden('id')" label="编号" align="center" prop="id" width="80" />
+      <el-table-column v-if="!isHidden('id')" label="编号" align="center" prop="id" width="56" />
       <el-table-column
         v-if="!isHidden('opportunity')"
         label="所属商机"
+        show-overflow-tooltip
         align="left"
-        min-width="150"
+        min-width="104"
       >
         <template #default="scope">{{ opportunityName(scope.row.opportunityId) }}</template>
       </el-table-column>
       <el-table-column
         v-if="!isHidden('code')"
         label="内部合同编码"
+        show-overflow-tooltip
         align="center"
         prop="code"
-        width="150"
+        width="132"
       />
       <el-table-column
         v-if="!isHidden('externalNo')"
         label="对方合同编号"
         align="center"
         prop="externalNo"
-        width="150"
+        width="110"
       />
       <el-table-column
         v-if="!isHidden('name')"
         label="合同名称"
+        show-overflow-tooltip
         align="left"
         prop="name"
-        min-width="160"
+        min-width="132"
       />
-      <el-table-column v-if="!isHidden('kind')" label="类型" align="center" prop="kind" width="110">
+      <el-table-column v-if="!isHidden('kind')" label="类型" align="center" prop="kind" width="104">
         <template #default="scope">
           <dict-tag :type="DICT_TYPE.CHANNEL_CONTRACT_KIND" :value="scope.row.kind" />
         </template>
@@ -162,7 +165,9 @@
         align="right"
         min-width="150"
       >
-        <template #default="scope">{{ quoteVersionLabel(scope.row.quoteVersionId) }}</template>
+        <template #default="scope">{{
+          quoteVersionLabel(scope.row.quoteVersionId) || '—'
+        }}</template>
       </el-table-column>
       <el-table-column
         v-if="!isHidden('settlementChannel')"
@@ -180,7 +185,7 @@
         label="状态"
         align="center"
         prop="status"
-        width="110"
+        width="96"
       >
         <template #default="scope">
           <dict-tag :type="DICT_TYPE.CHANNEL_CONTRACT_STATUS" :value="scope.row.status" />
@@ -228,7 +233,7 @@
       />
       <el-table-column v-if="!isHidden('endDate')" label="约定到期日期" align="center" width="120">
         <template #default="scope">
-          {{ scope.row.endDate || '-' }}
+          {{ scope.row.endDate || '—' }}
           <!-- 已签的合同到期了还没续/没终止，是实打实的风险；终止的合同不再提醒 -->
           <el-tag
             v-if="expiredDays(scope.row) > 0"
@@ -245,7 +250,9 @@
             size="small"
             class="ml-4px"
             :title="`合同 ${scope.row.endDate} 到期，还有 ${dueSoonDays(scope.row)} 天`"
-            >{{ dueSoonDays(scope.row) === 0 ? '今天到期' : `${dueSoonDays(scope.row)} 天后到期` }}</el-tag
+            >{{
+              dueSoonDays(scope.row) === 0 ? '今天到期' : `${dueSoonDays(scope.row)} 天后到期`
+            }}</el-tag
           >
         </template>
       </el-table-column>
@@ -275,7 +282,7 @@
         sortable
         width="180"
       />
-      <el-table-column label="操作" align="center" fixed="right" min-width="200">
+      <el-table-column label="操作" align="center" fixed="right" width="120">
         <template #default="scope">
           <!-- E-27：草稿 / 待签署的本方合同，直接补签署日转已签（硬校验仍走状态机） -->
           <el-button
@@ -352,30 +359,15 @@
   <ContractForm ref="formRef" @success="getList" />
   <ContractStatusDialog ref="statusRef" @success="getList" />
 
-  <!-- E-27：行内补签署日并转已签 -->
-  <el-dialog v-model="quickSignVisible" title="补签署日并转为已签" width="420px" append-to-body>
-    <div class="quick-sign">
-      <div class="quick-sign__name">{{ quickSignTarget?.name }}</div>
-      <el-form label-position="top">
-        <el-form-item label="签署日期" required>
-          <el-date-picker
-            v-model="quickSignDate"
-            type="date"
-            value-format="YYYY-MM-DD"
-            :disabled-date="(d: Date) => d.getTime() > Date.now()"
-            class="!w-full"
-          />
-        </el-form-item>
-      </el-form>
-      <div class="quick-sign__hint">
-        转签会校验合同金额、签署附件与签约主体，缺一项会退回；缺附件的去「编辑」里上传后保存。
-      </div>
-    </div>
-    <template #footer>
-      <el-button @click="quickSignVisible = false">取消</el-button>
-      <el-button type="primary" :loading="quickSignSaving" @click="submitQuickSign">确认转为已签</el-button>
-    </template>
-  </el-dialog>
+  <ContractQuickSignDialog
+    :visible="quickSignVisible"
+    :saving="quickSignSaving"
+    :target="quickSignTarget"
+    :date="quickSignDate"
+    @update:visible="(v) => (quickSignVisible = v)"
+    @update:date="(v) => (quickSignDate = v)"
+    @submit="submitQuickSign"
+  />
   <ContractLinkPartyDialog ref="partyRef" @success="getList" />
   <ContractLinkRelationDialog ref="relationRef" @success="getList" />
 </template>
@@ -388,41 +380,20 @@ import { ContractApi, Contract } from '@/api/channel/contract'
 import ContractForm from './ContractForm.vue'
 import ContractStatusDialog from './ContractStatusDialog.vue'
 import ContractStatusFlow from './ContractStatusFlow.vue'
-import { ContractQuickSignApi } from './useQuickSign'
-import { ElMessage } from 'element-plus'
 import ContractLinkPartyDialog from './ContractLinkPartyDialog.vue'
 import ContractLinkRelationDialog from './ContractLinkRelationDialog.vue'
 import OpportunitySelect from '../components/OpportunitySelect.vue'
+import ContractQuickSignDialog from './ContractQuickSignDialog.vue'
+import { useContractQuickSign } from './useContractQuickSign'
 import UserSelect from '../components/UserSelect.vue'
 import ChannelAttachment from '../components/ChannelAttachment.vue'
 import { useChannelNames } from '../components/useChannelNames'
 
-/**
- * 已签的合同过了约定到期日就是逾期：几天没续、没终止，等于裸奔（按年合同同样是 signed）。
- * 草稿 / 待签 / 已终止不提醒（还没生效或已经收口），没填到期日也不提醒。
- */
-const expiredDays = (row: Contract): number => {
-  if (!row.endDate || String(row.status ?? '') !== 'signed') return 0
-  const due = new Date(`${String(row.endDate).slice(0, 10)}T00:00:00`)
-  if (Number.isNaN(due.getTime())) return 0
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-  const days = Math.floor((today.getTime() - due.getTime()) / 86_400_000)
-  return days > 0 ? days : 0
-}
-/** 已签合同的到期日还剩几天：只在 60 天内（含今天）给提示，再远不打扰；已过期交给 expiredDays */
-const dueSoonDays = (row: Contract): number | null => {
-  if (!row.endDate || String(row.status ?? '') !== 'signed') return null
-  const due = new Date(`${String(row.endDate).slice(0, 10)}T00:00:00`)
-  if (Number.isNaN(due.getTime())) return null
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-  const days = Math.round((due.getTime() - today.getTime()) / 86_400_000)
-  return days >= 0 && days <= 60 ? days : null
-}
 import { useChannelTableHeight } from '../components/useChannelTableHeight'
 import { useChannelColumns } from '../components/useChannelColumns'
 import ChannelColumnSetting from '../components/ChannelColumnSetting.vue'
+import { CONTRACT_COLUMN_OPTIONS } from './contractColumns'
+import { expiredDays, dueSoonDays } from './useContractExpiry'
 
 /** 上游与本方合同 列表 */
 defineOptions({ name: 'ChannelContract' })
@@ -464,41 +435,45 @@ const partyRef = ref()
 const relationRef = ref()
 
 const { tableMaxHeight } = useChannelTableHeight()
-const { hidden, isHidden } = useChannelColumns(['externalNo', 'remark', 'attachment', 'createTime'])
-const columnOptions = [
-  { key: 'id', label: '编号' },
-  { key: 'opportunity', label: '所属商机' },
-  { key: 'code', label: '内部合同编码' },
-  { key: 'externalNo', label: '对方合同编号' },
-  { key: 'name', label: '合同名称' },
-  { key: 'kind', label: '类型' },
-  { key: 'quoteVersion', label: '对应报价版本' },
-  { key: 'settlementChannel', label: '金额归属渠道' },
-  { key: 'owner', label: '合同负责人' },
-  { key: 'status', label: '状态' },
-  { key: 'amount', label: '合同总额' },
-  { key: 'currency', label: '币种' },
-  { key: 'signDueDate', label: '预期签署截止' },
-  { key: 'signedDate', label: '实际签署日期' },
-  { key: 'effectiveDate', label: '生效日期' },
-  { key: 'endDate', label: '约定到期日期' },
-  { key: 'remark', label: '合同备注' },
-  { key: 'attachment', label: '合同附件' },
-  { key: 'createTime', label: '创建时间' }
-]
+const { hidden, isHidden } = useChannelColumns([
+  'externalNo',
+  'remark',
+  'attachment',
+  'createTime',
+  'quoteVersion',
+  'settlementChannel',
+  'owner',
+  'signDueDate',
+  'effectiveDate'
+])
+const columnOptions = [...CONTRACT_COLUMN_OPTIONS]
 const isExpand = ref(false)
 
 /** 查询列表 */
 // ---------------------------------------------------------------- E-27 状态带 + 快签
 
-const statusCounts = computed(() => {
-  const counts: Record<string, number> = {}
-  for (const row of list.value ?? []) {
-    const key = String(row.status ?? '')
-    counts[key] = (counts[key] ?? 0) + 1
+/**
+ * 状态带计数：按当前筛选（不含状态本身）分别查每个状态的总数。
+ * 旧写法只数当前页的 10 行，分页「共 47 条」旁边页签却写「全部 10」（e2e-full P1-7）。
+ */
+const CONTRACT_STATUSES = ['draft', 'pending_sign', 'signed', 'terminated', 'void']
+const statusCounts = ref<Record<string, number>>({})
+let countSeq = 0
+const loadStatusCounts = async () => {
+  const seq = ++countSeq
+  const base = { ...queryParams, status: undefined, pageNo: 1, pageSize: 1 }
+  try {
+    const totals = await Promise.all(
+      CONTRACT_STATUSES.map((status) =>
+        ContractApi.getContractPage({ ...base, status } as any).then((r) => Number(r.total ?? 0))
+      )
+    )
+    if (seq !== countSeq) return
+    statusCounts.value = Object.fromEntries(CONTRACT_STATUSES.map((k, i) => [k, totals[i]]))
+  } catch {
+    // 计数拉不到就不显示数字，不影响列表
   }
-  return counts
-})
+}
 
 const pickStatus = (status: string) => {
   queryParams.status = status || undefined
@@ -507,32 +482,8 @@ const pickStatus = (status: string) => {
 }
 
 /** 只有本方、且还没签（草稿 / 待签署）的合同给「补签署日」 */
-const canQuickSign = (row: Contract) => row.kind === 'own' && ['draft', 'pending_sign'].includes(String(row.status ?? ''))
-
-const quickSignVisible = ref(false)
-const quickSignSaving = ref(false)
-const quickSignTarget = ref<Contract>()
-const quickSignDate = ref<string>()
-const openQuickSign = (row: Contract) => {
-  quickSignTarget.value = row
-  const today = new Date()
-  quickSignDate.value = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
-  quickSignVisible.value = true
-}
-const submitQuickSign = async () => {
-  if (!quickSignTarget.value?.id || !quickSignDate.value) return
-  quickSignSaving.value = true
-  try {
-    await ContractQuickSignApi.signNow({ id: quickSignTarget.value.id, signedDate: quickSignDate.value })
-    ElMessage.success('已转为已签')
-    quickSignVisible.value = false
-    await getList()
-  } catch {
-    // 缺附件 / 缺主体时请求层会弹后端原因，这里不再覆盖
-  } finally {
-    quickSignSaving.value = false
-  }
-}
+const canQuickSign = (row: Contract) =>
+  row.kind === 'own' && ['draft', 'pending_sign'].includes(String(row.status ?? ''))
 
 const getList = async () => {
   loading.value = true
@@ -540,11 +491,21 @@ const getList = async () => {
     const data = await ContractApi.getContractPage(queryParams)
     list.value = data.list
     total.value = data.total
+    loadStatusCounts()
   } finally {
     loading.value = false
     firstLoading.value = false
   }
 }
+
+const {
+  quickSignVisible,
+  quickSignSaving,
+  quickSignTarget,
+  quickSignDate,
+  openQuickSign,
+  submitQuickSign
+} = useContractQuickSign(getList)
 
 /** 搜索按钮操作 */
 const handleQuery = () => {
@@ -618,7 +579,6 @@ const handleExport = async () => {
   }
 }
 
-
 /** 从全局搜索跳过来时带名称筛选 */
 const applyRouteFilter = (fetch = true) => {
   const name = useRoute().query.name
@@ -641,3 +601,16 @@ onMounted(async () => {
 // 页面开了缓存：第二次跳过来不会再走 onMounted，这里补一次
 onActivated(() => applyRouteFilter())
 </script>
+
+<style scoped>
+/* 终审补充：新版筛选区「内部合同编码」等长标签在小屏折行时不再压住下一行搜索条
+   （只加在 liquid 下，经典老版保持原样） */
+html[data-ui-edition='liquid'] :deep(.el-form--inline .el-form-item__label) {
+  white-space: nowrap;
+  line-height: 32px;
+}
+
+html[data-ui-edition='liquid'] :deep(.el-form--inline .el-form-item) {
+  margin-bottom: 12px;
+}
+</style>

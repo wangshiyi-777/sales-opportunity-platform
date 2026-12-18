@@ -8,7 +8,7 @@
         @click="selectChannel(undefined)"
       >
         <span>全部渠道</span>
-        <b>{{ formatAmount(total?.outstandingAmount, '') }}</b>
+        <b>{{ formatMoneyExact(total?.outstandingAmount) }}</b>
       </div>
       <div
         v-for="item in channels"
@@ -18,10 +18,17 @@
         @click="selectChannel(item.channelPartyId ?? 0)"
       >
         <span>{{ item.channelName }}</span>
-        <b>{{ formatAmount(item.outstandingAmount, '') }}</b>
-        <em>{{ item.projectCount }} 个项目</em>
+        <!-- 只有还款没有项目的渠道（如未分配还款 / 代还渠道）：不显示负的还欠，改说「已还未分配 X」 -->
+        <b v-if="isRepaymentOnly(item)">—</b>
+        <b v-else>{{ formatMoneyExact(item.outstandingAmount) }}</b>
+        <em v-if="isRepaymentOnly(item)">已还未分配 {{ formatWan(item.repaidAmount) }}</em>
+        <em v-else>{{ item.projectCount }} 个项目</em>
         <!-- E-13：任意渠道悬浮出「复制对账单」，按项目拼好可直接发渠道负责人 -->
-        <span class="debt-channel__copy" title="复制这个渠道的对账核对单" @click.stop="copyStatement(item)">
+        <span
+          class="debt-channel__copy"
+          title="复制这个渠道的对账核对单"
+          @click.stop="copyStatement(item)"
+        >
           复制对账单
         </span>
       </div>
@@ -51,7 +58,11 @@
           <Icon icon="ep:document" class="mr-4px" /> 对账单
         </el-button>
         <!-- E-59：周会用——把当前范围的风险项目拼成一段文字复制 -->
-        <el-button plain title="把当前筛选出的欠款项目拼成一段文字，周会直接念/发群里" @click="copyRiskDigest">
+        <el-button
+          plain
+          title="把当前筛选出的欠款项目拼成一段文字，周会直接念/发群里"
+          @click="copyRiskDigest"
+        >
           <Icon icon="ep:copy-document" class="mr-4px" /> 复制风险清单
         </el-button>
         <!-- 渠道级工具：都按当前选中的渠道打开，不再各占一个菜单 -->
@@ -74,65 +85,74 @@
     </div>
 
     <!-- 汇总 -->
-    <div class="debt-summary">
+    <div class="debt-summary" :class="{ cd: isLiquid }" :data-glass="isLiquid ? 'card' : undefined">
       <div class="debt-main">
         <div class="debt-main__label">{{ channelLabel }}还欠我们</div>
-        <div class="debt-main__value">{{ formatAmount(summary?.outstandingAmount, '') }}</div>
+        <div v-if="summary && isRepaymentOnly(summary)" class="debt-main__value">—</div>
+        <div v-else class="debt-main__value">{{
+          formatMoneyExact(summary?.outstandingAmount)
+        }}</div>
         <div class="debt-main__hint">
-          欠款合计 {{ formatAmount(summary?.owedAmount, '') }} − 已还
-          {{ formatAmount(summary?.repaidAmount, '') }}
+          <template v-if="summary && isRepaymentOnly(summary)"
+            >已还未分配 {{ formatWan(summary.repaidAmount) }}（这个渠道没有在账项目）</template
+          >
+          <template v-else>
+            欠款合计 {{ formatMoneyExact(summary?.owedAmount) }} − 已还
+            {{ formatMoneyExact(summary?.repaidAmount) }}
+          </template>
         </div>
       </div>
       <div class="debt-cell">
         <div class="debt-cell__label">开发成本差额</div>
-        <div class="debt-cell__value">{{ formatAmount(summary?.costGapAmount, '') }}</div>
+        <div class="debt-cell__value">{{ formatMoneyExact(summary?.costGapAmount) }}</div>
         <div class="debt-cell__hint">成本价 − 约定价 · {{ summary?.costGapCount ?? 0 }} 个项目</div>
       </div>
       <div class="debt-cell">
         <div class="debt-cell__label">实际收款差额</div>
-        <div class="debt-cell__value">{{ formatAmount(summary?.collectionGapAmount, '') }}</div>
+        <div class="debt-cell__value">{{ formatMoneyExact(summary?.collectionGapAmount) }}</div>
         <div class="debt-cell__hint"
           >约定价 − 合同价 − 签约扣的通道费 · {{ summary?.collectionGapCount ?? 0 }} 个项目</div
         >
       </div>
       <div class="debt-cell">
         <div class="debt-cell__label">电信已还</div>
-        <div class="debt-cell__value">{{ formatAmount(summary?.repaidAmount, '') }}</div>
+        <div class="debt-cell__value">{{ formatMoneyExact(summary?.repaidAmount) }}</div>
         <div class="debt-cell__hint">
-          现金 {{ formatAmount(summary?.cashRepaidAmount, '') }} · 项目抵债
-          {{ formatAmount(summary?.offsetRepaidAmount, '') }}
+          现金 {{ formatMoneyExact(summary?.cashRepaidAmount) }} · 项目抵债
+          {{ formatMoneyExact(summary?.offsetRepaidAmount) }}
         </div>
       </div>
     </div>
 
-    <div class="debt-totals">
+    <!-- 汇总合计带：液态玻璃卡托底（暗黑极光下文字不再被淹没），classic 零改动 -->
+    <div class="debt-totals" :class="{ cd: isLiquid }" :data-glass="isLiquid ? 'card' : undefined">
       <span>
-        已签合同总额 <b>{{ formatAmount(summary?.contractAmount, '') }}</b>
+        已签合同总额 <b>{{ formatMoneyExact(summary?.contractAmount) }}</b>
       </span>
       <span>
-        已收 <b>{{ formatAmount(summary?.receivedAmount, '') }}</b>
+        已收 <b>{{ formatMoneyExact(summary?.receivedAmount) }}</b>
         <!-- 回款时被渠道扣掉的通道费也是发生了的钱：单独点明，免得「已收 + 未收」对不上合同总额 -->
         <i
           v-if="Number(summary?.receiptFeeAmount ?? 0) > 0"
           class="debt-totals__muted"
           title="回款时被渠道扣掉的通道费不算进已收，但确实发生了；合同总额 − 已收 − 通道费 = 未收"
-          >回款时通道费扣了 {{ formatAmount(summary?.receiptFeeAmount, '') }}</i
+          >回款时通道费扣了 {{ formatMoneyExact(summary?.receiptFeeAmount) }}</i
         >
       </span>
       <span>
-        未收 <b>{{ formatAmount(summary?.unreceivedAmount, '') }}</b>
+        未收 <b>{{ formatMoneyExact(summary?.unreceivedAmount) }}</b>
       </span>
       <span v-if="Number(summary?.feeAmount) > 0" class="debt-totals__fee">
-        通道费（季总等扣，不计欠款）<b>{{ formatAmount(summary?.feeAmount, '') }}</b>
+        通道费（季总等扣，不计欠款）<b>{{ formatMoneyExact(summary?.feeAmount) }}</b>
       </span>
       <span v-if="Number(summary?.retainedBalance) !== 0" class="debt-totals__neg">
         留存利润（电信多给的，存在我们这，不抵扣）<b>{{
-          formatAmount(summary?.retainedBalance, '')
+          formatMoneyExact(summary?.retainedBalance)
         }}</b>
       </span>
       <span v-if="Number(summary?.collectionGapNegativeAmount) < 0" class="debt-totals__neg">
         合同价高于约定价（单独列出，未抵扣）{{
-          formatAmount(summary?.collectionGapNegativeAmount, '')
+          formatMoneyExact(summary?.collectionGapNegativeAmount)
         }}
       </span>
       <span
@@ -140,7 +160,7 @@
         class="debt-totals__warn"
         title="承诺日期已过、对方还没还的钱。它本来就算在还欠里，这里单独列出来，免得被最近的一笔还款盖住"
       >
-        其中已到期没还的承诺 <b>{{ formatAmount(summary?.overduePromiseAmount, '') }}</b>
+        其中已到期没还的承诺 <b>{{ formatMoneyExact(summary?.overduePromiseAmount) }}</b>
         <template v-if="Number(summary?.overduePromiseCount) > 0"
           >（{{ summary?.overduePromiseCount }} 笔）</template
         >
@@ -155,11 +175,17 @@
       v-if="promiseSummary.total > 0"
       class="promise-strip"
       :class="{ 'is-warn': promiseSummary.overdueCount > 0 }"
-      :title="promiseSummary.overdueCount > 0 ? '有到期没还的承诺：点一下去看明细' : '点一下看还款承诺明细'"
+      :title="
+        promiseSummary.overdueCount > 0
+          ? '有到期没还的承诺：点一下去看明细'
+          : '点一下看还款承诺明细'
+      "
       @click="openPromiseTab"
     >
       <span class="promise-strip__label">还款承诺</span>
-      <span>承诺 <b>{{ promiseSummary.total }}</b> 笔</span>
+      <span
+        >承诺 <b>{{ promiseSummary.total }}</b> 笔</span
+      >
       <span v-if="promiseSummary.fulfillRate != null" class="promise-strip__rate">
         已兑现 <b>{{ Math.round(promiseSummary.fulfillRate * 100) }}%</b>
         <em>（按 {{ promiseSummary.sampleCount }} 笔已到期/已结案算）</em>
@@ -168,7 +194,10 @@
         {{ promiseSummary.overdueCount }} 笔到期没还
       </span>
       <span v-if="promiseSummary.lastPromiseDays != null" class="promise-strip__last">
-        最近一次承诺 {{ promiseSummary.lastPromiseDays === 0 ? '今天' : promiseSummary.lastPromiseDays + ' 天前' }}
+        最近一次承诺
+        {{
+          promiseSummary.lastPromiseDays === 0 ? '今天' : promiseSummary.lastPromiseDays + ' 天前'
+        }}
       </span>
     </div>
 
@@ -176,7 +205,7 @@
       <span class="debt-profile__title">渠道画像</span>
       <span>项目 {{ profile.projectCount }} 个</span>
       <span
-        >合同额 <b>{{ formatAmount(profile.contractAmount, '') }}</b></span
+        >合同额 <b>{{ formatMoneyExact(profile.contractAmount) }}</b></span
       >
       <span v-if="profile.avgPriceCut != null"
         >平均压价 <b>{{ (Number(profile.avgPriceCut) * 100).toFixed(1) }}%</b></span
@@ -209,30 +238,57 @@
     <div v-if="scopedRules.length" class="debt-profile">
       <span class="debt-profile__title">合作底线</span>
       <span v-for="rule in scopedRules" :key="rule.id ?? rule.ruleType">
-        {{ rule.channelPartyId ? rule.ruleLabel || rule.ruleType : '全局' + (rule.ruleLabel || rule.ruleType) }}
+        {{
+          rule.channelPartyId
+            ? rule.ruleLabel || rule.ruleType
+            : '全局' + (rule.ruleLabel || rule.ruleType)
+        }}
         <b>{{ thresholdText(rule) }}</b>
         <el-tag v-if="rule.enabled === false" size="small" type="info">未启用</el-tag>
       </span>
     </div>
 
-    <div v-if="forecast" class="debt-forecast">
+    <!-- 回款预测：液态玻璃卡托底（暗黑极光下文字清晰），classic 零改动 -->
+    <div
+      v-if="forecast"
+      class="debt-forecast"
+      :class="{ cd: isLiquid }"
+      :data-glass="isLiquid ? 'card' : undefined"
+    >
       <span class="debt-forecast__title">回款预测（未来 {{ forecast.months }} 个月）</span>
-      <div class="debt-forecast__buckets">
+      <!-- F-25：全 0 多半是因为应收期次都没填约定收款日，逾期永远不触发；如实说清为什么空、去哪补 -->
+      <div v-if="forecastIsEmpty" class="debt-forecast__empty">
+        <div class="debt-forecast__empty-title">暂时没有可预测的回款</div>
+        <div class="debt-forecast__empty-hint">
+          多半是应收期次还没填「约定收款日」，导致不算逾期、也排不进未来月份。
+          去「应收计划」给每一期补上收款日，预测就会按约定日自动排出来。
+        </div>
+        <el-button
+          size="small"
+          type="primary"
+          class="mt-8px"
+          @click="router.push({ path: '/channel/finance', query: { tab: 'receivable-ledger' } })"
+          >去回款台账补约定日</el-button
+        >
+      </div>
+      <div v-else class="debt-forecast__buckets">
         <div v-for="bucket in forecast.buckets" :key="bucket.month" class="debt-forecast__bucket">
           <div class="debt-forecast__month">{{ bucket.month }}</div>
-          <div class="debt-forecast__amount">{{ formatAmount(bucket.weightedAmount, '') }}</div>
+          <div class="debt-forecast__amount">{{ fmtForecast(bucket.weightedAmount) }}</div>
           <div class="debt-forecast__hint"
-            >计划 {{ formatAmount(bucket.planAmount, '') }} · 承诺
-            {{ formatAmount(bucket.promiseAmount, '') }}</div
+            >计划 {{ fmtForecast(bucket.planAmount) }} · 承诺
+            {{ fmtForecast(bucket.promiseAmount) }}</div
           >
         </div>
       </div>
-      <span class="debt-forecast__total"
-        >加权预计合计 <b>{{ formatAmount(forecast.weightedTotal, '') }}</b></span
+      <span v-if="!forecastIsEmpty" class="debt-forecast__total"
+        >加权预计合计 <b>{{ fmtForecast(forecast.weightedTotal) }}</b></span
       >
       <!-- 窗口从本月算起：之前就到期、还挂着的钱也已算进第一格，这里说清笔数，别让人以为漏了 -->
       <span
-        v-if="Number(forecast.overduePlanCount ?? 0) + Number(forecast.overduePromiseCount ?? 0) > 0"
+        v-if="
+          Number(forecast.overduePlanCount ?? 0) + Number(forecast.overduePromiseCount ?? 0) > 0
+        "
         class="debt-forecast__total"
         title="本月之前就已到期、还没收的钱，已按到期算进第一格，不会因为不在未来窗口里被漏掉"
       >
@@ -248,7 +304,7 @@
       <span>
         {{ summary.missingCount }} 个项目缺价格<template
           v-if="Number(summary.missingContractAmount) > 0"
-          >（涉及合同额 {{ formatAmount(summary.missingContractAmount, '') }}）</template
+          >（涉及合同额 {{ formatMoneyExact(summary.missingContractAmount) }}）</template
         >，欠款可能少算
       </span>
       <el-button
@@ -293,208 +349,227 @@
             </div>
           </template>
           <el-skeleton v-if="firstLoading" :rows="8" animated />
-          <el-table v-else :data="filteredProjects" class="ch-table" :max-height="560" size="small" @row-click="openDetail">
-            <template #empty>
-              <el-empty description="还没有已赢单或已签合同的项目" :image-size="60" />
-            </template>
-            <el-table-column
-              label="项目"
-              prop="opportunityName"
-              min-width="160"
-              show-overflow-tooltip
-            />
-            <!-- 催款前先找人：有主联系人电话就一点拨号，没有就点开补 -->
-            <el-table-column label="对接人" min-width="120">
-              <template #default="{ row }">
-                <a
-                  v-if="row.contactPhone"
-                  :href="telHref(row.contactPhone)"
-                  class="contact-call"
-                  :title="'拨打 ' + row.contactPhone"
-                  @click.stop
-                  >{{ row.contactPhone }}</a
-                >
-                <el-button
-                  v-else
-                  link
-                  type="warning"
-                  size="small"
-                  @click.stop="openDetail(row)"
-                  >没留电话</el-button
-                >
-              </template>
-            </el-table-column>
-            <el-table-column
-              v-if="channel === undefined"
-              label="渠道"
-              min-width="100"
-              show-overflow-tooltip
+          <div
+            v-else
+            class="debt-table-wrap"
+            :class="{ cd: isLiquid }"
+            :data-glass="isLiquid ? 'table' : undefined"
+          >
+            <el-table
+              :data="filteredProjects"
+              class="ch-table"
+              :max-height="560"
+              size="small"
+              @row-click="openDetail"
             >
-              <template #default="{ row }">{{ row.channelName || '未指定' }}</template>
-            </el-table-column>
-            <el-table-column label="回款" min-width="96">
-              <template #default="{ row }">
-                <el-tooltip
-                  v-if="row.collectionPartyName"
-                  :content="
-                    '经' +
-                    row.collectionPartyName +
-                    '回款' +
-                    (row.settlementMethod ? '，' + settlementLabel(row.settlementMethod) : '')
-                  "
-                >
-                  <el-tag size="small" type="warning">{{ row.collectionPartyName }}</el-tag>
-                </el-tooltip>
-                <span v-else class="text-muted">{{
-                  settlementLabel(row.settlementMethod) || '直接'
-                }}</span>
+              <template #empty>
+                <el-empty description="还没有已赢单或已签合同的项目" :image-size="60" />
               </template>
-            </el-table-column>
-            <el-table-column label="成本价" align="right" min-width="110">
-              <template #default="{ row }">
-                <span>{{ formatAmount(row.costPrice, '') }}</span>
-                <el-tooltip v-if="row.costPriceSource === 'quote'" content="来自确认报价的我方成本">
-                  <Icon icon="ep:document" class="ml-2px source-icon" />
-                </el-tooltip>
-              </template>
-            </el-table-column>
-            <el-table-column label="约定价" align="right" min-width="110">
-              <template #default="{ row }">
-                <span>{{ formatAmount(row.agreedPrice, '') }}</span>
-                <el-tooltip
-                  v-if="row.agreedPriceSource === 'quote'"
-                  content="来自确认报价的给渠道结算价"
-                >
-                  <Icon icon="ep:document" class="ml-2px source-icon" />
-                </el-tooltip>
-              </template>
-            </el-table-column>
-            <el-table-column label="约定价凭证" min-width="96">
-              <template #default="{ row }">
-                <el-tag
-                  v-if="row.agreedEvidenceType"
-                  size="small"
-                  type="success"
-                  effect="plain"
-                  class="cursor-pointer"
-                  @click.stop="evidenceRef.open(row.opportunityId, row.opportunityName)"
-                  >{{ evidenceLabel(row.agreedEvidenceType) }}
-                  {{ (row.agreedEvidenceDate || '').slice(5) }}</el-tag
-                >
-                <el-button
-                  v-else-if="row.agreedPrice != null"
-                  link
-                  type="warning"
-                  size="small"
-                  @click.stop="evidenceRef.open(row.opportunityId, row.opportunityName)"
-                  >无凭证</el-button
-                >
-              </template>
-            </el-table-column>
-            <el-table-column label="合同价" align="right" min-width="110">
-              <template #default="{ row }">{{ formatAmount(row.contractAmount, '') }}</template>
-            </el-table-column>
-            <el-table-column label="开发成本差额" align="right" min-width="120">
-              <template #default="{ row }">
-                <span :class="gapClass(row.costGap)">{{ formatAmount(row.costGap, '') }}</span>
-              </template>
-            </el-table-column>
-            <el-table-column label="实际收款差额" align="right" min-width="120">
-              <template #default="{ row }">
-                <span :class="gapClass(row.collectionGap)">{{
-                  formatAmount(row.collectionGap, '')
-                }}</span>
-              </template>
-            </el-table-column>
-            <el-table-column label="已收" align="right" min-width="100">
-              <template #default="{ row }">{{ formatAmount(row.receivedAmount, '') }}</template>
-            </el-table-column>
-            <el-table-column label="实际成本" align="right" min-width="100">
-              <template #default="{ row }">
-                <span v-if="Number(row.actualCost) > 0">{{
-                  formatAmount(row.actualCost, '')
-                }}</span>
-              </template>
-            </el-table-column>
-            <el-table-column label="毛利" align="right" min-width="100">
-              <template #default="{ row }">
-                <template v-if="grossProfit(row) !== null">
-                  <span :class="Number(grossProfit(row)) < 0 ? 'gap-owed' : 'gap-negative'">
-                    {{ formatAmount(grossProfit(row), '') }}
-                  </span>
+              <el-table-column
+                label="项目"
+                prop="opportunityName"
+                min-width="160"
+                show-overflow-tooltip
+              />
+              <!-- 催款前先找人：有主联系人电话就一点拨号，没有就点开补 -->
+              <el-table-column label="对接人" min-width="120">
+                <template #default="{ row }">
+                  <a
+                    v-if="row.contactPhone"
+                    :href="telHref(row.contactPhone)"
+                    class="contact-call"
+                    :title="'拨打 ' + row.contactPhone"
+                    @click.stop
+                    >{{ row.contactPhone }}</a
+                  >
+                  <el-button v-else link type="warning" size="small" @click.stop="openDetail(row)"
+                    >没留电话</el-button
+                  >
                 </template>
-                <el-tooltip v-else content="这个项目还没录实际成本，毛利算不准；在项目成本里补上就能看到">
-                  <span class="text-muted">未录成本</span>
-                </el-tooltip>
-              </template>
-            </el-table-column>
-            <el-table-column label="最终客户已付" align="right" min-width="110">
-              <template #default="{ row }">
-                <el-tooltip
-                  v-if="
-                    Number(row.endCustomerPaid) > 0 &&
-                    Number(row.endCustomerPaid) >= Number(row.contractAmount ?? 0) &&
-                    Number(row.receivedAmount ?? 0) < Number(row.contractAmount ?? 0)
-                  "
-                  content="最终客户已付清，但我们未收全"
-                >
-                  <span class="gap-owed">{{ formatAmount(row.endCustomerPaid, '') }}</span>
-                </el-tooltip>
-                <span v-else-if="Number(row.endCustomerPaid) > 0">{{
-                  formatAmount(row.endCustomerPaid, '')
-                }}</span>
-                <!-- 客户已经付了大部分、我们却只收到小头：中间差的钱就是该催的那笔 -->
-                <div v-if="paidGap(row) > 0" class="paid-gap">{{ paidGap(row) }}%</div>
-              </template>
-            </el-table-column>
-            <el-table-column label="通道费" align="right" min-width="96">
-              <template #default="{ row }">
-                <span v-if="projectFee(row) > 0" class="fee-amount">{{
-                  formatAmount(projectFee(row), '')
-                }}</span>
-              </template>
-            </el-table-column>
-            <el-table-column label="" width="210" align="center" fixed="right">
-              <template #default="{ row }">
-                <el-tooltip v-if="row.missing" :content="'缺：' + row.missing">
-                  <Icon icon="ep:warning-filled" class="missing-icon mr-4px" />
-                </el-tooltip>
-                <el-button
-                  link
-                  type="primary"
-                  v-hasPermi="['channel:opportunity:update']"
-                  @click.stop="priceRef.open(row.opportunityId)"
-                >
-                  价格/结算
-                </el-button>
-                <el-button
-                  v-if="row.collectionPartyId"
-                  link
-                  type="primary"
-                  v-hasPermi="['channel:debt:create']"
-                  @click.stop="feeRef.open(row.opportunityId, { agreedPrice: row.agreedPrice })"
-                >
-                  通道费
-                </el-button>
-                <el-button
-                  link
-                  type="primary"
-                  v-hasPermi="['channel:opportunity:update']"
-                  @click.stop="costRef.open(row.opportunityId, row.opportunityName)"
-                >
-                  成本
-                </el-button>
-                <el-button
-                  link
-                  type="primary"
-                  v-hasPermi="['channel:debt:create']"
-                  @click.stop="ecpRef.open(row.opportunityId, row.opportunityName)"
-                >
-                  客户回款
-                </el-button>
-              </template>
-            </el-table-column>
-          </el-table>
+              </el-table-column>
+              <el-table-column
+                v-if="channel === undefined"
+                label="渠道"
+                min-width="100"
+                show-overflow-tooltip
+              >
+                <template #default="{ row }">{{ row.channelName || '未指定' }}</template>
+              </el-table-column>
+              <el-table-column label="回款" min-width="96">
+                <template #default="{ row }">
+                  <el-tooltip
+                    v-if="row.collectionPartyName"
+                    :content="
+                      '经' +
+                      row.collectionPartyName +
+                      '回款' +
+                      (row.settlementMethod ? '，' + settlementLabel(row.settlementMethod) : '')
+                    "
+                  >
+                    <el-tag size="small" type="warning">{{ row.collectionPartyName }}</el-tag>
+                  </el-tooltip>
+                  <span v-else class="text-muted">{{
+                    settlementLabel(row.settlementMethod) || '直接'
+                  }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="成本价" align="right" min-width="110">
+                <template #default="{ row }">
+                  <span>{{ formatMoneyExact(row.costPrice) }}</span>
+                  <el-tooltip
+                    v-if="row.costPriceSource === 'quote'"
+                    content="来自确认报价的我方成本"
+                  >
+                    <Icon icon="ep:document" class="ml-2px source-icon" />
+                  </el-tooltip>
+                </template>
+              </el-table-column>
+              <el-table-column label="约定价" align="right" min-width="110">
+                <template #default="{ row }">
+                  <span>{{ formatMoneyExact(row.agreedPrice) }}</span>
+                  <el-tooltip
+                    v-if="row.agreedPriceSource === 'quote'"
+                    content="来自确认报价的给渠道结算价"
+                  >
+                    <Icon icon="ep:document" class="ml-2px source-icon" />
+                  </el-tooltip>
+                </template>
+              </el-table-column>
+              <el-table-column label="约定价凭证" min-width="96">
+                <template #default="{ row }">
+                  <el-tag
+                    v-if="row.agreedEvidenceType"
+                    size="small"
+                    type="success"
+                    effect="plain"
+                    class="cursor-pointer"
+                    @click.stop="evidenceRef.open(row.opportunityId, row.opportunityName)"
+                    >{{ evidenceLabel(row.agreedEvidenceType) }}
+                    {{ (row.agreedEvidenceDate || '').slice(5) }}</el-tag
+                  >
+                  <el-button
+                    v-else-if="row.agreedPrice != null"
+                    link
+                    type="warning"
+                    size="small"
+                    @click.stop="evidenceRef.open(row.opportunityId, row.opportunityName)"
+                    >无凭证</el-button
+                  >
+                </template>
+              </el-table-column>
+              <el-table-column label="合同价" align="right" min-width="110">
+                <template #default="{ row }">{{ formatMoneyExact(row.contractAmount) }}</template>
+              </el-table-column>
+              <el-table-column label="开发成本差额" align="right" min-width="120">
+                <template #default="{ row }">
+                  <span :class="gapClass(row.costGap)">{{ formatMoneyExact(row.costGap) }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="实际收款差额" align="right" min-width="120">
+                <template #default="{ row }">
+                  <span :class="gapClass(row.collectionGap)">{{
+                    formatMoneyExact(row.collectionGap)
+                  }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="已收" align="right" min-width="130">
+                <template #default="{ row }">{{ formatMoneyExact(row.receivedAmount) }}</template>
+              </el-table-column>
+              <el-table-column label="实际成本" align="right" min-width="100">
+                <template #default="{ row }">
+                  <span v-if="Number(row.actualCost) > 0">{{
+                    formatMoneyExact(row.actualCost)
+                  }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="毛利" align="right" min-width="100">
+                <template #default="{ row }">
+                  <template v-if="grossProfit(row) !== null">
+                    <span :class="Number(grossProfit(row)) < 0 ? 'gap-owed' : 'gap-negative'">
+                      {{ formatMoneyExact(grossProfit(row)) }}
+                    </span>
+                  </template>
+                  <el-tooltip
+                    v-else
+                    content="这个项目还没录实际成本，毛利算不准；在项目成本里补上就能看到"
+                  >
+                    <span class="text-muted">未录成本</span>
+                  </el-tooltip>
+                </template>
+              </el-table-column>
+              <el-table-column label="最终客户已付" align="right" min-width="110">
+                <template #default="{ row }">
+                  <el-tooltip
+                    v-if="
+                      Number(row.endCustomerPaid) > 0 &&
+                      Number(row.endCustomerPaid) >= Number(row.contractAmount ?? 0) &&
+                      Number(row.receivedAmount ?? 0) < Number(row.contractAmount ?? 0)
+                    "
+                    content="最终客户已付清，但我们未收全"
+                  >
+                    <span class="gap-owed">{{ formatMoneyExact(row.endCustomerPaid) }}</span>
+                  </el-tooltip>
+                  <span v-else-if="Number(row.endCustomerPaid) > 0">{{
+                    formatMoneyExact(row.endCustomerPaid)
+                  }}</span>
+                  <!-- 客户已经付了大部分、我们却只收到小头：中间差的钱就是该催的那笔 -->
+                  <div v-if="paidGap(row) > 0" class="paid-gap">{{ paidGap(row) }}%</div>
+                </template>
+              </el-table-column>
+              <el-table-column label="通道费" align="right" min-width="96">
+                <template #default="{ row }">
+                  <span v-if="projectFee(row) > 0" class="fee-amount">{{
+                    formatMoneyExact(projectFee(row))
+                  }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column
+                :label="isLiquid ? '操作' : ''"
+                width="210"
+                align="center"
+                :fixed="isLiquid ? false : 'right'"
+              >
+                <template #default="{ row }">
+                  <el-tooltip v-if="row.missing" :content="'缺：' + row.missing">
+                    <Icon icon="ep:warning-filled" class="missing-icon mr-4px" />
+                  </el-tooltip>
+                  <el-button
+                    link
+                    type="primary"
+                    v-hasPermi="['channel:opportunity:update']"
+                    @click.stop="priceRef.open(row.opportunityId)"
+                  >
+                    价格/结算
+                  </el-button>
+                  <el-button
+                    v-if="row.collectionPartyId"
+                    link
+                    type="primary"
+                    v-hasPermi="['channel:debt:create']"
+                    @click.stop="feeRef.open(row.opportunityId, { agreedPrice: row.agreedPrice })"
+                  >
+                    通道费
+                  </el-button>
+                  <el-button
+                    link
+                    type="primary"
+                    v-hasPermi="['channel:opportunity:update']"
+                    @click.stop="costRef.open(row.opportunityId, row.opportunityName)"
+                  >
+                    成本
+                  </el-button>
+                  <el-button
+                    link
+                    type="primary"
+                    v-hasPermi="['channel:debt:create']"
+                    @click.stop="ecpRef.open(row.opportunityId, row.opportunityName)"
+                  >
+                    客户回款
+                  </el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+          </div>
         </el-card>
       </el-col>
 
@@ -543,31 +618,31 @@
                 <span>{{ item.projectCount }} 个项目</span>
               </div>
               <div class="fee-channel__row">
-                <span>通道费合计</span><b>{{ formatAmount(item.feeAmount, '') }}</b>
+                <span>通道费合计</span><b>{{ formatMoneyExact(item.feeAmount) }}</b>
               </div>
               <div class="fee-channel__row">
                 <span>签约时扣 / 回款时扣</span>
                 <span
-                  >{{ formatAmount(item.contractFeeAmount, '') }} /
-                  {{ formatAmount(item.receiptFeeAmount, '') }}</span
+                  >{{ formatMoneyExact(item.contractFeeAmount) }} /
+                  {{ formatMoneyExact(item.receiptFeeAmount) }}</span
                 >
               </div>
               <div class="fee-channel__row">
                 <span>合同额 / 已收</span>
                 <span
-                  >{{ formatAmount(item.contractAmount, '') }} /
-                  {{ formatAmount(item.receivedAmount, '') }}</span
+                  >{{ formatMoneyExact(item.contractAmount) }} /
+                  {{ formatMoneyExact(item.receivedAmount) }}</span
                 >
               </div>
               <div v-if="item.years.length" class="fee-channel__years">
                 <span v-for="y in item.years" :key="y.year"
-                  >{{ y.year }} 年 {{ formatAmount(y.amount, '') }}</span
+                  >{{ y.year }} 年 {{ formatMoneyExact(y.amount) }}</span
                 >
               </div>
             </div>
             <div v-for="item in fees" :key="item.id" class="repay">
               <div class="repay__main">
-                <b class="repay__amount">{{ formatAmount(item.amount, '') }}</b>
+                <b class="repay__amount">{{ formatMoneyExact(item.amount) }}</b>
                 <span class="repay__date">{{ item.occurredDate }}</span>
                 <el-tag size="small" type="warning">{{
                   item.deductMode === 'contract' ? '签约时扣' : '回款时扣'
@@ -600,7 +675,7 @@
             />
             <div v-for="item in visibleRepayments" :key="item.id" class="repay">
               <div class="repay__main">
-                <b class="repay__amount">{{ formatAmount(item.amount, '') }}</b>
+                <b class="repay__amount">{{ formatMoneyExact(item.amount) }}</b>
                 <span class="repay__date">{{ item.repaidDate }}</span>
                 <el-tag v-if="item.repayKind === 'offset'" size="small" type="warning"
                   >项目抵债</el-tag
@@ -617,7 +692,9 @@
               </div>
               <div v-if="item.remark" class="repay__remark">{{ item.remark }}</div>
               <!-- 还款日是业务日期，可能是补录的：同一天补几笔时，靠登记时间分清先后 -->
-              <div v-if="item.createTime" class="repay__remark">登记于 {{ formatDateTime(item.createTime) }}</div>
+              <div v-if="item.createTime" class="repay__remark"
+                >登记于 {{ formatDateTime(item.createTime) }}</div
+              >
               <el-button
                 link
                 type="danger"
@@ -685,7 +762,7 @@
               <template #default="{ row }">{{ row.daysSinceProgress }} 天前</template>
             </el-table-column>
             <el-table-column label="未收" width="110" align="right">
-              <template #default="{ row }">{{ formatAmount(row.unpaidAmount, '') }}</template>
+              <template #default="{ row }">{{ formatMoneyExact(row.unpaidAmount) }}</template>
             </el-table-column>
             <el-table-column label="" width="90" align="center">
               <template #default="{ row }">
@@ -726,7 +803,7 @@
                   />
                   <el-table-column label="欠款" width="120" align="right">
                     <template #default="{ row: p }">{{
-                      formatAmount(positiveGap(p), '')
+                      formatMoneyExact(positiveGap(p))
                     }}</template>
                   </el-table-column>
                 </el-table>
@@ -735,7 +812,7 @@
             <el-table-column label="账龄" prop="label" min-width="140" />
             <el-table-column label="项目数" prop="projectCount" width="90" align="right" />
             <el-table-column label="欠款合计" width="140" align="right">
-              <template #default="{ row }">{{ formatAmount(row.amount, '') }}</template>
+              <template #default="{ row }">{{ formatMoneyExact(row.amount) }}</template>
             </el-table-column>
           </el-table>
         </el-tab-pane>
@@ -793,7 +870,7 @@
           <div class="tab-head">
             <span class="tab-head__hint"
               >单独统计，不计入还款 · 合计
-              <b class="gap-owed">{{ formatAmount(writeoffTotal, '') }}</b></span
+              <b class="gap-owed">{{ formatMoneyExact(writeoffTotal) }}</b></span
             >
             <el-button
               size="small"
@@ -808,7 +885,7 @@
           <el-empty v-if="!visibleWriteoffs.length" description="还没有核销记录" :image-size="60" />
           <div v-for="item in visibleWriteoffs" :key="item.id" class="log-row">
             <div class="log-row__main">
-              <b class="gap-owed">{{ formatAmount(item.amount, '') }}</b>
+              <b class="gap-owed">{{ formatMoneyExact(item.amount) }}</b>
               <span class="log-row__who">{{ item.writeoffDate }}</span>
               <span class="log-row__who">{{
                 [item.channelName, item.opportunityName].filter(Boolean).join(' · ')
@@ -918,7 +995,11 @@
           <div class="af-cell__body">
             <div class="af-cell__head"><ChIcon name="file-text" :size="13" />说明</div>
             <el-form-item>
-              <el-input v-model="repayForm.remark" placeholder="如：补 XX 项目差额" maxlength="500" />
+              <el-input
+                v-model="repayForm.remark"
+                placeholder="如：补 XX 项目差额"
+                maxlength="500"
+              />
             </el-form-item>
           </div>
           <div class="af-foot-note">
@@ -951,7 +1032,8 @@
 
 <script setup lang="ts">
 import { CHANNEL_DATA_CHANGED } from '../components/agent/useAgentContext'
-import { formatAmount, formatDateTime, sumAmounts } from '../components/useChannelFormat'
+import { copyPlainText, formatAmount, formatDateTime, formatMoneyExact, formatWan, sumAmounts } from '../components/useChannelFormat'
+import { isRepaymentOnly, projectFee, paidGap, grossProfit, positiveGap } from './debtHelpers'
 import DebtSnapshotLock from './DebtSnapshotLock.vue'
 import {
   CollectionChannel,
@@ -1003,11 +1085,18 @@ import { ChannelExportApi } from '@/api/channel/export'
 import download from '@/utils/download'
 import MissingPriceDrawer from './MissingPriceDrawer.vue'
 import { openProjectDetail } from '../components/useOpenProject'
+import { useUiEdition } from '@/hooks/web/useUiEdition'
 
 /** 电信欠款：开发成本差额、实际收款差额分开看，减去电信已还 */
 defineOptions({ name: 'ChannelDebt' })
 
 const canSeeLimitation = checkPermi(['channel:debt-limitation:query'])
+
+/**
+ * 九期 Phase 3：新版去掉「会叠字的固定列操作单元格」（探针 fixedColOverlap 必须为 0），
+ * 操作列改为随行滚动的普通列；classic 老版保持原 fixed="right" 零污染。
+ */
+const { isLiquid } = useUiEdition()
 
 const message = useMessage()
 const loading = ref(true)
@@ -1019,6 +1108,7 @@ const channels = ref<DebtSummary[]>([])
 /** undefined 为全部渠道；0 为未指定渠道 */
 /** 从看板「风险提醒」点渠道级待办进来时带 ?channel=编号，直接定位到该渠道 */
 const route = useRoute()
+const router = useRouter()
 const channel = ref<number | undefined>(
   route.query.channel && !Number.isNaN(Number(route.query.channel))
     ? Number(route.query.channel)
@@ -1057,7 +1147,14 @@ const projects = ref<DebtProject[]>([])
 /** 还款承诺：渠道级列表，按「渠道 + 项目名」挂到对账单的「上次承诺」上（拉不到就不写） */
 const promiseMap = ref<Record<string, string>>({})
 /** E-43：承诺原始清单（摘要条用；不额外打接口，与对账单共用一次请求） */
-const promises = ref<{ promisedDate?: string | null; amount?: number | null; status?: string | null; channelPartyId?: number | null }[]>([])
+const promises = ref<
+  {
+    promisedDate?: string | null
+    amount?: number | null
+    status?: string | null
+    channelPartyId?: number | null
+  }[]
+>([])
 const loadPromises = async () => {
   try {
     const list = await DebtPromiseApi.list({})
@@ -1075,7 +1172,10 @@ const loadPromises = async () => {
 const currentOverdue = computed(() => Number(total.value?.overduePromiseAmount ?? 0))
 const loadedAt = ref<string | null>(null)
 
-const copyStatement = async (item: { channelPartyId?: number | null; channelName?: string | null }) => {
+const copyStatement = async (item: {
+  channelPartyId?: number | null
+  channelName?: string | null
+}) => {
   const channelPartyId = item.channelPartyId ?? 0
   const name = item.channelName || '未指定渠道'
   const text = statementForChannel(projects.value, channelPartyId, name, promiseMap.value)
@@ -1084,20 +1184,12 @@ const copyStatement = async (item: { channelPartyId?: number | null; channelName
     message.info('这家渠道眼下没有还欠着的项目')
     return
   }
-  try {
-    await navigator.clipboard.writeText(text)
-    message.success(`${name} 的对账单已复制，可直接粘贴给负责人`)
-  } catch {
-    const area = document.createElement('textarea')
-    area.value = text
-    area.style.position = 'fixed'
-    area.style.opacity = '0'
-    document.body.appendChild(area)
-    area.select()
-    const ok = document.execCommand('copy')
-    document.body.removeChild(area)
-    message[ok ? 'success' : 'warning'](ok ? `${name} 的对账单已复制` : '浏览器不给复制权限，请打开「对账单」抽屉复制')
-  }
+  const ok = await copyPlainText(text)
+  message[ok ? 'success' : 'warning'](
+    ok
+      ? `${name} 的对账单已复制，可直接粘贴给负责人`
+      : '浏览器不给复制权限，请打开「对账单」抽屉复制'
+  )
 }
 const repayments = ref<DebtRepayment[]>([])
 const filter = ref<'all' | 'gap' | 'missing' | 'noEvidence'>('all')
@@ -1112,33 +1204,25 @@ const writeoffRef = ref()
 const costRef = ref()
 const ecpRef = ref()
 const forecast = ref<DebtForecast>()
+/** F-25：预测全 0（各月计划、承诺、加权都是 0）时显示空状态，而不是一排 0.00 骗人 */
+/** 回款预测金额：老版沿用 HEAD 的 formatAmount（精确到分），只有液态新版走 formatWan（万元口径） */
+const fmtForecast = (value?: number | string | null) =>
+  isLiquid.value ? formatWan(value) : formatAmount(value, '')
+
+const forecastIsEmpty = computed(() => {
+  const f = forecast.value
+  if (!f) return true
+  const hasAmount = (f.buckets ?? []).some(
+    (b) =>
+      Number(b.weightedAmount ?? 0) > 0 ||
+      Number(b.planAmount ?? 0) > 0 ||
+      Number(b.promiseAmount ?? 0) > 0
+  )
+  return !hasAmount && Number(f.weightedTotal ?? 0) <= 0
+})
 const side = ref<'repay' | 'fee' | 'retained'>('repay')
 const collectionChannels = ref<CollectionChannel[]>([])
 const fees = ref<CollectionFee[]>([])
-const projectFee = (row: DebtProject) =>
-  Number(row.contractFeeAmount ?? 0) + Number(row.receiptFeeAmount ?? 0)
-/** 毛利率只在有成本时才有意义：没有成本记录时返回 null，展示层写「未录成本」而不是假装 100% */
-/**
- * 客户已付 vs 我们已收的差距（百分点）：客户付得比我们收得多，说明钱卡在我们这一侧（或渠道截留），
- * 催收时这就是最该先追的那笔。数字小或合同额缺失时不显示。
- */
-const paidGap = (row: DebtProject) => {
-  const contract = Number(row.contractAmount ?? 0)
-  if (!(contract > 0)) return 0
-  const paid = (Number(row.endCustomerPaid ?? 0) / contract) * 100
-  const got = (Number(row.receivedAmount ?? 0) / contract) * 100
-  const gap = Math.round(paid - got)
-  return gap >= 10 ? gap : 0
-}
-
-const grossProfit = (row: DebtProject) => {
-  if (!(Number(row.actualCost ?? 0) > 0)) return null
-  const base =
-    Number(row.receivedAmount ?? 0) > 0
-      ? Number(row.receivedAmount)
-      : Number(row.contractAmount ?? 0)
-  return sumAmounts([base, -Number(row.actualCost ?? 0)])
-}
 
 // ============================== 阶段六：收款闭环 ==============================
 const collectionTab = ref<'stuck' | 'aging' | 'log' | 'writeoff'>('stuck')
@@ -1221,9 +1305,7 @@ const openTool = (key: string) => {
   toolVisible.value = true
 }
 // 按分累加再换算：浮点直接加会出现 0.01 的尾差，坏账合计被对账的人挑出来
-const writeoffTotal = computed(() =>
-  sumAmounts(writeoffs.value.map((item) => item.amount))
-)
+const writeoffTotal = computed(() => sumAmounts(writeoffs.value.map((item) => item.amount)))
 const visibleLogs = computed(() =>
   channel.value === undefined
     ? collectionLogs.value
@@ -1234,11 +1316,6 @@ const visibleWriteoffs = computed(() =>
     ? writeoffs.value
     : writeoffs.value.filter((item) => (item.channelPartyId ?? 0) === channel.value)
 )
-const positiveGap = (row: DebtProject) => {
-  const cost = Number(row.costGap ?? 0) > 0 ? Number(row.costGap) : 0
-  const collection = Number(row.collectionGap ?? 0) > 0 ? Number(row.collectionGap) : 0
-  return cost + collection
-}
 const openCollectionLog = () => logRef.value?.open({ channelPartyId: channel.value })
 const openWriteoff = () => writeoffRef.value?.open({ channelPartyId: channel.value })
 const removeLog = async (item: CollectionLog) => {
@@ -1286,7 +1363,11 @@ const buildRiskDigest = () => {
     if (channel.value === undefined && item.row.channelName) parts.push(item.row.channelName)
     if (Number.isFinite(item.gap)) parts.push(`还欠 ${formatAmount(item.gap, '')} 元`)
     if (item.row.debtSinceDate) {
-      const days = Math.floor((today.getTime() - new Date(`${String(item.row.debtSinceDate).slice(0, 10)}T00:00:00`).getTime()) / 86400000)
+      const days = Math.floor(
+        (today.getTime() -
+          new Date(`${String(item.row.debtSinceDate).slice(0, 10)}T00:00:00`).getTime()) /
+          86400000
+      )
       if (days > 0) parts.push(`已挂 ${days} 天`)
     }
     if (item.row.missing) parts.push(`缺 ${item.row.missing}`)
@@ -1305,19 +1386,10 @@ const copyRiskDigest = async () => {
     message.info('当前没有欠款项目，无清单可复制')
     return
   }
-  try {
-    await navigator.clipboard.writeText(text)
-  } catch {
-    const area = document.createElement('textarea')
-    area.value = text
-    area.style.position = 'fixed'
-    area.style.opacity = '0'
-    document.body.appendChild(area)
-    area.select()
-    document.execCommand('copy')
-    document.body.removeChild(area)
-  }
-  message.success('风险清单已复制，可直接贴到周会群')
+  const ok = await copyPlainText(text)
+  message[ok ? 'success' : 'warning'](
+    ok ? '风险清单已复制，可直接贴到周会群' : '复制失败，请手动选择文字复制'
+  )
 }
 
 // ---------------------------------------------------------------- E-43 承诺摘要
@@ -1328,16 +1400,28 @@ const copyRiskDigest = async () => {
  */
 const promiseSummary = computed(() => {
   const rows =
-    channel.value === undefined ? promises.value : promises.value.filter((row) => (row.channelPartyId ?? 0) === channel.value)
+    channel.value === undefined
+      ? promises.value
+      : promises.value.filter((row) => (row.channelPartyId ?? 0) === channel.value)
   const today = new Date()
   today.setHours(0, 0, 0, 0)
-  const dueRows = rows.filter((row) => row.promisedDate && new Date(`${String(row.promisedDate).slice(0, 10)}T00:00:00`) <= today)
+  const dueRows = rows.filter(
+    (row) =>
+      row.promisedDate && new Date(`${String(row.promisedDate).slice(0, 10)}T00:00:00`) <= today
+  )
   const fulfilled = dueRows.filter((row) => row.status === 'fulfilled').length
   const overdueRows = rows.filter(
-    (row) => row.status === 'open' && row.promisedDate && new Date(`${String(row.promisedDate).slice(0, 10)}T00:00:00`) < today
+    (row) =>
+      row.status === 'open' &&
+      row.promisedDate &&
+      new Date(`${String(row.promisedDate).slice(0, 10)}T00:00:00`) < today
   )
   const latest = rows
-    .map((row) => (row.promisedDate ? new Date(`${String(row.promisedDate).slice(0, 10)}T00:00:00`).getTime() : null))
+    .map((row) =>
+      row.promisedDate
+        ? new Date(`${String(row.promisedDate).slice(0, 10)}T00:00:00`).getTime()
+        : null
+    )
     .filter((time): time is number => time != null)
     .sort((a, b) => b - a)[0]
   return {
@@ -1354,7 +1438,9 @@ const openPromiseTab = () => {
   // 页内锚点：直接滚到「还款承诺」那一块（Tab 用 name="promise" 定位）
   const tab = document.querySelector<HTMLElement>('#tab-promise')
   tab?.click()
-  document.querySelector('#debt-collection-tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  document
+    .querySelector('#debt-collection-tabs')
+    ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
 // ---------------------------------------------------------------- E-26 渠道主从
@@ -1371,7 +1457,9 @@ const masterChannels = computed(() => {
   const today = Date.now()
   const bucketOf = (row: DebtProject, gap: number) => {
     if (!row.debtSinceDate) return { under30: 0, mid: 0, over90: 0, unknown: gap }
-    const days = Math.floor((today - new Date(`${String(row.debtSinceDate).slice(0, 10)}T00:00:00`).getTime()) / 86400000)
+    const days = Math.floor(
+      (today - new Date(`${String(row.debtSinceDate).slice(0, 10)}T00:00:00`).getTime()) / 86400000
+    )
     if (days <= 30) return { under30: gap, mid: 0, over90: 0, unknown: 0 }
     if (days <= 90) return { under30: 0, mid: gap, over90: 0, unknown: 0 }
     return { under30: 0, mid: 0, over90: gap, unknown: 0 }
@@ -1379,7 +1467,11 @@ const masterChannels = computed(() => {
   return [...byChannel.entries()]
     .map(([key, group]) => {
       const rows = group.rows
-        .map((row) => ({ opportunityId: row.opportunityId, opportunityName: row.opportunityName, outstanding: positiveGap(row) }))
+        .map((row) => ({
+          opportunityId: row.opportunityId,
+          opportunityName: row.opportunityName,
+          outstanding: positiveGap(row)
+        }))
         .filter((row) => row.outstanding > 0)
         .sort((a, b) => b.outstanding - a.outstanding)
       const sum = { under30: 0, mid: 0, over90: 0, unknown: 0 }
@@ -1397,7 +1489,11 @@ const masterChannels = computed(() => {
         .map((row) => (row as { lastWonDate?: string | null }).lastWonDate)
         .filter((date): date is string => !!date)
         .sort((a, b) => b.localeCompare(a))[0]
-      const wonDays = lastWon ? Math.floor((Date.now() - new Date(`${lastWon.slice(0, 10)}T00:00:00`).getTime()) / 86400000) : null
+      const wonDays = lastWon
+        ? Math.floor(
+            (Date.now() - new Date(`${lastWon.slice(0, 10)}T00:00:00`).getTime()) / 86400000
+          )
+        : null
       const log = collectionLogs.value.find((item) => (item.channelPartyId ?? 0) === key)
       return {
         key: String(key),
@@ -1408,11 +1504,19 @@ const masterChannels = computed(() => {
         mid: Math.round(sum.mid * 100) / 100,
         over90: Math.round(sum.over90 * 100) / 100,
         rows,
-        lastLog: log ? `${log.logDate} · ${log.result ?? ''}${log.content ? '：' + log.content : ''}` : null,
+        lastLog: log
+          ? `${log.logDate} · ${log.result ?? ''}${log.content ? '：' + log.content : ''}`
+          : null,
         lastWonText: wonDays == null ? null : wonDays === 0 ? '今天刚成交' : `${wonDays} 天前成交`,
         // E-60：最后一次催款距今天数（按催款日志日期，与「最近一次催款」同一份数据）
         lastLogDays: log?.logDate
-          ? Math.max(0, Math.floor((Date.now() - new Date(`${String(log.logDate).slice(0, 10)}T00:00:00`).getTime()) / 86400000))
+          ? Math.max(
+              0,
+              Math.floor(
+                (Date.now() - new Date(`${String(log.logDate).slice(0, 10)}T00:00:00`).getTime()) /
+                  86400000
+              )
+            )
           : null
       }
     })
@@ -1442,7 +1546,10 @@ const pickMaster = (index: number) => {
 const stepMaster = (delta: number) => {
   const list = masterChannels.value
   if (!list.length) return
-  const index = Math.max(0, list.findIndex((item) => item.key === activeMasterKey.value))
+  const index = Math.max(
+    0,
+    list.findIndex((item) => item.key === activeMasterKey.value)
+  )
   pickMaster((index + delta + list.length) % list.length)
 }
 
@@ -1502,8 +1609,7 @@ const getData = async () => {
   }
 }
 
-const openDetail = (row: DebtProject) =>
-  openProjectDetail(row.opportunityId)
+const openDetail = (row: DebtProject) => openProjectDetail(row.opportunityId)
 
 /**
  * 给这家渠道配过的合作底线（只展示，不计算）：当面谈价/催款时
@@ -1516,7 +1622,7 @@ const thresholdText = (rule: PartyRule) => {
   const value = Number(rule.threshold)
   if (!Number.isFinite(value)) return '—'
   if (rule.ruleType === 'party_debt_cap' || rule.ruleType === 'project_gap_cap') {
-    return formatAmount(value, ' 元')
+    return formatMoneyExact(value)
   }
   return (value * 100).toFixed(1).replace(/\.0$/, '') + '%'
 }
@@ -1615,10 +1721,13 @@ const removeRepay = async (item: DebtRepayment) => {
 }
 
 const removeFee = async (item: CollectionFee) => {
-  await message.dangerConfirm('删除后这笔通道费不再计入，欠款金额不受影响。这个操作会记进系统日志。', {
-    title: '删除这笔通道费？',
-    action: '删除'
-  })
+  await message.dangerConfirm(
+    '删除后这笔通道费不再计入，欠款金额不受影响。这个操作会记进系统日志。',
+    {
+      title: '删除这笔通道费？',
+      action: '删除'
+    }
+  )
   await DebtApi.deleteFee(item.id)
   message.success('已删除')
   await getData()
@@ -1926,6 +2035,23 @@ onBeforeUnmount(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOn
   color: var(--el-text-color-secondary);
 }
 
+.debt-forecast__empty {
+  flex: 1 1 100%;
+  padding: 4px 0 2px;
+}
+
+.debt-forecast__empty-title {
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.debt-forecast__empty-hint {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--el-text-color-secondary);
+}
+
 .debt-forecast__total b {
   color: var(--el-text-color-primary);
   font-variant-numeric: tabular-nums;
@@ -2110,5 +2236,291 @@ onBeforeUnmount(() => window.removeEventListener(CHANNEL_DATA_CHANGED, refreshOn
 
 .promise-strip__bad {
   color: var(--el-color-warning-dark-2);
+}
+</style>
+
+<style scoped>
+/* ------------------------------------------------------------------ */
+/* 九期 Phase 3：总控欠款账 LiquidGlass 令牌体系（classic 老版零污染）  */
+/* ------------------------------------------------------------------ */
+
+/* 渠道切换：单色描边 + 浅压印选中，不再套蓝底 */
+html[data-ui-edition='liquid'] .debt-channel {
+  color: var(--tx2);
+  background: transparent;
+  border: 1px solid var(--line2);
+  border-radius: var(--rc);
+}
+
+html[data-ui-edition='liquid'] .debt-channel:hover {
+  border-color: var(--ink-ctl);
+}
+
+html[data-ui-edition='liquid'] .debt-channel.is-active {
+  color: var(--tx);
+  background: var(--ink-ctl-s);
+  border-color: var(--ink-ctl);
+}
+
+html[data-ui-edition='liquid'] .debt-channel b {
+  color: var(--tx);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+html[data-ui-edition='liquid'] .debt-channel em {
+  color: var(--tx3);
+}
+
+html[data-ui-edition='liquid'] .debt-channel__copy {
+  color: var(--tx2);
+  background: var(--pop-bg);
+  border-color: var(--line2);
+  border-radius: 6px;
+}
+
+/* 汇总：去嵌套描边白卡，只留标题 + 细分割线；「还欠」用语义色竖条点明 */
+html[data-ui-edition='liquid'] .debt-summary {
+  gap: 0;
+}
+
+html[data-ui-edition='liquid'] .debt-main,
+html[data-ui-edition='liquid'] .debt-cell {
+  padding: 12px 16px;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+
+html[data-ui-edition='liquid'] .debt-main {
+  position: relative;
+  border-left: 2px solid var(--bad);
+}
+
+html[data-ui-edition='liquid'] .debt-main__label,
+html[data-ui-edition='liquid'] .debt-cell__label {
+  color: var(--tx2);
+}
+
+html[data-ui-edition='liquid'] .debt-main__value {
+  font-size: 40px;
+  font-weight: 500;
+  color: var(--bad);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+html[data-ui-edition='liquid'] .debt-cell__value {
+  font-size: 26px;
+  font-weight: 500;
+  color: var(--tx);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+html[data-ui-edition='liquid'] .debt-main__hint,
+html[data-ui-edition='liquid'] .debt-cell__hint {
+  color: var(--tx3);
+}
+
+/* 合计带 / 回款预测：液态玻璃卡（底座由 data-glass 画，文字用清晰 tx / tx2） */
+html[data-ui-edition='liquid'] .debt-totals {
+  padding: 10px 14px;
+  color: var(--tx2);
+  background: transparent;
+  border: 0;
+  border-radius: var(--r);
+}
+
+html[data-ui-edition='liquid'] .debt-totals b {
+  color: var(--tx);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+html[data-ui-edition='liquid'] .debt-totals__muted,
+html[data-ui-edition='liquid'] .debt-profile__sample {
+  color: var(--tx3);
+}
+
+html[data-ui-edition='liquid'] .debt-totals__fee,
+html[data-ui-edition='liquid'] .debt-totals__warn,
+html[data-ui-edition='liquid'] .fee-amount,
+html[data-ui-edition='liquid'] .paid-gap {
+  color: var(--warn);
+}
+
+html[data-ui-edition='liquid'] .debt-totals__neg,
+html[data-ui-edition='liquid'] .gap-negative {
+  color: var(--ok);
+}
+
+html[data-ui-edition='liquid'] .gap-owed {
+  color: var(--bad);
+}
+
+/* 缺价格提示：警示语义底 */
+html[data-ui-edition='liquid'] .debt-missing {
+  color: var(--warn);
+  background: var(--warn-s);
+  border: 0;
+  border-radius: var(--rc);
+}
+
+html[data-ui-edition='liquid'] .debt-missing__icon {
+  color: var(--warn);
+}
+
+/* 渠道画像 / 合作底线 / 回款预测：浅槽 + 细分割线，去掉描边白卡 */
+html[data-ui-edition='liquid'] .debt-profile {
+  color: var(--tx2);
+  background: var(--subtle-bg);
+  border-radius: var(--rc);
+}
+
+html[data-ui-edition='liquid'] .debt-profile__title {
+  color: var(--tx);
+}
+
+html[data-ui-edition='liquid'] .debt-profile b {
+  color: var(--tx);
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-ui-edition='liquid'] .debt-profile__down {
+  color: var(--bad);
+}
+
+html[data-ui-edition='liquid'] .debt-profile__up {
+  color: var(--ok);
+}
+
+html[data-ui-edition='liquid'] .debt-forecast {
+  padding: 10px 14px;
+  color: var(--tx2);
+  background: transparent;
+  border: 0;
+  border-top: 0;
+  border-radius: var(--r);
+}
+
+html[data-ui-edition='liquid'] .debt-forecast__title {
+  color: var(--tx);
+}
+
+html[data-ui-edition='liquid'] .debt-forecast__bucket {
+  background: var(--subtle-bg);
+  border-radius: var(--rc);
+}
+
+html[data-ui-edition='liquid'] .debt-forecast__month,
+html[data-ui-edition='liquid'] .debt-forecast__hint,
+html[data-ui-edition='liquid'] .debt-forecast__total {
+  color: var(--tx2);
+}
+
+html[data-ui-edition='liquid'] .debt-forecast__amount {
+  color: var(--tx);
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-ui-edition='liquid'] .debt-forecast__total b {
+  color: var(--tx);
+}
+
+/* 还款承诺摘要条：细分割线 + 警示语义 */
+html[data-ui-edition='liquid'] .promise-strip {
+  color: var(--tx2);
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+
+html[data-ui-edition='liquid'] .promise-strip:hover {
+  background: var(--hov);
+}
+
+html[data-ui-edition='liquid'] .promise-strip.is-warn {
+  background: var(--warn-s);
+}
+
+html[data-ui-edition='liquid'] .promise-strip__label,
+html[data-ui-edition='liquid'] .promise-strip b {
+  color: var(--tx);
+}
+
+html[data-ui-edition='liquid'] .promise-strip__rate em {
+  color: var(--tx3);
+}
+
+html[data-ui-edition='liquid'] .promise-strip__bad {
+  color: var(--bad);
+}
+
+/* 表格与明细：文字色 / 语义色统一走令牌，金额等宽 */
+html[data-ui-edition='liquid'] .contact-call {
+  color: var(--ac);
+}
+
+html[data-ui-edition='liquid'] .repay {
+  border-top-color: var(--line);
+}
+
+html[data-ui-edition='liquid'] .repay__amount {
+  color: var(--tx);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+html[data-ui-edition='liquid'] .repay__date,
+html[data-ui-edition='liquid'] .log-row__who,
+html[data-ui-edition='liquid'] .tab-head__hint,
+html[data-ui-edition='liquid'] .text-muted,
+html[data-ui-edition='liquid'] .fee-intro {
+  color: var(--tx3);
+}
+
+html[data-ui-edition='liquid'] .repay__remark,
+html[data-ui-edition='liquid'] .log-row__text {
+  color: var(--tx2);
+}
+
+html[data-ui-edition='liquid'] .log-row {
+  border-top-color: var(--line);
+}
+
+html[data-ui-edition='liquid'] .log-row__next {
+  color: var(--ac);
+}
+
+html[data-ui-edition='liquid'] .fee-channel {
+  background: var(--warn-s);
+  border-radius: var(--rc);
+}
+
+html[data-ui-edition='liquid'] .fee-channel__head span,
+html[data-ui-edition='liquid'] .fee-channel__years {
+  color: var(--tx3);
+}
+
+html[data-ui-edition='liquid'] .source-icon {
+  color: var(--tx-ph);
+}
+
+html[data-ui-edition='liquid'] .missing-icon {
+  color: var(--warn);
+}
+
+/* 汇总主卡 + 项目表格容器：透明底 + 圆角 --r，玻璃面交给 data-glass（classic 老版零污染） */
+html[data-ui-edition='liquid'] .debt-summary {
+  padding: 0 4px;
+  background: transparent;
+  border-radius: var(--r);
+}
+
+html[data-ui-edition='liquid'] .debt-table-wrap {
+  background: transparent;
+  border-radius: var(--rc);
 }
 </style>

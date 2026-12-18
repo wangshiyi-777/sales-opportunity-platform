@@ -19,10 +19,7 @@
       <el-table-column label="标题" align="left" prop="title" min-width="200" />
       <el-table-column label="状态" align="center" prop="status">
         <template #default="scope">
-          <dict-tag
-            :type="DICT_TYPE.CHANNEL_SOLUTION_VERSION_STATUS"
-            :value="scope.row.status"
-          />
+          <dict-tag :type="DICT_TYPE.CHANNEL_SOLUTION_VERSION_STATUS" :value="scope.row.status" />
         </template>
       </el-table-column>
       <el-table-column

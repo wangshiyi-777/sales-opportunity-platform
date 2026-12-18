@@ -56,19 +56,19 @@
           <div class="af-cell">
             <div class="af-cell__head"><ChIcon name="file-text" :size="13" />内部合同编码</div>
             <el-form-item prop="code">
-              <el-input v-model="formData.code" placeholder="请输入内部合同编码" />
+              <el-input v-model="formData.code" aria-label="内部合同编码" placeholder="请输入内部合同编码" />
             </el-form-item>
           </div>
           <div class="af-cell">
             <div class="af-cell__head"><ChIcon name="file-text" :size="13" />对方合同编号</div>
             <el-form-item prop="externalNo">
-              <el-input v-model="formData.externalNo" placeholder="请输入对方合同编号" />
+              <el-input v-model="formData.externalNo" aria-label="对方合同编号" placeholder="请输入对方合同编号" />
             </el-form-item>
           </div>
         </div>
         <el-form-item prop="name" class="cfg-form__item--block">
           <template #label>合同名称</template>
-          <el-input v-model="formData.name" placeholder="例如：XX 客户 闸口预约系统 采购合同" />
+          <el-input v-model="formData.name" aria-label="合同名称" placeholder="例如：XX 客户 闸口预约系统 采购合同" />
         </el-form-item>
       </section>
 
@@ -109,7 +109,7 @@
           <div class="af-cell">
             <div class="af-cell__head"><ChIcon name="alert-circle" :size="13" />合同金额</div>
             <el-form-item prop="amount">
-              <el-input v-model="formData.amount" placeholder="未知可留空，最多两位小数">
+              <el-input v-model="formData.amount" aria-label="合同金额" placeholder="未知可留空，最多两位小数">
                 <template #append>元</template>
               </el-input>
               <div v-if="amountWan" class="cfg-form__hint">= {{ amountWan }}</div>
@@ -165,7 +165,9 @@
             <div class="af-cell__head"><ChIcon name="clock" :size="13" />按年合同</div>
             <div class="af-cell__body">
               <el-form-item prop="annual">
-                <el-checkbox v-model="formData.annual">年费/续签合同，到期前提醒续签和开票</el-checkbox>
+                <el-checkbox v-model="formData.annual"
+                  >年费/续签合同，到期前提醒续签和开票</el-checkbox
+                >
               </el-form-item>
             </div>
           </div>
@@ -207,7 +209,12 @@
           <div class="af-cell">
             <div class="af-cell__head"><ChIcon name="coin" :size="13" />默认税率</div>
             <el-form-item>
-              <el-input-number v-model="formData.defaultTaxRate" :min="0" :max="100" :precision="2" />
+              <el-input-number
+                v-model="formData.defaultTaxRate"
+                :min="0"
+                :max="100"
+                :precision="2"
+              />
               <span class="cfg-form__unit">%</span>
             </el-form-item>
           </div>
@@ -227,7 +234,12 @@
           <div class="af-cell">
             <div class="af-cell__head"><ChIcon name="clock" :size="13" />质保金比例</div>
             <el-form-item>
-              <el-input-number v-model="formData.warrantyRatio" :min="0" :max="100" :precision="2" />
+              <el-input-number
+                v-model="formData.warrantyRatio"
+                :min="0"
+                :max="100"
+                :precision="2"
+              />
               <span class="cfg-form__unit">%</span>
             </el-form-item>
           </div>
@@ -407,7 +419,8 @@ const submitForm = async () => {
       )
       message.success(t('common.createSuccess'))
       if (result.error) message.warning(result.error)
-      else if (result.installments > 0) message.success(`已按模板排好 ${result.installments} 期应收`)
+      else if (result.installments > 0)
+        message.success(`已按模板排好 ${result.installments} 期应收`)
     } else {
       await ContractApi.updateContract(data)
       message.success(t('common.updateSuccess'))

@@ -1,11 +1,5 @@
 <template>
-  <el-drawer
-    v-model="visible"
-    :title="title"
-    size="560px"
-    class="chase-drawer"
-    @closed="reset"
-  >
+  <el-drawer v-model="visible" :title="title" size="560px" class="chase-drawer" @closed="reset">
     <div v-loading="loading" class="chase">
       <template v-if="draft && Number(draft.amount) > 0">
         <!-- 事实区：只列账本里真实存在的数字，不堆图表 -->
@@ -36,9 +30,7 @@
           </div>
           <div class="chase__fact">
             <span class="chase__fact-label">到期情况</span>
-            <span class="chase__fact-value">{{
-              dueText(draft.overdueDays, draft.kind)
-            }}</span>
+            <span class="chase__fact-value">{{ dueText(draft.overdueDays, draft.kind) }}</span>
           </div>
           <div v-if="draft.contractAmount != null" class="chase__fact">
             <span class="chase__fact-label">合同已收</span>
@@ -71,7 +63,9 @@
           </div>
         </div>
 
-        <p class="chase__hint">话术已按单据实际数字拼好，直接复制发给对方即可；想改措辞可以在下面改。</p>
+        <p class="chase__hint"
+          >话术已按单据实际数字拼好，直接复制发给对方即可；想改措辞可以在下面改。</p
+        >
         <el-input
           v-model="text"
           type="textarea"
@@ -93,13 +87,13 @@
 
 <script setup lang="ts">
 import { ReceivableLedgerApi, ReceivableLedgerChase } from '@/api/channel/receivableledger'
-import { formatMoneyExact, formatWan } from '../components/useChannelFormat'
+import { formatMoneyExact, formatWan, copyPlainText } from '../components/useChannelFormat'
 
 defineOptions({ name: 'ReceivableLedgerChaseDrawer' })
 
 /** 宿主若接了 @log，就给一个「催完记一笔」的入口（记录仍走既有催款弹层，人工确认才落库） */
 const emit = defineEmits<{ log: [draft: ReceivableLedgerChase] }>()
-const emitLog = ref(false)  // 默认关闭：只有宿主接了记录入口才显示，避免死按钮
+const emitLog = ref(false) // 默认关闭：只有宿主接了记录入口才显示，避免死按钮
 
 const visible = ref(false)
 const loading = ref(false)
@@ -173,12 +167,9 @@ const copy = async () => {
     useMessage().warning('话术为空，请先填写')
     return
   }
-  try {
-    await navigator.clipboard.writeText(text.value)
-    useMessage().success('已复制，可直接粘贴发微信')
-  } catch {
-    useMessage().warning('复制失败，请手动全选文字复制')
-  }
+  const ok = await copyPlainText(text.value)
+  if (ok) useMessage().success('已复制，可直接粘贴发微信')
+  else useMessage().warning('复制失败，请手动全选文字复制')
 }
 
 const goLog = () => {

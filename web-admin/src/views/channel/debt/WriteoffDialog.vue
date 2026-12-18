@@ -22,7 +22,10 @@
           <div class="af-cell">
             <div class="af-cell__head"><ChIcon name="folder" :size="13" />项目</div>
             <el-form-item>
-              <ChannelOpportunitySelect v-model="form.opportunityId" placeholder="项目级核销，可不选" />
+              <ChannelOpportunitySelect
+                v-model="form.opportunityId"
+                placeholder="项目级核销，可不选"
+              />
             </el-form-item>
           </div>
         </div>

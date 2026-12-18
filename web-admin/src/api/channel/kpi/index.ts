@@ -12,6 +12,8 @@ export interface ChannelWeeklyReport {
   weekReceiptAmount: number
   weekRepaymentAmount: number
   weekNewContractCount: number
+  /** 本周新签本方合同金额（按签约日归周）；老快照可能缺省，缺省时回退累计合同额 */
+  weekSignAmount?: number | null
   outstandingDelta?: number | null
   unreceivedDelta?: number | null
   riskSummary?: string | null

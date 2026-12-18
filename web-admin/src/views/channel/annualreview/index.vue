@@ -25,15 +25,15 @@
         </div>
         <div class="metric">
           <div class="metric__label">合同额</div>
-          <div class="metric__value">{{ formatAmount(report.contractAmount, '') }}</div>
+          <div class="metric__value">{{ formatWan(report.contractAmount) }}</div>
         </div>
         <div class="metric">
           <div class="metric__label">回款</div>
-          <div class="metric__value">{{ formatAmount(report.receivedAmount, '') }}</div>
+          <div class="metric__value">{{ formatWan(report.receivedAmount) }}</div>
         </div>
         <div class="metric">
           <div class="metric__label">欠款</div>
-          <div class="metric__value">{{ formatAmount(report.outstandingAmount, '') }}</div>
+          <div class="metric__value">{{ formatWan(report.outstandingAmount) }}</div>
         </div>
         <div class="metric">
           <div class="metric__label">平均压价</div>
@@ -53,7 +53,7 @@
         </div>
       </div>
       <el-card shadow="never" class="mt-12px">
-        <pre class="report-text">{{ report.reportText }}</pre>
+        <pre class="report-text">{{ tidyAmounts(report.reportText) }}</pre>
       </el-card>
     </template>
     <el-empty v-else description="这一年没有可复盘的数据" :image-size="80" />
@@ -63,7 +63,8 @@
 <script setup lang="ts">
 import { AnnualReview, AnnualReviewApi } from '@/api/channel/annualreview'
 import ChannelPartySelect from '../debt/PartySelect.vue'
-import { formatAmount } from '../components/useChannelFormat'
+import { copyPlainText, formatWan } from '../components/useChannelFormat'
+import { tidyAmounts } from '../components/useMoneyText'
 
 defineOptions({ name: 'ChannelAnnualReview' })
 
@@ -77,7 +78,7 @@ const channelPartyId = ref<number | null>(props.channelPartyId ?? null)
 const report = ref<AnnualReview>()
 
 const percent = (value?: number | null) =>
-  value === null || value === undefined ? '-' : (Number(value) * 100).toFixed(1) + '%'
+  value === null || value === undefined ? '—' : (Number(value) * 100).toFixed(1) + '%'
 
 const getData = async () => {
   if (!year.value) {
@@ -97,10 +98,9 @@ const getData = async () => {
 
 const copyReport = async () => {
   if (!report.value?.reportText) return
-  try {
-    await navigator.clipboard.writeText(report.value.reportText)
+  if (await copyPlainText(report.value.reportText)) {
     message.success('已复制报告')
-  } catch {
+  } else {
     message.warning('复制失败，请手动选择文字复制')
   }
 }

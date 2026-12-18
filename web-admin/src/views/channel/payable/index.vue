@@ -13,90 +13,178 @@
         <el-radio-button value="open">待付</el-radio-button>
         <el-radio-button value="paid">已付</el-radio-button>
       </el-radio-group>
-      <el-button type="primary" plain @click="openForm()" v-hasPermi="['channel:payable:create']">
+      <el-button
+        type="primary"
+        plain
+        class="payable-new-btn"
+        @click="openForm()"
+        v-hasPermi="['channel:payable:create']"
+      >
         <Icon icon="ep:plus" class="mr-5px" />新增应付
       </el-button>
     </div>
 
     <el-skeleton v-if="firstLoading" :rows="8" animated />
-    <el-table v-else v-loading="loading" :data="list" :stripe="true">
-      <el-table-column label="项目" min-width="180" show-overflow-tooltip>
-        <template #default="{ row }">{{ row.opportunityName || row.opportunityId }}</template>
-      </el-table-column>
-      <el-table-column label="收款方" prop="payee" min-width="150" show-overflow-tooltip />
-      <el-table-column label="成本类别" min-width="90" align="center">
-        <template #default="{ row }">{{ COST_CATEGORY_LABELS[row.costCategory ?? 'outsource'] }}</template>
-      </el-table-column>
-      <el-table-column label="应付金额" min-width="130" align="right">
-        <template #default="{ row }">{{ formatAmount(row.amount) }}</template>
-      </el-table-column>
-      <el-table-column label="项目已回款" min-width="130" align="right">
-        <template #default="{ row }">{{ formatAmount(row.receivedAmount) }}</template>
-      </el-table-column>
-      <el-table-column label="约定付款日" prop="dueDate" min-width="120" />
-      <el-table-column label="进项票" min-width="90" align="center">
-        <template #default="{ row }">
-          <el-tag :type="INPUT_INVOICE_STATUS_TAGS[row.inputInvoiceStatus ?? 'none']" size="small">
-            {{ INPUT_INVOICE_STATUS_LABELS[row.inputInvoiceStatus ?? 'none'] }}
-          </el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column label="状态" min-width="120" align="center">
-        <template #default="{ row }">
-          <el-tag v-if="row.status === 'paid'" type="success" size="small">已付</el-tag>
-          <el-tag v-else-if="row.cashSufficient" type="warning" size="small">可付款</el-tag>
-          <el-tag v-else-if="row.conditionMet === false" type="info" size="small">等待关联期次核销</el-tag>
-          <!-- 期次早就收清了、这笔还没付：提醒一句，付款按钮本来就会校验资金，不拦人 -->
-          <el-tooltip v-else-if="row.linkWarning" :content="row.linkWarning" placement="top">
-            <el-tag type="warning" size="small">条件已成立，待付款</el-tag>
-          </el-tooltip>
-          <el-tag v-else type="info" size="small">可用资金差 {{ formatAmount(row.cashShortfall) }}</el-tag>
-        </template>
-      </el-table-column>
-      <!-- 约定了付款日却迟迟没付：最该先处理的，单独一列，不抢「资金够不够」这列的位置 -->
-      <el-table-column label="约期" min-width="110" align="center">
-        <template #default="{ row }">
-          <el-tooltip
-            v-if="row.status === 'open' && overdueDays(row.dueDate) > 0"
-            :content="`约定 ${row.dueDate} 付款，已过 ${overdueDays(row.dueDate)} 天还没付`"
-          >
-            <el-tag type="danger" size="small">逾期 {{ overdueDays(row.dueDate) }} 天</el-tag>
-          </el-tooltip>
-          <el-button
-            v-else-if="row.status === 'open' && !row.dueDate"
-            link
-            type="warning"
-            size="small"
-            v-hasPermi="['channel:payable:update']"
-            @click="openForm(row)"
-            >未约付款日</el-button
-          >
-          <!-- 已付 / 没有约期的待付：这里原本是一片空白，把「还有几天到期」补上，不用自己去数 -->
-          <span v-else-if="row.status === 'open'" class="payable-due-soon">
-            {{ dueSoonText(row.dueDate) }}
-          </span>
-          <span v-else class="payable-due-muted">已付</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="操作" width="140" align="center" fixed="right">
-        <template #default="{ row }">
-          <el-button
-v-if="row.status === 'open' && row.cashSufficient" v-hasPermi="['channel:payable:update']"
-        link type="success" @click="confirmPay(row)">确认付款</el-button>
-      <el-button link type="primary" v-hasPermi="['channel:payable:update']" @click="openForm(row)">编辑</el-button>
-          <el-button link type="danger" v-hasPermi="['channel:payable:delete']" @click="remove(row)">删除</el-button>
-          <el-button
-v-if="row.status === 'open' && !row.cashSufficient && canSecret"
-            v-hasPermi="['channel:payable:update']" link type="warning" @click="confirmPay(row, true)">
-            特批垫付
-          </el-button>
-        </template>
-      </el-table-column>
-      <template #empty><el-empty description="暂无应付记录" :image-size="80" /></template>
-    </el-table>
+    <div
+      v-else
+      class="payable-table-wrap"
+      :class="{ cd: isLiquid }"
+      :data-glass="isLiquid ? 'table' : undefined"
+    >
+      <el-table v-loading="loading" :data="list" :stripe="true">
+        <el-table-column
+          v-bind="
+            isLiquid
+              ? { minWidth: 116, showOverflowTooltip: true }
+              : { minWidth: 180, showOverflowTooltip: true }
+          "
+          label="项目"
+        >
+          <template #default="{ row }">{{ row.opportunityName || row.opportunityId }}</template>
+        </el-table-column>
+        <el-table-column
+          v-bind="
+            isLiquid
+              ? { minWidth: 78, showOverflowTooltip: true }
+              : { minWidth: 150, showOverflowTooltip: true }
+          "
+          label="收款方"
+          prop="payee"
+        />
+        <el-table-column
+          v-bind="isLiquid ? { width: 88, showOverflowTooltip: true } : { minWidth: 90 }"
+          label="成本类别"
+          align="center"
+        >
+          <template #default="{ row }">{{
+            COST_CATEGORY_LABELS[row.costCategory ?? 'outsource']
+          }}</template>
+        </el-table-column>
+        <el-table-column
+          v-bind="isLiquid ? { minWidth: 120, showOverflowTooltip: true } : { minWidth: 130 }"
+          label="应付金额"
+          align="right"
+        >
+          <template #default="{ row }">{{ formatMoneyExact(row.amount) }}</template>
+        </el-table-column>
+        <el-table-column
+          v-bind="isLiquid ? { minWidth: 120, showOverflowTooltip: true } : { minWidth: 130 }"
+          label="项目已回款"
+          align="right"
+        >
+          <template #default="{ row }">{{ formatMoneyExact(row.receivedAmount) }}</template>
+        </el-table-column>
+        <el-table-column
+          v-bind="isLiquid ? { minWidth: 110 } : { minWidth: 120 }"
+          label="约定付款日"
+          prop="dueDate"
+        >
+          <template #default="{ row }">{{ row.dueDate || '—' }}</template>
+        </el-table-column>
+        <el-table-column
+          v-bind="isLiquid ? { width: 78 } : { minWidth: 90 }"
+          label="进项票"
+          align="center"
+        >
+          <template #default="{ row }">
+            <el-tag
+              :type="INPUT_INVOICE_STATUS_TAGS[row.inputInvoiceStatus ?? 'none']"
+              size="small"
+            >
+              {{ INPUT_INVOICE_STATUS_LABELS[row.inputInvoiceStatus ?? 'none'] }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column
+          v-bind="isLiquid ? { minWidth: 126 } : { minWidth: 120 }"
+          label="状态"
+          align="center"
+        >
+          <template #default="{ row }">
+            <el-tag v-if="row.status === 'paid'" type="success" size="small">已付</el-tag>
+            <el-tag v-else-if="row.cashSufficient" type="warning" size="small">可付款</el-tag>
+            <el-tag v-else-if="row.conditionMet === false" type="info" size="small"
+              >等待关联期次核销</el-tag
+            >
+            <!-- 期次早就收清了、这笔还没付：提醒一句，付款按钮本来就会校验资金，不拦人 -->
+            <el-tooltip v-else-if="row.linkWarning" :content="row.linkWarning" placement="top">
+              <el-tag type="warning" size="small">条件已成立，待付款</el-tag>
+            </el-tooltip>
+            <el-tag v-else type="info" size="small"
+              >可用资金差 {{ formatMoneyExact(row.cashShortfall) }}</el-tag
+            >
+          </template>
+        </el-table-column>
+        <!-- 约定了付款日却迟迟没付：最该先处理的，单独一列，不抢「资金够不够」这列的位置 -->
+        <el-table-column
+          v-bind="isLiquid ? { width: 80 } : { minWidth: 110 }"
+          label="还有几天"
+          align="center"
+        >
+          <template #default="{ row }">
+            <el-tooltip
+              v-if="row.status === 'open' && overdueDays(row.dueDate) > 0"
+              :content="`约定 ${row.dueDate} 付款，已过 ${overdueDays(row.dueDate)} 天还没付`"
+            >
+              <el-tag type="danger" size="small">逾期 {{ overdueDays(row.dueDate) }} 天</el-tag>
+            </el-tooltip>
+            <el-button
+              v-else-if="row.status === 'open' && !row.dueDate"
+              link
+              type="warning"
+              size="small"
+              v-hasPermi="['channel:payable:update']"
+              @click="openForm(row)"
+              >未约付款日</el-button
+            >
+            <!-- 已付 / 没有约期的待付：这里原本是一片空白，把「还有几天到期」补上，不用自己去数 -->
+            <span v-else-if="row.status === 'open'" class="payable-due-soon">
+              {{ dueSoonText(row.dueDate) }}
+            </span>
+            <span v-else class="payable-due-muted">已付</span>
+          </template>
+        </el-table-column>
+        <el-table-column width="120" label="操作" align="center" fixed="right">
+          <template #default="{ row }">
+            <el-button
+              v-if="row.status === 'open' && row.cashSufficient"
+              v-hasPermi="['channel:payable:update']"
+              link
+              type="success"
+              @click="confirmPay(row)"
+              >确认付款</el-button
+            >
+            <el-button
+              link
+              type="primary"
+              v-hasPermi="['channel:payable:update']"
+              @click="openForm(row)"
+              >编辑</el-button
+            >
+            <el-button
+              link
+              type="danger"
+              v-hasPermi="['channel:payable:delete']"
+              @click="remove(row)"
+              >删除</el-button
+            >
+            <el-button
+              v-if="row.status === 'open' && !row.cashSufficient && canSecret"
+              v-hasPermi="['channel:payable:update']"
+              link
+              type="warning"
+              @click="confirmPay(row, true)"
+            >
+              特批垫付
+            </el-button>
+          </template>
+        </el-table-column>
+        <template #empty><el-empty description="暂无应付记录" :image-size="80" /></template>
+      </el-table>
+    </div>
   </ContentWrap>
 
-  <Drawer v-model="visible" title="背靠背应付" width="480px">
+  <Drawer v-model="visible" title="收到钱再付的款" width="480px">
     <el-form :model="form" label-position="top" class="payable-form">
       <section class="ap-form-group">
         <div class="ap-form-group__title">
@@ -139,7 +227,11 @@ v-if="row.status === 'open' && !row.cashSufficient && canSecret"
             <div class="af-cell__body">
               <el-form-item required>
                 <el-radio-group v-model="form.costCategory">
-                  <el-radio-button v-for="(label, key) in COST_CATEGORY_LABELS" :key="key" :value="key">
+                  <el-radio-button
+                    v-for="(label, key) in COST_CATEGORY_LABELS"
+                    :key="key"
+                    :value="key"
+                  >
                     {{ label }}
                   </el-radio-button>
                 </el-radio-group>
@@ -186,7 +278,8 @@ v-if="row.status === 'open' && !row.cashSufficient && canSecret"
               placeholder="可选，绑定后该期核销到账才允许付款"
             />
             <div v-else-if="form.linkedReceivablePlanId" class="payable-form__muted is-warn">
-              已绑定第 {{ form.linkedReceivablePlanId }} 号期次，但缺关联合同；补选合同后可重新绑定。
+              已绑定第
+              {{ form.linkedReceivablePlanId }} 号期次，但缺关联合同；补选合同后可重新绑定。
             </div>
             <div v-else class="payable-form__muted">先选关联合同，才能绑定上游收款期次。</div>
           </el-form-item>
@@ -262,7 +355,9 @@ v-if="row.status === 'open' && !row.cashSufficient && canSecret"
             </el-form-item>
           </div>
         </div>
-        <div class="af-foot-note">绑定上游收款期次后，该期核销到账才允许付款；没绑定的按约定付款日提醒。</div>
+        <div class="af-foot-note"
+          >绑定上游收款期次后，该期核销到账才允许付款；没绑定的按约定付款日提醒。</div
+        >
       </section>
     </el-form>
     <template #footer>
@@ -278,12 +373,19 @@ import OpportunitySelect from '../components/OpportunitySelect.vue'
 import ContractSelect from '../components/ContractSelect.vue'
 import ReceivablePlanSelect from '../components/ReceivablePlanSelect.vue'
 import ChannelUploadFile from '../components/ChannelUploadFile.vue'
-import { formatAmount, formatWan } from '../components/useChannelFormat'
+import { formatMoneyExact, formatWan } from '../components/useChannelFormat'
 import ChIcon from '../components/ChIcon.vue'
 import ChBadge from '../components/ChBadge.vue'
 import { useChannelPerm } from '../components/useChannelPerm'
+import { useUiEdition } from '@/hooks/web/useUiEdition'
 
 defineOptions({ name: 'ChannelPayable' })
+
+/**
+ * 九期 Phase 3：新版去掉会叠字的固定列操作单元格（探针 fixedColOverlap 必须为 0），
+ * classic 老版保持原 fixed="right" 零污染。
+ */
+const { isLiquid } = useUiEdition()
 
 /** 扩展字段的展示口径：与后端 PayableSaveReqVO 校验的白名单一致 */
 const COST_CATEGORY_LABELS: Record<NonNullable<Payable['costCategory']>, string> = {
@@ -320,7 +422,9 @@ const form = reactive<Payable>({
   dueDate: null,
   status: 'open',
   paidDate: null,
-  remark: ''
+  remark: '',
+  // R5-07：打开编辑时记下当时的版本号，保存时回传，后端据此防止后写覆盖
+  lockVersion: undefined
 })
 
 /** 已过约定付款日几天：只对未付且有约定付款日的算，避免把已付的单标红 */
@@ -380,7 +484,8 @@ const openForm = (row?: Payable) => {
     inputInvoiceStatus: row?.inputInvoiceStatus ?? 'none',
     inputTaxRate: row?.inputTaxRate ?? undefined,
     inputInvoiceNo: row?.inputInvoiceNo ?? '',
-    fileIds: row?.fileIds ?? ''
+    fileIds: row?.fileIds ?? '',
+    lockVersion: row?.lockVersion
   })
   visible.value = true
 }
@@ -473,5 +578,49 @@ onMounted(load)
 .payable-due-muted {
   font-size: 12px;
   color: var(--el-text-color-placeholder);
+}
+</style>
+
+<style lang="scss" scoped>
+/* ------------------------------------------------------------------ */
+/* 九期 Phase 3：应付台账 LiquidGlass 令牌体系（classic 老版零污染）    */
+/* ------------------------------------------------------------------ */
+html[data-ui-edition='liquid'] .payable-due-soon {
+  color: var(--tx2);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+html[data-ui-edition='liquid'] .payable-due-muted {
+  color: var(--tx3);
+}
+
+/* 金额列：等宽数字 + 右对齐（口径唯一入口仍是 useChannelFormat） */
+html[data-ui-edition='liquid'] :deep(.el-table .is-right .cell) {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+/* 应付台账表格容器：透明底 + 圆角 --r（classic 固定列实底规则不动） */
+html[data-ui-edition='liquid'] .payable-table-wrap {
+  padding: 6px 8px;
+  background: transparent;
+  border-radius: var(--r);
+}
+
+/* 暗黑极光下 plain 浅蓝字对比不足：「新增应付」按主操作实底高对比呈现 */
+html[data-ui-edition='liquid'] .payable-new-btn.el-button.is-plain {
+  color: var(--ink-ctl-tx);
+  background: var(--ink-ctl);
+  border-color: transparent;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+html[data-ui-edition='liquid'] .payable-new-btn.el-button.is-plain:hover,
+html[data-ui-edition='liquid'] .payable-new-btn.el-button.is-plain:focus {
+  color: var(--ink-ctl-tx);
+  background: var(--ink-ctl);
+  border-color: transparent;
+  opacity: 0.88;
 }
 </style>

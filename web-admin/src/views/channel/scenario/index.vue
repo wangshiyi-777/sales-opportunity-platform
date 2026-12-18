@@ -50,13 +50,13 @@
     <div class="mb-8px font-600">推演结果</div>
     <el-descriptions :column="3" border class="mb-12px">
       <el-descriptions-item label="推演前欠款合计">
-        {{ formatAmount(result.totalCurrentDebt) }}
+        {{ formatMoneyExact(result.totalCurrentDebt) }}
       </el-descriptions-item>
       <el-descriptions-item label="本次新增差额">
-        {{ formatAmount(result.totalNewGap) }}
+        {{ formatMoneyExact(result.totalNewGap) }}
       </el-descriptions-item>
       <el-descriptions-item label="推演后欠款合计">
-        {{ formatAmount(result.totalAfterDebt) }}
+        {{ formatMoneyExact(result.totalAfterDebt) }}
       </el-descriptions-item>
     </el-descriptions>
 
@@ -65,16 +65,16 @@
         <template #default="{ row }">{{ row.channelName || '未指定渠道' }}</template>
       </el-table-column>
       <el-table-column label="开发成本差额" min-width="140" align="right">
-        <template #default="{ row }">{{ formatAmount(row.costGap) }}</template>
+        <template #default="{ row }">{{ formatMoneyExact(row.costGap) }}</template>
       </el-table-column>
       <el-table-column label="实际收款差额" min-width="140" align="right">
-        <template #default="{ row }">{{ formatAmount(row.collectionGap) }}</template>
+        <template #default="{ row }">{{ formatMoneyExact(row.collectionGap) }}</template>
       </el-table-column>
       <el-table-column label="计入欠款差额" min-width="130" align="right">
-        <template #default="{ row }">{{ formatAmount(row.projectGap) }}</template>
+        <template #default="{ row }">{{ formatMoneyExact(row.projectGap) }}</template>
       </el-table-column>
       <el-table-column label="渠道推演前欠款" min-width="140" align="right">
-        <template #default="{ row }">{{ formatAmount(row.currentChannelDebt) }}</template>
+        <template #default="{ row }">{{ formatMoneyExact(row.currentChannelDebt) }}</template>
       </el-table-column>
       <el-table-column label="渠道推演后欠款" min-width="140" align="right">
         <template #default="{ row }">
@@ -83,7 +83,7 @@
               'text-[var(--el-color-danger)]': row.afterChannelDebt > row.currentChannelDebt
             }"
           >
-            {{ formatAmount(row.afterChannelDebt) }}
+            {{ formatMoneyExact(row.afterChannelDebt) }}
           </span>
         </template>
       </el-table-column>
@@ -94,13 +94,13 @@
         <template #default="{ row }">{{ row.channelName || '未指定渠道' }}</template>
       </el-table-column>
       <el-table-column label="推演前欠款" min-width="140" align="right">
-        <template #default="{ row }">{{ formatAmount(row.currentDebt) }}</template>
+        <template #default="{ row }">{{ formatMoneyExact(row.currentDebt) }}</template>
       </el-table-column>
       <el-table-column label="本次新增" min-width="140" align="right">
-        <template #default="{ row }">{{ formatAmount(row.newGap) }}</template>
+        <template #default="{ row }">{{ formatMoneyExact(row.newGap) }}</template>
       </el-table-column>
       <el-table-column label="推演后欠款" min-width="140" align="right">
-        <template #default="{ row }">{{ formatAmount(row.afterDebt) }}</template>
+        <template #default="{ row }">{{ formatMoneyExact(row.afterDebt) }}</template>
       </el-table-column>
       <template #empty><el-empty description="暂无渠道数据" :image-size="60" /></template>
     </el-table>
@@ -110,7 +110,7 @@
 <script setup lang="ts">
 import { ScenarioApi, ScenarioProjectInput, ScenarioSimulate } from '@/api/channel/scenario'
 import ChannelPartySelect from '../debt/PartySelect.vue'
-import { formatAmount } from '../components/useChannelFormat'
+import { formatMoneyExact } from '../components/useChannelFormat'
 
 defineOptions({ name: 'ChannelScenario' })
 

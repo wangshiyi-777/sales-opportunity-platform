@@ -19,21 +19,28 @@
       class="opp-form"
     >
       <!-- ① 项目归属与合作主渠道（新建时选渠道；编辑时阶段只读展示） -->
-      <section class="ap-form-group" :class="{ 'is-focused-group': focusKey === 'channel', 'ap-inset-mode': isApple }">
+      <section
+        class="ap-form-group"
+        :class="{ 'is-focused-group': focusKey === 'channel', 'ap-inset-mode': isApple }"
+      >
         <div class="ap-form-group__title">
           <ChIcon name="building" :size="13" />
           <span>项目归属与合作主渠道</span>
           <span v-if="formType === 'create'" class="ap-form-group__hint">
-            <ChBadge tone="cobalt" icon="ring" :progress="formData.primaryChannelPartyId ? 100 : 40">
+            <ChBadge
+              tone="cobalt"
+              icon="ring"
+              :progress="formData.primaryChannelPartyId ? 100 : 40"
+            >
               就绪度 {{ readyCount }}/4
             </ChBadge>
           </span>
         </div>
         <div class="opp-row opp-row--name">
-          <span class="opp-row__label"><ChIcon name="folder" :size="14" />商机名称</span>
+          <span class="opp-row__label"><ChIcon name="folder" :size="14" />商机名称<span class="text-[var(--el-color-danger)]">*</span></span>
           <div class="opp-row__value">
             <el-form-item label="" prop="name" class="opp-item">
-              <el-input v-model="formData.name" placeholder="例如：太仓港务 — 闸口预约二期" />
+              <el-input v-model="formData.name" aria-label="商机名称" placeholder="例如：太仓港务 — 闸口预约二期" />
             </el-form-item>
           </div>
         </div>
@@ -64,7 +71,10 @@
         <div class="opp-row">
           <span class="opp-row__label"><ChIcon name="layers" :size="14" />当前阶段</span>
           <div class="opp-row__value opp-row__static">
-            <dict-tag :type="DICT_TYPE.CHANNEL_OPPORTUNITY_STAGE" :value="formData.stage ?? 'new'" />
+            <dict-tag
+              :type="DICT_TYPE.CHANNEL_OPPORTUNITY_STAGE"
+              :value="formData.stage ?? 'new'"
+            />
           </div>
         </div>
         <div class="opp-row">
@@ -92,7 +102,7 @@
           <div class="opp-money__cell opp-field-budget">
             <div class="opp-money__label">客户预算</div>
             <el-form-item label="" prop="customerBudget" class="opp-item">
-              <el-input v-model="formData.customerBudget" placeholder="0.00"
+              <el-input v-model="formData.customerBudget" aria-label="客户预算" placeholder="0.00"
                 ><template #append>元</template></el-input
               >
             </el-form-item>
@@ -100,7 +110,7 @@
           <div class="opp-money__cell">
             <div class="opp-money__label">渠道约定价</div>
             <el-form-item label="" prop="awardedAmount" class="opp-item">
-              <el-input v-model="formData.awardedAmount" placeholder="0.00"
+              <el-input v-model="formData.awardedAmount" aria-label="渠道约定价" placeholder="0.00"
                 ><template #append>元</template></el-input
               >
             </el-form-item>
@@ -108,7 +118,7 @@
           <div class="opp-money__cell">
             <div class="opp-money__label">预计本方合同</div>
             <el-form-item label="" prop="expectedContractAmount" class="opp-item">
-              <el-input v-model="formData.expectedContractAmount" placeholder="0.00"
+              <el-input v-model="formData.expectedContractAmount" aria-label="预计本方合同" placeholder="0.00"
                 ><template #append>元</template></el-input
               >
             </el-form-item>
@@ -129,7 +139,7 @@
             </div>
           </div>
           <div class="opp-row opp-row--flat opp-row--plain">
-            <span class="opp-row__label"><ChIcon name="alert-circle" :size="14" />接单影响</span>
+            <span class="opp-row__label"><ChIcon name="alert-circle" :size="14" />接这单后的变化</span>
             <div class="opp-row__value opp-row__static">
               {{ estimate ? '按当前价格已算出' : '填了价格自动估算' }}
             </div>
@@ -137,16 +147,16 @@
         </div>
         <div v-if="canSecret && estimate" class="opp-estimate">
           <div class="opp-estimate__row">
-            <span>本项目开发成本差额</span><b>{{ formatAmount(estimate.costGap, '') }}</b>
+            <span>本项目开发成本差额</span><b>{{ formatMoneyExact(estimate.costGap) }}</b>
           </div>
           <div class="opp-estimate__row">
-            <span>本项目实际收款差额</span><b>{{ formatAmount(estimate.collectionGap, '') }}</b>
+            <span>本项目实际收款差额</span><b>{{ formatMoneyExact(estimate.collectionGap) }}</b>
           </div>
           <div class="opp-estimate__row">
             <span>该渠道欠款</span>
             <b>
-              {{ formatAmount(estimate.currentDebt, '') }} →
-              {{ formatAmount(estimate.afterDebt, '') }}
+              {{ formatMoneyExact(estimate.currentDebt) }} →
+              {{ formatMoneyExact(estimate.afterDebt) }}
             </b>
           </div>
           <div v-if="estimate.avgPriceCutRate != null" class="opp-estimate__row">
@@ -155,7 +165,7 @@
           </div>
           <div v-if="estimate.suggestedContractAmount != null" class="opp-estimate__row">
             <span>按历史推算预计合同价</span>
-            <b>{{ formatAmount(estimate.suggestedContractAmount, '') }}</b>
+            <b>{{ formatMoneyExact(estimate.suggestedContractAmount) }}</b>
           </div>
           <div v-for="(warn, index) in estimate.warnings" :key="index" class="opp-estimate__warn">
             {{ warn }}
@@ -194,7 +204,7 @@ import ChIcon from '../components/ChIcon.vue'
 import ChBadge from '../components/ChBadge.vue'
 import { getSimpleUserList, UserVO } from '@/api/system/user'
 import { DebtApi, DebtSimulate } from '@/api/channel/debt'
-import { formatAmount } from '../components/useChannelFormat'
+import { formatMoneyExact } from '../components/useChannelFormat'
 import { useChannelPerm } from '../components/useChannelPerm'
 import { useUiEdition } from '@/hooks/web/useUiEdition'
 
@@ -237,7 +247,9 @@ const readyCount = computed(() => {
   if (hasCustomerContact.value) n += 1
   return n
 })
-const readinessText = computed(() => (readyCount.value >= 4 ? '四项都齐了，可以直接建单' : '缺的可以留空，后面随时补'))
+const readinessText = computed(() =>
+  readyCount.value >= 4 ? '四项都齐了，可以直接建单' : '缺的可以留空，后面随时补'
+)
 
 /**
  * 点「主渠道 / 客户预算 / 预计签约日」那几格时给所在分组盒淡淡描一层钴蓝引导，
@@ -262,6 +274,9 @@ const searchParties = async (name: string) => {
 const resetForm = () => {
   formData.value = { currency: 'CNY', stage: 'new', ownerUserId: useUserStore().getUser.id }
   estimate.value = undefined
+  // 复位时丢弃在途预估：清定时器并递增序号，避免旧请求迟到写回
+  if (estimateTimer) clearTimeout(estimateTimer)
+  estimateSeq++
   focusKey.value = ''
   formRef.value?.resetFields()
 }
@@ -289,6 +304,8 @@ const onClosed = () => {
 /** 接单影响预估 */
 const estimate = ref<DebtSimulate>()
 let estimateTimer: ReturnType<typeof setTimeout> | undefined
+/** R7-10：请求序号防迟到覆盖——后发的模拟结果回来前，早先那条即使晚到也丢弃 */
+let estimateSeq = 0
 const toNum = (value: unknown) => {
   const raw = String(value ?? '')
     .replace(/,/g, '')
@@ -301,24 +318,33 @@ const refreshEstimate = () => {
   const agreed = toNum(formData.value.agreedPrice)
   const expected = toNum(formData.value.expectedContractAmount)
   if (cost === null && agreed === null && expected === null) {
+    // 金额全清空：丢弃在途预估，清定时器并递增序号防迟到覆盖
+    if (estimateTimer) clearTimeout(estimateTimer)
+    estimateSeq++
     estimate.value = undefined
     return
   }
   if (estimateTimer) clearTimeout(estimateTimer)
   estimateTimer = setTimeout(async () => {
+    const seq = ++estimateSeq
     try {
-      estimate.value = await DebtApi.simulate({
+      const data = await DebtApi.simulate({
         channelPartyId: formData.value.primaryChannelPartyId || undefined,
         opportunityId: formType.value === 'update' ? formData.value.id : undefined,
         costPrice: cost,
         agreedPrice: agreed,
         expectedContractAmount: expected
       })
+      if (seq === estimateSeq) estimate.value = data
     } catch {
-      estimate.value = undefined
+      if (seq === estimateSeq) estimate.value = undefined
     }
   }, 300)
 }
+// R7-10：组件卸载时清掉待触发的防抖定时器，避免延迟回调落在已卸载组件上
+onUnmounted(() => {
+  if (estimateTimer) clearTimeout(estimateTimer)
+})
 watch(
   () => [
     formData.value.costPrice,
@@ -330,8 +356,15 @@ watch(
 )
 
 const submitForm = async () => {
-  await formRef.value.validate()
+  // 先上锁再校验：校验是异步的，旧写法在校验期间连点两次「保存」会建出两条重复商机
+  if (formLoading.value) return
   formLoading.value = true
+  try {
+    await formRef.value.validate()
+  } catch (error) {
+    formLoading.value = false
+    throw error
+  }
   try {
     const data: Opportunity = {
       id: formData.value.id,
@@ -405,13 +438,14 @@ defineExpose({ open })
   flex: none;
   gap: 7px;
   align-items: center;
-  width: 94px;
+  width: 104px;
   font-size: 12.5px;
   color: var(--ap-ink-2, var(--el-text-color-regular));
+  white-space: nowrap;
 }
 
 .opp-row--name .opp-row__label {
-  width: 76px;
+  width: 104px;
 }
 
 .opp-row__value {
@@ -427,7 +461,7 @@ defineExpose({ open })
   color: var(--ap-ink-1, var(--el-text-color-primary));
 }
 
-html[data-ui-edition='apple'] .opp-row__static {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .opp-row__static {
   justify-content: flex-end;
   font-weight: 500;
 }
@@ -445,7 +479,7 @@ html[data-ui-edition='apple'] .opp-row__static {
   padding-bottom: 10px;
 }
 
-html[data-ui-edition='apple'] .opp-money :deep(.el-input__inner) {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .opp-money :deep(.el-input__inner) {
   font-family: var(--ap-font-num);
   font-size: 14.5px;
   font-weight: 500;
@@ -453,7 +487,7 @@ html[data-ui-edition='apple'] .opp-money :deep(.el-input__inner) {
   font-variant-numeric: tabular-nums;
 }
 
-html[data-ui-edition='apple'] .ap-inset-mode .opp-item--remark {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) .ap-inset-mode .opp-item--remark {
   padding: 6px 0 8px;
   border-top: 0.5px solid var(--ap-line-soft);
 }

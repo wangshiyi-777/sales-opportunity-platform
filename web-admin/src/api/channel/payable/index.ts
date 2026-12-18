@@ -28,6 +28,8 @@ export interface Payable {
   inputTaxRate?: number | null
   inputInvoiceNo?: string
   fileIds?: string
+  /** 并发版本：编辑打开时记下，保存时回传，后端据此防止后写覆盖 */
+  lockVersion?: number
 }
 
 export const PayableApi = {

@@ -55,7 +55,7 @@ const remainingRouter: AppRouteRecordRaw[] = [
     component: Layout,
     redirect: '/index',
     name: 'Home',
-    meta: {},
+    meta: { hidden: true },
     children: [
       {
         path: 'index',
@@ -64,6 +64,7 @@ const remainingRouter: AppRouteRecordRaw[] = [
         meta: {
           title: t('router.home'),
           icon: 'ep:home-filled',
+          hidden: true,
           noCache: false,
           affix: true
         }

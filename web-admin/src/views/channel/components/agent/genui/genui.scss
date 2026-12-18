@@ -1,0 +1,213 @@
+/* Generative UI 一期样式：全部挂在 .agent-genui 下，不污染抽屉外与经典老版。 */
+.agent-genui {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--el-text-color-primary);
+  word-break: break-word;
+}
+
+.agent-genui__stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.agent-genui__stack.is-row {
+  flex-direction: row;
+  align-items: stretch;
+}
+
+.agent-genui__stack.is-row > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.agent-genui__stack.is-wrap {
+  flex-wrap: wrap;
+}
+
+.agent-genui__stack.gap-none {
+  gap: 0;
+}
+
+.agent-genui__stack.gap-s {
+  gap: 8px;
+}
+
+.agent-genui__stack.gap-m {
+  gap: 12px;
+}
+
+.agent-genui__stack.gap-l {
+  gap: 18px;
+}
+
+.agent-genui__card {
+  padding: 10px 12px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 10px;
+}
+
+/* 白卡内再套卡：降级为「标题 + 细分割线」，不再叠一层边框 */
+.agent-genui__card.is-nested {
+  padding: 10px 0 0;
+  border: 0;
+  border-top: 1px solid var(--el-border-color-lighter);
+  border-radius: 0;
+}
+
+.agent-genui__card-title {
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.agent-genui__card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.agent-genui__text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--el-text-color-primary);
+}
+
+.agent-genui__text.is-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.agent-genui__text.is-hint {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.agent-genui__stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 10px;
+  background: var(--el-fill-color-lighter);
+  border-radius: 8px;
+}
+
+.agent-genui__stat-label {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.agent-genui__stat-value {
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--el-text-color-primary);
+}
+
+.agent-genui__stat-value.is-amount {
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-genui__stat.tone-danger .agent-genui__stat-value {
+  color: var(--el-color-danger);
+}
+
+.agent-genui__stat.tone-success .agent-genui__stat-value {
+  color: var(--el-color-success);
+}
+
+.agent-genui__stat-hint {
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+}
+
+.agent-genui__table {
+  overflow-x: auto;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+}
+
+.agent-genui__table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.agent-genui__table th,
+.agent-genui__table td {
+  padding: 7px 12px;
+  text-align: left;
+  white-space: nowrap;
+  border-top: 1px solid var(--el-border-color-lighter);
+}
+
+.agent-genui__table th {
+  font-weight: 500;
+  color: var(--el-text-color-secondary);
+  border-top: 0;
+  background: var(--el-fill-color-light);
+}
+
+.agent-genui__table .is-amount {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-genui__chart {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.agent-genui__chart-title {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.agent-genui__chart-canvas {
+  width: 100%;
+  height: 240px;
+}
+
+.agent-genui__btn {
+  padding: 5px 12px;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--el-text-color-regular);
+  cursor: pointer;
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 14px;
+}
+
+.agent-genui__btn:hover:not(:disabled) {
+  color: var(--el-color-primary);
+  border-color: var(--el-color-primary-light-5);
+}
+
+.agent-genui__btn.is-primary {
+  color: var(--el-color-primary);
+  border-color: var(--el-color-primary-light-5);
+}
+
+.agent-genui__btn:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.agent-genui__plain {
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--el-text-color-primary);
+  white-space: pre-wrap;
+}

@@ -183,7 +183,7 @@ const toDocument = () => {
   box-shadow: var(--ap-shadow-card);
 }
 
-:global(html[data-ui-edition='apple']) .user-name {
+:global(html:is([data-ui-edition='apple'], [data-ui-edition='liquid'])) .user-name {
   font-size: 12.5px;
   font-weight: 500;
   color: var(--ap-ink-1);

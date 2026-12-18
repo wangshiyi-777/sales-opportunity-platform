@@ -14,8 +14,12 @@
     <div class="snap">
       <div class="snap__title">对外沟通口径</div>
       <div class="snap__text">{{ sentence }}</div>
-      <div class="snap__hint">括号里是其中已经逾期、要先讲清楚的那一部分；复制后这串数字和时点就固定住了。</div>
-      <el-button type="primary" size="small" class="snap__btn" :loading="copying" @click="copy">复制这句话</el-button>
+      <div class="snap__hint"
+        >括号里是其中已经逾期、要先讲清楚的那一部分；复制后这串数字和时点就固定住了。</div
+      >
+      <el-button type="primary" size="small" class="snap__btn" :loading="copying" @click="copy"
+        >复制这句话</el-button
+      >
     </div>
   </el-popover>
 </template>
@@ -73,7 +77,9 @@ const copy = async () => {
     area.select()
     const ok = document.execCommand('copy')
     document.body.removeChild(area)
-    ElMessage[ok ? 'success' : 'warning'](ok ? '已复制这句话' : '浏览器不给复制权限，请手动画选复制')
+    ElMessage[ok ? 'success' : 'warning'](
+      ok ? '已复制这句话' : '浏览器不给复制权限，请手动画选复制'
+    )
   } finally {
     copying.value = false
   }

@@ -6,7 +6,7 @@
       :model="queryParams"
       ref="queryFormRef"
       :inline="true"
-      label-width="68px"
+      label-width="auto"
     >
       <el-form-item label="所属商机" prop="opportunityId">
         <OpportunitySelect
@@ -129,7 +129,7 @@
         prop="ourCostAmount"
         :formatter="amountFormatter"
         sortable
-        min-width="120"
+        min-width="140"
       />
       <el-table-column
         v-if="!isHidden('settlementAmount')"
@@ -138,7 +138,7 @@
         prop="channelSettlementAmount"
         :formatter="amountFormatter"
         sortable
-        min-width="120"
+        min-width="140"
       />
       <el-table-column
         v-if="!isHidden('externalAmount')"
@@ -147,7 +147,7 @@
         prop="channelExternalAmount"
         :formatter="amountFormatter"
         sortable
-        min-width="120"
+        min-width="140"
       />
       <el-table-column
         v-if="!isHidden('currency')"

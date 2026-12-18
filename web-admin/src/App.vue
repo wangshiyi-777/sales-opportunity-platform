@@ -6,6 +6,7 @@ import { useDesign } from '@/hooks/web/useDesign'
 import { CACHE_KEY, useCache } from '@/hooks/web/useCache'
 import routerSearch from '@/components/RouterSearch/index.vue'
 import { initUiEdition, useUiEdition } from '@/hooks/web/useUiEdition'
+import { initLiquidAppearance } from '@/design/engine/useLiquidAppearance'
 
 defineOptions({ name: 'APP' })
 
@@ -36,8 +37,9 @@ const { wsCache } = useCache()
 const { isApple } = useUiEdition()
 
 /**
- * 七期 A-01：先把新老版模式挂到 <html data-ui-edition>。
- * 新版（apple）以亮色银雾为主舞台，没存过主题就先给亮色；老版（classic）保持原深蓝侧栏。
+ * 九期 Phase 0：先把新老版模式挂到 <html data-ui-edition>，再由外观引擎统一接管日/夜。
+ * 新版（liquid）以浅色静奢雾光为主舞台；老版（classic）保持原深蓝侧栏，
+ * 且切到 classic 时保留当时的日/夜状态，绝不强行改回暗黑或日间。
  */
 initUiEdition()
 
@@ -50,6 +52,9 @@ const setDefaultTheme = () => {
   appStore.setIsDark(isDarkTheme)
 }
 setDefaultTheme()
+
+// 九期：liquid 模式下由外观引擎（键 qd_lg_ui_v6）统一管理日/夜并联动 appStore
+initLiquidAppearance()
 </script>
 <template>
   <ConfigGlobal :size="currentSize">
@@ -86,7 +91,7 @@ body {
   height: 100%;
 }
 
-html[data-ui-edition='apple'] {
+html:is([data-ui-edition='apple'], [data-ui-edition='liquid']) {
   #app {
     background: var(--ap-bg-shell);
   }

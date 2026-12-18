@@ -30,7 +30,9 @@
       <el-descriptions-item label="凭证编号">{{ proof.evidenceId }}</el-descriptions-item>
       <el-descriptions-item label="内容哈希">{{ proof.contentHash }}</el-descriptions-item>
       <el-descriptions-item label="存证哈希">{{ proof.proofHash }}</el-descriptions-item>
-      <el-descriptions-item label="存证时间">{{ proof.stampedTime }}</el-descriptions-item>
+      <el-descriptions-item label="存证时间">{{
+        formatDateTime(proof.stampedTime)
+      }}</el-descriptions-item>
     </el-descriptions>
   </ContentWrap>
 
@@ -40,6 +42,12 @@
         <el-tag size="small" :type="verifyResult.stamped ? 'success' : 'info'">
           {{ verifyResult.stamped ? '已存证' : '未存证' }}
         </el-tag>
+      </el-descriptions-item>
+      <el-descriptions-item
+        v-if="verifyResult.stamped && verifyResult.stampedTime"
+        label="存证时间"
+      >
+        {{ formatDateTime(verifyResult.stampedTime) }}
       </el-descriptions-item>
       <el-descriptions-item v-if="verifyResult.stamped" label="校验结论">
         <el-tag size="small" :type="verifyResult.matched ? 'success' : 'danger'">
@@ -61,6 +69,7 @@
 
 <script setup lang="ts">
 import { EvidenceProof, EvidenceProofApi, EvidenceProofVerify } from '@/api/channel/evidenceproof'
+import { formatDateTime } from '../components/useChannelFormat'
 
 defineOptions({ name: 'ChannelEvidenceProof' })
 

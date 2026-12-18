@@ -29,10 +29,12 @@
       </el-table-column>
       <el-table-column label="来源" prop="source" width="140" show-overflow-tooltip />
       <el-table-column label="关联商机" min-width="160">
-        <template #default="{ row }">{{ row.opportunityName || '-' }}</template>
+        <template #default="{ row }">{{ row.opportunityName || '—' }}</template>
       </el-table-column>
       <el-table-column label="备注" prop="remark" min-width="160" show-overflow-tooltip />
-      <el-table-column label="登记人" prop="creator" width="100" />
+      <el-table-column label="登记人" width="110">
+        <template #default="{ row }">{{ creatorName(row.creator) }}</template>
+      </el-table-column>
       <template #empty>
         <el-empty description="还没有中标公告" :image-size="80" />
       </template>
@@ -75,8 +77,16 @@
 <script setup lang="ts">
 import { BidNotice, BidNoticeApi } from '@/api/channel/bidnotice'
 import OpportunitySelect from '../components/OpportunitySelect.vue'
+import { useChannelNames } from '../components/useChannelNames'
 
 defineOptions({ name: 'ChannelBidNotice' })
+
+/** 登记人存的是用户编号，列表里要显示姓名（e2e-full v4 P1-18） */
+const { userName, loadUsers } = useChannelNames()
+const creatorName = (creator?: string | null) => {
+  const id = Number(creator)
+  return Number.isInteger(id) && id > 0 ? userName(id) || creator || '—' : creator || '—'
+}
 
 /**
  * 只有 http/https 的链接才渲染成可点链接。
@@ -156,5 +166,8 @@ const submit = async () => {
   }
 }
 
-onMounted(getList)
+onMounted(() => {
+  loadUsers()
+  getList()
+})
 </script>

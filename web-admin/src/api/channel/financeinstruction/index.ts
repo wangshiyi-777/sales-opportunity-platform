@@ -103,7 +103,7 @@ export const FinanceInstructionApi = {
   mine: async (): Promise<FinanceInstruction[]> =>
     await request.get({ url: '/channel/finance-instruction/mine' }),
   /** 确认已到账：一步完成到账 + 核销 */
-  confirmReceipt: async (id: number, data: ReceiptConfirmRequest): Promise<number> =>
+  confirmReceipt: async (id: number, data: ReceiptConfirmRequest): Promise<{ receiptId: number; bankFee: string }> =>
     await request.put({ url: '/channel/finance-instruction/confirm-receipt', params: { id }, data }),
   notArrived: async (id: number, note?: string): Promise<boolean> =>
     await request.put({ url: '/channel/finance-instruction/not-arrived', params: { id, note } }),
