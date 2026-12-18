@@ -53,7 +53,11 @@ services:
       options:
         max-size: "20m"
         max-file: "3"
-    command: ["redis-server", "--appendonly", "yes"]
+    # 密码只放在 .env（REDIS_PASSWORD），不写进命令行；REDISCLI_AUTH 让容器内 redis-cli（健康检查、部署脚本清缓存）自动认证
+    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
     volumes:
       - redis-data:/data
     healthcheck:
@@ -101,6 +105,12 @@ services:
       CHANNEL_DEV_TOKEN_KEY: ${CHANNEL_DEV_TOKEN_KEY}
       # 全量 Excel 备份的落地目录（挂在宿主机 ./backup 上）
       CHANNEL_EXCEL_BACKUP_DIR: /opt/channel-sales/backup/excel
+      # 数据源账号走环境变量，不再出现在 java 命令行（ps 可见）；DB_USERNAME=channel_app，只授权业务库
+      SPRING_DATASOURCE_DYNAMIC_DATASOURCE_MASTER_USERNAME: ${DB_USERNAME}
+      SPRING_DATASOURCE_DYNAMIC_DATASOURCE_MASTER_PASSWORD: ${DB_APP_PASSWORD}
+      SPRING_DATASOURCE_DYNAMIC_DATASOURCE_SLAVE_USERNAME: ${DB_USERNAME}
+      SPRING_DATASOURCE_DYNAMIC_DATASOURCE_SLAVE_PASSWORD: ${DB_APP_PASSWORD}
+      SPRING_DATA_REDIS_PASSWORD: ${REDIS_PASSWORD}
     command:
       - java
       - -Xms512m
@@ -111,11 +121,7 @@ services:
       - /app/app.jar
       - --server.port=48080
       - "--spring.datasource.dynamic.datasource.master.url=jdbc:mysql://mysql:3306/${DB_NAME:-sales_platform}?useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&nullCatalogMeansCurrent=true&rewriteBatchedStatements=true"
-      - "--spring.datasource.dynamic.datasource.master.username=${DB_USERNAME:-root}"
-      - "--spring.datasource.dynamic.datasource.master.password=${DB_ROOT_PASSWORD}"
       - "--spring.datasource.dynamic.datasource.slave.url=jdbc:mysql://mysql:3306/${DB_NAME:-sales_platform}?useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&nullCatalogMeansCurrent=true&rewriteBatchedStatements=true"
-      - "--spring.datasource.dynamic.datasource.slave.username=${DB_USERNAME:-root}"
-      - "--spring.datasource.dynamic.datasource.slave.password=${DB_ROOT_PASSWORD}"
       - "--spring.data.redis.host=redis"
       - "--spring.data.redis.port=6379"
       - "--spring.data.redis.database=${REDIS_DATABASE:-0}"

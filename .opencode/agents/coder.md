@@ -1,7 +1,7 @@
 ---
 description: 写代码、跑门禁、自动部署上线、真机探针截屏与 Git 提交专用施工代理（deepseek-v4-1-flash-1017）。严格按主控派单与施工图纸落地，严禁自评 PASS。
 mode: subagent
-model: mymegic/mistral-vibe/deepseek-v4-1-flash-1017
+model: magpie/mistral-vibe/deepseek-v4-1-flash-1017
 permission:
   read: allow
   glob: allow

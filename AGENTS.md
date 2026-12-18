@@ -72,25 +72,30 @@
    ```bash
    cd web-admin && pnpm run ts:check
    ```
-3. **移动端 `/m/` 脚本语法检查**（若改动了 `web-admin/public/m/index.html`）：
+3. **Web 前端单元测试**（`useChannelFormat` / 路由重定向 / 兼容路由映射等纯逻辑用例）：
+   ```bash
+   cd web-admin && pnpm run test:unit
+   ```
+4. **移动端 `/m/` 脚本语法检查**（若改动了 `web-admin/public/m/index.html`）：
    ```bash
    node -e 'const fs=require("fs"),h=fs.readFileSync("web-admin/public/m/index.html","utf8"),m=h.match(/<script>([\s\S]*?)<\/script>/);new Function(m[1]);console.log("MOBILE_JS_OK")'
    ```
-4. **自动部署上线并校验 HTTP 200**：
+5. **自动部署上线并校验 HTTP 200**：
    ```bash
    bash deploy/deploy-live.sh
    ```
-5. **全场景真机视觉驱动与四分工协同总审闭环**（不限模块：整站全局样式/壳层导航、全部 75 页面、全部 95 弹出框/抽屉、经典老版零污染与移动端 `/m/` 均适用）：
-   - **项目级四模型严格分工（配置于 `opencode.json` 与 `.opencode/agents/`，严禁混用角色）**：
-     - **主对话总控（`opencode.json` 默认 `model`：`zai-glm-5-3`）**：纯文本总控与调度，负责沟通、拆单、调度与收尾，**严禁主对话亲自大面积读写业务源码，也严禁直接读取 `.png` 图片**；
-     - **写码施工（`@coder`：`deepseek-v4-1-flash-1017`）**：唯一全栈写码、跑本地门禁、`deploy-live.sh` 上线、`probe-live-ui.mjs` 截屏与 Git 提交执行者，**严禁自评 `PASS`**；
-     - **视觉识别（`@vision`：`zai-glm-5-3-flash`）**：只读 `.openchamber/screenshots/latest/*.png` 对照 `docs/product/design-refs/ref-1{a,b}-{day,night}.png` 输出客观《真机视觉观察与找茬清单（Visual Observation Note）》，**仅作多模态眼睛，严禁下 `PASS` 终审结论**；
-     - **视觉与源码总审（`@chief-critic`：`zai-glm-5-3`，不带 flash，`steps: 20`）**：独立审阅 `@coder` 源码与模板改动、`.rvtmp/ui-xray-summary.txt` 计算样式 X 光取证、`@vision` 看图挑刺清单以及经典老版零污染保护，**唯一拥有 `PASS` / `POLISH_AGAIN` 裁决权**。
-   - 凡涉及任何界面、弹窗、按钮或全局样式改动，部署后必由 `@coder` 实跑全站+交互态+老版三态无头 Chrome 探针（产出 0-token 像素门禁与 `.rvtmp/ui-xray-summary.txt` 计算样式 X 光报告；涉及移动端 `/m/` 加 `--strict-mobile`，全站终验加 `--strict-all`；若改了特定页面或弹窗，传 `--extra "<路由>|<名称>|<点击打开弹窗选择器>"` 与 `|dark` 定向截屏）：
+6. **全场景真机视觉驱动与四角色协同总审闭环**（不限模块：整站全局样式/壳层导航、全部页面、全部弹出框/抽屉、经典老版零污染与移动端 `/m/` 均适用）：
+   - **默认长期协作四角色分工（T3 Code `delegate_task` → `opencode` provider，严禁混用或擅自替换角色）**：
+     - **主对话总控（当前主会话 Agent）**：只负责任务拆解、通过 `delegate_task` 调度以下角色、合并问题清单、推动打回循环与最终总结交付，**严禁主对话亲自大面积读写业务源码**（仅允许处理评审后的 1~2 行极小收尾修补或跑只读核验）；
+     - **代码开发（`magpie/mistral-vibe/deepseek-v4-1-flash-1017`，`agent: "build"`）**：唯一全栈写码、跑本地门禁、`deploy-live.sh` 上线、`probe-live-ui.mjs` 截屏与回归测试执行者，**严禁自评 `PASS`**；
+     - **视觉识别与找茬（双模型并行只读，`agent: "plan"`）**：凡涉及 UI/样式/交互改动，**并行**派发 `magpie/raccoon/sn-deepseek-v4-1-flash-1017` 与 `magpie/raccoon/sn-minimax-m4` 只读审阅 `.openchamber/screenshots/latest/*.png`（及定向截图）与 `.rvtmp/ui-xray-summary.txt`，逐图找茬并输出客观 P0/P1/P2《视觉观察与问题清单》，**只提问题、不改代码、严禁下 `PASS` 终审结论**（纯后端无 UI 改动时自动跳过）；
+     - **评审与质量把控（`magpie/kiro/claude-opus-5.5`，`agent: "plan"`，只读）**：独立审阅代码改动、双维权限安全、门禁实跑结果、经典老版零污染保护以及双视觉合并后的问题清单，**唯一拥有 `PASS` / `POLISH_AGAIN` 裁决权，严禁亲自修改业务文件**。
+     - （注：完整 SOP 见 `.agents/skills/multi-model-dev-pipeline/SKILL.md` 及本机全局 `~/.gemini/config/skills/multi-model-dev-pipeline/SKILL.md`；如直接在独立 OpenCode CLI 中运行 `/marathon` / `/review` / `/spark` 等旧命令，则继续兼容 `opencode.json` 原有子代理配置。）
+   - 凡涉及任何界面、弹窗、按钮或全局样式改动，部署后必由代码开发角色实跑全站+交互态+老版三态无头 Chrome 探针（产出 0-token 像素门禁与 `.rvtmp/ui-xray-summary.txt` 计算样式 X 光报告；涉及移动端 `/m/` 加 `--strict-mobile`，全站终验加 `--strict-all`；若改了特定页面或弹窗，传 `--extra "<路由>|<名称>|<点击打开弹窗选择器>"` 与 `|dark` 定向截屏）：
      ```bash
      node backend/script/probe-live-ui.mjs
      ```
-   - 若 `@chief-critic` 任意一重审查未达标（`POLISH_AGAIN`），由主控当轮打回 `@coder` 继续打磨、重新 `deploy-live.sh` 上线、`@vision` 重看并交 `@chief-critic` 复审直至 `PASS`（`@coder` 只按正式图纸施工，严禁仅靠全局 CSS 敷衍弹窗或改动经典老版默认体验）。
+   - 若 Claude Opus 5.5 评审裁决为 `POLISH_AGAIN`，由主控打回 `magpie/mistral-vibe/deepseek-v4-1-flash-1017` 整改、重新跑门禁并 `deploy-live.sh` 上线、必要时双视觉重看，再新建 `delegate_task` 交 Claude Opus 5.5 复审直至 `PASS`（严禁仅靠全局 CSS 敷衍弹窗或改动经典老版默认体验）。
 
 ---
 

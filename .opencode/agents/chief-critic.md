@@ -1,7 +1,7 @@
 ---
 description: 全站 Apple 1A+1B 日/夜双模及八期像素级重塑唯一总设计师与代码+视觉总审官（zai-glm-5-3 不带 flash）。负责以四重硬协议交叉核查 @coder 施工源码/模板、探针计算样式 X 光取证（.rvtmp/ui-xray-summary.txt）、@vision（zai-glm-5-3-flash）真机截图挑刺清单，以及经典老版零污染验收。
 mode: subagent
-model: mymegic/mistral-vibe/zai-glm-5-3
+model: magpie/mistral-vibe/zai-glm-5-3
 steps: 20
 permission:
   read: allow

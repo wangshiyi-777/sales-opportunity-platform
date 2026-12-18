@@ -1,7 +1,7 @@
 ---
 description: 项目级真机截图视觉识别与像素挑刺代理（zai-glm-5-3-flash 多模态）。仅负责看图客观描述画面事实与列出视觉缺陷，严禁修改代码、严禁运行命令、严禁自行判 PASS。
 mode: subagent
-model: mymegic/mistral-vibe/zai-glm-5-3-flash
+model: magpie/mistral-vibe/zai-glm-5-3-flash
 steps: 15
 permission:
   read: allow

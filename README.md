@@ -91,7 +91,7 @@
 
    若菜单/字典已经乱码，执行修复脚本（先按 ASCII 条件清理渠道菜单、角色关联与渠道字典，再重新导入）：`mysql -uroot -p --default-character-set=utf8mb4 sales_platform < channel-business-menu-repair.sql`。业务建表要求 MySQL 8.0.16+，DDL 仅首次执行，不覆盖旧表。
 3. 按本地环境调整 `backend/sales-server/src/main/resources/application-local.yaml` 的数据库和 Redis 连接；文件中的示例密码仅供本地开发，部署前必须替换。
-4. 后端在 `backend/` 执行 `mvn -pl sales-server -am spring-boot:run`。首次启动后调用一次 `POST /admin-api/infra/job/sync`（或在「系统管理 → 定时任务」点击同步）以加载定时任务。
+4. 后端在 `backend/` 执行 `SPRING_PROFILES_ACTIVE=local mvn -pl sales-server -am spring-boot:run`。首次启动后调用一次 `POST /admin-api/infra/job/sync`（或在「系统管理 → 定时任务」点击同步）以加载定时任务。
 5. 前端在 `web-admin/` 执行 `corepack pnpm@10.6.2 install --frozen-lockfile` 和 `corepack pnpm@10.6.2 dev`；本地 API 地址默认 `http://localhost:48080`。
 
 现有环境升级时，按顺序应用三批迁移，再发布本次完整版本的后端与 Web。迁移初始化标准角色，账号归属由系统管理员在对应租户内分配。Web 与移动端共用新版后端。

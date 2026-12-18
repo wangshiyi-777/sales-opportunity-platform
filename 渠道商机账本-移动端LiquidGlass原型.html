@@ -1,0 +1,3357 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>渠道商机账本 · 移动端 H5 Liquid Glass 原型</title>
+  <script>
+    try {
+      var s = JSON.parse(localStorage.getItem('qd_lg_mob_v1') || '{}');
+      var m = s.mode || 'light';
+      document.documentElement.dataset.theme = m === 'auto'
+        ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+        : m;
+    } catch (e) {}
+  </script>
+  <style>
+    /* =====================================================================
+       Layer 1 · Design Tokens (Sync with PC Editorial Velvet Glass v6.1)
+       ===================================================================== */
+    :root {
+      --ff: 'SF Pro Text', 'SF Pro Display', Inter, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+      --mono: ui-monospace, 'SF Mono', Menlo, Consolas, 'PingFang SC', monospace;
+      --fs: 15px;
+      --r: 16px;
+      --rc: 11px;
+      --gd: 0.72;
+      --blur: 32px;
+      --blur-pop: 44px;
+      --speed: 0.9;
+      --mx: 70%;
+      --my: 24%;
+    }
+
+    :root, [data-theme="light"] {
+      color-scheme: light;
+      --desk-bg: #eaedf5;
+      --desk-card: rgba(255, 255, 255, 0.84);
+      --desk-rim: rgba(15, 23, 42, 0.08);
+      --bg1: #f6f7fb;
+      --bg2: #ebeff7;
+      --tx: #111827;
+      --tx2: #4b5563;
+      --tx3: #6b7280;
+      --tx-ph: #8b95a5;
+      --ink-ctl: #121826;
+      --ink-ctl-h: #252f42;
+      --ink-ctl-tx: #f8fafc;
+      --ink-ctl-s: rgba(15, 23, 42, 0.06);
+      --ink-ctl-s2: rgba(15, 23, 42, 0.11);
+      --ac: #2c52a0;
+      --ac-s: rgba(15, 23, 42, 0.06);
+      --gl: 255, 255, 255;
+      --line: rgba(15, 23, 42, 0.06);
+      --line2: rgba(15, 23, 42, 0.12);
+      --hov: rgba(15, 23, 42, 0.04);
+      --sh: 15, 23, 42;
+      --bad: #c4304a;
+      --bad-s: rgba(196, 48, 74, 0.09);
+      --warn: #9f5506;
+      --warn-s: rgba(205, 120, 10, 0.11);
+      --ok: #117a56;
+      --ok-s: rgba(17, 122, 86, 0.10);
+      --trk: rgba(15, 23, 42, 0.06);
+      --hi: rgba(255, 255, 255, 0.94);
+      --pill: rgba(255, 255, 255, 0.96);
+      --pill-hi: rgba(255, 255, 255, 0.98);
+      --pill-rim: rgba(15, 23, 42, 0.065);
+      --pillsh: 0 2px 6px -1px rgba(15, 23, 42, 0.08), 0 8px 18px -6px rgba(15, 23, 42, 0.12);
+      --pop-bg: rgba(250, 251, 254, 0.92);
+      --pop-rim: rgba(15, 23, 42, 0.09);
+      --pop-sh: 0 24px 60px -14px rgba(15, 23, 42, 0.18), 0 4px 16px rgba(15, 23, 42, 0.06);
+      --scrim: rgba(15, 23, 42, 0.30);
+      --inp-bg: rgba(255, 255, 255, 0.78);
+      --inp-focus: rgba(255, 255, 255, 0.98);
+      --subtle-bg: rgba(15, 23, 42, 0.04);
+      --rim-top: rgba(255, 255, 255, 0.78);
+      --rim-in: rgba(15, 23, 42, 0.04);
+      --stage-border: rgba(15, 23, 42, 0.10);
+      --stage-sh: 0 32px 84px -18px rgba(15, 23, 42, 0.22), 0 8px 24px -8px rgba(15, 23, 42, 0.10);
+      --toast-bg: rgba(18, 24, 38, 0.94);
+      --toast-tx: #f8fafc;
+    }
+
+    [data-theme="dark"] {
+      color-scheme: dark;
+      --desk-bg: #070b12;
+      --desk-card: rgba(16, 24, 38, 0.84);
+      --desk-rim: rgba(210, 225, 245, 0.14);
+      --bg1: #090e17;
+      --bg2: #0f1726;
+      --tx: #eef2f7;
+      --tx2: #b4c0d0;
+      --tx3: #8796ab;
+      --tx-ph: #6e7d92;
+      --ink-ctl: #eef3fa;
+      --ink-ctl-h: #ffffff;
+      --ink-ctl-tx: #0d1522;
+      --ink-ctl-s: rgba(235, 244, 255, 0.11);
+      --ink-ctl-s2: rgba(235, 244, 255, 0.18);
+      --ac: #8ab4f8;
+      --ac-s: rgba(235, 244, 255, 0.11);
+      --gl: 18, 28, 46;
+      --line: rgba(210, 225, 245, 0.09);
+      --line2: rgba(210, 225, 245, 0.17);
+      --hov: rgba(235, 244, 255, 0.06);
+      --sh: 0, 0, 0;
+      --bad: #ff9aae;
+      --bad-s: rgba(255, 154, 174, 0.15);
+      --warn: #ffc27a;
+      --warn-s: rgba(255, 190, 100, 0.15);
+      --ok: #7be0b0;
+      --ok-s: rgba(123, 224, 176, 0.14);
+      --trk: rgba(210, 225, 245, 0.09);
+      --hi: rgba(255, 255, 255, 0.09);
+      --pill: rgba(235, 244, 255, 0.15);
+      --pill-hi: rgba(235, 246, 255, 0.22);
+      --pill-rim: rgba(210, 225, 245, 0.16);
+      --pillsh: 0 2px 8px -2px rgba(0, 0, 0, 0.45), 0 10px 20px -8px rgba(0, 0, 0, 0.55);
+      --pop-bg: rgba(14, 21, 34, 0.92);
+      --pop-rim: rgba(210, 225, 245, 0.20);
+      --pop-sh: 0 26px 64px -10px rgba(0, 0, 0, 0.62), 0 4px 16px rgba(0, 0, 0, 0.36);
+      --scrim: rgba(2, 6, 14, 0.58);
+      --inp-bg: rgba(15, 23, 38, 0.78);
+      --inp-focus: rgba(20, 31, 50, 0.96);
+      --subtle-bg: rgba(210, 225, 245, 0.06);
+      --rim-top: rgba(235, 244, 255, 0.14);
+      --rim-in: rgba(210, 225, 245, 0.08);
+      --stage-border: rgba(210, 225, 245, 0.18);
+      --stage-sh: 0 36px 90px -14px rgba(0, 0, 0, 0.72), 0 8px 24px -8px rgba(0, 0, 0, 0.48);
+      --toast-bg: rgba(238, 243, 250, 0.95);
+      --toast-tx: #0d1522;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: var(--desk-bg);
+      color: var(--tx);
+      font: var(--fs)/1.5 var(--ff);
+      -webkit-font-smoothing: antialiased;
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
+      overflow: hidden;
+    }
+
+    button, input, textarea { font: inherit; color: inherit; margin: 0; }
+    button { background: none; border: 0; padding: 0; cursor: pointer; }
+    button:disabled { opacity: 0.48; cursor: not-allowed; }
+    button:focus-visible, input:focus-visible, textarea:focus-visible {
+      outline: 2px solid var(--ink-ctl);
+      outline-offset: 2px;
+    }
+    .field-input:focus-visible, .field-textarea:focus-visible, .m-search-box input:focus-visible, .m-composer textarea:focus-visible {
+      outline: none;
+    }
+
+    svg {
+      width: 18px;
+      height: 18px;
+      flex: none;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.6;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .tabular { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
+    [hidden] { display: none !important; }
+
+    /* =====================================================================
+       Layer 2 · Responsive Stage (Desktop 390x844 Centered + Phone Fullscreen)
+       ===================================================================== */
+    .stage-wrap {
+      height: 100dvh;
+      width: 100vw;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 28px;
+      padding: 20px 28px;
+      background:
+        radial-gradient(1100px 700px at 30% 20%, rgba(160, 186, 224, 0.14), transparent 62%),
+        var(--desk-bg);
+    }
+
+    [data-theme="dark"] .stage-wrap {
+      background:
+        radial-gradient(1000px 680px at 30% 20%, rgba(56, 110, 190, 0.12), transparent 62%),
+        var(--desk-bg);
+    }
+
+    #phone-stage {
+      position: relative;
+      width: 390px;
+      height: min(844px, calc(100dvh - 40px));
+      flex: none;
+      border-radius: 28px;
+      overflow: hidden;
+      border: 1px solid var(--stage-border);
+      box-shadow: var(--stage-sh);
+      background: linear-gradient(180deg, var(--bg1), var(--bg2));
+    }
+
+    #m-gl-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    #m-app {
+      position: relative;
+      z-index: 1;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    /* CSS Fallback when WebGL2 disabled */
+    html.lg-fallback .cd {
+      background: rgba(var(--gl), calc(0.58 + var(--gd) * 0.40));
+      border: 1px solid var(--line);
+      -webkit-backdrop-filter: blur(var(--blur)) saturate(1.35);
+      backdrop-filter: blur(var(--blur)) saturate(1.35);
+    }
+    html.lg-fallback .cd-obsidian {
+      background: rgba(14, 24, 42, 0.94);
+      border: 1px solid rgba(150, 200, 255, 0.22);
+    }
+    html.lg-fallback .m-tabbar {
+      background: rgba(var(--gl), 0.78);
+      -webkit-backdrop-filter: blur(26px) saturate(1.5);
+      backdrop-filter: blur(26px) saturate(1.5);
+    }
+
+    /* Glass Cards inside #phone-stage */
+    .cd {
+      border-radius: var(--r);
+      position: relative;
+      min-width: 0;
+      max-width: 100%;
+      box-shadow: inset 0 1px 0 var(--rim-top), inset 0 0 0 1px var(--rim-in);
+    }
+
+    .cd-obsidian {
+      --obs-tx: #f4f8ff;
+      --obs-tx2: #b4c8e2;
+      --obs-tx3: #7f99bc;
+      --obs-line: rgba(160, 205, 255, 0.15);
+      --obs-trk: rgba(160, 205, 255, 0.16);
+      --obs-ac: #58b8ff;
+      --obs-bad: #ff9aae;
+      --obs-ok: #6ee0ac;
+      color: var(--obs-tx);
+      box-shadow: inset 0 1px 0 rgba(190, 224, 255, 0.24), inset 0 0 0 1px rgba(150, 200, 255, 0.16);
+    }
+
+    /* =====================================================================
+       Layer 3 · Mobile Topbar, Scroll Viewpoints & Liquid Tabbar
+       ===================================================================== */
+    .m-topbar {
+      flex: none;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 52px;
+      padding: calc(6px + env(safe-area-inset-top)) 12px 6px 14px;
+      border-bottom: 1px solid var(--line);
+      position: relative;
+      z-index: 8;
+    }
+
+    .m-topbar h1 {
+      flex: 1;
+      min-width: 0;
+      margin: 0;
+      font-size: 17px;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .m-back {
+      width: 32px;
+      height: 32px;
+      margin-left: -6px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      color: var(--tx);
+      transition: background 0.15s;
+    }
+    .m-back:active { background: var(--hov); }
+    .m-back svg { width: 20px; height: 20px; }
+
+    /* Multi-Role Lens Bar (#lensBar) */
+    .m-lens {
+      position: relative;
+      display: inline-flex;
+      padding: 2px;
+      border-radius: 999px;
+      background: var(--trk);
+      flex: none;
+    }
+    .m-lens .pill {
+      position: absolute;
+      left: 0;
+      top: 0;
+      border-radius: 999px;
+      background: var(--pill);
+      box-shadow: var(--pillsh);
+      pointer-events: none;
+      z-index: 0;
+      transition: transform calc(360ms / var(--speed)) cubic-bezier(0.3, 1.1, 0.4, 1),
+                  width calc(360ms / var(--speed)) cubic-bezier(0.3, 1.1, 0.4, 1),
+                  height calc(260ms / var(--speed));
+    }
+    .m-lens button {
+      position: relative;
+      z-index: 1;
+      padding: 3px 7px;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--tx2);
+      border-radius: 999px;
+      white-space: nowrap;
+      transition: color 0.18s;
+    }
+    .m-lens button.on { color: var(--tx); font-weight: 600; }
+
+    .m-who {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 28px;
+      padding: 0 9px;
+      border-radius: 999px;
+      background: var(--ink-ctl-s);
+      color: var(--tx);
+      font-size: 11.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      flex: none;
+      transition: background 0.16s;
+    }
+    .m-who:active { background: var(--ink-ctl-s2); }
+    .m-who:empty { display: none; }
+
+    .m-ctrl-trigger {
+      display: none;
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      place-items: center;
+      background: var(--ink-ctl-s);
+      color: var(--tx);
+      flex: none;
+    }
+    .m-ctrl-trigger svg { width: 15px; height: 15px; }
+
+    /* Main Scroll Containers */
+    .m-view, .m-tab-page {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 10px 14px 20px;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+    }
+    .m-view::-webkit-scrollbar, .m-tab-page::-webkit-scrollbar { display: none; }
+
+    /* Bottom Dynamic Tabbar with Sculpted Liquid Glass Pill */
+    .m-tabbar {
+      flex: none;
+      position: relative;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      height: calc(62px + env(safe-area-inset-bottom));
+      padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+      border-top: 1px solid var(--line);
+    }
+
+    #tab-pill {
+      position: absolute;
+      left: 0;
+      top: 0;
+      border-radius: 13px;
+      pointer-events: none;
+      z-index: 1;
+      box-shadow: inset 0 1px 0 var(--pill-hi),
+                  inset 0 0 0 1px var(--pill-rim),
+                  var(--pillsh);
+      transition: transform calc(420ms / var(--speed)) cubic-bezier(0.3, 1.1, 0.4, 1),
+                  width calc(420ms / var(--speed)) cubic-bezier(0.3, 1.1, 0.4, 1),
+                  height calc(280ms / var(--speed));
+    }
+
+    .m-tabbar button {
+      position: relative;
+      z-index: 2;
+      flex: 1;
+      height: 48px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      border-radius: 13px;
+      color: var(--tx3);
+      font-size: 10.5px;
+      font-weight: 500;
+      transition: color 0.18s, transform 0.12s;
+    }
+    .m-tabbar button svg { width: 20px; height: 20px; }
+    .m-tabbar button.active { color: var(--tx); font-weight: 600; }
+    .m-tabbar button:active { transform: scale(0.96); }
+
+    /* =====================================================================
+       Layer 4 · Financial Typography, Semantic Pills, Groups & Obsidian Card
+       ===================================================================== */
+    .today-line {
+      font-size: 12.5px;
+      color: var(--tx3);
+      margin: 0 2px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .amt-split {
+      display: inline-flex;
+      align-items: baseline;
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
+      letter-spacing: -0.025em;
+    }
+    .amt-pre { font-size: 0.68em; font-weight: 500; color: var(--tx2); margin-right: 2px; }
+    .amt-int { font-weight: 600; color: var(--tx); }
+    .amt-dec { font-weight: 500; color: var(--tx3); }
+    .amt-u { font-size: 11.5px; font-weight: 400; color: var(--tx3); margin-left: 3px; letter-spacing: 0; }
+    .amt-unknown { color: var(--tx3); font-weight: 500; }
+
+    .cd-obsidian .amt-int { color: #f4f8ff; }
+    .cd-obsidian .amt-dec { color: rgba(180, 204, 234, 0.56); }
+    .cd-obsidian .amt-pre, .cd-obsidian .amt-u { color: var(--obs-tx2); }
+
+    /* Obsidian Contract Flow Anchor */
+    .m-flow {
+      padding: 16px 16px 14px;
+    }
+    .m-flow-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12.5px;
+      color: var(--obs-tx2);
+    }
+    .m-flow-dot {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 500;
+      color: var(--obs-tx);
+    }
+    .m-flow-dot i {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--obs-ac);
+      box-shadow: 0 0 8px rgba(88, 184, 255, 0.72);
+    }
+    .m-flow-hero {
+      font-size: 30px;
+      line-height: 1.08;
+      margin: 8px 0 12px;
+    }
+    .m-flow-bar {
+      position: relative;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--obs-trk);
+      overflow: hidden;
+      margin-bottom: 12px;
+    }
+    .m-flow-bar i {
+      position: absolute;
+      inset: 0 auto 0 0;
+      border-radius: 999px;
+      transition: width 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+    .m-flow-bar .inv { background: rgba(120, 195, 255, 0.42); }
+    .m-flow-bar .rcv { background: linear-gradient(90deg, #58b8ff, #eef6ff); }
+
+    .m-flow-steps {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .m-flow-step > span {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11.5px;
+      color: var(--obs-tx2);
+    }
+    .m-flow-step > span::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 2px;
+      background: currentColor;
+    }
+    .m-flow-step.inv > span::before { color: #7dc4ff; }
+    .m-flow-step.rcv > span::before { color: #eef6ff; }
+    .m-flow-step.due > span::before { color: var(--obs-bad); }
+    .m-flow-step-v {
+      margin-top: 2px;
+      font-size: 15px;
+      font-weight: 600;
+    }
+    .m-flow-step.due.on .amt-int { color: var(--obs-bad); }
+    .m-flow-step.due.on .amt-dec { color: rgba(255, 154, 174, 0.72); }
+
+    /* Zero-Nested Section Groups */
+    .m-group { margin-top: 16px; }
+    .m-group-head {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      margin: 0 4px 8px;
+      font-size: 14px;
+      font-weight: 650;
+      color: var(--tx);
+    }
+    .m-group-head .cnt { font: 500 12.5px var(--mono); color: var(--tx3); }
+    .m-group-head .more {
+      margin-left: auto;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--tx2);
+    }
+    .m-group-head .more.tap:hover { text-decoration: underline; color: var(--tx); }
+
+    .m-list { overflow: hidden; }
+    .m-item {
+      position: relative;
+      padding: 12px 14px;
+      transition: background 0.15s;
+    }
+    .m-item + .m-item::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 14px;
+      right: 14px;
+      border-top: 1px solid var(--line);
+    }
+    .m-item.tap { cursor: pointer; }
+    .m-item.tap:active, .tap:active { background: var(--hov); }
+    .m-item-top { display: flex; align-items: flex-start; gap: 8px; }
+    .m-item-title {
+      flex: 1;
+      min-width: 0;
+      font-size: 14.5px;
+      font-weight: 550;
+      line-height: 1.4;
+      word-break: break-word;
+    }
+    .m-item-sub {
+      margin-top: 3px;
+      font-size: 12px;
+      color: var(--tx3);
+      line-height: 1.45;
+      word-break: break-word;
+    }
+    .m-item-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .m-item-btns { display: flex; gap: 6px; flex: none; }
+    .m-empty { padding: 24px 14px; text-align: center; color: var(--tx3); font-size: 13px; }
+    .m-sep { margin: 0 5px; color: var(--line2); }
+
+    /* Ledger Key-Value Rows */
+    .m-ledger .m-item {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 14px;
+    }
+    .m-ledger .m-item > span:first-child { font-size: 13.5px; color: var(--tx2); }
+    .m-ledger .amt-wrap { text-align: right; flex: none; }
+    .m-ledger .note { display: block; font-size: 11.5px; color: var(--tx3); margin-top: 1px; }
+    .m-ledger .m-item.total > span:first-child { color: var(--tx); font-weight: 600; }
+    .m-ledger .m-item.total .amt-int { font-size: 17px; }
+    .m-ledger .m-item.danger .amt-int { color: var(--bad); }
+    .m-ledger .m-item.danger .amt-dec { color: var(--bad); opacity: 0.78; }
+
+    /* Pill Tags */
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 22px;
+      padding: 0 8px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 500;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .tag::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+    .tag.danger { background: var(--bad-s); color: var(--bad); }
+    .tag.warn { background: var(--warn-s); color: var(--warn); }
+    .tag.ok { background: var(--ok-s); color: var(--ok); }
+    .tag.muted { background: var(--trk); color: var(--tx3); }
+    .tag.ac { background: var(--ac-s); color: var(--ac); }
+
+    /* Monochrome Buttons */
+    .bt {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 36px;
+      padding: 0 14px;
+      border-radius: 999px;
+      background: var(--ink-ctl-s);
+      color: var(--tx);
+      font-size: 13px;
+      font-weight: 550;
+      white-space: nowrap;
+      transition: background 0.16s, transform 0.12s;
+    }
+    .bt:active { transform: scale(0.97); background: var(--ink-ctl-s2); }
+    .bt.p {
+      background: var(--ink-ctl);
+      color: var(--ink-ctl-tx);
+      box-shadow: 0 4px 12px -4px rgba(15, 23, 42, 0.28);
+    }
+    .bt.p:active { background: var(--ink-ctl-h); }
+    .bt.sm { height: 28px; padding: 0 10px; font-size: 12px; }
+    .bt.sq { width: 34px; padding: 0; }
+    .bt svg { width: 15px; height: 15px; }
+
+    /* 6-Step Stage Rail */
+    .stage {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      flex-shrink: 0;
+    }
+    .rail { display: inline-flex; gap: 2px; }
+    .rail i { width: 8px; height: 4px; border-radius: 2px; background: var(--line2); }
+    .rail i.on { background: var(--ink-ctl); }
+    .stage.won .rail i.on { background: var(--ok); }
+    .stage-lbl { font-size: 11.5px; font-weight: 600; color: var(--tx2); }
+    .stage.won .stage-lbl { color: var(--ok); }
+    .stage.lost .stage-lbl { color: var(--tx3); }
+
+    /* Sticky Search & Segmented Control */
+    .m-search-strip {
+      position: sticky;
+      top: -10px;
+      z-index: 6;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: -10px -14px 10px;
+      padding: 10px 14px 8px;
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+    }
+    .m-search-box {
+      position: relative;
+      flex: 1;
+      display: flex;
+      align-items: center;
+      height: 36px;
+      padding: 0 11px;
+      border-radius: 999px;
+      background: var(--inp-bg);
+      border: 1px solid var(--line2);
+    }
+    .m-search-box:focus-within {
+      border-color: var(--ink-ctl);
+      background: var(--inp-focus);
+      box-shadow: 0 0 0 3px var(--ink-ctl-s);
+    }
+    .m-search-box svg { width: 15px; height: 15px; color: var(--tx3); margin-right: 7px; }
+    .m-search-box input { flex: 1; min-width: 0; border: 0; background: none; font-size: 13.5px; }
+    .m-search-box input::placeholder { color: var(--tx-ph); }
+
+    .seg {
+      position: relative;
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 999px;
+      background: var(--trk);
+      flex: none;
+    }
+    .seg .pill {
+      position: absolute;
+      left: 0;
+      top: 0;
+      border-radius: 999px;
+      background: var(--pill);
+      box-shadow: var(--pillsh);
+      pointer-events: none;
+      z-index: 0;
+      transition: transform calc(340ms / var(--speed)) cubic-bezier(0.3, 1.1, 0.4, 1),
+                  width calc(340ms / var(--speed)) cubic-bezier(0.3, 1.1, 0.4, 1),
+                  height calc(240ms / var(--speed));
+    }
+    .seg button {
+      position: relative;
+      z-index: 1;
+      padding: 5px 11px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--tx2);
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .seg button.on { color: var(--tx); font-weight: 600; }
+
+    /* Opportunity Detail Hero & Timeline */
+    .m-hero-card { padding: 15px; }
+    .m-hero-name { margin: 0; font-size: 18px; font-weight: 650; line-height: 1.35; letter-spacing: -0.015em; }
+    .m-hero-meta { margin-top: 4px; font-size: 12px; color: var(--tx3); }
+    .m-hero-card .stage { margin-top: 10px; }
+    .m-hero-card .rail i { width: 18px; height: 4.5px; }
+    .m-next-box {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: var(--rc);
+      background: var(--subtle-bg);
+      font-size: 13px;
+    }
+    .m-next-box b { display: block; font-size: 11.5px; font-weight: 500; color: var(--tx3); margin-bottom: 2px; }
+    .m-hero-btns { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
+    .m-hero-btns .bt { flex: 1 1 auto; height: 34px; font-size: 12.5px; }
+
+    .m-notice {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: var(--rc);
+      background: var(--warn-s);
+      color: var(--warn);
+      font-size: 12.5px;
+      font-weight: 500;
+    }
+
+    .m-timeline { position: relative; padding: 6px 14px 6px 32px; }
+    .m-timeline::before {
+      content: "";
+      position: absolute;
+      top: 18px;
+      bottom: 18px;
+      left: 17px;
+      border-left: 1px dashed var(--line2);
+    }
+    .m-tl { position: relative; padding: 9px 0; }
+    .m-tl + .m-tl { border-top: 1px solid var(--line); }
+    .m-tl::before {
+      content: "";
+      position: absolute;
+      left: -19px;
+      top: 15px;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--bg1);
+      border: 2px solid var(--ink-ctl);
+    }
+    .m-tl:first-child::before { background: var(--ink-ctl); }
+    .m-tl-when { font-size: 11.5px; color: var(--tx3); }
+    .m-tl-txt { margin-top: 2px; font-size: 13.5px; line-height: 1.5; }
+    .m-tl-next { margin-top: 3px; font-size: 12px; color: var(--tx2); font-weight: 500; }
+
+    /* Tasks, Approve, Finance & Inbox */
+    .page-title { margin: 0 0 3px; font-size: 18px; font-weight: 650; letter-spacing: -0.02em; }
+    .page-hint { margin: 0 0 12px; font-size: 12.5px; line-height: 1.55; color: var(--tx3); }
+    .page-sub { margin: 16px 2px 8px; font-size: 14px; font-weight: 650; color: var(--tx); }
+
+    .field-input, .field-textarea {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: var(--rc);
+      border: 1px solid var(--line2);
+      background: var(--inp-bg);
+      color: var(--tx);
+      font-size: 16px;
+      outline: none;
+      transition: border-color 0.16s, background 0.16s, box-shadow 0.16s;
+    }
+    .field-input { height: 42px; }
+    .field-textarea { min-height: 92px; resize: vertical; line-height: 1.5; }
+    .field-input::placeholder, .field-textarea::placeholder { color: var(--tx-ph); }
+    .field-input:focus, .field-textarea:focus {
+      background: var(--inp-focus);
+      border-color: var(--ink-ctl);
+      box-shadow: 0 0 0 3px var(--ink-ctl-s);
+    }
+
+    /* Chat View & Floating Input Dock */
+    .m-chat { display: flex; flex-direction: column; gap: 10px; }
+    .msg { display: flex; }
+    .msg.user { justify-content: flex-end; }
+    .bubble {
+      max-width: 86%;
+      padding: 9px 13px;
+      border-radius: 16px;
+      font-size: 14px;
+      line-height: 1.55;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .msg.user .bubble {
+      background: var(--ink-ctl);
+      color: var(--ink-ctl-tx);
+      border-bottom-right-radius: 5px;
+    }
+    .msg.bot .bubble {
+      background: var(--subtle-bg);
+      color: var(--tx);
+      border-bottom-left-radius: 5px;
+    }
+    .msg.bot .bubble.md {
+      max-width: 100%;
+      width: 100%;
+      padding: 2px 2px 4px;
+      white-space: normal;
+      background: none;
+    }
+    .md > :first-child { margin-top: 0; }
+    .md > :last-child { margin-bottom: 0; }
+    .md p { margin: 0 0 8px; }
+    .md h4 { margin: 10px 0 4px; font-size: 14.5px; font-weight: 650; }
+    .md ul { margin: 0 0 8px; padding-left: 1.2em; }
+    .md li { margin: 3px 0; }
+    .md blockquote {
+      margin: 4px 0 8px;
+      padding: 7px 10px;
+      font-size: 12.5px;
+      color: var(--tx2);
+      background: var(--warn-s);
+      border-left: 3px solid var(--warn);
+      border-radius: 0 8px 8px 0;
+    }
+    .md-table {
+      margin: 4px 0 8px;
+      overflow-x: auto;
+      border: 1px solid var(--line2);
+      border-radius: var(--rc);
+      background: var(--inp-bg);
+    }
+    .md table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    .md th { padding: 7px 10px; font-weight: 600; color: var(--tx2); text-align: left; background: var(--subtle-bg); white-space: nowrap; }
+    .md td { padding: 7px 10px; border-top: 1px solid var(--line); }
+
+    .m-chat-card { overflow: hidden; }
+    .m-pending-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+    .m-pending-head .title { flex: 1; font-size: 14.5px; font-weight: 650; }
+    .m-pick {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 17px;
+      height: 17px;
+      border-radius: 5px;
+      border: 1.5px solid var(--tx3);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+    }
+    .m-pick:checked { background: var(--ink-ctl); border-color: var(--ink-ctl); }
+    .m-pick:checked::after {
+      content: "";
+      width: 8px;
+      height: 4px;
+      border: 2px solid var(--ink-ctl-tx);
+      border-top: 0;
+      border-right: 0;
+      transform: rotate(-45deg) translate(1px, -1px);
+    }
+    .m-pending-fields { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+    .m-pending-fields label { display: block; font-size: 11.5px; color: var(--tx3); margin-bottom: 3px; }
+    .m-pending-fields .field-input { height: 36px; font-size: 13.5px; padding: 6px 10px; }
+    .m-pending-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+    .m-result { display: flex; align-items: center; gap: 10px; }
+    .m-result svg { width: 20px; height: 20px; color: var(--ok); flex: none; }
+    .m-result p { flex: 1; margin: 0; font-size: 13.5px; }
+
+    #chatDock {
+      flex: none;
+      position: relative;
+      z-index: 9;
+      padding: 6px 0 4px;
+      border-top: 1px solid var(--line);
+    }
+    .m-context {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin: 0 12px 6px;
+      padding: 6px 10px;
+      border-radius: 10px;
+      background: var(--ink-ctl-s);
+      font-size: 12px;
+      color: var(--tx);
+    }
+    .m-context span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .m-context button { font-weight: 600; color: var(--tx2); flex: none; }
+
+    .m-chips, .m-quick {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding: 3px 12px;
+      scrollbar-width: none;
+    }
+    .m-chips::-webkit-scrollbar, .m-quick::-webkit-scrollbar { display: none; }
+    .m-chip {
+      flex: none;
+      height: 28px;
+      padding: 0 11px;
+      border-radius: 999px;
+      background: var(--inp-bg);
+      border: 1px solid var(--line2);
+      font-size: 12px;
+      color: var(--tx2);
+      white-space: nowrap;
+    }
+    .m-qbtn {
+      flex: none;
+      height: 26px;
+      padding: 0 10px;
+      border-radius: 999px;
+      background: var(--ink-ctl);
+      color: var(--ink-ctl-tx);
+      font-size: 11.5px;
+      font-weight: 550;
+      white-space: nowrap;
+    }
+
+    .m-composer {
+      display: flex;
+      align-items: flex-end;
+      gap: 7px;
+      padding: 6px 12px 6px;
+    }
+    .m-composer textarea {
+      flex: 1;
+      min-height: 38px;
+      max-height: 96px;
+      resize: none;
+      border-radius: 19px;
+      padding: 8px 14px;
+      border: 1px solid var(--line2);
+      background: var(--inp-bg);
+      font-size: 14px;
+      line-height: 1.4;
+    }
+    .m-composer textarea:focus { border-color: var(--ink-ctl); background: var(--inp-focus); box-shadow: 0 0 0 3px var(--ink-ctl-s); }
+    .m-composer .bt { height: 38px; }
+
+    /* =====================================================================
+       Layer 5 · Bottom Liquid Glass Sheet, Login Screen & Toast (Inside Stage)
+       ===================================================================== */
+    .m-sheet-mask {
+      position: absolute;
+      inset: 0;
+      z-index: 40;
+      background: var(--scrim);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      animation: fadeIn 0.16s ease-out;
+    }
+    .m-sheet {
+      width: 100%;
+      max-height: 86%;
+      overflow-y: auto;
+      border-radius: 22px 22px 0 0;
+      padding: 10px 16px calc(16px + env(safe-area-inset-bottom));
+      background: var(--pop-bg);
+      -webkit-backdrop-filter: blur(var(--blur-pop)) saturate(1.55);
+      backdrop-filter: blur(var(--blur-pop)) saturate(1.55);
+      border-top: 1px solid var(--pop-rim);
+      box-shadow: var(--pop-sh), inset 0 1px 0 var(--hi);
+      animation: slideUp 0.22s cubic-bezier(0.2, 0.85, 0.25, 1);
+    }
+    .m-sheet::before {
+      content: "";
+      display: block;
+      width: 36px;
+      height: 4px;
+      margin: 0 auto 12px;
+      border-radius: 999px;
+      background: var(--line2);
+    }
+    .m-sheet h3 { margin: 0 0 4px; font-size: 16.5px; font-weight: 650; }
+    .m-sheet-sub { margin-bottom: 12px; font-size: 12.5px; color: var(--tx3); }
+    .m-field { margin-bottom: 11px; }
+    .m-field label { display: block; margin-bottom: 5px; font-size: 12.5px; font-weight: 500; color: var(--tx2); }
+    .m-pill-opts { display: flex; flex-wrap: wrap; gap: 6px; }
+    .m-pill-opt {
+      padding: 6px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--line2);
+      background: var(--inp-bg);
+      font-size: 12.5px;
+      color: var(--tx2);
+      transition: background 0.14s, border-color 0.14s, color 0.14s;
+    }
+    .m-pill-opt.on {
+      background: var(--ink-ctl);
+      border-color: var(--ink-ctl);
+      color: var(--ink-ctl-tx);
+      font-weight: 600;
+    }
+    .m-sheet-btns {
+      display: flex;
+      gap: 8px;
+      margin-top: 14px;
+    }
+    .m-sheet-btns .bt { flex: 1; height: 42px; }
+
+    @keyframes fadeIn { from { opacity: 0; } }
+    @keyframes slideUp { from { transform: translateY(24px); opacity: 0.7; } }
+
+    .m-login {
+      position: absolute;
+      inset: 0;
+      z-index: 35;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 24px 20px;
+      background: rgba(var(--gl), 0.16);
+      -webkit-backdrop-filter: blur(18px);
+      backdrop-filter: blur(18px);
+    }
+    .m-login-card {
+      padding: 22px 18px;
+      border-radius: 22px;
+      background: var(--pop-bg);
+      -webkit-backdrop-filter: blur(36px) saturate(1.5);
+      backdrop-filter: blur(36px) saturate(1.5);
+      border: 1px solid var(--pop-rim);
+      box-shadow: var(--pop-sh), inset 0 1px 0 var(--hi);
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+    .m-login-mark {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      background: var(--ink-ctl);
+      color: var(--ink-ctl-tx);
+    }
+    .m-login-mark svg { width: 22px; height: 22px; }
+    .m-login h2 { margin: 2px 0 0; font-size: 21px; font-weight: 650; }
+    .m-login p { margin: 0 0 6px; font-size: 13px; color: var(--tx2); }
+    .m-login-roles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+    .m-toast {
+      position: absolute;
+      left: 50%;
+      bottom: 78px;
+      transform: translate(-50%, 10px);
+      opacity: 0;
+      padding: 8px 15px;
+      border-radius: 999px;
+      background: var(--toast-bg);
+      color: var(--toast-tx);
+      font-size: 12.5px;
+      font-weight: 500;
+      white-space: nowrap;
+      pointer-events: none;
+      z-index: 55;
+      transition: opacity 0.2s, transform 0.25s;
+    }
+    .m-toast.s { opacity: 1; transform: translate(-50%, 0); }
+
+    /* =====================================================================
+       Layer 6 · Desktop Companion Demo Console
+       ===================================================================== */
+    .demo-console {
+      width: 348px;
+      max-height: calc(100dvh - 40px);
+      overflow-y: auto;
+      padding: 18px;
+      border-radius: 20px;
+      background: var(--desk-card);
+      border: 1px solid var(--desk-rim);
+      -webkit-backdrop-filter: blur(28px) saturate(1.4);
+      backdrop-filter: blur(28px) saturate(1.4);
+      box-shadow: 0 20px 50px -16px rgba(15, 23, 42, 0.14);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .dc-head h2 { margin: 0; font-size: 15px; font-weight: 650; }
+    .dc-head p { margin: 3px 0 0; font-size: 12px; color: var(--tx3); line-height: 1.5; }
+    .dc-sec { padding-top: 12px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+    .dc-lbl { font-size: 12px; font-weight: 600; color: var(--tx2); }
+    .dc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+    .dc-role-btn {
+      padding: 8px 10px;
+      border-radius: 11px;
+      border: 1px solid var(--line2);
+      background: var(--inp-bg);
+      text-align: left;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .dc-role-btn:hover { border-color: var(--ink-ctl); }
+    .dc-role-btn.on { border-color: var(--ink-ctl); background: var(--ink-ctl-s2); }
+    .dc-role-btn b { display: block; font-size: 12.5px; }
+    .dc-role-btn span { display: block; font-size: 11px; color: var(--tx3); margin-top: 1px; }
+    .dc-audit {
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: var(--subtle-bg);
+      font-size: 12px;
+      color: var(--tx2);
+      display: flex;
+      justify-content: space-between;
+    }
+    .dc-audit b { color: var(--tx); }
+
+    @media (max-width: 900px) {
+      .demo-console { display: none; }
+      .stage-wrap { padding: 0; }
+      #phone-stage {
+        width: 100vw;
+        height: 100dvh;
+        max-height: none;
+        border-radius: 0;
+        border: 0;
+        box-shadow: none;
+      }
+      .m-ctrl-trigger { display: grid; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition-duration: 0.01ms !important; animation: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="stage-wrap">
+    <main id="phone-stage" aria-label="渠道助手移动端 H5 原型">
+      <canvas id="m-gl-canvas" aria-hidden="true"></canvas>
+
+      <div id="m-app">
+        <header class="m-topbar" data-glass="topbar">
+          <button type="button" class="m-back" id="backBtn" hidden aria-label="返回">
+            <svg viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/></svg>
+          </button>
+          <h1 id="pageTitle">渠道助手</h1>
+          <div class="m-lens" id="lensBar" hidden></div>
+          <button type="button" class="m-who" id="who" title="点击退出预览登录"></button>
+          <button type="button" class="m-ctrl-trigger" id="mobConsoleBtn" aria-label="角色与外观控制台" title="角色与外观设置">
+            <svg viewBox="0 0 24 24"><line x1="4" y1="6" x2="20" y2="6"/><circle cx="9" cy="6" r="2"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="11" cy="18" r="2"/></svg>
+          </button>
+        </header>
+
+        <div class="m-view" id="m-view"></div>
+
+        <div class="m-tab-page" id="tab-inbox" hidden>
+          <h2 class="page-title">随手记</h2>
+          <p class="page-hint">接完电话、看完群消息，把文字粘进来或选张截图，AI 自动认领项目并拆成待办；确认后才写进账本。</p>
+          <div class="cd" data-glass="card" style="padding:12px">
+            <textarea class="field-textarea" id="inboxText" placeholder="粘贴微信聊天记录或电话纪要……"></textarea>
+            <div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:10px">
+              <button type="button" class="bt sm" id="inboxDemo">填示例</button>
+              <button type="button" class="bt sm" id="inboxPick">选聊天截图</button>
+              <input type="file" id="inboxFile" accept="image/*" hidden />
+              <div style="flex:1"></div>
+              <button type="button" class="bt p sm" id="inboxParse">看看拆出什么</button>
+            </div>
+          </div>
+          <div id="inboxResult" class="cd" data-glass="card" hidden style="margin-top:10px;padding:12px"></div>
+          <h3 class="page-sub">待确认收件箱</h3>
+          <div id="inboxList"></div>
+        </div>
+
+        <div class="m-tab-page" id="tab-tasks" hidden>
+          <h2 class="page-title">我的任务</h2>
+          <p class="page-hint">指派给我的交付事项，点一下就能推进状态；超范围待拍板事项将受门禁锁定。</p>
+          <div id="taskList"></div>
+          <h3 class="page-sub">临期里程碑</h3>
+          <div id="milestoneList"></div>
+        </div>
+
+        <div id="chatDock" hidden data-glass="topbar">
+          <div class="m-context" id="contextBar" hidden>
+            <span id="contextText"></span>
+            <button type="button" id="contextClear">取消关联</button>
+          </div>
+          <div class="m-chips" id="chips"></div>
+          <div class="m-quick" id="quick"></div>
+          <div class="m-composer">
+            <textarea id="chatInput" rows="1" placeholder="想做什么直接说"></textarea>
+            <button type="button" class="bt sq" id="voiceBtn" title="模拟语音输入">
+              <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+            </button>
+            <button type="button" class="bt p" id="sendBtn">发送</button>
+          </div>
+        </div>
+
+        <nav class="m-tabbar" id="tabbar" data-glass="tabbar">
+          <i id="tab-pill" data-glass="nav-pill"></i>
+        </nav>
+      </div>
+
+      <div class="m-login" id="login" hidden>
+        <div class="m-login-card">
+          <div class="m-login-mark">
+            <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>
+          </div>
+          <h2>渠道助手</h2>
+          <p>用管理端账号登录，或点下方角色一键体验</p>
+          <input class="field-input" id="loginUser" placeholder="用户名" value="boss" autocomplete="username" />
+          <input class="field-input" id="loginPwd" type="password" placeholder="密码" value="123456" autocomplete="current-password" />
+          <div style="font-size:12px;color:var(--bad);min-height:16px" id="loginErr"></div>
+          <button type="button" class="bt p" style="height:44px;width:100%" id="loginBtn">登录进入</button>
+          <div class="m-login-roles" id="loginRolePicks"></div>
+        </div>
+      </div>
+
+      <div class="m-toast" id="m-toast"></div>
+    </main>
+
+    <aside class="demo-console" aria-label="移动端原型控制台">
+      <div class="dc-head">
+        <h2>移动端 H5 原型控制台</h2>
+        <p>100% 映射 <code>/m/index.html</code> 真实业务流程与 4 角色双维权限；支持同源 Liquid Glass 与极光幕布切换。</p>
+      </div>
+      <div id="dc-body"></div>
+    </aside>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const $ = (id) => document.getElementById(id);
+      const $$ = (s, ctx = document) => [...ctx.querySelectorAll(s)];
+      const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+      const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
+      const STORAGE_KEY = 'qd_lg_mob_v1';
+
+      /* ===================================================================
+         1. Appearance State & Presets (Sync with PC v6.1 Parameters)
+         ===================================================================== */
+      const PRESETS = {
+        velvet: {
+          label: '静奢雾玻',
+          desc: '微粒丝绒',
+          light: { glass: 72, refraction: 34, edge: 6, blur: 32, thickness: 5, depth: 74, bgBlue: 78, bgBrightness: 98 },
+          dark:  { glass: 64, refraction: 36, edge: 8, blur: 32, thickness: 5, depth: 78, bgBlue: 76, bgBrightness: 96 }
+        },
+        crystal: {
+          label: '冰透厚玻璃',
+          desc: '极光厚折射',
+          light: { glass: 25, refraction: 100, edge: 0, blur: 36, thickness: 8, depth: 93, bgBlue: 100, bgBrightness: 94 },
+          dark:  { glass: 32, refraction: 100, edge: 0, blur: 36, thickness: 8, depth: 90, bgBlue: 96,  bgBrightness: 96 }
+        },
+        dense: {
+          label: '高密瓷白',
+          desc: '高对比稳重',
+          light: { glass: 88, refraction: 52, edge: 16, blur: 20, thickness: 6, depth: 66, bgBlue: 64, bgBrightness: 99 },
+          dark:  { glass: 82, refraction: 52, edge: 16, blur: 20, thickness: 6, depth: 70, bgBlue: 64, bgBrightness: 97 }
+        }
+      };
+
+      const DEF_CFG = () => ({
+        mode: 'light',
+        backdrop: 'mist',
+        motion: true,
+        role: 'boss',
+        light: { ...PRESETS.velvet.light, preset: 'velvet' },
+        dark:  { ...PRESETS.velvet.dark,  preset: 'velvet' }
+      });
+
+      let S = DEF_CFG();
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+        if (saved) S = { ...S, ...saved, light: { ...S.light, ...saved.light }, dark: { ...S.dark, ...saved.dark } };
+      } catch {}
+
+      const save = () => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(S)); } catch {} };
+      const mq = matchMedia('(prefers-color-scheme: dark)');
+      const th = () => (S.mode === 'auto' ? (mq.matches ? 'dark' : 'light') : S.mode);
+      const curTP = () => S[th()];
+
+      /* ===================================================================
+         2. 24x24 Linear SVG Icons (Zero Emoji)
+         ===================================================================== */
+      const TAB_ICONS = {
+        today: '<path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/>',
+        opps: '<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M8 9h8M8 13h8M8 17h5"/>',
+        tasks: '<path d="M5 6.5 7 8.5 10 5"/><path d="M5 12.5 7 14.5 10 11"/><path d="M13 7h6M13 13h6M13 19h6"/>',
+        finance: '<path d="M4 6h16v12H4z"/><path d="M8 10h8M8 14h5"/>',
+        approve: '<path d="M12 3 4 6v6c0 4 3.5 7 8 9 4.5-2 8-5 8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+        inbox: '<path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M4 12h4l1.5 2.5h5L16 12h4"/>',
+        chat: '<path d="M5 18.5V7a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H8.5z"/><path d="M9 9.5h6M9 12.5h3.5"/>'
+      };
+      const IC_SEARCH = '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>';
+      const IC_CHECK = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16 10"/></svg>';
+
+      /* ===================================================================
+         3. Contrast Audit & Domain Formatting (Null Prices Never Coerced to 0)
+         ===================================================================== */
+      const hex = (s) => [1, 3, 5].map((i) => parseInt(s.trim().substr(i, 2), 16) / 255);
+      const LU = (c) => {
+        const f = (v) => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+        return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]);
+      };
+      const CR = (a, b) => {
+        const la = LU(a), lb = LU(b);
+        return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+      };
+      const computeAudit = () => {
+        const d = th();
+        const s = S[d];
+        const r = document.documentElement;
+        const tx2 = hex(getComputedStyle(r).getPropertyValue('--tx2'));
+        const tx1 = hex(getComputedStyle(r).getPropertyValue('--tx'));
+        const gl = d === 'dark' ? [0.06, 0.13, 0.22] : [1, 1, 1];
+        const am = d === 'dark' ? [0.10, 0.30, 0.52] : [0.64, 0.80, 0.96];
+        const a = Math.max(d === 'dark' ? 0.56 : 0.58, Math.min(0.95, 0.50 + (s.glass / 100) * 0.45));
+        const eff = gl.map((v, i) => v * a + am[i] * (1 - a));
+        return {
+          primary: CR(tx1, eff),
+          secondary: CR(tx2, eff),
+          obsidian: CR(hex('#f4f8ff'), [0.075, 0.125, 0.215])
+        };
+      };
+
+      const money = (v) => {
+        if (v === null || v === undefined || v === '') return '-';
+        const n = Number(v);
+        if (Number.isNaN(n)) return '-';
+        if (Math.abs(n) >= 10000) return (n / 10000).toLocaleString('zh-CN', { maximumFractionDigits: 2 }) + ' 万';
+        return n.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' 元';
+      };
+
+      const amt = (v) => {
+        if (v === null || v === undefined || v === '') return '<span class="amt-unknown">-</span>';
+        const n = Number(v);
+        if (Number.isNaN(n)) return '<span class="amt-unknown">-</span>';
+        const isWan = Math.abs(n) >= 10000;
+        const scaled = isWan ? n / 10000 : n;
+        const parts = scaled.toFixed(2).split('.');
+        return `<span class="amt-split"><span class="amt-int">${Number(parts[0]).toLocaleString('zh-CN')}</span><span class="amt-dec">.${parts[1]}</span><span class="amt-u">${isWan ? '万' : '元'}</span></span>`;
+      };
+
+      const sep = '<span class="m-sep">|</span>';
+      const STAGE = { new: '新建', discovery: '需求沟通', proposal: '方案', quotation: '报价', negotiation: '招标/谈判', won: '赢单', lost: '丢单' };
+      const METHOD = { phone: '电话', chat: '即时消息', meeting: '会议/拜访', email: '邮件', other: '其他' };
+      const KIND = {
+        stale_opportunity: '商机停滞',
+        solution_feedback: '方案待反馈',
+        quote_feedback: '报价待反馈',
+        own_contract_unsigned: '本方合同待签',
+        overdue_receivable: '逾期回款',
+        unconfirmed_change: '变更待确认',
+        signed_not_invoiced: '签了未开票',
+        invoiced_not_received: '开了未回款',
+        delivery_milestone: '交付临期',
+        acceptance_pending: '待提交验收'
+      };
+      const RAIL = ['new', 'discovery', 'proposal', 'quotation', 'negotiation', 'won'];
+      const stageTag = (s) => {
+        const at = s === 'lost' ? -1 : RAIL.indexOf(s);
+        const cls = s === 'won' ? ' won' : s === 'lost' ? ' lost' : '';
+        return `<span class="stage${cls}"><span class="rail">${RAIL.map((_, i) => `<i${i <= at ? ' class="on"' : ''}></i>`).join('')}</span><span class="stage-lbl">${esc(STAGE[s] || s || '-')}</span></span>`;
+      };
+
+      const dueTag = (daysOver) => {
+        if (daysOver == null) return '';
+        if (daysOver > 0) return `<span class="tag danger">超期 ${daysOver} 天</span>`;
+        if (daysOver === 0) return '<span class="tag warn">今天</span>';
+        return `<span class="tag muted">${Math.abs(daysOver)} 天后</span>`;
+      };
+
+      const ledgerRow = (label, valueHtml, extra = '', cls = '') =>
+        `<div class="m-item ${cls}"><span>${esc(label)}</span><span class="amt-wrap">${valueHtml}${extra ? `<span class="note">${esc(extra)}</span>` : ''}</span></div>`;
+
+      /* ===================================================================
+         4. Role Matrix (ChannelMobileBootstrapService.java) & Domain Store
+         ===================================================================== */
+      const ROLES = {
+        boss: {
+          label: '总控',
+          desc: '全能力 · 私账 + 审批',
+          userBadge: '总控',
+          caps: { capSecret: true, capPresales: true, capCustomerContact: true, capContractView: true, capFinanceOps: true, capDeliveryManage: true, capDeliveryExec: true, capDevCode: true },
+          lenses: ['sales', 'delivery', 'finance'],
+          multiRole: true,
+          defaultLens: 'all',
+          tabs: [{ key: 'today', label: '今日' }, { key: 'approve', label: '审批' }, { key: 'inbox', label: '随手记' }, { key: 'chat', label: '助手' }],
+          aiPrompts: ['电信欠我们多少', '这个项目成本价、约定价', '我有哪些超过 14 天没推进的商机？', '今天有哪些待处理的开票和查账指令？']
+        },
+        sales: {
+          label: '商务',
+          desc: '跟单 · 通知财务',
+          userBadge: '商务',
+          caps: { capSecret: false, capPresales: true, capCustomerContact: true, capContractView: true, capFinanceOps: false, capDeliveryManage: false, capDeliveryExec: false, capDevCode: false },
+          lenses: ['sales'],
+          multiRole: false,
+          defaultLens: 'sales',
+          tabs: [{ key: 'today', label: '今日' }, { key: 'opps', label: '商机' }, { key: 'inbox', label: '随手记' }, { key: 'chat', label: '助手' }],
+          aiPrompts: ['我有哪些超过 14 天没推进的商机？', '记跟进：', '这个项目现在什么情况？']
+        },
+        impl: {
+          label: '实施',
+          desc: '零金额 · 现场/验收',
+          userBadge: '实施',
+          caps: { capSecret: false, capPresales: false, capCustomerContact: true, capContractView: false, capFinanceOps: false, capDeliveryManage: false, capDeliveryExec: true, capDevCode: false },
+          lenses: ['delivery'],
+          multiRole: false,
+          defaultLens: 'delivery',
+          tabs: [{ key: 'today', label: '今日' }, { key: 'tasks', label: '任务' }, { key: 'inbox', label: '随手记' }, { key: 'chat', label: '助手' }],
+          aiPrompts: ['我这个项目还有哪些没做完的事项？', '记客户现场反馈：', '这个项目现在什么情况？']
+        },
+        finance: {
+          label: '财务',
+          desc: '核账 · 开票/回款',
+          userBadge: '财务',
+          caps: { capSecret: false, capPresales: false, capCustomerContact: false, capContractView: true, capFinanceOps: true, capDeliveryManage: false, capDeliveryExec: false, capDevCode: false },
+          lenses: ['finance'],
+          multiRole: false,
+          defaultLens: 'finance',
+          tabs: [{ key: 'today', label: '今日' }, { key: 'finance', label: '核账' }, { key: 'inbox', label: '随手记' }, { key: 'chat', label: '助手' }],
+          aiPrompts: ['今天有哪些待处理的开票和查账指令？', '登记回款：', '这个项目开票回款情况']
+        }
+      };
+
+      const storeData = {
+        opportunities: [
+          {
+            id: 101, name: '华利安-华利安erp系统+mes对接', code: 'OPP-2026-018', channelName: '太仓电信',
+            stage: 'won', mine: true, nextAction: '跟进下周二上会审批付款 17.93 万', nextDays: 2, lastFollowStr: '今天 10:20',
+            pendingReqCount: 1,
+            amounts: {
+              customerBudget: 320000, confirmedQuoteVersionNo: 2, quoteChannelSettlementAmount: 280000, quoteChannelExternalAmount: 310000,
+              upstreamContractAmount: 310000, ownContractAmount: 280000, pendingOwnContractCount: 0,
+              invoicedAmount: 280000, receivedAmount: 100700, unpaidAmount: 179300, overdueAmount: 179300
+            },
+            contacts: [
+              { id: 1, name: '刘工', partyName: '华利安精密（最终客户）', title: '制造总监', mobile: '139-1370-8812' },
+              { id: 2, name: '陈建国', partyName: '太仓电信', title: '客户经理', mobile: '139-5108-2214' }
+            ],
+            milestones: [
+              { id: 501, name: 'MES 工位报工终验单', plannedDate: '2026-12-16' }
+            ],
+            followUps: [
+              { occurredStr: '12月09日 15:40', method: 'phone', content: '太仓电信陈经理反馈财务会下周二上会审批付款', nextAction: '下周二上午电话确认打款凭证' },
+              { occurredStr: '11月20日 11:00', method: 'meeting', content: '现场完成 MES 与用友 ERP 报工接口联调', nextAction: '收集客户终验签字单' },
+              { occurredStr: '10月15日 14:30', method: 'other', content: '财务已开具 17.93 万增值税专票并交付渠道', nextAction: '盯紧开票后 30 天回款节点' }
+            ]
+          },
+          {
+            id: 103, name: '博纳环境-WMS仓储+agv对接', code: 'OPP-2026-024', channelName: '苏州电信渠道部',
+            stage: 'negotiation', mine: true, nextAction: '催苏州电信补签本方合同并盖章回传', nextDays: 0, lastFollowStr: '12月06日 16:15',
+            pendingReqCount: 0,
+            amounts: {
+              customerBudget: 210000, confirmedQuoteVersionNo: 1, quoteChannelSettlementAmount: 165000, quoteChannelExternalAmount: 188000,
+              upstreamContractAmount: 188000, ownContractAmount: 0, pendingOwnContractCount: 1,
+              invoicedAmount: 0, receivedAmount: 57300, unpaidAmount: 107700, overdueAmount: 107700
+            },
+            contacts: [
+              { id: 3, name: '周厂长', partyName: '博纳环境（最终客户）', title: '仓储主管', mobile: '138-6201-4421' }
+            ],
+            milestones: [
+              { id: 502, name: 'AGV 调度联调上线', plannedDate: '2026-12-18' }
+            ],
+            followUps: [
+              { occurredStr: '12月06日 16:15', method: 'chat', content: '合同终稿已发苏州渠道用印，等待回传扫描件', nextAction: '今日催用印进度' }
+            ]
+          },
+          {
+            id: 104, name: '沙溪镇佳俊物流设备-ERP系统', code: 'OPP-2026-011', channelName: '常州政企渠道',
+            stage: 'won', mine: true, nextAction: '本周五面访确认终验尾款打款日期', nextDays: 1, lastFollowStr: '12月08日 09:50',
+            pendingReqCount: 0,
+            amounts: {
+              customerBudget: 140000, confirmedQuoteVersionNo: 1, quoteChannelSettlementAmount: 126000, quoteChannelExternalAmount: 138000,
+              upstreamContractAmount: 138000, ownContractAmount: 126000, pendingOwnContractCount: 0,
+              invoicedAmount: 126000, receivedAmount: 78200, unpaidAmount: 47800, overdueAmount: 47800
+            },
+            contacts: [{ id: 4, name: '孙经理', partyName: '佳俊物流', title: '信息主管', mobile: '136-1519-4026' }],
+            milestones: [],
+            followUps: [{ occurredStr: '12月08日 09:50', method: 'phone', content: '已超 83 天，王总承诺周五回复打款安排', nextAction: '周五上门拜访' }]
+          },
+          {
+            id: 105, name: '五福化工-代保管仓库轻量 WMS', code: 'OPP-2026-031', channelName: '无锡渠道中心',
+            stage: 'won', mine: false, nextAction: '完成危化品出库复核并申请二期开票', nextDays: -3, lastFollowStr: '12月05日 14:20',
+            pendingReqCount: 2,
+            amounts: {
+              customerBudget: 200000, confirmedQuoteVersionNo: 1, quoteChannelSettlementAmount: 180000, quoteChannelExternalAmount: 196000,
+              upstreamContractAmount: 196000, ownContractAmount: 180000, pendingOwnContractCount: 0,
+              invoicedAmount: 130000, receivedAmount: 130000, unpaidAmount: 50000, overdueAmount: 0
+            },
+            contacts: [{ id: 5, name: '顾主任', partyName: '五福化工', title: '仓库主管', mobile: '137-7102-8831' }],
+            milestones: [{ id: 503, name: '二期扫码入库验收', plannedDate: '2026-12-18' }],
+            followUps: [{ occurredStr: '12月05日 14:20', method: 'meeting', content: '现场仓库扫码上线完成，客户对库位看板满意', nextAction: '下周一补齐二期验收照片' }]
+          },
+          {
+            id: 108, name: '毅杰特-普通访客+司机访客（修改）', code: 'OPP-2026-037', channelName: '南京行业渠道',
+            stage: 'quotation', mine: true, nextAction: '确认访客车牌识别接口补充报价并签约', nextDays: -2, lastFollowStr: '12月01日 17:05',
+            pendingReqCount: 1,
+            amounts: {
+              customerBudget: 65000, confirmedQuoteVersionNo: 1, quoteChannelSettlementAmount: 51000, quoteChannelExternalAmount: 58000,
+              upstreamContractAmount: null, ownContractAmount: null, pendingOwnContractCount: 1,
+              invoicedAmount: 0, receivedAmount: 0, unpaidAmount: 51000, overdueAmount: 51000
+            },
+            contacts: [{ id: 6, name: '吴主管', partyName: '毅杰特科技', title: '安防主管', mobile: '135-0518-6392' }],
+            milestones: [],
+            followUps: [{ occurredStr: '12月01日 17:05', method: 'chat', content: '车牌识别联调已通，等待南京渠道发起签章流程', nextAction: '周三跟进合同审批进度' }]
+          }
+        ],
+
+        debtSummary: {
+          outstandingAmount: 469000,
+          owedAmount: 589000,
+          repaidAmount: 120000,
+          costGapAmount: 182000,
+          collectionGapAmount: 407000,
+          feeAmount: 18000,
+          retainedBalance: 24000,
+          missingCount: 3
+        },
+        debtChannels: [
+          { channelName: '太仓电信', outstandingAmount: 241800, costGapAmount: 96000, collectionGapAmount: 195800, repaidAmount: 50000 },
+          { channelName: '苏州电信渠道部', outstandingAmount: 107700, costGapAmount: 42000, collectionGapAmount: 85700, repaidAmount: 20000 },
+          { channelName: '无锡渠道中心', outstandingAmount: 50000, costGapAmount: 18000, collectionGapAmount: 52000, repaidAmount: 20000 },
+          { channelName: '常州政企渠道', outstandingAmount: 47800, costGapAmount: 16000, collectionGapAmount: 51800, repaidAmount: 20000 },
+          { channelName: '南京行业渠道', outstandingAmount: 21700, costGapAmount: 10000, collectionGapAmount: 21700, repaidAmount: 10000 }
+        ],
+
+        tasks: [
+          { id: 1, opportunityId: 101, opportunityName: '华利安-华利安erp系统+mes对接', title: '开了未回款 · 催办 17.93 万尾款', kind: 'invoiced_not_received', dueDays: 56 },
+          { id: 2, opportunityId: 103, opportunityName: '博纳环境-WMS仓储+agv对接', title: '本方合同待签 · 催渠道盖章回传', kind: 'own_contract_unsigned', dueDays: 91 },
+          { id: 3, opportunityId: 104, opportunityName: '沙溪镇佳俊物流设备-ERP系统', title: '逾期回款 · 83 天未到账需面访', kind: 'overdue_receivable', dueDays: 83 },
+          { id: 4, opportunityId: 105, opportunityName: '五福化工-代保管仓库轻量 WMS', title: '提交二期扫码入库现场验收单', kind: 'delivery_milestone', dueDays: 0 },
+          { id: 5, opportunityId: 101, opportunityName: '华利安-华利安erp系统+mes对接', title: '核对 MES 报工变更范围待确认', kind: 'acceptance_pending', dueDays: -2 }
+        ],
+
+        deliveryItems: [
+          { id: 301, project_name: '五福化工-代保管仓库轻量 WMS', title: '完成 PDA 出库复核界面适配与现场培训', status: 'todo', due_date: '2026-12-13', scope_gate_status: 'approved' },
+          { id: 302, project_name: '博纳环境-WMS仓储+agv对接', title: 'AGV 跨楼层呼叫异常重试机制联调', status: 'doing', due_date: '2026-12-15', scope_gate_status: 'approved' },
+          { id: 303, project_name: '华利安-华利安erp系统+mes对接', title: '客户新增看板大屏统计维度（非合同约定）', status: 'todo', due_date: '2026-12-18', scope_gate_status: 'pending_decision' }
+        ],
+        upcomingMilestones: [
+          { id: 501, name: 'MES 工位报工终验单', project_name: '华利安-华利安erp系统+mes对接', planned_date: '2026-12-16' },
+          { id: 502, name: 'AGV 调度联调上线', project_name: '博纳环境-WMS仓储+agv对接', planned_date: '2026-12-18' }
+        ],
+
+        approvals: [
+          { id: 701, opportunityName: '华利安-华利安erp系统+mes对接', deductionType: 'bank_fee', amount: 1800, reason: '渠道网银跨行集中汇款手续费折让核销' },
+          { id: 702, opportunityName: '沙溪镇佳俊物流设备-ERP系统', deductionType: 'settlement_discount', amount: 4200, reason: '客户提前验收并承诺本周一次结清尾款申请尾差核销' }
+        ],
+
+        financeInstructions: [
+          { id: 801, opportunity_id: 101, opportunity_name: '华利安-华利安erp系统+mes对接', instruction_type: 'check_receipt', requested_amount: 179300 },
+          { id: 802, opportunity_id: 105, opportunity_name: '五福化工-代保管仓库轻量 WMS', instruction_type: 'issue_invoice', requested_amount: 50000 }
+        ],
+
+        inboxItems: [
+          { id: 901, opportunity_id: 103, opportunity_name: '博纳环境-WMS仓储+agv对接', raw_text: '林总微信发来消息：博纳合同法务审完了，下周一寄出盖章原件，首期款跟着走流程', cards: [{ kind: 'follow_up', title: '博纳合同下周一用印寄出，首期款同步走流程' }] },
+          { id: 902, opportunity_id: null, opportunity_name: null, raw_text: '常州王总电话：月底前先把佳俊 ERP 的 4.78 万转一部分过来，让我周五再去一趟对账单', cards: [{ kind: 'follow_up', title: '常州王总承诺月底前支付佳俊部分尾款' }] }
+        ]
+      };
+
+      const ui = {
+        tab: 'home',
+        stack: [],
+        activeLens: 'all',
+        oppKeyword: '',
+        oppMine: true,
+        context: null,
+        loggedIn: true,
+        chatInitRole: null,
+        pendingData: null
+      };
+
+      const curRole = () => ROLES[S.role] || ROLES.boss;
+
+      /* ===================================================================
+         5. Scoped WebGL 2.0 Aurora Backdrop + FBO Blur + Meniscus Glass
+         ===================================================================== */
+      const stageEl = $('phone-stage');
+      const cv = $('m-gl-canvas');
+      const pointer = { x: 0.70, y: 0.24, tx: 0.70, ty: 0.24 };
+      const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+      stageEl.addEventListener('pointermove', (e) => {
+        const st = stageEl.getBoundingClientRect();
+        pointer.tx = Math.max(0, Math.min(1, (e.clientX - st.left) / Math.max(1, st.width)));
+        pointer.ty = Math.max(0, Math.min(1, (e.clientY - st.top) / Math.max(1, st.height)));
+      }, { passive: true });
+
+      const TIERS = {
+        topbar:     [0.65, 0.90, 0.42, 0.95],
+        tabbar:     [0.85, 1.00, 0.48, 0.95],
+        'nav-pill': [1.45, 1.38, 0.94, 0.45],
+        obsidian:   [1.18, 1.25, 0.96, 0.72],
+        card:       [0.92, 1.00, 0.98, 0.92]
+      };
+
+      const isGlassVisible = (el) => {
+        if (el.closest('[hidden]')) return false;
+        let cur = el;
+        while (cur && cur !== stageEl) {
+          const cs = getComputedStyle(cur);
+          if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.05) return false;
+          cur = cur.parentElement;
+        }
+        return true;
+      };
+
+      function testFBO(gl) {
+        try {
+          const tex = gl.createTexture();
+          gl.bindTexture(gl.TEXTURE_2D, tex);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 8, 8, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+          const fb = gl.createFramebuffer();
+          gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+          gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+          const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          gl.deleteFramebuffer(fb);
+          gl.deleteTexture(tex);
+          return ok;
+        } catch {
+          return false;
+        }
+      }
+
+      function createScopedWebGL2Engine(gl) {
+        const mk = (t, src) => {
+          const o = gl.createShader(t);
+          gl.shaderSource(o, src);
+          gl.compileShader(o);
+          if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o) || 'shader');
+          return o;
+        };
+        const link = (vs, fs) => {
+          const p = gl.createProgram();
+          gl.attachShader(p, mk(gl.VERTEX_SHADER, vs));
+          gl.attachShader(p, mk(gl.FRAGMENT_SHADER, fs));
+          gl.linkProgram(p);
+          if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || 'link');
+          return p;
+        };
+
+        const FULL_VS = `#version 300 es
+          layout(location=0) in vec2 aPos;
+          out vec2 vUv;
+          void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }`;
+
+        const AUR_FS = `#version 300 es
+          precision highp float;
+          in vec2 vUv;
+          out vec4 fragColor;
+          uniform vec2 uR;
+          uniform float uT, uD, uB, uBr, uBackdrop;
+
+          float hs(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+          float ns(vec2 p) {
+            vec2 i = floor(p), f = fract(p);
+            f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+            return mix(mix(hs(i), hs(i + vec2(1.0, 0.0)), f.x),
+                       mix(hs(i + vec2(0.0, 1.0)), hs(i + vec2(1.0, 1.0)), f.x), f.y);
+          }
+          float cur(vec2 u, float s, float y0, float sp, float k) {
+            float t = uT * sp;
+            float x = u.x * 1.3 + s;
+            float w = sin(x * 1.6 + t + sin(x * 0.8 - t * 0.7) * 1.7) * 0.5 + (ns(vec2(x * 1.2, t * 0.35 + s)) - 0.5) * 1.2;
+            float d = y0 + 0.13 * w - u.y;
+            float f = exp(-max(d, 0.0) * k + min(d, 0.0) * 26.0);
+            float ray = 0.55 + 0.45 * ns(vec2(x * 18.0 + s * 3.0, t * 0.5));
+            return f * mix(1.0, ray, smoothstep(0.0, 0.25, d)) * (0.65 + 0.35 * ns(vec2(x * 0.7, t * 0.2 + s)));
+          }
+          void main() {
+            vec2 uv = vec2(vUv.x, 1.0 - vUv.y);
+            vec2 u = uv;
+            u.x *= uR.x / max(uR.y, 1.0);
+
+            vec3 bg = mix(mix(vec3(0.99, 1.0, 1.0), vec3(0.80, 0.89, 0.98), u.y),
+                          mix(vec3(0.02, 0.05, 0.11), vec3(0.05, 0.12, 0.24), u.y), uD);
+            float a1 = cur(u, 0.0, 0.42, 0.28, 3.2);
+            float a2 = cur(u, 4.3, 0.58, 0.22, 4.2);
+            float a3 = cur(u, 9.1, 0.30, 0.34, 5.0);
+            float k = 0.5 + uB * 0.9;
+            vec3 cA = mix(vec3(0.25, 0.55, 1.0), vec3(0.10, 0.45, 1.0), uD);
+            vec3 cB = mix(vec3(0.20, 0.80, 0.97), vec3(0.08, 0.85, 1.0), uD);
+            vec3 cC = mix(vec3(0.45, 0.70, 1.0), vec3(0.50, 0.70, 1.0), uD);
+            vec3 L = mix(bg, cA, clamp(a1 * k * 0.55, 0.0, 0.8));
+            L = mix(L, cB, clamp(a2 * k * 0.50, 0.0, 0.75));
+            L = mix(L, cC, clamp(a3 * k * 0.45, 0.0, 0.7));
+            L = mix(L, vec3(1.0), clamp(a1 * a3 * 0.60, 0.0, 0.4));
+            vec3 D = bg + cA * a1 * k * 0.9 + cB * a2 * k * 0.8 + cC * a3 * k * 0.6;
+            vec3 colAurora = mix(L, D, uD);
+
+            float mt = uT * 0.14;
+            float wave1 = smoothstep(-0.25, 1.15, (uv.x * 0.65 + (1.0 - uv.y) * 0.55) + 0.18 * (ns(vec2(uv.x * 1.6 + mt * 0.35, uv.y * 1.4 - mt * 0.22)) - 0.5));
+            float veil = smoothstep(0.15, 0.95, wave1) * (0.45 + 0.55 * ns(vec2(uv.x * 2.1 - mt * 0.2, uv.y * 1.8 + 5.1)));
+            float warmBand = clamp(exp(-pow((uv.y - (0.78 - uv.x * 0.38)) * 2.4, 2.0)) * (0.55 + 0.45 * ns(vec2(uv.x * 1.7 + 2.3, uv.y * 1.7 + mt * 0.18))), 0.0, 1.0);
+
+            vec3 mLightBase = mix(vec3(0.972, 0.976, 0.986), vec3(0.925, 0.942, 0.970), uv.y * 0.8 + uv.x * 0.2);
+            vec3 mistL = mix(mLightBase, vec3(0.71, 0.79, 0.93), clamp(veil * (0.35 + 0.58 * uB), 0.0, 0.72));
+            mistL = mix(mistL, vec3(0.99, 0.91, 0.85), clamp(warmBand * (0.28 + 0.24 * uB), 0.0, 0.52));
+
+            vec3 mDarkBase = mix(vec3(0.032, 0.042, 0.064), vec3(0.052, 0.068, 0.102), uv.y * 0.85);
+            vec3 mistD = mix(mDarkBase, vec3(0.12, 0.19, 0.32), clamp(veil * (0.40 + 0.65 * uB), 0.0, 0.78));
+            mistD = mix(mistD, vec3(0.18, 0.22, 0.32), clamp(warmBand * 0.42, 0.0, 0.48));
+            vec3 colMist = mix(mistL, mistD, uD);
+
+            float grain = (hs(gl_FragCoord.xy) - 0.5) * mix(0.016, 0.025, uBackdrop);
+            vec3 col = mix(colAurora, colMist, uBackdrop) * uBr + grain;
+            fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+          }`;
+
+        const BLUR_FS = `#version 300 es
+          precision highp float;
+          in vec2 vUv;
+          out vec4 fragColor;
+          uniform sampler2D uTex;
+          uniform vec2 uDir;
+          void main() {
+            vec3 sum = texture(uTex, vUv).rgb * 0.204164;
+            sum += texture(uTex, vUv + uDir * 1.407333).rgb * 0.304005;
+            sum += texture(uTex, vUv - uDir * 1.407333).rgb * 0.304005;
+            sum += texture(uTex, vUv + uDir * 3.294215).rgb * 0.093913;
+            sum += texture(uTex, vUv - uDir * 3.294215).rgb * 0.093913;
+            fragColor = vec4(sum, 1.0);
+          }`;
+
+        const GLASS_VS = `#version 300 es
+          layout(location=0) in vec2 aQuad;
+          uniform vec4 uRect;
+          uniform vec2 uViewport;
+          uniform float uPad;
+          out vec2 vLocal;
+          out vec2 vHalf;
+          out vec2 vScreenUv;
+          void main() {
+            vec2 sz = uRect.zw;
+            vec2 px = vec2(uRect.x - uPad + aQuad.x * (sz.x + uPad * 2.0), uRect.y - uPad + aQuad.y * (sz.y + uPad * 2.0));
+            vec2 ndc = vec2((px.x / uViewport.x) * 2.0 - 1.0, 1.0 - (px.y / uViewport.y) * 2.0);
+            vHalf = sz * 0.5;
+            vLocal = px - uRect.xy - vHalf;
+            vScreenUv = vec2(px.x / uViewport.x, 1.0 - px.y / uViewport.y);
+            gl_Position = vec4(ndc, 0.0, 1.0);
+          }`;
+
+        const GLASS_FS = `#version 300 es
+          precision highp float;
+          in vec2 vLocal;
+          in vec2 vHalf;
+          in vec2 vScreenUv;
+          out vec4 fragColor;
+          uniform sampler2D uAmbient, uBlurred;
+          uniform vec2 uViewport, uPointer;
+          uniform vec4 uClipRect, uTier;
+          uniform float uRadius, uDark, uGlass, uRefract, uEdge, uThickness, uDepth, uVariant;
+
+          float sdRoundedBox(vec2 p, vec2 b, float r) {
+            vec2 q = abs(p) - b + vec2(r);
+            return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
+          }
+          void main() {
+            vec2 cssPos = vec2(vScreenUv.x * uViewport.x, (1.0 - vScreenUv.y) * uViewport.y);
+            if (cssPos.x < uClipRect.x || cssPos.x > uClipRect.z || cssPos.y < uClipRect.y || cssPos.y > uClipRect.w) discard;
+
+            float r = min(uRadius, min(vHalf.x, vHalf.y));
+            float d = sdRoundedBox(vLocal, vHalf, r);
+            if (d > 0.0) {
+              float spread = mix(10.0, 24.0, uDepth);
+              float sDist = sdRoundedBox(vLocal - vec2(0.0, 5.0 * uDepth), vHalf, r);
+              float sh = exp(-max(sDist, 0.0) / max(spread * 0.44, 1.0));
+              float shAlpha = sh * mix(0.02, uDark > 0.5 ? 0.36 : 0.11, uDepth);
+              if (uVariant > 1.5) shAlpha *= 1.45;
+              if (shAlpha < 0.002) discard;
+              vec3 shCol = uDark > 0.5 ? vec3(0.01, 0.02, 0.05) : vec3(0.08, 0.22, 0.42);
+              fragColor = vec4(shCol, shAlpha);
+              return;
+            }
+            float aa = clamp(-d * 1.25, 0.0, 1.0);
+            float inside = -d;
+            float eps = 1.2;
+            vec2 grad = normalize(vec2(
+              sdRoundedBox(vLocal + vec2(eps, 0.0), vHalf, r) - sdRoundedBox(vLocal - vec2(eps, 0.0), vHalf, r),
+              sdRoundedBox(vLocal + vec2(0.0, eps), vHalf, r) - sdRoundedBox(vLocal - vec2(0.0, eps), vHalf, r)
+            ) + vec2(1e-5));
+
+            float bezelW = mix(13.0, 25.0, uThickness);
+            float tNorm = clamp(inside / bezelW, 0.0, 1.0);
+            float lensSlope = pow(1.0 - tNorm, 1.85);
+            float crystalZone = pow(1.0 - tNorm, 2.25);
+
+            vec2 glNormal = vec2(grad.x, -grad.y);
+            float bendPx = uRefract * uTier.x * (12.0 + 22.0 * uThickness) * lensSlope;
+            vec2 refrUv = vScreenUv + (glNormal * bendPx) / uViewport;
+            vec2 magShift = ((vLocal / max(vHalf, vec2(1.0))) * vec2(1.0, -1.0)) * (-3.4 * uThickness * lensSlope * uTier.x) / uViewport;
+            vec2 sampleUv = clamp(refrUv + magShift, 0.002, 0.998);
+
+            float dispPx = (1.4 + 2.2 * uThickness) * lensSlope * uRefract * uTier.x;
+            vec2 dispUv = (glNormal * dispPx) / uViewport;
+            vec3 crispSample = vec3(
+              texture(uAmbient, clamp(sampleUv + dispUv, 0.002, 0.998)).r,
+              texture(uAmbient, sampleUv).g,
+              texture(uAmbient, clamp(sampleUv - dispUv, 0.002, 0.998)).b
+            );
+            vec3 blurSample = vec3(
+              texture(uBlurred, clamp(sampleUv + dispUv * 0.5, 0.002, 0.998)).r,
+              texture(uBlurred, sampleUv).g,
+              texture(uBlurred, clamp(sampleUv - dispUv * 0.5, 0.002, 0.998)).b
+            );
+            float frostWeight = clamp((1.0 - crystalZone * 0.85 * uRefract) * uTier.w, 0.06, 1.0);
+            vec3 glassBack = mix(crispSample, blurSample, frostWeight);
+
+            vec2 pCss = uPointer * uViewport;
+            float pSpot = exp(-length(cssPos - pCss) / max(145.0, max(vHalf.x, vHalf.y) * 0.95));
+            vec2 keyDir = normalize(vec2(-0.72, -0.69));
+            float dirTL = clamp(dot(grad, keyDir), 0.0, 1.0);
+            float dirBR = clamp(dot(grad, -keyDir), 0.0, 1.0);
+            float outerBorder = exp(-inside * 1.15);
+            float innerWall = exp(-max(inside - 2.0, 0.0) * 0.54) * smoothstep(0.4, 2.2, inside);
+
+            float isNavPill = step(0.5, uVariant) * step(uVariant, 1.5);
+            float isObsidian = step(1.5, uVariant);
+            float tintAlpha;
+            vec3 bodyTint;
+            if (isObsidian > 0.5) {
+              tintAlpha = mix(0.84, 0.95, clamp(uGlass, 0.0, 1.0));
+              bodyTint = uDark < 0.5 ? vec3(0.068, 0.082, 0.115) : vec3(0.030, 0.042, 0.068);
+            } else if (uDark < 0.5) {
+              tintAlpha = mix(0.56, 0.94, clamp(uGlass * uTier.z, 0.0, 1.0));
+              bodyTint = mix(vec3(0.990, 0.993, 0.998), vec3(0.996, 0.998, 1.0), isNavPill);
+            } else {
+              tintAlpha = mix(0.54, 0.90, clamp(uGlass * uTier.z, 0.0, 1.0));
+              bodyTint = mix(vec3(0.065, 0.098, 0.158), vec3(0.155, 0.215, 0.310), isNavPill);
+            }
+            float edgeTrans = tintAlpha * (1.0 - mix(0.62, 0.50, isObsidian) * crystalZone * uRefract);
+            vec3 col = mix(glassBack, bodyTint, edgeTrans);
+
+            float innerShadow = innerWall * dirBR * (0.04 + 0.06 * uDepth) * (0.4 + 0.6 * uRefract);
+            col -= (uDark > 0.5 || isObsidian > 0.5 ? vec3(0.08, 0.11, 0.16) : vec3(0.07, 0.12, 0.20)) * innerShadow;
+
+            float rimInt = max(isNavPill * 0.28, pow(max(uEdge, 0.0), 1.35) * uTier.y * 0.58);
+            float topLight = (0.36 + 0.66 * dirTL + 0.36 * pSpot * uRefract) * outerBorder * rimInt;
+            float botBounce = dirBR * outerBorder * rimInt * 0.38;
+            float surfaceSheen = pSpot * (0.04 + 0.09 * crystalZone) * rimInt * uRefract;
+            if (isObsidian > 0.5) {
+              col += vec3(0.65, 0.86, 1.0) * topLight * (uDark < 0.5 ? 0.62 : 0.72);
+              col += vec3(0.24, 0.62, 0.98) * botBounce * 0.50;
+              col += vec3(0.58, 0.84, 1.0) * surfaceSheen * 0.52;
+            } else if (uDark < 0.5) {
+              col += vec3(1.0) * topLight * 0.62;
+              col += vec3(0.50, 0.78, 1.0) * botBounce * 0.52;
+              col += vec3(1.0) * surfaceSheen * 0.62;
+            } else {
+              col += vec3(0.80, 0.92, 1.0) * topLight * 0.52;
+              col += vec3(0.32, 0.62, 0.96) * botBounce * 0.44;
+              col += vec3(0.68, 0.86, 1.0) * surfaceSheen * 0.48;
+            }
+            float glassGrain = (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.014 * frostWeight;
+            fragColor = vec4(clamp(col + glassGrain, 0.0, 1.0), aa);
+          }`;
+
+        const progAur = link(FULL_VS, AUR_FS);
+        const progBlur = link(FULL_VS, BLUR_FS);
+        const progGlass = link(GLASS_VS, GLASS_FS);
+
+        const fullVao = gl.createVertexArray();
+        gl.bindVertexArray(fullVao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+        const quadVao = gl.createVertexArray();
+        gl.bindVertexArray(quadVao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+        gl.bindVertexArray(null);
+
+        const fbo = { w: 0, h: 0, bw: 0, bh: 0, amb: null, blurH: null, blur: null };
+        const makeTarget = (w, h) => {
+          const tex = gl.createTexture();
+          gl.bindTexture(gl.TEXTURE_2D, tex);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          const fb = gl.createFramebuffer();
+          gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+          gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+          return { tex, fb };
+        };
+        const dropTarget = (t) => { if (t) { gl.deleteFramebuffer(t.fb); gl.deleteTexture(t.tex); } };
+
+        const ensureSize = () => {
+          const st = stageEl.getBoundingClientRect();
+          const dpr = Math.min(devicePixelRatio || 1, 1.75);
+          const W = Math.max(1, Math.round(st.width));
+          const H = Math.max(1, Math.round(st.height));
+          const pw = Math.round(W * dpr);
+          const ph = Math.round(H * dpr);
+          if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
+          const aw = Math.max(200, Math.round(pw * 0.55));
+          const ah = Math.max(200, Math.round(ph * 0.55));
+          const bw = Math.max(100, Math.round(aw * 0.5));
+          const bh = Math.max(100, Math.round(ah * 0.5));
+          if (fbo.w !== aw || fbo.h !== ah) {
+            dropTarget(fbo.amb); dropTarget(fbo.blurH); dropTarget(fbo.blur);
+            fbo.amb = makeTarget(aw, ah);
+            fbo.blurH = makeTarget(bw, bh);
+            fbo.blur = makeTarget(bw, bh);
+            fbo.w = aw; fbo.h = ah; fbo.bw = bw; fbo.bh = bh;
+          }
+          return { st, W, H, pw, ph };
+        };
+
+        const uA = { R: gl.getUniformLocation(progAur, 'uR'), T: gl.getUniformLocation(progAur, 'uT'), D: gl.getUniformLocation(progAur, 'uD'), B: gl.getUniformLocation(progAur, 'uB'), Br: gl.getUniformLocation(progAur, 'uBr'), Bd: gl.getUniformLocation(progAur, 'uBackdrop') };
+        const uBl = { tex: gl.getUniformLocation(progBlur, 'uTex'), dir: gl.getUniformLocation(progBlur, 'uDir') };
+        const uG = {
+          amb: gl.getUniformLocation(progGlass, 'uAmbient'), blur: gl.getUniformLocation(progGlass, 'uBlurred'),
+          vp: gl.getUniformLocation(progGlass, 'uViewport'), rect: gl.getUniformLocation(progGlass, 'uRect'),
+          clip: gl.getUniformLocation(progGlass, 'uClipRect'), pad: gl.getUniformLocation(progGlass, 'uPad'),
+          rad: gl.getUniformLocation(progGlass, 'uRadius'), dark: gl.getUniformLocation(progGlass, 'uDark'),
+          glass: gl.getUniformLocation(progGlass, 'uGlass'), refract: gl.getUniformLocation(progGlass, 'uRefract'),
+          edge: gl.getUniformLocation(progGlass, 'uEdge'), thick: gl.getUniformLocation(progGlass, 'uThickness'),
+          depth: gl.getUniformLocation(progGlass, 'uDepth'), ptr: gl.getUniformLocation(progGlass, 'uPointer'),
+          tier: gl.getUniformLocation(progGlass, 'uTier'), variant: gl.getUniformLocation(progGlass, 'uVariant')
+        };
+
+        let simTime = 0;
+        let smoothDark = th() === 'dark' ? 1.0 : 0.0;
+        let smoothBackdrop = S.backdrop === 'aurora' ? 0.0 : 1.0;
+        let lastTs = 0;
+
+        const drawFrame = (ts) => {
+          const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0.016;
+          lastTs = ts;
+          if (S.motion && !reducedMotion.matches) simTime += dt * 0.9;
+          const tgD = th() === 'dark' ? 1.0 : 0.0;
+          smoothDark += (tgD - smoothDark) * Math.min(1, dt * 7.0);
+          const tgB = S.backdrop === 'aurora' ? 0.0 : 1.0;
+          smoothBackdrop += (tgB - smoothBackdrop) * Math.min(1, dt * 6.5);
+          pointer.x += (pointer.tx - pointer.x) * 0.1;
+          pointer.y += (pointer.ty - pointer.y) * 0.1;
+
+          const { st, W, H, pw, ph } = ensureSize();
+          const tp = curTP();
+
+          gl.disable(gl.BLEND);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, fbo.amb.fb);
+          gl.viewport(0, 0, fbo.w, fbo.h);
+          gl.useProgram(progAur);
+          gl.uniform2f(uA.R, fbo.w, fbo.h);
+          gl.uniform1f(uA.T, simTime);
+          gl.uniform1f(uA.D, smoothDark);
+          gl.uniform1f(uA.B, tp.bgBlue / 100);
+          gl.uniform1f(uA.Br, tp.bgBrightness / 100);
+          gl.uniform1f(uA.Bd, smoothBackdrop);
+          gl.bindVertexArray(fullVao);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+          const blurNorm = tp.blur / 36;
+          const passes = tp.blur < 1 ? 0 : (tp.blur > 18 ? 2 : 1);
+          if (passes === 0) {
+            gl.bindFramebuffer(gl.FRAMEBUFFER, fbo.blur.fb);
+            gl.viewport(0, 0, fbo.bw, fbo.bh);
+            gl.useProgram(progBlur);
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, fbo.amb.tex);
+            gl.uniform1i(uBl.tex, 0);
+            gl.uniform2f(uBl.dir, 0, 0);
+            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+          } else {
+            const stepPx = 1.0 + blurNorm * 3.4;
+            for (let i = 0; i < passes; i++) {
+              const mult = i === 0 ? stepPx : stepPx * 1.65;
+              gl.bindFramebuffer(gl.FRAMEBUFFER, fbo.blurH.fb);
+              gl.viewport(0, 0, fbo.bw, fbo.bh);
+              gl.useProgram(progBlur);
+              gl.activeTexture(gl.TEXTURE0);
+              gl.bindTexture(gl.TEXTURE_2D, i === 0 ? fbo.amb.tex : fbo.blur.tex);
+              gl.uniform1i(uBl.tex, 0);
+              gl.uniform2f(uBl.dir, mult / fbo.bw, 0);
+              gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+              gl.bindFramebuffer(gl.FRAMEBUFFER, fbo.blur.fb);
+              gl.bindTexture(gl.TEXTURE_2D, fbo.blurH.tex);
+              gl.uniform2f(uBl.dir, 0, mult / fbo.bh);
+              gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+            }
+          }
+
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+          gl.viewport(0, 0, pw, ph);
+          gl.useProgram(progBlur);
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, fbo.amb.tex);
+          gl.uniform1i(uBl.tex, 0);
+          gl.uniform2f(uBl.dir, 0, 0);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+          gl.enable(gl.BLEND);
+          gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+          gl.useProgram(progGlass);
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, fbo.amb.tex);
+          gl.uniform1i(uG.amb, 0);
+          gl.activeTexture(gl.TEXTURE1);
+          gl.bindTexture(gl.TEXTURE_2D, fbo.blur.tex);
+          gl.uniform1i(uG.blur, 1);
+
+          gl.uniform2f(uG.vp, W, H);
+          gl.uniform1f(uG.pad, 28.0);
+          gl.uniform1f(uG.dark, smoothDark);
+          gl.uniform1f(uG.glass, tp.glass / 100);
+          gl.uniform1f(uG.refract, tp.refraction / 100);
+          gl.uniform1f(uG.edge, tp.edge / 100);
+          gl.uniform1f(uG.thick, (tp.thickness - 1) / 9);
+          gl.uniform1f(uG.depth, tp.depth / 100);
+          gl.uniform2f(uG.ptr, pointer.x, pointer.y);
+
+          gl.bindVertexArray(quadVao);
+          const scrollBox = !$('m-view').hidden ? $('m-view') : (!$('tab-inbox').hidden ? $('tab-inbox') : (!$('tab-tasks').hidden ? $('tab-tasks') : null));
+          const sr = scrollBox ? scrollBox.getBoundingClientRect() : st;
+
+          const els = stageEl.querySelectorAll('[data-glass]');
+          for (let i = 0; i < els.length; i++) {
+            const el = els[i];
+            if (!isGlassVisible(el)) continue;
+            const rect = el.getBoundingClientRect();
+            if (rect.width < 2 || rect.height < 2) continue;
+            const lx = rect.left - st.left;
+            const ly = rect.top - st.top;
+            if (ly + rect.height < -30 || ly > H + 30) continue;
+
+            const cs = getComputedStyle(el);
+            const tierKey = el.getAttribute('data-glass') || 'card';
+            const tier = TIERS[tierKey] || TIERS.card;
+            const br = (tierKey === 'topbar' || tierKey === 'tabbar') ? 0 : (parseFloat(cs.borderTopLeftRadius) || 16);
+            const inScroll = Boolean(el.closest('.m-view, .m-tab-page'));
+
+            if (inScroll) {
+              gl.uniform4f(uG.clip, sr.left - st.left - 24, sr.top - st.top, sr.right - st.left + 24, sr.bottom - st.top);
+            } else {
+              gl.uniform4f(uG.clip, -30, -30, W + 30, H + 30);
+            }
+            gl.uniform4f(uG.rect, lx, ly, rect.width, rect.height);
+            gl.uniform1f(uG.rad, br);
+            gl.uniform4f(uG.tier, tier[0], tier[1], tier[2], tier[3]);
+            gl.uniform1f(uG.variant, tierKey === 'obsidian' ? 2.0 : (tierKey === 'nav-pill' ? 1.0 : 0.0));
+            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+          }
+          gl.bindVertexArray(null);
+        };
+        return { mode: 'webgl2', drawFrame };
+      }
+
+      function createCanvas2DFallback() {
+        document.documentElement.classList.add('lg-fallback');
+        const ctx = cv.getContext('2d');
+        const drawFrame = () => {
+          const st = stageEl.getBoundingClientRect();
+          const W = Math.max(1, Math.round(st.width));
+          const H = Math.max(1, Math.round(st.height));
+          if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+          const dark = th() === 'dark';
+          const g = ctx.createLinearGradient(0, 0, W, H);
+          if (S.backdrop === 'aurora') {
+            g.addColorStop(0, dark ? '#081529' : '#e6f1fc');
+            g.addColorStop(1, dark ? '#0f223d' : '#f8fbff');
+          } else {
+            g.addColorStop(0, dark ? '#090e17' : '#f6f7fb');
+            g.addColorStop(1, dark ? '#111a2b' : '#eaeff8');
+          }
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, W, H);
+        };
+        return { mode: 'canvas2d', drawFrame };
+      }
+
+      const initEngine = () => {
+        let gl = null;
+        try { gl = cv.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' }); } catch {}
+        if (gl && testFBO(gl)) return createScopedWebGL2Engine(gl);
+        return createCanvas2DFallback();
+      };
+
+      const engine = initEngine();
+
+      /* ===================================================================
+         6. UI Utilities: Toast, Bottom Liquid Glass Sheet (No Native Select/Date)
+         ===================================================================== */
+      let toastTimer;
+      const toast = (msg) => {
+        const el = $('m-toast');
+        el.textContent = msg;
+        el.classList.add('s');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove('s'), 2200);
+      };
+
+      /** Scoped Bottom Sheet inside #phone-stage */
+      function sheet(title, sub, bodyHtml, submitText = '确认') {
+        return new Promise((resolve) => {
+          const mask = document.createElement('div');
+          mask.className = 'm-sheet-mask';
+          mask.innerHTML = `
+            <form class="m-sheet">
+              <h3>${esc(title)}</h3>
+              ${sub ? `<div class="m-sheet-sub">${esc(sub)}</div>` : ''}
+              ${bodyHtml}
+              <div class="m-sheet-btns">
+                <button type="button" class="bt" data-cancel>取消</button>
+                <button type="submit" class="bt p">${esc(submitText)}</button>
+              </div>
+            </form>
+          `;
+          const form = mask.querySelector('form');
+          const close = (val) => { mask.remove(); resolve(val); };
+          mask.onclick = (e) => { if (e.target === mask) close(null); };
+          form.querySelector('[data-cancel]').onclick = () => close(null);
+
+          /* Interactive pill option groups & date quick-picks */
+          form.querySelectorAll('.m-pill-opts[data-name]').forEach((grp) => {
+            const hid = form.querySelector(`input[name="${grp.dataset.name}"]`);
+            grp.addEventListener('click', (e) => {
+              const btn = e.target.closest('.m-pill-opt');
+              if (!btn) return;
+              grp.querySelectorAll('.m-pill-opt').forEach((b) => b.classList.toggle('on', b === btn));
+              if (hid) hid.value = btn.dataset.v;
+            });
+          });
+          form.querySelectorAll('[data-date-target]').forEach((grp) => {
+            const inp = form.querySelector(`input[name="${grp.dataset.dateTarget}"]`);
+            grp.addEventListener('click', (e) => {
+              const btn = e.target.closest('.m-pill-opt');
+              if (!btn || !inp) return;
+              grp.querySelectorAll('.m-pill-opt').forEach((b) => b.classList.toggle('on', b === btn));
+              inp.value = btn.dataset.v;
+            });
+          });
+
+          form.onsubmit = (e) => {
+            e.preventDefault();
+            close(Object.fromEntries(new FormData(form).entries()));
+          };
+          stageEl.appendChild(mask);
+        });
+      }
+
+      const pillsFieldHtml = (name, label, options, initVal) => {
+        const val = initVal ?? (options[0] ? options[0].value : '');
+        return `
+          <div class="m-field">
+            <label>${esc(label)}</label>
+            <input type="hidden" name="${esc(name)}" value="${esc(val)}" />
+            <div class="m-pill-opts" data-name="${esc(name)}">
+              ${options.map((o) => `<button type="button" class="m-pill-opt${String(o.value) === String(val) ? ' on' : ''}" data-v="${esc(o.value)}">${esc(o.label)}</button>`).join('')}
+            </div>
+          </div>
+        `;
+      };
+
+      const dateShortcutFieldHtml = (name, label, initVal = '2026-12-10') => `
+        <div class="m-field">
+          <label>${esc(label)}</label>
+          <div class="m-pill-opts" data-date-target="${esc(name)}" style="margin-bottom:6px">
+            <button type="button" class="m-pill-opt${initVal === '2026-12-10' ? ' on' : ''}" data-v="2026-12-10">今天 (12-10)</button>
+            <button type="button" class="m-pill-opt${initVal === '2026-12-11' ? ' on' : ''}" data-v="2026-12-11">明天</button>
+            <button type="button" class="m-pill-opt${initVal === '2026-12-14' ? ' on' : ''}" data-v="2026-12-14">下周一</button>
+          </div>
+          <input class="field-input tabular" name="${esc(name)}" value="${esc(initVal)}" placeholder="YYYY-MM-DD" />
+        </div>
+      `;
+
+      /* ===================================================================
+         7. Shell Navigation, Role Chrome & Smooth Sliding Pills
+         ===================================================================== */
+      const slideBox = (box, pillSel, activeSel) => {
+        if (!box || box.hidden) return;
+        const p = box.querySelector(pillSel);
+        const a = box.querySelector(activeSel);
+        if (!p || !a) return;
+        if (!p.dataset.i) p.style.transition = 'none';
+        p.style.transform = `translate(${a.offsetLeft}px, ${a.offsetTop}px)`;
+        p.style.width = `${a.offsetWidth}px`;
+        p.style.height = `${a.offsetHeight}px`;
+        if (!p.dataset.i) { p.offsetWidth; p.style.transition = ''; p.dataset.i = '1'; }
+      };
+
+      const slideAll = () => {
+        slideBox($('tabbar'), '#tab-pill', 'button.active');
+        slideBox($('lensBar'), '.pill', 'button.on');
+        $$('.m-view .seg, .m-tab-page .seg').forEach((s) => slideBox(s, '.pill', 'button.on'));
+      };
+
+      const renderChrome = () => {
+        const role = curRole();
+        $('who').textContent = role.userBadge;
+
+        const bar = $('tabbar');
+        const pill = $('tab-pill');
+        bar.innerHTML = '';
+        bar.appendChild(pill);
+        const mapPage = { today: 'home', opps: 'opps', tasks: 'tasks', finance: 'finance', approve: 'approve', inbox: 'inbox', chat: 'chat' };
+        const validPages = role.tabs.map((t) => mapPage[t.key]);
+        if (!validPages.includes(ui.tab)) ui.tab = 'home';
+
+        role.tabs.forEach((t) => {
+          const pk = mapPage[t.key];
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.dataset.tab = pk;
+          b.className = ui.tab === pk ? 'active' : '';
+          b.innerHTML = `<svg viewBox="0 0 24 24">${TAB_ICONS[t.key] || ''}</svg><span>${esc(t.label)}</span>`;
+          b.onclick = () => switchTab(pk);
+          bar.appendChild(b);
+        });
+
+        const lensBar = $('lensBar');
+        if (role.multiRole && role.lenses.length >= 2) {
+          const items = [{ key: 'all', label: '全部' }].concat(
+            role.lenses.map((k) => ({ key: k, label: { sales: '跑单', delivery: '交付', finance: '核账' }[k] || k }))
+          );
+          lensBar.innerHTML = '<i class="pill"></i>' + items.map((x) => `<button type="button" data-lens="${x.key}" class="${ui.activeLens === x.key ? 'on' : ''}">${esc(x.label)}</button>`).join('');
+          lensBar.querySelectorAll('button').forEach((b) => {
+            b.onclick = () => {
+              ui.activeLens = b.dataset.lens;
+              renderChrome();
+              render();
+            };
+          });
+          lensBar.hidden = false;
+        } else {
+          lensBar.hidden = true;
+        }
+        requestAnimationFrame(slideAll);
+      };
+
+      const setTitle = (txt, canBack) => {
+        $('pageTitle').textContent = txt;
+        $('backBtn').hidden = !canBack;
+      };
+
+      const switchTab = (tab) => {
+        ui.tab = tab;
+        ui.stack = [];
+        $$('#tabbar button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+        $('chatDock').hidden = tab !== 'chat';
+        $('m-view').hidden = tab === 'inbox' || tab === 'tasks';
+        $('tab-inbox').hidden = tab !== 'inbox';
+        $('tab-tasks').hidden = tab !== 'tasks';
+        if (tab === 'inbox') renderInbox();
+        if (tab === 'tasks') renderTasks();
+        render();
+        requestAnimationFrame(slideAll);
+      };
+
+      const pushView = (fn) => {
+        ui.stack.push(fn);
+        fn();
+      };
+
+      $('backBtn').onclick = () => {
+        ui.stack.pop();
+        render();
+      };
+
+      const render = () => {
+        const top = ui.stack[ui.stack.length - 1];
+        if (top) {
+          $('m-view').hidden = false;
+          $('chatDock').hidden = true;
+          $('tab-inbox').hidden = true;
+          $('tab-tasks').hidden = true;
+          top();
+        } else if (ui.tab === 'home') renderHome();
+        else if (ui.tab === 'approve') renderApprove();
+        else if (ui.tab === 'opps') renderOpps();
+        else if (ui.tab === 'finance') renderFinance();
+        else if (ui.tab === 'chat') renderChat();
+        else if (ui.tab === 'tasks') setTitle('我的任务', false);
+        else if (ui.tab === 'inbox') setTitle('随手记', false);
+        requestAnimationFrame(slideAll);
+      };
+
+      /* ===================================================================
+         8. All 7 Pages + Pushed Opportunity Detail + Role Scoping
+         ===================================================================== */
+      const filteredTasksForLens = (list) => {
+        const role = curRole();
+        let rows = list || [];
+        if (S.role === 'impl') {
+          return rows.filter((t) => /milestone|delivery|acceptance/.test(t.kind));
+        }
+        if (S.role === 'finance') {
+          return rows.filter((t) => /receivable|invoice|invoiced_not_received/.test(t.kind));
+        }
+        if (S.role === 'sales') {
+          return rows.filter((t) => /contract|invoiced|overdue|change/.test(t.kind));
+        }
+        if (ui.activeLens === 'delivery') return rows.filter((t) => /milestone|delivery|acceptance/.test(t.kind));
+        if (ui.activeLens === 'finance') return rows.filter((t) => /receivable|invoice|invoiced_not_received/.test(t.kind));
+        if (ui.activeLens === 'sales') return rows.filter((t) => /contract|overdue|change/.test(t.kind));
+        return rows;
+      };
+
+      function renderHome() {
+        setTitle('渠道助手', false);
+        const view = $('m-view');
+        const caps = curRole().caps;
+        const canAmounts = S.role !== 'impl';
+
+        /* Compute contract flow summary strictly for non-impl roles */
+        const signedOpps = storeData.opportunities.filter((o) => (o.amounts.ownContractAmount || 0) > 0);
+        const ownSum = signedOpps.reduce((s, o) => s + o.amounts.ownContractAmount, 0);
+        const invSum = signedOpps.reduce((s, o) => s + o.amounts.invoicedAmount, 0);
+        const rcvSum = signedOpps.reduce((s, o) => s + o.amounts.receivedAmount, 0);
+        const dueSum = signedOpps.reduce((s, o) => s + o.amounts.overdueAmount, 0);
+        const invPct = ownSum > 0 ? Math.min(100, (invSum / ownSum) * 100) : 0;
+        const rcvPct = ownSum > 0 ? Math.min(100, (rcvSum / ownSum) * 100) : 0;
+
+        const flowHtml = canAmounts ? `
+          <section class="cd cd-obsidian m-flow" data-glass="obsidian" aria-label="我负责的合同金额">
+            <div class="m-flow-top">
+              <span class="m-flow-dot"><i></i>我负责的已签合同</span>
+              <span class="tabular" style="font-size:11.5px;opacity:.82">回款率 ${Math.round(rcvPct)}%</span>
+            </div>
+            <div class="m-flow-hero">${amt(ownSum)}</div>
+            <div class="m-flow-bar">
+              <i class="inv" style="width:${invPct.toFixed(1)}%"></i>
+              <i class="rcv" style="width:${rcvPct.toFixed(1)}%"></i>
+            </div>
+            <div class="m-flow-steps">
+              <div class="m-flow-step inv"><span>已开票</span><div class="m-flow-step-v">${amt(invSum)}</div></div>
+              <div class="m-flow-step rcv"><span>已回款</span><div class="m-flow-step-v">${amt(rcvSum)}</div></div>
+              <div class="m-flow-step due${dueSum > 0 ? ' on' : ''}"><span>逾期未收</span><div class="m-flow-step-v">${amt(dueSum)}</div></div>
+            </div>
+          </section>
+        ` : '';
+
+        const d = storeData.debtSummary;
+        const debtHtml = caps.capSecret ? `
+          <section class="m-group">
+            <div class="m-group-head">
+              <span>渠道还欠</span>
+              <button type="button" class="more tap" id="debtMissing">${d.missingCount} 个项目缺价格，去补 ›</button>
+            </div>
+            <div class="cd m-list m-ledger tap" data-glass="card" id="debtCard">
+              ${ledgerRow('还欠', amt(d.outstandingAmount), `欠款 ${money(d.owedAmount)} − 已还 ${money(d.repaidAmount)}`, 'total danger')}
+              ${ledgerRow('开发成本差额', amt(d.costGapAmount), '成本价 − 约定价')}
+              ${ledgerRow('实际收款差额', amt(d.collectionGapAmount), '约定价 − 合同价 − 通道费')}
+              ${storeData.debtChannels.slice(0, 3).map((c) =>
+                ledgerRow(c.channelName, amt(c.outstandingAmount), `开发 ${money(c.costGapAmount)} · 收款 ${money(c.collectionGapAmount)}`)
+              ).join('')}
+              <div class="m-empty" style="padding:10px 14px;font-size:12px">通道费（${money(d.feeAmount)}）与留存利润（${money(d.retainedBalance)}）单独列出、不抵扣</div>
+            </div>
+          </section>
+        ` : '';
+
+        const visibleTasks = filteredTasksForLens(storeData.tasks);
+        const taskHtml = `
+          <section class="m-group">
+            <div class="m-group-head">
+              <span>${ui.activeLens === 'delivery' || S.role === 'impl' ? '交付待办' : '待办'}</span>
+              <span class="cnt">${visibleTasks.length}</span>
+            </div>
+            <div class="cd m-list" data-glass="card">
+              ${visibleTasks.length ? visibleTasks.map((t) => {
+                const titleText = canAmounts ? t.title : t.title.replace(/[\d.]+\s*万/g, '');
+                return `
+                  <div class="m-item tap" data-open-opp="${t.opportunityId}">
+                    <div class="m-item-top">
+                      <span class="m-item-title">${esc(titleText)}</span>
+                      ${dueTag(t.dueDays)}
+                    </div>
+                    <div class="m-item-foot">
+                      <span class="m-item-sub">${esc(KIND[t.kind] || t.kind)}${sep}${esc(t.opportunityName)}</span>
+                      <span class="m-item-btns">
+                        <button type="button" class="bt sm" data-task-done="${t.id}">处理完成</button>
+                        <button type="button" class="bt sm" data-task-later="${t.id}">顺延</button>
+                      </span>
+                    </div>
+                  </div>
+                `;
+              }).join('') : '<div class="m-empty">当前视角没有待办</div>'}
+            </div>
+          </section>
+        `;
+
+        const follows = storeData.opportunities.filter((o) => o.mine || S.role === 'boss');
+        const followHtml = `
+          <section class="m-group">
+            <div class="m-group-head"><span>今天该跟进</span><span class="cnt">${follows.length}</span></div>
+            <div class="cd m-list" data-glass="card">
+              ${follows.map((o) => `
+                <div class="m-item tap" data-open-opp="${o.id}">
+                  <div class="m-item-top">
+                    <span class="m-item-title">${esc(o.name)}</span>
+                    ${dueTag(o.nextDays)}
+                  </div>
+                  <div class="m-item-sub">${esc(canAmounts ? o.nextAction : o.nextAction.replace(/[\d.]+\s*万/g, '节点跟进'))}</div>
+                </div>
+              `).join('')}
+            </div>
+          </section>
+        `;
+
+        view.innerHTML = `
+          <div class="today-line">
+            <span>12月10日 星期四</span>
+            <span>${esc(curRole().label)}视角 · ${canAmounts ? '实时主账口径' : '现场交付脱敏模式'}</span>
+          </div>
+          ${flowHtml}
+          ${debtHtml}
+          ${taskHtml}
+          ${followHtml}
+        `;
+
+        view.scrollTop = 0;
+        if ($('debtMissing')) {
+          $('debtMissing').onclick = (e) => {
+            e.stopPropagation();
+            switchTab('chat');
+            sendChatMessage('哪些项目缺价格？帮我逐个补一下');
+          };
+        }
+        if ($('debtCard')) {
+          $('debtCard').onclick = () => {
+            switchTab('chat');
+            sendChatMessage('各渠道欠我们多少？分开说开发成本差额和实际收款差额');
+          };
+        }
+        $$('[data-open-opp]', view).forEach((el) => {
+          el.onclick = () => pushView(() => renderOpportunity(Number(el.dataset.openOpp)));
+        });
+        $$('[data-task-done]', view).forEach((b) => {
+          b.onclick = (e) => { e.stopPropagation(); handleCompleteTask(Number(b.dataset.taskDone)); };
+        });
+        $$('[data-task-later]', view).forEach((b) => {
+          b.onclick = (e) => { e.stopPropagation(); handlePostponeTask(Number(b.dataset.taskLater)); };
+        });
+      }
+
+      async function handleCompleteTask(tid) {
+        const t = storeData.tasks.find((x) => x.id === tid);
+        if (!t) return;
+        const form = await sheet('完成待办', t.title, `
+          <div class="m-field">
+            <label>处理结果（必填）</label>
+            <textarea class="field-textarea" name="reason" required placeholder="如：已电话催款，客户承诺 25 日前付款"></textarea>
+          </div>
+        `, '标记完成');
+        if (!form || !form.reason.trim()) return;
+        storeData.tasks = storeData.tasks.filter((x) => x.id !== tid);
+        const opp = storeData.opportunities.find((o) => o.id === t.opportunityId);
+        if (opp) opp.followUps.unshift({ occurredStr: '刚刚', method: 'other', content: `【待办处理】${form.reason.trim()}`, nextAction: '' });
+        toast('待办已完成并写入跟进');
+        render();
+      }
+
+      async function handlePostponeTask(tid) {
+        const t = storeData.tasks.find((x) => x.id === tid);
+        if (!t) return;
+        const form = await sheet('顺延待办', t.title, pillsFieldHtml('preset', '顺延到', [
+          { value: '1d', label: '明天' },
+          { value: '3d', label: '三天后' },
+          { value: 'next_mon', label: '下周一' }
+        ], '1d'), '确认顺延');
+        if (!form) return;
+        t.dueDays = form.preset === '1d' ? -1 : form.preset === '3d' ? -3 : -4;
+        toast('已顺延该待办');
+        render();
+      }
+
+      function renderApprove() {
+        setTitle('待我拍板', false);
+        const view = $('m-view');
+        const rows = storeData.approvals;
+        view.innerHTML = `
+          <h2 class="page-title">平账扣减审批</h2>
+          <p class="page-hint">渠道手续费折让或客户结算让利，需总控拍板后才计入应收抵减。</p>
+          <div class="cd m-list" data-glass="card">
+            ${rows.length ? rows.map((item) => `
+              <div class="m-item">
+                <div class="m-item-top">
+                  <span class="m-item-title">${esc(item.opportunityName)}</span>
+                  <span class="tag warn">${item.deductionType === 'bank_fee' ? '银行手续费' : '结算折让'}</span>
+                </div>
+                <div class="m-item-sub">${esc(item.reason)}</div>
+                <div class="m-item-foot">
+                  <span class="tabular" style="font-weight:600">${amt(item.amount)}</span>
+                  <span class="m-item-btns">
+                    <button type="button" class="bt sm" data-ap-no="${item.id}">驳回</button>
+                    <button type="button" class="bt p sm" data-ap-ok="${item.id}">通过</button>
+                  </span>
+                </div>
+              </div>
+            `).join('') : '<div class="m-empty">没有待审批的平账扣减。</div>'}
+          </div>
+        `;
+        $$('[data-ap-ok], [data-ap-no]', view).forEach((b) => {
+          b.onclick = async () => {
+            const isOk = Boolean(b.dataset.apOk);
+            const id = Number(b.dataset.apOk || b.dataset.apNo);
+            const item = storeData.approvals.find((x) => x.id === id);
+            if (!item) return;
+            const form = await sheet(isOk ? '批准平账扣减' : '驳回平账扣减', `${item.opportunityName} · ${money(item.amount)}`, `
+              <div class="m-field">
+                <label>说明${isOk ? '（选填）' : '（驳回必填）'}</label>
+                <input class="field-input" name="reason" ${isOk ? '' : 'required'} placeholder="${isOk ? '选填批注意见' : '请填写驳回原因'}" />
+              </div>
+            `, isOk ? '批准通过' : '确认驳回');
+            if (!form) return;
+            if (!isOk && !String(form.reason || '').trim()) return toast('驳回必须填写原因');
+            storeData.approvals = storeData.approvals.filter((x) => x.id !== id);
+            toast(isOk ? '已批准该平账扣减' : '已驳回并通知经办人');
+            renderApprove();
+          };
+        });
+      }
+
+      function renderOpps() {
+        setTitle('商机', false);
+        const view = $('m-view');
+        const kw = ui.oppKeyword.trim().toLowerCase();
+        const rows = storeData.opportunities.filter((o) => {
+          if (ui.oppMine && !o.mine) return false;
+          if (kw && !`${o.name} ${o.code} ${o.channelName}`.toLowerCase().includes(kw)) return false;
+          return true;
+        });
+
+        view.innerHTML = `
+          <div class="m-search-strip">
+            <label class="m-search-box">${IC_SEARCH}<input id="oppSearch" type="search" placeholder="搜商机名称或编码" value="${esc(ui.oppKeyword)}" /></label>
+            <div class="seg" id="oppMineSeg">
+              <i class="pill"></i>
+              <button type="button" data-mine="1" class="${ui.oppMine ? 'on' : ''}">我负责</button>
+              <button type="button" data-mine="0" class="${ui.oppMine ? '' : 'on'}">全部</button>
+            </div>
+          </div>
+          <div class="cd m-list" data-glass="card">
+            ${rows.length ? rows.map((o) => `
+              <div class="m-item tap" data-opp="${o.id}">
+                <div class="m-item-top">
+                  <span class="m-item-title">${esc(o.name)}</span>
+                  ${stageTag(o.stage)}
+                </div>
+                <div class="m-item-sub">${esc(o.nextAction ? '下一步：' + o.nextAction : '最后跟进 ' + o.lastFollowStr)}</div>
+              </div>
+            `).join('') : `<div class="m-empty">${kw ? `没有包含「${esc(kw)}」的商机` : '暂无可见商机'}</div>`}
+          </div>
+        `;
+        $('oppSearch').oninput = (e) => { ui.oppKeyword = e.target.value; renderOpps(); $('oppSearch')?.focus(); };
+        $('#oppMineSeg')?.addEventListener('click', (e) => {
+          const b = e.target.closest('button'); if (!b) return;
+          ui.oppMine = b.dataset.mine === '1';
+          renderOpps();
+        });
+        $$('[data-opp]', view).forEach((el) => {
+          el.onclick = () => pushView(() => renderOpportunity(Number(el.dataset.opp)));
+        });
+        requestAnimationFrame(slideAll);
+      }
+
+      function renderOpportunity(id) {
+        setTitle('商机详情', true);
+        const o = storeData.opportunities.find((x) => x.id === id) || storeData.opportunities[0];
+        const caps = curRole().caps;
+        const canAmounts = S.role !== 'impl';
+        const canEditCommercial = S.role === 'boss' || S.role === 'sales';
+        const a = o.amounts;
+        const oppTasks = filteredTasksForLens(storeData.tasks.filter((t) => t.opportunityId === o.id));
+        const view = $('m-view');
+
+        const ledgerHtml = canAmounts ? `
+          <section class="m-group">
+            <div class="m-group-head"><span>金额账本</span></div>
+            <div class="cd m-list m-ledger" data-glass="card">
+              ${a.customerBudget != null ? ledgerRow('客户预算', amt(a.customerBudget)) : ''}
+              ${a.confirmedQuoteVersionNo ? ledgerRow(`确认报价（第 ${a.confirmedQuoteVersionNo} 版）`, amt(a.quoteChannelSettlementAmount), `渠道结算价 · 对外价 ${money(a.quoteChannelExternalAmount)}`) : ''}
+              ${a.upstreamContractAmount != null ? ledgerRow('渠道 / 客户合同', amt(a.upstreamContractAmount)) : ''}
+              ${a.ownContractAmount != null ? ledgerRow('本方合同', amt(a.ownContractAmount), a.pendingOwnContractCount ? `另有 ${a.pendingOwnContractCount} 份待签` : '', 'total') : ''}
+              ${ledgerRow('已开票', amt(a.invoicedAmount))}
+              ${ledgerRow('已回款', amt(a.receivedAmount))}
+              ${ledgerRow('未收 / 欠款', amt(a.unpaidAmount), a.overdueAmount > 0 ? `其中逾期 ${money(a.overdueAmount)}` : '', a.overdueAmount > 0 ? 'danger' : '')}
+            </div>
+          </section>
+        ` : '';
+
+        view.innerHTML = `
+          <section class="cd m-hero-card" data-glass="card">
+            <h2 class="m-hero-name">${esc(o.name)}</h2>
+            <div class="m-hero-meta">${esc(o.code)}${canAmounts && o.channelName ? `${sep}渠道 ${esc(o.channelName)}` : ''}</div>
+            ${stageTag(o.stage)}
+            <div class="m-next-box">
+              <b>下一步规划</b>
+              <span>${esc(canAmounts ? (o.nextAction || '还没写下一步') : '现场验收与里程碑按计划推进')}</span>
+            </div>
+            <div class="m-hero-btns">
+              ${canEditCommercial ? '<button type="button" class="bt p" id="btnFollow">记跟进</button>' : ''}
+              ${caps.capDeliveryExec ? '<button type="button" class="bt" id="btnOnsite">记现场反馈</button>' : ''}
+              ${caps.capCustomerContact ? '<button type="button" class="bt" id="btnCall">拨打客户</button>' : ''}
+              ${canEditCommercial && (caps.capFinanceOps || caps.capPresales) ? '<button type="button" class="bt" id="btnInstruct">通知财务</button>' : ''}
+              ${caps.capDeliveryManage || caps.capDeliveryExec ? '<button type="button" class="bt" id="btnAccept">传验收单</button>' : ''}
+              <button type="button" class="bt" id="btnAsk">问助手</button>
+            </div>
+          </section>
+
+          ${o.pendingReqCount ? `<div class="m-notice">有 ${o.pendingReqCount} 条现场需求变更正在等待确认</div>` : ''}
+
+          ${oppTasks.length ? `
+            <section class="m-group">
+              <div class="m-group-head"><span>本单待办</span><span class="cnt">${oppTasks.length}</span></div>
+              <div class="cd m-list" data-glass="card">
+                ${oppTasks.map((t) => `
+                  <div class="m-item">
+                    <div class="m-item-top"><span class="m-item-title">${esc(canAmounts ? t.title : t.title.replace(/[\d.]+\s*万/g, ''))}</span>${dueTag(t.dueDays)}</div>
+                    <div class="m-item-foot">
+                      <span class="m-item-sub">${esc(KIND[t.kind] || t.kind)}</span>
+                      <span class="m-item-btns">
+                        <button type="button" class="bt sm" data-task-done="${t.id}">处理完成</button>
+                        <button type="button" class="bt sm" data-task-later="${t.id}">顺延</button>
+                      </span>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </section>
+          ` : ''}
+
+          ${ledgerHtml}
+
+          <section class="m-group">
+            <div class="m-group-head"><span>跟进记录</span><span class="cnt">${(canAmounts ? o.followUps : o.followUps.filter((f) => !/专票|发票|审批付款|打款/.test(f.content))).length}</span></div>
+            <div class="cd m-timeline" data-glass="card">
+              ${(canAmounts ? o.followUps : o.followUps.filter((f) => !/专票|发票|审批付款|打款/.test(f.content))).map((f) => {
+                const body = canAmounts ? f.content : String(f.content || '').replace(/[\d,.]+\s*[¥万元]+/g, '节点');
+                const nxt = canAmounts ? f.nextAction : String(f.nextAction || '').replace(/[\d,.]+\s*[¥万元]+/g, '节点');
+                return `
+                  <div class="m-tl">
+                    <div class="m-tl-when">${esc(f.occurredStr)}${sep}${esc(METHOD[f.method] || f.method)}</div>
+                    <div class="m-tl-txt">${esc(body)}</div>
+                    ${nxt ? `<div class="m-tl-next">下一步：${esc(nxt)}</div>` : ''}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </section>
+        `;
+        view.scrollTop = 0;
+
+        if ($('btnFollow')) $('btnFollow').onclick = async () => {
+          const form = await sheet('记跟进', o.name, `
+            ${pillsFieldHtml('method', '沟通方式', Object.entries(METHOD).map(([k, v]) => ({ value: k, label: v })), 'phone')}
+            ${pillsFieldHtml('contact', '对接人', o.contacts.map((c) => ({ value: c.name, label: `${c.name} · ${c.partyName}` })), o.contacts[0]?.name || '')}
+            <div class="m-field"><label>沟通内容（必填）</label><textarea class="field-textarea" name="content" required placeholder="沟通了什么、对方怎么反馈"></textarea></div>
+            <div class="m-field"><label>下一步行动</label><input class="field-input" name="nextAction" placeholder="如：周五前确认合同盖章" /></div>
+          `, '记录跟进');
+          if (!form || !form.content.trim()) return;
+          o.followUps.unshift({ occurredStr: '刚刚', method: form.method, content: form.content.trim(), nextAction: (form.nextAction || '').trim() });
+          if (form.nextAction?.trim()) o.nextAction = form.nextAction.trim();
+          toast('跟进已记录');
+          renderOpportunity(o.id);
+        };
+
+        if ($('btnOnsite')) $('btnOnsite').onclick = async () => {
+          const form = await sheet('记客户现场反馈', o.name, `
+            <div class="m-field"><label>现场反馈内容（必填）</label><textarea class="field-textarea" name="text" required placeholder="如：现场仓库扫码增加批次校验需求"></textarea></div>
+          `, '提交反馈');
+          if (!form || !form.text.trim()) return;
+          o.followUps.unshift({ occurredStr: '刚刚', method: 'meeting', content: `【现场反馈】${form.text.trim()}`, nextAction: '待 PM 确认范围' });
+          o.pendingReqCount += 1;
+          toast('现场反馈已入账');
+          renderOpportunity(o.id);
+        };
+
+        if ($('btnCall')) $('btnCall').onclick = async () => {
+          const form = await sheet('拨打最终客户', o.name, pillsFieldHtml('phone', '选择联系人', o.contacts.map((c) => ({
+            value: c.mobile,
+            label: `${c.name}（${c.title}） ${c.mobile}`
+          })), o.contacts[0]?.mobile || ''), '发起呼叫');
+          if (form) toast(`已唤起拨号：${form.phone}`);
+        };
+
+        if ($('btnInstruct')) $('btnInstruct').onclick = async () => {
+          const form = await sheet('通知财务', o.name, `
+            ${pillsFieldHtml('type', '指令类型', [{ value: 'check_receipt', label: '请查到账' }, { value: 'issue_invoice', label: '通知开票' }], 'check_receipt')}
+            <div class="m-field"><label>金额（元）</label><input class="field-input tabular" name="amount" type="number" step="0.01" value="${a.unpaidAmount || 50000}" /></div>
+            <div class="m-field"><label>说明</label><input class="field-input" name="note" placeholder="如：渠道说刚打出一笔款" /></div>
+          `, '发给财务');
+          if (!form) return;
+          const reqAmt = Number(form.amount);
+          if (!Number.isFinite(reqAmt) || reqAmt <= 0) return toast('请填写大于 0 的金额');
+          storeData.financeInstructions.unshift({ id: Date.now(), opportunity_id: o.id, opportunity_name: o.name, instruction_type: form.type, requested_amount: reqAmt });
+          toast('已发出财务指令');
+        };
+
+        if ($('btnAccept')) $('btnAccept').onclick = async () => {
+          const msOpts = o.milestones.length ? o.milestones.map((m) => ({ value: m.id, label: `${m.name} (${m.plannedDate})` })) : [{ value: '0', label: '终验节点（现场签收）' }];
+          const form = await sheet('上传验收单', o.name, `
+            ${pillsFieldHtml('msId', '对应里程碑', msOpts, msOpts[0].value)}
+            <div class="m-field"><label>验收意见</label><input class="field-input" name="result" placeholder="客户签字确认现场功能正常" /></div>
+          `, '提交验收');
+          if (!form) return;
+          o.followUps.unshift({ occurredStr: '刚刚', method: 'other', content: `【提交验收单】${form.result || '已完成现场签字拍照留档'}`, nextAction: '' });
+          toast('验收单已提交');
+          renderOpportunity(o.id);
+        };
+
+        $('btnAsk').onclick = () => {
+          ui.context = { id: o.id, name: o.name };
+          switchTab('chat');
+        };
+        $$('[data-task-done]', view).forEach((b) => { b.onclick = () => handleCompleteTask(Number(b.dataset.taskDone)); });
+        $$('[data-task-later]', view).forEach((b) => { b.onclick = () => handlePostponeTask(Number(b.dataset.taskLater)); });
+      }
+
+      const NEXT_STATUS = { todo: ['doing', '开始处理'], doing: ['to_verify', '提请验证'], to_verify: ['closed', '标记完成'] };
+      function renderTasks() {
+        const box = $('taskList');
+        const msBox = $('milestoneList');
+        box.innerHTML = `<div class="cd m-list" data-glass="card">${storeData.deliveryItems.map((item) => {
+          const next = NEXT_STATUS[item.status];
+          const gated = item.scope_gate_status === 'pending_decision';
+          const statusLbl = { todo: '待开始', doing: '进行中', to_verify: '待验证', closed: '已关闭' }[item.status] || item.status;
+          return `
+            <div class="m-item">
+              <div class="m-item-top">
+                <span class="m-item-title">${esc(item.title)}</span>
+                <span class="tag ${gated ? 'danger' : item.status === 'closed' ? 'ok' : 'ac'}">${gated ? '超范围待拍板' : statusLbl}</span>
+              </div>
+              <div class="m-item-foot">
+                <span class="m-item-sub">${esc(item.project_name)} · 期望 ${esc(item.due_date)}</span>
+                ${next && !gated ? `<button type="button" class="bt sm" data-advance="${item.id}" data-next="${next[0]}">${next[1]}</button>` : ''}
+              </div>
+            </div>
+          `;
+        }).join('')}</div>`;
+        msBox.innerHTML = `<div class="cd m-list" data-glass="card">${storeData.upcomingMilestones.map((m) => `
+          <div class="m-item">
+            <div class="m-item-top"><span class="m-item-title">${esc(m.name)}</span><span class="tag warn">计划 ${esc(m.planned_date)}</span></div>
+            <div class="m-item-sub">${esc(m.project_name)}</div>
+          </div>
+        `).join('')}</div>`;
+        $$('[data-advance]', box).forEach((b) => {
+          b.onclick = () => {
+            const it = storeData.deliveryItems.find((x) => x.id === Number(b.dataset.advance));
+            if (it) it.status = b.dataset.next;
+            toast('交付状态已更新');
+            renderTasks();
+          };
+        });
+      }
+
+      function renderFinance() {
+        setTitle('核账', false);
+        const view = $('m-view');
+        const rows = storeData.financeInstructions;
+        view.innerHTML = `
+          <h2 class="page-title">待处理财务指令</h2>
+          <p class="page-hint">来自商务或总控的查账/开票指令，核对实际票号与到账金额后直接销账。</p>
+          <div class="cd m-list" data-glass="card">
+            ${rows.length ? rows.map((item) => {
+              const isRec = item.instruction_type === 'check_receipt';
+              return `
+                <div class="m-item">
+                  <div class="m-item-top">
+                    <span class="m-item-title">${esc(item.opportunity_name)}</span>
+                    <span class="tag ${isRec ? 'ac' : 'warn'}">${isRec ? '请查到账' : '通知开票'}</span>
+                  </div>
+                  <div class="m-item-foot">
+                    <span>${amt(item.requested_amount)}</span>
+                    <span class="m-item-btns">
+                      ${isRec
+                        ? `<button type="button" class="bt sm" data-fin-no="${item.id}">暂未到账</button><button type="button" class="bt p sm" data-fin-ok="${item.id}">已到账</button>`
+                        : `<button type="button" class="bt p sm" data-fin-issue="${item.id}">已开出</button>`}
+                    </span>
+                  </div>
+                </div>
+              `;
+            }).join('') : '<div class="m-empty">没有待处理的财务指令。</div>'}
+          </div>
+        `;
+        $$('[data-fin-no]', view).forEach((b) => {
+          b.onclick = () => {
+            storeData.financeInstructions = storeData.financeInstructions.filter((x) => x.id !== Number(b.dataset.finNo));
+            toast('已标记暂未到账');
+            renderFinance();
+          };
+        });
+        $$('[data-fin-ok]', view).forEach((b) => {
+          b.onclick = async () => {
+            const item = storeData.financeInstructions.find((x) => x.id === Number(b.dataset.finOk));
+            if (!item) return;
+            const form = await sheet('确认已到账', item.opportunity_name, `
+              <div class="m-field"><label>实际到账金额（元）</label><input class="field-input tabular" name="amount" type="number" step="0.01" value="${item.requested_amount}" /></div>
+              ${dateShortcutFieldHtml('date', '到账日期', '2026-12-10')}
+            `, '确认到账');
+            if (!form) return;
+            if (!Number(form.amount) || Number(form.amount) <= 0) return toast('请填写大于 0 的实际到账金额');
+            storeData.financeInstructions = storeData.financeInstructions.filter((x) => x.id !== item.id);
+            toast('已确认到账并销账');
+            renderFinance();
+          };
+        });
+        $$('[data-fin-issue]', view).forEach((b) => {
+          b.onclick = async () => {
+            const item = storeData.financeInstructions.find((x) => x.id === Number(b.dataset.finIssue));
+            if (!item) return;
+            const form = await sheet('已开出并回传', item.opportunity_name, `
+              <div class="m-field"><label>发票号码（必填）</label><input class="field-input tabular" name="invoiceNo" required placeholder="例如 INV-2026-095" /></div>
+              <div class="m-field"><label>开票金额（元）</label><input class="field-input tabular" name="amount" type="number" step="0.01" value="${item.requested_amount}" /></div>
+              ${dateShortcutFieldHtml('issuedDate', '开票日期', '2026-12-10')}
+            `, '回传票号');
+            if (!form || !form.invoiceNo.trim()) return;
+            if (!Number(form.amount) || Number(form.amount) <= 0) return toast('请填写大于 0 的实际开票金额');
+            storeData.financeInstructions = storeData.financeInstructions.filter((x) => x.id !== item.id);
+            toast(`已登记发票 ${form.invoiceNo.trim()}`);
+            renderFinance();
+          };
+        });
+      }
+
+      /* Tab 3: 随手记 */
+      let inboxPendingObj = null;
+      let inboxHasShot = false;
+      function renderInbox() {
+        const box = $('inboxList');
+        const list = storeData.inboxItems;
+        box.innerHTML = `<div class="cd m-list" data-glass="card">${list.length ? list.map((it) => `
+          <div class="m-item">
+            <div class="m-item-top">
+              <span class="m-item-title">${esc(it.opportunity_name || '未认领项目')}</span>
+              <span class="tag ${it.opportunity_name ? 'ok' : 'warn'}">${it.opportunity_name ? '已匹配' : '待认领'}</span>
+            </div>
+            <div class="m-item-sub">${esc(it.raw_text)}</div>
+            <div class="m-item-btns" style="margin-top:8px">
+              <button type="button" class="bt p sm" data-inbox-adopt="${it.id}">确认入库</button>
+              <button type="button" class="bt sm" data-inbox-ignore="${it.id}">忽略</button>
+            </div>
+          </div>
+        `).join('') : '<div class="m-empty">收件箱是空的。</div>'}</div>`;
+        $$('[data-inbox-adopt]', box).forEach((b) => {
+          b.onclick = async () => {
+            const it = storeData.inboxItems.find((x) => x.id === Number(b.dataset.inboxAdopt));
+            if (!it) return;
+            const form = await sheet('确认入库', it.opportunity_name || '需关联商机', `
+              <div class="m-field"><label>跟进 / 待办标题</label><input class="field-input" name="title" required value="${esc(it.cards[0]?.title || '')}" /></div>
+            `, '入库');
+            if (!form || !form.title.trim()) return;
+            storeData.inboxItems = storeData.inboxItems.filter((x) => x.id !== it.id);
+            toast('已入库并生成跟进');
+            renderInbox();
+          };
+        });
+        $$('[data-inbox-ignore]', box).forEach((b) => {
+          b.onclick = () => {
+            storeData.inboxItems = storeData.inboxItems.filter((x) => x.id !== Number(b.dataset.inboxIgnore));
+            toast('已忽略该条记录');
+            renderInbox();
+          };
+        });
+      }
+
+      $('inboxDemo').onclick = () => {
+        $('inboxText').value = '太仓电信陈建国刚打电话：华利安 MES 二期验收单周四签字，下周先把 17.93 万尾款走审批流程。';
+      };
+      $('inboxPick').onclick = () => $('inboxFile').click();
+      $('inboxFile').onchange = (e) => {
+        if (e.target.files?.[0]) { inboxHasShot = true; $('inboxPick').textContent = '已选 1 张截图'; }
+      };
+      $('inboxParse').onclick = () => {
+        const txt = $('inboxText').value.trim();
+        if (!txt && !inboxHasShot) return toast('请先粘贴记录或点「填示例」');
+        const matchedOpp = storeData.opportunities.find((o) => txt.includes('华利安') || txt.includes('太仓')) || storeData.opportunities[0];
+        inboxPendingObj = {
+          id: Date.now(),
+          opportunity_id: matchedOpp.id,
+          opportunity_name: matchedOpp.name,
+          raw_text: txt || '（聊天截图 OCR 识别）确认现场验收及打款时间节点',
+          cards: [{ kind: 'follow_up', title: txt.slice(0, 32) || '微信截图拆出：周四签验收单并推进尾款审批' }]
+        };
+        const res = $('inboxResult');
+        res.innerHTML = `
+          <div style="font-size:12.5px;color:var(--tx2);margin-bottom:6px">AI 自动认领：<b style="color:var(--tx)">${esc(inboxPendingObj.opportunity_name)}</b></div>
+          <div style="padding:8px 10px;border-radius:9px;background:var(--subtle-bg);font-size:13px">${esc(inboxPendingObj.cards[0].title)}</div>
+          <div style="display:flex;justify-content:flex-end;margin-top:10px">
+            <button type="button" class="bt p sm" id="inboxSaveBtn">存进收件箱</button>
+          </div>
+        `;
+        res.hidden = false;
+        $('inboxSaveBtn').onclick = () => {
+          storeData.inboxItems.unshift(inboxPendingObj);
+          inboxPendingObj = null;
+          inboxHasShot = false;
+          $('inboxText').value = '';
+          $('inboxPick').textContent = '选聊天截图';
+          res.hidden = true;
+          toast('已存进待确认收件箱');
+          renderInbox();
+        };
+      };
+
+      /* ===================================================================
+         9. Assistant Chat (Structured Tool Cards + Editable Pending Card)
+         ===================================================================== */
+      const chatBox = document.createElement('div');
+      chatBox.className = 'm-chat';
+
+      const appendChatMsg = (role, html, isMd = false) => {
+        const wrap = document.createElement('div');
+        wrap.className = `msg ${role}`;
+        const bub = document.createElement('div');
+        bub.className = `bubble${isMd ? ' md' : ''}`;
+        if (isMd) bub.innerHTML = html;
+        else bub.textContent = html;
+        wrap.appendChild(bub);
+        chatBox.appendChild(wrap);
+      };
+
+      const appendChatCard = (innerHtml, padding = '12px 14px') => {
+        const card = document.createElement('div');
+        card.className = 'cd m-chat-card';
+        card.setAttribute('data-glass', 'card');
+        if (padding) card.style.padding = padding;
+        card.innerHTML = innerHtml;
+        chatBox.appendChild(card);
+        return card;
+      };
+
+      const mountPendingCard = (cardTitle, fields) => {
+        const card = appendChatCard(`
+          <div class="m-pending-head">
+            <input type="checkbox" class="m-pick" checked aria-label="执行此项" />
+            <span class="title">${esc(cardTitle)}</span>
+            <span class="tag warn">待确认</span>
+          </div>
+          <div style="font-size:12px;color:var(--tx3)">核对下方字段后确认，写入正式账本。</div>
+          <div class="m-pending-fields">
+            ${fields.map((f) => `<div><label>${esc(f.label)}</label><input class="field-input tabular" data-fk="${esc(f.key)}" value="${esc(f.value)}" /></div>`).join('')}
+          </div>
+          <div class="m-pending-btns">
+            <button type="button" class="bt sm" data-p-act="cancel">不执行</button>
+            <button type="button" class="bt p sm" data-p-act="confirm">确认执行</button>
+          </div>
+        `);
+        card.querySelector('[data-p-act="cancel"]').onclick = () => {
+          card.innerHTML = `<div class="m-pending-head"><span class="title">${esc(cardTitle)}</span><span class="tag muted">未执行</span></div>`;
+          toast('已取消执行');
+        };
+        card.querySelector('[data-p-act="confirm"]').onclick = () => {
+          const summary = fields.map((f) => `${f.label}：${card.querySelector(`[data-fk="${f.key}"]`)?.value || f.value}`).join('；');
+          card.innerHTML = `
+            <div class="m-pending-head"><span class="title">${esc(cardTitle)}</span><span class="tag ok">已确认</span></div>
+            <div style="font-size:12.5px;color:var(--tx2)">${esc(summary)}</div>
+          `;
+          appendChatCard(`<div class="m-result">${IC_CHECK}<p>已写入当前经营账本并同步刷新口径。</p></div>`);
+          const mv = $('m-view');
+          mv.scrollTop = mv.scrollHeight;
+          toast('确认写入成功');
+        };
+      };
+
+      const seedChatForRole = (roleKey) => {
+        if (ui.chatInitRole === roleKey) return;
+        ui.chatInitRole = roleKey;
+        chatBox.innerHTML = '';
+        appendChatMsg('bot', '直接说你要做什么，比如「华利安刚刚回款 10 万」或「哪些签了合同还没开票」。需要写库时我会先出确认卡片给你核对。');
+
+        if (roleKey === 'boss') {
+          appendChatMsg('user', '各渠道欠我们多少？分开说明');
+          appendChatCard(`
+            <div class="m-item" style="padding:10px 14px"><div class="m-item-top"><span class="m-item-title">渠道还欠统计</span>${amt(469000)}</div></div>
+            <div class="m-ledger">
+              ${ledgerRow('太仓电信', amt(241800), '开发 9.60 万 · 收款 19.58 万')}
+              ${ledgerRow('苏州电信渠道部', amt(107700), '开发 4.20 万 · 收款 8.57 万')}
+              ${ledgerRow('无锡渠道中心', amt(50000), '开发 1.80 万 · 收款 5.20 万')}
+            </div>
+          `, '0');
+          appendChatMsg('bot', `
+            <p>当前渠道累计还欠 <strong>46.90 万</strong>，建议优先盯紧 <strong>太仓电信（24.18 万）</strong> 与 <strong>常州政企（4.78 万 · 超 83 天）</strong>。</p>
+            <blockquote>另有 3 个历史项目缺失成本价或约定价，需补齐后才能核准最终差额。</blockquote>
+          `, true);
+          mountPendingCard('记录电信用印/跟进确认', [
+            { key: 'opp', label: '关联商机', value: '博纳环境-WMS仓储+agv对接' },
+            { key: 'content', label: '跟进内容', value: '督促苏州电信本周完成本方合同盖章回传' }
+          ]);
+        } else if (roleKey === 'sales') {
+          appendChatMsg('user', '我负责哪些超过 30 天未结清的商机？');
+          appendChatCard(`
+            ${storeData.opportunities.slice(0, 3).map((o) => `
+              <div class="m-item tap" data-chat-opp="${o.id}" style="padding:10px 14px">
+                <div class="m-item-top"><span class="m-item-title">${esc(o.name)}</span>${stageTag(o.stage)}</div>
+                <div class="m-item-sub">${esc(o.nextAction)}</div>
+              </div>
+            `).join('')}
+          `, '0');
+          mountPendingCard('记录商机跟进', [
+            { key: 'opp', label: '关联商机', value: '华利安-华利安erp系统+mes对接' },
+            { key: 'next', label: '下一步安排', value: '下周二上午跟进付款审批单号' }
+          ]);
+        } else if (roleKey === 'impl') {
+          appendChatMsg('user', '我名下今天还有哪些现场交付要推进？');
+          appendChatMsg('bot', `
+            <div class="md-table"><table><thead><tr><th>项目名称</th><th>当前节点</th><th>截止</th></tr></thead><tbody>
+              <tr><td>五福化工 WMS</td><td>PDA 出库复核培训</td><td>12-13</td></tr>
+              <tr><td>博纳环境 AGV</td><td>跨楼层异常重试联调</td><td>12-15</td></tr>
+            </tbody></table></div>
+            <p>注意：华利安「新增大屏看板」处于<strong>超范围待拍板</strong>状态，需等待总控确认后方可开始研发。</p>
+          `, true);
+          mountPendingCard('记录客户现场反馈', [
+            { key: 'opp', label: '项目名称', value: '五福化工-代保管仓库轻量 WMS' },
+            { key: 'feedback', label: '现场反馈', value: '仓库 PDA 扫码需支持整托盘批量入库' }
+          ]);
+        } else {
+          appendChatMsg('user', '今天有哪些待开票或待查账指令？');
+          appendChatMsg('bot', '<p>财务待办池共有 <strong>2 项</strong>指令：太仓电信华利安 <strong>17.93 万</strong> 请查到账；无锡五福化工 <strong>5.00 万</strong> 通知开票。</p>', true);
+          mountPendingCard('登记银行到账回款', [
+            { key: 'opp', label: '关联项目', value: '华利安-华利安erp系统+mes对接' },
+            { key: 'amt', label: '实际到账金额（元）', value: '179300.00' },
+            { key: 'date', label: '到账日期', value: '2026-12-10' }
+          ]);
+        }
+        $$('[data-chat-opp]', chatBox).forEach((el) => {
+          el.onclick = () => pushView(() => renderOpportunity(Number(el.dataset.chatOpp)));
+        });
+      };
+
+      const renderQuickButtons = () => {
+        const box = $('quick');
+        const caps = curRole().caps;
+        const items = [];
+        if (caps.capSecret) items.push(['登记电信还款：', '还款'], ['记录还款承诺：', '承诺'], ['登记实际成本：', '成本']);
+        if (caps.capPresales || caps.capDeliveryExec) items.push(['记跟进：', '跟进']);
+        if (caps.capFinanceOps) items.push(['登记回款：', '回款']);
+        if (caps.capDeliveryExec) items.push(['记客户现场反馈：', '现场反馈']);
+        box.innerHTML = items.map(([phrase, lbl]) => `<button type="button" class="m-qbtn" data-ph="${esc(phrase)}">${esc(lbl)}</button>`).join('');
+        $$('.m-qbtn', box).forEach((b) => {
+          b.onclick = () => { $('chatInput').value = b.dataset.ph; $('chatInput').focus(); };
+        });
+      };
+
+      function renderChat() {
+        setTitle('助手', false);
+        seedChatForRole(S.role);
+        const view = $('m-view');
+        view.innerHTML = '';
+        view.appendChild(chatBox);
+        $('contextBar').hidden = !ui.context;
+        $('contextText').textContent = ui.context ? `已关联商机：${ui.context.name}` : '';
+        $('chips').innerHTML = curRole().aiPrompts.map((p) => `<button type="button" class="m-chip">${esc(p)}</button>`).join('');
+        $$('.m-chip', $('chips')).forEach((c) => {
+          c.onclick = () => {
+            if (c.textContent.endsWith('：')) { $('chatInput').value = c.textContent; $('chatInput').focus(); }
+            else sendChatMessage(c.textContent);
+          };
+        });
+        renderQuickButtons();
+        view.scrollTop = view.scrollHeight;
+      }
+
+      const sendChatMessage = (customMsg) => {
+        const txt = (customMsg !== undefined ? customMsg : $('chatInput').value).trim();
+        if (!txt) return;
+        $('chatInput').value = '';
+        appendChatMsg('user', txt);
+        if (/缺价格|少算/.test(txt)) {
+          appendChatMsg('bot', '<p>已筛出 <strong>3 个缺价格项目</strong>：毅杰特访客改造（缺成本价）、博纳环境二期增补（缺约定价）、恒润冷链（合同额待确认）。点击下方待确认卡片可直接补填约定价：</p>', true);
+          mountPendingCard('补充项目约定价', [
+            { key: 'opp', label: '项目名称', value: '毅杰特-普通访客+司机访客（修改）' },
+            { key: 'agreed', label: '约定价（元）', value: '51000.00' }
+          ]);
+        } else if (/欠|差额/.test(txt) && curRole().caps.capSecret) {
+          appendChatMsg('bot', '<p>当前总欠款 <strong>46.90 万</strong>（开发成本差额 18.20 万 + 实际收款差额 30.50 万 − 通道费 1.80 万），其中太仓电信占比 52%。</p>', true);
+        } else if (/记|还款|回款|反馈|跟进/.test(txt)) {
+          mountPendingCard('AI 识别记账意图（请核对确认）', [
+            { key: 'opp', label: '识别对象', value: ui.context ? ui.context.name : '华利安-华利安erp系统+mes对接' },
+            { key: 'note', label: '动作说明', value: txt }
+          ]);
+        } else {
+          appendChatMsg('bot', `已收到「${txt}」：当前台账共追踪 5 个重点在途项目，如需直接写进账本可说「记跟进：…」或点击上方快捷指令。`);
+        }
+        const mv = $('m-view');
+        mv.scrollTop = mv.scrollHeight;
+      };
+
+      $('contextClear').onclick = () => { ui.context = null; $('contextBar').hidden = true; };
+      $('sendBtn').onclick = () => sendChatMessage();
+      $('chatInput').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendChatMessage(); }
+      });
+      $('voiceBtn').onclick = () => {
+        $('chatInput').value = '记跟进：太仓电信陈经理确认下周二走完付款审批';
+        $('chatInput').focus();
+        toast('已语音转写示例指令');
+      };
+
+      /* ===================================================================
+         10. Login Screen & Demo Console (Role + Liquid Glass Switchers)
+         ===================================================================== */
+      const renderLoginRoles = () => {
+        $('loginRolePicks').innerHTML = Object.entries(ROLES).map(([rk, rv]) => `
+          <button type="button" class="dc-role-btn" data-login-role="${rk}">
+            <b>${esc(rv.label)}账号</b>
+            <span>${esc(rv.desc)}</span>
+          </button>
+        `).join('');
+        $$('[data-login-role]', $('loginRolePicks')).forEach((b) => {
+          b.onclick = () => doLogin(b.dataset.loginRole);
+        });
+      };
+
+      const doLogin = (roleKey) => {
+        S.role = roleKey || 'boss';
+        ui.activeLens = curRole().defaultLens;
+        ui.loggedIn = true;
+        save();
+        $('login').hidden = true;
+        renderConsole();
+        renderChrome();
+        switchTab('home');
+        toast(`已作为「${curRole().label}」登录`);
+      };
+
+      $('who').onclick = () => {
+        renderLoginRoles();
+        $('login').hidden = false;
+      };
+      $('loginBtn').onclick = () => {
+        const u = $('loginUser').value.trim().toLowerCase();
+        const rk = ROLES[u] ? u : 'boss';
+        doLogin(rk);
+      };
+
+      const applyAppearance = () => {
+        const d = th();
+        const tp = curTP();
+        const r = document.documentElement;
+        r.dataset.theme = d;
+        r.style.setProperty('--gd', (tp.glass / 100).toFixed(2));
+        r.style.setProperty('--blur', `${tp.blur}px`);
+        r.style.setProperty('--blur-pop', `${Math.max(16, Math.round(tp.blur * 1.4))}px`);
+      };
+
+      const buildConsoleHTML = () => {
+        const tp = curTP();
+        const audit = computeAudit();
+        return `
+          <div class="dc-sec" style="border-top:0;padding-top:0">
+            <div class="dc-lbl">真实角色视角（按后端 bootstrap 能力裁切）</div>
+            <div class="dc-grid">
+              ${Object.entries(ROLES).map(([rk, rv]) => `
+                <button type="button" class="dc-role-btn${S.role === rk ? ' on' : ''}" data-set-role="${rk}">
+                  <b>${esc(rv.label)}</b>
+                  <span>${esc(rv.desc)}</span>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="dc-sec">
+            <div style="display:flex;align-items:center;justify-content:space-between">
+              <span class="dc-lbl">主题模式</span>
+              <div class="seg" data-c-seg="mode">
+                <i class="pill"></i>
+                <button type="button" class="${S.mode === 'light' ? 'on' : ''}" data-v="light">浅色</button>
+                <button type="button" class="${S.mode === 'dark' ? 'on' : ''}" data-v="dark">深色</button>
+                <button type="button" class="${S.mode === 'auto' ? 'on' : ''}" data-v="auto">跟随</button>
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between">
+              <span class="dc-lbl">环境光场</span>
+              <div class="seg" data-c-seg="backdrop">
+                <i class="pill"></i>
+                <button type="button" class="${S.backdrop !== 'aurora' ? 'on' : ''}" data-v="mist">静奢雾光</button>
+                <button type="button" class="${S.backdrop === 'aurora' ? 'on' : ''}" data-v="aurora">极光幕布</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="dc-sec">
+            <div class="dc-lbl">卡片材质预设（与 PC 端同源参数）</div>
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">
+              ${Object.entries(PRESETS).map(([pk, pv]) => `
+                <button type="button" class="dc-role-btn${tp.preset === pk ? ' on' : ''}" data-c-pre="${pk}" style="text-align:center;padding:6px 4px">
+                  <b style="font-size:12px">${esc(pv.label)}</b>
+                  <span style="font-size:10px">${esc(pv.desc)}</span>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="dc-sec">
+            <div class="dc-lbl">一键直达真实场景</div>
+            <div class="dc-grid">
+              <button type="button" class="bt sm" data-jump="detail">商机详情二级页</button>
+              <button type="button" class="bt sm" data-jump="chat">AI 待确认卡片</button>
+              <button type="button" class="bt sm" data-jump="inbox">随手记 AI 拆解</button>
+              <button type="button" class="bt sm" data-jump="login">磨砂玻璃登录屏</button>
+            </div>
+          </div>
+
+          <div class="dc-audit">
+            <span>主/次/曜石对比度</span>
+            <span><b>${audit.primary.toFixed(1)}:1</b> / <b>${audit.secondary.toFixed(1)}:1</b> / <b>${audit.obsidian.toFixed(1)}:1</b></span>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--tx3)">
+            <span>${engine.mode === 'webgl2' ? (S.backdrop === 'aurora' ? 'WebGL 2.0 · 极光幕布' : 'WebGL 2.0 · 静奢雾光') : 'Canvas 2D 降级'}</span>
+            <span>#phone-stage 390×844</span>
+          </div>
+        `;
+      };
+
+      const bindConsole = (container, closeAfter) => {
+        $$('[data-set-role]', container).forEach((b) => {
+          b.onclick = () => {
+            S.role = b.dataset.setRole;
+            ui.activeLens = curRole().defaultLens;
+            ui.chatInitRole = null;
+            save();
+            $('login').hidden = true;
+            renderChrome();
+            switchTab('home');
+            renderConsole();
+            if (closeAfter) closeAfter();
+          };
+        });
+        $$('[data-c-seg]', container).forEach((seg) => {
+          seg.addEventListener('click', (e) => {
+            const b = e.target.closest('button'); if (!b) return;
+            S[seg.dataset.cSeg] = b.dataset.v;
+            save(); applyAppearance(); renderConsole();
+            if (closeAfter) closeAfter();
+          });
+        });
+        $$('[data-c-pre]', container).forEach((b) => {
+          b.onclick = () => {
+            const pk = b.dataset.cPre;
+            const d = th();
+            S[d] = { ...PRESETS[pk][d], preset: pk };
+            save(); applyAppearance(); renderConsole();
+            toast(`已切至「${PRESETS[pk].label}」`);
+            if (closeAfter) closeAfter();
+          };
+        });
+        $$('[data-jump]', container).forEach((b) => {
+          b.onclick = () => {
+            const j = b.dataset.jump;
+            $('login').hidden = true;
+            if (j === 'detail') { switchTab('home'); pushView(() => renderOpportunity(101)); }
+            else if (j === 'chat') switchTab('chat');
+            else if (j === 'inbox') switchTab('inbox');
+            else if (j === 'login') { renderLoginRoles(); $('login').hidden = false; }
+            if (closeAfter) closeAfter();
+          };
+        });
+        requestAnimationFrame(() => $$('.seg', container).forEach((s) => slideBox(s, '.pill', 'button.on')));
+      };
+
+      const renderConsole = () => {
+        const body = $('dc-body');
+        if (!body) return;
+        body.innerHTML = buildConsoleHTML();
+        bindConsole(body);
+      };
+
+      $('mobConsoleBtn').onclick = () => {
+        const mask = document.createElement('div');
+        mask.className = 'm-sheet-mask';
+        mask.innerHTML = `
+          <div class="m-sheet">
+            <h3>移动端演示与外观调节</h3>
+            <div class="m-sheet-sub">切换角色权限视角、主题或 Liquid Glass 材质</div>
+            <div id="mob-console-mount">${buildConsoleHTML()}</div>
+            <div class="m-sheet-btns"><button type="button" class="bt p" data-close>完成</button></div>
+          </div>
+        `;
+        const close = () => mask.remove();
+        mask.onclick = (e) => { if (e.target === mask) close(); };
+        mask.querySelector('[data-close]').onclick = close;
+        stageEl.appendChild(mask);
+        bindConsole(mask.querySelector('#mob-console-mount'), close);
+      };
+
+      /* Boot & Render Loop */
+      addEventListener('resize', slideAll);
+      mq.addEventListener('change', () => { if (S.mode === 'auto') { applyAppearance(); renderConsole(); } });
+
+      ui.activeLens = curRole().defaultLens;
+      applyAppearance();
+      renderConsole();
+      renderChrome();
+      switchTab('home');
+
+      const tick = (ts) => {
+        if (!document.hidden) engine.drawFrame(ts);
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+
+      /* Expose Audit & Automation Test Hooks */
+      window.__LG_MOB__ = {
+        get engineMode() { return engine.mode; },
+        get theme() { return th(); },
+        get backdrop() { return S.backdrop; },
+        get preset() { return curTP().preset; },
+        get role() { return S.role; },
+        get tab() { return ui.tab; },
+        audit: computeAudit,
+        setRole: (rk) => {
+          S.role = rk; ui.activeLens = curRole().defaultLens; ui.chatInitRole = null;
+          save(); $('login').hidden = true; renderChrome(); switchTab('home'); renderConsole();
+        },
+        setTheme: (m) => { S.mode = m; save(); applyAppearance(); renderConsole(); },
+        setBackdrop: (bd) => { S.backdrop = bd; save(); applyAppearance(); renderConsole(); },
+        applyPreset: (pk) => { const d = th(); S[d] = { ...PRESETS[pk][d], preset: pk }; save(); applyAppearance(); renderConsole(); },
+        switchTab,
+        openOpp: (id = 101) => { switchTab('home'); pushView(() => renderOpportunity(id)); },
+        showLogin: (v = true) => { renderLoginRoles(); $('login').hidden = !v; }
+      };
+    })();
+  </script>
+</body>
+</html>

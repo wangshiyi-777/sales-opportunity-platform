@@ -27,6 +27,11 @@ services:
       SPRING_AI_MODEL_MODERATION: "none"
       # AI 密钥加密存储用的 16 位密钥；首次部署本版本前在 .env 设置，之后不要再改（改了已加密的密钥要重新录入）
       MYBATIS_ENCRYPTOR_PASSWORD: "${MYBATIS_ENCRYPTOR_PASSWORD:-XDV71a+xqStEA3WH}"
+      # 数据源账号走环境变量，不再出现在 java 命令行
+      SPRING_DATASOURCE_DYNAMIC_DATASOURCE_MASTER_USERNAME: ${DB_USER}
+      SPRING_DATASOURCE_DYNAMIC_DATASOURCE_MASTER_PASSWORD: ${DB_PASSWORD}
+      SPRING_DATASOURCE_DYNAMIC_DATASOURCE_SLAVE_USERNAME: ${DB_USER}
+      SPRING_DATASOURCE_DYNAMIC_DATASOURCE_SLAVE_PASSWORD: ${DB_PASSWORD}
     command:
       - java
       - -Xms512m
@@ -36,11 +41,7 @@ services:
       - /app/app.jar
       - --server.port=48081
       - "--spring.datasource.dynamic.datasource.master.url=jdbc:mysql://${DB_HOST}:${DB_PORT}/${DB_NAME}?useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&nullCatalogMeansCurrent=true&rewriteBatchedStatements=true"
-      - "--spring.datasource.dynamic.datasource.master.username=${DB_USER}"
-      - "--spring.datasource.dynamic.datasource.master.password=${DB_PASSWORD}"
       - "--spring.datasource.dynamic.datasource.slave.url=jdbc:mysql://${DB_HOST}:${DB_PORT}/${DB_NAME}?useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&nullCatalogMeansCurrent=true&rewriteBatchedStatements=true"
-      - "--spring.datasource.dynamic.datasource.slave.username=${DB_USER}"
-      - "--spring.datasource.dynamic.datasource.slave.password=${DB_PASSWORD}"
       - "--spring.data.redis.host=${REDIS_HOST}"
       - "--spring.data.redis.database=${REDIS_DB}"
     ports:
