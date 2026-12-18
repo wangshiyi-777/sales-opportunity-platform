@@ -81,7 +81,9 @@ const cards = computed<KpiCard[]>(() => {
   const data = props.summary
   const list: KpiCard[] = []
 
-  if (canSecret.value) {
+  // 总控账号在「全部」下给全貌四卡；切到具体视角时按该视角出卡，
+  // 否则老板账号切视角永远看到同样四张卡（用户反馈「点了没反应」）。
+  if (canSecret.value && inLens('all')) {
     if (data?.wonNotSignedCount != null) {
       list.push({
         key: 'unsigned',
@@ -172,7 +174,7 @@ const cards = computed<KpiCard[]>(() => {
     return list.slice(0, 4)
   }
 
-  if (inLens('sales') && capPresales.value) {
+  if (inLens('sales') && (capPresales.value || canSecret.value)) {
     list.push({
       key: 'active',
       icon: 'proj',
@@ -191,9 +193,38 @@ const cards = computed<KpiCard[]>(() => {
       unit: '件',
       meta: '计划跟进与停滞商机'
     })
+    if (canSecret.value) {
+      if (data?.wonNotSignedCount != null) {
+        list.push({
+          key: 'unsigned',
+          icon: 'doc',
+          tone: 'warn',
+          title: '电信签了、还没跟我们签',
+          count: Number(data.wonNotSignedCount),
+          unit: '个',
+          tag: Number(data.wonNotSignedCount) > 0 ? '待补签' : undefined,
+          meta: [
+            `约定价合计 ${formatWan(data.wonNotSignedAmount)}`,
+            props.unsignedStuckDays > 0 ? `最久的已 ${props.unsignedStuckDays} 天` : ''
+          ]
+            .filter(Boolean)
+            .join(' · '),
+          route: { name: 'ChannelProjectBoard' }
+        })
+      }
+      list.push({
+        key: 'stagnant',
+        icon: 'clock',
+        tone: 'warn',
+        title: '商机停滞',
+        count: props.risks.filter((row) => row.kind === 'stagnant_opportunity').length,
+        unit: '件',
+        meta: '很久没人动过的在跟商机'
+      })
+    }
   }
 
-  if (capContractView.value) {
+  if (inLens('finance') && capContractView.value) {
     list.push({
       key: 'mine-unpaid',
       icon: 'coin',
@@ -251,9 +282,10 @@ const cards = computed<KpiCard[]>(() => {
     })
   }
 
-  while (list.length < 4) {
+  // 本视角一张卡都没有时，只给一张如实的「今天到期」，不复制四张同款占位
+  if (!list.length) {
     list.push({
-      key: `due-${list.length}`,
+      key: 'due-today',
       icon: 'cal',
       tone: 'ac',
       title: '今天到期',

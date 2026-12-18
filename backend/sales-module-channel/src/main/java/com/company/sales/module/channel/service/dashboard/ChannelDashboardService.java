@@ -320,7 +320,9 @@ public class ChannelDashboardService {
         Long tenant = ChannelTenantContext.tenantId();
         long total = 0;
         for (Map<String, Object> rule : jdbcTemplate.queryForList("SELECT kind, threshold_days FROM channel_reminder_rule"
-                + " WHERE tenant_id=? AND deleted=0 AND enabled=b'1' AND kind IN ('debt_promise_due','debt_limitation')", tenant)) {
+                + " WHERE tenant_id IN (?,0) AND deleted=0 AND enabled=b'1' AND kind IN ('debt_promise_due','debt_limitation')"
+                // 这两条规则只在历史 0 租户下有；只按当前租户查永远取不到，自定义的提醒天数不生效
+                + " ORDER BY (tenant_id=0) DESC", tenant)) {
             int days = rule.get("threshold_days") == null ? 0 : ((Number) rule.get("threshold_days")).intValue();
             if ("debt_promise_due".equals(rule.get("kind"))) {
                 Long count = jdbcTemplate.queryForObject("SELECT COUNT(DISTINCT p.channel_party_id) FROM channel_debt_promise p"

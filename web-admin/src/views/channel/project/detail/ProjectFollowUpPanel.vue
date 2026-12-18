@@ -56,7 +56,7 @@
           </div>
         </template>
       </el-table-column>
-      <el-table-column label="操作" align="center" width="80" fixed="right">
+      <el-table-column label="操作" align="center" width="80">
         <template #default="scope">
           <el-button
             link

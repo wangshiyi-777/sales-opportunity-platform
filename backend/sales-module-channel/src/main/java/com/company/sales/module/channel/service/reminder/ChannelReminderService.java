@@ -350,7 +350,7 @@ public class ChannelReminderService {
         Long boss = businessGuard.preferredRoleUser("channel_boss");
         Long finance = businessGuard.preferredRoleUser("channel_finance");
         String assignedFinance = finance != null ? String.valueOf(finance) : boss != null ? String.valueOf(boss) : "NULL";
-        for (ReminderRuleDO rule : ruleMapper.selectList()) {
+        for (ReminderRuleDO rule : ruleMapper.selectEffective(ChannelTenantContext.tenantId())) {
             if (!Boolean.TRUE.equals(rule.getEnabled())) {
                 continue;
             }

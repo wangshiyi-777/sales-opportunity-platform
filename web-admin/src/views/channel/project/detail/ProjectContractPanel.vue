@@ -82,7 +82,7 @@
       <el-table-column label="基础金额" align="right" prop="amount" min-width="120">
         <template #default="scope">{{ formatWan(scope.row.amount) }}</template>
       </el-table-column>
-      <el-table-column label="操作" align="center" width="260" fixed="right">
+      <el-table-column label="操作" align="center" width="260">
         <template #default="scope">
           <el-button
             v-if="scope.row.status === 'draft'"

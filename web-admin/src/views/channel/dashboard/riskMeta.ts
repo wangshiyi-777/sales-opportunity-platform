@@ -32,6 +32,37 @@ export const RISK_META: {
 
 export const STAGNANT_KIND = 'stagnant_opportunity'
 
+/** 待办类型 → 视角归属：切视角时「今天要做的」只留本视角的活 */
+export type RiskLens = 'all' | 'sales' | 'delivery' | 'finance'
+
+const KIND_LENS: Record<string, RiskLens> = {
+  planned_follow_up: 'sales',
+  stale_opportunity: 'sales',
+  solution_feedback: 'sales',
+  quote_feedback: 'sales',
+  own_contract_unsigned: 'sales',
+  annual_fee: 'sales',
+  unconfirmed_change: 'delivery',
+  dev_stale: 'delivery',
+  review_blocker: 'delivery',
+  milestone_due: 'delivery',
+  milestone_overdue: 'delivery',
+  unplanned_receivable: 'finance',
+  receivable_due_soon: 'finance',
+  contract_promise_due: 'finance',
+  deduction_pending_approval: 'finance',
+  overdue_receivable: 'finance',
+  signed_not_invoiced: 'finance',
+  invoiced_not_received: 'finance',
+  debt_promise_due: 'finance',
+  debt_limitation: 'finance',
+  payable_due: 'finance',
+  accepted_not_invoiced: 'finance'
+}
+
+/** 认不出的类型归到「全部」，任何视角下都不藏起来 */
+export const lensOfKind = (kind: string): RiskLens => KIND_LENS[kind] ?? 'all'
+
 export const riskMeta = (kind: string) => RISK_META.find((meta) => meta.kind === kind)
 
 export const priorityOf = (kind: string) => {

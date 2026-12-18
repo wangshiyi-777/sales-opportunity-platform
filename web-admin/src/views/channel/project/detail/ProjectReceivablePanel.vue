@@ -72,7 +72,8 @@
       <el-table-column label="合同" align="left" min-width="160">
         <template #default="scope">{{ contractName(scope.row.contractId) }}</template>
       </el-table-column>
-      <el-table-column label="金额" align="right" prop="amount">
+      <!-- 项目详情里的表格在半透明面板上，不用固定列（实底白块很突兀），金额列留够「x,xxx.xx 元」的宽度 -->
+      <el-table-column label="金额" align="right" prop="amount" min-width="130">
         <template #default="scope">{{ formatMoneyExact(scope.row.amount) }}</template>
       </el-table-column>
       <el-table-column label="进展" align="left" min-width="130">
@@ -107,7 +108,7 @@
           <div class="plan-muted">{{ formatMoneyExact(scope.row.allocatedAmount ?? 0) }}</div>
         </template>
       </el-table-column>
-      <el-table-column label="下一步" align="center" width="220" fixed="right">
+      <el-table-column label="下一步" align="center" min-width="200">
         <template #default="scope">
           <!--
             E-09：一期的「下一步」按状态给出最该做的那一件（主按钮），其余收进「更多」，

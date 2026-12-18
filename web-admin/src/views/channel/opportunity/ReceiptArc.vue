@@ -82,13 +82,15 @@ const dash = (r: number, ratio: number) => {
 </script>
 
 <style scoped lang="scss">
+/* 紧凑一条：环 + 数字 + 图例横排，宽度贴内容，不再撑满整行留一大片空白 */
 .arc {
   position: relative;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
+  max-width: 100%;
   margin-bottom: 10px;
-  padding: 10px 12px;
+  padding: 8px 14px;
   border: 1px solid var(--el-border-color-lighter);
   border-radius: 8px;
   background: var(--el-bg-color);
@@ -96,8 +98,8 @@ const dash = (r: number, ratio: number) => {
 
 .arc__svg {
   flex: none;
-  width: 96px;
-  height: 96px;
+  width: 64px;
+  height: 64px;
 }
 
 /* 只把弧转 -90°：让 12 点方向成为起点；中心文字在 HTML 里，不受影响 */

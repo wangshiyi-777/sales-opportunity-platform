@@ -36,7 +36,7 @@
         :formatter="dateTimeFormatter"
         min-width="160"
       />
-      <el-table-column label="操作" align="center" width="170" fixed="right">
+      <el-table-column label="操作" align="center" width="170">
         <template #default="scope">
           <template v-if="scope.row.status === 'draft'">
             <el-button

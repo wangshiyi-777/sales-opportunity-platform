@@ -112,7 +112,7 @@
         <span v-else class="opp-muted">—</span>
       </template>
     </el-table-column>
-    <el-table-column label="操作" align="right" width="210" fixed="right">
+    <el-table-column label="操作" align="right" width="210">
       <template #default="scope">
         <el-button
           v-if="scope.row.status === 'not_started'"

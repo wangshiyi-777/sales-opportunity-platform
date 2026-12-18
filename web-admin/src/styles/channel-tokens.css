@@ -30,6 +30,8 @@
   /* 业务信号色 */
   --ch-primary: #2f6bde;
   --ch-primary-soft: #ebf1fd;
+  /* 表格选中行：极淡主色底，只比白底深一点点 */
+  --ch-row-sel-bg: #f4f8ff;
   --ch-green: #1e7e34;
   --ch-amber: #9a5b00;
   --ch-red: #c4322b;
@@ -55,6 +57,8 @@ html.dark {
 
   --ch-primary: #6aa8ff;
   --ch-primary-soft: rgb(64 158 255 / 14%);
+  /* 暗色选中行：只比容器亮一点点，不刺眼 */
+  --ch-row-sel-bg: rgb(106 168 255 / 10%);
   --ch-green: #67c23a;
   --ch-amber: #e6a23c;
   --ch-red: #f56c6c;
@@ -164,6 +168,8 @@ html.dark .ch-tag {
   --el-table-border-color: var(--ch-border-light);
   --el-table-header-bg-color: var(--ch-surface);
   --el-table-row-hover-bg-color: var(--ch-surface-subtle);
+  /* 选中行不再用 Element 默认的主色大底（大块浅蓝像 bug），统一走极淡选中底 */
+  --el-table-current-row-bg-color: var(--ch-row-sel-bg);
   background: var(--ch-surface);
 }
 
@@ -182,12 +188,18 @@ html.dark .ch-tag {
   border-bottom: 1px solid var(--ch-border-light);
 }
 
-.ch-table.el-table tr.is-peeked td.el-table__cell {
-  background: var(--ch-primary-soft) !important;
+/* 选中行：极淡主色底 + 左侧 2px 主色细线，不动行高、不出现大块色块 */
+.ch-table.el-table tr.board-row.is-peeked td.el-table__cell {
+  background: var(--ch-row-sel-bg) !important;
 }
 
-.ch-table.el-table tr.is-peeked td.el-table__cell:first-child {
-  box-shadow: inset 3px 0 0 var(--ch-primary);
+.ch-table.el-table tr.board-row.is-peeked td.el-table__cell:first-child {
+  box-shadow: inset 2px 0 0 var(--ch-primary);
+}
+
+/* 悬停与选中要能分清：选中行悬停仍保持选中底 */
+.ch-table.el-table tr.board-row:not(.is-peeked):hover > td.el-table__cell {
+  background: var(--ch-surface-subtle) !important;
 }
 
 /* 窄屏用：表格外层的横向滚动条收成细条，不抢视线 */

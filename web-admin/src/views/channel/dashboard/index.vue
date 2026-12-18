@@ -4,8 +4,10 @@
       <div>
         <div class="dash-head__row">
           <h1 class="dash-head__title">{{ workbenchTitle }}</h1>
+        </div>
+        <div class="dash-head__sub">
           <!-- 九期 Phase 2：视角切换改用弹簧滑动胶囊（.liquid-seg + useSpringPill）；
-               经典老版下 .liquid-seg 不带样式，退回朴素文字页签 -->
+               经典老版下 .liquid-seg 不带样式，退回朴素文字页签。独立一行，不压副标题。 -->
           <nav
             v-if="showLensBar"
             ref="lensBox"
@@ -26,8 +28,8 @@
               {{ lens.label }}
             </button>
           </nav>
+          <span class="dash-head__date">{{ headline }}</span>
         </div>
-        <div class="dash-head__date">{{ headline }}</div>
       </div>
       <div class="dash-head__actions">
         <el-button v-if="isApple" circle title="刷新" @click="getData">
@@ -73,8 +75,9 @@
         @go="goKpi"
       />
 
-      <!-- Row 2：午夜曜石焦点主账卡 + 斜纹胶囊趋势 + 待催回款快捷流 -->
-      <section class="bento-hero">
+      <!-- Row 2：午夜曜石焦点主账卡 + 斜纹胶囊趋势 + 待催回款快捷流
+           只属「核账」口径：切到跑单 / 交付视角时整块收起，页面内容真的变 -->
+      <section v-if="inLens('finance')" class="bento-hero">
         <DashboardObsidianCard
           :summary="summary"
           :risks="risks"
@@ -145,7 +148,7 @@
 
           <div class="panel__head">
             <h2
-              >今天要做的 <span class="panel__count">{{ risks.length }}</span></h2
+              >今天要做的 <span class="panel__count">{{ lensRisks.length }}</span></h2
             >
             <ChSegmented
               v-model="segKind"
@@ -159,6 +162,12 @@
               这个类型眼下没有要处理的事。
               <el-button link type="primary" size="small" @click="activeKind = ''"
                 >看全部</el-button
+              >
+            </template>
+            <template v-else-if="activeLens !== 'all'">
+              这个视角下眼下没有要处理的活。
+              <el-button link type="primary" size="small" @click="activeLens = 'all'"
+                >回全部视角</el-button
               >
             </template>
             <DashEmptyStarter
@@ -443,7 +452,8 @@ import {
   rowTitle,
   overdueDays,
   dueText,
-  dueTone
+  dueTone,
+  lensOfKind
 } from './riskMeta'
 import { ReceivableLedgerApi } from '@/api/channel/receivableledger'
 import { ReceiptApi, type Receipt } from '@/api/channel/receipt'
@@ -711,16 +721,32 @@ const todoMetaTitle = (row: DashboardRisk) => {
 
 const risks = computed<DashboardRisk[]>(() => summary.value?.risks ?? [])
 const channels = computed(() => summary.value?.channels ?? [])
+
+/** 视角下可见的待办：只留本视角的活（认不出的类型各视角都不藏） */
+const lensRisks = computed(() =>
+  activeLens.value === 'all'
+    ? risks.value
+    : risks.value.filter((row) => {
+        const lens = lensOfKind(row.kind)
+        return lens === activeLens.value || lens === 'all'
+      })
+)
+
 const filteredRisks = computed(() =>
-  (activeKind.value ? risks.value.filter((item) => item.kind === activeKind.value) : risks.value)
+  (activeKind.value
+    ? lensRisks.value.filter((item) => item.kind === activeKind.value)
+    : lensRisks.value
+  )
     .slice()
     .sort((a, b) => new Date(a.dueTime ?? 0).getTime() - new Date(b.dueTime ?? 0).getTime())
 )
-const riskChips = computed(() =>
-  RISK_META.map((meta) => ({ ...meta, count: summary.value?.riskCounts?.[meta.kind] ?? 0 })).filter(
+const riskChips = computed(() => {
+  const counts = new Map<string, number>()
+  for (const row of lensRisks.value) counts.set(row.kind, (counts.get(row.kind) ?? 0) + 1)
+  return RISK_META.map((meta) => ({ ...meta, count: counts.get(meta.kind) ?? 0 })).filter(
     (item) => item.count > 0
   )
-)
+})
 
 const todoKindSegments = computed(() => [
   { value: '', label: '全部' },
@@ -1647,8 +1673,16 @@ html[data-ui-edition='liquid'] .lens {
   color: var(--el-text-color-primary);
 }
 
+/* 视角胶囊与副标题同一行，胶囊在前、一句话在后；不再压住标题 */
+.dash-head__sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  align-items: center;
+  margin-top: 8px;
+}
+
 .dash-head__date {
-  margin-top: 2px;
   font-size: 13px;
   color: var(--dash-muted);
 }

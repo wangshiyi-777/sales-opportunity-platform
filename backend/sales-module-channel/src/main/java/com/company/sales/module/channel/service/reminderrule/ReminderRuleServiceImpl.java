@@ -81,7 +81,18 @@ public class ReminderRuleServiceImpl implements ReminderRuleService {
 
     @Override
     public PageResult<ReminderRuleDO> getReminderRulePage(ReminderRulePageReqVO pageReqVO) {
-        return reminderRuleMapper.selectPage(pageReqVO);
+        // 设置页只列当前生效的一套（与提醒计算同口径），不再把两个租户的同名规则都列出来
+        java.util.List<ReminderRuleDO> rows = reminderRuleMapper.selectEffective(
+                com.company.sales.module.channel.framework.tenant.ChannelTenantContext.tenantId()).stream()
+                .filter(r -> pageReqVO.getCode() == null || pageReqVO.getCode().isBlank() || pageReqVO.getCode().equals(r.getCode()))
+                .filter(r -> pageReqVO.getName() == null || pageReqVO.getName().isBlank()
+                        || (r.getName() != null && r.getName().contains(pageReqVO.getName())))
+                .filter(r -> pageReqVO.getKind() == null || pageReqVO.getKind().isBlank() || pageReqVO.getKind().equals(r.getKind()))
+                .sorted(java.util.Comparator.comparing(ReminderRuleDO::getId).reversed())
+                .toList();
+        int size = pageReqVO.getPageSize() == null || pageReqVO.getPageSize() <= 0 ? rows.size() : pageReqVO.getPageSize();
+        int from = Math.min(rows.size(), Math.max(0, (pageReqVO.getPageNo() - 1) * size));
+        return new PageResult<>(rows.subList(from, Math.min(rows.size(), from + size)), (long) rows.size());
     }
 
 }

@@ -279,7 +279,7 @@
           <el-table-column label="负责人" align="left" min-width="100">
             <template #default="scope">{{ userName(scope.row.ownerUserId) }}</template>
           </el-table-column>
-          <el-table-column label="操作" align="center" width="140" fixed="right">
+          <el-table-column label="操作" align="center" width="140">
             <template #default="scope">
               <template v-if="scope.row.status === 'pending'">
                 <el-button
@@ -479,7 +479,7 @@
               <dict-tag :type="DICT_TYPE.CHANNEL_INVOICE_STATUS" :value="scope.row.status" />
             </template>
           </el-table-column>
-          <el-table-column label="操作" align="center" width="120" fixed="right">
+          <el-table-column label="操作" align="center" width="120">
             <template #default="scope">
               <el-button
                 v-if="scope.row.status === 'draft'"
@@ -549,7 +549,7 @@
           <el-table-column label="未核销" align="right" min-width="110">
             <template #default="scope">{{ formatMoneyExact(unallocated(scope.row)) }}</template>
           </el-table-column>
-          <el-table-column label="操作" align="center" width="150" fixed="right">
+          <el-table-column label="操作" align="center" width="150">
             <template #default="scope">
               <el-button
                 v-if="scope.row.status === 'draft' && (canWriteFinance || canWriteCommercial)"
