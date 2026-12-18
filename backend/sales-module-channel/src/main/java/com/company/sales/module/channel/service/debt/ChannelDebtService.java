@@ -36,6 +36,8 @@ import java.util.Map;
 import java.util.UUID;
 
 import static com.company.sales.framework.common.exception.util.ServiceExceptionUtil.exception;
+import static com.company.sales.module.channel.enums.ErrorCodeConstants.DUPLICATE_BUSINESS_KEY;
+import static com.company.sales.module.channel.enums.ErrorCodeConstants.IDEMPOTENCY_CONFLICT;
 import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_CONFIGURATION;
 import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_REFERENCE;
 import static com.company.sales.module.channel.service.amount.ChannelAmountSql.*;
@@ -304,6 +306,7 @@ public class ChannelDebtService {
         BigDecimal[] split = repaidSplit();
         DebtSummaryRespVO vo = summarize(projects, split[0].add(split[1]));
         applyRepaidSplit(vo, split);
+        applyRepaidThisYear(vo, repaidSplitThisYear());
         BigDecimal[] manual = new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO};
         retainedManual().values().forEach(item -> {
             manual[0] = manual[0].add(item[0]);
@@ -390,6 +393,13 @@ public class ChannelDebtService {
                 });
     }
 
+    /**
+     * 按渠道汇总（内部实现）。
+     *
+     * <p>还款口径（F-26）：只登记了金额、没选渠道的还款，若系统里只有一个渠道，直接计入该渠道
+     * （避免「未指定渠道 −101 / 0 个项目」这种负数行把渠道账和总账拉开一分钱）；只有多个渠道时才单列
+     * 「未分配到渠道的还款」（编号 0），并在前端说明。各渠道合计 + 未分配 = 总账，一分不差。
+     */
     private List<DebtSummaryRespVO> byChannelOf(List<DebtProjectRespVO> all) {
         Map<Long, List<DebtProjectRespVO>> grouped = new java.util.LinkedHashMap<>();
         Map<Long, String> names = new java.util.HashMap<>();
@@ -398,27 +408,50 @@ public class ChannelDebtService {
             grouped.computeIfAbsent(key, k -> new ArrayList<>()).add(project);
             names.putIfAbsent(key, project.getChannelName());
         }
-        Map<Long, BigDecimal[]> repaid = new java.util.HashMap<>();
-        for (Map<String, Object> row : jdbcTemplate.queryForList("SELECT r.channel_party_id, p.name, r.repay_kind, SUM(r.amount) AS amount"
-                + " FROM channel_debt_repayment r LEFT JOIN channel_party p ON p.id=r.channel_party_id AND p.tenant_id=r.tenant_id"
-                + " WHERE r.tenant_id=? AND r.deleted=0 GROUP BY r.channel_party_id, p.name, r.repay_kind", ChannelTenantContext.tenantId())) {
-            Long key = channelKey(row.get("channel_party_id") == null ? null : ((Number) row.get("channel_party_id")).longValue());
-            BigDecimal[] pair = repaid.computeIfAbsent(key, k -> new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO});
-            int index = "offset".equals(row.get("repay_kind")) ? 1 : 0;
-            pair[index] = pair[index].add(zero(decimal(row.get("amount"))));
-            grouped.computeIfAbsent(key, k -> new ArrayList<>());
-            names.putIfAbsent(key, (String) row.get("name"));
-        }
+        // 先把全部年份 / 今年的还款按渠道键原样汇总（此时还不会把未分配还款并入任何渠道）
+        Map<Long, BigDecimal[]> repaidRaw = aggregateRepaidByChannel(false, names);
+        Map<Long, BigDecimal[]> repaidThisYearRaw = aggregateRepaidByChannel(true, null);
+        // 真实渠道 = 项目里的渠道 ∪ 还款里的渠道（都不含未指定 0）：
+        // 只有「恰好 1 个真实渠道」且没有未指定渠道的项目时，才把未分配还款并入这个唯一渠道，
+        // 否则单列为 key 0。这样「渠道 1 有项目 + 渠道 30 只有还款」算 2 个真实渠道，NULL 还款不会被错并进渠道 1。
+        java.util.Set<Long> realChannels = new java.util.HashSet<>();
+        grouped.keySet().stream().filter(key -> key != 0L).forEach(realChannels::add);
+        repaidRaw.keySet().stream().filter(key -> key != 0L).forEach(realChannels::add);
+        boolean hasUnassignedProjects = grouped.containsKey(0L);
+        Long soleChannelKey = (realChannels.size() == 1L && !hasUnassignedProjects)
+                ? realChannels.iterator().next()
+                : null;
+        // 只有 1 个真实渠道：未分配（key 0）的还款与留存都并入该渠道，避免孤立的 key 0 行
+        final Map<Long, BigDecimal[]> repaid = soleChannelKey != null
+                ? foldUnassignedByChannel(repaidRaw, soleChannelKey) : repaidRaw;
+        final Map<Long, BigDecimal[]> repaidThisYear = soleChannelKey != null
+                ? foldUnassignedByChannel(repaidThisYearRaw, soleChannelKey) : repaidThisYearRaw;
         Map<Long, BigDecimal[]> retained = retainedManual();
+        // 唯一渠道时，未分配到渠道的留存补记/支出也并入该渠道（与还款同口径，避免 key 0 孤行）
+        if (soleChannelKey != null && retained.containsKey(0L)) {
+            BigDecimal[] unassignedRetained = retained.remove(0L);
+            BigDecimal[] target = retained.computeIfAbsent(soleChannelKey, k -> new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO});
+            target[0] = target[0].add(unassignedRetained[0]);
+            target[1] = target[1].add(unassignedRetained[1]);
+        }
         retained.keySet().forEach(key -> grouped.computeIfAbsent(key, k -> new ArrayList<>()));
+        // 只有还款、没有可见项目的渠道（以及多渠道时 key 0 的未分配还款）也要成行，
+        // 否则这些还款凭空消失、byChannel 合计 ≠ summary 总账（F-26）。
+        repaid.keySet().forEach(key -> grouped.computeIfAbsent(key, k -> new ArrayList<>()));
         List<DebtSummaryRespVO> result = new ArrayList<>();
         grouped.forEach((key, projects) -> {
             BigDecimal[] split = repaid.getOrDefault(key, new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO});
             DebtSummaryRespVO vo = summarize(projects, split[0].add(split[1]));
             applyRepaidSplit(vo, split);
+            applyRepaidThisYear(vo, repaidThisYear.getOrDefault(key, new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO}));
             applyRetained(vo, retained.get(key));
             vo.setChannelPartyId(key);
-            vo.setChannelName(key == 0L ? "未指定渠道" : StrUtil.blankToDefault(names.get(key), "渠道 " + key));
+            if (key == 0L) {
+                // key 0 行按内容命名：有项目 → 「未指定渠道」；只有还款（无项目）→ 「未分配到渠道的还款」
+                vo.setChannelName(projects.isEmpty() ? "未分配到渠道的还款" : "未指定渠道");
+            } else {
+                vo.setChannelName(StrUtil.blankToDefault(names.get(key), "渠道 " + key));
+            }
             result.add(vo);
         });
         result.sort((a, b) -> b.getOutstandingAmount().compareTo(a.getOutstandingAmount()));
@@ -593,10 +626,12 @@ public class ChannelDebtService {
         businessGuard.amount(request.getAmount(), true);
         Long tenant = ChannelTenantContext.tenantId();
         String key = requireRequestKey(request.getRequestKey(), "还款登记");
-        List<Long> existing = jdbcTemplate.queryForList("SELECT id FROM channel_debt_repayment WHERE tenant_id=? AND request_key=?",
-                Long.class, tenant, key);
-        if (!existing.isEmpty()) {
-            return existing.get(0);
+        boolean offset = "offset".equals(request.getRepayKind());
+        LocalDate date = request.getRepaidDate() == null ? LocalDate.now() : request.getRepaidDate();
+        // R5-06：预查命中已存在的同 requestKey，也要比对载荷——一致按幂等返回，不一致明确报冲突
+        Long replayed = idempotentRepayment(key, request, offset, date);
+        if (replayed != null) {
+            return replayed;
         }
         if (request.getChannelPartyId() != null) {
             Integer count = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_party WHERE id=? AND tenant_id=? AND deleted=0",
@@ -605,7 +640,6 @@ public class ChannelDebtService {
                 throw exception(INVALID_REFERENCE);
             }
         }
-        boolean offset = "offset".equals(request.getRepayKind());
         if (offset) {
             if (request.getOffsetOpportunityId() == null) {
                 throw exception(INVALID_REFERENCE);
@@ -617,16 +651,44 @@ public class ChannelDebtService {
             }
         }
         String actor = businessGuard.actor().toString();
-        LocalDate date = request.getRepaidDate() == null ? LocalDate.now() : request.getRepaidDate();
-        Long repaymentId = com.company.sales.module.channel.util.ChannelJdbc.insertReturningId(jdbcTemplate,
-                "INSERT INTO channel_debt_repayment(channel_party_id, amount, repaid_date, repay_kind, non_cash,"
-                        + " offset_opportunity_id, request_key, remark, creator, updater, tenant_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                request.getChannelPartyId(), request.getAmount(), Date.valueOf(date), offset ? "offset" : "cash", offset,
-                offset ? request.getOffsetOpportunityId() : null, key,
-                StrUtil.maxLength(StrUtil.trimToNull(request.getRemark()), 490), actor, actor, tenant);
+        Long repaymentId;
+        try {
+            repaymentId = com.company.sales.module.channel.util.ChannelJdbc.insertReturningId(jdbcTemplate,
+                    "INSERT INTO channel_debt_repayment(channel_party_id, amount, repaid_date, repay_kind, non_cash,"
+                            + " offset_opportunity_id, request_key, remark, creator, updater, tenant_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                    request.getChannelPartyId(), request.getAmount(), Date.valueOf(date), offset ? "offset" : "cash", offset,
+                    offset ? request.getOffsetOpportunityId() : null, key,
+                    StrUtil.maxLength(StrUtil.trimToNull(request.getRemark()), 490), actor, actor, tenant);
+        } catch (org.springframework.dao.DuplicateKeyException duplicate) {
+            // R5-06：并发下两次相同 requestKey 同时进来，后到的那笔撞 uk_debt_repayment_request。
+            // 回查已存在的那笔，比对金额/渠道/日期/方式，一致就按幂等返回，不一致明确报业务错误（而非当作成功）。
+            return idempotentRepayment(key, request, offset, date);
+        }
         // 还了钱自动兑现该渠道的承诺（按承诺日期先后）
         promiseSettlement.apply(repaymentId, request.getChannelPartyId(), request.getAmount(), date, actor);
         return repaymentId;
+    }
+
+    /** 撞幂等键时回查已落库的那笔，比对这次提交的载荷，一致返回其 id，不一致报「幂等键已用于不同业务内容」。 */
+    /** 按 requestKey 回查已落库的那笔，比对载荷：一致返回其 id；不一致报冲突；不存在返回 null（交给调用方插入）。 */
+    private Long idempotentRepayment(String key, DebtRepaymentSaveReqVO request, boolean offset, LocalDate date) {
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
+                "SELECT id, channel_party_id, amount, repay_kind, offset_opportunity_id FROM channel_debt_repayment"
+                        + " WHERE tenant_id=? AND request_key=? ORDER BY id LIMIT 1 FOR SHARE", ChannelTenantContext.tenantId(), key);
+        if (rows.isEmpty()) {
+            return null;
+        }
+        Map<String, Object> row = rows.get(0);
+        BigDecimal amount = row.get("amount") instanceof BigDecimal value ? value : new BigDecimal(String.valueOf(row.get("amount")));
+        Long party = row.get("channel_party_id") == null ? null : ((Number) row.get("channel_party_id")).longValue();
+        Long offsetId = row.get("offset_opportunity_id") == null ? null : ((Number) row.get("offset_opportunity_id")).longValue();
+        boolean sameParty = java.util.Objects.equals(party, request.getChannelPartyId());
+        boolean sameKind = java.util.Objects.equals(String.valueOf(row.get("repay_kind")), offset ? "offset" : "cash");
+        boolean sameOffset = java.util.Objects.equals(offsetId, offset ? request.getOffsetOpportunityId() : null);
+        if (amount.compareTo(request.getAmount()) != 0 || !sameParty || !sameKind || !sameOffset) {
+            throw new ServiceException(IDEMPOTENCY_CONFLICT.getCode(), "幂等键已用于不同业务内容");
+        }
+        return ((Number) row.get("id")).longValue();
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -642,12 +704,74 @@ public class ChannelDebtService {
         promiseSettlement.revert(id, actor);
     }
 
-    /** 已还按方式拆分：[现金, 项目抵债] */
+    /**
+     * 已还按方式拆分：[现金, 项目抵债]，全部年份。
+     *
+     * <p>还欠 = 欠款合计 − 已还，这里的「已还」必须是全部年份，否则跨年后往年还款被剔除，
+     * 还欠总额会凭空跳涨、和分渠道合计对不上。展示「今年已还」请用 {@link #repaidSplitThisYear()}。
+     */
     private BigDecimal[] repaidSplit() {
+        return repaidSplit(null);
+    }
+
+    /** 今年已还按方式拆分：[现金, 项目抵债]；只用于「今年已还」这一格展示 */
+    private BigDecimal[] repaidSplitThisYear() {
+        return repaidSplit(" AND YEAR(repaid_date)=YEAR(CURDATE())");
+    }
+
+    /**
+     * 按渠道键原样汇总还款：[0]=现金, [1]=项目抵债。未指定渠道的还款停在 key 0，是否并入唯一渠道由调用方决定。
+     *
+     * @param thisYearOnly true 只统计当年 repaid_date（供「今年已还」）
+     * @param namesOut     可选：把渠道名补进传入的 map（keyed by 渠道键）
+     */
+    private Map<Long, BigDecimal[]> aggregateRepaidByChannel(boolean thisYearOnly, Map<Long, String> namesOut) {
+        Map<Long, BigDecimal[]> result = new java.util.HashMap<>();
+        String sql = "SELECT r.channel_party_id, p.name, r.repay_kind, SUM(r.amount) AS amount"
+                + " FROM channel_debt_repayment r LEFT JOIN channel_party p ON p.id=r.channel_party_id AND p.tenant_id=r.tenant_id"
+                + " WHERE r.tenant_id=? AND r.deleted=0"
+                + (thisYearOnly ? " AND YEAR(r.repaid_date)=YEAR(CURDATE())" : "")
+                + " GROUP BY r.channel_party_id, p.name, r.repay_kind";
+        for (Map<String, Object> row : jdbcTemplate.queryForList(sql, ChannelTenantContext.tenantId())) {
+            Long key = channelKey(row.get("channel_party_id") == null ? null : ((Number) row.get("channel_party_id")).longValue());
+            BigDecimal[] pair = result.computeIfAbsent(key, k -> new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO});
+            int index = "offset".equals(row.get("repay_kind")) ? 1 : 0;
+            pair[index] = pair[index].add(zero(decimal(row.get("amount"))));
+            if (namesOut != null && row.get("name") instanceof String name && !name.isBlank()) {
+                namesOut.putIfAbsent(key, name);
+            }
+        }
+        return result;
+    }
+
+    /** 把 key 0（未指定渠道）的还款并入唯一渠道，返回新 map；key 0 无数据时原样返回 */
+    private static Map<Long, BigDecimal[]> foldUnassignedByChannel(Map<Long, BigDecimal[]> byChannel, Long target) {
+        BigDecimal[] unassigned = byChannel.get(0L);
+        if (unassigned == null) {
+            return byChannel;
+        }
+        Map<Long, BigDecimal[]> merged = new java.util.HashMap<>(byChannel);
+        merged.remove(0L);
+        BigDecimal[] dst = merged.computeIfAbsent(target, k -> new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO});
+        dst[0] = dst[0].add(unassigned[0]);
+        dst[1] = dst[1].add(unassigned[1]);
+        return merged;
+    }
+
+    private static void applyRepaidThisYear(DebtSummaryRespVO vo, BigDecimal[] split) {
+        BigDecimal cash = split == null ? BigDecimal.ZERO : split[0];
+        BigDecimal offset = split == null ? BigDecimal.ZERO : split[1];
+        vo.setCashRepaidThisYearAmount(cash);
+        vo.setOffsetRepaidThisYearAmount(offset);
+        vo.setRepaidThisYearAmount(cash.add(offset));
+    }
+
+    private BigDecimal[] repaidSplit(String extraWhere) {
         BigDecimal cash = BigDecimal.ZERO;
         BigDecimal offset = BigDecimal.ZERO;
         for (Map<String, Object> row : jdbcTemplate.queryForList("SELECT repay_kind, COALESCE(SUM(amount),0) AS amount"
-                + " FROM channel_debt_repayment WHERE tenant_id=? AND deleted=0 GROUP BY repay_kind", ChannelTenantContext.tenantId())) {
+                + " FROM channel_debt_repayment WHERE tenant_id=? AND deleted=0" + (extraWhere == null ? "" : extraWhere)
+                + " GROUP BY repay_kind", ChannelTenantContext.tenantId())) {
             BigDecimal amount = zero(decimal(row.get("amount")));
             if ("offset".equals(row.get("repay_kind"))) {
                 offset = offset.add(amount);

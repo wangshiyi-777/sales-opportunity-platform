@@ -68,6 +68,12 @@ public class AnthropicAiProvider extends AbstractAiProvider {
         GenerateOptions.Builder builder = GenerateOptions.builder();
         boolean hasOptions = false;
 
+        Integer maxTokens = getConfigInteger(context.getConfig(), "maxTokens", "max_tokens");
+        if (maxTokens != null) {
+            builder.maxTokens(maxTokens);
+            hasOptions = true;
+        }
+
         Object thinking = getConfigValue(context.getConfig(), "thinking");
         if (thinking != null) {
             builder.additionalBodyParam("thinking", thinking);

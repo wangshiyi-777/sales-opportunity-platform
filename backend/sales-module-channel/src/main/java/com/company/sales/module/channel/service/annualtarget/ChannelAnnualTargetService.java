@@ -59,7 +59,7 @@ public class ChannelAnnualTargetService {
 
     @Transactional(rollbackFor = Exception.class)
     public Long create(AnnualTargetSaveReqVO request) {
-        businessGuard.requirePermission("channel:annual-target:query");
+        businessGuard.requirePermission("channel:annual-target:create");
         validate(request);
         String actor = businessGuard.actor().toString();
         return com.company.sales.module.channel.util.ChannelJdbc.insertReturningId(jdbcTemplate,
@@ -71,7 +71,7 @@ public class ChannelAnnualTargetService {
 
     @Transactional(rollbackFor = Exception.class)
     public void update(AnnualTargetSaveReqVO request) {
-        businessGuard.requirePermission("channel:annual-target:query");
+        businessGuard.requirePermission("channel:annual-target:update");
         if (request.getId() == null) {
             throw exception(INVALID_REFERENCE);
         }
@@ -87,7 +87,7 @@ public class ChannelAnnualTargetService {
     }
 
     public void delete(Long id) {
-        businessGuard.requirePermission("channel:annual-target:query");
+        businessGuard.requirePermission("channel:annual-target:delete");
         int updated = jdbcTemplate.update("UPDATE channel_annual_target SET deleted=1,updater=? WHERE id=? AND tenant_id=? AND deleted=0",
                 businessGuard.actor().toString(), id, ChannelTenantContext.tenantId());
         if (updated != 1) {

@@ -56,13 +56,14 @@ public class ChannelReceivableLedgerService {
             + " AND p.status='active' AND (" + PLAN_OVERDUE + "))";
     private static final String EARLIEST_DUE = "(SELECT MIN(p.due_date) FROM channel_receivable_plan p"
             + " WHERE p.contract_id=c.id AND p.tenant_id=c.tenant_id AND p.deleted=0 AND p.status='active' AND (" + PLAN_OVERDUE + "))";
-    private static final String LAST_INVOICE = "(SELECT MAX(i.issued_date) FROM channel_invoice i"
+    /** 最早一张已开票发票的开票日：与前端「开票未收：从最早一张发票的日期算」提示一致，也符合催款「先开先催」优先级 */
+    private static final String FIRST_INVOICE = "(SELECT MIN(i.issued_date) FROM channel_invoice i"
             + " WHERE i.contract_id=c.id AND i.tenant_id=c.tenant_id AND i.deleted=0 AND i.status='issued')";
 
     private static final String INNER = "SELECT c.id contract_id, c.code contract_code, c.opportunity_id, op.name opportunity_name,"
             + " op.primary_channel_party_id channel_party_id, ch.name channel_name, c.signed_date,"
             + " " + EFFECTIVE_AMOUNT + " contract_amount, " + CONTRACT_INVOICED + " invoiced, " + CONTRACT_RECEIVED + " received, " + CONTRACT_DEDUCTED + " deducted,"
-            + " " + OVERDUE + " overdue, " + EARLIEST_DUE + " earliest_due, " + LAST_INVOICE + " last_invoice_date,"
+            + " " + OVERDUE + " overdue, " + EARLIEST_DUE + " earliest_due, " + FIRST_INVOICE + " first_invoice_date,"
             // 渠道主联系人：一次 LEFT JOIN 取到，避免每行两次相关子查询
             + " main_contact.name contact_name, main_contact.phone contact_phone,"
             // 最近一次催款：催款日志或跟进，取两者最新
@@ -305,6 +306,25 @@ public class ChannelReceivableLedgerService {
     /** 该合同生效中的应收计划（开票前用来决定锁定哪一期） */
     public List<ReceivableLedgerInvoicePlanRespVO> invoicePlans(Long contractId) {
         businessGuard.requirePermission("channel:receivable-plan:query");
+        // F-11：补 visibility，合同不属于当前用户可见范围时按未找到处理，避免用合同编号越权读期次金额。
+        // 与 chaseDraft 同口径：合同需已签本方，且所属商机在数据可见范围内。
+        Integer visible = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM channel_contract c"
+                        + " JOIN channel_opportunity op ON op.id=c.opportunity_id AND op.tenant_id=c.tenant_id AND op.deleted=0"
+                        + " WHERE c.id=? AND c.tenant_id=? AND c.deleted=0 AND c.kind='own' AND " + SIGNED
+                        + " AND " + businessGuard.visibility("op", false),
+                Integer.class, contractId, ChannelTenantContext.tenantId());
+        if (visible == null || visible == 0) {
+            throw exception(CONTRACT_NOT_EXISTS);
+        }
+        // 跨单兼职防线：本单只是纯交付协助（DELIVERY_ONLY）则不得读期次金额
+        Long opportunityId = jdbcTemplate.queryForObject(
+                "SELECT opportunity_id FROM channel_contract WHERE id=? AND tenant_id=? AND deleted=0",
+                Long.class, contractId, ChannelTenantContext.tenantId());
+        if (opportunityId != null && accessContext.relation(opportunityId, businessGuard.actor())
+                == com.company.sales.module.channel.service.permission.ChannelAccessContext.Relation.DELIVERY_ONLY) {
+            throw exception(BUSINESS_ACCESS_DENIED);
+        }
         return jdbcTemplate.query("SELECT id, installment_no, name, amount, due_date, status FROM channel_receivable_plan"
                         + " WHERE contract_id=? AND tenant_id=? AND deleted=0 AND status='active' ORDER BY installment_no, id",
                 (rs, index) -> {
@@ -602,8 +622,8 @@ public class ChannelReceivableLedgerService {
         } else if (vo.getInvoicedUnreceived().signum() > 0) {
             vo.setStuckWhere("invoiced_not_received");
             vo.setNextAction("receipt");
-            vo.setStuckDays(days(row.get("last_invoice_date")));
-            vo.setStuckSince(toLocalDate(row.get("last_invoice_date")));
+            vo.setStuckDays(days(row.get("first_invoice_date")));
+            vo.setStuckSince(toLocalDate(row.get("first_invoice_date")));
         } else if (vo.getUninvoiced().signum() > 0) {
             vo.setStuckWhere("signed_not_invoiced");
             vo.setNextAction("invoice");
@@ -614,7 +634,7 @@ public class ChannelReceivableLedgerService {
         }
         // 两件事撞在一起时先催哪个：按「从哪天算起」发生先后取第一个，状态列不再一格里挤三条
         LocalDate earliestDue = toLocalDate(row.get("earliest_due"));
-        LocalDate invoiceDate = toLocalDate(row.get("last_invoice_date"));
+        LocalDate invoiceDate = toLocalDate(row.get("first_invoice_date"));
         LocalDate signedDate = toLocalDate(row.get("signed_date"));
         java.util.LinkedHashMap<String, LocalDate> order = new java.util.LinkedHashMap<>();
         if (vo.getOverdue().signum() > 0 && earliestDue != null) {

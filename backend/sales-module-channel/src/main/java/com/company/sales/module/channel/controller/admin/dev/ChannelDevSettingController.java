@@ -1,7 +1,9 @@
 package com.company.sales.module.channel.controller.admin.dev;
 
 import com.company.sales.framework.common.pojo.CommonResult;
+import com.company.sales.module.channel.controller.admin.dev.vo.DevSettingSaveReqVO;
 import com.company.sales.module.channel.controller.admin.dev.vo.DevSettingTestReqVO;
+import jakarta.validation.Valid;
 import com.company.sales.module.channel.dal.dataobject.dev.DevSettingDO;
 import com.company.sales.module.channel.service.dev.ChannelDevSettingService;
 import com.company.sales.module.channel.service.dev.CodeupClient;
@@ -41,8 +43,21 @@ public class ChannelDevSettingController {
     @PutMapping("/update")
     @Operation(summary = "更新研发设置（提交打码值视为不修改，清空表示删除令牌）")
     @PreAuthorize("@ss.hasPermission('channel:dev-setting:update')")
-    public CommonResult<Boolean> update(@RequestBody DevSettingDO request) {
-        settingService.update(request);
+    public CommonResult<Boolean> update(@Valid @RequestBody DevSettingSaveReqVO request) {
+        DevSettingDO setting = DevSettingDO.builder()
+                .domain(request.getDomain())
+                .organizationId(request.getOrganizationId())
+                .token(request.getToken())
+                .reviewEnabled(request.getReviewEnabled())
+                .reviewPushEnabled(request.getReviewPushEnabled())
+                .dailyTokenBudget(request.getDailyTokenBudget())
+                .defaultReviewRules(request.getDefaultReviewRules())
+                .mirrorRoot(request.getMirrorRoot())
+                .mirrorQuotaMb(request.getMirrorQuotaMb())
+                .deepConcurrency(request.getDeepConcurrency())
+                .deepTokenLimit(request.getDeepTokenLimit())
+                .build();
+        settingService.update(setting);
         return success(true);
     }
 

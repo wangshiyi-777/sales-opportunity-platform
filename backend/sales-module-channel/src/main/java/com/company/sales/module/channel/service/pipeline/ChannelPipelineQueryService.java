@@ -39,17 +39,27 @@ public class ChannelPipelineQueryService {
     public static final String WON_NOT_SIGNED = "won_not_signed";
     public static final String SIGNED_NOT_RECEIVED = "signed_not_received";
 
+    /** 合同/回款口径的查询类型（金额只涉及合同与回款，不涉及售前/底账） */
+    private static final java.util.Set<String> CONTRACT_AMOUNT_TYPES = java.util.Set.of(
+            SIGNED_NOT_INVOICED, INVOICED_NOT_RECEIVED, OVERDUE_RECEIVABLE, PENDING_SIGN,
+            UNPLANNED_RECEIVABLE, SIGNED_NOT_RECEIVED);
+
     @Resource
     private JdbcTemplate jdbcTemplate;
     @Resource
     private ChannelBusinessGuard businessGuard;
+    @Resource
+    private PipelineMasker pipelineMasker;
+
+    /** R6-04：limit 统一上限 500，既避免一次拉爆内存，也约束 AI 工具（默认 50）不把全量塞给模型。 */
+    private static final int MAX_LIMIT = 500;
 
     public ChannelPipelineRespVO query(ChannelPipelineReqVO request) {
         businessGuard.requirePermission("channel:opportunity:query");
         List<Object> args = new ArrayList<>();
         args.add(ChannelTenantContext.tenantId());
         String scope = scope(request, args);
-        int limit = request.getLimit() == null ? 100 : request.getLimit();
+        int limit = request.getLimit() == null ? 100 : Math.max(1, Math.min(request.getLimit(), MAX_LIMIT));
         ChannelPipelineRespVO resp = new ChannelPipelineRespVO();
         resp.setType(request.getType());
         String sql;
@@ -232,9 +242,15 @@ public class ChannelPipelineQueryService {
             default -> throw exception(INVALID_CONFIGURATION);
         }
         List<Map<String, Object>> rows = ChannelRowUtils.rows(jdbcTemplate.queryForList(sql, args.toArray()));
+        // F-02：按「这一单」的关系逐行脱敏——纯交付/零金额角色拿不到任何金额，
+        // 财务只留合同与回款，商务按账号能力保留（无边账/售前权限则各自抹掉）。
+        boolean contractIncluded = CONTRACT_AMOUNT_TYPES.contains(request.getType());
+        Long userId = businessGuard.actorOrSystem();
+        rows.forEach(row -> pipelineMasker.mask(row, userId, contractIncluded));
         resp.setRows(rows);
         resp.setColumns(columns);
         resp.setCount(rows.size());
+        // 合计只累加脱敏后仍存在的金额：被抹掉的行贡献 0，避免用合计反推别人单子的金额
         resp.setTotalAmount(rows.stream().map(row -> row.get(amountKey)).filter(BigDecimal.class::isInstance)
                 .map(BigDecimal.class::cast).reduce(BigDecimal.ZERO, BigDecimal::add));
         return resp;

@@ -17,7 +17,8 @@ import org.springframework.context.annotation.Primary;
 import javax.sql.DataSource;
 
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties({AgentScopeRuntimeProperties.class, AgentScopeV2Properties.class})
+@EnableConfigurationProperties({AgentScopeRuntimeProperties.class, AgentScopeV2Properties.class,
+        AgentModelProperties.class})
 public class AgentScopeRuntimeConfiguration {
 
     @Bean

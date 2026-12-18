@@ -50,4 +50,7 @@ public class PayableRespVO {
     private BigDecimal inputTaxRate;
     private String inputInvoiceNo;
     private String fileIds;
+
+    @Schema(description = "并发版本：修改时回传，后端据此防止后写覆盖")
+    private Integer lockVersion;
 }

@@ -68,7 +68,7 @@ public class ChannelPartyRuleService {
 
     @Transactional(rollbackFor = Exception.class)
     public Long create(PartyRuleSaveReqVO request) {
-        businessGuard.requirePermission("channel:party-rule:query");
+        businessGuard.requirePermission("channel:party-rule:create");
         validate(request);
         String actor = businessGuard.actor().toString();
         return com.company.sales.module.channel.util.ChannelJdbc.insertReturningId(jdbcTemplate,
@@ -81,7 +81,7 @@ public class ChannelPartyRuleService {
 
     @Transactional(rollbackFor = Exception.class)
     public void update(PartyRuleSaveReqVO request) {
-        businessGuard.requirePermission("channel:party-rule:query");
+        businessGuard.requirePermission("channel:party-rule:update");
         if (request.getId() == null) {
             throw exception(INVALID_REFERENCE);
         }
@@ -97,7 +97,7 @@ public class ChannelPartyRuleService {
     }
 
     public void delete(Long id) {
-        businessGuard.requirePermission("channel:party-rule:query");
+        businessGuard.requirePermission("channel:party-rule:delete");
         int updated = jdbcTemplate.update("UPDATE channel_party_rule SET deleted=1,updater=? WHERE id=? AND tenant_id=? AND deleted=0",
                 businessGuard.actor().toString(), id, ChannelTenantContext.tenantId());
         if (updated != 1) {

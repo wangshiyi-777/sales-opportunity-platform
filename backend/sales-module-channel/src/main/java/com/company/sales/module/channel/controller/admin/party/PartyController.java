@@ -39,6 +39,9 @@ public class PartyController {
     private PartyService partyService;
 
     @Resource
+    private com.company.sales.module.channel.service.common.ChannelNameService channelNameService;
+
+    @Resource
     private com.company.sales.module.channel.service.party.ChannelPartyOverviewService overviewService;
 
     @GetMapping("/overview")
@@ -111,7 +114,12 @@ public class PartyController {
     @PreAuthorize("@ss.hasPermission('channel:party:query')")
     public CommonResult<PartyRespVO> getParty(@RequestParam("id") Long id) {
         PartyDO party = partyService.getParty(id);
-        return success(BeanUtils.toBean(party, PartyRespVO.class));
+        PartyRespVO response = BeanUtils.toBean(party, PartyRespVO.class);
+        // F-01：渠道类主体按本单关系脱敏（impl 持 party:query 也不能绕过渠道名保护）
+        if (response != null) {
+            response.setName(channelNameService.maskedPartyNames(List.of(id)).getOrDefault(id, response.getName()));
+        }
+        return success(response);
     }
 
     @GetMapping("/page")
@@ -119,7 +127,24 @@ public class PartyController {
     @PreAuthorize("@ss.hasPermission('channel:party:query')")
     public CommonResult<PageResult<PartyRespVO>> getPartyPage(@Valid PartyPageReqVO pageReqVO) {
         PageResult<PartyDO> pageResult = partyService.getPartyPage(pageReqVO);
-        return success(BeanUtils.toBean(pageResult, PartyRespVO.class));
+        PageResult<PartyRespVO> result = BeanUtils.toBean(pageResult, PartyRespVO.class);
+        maskPartyNames(result.getList());
+        return success(result);
+    }
+
+    /** 渠道类主体按本单关系脱敏；分页/导出共用 */
+    private void maskPartyNames(List<PartyRespVO> rows) {
+        if (rows == null || rows.isEmpty()) {
+            return;
+        }
+        Map<Long, String> masked = channelNameService.maskedPartyNames(
+                rows.stream().map(PartyRespVO::getId).toList());
+        rows.forEach(row -> {
+            String name = masked.get(row.getId());
+            if (name != null) {
+                row.setName(name);
+            }
+        });
     }
 
     @GetMapping("/export-excel")
@@ -128,11 +153,13 @@ public class PartyController {
     @ApiAccessLog(operateType = EXPORT)
     public void exportPartyExcel(@Valid PartyPageReqVO pageReqVO,
               HttpServletResponse response) throws IOException {
-        pageReqVO.setPageSize(PageParam.PAGE_SIZE_NONE);
+        pageReqVO.setPageSize(com.company.sales.module.channel.util.ChannelExportLimiter.cap());
         List<PartyDO> list = partyService.getPartyPage(pageReqVO).getList();
-        // 导出 Excel
-        ExcelUtils.write(response, "参与主体（个人或组织）.xls", "数据", PartyRespVO.class,
-                        BeanUtils.toBean(list, PartyRespVO.class));
+        com.company.sales.module.channel.util.ChannelExportLimiter.assertWithinLimit(list, "渠道 / 主体形态 / 状态");
+        List<PartyRespVO> rows = BeanUtils.toBean(list, PartyRespVO.class);
+        // F-01：导出同样脱敏渠道类主体名
+        maskPartyNames(rows);
+        ExcelUtils.write(response, "参与主体（个人或组织）.xls", "数据", PartyRespVO.class, rows);
     }
 
 }

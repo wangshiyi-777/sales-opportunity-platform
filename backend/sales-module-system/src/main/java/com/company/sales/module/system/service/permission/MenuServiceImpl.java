@@ -141,7 +141,12 @@ public class MenuServiceImpl implements MenuService {
         if (CollUtil.isEmpty(menuList)){
             return Collections.emptyList();
         }
-        Map<Long, MenuDO> menuMap = convertMap(menuList, MenuDO::getId);
+        // 用全量菜单判断祖先是否禁用，而不是只用传进来的（已按角色授权过滤的）列表：
+        // 角色只授了按钮、没授它的父菜单时，旧实现在子集里找不到父节点就当「禁用」丢掉，
+        // 导致商务/实施等角色前端拿不到按钮权限码（接口却放行），按钮全被藏起来。
+        // 只有祖先真的被禁用或已不存在时才过滤。
+        Map<Long, MenuDO> menuMap = convertMap(menuMapper.selectList(), MenuDO::getId);
+        menuList.forEach(menu -> menuMap.putIfAbsent(menu.getId(), menu));
 
         // 遍历 menu 菜单，查找不是禁用的菜单，添加到 enabledMenus 结果
         List<MenuDO> enabledMenus = new ArrayList<>();

@@ -44,14 +44,14 @@ public class ChannelCommissionController {
 
     @PostMapping("/commission-rule/create")
     @Operation(summary = "新增提成规则")
-    @PreAuthorize("@ss.hasPermission('channel:commission-rule:query')")
+    @PreAuthorize("@ss.hasPermission('channel:commission-rule:create')")
     public CommonResult<Long> createRule(@Valid @RequestBody CommissionRuleSaveReqVO request) {
         return success(commissionService.createRule(request));
     }
 
     @PutMapping("/commission-rule/update")
     @Operation(summary = "修改提成规则")
-    @PreAuthorize("@ss.hasPermission('channel:commission-rule:query')")
+    @PreAuthorize("@ss.hasPermission('channel:commission-rule:update')")
     public CommonResult<Boolean> updateRule(@Valid @RequestBody CommissionRuleSaveReqVO request) {
         commissionService.updateRule(request);
         return success(true);
@@ -59,7 +59,7 @@ public class ChannelCommissionController {
 
     @DeleteMapping("/commission-rule/delete")
     @Operation(summary = "删除提成规则")
-    @PreAuthorize("@ss.hasPermission('channel:commission-rule:query')")
+    @PreAuthorize("@ss.hasPermission('channel:commission-rule:delete')")
     public CommonResult<Boolean> deleteRule(@RequestParam("id") Long id) {
         commissionService.deleteRule(id);
         return success(true);

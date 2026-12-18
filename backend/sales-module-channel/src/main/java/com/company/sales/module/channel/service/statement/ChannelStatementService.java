@@ -43,22 +43,30 @@ import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_
 @Service
 public class ChannelStatementService {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ChannelStatementService.class);
+
     static final List<String> STATUSES = List.of("sent", "confirmed", "disputed", "void");
 
     @Resource private JdbcTemplate jdbcTemplate;
     @Resource private ChannelBusinessGuard businessGuard;
     @Resource private ChannelDebtService debtService;
     @Resource private ChannelPriceEvidenceService evidenceService;
+    @Resource private org.springframework.transaction.PlatformTransactionManager transactionManager;
 
     /** 预览：按当前数据算出对账单内容，不保存 */
     public Map<String, Object> preview(StatementCreateReqVO request) {
+        // R4-10：外层必须与内层一致——build() 会调 debtService.summary()/projects()/repayments()，
+        // 它们都要求 channel:finance:secret。只挂 debt:query 会在内层撞 403，这里补齐 secret。
         businessGuard.requirePermission("channel:debt:query");
+        businessGuard.requirePermission("channel:finance:secret");
         return build(request, "（预览）");
     }
 
     @Transactional(rollbackFor = Exception.class)
     public Long create(StatementCreateReqVO request) {
         businessGuard.requirePermission("channel:debt:create");
+        // R4-10：create 内部同样走 build()，需要 secret 才能取到欠款明细，避免"能建单却看不到数据"
+        businessGuard.requirePermission("channel:finance:secret");
         Long tenant = tenant();
         String key = StrUtil.isBlank(request.getRequestKey()) ? "statement-" + UUID.randomUUID() : request.getRequestKey().trim();
         List<Long> existing = jdbcTemplate.queryForList("SELECT id FROM channel_debt_statement WHERE tenant_id=? AND request_key=?",
@@ -68,19 +76,36 @@ public class ChannelStatementService {
         }
         LocalDate asOf = request.getAsOfDate() == null ? LocalDate.now() : request.getAsOfDate();
         String prefix = "DZ-" + asOf.format(DateTimeFormatter.BASIC_ISO_DATE) + "-";
-        Integer count = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_debt_statement WHERE tenant_id=? AND statement_no LIKE ?",
-                Integer.class, tenant, prefix + "%");
-        String statementNo = prefix + String.format("%02d", (count == null ? 0 : count) + 1);
-        Map<String, Object> snapshot = build(request, statementNo);
-        @SuppressWarnings("unchecked")
-        Map<String, Object> totals = (Map<String, Object>) snapshot.get("totals");
         String actor = businessGuard.actor().toString();
         Long channel = request.getChannelPartyId() == null || request.getChannelPartyId() == 0L ? null : request.getChannelPartyId();
-        // 直接取这次插入的主键：再按 request_key 查回来多一次往返，并发时还可能撞上别人刚插的
-        return com.company.sales.module.channel.util.ChannelJdbc.insertReturningId(jdbcTemplate,
-                "INSERT INTO channel_debt_statement(statement_no, channel_party_id, as_of_date, snapshot, total_owed, status, request_key,"
-                        + " creator, updater, tenant_id) VALUES(?,?,?,?,?,'draft',?,?,?,?)", statementNo, channel, Date.valueOf(asOf),
-                JSONUtil.toJsonStr(snapshot), totals.get("outstanding"), key, actor, actor, tenant);
+        // 第五批（R5-05）：单号用序列表在**独立事务**里原子取号并提交，再插业务单。
+        // 若撞 uk_statement_no（历史重号 / 其它实例抢先），在独立事务里推进序列后重试——不能靠外层回滚来重取，
+        // 那会把刚自增的序列也一并回滚，重试永远同一号。
+        RuntimeException last = null;
+        for (int attempt = 0; attempt < 8; attempt++) {
+            String statementNo = nextStatementNo(tenant, prefix);
+            Map<String, Object> built = build(request, statementNo);
+            @SuppressWarnings("unchecked")
+            Map<String, Object> builtTotals = (Map<String, Object>) built.get("totals");
+            try {
+                // 直接取这次插入的主键：再按 request_key 查回来多一次往返，并发时还可能撞上别人刚插的
+                return com.company.sales.module.channel.util.ChannelJdbc.insertReturningId(jdbcTemplate,
+                        "INSERT INTO channel_debt_statement(statement_no, channel_party_id, as_of_date, snapshot, total_owed, status, request_key,"
+                                + " creator, updater, tenant_id) VALUES(?,?,?,?,?,'draft',?,?,?,?)", statementNo, channel, Date.valueOf(asOf),
+                        JSONUtil.toJsonStr(built), builtTotals.get("outstanding"), key, actor, actor, tenant);
+            } catch (org.springframework.dao.DuplicateKeyException duplicate) {
+                // 同一 requestKey 并发重放：按幂等返回已存在的那张单
+                List<Long> again = jdbcTemplate.queryForList("SELECT id FROM channel_debt_statement WHERE tenant_id=? AND request_key=? FOR SHARE",
+                        Long.class, tenant, key);
+                if (!again.isEmpty()) {
+                    return again.get(0);
+                }
+                // 否则是 statement_no 撞键（历史重号）：由下一轮独立事务把序列推进后再取新号重试
+                last = duplicate;
+            }
+        }
+        log.warn("[create][对账单号重试耗尽] prefix={}, last={}", prefix, last == null ? null : last.getMessage());
+        throw new ServiceException(INVALID_CONFIGURATION.getCode(), "对账单号生成繁忙，请稍后重试");
     }
 
     /** 对账单内容（快照） */
@@ -204,6 +229,8 @@ public class ChannelStatementService {
 
     public List<StatementRespVO> list(Long channelPartyId) {
         businessGuard.requirePermission("channel:debt:query");
+        // R4-10：对账记录/详情/状态都以老板私账口径展示与变更，与欠款页一致需 finance:secret
+        businessGuard.requirePermission("channel:finance:secret");
         StringBuilder sql = new StringBuilder("SELECT s.*, p.name AS channel_name FROM channel_debt_statement s"
                 + " LEFT JOIN channel_party p ON p.id=s.channel_party_id AND p.tenant_id=s.tenant_id WHERE s.tenant_id=? AND s.deleted=0");
         List<Object> args = new ArrayList<>(List.of(tenant()));
@@ -221,6 +248,7 @@ public class ChannelStatementService {
 
     public StatementRespVO get(Long id) {
         businessGuard.requirePermission("channel:debt:query");
+        businessGuard.requirePermission("channel:finance:secret");
         return vo(require(id), true);
     }
 
@@ -228,6 +256,7 @@ public class ChannelStatementService {
     @Transactional(rollbackFor = Exception.class)
     public void changeStatus(StatementStatusReqVO request) {
         businessGuard.requirePermission("channel:debt:create");
+        businessGuard.requirePermission("channel:finance:secret");
         if (!STATUSES.contains(request.getStatus())) {
             throw new ServiceException(INVALID_CONFIGURATION.getCode(), "状态无效");
         }
@@ -312,5 +341,55 @@ public class ChannelStatementService {
 
     private static Long tenant() {
         return ChannelTenantContext.tenantId();
+    }
+
+    /**
+     * 取下一个对账单号：{@code prefix} + 两位流水（超出 99 自然进位成三位，不截断）。
+     *
+     * <p>R5-05：单号原来用 `COUNT(*)+1`，同日并发两次预览会拿到同一序号、撞 {@code uk_statement_no}。
+     * 这里用序列表 {@code channel_statement_seq} 的原子自增取号，关键约束：
+     * <ul>
+     *   <li>取号与读取 {@code LAST_INSERT_ID()} 必须在<b>同一条连接</b>上完成（连接级会话状态）；</li>
+     *   <li>取号在<b>独立事务（REQUIRES_NEW）</b>里提交，业务单撞键回滚时不会把序列一起回滚，重试才能拿到新号；</li>
+     *   <li>首次插入时把种子设成「该前缀已有历史单号的最大尾号 + 1」，避免与历史单撞 {@code uk_statement_no}。</li>
+     * </ul>
+     */
+    private String nextStatementNo(Long tenant, String prefix) {
+        String scopeKey = "t" + tenant + ":" + prefix;
+        String like = prefix + "%";
+        org.springframework.transaction.support.TransactionTemplate requiresNew =
+                new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        requiresNew.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        RuntimeException last = null;
+        for (int attempt = 0; attempt < 8; attempt++) {
+            try {
+                Long seq = requiresNew.execute(status -> jdbcTemplate.execute(
+                        (org.springframework.jdbc.core.ConnectionCallback<Long>) connection -> {
+                            try (java.sql.PreparedStatement ps = connection.prepareStatement(
+                                    "INSERT INTO channel_statement_seq(scope_key, seq) "
+                                            // 不用 deleted 过滤：软删的历史单号也占着过 uk_statement_no，重号仍会撞；
+                                            // 尾号非纯数字（历史脏数据）用 REGEXP 排除，避免 CAST 成 0 影响 MAX。
+                                            + "SELECT ?, LAST_INSERT_ID(COALESCE((SELECT MAX(SUBSTRING_INDEX(statement_no,'-',-1) + 0)"
+                                            + "   FROM channel_debt_statement WHERE tenant_id=? AND statement_no LIKE ?"
+                                            + "   AND SUBSTRING_INDEX(statement_no,'-',-1) REGEXP '^[0-9]+$'),0)+1) "
+                                            + "ON DUPLICATE KEY UPDATE seq = LAST_INSERT_ID(seq + 1)")) {
+                                ps.setString(1, scopeKey);
+                                ps.setLong(2, tenant);
+                                ps.setString(3, like);
+                                ps.executeUpdate();
+                            }
+                            try (java.sql.PreparedStatement ps = connection.prepareStatement("SELECT LAST_INSERT_ID()");
+                                 java.sql.ResultSet rs = ps.executeQuery()) {
+                                return rs.next() ? rs.getLong(1) : 1L;
+                            }
+                        }));
+                long value = seq == null || seq <= 0 ? 1L : seq;
+                return prefix + (value < 10 ? "0" + value : String.valueOf(value));
+            } catch (org.springframework.dao.DuplicateKeyException | org.springframework.dao.TransientDataAccessException conflict) {
+                last = conflict;
+            }
+        }
+        log.warn("[nextStatementNo][取号重试耗尽] scope={}, last={}", scopeKey, last == null ? null : last.getMessage());
+        throw new ServiceException(INVALID_CONFIGURATION.getCode(), "对账单号生成繁忙，请稍后重试");
     }
 }

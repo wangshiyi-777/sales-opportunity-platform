@@ -31,9 +31,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 
 import static com.company.sales.framework.common.exception.util.ServiceExceptionUtil.exception;
+import static com.company.sales.module.channel.enums.ErrorCodeConstants.DUPLICATE_BUSINESS_KEY;
+import static com.company.sales.module.channel.enums.ErrorCodeConstants.IDEMPOTENCY_CONFLICT;
 import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_CONFIGURATION;
 import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_REFERENCE;
 
@@ -288,19 +289,25 @@ public class ChannelDebtCollectionService {
         if (request.getOpportunityId() != null) {
             businessGuard.requireOpportunity(request.getOpportunityId(), true);
         }
-        String key = StrUtil.isBlank(request.getRequestKey()) ? "clog-" + UUID.randomUUID() : request.getRequestKey().trim();
-        List<Long> exists = jdbcTemplate.queryForList("SELECT id FROM channel_collection_log WHERE tenant_id=? AND request_key=?", Long.class, tenant, key);
-        if (!exists.isEmpty()) {
-            return exists.get(0);
+        String key = requireCollectionKey(request.getRequestKey(), "催款记录");
+        // R5-06：预查命中同 requestKey 也要比对载荷（一致幂等返回、不一致报冲突）
+        Long replayed = idempotentCollectionLog(key, request);
+        if (replayed != null) {
+            return replayed;
         }
         String actor = businessGuard.actor().toString();
-        jdbcTemplate.update("INSERT INTO channel_collection_log(channel_party_id,opportunity_id,contact_id,log_date,way,result,next_action,"
-                        + "next_date,content,file_ids,request_key,creator,updater,tenant_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                request.getChannelPartyId(), request.getOpportunityId(), request.getContactId(),
-                Date.valueOf(request.getLogDate() == null ? LocalDate.now() : request.getLogDate()), request.getWay(), request.getResult(),
-                StrUtil.maxLength(StrUtil.trimToNull(request.getNextAction()), 190),
-                request.getNextDate() == null ? null : Date.valueOf(request.getNextDate()),
-                StrUtil.trimToNull(request.getContent()), StrUtil.trimToNull(request.getFileIds()), key, actor, actor, tenant);
+        try {
+            jdbcTemplate.update("INSERT INTO channel_collection_log(channel_party_id,opportunity_id,contact_id,log_date,way,result,next_action,"
+                            + "next_date,content,file_ids,request_key,creator,updater,tenant_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    request.getChannelPartyId(), request.getOpportunityId(), request.getContactId(),
+                    Date.valueOf(request.getLogDate() == null ? LocalDate.now() : request.getLogDate()), request.getWay(), request.getResult(),
+                    StrUtil.maxLength(StrUtil.trimToNull(request.getNextAction()), 190),
+                    request.getNextDate() == null ? null : Date.valueOf(request.getNextDate()),
+                    StrUtil.trimToNull(request.getContent()), StrUtil.trimToNull(request.getFileIds()), key, actor, actor, tenant);
+        } catch (org.springframework.dao.DuplicateKeyException duplicate) {
+            // R5-06：并发重放撞 uk_collection_log_request —— 回查已存在那笔并比对催款要点，一致按幂等返回，不一致报业务错误
+            return idempotentCollectionLog(key, request);
+        }
         Long id = jdbcTemplate.queryForObject("SELECT id FROM channel_collection_log WHERE tenant_id=? AND request_key=?", Long.class, tenant, key);
         if (request.getOpportunityId() != null) {
             businessGuard.record(request.getOpportunityId(), "debt", id, "collection_log", null,
@@ -364,19 +371,25 @@ public class ChannelDebtCollectionService {
         if (request.getOpportunityId() != null) {
             businessGuard.requireOpportunity(request.getOpportunityId(), true);
         }
-        String key = StrUtil.isBlank(request.getRequestKey()) ? "wo-" + UUID.randomUUID() : request.getRequestKey().trim();
-        List<Long> exists = jdbcTemplate.queryForList("SELECT id FROM channel_debt_writeoff WHERE tenant_id=? AND request_key=?", Long.class, tenant, key);
-        if (!exists.isEmpty()) {
-            return exists.get(0);
+        String key = requireCollectionKey(request.getRequestKey(), "坏账核销");
+        // R5-06：预查命中同 requestKey 也要比对载荷（一致幂等返回、不一致报冲突）
+        Long replayed = idempotentWriteoff(key, request);
+        if (replayed != null) {
+            return replayed;
         }
         String actor = businessGuard.actor().toString();
-        jdbcTemplate.update("INSERT INTO channel_debt_writeoff(channel_party_id,opportunity_id,amount,reason,approve_note,writeoff_date,"
-                        + "request_key,file_ids,creator,updater,tenant_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                request.getChannelPartyId(), request.getOpportunityId(), request.getAmount(),
-                StrUtil.maxLength(StrUtil.blankToDefault(StrUtil.trimToNull(request.getReason()), "坏账核销"), 490),
-                StrUtil.maxLength(StrUtil.trimToNull(request.getApproveNote()), 490),
-                Date.valueOf(request.getWriteoffDate() == null ? LocalDate.now() : request.getWriteoffDate()),
-                key, StrUtil.trimToNull(request.getFileIds()), actor, actor, tenant);
+        try {
+            jdbcTemplate.update("INSERT INTO channel_debt_writeoff(channel_party_id,opportunity_id,amount,reason,approve_note,writeoff_date,"
+                            + "request_key,file_ids,creator,updater,tenant_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                    request.getChannelPartyId(), request.getOpportunityId(), request.getAmount(),
+                    StrUtil.maxLength(StrUtil.blankToDefault(StrUtil.trimToNull(request.getReason()), "坏账核销"), 490),
+                    StrUtil.maxLength(StrUtil.trimToNull(request.getApproveNote()), 490),
+                    Date.valueOf(request.getWriteoffDate() == null ? LocalDate.now() : request.getWriteoffDate()),
+                    key, StrUtil.trimToNull(request.getFileIds()), actor, actor, tenant);
+        } catch (org.springframework.dao.DuplicateKeyException duplicate) {
+            // R5-06：并发重放撞 uk_writeoff_request —— 回查已存在那笔并比对金额/主体，一致按幂等返回，不一致报业务错误
+            return idempotentWriteoff(key, request);
+        }
         return jdbcTemplate.queryForObject("SELECT id FROM channel_debt_writeoff WHERE tenant_id=? AND request_key=?", Long.class, tenant, key);
     }
 
@@ -555,6 +568,59 @@ public class ChannelDebtCollectionService {
     }
 
     // ============================== 工具 ==============================
+
+    /**
+     * R5-06：催款记录 / 坏账核销缺幂等键时不再回退随机 UUID（那等于没有幂等，双击就落两条），直接拒绝，
+     * 由调用方（前端 / 移动端）生成一次并在重试时复用。
+     */
+    private static String requireCollectionKey(String requestKey, String action) {
+        if (StrUtil.isBlank(requestKey)) {
+            throw new ServiceException(INVALID_CONFIGURATION.getCode(), action + "缺少幂等键（requestKey），请刷新页面后重试");
+        }
+        return requestKey.trim();
+    }
+
+    private Long idempotentCollectionLog(String key, CollectionLogSaveReqVO request) {
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
+                "SELECT id, channel_party_id, opportunity_id, way, result FROM channel_collection_log"
+                        + " WHERE tenant_id=? AND request_key=? AND deleted=0 ORDER BY id LIMIT 1 FOR SHARE",
+                ChannelTenantContext.tenantId(), key);
+        if (rows.isEmpty()) {
+            return null;
+        }
+        Map<String, Object> row = rows.get(0);
+        boolean same = java.util.Objects.equals(longOrNull(row.get("channel_party_id")), request.getChannelPartyId())
+                && java.util.Objects.equals(longOrNull(row.get("opportunity_id")), request.getOpportunityId())
+                && java.util.Objects.equals(String.valueOf(row.get("way")), request.getWay())
+                && java.util.Objects.equals(String.valueOf(row.get("result")), request.getResult());
+        if (!same) {
+            throw new ServiceException(IDEMPOTENCY_CONFLICT.getCode(), "幂等键已用于不同业务内容");
+        }
+        return ((Number) row.get("id")).longValue();
+    }
+
+    private Long idempotentWriteoff(String key, WriteoffSaveReqVO request) {
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
+                "SELECT id, channel_party_id, opportunity_id, amount FROM channel_debt_writeoff"
+                        + " WHERE tenant_id=? AND request_key=? AND deleted=0 ORDER BY id LIMIT 1 FOR SHARE",
+                ChannelTenantContext.tenantId(), key);
+        if (rows.isEmpty()) {
+            return null;
+        }
+        Map<String, Object> row = rows.get(0);
+        BigDecimal amount = decimal(row.get("amount"));
+        boolean same = amount != null && amount.compareTo(request.getAmount()) == 0
+                && java.util.Objects.equals(longOrNull(row.get("channel_party_id")), request.getChannelPartyId())
+                && java.util.Objects.equals(longOrNull(row.get("opportunity_id")), request.getOpportunityId());
+        if (!same) {
+            throw new ServiceException(IDEMPOTENCY_CONFLICT.getCode(), "幂等键已用于不同业务内容");
+        }
+        return ((Number) row.get("id")).longValue();
+    }
+
+    private static Long longOrNull(Object value) {
+        return value instanceof Number number ? number.longValue() : null;
+    }
 
     private void requireParty(Long partyId, Long tenant) {
         Integer count = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_party WHERE id=? AND tenant_id=? AND deleted=0",

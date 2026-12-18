@@ -37,7 +37,12 @@ public class ReceiptServiceImpl implements ReceiptService {
     @Transactional(rollbackFor = Exception.class)
     public Long createReceipt(ReceiptSaveReqVO request) {
         businessGuard.requirePermission("channel:receipt:create");
-        businessGuard.lockOpportunity(request.getOpportunityId());
+        businessGuard.lockOpportunityForFinance(request.getOpportunityId());
+        // 库里 datetime 只存到秒（毫秒部分会被四舍五入），前端默认时间带毫秒：
+        // 不先截到秒，同一笔重试时比对永远不相等，会误报「幂等键已用于不同业务内容」
+        if (request.getReceivedTime() != null) {
+            request.setReceivedTime(request.getReceivedTime().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
+        }
         validate(request, null);
         ReceiptDO existing = receiptMapper.selectByRequestKey(request.getRequestKey());
         if (existing != null) {
@@ -163,7 +168,7 @@ public class ReceiptServiceImpl implements ReceiptService {
         if (observed == null) {
             throw exception(RECEIPT_NOT_EXISTS);
         }
-        businessGuard.lockOpportunity(observed.getOpportunityId());
+        businessGuard.lockOpportunityForFinance(observed.getOpportunityId());
         ReceiptDO current = receiptMapper.selectForUpdate(id);
         if (current == null) {
             throw exception(RECEIPT_NOT_EXISTS);

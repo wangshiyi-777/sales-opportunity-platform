@@ -56,6 +56,14 @@ public class FileServiceImpl implements FileService {
      * false：{@code yyyyMMdd/原文件名_<后缀>.ext}；后缀拼到文件名
      */
     static boolean PATH_SUFFIX_AS_DIRECTORY = true;
+    /**
+     * R10-02：上传文件的存储名是否改用随机串（32 位十六进制 + 原扩展名），使下载路径不可猜。
+     *
+     * <p>历史路径是「日期/原文件名.ext」，文件名可被枚举猜测，配合匿名下载 {code /infra/file/{configId}/get/**}
+     * 会泄露他人附件。开启后新上传一律存成 {@code yyyyMMdd/<32hex>.<ext>}，原文件名只存在数据库 name 字段
+     * 用于下载时的 Content-Disposition，不影响旧文件（旧路径按数据库记录仍可下载）。
+     */
+    static boolean PATH_RANDOM_NAME_ENABLE = true;
 
     @Resource
     private FileConfigService fileConfigService;
@@ -122,6 +130,12 @@ public class FileServiceImpl implements FileService {
         name = FilePathUtils.validateFileName(name);
         FilePathUtils.validatePath(name);
         FilePathUtils.validateDirectory(directory);
+        // R10-02：随机存储名（不可猜），保留原扩展名
+        if (PATH_RANDOM_NAME_ENABLE) {
+            String ext = FileUtil.extName(name);
+            name = java.util.UUID.randomUUID().toString().replace("-", "")
+                    + (StrUtil.isNotEmpty(ext) ? StrUtil.DOT + ext : "");
+        }
         // 1.2 生成前缀、后缀
         String prefix = null;
         if (PATH_PREFIX_DATE_ENABLE) {

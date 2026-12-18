@@ -45,6 +45,8 @@ public class FileServiceImplTest extends BaseDbUnitTest {
         FileServiceImpl.PATH_PREFIX_DATE_ENABLE = true;
         FileServiceImpl.PATH_SUFFIX_TIMESTAMP_ENABLE = true;
         FileServiceImpl.PATH_SUFFIX_AS_DIRECTORY = true;
+        // 既有用例断言的都是「原文件名出现在路径里」的旧格式；关闭随机存储名保持原有断言。
+        FileServiceImpl.PATH_RANDOM_NAME_ENABLE = false;
     }
 
     @Test
@@ -460,6 +462,22 @@ public class FileServiceImplTest extends BaseDbUnitTest {
         // 断言
         // 格式为：yyyyMMdd/{时间戳+随机数}/test.jpg
         assertTrue(path.matches("\\d{8}/\\d+/test\\.jpg"));
+    }
+
+    @Test
+    public void testGenerateUploadPath_RandomName() {
+        // R10-02：开启随机存储名后，路径最后一段是 32 位十六进制串 + 原扩展名，不可猜
+        String name = "季度对账单.pdf";
+        String directory = "channel";
+        FileServiceImpl.PATH_PREFIX_DATE_ENABLE = false;
+        FileServiceImpl.PATH_SUFFIX_TIMESTAMP_ENABLE = false;
+        FileServiceImpl.PATH_RANDOM_NAME_ENABLE = true;
+        try {
+            String path = fileService.generateUploadPath(name, directory);
+            assertTrue(path.matches("channel/[0-9a-f]{32}\\.pdf"), "实际路径: " + path);
+        } finally {
+            FileServiceImpl.PATH_RANDOM_NAME_ENABLE = false;
+        }
     }
 
 }

@@ -33,6 +33,8 @@ import static com.company.sales.module.channel.enums.ErrorCodeConstants.*;
 @Service
 public class ChannelInboxService {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ChannelInboxService.class);
+
     /** 拆单智能体类型：必须与 ChannelAgentLlmClient.KNOWN_AGENTS 和 AiAgentRegistry 白名单同步 */
     public static final String AGENT_INBOX_PARSE = "inbox_parse";
 
@@ -43,6 +45,9 @@ public class ChannelInboxService {
     private org.springframework.transaction.support.TransactionTemplate transactionTemplate;
     @Resource
     private ChannelBusinessGuard businessGuard;
+    /** 四期：列表按本单关系脱敏财务卡片金额 */
+    @Resource
+    private com.company.sales.module.channel.service.permission.ChannelAccessContext accessContext;
     @Resource
     private ChannelAgentLlmClient llmClient;
     /** 看图识别与文件服务：单测环境可能没有，可选注入（拿不到就跳过附件解析） */
@@ -62,6 +67,125 @@ public class ChannelInboxService {
      */
     public Map<String, Object> submitAsUser(SubmitRequest request, Long userId) {
         return save(request, userId);
+    }
+
+    /**
+     * 机器人入站（R6-07）：先插入占位（依赖 uk_inbox_external_msg 唯一键原子去重），再解析补全。
+     *
+     * <p>原来 Webhook 是「先查重、再解析、再插入」：两条相同消息并发进来会都先跑完 AI 解析，最后由
+     * 唯一键撞键报 500，平台以为失败反复重投。现在改成先抢占：以 external_msg_id 插一条占位收件
+     * （原文先不放），撞键说明这条已处理过，直接返回已存在的那条；抢到的那条再跑 AI 解析并回填。
+     *
+     * @return 与 {@link #save} 同结构的展示结果，额外带 {@code duplicate=true}（重复投递）与 {@code id}
+     */
+    public Map<String, Object> submitAsUserClaiming(SubmitRequest request, Long userId) {
+        if (StrUtil.isBlank(request.externalMsgId())) {
+            // 没有去重键就走普通落库（例如手工触发 / 无消息号的平台）
+            return save(request, userId);
+        }
+        if (StrUtil.isBlank(request.rawText()) && StrUtil.isBlank(request.fileIds())) {
+            throw new com.company.sales.framework.common.exception.ServiceException(INVALID_CONFIGURATION.getCode(), "请粘贴文字或拖入文件");
+        }
+        Long tenant = ChannelTenantContext.tenantId();
+        String msgId = request.externalMsgId().trim();
+        // ① 抢占：插占位（status='parsing'，解析完成前不出现在待确认列表）。
+        //    撞 uk_inbox_external_msg 时区分两种情况：
+        //      - 已存在的行是「正在解析」且已卡在那超过 STALE_PARSING_MINUTES 分钟（进程崩溃 / 超时残留）→ 视为可重抢：
+        //        把它软删释放 active_external_msg_id，再重试插入；
+        //      - 否则视为已处理（duplicate=true）。
+        Long claimedId = claimPlaceholder(request, userId, tenant, msgId);
+        if (claimedId == null) {
+            Map<String, Object> existing = new LinkedHashMap<>();
+            existing.put("duplicate", true);
+            Long existingId = jdbcTemplate.queryForList(
+                            "SELECT id FROM channel_inbox_item WHERE tenant_id=? AND external_msg_id=? AND deleted=0 ORDER BY id LIMIT 1",
+                            Long.class, tenant, msgId)
+                    .stream().findFirst().orElse(null);
+            existing.put("id", existingId);
+            return existing;
+        }
+        // ② 抢占成功：先把原文补进去（即便后面解析失败，这条收件也有内容），再做 AI 解析并回填卡片。
+        String raw = StrUtil.maxLength(StrUtil.trimToNull(request.rawText()), 20000);
+        String text;
+        try {
+            String fileText = extractFileText(request.fileIds());
+            text = StrUtil.maxLength(
+                    StrUtil.isBlank(fileText) ? raw : (StrUtil.nullToDefault(raw, "") + "\n" + fileText).trim(), 20000);
+        } catch (RuntimeException error) {
+            text = raw;
+        }
+        // 先落原文，避免解析异常时占位行空白
+        jdbcTemplate.update("UPDATE channel_inbox_item SET raw_text=?, file_ids=? WHERE id=? AND tenant_id=?",
+                text, request.fileIds(), claimedId, tenant);
+        try {
+            Parse parse = parse(text, request.fileIds());
+            jdbcTemplate.update("UPDATE channel_inbox_item SET status='pending_confirm', matched_opportunity_id=?,"
+                            + " matched_project_id=?, ai_confidence=?, parsed_payload=? WHERE id=? AND tenant_id=?",
+                    parse.opportunityId(), parse.projectId(), parse.confidence(),
+                    parse.payloadJson(), claimedId, tenant);
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("id", claimedId);
+            result.put("duplicate", false);
+            result.put("matchedOpportunityId", parse.opportunityId());
+            result.put("matchedOpportunityName", parse.opportunityName());
+            result.put("confidence", parse.confidence());
+            result.put("cards", parse.cards());
+            result.put("degraded", parse.degraded());
+            return result;
+        } catch (RuntimeException error) {
+            // 解析失败：保留原文，状态置 'failed' 并软删（生成列 active_external_msg_id 变 NULL，释放去重键），
+            // 让平台重投能重新占键进来；随后抛 503 让平台按退避重试。
+            log.warn("[submitAsUserClaiming][占位 {} 解析失败，标记 failed 并释放去重键]", claimedId, error);
+            jdbcTemplate.update("UPDATE channel_inbox_item SET status='failed', deleted=b'1', updater=? WHERE id=? AND tenant_id=?",
+                    String.valueOf(userId), claimedId, tenant);
+            throw new com.company.sales.framework.common.exception.ServiceException(INVALID_CONFIGURATION.getCode(),
+                    "INBOX_PARSE_RETRY");
+        }
+    }
+
+    /** 「解析中」占位卡住超过多少分钟视为可重抢（进程崩溃 / 超时残留） */
+    private static final int STALE_PARSING_MINUTES = 10;
+
+    /**
+     * 抢占占位：成功返回新行 id；撞键且不可重抢返回 null（调用方按 duplicate 处理）。
+     * 撞键但对方是超时的 parsing 残留时，软删残留下再插一次。
+     */
+    private Long claimPlaceholder(SubmitRequest request, Long userId, Long tenant, String msgId) {
+        for (int attempt = 0; attempt < 2; attempt++) {
+            try {
+                org.springframework.jdbc.support.GeneratedKeyHolder keys = new org.springframework.jdbc.support.GeneratedKeyHolder();
+                jdbcTemplate.update(connection -> {
+                    java.sql.PreparedStatement ps = connection.prepareStatement(
+                            "INSERT INTO channel_inbox_item(source_channel, submitter_user_id, status, external_msg_id,"
+                                    + " creator, updater, tenant_id) VALUES(?,?, 'parsing', ?,?,?,?)",
+                            java.sql.Statement.RETURN_GENERATED_KEYS);
+                    ps.setString(1, StrUtil.blankToDefault(request.sourceChannel(), "web"));
+                    ps.setObject(2, userId);
+                    ps.setString(3, msgId);
+                    ps.setString(4, String.valueOf(userId));
+                    ps.setString(5, String.valueOf(userId));
+                    ps.setLong(6, tenant);
+                    return ps;
+                }, keys);
+                Number key = keys.getKey();
+                if (key == null) {
+                    throw new IllegalStateException("收件占位写入后没有拿到主键");
+                }
+                return key.longValue();
+            } catch (org.springframework.dao.DuplicateKeyException duplicate) {
+                // 撞键：若是超时卡住的 parsing 残留，软删它释放去重键后重试一次（FOR UPDATE 防止与重投并发互抢）
+                int reclaimed = jdbcTemplate.update(
+                        "UPDATE channel_inbox_item SET deleted=b'1', status='failed', updater='reclaim'"
+                                + " WHERE tenant_id=? AND external_msg_id=? AND deleted=0 AND status='parsing'"
+                                + " AND create_time < DATE_SUB(NOW(), INTERVAL ? MINUTE)",
+                        tenant, msgId, STALE_PARSING_MINUTES);
+                if (reclaimed == 0) {
+                    return null;
+                }
+                // 抢占到残留并软删后，循环重试插入一次
+            }
+        }
+        return null;
     }
 
     /**
@@ -144,17 +268,22 @@ public class ChannelInboxService {
         businessGuard.requirePermission("channel:inbox:query");
         boolean secret = businessGuard.hasPermission("channel:finance:secret");
         Long actor = businessGuard.actor();
-        return jdbcTemplate.queryForList("SELECT i.id, i.source_channel, i.submitter_user_id, i.raw_text, i.file_ids,"
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT i.id, i.source_channel, i.submitter_user_id, i.raw_text, i.file_ids,"
                         + " i.matched_opportunity_id, i.matched_project_id, i.ai_confidence, i.parsed_payload,"
                         + " i.status, i.create_time, op.name AS opportunity_name"
                         + " FROM channel_inbox_item i"
                         + " LEFT JOIN channel_opportunity op ON op.id=i.matched_opportunity_id AND op.tenant_id=i.tenant_id"
                         + " AND op.deleted=0"
                         + " WHERE i.tenant_id=? AND i.deleted=0 AND (? IS NULL OR i.status=?)"
+                        // status 为空（看全部待确认）时排除仍在解析中的占位（'parsing'）
+                        + " AND (i.status <> 'parsing' OR ? IS NOT NULL)"
                         + " AND (? OR i.submitter_user_id=? OR (i.matched_opportunity_id IS NOT NULL AND "
                         + businessGuard.visibility("op", false) + "))"
                         + " ORDER BY i.create_time DESC, i.id DESC LIMIT 200",
-                ChannelTenantContext.tenantId(), status, status, secret, actor);
+                ChannelTenantContext.tenantId(), status, status, status, secret, actor);
+        // 四维脱敏：本单不是商务也不是财务关系时，抹空财务 / 欠款卡片金额并关掉「入库」按钮
+        ChannelInboxSupport.maskFinanceCards(rows, actor, secret, accessContext);
+        return rows;
     }
 
     /**
@@ -190,7 +319,8 @@ public class ChannelInboxService {
                 String.valueOf(businessGuard.actor()), id, ChannelTenantContext.tenantId(),
                 secret, businessGuard.actor());
         if (updated != 1) {
-            throw exception(INVALID_STATE);
+            throw new com.company.sales.framework.common.exception.ServiceException(INVALID_STATE.getCode(),
+                    "这条已经处理过了，或不是你投递的，刷新看看");
         }
     }
 
@@ -346,46 +476,15 @@ public class ChannelInboxService {
 
     /** 按扩展名兜底判 MIME（只在原始 type 缺失 / 是 octet-stream 时使用） */
     private static String mimeFromName(String name) {
-        String lower = name == null ? "" : name.toLowerCase();
-        int dot = lower.lastIndexOf('.');
-        String ext = dot < 0 ? "" : lower.substring(dot + 1);
-        return switch (ext) {
-            case "txt", "md", "log", "json", "xml", "yml", "yaml", "csv", "tsv", "ini", "conf" -> "text/plain";
-            case "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-            case "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-            case "pdf" -> "application/pdf";
-            case "png" -> "image/png";
-            case "jpg", "jpeg" -> "image/jpeg";
-            default -> "";
-        };
+        return ChannelInboxSupport.mimeFromName(name);
     }
 
     private static boolean isPlainText(String type, String name) {
-        if (type.startsWith("text/")) {
-            return true;
-        }
-        String lower = name == null ? "" : name.toLowerCase();
-        return lower.endsWith(".txt") || lower.endsWith(".md") || lower.endsWith(".log")
-                || lower.endsWith(".json") || lower.endsWith(".xml") || lower.endsWith(".csv");
+        return ChannelInboxSupport.isPlainText(type, name);
     }
 
     private static List<Long> parseIds(String fileIds) {
-        List<Long> ids = new ArrayList<>();
-        if (StrUtil.isBlank(fileIds)) {
-            return ids;
-        }
-        String plain = fileIds.replace("[", "").replace("]", "").replace("\"", "");
-        for (String part : plain.split(",")) {
-            try {
-                long id = Long.parseLong(part.trim());
-                if (id > 0) {
-                    ids.add(id);
-                }
-            } catch (NumberFormatException ignored) {
-                // 非数字片段忽略
-            }
-        }
-        return ids;
+        return ChannelInboxSupport.parseIds(fileIds);
     }
 
     /** 附件转写结果 */
@@ -469,28 +568,11 @@ public class ChannelInboxService {
     }
 
     private static Map<String, Object> toCard(InboxParse.Card card) {
-        Map<String, Object> map = new LinkedHashMap<>();
-        map.put("kind", card.kind());
-        map.put("title", card.title());
-        map.put("content", card.content());
-        map.put("amount", card.amount());
-        map.put("checked", true);
-        return map;
+        return ChannelInboxSupport.toCard(card);
     }
 
     private static String prompt(Map<Long, String> candidates) {
-        StringBuilder list = new StringBuilder();
-        candidates.forEach((id, name) -> list.append(id).append('=').append(name).append('\n'));
-        return """
-                你是销售助理。把用户丢来的一段消息拆成若干条待办卡片，并判断属于哪个商机。
-                只输出 JSON：
-                {"opportunityId": 数字或 null, "confidence": 0-100,
-                 "cards": [{"kind": "follow_up|delivery_item|finance_check|finance_invoice",
-                            "title": "一句话", "content": "细节", "amount": 数字或 null}]}
-                规则：kind=follow_up 记一笔；delivery_item 客户提的修改；finance_check 请查是否到账；
-                finance_invoice 通知开票。认定不了就 opportunityId 给 null。
-                候选商机（编号=名称）：
-                """ + list;
+        return ChannelInboxSupport.prompt(candidates);
     }
 
     /** 入参 */
@@ -499,7 +581,8 @@ public class ChannelInboxService {
 
     /** AI 输出结构（Jackson 反序列化需要可见，故为 public） */
     public record InboxParse(Long opportunityId, Double confidence, List<Card> cards) {
-        public record Card(String kind, String title, String content, java.math.BigDecimal amount) {
+        public record Card(String kind, String title, String content, java.math.BigDecimal amount,
+                           java.time.LocalDate dueDate) {
         }
     }
 

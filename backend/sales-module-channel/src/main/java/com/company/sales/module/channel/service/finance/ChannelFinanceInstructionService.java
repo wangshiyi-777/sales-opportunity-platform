@@ -43,6 +43,9 @@ import static com.company.sales.module.channel.service.amount.ChannelAmountSql.P
 @Service
 public class ChannelFinanceInstructionService {
 
+    private static final org.slf4j.Logger LOG =
+            org.slf4j.LoggerFactory.getLogger(ChannelFinanceInstructionService.class);
+
     @Resource
     private JdbcTemplate jdbcTemplate;
     @Resource
@@ -63,7 +66,7 @@ public class ChannelFinanceInstructionService {
     @Transactional(rollbackFor = Exception.class)
     public Long create(Request request) {
         businessGuard.requirePermission("channel:finance:instruction:create");
-        businessGuard.lockOpportunity(request.opportunityId());
+        businessGuard.lockOpportunityForFinance(request.opportunityId());
         if (!"issue_invoice".equals(request.instructionType()) && !"check_receipt".equals(request.instructionType())) {
             throw new com.company.sales.framework.common.exception.ServiceException(INVALID_CONFIGURATION.getCode(), "指令类型只能是通知开票或请查到账");
         }
@@ -203,7 +206,7 @@ public class ChannelFinanceInstructionService {
      * 不会留下半截到账单。实收少于报称金额时，可顺手发起手续费平账申请（交给总控审批）。
      */
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
-    public Long confirmReceipt(Long id, ReceiptConfirmRequest request) {
+    public ConfirmResult confirmReceipt(Long id, ReceiptConfirmRequest request) {
         businessGuard.requirePermission("channel:finance:instruction:handle");
         // 四期（B-16）：先对指令行加锁，再读状态。原来先读后锁，
         // 两个请求可以同时通过状态检查，各自建一张到账单。
@@ -216,7 +219,7 @@ public class ChannelFinanceInstructionService {
             throw exception(INVALID_STATE);
         }
         Long opportunityId = ((Number) instruction.get("opportunity_id")).longValue();
-        businessGuard.lockOpportunity(opportunityId);
+        businessGuard.lockOpportunityForFinance(opportunityId);
         businessGuard.amount(request.receivedAmount(), true);
 
         Long planId = resolveTargetPlan(instruction, request.planId());
@@ -244,50 +247,85 @@ public class ChannelFinanceInstructionService {
         businessGuard.record(opportunityId, "finance_instruction", id, "confirm_receipt",
                 null, Map.of("receiptId", receiptId, "amount", request.receivedAmount()), "财务确认已到账并核销");
 
-        // 实收比报称少（常见是银行手续费）：勾了就顺手发起平账申请，交总控审批
+        // 实收比报称少（常见是银行手续费）：勾了就顺手发起平账申请，交总控审批。
+        // 返回的 bankFee 告诉前端这一步的结果（queued=提交后发起、skipped=缺附件、none=未勾选或没有差额）。
+        String bankFee = "none";
         BigDecimal reported = (BigDecimal) instruction.get("requested_amount");
         BigDecimal gap = reported == null ? BigDecimal.ZERO : reported.subtract(request.receivedAmount());
         if (Boolean.TRUE.equals(request.withBankFee()) && gap.signum() > 0) {
-            // 四期修复：原来这里直接调 apply 并把附件传成空串 ""：
-            //   · apply 要求附件必填，JsonUtils.parseObject("") 返回 null，直接空指针；
-            //   · 更糟的是 apply 带 @Transactional(REQUIRED)，异常一抛外层事务就被标记只能回滚，
-            //     外层 catch 也救不回来——到账和核销会一起回滚。
-            // 现在：先检查附件，没有就不发起，只记提示；发起也放在独立事务里，失败不影响到账。
-            String feeNote;
             if (StrUtil.isBlank(request.deductionFileIds())) {
-                feeNote = "（手续费平账需要凭证附件，已跳过自动发起，请在平账页带凭证补一张）";
+                bankFee = "skipped";
+                appendReplyNoteNow(id, "（手续费平账需要凭证附件，已跳过自动发起，请在平账页带凭证补一张）");
             } else {
-                feeNote = applyBankFeeInNewTransaction(id, planId, gap, request.deductionFileIds());
-            }
-            if (feeNote != null) {
-                jdbcTemplate.update("UPDATE channel_finance_instruction SET reply_note=CONCAT(COALESCE(reply_note,''),?),"
-                                + " updater=? WHERE id=? AND tenant_id=?",
-                        feeNote, String.valueOf(businessGuard.actor()), id, ChannelTenantContext.tenantId());
+                // F-06：平账不能在外层事务里另开 REQUIRES_NEW——同线程会再次对同一 opportunity
+                // 求 FOR UPDATE，导致自死锁。改为「事务提交后」再单独发起。
+                scheduleBankFeeAfterCommit(id, planId, gap, request.deductionFileIds());
+                bankFee = "queued";
             }
         }
-        return receiptId;
+        return new ConfirmResult(receiptId, bankFee);
     }
 
     /**
-     * 在**独立事务**里发起手续费平账申请。
+     * 在**事务提交后**发起手续费平账申请（F-06）。
      *
-     * <p>平账是附带动作：它失败不能让已经完成的到账核销一起回滚。
-     * 用 {@code REQUIRES_NEW} 单独提交，失败只回写一句提示到指令备注。
+     * <p>原实现用 {@code REQUIRES_NEW} 在<b>同一线程</b>里单独开事务——但该线程仍持有外层事务对同一
+     * opportunity 的 {@code FOR UPDATE}，新事务再去 {@code lockOpportunity} 就形成自死锁。
+     * 这里改为注册 {@code TransactionSynchronization.afterCommit}：外层事务提交、锁释放后再发起。
      *
-     * @return 需要提示给财务的文字；成功返回 null
+     * <p>R5-09：写进 reply_note 的只有业务提示，异常原文只进日志。
      */
-    private String applyBankFeeInNewTransaction(Long instructionId, Long planId, BigDecimal gap, String fileIds) {
-        // 必须独立提交：加入外层事务的话，这里一抛异常外层照样被标记回滚
+    private void scheduleBankFeeAfterCommit(Long instructionId, Long planId, BigDecimal gap, String fileIds) {
+        Runnable task = () -> {
+            try {
+                applyBankFee(instructionId, planId, gap, fileIds);
+            } catch (RuntimeException feeError) {
+                LOG.warn("[scheduleBankFeeAfterCommit][手续费平账发起失败 instructionId={}]", instructionId, feeError);
+                safeAppendReplyNote(instructionId, "（手续费平账申请未自动发起，请手工在平账页带凭证补一张）");
+            }
+        };
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                    new org.springframework.transaction.support.TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            task.run();
+                        }
+                    });
+            return;
+        }
+        task.run();
+    }
+
+    /** 真正发起平账：始终在独立事务里跑。 */
+    private void applyBankFee(Long instructionId, Long planId, BigDecimal gap, String fileIds) {
         var template = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
         template.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        template.executeWithoutResult(status -> deductionService.apply(
+                new ChannelReceivableDeductionService.ApplyRequest(
+                        planId, "bank_fee", gap, "银行手续费（指令池 #" + instructionId + "）", fileIds,
+                        "fin-ins-fee-" + instructionId)));
+    }
+
+    /** 在当前事务内追加一句备注（缺附件这类无需另开事务的场景）。 */
+    private void appendReplyNoteNow(Long instructionId, String note) {
+        jdbcTemplate.update("UPDATE channel_finance_instruction SET reply_note=CONCAT(COALESCE(reply_note,''),?),"
+                        + " updater=? WHERE id=? AND tenant_id=?",
+                note, String.valueOf(businessGuard.actor()), instructionId, ChannelTenantContext.tenantId());
+    }
+
+    /** 追加业务提示：P2 用 REQUIRES_NEW 独立事务，避免 afterCommit 里再开同名事务产生问题/被主事务回滚影响。 */
+    private void safeAppendReplyNote(Long instructionId, String note) {
         try {
-            template.executeWithoutResult(status -> deductionService.apply(
-                    new ChannelReceivableDeductionService.ApplyRequest(
-                            planId, "bank_fee", gap, "银行手续费（指令池 #" + instructionId + "）", fileIds,
-                            "fin-ins-fee-" + instructionId)));
-            return null;
-        } catch (RuntimeException feeError) {
-            return "（手续费平账申请未自动发起：" + StrUtil.maxLength(feeError.getMessage(), 120) + "，请手工在平账页补一张）";
+            var template = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+            template.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            template.executeWithoutResult(status -> jdbcTemplate.update(
+                    "UPDATE channel_finance_instruction SET reply_note=CONCAT(COALESCE(reply_note,''),?),"
+                            + " updater=? WHERE id=? AND tenant_id=?",
+                    note, String.valueOf(businessGuard.actorOrSystem()), instructionId,
+                    ChannelTenantContext.tenantId()));
+        } catch (RuntimeException ignored) {
+            // 附注失败不应影响主流程；已记录主错误日志
         }
     }
 
@@ -303,7 +341,7 @@ public class ChannelFinanceInstructionService {
             throw exception(INVALID_STATE);
         }
         Long opportunityId = ((Number) instruction.get("opportunity_id")).longValue();
-        businessGuard.lockOpportunity(opportunityId);
+        businessGuard.lockOpportunityForFinance(opportunityId);
         finish(id, "not_arrived", null, null, note);
         businessGuard.record(opportunityId, "finance_instruction", id, "not_arrived", null,
                 Map.of("note", StrUtil.blankToDefault(note, "")), "财务回复：暂未到账");
@@ -321,7 +359,7 @@ public class ChannelFinanceInstructionService {
             throw exception(INVALID_STATE);
         }
         Long opportunityId = ((Number) instruction.get("opportunity_id")).longValue();
-        businessGuard.lockOpportunity(opportunityId);
+        businessGuard.lockOpportunityForFinance(opportunityId);
         businessGuard.amount(request.amount(), true);
 
         InvoiceSaveReqVO invoice = new InvoiceSaveReqVO();
@@ -337,7 +375,8 @@ public class ChannelFinanceInstructionService {
         issue.setId(invoiceId);
         issue.setLockVersion(jdbcTemplate.queryForObject("SELECT lock_version FROM channel_invoice WHERE id=?", Integer.class, invoiceId));
         issue.setInvoiceNo(StrUtil.blankToDefault(request.invoiceNo(), "原表未记录"));
-        issue.setIssuedDate(request.issuedDate() == null ? LocalDate.now() : request.issuedDate());
+        // R2-10：财务指令未带开票日的，留空（前端显示「原表未记录」），不拿指令完成当天冒充
+        issue.setIssuedDate(request.issuedDate());
         invoiceService.issue(issue);
 
         finish(id, "completed", null, invoiceId, request.note());
@@ -435,6 +474,15 @@ public class ChannelFinanceInstructionService {
         if (count == null || count == 0) {
             throw exception(INVALID_REFERENCE);
         }
+    }
+
+    /**
+     * 确认到账结果。
+     *
+     * @param receiptId 生成的到账单编号
+     * @param bankFee   手续费平账状态：queued（已排队提交后发起）/ skipped（缺附件未发起）/ none（未勾选或无差额）
+     */
+    public record ConfirmResult(Long receiptId, String bankFee) {
     }
 
     /** 发起指令入参 */

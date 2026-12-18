@@ -148,13 +148,26 @@ public class ContractServiceImpl implements ContractService {
      * 合同金额、签署日、签署凭证、签约主体、应收计划不超合同额这些硬条件依然全部生效。
      * 前端列表只用它省掉「开表单 → 找状态 → 传附件 → 保存」四步，不是在绕开规则。
      */
+    @Override
     @Transactional(rollbackFor = Exception.class)
-    public void quickSign(Long id, java.time.LocalDate signedDate) {
+    public void quickSign(Long id, Integer lockVersion, java.time.LocalDate signedDate) {
         if (signedDate == null) {
             throw exception(INVALID_CONFIGURATION);
         }
+        businessGuard.requirePermission("channel:contract:change-status");
+        ContractDO current = lock(id);
+        int version = businessGuard.version(lockVersion, current.getLockVersion());
+        if ("draft".equals(current.getStatus())) {
+            ChannelStatusReqVO toPending = new ChannelStatusReqVO();
+            toPending.setId(id);
+            toPending.setLockVersion(version);
+            toPending.setStatus("pending_sign");
+            changeStatus(toPending);
+            version += 1;
+        }
         ChannelStatusReqVO request = new ChannelStatusReqVO();
         request.setId(id);
+        request.setLockVersion(version);
         request.setStatus("signed");
         request.setSignedDate(signedDate);
         changeStatus(request);

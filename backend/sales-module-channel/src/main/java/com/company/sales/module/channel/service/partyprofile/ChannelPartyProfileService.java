@@ -33,6 +33,8 @@ public class ChannelPartyProfileService {
 
     public PartyProfileRespVO get(Long channelPartyId) {
         businessGuard.requirePermission("channel:debt:query");
+        // R6-14：画像含当前欠款，读取的是 projectsAsSystem() 全量，与欠款页一致要 finance:secret
+        businessGuard.requirePermission("channel:finance:secret");
         PartyProfileRespVO vo = compute(channelPartyId);
         save(vo);
         return vo;
@@ -56,6 +58,8 @@ public class ChannelPartyProfileService {
     /** 列出所有渠道画像（实时计算并回写当天快照） */
     public List<PartyProfileRespVO> list() {
         businessGuard.requirePermission("channel:debt:query");
+        // R6-14：同上，含全量欠款，必须 finance:secret
+        businessGuard.requirePermission("channel:finance:secret");
         Map<Long, String> names = new LinkedHashMap<>();
         for (DebtProjectRespVO project : debtService.projectsAsSystem()) {
             names.putIfAbsent(channelKey(project.getChannelPartyId()), project.getChannelName());

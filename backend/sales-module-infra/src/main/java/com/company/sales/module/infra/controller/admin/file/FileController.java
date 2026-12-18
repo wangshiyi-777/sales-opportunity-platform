@@ -10,6 +10,7 @@ import com.company.sales.framework.common.util.object.BeanUtils;
 import com.company.sales.framework.tenant.core.aop.TenantIgnore;
 import com.company.sales.module.infra.controller.admin.file.vo.file.*;
 import com.company.sales.module.infra.dal.dataobject.file.FileDO;
+import com.company.sales.module.infra.framework.file.core.utils.FileTypeUtils;
 import com.company.sales.module.infra.service.file.FileService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -31,6 +32,8 @@ import org.springframework.web.multipart.MultipartFile;
 import java.util.List;
 
 import static com.company.sales.framework.common.pojo.CommonResult.success;
+import static com.company.sales.framework.common.exception.util.ServiceExceptionUtil.exception;
+import static com.company.sales.module.infra.enums.ErrorCodeConstants.FILE_UPLOAD_FORBIDDEN_TYPE;
 import static com.company.sales.module.infra.framework.file.core.utils.FileTypeUtils.writeAttachment;
 
 @Tag(name = "管理后台 - 文件存储")
@@ -50,6 +53,10 @@ public class FileController {
     public CommonResult<String> uploadFile(@Valid FileUploadReqVO uploadReqVO) throws Exception {
         MultipartFile file = uploadReqVO.getFile();
         byte[] content = IoUtil.readBytes(file.getInputStream());
+        // 安全（F-08）：拒绝 HTML / SVG / XML / JS / 脚本类可执行文件（扩展名 + Tika 内容双判定）
+        if (FileTypeUtils.isForbiddenUpload(content, file.getOriginalFilename())) {
+            throw exception(FILE_UPLOAD_FORBIDDEN_TYPE, StrUtil.blankToDefault(file.getOriginalFilename(), "该文件"));
+        }
         return success(fileService.createFile(content, file.getOriginalFilename(),
                 uploadReqVO.getDirectory(), file.getContentType()));
     }

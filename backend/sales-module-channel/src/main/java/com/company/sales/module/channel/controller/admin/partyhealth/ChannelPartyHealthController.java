@@ -28,14 +28,14 @@ public class ChannelPartyHealthController {
 
     @GetMapping("/get")
     @Operation(summary = "单个渠道健康度，计算并留存当天快照")
-    @PreAuthorize("@ss.hasPermission('channel:debt:query')")
+    @PreAuthorize("@ss.hasPermission('channel:debt:query') && @ss.hasPermission('channel:finance:secret')")
     public CommonResult<PartyHealthRespVO> get(@RequestParam("channelPartyId") Long channelPartyId) {
         return success(partyHealthService.get(channelPartyId));
     }
 
     @GetMapping("/list")
     @Operation(summary = "所有渠道健康度列表（含趋势）")
-    @PreAuthorize("@ss.hasPermission('channel:debt:query')")
+    @PreAuthorize("@ss.hasPermission('channel:debt:query') && @ss.hasPermission('channel:finance:secret')")
     public CommonResult<List<PartyHealthRespVO>> list() {
         return success(partyHealthService.list());
     }

@@ -62,6 +62,8 @@ public class ChannelPartyHierarchyService {
     /** 欠款按上级汇总：下级欠款汇总到上级，上级自身欠款同时计入 */
     public List<PartyHierarchyDebtRespVO> debt() {
         businessGuard.requirePermission("channel:party-hierarchy:query");
+        // R6-14：欠款按上级汇总读取的是 projectsAsSystem() 全量私账口径，与欠款页一致要 finance:secret
+        businessGuard.requirePermission("channel:finance:secret");
         Long tenant = ChannelTenantContext.tenantId();
 
         Map<Long, String> names = new LinkedHashMap<>();

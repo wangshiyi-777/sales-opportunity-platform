@@ -164,7 +164,7 @@ public class ChannelReceivableDeductionService {
     }
 
     private ReceivablePlanDO lockPlan(Long planId, Long opportunityId) {
-        businessGuard.lockOpportunity(opportunityId);
+        businessGuard.lockOpportunityForFinance(opportunityId);
         ReceivablePlanDO observed = planMapper.selectById(planId);
         if (observed == null) {
             throw exception(INVALID_REFERENCE);

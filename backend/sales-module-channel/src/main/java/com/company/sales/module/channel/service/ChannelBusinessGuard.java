@@ -75,8 +75,34 @@ public class ChannelBusinessGuard {
         return userId != null && permissionApi.hasAnyPermissions(userId, permission);
     }
 
+    /**
+     * 指定用户的权限判断（能力并集，多角取并集）。
+     *
+     * <p>后台定时任务（如每日简报推送）没有 HTTP 登录态，{@link #hasPermission(String)} 里的
+     * {@code getLoginUserId()} 会返回 null，于是「老板/财务」这种人被判成无权限。按人判定时必须
+     * 显式传 userId，绝不读请求级登录态。
+     */
+    public boolean hasPermission(Long userId, String permission) {
+        return userId != null && userId > 0 && permissionApi.hasAnyPermissions(userId, permission);
+    }
+
+    /** 指定用户是否具备「财务经办能力」（与 {@link #hasFinanceCapability()} 同源的判据码）。 */
+    public boolean hasFinanceCapability(Long userId) {
+        return hasPermission(userId, "channel:payable:create");
+    }
+
     public Long ownerDept(Long userId) {
-        adminUserApi.validateUser(userId);
+        try {
+            adminUserApi.validateUser(userId);
+        } catch (com.company.sales.framework.common.exception.ServiceException error) {
+            // 用户查询受数据权限约束：选了范围外的人做负责人时，原样报「用户不存在」会误导（e2e-full P2-3）。
+            // 只改写「用户不存在」(1_002_003_003)，「用户已禁用」等其它原因原样抛出
+            if (!Integer.valueOf(1_002_003_003).equals(error.getCode())) {
+                throw error;
+            }
+            throw new com.company.sales.framework.common.exception.ServiceException(error.getCode(),
+                    "选的负责人不存在，或不在你能分配的范围内（只能选自己或本部门的人）");
+        }
         var user = adminUserApi.getUser(userId);
         if (user == null || user.getDeptId() == null) {
             throw exception(INVALID_CONFIGURATION);
@@ -184,6 +210,16 @@ public class ChannelBusinessGuard {
     }
 
     /**
+     * 获取用户的数据权限范围（供 ChannelAccessContext 判定主管部门范围，F-03）。
+     */
+    public DeptDataPermissionRespDTO dataScope(Long userId) {
+        if (userId == null) {
+            return null;
+        }
+        return scope(userId);
+    }
+
+    /**
      * 获取用户的数据权限范围，并在同一次 HTTP 请求内缓存，避免每次构建可见性条件都调用权限 API。
      * 非请求线程（定时任务、单元测试）直接调用，不缓存，保证行为一致。
      */
@@ -235,7 +271,70 @@ public class ChannelBusinessGuard {
         return "(" + alias + ".owner_user_id=" + userId + ")";
     }
 
+    /**
+     * F-12/P1#3：财务台账 page/export 的「只看商务或纯财务」视图开关（请求级）。
+     *
+     * <p>开启时，读可见性会剔除「仅交付可见」的 OR 分支（交付事项指派 / 项目负责人 / 仓库提交），
+     * 只保留商务（owner/成员/部门范围）与纯财务分支——这样分页/导出的 total 由数据库按同一谓词算出，
+     * 不再是「先查全量再内存裁剪 total」导致分页错位。用 {@link #withFinanceReadScope} 包住 service 调用。
+     */
+    private static final String FINANCE_READ_SCOPE_ATTR =
+            ChannelBusinessGuard.class.getName() + ".financeReadScope";
+
+    /** 无请求上下文（定时任务/单测）时的线程内兜底开关，与请求属性同义。 */
+    private static final ThreadLocal<Boolean> FINANCE_READ_SCOPE_LOCAL = new ThreadLocal<>();
+
+    /** 在「只看商务或纯财务」视图下执行一段分页/导出查询（请求级开关；无请求时退化为线程内，finally 复原）。 */
+    public <T> T withFinanceReadScope(java.util.function.Supplier<T> action) {
+        var attrs = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        if (attrs == null) {
+            Boolean previous = FINANCE_READ_SCOPE_LOCAL.get();
+            FINANCE_READ_SCOPE_LOCAL.set(Boolean.TRUE);
+            try {
+                return action.get();
+            } finally {
+                if (previous == null) {
+                    FINANCE_READ_SCOPE_LOCAL.remove();
+                } else {
+                    FINANCE_READ_SCOPE_LOCAL.set(previous);
+                }
+            }
+        }
+        Object previous = attrs.getAttribute(FINANCE_READ_SCOPE_ATTR,
+                org.springframework.web.context.request.RequestAttributes.SCOPE_REQUEST);
+        attrs.setAttribute(FINANCE_READ_SCOPE_ATTR, Boolean.TRUE,
+                org.springframework.web.context.request.RequestAttributes.SCOPE_REQUEST);
+        try {
+            return action.get();
+        } finally {
+            if (previous == null) {
+                attrs.removeAttribute(FINANCE_READ_SCOPE_ATTR,
+                        org.springframework.web.context.request.RequestAttributes.SCOPE_REQUEST);
+            } else {
+                attrs.setAttribute(FINANCE_READ_SCOPE_ATTR, previous,
+                        org.springframework.web.context.request.RequestAttributes.SCOPE_REQUEST);
+            }
+        }
+    }
+
+    private boolean financeReadScope() {
+        var attrs = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        if (attrs != null) {
+            return Boolean.TRUE.equals(attrs.getAttribute(FINANCE_READ_SCOPE_ATTR,
+                    org.springframework.web.context.request.RequestAttributes.SCOPE_REQUEST));
+        }
+        return Boolean.TRUE.equals(FINANCE_READ_SCOPE_LOCAL.get());
+    }
+
     public String visibility(String alias, boolean write) {
+        return visibility(alias, write, false);
+    }
+
+    /**
+     * @param financeUpdate 读分支的财务可见性是否用派生表（仅当本语句 UPDATE/DELETE 财务本表时为 true，
+     *                      规避 MySQL 1093 self-update-in-FROM）。写分支不引用财务本表，不受此参数影响。
+     */
+    public String visibility(String alias, boolean write, boolean financeUpdate) {
         Long userId = SecurityFrameworkUtils.getLoginUserId();
         if (userId == null) {
             // 系统任务（如定时提醒）无登录用户，不按用户范围过滤，由租户维度隔离
@@ -252,7 +351,7 @@ public class ChannelBusinessGuard {
         }
         predicate += " OR EXISTS (SELECT 1 FROM channel_opportunity_member channel_scope_member WHERE "
                 + "channel_scope_member.opportunity_id=" + alias + ".id AND channel_scope_member.tenant_id="
-                + ChannelTenantContext.tenantId() + " AND channel_scope_member.deleted=b'0'"
+                + alias + ".tenant_id AND channel_scope_member.deleted=b'0'"
                 + " AND channel_scope_member.user_id=" + userId;
         if (write) {
             predicate += " AND channel_scope_member.access_level='write'";
@@ -261,24 +360,33 @@ public class ChannelBusinessGuard {
         if (!write) {
             // 三期 §2.1(2)：财务只看已进入合同/财务阶段的单子（过滤早期售前噪音）。
             // 用 OR 并集，所以同时兼任商务的财务，自己跑的早期商机仍然可见（走上面的 owner 分支）。
-            if (isFinanceOnly(userId)) {
-                predicate = channelAccessContext.financeVisibility(alias) + " OR " + predicate;
+            // 财务可见分支：具备财务经办能力、且不是总控（总控走 scope.all / owner 分支，不需要再叠加）。
+            // 不排除 presales——财务+商务兼职仍应看已进入合同阶段的单（能力并集）。
+            if (hasFinanceCapability() && !hasPermission("channel:finance:secret")) {
+                predicate = channelAccessContext.financeVisibility(alias, financeUpdate) + " OR " + predicate;
             }
-            // 二期：被指派了交付事项的现场实施 / 研发也要能打开项目（否则派单后打不开详情）
+        }
+        // 注意：写可见性（write=true）<b>不再</b>并入财务分支。财务写（开票/到账/核销/应付/财务指令）
+        // 一律走专用 {@link #requireOpportunityForFinance}/{@link #lockOpportunityForFinance}，
+        // 避免纯财务用通用写可见性在已签单上通过 task:update / contract:update / party:update 等<b>非财务写</b>。
+        if (!write && !financeReadScope()) {
+            // 二期：被指派了交付事项的现场实施 / 研发也要能打开项目（否则派单后打不开详情）。
+            // F-12/P1#3：财务台账 page/export 在 withFinanceReadScope 下会跳过这三段「仅交付可见」分支，
+            // 只留商务与纯财务，total 才与数据库同谓词一致。
             predicate += " OR EXISTS (SELECT 1 FROM channel_delivery_item channel_scope_di"
                     + " WHERE channel_scope_di.opportunity_id=" + alias + ".id"
-                    + " AND channel_scope_di.tenant_id=" + ChannelTenantContext.tenantId()
+                    + " AND channel_scope_di.tenant_id=" + alias + ".tenant_id"
                     + " AND channel_scope_di.deleted=b'0' AND channel_scope_di.assignee_user_id=" + userId + ")";
             predicate += " OR EXISTS (SELECT 1 FROM channel_project channel_scope_proj"
                     + " WHERE channel_scope_proj.opportunity_id=" + alias + ".id"
-                    + " AND channel_scope_proj.tenant_id=" + ChannelTenantContext.tenantId()
+                    + " AND channel_scope_proj.tenant_id=" + alias + ".tenant_id"
                     + " AND channel_scope_proj.deleted=0 AND channel_scope_proj.owner_user_id=" + userId + ")";
             predicate += " OR EXISTS (SELECT 1 FROM channel_dev_repository channel_scope_repo"
                     + " JOIN channel_dev_commit channel_scope_commit"
                     + " ON channel_scope_commit.repository_id=channel_scope_repo.id"
                     + " AND channel_scope_commit.tenant_id=channel_scope_repo.tenant_id"
                     + " WHERE channel_scope_repo.opportunity_id=" + alias + ".id"
-                    + " AND channel_scope_repo.tenant_id=" + ChannelTenantContext.tenantId()
+                    + " AND channel_scope_repo.tenant_id=" + alias + ".tenant_id"
                     + " AND channel_scope_repo.deleted=0 AND channel_scope_commit.deleted=0"
                     + " AND (channel_scope_commit.user_id=" + userId
                     + " OR EXISTS (SELECT 1 FROM channel_dev_member_map channel_scope_map"
@@ -290,19 +398,39 @@ public class ChannelBusinessGuard {
     }
 
     /**
-     * 纯财务（有合同经办能力，但没有售前/总控能力）：这类账号只看已进入合同与财务阶段的商机。
-     * 同时兼任商务或总控的人，走各自的并集分支，不受此限。
+     * 是否具备「财务经办能力」（能力并集，不看是否兼商务）。
+     *
+     * <p>以<b>线上实测只有财务与总控持有</b>的 {@code channel:payable:create} 作判据（线上只读核验：
+     * 该码仅 channel_boss + channel_finance 持有；{@code invoice:create} / {@code receipt:confirm} /
+     * {@code receipt-allocation:allocate} 线上还有一个 {@code sales} 角色也持有，不能作判据）。
+     * 这样「财务+商务兼职」不会被 presales 排除而丢失财务能力（能力取并集），也不会把线上 sales 误判为财务。
      */
+    public boolean hasFinanceCapability() {
+        return hasPermission("channel:payable:create");
+    }
+
+    /** 读可见性里的财务分支判据（旧名保留）：财务精神=财务经办能力。 */
     private boolean isFinanceOnly(Long userId) {
-        return hasPermission("channel:finance:contract")
-                && !hasPermission("channel:finance:presales")
-                && !hasPermission("channel:finance:secret");
+        return hasFinanceCapability();
+    }
+
+    /**
+     * 兼容旧调用：是否是「纯财务」。
+     *
+     * @deprecated 改为按能力并集判定的 {@link #hasFinanceCapability}，不再排除 presales。
+     */
+    @Deprecated
+    public boolean isPureFinance() {
+        return hasFinanceCapability();
     }
 
     public void requireOpportunity(Long opportunityId, boolean write) {
+        // F-03：租户口径统一走 ChannelTenantContext.tenantScope（单租户下含历史 0 租户），
+        // 与 ChannelAccessContext.relation 判可见时用的租户一致，避免「可见但锁不到」的死按钮。
         Long count = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_opportunity channel_scope_op WHERE id=?"
-                + " AND tenant_id=? AND deleted=b'0' AND " + visibility("channel_scope_op", write),
-                Long.class, opportunityId, ChannelTenantContext.tenantId());
+                + " AND " + ChannelTenantContext.tenantScope("channel_scope_op") + " AND deleted=b'0' AND "
+                + visibility("channel_scope_op", write),
+                Long.class, opportunityId);
         if (count == null || count == 0) {
             throw exception(BUSINESS_ACCESS_DENIED);
         }
@@ -313,12 +441,62 @@ public class ChannelBusinessGuard {
         lock("channel_opportunity", opportunityId);
     }
 
+    /**
+     * 财务写可见性校验（开票 / 到账 / 核销 / 应付 / 处理财务指令 / 合同调整 / 应收计划 / 平账等）。
+     *
+     * <p>与通用 {@code requireOpportunity(write)} 区分：只放「财务经办能力 + 已签/已终止本方合同
+     * 或 pending 财务指令」，绝不放开只到售前阶段或未签合同的单子，也不把财务能力外溢到商务写。
+     */
+    public void requireOpportunityForFinance(Long opportunityId) {
+        requireOpportunityForFinance(opportunityId, false);
+    }
+
+    /**
+     * 财务写可见性校验（开票 / 到账 / 核销 / 应付 / 处理财务指令 / 合同调整 / 应收计划 / 平账等）。
+     *
+     * <p>放行口径（与前端 {@link com.company.sales.module.channel.service.permission.ChannelAccessContext#canWriteFinance}
+     * 共用同一段 SQL，即 {@code financeWriteVisibility}）：具备财务经办能力，且商机命中
+     * 「signed/terminated 本方合同，或<b>他人</b>发起的 pending 财务指令」（creator≠本人，防自升级）。
+     * 另外仍并上通用商务写权限（owner / write 成员 / 部门范围 / 总控），供普通商务走财务经办流程。
+     *
+     * @param allowDraft 草稿开票等业务需要「未签合同也能先起草」的场景传 true：财务分支放宽到
+     *                   financeReachable（合同 draft/pending_sign 也算）。仅 saveDraft 使用，有意放宽。
+     */
+    public void requireOpportunityForFinance(Long opportunityId, boolean allowDraft) {
+        Long userId = SecurityFrameworkUtils.getLoginUserId();
+        if (hasFinanceCapability() && userId != null) {
+            String financePredicate = allowDraft
+                    ? channelAccessContext.financeVisibility("channel_scope_op", false)
+                    : channelAccessContext.financeWriteVisibility("channel_scope_op", userId);
+            Long count = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_opportunity channel_scope_op WHERE id=?"
+                            + " AND " + ChannelTenantContext.tenantScope("channel_scope_op") + " AND deleted=b'0' AND ("
+                            + financePredicate + ")",
+                    Long.class, opportunityId);
+            if (count != null && count > 0) {
+                return;
+            }
+        }
+        // 普通商务写成员 / 部门范围 / 总控走通用写可见性
+        requireOpportunity(opportunityId, true);
+    }
+
+    /** 财务写：校验财务可见性并锁商机（顺序与通用写一致）。 */
+    public void lockOpportunityForFinance(Long opportunityId) {
+        lockOpportunityForFinance(opportunityId, false);
+    }
+
+    /** 财务写（草稿开票等可放宽到未签合同的场景传 allowDraft=true）。 */
+    public void lockOpportunityForFinance(Long opportunityId, boolean allowDraft) {
+        requireOpportunityForFinance(opportunityId, allowDraft);
+        lock("channel_opportunity", opportunityId);
+    }
+
     /** 交付操作允许项目负责人处理，业务锁仍按商机、合同、项目的顺序获取。 */
     public void lockProjectForDelivery(Long projectId) {
-        Long tenant = ChannelTenantContext.tenantId();
+        // P1#5：租户口径统一 tenantScope（单租户下含历史 0 租户），与商机/写守卫一致
         String query = "SELECT id, opportunity_id, own_contract_id, owner_user_id FROM channel_project"
-                + " WHERE id=? AND tenant_id=? AND deleted=0";
-        var projects = jdbcTemplate.queryForList(query, projectId, tenant);
+                + " WHERE id=? AND " + ChannelTenantContext.tenantScope("channel_project") + " AND deleted=0";
+        var projects = jdbcTemplate.queryForList(query, projectId);
         if (projects.isEmpty()) {
             throw exception(INVALID_REFERENCE);
         }
@@ -330,7 +508,7 @@ public class ChannelBusinessGuard {
         if (contract != null) {
             lock("channel_contract", contract.longValue());
         }
-        var current = jdbcTemplate.queryForList(query + " FOR UPDATE", projectId, tenant);
+        var current = jdbcTemplate.queryForList(query + " FOR UPDATE", projectId);
         if (current.isEmpty() || !Objects.equals(opportunity, current.getFirst().get("opportunity_id"))
                 || !Objects.equals(contract, current.getFirst().get("own_contract_id"))) {
             throw exception(INVALID_REFERENCE);
@@ -342,8 +520,9 @@ public class ChannelBusinessGuard {
         }
         // 三期：被指派了本项目交付事项的实施 / 研发，也要能推进交付（他们没有商机写权限）
         Long assigned = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_delivery_item"
-                        + " WHERE project_id=? AND tenant_id=? AND deleted=b'0' AND assignee_user_id=?",
-                Long.class, projectId, tenant, actor);
+                        + " WHERE project_id=? AND " + ChannelTenantContext.tenantScope("channel_delivery_item")
+                        + " AND deleted=b'0' AND assignee_user_id=?",
+                Long.class, projectId, actor);
         if (assigned != null && assigned > 0) {
             return;
         }
@@ -362,15 +541,15 @@ public class ChannelBusinessGuard {
      * 现场实施/研发没有商机写权限，但需要能记现场反馈。
      */
     public void requireOpportunityOrAssignee(Long opportunityId) {
-        Long tenant = ChannelTenantContext.tenantId();
         Long actor = SecurityFrameworkUtils.getLoginUserId();
         if (actor == null) {
             return;
         }
         Integer count = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM channel_delivery_item di WHERE di.opportunity_id=? AND di.tenant_id=?"
+                "SELECT COUNT(*) FROM channel_delivery_item di WHERE di.opportunity_id=? AND "
+                        + ChannelTenantContext.tenantScope("di")
                         + " AND di.deleted=0 AND di.assignee_user_id=?",
-                Integer.class, opportunityId, tenant, actor);
+                Integer.class, opportunityId, actor);
         if (count != null && count > 0) {
             return;
         }
@@ -385,15 +564,15 @@ public class ChannelBusinessGuard {
      * 这边退回「写权限」，避免只读用户去改账号、静默提醒、递增 lock_version 让负责人乐观锁失效。
      */
     public void requireOpportunityWritableOrAssignee(Long opportunityId) {
-        Long tenant = ChannelTenantContext.tenantId();
         Long actor = SecurityFrameworkUtils.getLoginUserId();
         if (actor == null) {
             return;
         }
         Integer count = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM channel_delivery_item di WHERE di.opportunity_id=? AND di.tenant_id=?"
+                "SELECT COUNT(*) FROM channel_delivery_item di WHERE di.opportunity_id=? AND "
+                        + ChannelTenantContext.tenantScope("di")
                         + " AND di.deleted=0 AND di.assignee_user_id=?",
-                Integer.class, opportunityId, tenant, actor);
+                Integer.class, opportunityId, actor);
         if (count != null && count > 0) {
             return;
         }
@@ -407,7 +586,6 @@ public class ChannelBusinessGuard {
      * 他们不是商机负责人、也不是 write 协作成员，用 lockOpportunity 会被误拦。
      */
     public void requireMilestoneOrAssignee(Long milestoneId) {
-        Long tenant = ChannelTenantContext.tenantId();
         Long actor = SecurityFrameworkUtils.getLoginUserId();
         if (actor == null) {
             return;
@@ -415,15 +593,17 @@ public class ChannelBusinessGuard {
         Integer count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM channel_acceptance a"
                         + " JOIN channel_delivery_item di ON di.project_id=a.project_id AND di.tenant_id=a.tenant_id"
-                        + " WHERE a.id=? AND a.tenant_id=? AND a.deleted=0 AND di.deleted=0 AND di.assignee_user_id=?",
-                Integer.class, milestoneId, tenant, actor);
+                        + " WHERE a.id=? AND " + ChannelTenantContext.tenantScope("a")
+                        + " AND a.deleted=0 AND di.deleted=0 AND di.assignee_user_id=?",
+                Integer.class, milestoneId, actor);
         if (count != null && count > 0) {
             return;
         }
         // 没有交付事项的被指派人：退回按正常可见范围判断
         Integer exists = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM channel_acceptance WHERE id=? AND tenant_id=? AND deleted=0",
-                Integer.class, milestoneId, tenant);
+                "SELECT COUNT(*) FROM channel_acceptance WHERE id=? AND "
+                        + ChannelTenantContext.tenantScope("channel_acceptance") + " AND deleted=0",
+                Integer.class, milestoneId);
         if (exists == null || exists == 0) {
             throw exception(INVALID_REFERENCE);
         }
@@ -445,9 +625,10 @@ public class ChannelBusinessGuard {
         if (!TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("Business locks require a transaction");
         }
+        // F-03：单租户下历史 0 租户数据也要能锁到（与关系判定/requireOpportunity 同租户口径）
         List<Long> ids = jdbcTemplate.queryForList("SELECT id FROM " + table
-                + " WHERE id=? AND tenant_id=? AND deleted=b'0' FOR UPDATE", Long.class,
-                id, ChannelTenantContext.tenantId());
+                + " WHERE id=? AND " + ChannelTenantContext.tenantScope(table) + " AND deleted=b'0' FOR UPDATE",
+                Long.class, id);
         if (ids.isEmpty()) {
             throw exception(INVALID_REFERENCE);
         }

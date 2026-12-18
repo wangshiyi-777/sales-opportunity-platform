@@ -28,7 +28,7 @@ public class ChannelPartyProfileController {
 
     @GetMapping("/get")
     @Operation(summary = "单个渠道画像：项目数、合同额、平均压价、当前欠款、承诺兑现率")
-    @PreAuthorize("@ss.hasPermission('channel:debt:query')")
+    @PreAuthorize("@ss.hasPermission('channel:debt:query') && @ss.hasPermission('channel:finance:secret')")
     public CommonResult<PartyProfileRespVO> get(@RequestParam("channelPartyId") Long channelPartyId) {
         return success(profileService.get(channelPartyId));
     }
@@ -43,7 +43,7 @@ public class ChannelPartyProfileController {
 
     @GetMapping("/list")
     @Operation(summary = "所有渠道画像列表")
-    @PreAuthorize("@ss.hasPermission('channel:debt:query')")
+    @PreAuthorize("@ss.hasPermission('channel:debt:query') && @ss.hasPermission('channel:finance:secret')")
     public CommonResult<List<PartyProfileRespVO>> list() {
         return success(profileService.list());
     }

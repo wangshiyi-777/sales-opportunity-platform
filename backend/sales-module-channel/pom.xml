@@ -55,6 +55,11 @@
             <groupId>com.company</groupId>
             <artifactId>sales-spring-boot-starter-job</artifactId>
         </dependency>
+        <!-- 防护相关：免登录入站令牌接口限流（RateLimiter / ClientIpRateLimiterKeyResolver） -->
+        <dependency>
+            <groupId>com.company</groupId>
+            <artifactId>sales-spring-boot-starter-protection</artifactId>
+        </dependency>
         <dependency>
             <groupId>com.company</groupId>
             <artifactId>sales-module-agent</artifactId>

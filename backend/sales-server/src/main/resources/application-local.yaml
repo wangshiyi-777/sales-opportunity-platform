@@ -251,3 +251,10 @@ app:
   agentscope:
     runtime:
       enabled: true
+  # 按助手绑定对话模型：值是 afv_ai_model.code（留空则回退后台默认对话模型）
+  # 同一个 code 可以指向任意协议的模型（OpenAI 兼容 / Anthropic / 其它），代码里不写死模型名
+  agent:
+    models:
+      codes:
+        channel_assistant: ${CHANNEL_ASSISTANT_MODEL_CODE:}
+        channel_assistant_genui: ${CHANNEL_ASSISTANT_MODEL_CODE:}

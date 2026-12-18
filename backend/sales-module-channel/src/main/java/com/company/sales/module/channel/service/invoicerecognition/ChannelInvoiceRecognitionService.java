@@ -102,7 +102,7 @@ public class ChannelInvoiceRecognitionService {
     public Long create(InvoiceRecognitionCreateReqVO request) {
         businessGuard.requirePermission("channel:invoice:create");
         if (request.getOpportunityId() != null) {
-            businessGuard.requireOpportunity(request.getOpportunityId(), true);
+            businessGuard.requireOpportunityForFinance(request.getOpportunityId());
         }
         businessGuard.attachments("[" + request.getFileId() + "]");
         String actor = businessGuard.actor().toString();
@@ -153,7 +153,7 @@ public class ChannelInvoiceRecognitionService {
         if (opportunityId == null) {
             throw exception(INVALID_CONFIGURATION);
         }
-        businessGuard.requireOpportunity(opportunityId, true);
+        businessGuard.requireOpportunityForFinance(opportunityId);
         businessGuard.amount(request.getAmount(), true);
         Long tenant = ChannelTenantContext.tenantId();
         List<Long> contracts = jdbcTemplate.queryForList("SELECT id FROM channel_contract WHERE opportunity_id=? AND tenant_id=?"

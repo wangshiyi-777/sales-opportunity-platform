@@ -88,6 +88,8 @@ public class ChannelProjectBoardRespVO {
         private String relation;
         @Schema(description = "能否编辑本单商务资料（本单商务关系且具备售前能力）")
         private Boolean canWriteCommercial;
+        /** P1#4：纯财务「可做财务写操作」行级许可位 */
+        private Boolean canWriteFinance;
         @Schema(description = "能否管理本单交付（项目负责人或总控）")
         private Boolean canManageProject;
 

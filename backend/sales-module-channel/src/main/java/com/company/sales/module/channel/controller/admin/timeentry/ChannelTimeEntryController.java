@@ -39,14 +39,14 @@ public class ChannelTimeEntryController {
 
     @PostMapping("/create")
     @Operation(summary = "登记时间投入")
-    @PreAuthorize("@ss.hasPermission('channel:time-entry:query')")
+    @PreAuthorize("@ss.hasPermission('channel:time-entry:create')")
     public CommonResult<Long> create(@Valid @RequestBody TimeEntrySaveReqVO request) {
         return success(timeEntryService.create(request));
     }
 
     @DeleteMapping("/delete")
     @Operation(summary = "删除时间投入")
-    @PreAuthorize("@ss.hasPermission('channel:time-entry:query')")
+    @PreAuthorize("@ss.hasPermission('channel:time-entry:delete')")
     public CommonResult<Boolean> delete(@RequestParam("id") Long id) {
         timeEntryService.delete(id);
         return success(true);

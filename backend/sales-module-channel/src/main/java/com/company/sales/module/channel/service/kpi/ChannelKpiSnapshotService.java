@@ -41,23 +41,44 @@ public class ChannelKpiSnapshotService {
                         rs.getBigDecimal("unreceived_amount"), rs.getBigDecimal("outstanding_amount"), rs.getInt("unsigned_count"),
                         rs.getInt("signed_not_received_count"), rs.getBigDecimal("week_receipt_amount"),
                         rs.getBigDecimal("week_repayment_amount"), rs.getInt("week_new_contract_count"),
-                        rs.getString("risk_summary"), rs.getString("report_text")),
+                        rs.getString("risk_summary"), rs.getString("report_text"), rs.getBigDecimal("week_sign_amount")),
                 ChannelTenantContext.tenantId(), Date.valueOf(week));
         ChannelWeeklyReportRespVO vo = existing.isEmpty() ? compute(week) : existing.get(0);
+        backfillWeekSignAmount(vo);
         applyDelta(vo, week);
         return vo;
     }
 
     public List<ChannelWeeklyReportRespVO> history(int limit) {
         businessGuard.requirePermission("channel:debt:query");
-        return jdbcTemplate.query("SELECT * FROM channel_kpi_snapshot WHERE tenant_id=? AND deleted=0"
+        List<ChannelWeeklyReportRespVO> rows = jdbcTemplate.query("SELECT * FROM channel_kpi_snapshot WHERE tenant_id=? AND deleted=0"
                         + " ORDER BY stat_week DESC LIMIT " + Math.min(Math.max(limit, 1), 52),
                 (rs, index) -> map(rs.getDate("stat_week"), rs.getBigDecimal("contract_amount"), rs.getBigDecimal("received_amount"),
                         rs.getBigDecimal("unreceived_amount"), rs.getBigDecimal("outstanding_amount"), rs.getInt("unsigned_count"),
                         rs.getInt("signed_not_received_count"), rs.getBigDecimal("week_receipt_amount"),
                         rs.getBigDecimal("week_repayment_amount"), rs.getInt("week_new_contract_count"),
-                        rs.getString("risk_summary"), rs.getString("report_text")),
+                        rs.getString("risk_summary"), rs.getString("report_text"), rs.getBigDecimal("week_sign_amount")),
                 ChannelTenantContext.tenantId());
+        // 历史快照的 week_sign_amount 为 NULL 时，按签约日重算并回填，避免前端「本周签约」空白或误显示 0
+        rows.forEach(this::backfillWeekSignAmount);
+        return rows;
+    }
+
+    /**
+     * 老快照没有 week_sign_amount（NULL）时，按 stat_week 起的一周、以签约日统计本周新签金额，回填并存库。
+     * 计算不出来（statWeek 为空）时保留 null，前端显示「—」。
+     */
+    private void backfillWeekSignAmount(ChannelWeeklyReportRespVO vo) {
+        if (vo == null || vo.getWeekSignAmount() != null || vo.getStatWeek() == null) {
+            return;
+        }
+        LocalDate week = vo.getStatWeek();
+        ChannelBossMetricsService.PeriodMetrics period = metricsService.period(week, week.plusDays(7));
+        BigDecimal amount = period == null || period.getSignedAmount() == null ? BigDecimal.ZERO : period.getSignedAmount();
+        vo.setWeekSignAmount(amount);
+        // 只在仍为 NULL 时回填，避免并发/重复调用把已存的真实值（含手工修过的）覆盖成「按当前数据补算」的结果
+        jdbcTemplate.update("UPDATE channel_kpi_snapshot SET week_sign_amount=? WHERE tenant_id=? AND deleted=0 AND stat_week=? AND week_sign_amount IS NULL",
+                amount, ChannelTenantContext.tenantId(), Date.valueOf(week));
     }
 
     /**
@@ -109,7 +130,7 @@ public class ChannelKpiSnapshotService {
                         rs.getBigDecimal("unreceived_amount"), rs.getBigDecimal("outstanding_amount"), rs.getInt("unsigned_count"),
                         rs.getInt("signed_not_received_count"), rs.getBigDecimal("week_receipt_amount"),
                         rs.getBigDecimal("week_repayment_amount"), rs.getInt("week_new_contract_count"),
-                        rs.getString("risk_summary"), rs.getString("report_text")),
+                        rs.getString("risk_summary"), rs.getString("report_text"), rs.getBigDecimal("week_sign_amount")),
                 ChannelTenantContext.tenantId(), Date.valueOf(week));
         if (!prev.isEmpty()) {
             vo.setOutstandingDelta(vo.getOutstandingAmount().subtract(prev.get(0).getOutstandingAmount()));
@@ -129,6 +150,7 @@ public class ChannelKpiSnapshotService {
         BigDecimal weekReceipt = thisWeek.getReceiptAmount();
         BigDecimal weekRepayment = thisWeek.getRepaymentAmount();
         Integer weekNewContract = thisWeek.getSignedCount();
+        BigDecimal weekSignAmount = thisWeek.getSignedAmount();
 
         ChannelWeeklyReportRespVO vo = new ChannelWeeklyReportRespVO();
         vo.setStatWeek(week);
@@ -141,6 +163,7 @@ public class ChannelKpiSnapshotService {
         vo.setWeekReceiptAmount(weekReceipt == null ? BigDecimal.ZERO : weekReceipt);
         vo.setWeekRepaymentAmount(weekRepayment == null ? BigDecimal.ZERO : weekRepayment);
         vo.setWeekNewContractCount(weekNewContract == null ? 0 : weekNewContract);
+        vo.setWeekSignAmount(weekSignAmount == null ? BigDecimal.ZERO : weekSignAmount);
         vo.setRiskSummary(riskSummary(vo));
         vo.setReportText(reportText(vo));
         return vo;
@@ -176,23 +199,24 @@ public class ChannelKpiSnapshotService {
         Long tenant = ChannelTenantContext.tenantId();
         jdbcTemplate.update("INSERT INTO channel_kpi_snapshot(stat_week,contract_amount,received_amount,unreceived_amount,"
                         + "outstanding_amount,unsigned_count,signed_not_received_count,week_receipt_amount,week_repayment_amount,"
-                        + "week_new_contract_count,risk_summary,report_text,creator,updater,tenant_id)"
-                        + " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
+                        + "week_new_contract_count,week_sign_amount,risk_summary,report_text,creator,updater,tenant_id)"
+                        + " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
                         + " ON DUPLICATE KEY UPDATE contract_amount=VALUES(contract_amount),received_amount=VALUES(received_amount),"
                         + "unreceived_amount=VALUES(unreceived_amount),outstanding_amount=VALUES(outstanding_amount),"
                         + "unsigned_count=VALUES(unsigned_count),signed_not_received_count=VALUES(signed_not_received_count),"
                         + "week_receipt_amount=VALUES(week_receipt_amount),week_repayment_amount=VALUES(week_repayment_amount),"
-                        + "week_new_contract_count=VALUES(week_new_contract_count),risk_summary=VALUES(risk_summary),"
+                        + "week_new_contract_count=VALUES(week_new_contract_count),week_sign_amount=VALUES(week_sign_amount),risk_summary=VALUES(risk_summary),"
                         + "report_text=VALUES(report_text),updater=VALUES(updater)",
                 Date.valueOf(vo.getStatWeek()), vo.getContractAmount(), vo.getReceivedAmount(), vo.getUnreceivedAmount(),
                 vo.getOutstandingAmount(), vo.getUnsignedCount(), vo.getSignedNotReceivedCount(), vo.getWeekReceiptAmount(),
-                vo.getWeekRepaymentAmount(), vo.getWeekNewContractCount(), vo.getRiskSummary(), vo.getReportText(),
+                vo.getWeekRepaymentAmount(), vo.getWeekNewContractCount(), vo.getWeekSignAmount(), vo.getRiskSummary(), vo.getReportText(),
                 "system", "system", tenant);
     }
 
     private static ChannelWeeklyReportRespVO map(Date statWeek, BigDecimal contract, BigDecimal received, BigDecimal unreceived,
                                                  BigDecimal outstanding, int unsigned, int signedNotReceived, BigDecimal weekReceipt,
-                                                 BigDecimal weekRepayment, int weekNewContract, String risk, String report) {
+                                                 BigDecimal weekRepayment, int weekNewContract, String risk, String report,
+                                                 BigDecimal weekSignAmount) {
         ChannelWeeklyReportRespVO vo = new ChannelWeeklyReportRespVO();
         vo.setStatWeek(statWeek == null ? null : statWeek.toLocalDate());
         vo.setContractAmount(contract);
@@ -204,6 +228,8 @@ public class ChannelKpiSnapshotService {
         vo.setWeekReceiptAmount(weekReceipt);
         vo.setWeekRepaymentAmount(weekRepayment);
         vo.setWeekNewContractCount(weekNewContract);
+        // 历史快照没有这个字段时为 null：保留 null，由上层按需重算回填，前端显示「—」，不能把 null 当 0
+        vo.setWeekSignAmount(weekSignAmount);
         vo.setRiskSummary(risk);
         vo.setReportText(report);
         return vo;

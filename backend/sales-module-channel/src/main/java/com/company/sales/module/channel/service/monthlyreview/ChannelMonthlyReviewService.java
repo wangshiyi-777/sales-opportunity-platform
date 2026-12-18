@@ -45,6 +45,8 @@ public class ChannelMonthlyReviewService {
     /** 查看：已保存则返回快照，否则实时计算 */
     public MonthlyReviewRespVO get(String month) {
         businessGuard.requirePermission("channel:debt:query");
+        // R6-14：月度复盘含"当前欠款"（projectsAsSystem/summaryAsSystem 全量），与欠款页一致要 finance:secret
+        businessGuard.requirePermission("channel:finance:secret");
         YearMonth ym = parse(month);
         Map<String, Object> row = savedRow(ym);
         if (row != null) {
@@ -65,6 +67,8 @@ public class ChannelMonthlyReviewService {
     @Transactional(rollbackFor = Exception.class)
     public MonthlyReviewRespVO generate(String month) {
         businessGuard.requirePermission("channel:debt:create");
+        // R6-14：生成同样读取全量欠款，需 finance:secret
+        businessGuard.requirePermission("channel:finance:secret");
         YearMonth ym = parse(month);
         MonthlyReviewRespVO vo = compute(ym);
         vo.setSaved(true);

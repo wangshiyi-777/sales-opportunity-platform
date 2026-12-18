@@ -52,7 +52,7 @@ public class ChannelOpportunityInsightService {
             return List.of();
         }
         return debtService.withProjectCache(() -> {
-            boolean debt = businessGuard.hasPermission("channel:debt:query");
+            boolean debt = businessGuard.hasPermission("channel:debt:query") && businessGuard.hasPermission("channel:finance:secret");
             Map<Long, BigDecimal> owed = new HashMap<>();
             Map<Long, StuckDealRespVO> stuck = new HashMap<>();
             Map<Long, ProjectRiskRespVO> risk = new HashMap<>();
@@ -135,7 +135,7 @@ public class ChannelOpportunityInsightService {
         if ("clue".equals(focus)) {
             return pendingClueFocus();
         }
-        if (!businessGuard.hasPermission("channel:debt:query")) {
+        if (!businessGuard.hasPermission("channel:debt:query") || !businessGuard.hasPermission("channel:finance:secret")) {
             return List.of();
         }
         return debtService.withProjectCache(() -> switch (focus) {

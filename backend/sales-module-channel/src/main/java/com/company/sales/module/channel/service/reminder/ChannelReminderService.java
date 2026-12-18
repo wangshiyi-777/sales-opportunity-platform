@@ -310,19 +310,34 @@ public class ChannelReminderService {
     }
 
     public boolean canReadRiskKind(String kind) {
+        return canReadRiskKind(kind, null);
+    }
+
+    /**
+     * 指定用户能否读某类风险（能力取并集，多角不互斥）。
+     *
+     * <p>{@code userId == null} 表示沿用当前登录态（HTTP 请求路径）；后台定时任务（每日简报推送）
+     * 没有登录态，必须显式传 userId 才判得准，绝不读请求级 {@code getLoginUserId()}。
+     */
+    public boolean canReadRiskKind(String kind, Long userId) {
         if (kind == null) {
             return true;
         }
         if (PRIVATE_RISKS.contains(kind)) {
-            return businessGuard.hasPermission("channel:finance:secret");
+            return hasPermission(userId, "channel:finance:secret");
         }
         if ("payable_due".equals(kind)) {
-            return businessGuard.hasPermission("channel:finance:cost-accounting");
+            return hasPermission(userId, "channel:finance:cost-accounting");
         }
         if (Set.of("stale_opportunity", "planned_follow_up", "solution_feedback", "quote_feedback").contains(kind)) {
-            return businessGuard.hasPermission("channel:finance:presales");
+            return hasPermission(userId, "channel:finance:presales");
         }
-        return !CONTRACT_RISKS.contains(kind) || businessGuard.hasPermission("channel:finance:contract");
+        return !CONTRACT_RISKS.contains(kind) || hasPermission(userId, "channel:finance:contract");
+    }
+
+    /** userId 为空走登录态；非空时按人判定（后台任务用）。 */
+    private boolean hasPermission(Long userId, String permission) {
+        return userId == null ? businessGuard.hasPermission(permission) : businessGuard.hasPermission(userId, permission);
     }
 
     private List<ChannelRiskRespVO> collect(boolean write, Long opportunityId) {
@@ -471,7 +486,8 @@ public class ChannelReminderService {
                             + " ON p.id=a.receivable_plan_id AND p.tenant_id=a.tenant_id AND p.deleted=0 AND p.status='active'"
                             + " WHERE a.invoice_id=invoice.id AND a.tenant_id=invoice.tenant_id AND a.deleted=0 AND a.status='active'"
                             + " AND " + PLAN_INVOICED + ">" + PLAN_SETTLED + ")";
-                    due = "DATE_ADD(invoice.issued_date,INTERVAL " + days + " DAY)";
+                    // R2-10：导入发票可能没有开票日（原表未记录），用创建日兜底起算，避免这张永远的到账催款漏掉
+                    due = "DATE_ADD(COALESCE(invoice.issued_date, DATE(invoice.create_time)),INTERVAL " + days + " DAY)";
                 }
                 case "accepted_not_invoiced" -> {
                     resource = "receivable_plan"; table = "p";

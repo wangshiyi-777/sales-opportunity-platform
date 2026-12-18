@@ -44,9 +44,12 @@ public class ChannelMobileBootstrapService {
         boolean capDeliveryExec = businessGuard.hasPermission("channel:delivery-item:update-status")
                 || businessGuard.hasPermission("channel:delivery-item:update");
         boolean capDevCode = businessGuard.hasPermission("channel:project-dev:query");
+        // 十期 Batch 10：还款承诺登记与 PC 端同口径，必须同时持有 debt:create 与 finance:secret（仅总控）
+        boolean capDebtPromise = businessGuard.hasPermission("channel:debt:create") && capSecret;
 
         Map<String, Object> caps = new LinkedHashMap<>();
         caps.put("capSecret", capSecret);
+        caps.put("capDebtPromise", capDebtPromise);
         caps.put("capPresales", capPresales);
         caps.put("capCustomerContact", capCustomerContact);
         caps.put("capContractView", capContractView);

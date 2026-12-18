@@ -28,10 +28,11 @@ public class ChannelSearchService {
 
     // 菜单是「/channel/<分组>/<页面>」的完整路径，落地路由要写全，否则前端匹配不到路由、内容区是空的。
     // 分组在 channel-business-upgrade-20261105.sql 里重组过（商机 / 合同与交付 / 关系 …）。
-    private static final String ROUTE_OPPORTUNITY = "/channel/deal/opportunity";
+    /** 商机（新版里就是「项目」）直接打开那一单的项目详情 */
+    private static final String ROUTE_PROJECT_DETAIL = "/channel/project/detail?id=";
     private static final String ROUTE_PARTY = "/channel/relation?tab=party";
-    private static final String ROUTE_CONTRACT = "/channel/contract-delivery/contract";
-    private static final String ROUTE_PROJECT = "/channel/contract-delivery/project";
+    private static final String ROUTE_CONTRACT = "/channel/ledger-detail/contract-delivery/contract";
+    private static final String ROUTE_PROJECT = "/channel/ledger-detail/contract-delivery/project";
 
     @Resource
     private JdbcTemplate jdbcTemplate;
@@ -49,7 +50,7 @@ public class ChannelSearchService {
         Long tenant = ChannelTenantContext.tenantId();
 
         // 商机：副标题给「客户 · 渠道」，和列表页第一列保持一致
-        result.addAll(rows("opportunity", "商机", ROUTE_OPPORTUNITY,
+        result.addAll(rows("opportunity", "商机", row -> ROUTE_PROJECT_DETAIL + row.get("id"),
                 jdbcTemplate.queryForList("SELECT o.id, o.name, o.code, o.stage,"
                         + " cp.name AS customer_name, ch.name AS channel_name FROM channel_opportunity o"
                         + " LEFT JOIN channel_party cp ON cp.id = o.collection_party_id AND cp.tenant_id = o.tenant_id"
@@ -61,23 +62,27 @@ public class ChannelSearchService {
                 row -> StrUtil.join(" · ", nonBlank(row.get("customer_name"), row.get("channel_name")))));
 
         // 客户 / 渠道
-        result.addAll(rows("party", "客户与渠道", ROUTE_PARTY,
+        result.addAll(rows("party", "客户与渠道", row -> ROUTE_PARTY,
                 jdbcTemplate.queryForList("SELECT id, name, code, kind FROM channel_party"
                         + " WHERE tenant_id=? AND deleted=0 AND (name LIKE ? OR code LIKE ?)"
                         + " ORDER BY id DESC LIMIT ?", tenant, like, like, PER_TYPE_LIMIT),
                 row -> "organization".equals(String.valueOf(row.get("kind"))) ? "组织" : "个人"));
 
         // 合同
-        result.addAll(rows("contract", "合同", ROUTE_CONTRACT,
-                jdbcTemplate.queryForList("SELECT c.id, c.name, c.code, c.external_no, c.status FROM channel_contract c"
+        result.addAll(rows("contract", "合同", row -> projectRouteOr(row, ROUTE_CONTRACT),
+                jdbcTemplate.queryForList("SELECT c.id, c.name, c.code, c.external_no, c.status, op.id AS opportunity_id"
+                        + " FROM channel_contract c"
+                        + " LEFT JOIN channel_opportunity op ON op.id=c.opportunity_id AND op.tenant_id=c.tenant_id AND op.deleted=0"
                         + " WHERE c.tenant_id=? AND c.deleted=0 AND (c.name LIKE ? OR c.code LIKE ? OR c.external_no LIKE ?)"
+                        // 合同按所属商机可见性过滤，不能让人搜到别人单子上的合同
+                        + " AND (op.id IS NULL OR " + businessGuard.visibility("op", false) + ")"
                         + " ORDER BY c.id DESC LIMIT ?", tenant, like, like, like, PER_TYPE_LIMIT),
                 row -> StrUtil.isBlank(String.valueOf(row.get("external_no")))
                         ? null : "对方编号 " + row.get("external_no")));
 
         // 交付项目
-        result.addAll(rows("project", "交付项目", ROUTE_PROJECT,
-                jdbcTemplate.queryForList("SELECT p.id, p.name, p.code, p.status FROM channel_project p"
+        result.addAll(rows("project", "交付项目", row -> projectRouteOr(row, ROUTE_PROJECT),
+                jdbcTemplate.queryForList("SELECT p.id, p.name, p.code, p.status, op.id AS opportunity_id FROM channel_project p"
                         + " LEFT JOIN channel_opportunity op ON op.id=p.opportunity_id AND op.tenant_id=p.tenant_id AND op.deleted=0"
                         + " WHERE p.tenant_id=? AND p.deleted=0 AND (p.name LIKE ? OR p.code LIKE ?)"
                         // 内部项目（没有商机）人人可搜；外部项目按所属商机可见性过滤
@@ -88,7 +93,14 @@ public class ChannelSearchService {
         return result;
     }
 
-    private List<Map<String, Object>> rows(String type, String typeLabel, String route,
+    /** 挂在商机上的合同 / 交付项目直接进那一单的项目详情；没有商机的（内部项目等）退回台账列表 */
+    private static String projectRouteOr(Map<String, Object> row, String fallback) {
+        Object opportunityId = row.get("opportunity_id");
+        return opportunityId == null ? fallback : ROUTE_PROJECT_DETAIL + opportunityId;
+    }
+
+    private List<Map<String, Object>> rows(String type, String typeLabel,
+                                           java.util.function.Function<Map<String, Object>, String> route,
                                            List<Map<String, Object>> found,
                                            java.util.function.Function<Map<String, Object>, String> subtitle) {
         List<Map<String, Object>> list = new ArrayList<>();
@@ -99,7 +111,7 @@ public class ChannelSearchService {
             item.put("id", ((Number) row.get("id")).longValue());
             item.put("title", row.get("name"));
             item.put("subtitle", subtitle.apply(row));
-            item.put("route", route);
+            item.put("route", route.apply(row));
             list.add(item);
         }
         return list;

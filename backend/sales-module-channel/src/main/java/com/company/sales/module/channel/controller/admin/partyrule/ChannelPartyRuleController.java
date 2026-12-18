@@ -34,14 +34,14 @@ public class ChannelPartyRuleController {
 
     @PostMapping("/create")
     @Operation(summary = "新增合作底线规则")
-    @PreAuthorize("@ss.hasPermission('channel:party-rule:query')")
+    @PreAuthorize("@ss.hasPermission('channel:party-rule:create')")
     public CommonResult<Long> create(@Valid @RequestBody PartyRuleSaveReqVO request) {
         return success(ruleService.create(request));
     }
 
     @PutMapping("/update")
     @Operation(summary = "修改合作底线规则")
-    @PreAuthorize("@ss.hasPermission('channel:party-rule:query')")
+    @PreAuthorize("@ss.hasPermission('channel:party-rule:update')")
     public CommonResult<Boolean> update(@Valid @RequestBody PartyRuleSaveReqVO request) {
         ruleService.update(request);
         return success(true);
@@ -49,7 +49,7 @@ public class ChannelPartyRuleController {
 
     @DeleteMapping("/delete")
     @Operation(summary = "删除合作底线规则")
-    @PreAuthorize("@ss.hasPermission('channel:party-rule:query')")
+    @PreAuthorize("@ss.hasPermission('channel:party-rule:delete')")
     public CommonResult<Boolean> delete(@RequestParam("id") Long id) {
         ruleService.delete(id);
         return success(true);

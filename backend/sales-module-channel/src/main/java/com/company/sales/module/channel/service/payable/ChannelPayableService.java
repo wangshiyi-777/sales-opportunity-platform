@@ -117,7 +117,7 @@ public class ChannelPayableService {
     public Long create(PayableSaveReqVO request) {
         businessGuard.requirePermission("channel:payable:create");
         businessGuard.requirePermission("channel:finance:cost-accounting");
-        businessGuard.lockOpportunity(request.getOpportunityId());
+        businessGuard.lockOpportunityForFinance(request.getOpportunityId());
         validate(request, null);
         String actor = businessGuard.actor().toString();
         String status = normalizeStatus(request.getStatus());
@@ -169,14 +169,25 @@ public class ChannelPayableService {
         Long requestedOpportunity = request.getOpportunityId();
         Long originalOpportunity = before.getOpportunityId();
         if (!Objects.equals(originalOpportunity, requestedOpportunity)) {
-            businessGuard.lockOpportunity(Math.min(originalOpportunity, requestedOpportunity));
-            businessGuard.lockOpportunity(Math.max(originalOpportunity, requestedOpportunity));
+            businessGuard.lockOpportunityForFinance(Math.min(originalOpportunity, requestedOpportunity));
+            businessGuard.lockOpportunityForFinance(Math.max(originalOpportunity, requestedOpportunity));
         } else {
-            businessGuard.lockOpportunity(originalOpportunity);
+            businessGuard.lockOpportunityForFinance(originalOpportunity);
         }
         PayableRespVO current = find(request.getId());
         if (!Objects.equals(originalOpportunity, current.getOpportunityId())) {
             throw exception(INVALID_REFERENCE);
+        }
+        // R5-07 / P2-6：先比版本（两个前端入口都必须带 lock_version），版本过期统一提示，再判已付款等其它约束。
+        // 这样并发编辑时先报「已被他人修改」，不会被「已付款」等后续提示掩盖真正原因。
+        if (request.getLockVersion() == null) {
+            throw new ServiceException(com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_CONFIGURATION.getCode(),
+                    "缺少数据版本号，请刷新页面后重试");
+        }
+        int currentVersion = current.getLockVersion() == null ? 0 : current.getLockVersion();
+        if (request.getLockVersion() != currentVersion) {
+            throw new ServiceException(com.company.sales.module.channel.enums.ErrorCodeConstants.VERSION_CONFLICT.getCode(),
+                    "这笔应付已被他人修改，请刷新后重试");
         }
         // 四期（D-6）：已付款的应付，金额、商机、付款状态都不允许再改（否则资金池和成本口径会失真）
         if ("paid".equals(normalizeStatus(current.getStatus()))) {
@@ -198,14 +209,17 @@ public class ChannelPayableService {
             requireCondition(request.getLinkedReceivablePlanId());
             requireAvailableCash(requestedOpportunity, request.getId(), request.getAmount(), request.getAllowAdvanceFunding());
         }
+        int nextVersion = currentVersion + 1;
         int updated = jdbcTemplate.update("UPDATE channel_payable SET opportunity_id=?,contract_id=?,payee=?,amount=?,due_date=?,"
-                        + "status=?,paid_date=?,remark=?,updater=? WHERE id=? AND tenant_id=? AND deleted=0",
+                        + "status=?,paid_date=?,remark=?,updater=?,lock_version=? WHERE id=? AND tenant_id=? AND deleted=0"
+                        + " AND lock_version=?",
                 requestedOpportunity, request.getContractId(), StrUtil.maxLength(request.getPayee().trim(), 190),
                 request.getAmount(), toDate(request.getDueDate()), status, toDate(paidDate(request, status)),
                 StrUtil.maxLength(StrUtil.trimToNull(request.getRemark()), 490), businessGuard.actor().toString(),
-                request.getId(), ChannelTenantContext.tenantId());
+                nextVersion, request.getId(), ChannelTenantContext.tenantId(), currentVersion);
         if (updated != 1) {
-            throw exception(INVALID_REFERENCE);
+            throw new ServiceException(com.company.sales.module.channel.enums.ErrorCodeConstants.VERSION_CONFLICT.getCode(),
+                    "这笔应付已被他人修改，请刷新后重试");
         }
         businessGuard.record(requestedOpportunity, "payable", request.getId(), "update",
                 Map.of("amount", current.getAmount(), "status", current.getStatus()),
@@ -218,7 +232,7 @@ public class ChannelPayableService {
         businessGuard.requirePermission("channel:payable:update");
         businessGuard.requirePermission("channel:finance:cost-accounting");
         Long opportunityId = find(id).getOpportunityId();
-        businessGuard.lockOpportunity(opportunityId);
+        businessGuard.lockOpportunityForFinance(opportunityId);
         PayableRespVO payable = find(id);
         if (!Objects.equals(opportunityId, payable.getOpportunityId())) {
             throw exception(INVALID_REFERENCE);
@@ -228,8 +242,8 @@ public class ChannelPayableService {
         }
         requireCondition(payable.getLinkedReceivablePlanId());
         requireAvailableCash(opportunityId, null, payable.getAmount(), allowAdvanceFunding);
-        jdbcTemplate.update("UPDATE channel_payable SET status='paid', paid_date=CURRENT_DATE, updater=?"
-                        + " WHERE id=? AND tenant_id=? AND deleted=0",
+        jdbcTemplate.update("UPDATE channel_payable SET status='paid', paid_date=CURRENT_DATE, updater=?,"
+                        + " lock_version=lock_version+1 WHERE id=? AND tenant_id=? AND deleted=0",
                 businessGuard.actor().toString(), id, ChannelTenantContext.tenantId());
         businessGuard.record(opportunityId, "payable", id, "confirm_pay",
                 null, Map.of("amount", payable.getAmount()), "确认应付已付");
@@ -241,7 +255,7 @@ public class ChannelPayableService {
         businessGuard.requirePermission("channel:finance:cost-accounting");
         PayableRespVO before = find(id);
         Long opportunityId = before.getOpportunityId();
-        businessGuard.lockOpportunity(opportunityId);
+        businessGuard.lockOpportunityForFinance(opportunityId);
         // 四期（D-6）：已付款的应付删掉后，资金池会凭空变多。已付只能冲销，不能删。
         if ("paid".equals(normalizeStatus(before.getStatus()))) {
             throw new ServiceException(com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_STATE.getCode(),
@@ -384,6 +398,8 @@ public class ChannelPayableService {
         vo.setStatus((String) row.get("status"));
         vo.setPaidDate(toLocalDate(row.get("paid_date")));
         vo.setRemark((String) row.get("remark"));
+        Number version = (Number) row.get("lock_version");
+        vo.setLockVersion(version == null ? 0 : version.intValue());
         return vo;
     }
 

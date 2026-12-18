@@ -44,6 +44,8 @@ public class ChannelPartyHealthService {
 
     public PartyHealthRespVO get(Long channelPartyId) {
         businessGuard.requirePermission("channel:debt:query");
+        // R6-14：健康度由渠道画像（含全量欠款）算得，与画像/欠款页一致需 finance:secret
+        businessGuard.requirePermission("channel:finance:secret");
         PartyProfileRespVO profile = profileService.get(channelPartyId);
         PartyHealthRespVO vo = compute(profile);
         applyTrend(vo);
@@ -53,6 +55,8 @@ public class ChannelPartyHealthService {
 
     public List<PartyHealthRespVO> list() {
         businessGuard.requirePermission("channel:debt:query");
+        // R6-14：同上，需 finance:secret
+        businessGuard.requirePermission("channel:finance:secret");
         List<PartyHealthRespVO> result = new ArrayList<>();
         for (PartyProfileRespVO profile : profileService.list()) {
             PartyHealthRespVO vo = compute(profile);

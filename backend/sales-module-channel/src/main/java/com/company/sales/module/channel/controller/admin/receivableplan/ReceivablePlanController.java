@@ -43,6 +43,9 @@ public class ReceivablePlanController {
     @Resource
     private ReceivablePlanService receivablePlanService;
 
+    @Resource
+    private com.company.sales.module.channel.service.finance.ChannelFinanceReadGuard financeReadGuard;
+
     @PostMapping("/create")
     @PreAuthorize("@ss.hasPermission('channel:receivable-plan:create')")
     public CommonResult<Long> createReceivablePlan(@Valid @RequestBody ReceivablePlanSaveReqVO reqVO) { return success(receivablePlanService.createReceivablePlan(reqVO)); }
@@ -70,6 +73,8 @@ public class ReceivablePlanController {
     @Parameter(name = "id", description = "编号", required = true, example = "1024")
     @PreAuthorize("@ss.hasPermission('channel:receivable-plan:query')")
     public CommonResult<ReceivablePlanRespVO> getReceivablePlan(@RequestParam("id") Long id) {
+        // F-12：应收期次金额要求合同经办门槛，不能读纯交付协助的单子
+        financeReadGuard.requireReadByPlan(id);
         ReceivablePlanDO receivablePlan = receivablePlanService.getReceivablePlan(id);
         ReceivablePlanRespVO response = BeanUtils.toBean(receivablePlan, ReceivablePlanRespVO.class);
         if (response != null) fillTotals(List.of(response));
@@ -80,7 +85,10 @@ public class ReceivablePlanController {
     @Operation(summary = "获得本方合同应收计划分页")
     @PreAuthorize("@ss.hasPermission('channel:receivable-plan:query')")
     public CommonResult<PageResult<ReceivablePlanRespVO>> getReceivablePlanPage(@Valid ReceivablePlanPageReqVO pageReqVO) {
-        PageResult<ReceivablePlanDO> pageResult = receivablePlanService.getReceivablePlanPage(pageReqVO);
+        // F-12/P1#3：分页与导出同门槛；「商务或纯财务」视图下查询，total 由数据库算（消除分页错位与 N 次关系查询）
+        financeReadGuard.requireRead(null);
+        PageResult<ReceivablePlanDO> pageResult = financeReadGuard.withFinanceReadScope(
+                () -> receivablePlanService.getReceivablePlanPage(pageReqVO));
         PageResult<ReceivablePlanRespVO> response = BeanUtils.toBean(pageResult, ReceivablePlanRespVO.class);
         fillTotals(response.getList());
         return success(response);
@@ -92,11 +100,15 @@ public class ReceivablePlanController {
     @ApiAccessLog(operateType = EXPORT)
     public void exportReceivablePlanExcel(@Valid ReceivablePlanPageReqVO pageReqVO,
               HttpServletResponse response) throws IOException {
-        pageReqVO.setPageSize(PageParam.PAGE_SIZE_NONE);
-        List<ReceivablePlanDO> list = receivablePlanService.getReceivablePlanPage(pageReqVO).getList();
-        // 导出 Excel
-        ExcelUtils.write(response, "本方合同应收计划.xls", "数据", ReceivablePlanRespVO.class,
-                        BeanUtils.toBean(list, ReceivablePlanRespVO.class));
+        // F-12：导出应收计划同门槛
+        financeReadGuard.requireRead(null);
+        pageReqVO.setPageSize(com.company.sales.module.channel.util.ChannelExportLimiter.cap());
+        List<ReceivablePlanDO> list = financeReadGuard.withFinanceReadScope(
+                () -> receivablePlanService.getReceivablePlanPage(pageReqVO).getList());
+        com.company.sales.module.channel.util.ChannelExportLimiter.assertWithinLimit(list, "合同 / 到期日");
+        List<ReceivablePlanRespVO> export = BeanUtils.toBean(list, ReceivablePlanRespVO.class);
+        fillTotals(export);
+        ExcelUtils.write(response, "本方合同应收计划.xls", "数据", ReceivablePlanRespVO.class, export);
     }
 
     private void fillTotals(List<ReceivablePlanRespVO> plans) {

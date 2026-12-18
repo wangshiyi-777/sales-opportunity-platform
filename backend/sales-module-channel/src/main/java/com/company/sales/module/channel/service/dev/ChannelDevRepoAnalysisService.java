@@ -16,12 +16,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.Set;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Pattern;
 
 import static com.company.sales.framework.common.exception.util.ServiceExceptionUtil.exception;
 import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_REFERENCE;
@@ -48,31 +45,6 @@ public class ChannelDevRepoAnalysisService {
     private static final int KEY_FILE_BUDGET = 60000;
     private static final int COMMIT_BUDGET = 8000;
     private static final int HISTORY_KEEP = 3;
-
-    /** 依赖与构建产物、二进制不进文件树 */
-    private static final Pattern SKIP_PATH = Pattern.compile(
-            "(^|/)(node_modules|dist|build|target|out|\\.git|\\.idea|vendor|coverage)(/|$)|\\."
-                    + "(png|jpe?g|gif|svg|ico|webp|woff2?|ttf|eot|mp4|zip|jar|war|class|so|dll|exe|pdf)$",
-            Pattern.CASE_INSENSITIVE);
-
-    /** 按优先级取的关键文件（正则，匹配完整路径） */
-    private static final List<Pattern> KEY_FILE_PATTERNS = List.of(
-            Pattern.compile("(^|/)(README|readme)\\.(md|txt)$", Pattern.CASE_INSENSITIVE),
-            Pattern.compile("(^|/)docs?/[^/]+\\.(md|txt)$", Pattern.CASE_INSENSITIVE),
-            Pattern.compile("(^|/)(package\\.json|pom\\.xml|build\\.gradle|go\\.mod|requirements\\.txt|composer\\.json)$"),
-            Pattern.compile("(^|/)src/(router|routes|menu|menus)[^/]*\\.(js|ts|vue|json)$", Pattern.CASE_INSENSITIVE),
-            Pattern.compile("(^|/)(application|bootstrap)[^/]*\\.(yml|yaml|properties)$"),
-            Pattern.compile("(^|/)(docker-compose[^/]*\\.(yml|yaml)|\\.env(\\.[a-z]+)?)$"),
-            // 后端接口清单（只取类名与映射路径，不取实现）、菜单初始化 SQL、页面标题/多语言
-            Pattern.compile("(^|/)src/main/java/.*Controller\\.java$"),
-            Pattern.compile("(^|/)[^/]*(menu|init|seed)[^/]*\\.sql$", Pattern.CASE_INSENSITIVE),
-            Pattern.compile("(^|/)(i18n|locales?|lang)/[^/]+\\.(json|ts|js|yml)$", Pattern.CASE_INSENSITIVE),
-            Pattern.compile("(^|/)src/(views|pages)/[^/]+/index\\.(vue|tsx|jsx)$", Pattern.CASE_INSENSITIVE),
-            // uni-app / 小程序页面（页面路径本身就是功能清单）
-            Pattern.compile("(^|/)pages/[^/]+/[^/]+\\.(vue|nvue|json)$", Pattern.CASE_INSENSITIVE),
-            // 前端路由 / 菜单配置（路径与标题能直接反映功能）
-            Pattern.compile("(^|/)src/router/[^/]+\\.(ts|js)$", Pattern.CASE_INSENSITIVE),
-            Pattern.compile("(^|/)src/(api|services)/[^/]+\\.(ts|js)$", Pattern.CASE_INSENSITIVE));
 
     @Resource private DevRepositoryMapper repositoryMapper;
     @Resource private DevRepoAnalysisMapper analysisMapper;
@@ -122,25 +94,30 @@ public class ChannelDevRepoAnalysisService {
         // 入队后立即在后台跑一次，不用等下一轮定时任务（最长 5 分钟）；
         // 仍然走队列本身，所以额度、并发、尝试次数三道闸都还在
         Long tenantId = ChannelTenantContext.tenantId();
-        manualPool.submit(() -> {
-            com.company.sales.framework.tenant.core.context.TenantContextHolder.setTenantId(tenantId);
-            try {
-                analyzePendingInternal(2);
-            } catch (RuntimeException error) {
-                log.warn("[queueManualAnalysis][立即分析失败：{}]", error.getMessage());
-            } finally {
-                com.company.sales.framework.tenant.core.context.TenantContextHolder.clear();
-            }
-        });
+        try {
+            manualPool.submit(() -> {
+                com.company.sales.framework.tenant.core.context.TenantContextHolder.setTenantId(tenantId);
+                try {
+                    analyzePendingInternal(2);
+                } catch (RuntimeException error) {
+                    log.warn("[queueManualAnalysis][立即分析失败：{}]", error.getMessage());
+                } finally {
+                    com.company.sales.framework.tenant.core.context.TenantContextHolder.clear();
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException rejected) {
+            // 队列满：仓库已是 queued 状态，交给定时任务兜底，这里回友好提示（P1-9）
+            log.warn("[queueManualAnalysis][队列已满，转由定时任务处理]");
+            throw new com.company.sales.framework.common.exception.ServiceException(
+                    com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_STATE.getCode(),
+                    "分析队列已满，已排队稍后处理，请勿重复点击");
+        }
     }
 
-    /** 手动分析入队后立即跑一次用的线程池（单线程即可，避免手动连点把并发打爆） */
-    private final java.util.concurrent.ExecutorService manualPool =
-            java.util.concurrent.Executors.newSingleThreadExecutor(runnable -> {
-                Thread thread = new Thread(runnable, "dev-manual-analysis");
-                thread.setDaemon(true);
-                return thread;
-            });
+    /** 手动分析入队后立即跑一次用的线程池（单线程即可，避免手动连点把并发打爆；Spring 托管、有界、优雅停机，R6-15） */
+    @org.springframework.beans.factory.annotation.Qualifier("channelDevAnalysisExecutor")
+    @Resource
+    private org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor manualPool;
 
     /** 批量分析：把所有还没分析/分析失败的仓库一次性入队，并立刻跑起来 */
     public int queueAllManual() {
@@ -157,22 +134,27 @@ public class ChannelDevRepoAnalysisService {
                 .content("入队", queued + " 个仓库")
                 .success("批量分析已入队 " + queued + " 个仓库");
         // 立刻在后台跑，不用等定时任务
-        manualPool.submit(() -> {
-            com.company.sales.framework.tenant.core.context.TenantContextHolder.setTenantId(tenant);
-            try {
-                // 分批跑，直到队列空或额度/异常打断
-                for (int round = 0; round < 200; round++) {
-                    int done = analyzePendingInternal(4);
-                    if (done == 0) {
-                        break;
+        try {
+            manualPool.submit(() -> {
+                com.company.sales.framework.tenant.core.context.TenantContextHolder.setTenantId(tenant);
+                try {
+                    // 分批跑，直到队列空或额度/异常打断
+                    for (int round = 0; round < 200; round++) {
+                        int done = analyzePendingInternal(4);
+                        if (done == 0) {
+                            break;
+                        }
                     }
+                } catch (RuntimeException error) {
+                    log.warn("[queueAllManual][批量分析中断：{}]", error.getMessage());
+                } finally {
+                    com.company.sales.framework.tenant.core.context.TenantContextHolder.clear();
                 }
-            } catch (RuntimeException error) {
-                log.warn("[queueAllManual][批量分析中断：{}]", error.getMessage());
-            } finally {
-                com.company.sales.framework.tenant.core.context.TenantContextHolder.clear();
-            }
-        });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException rejected) {
+            // 队列满：已入队的仓库交给定时任务兜底（P1-9）
+            log.warn("[queueAllManual][队列已满，{} 个仓库转由定时任务处理]", queued);
+        }
         return queued;
     }
 
@@ -201,6 +183,9 @@ public class ChannelDevRepoAnalysisService {
         result.put("attempts", rows.isEmpty() ? 0 : rows.get(0).get("analysis_attempts"));
         DevRepoAnalysisDO latest = analysisMapper.selectLatest(repositoryId);
         result.put("error", latest == null ? null : latest.getError());
+        // P2-A：同样带上中文原因，前端展示直接用，不再重复一套规则
+        result.put("errorReason", latest == null || StrUtil.isBlank(latest.getError()) ? null
+                : DevErrorHint.of(latest.getError()).reason());
         // 分析进度「已读 x / y 个关键文件」，抽屉轮询时跟着更新
         List<Map<String, Object>> progress = jdbcTemplate.queryForList("SELECT progress_done, progress_total"
                 + " FROM channel_dev_run_log WHERE tenant_id=? AND deleted=0 AND repository_id=?"
@@ -423,12 +408,26 @@ public class ChannelDevRepoAnalysisService {
 
     public DevRepoAnalysisDO latest(Long repositoryId) {
         businessGuard.requirePermission("channel:project-dev:query");
-        return analysisMapper.selectLatest(repositoryId);
+        DevRepoAnalysisDO analysis = analysisMapper.selectLatest(repositoryId);
+        fillErrorReason(analysis);
+        return analysis;
+    }
+
+    /** P2-A：失败时用 DevErrorHint 给出中文原因（前端不再自己维护一份规则表），原始 error 仍在 error 字段 */
+    private static void fillErrorReason(DevRepoAnalysisDO analysis) {
+        if (analysis != null && StrUtil.isNotBlank(analysis.getError())) {
+            analysis.setErrorReason(DevErrorHint.of(analysis.getError()).reason());
+        }
     }
 
     public List<DevRepoAnalysisDO> history(Long repositoryId) {
         businessGuard.requirePermission("channel:project-dev:query");
-        return analysisMapper.selectByRepository(repositoryId);
+        List<DevRepoAnalysisDO> history = analysisMapper.selectByRepository(repositoryId);
+        // P2-A：历史列表也带上中文原因，前端不必自己再推断
+        if (history != null) {
+            history.forEach(ChannelDevRepoAnalysisService::fillErrorReason);
+        }
+        return history;
     }
 
     // ------------------------------------------------------------------
@@ -574,42 +573,12 @@ public class ChannelDevRepoAnalysisService {
 
     /** 打码了几处：直接数正则命中次数，不用长度差估 */
     static int redactedCount(String text) {
-        int count = 0;
-        for (Pattern pattern : SECRETS) {
-            java.util.regex.Matcher matcher = pattern.matcher(text);
-            while (matcher.find()) {
-                count++;
-            }
-        }
-        return count;
+        return ChannelDevRepoAnalysisSupport.redactedCount(text);
     }
 
     /** 分析报告的项目类型 → 仓库角色 */
     static String mapRole(String projectType) {
-        String value = StrUtil.blankToDefault(projectType, "");
-        if (value.contains("小程序")) {
-            return "小程序";
-        }
-        if (value.contains("管理后台")) {
-            return "管理后台";
-        }
-        if (value.contains("接口") || value.contains("服务")) {
-            return "接口服务";
-        }
-        if (value.contains("组件")) {
-            return "组件库";
-        }
-        if (value.contains("脚手架") || value.contains("模板")) {
-            return "脚手架";
-        }
-        if (value.contains("后端")) {
-            return "后端";
-        }
-        if (value.contains("H5") || value.contains("h5") || value.contains("移动") || value.contains("前端")
-                || value.contains("大屏")) {
-            return "前端";
-        }
-        return null;
+        return ChannelDevRepoAnalysisSupport.mapRole(projectType);
     }
 
     /** 文件树超预算就按目录聚合，保证关键文件还有额度 */
@@ -618,48 +587,12 @@ public class ChannelDevRepoAnalysisService {
     }
 
     static TreeText compressTree(List<String> tree, int budget) {
-        List<String> paths = new ArrayList<>();
-        int filtered = 0;
-        for (String path : tree) {
-            if (SKIP_PATH.matcher(path).find()) {
-                filtered++;
-            } else {
-                paths.add(path);
-            }
-        }
-        String joined = String.join("\n", paths);
-        if (joined.length() <= budget) {
-            return new TreeText(joined, tree.size(), filtered, paths.size(), false);
-        }
-        Map<String, Integer> dirs = new LinkedHashMap<>();
-        for (String path : paths) {
-            String[] parts = path.split("/");
-            String dir = parts.length == 1 ? "(根目录)"
-                    : parts[0] + (parts.length > 2 ? "/" + parts[1] : "") + "/";
-            dirs.merge(dir, 1, Integer::sum);
-        }
-        StringBuilder compressed = new StringBuilder();
-        dirs.forEach((dir, count) -> compressed.append(dir).append("  (").append(count).append(" 个文件)\n"));
-        return new TreeText(StrUtil.maxLength(compressed.toString(), budget), tree.size(), filtered,
-                paths.size(), true);
+        return ChannelDevRepoAnalysisSupport.compressTree(tree, budget);
     }
 
     /** Controller 只留类名与映射路径，不把实现送出去 */
     static String condense(String path, String content) {
-        if (!path.endsWith("Controller.java")) {
-            return content;
-        }
-        StringBuilder condensed = new StringBuilder();
-        for (String line : content.split("\n")) {
-            String trimmed = line.trim();
-            if (trimmed.startsWith("@RequestMapping") || trimmed.startsWith("@GetMapping")
-                    || trimmed.startsWith("@PostMapping") || trimmed.startsWith("@PutMapping")
-                    || trimmed.startsWith("@DeleteMapping") || trimmed.startsWith("public class")
-                    || trimmed.startsWith("class ") || trimmed.startsWith("public interface")) {
-                condensed.append(trimmed).append("\n");
-            }
-        }
-        return condensed.toString();
+        return ChannelDevRepoAnalysisSupport.condense(path, content);
     }
 
     /** 关键文件 + 为什么读它 */
@@ -668,66 +601,16 @@ public class ChannelDevRepoAnalysisService {
 
     /** 文件模式 → 中文说明（分析过程里要写「为什么读它」） */
     private static String reasonOf(String path) {
-        String lower = path.toLowerCase();
-        if (lower.contains("readme")) return "项目说明";
-        if (lower.startsWith("docs/") || lower.contains("/docs/")) return "文档";
-        if (lower.endsWith("package.json") || lower.endsWith("pom.xml") || lower.endsWith("build.gradle")) return "依赖与技术栈";
-        if (lower.contains("router") || lower.contains("route")) return "路由";
-        if (lower.contains("menu")) return "菜单初始化";
-        if (lower.contains("application") && lower.endsWith(".yml")) return "配置";
-        if (lower.contains("docker") || lower.contains(".env")) return "部署配置";
-        if (lower.contains("controller")) return "接口清单";
-        if (lower.contains("init") && lower.endsWith(".sql")) return "菜单初始化";
-        if (lower.contains("i18n") || lower.contains("locale")) return "页面文字";
-        if (lower.contains("pages.json") || lower.contains("pages/")) return "小程序页面";
-        if (lower.endsWith("index.vue") || lower.endsWith("index.tsx")) return "页面";
-        if (lower.contains("/api/") || lower.endsWith("api.ts")) return "接口清单";
-        return "关键文件";
+        return ChannelDevRepoAnalysisSupport.reasonOf(path);
     }
 
     private List<KeyFile> pickKeyFiles(List<String> tree) {
-        List<KeyFile> picked = new ArrayList<>();
-        Set<String> seen = new HashSet<>();
-        for (Pattern pattern : KEY_FILE_PATTERNS) {
-            for (String path : tree) {
-                if (SKIP_PATH.matcher(path).find()) {
-                    continue;
-                }
-                if (pattern.matcher(path).find() && seen.add(path)) {
-                    picked.add(new KeyFile(path, reasonOf(path)));
-                }
-                if (picked.size() >= KEY_FILE_LIMIT) {
-                    return picked;
-                }
-            }
-        }
-        return picked;
+        return ChannelDevRepoAnalysisSupport.pickKeyFiles(tree);
     }
 
     /** 脱敏：密钥、令牌、密码、AccessKey、私钥块、连接串里的密码 */
-    private static final Pattern[] SECRETS = {
-            // JSON 写法："password": "xxx"
-            Pattern.compile("(?i)\"(api[_-]?key|secret|token|password|passwd|pwd|access[_-]?key|private[_-]?key)\"\\s*:\\s*\"([^\"]{4,})\""),
-            Pattern.compile("(?i)(api[_-]?key|secret|token|password|passwd|pwd|access[_-]?key|private[_-]?key)\\s*[:=]\\s*[\"']?([A-Za-z0-9_\\-/+.]{6,})"),
-            Pattern.compile("-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----"),
-            Pattern.compile("(?i)((?:jdbc|mysql|redis|mongodb)[^\\s\"']*://[^\\s\"']*:)([^\\s\"'@]+)(@)")};
-
     static String sanitize(String text) {
-        String result = text;
-        for (Pattern pattern : SECRETS) {
-            result = pattern.matcher(result).replaceAll(match -> {
-                if (match.groupCount() >= 3 && "@".equals(match.group(3))) {
-                    return match.group(1) + "***" + match.group(3);
-                }
-                if (match.groupCount() >= 2) {
-                    // JSON 写法保留引号结构，值打码
-                    return match.group(0).contains(":\"") || match.group(0).contains(": \"")
-                            ? "\"" + match.group(1) + "\": \"***\"" : match.group(1) + "=***";
-                }
-                return "***";
-            });
-        }
-        return result;
+        return ChannelDevRepoAnalysisSupport.sanitize(text);
     }
 
     /** 校验结果：报告 + 过程（删掉了什么、为什么） */
@@ -775,32 +658,12 @@ public class ChannelDevRepoAnalysisService {
 
     /** 客户名出现在哪个文件：在输入里往前找最近的「--- 文件 ---」标题 */
     private static String findSource(String input, String name) {
-        int idx = input.indexOf(name);
-        if (idx < 0) {
-            return "—";
-        }
-        String before = input.substring(0, idx);
-        int mark = before.lastIndexOf("--- ");
-        if (mark < 0) {
-            return "文件树";
-        }
-        int end = before.indexOf(" ---", mark);
-        return end > mark ? before.substring(mark + 4, end).trim() : "文件树";
+        return ChannelDevRepoAnalysisSupport.findSource(input, name);
     }
 
     /** 依据命中文件树：完全相等，或 AI 给的是目录（前缀），或给了文件名（后缀） */
     static boolean hitTree(List<String> tree, String path) {
-        if (StrUtil.isBlank(path)) {
-            return false;
-        }
-        String value = path.trim();
-        String prefix = value.endsWith("/") ? value : value + "/";
-        for (String item : tree) {
-            if (item.equals(value) || item.startsWith(prefix)) {
-                return true;
-            }
-        }
-        return false;
+        return ChannelDevRepoAnalysisSupport.hitTree(tree, path);
     }
 
     private void persist(DevRepoAnalysisDO task, Report report, ChannelAgentLlmClient.LlmResult llm, long start,

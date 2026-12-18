@@ -113,6 +113,15 @@ public class ChannelShareLinkService {
 
     public void revoke(Long id) {
         businessGuard.requirePermission("channel:debt:delete");
+        // R10-03：吊销前必须确认这个链接所属商机在当前账号可见/可写范围内，
+        // 否则拿到任意链接编号就能吊销同事分享出去的链接（水平越权）。
+        Integer visible = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_share_link l"
+                        + " JOIN channel_opportunity op ON op.id=l.opportunity_id AND op.tenant_id=l.tenant_id AND op.deleted=0"
+                        + " WHERE l.id=? AND l.tenant_id=? AND l.deleted=0 AND " + businessGuard.visibility("op", true),
+                Integer.class, id, ChannelTenantContext.tenantId());
+        if (visible == null || visible == 0) {
+            throw exception(INVALID_REFERENCE);
+        }
         int updated = jdbcTemplate.update("UPDATE channel_share_link SET status='revoked', updater=? WHERE id=? AND tenant_id=? AND deleted=0",
                 businessGuard.actor().toString(), id, ChannelTenantContext.tenantId());
         if (updated != 1) {

@@ -30,6 +30,41 @@ public final class DevErrorHint {
         if (upper.contains("404")) {
             return new Hint("仓库已删除或改名", "下次同步目录后会标记已删除，不用处理");
         }
+        // P1-B：线上排查发现 `Cannot run program "git" (in directory "...")` 的真实原因是
+        // `posix_spawn failed, error: 11 (Resource temporarily unavailable)`——也就是进程/线程数触顶，
+        // 不是没装 git，也不一定是目录没了。先识别这一种，避免误报。
+        if (upper.contains("POSIX_SPAWN") || value.contains("Resource temporarily unavailable")
+                || upper.contains("TOO MANY OPEN FILES") || value.contains("EAGAIN")) {
+            return new Hint("服务器进程/资源紧张，git 起不来", "稍后自动重试；长时间不停就重启后端服务或调高进程上限");
+        }
+        // 代码副本目录确实不在了（被清理）：只认我们自己在 git()/gitCatFileBatch() 抛的那句，
+        // 不再用模糊的 No such file or directory（会误吞其它文件缺失）。
+        if (value.contains("代码副本目录不存在（可能已被清理）")) {
+            return new Hint("代码副本不在了（可能被清理）", "点这个仓库「重新克隆」，下次分析会自动重建副本");
+        }
+        // 目录在、但 start() 抛了我们固定的「服务器找不到 git 程序」——这才是真没装 git
+        if (value.contains("服务器找不到 git 程序")) {
+            return new Hint("服务器没装 git，无法拉取代码副本", "运维在运行镜像里装 git 后重新同步；装好后无需改配置");
+        }
+        // 只剩 go 自身找不到可执行文件的情形：明确 command not found 才提示没装 git
+        if (value.contains("git: command not found") || upper.contains("GIT: COMMAND NOT FOUND")
+                || value.contains("找不到 git") || value.contains("git 命令不存在")) {
+            return new Hint("服务器没装 git，无法拉取代码副本", "运维在运行镜像里装 git 后重新同步；装好后无需改配置");
+        }
+        // 其它 `Cannot run program "git"`（in directory 但原因不明）：按副本/资源问题兜底提示，且不再直出原始文本
+        if (value.contains("Cannot run program \"git\"") || value.contains("Cannot run program 'git'")) {
+            return new Hint("git 起不来或代码副本异常", "先重试；一直失败就点「重新克隆」，仍不行看技术详情发给管理员");
+        }
+        // HttpClient 已关闭：非阻塞客户端超时 / 连接池关闭，通常重试即可（放在通用超时之前，避免误判成 Codeup 网络不通）
+        if ((upper.contains("HTTPCLIENT") && (upper.contains("CLOSED") || value.contains("已关闭")))
+                || value.contains("Connection pool shut down")) {
+            return new Hint("后台网络连接已关闭", "下一轮会自动重试；连续失败就重启服务");
+        }
+        // JDBC / SQL 原始异常：只认明确的驱动/SQL 异常类名，不要 contains("SQL")（会误吞普通说明文字）
+        if (upper.contains("SQLEXCEPTION") || upper.contains("SQLSYNTAX") || upper.contains("JDBC")
+                || upper.contains("BADSQLGRAMMAR") || value.contains("Deadlock") || value.contains("Lock wait")) {
+            return new Hint("数据库读写失败或等待超时", "稍后自动重试；连续失败请联系管理员查库");
+        }
         if (value.contains("超时") || value.contains("Timeout") || value.contains("timed out")
                 || value.contains("Connection") || value.contains("连接")) {
             return new Hint("Codeup 响应慢或网络不通", "下一轮会自动重试；连续失败就检查服务器网络");

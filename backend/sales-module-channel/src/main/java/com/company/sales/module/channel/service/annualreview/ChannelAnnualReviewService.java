@@ -41,6 +41,8 @@ public class ChannelAnnualReviewService {
 
     public AnnualReviewRespVO report(Integer year, Long channelPartyId) {
         businessGuard.requirePermission("channel:annual-review:query");
+        // R6-14：年度复盘含欠款（projectsAsSystem/summaryAsSystem 全量），与欠款页一致要 finance:secret
+        businessGuard.requirePermission("channel:finance:secret");
         if (year == null || year < 2000 || year > 2100) {
             throw exception(INVALID_CONFIGURATION);
         }

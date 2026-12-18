@@ -71,6 +71,26 @@ public class ContractController {
         return success(true);
     }
 
+    @PutMapping("/quick-sign")
+    @Operation(summary = "合同列表行内补签署日并转为已签")
+    @PreAuthorize("@ss.hasPermission('channel:contract:change-status')")
+    public CommonResult<Boolean> quickSign(@Valid @RequestBody ContractQuickSignReqVO request) {
+        contractService.quickSign(request.getId(), request.getLockVersion(), request.getSignedDate());
+        return success(true);
+    }
+
+    @lombok.Data
+    public static class ContractQuickSignReqVO {
+        @jakarta.validation.constraints.NotNull(message = "合同编号不能为空")
+        @jakarta.validation.constraints.Positive(message = "合同编号必须为正整数")
+        private Long id;
+        @jakarta.validation.constraints.NotNull(message = "版本号不能为空")
+        @jakarta.validation.constraints.Min(value = 0, message = "版本号不能为负数")
+        private Integer lockVersion;
+        @jakarta.validation.constraints.NotNull(message = "签署日期不能为空")
+        private java.time.LocalDate signedDate;
+    }
+
     @PostMapping("/link-party")
     @PreAuthorize("@ss.hasPermission('channel:contract:update')")
     public CommonResult<Boolean> linkParty(@Valid @RequestBody ContractPartyLinkReqVO request) {
@@ -117,8 +137,10 @@ public class ContractController {
     @ApiAccessLog(operateType = EXPORT)
     public void exportContractExcel(@Valid ContractPageReqVO pageReqVO,
               HttpServletResponse response) throws IOException {
-        pageReqVO.setPageSize(PageParam.PAGE_SIZE_NONE);
+        // P2-13：全量导出统一上限，避免一次性把几十万行拉进内存；超出请缩小筛选后分批导
+        pageReqVO.setPageSize(com.company.sales.module.channel.util.ChannelExportLimiter.cap());
         List<ContractDO> list = contractService.getContractPage(pageReqVO).getList();
+        com.company.sales.module.channel.util.ChannelExportLimiter.assertWithinLimit(list, "渠道 / 类型 / 时间");
         // 导出 Excel
         ExcelUtils.write(response, "上游与本方合同.xls", "数据", ContractRespVO.class,
                         BeanUtils.toBean(list, ContractRespVO.class).stream().map(this::mask).toList());

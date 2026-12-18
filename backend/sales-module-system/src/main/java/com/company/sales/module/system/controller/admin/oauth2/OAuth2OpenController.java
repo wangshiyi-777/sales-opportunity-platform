@@ -292,6 +292,11 @@ public class OAuth2OpenController {
         if (ArrayUtil.isEmpty(clientIdAndSecret) || clientIdAndSecret.length != 2) {
             throw exception0(BAD_REQUEST.getCode(), "client_id 或 client_secret 未正确传递");
         }
+        // 开放接口必须带客户端密钥：validOAuthClientFromCache 对空密钥会跳过校验，
+        // 否则任何人传空 secret 就能用密码模式绕过登录验证码与失败锁定去撞库
+        if (StrUtil.isBlank(clientIdAndSecret[1])) {
+            throw exception0(BAD_REQUEST.getCode(), "client_secret 不能为空");
+        }
         return clientIdAndSecret;
     }
 

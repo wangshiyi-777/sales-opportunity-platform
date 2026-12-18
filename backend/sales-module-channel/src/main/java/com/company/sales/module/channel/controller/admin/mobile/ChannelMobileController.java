@@ -4,6 +4,7 @@ import com.company.sales.framework.common.pojo.CommonResult;
 import com.company.sales.module.channel.controller.admin.mobile.vo.ChannelMobileChatReqVO;
 import com.company.sales.module.channel.controller.admin.mobile.vo.ChannelMobileChatRespVO;
 import com.company.sales.module.channel.controller.admin.mobile.vo.ChannelMobileConfirmReqVO;
+import com.company.sales.module.channel.controller.admin.mobile.vo.ChannelMobileOnsiteFeedbackReqVO;
 import com.company.sales.module.channel.controller.admin.mobile.vo.ChannelMobileProjectVO;
 import com.company.sales.module.channel.service.mobile.ChannelMobileActionService;
 import com.company.sales.module.channel.service.mobile.ChannelMobileBootstrapService;
@@ -138,10 +139,21 @@ public class ChannelMobileController {
     @PostMapping("/onsite-feedback")
     @Operation(summary = "手机端记一条客户现场反馈（写进该商机跟进）")
     @PreAuthorize("@ss.hasPermission('channel:inbox:create')")
-    public CommonResult<Long> recordOnsiteFeedback(@RequestParam("opportunityId") Long opportunityId,
-                                                   @RequestParam("text") String text,
-                                                   @RequestParam(value = "projectId", required = false) Long projectId) {
-        return success(actionService.recordOnsiteFeedback(opportunityId, text, projectId));
+    public CommonResult<Long> recordOnsiteFeedback(
+            @RequestBody(required = false) ChannelMobileOnsiteFeedbackReqVO body,
+            // 兼容旧版移动端：正文曾走 URL 查询串（R7-16），过渡期仍接受，但优先取请求体
+            @RequestParam(value = "opportunityId", required = false) Long opportunityId,
+            @RequestParam(value = "text", required = false) String text,
+            @RequestParam(value = "projectId", required = false) Long projectId) {
+        Long resolvedOpportunityId = body != null && body.getOpportunityId() != null ? body.getOpportunityId() : opportunityId;
+        String resolvedText = body != null && body.getText() != null ? body.getText() : text;
+        Long resolvedProjectId = body != null && body.getProjectId() != null ? body.getProjectId() : projectId;
+        if (resolvedOpportunityId == null || resolvedText == null) {
+            throw new com.company.sales.framework.common.exception.ServiceException(
+                    com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_CONFIGURATION.getCode(),
+                    "缺少商机编号或反馈正文");
+        }
+        return success(actionService.recordOnsiteFeedback(resolvedOpportunityId, resolvedText, resolvedProjectId));
     }
 
     @PostMapping("/acceptance/submit")

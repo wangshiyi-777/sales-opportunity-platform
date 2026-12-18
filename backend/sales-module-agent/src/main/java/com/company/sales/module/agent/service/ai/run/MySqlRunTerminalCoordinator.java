@@ -39,6 +39,8 @@ public class MySqlRunTerminalCoordinator implements RunTerminalCoordinator {
     private final StateStoreFailureGuard stateStoreFailureGuard;
     private final AgentRuntimeSchedulers schedulers;
     private final AgentRunRedisSignalService signals;
+    /** F-16：运行进入终态（完成/失败/取消）后按 runId 释放并发名额（幂等，重复终态不会重复释放）。 */
+    private final com.company.sales.module.agent.service.ai.ChannelPipelineBudget pipelineBudget;
     private AgentRuntimeMetrics metrics = AgentRuntimeMetrics.noop();
 
     @Autowired
@@ -70,6 +72,9 @@ public class MySqlRunTerminalCoordinator implements RunTerminalCoordinator {
     private Mono<Optional<CommittedAgentEvent>> afterTerminalCommit(
             Optional<CommittedAgentEvent> committed) {
         recordTerminal(committed);
+        // 只有本轮真正赢得终态 CAS（committed 非空）才释放并发名额；重复终态/丢锁返回空 Optional，
+        // 不会重复释放（releaseRun 本身也幂等）。终态即代表 run 已不再占用算力。
+        committed.ifPresent(event -> pipelineBudget.releaseRun(event.runId()));
         return committed.filter(CommittedAgentEvent::publishRequired)
                 .map(event -> signals.publishWakeup(event.runId(), event.sequence())
                         .onErrorResume(failure -> Mono.empty())

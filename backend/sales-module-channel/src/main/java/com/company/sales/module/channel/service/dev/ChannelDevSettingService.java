@@ -29,7 +29,25 @@ import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_
 public class ChannelDevSettingService {
 
     private static final String MASK = "****";
+    /** 旧版：AES-CBC 无 MAC（enc1:base64(iv):base64(密文)），仅用于兼容解密，新写入一律用 enc2 */
     private static final String PREFIX = "enc1:";
+    /** 新版：AES-GCM 带认证（enc2:base64(salt):base64(iv):base64(密文+tag)），密钥经 PBKDF2 派生 */
+    private static final String PREFIX_GCM = "enc2:";
+    private static final int GCM_IV_BYTES = 12;
+    private static final int GCM_TAG_BITS = 128;
+    private static final int KDF_ITERATIONS = 120_000;
+    private static final int KDF_KEY_BITS = 256;
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(ChannelDevSettingService.class);
+    /** 明文令牌告警每进程只打一次，避免每次读设置都刷日志 */
+    private static final java.util.concurrent.atomic.AtomicBoolean PLAINTEXT_WARNED = new java.util.concurrent.atomic.AtomicBoolean(false);
+    /** PBKDF2 派生密钥的有界缓存（key=base64(salt)，容量 64，LRU 淘汰），避免每次解密都现算 KDF */
+    private static final java.util.Map<String, byte[]> DERIVED_KEY_CACHE = java.util.Collections.synchronizedMap(
+            new java.util.LinkedHashMap<>(16, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(java.util.Map.Entry<String, byte[]> eldest) {
+                    return size() > 64;
+                }
+            });
     /** Codeup 折算全局参数（channel_config）：只影响之后的新立项，历史项目走立项快照 */
     private static final String KEY_ACTIVE_DAY_FACTOR = "dev.active_day_factor";
     private static final String KEY_MAN_DAY_COST = "dev.man_day_cost";
@@ -76,8 +94,27 @@ public class ChannelDevSettingService {
         return setting;
     }
 
+    /**
+     * 解密已保存的令牌。
+     *
+     * <p>R6-13：库里加密字段非空但解不出来（部署密钥换了 / 密文损坏）时<b>显式报错</b>，
+     * 不再返回 null 让上层拿到空令牌去调 Codeup（那只会得到莫名其妙的 401）。
+     * 调用方 {@code ChannelDevMirrorService} 与 {@code CodeupClient} 会把这条错误原样提示给用户。
+     */
     public String decryptedToken(DevSettingDO setting) {
-        return decrypt(setting.getToken());
+        String stored = setting == null ? null : setting.getToken();
+        if (StrUtil.isBlank(stored)) {
+            return null;
+        }
+        String plain = decrypt(stored);
+        if (plain == null) {
+            // 注意：INVALID_CONFIGURATION 的文案模板里没有 {}，走 exception(ErrorCode, params) 会被 doFormat 丢掉，
+            // 必须直接构造带自定义文案的异常，提示才会真正到达用户。
+            throw new com.company.sales.framework.common.exception.ServiceException(
+                    INVALID_CONFIGURATION.getCode(),
+                    "已保存的研发令牌无法解密（部署密钥已变更或密文损坏），请在研发设置重新填写令牌");
+        }
+        return plain;
     }
 
     /** 前端读取：令牌只给打码值 */
@@ -120,6 +157,28 @@ public class ChannelDevSettingService {
                     .success("保存研发设置");
             return;
         }
+        // R6-13：即使本次不换令牌（keepToken），也要顺手把旧的 enc1(CBC) 或无前缀历史明文迁移为 enc2(GCM)，
+        // 让密文认证随保存逐步收敛。解不出明文的（密钥已变/损坏）保持原值不动，避免误删。
+        //
+        // P2-5：这一步是「顺手迁移」而不是用户改令牌，两个口径必须分开：
+        //   1) 日志不能说「已更换」——用户没换，写「已更换」会让人以为令牌被动过；
+        //   2) 未配部署密钥（decrypt 会抛 INVALID_CONFIGURATION）不能连带把「改域名/改额度」这类
+        //      与令牌无关的保存一起打回，保持原值即可，其余设置照常落库。
+        boolean autoMigrated = false;
+        if (keepToken && current.getToken() != null && !current.getToken().isBlank()
+                && !current.getToken().startsWith(PREFIX_GCM)) {
+            try {
+                String plain = decrypt(current.getToken());
+                if (plain != null) {
+                    encrypted = encrypt(plain);
+                    keepToken = false;
+                    autoMigrated = true;
+                }
+            } catch (RuntimeException error) {
+                // 只记消息，绝不打印密文/密钥；保留原 token（keepToken 仍为 true）
+                LOG.warn("[研发令牌] 保存时自动迁移为 GCM 失败，保留原密文不动: {}", error.getMessage());
+            }
+        }
         // 副本上限硬顶 18GB，调不上去
         long quotaMb = request.getMirrorQuotaMb() == null ? current.getMirrorQuotaMb() == null
                 ? 15 * 1024L : current.getMirrorQuotaMb() : Math.min(request.getMirrorQuotaMb(), 18 * 1024L);
@@ -147,8 +206,8 @@ public class ChannelDevSettingService {
                 deepConcurrency, deepTokenLimit,
                 keepToken, encrypted,
                 String.valueOf(businessGuard.actorOrSystem()), current.getTenantId(), current.getId());
-        // 研发日志：改了哪几项（令牌只写「已更换」）
-        log.content("令牌", keepToken ? "未修改" : "已更换");
+        // 研发日志：改了哪几项（令牌只写「已更换」；自动迁移不等于用户换了令牌，单独措辞）
+        log.content("令牌", keepToken ? "未修改" : (autoMigrated ? "自动迁移为 GCM" : "已更换"));
         if (!StrUtil.equals(request.getDomain(), current.getDomain())) {
             log.change("研发设置", "域名", current.getDomain(), request.getDomain());
         }
@@ -168,7 +227,7 @@ public class ChannelDevSettingService {
 
     /**
      * 测试连接：优先用页面上刚填的值（不必先保存）；令牌是打码值就用已保存的。
-     * 域名同样只允许 *.aliyuncs.com。
+     * 域名同样只允许 Codeup 官方域名（*.codeup.aliyun.com / openapi-rdc.aliyuncs.com）。
      */
     public int testConnection(DevSettingTestReqVO request) {
         try {
@@ -248,7 +307,7 @@ public class ChannelDevSettingService {
         return value;
     }
 
-    /** 只允许 *.aliyuncs.com：令牌不会被发到任意地址 */
+    /** 只允许 Codeup 官方域名（*.codeup.aliyun.com / openapi-rdc.aliyuncs.com）：令牌不会被发到任意地址 */
     private static void validateDomain(String domain) {
         if (StrUtil.isBlank(domain)) {
             return;
@@ -256,7 +315,7 @@ public class ChannelDevSettingService {
         if (!DOMAIN.matcher(domain.trim().toLowerCase()).matches()) {
             throw new com.company.sales.framework.common.exception.ServiceException(
                     com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_CONFIGURATION.getCode(),
-                    "服务接入点域名只允许 *.aliyuncs.com");
+                    "服务接入点域名只允许 *.codeup.aliyun.com 或 openapi-rdc.aliyuncs.com");
         }
     }
 
@@ -368,49 +427,123 @@ public class ChannelDevSettingService {
                 com.company.sales.module.channel.framework.tenant.ChannelTenantContext.tenantId());
     }
 
-    /** sk-abcdef123456 → sk-a****3456；过短的整段打码 */
+    /**
+     * R6-13：只露后 4 位打码，前面不露明文片段（旧版露前 4 位会泄露账户前缀）。
+     * 过短的令牌（≤4 位）整段打码。
+     */
     String mask(String secret) {
         if (secret == null || secret.isEmpty()) {
             return secret;
         }
-        String plain = decrypt(secret);
-        if (plain == null || plain.length() <= 8) {
+        String plain;
+        try {
+            plain = decrypt(secret);
+        } catch (com.company.sales.framework.common.exception.ServiceException notConfigured) {
+            // 未配部署密钥时设置页仍要能打开：解密失败统一按「已保存但并不知明文」打码
             return MASK;
         }
-        return plain.substring(0, 4) + MASK + plain.substring(plain.length() - 4);
+        if (plain == null || plain.length() <= 4) {
+            return MASK;
+        }
+        return MASK + plain.substring(plain.length() - 4);
     }
 
-    /** AES-CBC，随机 IV 随密文一起存（enc1:base64(iv):base64(密文)） */
+    /** R6-13：AES-GCM（带认证），密钥经 PBKDF2 从部署密钥派生，随机 salt + IV 随密文一起存（enc2:...） */
     String encrypt(String raw) {
         if (raw == null) {
             return null;
         }
-        byte[] iv = RandomUtil.randomBytes(16);
-        AES aes = new AES(Mode.CBC, Padding.PKCS5Padding, key(), iv);
-        return PREFIX + Base64.encode(iv) + ":" + aes.encryptBase64(raw);
+        byte[] salt = RandomUtil.randomBytes(16);
+        byte[] iv = RandomUtil.randomBytes(GCM_IV_BYTES);
+        try {
+            javax.crypto.Cipher cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(javax.crypto.Cipher.ENCRYPT_MODE,
+                    new javax.crypto.spec.SecretKeySpec(deriveKey(salt), "AES"),
+                    new javax.crypto.spec.GCMParameterSpec(GCM_TAG_BITS, iv));
+            cipher.updateAAD(PREFIX_GCM.getBytes(StandardCharsets.UTF_8));
+            byte[] cipherText = cipher.doFinal(raw.getBytes(StandardCharsets.UTF_8));
+            String cipherTextBase64 = PREFIX_GCM + Base64.encode(salt) + ":" + Base64.encode(iv) + ":"
+                    + Base64.encode(cipherText);
+            // R6-13：channel_dev_setting.token 是 varchar(1000)，超长写入会被静默截断成不可解密的废串，
+            // 这里提前拦下并明确告知，而不是让用户保存成功后才发现令牌坏了。
+            if (cipherTextBase64.length() > 1000) {
+                // 同上：INVALID_CONFIGURATION 模板无 {}，走 exception(ErrorCode, params) 会丢掉自定义文案。
+                throw new com.company.sales.framework.common.exception.ServiceException(
+                        INVALID_CONFIGURATION.getCode(),
+                        "令牌过长，超出可保存长度上限（1000 字符密文）");
+            }
+            return cipherTextBase64;
+        } catch (java.security.GeneralSecurityException error) {
+            throw new com.company.sales.framework.common.exception.ServiceException(
+                    com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_CONFIGURATION.getCode(),
+                    "令牌加密失败：" + error.getMessage());
+        }
     }
 
-    /** 兼容未加密的历史值：没有前缀就当作明文 */
+    /**
+     * 解密：支持新版 enc2（GCM 带认证）、旧版 enc1（CBC）与无前缀历史明文。
+     *
+     * <p>R6-13：无前缀的历史明文读出来时会记一条告警，提醒尽快在下次保存时迁移为密文。
+     */
     String decrypt(String stored) {
         if (stored == null) {
             return null;
         }
-        if (!stored.startsWith(PREFIX)) {
-            return stored;
+        if (stored.startsWith(PREFIX_GCM)) {
+            return decryptGcm(stored);
         }
+        if (stored.startsWith(PREFIX)) {
+            return decryptLegacyCbc(stored);
+        }
+        if (PLAINTEXT_WARNED.compareAndSet(false, true)) {
+            LOG.warn("[研发令牌] 读到未加密的历史明文令牌，将在下次保存时自动迁移为 AES-GCM 密文（本提示每进程只打一次）");
+        }
+        return stored;
+    }
+
+    private String decryptGcm(String stored) {
+        try {
+            String[] parts = stored.substring(PREFIX_GCM.length()).split(":", 3);
+            if (parts.length != 3) {
+                return null;
+            }
+            byte[] salt = Base64.decode(parts[0]);
+            byte[] iv = Base64.decode(parts[1]);
+            byte[] cipherText = Base64.decode(parts[2]);
+            javax.crypto.Cipher cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(javax.crypto.Cipher.DECRYPT_MODE,
+                    new javax.crypto.spec.SecretKeySpec(deriveKey(salt), "AES"),
+                    new javax.crypto.spec.GCMParameterSpec(GCM_TAG_BITS, iv));
+            cipher.updateAAD(PREFIX_GCM.getBytes(StandardCharsets.UTF_8));
+            return new String(cipher.doFinal(cipherText), StandardCharsets.UTF_8);
+        } catch (com.company.sales.framework.common.exception.ServiceException error) {
+            // 未配密钥属于配置问题，必须原样抛给调用方（由 decryptedToken 提示重新填写），不能当成密文损坏吞掉
+            throw error;
+        } catch (java.security.GeneralSecurityException | RuntimeException error) {
+            LOG.warn("[研发令牌] enc2 解密失败（可能密钥变更或密文被篡改）: {}", error.getMessage());
+            return null;
+        }
+    }
+
+    private String decryptLegacyCbc(String stored) {
         try {
             String[] parts = stored.substring(PREFIX.length()).split(":", 2);
             if (parts.length != 2) {
                 return null;
             }
-            AES aes = new AES(Mode.CBC, Padding.PKCS5Padding, key(), Base64.decode(parts[0]));
+            AES aes = new AES(Mode.CBC, Padding.PKCS5Padding, rawKey(), Base64.decode(parts[0]));
             return aes.decryptStr(parts[1]);
+        } catch (com.company.sales.framework.common.exception.ServiceException error) {
+            throw error;
         } catch (RuntimeException error) {
+            // 只记「解密失败」，绝不打印密文或密钥
+            LOG.warn("[研发令牌] enc1 解密失败");
             return null;
         }
     }
 
-    private byte[] key() {
+    /** 部署密钥原文（32 字节），旧版 CBC 兼容解密与 KDF 输入都用它 */
+    private byte[] rawKey() {
         byte[] key = StrUtil.isBlank(tokenKey) ? null : tokenKey.getBytes(StandardCharsets.UTF_8);
         if (key == null || key.length != 32) {
             throw new com.company.sales.framework.common.exception.ServiceException(
@@ -418,6 +551,39 @@ public class ChannelDevSettingService {
                     "未配置 CHANNEL_DEV_TOKEN_KEY（32 字节），不能保存或读取令牌");
         }
         return key;
+    }
+
+    /** PBKDF2 从部署密钥 + 随机 salt 派生出 256 位 GCM 密钥 */
+    private byte[] deriveKey(byte[] salt) throws java.security.GeneralSecurityException {
+        // R6-13 性能：CodeupClient.send() 每次请求都会 decryptedToken()，若每次现算 PBKDF2（12 万轮）很浪费。
+        // 部署密钥在进程内固定，故按 salt 缓存派生结果（同一密文的 salt 固定，重复解密永远命中）。用有界 LRU 防内存增长。
+        // R6-13：缓存键必须带「部署密钥指纹」——只按 salt 缓存时，同一 JVM 内换钥（测试/多实例）
+        // 会命中旧密钥派生出的密钥，把本该解不出的密文解成垃圾或被误判为可解。
+        String cacheKey = sha256Hex(rawKey()) + ":" + Base64.encode(salt);
+        byte[] cached = DERIVED_KEY_CACHE.get(cacheKey);
+        if (cached != null) {
+            return cached;
+        }
+        javax.crypto.SecretKeyFactory factory = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
+        javax.crypto.spec.PBEKeySpec spec = new javax.crypto.spec.PBEKeySpec(
+                new String(rawKey(), StandardCharsets.UTF_8).toCharArray(), salt, KDF_ITERATIONS, KDF_KEY_BITS);
+        byte[] derived = factory.generateSecret(spec).getEncoded();
+        DERIVED_KEY_CACHE.put(cacheKey, derived);
+        return derived;
+    }
+
+    /** 部署密钥的 SHA-256 指纹（十六进制），仅用于拼缓存键，不落库、不打日志。 */
+    private static String sha256Hex(byte[] value) {
+        try {
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(value);
+            StringBuilder hex = new StringBuilder(digest.length * 2);
+            for (byte item : digest) {
+                hex.append(Character.forDigit((item >> 4) & 0xF, 16)).append(Character.forDigit(item & 0xF, 16));
+            }
+            return hex.toString();
+        } catch (java.security.NoSuchAlgorithmException error) {
+            throw new IllegalStateException("SHA-256 不可用", error);
+        }
     }
 
 }

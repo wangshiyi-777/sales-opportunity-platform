@@ -110,13 +110,6 @@ public class AgentConversationService {
                 .set(AgentConversation::getUpdateTime, finishedAt));
     }
 
-    public AgentConversation getByConversationId(String conversationId) {
-        return conversationMapper.selectOne(
-                new LambdaQueryWrapper<AgentConversation>()
-                        .eq(AgentConversation::getConversationId, conversationId)
-                        .eq(AgentConversation::getDeleted, false));
-    }
-
     /**
      * Resolves a conversation only when it belongs to the supplied user.
      *
@@ -149,14 +142,6 @@ public class AgentConversationService {
                         .eq(AgentConversation::getDeleted, false)
                         .orderByDesc(AgentConversation::getUpdateTime)
                         .orderByDesc(AgentConversation::getId))));
-    }
-
-    public List<AgentConversation> listByProject(Long projectId) {
-        return annotateStateStatus(conversationMapper.selectList(
-                new LambdaQueryWrapper<AgentConversation>()
-                .eq(AgentConversation::getProjectId, projectId)
-                .eq(AgentConversation::getDeleted, false)
-                        .orderByDesc(AgentConversation::getUpdateTime)));
     }
 
     /**

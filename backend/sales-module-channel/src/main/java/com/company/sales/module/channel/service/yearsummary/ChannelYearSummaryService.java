@@ -33,6 +33,8 @@ public class ChannelYearSummaryService {
 
     public YearSummaryRespVO get(Integer year) {
         businessGuard.requirePermission("channel:year-summary:query");
+        // R6-14：年度总结含"当前电信欠款"（summaryAsSystem 全量口径），与欠款页一致要 finance:secret
+        businessGuard.requirePermission("channel:finance:secret");
         if (year == null || year < 2000 || year > 2100) {
             throw exception(INVALID_CONFIGURATION);
         }

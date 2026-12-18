@@ -40,6 +40,14 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
+            <!-- R9-15：排除 android-json（来自 jsonassert/robolectric 传递依赖），
+                 避免与 org.json 在测试类路径重复，触发 "duplicate class" 告警 -->
+            <exclusions>
+                <exclusion>
+                    <groupId>com.vaadin.external.google</groupId>
+                    <artifactId>android-json</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
 
         <dependency>

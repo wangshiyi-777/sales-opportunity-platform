@@ -25,6 +25,9 @@ public interface ContractService {
 
     void changeStatus(com.company.sales.module.channel.controller.admin.common.vo.ChannelStatusReqVO request);
 
+    /** E-27：合同列表行内「补签日期并转已签」（草稿会先过待签再走已签硬校验） */
+    void quickSign(Long id, Integer lockVersion, java.time.LocalDate signedDate);
+
     void linkParty(ContractPartyLinkReqVO request);
 
     void unlinkParty(ContractPartyLinkReqVO request);

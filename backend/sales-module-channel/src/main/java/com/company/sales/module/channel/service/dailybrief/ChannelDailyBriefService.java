@@ -31,6 +31,12 @@ public class ChannelDailyBriefService {
     private ChannelBusinessGuard businessGuard;
     @Resource
     private ChannelReminderService reminderService;
+    /** 十期方向一：简报生成后按人推送，失败不阻断简报 */
+    @Resource
+    private com.company.sales.module.channel.service.push.ChannelPushDigestService pushDigestService;
+    /** 十期 Batch 2：简报生成后按角色群推送零金额汇总，失败不阻断简报 */
+    @Resource
+    private com.company.sales.module.channel.service.push.ChannelPushRoleGroupService roleGroupService;
 
     /** 页面：今天的简报，没有则实时生成并保存 */
     public DailyBriefRespVO today() {
@@ -43,6 +49,22 @@ public class ChannelDailyBriefService {
         // 先刷新待办箱，再按待办出简报
         reminderService.scanAsSystem();
         todayInternal();
+        // 十期方向一：简报落库后再按人推送到 Webhook。整体 try/catch，
+        // 推送失败（网络、平台限流、配置错）绝不影响简报本身生成。
+        try {
+            pushDigestService.pushDigestAll();
+        } catch (RuntimeException error) {
+            // 推送属附加能力，异常只记录不外抛
+            org.slf4j.LoggerFactory.getLogger(ChannelDailyBriefService.class)
+                    .warn("[generateToday][主动推送异常：{}]", error.getMessage());
+        }
+        // 十期 Batch 2：角色群零金额推送，独立 try/catch，绝不阻塞简报与个人推送
+        try {
+            roleGroupService.pushAll();
+        } catch (RuntimeException error) {
+            org.slf4j.LoggerFactory.getLogger(ChannelDailyBriefService.class)
+                    .warn("[角色群推送] 每日推送异常: {}", error.getMessage());
+        }
         return 1;
     }
 

@@ -62,6 +62,13 @@ public class ChannelInboxController {
             throw new com.company.sales.framework.common.exception.ServiceException(
                     com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_CONFIGURATION.getCode(), "请选择要上传的文件");
         }
+        // 安全（F-08）：与 /infra/file/upload 同一套黑名单，拒绝 html / svg / xml / js 等可执行或可执行标记类型
+        if (com.company.sales.module.infra.framework.file.core.utils.FileTypeUtils.isForbiddenUpload(
+                file.getBytes(), file.getOriginalFilename())) {
+            throw new com.company.sales.framework.common.exception.ServiceException(
+                    com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_CONFIGURATION.getCode(),
+                    "该文件类型不被允许（如 html、svg、xml、js 等可执行文件），请改为图片、PDF、Office 文档、文本或压缩包");
+        }
         var stored = fileService.createFileReturning(file.getBytes(), file.getOriginalFilename(), null,
                 file.getContentType());
         Map<String, Object> result = new java.util.LinkedHashMap<>();

@@ -69,9 +69,18 @@ public class RepoReadTool extends AbstractChannelRepoTool {
             Map<String, Object> file = browseService.file(repository.getId(), ref, path, false);
             Object content = file.get("content");
             if (content != null) {
-                String sliced = slice(String.valueOf(content), startLine, endLine, MAX_LINES - usedLines);
-                usedLines += sliced.split("\n", -1).length;
-                file.put("content", sliced);
+                String rawText = String.valueOf(content);
+                String sliced = slice(rawText, startLine, endLine, MAX_LINES - usedLines);
+                // R6-03：startLine 超过文件总行数 / startLine > endLine 时，slice 会退化成整份文件，
+                // 既不符合参数语义又可能撑爆回填；这里明确拦下，返回空内容而不是整份文件。
+                if (sliced == null) {
+                    int total = totalLines(rawText);
+                    file.put("content", "");
+                    file.put("note", "请求的行区间不在文件范围内（文件共 " + total + " 行，或 startLine > endLine），未返回内容");
+                } else {
+                    file.put("content", sliced);
+                    usedLines += sliced.split("\n", -1).length;
+                }
             }
             files.add(file);
             if (usedLines >= MAX_LINES) {
@@ -81,11 +90,28 @@ public class RepoReadTool extends AbstractChannelRepoTool {
         return ok("已读 " + files.size() + " 个文件", files);
     }
 
-    /** 取行区间（1 基、含两端），并按剩余行数截断 */
+    private static int totalLines(String content) {
+        return content.split("\n", -1).length;
+    }
+
+    /**
+     * 取行区间（1 基、含两端），并按剩余行数截断。
+     *
+     * @return 行区间不合法（startLine 越界或 startLine &gt; endLine）时返回 {@code null}，
+     *         由调用方明确告知而不是回退成整份文件；正常返回切片文本（可能含截断提示）。
+     */
     private static String slice(String content, Integer startLine, Integer endLine, int remaining) {
         String[] lines = content.split("\n", -1);
         int from = startLine == null || startLine < 1 ? 1 : startLine;
+        // R6-03：起始行已经超过文件总行数 → 不再默认回退到整份文件，返回 null 让调用方按空内容处理
+        if (from > lines.length) {
+            return null;
+        }
         int to = endLine == null || endLine > lines.length ? lines.length : endLine;
+        // R6-03：startLine > endLine 属于参数矛盾，同样不返回整份文件
+        if (to < from) {
+            return null;
+        }
         StringBuilder builder = new StringBuilder();
         int count = 0;
         for (int index = from; index <= to && index <= lines.length; index++) {
@@ -96,6 +122,6 @@ public class RepoReadTool extends AbstractChannelRepoTool {
             builder.append(index).append(": ").append(lines[index - 1]).append('\n');
             count++;
         }
-        return StrUtil.isBlank(builder) ? content : builder.toString();
+        return StrUtil.isBlank(builder) ? null : builder.toString();
     }
 }

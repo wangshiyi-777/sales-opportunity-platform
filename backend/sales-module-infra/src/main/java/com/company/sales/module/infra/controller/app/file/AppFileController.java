@@ -20,6 +20,8 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import static com.company.sales.framework.common.pojo.CommonResult.success;
+import static com.company.sales.framework.common.exception.util.ServiceExceptionUtil.exception;
+import static com.company.sales.module.infra.enums.ErrorCodeConstants.FILE_UPLOAD_FORBIDDEN_TYPE;
 
 @Tag(name = "用户 App - 文件存储")
 @RestController
@@ -35,10 +37,16 @@ public class AppFileController {
     @Operation(summary = "上传文件")
     @Parameter(name = "file", description = "文件附件", required = true,
             schema = @Schema(type = "string", format = "binary"))
-    @PermitAll
+    // 安全（F-08）：本项目无会员端 App，本接口不应匿名开放；去掉 @PermitAll，要求登录。
     public CommonResult<String> uploadFile(@Valid AppFileUploadReqVO uploadReqVO) throws Exception {
         MultipartFile file = uploadReqVO.getFile();
         byte[] content = IoUtil.readBytes(file.getInputStream());
+        // 安全（F-08）：同 admin 侧一样拒绝 html/svg/xml(可执行) 等类型（详见 FileTypeUtils.isForbiddenUpload）
+        if (com.company.sales.module.infra.framework.file.core.utils.FileTypeUtils.isForbiddenUpload(
+                content, file.getOriginalFilename())) {
+            throw exception(FILE_UPLOAD_FORBIDDEN_TYPE,
+                    cn.hutool.core.util.StrUtil.blankToDefault(file.getOriginalFilename(), "该文件"));
+        }
         return success(fileService.createFile(content, file.getOriginalFilename(),
                 uploadReqVO.getDirectory(), file.getContentType()));
     }

@@ -31,9 +31,22 @@ public class MilestoneTemplateServiceImpl implements MilestoneTemplateService {
 
     @Override
     public List<MilestoneTemplateDO> getList() {
-        return milestoneTemplateMapper.selectList(new LambdaQueryWrapperX<MilestoneTemplateDO>()
+        // 线上以单租户方式运行（多租户拦截关闭），MyBatis 查询不会自动带租户条件：
+        // 旧写法把历史 0 租户和当前租户各一套模板全列出来，设置页看到一模一样的重复行（e2e-full v5 P2-2）。
+        // 只取当前租户与历史 0 租户，同名模板优先当前租户（立项时 ChannelDeliveryService 按当前租户取模板步骤）。
+        Long tenant = com.company.sales.module.channel.framework.tenant.ChannelTenantContext.tenantId();
+        List<MilestoneTemplateDO> rows = milestoneTemplateMapper.selectList(new LambdaQueryWrapperX<MilestoneTemplateDO>()
+                .in(MilestoneTemplateDO::getTenantId, tenant, 0L)
                 .orderByDesc(MilestoneTemplateDO::getIsDefault)
                 .orderByAsc(MilestoneTemplateDO::getId));
+        Map<String, MilestoneTemplateDO> byName = new LinkedHashMap<>();
+        for (MilestoneTemplateDO row : rows) {
+            MilestoneTemplateDO kept = byName.get(row.getName());
+            if (kept == null || (!Objects.equals(kept.getTenantId(), tenant) && Objects.equals(row.getTenantId(), tenant))) {
+                byName.put(row.getName(), row);
+            }
+        }
+        return new ArrayList<>(byName.values());
     }
 
     @Override

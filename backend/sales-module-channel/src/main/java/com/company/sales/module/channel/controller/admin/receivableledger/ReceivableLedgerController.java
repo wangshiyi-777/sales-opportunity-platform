@@ -6,10 +6,12 @@ import com.company.sales.module.channel.controller.admin.receivableledger.vo.Rec
 import com.company.sales.module.channel.controller.admin.receivableledger.vo.ReceivableLedgerInvoiceNoRespVO;
 import com.company.sales.module.channel.controller.admin.receivableledger.vo.ReceivableLedgerInvoicePlanRespVO;
 import com.company.sales.module.channel.controller.admin.receivableledger.vo.ReceivableLedgerPageReqVO;
+import com.company.sales.module.channel.controller.admin.receivableledger.vo.ReceivableLedgerPlanStatsRespVO;
 import com.company.sales.module.channel.controller.admin.receivableledger.vo.ReceivableLedgerRespVO;
 import com.company.sales.module.channel.controller.admin.receivableledger.vo.ReceivableLedgerSummaryRespVO;
 import com.company.sales.module.channel.controller.admin.receivableledger.vo.ReceivableLedgerUnallocatedRespVO;
 import com.company.sales.module.channel.service.receivableledger.ChannelReceivableLedgerService;
+import com.company.sales.module.channel.service.receivableledger.ChannelReceivablePlanStatsService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -31,6 +33,8 @@ public class ReceivableLedgerController {
 
     @Resource
     private ChannelReceivableLedgerService ledgerService;
+    @Resource
+    private ChannelReceivablePlanStatsService planStatsService;
 
     @GetMapping("/list")
     @Operation(summary = "回款台账列表（每行一份已签本方合同）")
@@ -44,6 +48,13 @@ public class ReceivableLedgerController {
     @PreAuthorize("@ss.hasPermission('channel:receivable-plan:query')")
     public CommonResult<ReceivableLedgerSummaryRespVO> summary() {
         return success(ledgerService.summary());
+    }
+
+    @GetMapping("/plan-stats")
+    @Operation(summary = "应收计划真实逾期与没定收款日统计（F-25，如实区分，不改业务口径）")
+    @PreAuthorize("@ss.hasPermission('channel:receivable-plan:query')")
+    public CommonResult<ReceivableLedgerPlanStatsRespVO> planStats() {
+        return success(planStatsService.planStats());
     }
 
     @GetMapping("/unallocated")

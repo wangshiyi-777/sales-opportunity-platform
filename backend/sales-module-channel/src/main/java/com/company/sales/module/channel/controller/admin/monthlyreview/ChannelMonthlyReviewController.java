@@ -23,14 +23,14 @@ public class ChannelMonthlyReviewController {
 
     @GetMapping("/get")
     @Operation(summary = "查看月度复盘（已保存返回快照，否则实时计算）")
-    @PreAuthorize("@ss.hasPermission('channel:debt:query')")
+    @PreAuthorize("@ss.hasPermission('channel:debt:query') && @ss.hasPermission('channel:finance:secret')")
     public CommonResult<MonthlyReviewRespVO> get(@RequestParam("month") String month) {
         return success(monthlyReviewService.get(month));
     }
 
     @PostMapping("/generate")
     @Operation(summary = "生成并保存月度复盘")
-    @PreAuthorize("@ss.hasPermission('channel:debt:create')")
+    @PreAuthorize("@ss.hasPermission('channel:debt:create') && @ss.hasPermission('channel:finance:secret')")
     public CommonResult<MonthlyReviewRespVO> generate(@RequestParam("month") String month) {
         return success(monthlyReviewService.generate(month));
     }

@@ -38,6 +38,9 @@ public class ReceiptController {
     @Resource
     private ReceiptService receiptService;
 
+    @Resource
+    private com.company.sales.module.channel.service.finance.ChannelFinanceReadGuard financeReadGuard;
+
     @PostMapping("/create")
     @PreAuthorize("@ss.hasPermission('channel:receipt:create')")
     public CommonResult<Long> createReceipt(@Valid @RequestBody ReceiptSaveReqVO reqVO) { return success(receiptService.createReceipt(reqVO)); }
@@ -65,6 +68,8 @@ public class ReceiptController {
     @Parameter(name = "id", description = "编号", required = true, example = "1024")
     @PreAuthorize("@ss.hasPermission('channel:receipt:query')")
     public CommonResult<ReceiptRespVO> getReceipt(@RequestParam("id") Long id) {
+        // F-12：到账金额要求合同经办门槛，且不能读纯交付协助的单子
+        financeReadGuard.requireReadByReceipt(id);
         ReceiptDO receipt = receiptService.getReceipt(id);
         return success(BeanUtils.toBean(receipt, ReceiptRespVO.class));
     }
@@ -73,7 +78,11 @@ public class ReceiptController {
     @Operation(summary = "获得实际到账流水分页")
     @PreAuthorize("@ss.hasPermission('channel:receipt:query')")
     public CommonResult<PageResult<ReceiptRespVO>> getReceiptPage(@Valid ReceiptPageReqVO pageReqVO) {
-        PageResult<ReceiptDO> pageResult = receiptService.getReceiptPage(pageReqVO);
+        // F-12/P1#3：分页与导出同门槛；在「商务或纯财务」视图下查询，total 由数据库按同一谓词算，
+        // 不再「先查全量再内存裁剪」——避免分页 total 与实际页错位。
+        financeReadGuard.requireRead(null);
+        PageResult<ReceiptDO> pageResult = financeReadGuard.withFinanceReadScope(
+                () -> receiptService.getReceiptPage(pageReqVO));
         return success(BeanUtils.toBean(pageResult, ReceiptRespVO.class));
     }
 
@@ -83,11 +92,14 @@ public class ReceiptController {
     @ApiAccessLog(operateType = EXPORT)
     public void exportReceiptExcel(@Valid ReceiptPageReqVO pageReqVO,
               HttpServletResponse response) throws IOException {
-        pageReqVO.setPageSize(PageParam.PAGE_SIZE_NONE);
-        List<ReceiptDO> list = receiptService.getReceiptPage(pageReqVO).getList();
-        // 导出 Excel
+        // F-12：导出到账流水同样要求合同经办门槛
+        financeReadGuard.requireRead(null);
+        pageReqVO.setPageSize(com.company.sales.module.channel.util.ChannelExportLimiter.cap());
+        List<ReceiptDO> list = financeReadGuard.withFinanceReadScope(
+                () -> receiptService.getReceiptPage(pageReqVO).getList());
+        com.company.sales.module.channel.util.ChannelExportLimiter.assertWithinLimit(list, "付款方 / 时间");
         ExcelUtils.write(response, "实际到账流水.xls", "数据", ReceiptRespVO.class,
-                        BeanUtils.toBean(list, ReceiptRespVO.class));
+                BeanUtils.toBean(list, ReceiptRespVO.class));
     }
 
 }

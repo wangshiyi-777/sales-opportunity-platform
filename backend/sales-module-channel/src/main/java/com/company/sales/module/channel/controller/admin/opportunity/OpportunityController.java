@@ -150,7 +150,9 @@ public class OpportunityController {
     @Parameter(name = "ids", description = "商机编号列表，最多 200 个", required = true, example = "1,2")
     @PreAuthorize("@ss.hasPermission('channel:opportunity:query')")
     public CommonResult<List<OpportunityChainStatusRespVO>> getChainStatus(@RequestParam("ids") List<Long> ids) {
-        return success(amountService.chainStatus(ids).stream().map(priceMasker::mask).toList());
+        // F-04：按「这一单」的关系逐行脱敏，兼职/纯交付看不到同事单的合同与回款
+        return success(amountService.chainStatus(ids).stream()
+                .map(vo -> priceMasker.maskFor(vo, vo.getOpportunityId())).toList());
     }
 
     @GetMapping("/insight")
@@ -158,7 +160,9 @@ public class OpportunityController {
     @Parameter(name = "ids", description = "商机编号列表", required = true, example = "1,2")
     @PreAuthorize("@ss.hasPermission('channel:opportunity:query')")
     public CommonResult<List<OpportunityInsightRespVO>> getInsight(@RequestParam("ids") List<Long> ids) {
-        return success(insightService.insights(ids).stream().map(priceMasker::mask).toList());
+        // F-04：按「这一单」的关系逐行脱敏（欠款属底账，非商务关系一律抹掉）
+        return success(insightService.insights(ids).stream()
+                .map(vo -> priceMasker.maskFor(vo, vo.getOpportunityId())).toList());
     }
 
     @PutMapping("/quick-follow")
@@ -183,7 +187,8 @@ public class OpportunityController {
     public CommonResult<PageResult<OpportunityRespVO>> getOpportunityPage(@Valid OpportunityPageReqVO pageReqVO) {
         PageResult<OpportunityDO> pageResult = opportunityService.getOpportunityPage(pageReqVO);
         PageResult<OpportunityRespVO> result = BeanUtils.toBean(pageResult, OpportunityRespVO.class);
-        result.getList().forEach(priceMasker::mask);
+        // F-04：分页逐行按「这一单」的关系脱敏（兼职人员看同事单只留骨架，read 协作者可看不可改）
+        result.getList().forEach(row -> priceMasker.maskFor(row, row.getId()));
         return success(result);
     }
 
@@ -193,11 +198,16 @@ public class OpportunityController {
     @ApiAccessLog(operateType = EXPORT)
     public void exportOpportunityExcel(@Valid OpportunityPageReqVO pageReqVO,
               HttpServletResponse response) throws IOException {
-        pageReqVO.setPageSize(PageParam.PAGE_SIZE_NONE);
+        // P2-13：全量导出统一上限，避免一次性把几十万行拉进内存；超出请缩小筛选后分批导
+        pageReqVO.setPageSize(com.company.sales.module.channel.util.ChannelExportLimiter.cap());
         List<OpportunityDO> list = opportunityService.getOpportunityPage(pageReqVO).getList();
-        // 导出 Excel
+        com.company.sales.module.channel.util.ChannelExportLimiter.assertWithinLimit(list, "渠道 / 阶段 / 时间");
+        // P2-13：导出前批量预热这一批商机的 relation / 可写位，逐行 maskFor 全部命中缓存（消除 N+1）
+        priceMasker.prefetchExport(list.stream().map(OpportunityDO::getId).toList());
+        // 导出 Excel：F-04 与分页同口径，逐行按「这一单」的关系脱敏
         ExcelUtils.write(response, "渠道商机.xls", "数据", OpportunityRespVO.class,
-                        BeanUtils.toBean(list, OpportunityRespVO.class).stream().map(priceMasker::mask).toList());
+                        BeanUtils.toBean(list, OpportunityRespVO.class).stream()
+                                .map(row -> priceMasker.maskFor(row, row.getId())).toList());
     }
 
 }

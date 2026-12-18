@@ -144,6 +144,19 @@ public class AiModelService {
                 .last("LIMIT 1"));
     }
 
+    /**
+     * 按模型标识取第一条启用的文本对话模型（供「按助手绑定模型标识」使用）。
+     *
+     * <p>与后台列表排序口径一致（sort 升序、id 升序），只认 {@code model_type = 1} 且启用、未删除的记录。
+     * 查不到返回 null，由调用方决定回退到默认模型还是报错。
+     */
+    public AiModel getEnabledChatByCode(String code) {
+        if (StrUtil.isBlank(code)) {
+            return null;
+        }
+        return aiModelMapper.getEnabledChatByCode(code.trim());
+    }
+
     public PageResult<AiModel> getPage(String name, String code, Integer modelType, Integer status,
                                         int pageNo, int pageSize) {
         LambdaQueryWrapper<AiModel> wrapper = new LambdaQueryWrapper<>();

@@ -39,6 +39,20 @@ public class AiAgentRegistry {
                         }
                         """;
 
+        /** 渠道经营助手工具清单：普通版与 Generative UI 版共用 */
+        private static final List<String> CHANNEL_TOOLS = List.of(
+                        // 只读（自动执行）
+                        "query_pipeline", "search_opportunities", "get_opportunity",
+                        "list_receivable_plans", "search_parties", "business_summary",
+                        "list_my_tasks", "list_project_progress", "query_receivables", "query_debt",
+                        "query_missing_prices",
+                        // 写（每次都需用户在卡片上确认，可修改字段）
+                        "create_opportunity", "add_follow_up", "create_requirement",
+                        "change_opportunity_stage", "register_receipt", "register_invoice",
+                        "complete_task", "update_opportunity_prices", "register_debt_repayment",
+                        "register_collection_fee", "register_retained_profit",
+                        "record_price_evidence", "create_debt_statement");
+
         private final Map<String, AiAgentDefinition> agentMap = new LinkedHashMap<>();
 
         public AiAgentRegistry() {
@@ -67,6 +81,7 @@ public class AiAgentRegistry {
          */
         private void registerBuiltinAgents() {
                 registerChannelAssistantAgent();
+                registerChannelAssistantGenuiAgent();
                 registerAiMediaAgent();
                 registerConceptVisualizerAgent();
                 registerScriptFullParseAgent();
@@ -96,19 +111,29 @@ public class AiAgentRegistry {
                 register(AiAgentDefinition.builder()
                                 .type("channel_assistant")
                                 .name("渠道经营助手")
-                                .toolNames(List.of(
-                                                // 只读（自动执行）
-                                                "query_pipeline", "search_opportunities", "get_opportunity",
-                                                "list_receivable_plans", "search_parties", "business_summary",
-                                                "list_my_tasks", "list_project_progress", "query_receivables", "query_debt",
-                                                "query_missing_prices",
-                                                // 写（每次都需用户在卡片上确认，可修改字段）
-                                                "create_opportunity", "add_follow_up", "create_requirement",
-                                                "change_opportunity_stage", "register_receipt", "register_invoice",
-                                                "complete_task", "update_opportunity_prices", "register_debt_repayment",
-                                                "register_collection_fee", "register_retained_profit",
-                                                "record_price_evidence", "create_debt_statement"))
+                                .toolNames(CHANNEL_TOOLS)
                                 .systemPrompt(loadPrompt("channel-assistant.system.md"))
+                                .instructionTemplate("")
+                                .enableTools(1)
+                                .build());
+        }
+
+        /**
+         * 渠道商机经营助手 · Generative UI 版。
+         *
+         * <p>与 {@link #registerChannelAssistantAgent()} 共用同一套工具，差异只在系统提示词：
+         * 在基础提示词后追加 {@code channel-assistant.genui.md}，允许助手用表格/图表等可视化块作答。
+         * 独立的 agentType 让两条提示词彻底隔离，网页端开关选中时才走这里，未选中时
+         * 普通版（{@code channel_assistant}）完全不受影响。
+         */
+        private void registerChannelAssistantGenuiAgent() {
+                register(AiAgentDefinition.builder()
+                                .type("channel_assistant_genui")
+                                .name("渠道经营助手 · 可视化")
+                                .toolNames(CHANNEL_TOOLS)
+                                .systemPrompt(loadPrompt("channel-assistant.system.md")
+                                                + "\n\n"
+                                                + loadPrompt("channel-assistant.genui.md"))
                                 .instructionTemplate("")
                                 .enableTools(1)
                                 .build());

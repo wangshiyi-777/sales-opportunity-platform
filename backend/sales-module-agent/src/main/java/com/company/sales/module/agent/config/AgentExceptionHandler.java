@@ -23,4 +23,13 @@ public class AgentExceptionHandler {
         Integer code = exception.getCode() == null || exception.getCode() == 0 ? 500 : exception.getCode();
         return CommonResult.error(code, exception.getMessage());
     }
+
+    /** F-16：AI 对话触发频率/并发/日配额闸门，返回 429 + 可读提示，前端据此提示用户 */
+    @ExceptionHandler(com.company.sales.module.agent.service.ai.ChannelPipelineBudget.BudgetExceededException.class)
+    public CommonResult<?> handleBudgetExceeded(
+            com.company.sales.module.agent.service.ai.ChannelPipelineBudget.BudgetExceededException exception) {
+        log.info("[agent][AI 频控] {}", exception.getMessage());
+        return CommonResult.error(com.company.sales.module.agent.service.ai.ChannelPipelineBudget.BUDGET_EXCEEDED_CODE,
+                exception.getMessage());
+    }
 }

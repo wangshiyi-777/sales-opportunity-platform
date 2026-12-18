@@ -131,13 +131,19 @@ public class ChannelImportClueService {
         if (opportunityIds == null || opportunityIds.isEmpty()) {
             return result;
         }
-        List<Object> args = new ArrayList<>();
-        args.add(ChannelTenantContext.tenantId());
-        args.addAll(opportunityIds);
-        for (Map<String, Object> row : jdbcTemplate.queryForList("SELECT opportunity_id, COUNT(*) c FROM channel_import_clue"
-                + " WHERE tenant_id=? AND deleted=0 AND status='pending' AND opportunity_id IN (" + placeholders(opportunityIds.size()) + ")"
-                + " GROUP BY opportunity_id", args.toArray())) {
-            result.put(((Number) row.get("opportunity_id")).longValue(), ((Number) row.get("c")).intValue());
+        // R5-08：看板会把「全部可见商机」一次传进来（可能上千个），单个 IN 列表过长会被驱动/服务端截断，
+        // 这里按每 500 个分块查询再合并，保证条数统计不丢行。
+        int chunk = 500;
+        for (int from = 0; from < opportunityIds.size(); from += chunk) {
+            List<Long> slice = opportunityIds.subList(from, Math.min(opportunityIds.size(), from + chunk));
+            List<Object> args = new ArrayList<>();
+            args.add(ChannelTenantContext.tenantId());
+            args.addAll(slice);
+            for (Map<String, Object> row : jdbcTemplate.queryForList("SELECT opportunity_id, COUNT(*) c FROM channel_import_clue"
+                    + " WHERE tenant_id=? AND deleted=0 AND status='pending' AND opportunity_id IN (" + placeholders(slice.size()) + ")"
+                    + " GROUP BY opportunity_id", args.toArray())) {
+                result.put(((Number) row.get("opportunity_id")).longValue(), ((Number) row.get("c")).intValue());
+            }
         }
         return result;
     }

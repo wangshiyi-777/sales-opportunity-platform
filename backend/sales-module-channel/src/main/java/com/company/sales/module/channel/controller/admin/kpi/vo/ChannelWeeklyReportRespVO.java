@@ -32,6 +32,8 @@ public class ChannelWeeklyReportRespVO {
     private BigDecimal weekRepaymentAmount;
     @Schema(description = "本周新签本方合同数")
     private Integer weekNewContractCount;
+    @Schema(description = "本周新签本方合同金额（按签约日归周，与「本周新签数」同口径；F-31 给移动端「本周签约」用）")
+    private BigDecimal weekSignAmount;
 
     @Schema(description = "较上周：还欠变化")
     private BigDecimal outstandingDelta;

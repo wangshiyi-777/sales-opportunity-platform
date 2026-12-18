@@ -348,10 +348,17 @@ public class OpportunityServiceImpl implements OpportunityService {
             throw new ServiceException(com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_STATE.getCode(),
                     "这个商机已有本方合同或已收到款项，不能直接标为丢单；请先作废合同或结清应收");
         }
-        if ((from < 0 && !reopening) || (!closing && to < 0)
-                || ("won".equals(target) && !"negotiation".equals(current.getStage()))
-                || (requiresReason && (request.getReason() == null || request.getReason().isBlank()))) {
+        if ((from < 0 && !reopening) || (!closing && to < 0)) {
             throw exception(INVALID_STATE);
+        }
+        // 下面两种是用户能自己改正的：给出具体原因，不再统一报「当前状态不允许此操作」（e2e-full P2-1）
+        if ("won".equals(target) && !"negotiation".equals(current.getStage())) {
+            throw new ServiceException(com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_STATE.getCode(),
+                    "要先推进到「谈判」阶段，才能标为赢单");
+        }
+        if (requiresReason && (request.getReason() == null || request.getReason().isBlank())) {
+            throw new ServiceException(com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_STATE.getCode(),
+                    "回退、跳过阶段、丢单或重开时，请填写原因");
         }
         LambdaUpdateWrapper<OpportunityDO> update = new LambdaUpdateWrapper<OpportunityDO>()
                 .eq(OpportunityDO::getId, current.getId()).eq(OpportunityDO::getLockVersion, version)

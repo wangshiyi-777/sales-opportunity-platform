@@ -46,6 +46,8 @@ public final class AgentConfirmationService {
     private final AgentRuntimeInstanceIdentity instanceIdentity;
     private final AgentScopeV2Properties properties;
     private final ObjectMapper objectMapper;
+    /** F-16：等待人工确认期间名额已释放，确认后恢复执行要重新占一个并发名额（超限拒绝）。 */
+    private final com.company.sales.module.agent.service.ai.ChannelPipelineBudget pipelineBudget;
 
     public AgentConfirmationService(
             AgentWaitingStatePort waitingState,
@@ -54,7 +56,8 @@ public final class AgentConfirmationService {
             AgentKernelSnapshotBuilder snapshotBuilder,
             AgentRuntimeInstanceIdentity instanceIdentity,
             AgentScopeV2Properties properties,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            com.company.sales.module.agent.service.ai.ChannelPipelineBudget pipelineBudget) {
         this.waitingState = Objects.requireNonNull(waitingState, "waitingState must not be null");
         this.runtimeContexts = Objects.requireNonNull(
                 runtimeContexts, "runtimeContexts must not be null");
@@ -65,6 +68,8 @@ public final class AgentConfirmationService {
                 instanceIdentity, "instanceIdentity must not be null");
         this.properties = Objects.requireNonNull(properties, "properties must not be null");
         this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
+        this.pipelineBudget = Objects.requireNonNull(
+                pipelineBudget, "pipelineBudget must not be null");
     }
 
     public Mono<Void> respond(ToolConfirmationReqVO request, long currentUserId) {
@@ -73,11 +78,13 @@ public final class AgentConfirmationService {
         String runId = requireText(safeRequest.getRunId(), "runId");
         String replyId = requireText(safeRequest.getReplyId(), "replyId");
         Map<String, Boolean> decisions = decisions(safeRequest.getDecisions());
+        // 必须在请求线程上取租户：后续回调跑在 agent-journal 线程上，TenantContextHolder 读不到。
+        Long tenant = currentTenantId();
 
         return waitingState.getPendingConfirmationAuthorized(
                         runId, currentUserId, replyId)
                 .flatMap(pending -> resume(
-                        pending, decisions, runId, replyId, currentUserId));
+                        pending, decisions, runId, replyId, currentUserId, tenant));
     }
 
     private Mono<Void> resume(
@@ -85,7 +92,8 @@ public final class AgentConfirmationService {
             Map<String, Boolean> decisions,
             String runId,
             String replyId,
-            long currentUserId) {
+            long currentUserId,
+            Long tenant) {
         if (!pending.decisionIds().equals(decisions.keySet())) {
             return Mono.error(new BusinessException(
                     409, "确认决定与当前待审批工具不一致"));
@@ -118,8 +126,34 @@ public final class AgentConfirmationService {
                 decisions,
                 instanceIdentity.value(),
                 properties.getExecution().getOwnerLease());
-        return waitingState.resumeConfirmation(transition)
-                .flatMap(resumed -> launchResume(resumed, resumeMessage));
+        // F-16：等待人工确认期间并发名额已释放，确认后要恢复执行必须重新占一个（超限抛 429 类业务错误，
+        // 不消耗分钟/日配额）。租户由当前请求显式传入（不能依赖仅 5 分钟 TTL 的释放标记，否则恢复的 run
+        // 会记到 run:0:user:X，与新 run 的 run:{tenant}:user:X 分开计数绕过上限）。占位成功后才落 resume；
+        // resume 失败则释放，允许用户重试。tenant 已在 respond() 的请求线程上取得。
+        // F-16 遗留修正：只有本次确实新增了并发名额（added=true）才在该 run 出错时释放；
+        // 并发重复确认时第二次 tryAcquireForResume 返回 false（run 已在集合内、仍在运行），
+        // 若照常 releaseRun 会误删正在运行的 run 的名额。
+        return Mono.fromCallable(() -> pipelineBudget.tryAcquireForResume(runId, tenant, currentUserId))
+                .flatMap(added -> waitingState.resumeConfirmation(transition)
+                        .flatMap(resumed -> launchResume(resumed, resumeMessage))
+                        // 若 resumeConfirmation 返回空 Mono（没恢复起来），本次新占的并发名额也无人释放：
+                        // 补一个 switchIfEmpty 释放，避免名额泄漏；仅当本次确实新增（added=true）才释放。
+                        .switchIfEmpty(Mono.fromRunnable(() -> {
+                            if (Boolean.TRUE.equals(added)) {
+                                pipelineBudget.releaseRun(runId);
+                            }
+                        }).then(Mono.empty()))
+                        .doOnError(error -> {
+                            if (Boolean.TRUE.equals(added)) {
+                                pipelineBudget.releaseRun(runId);
+                            }
+                        }));
+    }
+
+    /** 当前请求租户（多租户关闭时为 0，与库默认值一致）。 */
+    private static Long currentTenantId() {
+        Long tenantId = com.company.sales.framework.tenant.core.context.TenantContextHolder.getTenantId();
+        return tenantId != null ? tenantId : 0L;
     }
 
     private Mono<Void> launchResume(ResumedAgentRun resumed, Msg resumeMessage) {

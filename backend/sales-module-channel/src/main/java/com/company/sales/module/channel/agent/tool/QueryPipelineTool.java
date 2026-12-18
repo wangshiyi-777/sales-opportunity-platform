@@ -41,7 +41,8 @@ public class QueryPipelineTool extends AbstractChannelTool {
         req.setKeyword(input.getStr("keyword"));
         req.setDays(input.getInt("days"));
         Integer limit = input.getInt("limit");
-        req.setLimit(limit == null ? 50 : limit);
+        // R6-04：上限收到 500，避免一条对话查询把全量行塞进上下文
+        req.setLimit(limit == null ? 50 : Math.max(1, Math.min(limit, 500)));
         ChannelPipelineRespVO resp = pipelineQueryService.query(req);
         return ok("已查询「" + resp.getTitle() + "」，共 " + resp.getCount() + " 项，" + resp.getAmountLabel() + "合计 "
                 + resp.getTotalAmount() + " 元", resp);

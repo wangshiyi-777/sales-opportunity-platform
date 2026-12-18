@@ -7,13 +7,11 @@ import org.apache.poi.ss.usermodel.Font;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
-import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import jakarta.annotation.Resource;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
@@ -58,7 +56,16 @@ public class ChannelExcelBackupService {
         Path dir = ensureDir();
         String fileName = PREFIX + LocalDateTime.now().format(STAMP) + SUFFIX;
         Path target = dir.resolve(fileName);
-        try (Workbook workbook = new XSSFWorkbook()) {
+        // P2-12：先写到一个「临时名」（.part），写完再原子 rename 成正式名——避免下载到写了一半的文件。
+        Path temp = dir.resolve(fileName + ".part");
+        // R6-12：改用 SXSSFWorkbook 流式写出（只在内存里保留滑窗内的若干行），
+        // 全库 7 表也不用把整本工作簿堆在内存；并直接写文件流，不再先攒 ByteArrayOutputStream。
+        org.apache.poi.xssf.streaming.SXSSFWorkbook workbook = new org.apache.poi.xssf.streaming.SXSSFWorkbook(200);
+        // R6-12（B3）：行数据滑窗先压缩落到临时文件，再整体写出——整库 7 表时磁盘占用与 IO 都显著下降，
+        // 仍由下面的 dispose() 统一清理临时文件。
+        workbook.setCompressTempFiles(true);
+        boolean moved = false;
+        try {
             CellStyle header = headerStyle(workbook);
             writeSheet(workbook, header, "项目", PROJECT_SQL, PROJECT_HEADERS, "o");
             writeSheet(workbook, header, "合同", CONTRACT_SQL, CONTRACT_HEADERS, "ct");
@@ -67,12 +74,31 @@ public class ChannelExcelBackupService {
             writeSheet(workbook, header, "开票", INVOICE_SQL, INVOICE_HEADERS, "i");
             writeSheet(workbook, header, "渠道欠款", DEBT_SQL, DEBT_HEADERS, "o");
             writeSheet(workbook, header, "还款与核销", REPAY_SQL, REPAY_HEADERS, "r");
-            try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            try (java.io.OutputStream out = Files.newOutputStream(temp)) {
                 workbook.write(out);
-                Files.write(target, out.toByteArray());
             }
+            // 原子替换：同目录下 ATOMIC_MOVE 在多数文件系统上是原子的，下载方要么看到旧文件、要么看到完整的
+            Files.move(temp, target, java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            moved = true;
         } catch (IOException error) {
             throw new IllegalStateException("导出全量 Excel 失败：" + error.getMessage(), error);
+        } finally {
+            try {
+                workbook.close();
+            } catch (IOException ignore) {
+                // 关闭失败不影响已写好的文件
+            }
+            workbook.dispose(); // 删掉 SXSSF 的临时文件
+            // P2 item7：任何异常（IOException / RuntimeException / Error）导致没成功 rename 时，
+            // 都清理掉 .part 临时文件，避免残留半成品占目录、被误当备份。
+            if (!moved) {
+                try {
+                    Files.deleteIfExists(temp);
+                } catch (IOException ignore) {
+                    // 清理失败不影响主流程
+                }
+            }
         }
         prune();
         log.info("[export][渠道全量 Excel 备份已导出：{}]", target);
@@ -105,14 +131,36 @@ public class ChannelExcelBackupService {
         return files;
     }
 
-    /** 读某份备份的内容（下载用）；文件名不合法或不存在返回 null */
-    public byte[] load(String name) {
+    /**
+     * R6-12（B2）：把备份文件名解析成已校验的真实路径，供下载接口直接流式写出。
+     *
+     * <p>文件名不合法（前缀/后缀不符、含 {code /}、反斜杠、{code ..}）或不是普通文件一律返回 null，
+     * 与 {@link #load(String)} 共用同一套校验，避免「校验一处、用另一处」导致路径穿越。
+     */
+    public Path resolve(String name) {
         if (name == null || !name.startsWith(PREFIX) || !name.endsWith(SUFFIX)
                 || name.contains("/") || name.contains("\\") || name.contains("..")) {
             return null;
         }
-        Path path = ensureDir().resolve(name);
-        if (!Files.isRegularFile(path)) {
+        // P2-7：名字校验通过不代表路径一定合法（NUL 字符等会抛 InvalidPathException），
+        // 目录也可能建不出来；这些都不是「服务器内部错误」，一律按「备份文件不存在」处理，
+        // 免得把绝对路径/堆栈漏给前端。
+        try {
+            Path path = ensureDir().resolve(name);
+            return Files.isRegularFile(path) ? path : null;
+        } catch (java.nio.file.InvalidPathException | java.io.UncheckedIOException invalid) {
+            log.warn("[resolve][备份文件名无法解析：{}]", invalid.getClass().getSimpleName());
+            return null;
+        } catch (RuntimeException error) {
+            log.warn("[resolve][备份目录不可用：{}]", error.getMessage());
+            return null;
+        }
+    }
+
+    /** 读某份备份的内容（下载用；保留给旧调用方）；文件名不合法或不存在返回 null */
+    public byte[] load(String name) {
+        Path path = resolve(name);
+        if (path == null) {
             return null;
         }
         try {
@@ -179,15 +227,21 @@ public class ChannelExcelBackupService {
         // 四期（P-18）：备份原来不带租户条件，多租户时会把所有租户的数据导进同一个文件。
         // 这里由 SQL 里的 {TENANT} 占位符统一替换为当前租户条件（常量里用 :TENANT）。
         String scoped = sql.replace("{TENANT}", " AND " + alias + ".tenant_id=" + tenant());
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList(scoped);
-        int rowIndex = 1;
-        for (Map<String, Object> data : rows) {
-            Row row = sheet.createRow(rowIndex++);
-            int column = 0;
-            for (String label : headers) {
-                row.createCell(column++).setCellValue(text(data.get(label)));
+        // R6-12：逐行流式读取（query + RowCallbackHandler），不再用 queryForList 把整表攒进内存；
+        // 配合 SXSSFWorkbook，内存里只有滑窗内的若干行 + 一个结果集游标。
+        // P2-12：MySQL 真正的流式读要 fetchSize=Integer.MIN_VALUE（否则驱动仍会把结果攒进内存）。
+        final int[] rowIndex = {1};
+        jdbcTemplate.query(connection -> {
+            java.sql.PreparedStatement ps = connection.prepareStatement(scoped,
+                    java.sql.ResultSet.TYPE_FORWARD_ONLY, java.sql.ResultSet.CONCUR_READ_ONLY);
+            ps.setFetchSize(Integer.MIN_VALUE);
+            return ps;
+        }, rs -> {
+            Row row = sheet.createRow(rowIndex[0]++);
+            for (int column = 0; column < headers.length; column++) {
+                row.createCell(column).setCellValue(text(rs.getObject(column + 1)));
             }
-        }
+        });
     }
 
     /** 数字原样、日期转文本、空值留空（Excel 里看得懂比类型精确更重要） */

@@ -65,6 +65,9 @@ public class DevRunLogDO extends TenantBaseDO {
     /** 列表用：仓库名（不落库） */
     @com.baomidou.mybatisplus.annotation.TableField(exist = false)
     private String repositoryName;
+    /** 列表用：操作人昵称（不落库）；F-34「谁」列显示姓名而不是编号 */
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String operatorName;
     /** 列表用：子记录条数（不落库） */
     @com.baomidou.mybatisplus.annotation.TableField(exist = false)
     private Long childCount;

@@ -52,4 +52,7 @@ public class PayableSaveReqVO {
     private BigDecimal inputTaxRate;
     private String inputInvoiceNo;
     private String fileIds;
+
+    @Schema(description = "并发版本：编辑打开时回传，后端据此防止后写覆盖；不传则取库里当前版本")
+    private Integer lockVersion;
 }

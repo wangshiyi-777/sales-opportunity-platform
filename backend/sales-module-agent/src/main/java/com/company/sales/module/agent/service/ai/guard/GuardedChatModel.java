@@ -99,7 +99,7 @@ public final class GuardedChatModel extends ChatModelBase {
                     }
                 })
                 .doOnComplete(() -> {
-                    guard.onSuccess();
+                    guard.onSuccess(modelId);
                     guard.record(caller, modelId, "succeeded", null, null, null, null,
                             tokens[0] > 0 ? tokens[0] : null, tokens[1] > 0 ? tokens[1] : null,
                             false, System.currentTimeMillis() - startedMs, started);

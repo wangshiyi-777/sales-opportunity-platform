@@ -26,6 +26,7 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 
 import static com.company.sales.framework.common.exception.util.ServiceExceptionUtil.exception;
+import static com.company.sales.module.channel.enums.ErrorCodeConstants.BUSINESS_ACCESS_DENIED;
 import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_CONFIGURATION;
 import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_REFERENCE;
 
@@ -63,7 +64,7 @@ public class ChannelCommissionService {
 
     @Transactional(rollbackFor = Exception.class)
     public Long createRule(CommissionRuleSaveReqVO request) {
-        businessGuard.requirePermission("channel:commission-rule:query");
+        businessGuard.requirePermission("channel:commission-rule:create");
         validate(request);
         String actor = businessGuard.actor().toString();
         return com.company.sales.module.channel.util.ChannelJdbc.insertReturningId(jdbcTemplate,
@@ -75,7 +76,7 @@ public class ChannelCommissionService {
 
     @Transactional(rollbackFor = Exception.class)
     public void updateRule(CommissionRuleSaveReqVO request) {
-        businessGuard.requirePermission("channel:commission-rule:query");
+        businessGuard.requirePermission("channel:commission-rule:update");
         if (request.getId() == null) {
             throw exception(INVALID_REFERENCE);
         }
@@ -91,7 +92,7 @@ public class ChannelCommissionService {
     }
 
     public void deleteRule(Long id) {
-        businessGuard.requirePermission("channel:commission-rule:query");
+        businessGuard.requirePermission("channel:commission-rule:delete");
         int updated = jdbcTemplate.update("UPDATE channel_commission_rule SET deleted=1,updater=? WHERE id=? AND tenant_id=? AND deleted=0",
                 businessGuard.actor().toString(), id, ChannelTenantContext.tenantId());
         if (updated != 1) {
@@ -121,6 +122,14 @@ public class ChannelCommissionService {
      */
     public List<PerformanceSummaryRespVO> performanceSummary(Long userId, Integer year) {
         businessGuard.requirePermission("channel:performance:query");
+        // R4-09：仅持 secret 底账权限的总控可看全员业绩；其他人只能看自己（防止未来下放后越权查看同事业绩）
+        if (!businessGuard.hasPermission("channel:finance:secret")) {
+            Long self = businessGuard.actor();
+            if (userId != null && !userId.equals(self)) {
+                throw exception(BUSINESS_ACCESS_DENIED);
+            }
+            userId = self;
+        }
         Long tenant = ChannelTenantContext.tenantId();
         int statYear = year == null ? LocalDate.now().getYear() : year;
         LocalDate start = LocalDate.of(statYear, 1, 1);

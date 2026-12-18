@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.Objects;
 
 import static com.company.sales.framework.common.exception.util.ServiceExceptionUtil.exception;
+import static com.company.sales.module.channel.enums.ErrorCodeConstants.BUSINESS_ACCESS_DENIED;
 import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_CONFIGURATION;
 import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_REFERENCE;
 
@@ -47,6 +48,15 @@ public class ChannelTimeEntryService {
     /** 列表：按周或按人筛选，均为空看最近记录 */
     public List<TimeEntryRespVO> list(LocalDate week, Long userId) {
         businessGuard.requirePermission("channel:time-entry:query");
+        // R4-09：仅持 secret 底账权限的人可查看全员工时；其他人只能看自己的（防止未来下放后越权查看同事工时）
+        boolean all = businessGuard.hasPermission("channel:finance:secret");
+        if (!all) {
+            Long self = businessGuard.actor();
+            if (userId != null && !userId.equals(self)) {
+                throw exception(BUSINESS_ACCESS_DENIED);
+            }
+            userId = self;
+        }
         StringBuilder sql = new StringBuilder("SELECT * FROM channel_time_entry WHERE tenant_id=? AND deleted=0");
         List<Object> args = new ArrayList<>(List.of(ChannelTenantContext.tenantId()));
         if (week != null) {
@@ -73,7 +83,7 @@ public class ChannelTimeEntryService {
 
     @Transactional(rollbackFor = Exception.class)
     public Long create(TimeEntrySaveReqVO request) {
-        businessGuard.requirePermission("channel:time-entry:query");
+        businessGuard.requirePermission("channel:time-entry:create");
         if (!CATEGORIES.contains(request.getCategory())) {
             throw new ServiceException(INVALID_CONFIGURATION.getCode(), "类别不在可选范围内");
         }
@@ -81,6 +91,10 @@ public class ChannelTimeEntryService {
             throw new ServiceException(INVALID_CONFIGURATION.getCode(), "投入小时数不能为负");
         }
         Long userId = request.getUserId() == null ? businessGuard.actor() : request.getUserId();
+        // R4-09：非 secret 用户只能给自己登记工时，不能代录他人
+        if (!businessGuard.hasPermission("channel:finance:secret") && !userId.equals(businessGuard.actor())) {
+            throw exception(BUSINESS_ACCESS_DENIED);
+        }
         adminUserApi.validateUser(userId);
         LocalDate week = weekStart(request.getWeekStart() == null ? LocalDate.now() : request.getWeekStart());
         String actor = businessGuard.actor().toString();
@@ -92,7 +106,16 @@ public class ChannelTimeEntryService {
     }
 
     public void delete(Long id) {
-        businessGuard.requirePermission("channel:time-entry:query");
+        businessGuard.requirePermission("channel:time-entry:delete");
+        // R4-09：非 secret 用户只能删自己登记的工时
+        if (!businessGuard.hasPermission("channel:finance:secret")) {
+            Long owner = jdbcTemplate.query("SELECT user_id FROM channel_time_entry WHERE id=? AND tenant_id=? AND deleted=0",
+                    (rs, i) -> (Long) rs.getObject(1, Long.class), id, ChannelTenantContext.tenantId())
+                    .stream().findFirst().orElse(null);
+            if (owner == null || !owner.equals(businessGuard.actor())) {
+                throw exception(BUSINESS_ACCESS_DENIED);
+            }
+        }
         int updated = jdbcTemplate.update("UPDATE channel_time_entry SET deleted=1,updater=? WHERE id=? AND tenant_id=? AND deleted=0",
                 businessGuard.actor().toString(), id, ChannelTenantContext.tenantId());
         if (updated != 1) {
@@ -106,26 +129,40 @@ public class ChannelTimeEntryService {
         Long tenant = ChannelTenantContext.tenantId();
         LocalDate start = weekStart(week == null ? LocalDate.now() : week);
         LocalDate end = start.plusDays(7);
+        // R4-09：无 secret 底账权限时只看本人工时，且不返回回款额与粗略回报（那是全公司钱口径）
+        boolean secret = businessGuard.hasPermission("channel:finance:secret");
+        Long self = businessGuard.actor();
 
         TimeEntrySummaryRespVO vo = new TimeEntrySummaryRespVO();
         vo.setWeekStart(start);
         BigDecimal total = BigDecimal.ZERO;
         List<TimeEntrySummaryRespVO.CategoryHours> byCategory = new ArrayList<>();
-        for (Map<String, Object> row : jdbcTemplate.queryForList("SELECT category, COALESCE(SUM(hours),0) AS hours FROM channel_time_entry"
-                + " WHERE tenant_id=? AND deleted=0 AND week_start=? GROUP BY category ORDER BY SUM(hours) DESC", tenant, Date.valueOf(start))) {
+        String categorySql = "SELECT category, COALESCE(SUM(hours),0) AS hours FROM channel_time_entry"
+                + " WHERE tenant_id=? AND deleted=0 AND week_start=?"
+                + (secret ? "" : " AND user_id=?")
+                + " GROUP BY category ORDER BY SUM(hours) DESC";
+        Object[] categoryArgs = secret ? new Object[]{tenant, Date.valueOf(start)}
+                : new Object[]{tenant, Date.valueOf(start), self};
+        for (Map<String, Object> row : jdbcTemplate.queryForList(categorySql, categoryArgs)) {
             TimeEntrySummaryRespVO.CategoryHours item = new TimeEntrySummaryRespVO.CategoryHours();
             item.setCategory((String) row.get("category"));
             item.setHours(decimal(row.get("hours")));
             byCategory.add(item);
             total = total.add(item.getHours());
         }
-        BigDecimal received = jdbcTemplate.queryForObject("SELECT COALESCE(SUM(amount),0) FROM channel_receipt"
-                + " WHERE tenant_id=? AND deleted=0 AND status='confirmed' AND received_time>=? AND received_time<?",
-                BigDecimal.class, tenant, Date.valueOf(start), Date.valueOf(end));
         vo.setTotalHours(total);
-        vo.setReceivedAmount(received == null ? BigDecimal.ZERO : received);
-        vo.setReturnPerHour(total.signum() > 0 ? vo.getReceivedAmount().divide(total, 2, RoundingMode.HALF_UP) : null);
         vo.setByCategory(byCategory);
+        if (secret) {
+            BigDecimal received = jdbcTemplate.queryForObject("SELECT COALESCE(SUM(amount),0) FROM channel_receipt"
+                    + " WHERE tenant_id=? AND deleted=0 AND status='confirmed' AND received_time>=? AND received_time<?",
+                    BigDecimal.class, tenant, Date.valueOf(start), Date.valueOf(end));
+            vo.setReceivedAmount(received == null ? BigDecimal.ZERO : received);
+            vo.setReturnPerHour(total.signum() > 0 ? vo.getReceivedAmount().divide(total, 2, RoundingMode.HALF_UP) : null);
+        } else {
+            // 无 secret：不返回回款额与回报率
+            vo.setReceivedAmount(null);
+            vo.setReturnPerHour(null);
+        }
         return vo;
     }
 

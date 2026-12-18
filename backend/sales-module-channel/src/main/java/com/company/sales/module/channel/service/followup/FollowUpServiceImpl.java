@@ -36,6 +36,13 @@ public class FollowUpServiceImpl implements FollowUpService {
     public Long createFollowUp(FollowUpSaveReqVO request) {
         businessGuard.requirePermission("channel:follow-up:create");
         businessGuard.lockOpportunity(request.getOpportunityId());
+        // 时间截到秒再查重：库里只存到秒，带毫秒的重试按发生时间查不到原记录，会重复插一条
+        if (request.getOccurredTime() != null) {
+            request.setOccurredTime(request.getOccurredTime().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
+        }
+        if (request.getNextFollowUpTime() != null) {
+            request.setNextFollowUpTime(request.getNextFollowUpTime().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
+        }
         validate(request, null);
         Long author = businessGuard.actor();
         FollowUpDO existing = followUpMapper.selectIdempotent(request.getOpportunityId(), author,

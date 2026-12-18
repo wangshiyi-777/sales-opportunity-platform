@@ -17,8 +17,8 @@ import com.company.sales.module.agent.enums.ai.AgentRunStatus;
 import com.company.sales.module.agent.service.ai.AgentConversationService;
 import com.company.sales.module.agent.service.ai.AgentMessageService;
 import com.company.sales.module.agent.service.ai.AiAgentService;
-import com.company.sales.module.agent.service.ai.AiModelService;
 import com.company.sales.module.agent.service.ai.AiModelMultimodalCapabilities;
+import com.company.sales.module.agent.service.ai.ChannelPipelineBudget;
 import com.company.sales.module.agent.service.ai.agentscope.context.ProjectContext;
 import com.company.sales.module.agent.service.ai.agentscope.kernel.AgentKernelSpec;
 import com.company.sales.module.agent.service.ai.agentscope.kernel.AgentKernelSpecFactory;
@@ -46,6 +46,7 @@ import com.company.sales.module.agent.service.ai.run.model.StartAgentRunCommand;
 import com.company.sales.module.agent.service.ai.run.model.StartedAgentRun;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.skill.AgentSkill;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -57,8 +58,10 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** The only production entry point for starting a root AgentScope Harness run. */
+@Slf4j
 @Service
 public final class AgentScopePipelineRunService {
 
@@ -80,7 +83,7 @@ public final class AgentScopePipelineRunService {
             请用中文回答，保持专业、简洁的风格。
             """;
 
-    private final AiModelService modelService;
+    private final AgentModelSelector modelSelector;
     private final AiAgentService agentService;
     private final AgentConversationService conversations;
     private final AgentMessageService persistedMessages;
@@ -99,9 +102,11 @@ public final class AgentScopePipelineRunService {
     private final ObjectMapper objectMapper;
     private final AgentScopeSkillRegistry skillRegistry;
     private final AgentUserSkillService userSkillService;
+    /** F-16：控制器把并发占位令牌透传进来，由运行终态决定释放时机（客户端断开不再提前释放）。 */
+    private final ChannelPipelineBudget channelPipelineBudget;
 
     public AgentScopePipelineRunService(
-            AiModelService modelService,
+            AgentModelSelector modelSelector,
             AiAgentService agentService,
             AgentConversationService conversations,
             AgentMessageService persistedMessages,
@@ -119,8 +124,9 @@ public final class AgentScopePipelineRunService {
             AgentRuntimeSchedulers schedulers,
             ObjectMapper objectMapper,
             AgentScopeSkillRegistry skillRegistry,
-            AgentUserSkillService userSkillService) {
-        this.modelService = Objects.requireNonNull(modelService, "modelService must not be null");
+            AgentUserSkillService userSkillService,
+            ChannelPipelineBudget channelPipelineBudget) {
+        this.modelSelector = Objects.requireNonNull(modelSelector, "modelSelector must not be null");
         this.agentService = Objects.requireNonNull(agentService, "agentService must not be null");
         this.conversations = Objects.requireNonNull(conversations, "conversations must not be null");
         this.persistedMessages = Objects.requireNonNull(
@@ -144,35 +150,139 @@ public final class AgentScopePipelineRunService {
         this.skillRegistry = Objects.requireNonNull(skillRegistry, "skillRegistry must not be null");
         this.userSkillService = Objects.requireNonNull(
                 userSkillService, "userSkillService must not be null");
+        this.channelPipelineBudget = Objects.requireNonNull(
+                channelPipelineBudget, "channelPipelineBudget must not be null");
     }
 
     public Flux<AiChatStreamRespVO> stream(AiChatReqVO request, long userId) {
-        return start(request, userId)
-                .flatMap(run -> runQueries.requireAuthorizedRun(run.runId(), userId))
-                .flatMapMany(run -> replay.replayThenLive(run.getRunId(), 0)
-                        .concatMap(event -> runQueries.project(run, event)));
+        return stream(request, userId, null);
+    }
+
+    /**
+     * 同 {@link #stream(AiChatReqVO, long)}，但把并发占位（permit）与本轮 run 绑定。
+     *
+     * <p>并发名额由 <b>服务端终态出口</b> 释放（运行完成/失败/取消，或进入等待人工确认），不在本流里释放——
+     * 客户端断开并不代表 run 结束，SSE 层释放会绕过并发上限，而独立兜底订阅又无生命周期上限。
+     * 本方法只负责两种「run 未真正占住算力」的即时释放：
+     * <ol>
+     *   <li>run 创建失败（start/requireAuthorizedRun 报错）→ 释放占位；</li>
+     *   <li>客户端在 runId 拿到之前取消 → 释放占位。</li>
+     * </ol>
+     * 拿到 runId 后立即 {@link ChannelPipelineBudget#bindRunId} 绑定，之后交给终态出口释放。
+     * permit 为 null 时退化为普通流（不接管释放）。
+     */
+    public Flux<AiChatStreamRespVO> stream(AiChatReqVO request, long userId, ChannelPipelineBudget.RunPermit permit) {
+        if (permit == null) {
+            return start(request, userId)
+                    .flatMap(run -> runQueries.requireAuthorizedRun(run.runId(), userId))
+                    .flatMapMany(run -> replay.replayThenLive(run.getRunId(), 0)
+                            .concatMap(event -> runQueries.project(run, event)));
+        }
+        // binder 在 coordinator.start 返回后、supervisor.start 之前就 bindRunId（见 launch），
+        // 保证「快速失败的 run 先终态释放、随后才 bind」不会把名额泄漏到 TTL。
+        RunPermitBinder binder = new RunPermitBinder(permit, userId);
+        return startAndStream(userId, binder, start(request, userId, binder));
     }
 
     public Flux<AiChatStreamRespVO> streamContinuation(
             String conversationId, long userId) {
-        return startContinuation(conversationId, userId)
+        return streamContinuation(conversationId, userId, null);
+    }
+
+    /** 同 {@link #streamContinuation(String, long)}，但把并发占位与本轮 run 绑定，语义与 {@link #stream(AiChatReqVO, long, RunPermit)} 一致。 */
+    public Flux<AiChatStreamRespVO> streamContinuation(
+            String conversationId, long userId, ChannelPipelineBudget.RunPermit permit) {
+        if (permit == null) {
+            return startContinuation(conversationId, userId)
+                    .flatMap(run -> runQueries.requireAuthorizedRun(run.runId(), userId))
+                    .flatMapMany(run -> replay.replayThenLive(run.getRunId(), 0)
+                            .concatMap(event -> runQueries.project(run, event)));
+        }
+        RunPermitBinder binder = new RunPermitBinder(permit, userId);
+        return startAndStream(userId, binder, startContinuation(conversationId, userId, binder));
+    }
+
+    /**
+     * 启动并产出事件流。负责「run 未占住算力前的即时释放」：start 失败或 runId 拿到前取消 → 释放占位；
+     * 拿到 runId 后 {@link ChannelPipelineBudget#bindRunId} 绑定，后续释放交给服务端终态出口。
+     */
+    // 包级可见：便于单测直接验证「start 失败/创建前取消/拿到 runId 后」的占位释放语义
+    Flux<AiChatStreamRespVO> startAndStream(
+            long userId,
+            RunPermitBinder binder,
+            Mono<StartedAgentRun> started) {
+        return started
+                .doOnError(error -> {
+                    // run 创建失败（coordinator.start 之前报错）：runId 未拿到，释放占位（幂等）
+                    binder.releaseIfUnbound();
+                })
+                .doOnCancel(() -> {
+                    // 客户端在 runId 拿到之前就断开：run 还没真正启动，释放临时占位
+                    binder.releaseIfUnbound();
+                })
                 .flatMap(run -> runQueries.requireAuthorizedRun(run.runId(), userId))
                 .flatMapMany(run -> replay.replayThenLive(run.getRunId(), 0)
                         .concatMap(event -> runQueries.project(run, event)));
     }
 
+    /**
+     * 把并发占位与 runId 绑定的持有器：在 {@link #launch} 里 coordinator.start 返回后立即 bind，
+     * 使「快速失败的 run（先终态释放、随后才 bind）」不会把名额泄漏到 TTL；也用 {@code bound} 标记
+     * 让 start 失败/创建前取消时只释放一次临时占位。
+     */
+    final class RunPermitBinder {
+        private final ChannelPipelineBudget.RunPermit permit;
+        private final long userId;
+        private final AtomicBoolean bound = new AtomicBoolean(false);
+
+        RunPermitBinder(ChannelPipelineBudget.RunPermit permit, long userId) {
+            this.permit = permit;
+            this.userId = userId;
+        }
+
+        /** coordinator.start 成功返回、supervisor.start 之前调用：绑定 runId，之后由终态出口释放。 */
+        void bind(String runId) {
+            bound.set(true);
+            channelPipelineBudget.bindRunId(permit, runId, permit.tenantId(), userId);
+        }
+
+        /** start 失败或创建前取消：「还没绑定到真实 run」时释放临时占位（幂等）。 */
+        void releaseIfUnbound() {
+            if (bound.compareAndSet(false, true)) {
+                channelPipelineBudget.releaseRun(permit);
+            }
+        }
+
+        boolean isBound() {
+            return bound.get();
+        }
+
+        long userId() {
+            return userId;
+        }
+    }
+
     public Mono<StartedAgentRun> start(AiChatReqVO request, long userId) {
+        return start(request, userId, null);
+    }
+
+    Mono<StartedAgentRun> start(AiChatReqVO request, long userId, RunPermitBinder binder) {
         if (userId <= 0) {
             return Mono.error(new IllegalArgumentException("userId must be positive"));
         }
         AiChatReqVO safeRequest = Objects.requireNonNull(request, "request must not be null");
         return Mono.fromCallable(() -> prepare(safeRequest, userId))
                 .subscribeOn(schedulers.journal())
-                .flatMap(this::launch);
+                .flatMap(prepared -> launch(prepared, binder));
     }
 
     public Mono<StartedAgentRun> startContinuation(
             String conversationId, long userId) {
+        return startContinuation(conversationId, userId, null);
+    }
+
+    Mono<StartedAgentRun> startContinuation(
+            String conversationId, long userId, RunPermitBinder binder) {
         if (userId <= 0) {
             return Mono.error(new IllegalArgumentException("userId must be positive"));
         }
@@ -202,11 +312,19 @@ public final class AgentScopePipelineRunService {
                                                     userId))
                                     .subscribeOn(schedulers.journal()));
                 })
-                .flatMap(this::launch);
+                .flatMap(prepared -> launch(prepared, binder));
     }
 
-    private Mono<StartedAgentRun> launch(PreparedRun prepared) {
+    private Mono<StartedAgentRun> launch(PreparedRun prepared, RunPermitBinder binder) {
         return coordinator.start(prepared.admission())
+                // 关键：coordinator.start 已把 run 落库（可能随后快速失败进入终态并释放名额），
+                // 因此在 supervisor.start（真正开始执行）之前立即把并发占位从临时 token 换成 runId 绑定，
+                // 避免「先终态释放、后 bind 写入」把名额泄漏到 TTL。
+                .doOnNext(started -> {
+                    if (binder != null) {
+                        binder.bind(started.runId());
+                    }
+                })
                 .flatMap(started -> runtimeContexts.forRoot(
                                 started,
                                 prepared.spec().agentDefinitionStableKey(),
@@ -236,7 +354,11 @@ public final class AgentScopePipelineRunService {
         String input = input(request, visibleUserContent);
         String systemPrompt = systemPrompt(request, definition, promptVariables, activeSkills);
         AiModel model = AiModelRequestOptions.withReasoningEffort(
-                model(request.getModelId()), request.getReasoningEffort(), objectMapper);
+                modelSelector.resolve(
+                        definition == null ? null : definition.getType(),
+                        request.getModelId()),
+                request.getReasoningEffort(),
+                objectMapper);
         AiModelMultimodalCapabilities.validateInputs(model, request.getMultimodalInputs());
         ToolExecutionMode toolExecutionMode = toolExecutionMode(request);
         request.setToolExecutionMode(toolExecutionMode.name());
@@ -385,21 +507,6 @@ public final class AgentScopePipelineRunService {
 
     private ToolExecutionMode toolExecutionMode(AiChatReqVO request) {
         return ToolExecutionMode.parse(request.getToolExecutionMode());
-    }
-
-    private AiModel model(Long modelId) {
-        AiModel model = modelId == null
-                ? modelService.getDefaultByType(1)
-                : modelService.getById(modelId);
-        if (model == null) {
-            throw new BusinessException(modelId == null
-                    ? "未配置默认对话模型"
-                    : "AI 模型不存在: " + modelId);
-        }
-        if (!Integer.valueOf(1).equals(model.getStatus())) {
-            throw new BusinessException("AI 模型未启用: " + model.getId());
-        }
-        return model;
     }
 
     private AiAgentDefinition definition(String agentType) {

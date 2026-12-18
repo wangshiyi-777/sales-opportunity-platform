@@ -30,6 +30,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -38,6 +39,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * 业务助手 Pipeline（AgentScope 运行层，移植自 manju）。
@@ -57,6 +59,8 @@ public class AgentPipelineController {
     private final CancellationCoordinator cancellations;
     private final AgentConfirmationService confirmations;
     private final AgentConfirmationExpiryCoordinator confirmationExpiry;
+    /** F-16：发起 Pipeline 的按用户/租户费用与频率闸门 */
+    private final com.company.sales.module.agent.service.ai.ChannelPipelineBudget pipelineBudget;
 
     @Operation(summary = "启动 Pipeline（SSE 流式）")
     @PostMapping(value = "/run", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
@@ -65,9 +69,22 @@ public class AgentPipelineController {
         long userId = requireUserId();
         AiChatReqVO safeRequest = channelRequest(request);
         disableProxyBuffering(response);
+        Long tenant = tenantId();
+        // F-16：并发名额只在「运行真正进入终态」时释放，不能挂在 SSE 传输层的 doFinally——
+        // 客户端断开（CANCEL）时 run 仍会在后台跑完，此时释放会绕过并发上限。
+        // 终态判定：订阅运行流、看到终态事件（finished=true）才释放；若 SSE 先被取消或流提前结束，
+        // 则改用独立订阅 replayThenLive 等到该 run 真正结束后再释放。占位放进 Flux.defer，避免授权失败时泄漏。
         return runQueries.authorizeConversationForStart(safeRequest.getConversationId(), userId)
-                .thenMany(Flux.defer(() -> pipelineRuns.stream(safeRequest, userId)))
-                .map(this::toSse);
+                .thenMany(Flux.defer(() -> {
+                    com.company.sales.module.agent.service.ai.ChannelPipelineBudget.RunPermit permit;
+                    try {
+                        permit = pipelineBudget.tryAcquire(tenant, userId);
+                    } catch (com.company.sales.module.agent.service.ai.ChannelPipelineBudget.BudgetExceededException budgetError) {
+                        return Flux.just(toSseErrorEvent(budgetError.getMessage()));
+                    }
+                    return pipelineRuns.stream(safeRequest, userId, permit)
+                            .map(this::toSse);
+                }));
     }
 
     @Operation(summary = "继续失败或已取消的 Pipeline")
@@ -77,7 +94,18 @@ public class AgentPipelineController {
                                                                     HttpServletResponse response) {
         long userId = requireUserId();
         disableProxyBuffering(response);
-        return pipelineRuns.streamContinuation(conversationId, userId).map(this::toSse);
+        Long tenant = tenantId();
+        // F-16：继续同样是一整轮 Agent 运行，必须走同一道闸门；名额同样只在运行终态释放。
+        return Flux.defer(() -> {
+            com.company.sales.module.agent.service.ai.ChannelPipelineBudget.RunPermit permit;
+            try {
+                permit = pipelineBudget.tryAcquire(tenant, userId);
+            } catch (com.company.sales.module.agent.service.ai.ChannelPipelineBudget.BudgetExceededException budgetError) {
+                return Flux.just(toSseErrorEvent(budgetError.getMessage()));
+            }
+            return pipelineRuns.streamContinuation(conversationId, userId, permit)
+                    .map(this::toSse);
+        });
     }
 
     @Operation(summary = "重连 Pipeline（断点续传）")
@@ -168,6 +196,8 @@ public class AgentPipelineController {
 
     /** 渠道平台只开放渠道经营助手：Agent 类型、提示词、审批策略由服务端固定，客户端不能绕过写操作确认 */
     static final String CHANNEL_AGENT_TYPE = "channel_assistant";
+    /** 渠道经营助手 · Generative UI 版：工具与普通版一致，只是提示词多一段可视化块约定（由 context.genui 选择） */
+    static final String CHANNEL_GENUI_AGENT_TYPE = "channel_assistant_genui";
     private static final int MAX_MESSAGE_LENGTH = 4000;
 
     static AiChatReqVO channelRequest(AiChatReqVO request) {
@@ -178,7 +208,6 @@ public class AgentPipelineController {
         if (message.length() > MAX_MESSAGE_LENGTH) {
             throw new BusinessException(400, "消息过长，请精简到 " + MAX_MESSAGE_LENGTH + " 字以内");
         }
-        request.setAgentType(CHANNEL_AGENT_TYPE);
         request.setToolExecutionMode("DEFAULT");
         request.setSystemPrompt(null);
         request.setInstruction(null);
@@ -186,8 +215,11 @@ public class AgentPipelineController {
         request.setEnabledSkills(null);
         request.setModelId(null);
         request.setEnableParallelTools(false);
-        StringBuilder prefix = new StringBuilder("[今天是 ").append(LocalDate.now()).append("]");
         Map<String, Object> context = request.getContext();
+        request.setAgentType(Boolean.TRUE.equals(context == null ? null : context.get("genui"))
+                ? CHANNEL_GENUI_AGENT_TYPE
+                : CHANNEL_AGENT_TYPE);
+        StringBuilder prefix = new StringBuilder("[今天是 ").append(LocalDate.now()).append("]");
         Object page = context == null ? null : context.get("pageHint");
         if (page instanceof String hint && !hint.isBlank()) {
             String safeHint = hint.replaceAll("[\\[\\]\\r\\n]", " ").trim();
@@ -216,6 +248,15 @@ public class AgentPipelineController {
         return userId;
     }
 
+    /** 当前租户（多租户关闭时可能为 null，闸门按 0 处理） */
+    private Long tenantId() {
+        try {
+            return com.company.sales.framework.tenant.core.context.TenantContextHolder.getTenantId();
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
     private ServerSentEvent<AiChatStreamRespVO> toSse(AiChatStreamRespVO event) {
         ServerSentEvent.Builder<AiChatStreamRespVO> builder = ServerSentEvent.<AiChatStreamRespVO>builder(event)
                 .event("pipeline-event");
@@ -228,5 +269,14 @@ public class AgentPipelineController {
         }
         builder.id(event.getRunId() + ':' + event.getSequence());
         return builder.build();
+    }
+
+    /** F-16：频控/配额超限时以单条 SSE error 事件返回（无 runId/sequence，不触发持久身份校验），前端据 error 提示。 */
+    ServerSentEvent<AiChatStreamRespVO> toSseErrorEvent(String message) {
+        AiChatStreamRespVO event = new AiChatStreamRespVO();
+        event.setOutputType("ERROR");
+        event.setError(message);
+        event.setFinished(Boolean.TRUE);
+        return ServerSentEvent.<AiChatStreamRespVO>builder(event).event("pipeline-event").build();
     }
 }

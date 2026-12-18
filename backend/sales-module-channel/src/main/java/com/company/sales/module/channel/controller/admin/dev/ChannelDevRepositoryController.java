@@ -53,13 +53,10 @@ public class ChannelDevRepositoryController {
     private com.company.sales.module.channel.service.dev.ChannelRepoDeepAgentService deepAgentService;
     @Resource
     private com.company.sales.module.channel.service.dev.ChannelDevScopeService scopeService;
-    /** 深度分析单独排队，同一时间只跑 1 个 */
-    private final java.util.concurrent.ExecutorService deepPool =
-            java.util.concurrent.Executors.newSingleThreadExecutor(runnable -> {
-                Thread thread = new Thread(runnable, "dev-deep-analysis");
-                thread.setDaemon(true);
-                return thread;
-            });
+    /** 深度分析单独排队，同一时间只跑 1 个（Spring 托管、有界、优雅停机，R6-15） */
+    @org.springframework.beans.factory.annotation.Qualifier("channelDevDeepAnalysisExecutor")
+    @Resource
+    private org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor deepPool;
     @Resource
     private ChannelDevRepoAnalysisService analysisService;
     @Resource

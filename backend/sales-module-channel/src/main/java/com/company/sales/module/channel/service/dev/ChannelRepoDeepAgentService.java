@@ -244,24 +244,26 @@ public class ChannelRepoDeepAgentService {
     /** 入队/继续后立刻踢一下（单线程异步，避免阻塞接口；真正的兜底是 Job） */
     private void kick() {
         Long tenant = ChannelTenantContext.tenantId();
-        kickPool.submit(() -> {
-            com.company.sales.framework.tenant.core.context.TenantContextHolder.setTenantId(tenant);
-            try {
-                processQueue();
-            } catch (RuntimeException error) {
-                log.warn("[deep-agent][kick 失败：{}]", error.getMessage());
-            } finally {
-                com.company.sales.framework.tenant.core.context.TenantContextHolder.clear();
-            }
-        });
+        try {
+            kickPool.submit(() -> {
+                com.company.sales.framework.tenant.core.context.TenantContextHolder.setTenantId(tenant);
+                try {
+                    processQueue();
+                } catch (RuntimeException error) {
+                    log.warn("[deep-agent][kick 失败：{}]", error.getMessage());
+                } finally {
+                    com.company.sales.framework.tenant.core.context.TenantContextHolder.clear();
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException rejected) {
+            // 队列满：交给定时任务兜底（P1-9）
+            log.warn("[deep-agent][kick 队列已满，转由 Job 处理]");
+        }
     }
 
-    private final java.util.concurrent.ExecutorService kickPool =
-            java.util.concurrent.Executors.newSingleThreadExecutor(runnable -> {
-                Thread thread = new Thread(runnable, "dev-deep-agent-kick");
-                thread.setDaemon(true);
-                return thread;
-            });
+    @org.springframework.beans.factory.annotation.Qualifier("channelDevAgentKickExecutor")
+    @Resource
+    private org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor kickPool;
 
     /** 成本预估（不跑）：跑过就用上次划出的模块数，没跑过按经验值 */
     public Map<String, Object> estimate(Long repositoryId) {

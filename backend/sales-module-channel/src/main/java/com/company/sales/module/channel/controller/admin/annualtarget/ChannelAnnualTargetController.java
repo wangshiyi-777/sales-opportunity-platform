@@ -42,14 +42,14 @@ public class ChannelAnnualTargetController {
 
     @PostMapping("/create")
     @Operation(summary = "新增年度目标")
-    @PreAuthorize("@ss.hasPermission('channel:annual-target:query')")
+    @PreAuthorize("@ss.hasPermission('channel:annual-target:create')")
     public CommonResult<Long> create(@Valid @RequestBody AnnualTargetSaveReqVO request) {
         return success(targetService.create(request));
     }
 
     @PutMapping("/update")
     @Operation(summary = "修改年度目标")
-    @PreAuthorize("@ss.hasPermission('channel:annual-target:query')")
+    @PreAuthorize("@ss.hasPermission('channel:annual-target:update')")
     public CommonResult<Boolean> update(@Valid @RequestBody AnnualTargetSaveReqVO request) {
         targetService.update(request);
         return success(true);
@@ -57,7 +57,7 @@ public class ChannelAnnualTargetController {
 
     @DeleteMapping("/delete")
     @Operation(summary = "删除年度目标")
-    @PreAuthorize("@ss.hasPermission('channel:annual-target:query')")
+    @PreAuthorize("@ss.hasPermission('channel:annual-target:delete')")
     public CommonResult<Boolean> delete(@RequestParam("id") Long id) {
         targetService.delete(id);
         return success(true);

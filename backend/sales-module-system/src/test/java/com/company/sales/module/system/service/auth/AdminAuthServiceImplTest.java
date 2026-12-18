@@ -61,6 +61,8 @@ public class AdminAuthServiceImplTest extends BaseDbUnitTest {
     private MemberService memberService;
     @MockitoBean
     private Validator validator;
+    @MockitoBean
+    private org.springframework.data.redis.core.StringRedisTemplate stringRedisTemplate;
 
     @BeforeEach
     public void setUp() {
@@ -353,6 +355,160 @@ public class AdminAuthServiceImplTest extends BaseDbUnitTest {
         authService.logout(token, LoginLogTypeEnum.LOGOUT_SELF.getType());
         // 校验调用参数
         verify(loginLogService, never()).createLoginLog(any());
+    }
+
+    // ==================== F-09 登录失败锁定 ====================
+
+    private org.springframework.data.redis.core.ValueOperations<String, String> mockOps() {
+        org.springframework.data.redis.core.ValueOperations<String, String> ops =
+                org.mockito.Mockito.mock(org.springframework.data.redis.core.ValueOperations.class);
+        when(stringRedisTemplate.opsForValue()).thenReturn(ops);
+        return ops;
+    }
+
+    @Test
+    public void testLogin_wrongPasswordRecordsFailureAtomically() {
+        org.springframework.data.redis.core.ValueOperations<String, String> ops = mockOps();
+        when(ops.get(anyString())).thenReturn(null); // 未锁定
+        authService.setCaptchaEnable(false);
+        // 用户存在但密码不匹配 -> authenticate 抛 BAD_CREDENTIALS -> 每次记一次失败（走原子 Lua execute）
+        AdminUserDO user = randomPojo(AdminUserDO.class, o -> o.setId(9L).setUsername("badmin")
+                .setPassword("realpwd").setStatus(CommonStatusEnum.ENABLE.getStatus()));
+        when(userService.getUserByUsername(eq("badmin"))).thenReturn(user);
+        when(userService.isPasswordMatch(anyString(), anyString())).thenReturn(false);
+
+        AuthLoginReqVO reqVO = randomPojo(AuthLoginReqVO.class, o -> o.setUsername("badmin").setPassword("bad"));
+        // 连续 5 次错误密码，每次都应记录失败
+        for (int i = 0; i < 5; i++) {
+            assertServiceException(() -> authService.login(reqVO), AUTH_LOGIN_BAD_CREDENTIALS);
+        }
+        // 原子 Lua 记录失败至少被调用 5 次
+        verify(stringRedisTemplate, atLeast(5)).execute(any(), anyList(), any(Object[].class));
+    }
+
+    @Test
+    public void testLogin_lockedThrowsBeforeCaptcha() {
+        org.springframework.data.redis.core.ValueOperations<String, String> ops = mockOps();
+        when(ops.get(anyString())).thenReturn("5"); // 已锁定
+        AuthLoginReqVO reqVO = randomPojo(AuthLoginReqVO.class, o ->
+                o.setUsername("locked_user").setPassword("x"));
+        // 锁定提示优先于验证码/密码校验，且提示带 15 分钟
+        assertServiceException(() -> authService.login(reqVO), AUTH_LOGIN_LOCKED, "15");
+        // 不应去校验验证码
+        verify(captchaService, never()).verification(any());
+    }
+
+    @Test
+    public void testLoginSuccess_clearsFailures() {
+        org.springframework.data.redis.core.ValueOperations<String, String> ops = mockOps();
+        when(ops.get(anyString())).thenReturn(null); // 未锁定
+        authService.setCaptchaEnable(false);
+        AdminUserDO user = randomPojo(AdminUserDO.class, o -> o.setId(1L).setUsername("okuser")
+                .setPassword("pwd").setStatus(CommonStatusEnum.ENABLE.getStatus()));
+        when(userService.getUserByUsername(eq("okuser"))).thenReturn(user);
+        when(userService.isPasswordMatch(eq("pwd"), eq(user.getPassword()))).thenReturn(true);
+        when(oauth2TokenService.createAccessToken(eq(1L), eq(UserTypeEnum.ADMIN.getValue()), eq("default"), isNull()))
+                .thenReturn(randomPojo(OAuth2AccessTokenDO.class, o -> o.setUserId(1L)
+                        .setUserType(UserTypeEnum.ADMIN.getValue())));
+
+        authService.login(randomPojo(AuthLoginReqVO.class, o -> o.setUsername("okuser").setPassword("pwd")));
+        // 成功登录后清零：delete 被调用
+        verify(stringRedisTemplate).delete(anyString());
+    }
+
+    @Test
+    public void testIsTrustedLocalRequest() throws Exception {
+        try {
+            // 1) 回环 + 无 X-Real-IP：可信
+            org.springframework.mock.web.MockHttpServletRequest req = new org.springframework.mock.web.MockHttpServletRequest();
+            req.setRemoteAddr("127.0.0.1");
+            org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
+                    new org.springframework.web.context.request.ServletRequestAttributes(req));
+            assertEquals(true, ReflectUtil.invoke(authService, "isTrustedLocalRequest"));
+
+            // 2) 回环 + 带 X-Real-IP：不可信（经过代理）
+            req.addHeader("X-Real-IP", "1.2.3.4");
+            assertEquals(false, ReflectUtil.invoke(authService, "isTrustedLocalRequest"));
+
+            // 3) 公网源 + 无 X-Real-IP：不可信
+            org.springframework.mock.web.MockHttpServletRequest req2 = new org.springframework.mock.web.MockHttpServletRequest();
+            req2.setRemoteAddr("8.8.8.8");
+            org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
+                    new org.springframework.web.context.request.ServletRequestAttributes(req2));
+            assertEquals(false, ReflectUtil.invoke(authService, "isTrustedLocalRequest"));
+
+            // 4) 容器内网 172.17.x + 无 X-Real-IP：可信
+            org.springframework.mock.web.MockHttpServletRequest req3 = new org.springframework.mock.web.MockHttpServletRequest();
+            req3.setRemoteAddr("172.17.0.1");
+            org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
+                    new org.springframework.web.context.request.ServletRequestAttributes(req3));
+            assertEquals(true, ReflectUtil.invoke(authService, "isTrustedLocalRequest"));
+        } finally {
+            org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+        }
+    }
+
+    /**
+     * 真 Redis 集成用例（进程内 jedis-mock，CI 稳定）：
+     * 用生产同一段 RECORD_FAIL_LUA 做 5 次原子 INCR，断言计数=5 且 TTL≈900s；
+     * 常量（锁定时长/阈值）从 AdminAuthServiceImpl 的 LOGIN_LOCK_MINUTES / LOGIN_MAX_FAIL_ATTEMPTS 反射推导。
+     * 若 jedis-mock 不支持 EVAL（部分版本），回退到本地 127.0.0.1:6379，二者皆无则跳过。
+     */
+    @Test
+    public void testRecordFailLua_inProcessRedis_ttl() throws Exception {
+        String lua;
+        int lockMinutes;
+        int maxAttempts;
+        try {
+            java.lang.reflect.Field lf = AdminAuthServiceImpl.class.getDeclaredField("RECORD_FAIL_LUA");
+            lf.setAccessible(true);
+            lua = (String) lf.get(null);
+            java.lang.reflect.Field mf = AdminAuthServiceImpl.class.getDeclaredField("LOGIN_LOCK_MINUTES");
+            mf.setAccessible(true);
+            lockMinutes = ((Number) mf.get(null)).intValue();
+            java.lang.reflect.Field af = AdminAuthServiceImpl.class.getDeclaredField("LOGIN_MAX_FAIL_ATTEMPTS");
+            af.setAccessible(true);
+            maxAttempts = ((Number) af.get(null)).intValue();
+        } catch (Exception e) {
+            org.junit.jupiter.api.Assumptions.assumeTrue(false, "无法读取锁定常量，跳过");
+            return;
+        }
+        int expectedTtl = lockMinutes * 60;
+
+        com.github.fppt.jedismock.RedisServer server = null;
+        redis.clients.jedis.JedisPooled jedis = null;
+        try {
+            try {
+                server = com.github.fppt.jedismock.RedisServer.newRedisServer().start();
+                jedis = new redis.clients.jedis.JedisPooled("127.0.0.1", server.getBindPort());
+            } catch (Throwable mockErr) {
+                // jedis-mock 不可用 -> 回退本地真 redis
+                jedis = new redis.clients.jedis.JedisPooled("127.0.0.1", 6379);
+            }
+            String key = "system_login_fail:0:redistest_" + randomString();
+            try {
+                Object last = null;
+                for (int i = 0; i < maxAttempts; i++) {
+                    last = jedis.eval(lua, java.util.List.of(key),
+                            java.util.List.of(String.valueOf(expectedTtl), String.valueOf(maxAttempts)));
+                }
+                assertEquals((long) maxAttempts, ((Long) last).longValue());
+                long ttl = jedis.ttl(key);
+                // 允许 10s 误差窗口（期望值从常量推导，非写死）
+                long lower = expectedTtl - Math.max(10, expectedTtl / 100);
+                org.junit.jupiter.api.Assertions.assertTrue(ttl >= lower && ttl <= expectedTtl,
+                        maxAttempts + " 次失败后 TTL 应≈" + expectedTtl + "s，实际=" + ttl);
+                jedis.del(key);
+            } finally {
+                jedis.close();
+            }
+        } catch (Exception e) {
+            org.junit.jupiter.api.Assumptions.assumeTrue(false, "无可用 Redis（jedis-mock/本地均不可用），跳过：" + e.getMessage());
+        } finally {
+            if (server != null) {
+                try { server.stop(); } catch (Exception ignore) { }
+            }
+        }
     }
 
 }

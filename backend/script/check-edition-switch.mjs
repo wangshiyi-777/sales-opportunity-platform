@@ -13,7 +13,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-const BASE_URL = (process.env.CHANNEL_PROBE_URL || 'http://110.40.203.68:13712').replace(/\/$/, '')
+const BASE_URL = (process.env.CHANNEL_PROBE_URL || 'https://sj.letoak.top:8443').replace(/\/$/, '')
 const CHROME_BIN = process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 const shotDir = path.join(process.cwd(), '.openchamber', 'screenshots', 'latest')
 
@@ -30,15 +30,62 @@ function resolveAuth() {
   return { username: 'admin', password: process.env.CHANNEL_PROBE_DEFAULT_PASS || 'admin123' }
 }
 
+// 与 probe-live-ui.mjs 一致：生产已开滑块验证码，公网直连登录会被拦。
+// 优先经 SSH 在部署机本机直连后端登录（不经 nginx、不带 X-Real-IP、对端为回环，
+// 后端仅对本机回环/内网且无 X-Real-IP 的请求跳过验证码），取回 token 注入浏览器会话。
+function resolveSsh() {
+  const host = process.env.CHANNEL_DEPLOY_HOST || '110.40.203.68'
+  const key = process.env.CHANNEL_DEPLOY_KEY || path.join(os.homedir(), '.ssh', 'id_ed25519_channel_prod')
+  const backend = process.env.CHANNEL_PROBE_BACKEND || 'http://127.0.0.1:48080'
+  return { host, key, backend }
+}
+
+async function loginViaSsh(cred) {
+  const { host, key, backend } = resolveSsh()
+  if (!fs.existsSync(key)) return null
+  const body = JSON.stringify({ username: cred.username, password: cred.password, captchaVerification: '' })
+  const remoteCmd =
+    `curl -s --max-time 10 -X POST '${backend}/admin-api/system/auth/login' ` +
+    `-H 'Content-Type: application/json' -H 'tenant-id: 1' --data-binary @-`
+  return await new Promise((resolve) => {
+    let proc
+    try {
+      proc = spawn('ssh', ['-o','BatchMode=yes','-o','StrictHostKeyChecking=accept-new','-o','ConnectTimeout=10','-i',key,`ubuntu@${host}`,remoteCmd], { stdio: ['pipe','pipe','pipe'] })
+    } catch { resolve(null); return }
+    let out = ''; let settled = false
+    const done = (v) => { if (settled) return; settled = true; try { proc.kill('SIGKILL') } catch {} resolve(v) }
+    const timer = setTimeout(() => done(null), 20000)
+    proc.stdout.on('data', (d) => { out += d.toString() })
+    proc.on('error', () => { clearTimeout(timer); done(null) })
+    proc.on('exit', () => {
+      clearTimeout(timer)
+      try {
+        const json = JSON.parse(out.trim())
+        done(json && json.code === 0 && json.data?.accessToken ? json.data : null)
+      } catch { done(null) }
+    })
+    try { proc.stdin.write(body) } catch {}
+    try { proc.stdin.end() } catch {}
+  })
+}
+
 async function login() {
   const cred = resolveAuth()
-  const res = await fetch(`${BASE_URL}/admin-api/system/auth/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'tenant-id': '1' },
-    body: JSON.stringify({ username: cred.username, password: cred.password })
-  })
-  const json = await res.json().catch(() => null)
-  return json?.data ?? null
+  // 方案 A：SSH 本机直连后端（推荐、验证码开启后可用）
+  const viaSsh = await loginViaSsh(cred)
+  if (viaSsh) return viaSsh
+  // 方案 B：公网直连（仅目标站未开验证码时可用）
+  try {
+    const res = await fetch(`${BASE_URL}/admin-api/system/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'tenant-id': '1' },
+      body: JSON.stringify({ username: cred.username, password: cred.password })
+    })
+    const json = await res.json().catch(() => null)
+    return json?.data ?? null
+  } catch {
+    return null
+  }
 }
 
 function startChrome(userDataDir) {

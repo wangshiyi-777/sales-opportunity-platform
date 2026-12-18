@@ -183,8 +183,9 @@ public class ProjectController {
     @ApiAccessLog(operateType = EXPORT)
     public void exportProjectExcel(@Valid ProjectPageReqVO pageReqVO,
               HttpServletResponse response) throws IOException {
-        pageReqVO.setPageSize(PageParam.PAGE_SIZE_NONE);
+        pageReqVO.setPageSize(com.company.sales.module.channel.util.ChannelExportLimiter.cap());
         List<ProjectDO> list = projectService.getProjectPage(pageReqVO).getList();
+        com.company.sales.module.channel.util.ChannelExportLimiter.assertWithinLimit(list, "商机 / 项目状态 / 时间");
         // 导出 Excel
         ExcelUtils.write(response, "交付项目.xls", "数据", ProjectRespVO.class,
                         BeanUtils.toBean(list, ProjectRespVO.class));

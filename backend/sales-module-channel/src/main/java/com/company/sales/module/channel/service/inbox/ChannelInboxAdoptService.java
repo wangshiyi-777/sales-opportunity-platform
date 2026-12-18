@@ -45,6 +45,8 @@ public class ChannelInboxAdoptService {
     private ChannelFinanceInstructionService financeInstructionService;
     @Resource
     private ChannelDeliveryItemService deliveryItemService;
+    @Resource
+    private ChannelInboxAdoptExtraHandler extraHandler;
 
     @Transactional(rollbackFor = Exception.class)
     public int adopt(AdoptRequest request) {
@@ -56,45 +58,77 @@ public class ChannelInboxAdoptService {
                                 + " WHERE id=? AND tenant_id=? AND deleted=0", request.id(), ChannelTenantContext.tenantId())
                 .stream().findFirst().orElseThrow(() -> exception(INVALID_REFERENCE));
         if (!"pending_confirm".equals(item.get("status"))) {
-            throw exception(INVALID_STATE);
+            // 重复点「确认入库」或别人已处理：说清楚是已经处理过，不是系统出错
+            throw new com.company.sales.framework.common.exception.ServiceException(INVALID_STATE.getCode(),
+                    "ignored".equals(item.get("status")) ? "这条已经被忽略了，刷新看看" : "这条已经入库过了，刷新看看");
         }
         List<Card> cards = request.cards() == null ? List.of() : request.cards();
         if (cards.isEmpty()) {
             throw new ServiceException(INVALID_CONFIGURATION.getCode(), "至少勾选一件");
         }
 
-        // 四期修复：原来一上来就要求「商机写权限」，现场实施 / 研发采纳自己项目的
-        // 「现场反馈 / 交付待办」会被直接 403；而财务类卡片又完全没校验商机关系。
-        // 改为按卡片类型分别鉴权，一批里只要有一类没权限就整批拒绝（避免半批入库）。
-        boolean needsCommercial = cards.stream().anyMatch(ChannelInboxAdoptService::isFinanceCard);
-        if (needsCommercial) {
-            // 财务指令：必须对本单有商务写权限（与手工发起开票/查账同口径）
-            businessGuard.requireOpportunity(request.opportunityId(), true);
-        } else {
-            // 跟进 / 交付类：商机负责人、交付负责人、事项责任人 都可以
-            businessGuard.requireOpportunityOrAssignee(request.opportunityId());
+        // 认领商机（用户选定的）与新建商机严格分开：
+        // 财务指令与还款承诺只能挂已认领商机（那条商机才有主渠道、本方合同）；
+        // 新建商机只承接跟进与交付修改项，避免把债务挂到刚建出来、无主渠道的新商机上整批回滚。
+        List<Map<String, Object>> adopted = new ArrayList<>();
+        Long claimedOpportunityId = request.opportunityId();
+        Card lead = cards.stream().filter(ChannelInboxAdoptExtraHandler::isNewOpportunity).findFirst().orElse(null);
+        boolean needsFinance = cards.stream().anyMatch(ChannelInboxAdoptService::isFinanceCard);
+        boolean needsDebtPromise = cards.stream().anyMatch(ChannelInboxAdoptExtraHandler::isDebtPromise);
+        if ((needsFinance || needsDebtPromise) && claimedOpportunityId == null) {
+            throw new ServiceException(INVALID_CONFIGURATION.getCode(),
+                    needsDebtPromise ? "还款承诺要挂在已有项目上" : "开票与查账要挂在已有项目上");
         }
 
-        // 本期财务指令需要已签本方合同：先取一个
-        Long ownContractId = cards.stream().anyMatch(ChannelInboxAdoptService::isFinanceCard)
-                ? firstSignedOwnContract(request.opportunityId())
-                : null;
-        List<Map<String, Object>> adopted = new ArrayList<>();
-        for (Card card : cards) {
+        // 本批是否只往已认领商机上写（无新线索），用于「只要有一类没权限就整批拒绝」的鉴权。
+        // 认领商机存在时一律按卡片类型校验本单关系；纯新线索批次由 createOpportunity 自身鉴权。
+        if (claimedOpportunityId != null) {
+            if (needsFinance) {
+                businessGuard.requireOpportunity(claimedOpportunityId, true);
+            } else {
+                businessGuard.requireOpportunityOrAssignee(claimedOpportunityId);
+            }
+        }
+
+        Long createdOpportunityId = null;
+        if (lead != null) {
+            createdOpportunityId = extraHandler.createOpportunity(lead, request.id());
+            Map<String, Object> created = new LinkedHashMap<>();
+            created.put("kind", "new_opportunity");
+            created.put("id", createdOpportunityId);
+            adopted.add(created);
+        }
+        // 跟进 / 交付类挂在「本批归属商机」：有新建商机就挂新的，否则挂已认领的
+        Long contentOpportunityId = createdOpportunityId != null ? createdOpportunityId : claimedOpportunityId;
+        AdoptRequest resolved = new AdoptRequest(request.id(), contentOpportunityId, cards);
+
+        // 财务指令需要已签本方合同：只认已认领商机
+        Long ownContractId = needsFinance ? firstSignedOwnContract(claimedOpportunityId) : null;
+        String fileIds = (String) item.get("file_ids");
+        for (int index = 0; index < cards.size(); index++) {
+            Card card = cards.get(index);
             switch (StrUtil.blankToDefault(card.kind(), "follow_up")) {
-                case "follow_up" -> adoptFollowUp(request, card, (String) item.get("file_ids"), adopted);
-                case "finance_check", "finance_invoice" -> adoptInstruction(request, card, ownContractId, adopted);
+                case "new_opportunity" -> {
+                    // 已在上面建好，这里不重复处理
+                }
+                case "follow_up" -> adoptFollowUp(resolved, card, fileIds, adopted);
+                case "finance_check", "finance_invoice"
+                        -> adoptInstruction(request.id(), claimedOpportunityId, card, ownContractId, index, adopted);
+                case "debt_promise"
+                        -> extraHandler.createDebtPromise(claimedOpportunityId, request.id(), index, card, adopted);
                 case "delivery_item", "bug", "minor_tweak", "new_feature", "impl_task"
-                        -> adoptDeliveryItem(request, card, adopted);
+                        -> adoptDeliveryItem(resolved, card, adopted);
                 default -> throw new ServiceException(INVALID_CONFIGURATION.getCode(), "不认识的卡片类型：" + card.kind());
             }
         }
 
+        // 收件行归属：优先记新建商机（这是本件的主要产出），没有新建就记已认领商机
+        Long ownerOpportunityId = createdOpportunityId != null ? createdOpportunityId : claimedOpportunityId;
         jdbcTemplate.update("UPDATE channel_inbox_item SET status='adopted', matched_opportunity_id=?, adopted_summary=?,"
                         + " updater=?, update_time=NOW() WHERE id=? AND tenant_id=? AND deleted=0",
-                request.opportunityId(), new JSONArray(adopted).toString(),
+                ownerOpportunityId, new JSONArray(adopted).toString(),
                 String.valueOf(businessGuard.actor()), request.id(), ChannelTenantContext.tenantId());
-        businessGuard.record(request.opportunityId(), "inbox_item", request.id(), "adopt",
+        businessGuard.record(ownerOpportunityId, "inbox_item", request.id(), "adopt",
                 null, Map.of("count", adopted.size()), "收件箱采纳入库 " + adopted.size() + " 件");
         return adopted.size();
     }
@@ -139,7 +173,8 @@ public class ChannelInboxAdoptService {
         adopted.add(result);
     }
 
-    private void adoptInstruction(AdoptRequest request, Card card, Long contractId, List<Map<String, Object>> adopted) {
+    private void adoptInstruction(Long inboxId, Long opportunityId, Card card, Long contractId, int cardIndex,
+                                  List<Map<String, Object>> adopted) {
         if (contractId == null) {
             throw exception(INVALID_REFERENCE, "该项目还没有已签的本方合同，不能发起开票或查账");
         }
@@ -148,9 +183,11 @@ public class ChannelInboxAdoptService {
         if (amount == null) {
             throw new ServiceException(INVALID_CONFIGURATION.getCode(), "财务指令必须填写金额");
         }
+        // 幂等键按「收件 + 卡片序号」固定：重复点入库不会生成两条财务指令
+        String requestKey = "inbox-" + inboxId + "-" + cardIndex;
         Long id = financeInstructionService.create(new ChannelFinanceInstructionService.Request(
-                type, request.opportunityId(), contractId, null, amount, null, null, null,
-                StrUtil.maxLength(card.title(), 490), null, null));
+                type, opportunityId, contractId, null, amount, null, null, null,
+                StrUtil.maxLength(card.title(), 490), null, requestKey));
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("kind", card.kind());
         result.put("id", id);
@@ -199,7 +236,7 @@ public class ChannelInboxAdoptService {
     }
 
     /** 一张卡片。kind 走原样透传，rawKind 保留原始分类供交付池映射 */
-    public record Card(String kind, String title, String content, BigDecimal amount) {
+    public record Card(String kind, String title, String content, BigDecimal amount, java.time.LocalDate dueDate) {
         String rawKind() {
             return kind == null ? "follow_up" : kind;
         }

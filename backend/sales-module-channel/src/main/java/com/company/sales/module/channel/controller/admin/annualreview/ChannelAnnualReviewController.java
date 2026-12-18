@@ -26,7 +26,7 @@ public class ChannelAnnualReviewController {
 
     @GetMapping("/report")
     @Operation(summary = "年度合作复盘报告（项目数、合同额、回款、欠款、压价、兑现率、触线次数）")
-    @PreAuthorize("@ss.hasPermission('channel:annual-review:query')")
+    @PreAuthorize("@ss.hasPermission('channel:annual-review:query') && @ss.hasPermission('channel:finance:secret')")
     public CommonResult<AnnualReviewRespVO> report(
             @RequestParam("year") Integer year,
             @RequestParam(value = "channelPartyId", required = false) Long channelPartyId) {

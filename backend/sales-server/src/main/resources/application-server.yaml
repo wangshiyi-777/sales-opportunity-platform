@@ -11,6 +11,10 @@ sales:
     mock-enable: false # 必须关闭：开启时任何人可用 "Bearer test<用户编号>" 冒充任意用户
   access-log:
     enable: true # 记录接口访问日志，便于审计
+  # 安全（F-09）：local 配置集默认关闭验证码（方便本地联调），这里在服务器叠加配置里强制打开，
+  # 使线上（local,server）登录必须过滑块验证码，与账号失败锁定叠加防爆破。
+  captcha:
+    enable: true
   # 四期安全修复：短信验证码在 application.yaml 里写死成 9999（「测试方便」），
   # local 配置集没有覆盖它，线上等于「任何人发一次码再用 9999 就能登录任意手机号账号」。
   # 这里改为真实 6 位随机码。
@@ -67,9 +71,12 @@ fusion:
         table-name: afv_agent_state
       execution:
         owner-lease: 30s
-        run-timeout: 30m
+        # F-16：原先 run-timeout=30m / max-iters=999 过于宽松——一次误触发或脚本循环就能占住线程、烧掉大量
+        # 模型额度。业务助手一次对话（查-答、或带一次写操作确认）实测多在 2~5 分钟内收敛，故收到 10 分钟；
+        # 迭代上限 60 轮足够覆盖「查一下 → 想一下 → 改一下 → 复核」的常规链路，异常打转会在到达上限时停止。
+        run-timeout: 10m
         confirmation-timeout: 48h
-        max-iters: 999
+        max-iters: 60
       skills:
         enabled: true
         fail-fast: false
@@ -85,6 +92,13 @@ app:
   agentscope:
     runtime:
       enabled: true
+  # 按助手绑定对话模型：值是 afv_ai_model.code（留空则回退后台默认对话模型）
+  # 同一个 code 可以指向任意协议的模型（OpenAI 兼容 / Anthropic / 其它），代码里不写死模型名
+  agent:
+    models:
+      codes:
+        channel_assistant: ${CHANNEL_ASSISTANT_MODEL_CODE:}
+        channel_assistant_genui: ${CHANNEL_ASSISTANT_MODEL_CODE:}
 
 # 四期（A-1/A-2）：渠道 AI 调用的闸门与超时
 channel:
@@ -95,3 +109,15 @@ channel:
     daily-token-budget: 30000000
     # 交互式调用（拆单 / 意图识别）的超时秒数
     interactive-timeout-seconds: 45
+    # F-16：业务助手 Pipeline 的按用户/租户频率与并发闸门（Redis 计数，多实例共享）
+    pipeline:
+      # 单用户每分钟最多发起几轮 AI 对话
+      max-starts-per-minute: 6
+      # 单用户同时最多几个 AI 对话在运行（超出的提示「等一个跑完再发起」）
+      max-concurrent-runs: 2
+      # 单用户每天最多发起几轮 AI 对话
+      max-runs-per-day: 200
+      # 整租户每天最多发起几轮 AI 对话（汇总该租户所有用户；<=0 表示不限）
+      max-runs-per-tenant-per-day: 0
+      # 并发名额兜底 TTL（分钟）：一般设为 run-timeout + 2，防进程异常退出后名额永久占用
+      concurrent-key-ttl-minutes: 12

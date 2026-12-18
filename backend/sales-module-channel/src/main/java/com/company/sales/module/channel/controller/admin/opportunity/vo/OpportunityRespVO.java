@@ -77,6 +77,10 @@ public class OpportunityRespVO {
     private String relation;
     /** 四期：能否编辑本单商务资料 */
     private Boolean canEditCommercial;
+    /** R7-09：本单商务类写操作行级许可位（与写守卫一致，供列表按钮按行点亮/隐藏） */
+    private Boolean canWriteCommercial;
+    /** P1#4：纯财务行级「可做财务写操作」许可位（只有已签/已终止合同或 pending 指令时为 true） */
+    private Boolean canWriteFinance;
 
     @Schema(description = "结算方式：bidding 招投标、cloud 云公司、selection 甄选（经季总）")
     private String settlementMethod;

@@ -5,8 +5,8 @@
 # 用法：放到服务器 /opt/channel-sales/ 下，crontab 每天凌晨 3 点执行：
 #   0 3 * * * /opt/channel-sales/backup-mysql.sh >> /opt/channel-sales/backup/backup.log 2>&1
 #
-# 读取同目录 .env 里的 DB_NAME / DB_USER / DB_PASSWORD（也兼容本项目的 DB_USERNAME / DB_ROOT_PASSWORD）；
-# MySQL 在容器里时通过 docker exec 导出。
+# 读取同目录 .env 里的 DB_NAME（容器模式用 root + 容器自身的 MYSQL_ROOT_PASSWORD；
+# 非容器模式用 DB_USER / DB_PASSWORD）。MySQL 在容器里时通过 docker exec 导出。
 # 可用环境变量（或写进 .env）调整：
 #   MYSQL_CONTAINER   MySQL 容器名，默认 channel-sales-mysql；设为空则直接用本机 mysqldump（需 DB_HOST/DB_PORT）
 #   BACKUP_DIR        备份目录，默认 <脚本目录>/backup
@@ -28,19 +28,17 @@ if [ -f "$BASE_DIR/.env" ]; then
 fi
 
 DB_NAME="${DB_NAME:-sales_platform}"
-# 兼容两种写法：DB_USER/DB_PASSWORD 或本项目 .env 的 DB_USERNAME/DB_ROOT_PASSWORD
-DB_USER="${DB_USER:-${DB_USERNAME:-sales}}"
+# 容器内备份一律用 root：业务账号 channel_app 只对业务库有权限、没有 mysqldump 需要的
+# LOCK TABLES / PROCESS / REPLICATION CLIENT，用它连库会直接 1045。
+# root 密码来自容器自身的 MYSQL_ROOT_PASSWORD 环境变量（与 deploy/deploy-live.sh 同源），
+# 不再从 .env 里取 DB_USERNAME/DB_ROOT_PASSWORD，避免再次把业务账号当备份账号。
+DB_USER="${DB_USER:-root}"
 DB_PASSWORD="${DB_PASSWORD:-${DB_ROOT_PASSWORD:-}}"
 MYSQL_CONTAINER="${MYSQL_CONTAINER-channel-sales-mysql}"
 BACKUP_DIR="${BACKUP_DIR:-$BASE_DIR/backup}"
 KEEP_DAYS="${KEEP_DAYS:-7}"
 KEEP_WEEKS="${KEEP_WEEKS:-0}"
 KEEP_DEPLOY_VERSIONS="${KEEP_DEPLOY_VERSIONS:-2}"
-
-if [ -z "$DB_PASSWORD" ]; then
-  echo "缺少数据库密码：请在 .env 里设置 DB_PASSWORD 或 DB_ROOT_PASSWORD" >&2
-  exit 1
-fi
 
 mkdir -p "$BACKUP_DIR"
 STAMP="$(date +%Y%m%d-%H%M%S)"
@@ -50,13 +48,26 @@ TMP="$FILE.part"
 log() { echo "[$(date '+%F %T')] $*"; }
 
 DUMP_ARGS=(--single-transaction --quick --routines --triggers --set-gtid-purged=OFF
-           --default-character-set=utf8mb4 --no-tablespaces -u"$DB_USER" "$DB_NAME")
+           --default-character-set=utf8mb4 --no-tablespaces "$DB_NAME")
 
 log "开始备份 $DB_NAME → $FILE"
 if [ -n "$MYSQL_CONTAINER" ]; then
-  docker exec -e MYSQL_PWD="$DB_PASSWORD" "$MYSQL_CONTAINER" mysqldump "${DUMP_ARGS[@]}" | gzip -c > "$TMP"
+  # 容器模式：-uroot + 容器自身的 MYSQL_ROOT_PASSWORD（只在容器内读取，不进宿主机命令行/日志）
+  if ! docker exec "$MYSQL_CONTAINER" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqldump -uroot "$@"' mysqldump "${DUMP_ARGS[@]}" | gzip -c > "$TMP"; then
+    rm -f "$TMP"
+    log "FAILED mysqldump/gzip 失败（详见上方错误）"
+    exit 1
+  fi
 else
-  MYSQL_PWD="$DB_PASSWORD" mysqldump -h"${DB_HOST:-127.0.0.1}" -P"${DB_PORT:-3306}" "${DUMP_ARGS[@]}" | gzip -c > "$TMP"
+  if [ -z "$DB_PASSWORD" ]; then
+    log "FAILED 非容器模式缺少数据库密码：请在 .env 里设置 DB_PASSWORD"
+    exit 1
+  fi
+  if ! MYSQL_PWD="$DB_PASSWORD" mysqldump -h"${DB_HOST:-127.0.0.1}" -P"${DB_PORT:-3306}" -u"$DB_USER" "${DUMP_ARGS[@]}" | gzip -c > "$TMP"; then
+    rm -f "$TMP"
+    log "FAILED mysqldump/gzip 失败（详见上方错误）"
+    exit 1
+  fi
 fi
 
 # 校验：能解压，且以「Dump completed」结尾

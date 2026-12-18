@@ -156,6 +156,7 @@ public class ChannelAgentOperations {
                 businessGuard.requirePermission("channel:opportunity:change-stage");
                 card.setTitle("变更商机阶段");
                 opportunityFields(fields, id);
+                captureVersion(fields, "opportunityVersion", opportunityVersion(id));
                 fields.add(Field.of("currentStage", "当前阶段", "readonly", stageLabel(opportunityStage(id)), false));
                 fields.add(Field.of("stage", "目标阶段", "select", str(v, "stage"), true).options(STAGES));
                 fields.add(Field.of("reason", "原因/说明", "textarea", str(v, "reason"), false));
@@ -198,7 +199,7 @@ public class ChannelAgentOperations {
             case COMPLETE_TASK -> {
                 businessGuard.requirePermission("channel:task:update");
                 Long taskId = longValue(v, "taskId");
-                List<Map<String, Object>> tasks = jdbcTemplate.queryForList("SELECT title, opportunity_id FROM channel_task"
+                List<Map<String, Object>> tasks = jdbcTemplate.queryForList("SELECT title, opportunity_id, lock_version FROM channel_task"
                         + " WHERE id=? AND tenant_id=? AND deleted=0", taskId, tenant());
                 if (tasks.isEmpty()) {
                     throw exception(INVALID_REFERENCE);
@@ -206,17 +207,21 @@ public class ChannelAgentOperations {
                 businessGuard.requireOpportunity(((Number) tasks.get(0).get("opportunity_id")).longValue(), false);
                 card.setTitle("完成待办");
                 fields.add(Field.of("taskId", "待办", "hidden", taskId, true));
+                // F-15：记下确认时待办的锁版本，执行时比对，避免静默覆盖别人改过的待办
+                captureVersion(fields, "taskVersion", tasks.get(0).get("lock_version"));
                 fields.add(Field.of("title", "待办", "readonly", tasks.get(0).get("title"), false));
                 fields.add(Field.of("result", "处理结果", "textarea", str(v, "result"), true));
             }
             case UPDATE_PRICES -> {
                 Long id = visibleOpportunity(v, true);
                 businessGuard.requirePermission("channel:opportunity:update");
-                Map<String, Object> current = jdbcTemplate.queryForMap("SELECT cost_price, agreed_price FROM channel_opportunity"
+                Map<String, Object> current = jdbcTemplate.queryForMap("SELECT cost_price, agreed_price, lock_version FROM channel_opportunity"
                         + " WHERE id=? AND tenant_id=? AND deleted=0", id, tenant());
                 card.setTitle("修改成本价/约定价");
                 notes.add("开发成本差额 = 成本价 − 约定价；实际收款差额 = 约定价 − 合同价。留空的价格保持原值。");
                 opportunityFields(fields, id);
+                // F-15：价格最容易被人工改；记下确认时的锁版本，执行时比对
+                captureVersion(fields, "opportunityVersion", current.get("lock_version"));
                 fields.add(Field.of("costPrice", "成本价（元）", "number",
                         v.containsKey("costPrice") ? str(v, "costPrice") : plain(current.get("cost_price")), false));
                 fields.add(Field.of("agreedPrice", "约定价（元）", "number",
@@ -268,7 +273,7 @@ public class ChannelAgentOperations {
                 Long id = visibleOpportunity(v, true);
                 businessGuard.requirePermission("channel:debt:create");
                 String priceType = List.of("cost", "contract").contains(str(v, "priceType")) ? str(v, "priceType") : "agreed";
-                Map<String, Object> current = jdbcTemplate.queryForMap("SELECT cost_price, agreed_price FROM channel_opportunity"
+                Map<String, Object> current = jdbcTemplate.queryForMap("SELECT cost_price, agreed_price, lock_version FROM channel_opportunity"
                         + " WHERE id=? AND tenant_id=? AND deleted=0", id, tenant());
                 Object now = "cost".equals(priceType) ? current.get("cost_price") : "agreed".equals(priceType) ? current.get("agreed_price") : null;
                 card.setTitle("登记价格凭证");
@@ -277,6 +282,8 @@ public class ChannelAgentOperations {
                     notes.add("商机上现在的价格是 " + money((BigDecimal) now) + "，和凭证里的不一致；选「同时更新价格」会改成凭证里的价格。");
                 }
                 opportunityFields(fields, id);
+                // F-15：选「同时更新价格」等价于改价格，记下确认时的版本供执行时比对
+                captureVersion(fields, "opportunityVersion", current.get("lock_version"));
                 fields.add(Field.of("priceType", "价格类型", "select", priceType, true).options(PRICE_TYPES));
                 fields.add(Field.of("amount", "价格（元）", "number", str(v, "amount"), true));
                 fields.add(Field.of("evidenceType", "凭证类型", "select",
@@ -359,8 +366,13 @@ public class ChannelAgentOperations {
             }
             case CHANGE_STAGE -> {
                 Long opportunityId = longValue(v, "opportunityId");
-                Integer lockVersion = jdbcTemplate.queryForObject("SELECT lock_version FROM channel_opportunity"
+                // F-15：不能用执行时现读的版本（那等于无条件覆盖别人确认后的修改）。
+                // 确认卡片生成时把当时的 lock_version 记进 override_fields（key = opportunityVersion），
+                // 执行时比对：不一致就拒绝并提示「数据已被他人修改，请重新确认」；没记过则按现读版本，
+                // 由下游 changeStage 的乐观锁兜底（期间被改会版本冲突失败，不会静默覆盖）。
+                Integer currentVersion = jdbcTemplate.queryForObject("SELECT lock_version FROM channel_opportunity"
                         + " WHERE id=? AND tenant_id=? AND deleted=0", Integer.class, opportunityId, tenant());
+                Integer lockVersion = confirmedVersion(v, "opportunityVersion", currentVersion, "商机");
                 ChannelStatusReqVO req = new ChannelStatusReqVO();
                 req.setId(opportunityId);
                 req.setLockVersion(lockVersion);
@@ -486,6 +498,13 @@ public class ChannelAgentOperations {
                 req.setContent(str(v, "content"));
                 req.setUpdatePrice("yes".equals(str(v, "updatePrice")));
                 req.setRequestKey(key);
+                // F-15：选了「同时更新价格」，等价于改商机价格，必须比对确认时的版本；
+                // 否则会在 evidenceService 里按现读版本静默覆盖别人对价格的修改。
+                if (Boolean.TRUE.equals(req.getUpdatePrice()) && !"contract".equals(req.getPriceType())) {
+                    Integer currentVersion = jdbcTemplate.queryForObject("SELECT lock_version FROM channel_opportunity"
+                            + " WHERE id=? AND tenant_id=? AND deleted=0", Integer.class, opportunityId, tenant());
+                    confirmedVersion(v, "opportunityVersion", currentVersion, "商机");
+                }
                 Long id = evidenceService.create(req);
                 yield result("已登记价格凭证" + (Boolean.TRUE.equals(req.getUpdatePrice()) && !"contract".equals(req.getPriceType())
                         ? "，并把商机的价格改为 " + money(req.getAmount()) : "") + "。", opportunityId, "evidenceId", id);
@@ -663,9 +682,7 @@ public class ChannelAgentOperations {
     private Integer confirmedVersion(Map<String, Object> input, String versionKey, Object currentValue, String label) {
         Integer current = ((Number) currentValue).intValue();
         Object recorded = input == null ? null : input.get(versionKey);
-        Integer snapshot = recorded instanceof Number number ? number.intValue()
-                : recorded != null && String.valueOf(recorded).trim().matches("\\d+")
-                ? Integer.valueOf(String.valueOf(recorded).trim()) : null;
+        Integer snapshot = parseVersion(recorded);
         if (snapshot == null) {
             return current;
         }
@@ -674,6 +691,39 @@ public class ChannelAgentOperations {
                     label + "在你确认之后已被改动，数据已变更，请重新确认后再执行");
         }
         return snapshot;
+    }
+
+    /**
+     * F-15：解析覆盖字段里记录的版本号，与确认接口 {@code ChannelAgentConfirmService.isNumeric} 口径统一——
+     * 只接受 int 范围内的非负整数（Number 或纯数字字符串）；负数、非数字、超出 int 范围（超长数字）一律返回 null，
+     * 交由调用方回退到服务端版本，避免 {@code Integer.valueOf} 溢出抛 500。
+     */
+    private static Integer parseVersion(Object recorded) {
+        if (recorded == null) {
+            return null;
+        }
+        long value;
+        if (recorded instanceof Integer || recorded instanceof Long || recorded instanceof Short
+                || recorded instanceof Byte) {
+            value = ((Number) recorded).longValue();
+        } else if (recorded instanceof Number number) {
+            double d = number.doubleValue();
+            if (!Double.isFinite(d) || d != Math.rint(d) || d < 0 || d > Integer.MAX_VALUE) {
+                return null;
+            }
+            return (int) d;
+        } else {
+            String text = String.valueOf(recorded).trim();
+            if (!text.matches("\\d+")) {
+                return null;
+            }
+            try {
+                value = Long.parseLong(text);
+            } catch (NumberFormatException overflow) {
+                return null;
+            }
+        }
+        return value >= 0 && value <= Integer.MAX_VALUE ? (int) value : null;
     }
 
     private Long visibleOpportunity(Map<String, Object> v, boolean write) {
@@ -705,6 +755,13 @@ public class ChannelAgentOperations {
         List<String> stages = jdbcTemplate.queryForList("SELECT stage FROM channel_opportunity WHERE id=? AND tenant_id=? AND deleted=0",
                 String.class, id, tenant());
         return stages.isEmpty() ? null : stages.get(0);
+    }
+
+    /** F-15：卡片生成时读一次商机的锁版本，作为确认时落台账的「版本快照」 */
+    private Integer opportunityVersion(Long id) {
+        List<Integer> versions = jdbcTemplate.queryForList("SELECT lock_version FROM channel_opportunity"
+                + " WHERE id=? AND tenant_id=? AND deleted=0", Integer.class, id, tenant());
+        return versions.isEmpty() ? null : versions.get(0);
     }
 
     private static String stageLabel(String stage) {
@@ -788,10 +845,42 @@ public class ChannelAgentOperations {
         return ChannelTenantContext.tenantId();
     }
 
-    /** 卡片上可修改的字段 key */
+    /**
+     * F-15：把「卡片生成时看到的锁版本」记成 hidden 字段，随 override_fields 落台账。
+     *
+     * <p>hidden 字段不可在卡片上改（{@link AgentToolCardVO.Field#editable()} 为 {@code !hidden && !readonly}，
+     * 此字段为 hidden 时 editable() 为 false），因此它<b>不在</b> {@link #editableKeys} 返回的「业务可编辑字段」里；
+     * 它由 {@link #channelVersionFields} 单独收集（key 以 Version 结尾的 hidden 字段），确认接口把它连同用户改的
+     * 业务字段一起写进 override_fields。执行时 {@link #confirmedVersion} 用它和现读版本比对——这样整个回环闭环：
+     * 「用户确认那一刻看到的是哪一版」就是执行时必须匹配的版本，期间被人改动就拒绝，不再静默覆盖。
+     */
+    private static void captureVersion(List<Field> fields, String key, Object version) {
+        if (version != null) {
+            fields.add(Field.of(key, "数据版本", "hidden", version, false));
+        }
+    }
+
+    /**
+     * 卡片上可修改的字段 key（仅 text/textarea/number/date/select 等，取 {@code editable()=!hidden && !readonly}）。
+     * 隐藏的数据版本字段不在此列，由 {@link #channelVersionFields} 单独收集。
+     */
     public static List<String> editableKeys(AgentToolCardVO card) {
         List<String> keys = new ArrayList<>();
         card.getFields().stream().filter(Field::editable).forEach(field -> keys.add(field.getKey()));
         return keys;
+    }
+
+    /**
+     * F-15：卡片上复刻进 override_fields 的版本快照字段（key 以 Version 结尾的 hidden 字段）。
+     * 由确认接口在重新预览卡片后取出来落台账，避免执行时用「现读版本」静默覆盖他人改动。
+     */
+    public static Map<String, Object> channelVersionFields(AgentToolCardVO card) {
+        Map<String, Object> versions = new LinkedHashMap<>();
+        card.getFields().stream()
+                .filter(field -> "hidden".equals(field.getType()))
+                .filter(field -> field.getKey() != null && field.getKey().endsWith("Version"))
+                .filter(field -> field.getValue() != null)
+                .forEach(field -> versions.put(field.getKey(), field.getValue()));
+        return versions;
     }
 }

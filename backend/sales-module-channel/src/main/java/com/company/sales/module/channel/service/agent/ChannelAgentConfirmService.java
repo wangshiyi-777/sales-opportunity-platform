@@ -86,15 +86,29 @@ public class ChannelAgentConfirmService {
                 if (tool != null) {
                     // 预览会重新校验权限与可见性；不可执行的卡片不允许批准
                     AgentToolCardVO card = tool.preview(call.input());
+                    // F-15：可回传的 key = 业务可编辑字段（非 hidden/readonly） + 版本快照字段（*Version hidden）。
+                    // 其它 hidden 字段（如 taskId / opportunityId）一律拒绝，防止确认时篡改目标对象。
+                    List<String> businessEditable = ChannelAgentOperations.editableKeys(card);
+                    java.util.Set<String> versionKeys = ChannelAgentOperations.channelVersionFields(card).keySet();
                     Map<String, Object> overrides = new LinkedHashMap<>();
                     if (decision.getFields() != null) {
-                        List<String> editable = ChannelAgentOperations.editableKeys(card);
                         decision.getFields().forEach((key, value) -> {
-                            if (editable.contains(key)) {
+                            if (versionKeys.contains(key)) {
+                                // F-15：版本字段只接受数字（防被塞成 "0 or 1=1" 之类），非数字一律丢弃、回退服务端值
+                                if (isNumeric(value)) {
+                                    overrides.put(key, value);
+                                }
+                                return;
+                            }
+                            if (businessEditable.contains(key)) {
                                 overrides.put(key, value);
                             }
                         });
                     }
+                    // F-15：优先用前端回传的版本；没回传则退回服务端「重新预览那一刻」的版本。
+                    // 这样确认到执行之间即便隔很久，执行时也能比对到用户确认时的版本快照。
+                    ChannelAgentOperations.channelVersionFields(card).forEach((key, value) ->
+                            overrides.putIfAbsent(key, value));
                     ledger.saveOverrides(request.getRunId(), call.id(), call.name(), userId, overrides);
                 }
             }
@@ -170,5 +184,40 @@ public class ChannelAgentConfirmService {
             calls.add(new SuspendedCall(node.getStr("id"), node.getStr("name"), values));
         }
         return calls;
+    }
+
+    /**
+     * F-15：版本号只接受 int 范围内的非负整数（Number 或纯数字字符串），否则视为无效回传、回退服务端预览版本。
+     *
+     * <p>与 {@code ChannelAgentOperations.confirmedVersion} 的解析口径保持一致：负数、非数字、超出 int 范围的超长数字
+     * 都判为无效，避免执行时 {@code Integer.valueOf} 因溢出抛 500。
+     */
+    private static boolean isNumeric(Object value) {
+        if (value == null) {
+            return false;
+        }
+        long parsed;
+        if (value instanceof Integer || value instanceof Long || value instanceof Short
+                || value instanceof Byte) {
+            parsed = ((Number) value).longValue();
+        } else if (value instanceof Number number) {
+            // 浮点等其它 Number：整数且非负时按其整数值判定
+            double d = number.doubleValue();
+            if (!Double.isFinite(d) || d != Math.rint(d) || d < 0 || d > Integer.MAX_VALUE) {
+                return false;
+            }
+            return true;
+        } else {
+            String text = String.valueOf(value).trim();
+            if (!text.matches("\\d+")) {
+                return false;
+            }
+            try {
+                parsed = Long.parseLong(text);
+            } catch (NumberFormatException overflow) {
+                return false;
+            }
+        }
+        return parsed >= 0 && parsed <= Integer.MAX_VALUE;
     }
 }

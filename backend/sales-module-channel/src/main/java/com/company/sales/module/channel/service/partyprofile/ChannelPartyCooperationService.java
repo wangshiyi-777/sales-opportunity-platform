@@ -63,7 +63,8 @@ public class ChannelPartyCooperationService {
         vo.setAvgSignDelayDays(signCount >= MIN_SAMPLE ? round1(sign.get("avg_days")) : null);
 
         // 开票后平均几天回款：每张有效发票从开票日到「最后一笔有效核销」的间隔
-        String invoiceDate = "COALESCE(i.issued_date, DATE(i.create_time))";
+        // R2-10：无开票日的导入发票（原表未记录）不参与「开票后回款快慢」统计，直接用开票日，不再拿创建日兜底
+        String invoiceDate = "i.issued_date";
         Map<String, Object> collect = jdbcTemplate.queryForMap(
                 "SELECT COUNT(*) AS n, AVG(DATEDIFF(a.last_time, " + invoiceDate + ")) AS avg_days FROM ("
                         + "  SELECT receipt_id, MAX(allocated_time) AS last_time FROM channel_receipt_allocation"
@@ -72,7 +73,7 @@ public class ChannelPartyCooperationService {
                         + " JOIN channel_opportunity op2 ON op2.id=r.opportunity_id AND op2.tenant_id=r.tenant_id AND op2.deleted=0"
                         + " AND op2.primary_channel_party_id=?"
                         + " JOIN channel_invoice i ON i.opportunity_id=op2.id AND i.tenant_id=op2.tenant_id AND i.deleted=0"
-                        + " AND i.status='issued'",
+                        + " AND i.status='issued' AND i.issued_date IS NOT NULL",
                 tenant, tenant, channelPartyId);
         long collectCount = number(collect.get("n")).longValue();
         vo.setCollectSampleCount((int) collectCount);

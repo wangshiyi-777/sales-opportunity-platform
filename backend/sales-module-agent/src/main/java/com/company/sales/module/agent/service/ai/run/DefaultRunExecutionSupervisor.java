@@ -63,10 +63,17 @@ public final class DefaultRunExecutionSupervisor implements RunExecutionSupervis
     private final AtomicBoolean accepting = new AtomicBoolean(true);
     private final AtomicReference<Mono<Void>> shutdownSignal = new AtomicReference<>();
     private AgentRuntimeMetrics metrics = AgentRuntimeMetrics.noop();
+    /** F-16：进入等待人工确认（暂停、不占算力）时按 runId 释放并发名额。可选注入，测试环境缺省不释放。 */
+    private com.company.sales.module.agent.service.ai.ChannelPipelineBudget pipelineBudget;
 
     @Autowired
     void setMetrics(AgentRuntimeMetrics metrics) {
         this.metrics = Objects.requireNonNull(metrics, "metrics must not be null");
+    }
+
+    @Autowired(required = false)
+    void setPipelineBudget(com.company.sales.module.agent.service.ai.ChannelPipelineBudget pipelineBudget) {
+        this.pipelineBudget = pipelineBudget;
     }
 
     public DefaultRunExecutionSupervisor(
@@ -412,8 +419,16 @@ public final class DefaultRunExecutionSupervisor implements RunExecutionSupervis
                 kernelSnapshot.fingerprint(),
                 kernelSnapshot.snapshotJson(),
                 lastCommittedSequence);
+        // 进入等待人工确认：只有真正赢得「转入等待」CAS（返回 TRUE）才释放并发名额，避免并发/重复调用误释放。
+        // 确认后恢复执行会在 AgentConfirmationService.respond 里重新占位。
+        // 注：enterWaitingExternal（外部等待）不在此释放——它有独立的清理路径，本类不走该分支。
         return waitingState.enterWaitingConfirmation(
                         execution.runId(), execution.ownerEpoch(), checkpoint)
+                .doOnSuccess(entered -> {
+                    if (Boolean.TRUE.equals(entered) && pipelineBudget != null) {
+                        pipelineBudget.releaseRun(execution.runId());
+                    }
+                })
                 .then()
                 .onErrorResume(failure -> terminalFailure(
                         execution,

@@ -146,7 +146,7 @@ public class ChannelContractAdjustmentService {
         if (observed == null) {
             throw exception(CONTRACT_NOT_EXISTS);
         }
-        businessGuard.lockOpportunity(observed.getOpportunityId());
+        businessGuard.lockOpportunityForFinance(observed.getOpportunityId());
         ContractDO current = contractMapper.selectForUpdate(id);
         if (current == null) {
             throw exception(CONTRACT_NOT_EXISTS);

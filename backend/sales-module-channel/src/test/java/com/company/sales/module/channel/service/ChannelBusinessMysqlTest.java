@@ -90,7 +90,9 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.*;
 
 @SpringJUnitConfig(ChannelBusinessMysqlTest.Config.class)
-@org.springframework.test.context.TestPropertySource(properties = "channel.agent.tenant-id=1")
+@org.springframework.test.context.TestPropertySource(properties = {
+        "channel.agent.tenant-id=1",
+        "channel.excel-backup.dir=${java.io.tmpdir}/channel-backup-test"})
 @EnabledIfEnvironmentVariable(named = "CHANNEL_TEST_JDBC_URL", matches = ".*/channel_service_test_[a-z0-9_]+.*")
 class ChannelBusinessMysqlTest {
     @Resource private JdbcTemplate jdbc;
@@ -140,7 +142,11 @@ class ChannelBusinessMysqlTest {
     @Resource private ChannelContractAdjustmentService adjustmentService;
     @Resource private ChannelReminderService reminderService;
     @Resource private ChannelBusinessGuard businessGuard;
+    @Resource private org.springframework.transaction.PlatformTransactionManager transactionManager;
     @Resource private com.company.sales.module.channel.service.project.ChannelProjectBoardService boardService;
+    @Resource private com.company.sales.module.channel.service.backup.ChannelExcelBackupService backupService;
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+    private com.company.sales.module.channel.service.opportunity.ChannelOpportunityInsightService insightService;
     @Resource private com.company.sales.module.channel.service.partyprofile.ChannelPartyCooperationService cooperationService;
     @Resource private com.company.sales.module.channel.service.dashboard.ChannelDashboardChangeBriefService changeBriefService;
     @Resource private com.company.sales.module.channel.service.datacheck.ChannelDataCheckService dataCheckService;
@@ -160,7 +166,11 @@ class ChannelBusinessMysqlTest {
     @Resource private com.company.sales.module.channel.agent.tool.RegisterInvoiceTool registerInvoiceTool;
     @Resource private com.company.sales.module.channel.agent.tool.UpdateOpportunityPricesTool updatePricesTool;
     @Resource private com.company.sales.module.channel.agent.tool.CompleteTaskTool completeTaskTool;
+    @Resource private com.company.sales.module.channel.agent.tool.ChangeOpportunityStageTool changeOpportunityStageTool;
+    @Resource private com.company.sales.module.channel.agent.tool.RecordPriceEvidenceTool recordPriceEvidenceTool;
     @Resource private com.company.sales.module.channel.service.debt.ChannelDebtService debtService;
+    @Resource private com.company.sales.module.channel.service.statement.ChannelStatementService statementService;
+    @Resource private com.company.sales.module.channel.service.backup.ChannelReconcileService reconcileService;
     @Resource private com.company.sales.module.channel.service.paymentterm.ChannelPaymentTermService paymentTermService;
     @Resource private com.company.sales.module.channel.service.importexcel.ChannelExcelImportService excelImportService;
     @Resource private com.company.sales.module.channel.service.importexcel.ChannelImportBatchService importBatchService;
@@ -196,6 +206,7 @@ class ChannelBusinessMysqlTest {
     @Resource private com.company.sales.module.channel.service.finance.ChannelFinanceInstructionService financeInstructionService;
     @Resource private com.company.sales.module.channel.service.member.ChannelMemberShareService memberShareService;
     @Resource private com.company.sales.module.channel.service.permission.ChannelAccessContext accessContext;
+    @Resource private com.company.sales.module.channel.service.common.ChannelNameService nameService;
     @Resource private com.company.sales.module.channel.service.mobile.ChannelMobileQueryService queryService;
     @Resource private com.company.sales.module.channel.service.mobile.ChannelMobileService mobileService;
     @Resource private com.company.sales.module.channel.service.mobile.ChannelMobileActionService mobileActionService;
@@ -205,12 +216,38 @@ class ChannelBusinessMysqlTest {
     @Resource private com.company.sales.module.channel.service.collection.ChannelReceivableCollectionService collectionPackService;
     @Resource private com.company.sales.module.channel.service.party.ChannelPartyOverviewService partyOverviewService;
     @Resource private com.company.sales.module.channel.service.reminder.ChannelRiskSnoozeService snoozeService;
+    @Resource private com.company.sales.module.channel.service.inbox.ChannelInboxTokenService inboxTokenService;
+    @Resource private com.company.sales.module.channel.service.inbox.ChannelInboxSenderResolver inboxSenderResolver;
+    @Resource private com.company.sales.module.channel.dal.mysql.push.PushRoleGroupMapper pushRoleGroupMapper;
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+    private com.company.sales.module.channel.service.push.ChannelPushSender pushSender;
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+    private com.company.sales.module.channel.service.push.ChannelPushDigestService pushDigestService;
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+    private com.company.sales.module.channel.service.push.ChannelPushRoleGroupService pushRoleGroupService;
 
     @BeforeEach
     void seed() {
+        // 角色群 / 推送端点的 webhook_url、sign_secret 走 EncryptTypeHandler；这里给它一个真实 AES，
+        // 否则写读都会因缺 mybatis-plus.encryptor.password 抛错（测试上下文没有全局配置）。
+        org.springframework.test.util.ReflectionTestUtils.setField(
+                com.company.sales.framework.mybatis.core.type.EncryptTypeHandler.class, "aes",
+                cn.hutool.crypto.SecureUtil.aes("0123456789abcdef".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         String schema = jdbc.queryForObject("SELECT DATABASE()", String.class);
         assertTrue(schema != null && schema.matches("channel_service_test_[a-z0-9_]+"));
+        // F-03 部门范围判定要读 system_dept；标准门禁脚本不建这张表，这里按需建一个最小结构
+        jdbc.execute("CREATE TABLE IF NOT EXISTS system_dept (id BIGINT NOT NULL AUTO_INCREMENT, name VARCHAR(30) NOT NULL DEFAULT '',"
+                + " parent_id BIGINT NOT NULL DEFAULT 0, sort INT NOT NULL DEFAULT 0, leader_user_id BIGINT NULL, phone VARCHAR(11) NULL,"
+                + " email VARCHAR(50) NULL, status TINYINT NOT NULL DEFAULT 0, creator VARCHAR(64) NULL DEFAULT '',"
+                + " create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, updater VARCHAR(64) NULL DEFAULT '',"
+                + " update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,"
+                + " deleted BIT(1) NOT NULL DEFAULT b'0', tenant_id BIGINT NOT NULL DEFAULT 0, PRIMARY KEY (id))"
+                + " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         for (String table : jdbc.queryForList("SELECT table_name FROM information_schema.tables WHERE table_schema=DATABASE()", String.class)) {
+            if ("system_dept".equals(table)) {
+                jdbc.execute("DELETE FROM system_dept");
+                continue;
+            }
             assertTrue(table.startsWith("channel_") || table.startsWith("afv_")
                     || Set.of("infra_file", "system_tenant", "system_users", "system_role", "system_user_role",
                     "system_dict_type", "system_dict_data", "system_menu", "system_role_menu").contains(table));
@@ -221,6 +258,8 @@ class ChannelBusinessMysqlTest {
                 + " JSON_OBJECT('name','测试','days',5), JSON_OBJECT('name','试运行','days',10), JSON_OBJECT('name','终验','days',NULL)),"
                 + " b'1','测试默认模板','system','system',1)");
         permissionApi.denied = null;
+        permissionApi.allowed = null;
+        permissionApi.deptScope.clear();
         stubBranchDefaults.clear();
         login(1L, 1L);
         jdbc.update("INSERT INTO channel_party(id,code,name,kind,owner_user_id,tenant_id) VALUES(1,'P','付款方','organization',1,1)");
@@ -715,14 +754,21 @@ class ChannelBusinessMysqlTest {
         jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,tenant_id) VALUES(2,'T2','第二租户',1,10,2)");
         assertNull(opportunityMapper.selectById(2));
         login(2L, 1L);
-        assertNull(receiptService.getReceipt(1L));
-        jdbc.update("INSERT INTO channel_opportunity_member(opportunity_id,user_id,access_level,granted_by,granted_time,tenant_id)"
-                + " VALUES(1,2,'read',1,NOW(),1)");
-        assertNotNull(receiptService.getReceipt(1L));
-        assertError(BUSINESS_ACCESS_DENIED.getCode(), () -> allocationService.allocate(allocation("read-denied", "10")));
-        jdbc.update("UPDATE channel_opportunity_member SET access_level='write' WHERE user_id=2");
-        Long id = allocationService.allocate(allocation("write-allowed", "10"));
-        assertEquals(2L, allocationMapper.selectById(id).getAllocatedBy());
+        // 普通商务（非财务）：不持财务特有码，走通用写可见性判读/写成员
+        permissionApi.allowed = java.util.Set.of("channel:opportunity:query", "channel:receipt:query",
+                "channel:finance:contract", "channel:receipt-allocation:allocate");
+        try {
+            assertNull(receiptService.getReceipt(1L));
+            jdbc.update("INSERT INTO channel_opportunity_member(opportunity_id,user_id,access_level,granted_by,granted_time,tenant_id)"
+                    + " VALUES(1,2,'read',1,NOW(),1)");
+            assertNotNull(receiptService.getReceipt(1L));
+            assertError(BUSINESS_ACCESS_DENIED.getCode(), () -> allocationService.allocate(allocation("read-denied", "10")));
+            jdbc.update("UPDATE channel_opportunity_member SET access_level='write' WHERE user_id=2");
+            Long id = allocationService.allocate(allocation("write-allowed", "10"));
+            assertEquals(2L, allocationMapper.selectById(id).getAllocatedBy());
+        } finally {
+            permissionApi.allowed = null;
+        }
     }
 
     @Test
@@ -890,6 +936,74 @@ class ChannelBusinessMysqlTest {
     }
 
     /**
+     * P1-1：一批里同时有「还款承诺 + 新建商机 + 跟进」时，承诺只能挂已认领商机。
+     *
+     * <p>以前所有卡片都挂同一条商机，认领商机与新建商机混在一批时债务会被带到刚建出来、
+     * 没有主渠道的新商机上整批回滚。这里钉死：承诺挂已认领商机的主渠道、跟进挂新建商机，
+     * 收件行归属记新建商机。
+     */
+    @Test
+    void inboxMixedBatchKeepsPromiseOnClaimedOpportunity() {
+        login(1L, 1L);
+        // 让已认领商机有一条主渠道，还款承诺才有落地对象
+        jdbc.update("UPDATE channel_opportunity SET primary_channel_party_id=1 WHERE id=1");
+        jdbc.update("INSERT INTO channel_inbox_item(source_channel,submitter_user_id,raw_text,status,creator,updater,tenant_id)"
+                + " VALUES('web',1,'季总下周三先还5万，另外新做一个园区项目，下周再聊','pending_confirm','1','1',1)");
+        Long inboxId = jdbc.queryForObject("SELECT id FROM channel_inbox_item WHERE raw_text LIKE '%园区项目%'", Long.class);
+
+        inboxAdoptService.adopt(new com.company.sales.module.channel.service.inbox
+                .ChannelInboxAdoptService.AdoptRequest(inboxId, 1L, List.of(
+                new com.company.sales.module.channel.service.inbox.ChannelInboxAdoptService.Card(
+                        "debt_promise", "季总先还5万", "下周三先还5万", new BigDecimal("50000"),
+                        LocalDate.now().plusDays(7)),
+                new com.company.sales.module.channel.service.inbox.ChannelInboxAdoptService.Card(
+                        "new_opportunity", "园区新项目", "园区项目", null, null),
+                new com.company.sales.module.channel.service.inbox.ChannelInboxAdoptService.Card(
+                        "follow_up", "下周再聊", "下周再聊细节", null, null))));
+
+        // 承诺挂在已认领商机的主渠道（1）上，金额没被新商机吞掉
+        Map<String, Object> promise = jdbc.queryForMap(
+                "SELECT channel_party_id, amount FROM channel_debt_promise WHERE request_key=?", "inbox-" + inboxId + "-0");
+        assertEquals(1L, ((Number) promise.get("channel_party_id")).longValue());
+        assertEquals(0, new BigDecimal("50000").compareTo((BigDecimal) promise.get("amount")));
+
+        // 收件行归属记到新建商机（不是已认领的 1），跟进也挂在新建商机上
+        Long ownerOpportunityId = jdbc.queryForObject(
+                "SELECT matched_opportunity_id FROM channel_inbox_item WHERE id=?", Long.class, inboxId);
+        assertNotNull(ownerOpportunityId);
+        assertNotEquals(1L, ownerOpportunityId.longValue());
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_follow_up WHERE opportunity_id=? AND content LIKE '%再聊细节%'",
+                Integer.class, ownerOpportunityId).intValue());
+        assertEquals("adopted", jdbc.queryForObject(
+                "SELECT status FROM channel_inbox_item WHERE id=?", String.class, inboxId));
+    }
+
+    /**
+     * P1-1：没有已认领商机时，还款承诺卡片必须在建商机之前就整批拒绝，
+     * 提示「还款承诺要挂在已有项目上」，不能悄悄挂到新建、无主渠道的商机上。
+     */
+    @Test
+    void inboxPromiseWithoutClaimedOpportunityRejectsBeforeCreating() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_inbox_item(source_channel,submitter_user_id,raw_text,status,creator,updater,tenant_id)"
+                + " VALUES('web',1,'季总说年底前先还一部分','pending_confirm','1','1',1)");
+        Long inboxId = jdbc.queryForObject("SELECT id FROM channel_inbox_item WHERE raw_text LIKE '%先还一部分%'", Long.class);
+
+        ServiceException error = assertThrows(ServiceException.class, () -> inboxAdoptService.adopt(
+                new com.company.sales.module.channel.service.inbox.ChannelInboxAdoptService.AdoptRequest(
+                        inboxId, null, List.of(
+                        new com.company.sales.module.channel.service.inbox.ChannelInboxAdoptService.Card(
+                                "debt_promise", "年底前先还一部分", "年底前先还", new BigDecimal("20000"),
+                                LocalDate.now().plusDays(30))))));
+        assertTrue(error.getMessage().contains("还款承诺要挂在已有项目上"), () -> "message=" + error.getMessage());
+
+        // 一条承诺都没登记，收件也还停在待确认（整批回滚）
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM channel_debt_promise", Integer.class).intValue());
+        assertEquals("pending_confirm", jdbc.queryForObject(
+                "SELECT status FROM channel_inbox_item WHERE id=?", String.class, inboxId));
+    }
+
+    /**
      * 二期收件箱：投递 → 采纳为跟进；未授权的人看不到别人的收件。
      */
     @Test
@@ -903,7 +1017,7 @@ class ChannelBusinessMysqlTest {
         inboxAdoptService.adopt(new com.company.sales.module.channel.service.inbox
                 .ChannelInboxAdoptService.AdoptRequest(inboxId, 1L, List.of(
                 new com.company.sales.module.channel.service.inbox.ChannelInboxAdoptService.Card(
-                        "follow_up", "下周打尾款", "季总说下周把尾款打了", null))));
+                        "follow_up", "下周打尾款", "季总说下周把尾款打了", null, null))));
         assertEquals("adopted", jdbc.queryForObject(
                 "SELECT status FROM channel_inbox_item WHERE id=?", String.class, inboxId));
         Integer followUps = jdbc.queryForObject("SELECT COUNT(*) FROM channel_follow_up WHERE opportunity_id=1"
@@ -913,9 +1027,14 @@ class ChannelBusinessMysqlTest {
         // 别人（非投递人、非总控）看不到这条收件
         jdbc.update("UPDATE channel_opportunity SET owner_user_id=9 WHERE id=1");
         login(8L, 1L);
-        permissionApi.denied = "channel:finance:secret";
-        assertTrue(inboxService.list(null).stream().noneMatch(row -> String.valueOf(row.get("raw_text")).contains("尾款")));
-        permissionApi.denied = null;
+        // 普通商务（非财务，无总控）：看不到别人投递的收件
+        permissionApi.allowed = java.util.Set.of("channel:inbox:query", "channel:opportunity:query",
+                "channel:finance:presales");
+        try {
+            assertTrue(inboxService.list(null).stream().noneMatch(row -> String.valueOf(row.get("raw_text")).contains("尾款")));
+        } finally {
+            permissionApi.allowed = null;
+        }
     }
 
     /** 收件箱：处理过的（入库/忽略）要留一条可查的记录，并且别人看不到 */
@@ -1048,7 +1167,7 @@ class ChannelBusinessMysqlTest {
         // 指到还没收的第二期：核销就落在这一期
         Long receiptId = financeInstructionService.confirmReceipt(instructionId,
                 new com.company.sales.module.channel.service.finance.ChannelFinanceInstructionService
-                        .ReceiptConfirmRequest(new BigDecimal("200"), null, 1L, null, false, null, 2L));
+                        .ReceiptConfirmRequest(new BigDecimal("200"), null, 1L, null, false, null, 2L)).receiptId();
         assertNotNull(receiptId);
         assertEquals(2L, jdbc.queryForObject(
                 "SELECT receivable_plan_id FROM channel_receipt_allocation WHERE receipt_id=? AND status='active'",
@@ -1079,7 +1198,7 @@ class ChannelBusinessMysqlTest {
 
         Long receiptId = financeInstructionService.confirmReceipt(instructionId,
                 new com.company.sales.module.channel.service.finance.ChannelFinanceInstructionService
-                        .ReceiptConfirmRequest(new BigDecimal("10"), null, 1L, "已核实", false));
+                        .ReceiptConfirmRequest(new BigDecimal("10"), null, 1L, "已核实", false)).receiptId();
 
         assertEquals("confirmed", jdbc.queryForObject(
                 "SELECT status FROM channel_receipt WHERE id=?", String.class, receiptId));
@@ -1140,8 +1259,9 @@ class ChannelBusinessMysqlTest {
                 + " assignee_user_id, estimated_man_days, status, tenant_id)"
                 + " VALUES(?,1,'测试交付项','bug','not_required',8,0.5,'todo',1)", projectId);
 
-        // 只有合同经办能力 -> FINANCE（能看合同与回款，但看不到售前报价）
-        permissionApi.allowed = java.util.Set.of("channel:finance:contract");
+        // 有财务经办能力（receipt:confirm 这类只有财务持有的码）-> FINANCE（能看合同与回款，但看不到售前报价）
+        // 注意：单有 finance:contract 不再算财务（商务也持有它），故这里带上 receipt:confirm
+        permissionApi.allowed = java.util.Set.of("channel:finance:contract", "channel:receipt:confirm", "channel:payable:create");
         assertEquals(com.company.sales.module.channel.service.permission.ChannelAccessContext.Relation.FINANCE,
                 accessContext.relation(1L, 8L));
 
@@ -1166,7 +1286,7 @@ class ChannelBusinessMysqlTest {
                 + " VALUES(99, 'EARLY', '早期在谈', 9, 10, 'discovery', 1)");
 
         // 纯财务：只保留合同经办与财务经办（无售前、无 secret）；user 8 非全局数据权限
-        permissionApi.allowed = java.util.Set.of("channel:finance:contract", "channel:invoice:create");
+        permissionApi.allowed = java.util.Set.of("channel:finance:contract", "channel:invoice:create", "channel:payable:create");
         String financeSql = "SELECT COUNT(*) FROM channel_opportunity channel_scope_op WHERE tenant_id=1 AND deleted=b'0' AND "
                 + businessGuard.visibility("channel_scope_op", false);
         Integer early = jdbc.queryForObject(financeSql + " AND channel_scope_op.id=99", Integer.class);
@@ -1419,7 +1539,9 @@ class ChannelBusinessMysqlTest {
         createMilestone(projectId, "final", "终验");
         jdbc.update("INSERT INTO channel_delivery_item(project_id, opportunity_id, title, item_kind, scope_gate_status,"
                 + " assignee_user_id, estimated_man_days, status, due_date, tenant_id)"
-                + " VALUES(?,1,'联调网关','bug','not_required',1,1,'doing',DATE_SUB(CURRENT_DATE, INTERVAL 2 DAY),1)", projectId);
+                // 用 Java 侧日期：库容器是 UTC，北京时间零点后 MySQL CURRENT_DATE 还是前一天，逾期天数会差 1
+                + " VALUES(?,1,'联调网关','bug','not_required',1,1,'doing',?,1)", projectId,
+                java.time.LocalDate.now().minusDays(2));
         jdbc.update("INSERT INTO channel_party(id,code,name,kind,owner_user_id,tenant_id) VALUES(3,'CH','太仓电信','organization',1,1)");
         jdbc.update("UPDATE channel_opportunity SET primary_channel_party_id=3 WHERE id=1");
 
@@ -1445,6 +1567,131 @@ class ChannelBusinessMysqlTest {
         assertTrue(masked.getTasks().stream().anyMatch(t -> "现场实施".equals(t.getTitle())), "自己的交付事项仍要看到");
         permissionApi.allowed = null;
         permissionApi.denied = null;
+    }
+
+    /**
+     * R5-08 / R8-01 / R8-02：看板改为 SQL 层分页与计数。
+     * 造 25 个可见商机，验证 total 与分页正确、超大页码返回空页而不报错。
+     */
+    @Test
+    void boardPaginatesInSqlAndToleratesHugePageNo() {
+        login(1L, 1L);
+        for (int i = 2; i <= 25; i++) {
+            jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,tenant_id,stage)"
+                    + " VALUES(?,?,?,1,10,1,'discovery')", i, "O" + i, "商机" + i);
+        }
+        var request = new com.company.sales.module.channel.controller.admin.project.vo.ChannelProjectBoardReqVO();
+        request.setPageSize(10);
+        request.setPageNo(1);
+        var first = boardService.board(request);
+        assertEquals(25L, first.getTotal(), "分页 total 应等于可见商机总数（SQL 层计数）");
+        assertEquals(10, first.getRows().size(), "第一页 10 行");
+        assertEquals(Long.valueOf(25L), first.getRows().get(0).getOpportunityId(), "按 id 倒序");
+
+        request.setPageNo(3);
+        var third = boardService.board(request);
+        assertEquals(5, third.getRows().size(), "第三页剩 5 行");
+        assertEquals(Long.valueOf(1L), third.getRows().get(4).getOpportunityId(), "第三页最后一行为 id=1（按 id 倒序）");
+
+        // 超大页码：不报 500，返回空页
+        request.setPageNo(100_000_000);
+        var huge = boardService.board(request);
+        assertEquals(25L, huge.getTotal());
+        assertTrue(huge.getRows().isEmpty(), "超出末页返回空页");
+
+        // 计数卡片与可见行同口径
+        // 种子商机（id=1）已签我方合同 → 归「已签待交付」；其余 24 个 discovery 归「在谈」
+        assertEquals(Integer.valueOf(24), huge.getCounts().get("talking"), "24 个在谈商机");
+        assertEquals(Integer.valueOf(25), huge.getCounts().get("all"), "全部（不含丢单）25 个");
+    }
+
+    /** 分页 @Max 校验：pageSize/pageNo 有界，避免 int 溢出被刷错误日志（R8-01）。 */
+    @Test
+    void boardReqVoBoundsPageNumbers() {
+        var violations = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator().validate(
+                new com.company.sales.module.channel.controller.admin.project.vo.ChannelProjectBoardReqVO() {{
+                    setPageNo(200_000_000);
+                    setPageSize(100_000);
+                }});
+        assertTrue(violations.stream().anyMatch(v -> "pageNo".equals(v.getPropertyPath().toString())), "pageNo 需 @Max");
+        assertTrue(violations.stream().anyMatch(v -> "pageSize".equals(v.getPropertyPath().toString())), "pageSize 需 @Max");
+    }
+
+    /**
+     * P0-3：counts 必须是「可见全部」口径，不受当前 tab / 关键词 / 渠道筛选影响；
+     * 且 DELIVERY_ONLY 用户用被脱敏的渠道名做关键词搜不到同事的单。
+     */
+    @Test
+    void boardCountsIgnoreFiltersAndDoNotLeakMaskedChannel() {
+        login(1L, 1L);
+        // 再加两个可见商机，其中一个挂「机密渠道X」，归同事（owner=9）名下
+        jdbc.update("INSERT INTO channel_party(id,code,name,kind,owner_user_id,tenant_id) VALUES(50,'CH50','机密渠道X','organization',9,1)");
+        jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,tenant_id,stage,primary_channel_party_id)"
+                + " VALUES(50,'O50','同事商机A',9,10,1,'discovery',50)");
+        jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,tenant_id,stage)"
+                + " VALUES(51,'O51','我的商机B',1,10,1,'discovery')");
+
+        // 商务视角（总控全可见）：counts 全量为 3（id 1/50/51）；tab 过滤后 counts 不变
+        var all = new com.company.sales.module.channel.controller.admin.project.vo.ChannelProjectBoardReqVO();
+        var baseCounts = boardService.board(all).getCounts();
+        assertEquals(Integer.valueOf(3), baseCounts.get("all"), "全可见 3 单");
+
+        var tabbed = new com.company.sales.module.channel.controller.admin.project.vo.ChannelProjectBoardReqVO();
+        tabbed.setTab("talking");
+        var tabbedCounts = boardService.board(tabbed).getCounts();
+        assertEquals(baseCounts.get("all"), tabbedCounts.get("all"), "tab 筛选不改变 counts");
+        assertEquals(baseCounts.get("talking"), tabbedCounts.get("talking"), "tab 筛选不改变 talking 计数");
+
+        var kw = new com.company.sales.module.channel.controller.admin.project.vo.ChannelProjectBoardReqVO();
+        kw.setKeyword("我的商机B");
+        var kwCounts = boardService.board(kw).getCounts();
+        assertEquals(baseCounts.get("all"), kwCounts.get("all"), "关键词筛选不改变 counts");
+
+        var chFilter = new com.company.sales.module.channel.controller.admin.project.vo.ChannelProjectBoardReqVO();
+        chFilter.setChannelPartyId(50L);
+        var chCounts = boardService.board(chFilter).getCounts();
+        assertEquals(baseCounts.get("all"), chCounts.get("all"), "渠道筛选不改变 counts");
+
+        // DELIVERY_ONLY：给 8 号在自己单 id=1 上派一个交付项，使其能看见这单；再用渠道名关键词搜
+        Long projectId = createProject();
+        jdbc.update("INSERT INTO channel_delivery_item(project_id, opportunity_id, title, item_kind, scope_gate_status,"
+                + " assignee_user_id, estimated_man_days, status, tenant_id) VALUES(?,1,'实施','bug','not_required',8,0.5,'todo',1)", projectId);
+        login(8L, 1L);
+        permissionApi.allowed = Set.of("channel:opportunity:query", "channel:delivery-item:update-status");
+        var byChan = new com.company.sales.module.channel.controller.admin.project.vo.ChannelProjectBoardReqVO();
+        byChan.setKeyword("机密渠道X");
+        var diOnly = boardService.board(byChan);
+        // 8 号对 id=1 是 DELIVERY_ONLY（owner=1），关键词渠道名不能命中
+        assertTrue(diOnly.getRows().stream().noneMatch(r -> Long.valueOf(1L).equals(r.getOpportunityId())),
+                "DELIVERY_ONLY 用渠道名关键词不应命中同事单");
+        // 不带筛选时能看见自己的交付单，但 channelPartyId 必须被脱敏为 null（P2-1）
+        var plain = new com.company.sales.module.channel.controller.admin.project.vo.ChannelProjectBoardReqVO();
+        plain.setPageSize(100);
+        var diPlain = boardService.board(plain);
+        var deliveryRow = diPlain.getRows().stream()
+                .filter(r -> Long.valueOf(1L).equals(r.getOpportunityId())).findFirst().orElseThrow();
+        assertNull(deliveryRow.getChannelPartyId(), "DELIVERY_ONLY 看同事单 channelPartyId 应脱敏为 null");
+        permissionApi.allowed = null;
+        permissionApi.denied = null;
+    }
+
+    /** P1-4/P1-5：多项目 project_count 正确；无开票记录时开票额=0 而非 null。 */
+    @Test
+    void boardProjectCountAndNoInvoiceNullSemantics() {
+        login(1L, 1L);
+        // 直接给商机 1 造两个交付项目 → project_count 应为 2（不是窗口函数在 join 后恒为 1）
+        jdbc.update("INSERT INTO channel_project(id,code,name,opportunity_id,owner_user_id,status,need_dev,internal,tenant_id)"
+                + " VALUES(9001,'PJ1','交付一',1,1,'delivering',0,1,1)");
+        jdbc.update("INSERT INTO channel_project(id,code,name,opportunity_id,owner_user_id,status,need_dev,internal,tenant_id)"
+                + " VALUES(9002,'PJ2','交付二',1,1,'delivering',0,1,1)");
+        var req = new com.company.sales.module.channel.controller.admin.project.vo.ChannelProjectBoardReqVO();
+        req.setPageSize(100);
+        var resp = boardService.board(req);
+        var row1 = resp.getRows().stream().filter(r -> Long.valueOf(1L).equals(r.getOpportunityId())).findFirst().orElseThrow();
+        assertEquals(Integer.valueOf(2), row1.getProjectCount(), "两个交付项目 → project_count=2");
+        // 种子没有开票记录：开票额为 0（非 null，保持既有 0 语义）
+        assertEquals(java.math.BigDecimal.ZERO, row1.getInvoicedAmount() == null ? null : row1.getInvoicedAmount().stripTrailingZeros());
+        assertNotNull(row1.getInvoicedAmount(), "无开票记录应为 0 而非 null");
     }
 
     /** 商机详情的待办也能一键催办：收款类待办要带出本方合同号；没台账权限的人不给，免得点了报错 */    @Test
@@ -3333,6 +3580,74 @@ class ChannelBusinessMysqlTest {
         assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_invoice", Integer.class));
     }
 
+    /**
+     * R6-09：写工具没有 runId/toolCallId 上下文时必须 fail-closed（拒绝执行、不写数据、不跳过幂等台账），
+     * 不能像以前那样退回「无幂等直接执行」。
+     */
+    @Test
+    void agentWriteToolFailsClosedWithoutRunContext() {
+        String noRun = createOpportunityTool.execute("{\"name\":\"无上下文商机\"}",
+                com.company.sales.module.agent.service.ai.ToolExecutionContext.builder().userId(1L).ownerType(1).ownerId(1L).build());
+        login(1L, 1L);
+        assertTrue(noRun.contains("\"status\":\"error\""), noRun);
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM channel_opportunity WHERE name='无上下文商机'", Integer.class));
+
+        // toolCallId 为空同样拒绝
+        String noCall = createOpportunityTool.execute("{\"name\":\"缺 callId 商机\"}",
+                com.company.sales.module.agent.service.ai.ToolExecutionContext.builder().userId(1L).ownerType(1).ownerId(1L).runId("run-x").build());
+        login(1L, 1L);
+        assertTrue(noCall.contains("\"status\":\"error\""), noCall);
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM channel_opportunity WHERE name='缺 callId 商机'", Integer.class));
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM channel_agent_tool_exec WHERE run_id='run-x'", Integer.class));
+    }
+
+    /**
+     * F-15：确认时把当时商机 lock_version 记进 override_fields（opportunityVersion），执行时若商机已被改动，
+     * 必须拒绝并提示重新确认，而不是静默覆盖。
+     */
+    @Test
+    void agentChangeStageRejectsStaleConfirmedVersion() {
+        login(1L, 1L);
+        var card = agentOperations.preview(com.company.sales.module.channel.service.agent.ChannelAgentOperations.CHANGE_STAGE,
+                Map.of("opportunityId", 1L, "stage", "discovery"));
+        var versionField = card.getFields().stream().filter(f -> "opportunityVersion".equals(f.getKey())).findFirst().orElseThrow();
+        int confirmedVersion = ((Number) versionField.getValue()).intValue();
+        // 确认时记录的版本落台账（模拟确认接口保存 override_fields）
+        agentLedger.saveOverrides("run-f15a", "call-s", "change_opportunity_stage", 1L,
+                Map.of("stage", "discovery", "opportunityVersion", confirmedVersion));
+
+        // 确认之后商机被别人改动（lock_version 前进）
+        jdbc.update("UPDATE channel_opportunity SET lock_version = lock_version + 5 WHERE id=1");
+
+        String stale = changeOpportunityStageTool.execute("{\"opportunityId\":1,\"stage\":\"discovery\"}",
+                toolContext("run-f15a", "call-s"));
+        login(1L, 1L);
+        assertTrue(stale.contains("\"status\":\"error\""), stale);
+        assertTrue(stale.contains("重新确认"), stale);
+        // 阶段不该被改（种子商机默认阶段为 new）
+        assertEquals("new", jdbc.queryForObject("SELECT stage FROM channel_opportunity WHERE id=1", String.class));
+    }
+
+    /**
+     * F-22：latestBatch 必须限定本租户，不能把别的租户的导入批次当成本租户的对账基准。
+     */
+    @Test
+    void reconcileSelectsLatestBatchOfCurrentTenantOnly() {
+        login(1L, 1L);
+        // 本租户 1：较早的批次
+        jdbc.update("INSERT INTO channel_import_batch(file_name,file_hash,status,row_count,excel_totals,applied_time,creator,updater,tenant_id)"
+                + " VALUES('a.xlsx',REPEAT('a',64),'applied',1,CAST('{}' AS JSON),DATE_SUB(NOW(),INTERVAL 1 DAY),'t','t',1)");
+        // 租户 2：更新的批次，绝不能被本租户选中
+        jdbc.update("INSERT INTO channel_import_batch(file_name,file_hash,status,row_count,excel_totals,applied_time,creator,updater,tenant_id)"
+                + " VALUES('b.xlsx',REPEAT('b',64),'applied',1,CAST('{}' AS JSON),NOW(),'t','t',2)");
+
+        var result = reconcileService.compare();
+        @SuppressWarnings("unchecked")
+        Map<String, Object> batch = (Map<String, Object>) result.get("batch");
+        assertNotNull(batch, "本租户应取到自己的批次");
+        assertEquals("a.xlsx", batch.get("fileName"), () -> "必须取本租户批次，实际选中：" + batch);
+    }
+
     @Test
     void telecomDebtSplitsCostAndCollectionGapsAndRepaymentsReduceTotal() {
         // 商机 1：已签本方合同 1000；成本价 1200、约定价 1100 → 开发成本差额 100、实际收款差额 100
@@ -3412,6 +3727,395 @@ class ChannelBusinessMysqlTest {
         assertEquals(0, BigDecimal.ZERO.compareTo(debtService.summary().getRepaidAmount()));
         permissionApi.denied = "channel:debt:query";
         assertError(BUSINESS_ACCESS_DENIED.getCode(), () -> debtService.summary());
+    }
+
+    /** R5-04：软删的编码不再占用唯一码——删掉渠道后可以重建同 code，且用过的是新 id。 */
+    @Test
+    void softDeletedCodeCanBeReused() {
+        // 渠道 1 已存在 code='P'；新增一个临时渠道再删掉，然后用同一个 code 重建
+        jdbc.update("INSERT INTO channel_party(code,name,kind,owner_user_id,tenant_id) VALUES('P-REUSE','待删渠道','organization',1,1)");
+        Long oldId = jdbc.queryForObject("SELECT id FROM channel_party WHERE code='P-REUSE' AND tenant_id=1 AND deleted=0", Long.class);
+        jdbc.update("UPDATE channel_party SET deleted=b'1' WHERE id=?", oldId);
+        // 软删后同码重建必须成功（active_code 生成列对已删行为 NULL，不占唯一键）
+        jdbc.update("INSERT INTO channel_party(code,name,kind,owner_user_id,tenant_id) VALUES('P-REUSE','重建渠道','organization',1,1)");
+        Long newId = jdbc.queryForObject("SELECT id FROM channel_party WHERE code='P-REUSE' AND tenant_id=1 AND deleted=0", Long.class);
+        assertNotEquals(oldId, newId);
+        // 两条都在（一条已删、一条在用），且在用那条只能有一条
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM channel_party WHERE code='P-REUSE' AND tenant_id=1", Integer.class));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_party WHERE code='P-REUSE' AND tenant_id=1 AND deleted=0", Integer.class));
+        // 再用在用的同码插一条必须撞唯一键
+        assertThrows(org.springframework.dao.DuplicateKeyException.class, () ->
+                jdbc.update("INSERT INTO channel_party(code,name,kind,owner_user_id,tenant_id) VALUES('P-REUSE','重复','organization',1,1)"));
+    }
+
+    /** R5-05：对账单号改为序列表原子自增——两张同日的单号必须不同且递增。 */
+    @Test
+    void statementNumbersAreUniquePerDay() {
+        var req = new com.company.sales.module.channel.controller.admin.statement.vo.StatementCreateReqVO();
+        req.setAsOfDate(LocalDate.of(2026, 12, 12));
+        req.setRequestKey("stmt-a");
+        Long first = statementService.create(req);
+        var req2 = new com.company.sales.module.channel.controller.admin.statement.vo.StatementCreateReqVO();
+        req2.setAsOfDate(LocalDate.of(2026, 12, 12));
+        req2.setRequestKey("stmt-b");
+        Long second = statementService.create(req2);
+        String no1 = jdbc.queryForObject("SELECT statement_no FROM channel_debt_statement WHERE id=?", String.class, first);
+        String no2 = jdbc.queryForObject("SELECT statement_no FROM channel_debt_statement WHERE id=?", String.class, second);
+        assertEquals("DZ-20261212-01", no1);
+        assertEquals("DZ-20261212-02", no2);
+        assertNotEquals(first, second);
+        // 同 requestKey 重放返回同一张
+        assertEquals(first, statementService.create(req));
+    }
+
+    /** P1-1：该日期已有历史单号（如 DZ-...-05）时再建单，要接着 06 起，不能撞 uk_statement_no 报 500。 */
+    @Test
+    void statementSkipsExistingHistoricalNumbers() {
+        // 造一张历史单 DZ-20261216-05（不经过序列，模拟旧数据）
+        jdbc.update("INSERT INTO channel_debt_statement(statement_no,as_of_date,snapshot,total_owed,status,request_key,creator,updater,tenant_id)"
+                + " VALUES('DZ-20261216-05','2026-12-16','{}',0,'draft','hist-16-05','1','1',1)");
+        var req = new com.company.sales.module.channel.controller.admin.statement.vo.StatementCreateReqVO();
+        req.setAsOfDate(LocalDate.of(2026, 12, 16));
+        req.setRequestKey("stmt-after-hist");
+        Long created = statementService.create(req); // 不应抛 DuplicateKey（500）
+        String no = jdbc.queryForObject("SELECT statement_no FROM channel_debt_statement WHERE id=?", String.class, created);
+        assertEquals("DZ-20261216-06", no, () -> "应接在历史最大尾号 05 之后的 06，实际：" + no);
+    }
+
+    /** R5-06：还款幂等——同键同载荷返回同一笔，同键不同金额报「幂等键已用于不同业务内容」。 */
+    @Test
+    void repaymentDuplicateKeyComparesPayload() {
+        var same = new com.company.sales.module.channel.controller.admin.debt.vo.DebtRepaymentSaveReqVO();
+        same.setAmount(new BigDecimal("50"));
+        same.setRequestKey("dedup-repay");
+        Long id = debtService.createRepayment(same);
+        // 同键同载荷：幂等返回同一笔
+        assertEquals(id, debtService.createRepayment(same));
+        // 同键不同金额：预查比对载荷不一致 → IDEMPOTENCY_CONFLICT，且不落第二条
+        var different = new com.company.sales.module.channel.controller.admin.debt.vo.DebtRepaymentSaveReqVO();
+        different.setAmount(new BigDecimal("999"));
+        different.setRequestKey("dedup-repay");
+        assertError(IDEMPOTENCY_CONFLICT.getCode(), () -> debtService.createRepayment(different));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_debt_repayment WHERE request_key='dedup-repay'", Integer.class));
+    }
+
+    /** R5-06：催款记录缺幂等键直接拒绝（不再回退随机 UUID）；同键不同内容报冲突。 */
+    @Test
+    void collectionLogRequiresKeyAndComparesPayload() {
+        var missing = new com.company.sales.module.channel.controller.admin.debt.vo.CollectionLogSaveReqVO();
+        missing.setChannelPartyId(1L);
+        missing.setLogDate(LocalDate.now());
+        missing.setWay("call");
+        missing.setResult("promised");
+        assertError(INVALID_CONFIGURATION.getCode(), () -> collectionService.createLog(missing));
+
+        var first = new com.company.sales.module.channel.controller.admin.debt.vo.CollectionLogSaveReqVO();
+        first.setChannelPartyId(1L);
+        first.setLogDate(LocalDate.now());
+        first.setWay("call");
+        first.setResult("promised");
+        first.setRequestKey("clog-dedup");
+        Long id = collectionService.createLog(first);
+        // 同键同内容：返回同一笔
+        assertEquals(id, collectionService.createLog(first));
+        // 同键不同 result：载荷不一致 → IDEMPOTENCY_CONFLICT，且不落第二条
+        var changed = new com.company.sales.module.channel.controller.admin.debt.vo.CollectionLogSaveReqVO();
+        changed.setChannelPartyId(1L);
+        changed.setLogDate(LocalDate.now());
+        changed.setWay("call");
+        changed.setResult("paid");
+        changed.setRequestKey("clog-dedup");
+        assertError(IDEMPOTENCY_CONFLICT.getCode(), () -> collectionService.createLog(changed));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_collection_log WHERE request_key='clog-dedup'", Integer.class));
+    }
+
+    /** R5-06：坏账核销同键不同金额 → IDEMPOTENCY_CONFLICT，不覆盖已有记录。 */
+    @Test
+    void writeoffComparesPayload() {
+        var first = new com.company.sales.module.channel.controller.admin.debt.vo.WriteoffSaveReqVO();
+        first.setChannelPartyId(1L);
+        first.setAmount(new BigDecimal("100"));
+        first.setReason("呆账");
+        first.setRequestKey("wo-dedup");
+        Long id = collectionService.createWriteoff(first);
+        assertEquals(id, collectionService.createWriteoff(first));
+        var different = new com.company.sales.module.channel.controller.admin.debt.vo.WriteoffSaveReqVO();
+        different.setChannelPartyId(1L);
+        different.setAmount(new BigDecimal("200"));
+        different.setReason("呆账");
+        different.setRequestKey("wo-dedup");
+        assertError(IDEMPOTENCY_CONFLICT.getCode(), () -> collectionService.createWriteoff(different));
+        assertEquals(0, new BigDecimal("100").compareTo(
+                jdbc.queryForObject("SELECT amount FROM channel_debt_writeoff WHERE id=?", BigDecimal.class, id)));
+    }
+
+    /** R2-10 / P1-2：无开票日的已开票发票开具、作废（应提示走红冲）、红冲都不再 NPE。 */
+    @Test
+    void invoiceWithoutIssuedDateCanIssueVoidHintAndRedOffset() {
+        // 合同种子 1（signed，own，1000），计划 1（100）。开一张无开票日的发票
+        Long invoiceId = invoiceService.saveDraft(invoice("no-date-inv", "100"));
+        var issued = new com.company.sales.module.channel.controller.admin.invoice.vo.InvoiceIssueReqVO();
+        issued.setId(invoiceId);
+        issued.setLockVersion(0);
+        issued.setInvoiceNo(com.company.sales.module.channel.service.receivableledger.ChannelReceivableLedgerService.IMPORTED_INVOICE_NO);
+        issued.setIssuedDate(null); // 原表未记录
+        invoiceService.issue(issued);
+        assertNull(jdbc.queryForObject("SELECT issued_date FROM channel_invoice WHERE id=?", java.sql.Date.class, invoiceId),
+                "无开票日的导入发票应允许 issued_date 为空");
+
+        // 作废：无开票日 → 不应 NPE，且应被引导去红冲（INVALID_STATE 带提示）
+        var voidReq = new ChannelStatusReqVO();
+        voidReq.setId(invoiceId);
+        voidReq.setLockVersion(1);
+        voidReq.setReason("冲销");
+        ServiceException voidDenied = assertThrows(ServiceException.class, () -> invoiceService.voidInvoice(voidReq));
+        assertTrue(voidDenied.getMessage().contains("原表未记录"), () -> "应提示走红冲，实际：" + voidDenied.getMessage());
+
+        // 红冲：原票无开票日时跳过 issuedDate.isBefore 校验，不应 NPE
+        var red = new com.company.sales.module.channel.controller.admin.invoice.vo.InvoiceRedOffsetReqVO(
+                invoiceId, new BigDecimal("40"), "red-nodate", "RED-NODATE", LocalDate.now(), "部分冲销", null);
+        Long redId = invoiceService.redOffset(red);
+        assertNotNull(redId);
+    }
+
+
+    @Test
+    void webhookDuplicateDeliveryClaimedAtomically() {
+        login(1L, 1L);
+        var request = new com.company.sales.module.channel.service.inbox.ChannelInboxService.SubmitRequest(
+                "季总说下周把尾款打了", null, "wecom", "ext-msg-123");
+        var first = inboxService.submitAsUserClaiming(request, 1L);
+        assertNotEquals(Boolean.TRUE, first.get("duplicate"), "首次投递不应标记为重复");
+        Number firstId = (Number) first.get("id");
+        assertNotNull(firstId);
+        assertEquals(1, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM channel_inbox_item WHERE external_msg_id='ext-msg-123' AND tenant_id=1", Integer.class));
+        // 二次投递同一消息号：返回 duplicate=true 且指向同一条，库里仍只有一条
+        var second = inboxService.submitAsUserClaiming(request, 1L);
+        assertEquals(Boolean.TRUE, second.get("duplicate"), "重复投递应返回 duplicate=true");
+        assertEquals(firstId.longValue(), ((Number) second.get("id")).longValue());
+        assertEquals(1, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM channel_inbox_item WHERE external_msg_id='ext-msg-123' AND tenant_id=1", Integer.class),
+                "重复投递不得落第二条");
+    }
+
+    /** P2 item4：卡住的 parsing 占位超过 10 分钟视为可重抢——重投会软删残留并新建一条。 */
+    @Test
+    void staleParsingPlaceholderIsReclaimable() {
+        login(1L, 1L);
+        // 造一条 11 分钟前卡住的 parsing 占位（模拟进程崩溃残留）
+        jdbc.update("INSERT INTO channel_inbox_item(source_channel, submitter_user_id, status, external_msg_id,"
+                + " raw_text, creator, updater, tenant_id, create_time)"
+                + " VALUES('wecom', 1, 'parsing', 'ext-stale-1', '旧的卡住消息', '1','1', 1, DATE_SUB(NOW(), INTERVAL 11 MINUTE))");
+        var request = new com.company.sales.module.channel.service.inbox.ChannelInboxService.SubmitRequest(
+                "新到的同号消息", null, "wecom", "ext-stale-1");
+        var result = inboxService.submitAsUserClaiming(request, 1L);
+        assertNotEquals(Boolean.TRUE, result.get("duplicate"), "卡死残留应被重抢，不应判为重复");
+        // 旧残留被软删（deleted=1），新的在用共 2 条、在用 1 条
+        assertEquals(2, jdbc.queryForObject("SELECT COUNT(*) FROM channel_inbox_item WHERE external_msg_id='ext-stale-1' AND tenant_id=1", Integer.class));
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_inbox_item WHERE external_msg_id='ext-stale-1' AND tenant_id=1 AND deleted=0", Integer.class));
+        assertEquals("新到的同号消息", jdbc.queryForObject("SELECT raw_text FROM channel_inbox_item WHERE external_msg_id='ext-stale-1' AND tenant_id=1 AND deleted=0", String.class));
+    }
+
+    /** P2 item4：非卡死的 parsing（刚进来几分钟）不能被重抢，返回 duplicate。 */
+    @Test
+    void freshParsingPlaceholderBlocksReclaim() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_inbox_item(source_channel, submitter_user_id, status, external_msg_id,"
+                + " raw_text, creator, updater, tenant_id, create_time)"
+                + " VALUES('wecom', 1, 'parsing', 'ext-fresh-1', '刚进来的消息', '1','1', 1, NOW())");
+        var request = new com.company.sales.module.channel.service.inbox.ChannelInboxService.SubmitRequest(
+                "重复投递", null, "wecom", "ext-fresh-1");
+        var result = inboxService.submitAsUserClaiming(request, 1L);
+        assertEquals(Boolean.TRUE, result.get("duplicate"), "未卡死的 parsing 不应被重抢");
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM channel_inbox_item WHERE external_msg_id='ext-fresh-1' AND tenant_id=1", Integer.class));
+    }
+
+    /** R5-07：应付 update 校验客户端 lock_version——带上过期的版本号会报版本冲突，不复写覆盖。 */
+    @Test
+    void payableUpdateRejectsStaleLockVersion() {
+        // 造一笔待付应付
+        var create = new com.company.sales.module.channel.controller.admin.payable.vo.PayableSaveReqVO();
+        create.setOpportunityId(1L);
+        create.setPayee("供应商A");
+        create.setAmount(new BigDecimal("300"));
+        create.setRequestKey("payable-lv-create");
+        Long id = payableService.create(create);
+        Integer version = jdbc.queryForObject("SELECT lock_version FROM channel_payable WHERE id=?", Integer.class, id);
+        assertEquals(0, version);
+
+        var update = new com.company.sales.module.channel.controller.admin.payable.vo.PayableSaveReqVO();
+        update.setId(id);
+        update.setOpportunityId(1L);
+        update.setPayee("供应商A");
+        update.setAmount(new BigDecimal("320"));
+        update.setLockVersion(0);
+        payableService.update(update);
+        assertEquals(1, jdbc.queryForObject("SELECT lock_version FROM channel_payable WHERE id=?", Integer.class, id));
+
+        // 再用已经过期的版本 0 去改：必须报版本冲突
+        var stale = new com.company.sales.module.channel.controller.admin.payable.vo.PayableSaveReqVO();
+        stale.setId(id);
+        stale.setOpportunityId(1L);
+        stale.setPayee("供应商A");
+        stale.setAmount(new BigDecimal("340"));
+        stale.setLockVersion(0);
+        assertError(VERSION_CONFLICT.getCode(), () -> payableService.update(stale));
+        // 金额没有被后写覆盖
+        assertEquals(0, new BigDecimal("320").compareTo(
+                jdbc.queryForObject("SELECT amount FROM channel_payable WHERE id=?", BigDecimal.class, id)));
+    }
+
+    /** R2-09：回款台账「开票未收」起算日按最早一张发票（MIN），与列头提示口径一致。 */
+    @Test
+    void ledgerUnreceivedUsesEarliestInvoiceDate() {
+        // 合同种子：商机 1 的本方合同 1，签 1000、计划 100 已到账 100
+        jdbc.update("UPDATE channel_receivable_plan SET amount=1000 WHERE id=1");
+        jdbc.update("UPDATE channel_receipt SET amount=100 WHERE id=1");
+        // 两张已开票：早的 2026-01-10 100、晚的 2026-06-20 400（合计 500，开票未收 400）
+        jdbc.update("INSERT INTO channel_invoice(opportunity_id,contract_id,receivable_plan_id,code,request_key,invoice_no,amount,status,issued_date,owner_user_id,tenant_id)"
+                + " VALUES(1,1,1,'INV-1','ledger-inv-1','NO1',100,'issued','2026-01-10',1,1)");
+        jdbc.update("INSERT INTO channel_invoice(opportunity_id,contract_id,receivable_plan_id,code,request_key,invoice_no,amount,status,issued_date,owner_user_id,tenant_id)"
+                + " VALUES(1,1,1,'INV-2','ledger-inv-2','NO2',400,'issued','2026-06-20',1,1)");
+        var ledgerReq = new com.company.sales.module.channel.controller.admin.receivableledger.vo.ReceivableLedgerPageReqVO();
+        ledgerReq.setPageNo(1);
+        ledgerReq.setPageSize(100);
+        var ledger = ledgerService.list(ledgerReq).getList();
+        var row = ledger.stream().filter(r -> r.getContractId() != null && r.getContractId() == 1L).findFirst().orElseThrow();
+        assertEquals(LocalDate.of(2026, 1, 10), row.getStuckSince(),
+                () -> "开票未收应从最早一张发票（2026-01-10）起算，实际：" + row.getStuckSince());
+    }
+
+    /**
+     * F-26 P0：跨年还款。
+     * 还欠 = 欠款合计 − 已还 必须用「全部年份」的还款，否则跨年后往年还款被剔除、还欠跳涨；
+     * 「今年已还」单独按当年过滤。分渠道合计要和总账一致。
+     */
+    @Test
+    void crossYearRepaymentKeepsOutstandingAndSplitsYearAmount() {
+        // 商机 1：已签本方合同 1000；成本价 1200、约定价 1100 → 两项差额各 100，欠 200
+        jdbc.update("UPDATE channel_opportunity SET cost_price=1200, agreed_price=1100, primary_channel_party_id=1 WHERE id=1");
+        // 去年的还款 80，今年的还款 30：都挂到渠道 1
+        jdbc.update("INSERT INTO channel_debt_repayment(channel_party_id,amount,repaid_date,repay_kind,non_cash,request_key,creator,updater,tenant_id)"
+                + " VALUES(1,80,DATE_SUB(CURDATE(), INTERVAL 1 YEAR),'cash',b'0','repay-lastyear',1,1,1)");
+        jdbc.update("INSERT INTO channel_debt_repayment(channel_party_id,amount,repaid_date,repay_kind,non_cash,request_key,creator,updater,tenant_id)"
+                + " VALUES(1,30,CURDATE(),'cash',b'0','repay-thisyear',1,1,1)");
+
+        var summary = debtService.summary();
+        assertEquals(0, new BigDecimal("200").compareTo(summary.getOwedAmount()));
+        // 全部年份已还 = 80 + 30 = 110；还欠 = 200 − 110 = 90（不能因为跨年把 80 排除而变成 170）
+        assertEquals(0, new BigDecimal("110").compareTo(summary.getRepaidAmount()));
+        assertEquals(0, new BigDecimal("90").compareTo(summary.getOutstandingAmount()));
+        // 今年已还只算 30
+        assertEquals(0, new BigDecimal("30").compareTo(summary.getRepaidThisYearAmount()));
+        assertEquals(0, new BigDecimal("30").compareTo(summary.getCashRepaidThisYearAmount()));
+
+        // 分渠道合计（仅渠道 1）与总账一致
+        var byChannel = debtService.byChannel();
+        BigDecimal channelOwed = byChannel.stream()
+                .map(com.company.sales.module.channel.controller.admin.debt.vo.DebtSummaryRespVO::getOwedAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal channelRepaid = byChannel.stream()
+                .map(com.company.sales.module.channel.controller.admin.debt.vo.DebtSummaryRespVO::getRepaidAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertEquals(0, summary.getOwedAmount().compareTo(channelOwed));
+        assertEquals(0, summary.getRepaidAmount().compareTo(channelRepaid));
+        var channelOne = debtService.summary(1L);
+        assertEquals(0, new BigDecimal("90").compareTo(channelOne.getOutstandingAmount()));
+        assertEquals(0, new BigDecimal("30").compareTo(channelOne.getRepaidThisYearAmount()));
+    }
+
+    /**
+     * F-26 P0：多渠道 + 未指定渠道还款 + 「只有还款没有项目」的渠道。
+     * 这些还款都必须成行，分渠道「已还 / 还欠」合计要和 summary 总账一分不差；
+     * summary(channelId) 对「只有还款」的渠道也要返回正确值（不能因为没项目就 404 或漏还）。
+     */
+    @Test
+    void byChannelKeepsRepaymentOnlyChannelsAndUnassignedRepayment() {
+        // 渠道 1 上商机 1（种子：本方合同 1000，成本 1200/约定 1100 → 欠 200）
+        jdbc.update("UPDATE channel_opportunity SET cost_price=1200, agreed_price=1100, primary_channel_party_id=1 WHERE id=1");
+        // 第二个渠道 20：商机 2 已签本方合同 500，成本 700/约定 600 → 欠 200
+        jdbc.update("INSERT INTO channel_party(id,code,name,kind,owner_user_id,tenant_id) VALUES(20,'P20','苏州电信','organization',1,1)");
+        jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,stage,primary_channel_party_id,cost_price,agreed_price,tenant_id)"
+                + " VALUES(2,'O2','苏州项目',1,10,'won',20,700,600,1)");
+        jdbc.update("INSERT INTO channel_contract(id,opportunity_id,code,name,kind,owner_user_id,status,amount,currency,signed_date,tenant_id)"
+                + " VALUES(2,2,'C2','苏州本方合同','own',1,'signed',500,'CNY',CURRENT_DATE,1)");
+        // 渠道 30：只有还款、没有任何可见项目（如别人登记的代还款）
+        jdbc.update("INSERT INTO channel_party(id,code,name,kind,owner_user_id,tenant_id) VALUES(30,'P30','代还渠道','organization',1,1)");
+        // 还款：渠道 1 收 50、渠道 20 收 40、渠道 30 收 25（只有还款）、未指定渠道（NULL）收 15
+        jdbc.update("INSERT INTO channel_debt_repayment(channel_party_id,amount,repaid_date,repay_kind,non_cash,request_key,creator,updater,tenant_id)"
+                + " VALUES(1,50,CURDATE(),'cash',b'0','r-1',1,1,1)");
+        jdbc.update("INSERT INTO channel_debt_repayment(channel_party_id,amount,repaid_date,repay_kind,non_cash,request_key,creator,updater,tenant_id)"
+                + " VALUES(20,40,CURDATE(),'cash',b'0','r-20',1,1,1)");
+        jdbc.update("INSERT INTO channel_debt_repayment(channel_party_id,amount,repaid_date,repay_kind,non_cash,request_key,creator,updater,tenant_id)"
+                + " VALUES(30,25,CURDATE(),'cash',b'0','r-30',1,1,1)");
+        jdbc.update("INSERT INTO channel_debt_repayment(channel_party_id,amount,repaid_date,repay_kind,non_cash,request_key,creator,updater,tenant_id)"
+                + " VALUES(NULL,15,CURDATE(),'cash',b'0','r-null',1,1,1)");
+
+        var summary = debtService.summary();
+        // 总账：欠 = 200 + 200 = 400；已还 = 50 + 40 + 25 + 15 = 130；还欠 = 270
+        assertEquals(0, new BigDecimal("400").compareTo(summary.getOwedAmount()));
+        assertEquals(0, new BigDecimal("130").compareTo(summary.getRepaidAmount()));
+        assertEquals(0, new BigDecimal("270").compareTo(summary.getOutstandingAmount()));
+
+        var byChannel = debtService.byChannel();
+        BigDecimal channelOwed = byChannel.stream()
+                .map(com.company.sales.module.channel.controller.admin.debt.vo.DebtSummaryRespVO::getOwedAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal channelRepaid = byChannel.stream()
+                .map(com.company.sales.module.channel.controller.admin.debt.vo.DebtSummaryRespVO::getRepaidAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        // 分渠道合计必须等于总账（不因缺少项目行/未分配行丢还款）
+        assertEquals(0, summary.getOwedAmount().compareTo(channelOwed), "分渠道欠款合计应等于总账");
+        assertEquals(0, summary.getRepaidAmount().compareTo(channelRepaid), "分渠道已还合计应等于总账");
+
+        // 未指定渠道那一行（key 0）存在，且只含那笔 15 还款
+        var unassigned = byChannel.stream().filter(item -> item.getChannelPartyId() == 0L).findFirst().orElseThrow();
+        assertEquals(0, new BigDecimal("15").compareTo(unassigned.getRepaidAmount()));
+        // 只有还款的渠道 30 也在列表里，已还 25、还欠 −25（正常，已还多于欠）
+        var channel30 = debtService.summary(30L);
+        assertEquals(0, new BigDecimal("25").compareTo(channel30.getRepaidAmount()));
+        assertEquals(0, new BigDecimal("-25").compareTo(channel30.getOutstandingAmount()));
+        assertEquals(0, new BigDecimal("400").compareTo(debtService.summary(1L).getOwedAmount().add(debtService.summary(20L).getOwedAmount())));
+    }
+
+    /**
+     * F-26 P0b：真实渠道数要把「只有还款没有项目」的渠道也算进去。
+     * 渠道 1 有项目（唯一有项目的渠道）+ 渠道 30 只有还款 + 一笔 NULL 渠道还款：
+     * 因为实际有 2 个真实渠道（1 和 30），NULL 还款不能并入渠道 1，必须单列 key 0。
+     */
+    @Test
+    void nullRepaymentStaysUnassignedWhenRepaymentOnlyChannelCounts() {
+        // 渠道 1：商机 1（种子本方合同 1000，成本 1200/约定 1100 → 欠 200）
+        jdbc.update("UPDATE channel_opportunity SET cost_price=1200, agreed_price=1100, primary_channel_party_id=1 WHERE id=1");
+        // 渠道 30：只有还款，没有可见项目
+        jdbc.update("INSERT INTO channel_party(id,code,name,kind,owner_user_id,tenant_id) VALUES(30,'P30','代还渠道','organization',1,1)");
+        jdbc.update("INSERT INTO channel_debt_repayment(channel_party_id,amount,repaid_date,repay_kind,non_cash,request_key,creator,updater,tenant_id)"
+                + " VALUES(1,40,CURDATE(),'cash',b'0','n-r1',1,1,1)");
+        jdbc.update("INSERT INTO channel_debt_repayment(channel_party_id,amount,repaid_date,repay_kind,non_cash,request_key,creator,updater,tenant_id)"
+                + " VALUES(30,25,CURDATE(),'cash',b'0','n-r30',1,1,1)");
+        jdbc.update("INSERT INTO channel_debt_repayment(channel_party_id,amount,repaid_date,repay_kind,non_cash,request_key,creator,updater,tenant_id)"
+                + " VALUES(NULL,15,CURDATE(),'cash',b'0','n-rnull',1,1,1)");
+
+        var summary = debtService.summary();
+        var byChannel = debtService.byChannel();
+        // 有两个真实渠道（1 与 30），NULL 还款不得并入渠道 1，必须单列 key 0
+        var unassigned = byChannel.stream().filter(item -> item.getChannelPartyId() == 0L).findFirst()
+                .orElseThrow(() -> new AssertionError("有多个真实渠道时，NULL 还款应单列 key 0"));
+        assertEquals(0, new BigDecimal("15").compareTo(unassigned.getRepaidAmount()), "NULL 还款应单列在 key 0");
+        // 渠道 1 只拿到自己的 40，不含那 15
+        assertEquals(0, new BigDecimal("40").compareTo(debtService.summary(1L).getRepaidAmount()), "渠道 1 不应吞掉未分配还款");
+        // 分渠道合计仍等于总账
+        BigDecimal channelRepaid = byChannel.stream()
+                .map(com.company.sales.module.channel.controller.admin.debt.vo.DebtSummaryRespVO::getRepaidAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal channelOwed = byChannel.stream()
+                .map(com.company.sales.module.channel.controller.admin.debt.vo.DebtSummaryRespVO::getOwedAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertEquals(0, summary.getRepaidAmount().compareTo(channelRepaid), "分渠道已还合计应等于总账");
+        assertEquals(0, summary.getOwedAmount().compareTo(channelOwed), "分渠道欠款合计应等于总账");
+        // 总账已还 = 40 + 25 + 15 = 80
+        assertEquals(0, new BigDecimal("80").compareTo(summary.getRepaidAmount()));
     }
 
     @Test
@@ -4114,8 +4818,10 @@ class ChannelBusinessMysqlTest {
         login(1L, 1L);
         // 本月 1 号之前就到期的应收（仍未核销）+ 承诺日已过的承诺
         jdbc.update("UPDATE channel_receivable_plan SET due_date=DATE_SUB(DATE_FORMAT(CURRENT_DATE,'%Y-%m-01'), INTERVAL 20 DAY) WHERE id=1");
+        // 承诺日同样锚在月初之前：直接用 CURRENT_DATE-15 在 16~31 号会落到本月 1 号，
+        // 而窗口起点就是本月 1 号（overduePromise 判的是 promised_date < start），断言会随当天日期飘。
         jdbc.update("INSERT INTO channel_debt_promise(channel_party_id,amount,promised_date,made_date,status,fulfilled_amount,request_key,tenant_id)"
-                + " VALUES(1,700,DATE_SUB(CURRENT_DATE,INTERVAL 15 DAY),DATE_SUB(CURRENT_DATE,INTERVAL 45 DAY),'open',0,'forecast-overdue-promise',1)");
+                + " VALUES(1,700,DATE_SUB(DATE_FORMAT(CURRENT_DATE,'%Y-%m-01'),INTERVAL 15 DAY),DATE_SUB(CURRENT_DATE,INTERVAL 45 DAY),'open',0,'forecast-overdue-promise',1)");
         login(1L, 1L);
         var forecast = forecastService.forecast(3, null);
         var first = forecast.getBuckets().get(0);
@@ -4187,12 +4893,16 @@ class ChannelBusinessMysqlTest {
         var hits = channelSearchService.search("全局搜索");
         assertTrue(hits.stream().anyMatch(h -> "party".equals(h.get("type"))), "应搜到客户：" + hits);
         assertTrue(hits.stream().anyMatch(h -> "project".equals(h.get("type"))), "应搜到项目：" + hits);
-        // 落地路由必须真的能落到页面上：要么是完整两层路径（/channel/<分组>/<页面>），
-        // 要么是合并页（/channel/<合并页>?tab=<页签>）。写错前端就匹配不到路由、内容区空白
+        // 落地路由必须是菜单里真实存在的页面。旧版只校验「两层路径」格式，
+        // /channel/deal/opportunity 这种缺了 /ledger-detail 的路径也能过，线上点结果就 404
         hits.forEach(h -> assertTrue(
-                String.valueOf(h.get("route")).matches("/channel/[a-z-]+/[a-z-]+")
-                        || String.valueOf(h.get("route")).matches("/channel/[a-z-]+\\?tab=[a-z-]+"),
-                "路由要能落到页面（两层路径或合并页页签）：" + h));
+                String.valueOf(h.get("route")).matches("/channel/project/detail\\?id=\\d+")
+                        || "/channel/relation?tab=party".equals(h.get("route"))
+                        || "/channel/ledger-detail/contract-delivery/contract".equals(h.get("route"))
+                        || "/channel/ledger-detail/contract-delivery/project".equals(h.get("route")),
+                "路由要落到真实页面：" + h));
+        assertTrue(hits.stream().anyMatch(h -> "project".equals(h.get("type"))
+                && "/channel/project/detail?id=1".equals(h.get("route"))), "挂在商机上的交付项目直接进项目详情：" + hits);
 
         // 空关键词 / 纯空格：不返回
         assertTrue(channelSearchService.search("   ").isEmpty());
@@ -4344,6 +5054,34 @@ class ChannelBusinessMysqlTest {
         assertEquals(1L, ((Number) current.get("invoiceCount")).longValue());
         assertEquals(1L, ((Number) current.get("receiptCount")).longValue(), "上周那笔不算进本周");
         assertEquals(0, new java.math.BigDecimal("1.0").compareTo(new java.math.BigDecimal(current.get("avgHours").toString())), "两件各等 1 小时，平均 1.0 小时");
+    }
+
+    /**
+     * F-31 P0：weekSignAmount 为 NULL 的历史快照。
+     * 读历史时必须按签约日重算并回填，不能把 NULL 当 0 直接返回；
+     * 本周没有新签要如实是 0，不能回退成累计合同额。
+     */
+    @Test
+    void kpiWeekSignAmountBackfillsNullAndNeverFallsBackToCumulative() {
+        // 造一条 8 周前、week_sign_amount 为 NULL 的历史快照
+        LocalDate pastWeek = LocalDate.now().with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY)).minusWeeks(8);
+        jdbc.update("INSERT INTO channel_kpi_snapshot(stat_week,contract_amount,received_amount,unreceived_amount,"
+                + "outstanding_amount,unsigned_count,signed_not_received_count,week_receipt_amount,week_repayment_amount,"
+                + "week_new_contract_count,week_sign_amount,creator,updater,tenant_id)"
+                + " VALUES(?,1000,0,1000,0,0,0,0,0,0,NULL,'t','t',1)", java.sql.Date.valueOf(pastWeek));
+
+        var history = kpiService.history(12);
+        var past = history.stream().filter(row -> pastWeek.equals(row.getStatWeek())).findFirst().orElseThrow();
+        // 回填后非 NULL（那周没有新签则为 0，而不是 NULL）
+        assertNotNull(past.getWeekSignAmount(), "历史快照的 week_sign_amount 应按签约日回填，不应保持 NULL");
+        // 库里也已回填（不再为 NULL）
+        BigDecimal stored = jdbc.queryForObject("SELECT week_sign_amount FROM channel_kpi_snapshot WHERE tenant_id=1 AND stat_week=?",
+                BigDecimal.class, java.sql.Date.valueOf(pastWeek));
+        assertNotNull(stored);
+
+        // weekly().weekSignAmount 必须是按签约日算出的真实值（非 NULL），与历史回填口径同源
+        var weekly = kpiService.weekly();
+        assertNotNull(weekly.getWeekSignAmount(), "本周签约金额不应为 NULL");
     }
 
     /**
@@ -4530,6 +5268,59 @@ class ChannelBusinessMysqlTest {
         login(1L, 1L);
         assertTrue(applied.contains("\"status\":\"ok\""), applied);
         assertEquals(0, new BigDecimal("999").compareTo(jdbc.queryForObject("SELECT agreed_price FROM channel_opportunity WHERE id=1", BigDecimal.class)));
+    }
+
+    /**
+     * F-15：回传的版本号非数字 / 负数 / 超过 int 范围时，服务端一律回退到「现读版本」，不因解析失败 500、不误判为陈旧。
+     */
+    @Test
+    void agentInvalidVersionFallsBackToServerValue() {
+        jdbc.update("UPDATE channel_opportunity SET cost_price=100, agreed_price=200, lock_version=3 WHERE id=1");
+        // 非数字
+        assertAgentPriceAppliedWithFallback("run-bad-1", "not a number");
+        // 负数
+        assertAgentPriceAppliedWithFallback("run-bad-2", -1);
+        // 超出 int 范围（Integer.valueOf 会溢出的超长数字）
+        assertAgentPriceAppliedWithFallback("run-bad-3", "99999999999999999999");
+    }
+
+    private void assertAgentPriceAppliedWithFallback(String runId, Object version) {
+        jdbc.update("UPDATE channel_opportunity SET agreed_price=201 WHERE id=1");
+        agentLedger.saveOverrides(runId, "call-1", "update_opportunity_prices", 1L,
+                java.util.Map.of("opportunityVersion", version));
+        String applied = updatePricesTool.execute("{\"opportunityId\":1,\"agreedPrice\":777}", toolContext(runId, "call-1"));
+        login(1L, 1L);
+        assertTrue(applied.contains("\"status\":\"ok\""), () -> "无效版本应回退服务端值放行，实际：" + applied);
+        assertEquals(0, new BigDecimal("777").compareTo(
+                jdbc.queryForObject("SELECT agreed_price FROM channel_opportunity WHERE id=1", BigDecimal.class)));
+    }
+
+    /**
+     * F-15：登记价格凭证选「同时更新价格」等价于改价，版本陈旧时必须拒绝，不静默覆盖。
+     */
+    @Test
+    void agentPriceEvidenceUpdatePriceRejectsStaleConfirmedVersion() {
+        jdbc.update("UPDATE channel_opportunity SET cost_price=100, agreed_price=200, lock_version=4 WHERE id=1");
+        agentLedger.saveOverrides("run-ev", "call-1", "record_price_evidence", 1L,
+                java.util.Map.of("priceType", "agreed", "updatePrice", "yes", "opportunityVersion", 2));
+        String stale = recordPriceEvidenceTool.execute(
+                "{\"opportunityId\":1,\"priceType\":\"agreed\",\"amount\":350,\"evidenceType\":\"chat\",\"occurredDate\":\"2026-12-01\",\"content\":\"2026-12-01 电信王工口头约定\",\"updatePrice\":\"yes\"}",
+                toolContext("run-ev", "call-1"));
+        login(1L, 1L);
+        assertTrue(stale.contains("\"status\":\"error\""), stale);
+        assertTrue(stale.contains("数据已变更"), stale);
+        assertEquals(0, new BigDecimal("200").compareTo(
+                jdbc.queryForObject("SELECT agreed_price FROM channel_opportunity WHERE id=1", BigDecimal.class)));
+
+        agentLedger.saveOverrides("run-ev-2", "call-1", "record_price_evidence", 1L,
+                java.util.Map.of("priceType", "agreed", "updatePrice", "yes", "opportunityVersion", 4));
+        String applied = recordPriceEvidenceTool.execute(
+                "{\"opportunityId\":1,\"priceType\":\"agreed\",\"amount\":350,\"evidenceType\":\"chat\",\"occurredDate\":\"2026-12-01\",\"content\":\"2026-12-01 电信王工口头约定\",\"updatePrice\":\"yes\"}",
+                toolContext("run-ev-2", "call-1"));
+        login(1L, 1L);
+        assertTrue(applied.contains("\"status\":\"ok\""), applied);
+        assertEquals(0, new BigDecimal("350").compareTo(
+                jdbc.queryForObject("SELECT agreed_price FROM channel_opportunity WHERE id=1", BigDecimal.class)));
     }
 
     /**
@@ -5171,6 +5962,80 @@ class ChannelBusinessMysqlTest {
         assertEquals(0L, ledgerService.list(req).getTotal());
     }
 
+    @Test
+    void quickSignDraftTransitionsThroughPendingAndIncrementsLockVersionByTwo() {
+        jdbc.update("INSERT INTO infra_file(id,path,url,size,creator) VALUES(101,'signed.pdf','/signed.pdf',1,'1')");
+        jdbc.update("INSERT INTO channel_contract(id,opportunity_id,code,name,kind,owner_user_id,status,amount,currency,attachment_file_ids,lock_version,tenant_id)"
+                + " VALUES(201,1,'C-QS-1','待快速补签合同','own',1,'draft',500,'CNY','[101]',0,1)");
+        jdbc.update("INSERT INTO channel_contract_party(contract_id,party_id,role,name_snapshot,tenant_id) VALUES(201,1,'buyer','甲方',1)");
+        jdbc.update("INSERT INTO channel_contract_party(contract_id,party_id,role,name_snapshot,tenant_id) VALUES(201,1,'seller','乙方',1)");
+
+        LocalDate signedDate = LocalDate.now();
+        contractService.quickSign(201L, 0, signedDate);
+
+        var updated = contractService.getContract(201L);
+        assertEquals("signed", updated.getStatus());
+        assertEquals(signedDate, updated.getSignedDate());
+        assertEquals(2, updated.getLockVersion());
+    }
+
+    @Test
+    void quickSignDraftWithoutAttachmentRollsBackCompletely() {
+        jdbc.update("INSERT INTO channel_contract(id,opportunity_id,code,name,kind,owner_user_id,status,amount,currency,attachment_file_ids,lock_version,tenant_id)"
+                + " VALUES(202,1,'C-QS-2','缺附件草稿合同','own',1,'draft',500,'CNY',NULL,0,1)");
+        jdbc.update("INSERT INTO channel_contract_party(contract_id,party_id,role,name_snapshot,tenant_id) VALUES(202,1,'buyer','甲方',1)");
+        jdbc.update("INSERT INTO channel_contract_party(contract_id,party_id,role,name_snapshot,tenant_id) VALUES(202,1,'seller','乙方',1)");
+
+        assertError(CONFIRMATION_REQUIRED.getCode(), () -> contractService.quickSign(202L, 0, LocalDate.now()));
+
+        var unchanged = contractService.getContract(202L);
+        assertEquals("draft", unchanged.getStatus());
+        assertEquals(0, unchanged.getLockVersion());
+        assertNull(unchanged.getSignedDate());
+    }
+
+    @Test
+    void quickSignRejectsMissingOrStaleLockVersion() {
+        jdbc.update("INSERT INTO infra_file(id,path,url,size,creator) VALUES(103,'signed.pdf','/signed.pdf',1,'1')");
+        jdbc.update("INSERT INTO channel_contract(id,opportunity_id,code,name,kind,owner_user_id,status,amount,currency,attachment_file_ids,lock_version,tenant_id)"
+                + " VALUES(203,1,'C-QS-3','版本校验合同','own',1,'pending_sign',500,'CNY','[103]',3,1)");
+        jdbc.update("INSERT INTO channel_contract_party(contract_id,party_id,role,name_snapshot,tenant_id) VALUES(203,1,'buyer','甲方',1)");
+        jdbc.update("INSERT INTO channel_contract_party(contract_id,party_id,role,name_snapshot,tenant_id) VALUES(203,1,'seller','乙方',1)");
+
+        assertError(VERSION_REQUIRED.getCode(), () -> contractService.quickSign(203L, null, LocalDate.now()));
+        assertError(VERSION_CONFLICT.getCode(), () -> contractService.quickSign(203L, 2, LocalDate.now()));
+        assertEquals("pending_sign", contractService.getContract(203L).getStatus());
+        assertEquals(3, contractService.getContract(203L).getLockVersion());
+    }
+
+    @Test
+    void quickSignRejectsSignedOrVoidContract() {
+        jdbc.update("INSERT INTO channel_contract(id,opportunity_id,code,name,kind,owner_user_id,status,amount,currency,lock_version,tenant_id)"
+                + " VALUES(204,1,'C-QS-4','已作废合同','own',1,'void',500,'CNY',0,1)");
+
+        // 种子 id=1 为 signed
+        assertError(INVALID_STATE.getCode(), () -> contractService.quickSign(1L, 0, LocalDate.now()));
+        assertError(INVALID_STATE.getCode(), () -> contractService.quickSign(204L, 0, LocalDate.now()));
+    }
+
+    @Test
+    void navCountsReturnsScopedCountsAndRespectsPermissions() {
+        jdbc.update("INSERT INTO channel_delivery_item(id,project_id,opportunity_id,title,item_kind,assignee_user_id,status,tenant_id)"
+                + " VALUES(301,1,1,'交付待办','bug',1,'open',1),(302,1,1,'已完成交付','bug',1,'closed',1)");
+        jdbc.update("INSERT INTO channel_finance_instruction(id,instruction_type,opportunity_id,contract_id,requester_user_id,requested_amount,status,tenant_id)"
+                + " VALUES(401,'issue_invoice',1,1,1,100.00,'pending',1)");
+
+        Map<String, Object> full = queryService.navCounts();
+        assertEquals(1L, ((Number) full.get("project")).longValue());
+        assertEquals(1L, ((Number) full.get("finance")).longValue());
+        assertEquals(0L, ((Number) full.get("inbox")).longValue());
+
+        // 撤销财务指令处理权限后，finance 角标不再计入待处理指令且不报错
+        permissionApi.denied = "channel:finance:instruction:handle";
+        Map<String, Object> restricted = queryService.navCounts();
+        assertEquals(0L, ((Number) restricted.get("finance")).longValue());
+    }
+
     private void issueInvoice(Long id, String invoiceNo) {
         var issue = new com.company.sales.module.channel.controller.admin.invoice.vo.InvoiceIssueReqVO();
         issue.setId(id);
@@ -5316,6 +6181,875 @@ class ChannelBusinessMysqlTest {
         return item;
     }
 
+    // ==================== 第 2/3 批：跨单脱敏与鉴权一致（F-01~F-06、F-11~F-14）====================
+
+    /** 建一个「别人负责、已签本方合同、有应收期次」的商机 2，作为跨单测试对象（tenant_id=0 模拟线上历史数据）。 */
+    private Long seedColleagueSignedOpportunity() {
+        jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,tenant_id) VALUES(2,'O2','同事的单',9,10,0)");
+        jdbc.update("INSERT INTO channel_contract(id,opportunity_id,code,name,kind,owner_user_id,status,amount,currency,signed_date,tenant_id)"
+                + " VALUES(2,2,'C2','同事本方合同','own',9,'signed',1000,'CNY',CURRENT_DATE,0)");
+        jdbc.update("INSERT INTO channel_receivable_plan(id,contract_id,installment_no,name,amount,currency,trigger_type,"
+                + " due_date,owner_user_id,tenant_id) VALUES(21,2,1,'同事应收',1000,'CNY','date',CURRENT_DATE,9,0)");
+        jdbc.update("INSERT INTO channel_finance_instruction(id,instruction_type,opportunity_id,contract_id,receivable_plan_id,"
+                + " requester_user_id,requested_amount,status,request_key,tenant_id) VALUES(501,'check_receipt',2,2,NULL,9,100,'pending','fi-501',0)");
+        jdbc.update("INSERT INTO channel_party(id,code,name,kind,owner_user_id,tenant_id) VALUES(13,'CH13','同事渠道','organization',9,0)");
+        jdbc.update("INSERT INTO channel_opportunity_party(opportunity_id,party_id,role,tenant_id) VALUES(2,13,'channel',0)");
+        return 2L;
+    }
+
+    /**
+     * F-05：纯财务（data_scope=5，持 finance:contract / invoice:create / receipt:confirm）在同事已签商机上
+     * 开票、确认到账、核销、处理财务指令全部成功；
+     * 在「仅售前的真实商机」与「只有 draft 合同的商机」上被拒，也不能改商机本身。
+     */
+    @Test
+    void pureFinanceWritesOnColleagueSignedOpportunityAndIsDeniedOnPresalesOnly() {
+        seedColleagueSignedOpportunity();
+        // 纯财务：user 3，data_scope=5（self，非全局）——不再靠 data_scope=1 的桩糊弄
+        jdbc.update("INSERT INTO system_users(id,username,nickname,dept_id,tenant_id) VALUES(3,'fin','财务',20,0)");
+        login(3L, 0L);
+        permissionApi.allowed = java.util.Set.of("channel:finance:contract", "channel:invoice:create",
+                "channel:receipt:create", "channel:receipt:confirm", "channel:receipt-allocation:allocate",
+                "channel:finance:instruction:handle", "channel:finance:instruction:create", "channel:payable:create");
+
+        // 已签商机上，纯财务可对同事的单开票
+        var invoice = new com.company.sales.module.channel.controller.admin.invoice.vo.InvoiceSaveReqVO();
+        invoice.setReceivablePlanId(21L);
+        invoice.setContractId(2L);
+        invoice.setRequestKey("fin-inv-colleague");
+        invoice.setInvoiceType("normal");
+        invoice.setAmount(new BigDecimal("100"));
+        invoice.setOwnerUserId(3L);
+        assertDoesNotThrow(() -> invoiceService.saveDraft(invoice), "纯财务应能在同事已签商机上开票");
+
+        // 确认到账（付款方建在商机所在 tenant 0）
+        jdbc.update("INSERT INTO channel_party(id,code,name,kind,owner_user_id,tenant_id) VALUES(12,'PAY2','同事付款方','organization',9,0)");
+        var receiptReq = new ReceiptSaveReqVO();
+        receiptReq.setOpportunityId(2L);
+        receiptReq.setCode("FIN-R-2");
+        receiptReq.setRequestKey("fin-r-colleague");
+        receiptReq.setPayerPartyId(12L);
+        receiptReq.setAmount(new BigDecimal("50"));
+        receiptReq.setCurrency("CNY");
+        receiptReq.setReceivedTime(LocalDateTime.now());
+        receiptReq.setStatus("draft");
+        Long receiptId = assertDoesNotThrow(() -> receiptService.createReceipt(receiptReq),
+                "纯财务应能在同事已签商机登记到账");
+        assertNotNull(receiptId);
+
+        // 处理财务指令：确认到账（内部 lockOpportunity）
+        var confirm = assertDoesNotThrow(() -> financeInstructionService.confirmReceipt(501L,
+                new com.company.sales.module.channel.service.finance.ChannelFinanceInstructionService.ReceiptConfirmRequest(
+                        new BigDecimal("100"), null, 12L, "已核实", false)),
+                "纯财务应能处理同事已签商机的财务指令");
+        assertNotNull(confirm.receiptId());
+
+        // P1#4：FINANCE 关系放行渠道类主体名（不能因非 COMMERCIAL 就把渠道名也抹掉）
+        assertEquals(com.company.sales.module.channel.service.permission.ChannelAccessContext.Relation.FINANCE,
+                accessContext.relation(2L, 3L), "纯财务对本单应为 FINANCE");
+        assertEquals("同事渠道", nameService.names("party", List.of(13L)).get(13L),
+                "FINANCE 关系应能看到渠道类主体名");
+
+        // A) 仅售前（无合同、无财务指令）的真实商机 3：开票被拒
+        jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,stage,tenant_id)"
+                + " VALUES(3,'O3','只有售前',9,10,'quotation',0)");
+        var presalesInvoice = new com.company.sales.module.channel.controller.admin.invoice.vo.InvoiceSaveReqVO();
+        presalesInvoice.setContractId(999L);
+        presalesInvoice.setRequestKey("fin-inv-presales");
+        presalesInvoice.setInvoiceType("normal");
+        presalesInvoice.setAmount(new BigDecimal("10"));
+        presalesInvoice.setOwnerUserId(3L);
+        assertThrows(ServiceException.class, () -> invoiceService.saveDraft(presalesInvoice),
+                "纯财务不该对仅售前商机开票");
+        // 也不能对这条仅售前商机登记到账（写可见性不放行）
+        var presalesReceipt = new ReceiptSaveReqVO();
+        presalesReceipt.setOpportunityId(3L);
+        presalesReceipt.setCode("FIN-R-3");
+        presalesReceipt.setRequestKey("fin-r-presales");
+        presalesReceipt.setPayerPartyId(12L);
+        presalesReceipt.setAmount(new BigDecimal("10"));
+        presalesReceipt.setCurrency("CNY");
+        presalesReceipt.setReceivedTime(LocalDateTime.now());
+        presalesReceipt.setStatus("draft");
+        assertThrows(ServiceException.class, () -> receiptService.createReceipt(presalesReceipt),
+                "纯财务不该对仅售前商机登记到账");
+
+        // B) 只有 draft 合同（未签）的商机 4：财务写一律不得通过（financeWriteVisibility 只放 signed/terminated + 他人 pending 指令）。
+        //    例外：草稿开票 saveDraft 显式 allowDraft 放行（业务可先起草），但签发仍需已签。
+        jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,stage,tenant_id)"
+                + " VALUES(4,'O4','只签了草稿',9,10,'negotiation',0)");
+        jdbc.update("INSERT INTO channel_contract(id,opportunity_id,code,name,kind,owner_user_id,status,amount,currency,tenant_id)"
+                + " VALUES(4,4,'C4','草稿合同','own',9,'draft',1000,'CNY',0)");
+        jdbc.update("INSERT INTO channel_receivable_plan(id,contract_id,installment_no,name,amount,currency,trigger_type,"
+                + " due_date,owner_user_id,tenant_id) VALUES(41,4,1,'草稿应收',1000,'CNY','date',CURRENT_DATE,9,0)");
+        // 登记到账：草稿合同不放行（财务写严格口径）
+        var draftReceipt = new ReceiptSaveReqVO();
+        draftReceipt.setOpportunityId(4L);
+        draftReceipt.setCode("FIN-R-4");
+        draftReceipt.setRequestKey("fin-r-draft");
+        draftReceipt.setPayerPartyId(12L);
+        draftReceipt.setAmount(new BigDecimal("10"));
+        draftReceipt.setCurrency("CNY");
+        draftReceipt.setReceivedTime(LocalDateTime.now());
+        draftReceipt.setStatus("draft");
+        assertThrows(ServiceException.class, () -> receiptService.createReceipt(draftReceipt),
+                "纯财务不该对只有 draft 合同的商机登记到账");
+        // 财务写总门槛（改应收计划 / 合同调整 都走它）：草稿合同不放行
+        assertThrows(ServiceException.class, () -> businessGuard.requireOpportunityForFinance(4L),
+                "草稿合同不放行财务写（改应收计划/合同调整）");
+        // 草稿开票 saveDraft 刻意 allowDraft 放行（业务先起草）
+        var draftInvoice = new com.company.sales.module.channel.controller.admin.invoice.vo.InvoiceSaveReqVO();
+        draftInvoice.setReceivablePlanId(41L);
+        draftInvoice.setContractId(4L);
+        draftInvoice.setRequestKey("fin-inv-draft");
+        draftInvoice.setInvoiceType("normal");
+        draftInvoice.setAmount(new BigDecimal("100"));
+        draftInvoice.setOwnerUserId(3L);
+        assertDoesNotThrow(() -> invoiceService.saveDraft(draftInvoice), "草稿合同允许先建开票草稿（allowDraft）");
+        // canWriteFinance 与 requireOpportunityForFinance 同口径：草稿单 false、已签单 true
+        assertFalse(accessContext.canWriteFinance(4L, 3L), "只有草稿合同时 canWriteFinance 必须为 false");
+        assertTrue(accessContext.canWriteFinance(2L, 3L), "已签合同的商机纯财务 canWriteFinance 应为 true");
+
+        // B2) 自建 pending 指令不能把自己「升级」为可写财务（financeWriteVisibility 只认 creator ≠ 当前用户）
+        //     user 3 自建一条 pending 指令指到草稿商机 4（creator=3）——仍不放行财务写。
+        jdbc.update("INSERT INTO channel_finance_instruction(id,instruction_type,opportunity_id,contract_id,receivable_plan_id,"
+                + " requester_user_id,requested_amount,status,request_key,creator,tenant_id)"
+                + " VALUES(601,'check_receipt',4,4,41,3,100,'pending','fi-self-601','3',0)");
+        assertThrows(ServiceException.class, () -> businessGuard.requireOpportunityForFinance(4L),
+                "自建 pending 指令（creator=本人）不应把自己升级为可写财务");
+        //     换成他人（creator=9）发起的 pending 指令 —— 才放行财务写
+        jdbc.update("UPDATE channel_finance_instruction SET creator='9' WHERE id=601");
+        assertDoesNotThrow(() -> businessGuard.requireOpportunityForFinance(4L),
+                "他人发起的 pending 指令应放行财务写");
+
+        // C) 纯财务不能改商机本身（未签商机 3 的商务资料）
+        permissionApi.allowed = java.util.Set.of("channel:finance:contract", "channel:opportunity:update",
+                "channel:invoice:create", "channel:receipt:create", "channel:receipt:confirm", "channel:payable:create");
+        var update = new com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunitySaveReqVO();
+        update.setId(3L);
+        update.setName("改名");
+        update.setOwnerUserId(9L);
+        update.setLockVersion(0);
+        assertThrows(ServiceException.class, () -> opportunityService.updateOpportunity(update),
+                "纯财务不该能改仅售前商机本身");
+
+        permissionApi.allowed = null;
+    }
+
+    /**
+     * P1#1：纯财务在已签单上做「非财务写」被拒（通用写可见性不再并入财务分支）；
+     * 财务写（开票/到账）成功。证明「财务能力不外溢到商务写」。
+     */
+    @Test
+    void pureFinanceCannotDoBusinessWriteOnSignedOpportunityButCanDoFinanceWrite() {
+        seedColleagueSignedOpportunity();
+        jdbc.update("INSERT INTO system_users(id,username,nickname,dept_id,tenant_id) VALUES(3,'fin','财务',20,0)");
+        login(3L, 0L);
+        permissionApi.allowed = java.util.Set.of("channel:finance:contract", "channel:invoice:create",
+                "channel:receipt:create", "channel:receipt:confirm", "channel:receipt-allocation:allocate",
+                "channel:follow-up:create", "channel:task:update", "channel:reminder:update", "channel:payable:create");
+        try {
+            // 商务写：记跟进（内部 lockOpportunity -> 通用写可见性）在纯财务身份下应 403
+            var followUp = new com.company.sales.module.channel.controller.admin.followup.vo.FollowUpSaveReqVO();
+            followUp.setOpportunityId(2L);
+            followUp.setMethod("phone");
+            followUp.setContent("纯财务尝试记跟进");
+            followUp.setOccurredTime(LocalDateTime.now());
+            assertThrows(ServiceException.class, () -> followUpService.createFollowUp(followUp),
+                    "纯财务不应能对已签单做商务写（记跟进）");
+            // 财务写：到账成功
+            jdbc.update("INSERT INTO channel_party(id,code,name,kind,owner_user_id,tenant_id) VALUES(12,'PAY2','付款方','organization',9,0)");
+            var receiptReq = new ReceiptSaveReqVO();
+            receiptReq.setOpportunityId(2L);
+            receiptReq.setCode("FIN-R-2");
+            receiptReq.setRequestKey("fin-r-2");
+            receiptReq.setPayerPartyId(12L);
+            receiptReq.setAmount(new BigDecimal("50"));
+            receiptReq.setCurrency("CNY");
+            receiptReq.setReceivedTime(LocalDateTime.now());
+            receiptReq.setStatus("draft");
+            assertDoesNotThrow(() -> receiptService.createReceipt(receiptReq),
+                    "纯财务应能对已签单登记到账（财务写）");
+        } finally {
+            permissionApi.allowed = null;
+        }
+    }
+
+    /**
+     * P1#2（本轮回）：纯财务在同事已签单上传发票照片（登记识别）并确认识别成功（生成开票）——走 requireOpportunityForFinance。
+     */
+    @Test
+    void pureFinanceUploadsAndConfirmsInvoiceRecognitionOnColleagueSigned() {
+        seedColleagueSignedOpportunity();
+        jdbc.update("INSERT INTO infra_file(id,path,url,size,creator) VALUES(901,'inv.jpg','/inv.jpg',1,'3')");
+        jdbc.update("INSERT INTO system_users(id,username,nickname,dept_id,tenant_id) VALUES(3,'fin','财务',20,0)");
+        login(3L, 0L);
+        permissionApi.allowed = java.util.Set.of("channel:finance:contract", "channel:invoice:create",
+                "channel:invoice:issue", "channel:receipt:confirm", "channel:payable:create");
+        try {
+            var createReq = new com.company.sales.module.channel.controller.admin.invoicerecognition.vo.InvoiceRecognitionCreateReqVO();
+            createReq.setFileId(901L);
+            createReq.setOpportunityId(2L);
+            createReq.setRemark("上传发票照片");
+            Long recogId = assertDoesNotThrow(() -> recognitionService.create(createReq),
+                    "纯财务应能在同事已签单上传发票照片");
+            assertNotNull(recogId);
+
+            var confirmReq = new com.company.sales.module.channel.controller.admin.invoicerecognition.vo.InvoiceRecognitionConfirmReqVO();
+            confirmReq.setId(recogId);
+            confirmReq.setOpportunityId(2L);
+            confirmReq.setAmount(new BigDecimal("100"));
+            confirmReq.setInvoiceNo("INV-RECOG-1");
+            confirmReq.setInvoiceDate(LocalDate.now());
+            Long invoiceId = assertDoesNotThrow(() -> recognitionService.confirm(confirmReq),
+                    "纯财务应能在同事已签单确认识别并生成开票");
+            assertNotNull(invoiceId);
+        } finally {
+            permissionApi.allowed = null;
+        }
+    }
+
+    /**
+     * P1#2：财务+商务兼职在同事已签单上 relation=FINANCE、canWriteFinance=true；
+     * 纯商务（含 finance:contract）仍是 DELIVERY_ONLY。能力取并集（不排除 presales）。
+     */
+    @Test
+    void financeSalesDualRoleIsFinanceOnColleagueSignedButPureSalesIsNot() {
+        seedColleagueSignedOpportunity();
+        // 兼职：user 8，持 presales + 财务独占码(payable:create)
+        jdbc.update("INSERT INTO system_users(id,username,nickname,dept_id,tenant_id) VALUES(8,'dual','兼职',20,0)");
+        login(8L, 0L);
+        permissionApi.allowed = java.util.Set.of("channel:opportunity:query", "channel:finance:presales",
+                "channel:finance:contract", "channel:payable:create");
+        try {
+            assertEquals(com.company.sales.module.channel.service.permission.ChannelAccessContext.Relation.FINANCE,
+                    accessContext.relation(2L, 8L), "财务+商务兼职在同事已签单上应为 FINANCE");
+            assertTrue(accessContext.canWriteFinance(2L, 8L), "财务+商务兼职 canWriteFinance 应为 true");
+        } finally {
+            permissionApi.allowed = null;
+        }
+        // 纯商务（presales + finance:contract，但无财务特有码）：对同事已签单应 DELIVERY_ONLY
+        login(4L, 0L);
+        permissionApi.allowed = java.util.Set.of("channel:opportunity:query", "channel:finance:presales",
+                "channel:finance:contract");
+        try {
+            assertEquals(com.company.sales.module.channel.service.permission.ChannelAccessContext.Relation.DELIVERY_ONLY,
+                    accessContext.relation(2L, 4L), "纯商务（含 finance:contract）不应判 FINANCE");
+            assertFalse(accessContext.canWriteFinance(2L, 4L), "纯商务 canWriteFinance 应为 false");
+        } finally {
+            permissionApi.allowed = null;
+        }
+    }
+
+    /**
+     * P1#3：纯财务在关联商机为 FINANCE 时，能看到客户/付款方主体名（不再要求 customer-contact:view）。
+     */
+    @Test
+    void pureFinanceSeesCustomerAndPayerPartyNames() {
+        seedColleagueSignedOpportunity();
+        // 商机 2 上挂一个客户主体（role=end_customer）与一个付款方（role=payer）
+        jdbc.update("INSERT INTO channel_party(id,code,name,kind,owner_user_id,tenant_id) VALUES(21,'CUST','客户甲','organization',9,0)");
+        jdbc.update("INSERT INTO channel_party(id,code,name,kind,owner_user_id,tenant_id) VALUES(22,'PAY','付款方乙','organization',9,0)");
+        jdbc.update("INSERT INTO channel_opportunity_party(opportunity_id,party_id,role,tenant_id) VALUES(2,21,'end_customer',0)");
+        jdbc.update("INSERT INTO channel_opportunity_party(opportunity_id,party_id,role,tenant_id) VALUES(2,22,'payer',0)");
+        jdbc.update("INSERT INTO system_users(id,username,nickname,dept_id,tenant_id) VALUES(3,'fin','财务',20,0)");
+        login(3L, 0L);
+        permissionApi.allowed = java.util.Set.of("channel:finance:contract", "channel:receipt:confirm",
+                "channel:party:query", "channel:payable:create");
+        try {
+            var names = nameService.names("party", List.of(21L, 22L));
+            assertEquals("客户甲", names.get(21L), "纯财务应能看到客户主体名（关联商机关系为 FINANCE）");
+            assertEquals("付款方乙", names.get(22L), "纯财务应能看到付款方主体名");
+        } finally {
+            permissionApi.allowed = null;
+        }
+    }
+
+    /**
+     * F-06：勾选手续费平账 + 确认到账，在较小 innodb_lock_wait_timeout 下几秒内返回且平账单创建成功。
+     * 用 try/finally 复原锁等待，避免污染后续用例。
+     */
+    @Test
+    void bankFeeSettlementWithConfirmReceiptDoesNotSelfDeadlock() throws Exception {
+        login(1L, 1L);
+        jdbc.execute("SET SESSION innodb_lock_wait_timeout = 2");
+        try {
+            jdbc.update("INSERT INTO infra_file(id,path,url,size,creator) VALUES(801,'fee.pdf','/fee.pdf',1,'1')");
+            // 应收期次 97，报称到账 100（差 3 元手续费），勾选平账
+            jdbc.update("UPDATE channel_receivable_plan SET amount=97 WHERE id=1");
+            Long instructionId = financeInstructionService.create(new com.company.sales.module.channel.service.finance
+                    .ChannelFinanceInstructionService.Request("check_receipt", 1L, 1L, 1L, new BigDecimal("100"),
+                    null, null, null, "客户说打了 100，到账 97（扣手续费）", null, null));
+
+            long start = System.currentTimeMillis();
+            var result = assertDoesNotThrow(() -> financeInstructionService.confirmReceipt(instructionId,
+                    new com.company.sales.module.channel.service.finance.ChannelFinanceInstructionService.ReceiptConfirmRequest(
+                            new BigDecimal("97"), null, 1L, "已核实，扣 3 元手续费", true, "[801]", 1L)),
+                    "勾选手续费平账的确认到账不应自死锁");
+            long elapsed = System.currentTimeMillis() - start;
+            assertTrue(elapsed < 4000, "确认到账应在数秒内返回（实际 " + elapsed + "ms）");
+            assertNotNull(result.receiptId());
+            // 返回里带平账状态：排队提交后发起
+            assertEquals("queued", result.bankFee(), "勾选平账且附件齐全时 bankFee 应为 queued");
+            // 平账（afterCommit 里发起）落库一张 bank_fee
+            int feeCount = jdbc.queryForObject("SELECT COUNT(*) FROM channel_receivable_deduction WHERE receivable_plan_id=1"
+                    + " AND deduction_type='bank_fee' AND deleted=0", Integer.class);
+            assertEquals(1, feeCount, "手续费平账应在到账提交后成功创建");
+            // reply_note 只允许业务提示，不得写入异常原文（R5-09）
+            String note = jdbc.queryForObject("SELECT reply_note FROM channel_finance_instruction WHERE id=?", String.class, instructionId);
+            if (note != null) {
+                assertFalse(note.contains("Lock wait timeout") || note.contains("SQL")
+                        || note.contains("deadlock"), () -> "reply_note 不应包含异常原文：" + note);
+            }
+        } finally {
+            jdbc.execute("SET SESSION innodb_lock_wait_timeout = 50");
+        }
+    }
+
+    /**
+     * F-01/F-02/F-04：channel_sales（data_scope=5，有 presales）在同部门同事商机中是 DELIVERY_ONLY 交付成员时，
+     * names quote、pipeline、opportunity page 都拿不到预算/结算价/渠道名。
+     */
+    @Test
+    void deliveryOnlyMemberCannotReadAmountsAcrossOpportunities() {
+        Long colleagueOpp = seedColleagueSignedOpportunity();
+        // user 4 是「同部门商务跟单」：有部门 10（与同事 9 同部门），但不是这一单的负责人/写协作成员 -> DELIVERY_ONLY
+        jdbc.update("INSERT INTO system_dept(id,name,parent_id,tenant_id) VALUES(10,'销售部',0,0)");
+        jdbc.update("INSERT INTO system_users(id,username,nickname,dept_id,tenant_id) VALUES(4,'sales','跟单',10,0)");
+        // 商机 2 的交付项目 + 交付事项，把 user 4 派成交付成员（不是商机写协作成员）
+        jdbc.update("INSERT INTO channel_project(id,opportunity_id,own_contract_id,code,name,owner_user_id,status,tenant_id)"
+                + " VALUES(2,2,2,'PROJECT-2','同事的交付',9,'delivering',0)");
+        jdbc.update("INSERT INTO channel_delivery_item(project_id, opportunity_id, title, item_kind, scope_gate_status,"
+                + " assignee_user_id, estimated_man_days, status, tenant_id)"
+                + " VALUES(2,2,'跨单交付项','bug','not_required',4,0.5,'todo',0)");
+        // 商机 2 的渠道主体 + 确认报价（结算价硬要泄露的字段）
+        jdbc.update("INSERT INTO channel_party(id,code,name,kind,owner_user_id,tenant_id) VALUES(11,'CH','季总渠道','organization',9,0)");
+        jdbc.update("UPDATE channel_opportunity SET primary_channel_party_id=11, customer_budget=500000, stage='won' WHERE id=2");
+        jdbc.update("INSERT INTO channel_opportunity_party(opportunity_id,party_id,role,tenant_id) VALUES(2,11,'channel',0)");
+        jdbc.update("INSERT INTO channel_quote_version(id, opportunity_id, solution_version_id, version_no, status, channel_settlement_amount,"
+                + " currency, tenant_id) VALUES(2,2,1,1,'confirmed',8888,'CNY',0)");
+
+        login(4L, 0L);
+        // 真实 channel_sales 能力集：含 presales + finance:contract（batch1-rbac.sql:106-107），但这一单只是交付成员。
+        // P1#1：FINANCE 只给纯财务——chan_sales 即使有 finance:contract，也不能判成 FINANCE 放出到账/渠道名/合同金额。
+        permissionApi.allowed = java.util.Set.of("channel:opportunity:query", "channel:finance:presales",
+                "channel:finance:contract", "channel:quote-version:query", "channel:delivery-item:update-status");
+        // data_scope=5：只有 self，无部门范围；已在 seed 里签了本方合同（若按旧口径会被判 FINANCE）-> 必须仍 DELIVERY_ONLY
+        assertEquals(com.company.sales.module.channel.service.permission.ChannelAccessContext.Relation.DELIVERY_ONLY,
+                accessContext.relation(colleagueOpp, 4L), "商务跟单仅有 finance:contract 也不能对同事已签单判 FINANCE");
+        assertFalse(accessContext.canWriteCommercial(colleagueOpp, 4L), "商务跟单对该交付单不可写");
+        assertFalse(accessContext.canWriteFinance(colleagueOpp, 4L), "商务跟单不是纯财务，不能拿财务写许可位");
+
+        // names quote：不得带结算价（只有版本号）
+        var names = nameService.names("quote", List.of(2L));
+        assertFalse(String.valueOf(names.get(2L)).contains("8888"), () -> "报价名不应泄露结算价：" + names);
+        assertFalse(String.valueOf(names.get(2L)).contains("结算"), () -> "报价名不应出现结算字样：" + names);
+
+        // names party：不得泄露渠道原名
+        var partyNames = nameService.names("party", List.of(11L));
+        assertNotEquals("季总渠道", partyNames.get(11L), "纯交付协助不该拿到渠道原名");
+
+        // 造一条「已赢单但没签本方合同」的商机 5，把它也派给 user 4 交付，确保 won_not_signed 真有行
+        jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,stage,agreed_price,"
+                + " next_action,tenant_id) VALUES(5,'O5','已赢未签',9,10,'won',7777,'约客户谈合同',0)");
+        jdbc.update("INSERT INTO channel_delivery_item(project_id, opportunity_id, title, item_kind, scope_gate_status,"
+                + " assignee_user_id, estimated_man_days, status, tenant_id)"
+                + " VALUES(2,5,'已赢交付项','bug','not_required',4,0.5,'todo',0)");
+
+        // pipeline：约定价/下一步逐行抹掉（先断言确实有行，避免空集假绿）
+        var query = new com.company.sales.module.channel.controller.admin.pipeline.vo.ChannelPipelineReqVO();
+        query.setType("won_not_signed");
+        var resp = pipelineService.query(query);
+        assertFalse(resp.getRows().isEmpty(), "won_not_signed 应至少返回商机 5，否则断言无意义");
+        assertEquals(com.company.sales.module.channel.service.permission.ChannelAccessContext.Relation.DELIVERY_ONLY,
+                accessContext.relation(5L, 4L), "商机 5 对 user 4 也应是 DELIVERY_ONLY");
+        for (var row : resp.getRows()) {
+            assertNull(row.get("agreedPrice"), () -> "pipeline 不应给约定价：" + row);
+            assertNull(row.get("agreed_price"), () -> "pipeline 不应给约定价：" + row);
+            assertNull(row.get("nextAction"), () -> "pipeline 不应给售前下一步：" + row);
+        }
+        // 造一条活跃阶段（negotiation）的商机 6 派给 user 4，确保 stale_opportunity 真有行
+        jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,stage,customer_budget,"
+                + " last_follow_up_time,tenant_id) VALUES(6,'O6','久未跟进',9,10,'negotiation',600000,"
+                + " DATE_SUB(" + TODAY_SQL + ", INTERVAL 30 DAY),0)");
+        jdbc.update("INSERT INTO channel_delivery_item(project_id, opportunity_id, title, item_kind, scope_gate_status,"
+                + " assignee_user_id, estimated_man_days, status, tenant_id)"
+                + " VALUES(2,6,'停滞交付项','bug','not_required',4,0.5,'todo',0)");
+        var stale = new com.company.sales.module.channel.controller.admin.pipeline.vo.ChannelPipelineReqVO();
+        stale.setType("stale_opportunity");
+        stale.setDays(0);
+        var staleRows = pipelineService.query(stale);
+        assertFalse(staleRows.getRows().isEmpty(), "stale_opportunity 应至少返回商机 6，否则断言无意义");
+        for (var row : staleRows.getRows()) {
+            assertNull(row.get("customerBudget"), () -> "pipeline 不应给客户预算：" + row);
+            assertNull(row.get("customer_budget"), () -> "pipeline 不应给客户预算：" + row);
+        }
+
+        // opportunity 分页：本单 DELIVERY_ONLY 的金额必须脱敏（分页含商机 2）
+        var pageReq = new com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunityPageReqVO();
+        var page = opportunityService.getOpportunityPage(pageReq);
+        assertTrue(page.getList().stream().anyMatch(row -> Long.valueOf(2L).equals(row.getId())),
+                "分页应含商机 2，否则断言无意义");
+        var masked = page.getList().stream()
+                .map(row -> priceMasker.maskFor(com.company.sales.framework.common.util.object.BeanUtils
+                        .toBean(row, com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunityRespVO.class), row.getId()))
+                .toList();
+        var opp2 = masked.stream().filter(vo -> Long.valueOf(2L).equals(vo.getId())).findFirst().orElseThrow();
+        assertNull(opp2.getCustomerBudget(), "分页不应给客户预算（本单 DELIVERY_ONLY）");
+        assertNull(opp2.getAgreedPrice(), "分页不应给约定价（本单 DELIVERY_ONLY）");
+        assertFalse(Boolean.TRUE.equals(opp2.getCanEditCommercial()), "DELIVERY_ONLY 不应判定可写");
+        permissionApi.allowed = null;
+    }
+
+    /**
+     * F-03：channel_sales_mgr（data_scope=4，部门及以下）看下属商机为 COMMERCIAL，
+     * 且覆盖「商机 tenant_id=0、用户 tenant_id=1」的线上历史数据错配。
+     * 用真实 deptIds 注入（getAll=false），不再用 impersonateUser(all=true) 的桩。
+     */
+    @Test
+    void salesManagerWithDeptScopeSeesSubordinateAsCommercialAcrossTenantZeroOne() {
+        // 主管 5 的部门范围 = {10}；下属 9 负责的商机 2 在 tenant 0 / 部门 10
+        jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,tenant_id)"
+                + " VALUES(2,'O2','下属的单',9,10,0)");
+        login(5L, 1L);
+        // 模拟线上单租户模式（sales.tenant.enable=false）：租户谓词含历史 0 租户，才能覆盖 tenant 0/1 错配
+        com.company.sales.module.channel.framework.tenant.ChannelTenantContext.setMultiTenant(false);
+        try {
+            permissionApi.allowed = java.util.Set.of("channel:opportunity:query", "channel:finance:presales",
+                    "channel:customer-contact:view");
+            // data_scope=4：deptIds 含 10，但 getAll=false
+            permissionApi.deptScope.put(5L, java.util.Set.of(10L));
+            assertEquals(com.company.sales.module.channel.service.permission.ChannelAccessContext.Relation.COMMERCIAL,
+                    accessContext.relation(2L, 5L),
+                    "部门主管应看到下属商机为 COMMERCIAL（含 tenant 0/1 错配）");
+            assertTrue(accessContext.canWriteCommercial(2L, 5L), "部门范围内主管应可写本部门商机");
+            // P1#2：关系判 COMMERCIAL 后，写守卫 lockOpportunity 在 tenant 0/1 错配下也必须能锁到（不能是死按钮）
+            var tx = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+            assertDoesNotThrow(() -> tx.executeWithoutResult(status -> businessGuard.lockOpportunity(2L)),
+                    "主管在 tenant 0/1 错配下 lockOpportunity 应能通过");
+
+            // 部门不覆盖（deptIds 只含 99）-> 降为 DELIVERY_ONLY
+            permissionApi.deptScope.put(5L, java.util.Set.of(99L));
+            assertEquals(com.company.sales.module.channel.service.permission.ChannelAccessContext.Relation.DELIVERY_ONLY,
+                    accessContext.relation(2L, 5L), "部门不覆盖时不应判 COMMERCIAL");
+            assertFalse(accessContext.canWriteCommercial(2L, 5L), "部门不覆盖时不应可写");
+        } finally {
+            permissionApi.deptScope.clear();
+            permissionApi.allowed = null;
+            com.company.sales.module.channel.framework.tenant.ChannelTenantContext.setMultiTenant(true);
+        }
+    }
+
+    /**
+     * P1#3：财务台账 page/export 的关系过滤下推 SQL——
+     * 「商务或纯财务」谓词在数据库层即排除了「仅交付可见」的行（total 由 DB 算，不再内存裁剪）。
+     *
+     * <p>说明：测试用的 MyBatis 只注册了租户与数据权限拦截器、未装分页插件，Service.getXxxPage 的
+     * total 恒为 0，故这里直接验证下推谓词本身（与 controller page/export 用的是同一个 visibility）。
+     */
+    @Test
+    void financeReadScopePredicateExcludesDeliveryOnlyAtSqlLevel() {
+        // 商机 1（tenant 1）再补 1 条到账（seed 已有 1 条，共 2 条）
+        jdbc.update("INSERT INTO channel_receipt(id,opportunity_id,code,request_key,payer_party_id,amount,currency,received_time,status,confirmed_by,confirmed_time,tenant_id)"
+                + " VALUES(31,1,'R31','r31',1,10,'CNY',NOW(),'confirmed',1,NOW(),1)");
+        Integer dbCount = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM channel_receipt WHERE opportunity_id=1 AND tenant_id=1 AND deleted=0", Integer.class);
+        assertEquals(2, dbCount.intValue());
+
+        // 1) 负责人：谓词覆盖商机 1 的到账（商务分支）
+        login(1L, 1L);
+        Integer ownerCount = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM channel_receipt r JOIN channel_opportunity op ON op.id=r.opportunity_id"
+                        + " WHERE op.tenant_id=1 AND " + businessGuard.visibility("op", false), Integer.class);
+        assertEquals(dbCount.intValue(), ownerCount.intValue(), "负责人应看到本单全部到账");
+
+        // 1b) 端到端分页（已注册分页插件）：total 与数据库一致、每页 1 条、第 2 页能取到
+        var page = new com.company.sales.module.channel.controller.admin.receipt.vo.ReceiptPageReqVO();
+        page.setPageNo(1);
+        page.setPageSize(1);
+        var p1 = receiptService.getReceiptPage(page);
+        assertEquals(dbCount.longValue(), p1.getTotal(), "分页 total 应等于数据库条数");
+        assertEquals(1, p1.getList().size(), "每页 1 条");
+        page.setPageNo(2);
+        var p2 = receiptService.getReceiptPage(page);
+        assertEquals(dbCount.longValue(), p2.getTotal(), "分页 total 不随页码变");
+        assertFalse(p2.getList().isEmpty(), "第 2 页应能取到剩余行");
+
+        // 2) 纯财务：同一「商务或纯财务」谓词也能覆盖（财务分支）
+        jdbc.update("INSERT INTO system_users(id,username,nickname,dept_id,tenant_id) VALUES(3,'fin','财务',20,1)");
+        login(3L, 1L);
+        permissionApi.allowed = java.util.Set.of("channel:finance:contract", "channel:contract:query",
+                "channel:receipt:query", "channel:receipt:confirm", "channel:payable:create");
+        try {
+            Integer finCount = businessGuard.withFinanceReadScope(() -> jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM channel_receipt r JOIN channel_opportunity op ON op.id=r.opportunity_id"
+                            + " WHERE op.tenant_id=1 AND " + businessGuard.visibility("op", false), Integer.class));
+            assertEquals(dbCount.intValue(), finCount.intValue(), "纯财务谓词应覆盖已签商机 1 的到账");
+        } finally {
+            permissionApi.allowed = null;
+        }
+
+        // 3) 商务跟单 user 4 在商机 1 只被派了交付（非负责人/非协作成员）：
+        //    普通读可见性里「交付分支」让他能看到商机 1，但财务视图下该分支被剔除 -> 看不到其到账（下推谓词排除）
+        jdbc.update("INSERT INTO system_dept(id,name,parent_id,tenant_id) VALUES(10,'销售部',0,0)");
+        jdbc.update("INSERT INTO system_users(id,username,nickname,dept_id,tenant_id) VALUES(4,'sales','跟单',10,0)");
+        jdbc.update("INSERT INTO channel_project(id,opportunity_id,own_contract_id,code,name,owner_user_id,status,tenant_id)"
+                + " VALUES(2,1,1,'PROJECT-2','商机1交付',1,'delivering',1)");
+        jdbc.update("INSERT INTO channel_delivery_item(project_id, opportunity_id, title, item_kind, scope_gate_status,"
+                + " assignee_user_id, estimated_man_days, status, tenant_id) VALUES(2,1,'交付项','bug','not_required',4,0.5,'todo',1)");
+        login(4L, 1L);
+        permissionApi.allowed = java.util.Set.of("channel:opportunity:query", "channel:finance:presales",
+                "channel:finance:contract", "channel:receipt:query");
+        try {
+            // 普通读：交付分支让商机 1 可见
+            Integer normalCount = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM channel_receipt r JOIN channel_opportunity op ON op.id=r.opportunity_id"
+                            + " WHERE op.tenant_id=1 AND op.id=1 AND " + businessGuard.visibility("op", false), Integer.class);
+            assertTrue(normalCount > 0, "普通读下仅交付成员经交付分支可见商机 1 的到账");
+            // 财务视图：交付分支被剔除 -> 商机 1 不可见（下推谓词在 SQL 层排除）
+            Integer financeCount = businessGuard.withFinanceReadScope(() -> jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM channel_receipt r JOIN channel_opportunity op ON op.id=r.opportunity_id"
+                            + " WHERE op.tenant_id=1 AND op.id=1 AND " + businessGuard.visibility("op", false), Integer.class));
+            assertEquals(0, financeCount.intValue(),
+                    "财务视图下「仅交付可见」的商机 1 不应出现（下推谓词在 SQL 层排除）");
+        } finally {
+            permissionApi.allowed = null;
+        }
+    }
+
+    /**
+     * F-13：read 协作者的 relation 仍是 COMMERCIAL（可看），但 canEditCommercial=false（不可写）。
+     */
+    @Test
+    void readCollaboratorCanReadButCannotEditCommercial() {
+        jdbc.update("INSERT INTO channel_opportunity_member(opportunity_id,user_id,access_level,granted_by,granted_time,tenant_id)"
+                + " VALUES(1,2,'read',1,NOW(),1)");
+        login(2L, 1L);
+        permissionApi.allowed = java.util.Set.of("channel:opportunity:query", "channel:finance:presales",
+                "channel:customer-contact:view");
+        assertEquals(com.company.sales.module.channel.service.permission.ChannelAccessContext.Relation.COMMERCIAL,
+                accessContext.relation(1L, 2L), "read 协作者仍可看本单（COMMERCIAL）");
+        assertFalse(accessContext.canWriteCommercial(1L, 2L), "read 协作者不具备商务写权限");
+        var vo = priceMasker.maskFor(com.company.sales.framework.common.util.object.BeanUtils
+                .toBean(opportunityService.getOpportunity(1L),
+                        com.company.sales.module.channel.controller.admin.opportunity.vo.OpportunityRespVO.class), 1L);
+        assertFalse(Boolean.TRUE.equals(vo.getCanEditCommercial()), "read 协作者 canEditCommercial 必须为 false");
+        permissionApi.allowed = null;
+    }
+
+    /**
+     * F-01：channel_impl / channel_dev（零金额角色）调 names quote 与 pipeline 拿不到任何金额。
+     */
+    @Test
+    void implAndDevGetZeroAmountFromNamesAndPipeline() {
+        jdbc.update("INSERT INTO channel_quote_version(id, opportunity_id, solution_version_id, version_no, status, channel_settlement_amount,"
+                + " currency, tenant_id) VALUES(2,1,1,1,'confirmed',6666,'CNY',1)");
+        for (Long roleUser : List.of(6L, 7L)) {
+            login(roleUser, 0L);
+            // 实施/研发：有查询权限但无 presales/contract/secret
+            permissionApi.allowed = java.util.Set.of("channel:opportunity:query", "channel:delivery-item:update-status");
+            var names = nameService.names("quote", List.of(2L));
+            assertFalse(String.valueOf(names.get(2L)).contains("6666"),
+                    () -> "零金额角色 names quote 不应带结算价：" + names);
+            assertFalse(String.valueOf(names.get(2L)).contains("结算"),
+                    () -> "零金额角色 names quote 不应出现结算字样：" + names);
+            var query = new com.company.sales.module.channel.controller.admin.pipeline.vo.ChannelPipelineReqVO();
+            query.setType("stale_opportunity");
+            query.setDays(0);
+            // 零金额角色默认看不到任何单（无负责人/交付关系），此处断言「凡返回都无预算」
+            for (var row : pipelineService.query(query).getRows()) {
+                assertNull(row.get("customerBudget"), () -> "零金额角色 pipeline 不应给预算：" + row);
+                assertNull(row.get("customer_budget"), () -> "零金额角色 pipeline 不应给预算：" + row);
+            }
+        }
+        permissionApi.allowed = null;
+    }
+
+    // ---------------------------------------------------------------- R5-08 / R6-11 / R6-12 回归
+
+    /**
+     * R5-08：整张看板只算一次洞察 —— 521 个可见商机（跨 2 个 500 分块）时 insights() 也只能被调 1 次。
+     * 原来每 500 行一块就调一次，翻一次页就要重算一遍欠款明细 / 卡住单 / 项目风险。
+     */
+    @Test
+    void boardInsightsComputedOnce() {
+        login(1L, 1L);
+        for (int id = 1000; id < 1520; id++) {
+            jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,tenant_id)"
+                    + " VALUES(?,?,?,1,10,1)", id, "BULK-" + id, "批量商机" + id);
+        }
+        clearInvocations(insightService);
+        var req = new com.company.sales.module.channel.controller.admin.project.vo.ChannelProjectBoardReqVO();
+        req.setPageSize(20);
+        var resp = boardService.board(req);
+        assertEquals(521, resp.getCounts().get("all").intValue(), "种子 1 条 + 新增 520 条应全部计入可见全量口径");
+        verify(insightService, times(1)).insights(anyList());
+    }
+
+    /**
+     * R5-08：把本页 id 下推到派生表之后，聚合结果必须与「全量 join 再筛 op.id」逐列一致。
+     * 这是 id 下推改造的等价性护栏——口径只要偏一格，看板上的钱就是错的。
+     */
+    @Test
+    void boardIdPushdownMatchesFullJoin() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO channel_party(id,code,name,kind,owner_user_id,tenant_id) VALUES(2,'CUS','最终客户','organization',1,1)");
+        jdbc.update("INSERT INTO channel_opportunity_party(opportunity_id,party_id,role,tenant_id) VALUES(1,2,'end_customer',1)");
+        jdbc.update("INSERT INTO channel_invoice(opportunity_id,contract_id,receivable_plan_id,code,request_key,invoice_no,"
+                + " amount,issued_date,status,owner_user_id,tenant_id)"
+                + " VALUES(1,1,1,'INV-P','rk-p','FP-P',200,CURRENT_DATE,'issued',1,1)");
+        jdbc.update("INSERT INTO channel_invoice(opportunity_id,contract_id,receivable_plan_id,code,request_key,invoice_no,"
+                + " amount,issued_date,status,owner_user_id,tenant_id)"
+                + " VALUES(1,1,1,'INV-R','rk-r','FP-R',50,CURRENT_DATE,'red_offset',1,1)");
+        Long projectId = createProject();
+        createMilestone(projectId, "milestone", "需求设计");
+
+        String head = "SELECT " + com.company.sales.module.channel.service.project.ChannelProjectBoardSqlBuilder.rowProjections()
+                + " FROM channel_opportunity op ";
+        String tail = " WHERE op.tenant_id=1 AND op.deleted=0 AND op.id IN (?)";
+        Map<String, Object> pushdown = jdbc.queryForMap(head
+                + com.company.sales.module.channel.service.project.ChannelProjectBoardSqlBuilder.boardJoins(List.of(1L)) + tail, 1L);
+        Map<String, Object> full = jdbc.queryForMap(head
+                + com.company.sales.module.channel.service.project.ChannelProjectBoardSqlBuilder.boardJoins() + tail, 1L);
+
+        assertEquals(full.keySet(), pushdown.keySet());
+        for (String key : full.keySet()) {
+            assertEquals(norm(full.get(key)), norm(pushdown.get(key)),
+                    () -> "列 " + key + " 的 id 下推结果与全量 join 不一致");
+        }
+        assertEquals("150", norm(pushdown.get("invoiced_amount")), "开票净额应为 200 减去 50 的红冲");
+        assertEquals("1", norm(pushdown.get("project_count")));
+        assertEquals("最终客户", pushdown.get("customer_name"));
+    }
+
+    /**
+     * R5-08：501 个可见商机正好跨「500 + 1」两个分块时，第二块只剩 1 行，聚合也不能漏。
+     */
+    @Test
+    void boardChunkBoundaryKeepsAggregates() {
+        login(1L, 1L);
+        for (int id = 2001; id <= 2500; id++) {
+            jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,tenant_id)"
+                    + " VALUES(?,?,?,1,10,1)", id, "CH-" + id, "分块商机" + id);
+            jdbc.update("INSERT INTO channel_contract(id,opportunity_id,code,name,kind,owner_user_id,status,amount,"
+                    + "currency,signed_date,tenant_id)"
+                    + " VALUES(?,?,?,?,'own',1,'signed',100,'CNY',CURRENT_DATE,1)",
+                    id + 10000, id, "CHC-" + id, "分块合同" + id);
+        }
+        var req = new com.company.sales.module.channel.controller.admin.project.vo.ChannelProjectBoardReqVO();
+        req.setPageSize(500);
+        var first = boardService.board(req);
+        assertEquals(501, first.getTotal().intValue());
+        assertEquals(500, first.getRows().size());
+        var newest = first.getRows().get(0);
+        assertEquals(Long.valueOf(2500L), newest.getOpportunityId());
+        assertEquals(0, new BigDecimal("100").compareTo(newest.getContractAmount()));
+        assertEquals(Integer.valueOf(1), newest.getSignedContractCount());
+
+        req.setPageNo(2);
+        var second = boardService.board(req);
+        assertEquals(1, second.getRows().size());
+        var seedRow = second.getRows().get(0);
+        assertEquals(Long.valueOf(1L), seedRow.getOpportunityId());
+        assertEquals(0, new BigDecimal("1000").compareTo(seedRow.getContractAmount()),
+                "第二块只剩 1 行，派生表聚合（id 下推）也必须照常带出本方合同额");
+    }
+
+    /**
+     * R5-08 / P1-1：有请求上下文（导出预热批量缓存）与无请求上下文（逐行查库）两条路径，
+     * 脱敏结果与行级许可位必须逐字段一致——预热只允许更快，不允许改变任何判定。
+     *
+     * <p>原来只拿总控（login(1L, 1L)）跑，等于没测：总控对每一行都全放行，两条路径当然一致。
+     * 这里换成五个真实身份（商务兼实施 / read 协作者 / write 协作者 / 部门主管 / 纯财务），
+     * 每个身份都断言至少一行「不是全放行」，避免再退化成空断言。
+     */
+    @Test
+    void boardPrefetchPathEqualsPerRowPath() {
+        // 商机 1（seed）补主渠道与售前/底账金额：才能验「渠道名、约定价到底被抹没有」
+        jdbc.update("INSERT INTO channel_party(id,code,name,kind,owner_user_id,tenant_id)"
+                + " VALUES(12,'CH12','主渠道','organization',1,1)");
+        jdbc.update("UPDATE channel_opportunity SET primary_channel_party_id=12, cost_price=300, agreed_price=500,"
+                + " customer_budget=800 WHERE id=1");
+        jdbc.update("INSERT INTO channel_opportunity_party(opportunity_id,party_id,role,tenant_id) VALUES(1,12,'channel',1)");
+        // 商机 3：只有 draft 本方合同（财务可达、但不可财务写），负责人部门 30 不在主管 5 的部门范围内
+        jdbc.update("INSERT INTO channel_opportunity(id,code,name,owner_user_id,owner_dept_id,tenant_id)"
+                + " VALUES(3,'O3','草稿合同单',1,30,1)");
+        jdbc.update("INSERT INTO channel_contract(id,opportunity_id,code,name,kind,owner_user_id,status,amount,currency,"
+                + "signed_date,tenant_id) VALUES(3,3,'C3','草稿合同','own',1,'draft',400,'CNY',NULL,1)");
+        // 交付项目：商机 1 / 3 各一个，交付事项必须挂在项目上
+        jdbc.update("INSERT INTO channel_project(id,opportunity_id,own_contract_id,code,name,owner_user_id,status,tenant_id)"
+                + " VALUES(11,1,1,'PJ-11','商机1交付',1,'delivering',1)");
+        jdbc.update("INSERT INTO channel_project(id,opportunity_id,own_contract_id,code,name,owner_user_id,status,tenant_id)"
+                + " VALUES(13,3,3,'PJ-13','商机3交付',1,'delivering',1)");
+        // 三个「只是交付成员」的派单：user 4 只在商机 1；user 2 / user 5 只在商机 3，各自在对方的单上必须被降级
+        insertDeliveryItem(11L, 1L, 4L);
+        insertDeliveryItem(13L, 3L, 2L);
+        insertDeliveryItem(13L, 3L, 5L);
+        // user 2 是商机 1 的协作成员，先 read、后 write
+        jdbc.update("INSERT INTO channel_opportunity_member(opportunity_id,user_id,access_level,granted_by,granted_time,tenant_id)"
+                + " VALUES(1,2,'read',1,NOW(),1)");
+        var req = new com.company.sales.module.channel.controller.admin.project.vo.ChannelProjectBoardReqVO();
+        req.setPageSize(100);
+        try {
+            // 1) 商务兼实施：同事的已签单上只是交付成员 -> DELIVERY_ONLY，渠道名与价格全抹
+            permissionApi.allowed = java.util.Set.of("channel:opportunity:query", "channel:finance:presales",
+                    "channel:finance:contract");
+            var rows = assertPrefetchEqualsPerRow(4L, 1L, req);
+            var deliveryOnly = boardRow(rows, 1L);
+            assertEquals("DELIVERY_ONLY", deliveryOnly.getRelation(), "交付成员在同事的单上必须降为 DELIVERY_ONLY");
+            assertNull(deliveryOnly.getChannelName(), "DELIVERY_ONLY 不得看渠道名");
+            assertNull(deliveryOnly.getAgreedPrice(), "DELIVERY_ONLY 不得看约定价");
+            assertEquals(Boolean.FALSE, deliveryOnly.getCanWriteCommercial(), "DELIVERY_ONLY 不可写商务");
+
+            // 2) read 协作者：能看（COMMERCIAL）但不能写
+            permissionApi.allowed = java.util.Set.of("channel:opportunity:query", "channel:finance:presales",
+                    "channel:customer-contact:view");
+            rows = assertPrefetchEqualsPerRow(2L, 1L, req);
+            var readable = boardRow(rows, 1L);
+            assertEquals("COMMERCIAL", readable.getRelation(), "read 协作者仍可看本单");
+            assertEquals(Boolean.FALSE, readable.getCanWriteCommercial(), "read 协作者不可写，避免亮着按钮点下去 403");
+            assertEquals("主渠道", readable.getChannelName(), "COMMERCIAL 应能看到渠道名");
+            assertEquals("DELIVERY_ONLY", boardRow(rows, 3L).getRelation(), "read 协作身份到别的单只做交付时仍要降级");
+
+            // 3) write 协作者：同样能看，但这一单可写
+            jdbc.update("UPDATE channel_opportunity_member SET access_level='write' WHERE opportunity_id=1 AND user_id=2");
+            rows = assertPrefetchEqualsPerRow(2L, 1L, req);
+            assertEquals(Boolean.TRUE, boardRow(rows, 1L).getCanWriteCommercial(), "write 协作者可写本单");
+            assertEquals("DELIVERY_ONLY", boardRow(rows, 3L).getRelation(), "write 协作身份到别的单只做交付时仍要降级");
+
+            // 4) 部门主管（data_scope=4：deptIds 非空但 all=false）：本部门可写，范围外只做交付时不可写
+            permissionApi.allowed = java.util.Set.of("channel:opportunity:query", "channel:finance:presales",
+                    "channel:customer-contact:view");
+            permissionApi.deptScope.put(5L, java.util.Set.of(10L));
+            rows = assertPrefetchEqualsPerRow(5L, 1L, req);
+            var managed = boardRow(rows, 1L);
+            assertEquals("COMMERCIAL", managed.getRelation(), "部门范围内应判 COMMERCIAL");
+            assertEquals(Boolean.TRUE, managed.getCanWriteCommercial(), "部门范围内主管可写");
+            assertEquals("主渠道", managed.getChannelName(), "主管应能看到渠道名");
+            var outsideDept = boardRow(rows, 3L);
+            assertEquals("DELIVERY_ONLY", outsideDept.getRelation(), "部门范围外的单不能因「是主管」就放行");
+            assertEquals(Boolean.FALSE, outsideDept.getCanWriteCommercial(), "部门范围外不可写");
+
+            // 5) 纯财务：已签单 FINANCE 且可财务写；只有草稿合同的单 FINANCE 但不可财务写
+            permissionApi.allowed = java.util.Set.of("channel:opportunity:query", "channel:finance:contract",
+                    "channel:payable:create", "channel:invoice:create", "channel:receipt:query",
+                    "channel:receipt:confirm");
+            rows = assertPrefetchEqualsPerRow(3L, 1L, req);
+            var signed = boardRow(rows, 1L);
+            assertEquals("FINANCE", signed.getRelation(), "纯财务在已签单上应判 FINANCE");
+            assertEquals(Boolean.TRUE, signed.getCanWriteFinance(), "已签本方合同应可财务写");
+            assertNull(signed.getChannelName(), "FINANCE 不得看渠道名");
+            var draftOnly = boardRow(rows, 3L);
+            assertEquals("FINANCE", draftOnly.getRelation(), "只有草稿合同也已进入财务阶段（FINANCE 可达）");
+            assertEquals(Boolean.FALSE, draftOnly.getCanWriteFinance(), "只有草稿合同不可财务写");
+        } finally {
+            permissionApi.allowed = null;
+            permissionApi.deptScope.clear();
+            org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+        }
+    }
+
+    /**
+     * 同一身份跑两遍看板：无请求上下文 = 逐行查库；绑定请求上下文 = 导出预热批量缓存。
+     * 两条路径的行结果（含脱敏与许可位）必须逐字段一致；返回预热那条供后续逐行断言。
+     */
+    private List<com.company.sales.module.channel.controller.admin.project.vo.ChannelProjectBoardRespVO.Row>
+            assertPrefetchEqualsPerRow(Long userId, Long tenantId,
+                    com.company.sales.module.channel.controller.admin.project.vo.ChannelProjectBoardReqVO req) {
+        login(userId, tenantId);
+        var perRow = boardService.board(req).getRows();
+        org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
+                new org.springframework.web.context.request.ServletRequestAttributes(
+                        new org.springframework.mock.web.MockHttpServletRequest()));
+        List<com.company.sales.module.channel.controller.admin.project.vo.ChannelProjectBoardRespVO.Row> prefetched;
+        try {
+            prefetched = boardService.board(req).getRows();
+        } finally {
+            org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+        }
+        assertFalse(prefetched.isEmpty(), () -> "身份 " + userId + " 的看板不应为空，否则断言无意义");
+        assertEquals(perRow, prefetched, () -> "预热路径与逐行路径的行结果（含脱敏与许可位）必须完全一致：身份 " + userId);
+        return prefetched;
+    }
+
+    /** 按商机号取看板一行；取不到直接失败，避免「行不在就静默通过」的空断言。 */
+    private static com.company.sales.module.channel.controller.admin.project.vo.ChannelProjectBoardRespVO.Row boardRow(
+            List<com.company.sales.module.channel.controller.admin.project.vo.ChannelProjectBoardRespVO.Row> rows,
+            Long opportunityId) {
+        return rows.stream().filter(row -> opportunityId.equals(row.getOpportunityId())).findFirst()
+                .orElseThrow(() -> new AssertionError("看板应返回商机 " + opportunityId + "，否则断言无意义（共 "
+                        + rows.size() + " 行）"));
+    }
+
+    /** 派一条交付事项（不带项目/商机以外的字段），用于造「只被派了交付」的身份。 */
+    private void insertDeliveryItem(Long projectId, Long opportunityId, Long assigneeUserId) {
+        jdbc.update("INSERT INTO channel_delivery_item(project_id, opportunity_id, title, item_kind, scope_gate_status,"
+                + " assignee_user_id, estimated_man_days, status, tenant_id)"
+                + " VALUES(?,?,'实施','bug','not_required',?,0.5,'todo',1)", projectId, opportunityId, assigneeUserId);
+    }
+
+    /**
+     * R6-12：导出走 SXSSF 流式写出后，文件必须仍能被 POI 正常打开，且不残留 .part 半成品。
+     */
+    @Test
+    void backupExportStreamsAndCleansTemp() throws Exception {
+        login(1L, 1L);
+        java.nio.file.Path dir = java.nio.file.Paths.get(System.getProperty("java.io.tmpdir"), "channel-backup-test");
+        java.nio.file.Files.createDirectories(dir);
+        try (java.util.stream.Stream<java.nio.file.Path> existing = java.nio.file.Files.list(dir)) {
+            for (java.nio.file.Path path : existing.toList()) {
+                java.nio.file.Files.deleteIfExists(path);
+            }
+        }
+        String name = backupService.export();
+        assertTrue(name.startsWith("渠道全量备份-") && name.endsWith(".xlsx"), () -> "备份文件名：" + name);
+        java.nio.file.Path file = dir.resolve(name);
+        assertTrue(java.nio.file.Files.isRegularFile(file), "导出后应存在正式文件");
+        assertTrue(java.nio.file.Files.size(file) > 0, "导出文件不能是空文件");
+        try (java.util.stream.Stream<java.nio.file.Path> left = java.nio.file.Files.list(dir)) {
+            assertTrue(left.noneMatch(path -> path.getFileName().toString().endsWith(".part")),
+                    "成功写出后不得残留 .part 半成品");
+        }
+        try (var book = org.apache.poi.ss.usermodel.WorkbookFactory.create(file.toFile())) {
+            assertEquals(7, book.getNumberOfSheets(), "全量备份应含 7 张表");
+            assertEquals("项目", book.getSheetName(0));
+            assertTrue(book.getSheetAt(0).getLastRowNum() >= 1, "项目表应至少有表头与一行数据");
+        }
+        byte[] loaded = backupService.load(name);
+        assertNotNull(loaded);
+        assertEquals(java.nio.file.Files.size(file), loaded.length);
+    }
+
+    /**
+     * R6-12（B2）：下载前的文件名解析必须挡住路径穿越与非备份文件，不能只靠 load 里那一道校验。
+     */
+    @Test
+    void backupResolveRejectsTraversal() {
+        assertNull(backupService.resolve(null));
+        assertNull(backupService.resolve(""));
+        assertNull(backupService.resolve("../etc/passwd"));
+        assertNull(backupService.resolve("渠道全量备份-../../etc/passwd.xlsx"));
+        assertNull(backupService.resolve("渠道全量备份-a/b.xlsx"));
+        assertNull(backupService.resolve("渠道全量备份-a\\b.xlsx"));
+        assertNull(backupService.resolve("other-20260101-000000.xlsx"), "前缀/后缀不符的不是备份文件");
+        assertNull(backupService.resolve("渠道全量备份-20260101-000000.xlsx"), "不存在的备份返回 null 而不是抛异常");
+        assertNull(backupService.load("../etc/passwd"), "load 与 resolve 共用同一套校验");
+    }
+
+    /** 对比 SQL 结果用：BigDecimal 去尾零、BIT 列转稳定字符串，其余按字符串比。 */
+    private static String norm(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof BigDecimal decimal) {
+            return decimal.stripTrailingZeros().toPlainString();
+        }
+        if (value instanceof byte[] bytes) {
+            return java.util.Arrays.toString(bytes);
+        }
+        return String.valueOf(value);
+    }
+
     private void assertError(Integer code, org.junit.jupiter.api.function.Executable operation) {
         assertEquals(code, assertThrows(ServiceException.class, operation).getCode());
     }
@@ -5357,6 +7091,12 @@ class ChannelBusinessMysqlTest {
         volatile String denied;
         /** 非空时只放行这些权限（精确模拟某个角色的能力集）；为空则「除 denied 外全有」 */
         volatile java.util.Set<String> allowed;
+        /**
+         * 按用户模拟 data_scope 的部门范围：userId → deptIds。
+         * 用来真实覆盖 data_scope=4（部门及以下）/ 2 / 3 等「deptIds 非空但不 getAll」的分支，
+         * 不再用 courtesy 的 impersonateUser(all=true) 桩糊弄。
+         */
+        volatile java.util.Map<Long, Set<Long>> deptScope = new java.util.HashMap<>();
         @Override public boolean hasAnyPermissions(Long userId, String... permissions) {
             if (allowed != null) {
                 return List.of(permissions).stream().anyMatch(allowed::contains);
@@ -5368,6 +7108,10 @@ class ChannelBusinessMysqlTest {
             DeptDataPermissionRespDTO scope = new DeptDataPermissionRespDTO();
             scope.setAll(userId == 1L || Long.valueOf(userId).equals(impersonateUser));
             scope.setSelf(true);
+            Set<Long> depts = deptScope.get(userId);
+            if (depts != null) {
+                scope.setDeptIds(new java.util.HashSet<>(depts));
+            }
             return scope;
         }
         @Override public Set<Long> getUserRoleIdListByRoleIds(java.util.Collection<Long> roleIds) { return Set.of(); }
@@ -5404,6 +7148,198 @@ class ChannelBusinessMysqlTest {
                 + " ON p.id=o.primary_channel_party_id WHERE o.name='草稿客户-草稿项目' AND p.name='太仓电信'", Integer.class).intValue());
     }
 
+    // ==================== 十期 Batch 2：个人令牌 / 角色群推送 / 手机号映射 ====================
+
+    private static org.springframework.mock.web.MockHttpServletRequest tokenRequest(String token, String text, String msgId) {
+        var request = new org.springframework.mock.web.MockHttpServletRequest();
+        request.addHeader("Authorization", "Bearer " + token);
+        request.setContentType("application/json");
+        request.setContent(("{\"text\":\"" + text + "\",\"msgId\":\"" + msgId + "\"}")
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return request;
+    }
+
+    private void seedInboxTokenOwner() {
+        jdbc.update("INSERT INTO system_users(id,username,nickname,tenant_id,status,mobile)"
+                + " VALUES(1,'s1','一号',1,0,'13800138000')");
+    }
+
+    /** 个人令牌全生命周期：明文不落库 -> 可用 -> 重置后旧令牌失效 -> 停用 / 用户停用 / 无权限一律 401。 */
+    @Test
+    void personalTokenLifecycleRejectsAllInvalidStates() {
+        seedInboxTokenOwner();
+        login(1L, 1L);
+        java.util.Map<String, Object> issued = inboxTokenService.reset(1L, null);
+        String token = (String) issued.get("token");
+        assertTrue(token.startsWith("cit_"), token);
+        String storedHash = jdbc.queryForObject(
+                "SELECT token_hash FROM channel_inbox_token WHERE user_id=1 AND tenant_id=1 AND deleted=0", String.class);
+        assertEquals(com.company.sales.module.channel.service.inbox.ChannelInboxInboundSupport.sha256Hex(token), storedHash);
+        assertNotEquals(token, storedHash, "库里只能存摘要，绝不能是明文");
+
+        java.util.Map<String, Object> first = inboxTokenService.authenticateAndConsume(
+                tokenRequest(token, "刚和太仓电信王工通完电话，下周确认合同", "m-1"));
+        assertEquals(Boolean.FALSE, first.get("duplicate"));
+
+        // 再次 reset（当前版本 0）：旧令牌立即失效
+        String newToken = (String) inboxTokenService.reset(1L, 0).get("token");
+        ServiceException stale = assertThrows(ServiceException.class,
+                () -> inboxTokenService.authenticateAndConsume(tokenRequest(token, "旧令牌", "m-2")));
+        assertEquals(401, stale.getCode());
+        assertEquals("令牌无效或已停用", stale.getMessage());
+
+        // 停用后新令牌也不能用
+        inboxTokenService.disable(1L, 1);
+        ServiceException disabled = assertThrows(ServiceException.class,
+                () -> inboxTokenService.authenticateAndConsume(tokenRequest(newToken, "停用后", "m-3")));
+        assertEquals(401, disabled.getCode());
+        assertEquals("令牌无效或已停用", disabled.getMessage());
+
+        // 重新启用：用户被停用 -> 401
+        String liveToken = (String) inboxTokenService.reset(1L, 2).get("token");
+        jdbc.update("UPDATE system_users SET status=1 WHERE id=1 AND tenant_id=1");
+        ServiceException userDisabled = assertThrows(ServiceException.class,
+                () -> inboxTokenService.authenticateAndConsume(tokenRequest(liveToken, "用户停用", "m-4")));
+        assertEquals(401, userDisabled.getCode());
+        jdbc.update("UPDATE system_users SET status=0 WHERE id=1 AND tenant_id=1");
+
+        // 撤销 channel:inbox:create -> 401
+        permissionApi.denied = "channel:inbox:create";
+        try {
+            ServiceException noPerm = assertThrows(ServiceException.class,
+                    () -> inboxTokenService.authenticateAndConsume(tokenRequest(liveToken, "无权限", "m-5")));
+            assertEquals(401, noPerm.getCode());
+            assertEquals("令牌无效或已停用", noPerm.getMessage());
+        } finally {
+            permissionApi.denied = null;
+        }
+    }
+
+    /** 令牌入站去重与归属：同一消息号投两次只落一行，且归属令牌持有人 / 令牌编号 / token 来源 / 令牌租户。 */
+    @Test
+    void tokenInboundDedupesAndAttributesToOwner() {
+        seedInboxTokenOwner();
+        login(1L, 1L);
+        String token = (String) inboxTokenService.reset(1L, null).get("token");
+        Long tokenId = jdbc.queryForObject(
+                "SELECT id FROM channel_inbox_token WHERE user_id=1 AND tenant_id=1 AND deleted=0", Long.class);
+
+        var first = inboxTokenService.authenticateAndConsume(tokenRequest(token, "同一条随手记", "same-msg"));
+        assertEquals(Boolean.FALSE, first.get("duplicate"));
+        var second = inboxTokenService.authenticateAndConsume(tokenRequest(token, "同一条随手记", "same-msg"));
+        assertEquals(Boolean.TRUE, second.get("duplicate"), "同一消息号重复投递必须判为重复");
+
+        assertEquals(1, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM channel_inbox_item WHERE tenant_id=1 AND external_msg_id LIKE 'tok:%'", Integer.class),
+                "重复投递不得落第二条");
+        var row = jdbc.queryForMap("SELECT submitter_user_id, inbound_token_id, sender_resolve, tenant_id"
+                + " FROM channel_inbox_item WHERE tenant_id=1 AND external_msg_id LIKE 'tok:%'");
+        assertEquals(1L, ((Number) row.get("submitter_user_id")).longValue(), "投递人必须认定为令牌持有人");
+        assertEquals(tokenId.longValue(), ((Number) row.get("inbound_token_id")).longValue());
+        assertEquals("token", row.get("sender_resolve"));
+        assertEquals(1L, ((Number) row.get("tenant_id")).longValue());
+    }
+
+    /** 令牌乐观锁：用过期 lockVersion 重置必须抛 VERSION_CONFLICT，不得静默覆盖。 */
+    @Test
+    void tokenResetRejectsStaleLockVersion() {
+        seedInboxTokenOwner();
+        login(1L, 1L);
+        inboxTokenService.reset(1L, null);
+        ServiceException conflict = assertThrows(ServiceException.class, () -> inboxTokenService.reset(1L, 5));
+        assertEquals(VERSION_CONFLICT.getCode(), conflict.getCode());
+    }
+
+    /** Webhook 手机号映射 5 态：命中 / 有权 / 查无 / 命中多人 / 停用用户，外加无手机号回落。 */
+    @Test
+    void webhookMobileMappingCoversFiveStates() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO system_users(id,username,nickname,tenant_id,status,mobile) VALUES(11,'u11','阿一',1,0,'13800138001')");
+        jdbc.update("INSERT INTO system_users(id,username,nickname,tenant_id,status,mobile) VALUES(14,'u14','阿四',1,0,'13800138004')");
+        jdbc.update("INSERT INTO system_users(id,username,nickname,tenant_id,status,mobile) VALUES(15,'u15','阿五',1,0,'13800138004')");
+        jdbc.update("INSERT INTO system_users(id,username,nickname,tenant_id,status,mobile) VALUES(16,'u16','停用',1,1,'13800138005')");
+
+        var matched = inboxSenderResolver.resolve(java.util.Map.of("text", "x", "senderMobile", "+86 138-0013-8001"), 1L);
+        assertEquals("mobile_matched", matched.senderResolve());
+        assertEquals(11L, matched.userId());
+
+        permissionApi.denied = "channel:inbox:create";
+        try {
+            assertEquals("mobile_no_perm", inboxSenderResolver.resolve(
+                    java.util.Map.of("text", "x", "mobile", "13800138001"), 1L).senderResolve());
+        } finally {
+            permissionApi.denied = null;
+        }
+
+        var none = inboxSenderResolver.resolve(java.util.Map.of("text", "x", "senderMobile", "13999999999"), 1L);
+        assertEquals("mobile_none", none.senderResolve());
+        assertEquals(1L, none.userId(), "查无此人应回落到配置的系统账号");
+
+        assertEquals("mobile_ambiguous", inboxSenderResolver.resolve(
+                java.util.Map.of("text", "x", "senderMobile", "13800138004"), 1L).senderResolve());
+        assertEquals("mobile_none", inboxSenderResolver.resolve(
+                java.util.Map.of("text", "x", "senderMobile", "13800138005"), 1L).senderResolve(), "停用用户等同查无此人");
+        assertEquals("fallback", inboxSenderResolver.resolve(java.util.Map.of("text", "x"), 1L).senderResolve());
+    }
+
+    /** 角色群推送：同日两次只落一条 group: 流水，且正文零金额 / 零项目名 / 零手机号。 */
+    @Test
+    void roleGroupPushIsIdempotentPerDayAndLeaksNothing() {
+        login(1L, 1L);
+        jdbc.update("INSERT INTO system_users(id,username,nickname,tenant_id,status) VALUES(1,'s1','一号',1,0)");
+        jdbc.update("INSERT INTO system_role(id,name,code,sort,status,type,tenant_id)"
+                + " VALUES(7,'商务','channel_sales',1,0,1,1)");
+        jdbc.update("INSERT INTO system_user_role(user_id,role_id,tenant_id) VALUES(1,7,1)");
+        pushRoleGroupMapper.insert(com.company.sales.module.channel.dal.dataobject.push.PushRoleGroupDO.builder()
+                .roleCode("channel_sales").platform("wecom")
+                .webhookUrl("https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=abc")
+                .enabled(true).lockVersion(0).build());
+        Long groupId = jdbc.queryForObject(
+                "SELECT id FROM channel_push_role_group WHERE role_code='channel_sales' AND tenant_id=1", Long.class);
+
+        var digest = new com.company.sales.module.channel.service.push.ChannelPushDigestService.DigestResult("",
+                java.util.List.of(new com.company.sales.module.channel.service.push.ChannelPushDigestService.DigestGroup(
+                        "k", "本周必催回款",
+                        java.util.List.of(new com.company.sales.module.channel.service.push.ChannelPushDigestService.DigestItem(
+                                101L, "overdue_receivable", "逾期回款", 1L, "太仓医院信息化 13800138000",
+                                java.time.LocalDate.now(), 9, new java.math.BigDecimal("135000.00"))))), 1);
+        org.mockito.Mockito.doReturn(digest).when(pushDigestService).digestFor(1L);
+        org.mockito.Mockito.doReturn(new com.company.sales.module.channel.service.push.ChannelPushSender.SendResult(true, "已发送"))
+                .when(pushSender).send(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString());
+
+        org.mockito.ArgumentCaptor<String> bodies = org.mockito.ArgumentCaptor.forClass(String.class);
+        assertEquals(1, pushRoleGroupService.pushAll());
+        org.mockito.Mockito.verify(pushSender).send(org.mockito.ArgumentMatchers.any(), bodies.capture());
+        String text = bodies.getValue();
+        assertTrue(text.contains("共 1 件"), text);
+        assertFalse(text.contains("元"), text);
+        assertFalse(text.contains("万"), text);
+        assertFalse(text.contains("¥"), text);
+        assertFalse(text.contains("135000"), text);
+        assertFalse(text.contains("太仓"), text);
+        assertFalse(text.matches("(?s).*1\\d{10}.*"), () -> "群消息不得出现手机号：" + text);
+
+        assertEquals(1, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM channel_push_log WHERE tenant_id=1 AND dedup_key LIKE 'group:%'", Integer.class));
+        assertEquals(0, pushRoleGroupService.pushAll(), "同日第二次不应再推");
+        assertEquals(1, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM channel_push_log WHERE tenant_id=1 AND dedup_key LIKE 'group:%'", Integer.class));
+        assertEquals("sent", jdbc.queryForObject(
+                "SELECT last_status FROM channel_push_role_group WHERE id=?", String.class, groupId));
+    }
+
+    /** 简报异常隔离：角色群推送 / 个人推送抛异常都不影响简报落库。 */
+    @Test
+    void dailyBriefSurvivesPushFailures() {
+        login(1L, 1L);
+        org.mockito.Mockito.doThrow(new RuntimeException("boom")).when(pushDigestService).pushDigestAll();
+        org.mockito.Mockito.doThrow(new RuntimeException("boom")).when(pushRoleGroupService).pushAll();
+        assertEquals(1, dailyBriefService.generateToday());
+        assertEquals(1, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM channel_daily_brief WHERE tenant_id=1 AND deleted=0", Integer.class),
+                "推送异常不得阻断简报落库");
+    }
+
     @Configuration
     @EnableTransactionManagement(proxyTargetClass = true)
     @MapperScan({"com.company.sales.module.channel.dal.mysql", "com.company.sales.module.agent.mapper.ai"})
@@ -5427,10 +7363,15 @@ class ChannelBusinessMysqlTest {
             com.company.sales.module.channel.service.milestonetemplate.MilestoneTemplateServiceImpl.class,
             com.company.sales.module.channel.service.finance.ChannelReceivableDeductionService.class,
             com.company.sales.module.channel.service.finance.ChannelFinanceInstructionService.class,
+            com.company.sales.module.channel.service.finance.ChannelFinanceReadGuard.class,
+            com.company.sales.module.channel.service.common.ChannelNameService.class,
             com.company.sales.module.channel.service.opportunity.ChannelWinCardService.class,
             com.company.sales.module.channel.service.delivery.ChannelDeliveryItemService.class,
             com.company.sales.module.channel.service.inbox.ChannelInboxService.class,
             com.company.sales.module.channel.service.inbox.ChannelInboxAdoptService.class,
+            com.company.sales.module.channel.service.inbox.ChannelInboxAdoptExtraHandler.class,
+            com.company.sales.module.channel.service.inbox.ChannelInboxTokenService.class,
+            com.company.sales.module.channel.service.inbox.ChannelInboxSenderResolver.class,
             com.company.sales.module.channel.service.finance.ChannelFinanceInstructionService.class,
             com.company.sales.module.channel.service.member.ChannelMemberShareService.class,
             com.company.sales.module.channel.service.permission.ChannelAccessContext.class,
@@ -5441,6 +7382,7 @@ class ChannelBusinessMysqlTest {
             ChannelOpportunityAssociationService.class,
             com.company.sales.module.channel.service.invoice.ChannelInvoiceService.class,
             com.company.sales.module.channel.service.pipeline.ChannelPipelineQueryService.class,
+            com.company.sales.module.channel.service.pipeline.PipelineMasker.class,
             com.company.sales.module.channel.service.amount.ChannelAmountService.class,
             com.company.sales.module.channel.service.party.PartyServiceImpl.class,
             com.company.sales.module.channel.service.agent.ChannelAgentOperations.class,
@@ -5451,8 +7393,11 @@ class ChannelBusinessMysqlTest {
             com.company.sales.module.channel.agent.tool.RegisterInvoiceTool.class,
             com.company.sales.module.channel.agent.tool.UpdateOpportunityPricesTool.class,
             com.company.sales.module.channel.agent.tool.CompleteTaskTool.class,
+            com.company.sales.module.channel.agent.tool.ChangeOpportunityStageTool.class,
+            com.company.sales.module.channel.agent.tool.RecordPriceEvidenceTool.class,
             com.company.sales.module.channel.service.debt.ChannelDebtService.class,
             com.company.sales.module.channel.service.importexcel.ChannelExcelImportService.class,
+            com.company.sales.module.channel.service.importexcel.ChannelExcelImportMoneySupport.class,
             com.company.sales.module.channel.service.importexcel.ChannelImportBatchService.class,
             com.company.sales.module.channel.service.importexcel.ChannelImportClueService.class,
             com.company.sales.module.channel.service.opportunity.ChannelOpportunityInsightService.class,
@@ -5466,6 +7411,7 @@ class ChannelBusinessMysqlTest {
             com.company.sales.module.channel.service.reminder.ChannelRiskSnoozeService.class,
             com.company.sales.module.channel.service.reminder.ChannelStaleRiskSplitter.class,
             com.company.sales.module.channel.service.importexcel.ChannelImportDraftService.class,
+            com.company.sales.module.channel.config.ChannelAsyncExecutorConfig.class,
             com.company.sales.module.channel.service.dev.ChannelDevSettingService.class,
             com.company.sales.module.channel.service.dev.ChannelDevRepositoryService.class,
             com.company.sales.module.channel.service.dev.ChannelDevRepoAnalysisService.class,
@@ -5502,7 +7448,13 @@ class ChannelBusinessMysqlTest {
             com.company.sales.module.channel.service.readonly.ChannelReadonlyViewService.class,
             com.company.sales.module.channel.service.monthlyreview.ChannelMonthlyReviewService.class,
             com.company.sales.module.channel.service.yearsummary.ChannelYearSummaryService.class,
-            com.company.sales.module.channel.service.dailybrief.ChannelDailyBriefService.class})
+            com.company.sales.module.channel.service.dailybrief.ChannelDailyBriefService.class,
+            com.company.sales.module.channel.service.push.ChannelPushSender.class,
+            com.company.sales.module.channel.service.push.ChannelPushEndpointService.class,
+            com.company.sales.module.channel.service.push.ChannelPushDigestService.class,
+            com.company.sales.module.channel.service.push.ChannelPushRoleGroupService.class,
+            com.company.sales.module.channel.service.backup.ChannelExcelBackupService.class,
+            com.company.sales.module.channel.service.backup.ChannelReconcileService.class})
     static class Config {
         @Bean DataSource dataSource() {
             return new DriverManagerDataSource(System.getenv("CHANNEL_TEST_JDBC_URL"), "root", System.getenv("CHANNEL_TEST_DB_PASSWORD"));
@@ -5639,6 +7591,9 @@ class ChannelBusinessMysqlTest {
                 }
             }));
             interceptor.addInnerInterceptor(new DataPermissionInterceptor(new DataPermissionRuleHandler(new DataPermissionRuleFactoryImpl(List.of(rule)))));
+            // P2：补分页插件，让 Service.getXxxPage 的 total/list 与真实运行一致（此前缺它导致 total 恒 0）
+            interceptor.addInnerInterceptor(new com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor(
+                    com.baomidou.mybatisplus.annotation.DbType.MYSQL));
             MybatisConfiguration configuration = new MybatisConfiguration();
             configuration.setMapUnderscoreToCamelCase(true);
             GlobalConfig global = new GlobalConfig();

@@ -69,24 +69,90 @@ public class AfvAiGuard {
 
     // ------------------------------------------------------------------ 熔断
 
-    /** 是否处于熔断：熔断时不发请求，直接返回 BLOCKED */
+    /**
+     * 软失败（超时 / 网络 / 服务端错误）熔断后多久自动放一次试探请求。
+     * 旧实现熔断后只能手动恢复：12-12 模型连续 5 次超时后，AI 对话停了 5 天没人知道。
+     * 余额不足 / 密钥错误 / 模型不存在这类「必须人处理」的失败仍然不自动恢复。
+     */
+    static final long HALF_OPEN_AFTER_MS = 10 * 60 * 1000L;
+
+    /** 熔断打开的时间与失败类型：用来判断能否自动半开 */
+    private final Map<Long, Long> breakerOpenedAt = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<Long, FailKind> breakerKind = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** 半开试探最长等多久：模型请求超时是 5 分钟，超过 6 分钟没结果（被取消等）就允许再试一次 */
+    static final long HALF_OPEN_PROBE_TIMEOUT_MS = 6 * 60 * 1000L;
+    private final Map<Long, Long> halfOpenAt = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** 是否处于熔断：熔断时不发请求，直接返回 BLOCKED。满冷却期时本次调用会被当作试探请求放行 */
     public boolean blocked(Long modelId) {
+        return blocked(modelId, true);
+    }
+
+    /** 只看状态、不占用试探名额（给队列「要不要整轮跳过」这类判断用） */
+    public boolean peekBlocked(Long modelId) {
+        return blocked(modelId, false);
+    }
+
+    private boolean blocked(Long modelId, boolean takeProbe) {
         if (modelId == null) {
             return false;
         }
         String state = breakerState.get(modelId);
         if (state == null) {
             // 内存里没有：从库里恢复（重启后仍生效）
-            List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT state, reason FROM channel_ai_breaker"
-                    + " WHERE tenant_id=? AND model_id=?", tenantId(), modelId);
-            if (!rows.isEmpty() && "open".equals(rows.get(0).get("state"))) {
-                breakerState.put(modelId, "open");
-                breakerReason.put(modelId, String.valueOf(rows.get(0).get("reason")));
+            List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT state, reason, fail_kind, started_time"
+                    + " FROM channel_ai_breaker WHERE tenant_id=? AND model_id=?", tenantId(), modelId);
+            if (rows.isEmpty() || !"open".equals(rows.get(0).get("state"))) {
+                return false;
+            }
+            Map<String, Object> row = rows.get(0);
+            breakerState.put(modelId, "open");
+            breakerReason.put(modelId, String.valueOf(row.get("reason")));
+            breakerKind.put(modelId, parseKind(row.get("fail_kind")));
+            breakerOpenedAt.put(modelId, toMillis(row.get("started_time")));
+            state = "open";
+        }
+        long now = System.currentTimeMillis();
+        if ("half_open".equals(state)) {
+            Long probeStarted = halfOpenAt.get(modelId);
+            if (probeStarted == null || now - probeStarted < HALF_OPEN_PROBE_TIMEOUT_MS) {
+                // 试探请求正在路上：其它请求先挡住，等试探结果
                 return true;
             }
+            // 试探请求没有回音（被取消等）：退回 open，下面重新抢试探名额
+            breakerState.replace(modelId, "half_open", "open");
+        }
+        if (!"open".equals(breakerState.get(modelId))) {
             return false;
         }
-        return "open".equals(state);
+        if (!takeProbe) {
+            return !probeEligible(modelId, now);
+        }
+        return !tryHalfOpen(modelId, now);
+    }
+
+    private boolean probeEligible(Long modelId, long nowMs) {
+        FailKind kind = breakerKind.get(modelId);
+        if (kind == null || kind.fatal()) {
+            return false;
+        }
+        Long openedAt = breakerOpenedAt.get(modelId);
+        return openedAt != null && nowMs - openedAt >= HALF_OPEN_AFTER_MS;
+    }
+
+    /** 软失败熔断满冷却期后，只放行一个试探请求（CAS 保证并发下只有一个） */
+    boolean tryHalfOpen(Long modelId, long nowMs) {
+        if (!probeEligible(modelId, nowMs)) {
+            return false;
+        }
+        boolean won = breakerState.replace(modelId, "open", "half_open");
+        if (won) {
+            halfOpenAt.put(modelId, nowMs);
+            log.info("[aiGuard][熔断半开试探：model={} 已暂停 {} 分钟]", modelId,
+                    (nowMs - breakerOpenedAt.get(modelId)) / 60000);
+        }
+        return won;
     }
 
     public String blockReason(Long modelId) {
@@ -96,6 +162,11 @@ public class AfvAiGuard {
     /** 按失败类型处理熔断 */
     public void onFailure(Long modelId, FailKind kind, String reason) {
         if (modelId == null || kind == null) {
+            return;
+        }
+        if ("half_open".equals(breakerState.get(modelId))) {
+            // 试探失败：重新打开，冷却期从现在算
+            open(modelId, kind, "自动试探仍失败：" + StrUtil.maxLength(reason, 200));
             return;
         }
         if (kind == FailKind.NO_BALANCE || kind == FailKind.AUTH || kind == FailKind.NO_MODEL) {
@@ -115,10 +186,39 @@ public class AfvAiGuard {
         consecutiveSoftFailures.set(0);
     }
 
+    /** 调用成功：清零软失败计数；若是半开试探成功，自动关闭熔断 */
+    public void onSuccess(Long modelId) {
+        onSuccess();
+        if (modelId != null && "half_open".equals(breakerState.get(modelId))) {
+            log.info("[aiGuard][熔断自动恢复：model={}]", modelId);
+            resume(modelId);
+        }
+    }
+
+    private static FailKind parseKind(Object value) {
+        try {
+            return value == null ? null : FailKind.valueOf(String.valueOf(value));
+        } catch (IllegalArgumentException error) {
+            return null;
+        }
+    }
+
+    private static Long toMillis(Object value) {
+        if (value instanceof java.time.LocalDateTime time) {
+            return time.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
+        }
+        if (value instanceof java.util.Date date) {
+            return date.getTime();
+        }
+        return null;
+    }
+
     private void open(Long modelId, FailKind kind, String reason) {
         String text = StrUtil.maxLength(reason, 480);
         breakerState.put(modelId, "open");
         breakerReason.put(modelId, text);
+        breakerKind.put(modelId, kind);
+        breakerOpenedAt.put(modelId, System.currentTimeMillis());
         jdbcTemplate.update("INSERT INTO channel_ai_breaker(model_id, model_name, state, fail_kind, reason,"
                         + " started_time, tenant_id) VALUES(?,?, 'open', ?, ?, NOW(), ?)"
                         + " ON DUPLICATE KEY UPDATE state='open', fail_kind=VALUES(fail_kind), reason=VALUES(reason),"
@@ -152,6 +252,9 @@ public class AfvAiGuard {
     public void resume(Long modelId) {
         breakerState.remove(modelId);
         breakerReason.remove(modelId);
+        breakerKind.remove(modelId);
+        breakerOpenedAt.remove(modelId);
+        halfOpenAt.remove(modelId);
         jdbcTemplate.update("UPDATE channel_ai_breaker SET state='closed' WHERE tenant_id=? AND model_id=?",
                 tenantId(), modelId);
     }

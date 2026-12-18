@@ -53,6 +53,25 @@ public class ChannelPriceMasker {
         return businessGuard.hasPermission(CONTRACT);
     }
 
+    /**
+     * 商务「可写售前级」能力：总控或商务售前（P2：Web 与移动端统一用这一个判定，不再各写一份）。
+     * 与 {@code canWriteCommercial} 组合成「本单可写商务」的许可位。
+     */
+    public boolean commercialCapacity() {
+        return secret() || presales();
+    }
+
+    /**
+     * 统一的「本单可写商务」判定（P2：Web 看板 / 移动端 / 详情都走这一个方法）：
+     * 本单关系为 COMMERCIAL 且写守卫放行（owner/write成员/部门范围/总控）且账号有商务能力（secret||presales）。
+     * read 协作者 relation 虽为 COMMERCIAL，但写守卫不放行 → false。
+     */
+    public boolean canWriteCommercial(Long opportunityId, Long userId) {
+        return accessContext.relation(opportunityId, userId) == ChannelAccessContext.Relation.COMMERCIAL
+                && accessContext.canWriteCommercial(opportunityId, userId)
+                && commercialCapacity();
+    }
+
     public boolean costAccounting() {
         return businessGuard.hasPermission("channel:finance:cost-accounting");
     }
@@ -121,6 +140,7 @@ public class ChannelPriceMasker {
         if (relation == ChannelAccessContext.Relation.FINANCE) {
             // 财务：售前与渠道机密全部不给；合同与回款保留（这是财务的本职）
             row.setChannelName(null);
+            row.setChannelPartyId(null);
             row.setCustomerName(null);
             row.setNextAction(null);
             row.setCustomerBudget(null);
@@ -132,6 +152,7 @@ public class ChannelPriceMasker {
         // 这里是「这一单」的关系，不能因为账号全局有 presales/contract 就放行。
         // 例外：有「客户联系方式」能力的人（实施/PM）保留最终客户名，只隐藏渠道商。
         row.setChannelName(null);
+        row.setChannelPartyId(null);
         if (!customerContact()) {
             row.setCustomerName(null);
         }
@@ -222,6 +243,14 @@ public class ChannelPriceMasker {
      *   <li>COMMERCIAL：保持原逻辑。</li>
      * </ul>
      */
+    /**
+     * 导出批量预热：先按一批商机一次性算好 relation / 可写位 / 财务写位（消除逐行 N+1），
+     * 之后逐行 {@link #maskFor} 命中请求级缓存，不再逐行查库。
+     */
+    public void prefetchExport(java.util.Collection<Long> opportunityIds) {
+        accessContext.prefetchForExport(opportunityIds);
+    }
+
     public OpportunityRespVO maskFor(OpportunityRespVO value, Long opportunityId) {
         if (value == null) {
             return null;
@@ -231,8 +260,14 @@ public class ChannelPriceMasker {
         ChannelAccessContext.Relation relation = accessContext.relation(opportunityId, userId);
         // 四期（W-7）：把本单关系下发给前端，页签按它显隐
         value.setRelation(relation.name());
-        value.setCanEditCommercial(relation == ChannelAccessContext.Relation.COMMERCIAL
-                && (secret() || presales()));
+        // F-13：canEditCommercial 必须与写守卫一致——read 协作者只是 COMMERCIAL（只读可见），
+        // 不能判为可写，否则前端亮着按钮、点下去 403。
+        boolean writableCommercial = canWriteCommercial(opportunityId, userId);
+        value.setCanEditCommercial(writableCommercial);
+        // R7-09：把同一判据下发到列表 VO，前端商机列表按钮据此按行显隐，杜绝亮着按钮点下去 403。
+        value.setCanWriteCommercial(writableCommercial);
+        // P1#4：纯财务「登记到账」行级许可位（与 financeWriteVisibility 同 SQL 口径），前端据此点亮入口
+        value.setCanWriteFinance(accessContext.canWriteFinance(opportunityId, userId));
         if (relation == ChannelAccessContext.Relation.COMMERCIAL) {
             return value;
         }
@@ -388,6 +423,35 @@ public class ChannelPriceMasker {
         return value;
     }
 
+    /**
+     * 四期（F-04）：链路状态按「这一单」的关系脱敏。
+     *
+     * <p>非 COMMERCIAL 关系（财务除外——合同与回款是财务本职，按账号能力保留）一律抹掉合同/开票/回款金额；
+     * 纯交付协助连合同计数都不给。read 协作者仍是 COMMERCIAL（可看），不额外抹。
+     */
+    public OpportunityChainStatusRespVO maskFor(OpportunityChainStatusRespVO value, Long opportunityId) {
+        if (value == null) {
+            return null;
+        }
+        mask(value);
+        Long userId = com.company.sales.framework.security.core.util.SecurityFrameworkUtils.getLoginUserId();
+        ChannelAccessContext.Relation relation = accessContext.relation(opportunityId, userId);
+        if (relation == ChannelAccessContext.Relation.COMMERCIAL) {
+            return value;
+        }
+        // 非商务关系：合同与回款一律不给（FINANCE 由 mask() 按能力保留合同/回款，这里只补抹计数）
+        if (relation == ChannelAccessContext.Relation.DELIVERY_ONLY) {
+            value.setContractAmount(null);
+            value.setInvoicedAmount(null);
+            value.setReceivableAmount(null);
+            value.setReceivedAmount(null);
+            value.setOverdueAmount(null);
+            value.setPendingContractCount(null);
+            value.setSignedContractCount(null);
+        }
+        return value;
+    }
+
     public OpportunityInsightRespVO mask(OpportunityInsightRespVO value) {
         if (value == null) {
             return null;
@@ -401,6 +465,33 @@ public class ChannelPriceMasker {
         if (!secret() && "debt".equals(value.getStuckType())) {
             value.setStuckType(null);
             value.setStuckDays(null);
+        }
+        return value;
+    }
+
+    /**
+     * 四期（F-04）：洞察按「这一单」的关系脱敏。
+     *
+     * <p>欠款属老板底账：非 COMMERCIAL 关系连欠款与「卡在欠款」都抹掉；
+     * DELIVERY_ONLY 连售前线索数（待确认线索）也不给。
+     */
+    public OpportunityInsightRespVO maskFor(OpportunityInsightRespVO value, Long opportunityId) {
+        if (value == null) {
+            return null;
+        }
+        mask(value);
+        Long userId = com.company.sales.framework.security.core.util.SecurityFrameworkUtils.getLoginUserId();
+        ChannelAccessContext.Relation relation = accessContext.relation(opportunityId, userId);
+        if (relation == ChannelAccessContext.Relation.COMMERCIAL) {
+            return value;
+        }
+        value.setOwedAmount(null);
+        if ("debt".equals(value.getStuckType())) {
+            value.setStuckType(null);
+            value.setStuckDays(null);
+        }
+        if (relation == ChannelAccessContext.Relation.DELIVERY_ONLY) {
+            value.setPendingClues(null);
         }
         return value;
     }

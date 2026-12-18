@@ -65,7 +65,9 @@ public interface AuthConvert {
             // 获得父节点
             AuthPermissionInfoRespVO.MenuVO parentNode = treeNodeMap.get(childNode.getParentId());
             if (parentNode == null) {
-                LoggerFactory.getLogger(getClass()).error("[buildRouterTree][resource({}) 找不到父资源({})]",
+                // 角色只授了子菜单、没授它的上级目录时属于正常配置（filterDisableMenus 不再把它当禁用），
+                // 这里只是不挂进导航树，不算错误，避免每次登录刷 ERROR 日志
+                LoggerFactory.getLogger(getClass()).debug("[buildRouterTree][resource({}) 找不到父资源({})]",
                         childNode.getId(), childNode.getParentId());
                 return;
             }

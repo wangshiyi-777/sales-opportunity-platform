@@ -63,9 +63,11 @@ public class ChannelReconcileService {
 
     /** 最近一次已应用的导入批次（含 Excel 侧合计） */
     private Map<String, Object> latestBatch() {
+        // F-22：多租户下不能跨租户取「最近一次批次」，必须限定本租户，否则会把别人的对账批次当成本租户的。
         List<Map<String, Object>> rows = jdbcTemplate.queryForList(
                 "SELECT id, file_name, applied_time, excel_totals FROM channel_import_batch"
-                        + " WHERE deleted = b'0' AND status = 'applied' ORDER BY applied_time DESC LIMIT 1");
+                        + " WHERE tenant_id=? AND deleted = b'0' AND status = 'applied'"
+                        + " ORDER BY applied_time DESC LIMIT 1", tenant());
         if (rows.isEmpty()) {
             return null;
         }
@@ -197,5 +199,10 @@ public class ChannelReconcileService {
         } catch (RuntimeException error) {
             return null;
         }
+    }
+
+    /** 当前租户（与其它原生 SQL 一致）；F-22 用于限定 channel_import_batch 查询范围 */
+    private static Long tenant() {
+        return com.company.sales.module.channel.framework.tenant.ChannelTenantContext.tenantId();
     }
 }

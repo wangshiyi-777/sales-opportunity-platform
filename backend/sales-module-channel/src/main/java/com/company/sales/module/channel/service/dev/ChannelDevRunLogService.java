@@ -94,11 +94,23 @@ public class ChannelDevRunLogService {
         if (id == null) {
             return;
         }
-        String hint = "failed".equals(status) && StrUtil.isNotBlank(error) ? DevErrorHint.of(error).hint() : null;
+        // F-17：失败时用户可见的 summary 一律用 DevErrorHint 的中文原因（git 缺失、连不上库、超时…），
+        // 原始异常只落 error 字段、进「技术详情」折叠；不再把 RuntimeException 原文塞进列表。
+        String friendlySummary = summary;
+        String hint = null;
+        if ("failed".equals(status) && StrUtil.isNotBlank(error)) {
+            DevErrorHint.Hint resolved = DevErrorHint.of(error);
+            hint = resolved.hint();
+            // 只有当 summary 还是占位的「xx失败」时才用中文原因替换，避免覆盖更具体的人话结论
+            String reason = resolved.reason();
+            if (StrUtil.isBlank(summary) || summary.endsWith("失败")) {
+                friendlySummary = StrUtil.isBlank(reason) || "未知错误".equals(reason) ? summary : reason;
+            }
+        }
         jdbcTemplate.update("UPDATE channel_dev_run_log SET status=?, summary=?, detail_json=?, error=?, error_hint=?,"
                         + " ai_run_ids=?, input_tokens=?, output_tokens=?, ended_time=NOW(), duration_ms=?"
                         + " WHERE tenant_id=? AND id=?",
-                status, StrUtil.maxLength(summary, 2000),
+                status, StrUtil.maxLength(friendlySummary, 2000),
                 detail == null ? null : com.company.sales.framework.common.util.json.JsonUtils.toJsonString(detail),
                 StrUtil.maxLength(error, 990), StrUtil.maxLength(hint, 500),
                 aiRunIds == null ? null : com.company.sales.framework.common.util.json.JsonUtils.toJsonString(aiRunIds),
@@ -271,15 +283,20 @@ public class ChannelDevRunLogService {
         return page;
     }
 
-    /** 列表补仓库名与子记录数（子记录显示仓库名，不显示编号） */
+    /** 列表补仓库名、操作人昵称与子记录数（子记录显示仓库名，不显示编号） */
     private void fillNames(List<DevRunLogDO> rows) {
         if (rows == null || rows.isEmpty()) {
             return;
         }
         List<Long> ids = new java.util.ArrayList<>();
+        java.util.Set<Long> operatorIds = new java.util.LinkedHashSet<>();
         for (DevRunLogDO row : rows) {
             if (row.getRepositoryId() != null) {
                 ids.add(row.getRepositoryId());
+            }
+            // F-34：操作人是 0/NULL 表示系统任务，不需要查昵称
+            if (row.getOperator() != null && row.getOperator() > 0) {
+                operatorIds.add(row.getOperator());
             }
         }
         Map<Long, String> names = new java.util.HashMap<>();
@@ -291,11 +308,32 @@ public class ChannelDevRunLogService {
                         : String.valueOf(item.get("name")));
             }
         }
+        Map<Long, String> operatorNames = new java.util.HashMap<>();
+        if (!operatorIds.isEmpty()) {
+            String in = operatorIds.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(","));
+            // 用户 id 全局唯一，只取昵称展示；单租户下运行日志 tenant_id=0 而用户 tenant_id=1，按租户过滤会全部落空
+            for (Map<String, Object> item : jdbcTemplate.queryForList("SELECT id, nickname FROM system_users"
+                    + " WHERE deleted=b'0' AND id IN (" + in + ")")) {
+                operatorNames.put(((Number) item.get("id")).longValue(), item.get("nickname") == null ? null
+                        : String.valueOf(item.get("nickname")));
+            }
+        }
+        // R3-09：子记录数一次 GROUP BY 取完，避免每行一次 COUNT
+        Map<Long, Long> childCounts = new java.util.HashMap<>();
+        String parentIn = rows.stream().map(DevRunLogDO::getId).filter(java.util.Objects::nonNull)
+                .map(String::valueOf).collect(java.util.stream.Collectors.joining(","));
+        if (!parentIn.isEmpty()) {
+            for (Map<String, Object> item : jdbcTemplate.queryForList("SELECT parent_id, COUNT(*) c FROM channel_dev_run_log"
+                    + " WHERE tenant_id=? AND deleted=0 AND parent_id IN (" + parentIn + ") GROUP BY parent_id",
+                    ChannelTenantContext.tenantId())) {
+                childCounts.put(((Number) item.get("parent_id")).longValue(), ((Number) item.get("c")).longValue());
+            }
+        }
         for (DevRunLogDO row : rows) {
             row.setRepositoryName(row.getRepositoryId() == null ? null : names.get(row.getRepositoryId()));
-            row.setChildCount(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM channel_dev_run_log"
-                    + " WHERE tenant_id=? AND deleted=0 AND parent_id=?", Long.class,
-                    ChannelTenantContext.tenantId(), row.getId()));
+            Long op = row.getOperator();
+            row.setOperatorName(op == null || op <= 0 ? "系统" : operatorNames.getOrDefault(op, "用户 " + op));
+            row.setChildCount(childCounts.getOrDefault(row.getId(), 0L));
         }
     }
 

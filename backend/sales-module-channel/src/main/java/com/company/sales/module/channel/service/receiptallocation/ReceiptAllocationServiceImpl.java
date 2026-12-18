@@ -50,7 +50,7 @@ public class ReceiptAllocationServiceImpl implements ReceiptAllocationService {
         }
         ReceiptDO observedReceipt = requireReceipt(request.getReceiptId());
         ReceivablePlanDO observedPlan = requirePlan(request.getReceivablePlanId());
-        businessGuard.lockOpportunity(observedReceipt.getOpportunityId());
+        businessGuard.lockOpportunityForFinance(observedReceipt.getOpportunityId());
         ContractDO contract = contractMapper.selectForUpdate(observedPlan.getContractId());
         ReceiptDO receipt = receiptMapper.selectForUpdate(observedReceipt.getId());
         ReceivablePlanDO plan = receivablePlanMapper.selectForUpdate(observedPlan.getId());
@@ -121,7 +121,7 @@ public class ReceiptAllocationServiceImpl implements ReceiptAllocationService {
         }
         ReceiptDO observedReceipt = requireReceipt(observed.getReceiptId());
         ReceivablePlanDO observedPlan = requirePlan(observed.getReceivablePlanId());
-        businessGuard.lockOpportunity(observedReceipt.getOpportunityId());
+        businessGuard.lockOpportunityForFinance(observedReceipt.getOpportunityId());
         ContractDO contract = contractMapper.selectForUpdate(observedPlan.getContractId());
         ReceiptDO receipt = receiptMapper.selectForUpdate(observedReceipt.getId());
         ReceivablePlanDO plan = receivablePlanMapper.selectForUpdate(observedPlan.getId());

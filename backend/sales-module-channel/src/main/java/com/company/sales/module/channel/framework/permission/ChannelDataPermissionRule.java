@@ -96,7 +96,14 @@ public class ChannelDataPermissionRule implements DataPermissionRule {
                     + qualifier + ".tenant_id AND channel_scope_run.deleted=0)");
         } else {
             String parentId = PARENTS.get(tableName).replace("{table}", qualifier);
-            String visibility = businessGuard.visibility("channel_scope_op", false);
+            // F-05/P2：数据权限框架的 getExpression 拿不到 SQL 类型（SELECT/UPDATE/DELETE），
+            // 而本规则会被同时注入到对这些财务表本身的 UPDATE（MySQL 1093 self-update-in-FROM）。
+            // 因此对「会成为 UPDATE 目标」的 3 张财务规则表统一用派生表形式；SELECT 用派生表结果正确、
+            // 仅 EXPLAIN 稍重（派生表 LIMIT 巨值可被优化器穿透）。channel_payable 不在 PARENTS（不是规则表），
+            // 不会走到这里更新自身，故不纳入。
+            boolean financeUpdateTarget = Set.of("channel_receipt", "channel_invoice",
+                    "channel_finance_instruction").contains(tableName);
+            String visibility = businessGuard.visibility("channel_scope_op", false, financeUpdateTarget);
             if ("channel_opportunity_member".equals(tableName)) {
                 visibility = visibility.replace("FROM channel_opportunity_member channel_scope_member",
                         "FROM (SELECT opportunity_id,tenant_id,deleted,user_id,access_level FROM channel_opportunity_member"

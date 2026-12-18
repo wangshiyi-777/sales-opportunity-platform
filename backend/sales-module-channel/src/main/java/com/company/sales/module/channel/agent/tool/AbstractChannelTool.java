@@ -48,9 +48,18 @@ public abstract class AbstractChannelTool implements ToolExecutor {
     private final String parametersSchema;
     private final boolean readOnly;
 
-    /** 工具执行时使用的租户（多租户关闭时为 0） */
+    /**
+     * 工具执行时使用的默认租户（{@code channel.agent.tenant-id}，多租户关闭时为 0）。
+     *
+     * <p>R6-08：开启多租户后若仍写死这个静态值，工具写的 tenant_id 会与用户真实租户脱节。
+     * 因此 {@link #resolveTenantId} 优先用运行上下文里用户的真实租户；只有单租户或查不到时回退 0 / 配置值。
+     */
     @Value("${channel.agent.tenant-id:0}")
     private Long tenantId = 0L;
+    @Value("${sales.tenant.enable:true}")
+    private boolean multiTenant = true;
+    @Resource
+    private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
     @Resource
     private ChannelAgentToolLedger ledger;
     @Resource
@@ -117,13 +126,14 @@ public abstract class AbstractChannelTool implements ToolExecutor {
             return error("缺少登录用户上下文");
         }
         BUSINESS_PARAMS.set(context.getBusinessParams() == null ? Map.of() : context.getBusinessParams());
+        Long effectiveTenant = resolveTenantId(userId);
         LoginUser loginUser = new LoginUser();
         loginUser.setId(userId);
         loginUser.setUserType(2);
-        loginUser.setTenantId(tenantId);
+        loginUser.setTenantId(effectiveTenant);
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(loginUser, null, List.of()));
-        TenantContextHolder.setTenantId(tenantId);
+        TenantContextHolder.setTenantId(effectiveTenant);
         try {
             return readOnly ? text(doExecute(input)) : executeWrite(input, context, userId);
         } catch (ServiceException e) {
@@ -140,10 +150,14 @@ public abstract class AbstractChannelTool implements ToolExecutor {
 
     private String executeWrite(JSONObject input, ToolExecutionContext context, Long userId) {
         TransactionTemplate transaction = new TransactionTemplate(transactionManager);
-        String runId = context.getRunId();
-        String toolCallId = context.getToolCallId();
+        String runId = context == null ? null : context.getRunId();
+        String toolCallId = context == null ? null : context.getToolCallId();
+        // R6-09：写工具必须有 runId + toolCallId 才能：① 幂等台账（防重放重复写入，如重复登记到账）；
+        // ② 校验「执行人 == 确认人」。上下文缺失时如果照常执行，等于绕开这两道保护——因此改为
+        // fail-closed：直接拒绝，不做任何业务写入。
         if (StrUtil.hasBlank(runId, toolCallId)) {
-            return transaction.execute(status -> text(doWrite(input, null)));
+            log.warn("[{}][拒绝执行] 写工具缺少 runId/toolCallId 上下文，已 fail-closed", toolName);
+            return error("该操作缺少运行上下文（runId/toolCallId），无法保证幂等与确认人校验，已拒绝执行");
         }
         try {
             return transaction.execute(status -> {
@@ -169,9 +183,30 @@ public abstract class AbstractChannelTool implements ToolExecutor {
     /** 只读工具的实现 */
     protected abstract Object doExecute(JSONObject input);
 
-    /** 写工具的实现，requestKey 为该次调用固定的幂等键（无 run 上下文时为空） */
+    /** 写工具的实现，requestKey 为该次调用固定的幂等键（R6-09 后写工具必有 run 上下文，key 不再为空） */
     protected Object doWrite(JSONObject input, String requestKey) {
         return doExecute(input);
+    }
+
+    /**
+     * 解析本次工具调用的租户：多租户开启时用用户真实租户（查 {@code system_users}），
+     * 查不到或单租户关闭时回退到配置值（默认 0，与历史数据一致）。
+     */
+    private Long resolveTenantId(Long userId) {
+        if (!multiTenant) {
+            return 0L;
+        }
+        if (tenantId != null && tenantId > 0) {
+            return tenantId;
+        }
+        try {
+            Long userTenant = jdbcTemplate.query("SELECT tenant_id FROM system_users WHERE id=? AND deleted=0",
+                    rs -> rs.next() ? rs.getLong(1) : null, userId);
+            return userTenant == null ? 0L : userTenant;
+        } catch (RuntimeException error) {
+            log.warn("[{}][租户解析失败] 回退 0：{}", toolName, error.getMessage());
+            return 0L;
+        }
     }
 
     /** 当前登录用户（已在 execute 中重建登录态）。 */

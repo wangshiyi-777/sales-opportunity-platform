@@ -5,6 +5,7 @@ import com.company.sales.framework.common.biz.infra.logger.ApiErrorLogCommonApi;
 import com.company.sales.framework.common.enums.WebFilterOrderEnum;
 import com.company.sales.framework.web.core.filter.CacheRequestBodyFilter;
 import com.company.sales.framework.web.core.filter.DemoFilter;
+import com.company.sales.framework.web.core.filter.TraceIdFilter;
 import com.company.sales.framework.web.core.handler.GlobalExceptionHandler;
 import com.company.sales.framework.web.core.handler.GlobalResponseBodyHandler;
 import com.company.sales.framework.web.core.util.WebFrameworkUtils;
@@ -115,6 +116,16 @@ public class SalesWebAutoConfiguration {
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", config); // 对接口配置跨域设置
         return createFilterBean(new CorsFilter(source), WebFilterOrderEnum.CORS_FILTER);
+    }
+
+    /**
+     * 创建 TraceIdFilter Bean：为每个请求生成/透传 trace-id，写响应头与 MDC（R8-05）。
+     * 若监控 starter 已装配 opentelemetry 版 TraceFilter，则由其接管，这里不再重复注册。
+     */
+    @Bean
+    @ConditionalOnMissingBean(name = "traceFilter")
+    public FilterRegistrationBean<TraceIdFilter> traceIdFilter() {
+        return createFilterBean(new TraceIdFilter(), WebFilterOrderEnum.TRACE_FILTER);
     }
 
     /**

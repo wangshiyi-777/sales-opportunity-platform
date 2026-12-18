@@ -82,7 +82,9 @@ public class ChannelInvoiceService {
         if (contractId == null || (observedPlan != null && !Objects.equals(observedPlan.getContractId(), contractId))) {
             throw exception(INVALID_REFERENCE);
         }
-        ContractDO contract = lockContract(contractId);
+        // 草稿开票：业务允许在未签合同（draft/pending_sign）上先起草，故显式 allowDraft=true；
+        // 真正签发（issue）仍走严格财务写（须 signed/terminated 或他人 pending 指令）。
+        ContractDO contract = lockContract(contractId, true);
         lockActivePlans(contractId);
         if (!"own".equals(contract.getKind()) || "void".equals(contract.getStatus())) {
             throw exception(INVALID_STATE);
@@ -182,9 +184,13 @@ public class ChannelInvoiceService {
         if (!Set.of("signed", "terminated").contains(contract.getStatus())) {
             throw exception(INVALID_STATE);
         }
-        if (request.getIssuedDate().isAfter(LocalDate.now())) {
-            throw exception(INVALID_CONFIGURATION);
+        if (request.getIssuedDate() != null && request.getIssuedDate().isAfter(LocalDate.now())) {
+            throw new com.company.sales.framework.common.exception.ServiceException(
+                    INVALID_CONFIGURATION.getCode(), "开票日期不能晚于今天");
         }
+        // R2-10：开票日允许为空——Excel / 财务指令导入时原表没记开票日的，置空后前端显示「原表未记录」，
+        // 不再用导入当天冒充开票日（否则老账「距开票天」永远从导入日出算、显示成 0 天）。
+        LocalDate issuedDate = request.getIssuedDate();
         // 四期（B-2）：库上没有发票号唯一键，服务层先把「正常发票号」按租户加锁，
         // 再查是否已被其他有效发票占用；占位值（原表未记录等）允许重复。
         String invoiceNo = request.getInvoiceNo().trim();
@@ -194,7 +200,7 @@ public class ChannelInvoiceService {
         if (invoiceMapper.update(null, new LambdaUpdateWrapper<InvoiceDO>()
                 .eq(InvoiceDO::getId, current.getId()).eq(InvoiceDO::getLockVersion, version)
                 .set(InvoiceDO::getStatus, "issued").set(InvoiceDO::getInvoiceNo, invoiceNo)
-                .set(InvoiceDO::getIssuedDate, request.getIssuedDate()).set(InvoiceDO::getAttachmentFileIds, files)
+                .set(InvoiceDO::getIssuedDate, issuedDate).set(InvoiceDO::getAttachmentFileIds, files)
                 .set(InvoiceDO::getLockVersion, version + 1)) != 1) {
             throw exception(VERSION_CONFLICT);
         }
@@ -246,9 +252,14 @@ public class ChannelInvoiceService {
         if (!Set.of("draft", "issued").contains(current.getStatus())) {
             throw exception(INVALID_STATE);
         }
-        if ("issued".equals(current.getStatus()) && (!YearMonth.from(current.getIssuedDate()).equals(YearMonth.now())
-                || !redOffsets(current.getId()).isEmpty())) {
-            throw new com.company.sales.framework.common.exception.ServiceException(INVALID_STATE.getCode(), "请通过红字冲销处理该发票");
+        if ("issued".equals(current.getStatus())) {
+            // R2-10：无开票日的已开票发票（导入「原表未记录」）不能直接作废，按「非当月」处理，走红冲提示
+            boolean sameMonth = current.getIssuedDate() != null
+                    && YearMonth.from(current.getIssuedDate()).equals(YearMonth.now());
+            if (!sameMonth || !redOffsets(current.getId()).isEmpty()) {
+                throw new com.company.sales.framework.common.exception.ServiceException(INVALID_STATE.getCode(),
+                        current.getIssuedDate() == null ? "该发票开票日期原表未记录，请通过红字冲销处理" : "请通过红字冲销处理该发票");
+            }
         }
         if (request.getReason() == null || request.getReason().isBlank()) {
             throw exception(CONFIRMATION_REQUIRED);
@@ -282,9 +293,17 @@ public class ChannelInvoiceService {
         ContractDO contract = lockContract(observed.getContractId());
         lockActivePlans(contract.getId());
         InvoiceDO original = invoiceMapper.selectForUpdate(observed.getId());
-        if (original == null || !"issued".equals(original.getStatus()) || request.issuedDate().isAfter(LocalDate.now())
-                || request.issuedDate().isBefore(original.getIssuedDate())) {
+        // R2-10：原蓝票可能没有开票日（原表未记录）；有日期时才校验红票日期不早于它，无日期则跳过该比较
+        if (original == null || !"issued".equals(original.getStatus())) {
             throw exception(INVALID_STATE);
+        }
+        if (request.issuedDate().isAfter(LocalDate.now())) {
+            throw new com.company.sales.framework.common.exception.ServiceException(
+                    INVALID_STATE.getCode(), "红冲日期不能晚于今天");
+        }
+        if (original.getIssuedDate() != null && request.issuedDate().isBefore(original.getIssuedDate())) {
+            throw new com.company.sales.framework.common.exception.ServiceException(
+                    INVALID_STATE.getCode(), "红冲日期不能早于原发票的开票日期");
         }
         businessGuard.amount(request.amount(), true);
         // 四期（B-2）：红字发票号同样适用「同一租户内正常发票号唯一」；
@@ -488,11 +507,15 @@ public class ChannelInvoiceService {
     }
 
     private ContractDO lockContract(Long id) {
+        return lockContract(id, false);
+    }
+
+    private ContractDO lockContract(Long id, boolean allowDraft) {
         ContractDO observed = contractMapper.selectById(id);
         if (observed == null) {
             throw exception(CONTRACT_NOT_EXISTS);
         }
-        businessGuard.lockOpportunity(observed.getOpportunityId());
+        businessGuard.lockOpportunityForFinance(observed.getOpportunityId(), allowDraft);
         ContractDO current = contractMapper.selectForUpdate(id);
         if (current == null) {
             throw exception(CONTRACT_NOT_EXISTS);

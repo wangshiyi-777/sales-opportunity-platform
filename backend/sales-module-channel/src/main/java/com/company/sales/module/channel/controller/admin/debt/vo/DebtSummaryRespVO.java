@@ -37,6 +37,13 @@ public class DebtSummaryRespVO {
     @Schema(description = "其中项目抵债（repay_kind=offset）")
     private BigDecimal offsetRepaidAmount;
 
+    @Schema(description = "今年已还合计（只统计当年 repaid_date，用于「今年已还」展示）")
+    private BigDecimal repaidThisYearAmount;
+    @Schema(description = "今年已还中的现金（repay_kind=cash）")
+    private BigDecimal cashRepaidThisYearAmount;
+    @Schema(description = "今年已还中的项目抵债（repay_kind=offset）")
+    private BigDecimal offsetRepaidThisYearAmount;
+
     @Schema(description = "还欠 = 欠款合计 − 已还")
     private BigDecimal outstandingAmount;
 

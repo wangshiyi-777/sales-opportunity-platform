@@ -26,7 +26,7 @@ public class ChannelYearSummaryController {
 
     @GetMapping("/get")
     @Operation(summary = "年终总结（签约数/额、回款、新增渠道、追回欠款、风险项）")
-    @PreAuthorize("@ss.hasPermission('channel:year-summary:query')")
+    @PreAuthorize("@ss.hasPermission('channel:year-summary:query') && @ss.hasPermission('channel:finance:secret')")
     public CommonResult<YearSummaryRespVO> get(@RequestParam("year") Integer year) {
         return success(yearSummaryService.get(year));
     }

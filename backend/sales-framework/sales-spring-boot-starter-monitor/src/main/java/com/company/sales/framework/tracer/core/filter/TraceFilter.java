@@ -25,7 +25,11 @@ public class TraceFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws IOException, ServletException {
         // 设置响应 traceId
-        response.addHeader(HEADER_NAME_TRACE_ID, TracerUtils.getTraceId());
+        // 未接入 opentelemetry 时 traceId 为空，不写空头，避免与 web 层 TraceIdFilter 重复出现空的 trace-id
+        String traceId = TracerUtils.getTraceId();
+        if (traceId != null && !traceId.isBlank()) {
+            response.setHeader(HEADER_NAME_TRACE_ID, traceId);
+        }
         // 继续过滤
         chain.doFilter(request, response);
     }

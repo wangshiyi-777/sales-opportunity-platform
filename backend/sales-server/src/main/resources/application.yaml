@@ -3,7 +3,11 @@ spring:
     name: sales-server
 
   profiles:
-    active: local
+    # R9-12：不再默认 local（local 会开启 mock 登录 Bearer test1、Actuator * 与无密 Druid，
+    # 手动启动若忘记加 ,server 会把这套不安全配置暴露到线上）。
+    # 请显式指定：本地开发用 SPRING_PROFILES_ACTIVE=local，线上由 deploy/tencent/docker-compose.yml
+    # 显式注入 SPRING_PROFILES_ACTIVE=local,server，故不受此处默认值影响。
+    active: ${SPRING_PROFILES_ACTIVE:}
 
   main:
     allow-circular-references: true # 允许循环依赖，因为项目是三层架构，无法避免这个情况。
@@ -30,6 +34,13 @@ spring:
     type: REDIS
     redis:
       time-to-live: 1h # 设置过期时间为 1 小时
+
+# Tomcat：允许查询串里出现未编码的 [ ]（部分第三方客户端会拼接数组参数，
+# 否则 Tomcat 直接返回 HTML 400，前端拿到非 JSON 无法解析，R8-04）。
+# 注意：必须在顶层 server.tomcat 下，放在 spring: 里不生效。
+server:
+  tomcat:
+    relaxed-query-chars: "[,]"
 
 --- #################### 接口文档配置 ####################
 

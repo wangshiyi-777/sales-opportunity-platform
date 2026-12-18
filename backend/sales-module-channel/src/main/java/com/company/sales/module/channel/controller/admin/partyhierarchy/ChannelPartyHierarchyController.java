@@ -35,7 +35,7 @@ public class ChannelPartyHierarchyController {
 
     @GetMapping("/debt")
     @Operation(summary = "欠款按上级汇总（下级计入上级）")
-    @PreAuthorize("@ss.hasPermission('channel:party-hierarchy:query')")
+    @PreAuthorize("@ss.hasPermission('channel:party-hierarchy:query') && @ss.hasPermission('channel:finance:secret')")
     public CommonResult<List<PartyHierarchyDebtRespVO>> debt() {
         return success(hierarchyService.debt());
     }

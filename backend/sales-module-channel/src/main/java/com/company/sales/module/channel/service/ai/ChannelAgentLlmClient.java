@@ -330,7 +330,7 @@ public class ChannelAgentLlmClient {
     public boolean currentModelBlocked() {
         try {
             Long modelId = defaultModelId();
-            return modelId != null && guard.blocked(modelId);
+            return modelId != null && guard.peekBlocked(modelId);
         } catch (RuntimeException error) {
             return false;
         }

@@ -33,8 +33,6 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /**
  * 导入草稿：上传后后台解析（规则 + AI + 校验），用户逐行确认后再提交。
@@ -46,7 +44,6 @@ import java.util.concurrent.Executors;
 public class ChannelImportDraftService {
 
     private static final int BATCH_SIZE = 15;
-    private static final int THREADS = 4;
 
     @Resource private JdbcTemplate jdbcTemplate;
     @Resource private ChannelBusinessGuard businessGuard;
@@ -56,7 +53,10 @@ public class ChannelImportDraftService {
     @Resource private RowValidator validator;
     @Resource private ChannelExcelImportService excelImportService;
 
-    private final ExecutorService pool = Executors.newFixedThreadPool(THREADS);
+    /** 后台解析线程池（Spring 托管、有界队列、优雅停机，R6-15） */
+    @org.springframework.beans.factory.annotation.Qualifier("channelImportDraftExecutor")
+    @Resource
+    private org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor pool;
 
     /** 上传文件，建草稿并开始后台解析 */
     @Transactional(rollbackFor = Exception.class)
@@ -89,7 +89,16 @@ public class ChannelImportDraftService {
         }, keyHolder);
         Long draftId = keyHolder.getKey().longValue();
         Long tenantId = ChannelTenantContext.tenantId();
-        pool.submit(() -> runParse(draftId, bytes, fileName, userId, tenantId));
+        try {
+            pool.submit(() -> runParse(draftId, bytes, fileName, userId, tenantId));
+        } catch (java.util.concurrent.RejectedExecutionException rejected) {
+            // 队列满：把刚建的草稿标失败，避免永远「解析中」（P1-9）
+            jdbcTemplate.update("UPDATE channel_import_draft SET status='failed', error=? WHERE tenant_id=? AND id=?",
+                    "解析队列已满，请稍后重新导入", tenantId, draftId);
+            throw new com.company.sales.framework.common.exception.ServiceException(
+                    com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_STATE.getCode(),
+                    "解析队列已满，请稍后重新导入");
+        }
         return draftId;
     }
 

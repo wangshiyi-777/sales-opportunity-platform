@@ -47,12 +47,17 @@ public class ChannelDevRepositoryService {
     @Resource private ChannelDevRunLogService runLogService;
     @Resource private ChannelDevBrowseService browseService;
 
-    /** 异步同步用的线程池（4 个足够，同步很少并发） */
-    private final java.util.concurrent.ExecutorService syncPool = java.util.concurrent.Executors.newFixedThreadPool(2, runnable -> {
-        Thread thread = new Thread(runnable, "dev-catalog-sync");
-        thread.setDaemon(true);
-        return thread;
-    });
+    /** 异步同步用的线程池（Spring 托管、有界队列、优雅停机，R6-15）。 */
+    @org.springframework.beans.factory.annotation.Qualifier("channelDevSyncExecutor")
+    @Resource
+    private org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor syncPool;
+
+    /** 防并发重入（P1-8）：按租户记录「正在跑的目录同步运行记录编号」，多租户下互不干扰。 */
+    private final java.util.concurrent.ConcurrentHashMap<Long, Long> syncInFlight =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** 进程启动时刻：启动清理只处理早于此刻的残留 running 记录（P1-7）。 */
+    private final java.time.LocalDateTime processStartTime = java.time.LocalDateTime.now();
 
     /** 一次同步的结果 */
     public record SyncResult(int fetched, int created, int updated, int removed, boolean incremental) {
@@ -70,18 +75,89 @@ public class ChannelDevRepositoryService {
     public Long syncCatalogAsync() {
         businessGuard.requirePermission("channel:project-dev:update");
         Long tenantId = ChannelTenantContext.tenantId();
-        Long runId = runLogService.start("catalog_sync", "manual", null, null, 0);
-        syncPool.submit(() -> {
-            com.company.sales.framework.tenant.core.context.TenantContextHolder.setTenantId(tenantId);
+        // 防重入：已在同步则直接复用当前运行记录，避免连点触发多份全量同步。
+        // 先占位（CAS）再落运行记录：占位成功者才 start，避免重复 start 出多条记录却只有一条真正跑。
+        Long existing = syncInFlight.get(tenantId);
+        if (existing != null) {
+            return existingOrStarting(existing);
+        }
+        // 用一个临时哨兵（0L）占位，成功后替换为真实 runId
+        Long sentinel = 0L;
+        Long raced = syncInFlight.putIfAbsent(tenantId, sentinel);
+        if (raced != null) {
+            return existingOrStarting(raced);
+        }
+        Long runId;
+        try {
+            runId = runLogService.start("catalog_sync", "manual", null, null, 0);
+            syncInFlight.put(tenantId, runId);
+        } catch (RuntimeException startError) {
+            syncInFlight.remove(tenantId, sentinel);
+            throw startError;
+        }
+        try {
+            syncPool.execute(() -> {
+                com.company.sales.framework.tenant.core.context.TenantContextHolder.setTenantId(tenantId);
+                try {
+                    syncInternal(false, runId);
+                } catch (RuntimeException error) {
+                    log.warn("[syncCatalogAsync][同步失败：{}]", error.getMessage());
+                } finally {
+                    syncInFlight.remove(tenantId, runId);
+                    com.company.sales.framework.tenant.core.context.TenantContextHolder.clear();
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException rejected) {
+            // 线程池拒绝（队列满/停机）：清掉占位、把刚建的运行记录标失败，并回友好提示
+            syncInFlight.remove(tenantId, runId);
             try {
-                syncInternal(false, runId);
-            } catch (RuntimeException error) {
-                log.warn("[syncCatalogAsync][同步失败：{}]", error.getMessage());
-            } finally {
-                com.company.sales.framework.tenant.core.context.TenantContextHolder.clear();
+                runLogService.finish(runId, "failed", "队列已满，同步未启动", null, "任务队列已满，请稍后再试",
+                        null, null, null, System.currentTimeMillis());
+            } catch (RuntimeException ignore) {
+                // 标记失败失败也不阻塞返回
             }
-        });
+            throw new com.company.sales.framework.common.exception.ServiceException(
+                    com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_STATE.getCode(),
+                    "同步队列已满，请稍后再试");
+        }
         return runId;
+    }
+
+    /** 已占用时：真实 runId 直接复用；哨兵 0L 表示「同步正在启动中」，回友好提示（P2-2）。 */
+    private Long existingOrStarting(Long inFlight) {
+        if (inFlight != null && inFlight > 0) {
+            return inFlight;
+        }
+        throw new com.company.sales.framework.common.exception.ServiceException(
+                com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_STATE.getCode(),
+                "同步正在启动中，请稍候");
+    }
+
+    /**
+     * 启动自愈：把上次进程异常退出时残留的 {@code status='running'} 运行记录标记为失败（R6-15）。
+     *
+     * <p>只改数据库状态、不触碰业务数据；仅在本实例启动时跑一次。带时间窗
+     * （只处理 {@code started_time} 早于本进程启动时刻的记录），避免误伤其它并发实例刚起的任务；
+     * 租户维度走单/多租户统一谓词（{@link ChannelTenantContext#tenantScope}），只清本可见租户范围。
+     * 注：线上为单实例部署；若将来多实例，此清理仍需按 started_time 窗口逐实例核对后再启用。
+     */
+    @org.springframework.context.event.EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
+    public void markStaleRunningOnStartup() {
+        try {
+            java.time.LocalDateTime processStart = processStartTime;
+            String staleError = "任务在服务重启前未正常结束，已自动标记为失败";
+            int affected = jdbcTemplate.update("UPDATE channel_dev_run_log l SET status='failed',"
+                            + " error=COALESCE(NULLIF(l.error,''), ?), update_time=NOW()"
+                            + " WHERE l.status='running' AND l.deleted=0"
+                            + " AND l.started_time IS NOT NULL AND l.started_time < ?"
+                            + " AND " + ChannelTenantContext.tenantScope("l"),
+                    staleError, processStart);
+            if (affected > 0) {
+                log.warn("[markStaleRunningOnStartup][启动清理] 发现 {} 条重启前卡在 running 的运行记录，已标记失败", affected);
+            }
+        } catch (RuntimeException error) {
+            log.warn("[markStaleRunningOnStartup][清理失败：{}]", error.getMessage());
+        }
     }
 
     /** 增量同步：按最近活动时间倒序翻页，翻到活动时间早于上次同步就停 */
@@ -99,6 +175,7 @@ public class ChannelDevRepositoryService {
         businessGuard.requirePermission("channel:project-dev:update");
         Long tenantId = ChannelTenantContext.tenantId();
         Long runId = runLogService.start("default_branch_backfill", "manual", null, null, 0);
+        try {
         syncPool.submit(() -> {
             com.company.sales.framework.tenant.core.context.TenantContextHolder.setTenantId(tenantId);
             long startedMs = System.currentTimeMillis();
@@ -119,6 +196,11 @@ public class ChannelDevRepositoryService {
                 com.company.sales.framework.tenant.core.context.TenantContextHolder.clear();
             }
         });
+        } catch (java.util.concurrent.RejectedExecutionException rejected) {
+            runLogService.finish(runId, "failed", "队列已满，请稍后再试", null, rejected.getMessage(),
+                    null, null, null, System.currentTimeMillis());
+            throw new com.company.sales.framework.common.exception.ServiceException(429, "队列已满，请稍后再试");
+        }
         return runId;
     }
 
@@ -199,7 +281,9 @@ public class ChannelDevRepositoryService {
                         stop = true;
                         break;
                     }
-                    seen.add(remote.id());
+                    if (remote.id() == null || !seen.add(remote.id())) {
+                        continue;
+                    }
                     fetched++;
                     if (upsert(remote)) {
                         created++;
@@ -243,23 +327,46 @@ public class ChannelDevRepositoryService {
     private boolean upsert(CodeupClient.Repository remote) {
         DevRepositoryDO existing = repositoryMapper.selectByCodeupId(remote.id());
         if (existing == null) {
-            repositoryMapper.insert(DevRepositoryDO.builder()
-                    .codeupRepositoryId(remote.id()).name(StrUtil.maxLength(remote.name(), 200))
-                    .pathWithNamespace(StrUtil.maxLength(remote.pathWithNamespace(), 500))
-                    .description(StrUtil.maxLength(remote.description(), 1000))
-                    .webUrl(StrUtil.maxLength(remote.webUrl(), 500))
-                    .defaultBranch(StrUtil.maxLength(remote.defaultBranch(), 128))
-                    .visibility(StrUtil.maxLength(remote.visibility(), 32)).archived(remote.archived())
-                    .lastActivityAt(remote.lastActivityAt()).remoteDeleted(false)
-                    .matchStatus("unanalyzed")
-                    // 只有新插入的仓库才自动分析；已归档的先不入队
-                    .analysisStatus(Boolean.TRUE.equals(remote.archived()) ? "none" : "queued")
-                    .analysisAttempts(0).manualQueued(false).build());
-            // 列表接口不返回 defaultBranch：新仓库用分支列表回填一次
-            if (remote.id() != null) {
-                browseService.fillDefaultBranch(repositoryMapper.selectByCodeupId(remote.id()));
+            // 若存在软删记录（deleted = b'1'），直接复活并刷新，避免撞唯一索引 uk_dev_repository(tenant_id, codeup_repository_id)
+            Map<String, Object> softDeleted = findSoftDeletedRow(remote.id());
+            if (softDeleted != null) {
+                reviveSoftDeleted(((Number) softDeleted.get("id")).longValue(),
+                        ((Number) softDeleted.get("tenant_id")).longValue(), remote);
+                return false;
             }
-            return true;
+            try {
+                repositoryMapper.insert(DevRepositoryDO.builder()
+                        .codeupRepositoryId(remote.id()).name(StrUtil.maxLength(remote.name(), 200))
+                        .pathWithNamespace(StrUtil.maxLength(remote.pathWithNamespace(), 500))
+                        .description(StrUtil.maxLength(remote.description(), 1000))
+                        .webUrl(StrUtil.maxLength(remote.webUrl(), 500))
+                        .defaultBranch(StrUtil.maxLength(remote.defaultBranch(), 128))
+                        .visibility(StrUtil.maxLength(remote.visibility(), 32)).archived(remote.archived())
+                        .lastActivityAt(remote.lastActivityAt()).remoteDeleted(false)
+                        .matchStatus("unanalyzed")
+                        // 只有新插入的仓库才自动分析；已归档的先不入队
+                        .analysisStatus(Boolean.TRUE.equals(remote.archived()) ? "none" : "queued")
+                        .analysisAttempts(0).manualQueued(false).build());
+                // 列表接口不返回 defaultBranch：新仓库用分支列表回填一次
+                if (remote.id() != null) {
+                    browseService.fillDefaultBranch(repositoryMapper.selectByCodeupId(remote.id()));
+                }
+                return true;
+            } catch (org.springframework.dao.DuplicateKeyException dup) {
+                // 并发同步或软删/默认租户(0)竞态兜底：重新定位已有记录改为复活/更新，不再让整批同步崩溃
+                DevRepositoryDO concurrent = repositoryMapper.selectByCodeupId(remote.id());
+                if (concurrent != null) {
+                    existing = concurrent;
+                } else {
+                    Map<String, Object> raceRow = findAnyRowByCodeupId(remote.id());
+                    if (raceRow != null) {
+                        reviveSoftDeleted(((Number) raceRow.get("id")).longValue(),
+                                ((Number) raceRow.get("tenant_id")).longValue(), remote);
+                        return false;
+                    }
+                    throw dup;
+                }
+            }
         }
         DevRepositoryDO update = new DevRepositoryDO();
         update.setId(existing.getId());
@@ -274,6 +381,58 @@ public class ChannelDevRepositoryService {
         update.setRemoteDeleted(false);
         repositoryMapper.updateById(update);
         return false;
+    }
+
+    private Map<String, Object> findSoftDeletedRow(Long codeupRepositoryId) {
+        if (codeupRepositoryId == null) {
+            return null;
+        }
+        Long tenantId = ChannelTenantContext.tenantId();
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
+                "SELECT id, tenant_id FROM channel_dev_repository WHERE tenant_id = ? AND codeup_repository_id = ? AND deleted = b'1' LIMIT 1",
+                tenantId, codeupRepositoryId);
+        if (rows.isEmpty() && !Long.valueOf(0L).equals(tenantId)) {
+            // 关闭多租户（sales.tenant.enable=false）时，MyBatis-Plus INSERT 不写 tenant_id，库内落库值为默认 0，
+            // 而 HTTP 请求头仍可能携带 tenant-id: 1；回退查 tenant_id = 0 的软删行，避免撞 uk_dev_repository('0-xxx')
+            rows = jdbcTemplate.queryForList(
+                    "SELECT id, tenant_id FROM channel_dev_repository WHERE tenant_id = 0 AND codeup_repository_id = ? AND deleted = b'1' LIMIT 1",
+                    codeupRepositoryId);
+        }
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    private Map<String, Object> findAnyRowByCodeupId(Long codeupRepositoryId) {
+        if (codeupRepositoryId == null) {
+            return null;
+        }
+        Long tenantId = ChannelTenantContext.tenantId();
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
+                "SELECT id, tenant_id FROM channel_dev_repository WHERE tenant_id = ? AND codeup_repository_id = ? LIMIT 1",
+                tenantId, codeupRepositoryId);
+        if (rows.isEmpty() && !Long.valueOf(0L).equals(tenantId)) {
+            rows = jdbcTemplate.queryForList(
+                    "SELECT id, tenant_id FROM channel_dev_repository WHERE tenant_id = 0 AND codeup_repository_id = ? LIMIT 1",
+                    codeupRepositoryId);
+        }
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    private void reviveSoftDeleted(Long id, Long rowTenantId, CodeupClient.Repository remote) {
+        jdbcTemplate.update(
+                "UPDATE channel_dev_repository SET deleted = b'0', remote_deleted = b'0', name = ?, path_with_namespace = ?,"
+                        + " description = ?, web_url = ?, default_branch = COALESCE(NULLIF(?, ''), default_branch),"
+                        + " visibility = ?, archived = ?, last_activity_at = ?, update_time = NOW()"
+                        + " WHERE id = ? AND tenant_id = ?",
+                StrUtil.maxLength(remote.name(), 200),
+                StrUtil.maxLength(remote.pathWithNamespace(), 500),
+                StrUtil.maxLength(remote.description(), 1000),
+                StrUtil.maxLength(remote.webUrl(), 500),
+                StrUtil.maxLength(remote.defaultBranch(), 128),
+                StrUtil.maxLength(remote.visibility(), 32),
+                Boolean.TRUE.equals(remote.archived()),
+                remote.lastActivityAt(),
+                id,
+                rowTenantId);
     }
 
     private int markRemoved(Set<Long> seen) {

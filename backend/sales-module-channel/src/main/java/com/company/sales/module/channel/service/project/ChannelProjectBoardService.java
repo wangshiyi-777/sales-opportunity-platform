@@ -21,7 +21,6 @@ import java.util.Map;
 import static com.company.sales.framework.common.exception.util.ServiceExceptionUtil.exception;
 import static com.company.sales.module.channel.enums.ErrorCodeConstants.BUSINESS_ACCESS_DENIED;
 import static com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_REFERENCE;
-import static com.company.sales.module.channel.service.amount.ChannelAmountSql.*;
 
 /**
  * 「项目」列表：一个商机就是一个项目，从线索一直到收完钱。
@@ -43,12 +42,9 @@ public class ChannelProjectBoardService {
     private com.company.sales.module.channel.service.permission.ChannelPriceMasker priceMasker;
 
     /**
-     * 四期（B-30）：看板一行一次 relation() 是 N+1。用线程内缓存把同一请求里
-     * 同一个商机的计算摊掉（Tomcat 线程复用，所以每次 board() 结束时清空）。
+     * P2：relation()/canWriteCommercial() 现在由 ChannelAccessContext 在请求内自行缓存
+     * （同一请求同一商机只算一次），看板不再需要另建线程内 Map，直接在循环里调用即可。
      */
-    private static final ThreadLocal<java.util.Map<String,
-            com.company.sales.module.channel.service.permission.ChannelAccessContext.Relation>> RELATIONS =
-            ThreadLocal.withInitial(java.util.HashMap::new);
     /** 四期：本单关系判定（下发 relation / 许可位） */
     @Resource
     private com.company.sales.module.channel.service.permission.ChannelAccessContext accessContext;
@@ -60,201 +56,204 @@ public class ChannelProjectBoardService {
     @Resource
     private ChannelOpportunityInsightService insightService;
 
-    public ChannelProjectBoardRespVO board(ChannelProjectBoardReqVO request) {
-        // 四期（B-30）：线程复用，进入时清一次，保证不串到上一次请求
-        RELATIONS.remove();
-        try {
-            return doBoard(request);
-        } finally {
-            RELATIONS.remove();
-        }
+    /**
+     * R5-08：能力位与当前用户在看板主查询里只取一次，避免逐行重复问权限接口。
+     *
+     * @param userId           当前登录用户（无登录态时为 null）
+     * @param secret           是否总控（channel:finance:secret）
+     * @param contract         是否可看合同经办（channel:finance:contract）
+     * @param presales         是否可看售前（channel:finance:presales）
+     * @param canCreateProject 是否可立项（channel:project:create）
+     */
+    private record BoardCaps(boolean secret, boolean contract, boolean presales, boolean canCreateProject,
+                             Long userId) {
     }
 
+    private BoardCaps caps() {
+        return new BoardCaps(priceMasker.secret(), priceMasker.contract(), priceMasker.presales(),
+                businessGuard.hasPermission("channel:project:create"),
+                com.company.sales.framework.security.core.util.SecurityFrameworkUtils.getLoginUserId());
+    }
+
+    private ChannelProjectBoardInsightLoader insightLoader() {
+        return new ChannelProjectBoardInsightLoader(insightService);
+    }
+
+    private ChannelProjectPeekLoader peekLoader() {
+        return new ChannelProjectPeekLoader(jdbcTemplate, accessContext);
+    }
+
+    public ChannelProjectBoardRespVO board(ChannelProjectBoardReqVO request) {
+        return doBoard(request);
+    }
+
+    /**
+     * 看板主查询。
+     *
+     * <p>行为（R5-08/R8-01/R8-02 + P0-3）：先用 {@code businessGuard.visibility} 把「本用户可见的全部商机 id」
+     * 一次取回（SQL 层只下推租户 + 可见性，不下推 tab/关键词/渠道），再分块（每块 500）批量挂派生表聚合
+     * → 逐行脱敏 → 算关系/许可位/分类。计数（counts）与当前页都来自这同一遍「全可见集」遍历：
+     * counts 因此是「可见全量」口径，不受当前筛选影响；行级筛选（tab/关键词/渠道/里程碑/我的/卡点）
+     * 全部在脱敏之后于 {@link #match} 判断，避免用脱敏前的渠道名/ID 下推筛选被 counts 反推。
+     *
+     * <p>取舍：脱敏正确性优先，故对「全可见集」在内存里筛选与分页（分页偏移用 long、受请求 @Max 约束）；
+     * 关联子查询已由「每行 24+」改为派生表整表 LEFT JOIN，无逐行 N+1。当单租户可见商机规模
+     * {@code > 2000} 时需要再做优化（例如把 tab 分类与 counts 下推到 SQL 聚合）。
+     */
     private ChannelProjectBoardRespVO doBoard(ChannelProjectBoardReqVO request) {
         businessGuard.requirePermission("channel:opportunity:query");
-        List<ChannelProjectBoardRespVO.Row> rows = loadRows();
-        enrichInsights(rows);
-        rows.forEach(row -> {
-            // 三期：按「这一单」的有效关系脱敏（一人多职防串单），比单纯看账号能力更严
-            priceMasker.maskBoardRowFor(row, row.getOpportunityId());
-            // 四期：下发单行许可位，前端据此精确控制按钮（不靠全局角色猜）
-            fillPermissions(row);
-            classify(row);
-            if (!priceMasker.contract()) {
-                row.setSignedContractCount(null);
-                row.setPendingContractCount(null);
-                row.getSegments().remove("collect");
-            }
-        });
+        long pageNo = request.getPageNo() == null || request.getPageNo() < 1 ? 1L : request.getPageNo().longValue();
+        long pageSize = request.getPageSize() == null || request.getPageSize() < 1 ? 20L : request.getPageSize().longValue();
+
+        // 全可见集（SQL 只带租户+可见性）→ 分块批量派生表聚合 → 逐行脱敏 → 分类 → 计数 + 内存筛选/分页。
+        // 之所以不下推 tab/关键词/渠道：这些依赖脱敏结果，必须先脱敏再判断（P0-3 防反推）。
+        List<Long> candidates = loadCandidateIds(request);
+        // R5-08：洞察（欠款/卡点/风险）对整张看板只算一次——原来每 500 行一块算一次，
+        // 每次内部都要重算欠款明细与风险清单，翻页越深越浪费。
+        Map<Long, OpportunityInsightRespVO> insights = insightLoader().load(candidates);
+        List<ChannelProjectBoardRespVO.Row> filteredRows = new ArrayList<>();
+        Map<String, Integer> counts = enrichCountAndFilter(candidates, filteredRows, request, caps(), insights);
 
         ChannelProjectBoardRespVO resp = new ChannelProjectBoardRespVO();
-        resp.setCounts(counts(rows));
-
-        List<ChannelProjectBoardRespVO.Row> filtered = rows.stream().filter(row -> match(row, request)).toList();
-        resp.setTotal((long) filtered.size());
-        resp.setRows(page(filtered, request));
+        resp.setCounts(counts);
+        long from = Math.multiplyExact(Math.max(0L, pageNo - 1L), pageSize);
+        resp.setTotal((long) filteredRows.size());
+        if (from >= filteredRows.size()) {
+            resp.setRows(new ArrayList<>());
+        } else {
+            int start = (int) from;
+            int end = (int) Math.min((long) filteredRows.size(), from + pageSize);
+            resp.setRows(new ArrayList<>(filteredRows.subList(start, end)));
+        }
         return resp;
+    }
+
+    /**
+     * 本用户「可见的全部商机」id（按 id 倒序）。
+     *
+     * <p>只带租户 + 可见性谓词，作为 counts 与当前页的共同来源；所有业务筛选（tab/渠道/关键词/
+     * 里程碑超期/我的/卡点）都在脱敏之后于 {@link #match} 判断，避免用脱敏前的渠道名/ID 下推筛选
+     * 被 counts 反推（P0-3）。
+     */
+    private List<Long> loadCandidateIds(ChannelProjectBoardReqVO request) {
+        // 只带租户 + 可见性谓词：这是「本用户可见的全部商机」集合，counts 与当前页都从这里派生，
+        // 不再把 tab/关键词/渠道/里程碑等条件下推（那些依赖脱敏结果，必须脱敏后判断，P0-3）。
+        String sql = "SELECT op.id FROM channel_opportunity op WHERE op.tenant_id=? AND op.deleted=0 AND "
+                + businessGuard.visibility("op", false) + " ORDER BY op.id DESC";
+        return jdbcTemplate.queryForList(sql, Long.class, ChannelTenantContext.tenantId());
+    }
+
+    /**
+     * 对候选 id 分块加载（每块 500，控制 IN 长度），脱敏、算关系/许可位/分类，
+     * 一边累计计数、一边按 {@link #match} 收集进当前筛选结果 {@code matchedRows}。
+     *
+     * <p>只做一次全量遍历：计数与当前页来自同一遍计算，避免重复全表扫描（R8-02）。
+     */
+    private Map<String, Integer> enrichCountAndFilter(List<Long> candidates,
+                                                      List<ChannelProjectBoardRespVO.Row> matchedRows,
+                                                      ChannelProjectBoardReqVO request,
+                                                      BoardCaps caps,
+                                                      Map<Long, OpportunityInsightRespVO> insights) {
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        counts.put("all", 0);
+        for (String tab : List.of("talking", "signed", "delivering", "collecting", "settled", "lost")) {
+            counts.put(tab, 0);
+        }
+        counts.put("overdue", 0);
+        counts.put("stale", 0);
+        counts.put("big", 0);
+        if (candidates == null || candidates.isEmpty()) {
+            return counts;
+        }
+        Map<String, String> stageLabels = dictLabels("channel_opportunity_stage");
+        Map<Long, String> owners = ownerNames();
+        int chunk = 500;
+        for (int i = 0; i < candidates.size(); i += chunk) {
+            List<Long> slice = candidates.subList(i, Math.min(candidates.size(), i + chunk));
+            List<ChannelProjectBoardRespVO.Row> rows = loadRows(slice, stageLabels, owners);
+            // R5-08：整块先一次性预热 relation / 可写位 / 财务写位，之后逐行 maskBoardRowFor 只命中请求级缓存，
+            // 不再逐行查库（原来每行要打好几次 SQL）。无请求上下文时 prefetchExport 内部直接返回，
+            // 逐行路径与改造前逐字一致，不改变任何判定结果。
+            priceMasker.prefetchExport(slice);
+            ChannelProjectBoardInsightLoader.applyTo(rows, insights);
+            for (ChannelProjectBoardRespVO.Row row : rows) {
+                priceMasker.maskBoardRowFor(row, row.getOpportunityId());
+                fillPermissions(row, caps);
+                classify(row);
+                if (!caps.contract()) {
+                    row.setSignedContractCount(null);
+                    row.setPendingContractCount(null);
+                    row.getSegments().remove("collect");
+                }
+                // 计数（全量口径）
+                if (!"lost".equals(row.getTab())) {
+                    counts.merge("all", 1, Integer::sum);
+                }
+                counts.merge(row.getTab(), 1, Integer::sum);
+                if (zero(row.getOverdueAmount()).signum() > 0) {
+                    counts.merge("overdue", 1, Integer::sum);
+                }
+                if (staleFollow(row)) {
+                    counts.merge("stale", 1, Integer::sum);
+                }
+                if (bigDeal(row)) {
+                    counts.merge("big", 1, Integer::sum);
+                }
+                // 当前页筛选
+                if (match(row, request, caps)) {
+                    matchedRows.add(row);
+                }
+            }
+        }
+        return counts;
     }
 
     // ---------------------------------------------------------------- 取数
 
-    private List<ChannelProjectBoardRespVO.Row> loadRows() {
-        String signedCount = "(SELECT COUNT(*) FROM channel_contract c WHERE c.opportunity_id=op.id AND c.tenant_id=op.tenant_id"
-                + " AND c.deleted=0 AND c.kind='own' AND " + SIGNED + ")";
-        String pendingCount = "(SELECT COUNT(*) FROM channel_contract c WHERE c.opportunity_id=op.id AND c.tenant_id=op.tenant_id"
-                + " AND c.deleted=0 AND c.kind='own' AND c.status IN ('draft','pending_sign'))";
-        String contractAmount = "(SELECT SUM(" + EFFECTIVE_AMOUNT + ") FROM channel_contract c WHERE c.opportunity_id=op.id"
-                + " AND c.tenant_id=op.tenant_id AND c.deleted=0 AND c.kind='own' AND " + SIGNED + ")";
-        String upstreamAmount = "(SELECT SUM(" + EFFECTIVE_AMOUNT + ") FROM channel_contract c WHERE c.opportunity_id=op.id"
-                + " AND c.tenant_id=op.tenant_id AND c.deleted=0 AND c.kind='upstream' AND " + SIGNED + ")";
-        String invoicedAmount = "(SELECT COALESCE(SUM(IF(i.status='red_offset',-i.amount,i.amount)),0) FROM channel_invoice i WHERE i.opportunity_id=op.id"
-                + " AND i.tenant_id=op.tenant_id AND i.deleted=0 AND i.status IN ('issued','red_offset'))";
-        String receivedAmount = "(SELECT SUM(" + CONTRACT_RECEIVED + ") FROM channel_contract c WHERE c.opportunity_id=op.id"
-                + " AND c.tenant_id=op.tenant_id AND c.deleted=0 AND c.kind='own' AND " + SIGNED + ")";
-        String planJoin = " FROM channel_receivable_plan p JOIN channel_contract c ON c.id=p.contract_id AND c.tenant_id=p.tenant_id"
-                + " WHERE c.opportunity_id=op.id AND c.tenant_id=op.tenant_id AND c.deleted=0 AND c.kind='own' AND " + SIGNED
-                + " AND p.deleted=0 AND p.status='active'";
-        String deductedAmount = "(SELECT COALESCE(SUM(" + CONTRACT_DEDUCTED + "),0) FROM channel_contract c WHERE c.opportunity_id=op.id"
-                + " AND c.tenant_id=op.tenant_id AND c.deleted=0 AND c.kind='own' AND " + SIGNED + ")";
-        String plannedAmount = "(SELECT COALESCE(SUM(p.amount),0)" + planJoin + ")";
-        String unreceivedPlan = "(SELECT COALESCE(SUM(p.amount - " + PLAN_SETTLED + "),0)" + planJoin + ")";
-        String overdueAmount = "(SELECT COALESCE(SUM(p.amount - " + PLAN_SETTLED + "),0)" + planJoin + " AND " + PLAN_OVERDUE + ")";
-        String lastProject = "(SELECT pr.%s FROM channel_project pr WHERE pr.opportunity_id=op.id AND pr.tenant_id=op.tenant_id"
-                + " AND pr.deleted=0 ORDER BY pr.id DESC LIMIT 1)";
-        String lastProjectId = "(SELECT pr.id FROM channel_project pr WHERE pr.opportunity_id=op.id AND pr.tenant_id=op.tenant_id"
-                + " AND pr.deleted=0 ORDER BY pr.id DESC LIMIT 1)";
-        // 当前里程碑：优先进行中的，没有就第一个未开始的
-        String currentMilestone = "COALESCE("
-                + "(SELECT a.name FROM channel_acceptance a WHERE a.project_id=" + lastProjectId
-                + " AND a.tenant_id=op.tenant_id AND a.deleted=0 AND a.status='in_progress' ORDER BY a.sort_no,a.id LIMIT 1),"
-                + "(SELECT a.name FROM channel_acceptance a WHERE a.project_id=" + lastProjectId
-                + " AND a.tenant_id=op.tenant_id AND a.deleted=0 AND a.status='not_started' ORDER BY a.sort_no,a.id LIMIT 1))";
-        // 当前里程碑超期天数：计划日期早于今天且未完成 = 今天 - 计划日期，否则为空
-        String milestoneOverdueDays = "(SELECT CASE WHEN a.planned_date IS NOT NULL AND a.planned_date < CURRENT_DATE"
-                + " THEN DATEDIFF(CURRENT_DATE, a.planned_date) ELSE NULL END FROM channel_acceptance a"
-                + " WHERE a.project_id=" + lastProjectId + " AND a.tenant_id=op.tenant_id AND a.deleted=0"
-                + " AND a.status IN ('not_started','in_progress')"
-                + " ORDER BY (a.status='in_progress') DESC, a.sort_no, a.id LIMIT 1)";
-        // 是否存在超期里程碑（筛选用）
-        String overdueMilestoneCount = "(SELECT COUNT(*) FROM channel_acceptance a WHERE a.project_id=" + lastProjectId
-                + " AND a.tenant_id=op.tenant_id AND a.deleted=0 AND a.status IN ('not_started','in_progress')"
-                + " AND a.planned_date IS NOT NULL AND a.planned_date < CURRENT_DATE)";
-        String customerName = "(SELECT p.name FROM channel_opportunity_party opp JOIN channel_party p"
-                + " ON p.id=opp.party_id AND p.tenant_id=opp.tenant_id WHERE opp.opportunity_id=op.id AND opp.tenant_id=op.tenant_id"
-                + " AND opp.deleted=0 AND opp.role='end_customer' ORDER BY opp.id LIMIT 1)";
 
-        String sql = "SELECT op.id, op.lock_version, op.code, op.name, op.stage, op.owner_user_id, op.primary_channel_party_id,"
-                + " op.next_action, op.next_follow_up_time, op.last_follow_up_time, op.customer_budget, op.expected_contract_amount,"
-                + " (SELECT p.name FROM channel_party p WHERE p.id=op.primary_channel_party_id AND p.tenant_id=op.tenant_id) AS channel_name,"
-                + " " + customerName + " AS customer_name,"
-                + " " + COST_PRICE + " AS cost_price, " + AGREED_PRICE + " AS agreed_price,"
-                + " " + signedCount + " AS signed_contract_count, " + pendingCount + " AS pending_contract_count,"
-                + " " + contractAmount + " AS contract_amount, " + upstreamAmount + " AS upstream_amount,"
-                + " " + invoicedAmount + " AS invoiced_amount, " + receivedAmount + " AS received_amount,"
-                + " " + deductedAmount + " AS deducted_amount,"
-                + " " + plannedAmount + " AS planned_amount, " + unreceivedPlan + " AS unreceived_plan, " + overdueAmount + " AS overdue_amount,"
-                + " " + String.format(lastProject, "status") + " AS project_status,"
-                + " " + String.format(lastProject, "dev_status_text") + " AS dev_status_text,"
-                + " " + String.format(lastProject, "need_dev") + " AS need_dev,"
-                + " " + currentMilestone + " AS current_milestone,"
-                + " " + milestoneOverdueDays + " AS milestone_overdue_days,"
-                + " " + overdueMilestoneCount + " AS overdue_milestone_count,"
-                + " (SELECT COUNT(*) FROM channel_project pr WHERE pr.opportunity_id=op.id AND pr.tenant_id=op.tenant_id AND pr.deleted=0) AS project_count,"
-                // 四期：交付项目负责人（不是商机销售负责人）。行内 canManageProject 要按它判，
-                // 原来拿 op.owner_user_id 比对，真正的 PM 反而拿不到权限。
-                + " " + String.format(lastProject, "owner_user_id") + " AS project_owner_user_id"
-                + " FROM channel_opportunity op WHERE op.tenant_id=? AND op.deleted=0 AND " + businessGuard.visibility("op", false);
+    private List<ChannelProjectBoardRespVO.Row> loadRows(List<Long> ids) {
+        // 字典与负责人昵称一次查好，避免每块（每 500 行）重复查库（P1-6）
+        return loadRows(ids, dictLabels("channel_opportunity_stage"), ownerNames());
+    }
 
-        Map<String, String> stageLabels = dictLabels("channel_opportunity_stage");
-        Map<Long, String> owners = ownerNames();
-        List<ChannelProjectBoardRespVO.Row> rows = new ArrayList<>();
-        for (Map<String, Object> data : jdbcTemplate.queryForList(sql, ChannelTenantContext.tenantId())) {
-            ChannelProjectBoardRespVO.Row row = new ChannelProjectBoardRespVO.Row();
-            row.setOpportunityId(number(data.get("id")));
-            // 行内推进阶段要带版本：用 0 会被乐观锁当脏读拒掉
-            row.setLockVersion(integer(data.get("lock_version")));
-            row.setCode((String) data.get("code"));
-            row.setName((String) data.get("name"));
-            row.setStage((String) data.get("stage"));
-            row.setStageLabel(stageLabels.getOrDefault(row.getStage(), row.getStage()));
-            row.setChannelPartyId(number(data.get("primary_channel_party_id")));
-            row.setChannelName((String) data.get("channel_name"));
-            row.setCustomerName((String) data.get("customer_name"));
-            row.setOwnerName(owners.get(number(data.get("owner_user_id"))));
-            row.setOwnerUserId(number(data.get("owner_user_id")));
-            row.setProjectOwnerUserId(number(data.get("project_owner_user_id")));
-            row.setNextAction((String) data.get("next_action"));
-            row.setNextFollowUpTime(dateTime(data.get("next_follow_up_time")));
-            row.setLastFollowUpTime(dateTime(data.get("last_follow_up_time")));
-            row.setCustomerBudget(decimal(data.get("customer_budget")));
-            row.setExpectedContractAmount(decimal(data.get("expected_contract_amount")));
-            row.setCostPrice(decimal(data.get("cost_price")));
-            row.setAgreedPrice(decimal(data.get("agreed_price")));
-            row.setSignedContractCount(intValue(data.get("signed_contract_count")));
-            row.setPendingContractCount(intValue(data.get("pending_contract_count")));
-            row.setContractAmount(decimal(data.get("contract_amount")));
-            row.setUpstreamAmount(decimal(data.get("upstream_amount")));
-            row.setInvoicedAmount(decimal(data.get("invoiced_amount")));
-            row.setReceivedAmount(decimal(data.get("received_amount")));
-            row.setDeductedAmount(decimal(data.get("deducted_amount")));
-            row.setOverdueAmount(decimal(data.get("overdue_amount")));
-            BigDecimal planned = decimal(data.get("planned_amount"));
-            if (row.getContractAmount() != null) {
-                row.setUnplannedAmount(row.getContractAmount().subtract(planned == null ? BigDecimal.ZERO : planned));
+    /**
+     * 按 id 列表批量取看板行（关联字段由派生表整表 LEFT JOIN，无逐行子查询）。
+     * 入参 ids 顺序即返回顺序；找不到的（被并发删/不可见）跳过。
+     */
+    private List<ChannelProjectBoardRespVO.Row> loadRows(List<Long> ids, Map<String, String> stageLabels,
+                                                         Map<Long, String> owners) {
+        if (ids == null || ids.isEmpty()) {
+            return new ArrayList<>();
+        }
+        StringBuilder in = new StringBuilder();
+        for (int i = 0; i < ids.size(); i++) {
+            in.append(i == 0 ? "?" : ",?");
+        }
+        // R5-08：把这一页的 id 下推到每个派生表的 WHERE，派生聚合只算这一页涉及的行，
+        // 不再每次为整张合同/发票/计划/项目表做全量聚合。
+        // 传 List<Long> 给 builder 自己转 id 串，调用方不再有机会拼进任意文本；
+        // 内联后派生表不再各自占位，只剩外层租户 1 个参数，避免 8 处派生表绑参错位。
+        String sql = "SELECT " + ChannelProjectBoardSqlBuilder.rowProjections() + " FROM channel_opportunity op"
+                + " " + ChannelProjectBoardSqlBuilder.boardJoins(ids)
+                + " WHERE op.tenant_id=? AND op.deleted=0 AND op.id IN (" + in + ")";
+        List<Object> args = new ArrayList<>();
+        args.add(ChannelTenantContext.tenantId());
+        args.addAll(ids);
+
+        Map<Long, ChannelProjectBoardRespVO.Row> byId = new LinkedHashMap<>();
+        for (Map<String, Object> data : jdbcTemplate.queryForList(sql, args.toArray())) {
+            ChannelProjectBoardRespVO.Row row = ChannelProjectBoardRowMapper.toRow(data, stageLabels, owners);
+            byId.put(row.getOpportunityId(), row);
+        }
+        // 保持传入 id 的顺序，找不到的（被并发删/不可见）跳过
+        List<ChannelProjectBoardRespVO.Row> rows = new ArrayList<>(ids.size());
+        for (Long id : ids) {
+            ChannelProjectBoardRespVO.Row row = byId.get(id);
+            if (row != null) {
+                rows.add(row);
             }
-            row.setProjectStatus((String) data.get("project_status"));
-            row.setDevStatusText((String) data.get("dev_status_text"));
-            row.setNeedDev(bool(data.get("need_dev")));
-            row.setProjectCount(intValue(data.get("project_count")));
-            row.setCurrentMilestone((String) data.get("current_milestone"));
-            row.setMilestoneOverdueDays(integer(data.get("milestone_overdue_days")));
-            row.setOverdueMilestoneCount(intValue(data.get("overdue_milestone_count")));
-            row.setMissing(missing(row));
-            rows.add(row);
         }
         return rows;
-    }
-
-    /** 缺的价格 / 未签合同：迁移阶段最容易漏的地方，列表里单独筛 */
-    private static String missing(ChannelProjectBoardRespVO.Row row) {
-        List<String> items = new ArrayList<>();
-        if (row.getCostPrice() == null) {
-            items.add("成本价");
-        }
-        if (row.getAgreedPrice() == null) {
-            items.add("约定价");
-        }
-        if (row.getContractAmount() == null || row.getContractAmount().signum() == 0) {
-            items.add("本方合同未签");
-        }
-        return items.isEmpty() ? null : String.join("、", items);
-    }
-
-    /** 「卡在哪」：欠款 / 卡了几天 / 风险 / 研发停滞，没有欠款权限时留空 */
-    private void enrichInsights(List<ChannelProjectBoardRespVO.Row> rows) {
-        List<Long> ids = rows.stream().map(ChannelProjectBoardRespVO.Row::getOpportunityId).toList();
-        Map<Long, OpportunityInsightRespVO> insights = new LinkedHashMap<>();
-        try {
-            for (OpportunityInsightRespVO item : insightService.insights(ids)) {
-                insights.put(item.getOpportunityId(), item);
-            }
-        } catch (RuntimeException error) {
-            return;
-        }
-        for (ChannelProjectBoardRespVO.Row row : rows) {
-            OpportunityInsightRespVO item = insights.get(row.getOpportunityId());
-            if (item == null) {
-                continue;
-            }
-            row.setOwedAmount(item.getOwedAmount());
-            row.setStuckDays(item.getStuckDays());
-            row.setStuckType(item.getStuckType());
-            row.setRiskLevel(item.getRiskLevel());
-            row.setRiskReason(item.getRiskReason());
-            row.setDevStaleDays(item.getDevStaleDays());
-            row.setOpenBlockers(item.getOpenBlockers());
-            row.setDevNeedRepo(item.getDevNeedRepo());
-        }
     }
 
     // ---------------------------------------------------------------- 速览
@@ -262,7 +261,7 @@ public class ChannelProjectBoardService {
     /**
      * 看板右侧速览：复用看板同一行（已按本单关系脱敏、已分类），再补最近跟进与未完成待办。
      *
-     * <p>为什么复用 {@link #loadRows()} 而不是另写一套 SQL：金额口径（本方合同 = 已签有效额、
+     * <p>为什么复用 {@link #loadRows(List)} 而不是另写一套 SQL：金额口径（本方合同 = 已签有效额、
      * 已收 = 有效核销）只有一处，抽屉里看到的价格必须和列表那一格一模一样；
      * 关系判定同理，{@code DELIVERY_ONLY} 的人在抽屉里也看不到渠道名与价格。
      */
@@ -270,165 +269,42 @@ public class ChannelProjectBoardService {
         if (opportunityId == null) {
             throw exception(INVALID_REFERENCE);
         }
-        RELATIONS.remove();
-        try {
-            businessGuard.requirePermission("channel:opportunity:query");
-            businessGuard.requireOpportunity(opportunityId, false);
-            ChannelProjectBoardRespVO.Row row = loadRows().stream()
-                    .filter(item -> opportunityId.equals(item.getOpportunityId()))
-                    .findFirst()
-                    .orElseThrow(() -> exception(BUSINESS_ACCESS_DENIED));
-            priceMasker.maskBoardRowFor(row, opportunityId);
-            fillPermissions(row);
-            classify(row);
+        businessGuard.requirePermission("channel:opportunity:query");
+        businessGuard.requireOpportunity(opportunityId, false);
+        List<ChannelProjectBoardRespVO.Row> loaded = loadRows(List.of(opportunityId));
+        ChannelProjectBoardInsightLoader.applyTo(loaded, insightLoader().load(List.of(opportunityId)));
+        ChannelProjectBoardRespVO.Row row = loaded.stream()
+                .filter(item -> opportunityId.equals(item.getOpportunityId()))
+                .findFirst()
+                .orElseThrow(() -> exception(BUSINESS_ACCESS_DENIED));
+        priceMasker.maskBoardRowFor(row, opportunityId);
+        fillPermissions(row, caps());
+        classify(row);
 
-            ProjectPeekRespVO resp = new ProjectPeekRespVO();
-            resp.setOpportunityId(row.getOpportunityId());
-            resp.setName(row.getName());
-            resp.setCode(row.getCode());
-            resp.setStageLabel(row.getStageLabel());
-            resp.setSegments(new LinkedHashMap<>(row.getSegments()));
-            resp.setCurrentMilestone(row.getCurrentMilestone());
-            resp.setMilestoneOverdueDays(row.getMilestoneOverdueDays());
-            // 金额只用脱敏后的这一行：脱了就是 null，前端据此显示「不可见」而不是 0
-            resp.setContractAmount(row.getContractAmount());
-            resp.setInvoicedAmount(row.getInvoicedAmount());
-            resp.setReceivedAmount(row.getReceivedAmount());
-            resp.setOwedAmount(row.getOwedAmount());
-            resp.setOverdueAmount(row.getOverdueAmount());
-            loadMilestones(resp);
-            boolean canSeeCommercial = (row.getCanWriteCommercial() != null && row.getCanWriteCommercial())
-                    || row.getContractAmount() != null || row.getOwedAmount() != null;
-            if (canSeeCommercial) {
-                resp.setFollowUps(loadFollowUps(opportunityId));
-            }
-            resp.setTasks(loadTasks(opportunityId, row.getName()));
-            return resp;
-        } finally {
-            RELATIONS.remove();
-        }
-    }
-
-    /** 里程碑进度：只看最近一个交付项目的验收节点 */
-    private void loadMilestones(ProjectPeekRespVO resp) {
-        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
-                "SELECT a.status FROM channel_acceptance a WHERE a.tenant_id=? AND a.deleted=0 AND a.project_id=("
-                        + "SELECT pr.id FROM channel_project pr WHERE pr.opportunity_id=? AND pr.tenant_id=? AND pr.deleted=0"
-                        + " ORDER BY pr.id DESC LIMIT 1)",
-                ChannelTenantContext.tenantId(), resp.getOpportunityId(), ChannelTenantContext.tenantId());
-        resp.setMilestoneTotal(rows.size());
-        resp.setMilestoneDone((int) rows.stream()
-                .filter(item -> "passed".equals(item.get("status")) || "failed".equals(item.get("status")))
-                .count());
-    }
-
-    /** 最近 3 条跟进：正文里若带渠道名，抽屉会再做一轮脱敏，这里先取原样 */
-    private List<ProjectPeekRespVO.FollowUp> loadFollowUps(Long opportunityId) {
+        ProjectPeekRespVO resp = new ProjectPeekRespVO();
+        resp.setOpportunityId(row.getOpportunityId());
+        resp.setName(row.getName());
+        resp.setCode(row.getCode());
+        resp.setStageLabel(row.getStageLabel());
+        resp.setSegments(new LinkedHashMap<>(row.getSegments()));
+        resp.setCurrentMilestone(row.getCurrentMilestone());
+        resp.setMilestoneOverdueDays(row.getMilestoneOverdueDays());
+        // 金额只用脱敏后的这一行：脱了就是 null，前端据此显示「不可见」而不是 0
+        resp.setContractAmount(row.getContractAmount());
+        resp.setInvoicedAmount(row.getInvoicedAmount());
+        resp.setReceivedAmount(row.getReceivedAmount());
+        resp.setOwedAmount(row.getOwedAmount());
+        resp.setOverdueAmount(row.getOverdueAmount());
+        ChannelProjectPeekLoader peekLoader = peekLoader();
         Map<Long, String> owners = ownerNames();
-        List<ProjectPeekRespVO.FollowUp> items = new ArrayList<>();
-        for (Map<String, Object> data : jdbcTemplate.queryForList(
-                "SELECT id, author_user_id, occurred_time, method, content, next_action, next_follow_up_time"
-                        + " FROM channel_follow_up WHERE opportunity_id=? AND tenant_id=? AND deleted=0"
-                        + " ORDER BY occurred_time DESC, id DESC LIMIT 3",
-                opportunityId, ChannelTenantContext.tenantId())) {
-            ProjectPeekRespVO.FollowUp item = new ProjectPeekRespVO.FollowUp();
-            item.setId(number(data.get("id")));
-            item.setAuthorName(owners.get(number(data.get("author_user_id"))));
-            item.setOccurredTime(dateTime(data.get("occurred_time")));
-            item.setMethod((String) data.get("method"));
-            // 跟进正文里常写着「跟电信王经理对过价」：非商务关系要连槽位里的渠道名一起抹掉
-            String content = (String) data.get("content");
-            if (!commercialRelation(opportunityId)) {
-                content = maskChannelName(content, channelNameOf(opportunityId));
-            }
-            item.setContent(content);
-            item.setNextAction((String) data.get("next_action"));
-            item.setNextFollowUpTime(dateTime(data.get("next_follow_up_time")));
-            items.add(item);
+        peekLoader.loadMilestones(resp);
+        boolean canSeeCommercial = (row.getCanWriteCommercial() != null && row.getCanWriteCommercial())
+                || row.getContractAmount() != null || row.getOwedAmount() != null;
+        if (canSeeCommercial) {
+            resp.setFollowUps(peekLoader.loadFollowUps(opportunityId, owners));
         }
-        return items;
-    }
-
-    private boolean commercialRelation(Long opportunityId) {
-        Long userId = com.company.sales.framework.security.core.util.SecurityFrameworkUtils.getLoginUserId();
-        return accessContext.relation(opportunityId, userId)
-                == com.company.sales.module.channel.service.permission.ChannelAccessContext.Relation.COMMERCIAL;
-    }
-
-    /** 渠道名原文只在本服务内使用（抹跟进正文），不随速览下发 */
-    private String channelNameOf(Long opportunityId) {
-        List<String> names = jdbcTemplate.queryForList(
-                "SELECT p.name FROM channel_opportunity op JOIN channel_party p ON p.id=op.primary_channel_party_id"
-                        + " AND p.tenant_id=op.tenant_id AND p.deleted=0 WHERE op.id=? AND op.tenant_id=? AND op.deleted=0",
-                String.class, opportunityId, ChannelTenantContext.tenantId());
-        return names.isEmpty() ? null : names.get(0);
-    }
-
-    /** 把正文里的渠道方名称换成「渠道方」，其余原样保留（与手机端同一口径） */
-    static String maskChannelName(String text, String channelName) {
-        if (text == null || channelName == null || channelName.isBlank() || text.isEmpty()) {
-            return text;
-        }
-        return text.replace(channelName, "渠道方");
-    }
-
-    /** 未完成待办：我管得到的交付事项 + 派给我的风险待办，按截止日排，最多 6 条 */
-    private List<ProjectPeekRespVO.Task> loadTasks(Long opportunityId, String opportunityName) {
-        Long tenant = ChannelTenantContext.tenantId();
-        Map<Long, String> owners = ownerNames();
-        List<ProjectPeekRespVO.Task> items = new ArrayList<>();
-        for (Map<String, Object> data : jdbcTemplate.queryForList(
-                "SELECT id, title, status, due_date, assignee_user_id FROM channel_delivery_item"
-                        + " WHERE opportunity_id=? AND tenant_id=? AND deleted=0 AND status <> 'closed'"
-                        + " ORDER BY (due_date IS NULL), due_date, id LIMIT 4",
-                opportunityId, tenant)) {
-            ProjectPeekRespVO.Task task = new ProjectPeekRespVO.Task();
-            task.setId(number(data.get("id")));
-            task.setTitle((String) data.get("title"));
-            task.setKind("delivery_item");
-            task.setStatus((String) data.get("status"));
-            task.setOwnerName(owners.get(number(data.get("assignee_user_id"))));
-            TaskDates.apply(task, data.get("due_date"));
-            items.add(task);
-        }
-        for (Map<String, Object> data : jdbcTemplate.queryForList(
-                "SELECT id, title, status, due_time FROM channel_task WHERE opportunity_id=? AND tenant_id=?"
-                        + " AND deleted=0 AND status IN ('pending','processing')"
-                        + " ORDER BY (due_time IS NULL), due_time, id LIMIT 3",
-                opportunityId, tenant)) {
-            ProjectPeekRespVO.Task task = new ProjectPeekRespVO.Task();
-            task.setId(number(data.get("id")));
-            task.setTitle((String) data.get("title"));
-            task.setKind("risk");
-            task.setStatus((String) data.get("status"));
-            TaskDates.apply(task, data.get("due_time"));
-            items.add(task);
-        }
-        items.sort(java.util.Comparator.comparing(ProjectPeekRespVO.Task::getDueDate,
-                java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())));
-        return items.size() > 6 ? new ArrayList<>(items.subList(0, 6)) : items;
-    }
-
-    /** 把 date / datetime 统一成 LocalDateTime，并算出逾期天数（前端直接显示，不再各算各的） */
-    private static final class TaskDates {
-        private TaskDates() {
-        }
-
-        static void apply(ProjectPeekRespVO.Task task, Object value) {
-            java.time.LocalDateTime due = null;
-            if (value instanceof java.time.LocalDate date) {
-                due = date.atStartOfDay();
-            } else if (value instanceof java.sql.Date date) {
-                due = date.toLocalDate().atStartOfDay();
-            } else {
-                due = dateTime(value);
-            }
-            task.setDueDate(due);
-            if (due != null && due.toLocalDate().isBefore(java.time.LocalDate.now())) {
-                task.setOverdueDays((int) java.time.temporal.ChronoUnit.DAYS.between(
-                        due.toLocalDate(), java.time.LocalDate.now()));
-            }
-        }
+        resp.setTasks(peekLoader.loadTasks(opportunityId, owners));
+        return resp;
     }
 
     // ---------------------------------------------------------------- 分类与阶段条
@@ -439,18 +315,17 @@ public class ChannelProjectBoardService {
      *
      * @see com.company.sales.module.channel.service.permission.ChannelAccessContext
      */
-    private void fillPermissions(ChannelProjectBoardRespVO.Row row) {
-        Long userId = com.company.sales.framework.security.core.util.SecurityFrameworkUtils.getLoginUserId();
-        // 四期（B-30）：relation() 内部有 2~3 条 SQL，原来每行都调一次（N+1）。
-        // 同一请求里同一商机只会算一次，这里用请求内缓存摊掉。
-        var relation = RELATIONS.get().computeIfAbsent(
-                (userId == null ? 0L : userId) + ":" + row.getOpportunityId(),
-                key -> accessContext.relation(row.getOpportunityId(), userId));
+    private void fillPermissions(ChannelProjectBoardRespVO.Row row, BoardCaps caps) {
+        Long userId = caps.userId();
+        // P2：relation()/canWriteCommercial() 内部已有请求内缓存，同一请求同一商机只算一次，直接调用即可。
+        var relation = accessContext.relation(row.getOpportunityId(), userId);
         row.setRelation(relation.name());
-        boolean commercial = relation == com.company.sales.module.channel.service.permission
-                .ChannelAccessContext.Relation.COMMERCIAL;
-        boolean secret = priceMasker.secret();
-        row.setCanWriteCommercial(commercial && (secret || priceMasker.presales()));
+        boolean secret = caps.secret();
+        // F-13/P2：可写许可位走与 Web/移动端统一的 masker.canWriteCommercial（relation + 写守卫 + 商务能力）
+        row.setCanWriteCommercial(priceMasker.canWriteCommercial(row.getOpportunityId(), userId));
+        // P1#4：纯财务「登记到账」行级许可位
+        // P2：用请求内缓存的「可财务写商机 id 集合」判，避免逐行再打一次 SQL（N+1）
+        row.setCanWriteFinance(accessContext.financeWritableOpportunityIds().contains(row.getOpportunityId()));
         // 四期修复：能管交付看的是「交付项目负责人」(project_owner_user_id)，
         // 不是商机销售负责人 (owner_user_id)。原来比错了人，真正的 PM 反而没权限。
         // 还没立项时，允许有立项权的商机负责人发起立项。
@@ -459,7 +334,7 @@ public class ChannelProjectBoardService {
         boolean noProject = row.getProjectCount() == null || row.getProjectCount() == 0;
         boolean canStartProject = noProject && userId != null && row.getOwnerUserId() != null
                 && userId.equals(row.getOwnerUserId())
-                && businessGuard.hasPermission("channel:project:create");
+                && caps.canCreateProject();
         row.setCanManageProject(secret || projectOwner || canStartProject);
     }
 
@@ -541,44 +416,20 @@ public class ChannelProjectBoardService {
 
     // ---------------------------------------------------------------- 筛选与分页
 
-    private Map<String, Integer> counts(List<ChannelProjectBoardRespVO.Row> rows) {
-        Map<String, Integer> counts = new LinkedHashMap<>();
-        counts.put("all", 0);
-        for (String tab : List.of("talking", "signed", "delivering", "collecting", "settled", "lost")) {
-            counts.put(tab, 0);
-        }
-        counts.put("overdue", 0);
-        // 作战预设的实时条数（与 match() 同一口径，否则胶囊上的数字和点开后的行数对不上）
-        counts.put("stale", 0);
-        counts.put("big", 0);
-        for (ChannelProjectBoardRespVO.Row row : rows) {
-            if (!"lost".equals(row.getTab())) {
-                counts.merge("all", 1, Integer::sum);
-            }
-            counts.merge(row.getTab(), 1, Integer::sum);
-            if (zero(row.getOverdueAmount()).signum() > 0) {
-                counts.merge("overdue", 1, Integer::sum);
-            }
-            if (staleFollow(row)) {
-                counts.merge("stale", 1, Integer::sum);
-            }
-            if (bigDeal(row)) {
-                counts.merge("big", 1, Integer::sum);
-            }
-        }
-        return counts;
-    }
-
-    private boolean match(ChannelProjectBoardRespVO.Row row, ChannelProjectBoardReqVO request) {
+    private boolean match(ChannelProjectBoardRespVO.Row row, ChannelProjectBoardReqVO request, BoardCaps caps) {
         String tab = StrUtil.blankToDefault(request.getTab(), "all");
         if (!"all".equals(tab) && !tab.equals(row.getTab())) {
             return false;
         }
-        if (request.getChannelPartyId() != null && !request.getChannelPartyId().equals(row.getChannelPartyId())) {
+        // 渠道筛选只对「本单商务关系」生效：DELIVERY_ONLY / FINANCE 的渠道名与本单渠道 ID 已按关系脱敏，
+        // 不能再用它做筛选，否则可凭筛选命中反推同事单的渠道（P0-3）。
+        boolean commercial = "COMMERCIAL".equals(row.getRelation());
+        if (request.getChannelPartyId() != null
+                && (!commercial || !request.getChannelPartyId().equals(row.getChannelPartyId()))) {
             return false;
         }
         if ("follow-today".equals(request.getFlag())
-                && (!priceMasker.presales() || !"talking".equals(row.getTab()) || row.getNextFollowUpTime() == null
+                && (!caps.presales() || !"talking".equals(row.getTab()) || row.getNextFollowUpTime() == null
                     || row.getNextFollowUpTime().toLocalDate().isAfter(java.time.LocalDate.now()))) {
             return false;
         }
@@ -587,7 +438,7 @@ public class ChannelProjectBoardService {
                 return false;
             }
         }
-        if ("missing-price".equals(request.getFlag()) && (!priceMasker.secret() || StrUtil.isBlank(row.getMissing()))) {
+        if ("missing-price".equals(request.getFlag()) && (!caps.secret() || StrUtil.isBlank(row.getMissing()))) {
             return false;
         }
         if ("stale-follow".equals(request.getFlag()) && !staleFollow(row)) {
@@ -597,7 +448,7 @@ public class ChannelProjectBoardService {
             return false;
         }
         if (Boolean.TRUE.equals(request.getMine())) {
-            Long me = com.company.sales.framework.security.core.util.SecurityFrameworkUtils.getLoginUserId();
+            Long me = caps.userId();
             if (me == null || !me.equals(row.getOwnerUserId())) {
                 return false;
             }
@@ -612,8 +463,11 @@ public class ChannelProjectBoardService {
         if (StrUtil.isBlank(keyword)) {
             return true;
         }
+        // 关键词匹配范围（P2-5）：name/code 对所有关系都可搜；渠道名 channelName 与客户名 customerName
+        // 只在 relation==COMMERCIAL 下参与匹配——非商务关系这两个字段已被 ChannelPriceMasker 抹为 null，
+        // 即便参与也不会命中，这里显式用 commercial 门控，避免将来遮罩变化时泄露。
         return contains(row.getName(), keyword) || contains(row.getCode(), keyword)
-                || contains(row.getChannelName(), keyword) || contains(row.getCustomerName(), keyword);
+                || (commercial && (contains(row.getChannelName(), keyword) || contains(row.getCustomerName(), keyword)));
     }
 
     /**
@@ -643,16 +497,6 @@ public class ChannelProjectBoardService {
         return text != null && text.toLowerCase().contains(keyword.toLowerCase());
     }
 
-    private static <T> List<T> page(List<T> rows, ChannelProjectBoardReqVO request) {
-        int pageNo = request.getPageNo() == null || request.getPageNo() < 1 ? 1 : request.getPageNo();
-        int pageSize = request.getPageSize() == null || request.getPageSize() < 1 ? 20 : request.getPageSize();
-        int from = (pageNo - 1) * pageSize;
-        if (from >= rows.size()) {
-            return List.of();
-        }
-        return new ArrayList<>(rows.subList(from, Math.min(rows.size(), from + pageSize)));
-    }
-
     // ---------------------------------------------------------------- 小工具
 
     private Map<String, String> dictLabels(String dictType) {
@@ -673,7 +517,7 @@ public class ChannelProjectBoardService {
         return names;
     }
 
-    private static Long number(Object value) {
+    static Long number(Object value) {
         return value == null ? null : ((Number) value).longValue();
     }
 
@@ -681,35 +525,11 @@ public class ChannelProjectBoardService {
         return value == null ? 0 : ((Number) value).intValue();
     }
 
-    private static Integer integer(Object value) {
-        return value == null ? null : ((Number) value).intValue();
-    }
-
-    private static BigDecimal decimal(Object value) {
-        if (value == null) {
-            return null;
-        }
-        return value instanceof BigDecimal decimal ? decimal : new BigDecimal(String.valueOf(value));
-    }
-
     private static BigDecimal zero(BigDecimal value) {
         return value == null ? BigDecimal.ZERO : value;
     }
 
-    private static Boolean bool(Object value) {
-        if (value == null) {
-            return null;
-        }
-        if (value instanceof Boolean flag) {
-            return flag;
-        }
-        if (value instanceof Number number) {
-            return number.intValue() != 0;
-        }
-        return "1".equals(String.valueOf(value)) || "true".equalsIgnoreCase(String.valueOf(value));
-    }
-
-    private static java.time.LocalDateTime dateTime(Object value) {
+    static java.time.LocalDateTime dateTime(Object value) {
         if (value == null) {
             return null;
         }

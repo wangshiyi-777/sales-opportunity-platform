@@ -11,6 +11,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -62,9 +63,13 @@ public class ChannelFinanceInstructionController {
     @Operation(summary = "确认已到账：一步完成创建到账、确认、顺位核销")
     @Parameter(name = "id", description = "指令编号", required = true)
     @PreAuthorize("@ss.hasPermission('channel:finance:instruction:handle')")
-    public CommonResult<Long> confirmReceipt(@RequestParam("id") Long id,
+    public CommonResult<Map<String, Object>> confirmReceipt(@RequestParam("id") Long id,
             @Valid @RequestBody ChannelFinanceInstructionService.ReceiptConfirmRequest request) {
-        return success(instructionService.confirmReceipt(id, request));
+        var result = instructionService.confirmReceipt(id, request);
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("receiptId", result.receiptId());
+        data.put("bankFee", result.bankFee());
+        return success(data);
     }
 
     @PutMapping("/not-arrived")

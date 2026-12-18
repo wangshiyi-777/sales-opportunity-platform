@@ -8,7 +8,6 @@ import com.company.sales.framework.common.pojo.CommonResult;
 import com.company.sales.framework.datapermission.core.annotation.DataPermission;
 import com.company.sales.framework.ratelimiter.core.annotation.RateLimiter;
 import com.company.sales.framework.ratelimiter.core.keyresolver.impl.ClientIpRateLimiterKeyResolver;
-import com.company.sales.framework.ratelimiter.core.keyresolver.impl.ExpressionRateLimiterKeyResolver;
 import com.company.sales.framework.security.config.SecurityProperties;
 import com.company.sales.framework.security.core.util.SecurityFrameworkUtils;
 import com.company.sales.module.system.controller.admin.auth.vo.*;
@@ -89,8 +88,16 @@ public class AuthController {
     @PermitAll
     @Operation(summary = "刷新令牌")
     @Parameter(name = "refreshToken", description = "刷新令牌", required = true)
-    public CommonResult<AuthLoginRespVO> refreshToken(@RequestParam("refreshToken") String refreshToken) {
-        return success(authService.refreshToken(refreshToken));
+    public CommonResult<AuthLoginRespVO> refreshToken(
+            // H5-6：优先从请求体取刷新令牌（避免出现在 URL 与访问日志）；兼容旧客户端仍从查询参数取
+            @RequestBody(required = false) com.company.sales.module.system.controller.admin.auth.vo.AuthRefreshTokenReqVO body,
+            @RequestParam(value = "refreshToken", required = false) String refreshToken) {
+        String token = body != null && org.springframework.util.StringUtils.hasText(body.getRefreshToken())
+                ? body.getRefreshToken() : refreshToken;
+        if (!org.springframework.util.StringUtils.hasText(token)) {
+            return CommonResult.error(400, "刷新令牌不能为空");
+        }
+        return success(authService.refreshToken(token));
     }
 
     @GetMapping("/get-permission-info")
@@ -132,9 +139,10 @@ public class AuthController {
     @PostMapping("/sms-login")
     @PermitAll
     @Operation(summary = "使用短信验证码登录")
-    // 四期安全修复：免登录接口必须限流。按手机号 1 分钟最多 6 次，
+    // 四期安全修复：免登录接口必须限流。按「来源 IP」1 分钟最多 6 次，
     // 配合 SmsCodeServiceImpl 里的「错 5 次作废」，6 位码不再可被暴力猜。
-    @RateLimiter(time = 60, count = 6, keyResolver = ExpressionRateLimiterKeyResolver.class, keyArg = "#reqVO.mobile")
+    // 安全（F-09）：不再把手机号拼进限流 key——否则换一个手机号就等于清零计数，可对同一号轮换绕过。
+    @RateLimiter(time = 60, count = 6, keyResolver = ClientIpRateLimiterKeyResolver.class)
     public CommonResult<AuthLoginRespVO> smsLogin(@RequestBody @Valid AuthSmsLoginReqVO reqVO) {
         return success(authService.smsLogin(reqVO));
     }
@@ -143,6 +151,7 @@ public class AuthController {
     @PermitAll
     @Operation(summary = "发送手机验证码")
     // 四期：按来源 IP 限流，每分钟最多 10 次，防止拿这个接口批量探测手机号是否注册
+    // 安全（F-09）：按纯 IP 限流，不拼手机号，换号无法重置计数
     @RateLimiter(time = 60, count = 10, keyResolver = ClientIpRateLimiterKeyResolver.class)
     public CommonResult<Boolean> sendLoginSmsCode(@RequestBody @Valid AuthSmsSendReqVO reqVO) {
         authService.sendSmsCode(reqVO);
@@ -152,8 +161,8 @@ public class AuthController {
     @PostMapping("/reset-password")
     @PermitAll
     @Operation(summary = "重置密码")
-    // 四期：按手机号限流，与短信登录同口径
-    @RateLimiter(time = 60, count = 6, keyResolver = ExpressionRateLimiterKeyResolver.class, keyArg = "#reqVO.mobile")
+    // 四期：按来源 IP 限流，与短信登录同口径（安全 F-09：不拼手机号，避免换号重置）
+    @RateLimiter(time = 60, count = 6, keyResolver = ClientIpRateLimiterKeyResolver.class)
     public CommonResult<Boolean> resetPassword(@RequestBody @Valid AuthResetPasswordReqVO reqVO) {
         authService.resetPassword(reqVO);
         return success(true);

@@ -46,4 +46,8 @@ public class DevRepoAnalysisDO extends TenantBaseDO {
     private Long aiRunId;
     private String error;
 
+    /** 失败原因的中文一句话（P2-A：后端复用 DevErrorHint 直接给出，前端不必再维护一份规则表；不落库） */
+    @com.baomidou.mybatisplus.annotation.TableField(exist = false)
+    private String errorReason;
+
 }

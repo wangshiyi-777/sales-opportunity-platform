@@ -65,6 +65,7 @@ public class ChannelReceivableCollectionService {
         businessGuard.requirePermission("channel:collection:manage");
         var before = plan(request.receivablePlanId());
         Long opportunityId = ((Number) before.get("opportunity_id")).longValue();
+        // 催收是商务动作（collection:manage），不属于财务写范围，回退到通用写锁。
         businessGuard.lockOpportunity(opportunityId);
         var plan = plan(request.receivablePlanId());
         Long contractId = ((Number) plan.get("contract_id")).longValue();

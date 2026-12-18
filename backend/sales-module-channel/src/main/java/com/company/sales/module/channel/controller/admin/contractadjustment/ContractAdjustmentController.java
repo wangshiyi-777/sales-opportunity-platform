@@ -41,6 +41,11 @@ public class ContractAdjustmentController {
     @Resource
     private com.company.sales.module.channel.service.contractadjustment.ChannelContractAdjustmentService workflowService;
 
+    @Resource
+    private com.company.sales.module.channel.service.finance.ChannelFinanceReadGuard financeReadGuard;
+    @Resource
+    private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+
     @PostMapping("/save-draft")
     @PreAuthorize("@ss.hasAnyPermissions('channel:contract-adjustment:create', 'channel:contract-adjustment:update')")
     public CommonResult<Long> saveDraft(@Valid @RequestBody ContractAdjustmentSaveReqVO request) {
@@ -59,6 +64,8 @@ public class ContractAdjustmentController {
     @Parameter(name = "id", description = "编号", required = true, example = "1024")
     @PreAuthorize("@ss.hasPermission('channel:contract-adjustment:query')")
     public CommonResult<ContractAdjustmentRespVO> getContractAdjustment(@RequestParam("id") Long id) {
+        // F-12：合同调整差额要求合同经办门槛，不能读纯交付协助的单子（调整挂合同 -> 商机）
+        financeReadGuard.requireReadByContract(requireAdjustmentContractId(id));
         ContractAdjustmentDO contractAdjustment = contractAdjustmentService.getContractAdjustment(id);
         return success(BeanUtils.toBean(contractAdjustment, ContractAdjustmentRespVO.class));
     }
@@ -67,7 +74,10 @@ public class ContractAdjustmentController {
     @Operation(summary = "获得合同金额调整确认记录分页")
     @PreAuthorize("@ss.hasPermission('channel:contract-adjustment:query')")
     public CommonResult<PageResult<ContractAdjustmentRespVO>> getContractAdjustmentPage(@Valid ContractAdjustmentPageReqVO pageReqVO) {
-        PageResult<ContractAdjustmentDO> pageResult = contractAdjustmentService.getContractAdjustmentPage(pageReqVO);
+        // F-12/P1#3：分页与导出同门槛；「商务或纯财务」视图下查询，total 由数据库算
+        financeReadGuard.requireRead(null);
+        PageResult<ContractAdjustmentDO> pageResult = financeReadGuard.withFinanceReadScope(
+                () -> contractAdjustmentService.getContractAdjustmentPage(pageReqVO));
         return success(BeanUtils.toBean(pageResult, ContractAdjustmentRespVO.class));
     }
 
@@ -77,11 +87,24 @@ public class ContractAdjustmentController {
     @ApiAccessLog(operateType = EXPORT)
     public void exportContractAdjustmentExcel(@Valid ContractAdjustmentPageReqVO pageReqVO,
               HttpServletResponse response) throws IOException {
+        // F-12：导出合同调整同门槛
+        financeReadGuard.requireRead(null);
         pageReqVO.setPageSize(PageParam.PAGE_SIZE_NONE);
-        List<ContractAdjustmentDO> list = contractAdjustmentService.getContractAdjustmentPage(pageReqVO).getList();
-        // 导出 Excel
+        List<ContractAdjustmentDO> list = financeReadGuard.withFinanceReadScope(
+                () -> contractAdjustmentService.getContractAdjustmentPage(pageReqVO).getList());
         ExcelUtils.write(response, "合同金额调整确认记录.xls", "数据", ContractAdjustmentRespVO.class,
-                        BeanUtils.toBean(list, ContractAdjustmentRespVO.class));
+                BeanUtils.toBean(list, ContractAdjustmentRespVO.class));
+    }
+
+
+    /** 取合同调整记录所属合同编号（找不到按未找到处理），用于关系校验 */
+    private Long requireAdjustmentContractId(Long adjustmentId) {
+        return jdbcTemplate.queryForList(
+                "SELECT contract_id FROM channel_contract_adjustment WHERE id=? AND tenant_id=? AND deleted=0",
+                Long.class, adjustmentId,
+                com.company.sales.module.channel.framework.tenant.ChannelTenantContext.tenantId()).stream().findFirst()
+                .orElseThrow(() -> new com.company.sales.framework.common.exception.ServiceException(
+                        com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_REFERENCE));
     }
 
 }

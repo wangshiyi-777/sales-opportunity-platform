@@ -76,9 +76,27 @@ public class ChannelDevMirrorService {
     public String pathOf(DevRepositoryDO repository) {
         String temp = tempPaths.get(repository.getId());
         if (temp != null) {
-            return temp;
+            // P1-B：临时副本用完即删，条目却可能残留。目录已不在就丢弃这条记录，回落到长期副本路径，
+            // 避免后续 git 命令指向一个已删除目录（会报「Cannot run program git (in directory ...)」）。
+            if (new File(temp).isDirectory()) {
+                return temp;
+            }
+            // remove(key, value) 原子移除：并发下若已被别人替换成新路径，就不会误删
+            tempPaths.remove(repository.getId(), temp);
         }
         return root() + "/" + ChannelTenantContext.tenantId() + "/" + repository.getCodeupRepositoryId() + ".git";
+    }
+
+    /**
+     * P1-B：代码副本目录不存在时，git 会报「Cannot run program "git" (in directory "..." )」，
+     * 文本和「没装 git」完全一样，极易误判。调用 git 前先确认副本还在，不在就直接给业务提示。
+     */
+    private void ensureMirrorDir(String path) {
+        if (!new File(path).isDirectory()) {
+            throw new com.company.sales.framework.common.exception.ServiceException(
+                    com.company.sales.module.channel.enums.ErrorCodeConstants.INVALID_STATE.getCode(),
+                    "代码副本目录不存在（可能已被清理），请重新克隆后再试");
+        }
     }
 
     /** 临时克隆最新一版（--depth 1），分析完立刻删除；不占长期磁盘 */
@@ -437,6 +455,7 @@ public class ChannelDevMirrorService {
 
     /** 文件树：git ls-tree -r --name-only <ref> */
     public List<String> listTree(DevRepositoryDO repository, String ref) {
+        ensureMirrorDir(pathOf(repository));
         String resolved = resolveRef(repository, ref);
         GitResult result;
         try {
@@ -477,6 +496,7 @@ public class ChannelDevMirrorService {
         if (paths == null || paths.isEmpty()) {
             return result;
         }
+        ensureMirrorDir(pathOf(repository));
         String resolved = resolveRef(repository, ref);
         List<String> requests = new ArrayList<>();
         for (String path : paths) {
@@ -504,6 +524,7 @@ public class ChannelDevMirrorService {
     /** 提交列表：git log --format=... */
     public List<Map<String, Object>> commits(DevRepositoryDO repository, String ref, int limit, int skip) {
         List<Map<String, Object>> list = new ArrayList<>();
+        ensureMirrorDir(pathOf(repository));
         String resolved = resolveRef(repository, ref);
         GitResult result;
         try {
@@ -572,6 +593,7 @@ public class ChannelDevMirrorService {
         if (StrUtil.isBlank(fromSha)) {
             return null;
         }
+        ensureMirrorDir(pathOf(repository));
         try {
             GitResult result = git(new File(pathOf(repository)), 60, "--git-dir=" + pathOf(repository),
                     "diff", "--name-only", fromSha, resolveRef(repository, toRef));
@@ -602,6 +624,7 @@ public class ChannelDevMirrorService {
         if (StrUtil.isBlank(pattern)) {
             return hits;
         }
+        ensureMirrorDir(pathOf(repository));
         String resolved = resolveRef(repository, ref);
         int max = limit <= 0 ? 100 : Math.min(limit, 200);
         GitResult result;
@@ -675,6 +698,11 @@ public class ChannelDevMirrorService {
 
     /** 执行 git：参数数组调用，不拼字符串；令牌走 GIT_ASKPASS，不落盘、不进命令行 */
     private GitResult git(File workdir, int timeoutSeconds, String... args) throws IOException, InterruptedException {
+        // P1-B：工作目录不存在时 ProcessBuilder 会报「Cannot run program "git" (in directory ...)」，
+        // 看起来像没装 git。先在这里拦下来，换成明确的「代码副本不在了」。
+        if (workdir == null || !workdir.isDirectory()) {
+            throw new IOException("代码副本目录不存在（可能已被清理），请重新克隆后再试");
+        }
         DevSettingDO setting = settingService.get();
         String token = StrUtil.isBlank(setting.getToken()) ? null : settingService.decryptedToken(setting);
         List<String> command = new ArrayList<>();
@@ -694,7 +722,17 @@ public class ChannelDevMirrorService {
             builder.environment().put("GIT_ASKPASS", askpass.toString());
             builder.environment().put("DEV_GIT_TOKEN", token);
         }
-        Process process = builder.start();
+        Process process;
+        try {
+            process = builder.start();
+        } catch (IOException startError) {
+            // P1-B：目录已经校验存在，start() 仍失败基本就是 PATH 里找不到 git 可执行文件。
+            // 抛固定文案，方便 DevErrorHint 与前端稳定识别为「没装 git」。
+            if (askpass != null) {
+                Files.deleteIfExists(askpass);
+            }
+            throw new IOException("服务器找不到 git 程序", startError);
+        }
         StringBuilder out = new StringBuilder();
         StringBuilder err = new StringBuilder();
         Thread outReader = new Thread(() -> readAll(process.getInputStream(), out));
@@ -727,6 +765,10 @@ public class ChannelDevMirrorService {
      */
     private Map<String, String> gitCatFileBatch(String gitDir, List<String> requests, int timeoutSeconds)
             throws IOException, InterruptedException {
+        // P1-B：git-dir 不存在时同样会报「Cannot run program "git" (in directory ...)」，先给出业务提示
+        if (gitDir == null || !new File(gitDir).isDirectory()) {
+            throw new IOException("代码副本目录不存在（可能已被清理），请重新克隆后再试");
+        }
         List<String> command = new ArrayList<>();
         command.add("git");
         command.add("--git-dir=" + gitDir);
@@ -737,7 +779,13 @@ public class ChannelDevMirrorService {
         builder.redirectErrorStream(false);
         builder.environment().put("GIT_TERMINAL_PROMPT", "0");
         builder.environment().put("GIT_CONFIG_NOSYSTEM", "1");
-        Process process = builder.start();
+        Process process;
+        try {
+            process = builder.start();
+        } catch (IOException startError) {
+            // P1-B：git-dir 已校验存在，start() 仍失败基本是找不到 git 可执行文件
+            throw new IOException("服务器找不到 git 程序", startError);
+        }
 
         Map<String, String> result = new LinkedHashMap<>();
         Thread outReader = new Thread(() -> {
