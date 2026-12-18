@@ -192,6 +192,19 @@ public class ChannelPipelineBudget {
         if (StrUtil.isBlank(runId)) {
             return;
         }
+        // 「进入等待人工确认」的回调跑在 Redisson 的 netty 线程上，Redisson 禁止在这类线程里调同步方法
+        // （Sync methods can't be invoked from async/rx/reactive listeners）——释放直接失败、名额泄漏：
+        // 用户点过几次「新建商机」等写操作后，再发消息就提示「你已有 2 个 AI 对话在进行」。
+        // 在非阻塞线程上调用时改到弹性线程池里执行。
+        Thread current = Thread.currentThread();
+        if (reactor.core.scheduler.Schedulers.isInNonBlockingThread() || current.getName().startsWith("redisson-netty")) {
+            reactor.core.scheduler.Schedulers.boundedElastic().schedule(() -> doReleaseRun(runId));
+            return;
+        }
+        doReleaseRun(runId);
+    }
+
+    private void doReleaseRun(String runId) {
         try {
             String ownerKey = RUN_MEMBER_OWNER_PREFIX + runId;
             String owner = redis.opsForValue().get(ownerKey);

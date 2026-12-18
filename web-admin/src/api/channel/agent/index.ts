@@ -283,6 +283,7 @@ export const toolCard = (event: PipelineEvent): AgentCard | null => {
           data: {
             message: result.message,
             opportunityId: data?.opportunityId,
+            name: data?.name,
             toolName: event.toolName
           }
         }

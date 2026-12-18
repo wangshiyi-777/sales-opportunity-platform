@@ -36,6 +36,52 @@ export const genuiState = (text: string): 'genui' | 'pending' | 'markdown' => {
 
 export const isGenuiText = (text: string): boolean => genuiState(text) === 'genui'
 
+/**
+ * 补齐模型漏写的括号：模型偶尔少写一个 `)`（线上实测：`Button("…", @ToAssistant("…")], …`），
+ * 解析器整段失败，界面只能退回显示源码。这里在字符串之外按栈匹配 ( [ {，
+ * 遇到对不上的右括号先补上缺的，结尾再把没闭合的补齐。括号本来就配平的程序原样返回。
+ */
+export const repairGenuiProgram = (code: string): string => {
+  const pairs: Record<string, string> = { '(': ')', '[': ']', '{': '}' }
+  const closers = new Set([')', ']', '}'])
+  const stack: string[] = []
+  let out = ''
+  let inString = false
+  for (let i = 0; i < code.length; i++) {
+    const ch = code[i]
+    if (inString) {
+      out += ch
+      if (ch === '\\') {
+        out += code[++i] ?? ''
+      } else if (ch === '"') {
+        inString = false
+      }
+      continue
+    }
+    if (ch === '"') {
+      inString = true
+      out += ch
+      continue
+    }
+    if (pairs[ch]) {
+      stack.push(pairs[ch])
+      out += ch
+      continue
+    }
+    if (closers.has(ch)) {
+      if (!stack.includes(ch)) continue // 多出来的右括号直接丢掉
+      while (stack.length && stack[stack.length - 1] !== ch) out += stack.pop()
+      stack.pop()
+      out += ch
+      continue
+    }
+    out += ch
+  }
+  if (inString) out += '"'
+  while (stack.length) out += stack.pop()
+  return out
+}
+
 /** 在括号内按顶层逗号 / 换行切分（忽略字符串与嵌套括号） */
 const splitTopLevel = (inner: string, byNewline = false): string[] => {
   const out: string[] = []
@@ -240,7 +286,8 @@ const describeCall = (
 
 /** 把一段 OpenUI Lang 程序抽成纯文本（非程序则剥围栏后原样返回） */
 export const extractGenuiPlainText = (text: string): string => {
-  const stripped = stripGenuiFence(text)
+  // 先补漏写的括号：括号错位时按顶层逗号切分会把整段当成一个值，抽出来的就是源码本身
+  const stripped = repairGenuiProgram(stripGenuiFence(text))
   const env = buildEnv(stripped)
   const lines = describeValue(env.get('root') ?? stripped, env).filter((line) => line.trim())
   return lines.length ? lines.join('\n').trim() : stripped

@@ -1,7 +1,7 @@
 <template>
   <div class="agent-genui">
-    <!-- 非流式且解析不出界面时回退纯文本，绝不留白屏 -->
-    <AgentMarkdown v-if="fallback" :content="code" />
+    <!-- 非流式且解析不出界面时回退成抽出来的纯文本（绝不把 root = Stack(...) 源码露给用户），绝不留白屏 -->
+    <AgentMarkdown v-if="fallback" :content="fallbackText" />
     <Renderer
       v-else
       :response="program"
@@ -19,7 +19,7 @@ import { Renderer } from '@openuidev/vue-lang'
 import AgentMarkdown from './AgentMarkdown.vue'
 import { genuiLibrary } from './genui/library'
 import { GENUI_ASK } from './genui/context'
-import { stripGenuiFence } from './genui/plainText'
+import { extractGenuiPlainText, repairGenuiProgram, stripGenuiFence } from './genui/plainText'
 
 defineOptions({ name: 'ChannelAgentGenui' })
 
@@ -31,7 +31,12 @@ const emit = defineEmits<{ ask: [message: string] }>()
 /** 图表点某一条时也走追问 */
 provide(GENUI_ASK, (message: string) => emit('ask', message))
 
-const program = computed(() => stripGenuiFence(props.code))
+// 流式过程中括号天然没闭合，只在流结束后修补；修补只补漏写的括号，不改任何文案
+const program = computed(() => {
+  const code = stripGenuiFence(props.code)
+  return props.streaming ? code : repairGenuiProgram(code)
+})
+const fallbackText = computed(() => extractGenuiPlainText(props.code) || '这次的回答没能排成卡片，请再问一次。')
 const seen = ref(false)
 const hasRoot = ref(false)
 const errored = ref(false)

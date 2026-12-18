@@ -308,15 +308,15 @@ const scrollToBottom = () =>
     if (scrollRef.value) scrollRef.value.scrollTop = scrollRef.value.scrollHeight
   })
 
-const handleWriteDone = (result: { opportunityId?: number; toolName?: string }) => {
+const handleWriteDone = (result: { opportunityId?: number; name?: string; toolName?: string }) => {
   notifyChanged({ opportunityId: result.opportunityId })
   if (result.opportunityId && result.toolName === 'create_opportunity' && !current.value) {
-    // 新建的商机自动成为后续对话的上下文，方便继续补充
-    setOpportunity({ id: result.opportunityId })
+    // 新建的商机自动成为后续对话的上下文，方便继续补充；带上名称，避免顶部只显示「当前商机：111」
+    setOpportunity({ id: result.opportunityId, name: result.name })
   }
 }
 
-const { conversationId, handleEvent, consume, stop, abort } = useAgentStream({
+const { conversationId, handleEvent, consume, handoff, stop, abort } = useAgentStream({
   scrollToBottom,
   handleWriteDone
 })
@@ -483,9 +483,15 @@ const handleDecided = async (item: ChatItem, accepted: boolean) => {
   })
   const next = messages.value[messages.value.length - 1]
   scrollToBottom()
-  await consume(next, (signal) =>
-    AgentApi.reconnect(runId, next.lastSequence, (event) => handleEvent(next, event), signal)
-  )
+  // 原流还开着：后续输出继续从原流来，直接接力到新消息；原流已结束才用 /reconnect 补拉
+  const live = handoff(item, next)
+  if (live) {
+    await live
+  } else {
+    await consume(next, (signal) =>
+      AgentApi.reconnect(runId, next.lastSequence, (event) => handleEvent(next, event), signal)
+    )
+  }
   // 后端确认后没有继续产出（运行就地结束）时，给一句明确的回执，不留一个空消息
   if (!next.text && !next.cards.length) {
     next.text = accepted ? '已按你的确认处理完成。' : '已取消，未执行任何写操作。'

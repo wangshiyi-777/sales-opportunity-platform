@@ -12,14 +12,23 @@ export { appendText, pushNote }
 
 export interface AgentStreamDeps {
   scrollToBottom: () => void
-  handleWriteDone: (result: { opportunityId?: number; toolName?: string }) => void
+  handleWriteDone: (result: { opportunityId?: number; name?: string; toolName?: string }) => void
 }
 
 export const useAgentStream = (deps: AgentStreamDeps) => {
   const conversationId = ref<string>()
   let controller: AbortController | null = null
+  /**
+   * 写操作确认后的「接力」：后端在等待确认时并不关闭原来的 /run 流，确认后的执行结果会继续从原流推下来。
+   * 旧实现确认后先 abort 原流、再开 /reconnect 续收——但运行进行中 /reconnect 收不到实时事件，
+   * 界面一直停在「思考中…」，输入框也被锁住（线上实测 2026-12-18）。
+   * 现在原流还开着就把后续事件转给新消息（redirects），只有原流已经结束时才用 /reconnect 补拉。
+   */
+  const redirects = new WeakMap<ChatItem, ChatItem>()
+  const liveStreams = new Map<ChatItem, Promise<void>>()
 
-  const handleEvent = async (item: ChatItem, event: PipelineEvent) => {
+  const handleEvent = async (source: ChatItem, event: PipelineEvent) => {
+    const item = redirects.get(source) ?? source
     if (event.sequence) {
       if (event.sequence <= item.lastSequence) return
       item.lastSequence = event.sequence
@@ -90,6 +99,8 @@ export const useAgentStream = (deps: AgentStreamDeps) => {
     controller?.abort()
     controller = new AbortController()
     item.status = 'streaming'
+    let finish!: () => void
+    liveStreams.set(item, new Promise<void>((resolve) => (finish = resolve)))
     try {
       await start(controller.signal)
       if (item.status === 'streaming') item.status = 'done'
@@ -98,15 +109,35 @@ export const useAgentStream = (deps: AgentStreamDeps) => {
         if (item.status === 'streaming') item.status = 'done'
         return
       }
-      item.status = 'error'
-      pushNote(item, error?.message || '处理失败，请稍后重试')
+      const target = redirects.get(item) ?? item
+      target.status = 'error'
+      pushNote(target, error?.message || '处理失败，请稍后重试')
     } finally {
+      liveStreams.delete(item)
       item.activeTool = undefined
-      if (!item.text && !item.cards.length && !item.pending && item.status === 'done') {
+      const target = redirects.get(item)
+      if (target) {
+        target.activeTool = undefined
+        if (target.status === 'streaming') target.status = 'done'
+      } else if (!item.text && !item.cards.length && !item.pending && item.status === 'done') {
         item.text = '（没有回复内容）'
       }
+      finish()
       deps.scrollToBottom()
     }
+  }
+
+  /**
+   * 确认 / 取消后把原流的后续输出接到新消息上。原流还开着返回等待它结束的 Promise；
+   * 原流已经结束返回 null，由调用方改用 /reconnect 补拉。
+   */
+  const handoff = (from: ChatItem, to: ChatItem): Promise<void> | null => {
+    const live = liveStreams.get(from)
+    if (!live) return null
+    to.status = 'streaming'
+    to.lastSequence = from.lastSequence
+    redirects.set(from, to)
+    return live
   }
 
   const stop = async (messages: ChatItem[]) => {
@@ -123,5 +154,5 @@ export const useAgentStream = (deps: AgentStreamDeps) => {
 
   const abort = () => controller?.abort()
 
-  return { conversationId, handleEvent, consume, stop, abort }
+  return { conversationId, handleEvent, consume, handoff, stop, abort }
 }
